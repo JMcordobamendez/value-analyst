@@ -326,7 +326,7 @@ def test_a_copy_with_its_store_carries_no_path_of_the_analyst_machine(aapl_world
         argv = [command] if command == "status" else [command, "AAPL"]
         assert main(argv, env=env) == 0, command
         capsys.readouterr()
-    secrets = [str(aapl_world.data_dir).encode(), b"private-analyst-folder"]
+    secrets = [str(aapl_world.data_dir).encode(), b"private-analyst-folder"]  # still none, with M-1
     for path in out.rglob("*"):
         if path.is_file():
             data = path.read_bytes()
@@ -380,3 +380,43 @@ def test_a_pdf_downloaded_again_with_fewer_pages_is_a_changed_pdf_not_an_unreada
                                                           "VALOR_OFFLINE": "1"}) == 0
     capsys.readouterr()
     assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_source_changed"
+
+
+def _tables_of(env, capsys):
+    assert main(["report-tables", "AAPL"], env=env) == 0
+    out = json.loads(capsys.readouterr().out)
+    return out["tables"]["sources"], out["markdown"]
+
+
+def test_report_tables_on_the_copy_gives_the_sources_of_the_original(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys, "--store", str(aapl_world.data_dir / "valor.sqlite"))[0] == 0
+    original = _tables_of({"VALOR_DATA_DIR": str(aapl_world.data_dir), "VALOR_OFFLINE": "1"}, capsys)
+    on_copy = _tables_of({"VALOR_DATA_DIR": str(out / "data"), "VALOR_OFFLINE": "1"}, capsys)
+    assert on_copy == original and "texto no guardado" not in on_copy[0]
+
+
+def test_the_old_paths_do_not_stay_in_the_free_pages_of_the_copied_store(tmp_path, monkeypatch):
+    """With ``secure_delete`` off (as in other builds of SQLite) an UPDATE leaves the old text in the file."""
+    import sqlite3
+
+    from valor import auditcopy
+    from valor.store import Company, Document, Store
+
+    path = tmp_path / "valor.sqlite"
+    store = Store(path)
+    store.upsert_company(Company(company_id="c", name="C"))
+    for n in range(80):
+        store.upsert_document(Document(f"https://example.com/{n}", "c", "web", f"/analyst-secret/raw/{n}.bin",
+                                       f"/analyst-secret/text/{n}.txt", "0" * 64, "2026-01-01"))
+    store.close()
+    real = sqlite3.connect
+
+    def insecure(*a, **k):
+        db = real(*a, **k)
+        db.execute("PRAGMA secure_delete = OFF")
+        return db
+    monkeypatch.setattr(auditcopy.sqlite3, "connect", insecure)
+    auditcopy._forget_paths(path, tmp_path / "copy", {})
+    assert b"analyst-secret" not in path.read_bytes()

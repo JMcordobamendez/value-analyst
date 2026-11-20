@@ -385,9 +385,8 @@ def _share_count_page(run: dict[str, Any], ident: str, cache: dict) -> Source | 
     audit copy the entry has the text of the page (``text_path``); in the analyst's run it has the PDF, whose
     page is read here, once, into a file of the folder the cache keeps. ``None`` if the run has no such
     count. A page that cannot be read gives a source with no text, which verify refuses by its code."""
-    match = re.fullmatch(r"share-count-(\d+)", ident)
     entry = next((c for c in judgements_of(run)["share_counts"]
-                  if match and c.get("id") == int(match[1])), None)
+                  if type(c.get("id")) is int and ident == f"share-count-{c['id']}"), None)
     if entry is None:
         return None
     if entry.get("text_path"):
@@ -396,14 +395,20 @@ def _share_count_page(run: dict[str, Any], ident: str, cache: dict) -> Source | 
     key = ("share-count", ident)
     if key not in cache:
         pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
-        path = Path(cache["_scratch"]) / f"{ident}.txt"
+        # a PDF that is gone or is not the recorded one is the source itself: verify then says «changed» or
+        # «cannot be read», as it does of a document, and not that the run has no text
+        cache[key] = Source(ident, "web", str(pdf) if entry.get("pdf_path") else None,
+                            entry.get("pdf_sha256"))
         try:
             if sha256_file(pdf) == entry.get("pdf_sha256"):
-                path.write_text(pdf_text.page_text(pdf, page), encoding="utf-8")
-        except (OSError, pdf_text.TextError):
-            pass  # no file: the source has no text and verify says so
-        cache[key] = Source(ident, "web", str(path) if path.is_file() else None,
-                            sha256_file(path) if path.is_file() else None)
+                path = Path(cache["_scratch"]) / f"{ident}.txt"
+                try:
+                    path.write_text(pdf_text.page_text(pdf, page), encoding="utf-8")
+                except pdf_text.TextError:  # a page the PDF does not have holds no quotation
+                    path.write_text("", encoding="utf-8")
+                cache[key] = Source(ident, "web", str(path), sha256_file(path))
+        except OSError:
+            pass
     return cache[key]
 
 

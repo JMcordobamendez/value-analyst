@@ -36,7 +36,6 @@ import random
 import re
 import secrets
 import shutil
-import sqlite3
 import sys
 import tomllib
 from datetime import UTC, date, datetime
@@ -87,26 +86,6 @@ def _cli(data: Path | None, *argv: str) -> dict[str, Any]:
 def load_expected(path: Path) -> dict[str, Any]:
     """The cases of the file of expectations (it also holds the seed of the numbering)."""
     return json.loads(path.read_text(encoding="utf-8"))["cases"]
-
-
-def _own_store(copy: Path) -> None:
-    """The store of a copy points at the documents of the copy, never at the world of the analysis (a path
-    into ``OUT`` would let an auditor walk to the notes and records there)."""
-    docs = copy / "data" / "documents"
-    docs.mkdir()
-    db = sqlite3.connect(copy / "data" / "valor.sqlite", isolation_level=None)
-    try:
-        for rowid, raw, text in db.execute("select rowid, raw_path, text_path from document").fetchall():
-            new = []
-            for old in (raw, text):
-                target = docs / f"{rowid}-{Path(old).name}" if old else None
-                if target is not None:
-                    shutil.copyfile(old, target)
-                new.append(str(target) if target else "")  # audit-copy blanks them: the column is NOT NULL
-            db.execute("update document set raw_path = ?, text_path = ? where rowid = ?", (*new, rowid))
-        db.execute("vacuum")  # the old paths do not stay in the free pages of the file
-    finally:
-        db.close()
 
 
 def build_world(data: Path) -> None:
@@ -213,7 +192,6 @@ def prepare(out: Path, scratch: Path, expected: Path, cases: dict[str, Any] | No
         copies = scratch / label
         for auditor in AUDITORS:  # each copy in a folder of its own: none is a sibling of another
             audit_copy(note, run, copies / f"audit-{auditor}" / "copy", data / "valor.sqlite")
-            _own_store(copies / f"audit-{auditor}" / "copy")
         audit_copy(note, run, copies / "judge" / "copy")
         (folder / "CASE.md").write_text(_case_brief(case, copies), encoding="utf-8")
         wanted[case["id"]] = {"folder": label, "claim": case["claim"], "expect": case["expect"],

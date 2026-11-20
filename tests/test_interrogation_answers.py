@@ -319,10 +319,13 @@ def _count_run(run, tmp_path, *, copied=False):
     from valor.pdf import text as pdf_text
     from valor.runfile import sha256_file
 
-    pdf = make_pdf(tmp_path / "annual.pdf", [Page(title="Evolution of stock ownership", years=(2026, 2025),
-                                                  rows=(("Ordinary Shares issued", "141,331,634", "1"),))])
-    entry = {"id": 1, "pdf_path": str(pdf), "pdf_page": 1, "pdf_sha256": sha256_file(pdf)}
-    text = pdf_text.page_text(pdf, 1)
+    cover = Page(title="Consolidated governance statement of the board", years=(2026, 2025),
+                 rows=(("Directors present at the meeting", "9", "8"),))
+    pdf = make_pdf(tmp_path / "annual.pdf", [cover, Page(
+        title="Evolution of stock ownership", years=(2026, 2025),
+        rows=(("Ordinary Shares issued", "141,331,634", "1"),))])
+    entry = {"id": 1, "pdf_path": str(pdf), "pdf_page": 2, "pdf_sha256": sha256_file(pdf)}
+    text = pdf_text.page_text(pdf, 2)
     if copied:
         page = tmp_path / "share-count-1.txt"
         page.write_text(text, encoding="utf-8")
@@ -363,3 +366,59 @@ def test_a_share_count_page_that_is_gone_or_not_in_the_run_backs_nothing(aapl_wo
     Path(run["judgements"]["share_counts"][0]["text_path"]).unlink()
     (problem,) = check_answers(one(backed(evidence=[cita(quote, source="share-count-1")])), run, tmp_path)
     assert problem.code == "evidence_not_backed" and "citation_text_missing" in problem.message
+
+
+def test_a_quotation_of_another_page_of_the_pdf_is_not_in_the_cited_page(aapl_world, tmp_path):
+    from valor.pdf import text as pdf_text
+
+    run, text = _count_run(aapl_world.run, tmp_path)
+    first = " ".join(pdf_text.page_text(__import__("pathlib").Path(run["judgements"]["share_counts"][0][
+        "pdf_path"]), 1).split()[:10])
+    (problem,) = check_answers(one(backed(evidence=[cita(first, source="share-count-1")])), run, tmp_path)
+    assert problem.code == "evidence_not_backed" and "citation_quote_not_found" in problem.message
+
+
+@pytest.mark.parametrize("ident", ["share-count-01", "share-count-001", "share-count-\u0661",
+                                   "share-count-+1", "Share-Count-1", "share-count-1 "])
+def test_the_id_of_a_share_count_source_is_exact(aapl_world, tmp_path, ident):
+    run, text = _count_run(aapl_world.run, tmp_path)
+    quote = " ".join(text.split()[:10])
+    problems = check_answers(one(backed(evidence=[cita(quote, source=ident)])), run, tmp_path)
+    assert [p.code for p in problems] == ["evidence_not_backed"]
+    assert "neither a document nor a snapshot" in problems[0].message
+
+
+def test_a_changed_pdf_and_a_missing_one_are_said_as_what_they_are(aapl_world, tmp_path):
+    from pathlib import Path
+
+    run, text = _count_run(aapl_world.run, tmp_path)
+    quote = " ".join(text.split()[:10])
+    pdf = Path(run["judgements"]["share_counts"][0]["pdf_path"])
+    pdf.write_bytes(pdf.read_bytes() + b"\n%another download")
+    (problem,) = check_answers(one(backed(evidence=[cita(quote, source="share-count-1")])), run, tmp_path)
+    assert "citation_text_changed" in problem.message
+    pdf.unlink()
+    (problem,) = check_answers(one(backed(evidence=[cita(quote, source="share-count-1")])), run, tmp_path)
+    assert "citation_text_missing" in problem.message and "cannot be read" in problem.message
+
+
+def test_the_pages_read_for_an_answer_are_not_left_in_the_temporary_folder(aapl_world, tmp_path):
+    import tempfile
+    from pathlib import Path
+
+    def leftovers():
+        return sorted(p.name for p in Path(tempfile.gettempdir()).glob("valor-answers-*"))
+
+    run, text = _count_run(aapl_world.run, tmp_path)
+    before = leftovers()
+    assert codes(one(backed(evidence=[cita(" ".join(text.split()[:10]), source="share-count-1")])), run,
+                 tmp_path) == []
+    assert leftovers() == before
+
+
+def test_the_guide_says_how_to_quote_the_page_of_a_share_count():
+    from pathlib import Path
+
+    guide = " ".join((Path(__file__).parent.parent / "plugin/skills/value-analyst/references/"
+                      "interrogation.md").read_text(encoding="utf-8").split())
+    assert '"kind": "cita"` with `"source": "share-count-<id>"`' in guide

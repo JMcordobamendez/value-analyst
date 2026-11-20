@@ -121,15 +121,22 @@ def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> d
                            "share_counts": [point_count(c) for c in judgements.get("share_counts", [])]}}
 
 
-def _forget_paths(copied: Path) -> None:
+def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
     """The copied store holds paths of the analyst's machine (the stored documents, the PDF of a share
-    count). No read-only command reads a document's files, so those columns are blanked; a share count
-    shows the copy's own text of its page."""
-    db = sqlite3.connect(copied)
+    count). Each document the run lists reads its text in the copy (``out/sources/<id>.txt``, so the tables
+    of the copy say what the original's do); the other paths are blanked, as no read-only command opens
+    them. A share count shows the copy's own text of its page. The file is rebuilt (``VACUUM``): an
+    UPDATE alone leaves the old paths in the free pages when ``secure_delete`` is off."""
+    db = sqlite3.connect(copied, isolation_level=None)
     try:
-        with db:
-            db.execute("UPDATE document SET raw_path = '', text_path = ''")
-            db.execute("UPDATE share_count SET pdf_path = 'sources/share-count-' || id || '.txt'")
+        db.execute("BEGIN")
+        db.execute("UPDATE document SET raw_path = '', text_path = ''")
+        for url, ident in documents.items():
+            db.execute("UPDATE document SET text_path = ? WHERE url = ?",
+                       (str(out / "sources" / f"{ident}.txt"), url))
+        db.execute("UPDATE share_count SET pdf_path = 'sources/share-count-' || id || '.txt'")
+        db.execute("COMMIT")
+        db.execute("VACUUM")
     finally:
         db.close()
 
@@ -177,7 +184,8 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
             with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as source, \
                     sqlite3.connect(work / "data" / "valor.sqlite") as target:
                 source.backup(target)  # a consistent copy, even while valor writes
-            _forget_paths(work / "data" / "valor.sqlite")
+            _forget_paths(work / "data" / "valor.sqlite", out,
+                          {d["url"]: d["id"] for d in run.get("documents", []) if d.get("url")})
         write_json(work / run_path.name, _pointing_at(run, work, hashes))
         again = check_note(text, _pointing_at(run, work, hashes))
         if not again.ok:

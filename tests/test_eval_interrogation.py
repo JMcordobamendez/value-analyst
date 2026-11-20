@@ -509,7 +509,7 @@ def test_a_question_of_auditor_a_anchored_to_a_text_the_note_lacks_is_refused(tm
         TOOL.prepare(tmp_path / "out", tmp_path / "scratch", tmp_path / "keep" / "expected.json", cases)
 
 
-def test_the_store_of_a_copy_points_into_the_copy_never_into_the_analysis(other):
+def test_the_store_of_a_copy_holds_no_path_into_the_analysis(other):
     out, scratch, _ = other
     seen = 0
     for path in scratch.rglob("*"):
@@ -521,7 +521,8 @@ def test_the_store_of_a_copy_points_into_the_copy_never_into_the_analysis(other)
     for copy in scratch.glob("case-*/audit-*/copy"):
         paths = sqlite3.connect(copy / "data" / "valor.sqlite").execute(
             "select raw_path, text_path from document").fetchall()
-        assert paths and all(p == "" for row in paths for p in row), copy  # audit-copy blanks them
+        assert paths, copy
+        assert all(row[0] == "" and (row[1] == "" or str(copy / "sources") in row[1]) for row in paths), copy
 
 
 def test_every_case_has_three_auditor_copies_and_a_judge_copy(places):

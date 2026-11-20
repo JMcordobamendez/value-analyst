@@ -23848,16 +23848,16 @@ note = "a share count is told to fetch again"
 [[mutation]]
 task = "p7-8"
 file = "src/valor/auditcopy.py"
-old = '''            db.execute("UPDATE document SET raw_path = '', text_path = ''")'''
-new = '''            db.execute("SELECT 1")'''
+old = '''        db.execute("UPDATE document SET raw_path = '', text_path = ''")'''
+new = '''        db.execute("SELECT 1")'''
 tests = ["tests/test_audit_copy.py"]
 note = "the copied store keeps the paths of the documents"
 
 [[mutation]]
 task = "p7-8"
 file = "src/valor/auditcopy.py"
-old = '''            db.execute("UPDATE share_count SET pdf_path = 'sources/share-count-' || id || '.txt'")'''
-new = '''            db.execute("SELECT 1")'''
+old = '''        db.execute("UPDATE share_count SET pdf_path = 'sources/share-count-' || id || '.txt'")'''
+new = '''        db.execute("SELECT 1")'''
 tests = ["tests/test_audit_copy.py"]
 note = "the copied store keeps the path of the PDF of a share count"
 
@@ -23932,3 +23932,62 @@ old = '''                            + ", ".join(MANDATORY_KINDS)'''
 new = '''                            + "override, basis_reading"'''
 tests = ["tests/test_interrogation_record.py"]
 note = "the unknown kind message names two kinds"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''        db.execute("VACUUM")'''
+new = '''        pass'''
+tests = ["tests/test_audit_copy.py"]
+note = "the old paths stay in the free pages of the copied store"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''                       (str(out / "sources" / f"{ident}.txt"), url))'''
+new = '''                       ("", url))'''
+tests = ["tests/test_audit_copy.py"]
+note = "the sources table of the copy says no text stored"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''if type(c.get("id")) is int and ident == f"share-count-{c['id']}"), None)'''
+new = '''if str(c.get("id")) in ident), None)'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "the id of a share count source has aliases"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''                    path.write_text(pdf_text.page_text(pdf, page), encoding="utf-8")'''
+new = '''                    path.write_text(pdf_text.page_text(pdf, 1), encoding="utf-8")'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "the first page is read, not the cited one"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''    with tempfile.TemporaryDirectory(prefix="valor-answers-") as scratch:'''
+new = '''    with tempfile.TemporaryDirectory(prefix="valor-answers-", delete=False) as scratch:'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "the pages read for an answer stay in the temporary folder"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''            if sha256_file(pdf) == entry.get("pdf_sha256"):
+                path ='''
+new = '''            if True:
+                path ='''
+tests = ["tests/test_interrogation_answers.py"]
+note = "a changed PDF is read as the page"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''        cache[key] = Source(ident, "web", str(pdf) if entry.get("pdf_path") else None,
+                            entry.get("pdf_sha256"))'''
+new = '''        cache[key] = Source(ident, "web", None, None)'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "a changed or gone PDF is said to have no stored text"
