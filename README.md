@@ -130,6 +130,19 @@ three auditors on three models and a judge (`plugin/agents/`), and delivers only
 check-delivery` passes. The bench of the interrogation is `tools/eval_interrogation.py`
 (`evals/interrogation/README.md`).
 
+## MCP server (read-only)
+
+`valor-mcp --root <folder>` serves the read operations of the engine over stdio, for an agent that cannot run
+code (Hermes, phase 2). It reads the store the command line already filled (`VALOR_DATA_DIR` or the config
+file) and never fetches, overrides or imports. `--root` is required: notes and run files are paths inside it,
+and nothing outside it is written. A startup error goes to stderr with exit code 1 (stdout is the protocol).
+The tools are `status`, `find`, `accounts`, `gaps`, `metrics`, `latest`, `graham`, `compare`,
+`report_tables`, `render_note` and `check_note`; see `docs/decisions/0012-mcp-server.md`.
+
+```json
+{"mcpServers": {"valor": {"command": ".venv/bin/valor-mcp", "args": ["--root", "<folder>"]}}}
+```
+
 ## Tests
 
     .venv/bin/python -m pytest -q
@@ -201,7 +214,7 @@ financial companies told by their own statements, and the Ficha's `identity` tab
 `docs/decisions/0010-esef-ifrs.md`. Its frozen real data (Task 21) were captured on 2026-11-02. Plan 6 is done (engine and skill, 2026-11-18): PDF
 import (`valor pdf-fetch`, `pdf-locate`, `pdf-rasterise`, `pdf-import`, `pdf-recheck`), years before the
 primary source, the `note_only` lines, carve-out years and EU interim reports, with checks 0 to 4; see
-`docs/decisions/0011-pdf-import.md`. Plan 7: the read-only MCP server, Pluxee as the final test (its PDF test
+`docs/decisions/0011-pdf-import.md`. Plan 7: the read-only MCP server (`docs/decisions/0012-mcp-server.md`), Pluxee as the final test (its PDF test
 moved there from plan 6), the blind comparison.
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 What is left, in order, and the parked limits: `docs/PENDIENTES.md` (in Spanish).

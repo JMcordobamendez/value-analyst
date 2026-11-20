@@ -22943,3 +22943,11 @@ old = '''data = load_config(environ).data_dir.resolve()'''
 new = '''data = load_config(environ).data_dir'''
 tests = ["tests/test_mcp_paths.py"]
 note = "the data folder is compared without resolving links [I-3]"
+
+[[mutation]]
+task = "p7-5"
+file = "src/valor/mcpserver.py"
+old = '''print(f"valor-mcp: the root cannot be used: {exc}", file=sys.stderr)'''
+new = '''print(f"valor-mcp: the root cannot be used: {exc}")'''
+tests = ["tests/test_mcp_stdio.py"]
+note = "the startup error goes to stdout, which is the protocol's"

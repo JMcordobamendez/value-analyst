@@ -9,9 +9,11 @@ not here. Paths of notes and run files are relative to the server's root (``conf
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
-from collections.abc import Callable, Mapping
+import sys
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
@@ -193,3 +195,22 @@ def build_server(root: Path, env: Mapping[str, str] | None = None) -> MCPServer:
         return run(lambda: ["check-note", confined(base, note, "note"), confined(base, run_file, "run_file")])
 
     return server
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """``valor-mcp --root <folder>``: the server over stdio. Stdout is the protocol; errors go to stderr."""
+    parser = argparse.ArgumentParser(prog="valor-mcp", description="the read-only MCP server of valor")
+    parser.add_argument("--root", required=True,
+                        help="the folder notes and run files live in; every path a tool takes is inside it")
+    args = parser.parse_args(argv)
+    try:
+        server = build_server(Path(args.root))
+    except (OSError, ValueError) as exc:  # Refused is a ValueError: a root that overlaps the data folder
+        print(f"valor-mcp: the root cannot be used: {exc}", file=sys.stderr)
+        return 1
+    server.run("stdio")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
