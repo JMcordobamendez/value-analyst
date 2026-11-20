@@ -18,6 +18,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp_types import CallToolResult, TextContent, ToolAnnotations
 
 from valor import cli
+from valor.runfile import check_path
+from valor.snapshots import lock_path
 
 NAME = "valor"
 INSTRUCTIONS = ("Read-only access to the valor engine: companies already fetched with the valor command "
@@ -31,6 +33,7 @@ READS = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_
                         open_world_hint=False)
 WRITES_FILES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True,
                                open_world_hint=False)
+SUFFIX = {"note": ".md", "run_file": ".json"}
 
 
 class Refused(ValueError):
@@ -46,6 +49,25 @@ def _value(text: str, what: str) -> str:
     if not text or text.startswith("-") or "\x00" in text:
         raise Refused("usage", f"{what} must not be empty, contain a NUL or begin with '-': {text!r}")
     return text
+
+
+def confined(root: Path, given: str, kind: str) -> str:
+    """A path the agent gave, relative to the root: resolved (links included), inside the root and with the
+    suffix of its kind. The command gets the resolved absolute path."""
+    _value(given, kind)  # on the raw text: resolved, ``-x`` would no longer begin with '-'
+    if Path(given).is_absolute():
+        raise Refused("path_outside_root", f"{kind} is a path relative to the server's root, not {given!r}")
+    target = (root / given).resolve()
+    if not target.is_relative_to(root):
+        raise Refused("path_outside_root", f"{kind} {given!r} leads outside the server's root")
+    if target.suffix != SUFFIX[kind]:
+        raise Refused("usage", f"{kind} must end in {SUFFIX[kind]}: {given!r}")
+    if kind == "run_file":  # what the commands write beside the run follows a link (the check, the lock)
+        for derived in (check_path(target), lock_path(target)):
+            if derived.is_symlink() or not derived.resolve().is_relative_to(root):
+                raise Refused("path_outside_root", f"{derived.name}, written beside {given!r}, leads outside "
+                                                   "the server's root")
+    return str(target)
 
 
 def _number(value: int, what: str) -> str:
@@ -143,18 +165,19 @@ def build_server(root: Path, env: Mapping[str, str] | None = None) -> MCPServer:
             if min_revenue_eur is not None:
                 out += ["--min-revenue-eur", _value(min_revenue_eur, "min_revenue_eur")]
             if run_file is not None:
-                out += ["--run", _value(run_file, "run_file")]  # Task 4: confined to the root
+                out += ["--run", confined(base, run_file, "run_file")]
             return out
         return run(argv)
 
     @server.tool(name="render_note", annotations=WRITES_FILES)
     def render_note(note: str, run_file: str) -> CallToolResult:
         """Put the engine's figures and tables into a note (rewritten in place), from its run file."""
-        return run(lambda: ["render-note", _value(note, "note"), _value(run_file, "run_file")])
+        return run(
+            lambda: ["render-note", confined(base, note, "note"), confined(base, run_file, "run_file")])
 
     @server.tool(name="check_note", annotations=WRITES_FILES)
     def check_note(note: str, run_file: str) -> CallToolResult:
         """Check every number of a rendered note against its run file (writes <run>.check.json beside it)."""
-        return run(lambda: ["check-note", _value(note, "note"), _value(run_file, "run_file")])
+        return run(lambda: ["check-note", confined(base, note, "note"), confined(base, run_file, "run_file")])
 
     return server

@@ -105,18 +105,18 @@ async def test_a_tool_leaves_the_data_folder_byte_for_byte(world, tool, argument
 
 async def test_a_company_not_fetched_is_an_error_with_the_commands_code(world):
     result = await _call(world, "accounts", {"company": "MSFT"})
-    assert result.is_error and result.structured_content["error"] == "not_fetched"
+    assert result.is_error and result.structured_content.get("error") == "not_fetched"
 
 
 @pytest.mark.parametrize("value", ["--table", "-h", "--copy", ""])
 async def test_an_argument_that_looks_like_an_option_is_refused(world, value):
     result = await _call(world, "accounts", {"company": value})
-    assert result.is_error and result.structured_content["error"] == "usage"
+    assert result.is_error and result.structured_content.get("error") == "usage"
 
 
 async def test_a_negative_number_is_refused_by_the_server_not_read_as_an_option(world):
     result = await _call(world, "accounts", {"company": "AAPL", "years": -1})
-    assert result.is_error and result.structured_content["error"] == "usage"
+    assert result.is_error and result.structured_content.get("error") == "usage"
     assert "begin with '-'" in result.structured_content["message"]  # the server's refusal, not argparse's
 
 
@@ -144,6 +144,13 @@ def seen(monkeypatch):
     return calls
 
 
+ROOT = "<root>"
+REPORT_ALL_OPTIONS = (
+    "report_tables",
+    {"company": "AAPL", "peers": ["KO"], "years": 7, "fcf_window": 8, "lynch": "stalwart",
+     "min_revenue_eur": "1000", "run_file": "r.json"},
+    ["report-tables", "AAPL", "--years", "7", "--peers", "KO", "--fcf-window", "8", "--lynch", "stalwart",
+     "--min-revenue-eur", "1000", "--run", f"{ROOT}/r.json"])
 ARGV = [
     ("accounts", {"company": "AAPL", "years": 5}, ["accounts", "AAPL", "--years", "5"]),
     ("metrics",
@@ -157,24 +164,27 @@ ARGV = [
     ("report_tables", {"company": "AAPL"}, ["report-tables", "AAPL", "--years", "10"]),
     ("report_tables", {"company": "AAPL", "peers": []},
      ["report-tables", "AAPL", "--years", "10", "--peers"]),
-    ("report_tables", {"company": "AAPL", "peers": ["KO"], "years": 7, "fcf_window": 8, "lynch": "stalwart",
-                       "min_revenue_eur": "1000", "run_file": "r.json"},
-     ["report-tables", "AAPL", "--years", "7", "--peers", "KO", "--fcf-window", "8", "--lynch", "stalwart",
-      "--min-revenue-eur", "1000", "--run", "r.json"]),
-    ("render_note", {"note": "n.md", "run_file": "r.json"}, ["render-note", "n.md", "r.json"]),
-    ("check_note", {"note": "n.md", "run_file": "r.json"}, ["check-note", "n.md", "r.json"]),
+    REPORT_ALL_OPTIONS,
+    ("render_note", {"note": "n.md", "run_file": "r.json"},
+     ["render-note", f"{ROOT}/n.md", f"{ROOT}/r.json"]),
+    ("check_note", {"note": "n.md", "run_file": "r.json"},
+     ["check-note", f"{ROOT}/n.md", f"{ROOT}/r.json"]),
 ]
+ARGV_IDS = ["accounts-years", "metrics-all-options", "graham-min-revenue", "compare-two-peers",
+            "report_tables-no-peers", "report_tables-empty-peers", "report_tables-all-options-and-run",
+            "render_note", "check_note"]
 
 
-@pytest.mark.parametrize(("tool", "arguments", "argv"), ARGV)
+@pytest.mark.parametrize(("tool", "arguments", "argv"), ARGV, ids=ARGV_IDS)
 async def test_each_argument_reaches_its_option(world, seen, tool, arguments, argv):
     await _call(world, tool, arguments)
-    assert seen == [argv]
+    # the paths reach the command resolved and absolute (``confined``): ROOT stands for the server's root
+    assert seen == [[a.replace(ROOT, str(world[1].resolve())) for a in argv]]
 
 
 VALID = {name: arguments for name, arguments, _ in ARGV}
 VALID.update({"find": {"query": "AAPL"}, "gaps": {"company": "AAPL"}, "latest": {"company": "AAPL"},
-              "report_tables": ARGV[6][1]})
+              "report_tables": REPORT_ALL_OPTIONS[1]})
 TEXT = [(tool, key) for tool, arguments in VALID.items() for key, value in arguments.items()
         if isinstance(value, str)]
 LISTS = [(tool, key) for tool, arguments in VALID.items() for key, value in arguments.items()
@@ -187,20 +197,20 @@ NUMBERS = [(tool, key) for tool, arguments in VALID.items() for key, value in ar
 @pytest.mark.parametrize(("tool", "key"), TEXT)
 async def test_a_bad_value_is_refused_before_anything_runs(world, seen, tool, key, bad):
     result = await _call(world, tool, {**VALID[tool], key: bad})
-    assert result.structured_content["error"] == "usage" and seen == []
+    assert result.structured_content.get("error") == "usage" and seen == []
 
 
 @pytest.mark.parametrize(("tool", "key"), LISTS)
 async def test_a_list_element_that_looks_like_an_option_is_refused(world, seen, tool, key):
     # report_tables: a "--run" slipped in as a peer would write a file outside the root
     result = await _call(world, tool, {**VALID[tool], key: ["KO", "-x"]})
-    assert result.structured_content["error"] == "usage" and seen == []
+    assert result.structured_content.get("error") == "usage" and seen == []
 
 
 @pytest.mark.parametrize(("tool", "key"), NUMBERS)
 async def test_a_negative_number_is_refused_before_anything_runs(world, seen, tool, key):
     result = await _call(world, tool, {**VALID[tool], key: -8})
-    assert result.structured_content["error"] == "usage" and seen == []
+    assert result.structured_content.get("error") == "usage" and seen == []
 
 
 @pytest.mark.parametrize("code", [cli.EXIT_AMBIGUOUS, cli.EXIT_OUT_OF_SCOPE])
@@ -231,7 +241,8 @@ def _same_folder(payload, twin, root):
 
 
 async def test_render_note_and_check_note_do_what_their_commands_do(world, aapl_world, tmp_path):
-    """On a temp copy of the root; the check-note write beside the run is confined by Task 4."""
+    """On a temp copy of the root; the server is given paths relative to its root, the command the same
+    files in the twin."""
     data, root = world
     twin = tmp_path / "twin"
     for folder in (root, twin):
@@ -242,13 +253,14 @@ async def test_render_note_and_check_note_do_what_their_commands_do(world, aapl_
     def paths(folder):
         return str(folder / "notes" / "nota.md"), str(folder / "notes" / "run.json")
 
-    rendered = await _call(world, "render_note", dict(zip(("note", "run_file"), paths(root), strict=True)))
+    relative = {"note": "notes/nota.md", "run_file": "notes/run.json"}
+    rendered = await _call(world, "render_note", relative)
     code, printed = _cli(data, "render-note", *paths(twin))
     assert rendered.is_error is (code != 0)
     assert rendered.structured_content == _same_folder(printed, twin, root)
     assert (root / "notes" / "nota.md").read_text() == (twin / "notes" / "nota.md").read_text()
 
-    checked = await _call(world, "check_note", dict(zip(("note", "run_file"), paths(root), strict=True)))
+    checked = await _call(world, "check_note", relative)
     code, printed = _cli(data, "check-note", *paths(twin))
     assert checked.is_error is (code != 0)
     assert checked.structured_content == _same_folder(printed, twin, root)

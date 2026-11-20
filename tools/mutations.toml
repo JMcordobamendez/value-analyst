@@ -22713,39 +22713,39 @@ note = "report_tables drops run_file"
 [[mutation]]
 task = "p7-3"
 file = "src/valor/mcpserver.py"
-old = '''_value(run_file, "run_file")]  # Task 4'''
-new = '''run_file]  # Task 4'''
+old = '''["--run", confined(base, run_file, "run_file")]'''
+new = '''["--run", run_file]'''
 tests = ["tests/test_mcp_server.py"]
 note = "report_tables run_file not checked"
 
 [[mutation]]
 task = "p7-3"
 file = "src/valor/mcpserver.py"
-old = '''["render-note", _value(note, "note")'''
-new = '''["check-note", _value(note, "note")'''
+old = '''["render-note", confined(base, note, "note")'''
+new = '''["check-note", confined(base, note, "note")'''
 tests = ["tests/test_mcp_server.py"]
 note = "render_note runs check-note"
 
 [[mutation]]
 task = "p7-3"
 file = "src/valor/mcpserver.py"
-old = '''["render-note", _value(note, "note"), _value(run_file, "run_file")]'''
-new = '''["render-note", _value(run_file, "run_file"), _value(note, "note")]'''
+old = '''["render-note", confined(base, note, "note"), confined(base, run_file, "run_file")]'''
+new = '''["render-note", confined(base, run_file, "run_file"), confined(base, note, "note")]'''
 tests = ["tests/test_mcp_server.py"]
 note = "render_note swaps note and run"
 
 [[mutation]]
 task = "p7-3"
 file = "src/valor/mcpserver.py"
-old = '''["check-note", _value(note, "note")'''
-new = '''["render-note", _value(note, "note")'''
+old = '''["check-note", confined(base, note, "note")'''
+new = '''["render-note", confined(base, note, "note")'''
 tests = ["tests/test_mcp_server.py"]
 note = "check_note runs render-note"
 
 [[mutation]]
 task = "p7-3"
 file = "src/valor/mcpserver.py"
-old = '''["check-note", _value(note, "note"), _value(run_file, "run_file")]'''
+old = '''["check-note", confined(base, note, "note"), confined(base, run_file, "run_file")]'''
 new = '''["check-note", note, run_file]'''
 tests = ["tests/test_mcp_server.py"]
 note = "check_note note not checked"
@@ -22773,3 +22773,59 @@ old = '''if not base.is_dir():'''
 new = '''if False:'''
 tests = ["tests/test_mcp_server.py"]
 note = "a root that is not a folder passes"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if not target.is_relative_to(root):'''
+new = '''if False:'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the root is not looked at"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''target = (root / given).resolve()'''
+new = '''target = Path(os.path.normpath(root / given))'''
+tests = ["tests/test_mcp_paths.py"]
+note = "looked at without resolving links"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if derived.is_symlink() or not derived.resolve().is_relative_to(root):'''
+new = '''if False:'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the files written beside the run are not looked at"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''_value(given, kind)  # on the raw text'''
+new = '''given  # on the raw text'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the raw value is not checked before resolving"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if Path(given).is_absolute():'''
+new = '''if False:'''
+tests = ["tests/test_mcp_paths.py"]
+note = "an absolute path is accepted"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if target.suffix != SUFFIX[kind]:'''
+new = '''if False:'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the suffix is not looked at"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''    return str(target)'''
+new = '''    return given'''
+tests = ["tests/test_mcp_server.py"]
+note = "the command gets the given path, not the resolved one"
