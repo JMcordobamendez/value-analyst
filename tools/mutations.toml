@@ -23030,7 +23030,7 @@ note = "a quotation is not sought on the page"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''(?<!\d)(?<!\d[,.])'''
+old = '''(?<!\d)(?<!\d[,.'])'''
 new = '''(?<!\d)'''
 tests = ["tests/test_sharecount.py"]
 note = "a number inside another is found"
@@ -23042,3 +23042,256 @@ old = '''for what, number in (("ordinary", ordinary), ("treasury", treasury)):''
 new = '''for what, number in (("ordinary", ordinary),):'''
 tests = ["tests/test_sharecount.py"]
 note = "the treasury shares need not be quoted"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if when > today:'''
+new = '''if when >= today:'''
+tests = ["tests/test_sharecount.py"]
+note = "a count dated today is refused"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if ELLIPSIS.search(quote):'''
+new = '''if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "an ellipsis is allowed"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''< MIN_QUOTE_WORDS:'''
+new = '''< 0:'''
+tests = ["tests/test_sharecount.py"]
+note = "a quotation of numbers only is allowed"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if not 1 <= len(quotes) <= MAX_QUOTES:'''
+new = '''if not 1 <= len(quotes):'''
+tests = ["tests/test_sharecount.py"]
+note = "more than three quotations"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if page < 1 or ordinary <= 0 or not 0 <= treasury < ordinary:'''
+new = '''if page < 1:'''
+tests = ["tests/test_sharecount.py"]
+note = "the bounds of the shares are gone"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if not reason.strip():'''
+new = '''if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "no justification is needed"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''    _check_form(page, ordinary, treasury, quotes, reason)
+'''
+new = ''''''
+tests = ["tests/test_sharecount.py"]
+note = "the form is not checked"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''(?!\d)(?![,.']\d)'''
+new = '''(?![,.']\d)'''
+tests = ["tests/test_sharecount.py"]
+note = "a digit may follow a number"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''(?<!\d)(?<!\d[,.'])'''
+new = '''(?<!\d[,.'])'''
+tests = ["tests/test_sharecount.py"]
+note = "a digit may precede a number"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''(?<!\d[,.'])'''
+new = '''(?<!\d[,.])'''
+tests = ["tests/test_sharecount.py"]
+note = "an apostrophe may precede a number inside another"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''(?![,.']\d)'''
+new = '''(?![,.]\d)'''
+tests = ["tests/test_sharecount.py"]
+note = "an apostrophe may follow a number before more digits"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''SEPARATORS = (",", ".", " ", "'")'''
+new = '''SEPARATORS = (",", ".", " ")'''
+tests = ["tests/test_sharecount.py"]
+note = "the apostrophe is no separator"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''SEPARATORS = (",", ".", " ", "'")'''
+new = '''SEPARATORS = (",", ".", "'")'''
+tests = ["tests/test_sharecount.py"]
+note = "the space is no separator"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''year = max(f.fiscal_year for f in known)'''
+new = '''year = min(f.fiscal_year for f in known)'''
+tests = ["tests/test_sharecount.py"]
+note = "the earliest year is taken"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if f.fiscal_year == fiscal_year and f.value is not None'''
+new = '''if f.value is not None'''
+tests = ["tests/test_sharecount.py"]
+note = "the facts of every year are mixed"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''    if reference <= 0:'''
+new = '''    if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a negative average is used"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''    if reference <= 0:'''
+new = '''    if reference < 0:'''
+tests = ["tests/test_sharecount.py"]
+note = "an average of 0 is divided by"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if abs(ratio - 1) > TOLERANCE:'''
+new = '''if abs(ratio - 1) >= TOLERANCE:'''
+tests = ["tests/test_sharecount.py"]
+note = "the edge of the tolerance is outside"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''TOLERANCE = Decimal("0.15")'''
+new = '''TOLERANCE = Decimal("0.40")'''
+tests = ["tests/test_sharecount.py"]
+note = "the tolerance is 40 per cent"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''TOLERANCE = Decimal("0.15")'''
+new = '''TOLERANCE = Decimal("0.10")'''
+tests = ["tests/test_sharecount.py"]
+note = "the tolerance is 10 per cent"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''    if latest is None:
+        raise'''
+new = '''    if False:
+        raise'''
+tests = ["tests/test_sharecount.py"]
+note = "a company with no stored year crashes"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if not current.active:'''
+new = '''if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a count removed is removed again"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if number not in figures or not quotes_number(quotes, number):'''
+new = '''if not quotes_number(quotes, number):'''
+tests = ["tests/test_sharecount.py"]
+note = "a piece of a printed number is a figure"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if value == value.to_integral_value() and not inside_a_longer:'''
+new = '''if value == value.to_integral_value():'''
+tests = ["tests/test_sharecount.py"]
+note = "a figure inside a longer one counts"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''text = normalise_for_match(quote)
+'''
+new = '''text = quote
+'''
+tests = ["tests/test_sharecount.py"]
+note = "the number is sought in the raw quotation"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''canonical = when.isoformat() == as_of'''
+new = '''canonical = True'''
+tests = ["tests/test_sharecount.py"]
+note = "a date in another ISO form is taken"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if not _eps_bounds_the_average(got["eps_basic"]):'''
+new = '''if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a rounded EPS gives the average"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''return half <= abs(eps) * EPS_PRECISION'''
+new = '''return half < abs(eps) * EPS_PRECISION'''
+tests = ["tests/test_sharecount.py"]
+note = "the edge of the EPS precision is outside"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''EPS_PRECISION = Decimal("0.01")'''
+new = '''EPS_PRECISION = Decimal("0.05")'''
+tests = ["tests/test_sharecount.py"]
+note = "the EPS precision is 5 per cent"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''    if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:'''
+new = '''    if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "an unknown company is not refused"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''    if abs(shown - 1) <= TOLERANCE:'''
+new = '''    if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a refusal shows a ratio inside the tolerance"

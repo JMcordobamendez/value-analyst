@@ -5,14 +5,16 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from pdf_support import Page, make_pdf
+from pdf_support import SPACE, NumberFormat, Page, make_pdf
 
-from valor.model import Fact, Source, Status
+from valor.model import NO_FILING_FOR_YEAR, Fact, Source, Status
+from valor.pdf.text import TextError
 from valor.sharecount import (
     ShareCountError,
     active_share_count,
     add_share_count,
     cross_check,
+    latest_year,
     quotes_number,
     remove_share_count,
     with_share_count,
@@ -35,10 +37,10 @@ GOOD = dict(page=1, ordinary=141_331_634, treasury=3_691_345, as_of="2026-08-31"
             reason="the registrar's count at the close of fiscal 2026, ordinary shares only")
 
 
-def _facts(**values):
+def _facts(year=2026, end="2026-08-31", **values):
     lines = {"net_profit_attrib": Decimal("170000000"), "eps_basic": Decimal("1.21"),
              "total_assets": Decimal("9000000000")} | values
-    return [Fact(LEI, line, 2026, "2026-08-31", Source.ESEF_XBRL, Status.OFFICIAL, value=v)
+    return [Fact(LEI, line, year, end, Source.ESEF_XBRL, Status.OFFICIAL, value=v)
             for line, v in lines.items() if v is not None]
 
 
@@ -139,6 +141,10 @@ def test_one_count_in_force_a_company_and_a_removed_one_frees_the_place(store, p
     ("issued 141,331,634 shares", True), ("issued 141 331 634", True), ("issued 141.331.634", True),
     ("issued 141 331 634", True), ("issued 141331634", True),
     ("issued 1,141,331,634", False), ("issued 141,331,634.5", False), ("issued 141,331,63", False),
+    ("issued 141\u00a0331\u00a0634", True), ("issued 141\u2009331\u2009634", True),
+    ("issued 141'331'634", True), ("issued 141\u2019331\u2019634", True),
+    ("issued 1'141'331'634", False), ("issued 1\u2019141\u2019331\u2019634", False),
+    ("issued 1141331634", False), ("issued 1413316345", False), ("issued 141,331,634.", True),
 ])
 def test_a_printed_number_is_found_with_its_separators_and_not_inside_another(text, found):
     assert quotes_number([text], 141_331_634) is found
@@ -151,3 +157,216 @@ def test_an_active_count_is_put_on_the_company_and_an_older_one_is_marked(store,
     assert company.detail["official_count"]["shares"] == "137640289"
     later = with_share_count(Company(company_id=LEI, name="Pluxee N.V."), count, "2027-08-31")
     assert later.detail["official_count"]["status"] == "older_than_annual"
+
+
+# ---- fix round 1 -------------------------------------------------------------------------------------
+
+APOSTROPHE = NumberFormat(".", "'")
+
+
+NUMERIC = dataclasses.replace(OWNERSHIP, rows=(
+    ("Ordinary Shares issued", 141_331_634, 147_174_692), ("Treasury shares held", 3_691_345, 1_566_385),
+    ("Special voting shares", 63_040_363, 63_040_363),
+    ("Total shares of every class", 204_371_997, 210_215_055)))
+
+
+def _forms(fmt, tmp_path):
+    return make_pdf(tmp_path / "forms.pdf", [NUMERIC], fmt)
+
+
+def _quotes(sep):
+    return [f"Ordinary Shares issued 141{sep}331{sep}634 147{sep}174{sep}692",
+            f"Treasury shares held 3{sep}691{sep}345 1{sep}566{sep}385"]
+
+
+@pytest.mark.parametrize(("fmt", "sep"), [(SPACE, " "), (APOSTROPHE, "'")])
+def test_a_count_on_a_page_that_groups_with_spaces_or_apostrophes_is_recorded(store, tmp_path, fmt, sep):
+    assert _add(store, _forms(fmt, tmp_path), quotes=_quotes(sep)).outstanding == 137_640_289
+
+
+@pytest.mark.parametrize(("fmt", "sep"), [(SPACE, " "), (APOSTROPHE, "'"), (None, ",")])
+@pytest.mark.parametrize("treasury", [3, 345, 691_345, 1_566])
+def test_a_piece_of_a_printed_number_is_not_a_count(store, tmp_path, fmt, sep, treasury):
+    pdf = _forms(fmt, tmp_path) if fmt else make_pdf(tmp_path / "en.pdf", [OWNERSHIP])  # EN: commas
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, treasury=treasury, quotes=_quotes(sep))
+    assert caught.value.code == "share_count_number_not_quoted"
+    assert active_share_count(store, LEI) is None
+
+
+def test_the_ordinary_shares_must_be_a_whole_printed_figure_too(store, tmp_path):
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, _forms(SPACE, tmp_path), ordinary=141_331_635, quotes=_quotes(" "))
+    assert caught.value.code == "share_count_number_not_quoted"
+
+
+def test_two_rows_that_join_into_a_number_the_page_does_not_print_are_refused(store, tmp_path):
+    rows = (NUMERIC.rows[0], ("Treasury shares bought back in note", "3", None),
+            ("691 345 shares were cancelled", None, None))
+    page = dataclasses.replace(NUMERIC, rows=rows)
+    pdf = make_pdf(tmp_path / "joined.pdf", [page], SPACE)
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, treasury=3_691_345, quotes=["Ordinary Shares issued 141 331 634 147 174 692",
+                                                     "bought back in note 3 691 345 shares were cancelled"])
+    assert caught.value.code == "share_count_number_not_quoted"
+
+
+@pytest.mark.parametrize("as_of", ["20260101", "2026-W01-1", "2026-W30", "2026-8-31", "2026-08-31T00",
+                                   " 2026-08-31"])
+def test_a_date_that_is_not_exactly_year_month_day_is_a_usage_error(store, pdf, as_of):
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, as_of=as_of)
+    assert caught.value.code == "usage"
+
+
+def test_a_count_dated_today_or_at_the_close_is_accepted(store, pdf):
+    assert _add(store, pdf, as_of="2026-11-19").as_of == "2026-11-19"
+    remove_share_count(store, active_share_count(store, LEI).id)
+    assert _add(store, pdf, as_of="2026-08-31").as_of == "2026-08-31"
+
+
+@pytest.mark.parametrize("changes", [
+    dict(quotes=["Ordinary Shares issued … 141,331,634", "Treasury shares held 3,691,345 1,566,385"]),
+    dict(quotes=["Ordinary Shares issued 141,331,634 [...] 147,174,692", "Treasury shares held 3,691,345"]),
+    dict(quotes=["141,331,634 147,174,692", "Treasury shares held 3,691,345 1,566,385"]),
+    dict(quotes=["Ordinary Shares 141,331,634", "Treasury shares held 3,691,345 1,566,385"]),
+    dict(quotes=[]),
+    dict(quotes=["Ordinary Shares issued 141,331,634 147,174,692", "Treasury shares held 3,691,345 1,566,385",
+                 "Special voting shares 63,040,363 63,040,363", "Total shares of every class 204,371,997"]),
+    dict(ordinary=0), dict(ordinary=-1), dict(treasury=-1), dict(treasury=141_331_634),
+    dict(treasury=141_331_635), dict(reason="  "), dict(reason=""), dict(page=0), dict(page=-1),
+])
+def test_a_malformed_request_is_a_usage_error(store, pdf, changes):
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, **changes)
+    assert caught.value.code == "usage"
+
+
+def test_one_to_three_quotations_are_taken(store, pdf):
+    assert _add(store, pdf, quotes=GOOD["quotes"][:1] + GOOD["quotes"][1:]
+                + ["Special voting shares 63,040,363 63,040,363"]).active
+
+
+def test_a_page_outside_the_pdf_is_the_text_error_of_the_pdf_plan(store, pdf):
+    with pytest.raises(TextError) as caught:
+        _add(store, pdf, page=2)
+    assert caught.value.code == "page_out_of_range"
+
+
+def test_a_company_the_store_does_not_know_is_its_own_error(store, pdf):
+    with pytest.raises(ShareCountError) as caught:
+        add_share_count(store, company_id="lei:UNKNOWN", pdf=pdf, facts=_facts(), today=TODAY, **GOOD)
+    assert caught.value.code == "share_count_unknown_company"
+
+
+def test_a_count_removed_cannot_be_removed_again(store, pdf):
+    count = _add(store, pdf)
+    remove_share_count(store, count.id)
+    with pytest.raises(ShareCountError) as caught:
+        remove_share_count(store, count.id)
+    assert caught.value.code == "share_count_not_found"
+
+
+def test_without_a_stored_year_there_is_no_count(store, pdf):
+    with pytest.raises(ShareCountError) as caught:
+        add_share_count(store, company_id=LEI, pdf=pdf, facts=[], today=TODAY, **GOOD)
+    assert caught.value.code == "share_count_not_cross_checked"
+
+
+def test_the_latest_year_is_the_latest_one_with_a_figure():
+    facts = [*_facts(2025, "2025-08-31"), *_facts(2027, "2027-08-31"), *_facts(2026, "2026-08-31"),
+             Fact(LEI, "revenue", 2028, "2028-08-31", Source.ESEF_XBRL, Status.MISSING,
+                  reason=NO_FILING_FOR_YEAR)]
+    assert latest_year(facts) == (2027, "2027-08-31")
+    assert latest_year([]) is None
+
+
+@pytest.mark.parametrize(("outstanding", "refused"), [(11_500, False), (8_500, False), (11_501, True),
+                                                      (8_499, True)])
+def test_the_tolerance_is_fifteen_per_cent_and_its_edge_is_inside(outstanding, refused):
+    facts = _facts(shares_basic=Decimal(10_000))
+    if refused:
+        with pytest.raises(ShareCountError) as caught:
+            cross_check(facts, 2026, outstanding)
+        assert caught.value.code == "share_count_cross_check"
+    else:
+        assert cross_check(facts, 2026, outstanding)["tolerance"] == "0.15"
+
+
+@pytest.mark.parametrize(("outstanding", "shown"), [(11_501, "1.151"), (8_499, "0.849"), (11_504, "1.151")])
+def test_a_refusal_never_shows_a_ratio_that_is_inside_the_tolerance(outstanding, shown):
+    with pytest.raises(ShareCountError) as caught:
+        cross_check(_facts(shares_basic=Decimal(10_000)), 2026, outstanding)
+    assert f"ratio {shown}, tolerance 0.15" in str(caught.value)
+
+
+def test_the_refusal_states_the_figures_and_suggests_no_cause(store, pdf):
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, ordinary=204_371_997, quotes=["Total shares of every class 204,371,997 210,215,055",
+                                                       "Treasury shares held 3,691,345 1,566,385"])
+    message = str(caught.value)
+    assert "?" not in message
+    assert all(word not in message.lower() for word in ("ordinary", "class", "special", "treasury"))
+    for figure in ("200680652", "140495868", "1.428", "0.15", "net_profit_attrib"):
+        assert figure in message
+
+
+def test_the_weighted_shares_of_the_last_year_only_are_the_reference():
+    older = [Fact(LEI, "shares_basic", 2025, "2025-08-31", Source.ESEF_XBRL, Status.OFFICIAL,
+                  value=Decimal(1))]
+    entry = cross_check([*older, *_facts()], 2026, 137_640_289)
+    assert entry["basis"] == "net_profit_attrib/eps_basic" and entry["fiscal_year"] == 2026
+    mixed = [f for f in _facts() if f.line_item != "eps_basic"] + _facts(2025, "2025-08-31")
+    with pytest.raises(ShareCountError) as caught:  # the profit of 2026 and the EPS of 2025 are not mixed
+        cross_check(mixed, 2026, 137_640_289)
+    assert caught.value.code == "share_count_not_cross_checked"
+
+
+@pytest.mark.parametrize("values", [dict(eps_basic=Decimal("0.00")), dict(eps_basic=Decimal("-1.21")),
+                                    dict(net_profit_attrib=Decimal(0)), dict(net_profit_attrib=None)])
+def test_an_eps_that_gives_no_positive_average_cannot_check_a_count(values):
+    with pytest.raises(ShareCountError) as caught:
+        cross_check(_facts(**values), 2026, 137_640_289)
+    assert caught.value.code == "share_count_not_cross_checked"
+
+
+def test_a_loss_year_checks_the_count_by_the_ratio_of_two_negatives():
+    facts = _facts(net_profit_attrib=Decimal("-170000000"), eps_basic=Decimal("-1.21"))
+    assert cross_check(facts, 2026, 137_640_289)["ratio"] == "0.980"
+
+
+def test_an_eps_printed_with_too_few_digits_cannot_check_a_count():
+    # 3.5m of profit, printed as an EPS of 0.02 (the true 0.0249): the implied average is 25 % off, and the
+    # count of every class (1.147) would pass while the right one (0.787) would not: neither is judged
+    facts = _facts(net_profit_attrib=Decimal("3500000"), eps_basic=Decimal("0.02"))
+    for outstanding in (200_680_652, 137_640_289):
+        with pytest.raises(ShareCountError) as caught:
+            cross_check(facts, 2026, outstanding)
+        assert caught.value.code == "share_count_not_cross_checked"
+
+
+@pytest.mark.parametrize(("eps", "checked"), [("0.50", True), ("0.49", False), ("1.21", True),
+                                              ("0.5", False), ("12.0", True)])
+def test_an_eps_is_precise_enough_when_half_its_last_digit_is_one_per_cent_of_it_at_most(eps, checked):
+    facts = _facts(net_profit_attrib=Decimal("50000000"), eps_basic=Decimal(eps))
+    reference = 50_000_000 / Decimal(eps)
+    if checked:
+        assert cross_check(facts, 2026, int(reference))["basis"] == "net_profit_attrib/eps_basic"
+    else:
+        with pytest.raises(ShareCountError) as caught:
+            cross_check(facts, 2026, int(reference))
+        assert caught.value.code == "share_count_not_cross_checked"
+
+
+def test_with_a_missing_latest_close_an_official_count_is_ok(store, pdf):
+    count = _add(store, pdf)
+    company = Company(company_id=LEI, name="P")
+    assert with_share_count(company, count, None).detail["official_count"]["status"] == "ok"
+    assert with_share_count(company, None, "2026-08-31").detail is None
+
+
+@pytest.mark.parametrize("text", [f"Treasury shares held {grouped}" for grouped in (
+    "3'691'345", "3\u2019691\u2019345", "3,\u200b691,345", "3,\u00ad691,345", "3.691.345", "3,691,345")])
+@pytest.mark.parametrize("piece", [3, 345, 691_345])
+def test_a_piece_of_a_grouped_number_is_not_printed(text, piece):
+    assert not quotes_number([text], piece)

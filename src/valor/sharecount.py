@@ -6,8 +6,10 @@ The engine checks what it can: that each quotation is on the cited page of the P
 the two numbers are printed in them, that the date is neither in the future nor before the close of the
 latest stored fiscal year, and a cross-check: the shares outstanding (ordinary minus treasury) against the
 weighted average shares of that year, or the net profit attributable over the basic EPS, within
-``TOLERANCE``. Whether the count is of the ordinary shares outstanding is a
-judgement: the run lists it, and the interrogation asks one mandatory question about it.
+``TOLERANCE`` (the profit over the EPS only when the printed EPS bounds the average within
+``EPS_PRECISION``). Each of the two numbers must be a whole figure the page prints, as the gap rule of
+``pdf.text.figures`` reads it, and be printed in a quotation. Whether the count is of the ordinary shares
+outstanding is a judgement: the run lists it, and the interrogation asks one mandatory question about it.
 """
 
 from __future__ import annotations
@@ -18,13 +20,14 @@ import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_DOWN, ROUND_UP, Decimal
 from pathlib import Path
 from typing import Any
 
 from valor.citations import ELLIPSIS, occurs
 from valor.documents import normalise_for_match
 from valor.model import Fact
+from valor.pdf import printed
 from valor.pdf import text as pdf_text
 from valor.runfile import sha256_file
 from valor.store import Company, Store
@@ -32,8 +35,11 @@ from valor.store import Company, Store
 TOLERANCE = Decimal("0.15")  # |outstanding / weighted - 1|: buybacks of a year pass, a 3:2 split does not
 MAX_QUOTES = 3
 MIN_QUOTE_WORDS = 3
-SEPARATORS = (",", ".", " ", " ", " ", " ", "'", "’")
-NO_FILING_FOR_YEAR = "no_filing_for_year"
+EPS_PRECISION = Decimal("0.01")  # the printed EPS must bound the implied average shares within this
+# the thousands separators of a quotation once normalised: a no-break, thin or narrow space is a space and
+# a typographic apostrophe is ``'`` (``normalise_for_match``)
+SEPARATORS = (",", ".", " ", "'")
+DECIMALS = (".", ",")
 
 
 class ShareCountError(ValueError):
@@ -81,23 +87,70 @@ def _grouped(n: int, separator: str) -> str:
 
 
 def quotes_number(quotes: Sequence[str], n: int) -> bool:
-    """Whether a quotation prints ``n``, with or without a thousands separator, and not inside a longer
-    number (``1,141,331,634``) or before decimals (``141,331,634.5``)."""
+    """Whether a quotation, as it is matched on the page, prints ``n`` with or without a thousands separator,
+    and not inside a longer number (``1,141,331,634``, ``1'141'331'634``) or before decimals
+    (``141,331,634.5``). A number grouped with spaces next to another is not split here: the page decides
+    (``printed_figures``)."""
     forms = {str(n), *(_grouped(n, s) for s in SEPARATORS)}
     for quote in quotes:
+        text = normalise_for_match(quote)
         for form in forms:
-            if re.search(rf"(?<!\d)(?<!\d[,.]){re.escape(form)}(?!\d)(?![,.]\d)", quote):
+            if re.search(rf"(?<!\d)(?<!\d[,.']){re.escape(form)}(?!\d)(?![,.']\d)", text):
                 return True
     return False
 
 
+def printed_figures(pdf: Path, page: int) -> set[int]:
+    """The whole numbers the page prints as figures, by the gap rule of ``pdf.text.figures`` (a space of
+    thousands joins two words, the gap between columns does not): ``3 691 345`` is 3691345 and neither 3
+    nor 345. The page does not say which separator it uses, so every one is tried, and a figure that lies
+    inside a longer one read with another separator is no figure: the ``3`` of ``3 691 345`` is a figure
+    of a page that groups with commas, but not of this one."""
+    found: set[int] = set()
+    for row in pdf_text.rows(pdf, page):
+        read: list[tuple[float, float, Decimal]] = []
+        for thousands in SEPARATORS:
+            for decimal in DECIMALS:
+                if decimal == thousands:
+                    continue
+                for figure in pdf_text.figures(row, decimal=decimal, thousands=thousands):
+                    for negative in ("parentheses", "minus"):
+                        try:
+                            value = printed.parse(figure.text, decimal=decimal, thousands=thousands,
+                                                  negative=negative)
+                        except printed.PrintedError:
+                            continue
+                        read.append((figure.x0, figure.x1, abs(value)))
+        for x0, x1, value in read:
+            inside_a_longer = any(a <= x0 and x1 <= b and (a, b) != (x0, x1) for a, b, _ in read)
+            if value == value.to_integral_value() and not inside_a_longer:
+                found.add(int(value))
+    return found
+
+
 def latest_year(facts: Sequence[Fact]) -> tuple[int, str] | None:
     """The latest fiscal year some filing reports, and its period end."""
-    known = [f for f in facts if f.value is not None and f.reason != NO_FILING_FOR_YEAR]
+    known = [f for f in facts if f.value is not None]
     if not known:
         return None
     year = max(f.fiscal_year for f in known)
     return year, max(f.period_end for f in known if f.fiscal_year == year)
+
+
+def _shown(ratio: Decimal) -> str:
+    """The ratio to three decimals, rounded away from 1 when the usual rounding would land inside the
+    tolerance: a refusal never shows a ratio that is within it."""
+    shown = ratio.quantize(Decimal("0.001"))
+    if abs(shown - 1) <= TOLERANCE:
+        shown = ratio.quantize(Decimal("0.001"), rounding=ROUND_UP if ratio > 1 else ROUND_DOWN)
+    return format(shown, "f")
+
+
+def _eps_bounds_the_average(eps: Decimal) -> bool:
+    """Whether half a unit of the last printed digit of the EPS is at most ``EPS_PRECISION`` of it: the
+    profit over a rounded EPS is only as exact as that."""
+    half = Decimal(1).scaleb(eps.as_tuple().exponent) / 2
+    return half <= abs(eps) * EPS_PRECISION
 
 
 def cross_check(facts: Sequence[Fact], fiscal_year: int, outstanding: int) -> dict[str, Any]:
@@ -106,23 +159,28 @@ def cross_check(facts: Sequence[Fact], fiscal_year: int, outstanding: int) -> di
     if got.get("shares_basic"):
         reference, basis = got["shares_basic"], "shares_basic"
     elif got.get("net_profit_attrib") is not None and got.get("eps_basic"):
+        if not _eps_bounds_the_average(got["eps_basic"]):
+            raise ShareCountError("share_count_not_cross_checked",
+                                  f"the basic EPS of fiscal {fiscal_year} ({got['eps_basic']}) is printed "
+                                  "with too few digits to give the average shares: the count cannot be "
+                                  "checked")
         reference, basis = got["net_profit_attrib"] / got["eps_basic"], "net_profit_attrib/eps_basic"
     else:
         raise ShareCountError("share_count_not_cross_checked",
                               f"fiscal {fiscal_year} has no weighted average shares and no net profit with "
                               "a basic EPS: the count cannot be checked")
     if reference <= 0:
-        raise ShareCountError("share_count_not_cross_checked", f"the {basis} of fiscal {fiscal_year} is not "
-                                                               "positive: the count cannot be checked")
+        raise ShareCountError("share_count_not_cross_checked",
+                              f"the {basis} of fiscal {fiscal_year} is not positive: the count cannot be "
+                              "checked")
     ratio = Decimal(outstanding) / reference
     entry = {"fiscal_year": fiscal_year, "basis": basis,
              "reference": format(reference.quantize(Decimal(1)), "f"),
              "ratio": format(ratio.quantize(Decimal("0.001")), "f"), "tolerance": format(TOLERANCE, "f")}
     if abs(ratio - 1) > TOLERANCE:
         raise ShareCountError("share_count_cross_check",
-                              f"{outstanding} shares outstanding are {entry['ratio']} times the {basis} of "
-                              f"fiscal {fiscal_year} ({entry['reference']}): more than {TOLERANCE} apart: is "
-                              "it the count of the ordinary shares outstanding at that date?")
+                              f"{outstanding} shares outstanding against {entry['reference']} ({basis}, "
+                              f"fiscal {fiscal_year}): ratio {_shown(ratio)}, tolerance {TOLERANCE}")
     return entry
 
 
@@ -142,18 +200,20 @@ def _check_form(page: int, ordinary: int, treasury: int, quotes: Sequence[str], 
         raise ShareCountError("usage", "a share count needs a justification (--reason)")
 
 
-def _check_date(as_of: str, today: date, latest: tuple[int, str] | None) -> date:
+def _check_date(as_of: str, today: date, latest: tuple[int, str] | None) -> None:
     try:
         when = date.fromisoformat(as_of)
+        canonical = when.isoformat() == as_of  # exactly YYYY-MM-DD: not 20260101, not 2026-W01-1
     except ValueError:
-        raise ShareCountError("usage", f"--as-of is a date, YYYY-MM-DD, not {as_of!r}") from None
+        canonical = False
+    if not canonical:
+        raise ShareCountError("usage", f"--as-of is a date, YYYY-MM-DD, not {as_of!r}")
     if when > today:
         raise ShareCountError("share_count_future", f"the count is dated {as_of}, after today ({today})")
-    if latest is not None and as_of < latest[1]:
+    if latest is not None and when < date.fromisoformat(latest[1]):
         raise ShareCountError("share_count_older_than_annual",
                               f"the count is dated {as_of}, before the close of fiscal {latest[0]} "
                               f"({latest[1]}): read the count of that report")
-    return when
 
 
 def _check_page(pdf: Path, page: int, quotes: Sequence[str], ordinary: int, treasury: int) -> None:
@@ -165,10 +225,12 @@ def _check_page(pdf: Path, page: int, quotes: Sequence[str], ordinary: int, trea
         if not occurs([normalise_for_match(quote)], haystack):
             raise ShareCountError("share_count_quote_not_on_page", f"{quote!r} is not on page {page} of "
                                   f"{pdf.name}: quote the words as the page prints them")
+    figures = printed_figures(pdf, page)
     for what, number in (("ordinary", ordinary), ("treasury", treasury)):
-        if not quotes_number(quotes, number):
-            raise ShareCountError("share_count_number_not_quoted", f"the {what} shares ({number}) are not "
-                                  "printed in any quotation: quote the row that gives them")
+        if number not in figures or not quotes_number(quotes, number):
+            raise ShareCountError("share_count_number_not_quoted",
+                                  f"the {what} shares ({number}) are not printed in any quotation as a whole "
+                                  "figure of the page: quote the row that gives them")
 
 
 def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordinary: int, treasury: int,
@@ -176,6 +238,8 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
                     now: datetime | None = None) -> ShareCount:
     """Record a count after every check above; nothing is written if one fails."""
     _check_form(page, ordinary, treasury, quotes, reason)
+    if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:
+        raise ShareCountError("share_count_unknown_company", f"no company {company_id!r} in the store")
     latest = latest_year(facts)
     _check_date(as_of, today, latest)
     _check_page(pdf, page, quotes, ordinary, treasury)

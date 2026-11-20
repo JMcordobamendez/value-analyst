@@ -143,7 +143,8 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # exchange-rate effect): ingestion, as normalise.py is. pdf/labels.py names the lines of the profit for the
 # year only to refuse a continuing-only profit label mapped to them (Task 18a): a guard of the ingestion.
 # sharecount.py compares a recorded share count with the weighted shares, or the profit over the basic EPS,
-# of the last fiscal year to refuse it (Plan 7, Task 6): a guard of what is recorded, it shows no figure.
+# of the last fiscal year to refuse it (Plan 7, Task 6): it computes the reference it records with the count,
+# and no metric reads it.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py")
 
