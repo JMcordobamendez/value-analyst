@@ -22505,3 +22505,19 @@ old = '''                          or getattr(args, "table", False)):'''
 new = '''                          or False):'''
 tests = ["tests/test_cli_read_only.py"]
 note = "main's second layer does not look at --table"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''    if not text or text.startswith("-") or "\x00" in text:'''
+new = '''    if not text or "\x00" in text:'''
+tests = ["tests/test_mcp_server.py"]
+note = "a value starting with - passes"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''is_error=answer.exit_code != cli.EXIT_OK)'''
+new = '''is_error=False)'''
+tests = ["tests/test_mcp_server.py"]
+note = "is_error is always false"

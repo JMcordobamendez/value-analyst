@@ -1,0 +1,160 @@
+"""The read-only MCP server (spec, «Interfaces»): the read operations of the engine for an agent that cannot
+run code (Hermes, phase 2), on companies already fetched from the command line.
+
+Each tool runs the ``valor`` command of the same name through ``cli.run_read_only``: offline, on a read-only
+store, and answering with the JSON the command would have printed (``structured_content``, and the same text
+in ``content``). The write operations (``fetch``, ``override``, ``pdf-import`` and the other judgements) are
+not here. Paths of notes and run files are relative to the server's root (``confined``).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Callable, Mapping
+from pathlib import Path
+
+from mcp.server.mcpserver import MCPServer
+from mcp_types import CallToolResult, TextContent, ToolAnnotations
+
+from valor import cli
+
+NAME = "valor"
+INSTRUCTIONS = ("Read-only access to the valor engine: companies already fetched with the valor command "
+                "line. "
+                "Nothing here fetches, overrides or imports. Each tool answers with the JSON of the valor "
+                "command of the same name; an error has an `error` code. Note and run paths are relative to "
+                "the server's root folder.")
+READ_TOOLS = ("status", "find", "accounts", "gaps", "metrics", "latest", "graham", "compare", "report_tables")
+FILE_TOOLS = ("report_tables", "render_note", "check_note")  # they write a run file, a note or its check
+READS = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True,
+                        open_world_hint=False)
+WRITES_FILES = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True,
+                               open_world_hint=False)
+
+
+class Refused(ValueError):
+    """An argument the server refuses before running anything; ``code`` is the JSON ``error``."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _value(text: str, what: str) -> str:
+    """A value passed on to the command line: never empty, never an option (``-h`` would print the help)."""
+    if not text or text.startswith("-") or "\x00" in text:
+        raise Refused("usage", f"{what} must not be empty, contain a NUL or begin with '-': {text!r}")
+    return text
+
+
+def _number(value: int, what: str) -> str:
+    return _value(str(value), what)
+
+
+def _result(answer: cli.Answer) -> CallToolResult:
+    text = json.dumps(answer.payload, ensure_ascii=False)
+    return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=answer.payload,
+                          is_error=answer.exit_code != cli.EXIT_OK)
+
+
+def build_server(root: Path, env: Mapping[str, str] | None = None) -> MCPServer:
+    base = Path(root).resolve(strict=True)
+    if not base.is_dir():
+        raise NotADirectoryError(f"the root {root} is not a folder")
+    environ = dict(os.environ if env is None else env)
+    server = MCPServer(NAME, instructions=INSTRUCTIONS)
+
+    def run(build: Callable[[], list[str]]) -> CallToolResult:
+        try:
+            argv = build()
+        except Refused as exc:
+            return _result(cli.Answer(cli.EXIT_ERROR, {"error": exc.code, "message": str(exc)}))
+        return _result(cli.run_read_only(argv, environ))
+
+    @server.tool(name="status", annotations=READS)
+    def status() -> CallToolResult:
+        """Which companies and fiscal years are already fetched."""
+        return run(lambda: ["status"])
+
+    @server.tool(name="find", annotations=READS)
+    def find(query: str) -> CallToolResult:
+        """Resolve a ticker, a name, an ISIN or an LEI from what is already cached (no network)."""
+        return run(lambda: ["find", _value(query, "query")])
+
+    @server.tool(name="accounts", annotations=READS)
+    def accounts(company: str, years: int = 10) -> CallToolResult:
+        """The stored chart of accounts of a fetched company, line items by fiscal year, with their marks."""
+        return run(lambda: ["accounts", _value(company, "company"), "--years", _number(years, "years")])
+
+    @server.tool(name="gaps", annotations=READS)
+    def gaps(company: str) -> CallToolResult:
+        """What is missing, disputed or unmapped for a fetched company, and the judgements in force."""
+        return run(lambda: ["gaps", _value(company, "company")])
+
+    @server.tool(name="metrics", annotations=READS)
+    def metrics(company: str, years: int = 10, fcf_window: int | None = None, lynch: str | None = None,
+                cost_of_capital: str | None = None) -> CallToolResult:
+        """Every metric of the spec, year by year, from stored data and the latest stored quote."""
+        def argv() -> list[str]:
+            out = ["metrics", _value(company, "company"), "--years", _number(years, "years")]
+            if fcf_window is not None:
+                out += ["--fcf-window", _number(fcf_window, "fcf_window")]
+            if lynch is not None:
+                out += ["--lynch", _value(lynch, "lynch")]
+            if cost_of_capital is not None:
+                out += ["--cost-of-capital", _value(cost_of_capital, "cost_of_capital")]
+            return out
+        return run(argv)
+
+    @server.tool(name="latest", annotations=READS)
+    def latest(company: str) -> CallToolResult:
+        """The latest quarter, year to date and last twelve months of a fetched company."""
+        return run(lambda: ["latest", _value(company, "company")])
+
+    @server.tool(name="graham", annotations=READS)
+    def graham(company: str, min_revenue_eur: str | None = None) -> CallToolResult:
+        """Graham's seven defensive criteria, from stored data."""
+        def argv() -> list[str]:
+            out = ["graham", _value(company, "company")]
+            if min_revenue_eur is not None:
+                out += ["--min-revenue-eur", _value(min_revenue_eur, "min_revenue_eur")]
+            return out
+        return run(argv)
+
+    @server.tool(name="compare", annotations=READS)
+    def compare(company: str, peers: list[str]) -> CallToolResult:
+        """The company and its peers side by side, in euros; a peer not fetched is listed as not covered."""
+        return run(lambda: ["compare", _value(company, "company"), *(_value(p, "peer") for p in peers)])
+
+    @server.tool(name="report_tables", annotations=WRITES_FILES)
+    def report_tables(company: str, peers: list[str] | None = None, years: int = 10,
+                      fcf_window: int | None = None, lynch: str | None = None,
+                      min_revenue_eur: str | None = None, run_file: str | None = None) -> CallToolResult:
+        """Every table of the report as Markdown; with run_file (relative to the root), also the run file."""
+        def argv() -> list[str]:
+            out = ["report-tables", _value(company, "company"), "--years", _number(years, "years")]
+            if peers is not None:
+                out += ["--peers", *(_value(p, "peer") for p in peers)]
+            if fcf_window is not None:
+                out += ["--fcf-window", _number(fcf_window, "fcf_window")]
+            if lynch is not None:
+                out += ["--lynch", _value(lynch, "lynch")]
+            if min_revenue_eur is not None:
+                out += ["--min-revenue-eur", _value(min_revenue_eur, "min_revenue_eur")]
+            if run_file is not None:
+                out += ["--run", _value(run_file, "run_file")]  # Task 4: confined to the root
+            return out
+        return run(argv)
+
+    @server.tool(name="render_note", annotations=WRITES_FILES)
+    def render_note(note: str, run_file: str) -> CallToolResult:
+        """Put the engine's figures and tables into a note (rewritten in place), from its run file."""
+        return run(lambda: ["render-note", _value(note, "note"), _value(run_file, "run_file")])
+
+    @server.tool(name="check_note", annotations=WRITES_FILES)
+    def check_note(note: str, run_file: str) -> CallToolResult:
+        """Check every number of a rendered note against its run file (writes <run>.check.json beside it)."""
+        return run(lambda: ["check-note", _value(note, "note"), _value(run_file, "run_file")])
+
+    return server
