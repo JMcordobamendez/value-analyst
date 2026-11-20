@@ -200,14 +200,15 @@ def test_the_ordinary_shares_must_be_a_whole_printed_figure_too(store, tmp_path)
     assert caught.value.code == "share_count_number_not_quoted"
 
 
-def test_two_rows_that_join_into_a_number_the_page_does_not_print_are_refused(store, tmp_path):
+@pytest.mark.parametrize("treasury", [3, 691_345, 3_691_345])
+def test_two_rows_that_join_into_a_number_the_page_does_not_print_are_refused(store, tmp_path, treasury):
     rows = (NUMERIC.rows[0], ("Treasury shares bought back in note", "3", None),
             ("691 345 shares were cancelled", None, None))
     page = dataclasses.replace(NUMERIC, rows=rows)
     pdf = make_pdf(tmp_path / "joined.pdf", [page], SPACE)
     with pytest.raises(ShareCountError) as caught:
-        _add(store, pdf, treasury=3_691_345, quotes=["Ordinary Shares issued 141 331 634 147 174 692",
-                                                     "bought back in note 3 691 345 shares were cancelled"])
+        _add(store, pdf, treasury=treasury, quotes=["Ordinary Shares issued 141 331 634 147 174 692",
+                                                    "bought back in note 3 691 345 shares were cancelled"])
     assert caught.value.code == "share_count_number_not_quoted"
 
 
@@ -370,3 +371,112 @@ def test_with_a_missing_latest_close_an_official_count_is_ok(store, pdf):
 @pytest.mark.parametrize("piece", [3, 345, 691_345])
 def test_a_piece_of_a_grouped_number_is_not_printed(text, piece):
     assert not quotes_number([text], piece)
+
+
+# ---- fix round 2: the figure is the one the quotation matched ------------------------------------------
+
+SPACED = _quotes(" ")
+
+
+def _refused(store, pdf, **changes):
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, **changes)
+    assert caught.value.code == "share_count_number_not_quoted"
+    assert active_share_count(store, LEI) is None
+
+
+@pytest.mark.parametrize(("footer", "treasury"), [("345", 345), ("3", 3), ("- 691 -", 691), ("1", 1)])
+def test_a_piece_of_the_number_that_the_page_prints_elsewhere_is_not_a_count(store, tmp_path, footer,
+                                                                           treasury):
+    pdf = make_pdf(tmp_path / "footer.pdf", [dataclasses.replace(NUMERIC, footer=footer)], SPACE)
+    _refused(store, pdf, treasury=treasury, quotes=SPACED)
+
+
+def test_a_piece_of_the_number_that_a_note_of_the_page_prints_is_not_a_count(store, tmp_path):
+    rows = (*NUMERIC.rows, ("Shares held under note (3) of the plan", None, None))
+    pdf = make_pdf(tmp_path / "note.pdf", [dataclasses.replace(NUMERIC, rows=rows)], SPACE)
+    _refused(store, pdf, treasury=3, quotes=SPACED)
+
+
+@pytest.mark.parametrize("treasury", [3_691, 345, 3_691_345])
+def test_a_number_broken_across_two_lines_is_not_a_count(store, tmp_path, treasury):
+    rows = (NUMERIC.rows[0], ("The company held 3 691", None, None),
+            ("345 treasury shares at the close", None, None))
+    pdf = make_pdf(tmp_path / "broken.pdf", [dataclasses.replace(NUMERIC, rows=rows)], SPACE)
+    quotes = [SPACED[0], "The company held 3 691 345 treasury shares at"]
+    _refused(store, pdf, treasury=treasury, quotes=quotes)
+
+
+@pytest.mark.parametrize("treasury", [3, 691, 345])
+def test_a_piece_of_a_number_in_parentheses_on_a_page_grouped_with_spaces_is_not_a_count(store, tmp_path,
+                                                                                         treasury):
+    rows = (NUMERIC.rows[0], ("Treasury shares held", -3_691_345, -1_566_385), *NUMERIC.rows[2:])
+    pdf = make_pdf(tmp_path / "negative.pdf", [dataclasses.replace(NUMERIC, rows=rows)], SPACE)
+    quotes = [SPACED[0], "Treasury shares held (3 691 345) (1 566 385)"]
+    _refused(store, pdf, treasury=treasury, quotes=quotes)
+
+
+@pytest.mark.parametrize("treasury", [2, 1])
+def test_a_decimal_of_the_page_is_not_cut_into_a_whole_figure(store, tmp_path, treasury):
+    rows = (NUMERIC.rows[0], ("Treasury shares held", 2_691_345, 1_566_385),
+            ("Treasury shares as a per cent of the capital", "2.6", "1.1"))
+    pdf = make_pdf(tmp_path / "percent.pdf", [dataclasses.replace(NUMERIC, rows=rows)], SPACE)
+    _refused(store, pdf, treasury=treasury, quotes=[
+        SPACED[0], "Treasury shares held 2 691 345 1 566 385",
+        "Treasury shares as a per cent of the capital 2.6 1.1"])
+
+
+def _free_pdf(path, lines, font=None):
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    c = canvas.Canvas(str(path), pagesize=A4)
+    c.setFont(font or "Helvetica", 10)
+    for x, y, text in lines:
+        c.drawString(x, y, text)
+    c.showPage()
+    c.save()
+    return path
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u2009", "\u202f"])
+def test_the_right_count_is_recorded_on_a_page_grouped_with_a_no_break_thin_or_narrow_space(store, tmp_path,
+                                                                                              space):
+    from pdf_support import unicode_font
+
+    def grouped(n):
+        return f"{n:,}".replace(",", space)
+
+    lines = [(50, 780, "Number of shares at the end of each fiscal year, as recorded by the registrar of the"
+                       " company."),
+             (50, 740, f"Ordinary Shares issued {grouped(141_331_634)}"), (400, 740, grouped(147_174_692)),
+             (50, 724, f"Treasury shares held {grouped(3_691_345)}"), (400, 724, grouped(1_566_385))]
+    pdf = _free_pdf(tmp_path / "exotic.pdf", lines, unicode_font())
+    quotes = [f"Ordinary Shares issued {grouped(141_331_634)} {grouped(147_174_692)}",
+              f"Treasury shares held {grouped(3_691_345)} {grouped(1_566_385)}"]
+    assert _add(store, pdf, quotes=quotes).outstanding == 137_640_289
+    remove_share_count(store, active_share_count(store, LEI).id)
+    _refused(store, pdf, treasury=691_345, quotes=quotes)
+
+
+ES_FORMAT = NumberFormat(",", ".", "minus")
+EN_FORMAT = NumberFormat(".", ",", "parentheses")
+RIGHT_PAGES = [  # (format, sign of the treasury row, the ordinary row as quoted, the treasury row as quoted)
+    (SPACE, 1, "141 331 634 147 174 692", "3 691 345 1 566 385"),
+    (APOSTROPHE, 1, "141'331'634 147'174'692", "3'691'345 1'566'385"),
+    (NumberFormat(".", "\u2019"), 1, "141\u2019331\u2019634 147\u2019174\u2019692",
+     "3\u2019691\u2019345 1\u2019566\u2019385"),
+    (ES_FORMAT, 1, "141.331.634 147.174.692", "3.691.345 1.566.385"),
+    (EN_FORMAT, 1, "141,331,634 147,174,692", "3,691,345 1,566,385"),
+    (EN_FORMAT, -1, "141,331,634 147,174,692", "(3,691,345) (1,566,385)"),
+    (ES_FORMAT, -1, "141.331.634 147.174.692", "-3.691.345 -1.566.385"),
+]
+
+
+@pytest.mark.parametrize(("fmt", "sign", "ordinary_row", "treasury_row"), RIGHT_PAGES)
+def test_the_right_count_is_recorded_on_every_page_the_engine_reads(store, tmp_path, fmt, sign, ordinary_row,
+                                                                    treasury_row):
+    rows = (NUMERIC.rows[0], ("Treasury shares held", sign * 3_691_345, sign * 1_566_385), *NUMERIC.rows[2:])
+    pdf = make_pdf(tmp_path / "page.pdf", [dataclasses.replace(NUMERIC, rows=rows)], fmt)
+    quotes = [f"Ordinary Shares issued {ordinary_row}", f"Treasury shares held {treasury_row}"]
+    assert _add(store, pdf, quotes=quotes).outstanding == 137_640_289

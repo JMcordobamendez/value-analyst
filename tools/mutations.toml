@@ -23233,14 +23233,6 @@ note = "a piece of a printed number is a figure"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''if value == value.to_integral_value() and not inside_a_longer:'''
-new = '''if value == value.to_integral_value():'''
-tests = ["tests/test_sharecount.py"]
-note = "a figure inside a longer one counts"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
 old = '''text = normalise_for_match(quote)
 '''
 new = '''text = quote
@@ -23295,3 +23287,83 @@ old = '''    if abs(shown - 1) <= TOLERANCE:'''
 new = '''    if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "a refusal shows a ratio inside the tolerance"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''            if value != value.to_integral_value():'''
+new = '''            if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a decimal of the page is cut into a whole figure"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''                    for negative in ("parentheses", "minus"):'''
+new = '''                    for negative in ("parentheses",):'''
+tests = ["tests/test_sharecount.py"]
+note = "a minus sign of the page is not read"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''read.append((figure.x0, figure.x1, abs(value), figure.text))'''
+new = '''read.append((figure.x0, figure.x1, value, figure.text))'''
+tests = ["tests/test_sharecount.py"]
+note = "a negative figure keeps its sign"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''DECIMALS = (".", ",")'''
+new = '''DECIMALS = (".",)'''
+tests = ["tests/test_sharecount.py"]
+note = "a decimal comma is not read"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if any(a <= start and end <= b for a, b in windows):'''
+new = '''if True:'''
+tests = ["tests/test_sharecount.py"]
+note = "a figure need not lie inside a quotation"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if _could_continue(rows, order, row, covered, first, last, text):'''
+new = '''if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a figure that could continue is whole"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''            if gap >= pdf_text.JOIN_GAP_EM * row.height:'''
+new = '''            if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a neighbour in another column could continue a figure"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''for n, left in ((first - 1, True), (last + 1, False)):'''
+new = '''for n, left in ((first - 1, True),):'''
+tests = ["tests/test_sharecount.py"]
+note = "the word after a figure is not looked at"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''for n, left in ((first - 1, True), (last + 1, False)):'''
+new = '''for n, left in ((last + 1, False),):'''
+tests = ["tests/test_sharecount.py"]
+note = "the word before a figure is not looked at"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''return word.strip("()-\u2212")'''
+new = '''return word'''
+tests = ["tests/test_sharecount.py"]
+note = "a parenthesis hides the neighbour of a figure"
