@@ -35,7 +35,7 @@ def _quarantine_row(report_id="a" * 64, cid="c1", **kw):
 
 def test_a_new_database_has_the_pdf_tables_at_schema_5(tmp_path):
     s = Store(tmp_path / "v.sqlite")
-    assert s.schema_version == 5
+    assert s.schema_version == len(store_module.MIGRATIONS)
     for table in ("pdf_report", "pdf_candidate", "pdf_quarantine"):
         s.conn.execute(f"SELECT * FROM {table}")
     s.close()
@@ -51,7 +51,7 @@ def test_a_database_at_schema_4_is_migrated_without_losing_a_fact(tmp_path, monk
     old.close()
     monkeypatch.undo()
     new = Store(path)
-    assert new.schema_version == 5
+    assert new.schema_version == len(store_module.MIGRATIONS)
     assert [f.line_item for f in new.facts(CID)] == ["revenue"]
     assert new.pdf_reports(CID) == []
     new.close()

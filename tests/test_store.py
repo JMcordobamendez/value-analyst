@@ -79,7 +79,7 @@ def test_the_same_figure_from_the_same_document_twice_is_refused_even_without_a_
 
 def test_a_new_database_records_its_schema_version(tmp_path):
     s = Store(tmp_path / "v.sqlite")
-    assert s.schema_version == len(store_module.MIGRATIONS) == 5
+    assert s.schema_version == len(store_module.MIGRATIONS) == 6
     s.close()
 
 
@@ -91,12 +91,12 @@ def test_a_database_from_an_earlier_version_is_upgraded_and_keeps_its_data(tmp_p
     later = "ALTER TABLE gap ADD COLUMN note TEXT;\nCREATE TABLE quarantine (id INTEGER PRIMARY KEY);"
     monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS, later])
     upgraded = Store(path)
-    assert upgraded.schema_version == 6
+    assert upgraded.schema_version == 7
     assert upgraded.company("OLD").name == "Old Co"
     upgraded.conn.execute("SELECT note FROM gap")  # the new column and table exist
     upgraded.conn.execute("SELECT id FROM quarantine")
     upgraded.close()
-    assert Store(path).schema_version == 6  # and a second open does not migrate again
+    assert Store(path).schema_version == 7  # and a second open does not migrate again
 
 
 def test_a_database_written_by_a_newer_program_is_not_opened(tmp_path):
@@ -180,7 +180,7 @@ def test_a_failing_migration_rolls_back_and_releases_the_file(tmp_path, monkeypa
     good = "CREATE TABLE fine (id INTEGER PRIMARY KEY);"
     monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS[:-1], good])
     reopened = Store(path)  # needs to write: not "database is locked"
-    assert reopened.schema_version == 6
+    assert reopened.schema_version == 7
     with pytest.raises(sqlite3.OperationalError):
         reopened.conn.execute("SELECT id FROM half")  # the half-applied table is gone
     reopened.close()
@@ -395,3 +395,37 @@ def test_fx_rates_are_kept_per_currency_in_date_order_and_refetching_replaces_th
     assert dict(store.fx_rates("USD"))[date(2026, 10, 2)] == Decimal("1.2000")
     assert len(store.fx_rates("USD")) == 2 and len(store.fx_rates("GBP")) == 1
     assert store.fx_rates("JPY") == []
+
+
+def _dump(conn):
+    """Every table's rows and every object's SQL, to compare a database before and after a migration."""
+    names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' "
+                                        "AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+    return ({n: [tuple(r) for r in conn.execute(f"SELECT * FROM {n} ORDER BY rowid")] for n in names},
+            {r[0]: r[1] for r in conn.execute("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL")})
+
+
+def test_a_database_at_schema_5_gets_the_share_count_table_without_losing_a_fact(tmp_path, monkeypatch):
+    path = tmp_path / "v5.sqlite"
+    monkeypatch.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:5])
+    old = Store(path)
+    assert old.schema_version == 5
+    old.upsert_company(Company("sec:0000320193", "Apple Inc.", ticker="AAPL", cik="0000320193"))
+    old.replace_facts("sec:0000320193", Source.SEC_XBRL,
+                      [_fact(), _fact(line_item="net_income", value=Decimal("97000000000"))])
+    with pytest.raises(sqlite3.OperationalError):
+        old.conn.execute("SELECT * FROM share_count")
+    before = _dump(old.conn)
+    old.close()
+    monkeypatch.undo()
+    new = Store(path)
+    assert new.schema_version == len(store_module.MIGRATIONS) >= 6
+    after_rows, after_sql = _dump(new.conn)
+    before_rows, before_sql = before
+    assert before_rows["fact"] and before_rows["company"]  # the fixture is populated
+    assert {n: r for n, r in after_rows.items() if n in before_rows} == before_rows  # every row unchanged
+    assert {n: s for n, s in after_sql.items() if n in before_sql} == before_sql  # no object redefined
+    assert set(after_rows) - set(before_rows) == {"share_count"}  # and the table is the only addition
+    assert after_rows["share_count"] == []
+    assert sorted(f.line_item for f in new.facts("sec:0000320193")) == ["net_income", "revenue"]
+    new.close()

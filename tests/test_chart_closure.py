@@ -56,9 +56,9 @@ ROLES = {
     "net_profit": ("metric", ()),
     "minorities_pl": ("support", ()),
     "net_profit_attrib": ("metric", ()),
-    "eps_basic": ("display", ()),
+    "eps_basic": ("support", ()),  # sharecount.py: the cross-check of a recorded share count
     "eps_diluted": ("metric", ()),
-    "shares_basic": ("display", ()),
+    "shares_basic": ("support", ()),  # sharecount.py: the cross-check of a recorded share count
     "shares_diluted": ("metric", ()),
     "dps": ("metric", ()),
     "cash": ("metric", ()),
@@ -142,8 +142,10 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # pdf/assemble.py brings a PDF's net change of cash into the form of the mapping (printed plus the
 # exchange-rate effect): ingestion, as normalise.py is. pdf/labels.py names the lines of the profit for the
 # year only to refuse a continuing-only profit label mapped to them (Task 18a): a guard of the ingestion.
+# sharecount.py compares a recorded share count with the weighted shares, or the profit over the basic EPS,
+# of the last fiscal year to refuse it (Plan 7, Task 6): a guard of what is recorded, it shows no figure.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
-              "capexzero.py", "pdf/assemble.py", "pdf/labels.py")
+              "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

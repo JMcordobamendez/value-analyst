@@ -23010,3 +23010,35 @@ old = '''except ConfigError as exc:  # not the root's fault'''
 new = '''except OSError as exc:'''
 tests = ["tests/test_mcp_stdio.py"]
 note = "a config error escapes as a traceback"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if abs(ratio - 1) > TOLERANCE:'''
+new = '''if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "the cross-check does not refuse"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if not occurs([normalise_for_match(quote)], haystack):'''
+new = '''if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a quotation is not sought on the page"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''(?<!\d)(?<!\d[,.])'''
+new = '''(?<!\d)'''
+tests = ["tests/test_sharecount.py"]
+note = "a number inside another is found"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''for what, number in (("ordinary", ordinary), ("treasury", treasury)):'''
+new = '''for what, number in (("ordinary", ordinary),):'''
+tests = ["tests/test_sharecount.py"]
+note = "the treasury shares need not be quoted"

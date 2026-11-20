@@ -165,6 +165,11 @@ def rows(pdf: Path, page: int) -> list[Row]:
     return _group(_words(pdf, page))
 
 
+def page_text(pdf: Path, page: int) -> str:
+    """The text of a page as its rows read, top to bottom and left to right: what a quotation is sought in."""
+    return " ".join(row.text for row in rows(pdf, page))
+
+
 def _group(words: list[Word]) -> list[Row]:
     grouped: list[list[Word]] = []
     for word in sorted(words, key=lambda w: ((w.y0 + w.y1) / 2, w.x0)):
