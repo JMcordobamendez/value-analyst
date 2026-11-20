@@ -77,9 +77,11 @@ class ShareCount:
                 "cross_check": self.reference}
 
 
-# digit groups joined by single separators (as normalised), not the tail of a longer run that the span of a
-# quotation or the break between two rows cut
-RUN = re.compile(r"(?<!\d)(?<!\d[ ,.'])\d+(?:[ ,.']\d+)*")
+# digit groups joined by single separators (as normalised), never after a digit and one other character: not
+# the tail of a number that a quotation cut, nor a piece of a token such as 2026-08-31 or 3·691·345
+RUN = re.compile(r"(?<!\d)(?<!\d\D)\d+(?:[ ,.']\d+)*")
+GLUED = re.compile(r"(\D)(\d+)")  # one character and a digit group, after a run
+TWO_GROUPS = re.compile(r"\d{1,3}[.,]\d{3}")  # 3.691: thousands, or three decimals
 
 
 def _digits(run: str) -> str | None:
@@ -95,34 +97,112 @@ def _digits(run: str) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class _Stretch:
+    """The words of a row between two gaps of at least ``JOIN_GAP_EM`` times its height: a column of a
+    table, which a number never crosses. ``start`` is where its text starts in the text of the page."""
+
+    start: int
+    text: str
+    x0: float
+    x1: float
+
+    def beside(self, other: _Stretch) -> bool:
+        return self.x0 <= other.x1 and other.x0 <= self.x1
+
+
+def _stretches(pdf: Path, page: int) -> list[list[_Stretch]]:
+    """The stretches of each row, top to bottom: the words normalised one by one and joined by one space
+    are the normalised text of the page, so a quotation matched in that text falls on them."""
+    layout: list[list[_Stretch]] = []
+    at = 0
+    for row in pdf_text.rows(pdf, page):
+        stretches: list[_Stretch] = []
+        last = None
+        for word in row.words:
+            text = normalise_for_match(word.text)
+            if not text:
+                continue
+            if last is not None and word.x0 - last.x1 < pdf_text.JOIN_GAP_EM * row.height:
+                s = stretches[-1]
+                stretches[-1] = _Stretch(s.start, f"{s.text} {text}", s.x0, max(s.x1, word.x1))
+            else:
+                stretches.append(_Stretch(at, text, word.x0, word.x1))
+            at += len(text) + 1
+            last = word
+        if stretches:
+            layout.append(stretches)
+    return layout
+
+
+def _neighbours(layout: list[list[_Stretch]], n: int, k: int, step: int) -> list[_Stretch]:
+    """The stretches of the row below (``step`` 1) or above (-1) that a number at the end (or the start) of
+    stretch ``k`` of row ``n`` may go on in: those beside it, and the next one in reading order when it ends
+    its row (or the one before when it starts it)."""
+    if not 0 <= n + step < len(layout):
+        return []
+    row, other = layout[n], layout[n + step]
+    near = [s for s in other if s.beside(row[k])]
+    if k == (len(row) - 1 if step > 0 else 0):
+        near.append(other[0] if step > 0 else other[-1])
+    return near
+
+
+def _number(run: str) -> bool:
+    return _digits(run) is not None
+
+
+def _piece(run: re.Match[str], layout: list[list[_Stretch]], n: int, k: int) -> bool:
+    """Whether the page glues the run to another digit by one character, or can go on with it into another
+    number: with the group past the end of the quotation, or with the group that starts the stretch below
+    (ends the stretch above) when the run ends (starts) its own. A lone group of one to three digits goes on
+    as a number grouped with spaces (``3`` and ``691``)."""
+    stretch = layout[n][k]
+    text = run.group()
+    after = GLUED.match(stretch.text, run.end())
+    if after and (after[1] != " " or _number(f"{text} {after[2]}")):
+        return True
+    if run.end() == len(stretch.text):
+        for below in _neighbours(layout, n, k, 1):
+            first = re.match(r"\d+", below.text)
+            if first and _number(f"{text} {first[0]}"):
+                return True
+    if run.start() == 0:
+        for above in _neighbours(layout, n, k, -1):
+            last = re.search(r"\d+$", above.text)
+            if last and _number(f"{last[0]} {text}"):
+                return True
+    return False
+
+
 def quoted_figures(pdf: Path, page: int, quotes: Sequence[str]) -> set[int]:
     """The whole numbers a quotation prints, as the page prints them: inside the span of the page that a
     quotation matched, the maximal runs of digit groups joined by single separators (a space, a comma, a
-    dot, an apostrophe) that read as a whole number (``_digits``). Any other character ends a run: a letter,
-    a sign, a parenthesis, a ``~``, a ``%``, the punctuation after a figure, the edge of the span and the
-    break between two rows. A run that the page continues before the span, or after the end of a row, is the
-    piece of a longer number cut by a quotation or a line break, and is not read. ``3 691 345`` is 3691345
-    and neither 3 nor 345, and a ``345`` that the page prints elsewhere (a page number) is not the ``345`` of
-    the quotation. A figure that a quotation joins to another by the same separator (two columns,
-    ``note 7 691 345``) is one run, and reads as that or as nothing."""
-    rows = [text for text in (normalise_for_match(row.text) for row in pdf_text.rows(pdf, page)) if text]
-    haystack = " ".join(rows)
-    bounds: list[tuple[int, int]] = []
-    start = 0
-    for text in rows:
-        bounds.append((start, start + len(text)))
-        start += len(text) + 1
+    dot, an apostrophe) that read as a whole number (``_digits``). Any other character ends a run (a letter,
+    a sign, a parenthesis, the punctuation after a figure), and so do the edge of the span, the end of a row
+    and a gap between two columns (``_Stretch``). A run that the page can extend into another number is a
+    piece and is not read (``_piece``): ``3 691 345`` is 3691345 and neither 3, 3691 nor 345, wherever the
+    quotation or the line ends, and a ``345`` that the page prints elsewhere (a page number) is not the
+    ``345`` of the quotation. Two groups joined by a comma or a dot (``3.691``) may be three decimals, and
+    read only on a page that prints that mark twice in one whole number. A figure that a quotation joins to
+    another by one plain space (``note 7 691 345``) is one run, and reads as that or as nothing."""
+    layout = _stretches(pdf, page)
+    haystack = " ".join(s.text for row in layout for s in row)
+    marks = {mark for row in layout for s in row for run in RUN.finditer(s.text) for mark in ",."
+             if run.group().count(mark) >= 2 and _number(run.group())}
     found: set[int] = set()
     for quote in quotes:
         for matched in _whole_words(normalise_for_match(quote)).finditer(haystack):
-            for n, (lo, hi) in enumerate(bounds):
-                # a row that ends in a digit before a row that starts with one may be one number cut in two
-                cut_after = n + 1 < len(rows) and rows[n + 1][0].isdecimal()
-                for run in RUN.finditer(haystack, max(matched.start(), lo), min(matched.end(), hi)):
-                    if run.end() == hi and cut_after:
-                        continue
-                    digits = _digits(run.group())
-                    if digits is not None and str(int(digits)) == digits:
+            for n, row in enumerate(layout):
+                for k, stretch in enumerate(row):
+                    lo = max(matched.start(), stretch.start) - stretch.start
+                    hi = min(matched.end(), stretch.start + len(stretch.text)) - stretch.start
+                    for run in RUN.finditer(stretch.text, lo, hi):  # none when hi <= lo
+                        digits = _digits(run.group())
+                        if digits is None or str(int(digits)) != digits or _piece(run, layout, n, k):
+                            continue
+                        if TWO_GROUPS.fullmatch(run.group()) and run.group()[-4] not in marks:
+                            continue
                         found.add(int(digits))
     return found
 

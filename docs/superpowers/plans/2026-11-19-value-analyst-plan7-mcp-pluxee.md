@@ -1374,7 +1374,7 @@ Decisiones fuera de la spec (8, 11 y 12 del plan):
 - Produces:
   - `valor.sharecount` con `TOLERANCE`, `MAX_QUOTES = 3`, `MIN_QUOTE_WORDS = 3` y `ShareCountError(code, message)`;
   - el dataclass congelado `ShareCount(id, company_id, ordinary, treasury, as_of, pdf_sha256, pdf_path, pdf_page, quotes: tuple[str, ...], reason, reference: dict, created_at, removed_at=None)`, con `active`, `outstanding` y `as_entry()`;
-  - `quotes_number(quotes, n) -> bool`, `latest_year(facts) -> tuple[int, str] | None` y `cross_check(facts, fiscal_year, outstanding) -> dict`;
+  - `quoted_figures(pdf, page, quotes) -> set[int]`, `latest_year(facts) -> tuple[int, str] | None` y `cross_check(facts, fiscal_year, outstanding) -> dict`;
   - `add_share_count(store, *, company_id, pdf, page, ordinary, treasury, as_of, quotes, reason, facts, today, now=None) -> ShareCount`;
   - `get_share_count`, `remove_share_count`, `share_counts_for(store, company_id, *, include_removed=False)` y `active_share_count(store, company_id) -> ShareCount | None`;
   - `with_share_count(company, count, latest_end) -> Company`;
@@ -3358,7 +3358,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 - `READ_ONLY_COMMANDS`, `NOT_IN_READ_ONLY`, `_forbidden`, `Answer` y `run_read_only` salen de la 2 y se usan en la 3 y en la 12.
 - `READ_TOOLS`, `FILE_TOOLS`, `Refused`, `_value`, `confined` y `build_server` salen de las 3 y 4 y se usan en la 5. `confined` importa `check_path` de `valor.runfile` y `lock_path` de `valor.snapshots`.
 - En las herramientas, el parámetro se llama `run_file` en las Tasks 3 y 4.
-- `ShareCount`, `ShareCountError`, `add_share_count`, `active_share_count`, `share_counts_for`, `with_share_count`, `latest_year`, `cross_check` y `quotes_number` salen de la 6 y se usan en la 7, la 8, la 9 y la 10.
+- `ShareCount`, `ShareCountError`, `add_share_count`, `active_share_count`, `share_counts_for`, `with_share_count`, `latest_year`, `cross_check` y `quoted_figures` salen de la 6 y se usan en la 7, la 8, la 9 y la 10.
 - `official_count`, `official_share_count`, `official_count_older_than_annual`, `guard_lifted`, `official_count_lifts_guard`, `judged_by_official_count` y `split_check_by_official_count` salen de la 7. Los usan `market.per`, `graham._per3` y `report`.
 - `share_counts`, `share_count`, `REMOVE_COMMAND` y `share_count_not_removed` salen de la 8.
 - `page_text` sale de la 6 y se usa en la 10.

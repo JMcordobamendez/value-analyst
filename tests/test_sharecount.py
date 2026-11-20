@@ -533,15 +533,17 @@ def test_two_columns_joined_by_the_same_separator_are_one_run_and_not_two_counts
     assert _figures(tmp_path, "Ordinary Shares issued 141 331 634 147 174 692") == {141_331_634_147_174_692}
 
 
-@pytest.mark.parametrize("treasury", [345, 385, 1_066_385])
-def test_a_row_of_two_columns_quoted_whole_gives_no_count_and_the_one_column_quotation_gives_it(
+@pytest.mark.parametrize("treasury", [345, 385])
+def test_a_row_of_two_columns_quoted_whole_or_up_to_the_figure_gives_the_count_and_no_piece_of_it(
         store, tmp_path, treasury):
+    # round 4: the wide gap between the two columns ends a run, so the whole row reads as two figures
     rows = (NUMERIC.rows[0], ("Treasury shares held", 3_091_345, 1_066_385), *NUMERIC.rows[2:])
     pdf = make_pdf(tmp_path / "columns.pdf", [dataclasses.replace(NUMERIC, rows=rows)], SPACE)
-    _refused(store, pdf, treasury=treasury, quotes=[SPACED[0], "Treasury shares held 3 091 345 1 066 385"])
-    _refused(store, pdf, treasury=3_091_345, quotes=[SPACED[0], "Treasury shares held 3 091 345 1 066 385"])
-    _refused(store, pdf, treasury=treasury, quotes=[SPACED[0], "Treasury shares held 3 091 345"])
-    assert _add(store, pdf, treasury=3_091_345, quotes=[SPACED[0], "Treasury shares held 3 091 345"]).active
+    for quote in ("Treasury shares held 3 091 345 1 066 385", "Treasury shares held 3 091 345"):
+        _refused(store, pdf, treasury=treasury, quotes=[SPACED[0], quote])
+        count = _add(store, pdf, treasury=3_091_345, quotes=[SPACED[0], quote])
+        remove_share_count(store, count.id)
+    _refused(store, pdf, treasury=1_066_385, quotes=[SPACED[0], "Treasury shares held 3 091 345"])
 
 
 @pytest.mark.parametrize("treasury", [363, 40_363, 63_040])
@@ -565,3 +567,158 @@ def test_a_count_is_recorded_when_the_figures_start_and_end_the_quotations(store
     pdf = _free_pdf(tmp_path / "ends.pdf", lines)
     quotes = ["141 331 634 ordinary shares issued", "shares held at the close 3 691 345"]
     assert _add(store, pdf, quotes=quotes).outstanding == 137_640_289
+
+
+# ---- fix round 4: a run that the page can extend into another valid number is not read ---------------
+
+HEADER = ("This page lists the shares of the company as the registrar recorded them",
+          "at the end of the year, in the register of the shares of the issuer.")
+PROSE = "The company held 3 691 345 treasury shares at the close of the year"
+TWO_COLUMNS = [(50, 700, "At the close of the year the company held 3 691"),
+               (50, 686, "345 treasury shares, none of them"),
+               (330, 700, "Revenue grew in the year by five"), (330, 686, "per cent on the year before it.")]
+NOTE_COLUMN = [(50, 700, "Treasury shares held"), (230, 700, "12"), (330, 700, "691 345"),
+               (450, 700, "1 566 385")]
+
+
+def _drawn(tmp_path, cells, ordinary="141 331 634"):
+    """A page of two header lines, the ordinary row and ``cells`` drawn at (x, y), in a font with every
+    glyph."""
+    from pdf_support import unicode_font
+
+    lines = [(50, 780, HEADER[0]), (50, 766, HEADER[1]), (50, 740, f"Ordinary Shares issued {ordinary}"),
+             *cells]
+    return _free_pdf(tmp_path / "drawn.pdf", lines, unicode_font())
+
+
+ROUTES = [  # (route, cells, the treasury quotation, the wrong treasury, how the ordinary is printed)
+    ("F: a note column beside the figure", NOTE_COLUMN, "Treasury shares held 12 691 345", 12_691_345,
+     "141 331 634"),
+    ("G: cut on the right", [(50, 700, PROSE)], "The company held 3 691", 3_691, "141 331 634"),
+    ("G: held 3", [(50, 700, PROSE)], "The company held 3", 3, "141 331 634"),
+    ("I: the end of a line of a column", TWO_COLUMNS, "the company held 3 691", 3_691, "141 331 634"),
+    ("I: the start of a line of a column", TWO_COLUMNS, "345 treasury shares, none of them", 345,
+     "141 331 634"),
+    ("I: the right column", [(50, 700, "Revenue grew in the year by five"),
+                             (50, 686, "per cent on the year before it."),
+                             (330, 700, "At the close the company held 3 691"),
+                             (330, 686, "345 treasury shares, none of them")],
+     "345 treasury shares, none of them", 345, "141 331 634"),
+    ("J: three decimals of millions, EN",
+     [(50, 700, "Treasury shares (millions) 3.691"), (330, 700, "1.566")],
+     "Treasury shares (millions) 3.691", 3_691, "141,331,634"),
+    ("J: three decimals of millions, ES",
+     [(50, 700, "La sociedad tenía unos 3,691 millones de acciones propias al cierre")],
+     "La sociedad tenía unos 3,691 millones de acciones propias", 3_691, "141.331.634"),
+]
+TOKENS = [  # H: (the line, the pieces of a token joined by a character that is not a separator)
+    ("on 2026-08-31 the company held 3,691,345 treasury shares", (31, 2026, 8)),
+    ("on 31/08/2026 the company held 3,691,345 treasury shares", (31, 2026, 8)),
+    ("in 2025-2026 the company held 3,691,345 treasury shares", (2025, 2026)),
+    ("the company held 3,691,345(1) treasury shares", (1, 3_691_345)),
+    ("the company held 3·691·345 treasury shares", (3, 691, 345)),
+    ("the company held 3_691_345 treasury shares", (3, 691, 345)),
+]
+
+
+@pytest.mark.parametrize(("cells", "quote", "treasury", "ordinary"), [r[1:] for r in ROUTES],
+                         ids=[r[0] for r in ROUTES])
+def test_a_wrong_treasury_count_is_refused_by_every_route_the_third_re_review_found(store, tmp_path, cells,
+                                                                                    quote, treasury,
+                                                                                    ordinary):
+    pdf = _drawn(tmp_path, cells, ordinary)
+    _refused(store, pdf, treasury=treasury, quotes=[f"Ordinary Shares issued {ordinary}", quote])
+
+
+@pytest.mark.parametrize(("line", "pieces"), TOKENS, ids=["iso date", "slashed date", "range", "glued note",
+                                                          "middle dot", "underscore"])
+def test_no_piece_of_a_token_joined_by_another_character_is_a_count(store, tmp_path, line, pieces):
+    pdf = _drawn(tmp_path, [(50, 700, f"{line} at the close")], "141,331,634")
+    for treasury in pieces:
+        _refused(store, pdf, treasury=treasury, quotes=["Ordinary Shares issued 141,331,634", line])
+
+
+def test_the_figure_of_the_column_past_a_wide_gap_is_read_alone(store, tmp_path):
+    pdf = _drawn(tmp_path, NOTE_COLUMN)
+    assert quoted_figures(pdf, 1, ["Treasury shares held 12 691 345 1 566 385"]) == {12, 691_345, 1_566_385}
+    assert _add(store, pdf, treasury=691_345, quotes=["Ordinary Shares issued 141 331 634",
+                                                     "Treasury shares held 12 691 345"]).active
+
+
+def test_the_whole_number_of_a_line_whose_neighbours_do_not_extend_it_is_read(store, tmp_path):
+    pdf = _drawn(tmp_path, [(50, 700, PROSE), (50, 686, "and 63 040 363 special voting shares in all")])
+    assert quoted_figures(pdf, 1, ["The company held 3 691 345 treasury shares"]) == {3_691_345}
+    assert _add(store, pdf, quotes=["Ordinary Shares issued 141 331 634",
+                                    "The company held 3 691 345"]).active
+
+
+def test_a_date_beside_the_count_does_not_hide_it(store, tmp_path):
+    pdf = _drawn(tmp_path, [(50, 700, f"{TOKENS[0][0]} at the close")], "141,331,634")
+    assert _add(store, pdf, quotes=["Ordinary Shares issued 141,331,634", TOKENS[0][0]]).active
+
+
+@pytest.mark.parametrize(("ordinary", "held", "figures"), [
+    ("141.331.634", "3.691", {141_331_634, 3_691}), ("141,331,634", "3,691", {141_331_634, 3_691}),
+    ("141,331,634", "3.691", {141_331_634}), ("141.331.634", "3,691", {141_331_634}),
+    ("141 331 634", "3,691", {141_331_634}), ("141 331 634", "3.691", {141_331_634}),
+    ("141 331 634", "3 691", {141_331_634, 3_691}), ("141 331 634", "3'691", {141_331_634, 3_691}),
+])
+def test_a_figure_of_two_groups_with_a_comma_or_a_dot_is_read_only_where_the_page_groups_with_that_mark(
+        tmp_path, ordinary, held, figures):
+    pdf = _drawn(tmp_path, [(50, 700, f"The company held {held} treasury shares at the close")], ordinary)
+    assert quoted_figures(pdf, 1, [f"Ordinary Shares issued {ordinary}",
+                                   f"The company held {held} treasury shares"]) == figures
+
+
+def test_a_run_after_a_digit_and_any_one_character_is_not_read(tmp_path):
+    # N-5: «3 691,345» is no whole number, and the quotation that starts at «691,345» does not read its 345
+    line = "La société détenait 3 691,345 milliers d'actions propres à la clôture"
+    pdf = _drawn(tmp_path, [(50, 700, line)])
+    assert quoted_figures(pdf, 1, ["691,345 milliers d'actions propres"]) == set()
+
+
+def test_the_right_count_is_recorded_when_the_whole_row_of_a_spaced_table_with_last_year_is_quoted(store,
+                                                                                                   tmp_path):
+    quotes = ["Ordinary Shares issued 141 331 634 147 174 692", "Treasury shares held 3 691 345 1 566 385"]
+    assert _add(store, _forms(SPACE, tmp_path), quotes=quotes).outstanding == 137_640_289
+
+
+# the costs the round-4 ruling accepts: a right count refused
+
+def test_cost_a_count_glued_to_its_call_is_refused(store, tmp_path):
+    pdf = _drawn(tmp_path, [(50, 700, f"{TOKENS[3][0]} at the close")], "141,331,634")
+    _refused(store, pdf, quotes=["Ordinary Shares issued 141,331,634", TOKENS[3][0]])
+
+
+def test_cost_a_count_of_two_groups_with_a_comma_on_a_page_that_never_repeats_it_is_refused(store, tmp_path):
+    pdf = _drawn(tmp_path, [(50, 700, "The company held 691,345 treasury shares at the close")])
+    _refused(store, pdf, treasury=691_345, quotes=["Ordinary Shares issued 141 331 634",
+                                                   "The company held 691,345 treasury shares"])
+
+
+def test_cost_two_spaced_figures_one_above_the_other_that_read_as_one_number_are_both_refused(store,
+                                                                                            tmp_path):
+    # «141 331 634» above «691 345» in the same column: the page may be one number broken over two lines
+    lines = [(50, 780, HEADER[0]), (50, 766, HEADER[1]), (50, 740, "Ordinary Shares issued"),
+             (300, 740, "141 331 634"), (50, 724, "Treasury shares held"), (300, 724, "691 345")]
+    pdf = _free_pdf(tmp_path / "stacked.pdf", lines)
+    quotes = ["Ordinary Shares issued 141 331 634", "Treasury shares held 691 345"]
+    assert quoted_figures(pdf, 1, quotes) == set()
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, treasury=691_345, quotes=quotes)
+    assert caught.value.code == "share_count_number_not_quoted"
+
+
+def test_a_figure_in_another_column_of_the_next_row_does_not_extend_a_number(store, tmp_path):
+    lines = [(50, 780, HEADER[0]), (50, 766, HEADER[1]), (50, 724, "Ordinary Shares issued"),
+             (300, 724, "141 331 634"), (50, 708, "Treasury shares held"), (450, 708, "691 345")]
+    pdf = _free_pdf(tmp_path / "apart.pdf", lines)
+    quotes = ["Ordinary Shares issued 141 331 634", "Treasury shares held 691 345"]
+    assert quoted_figures(pdf, 1, quotes) == {141_331_634, 691_345}
+    assert _add(store, pdf, treasury=691_345, quotes=quotes).active
+
+
+def test_a_mark_is_proved_only_by_a_whole_number_that_prints_it_twice(tmp_path):
+    line = "on 31.08.2026 the company held 3.691 treasury shares"
+    pdf = _drawn(tmp_path, [(50, 700, f"{line} at the close")], "141,331,634")
+    assert quoted_figures(pdf, 1, [line]) == set()
