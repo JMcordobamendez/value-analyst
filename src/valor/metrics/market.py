@@ -83,13 +83,19 @@ def _price(company: Company, quote: QuoteRow | None, fx: FxBook) -> Val:
                inputs=("quote_price",), detail=detail)
 
 
+def _stale(official: dict[str, Any], reference: date) -> bool:
+    """More than six months from the date of the count to the reference date: one rule for the estimate
+    mark and for lifting the guard, so the two cannot part."""
+    return (reference - date.fromisoformat(official["as_of"])).days > STALE_SHARE_DAYS
+
+
 def _official(company: Company, reference: date) -> Val:
     official = (company.detail or {}).get("official_count")
     if official is None:
         return missing("shares", "cover_share_count_not_available")
     if official.get("status") != "ok":
         return missing("shares", f"official_count_{official.get('status')}")
-    stale = (reference - date.fromisoformat(official["as_of"])).days > STALE_SHARE_DAYS
+    stale = _stale(official, reference)
     flags = {Flag.JUDGEMENT, *((Flag.ESTIMATE,) if stale else ())}
     return Val("shares", Decimal(official["shares"]), Status.PDF_CHECKED_PARTIAL, flags=frozenset(flags),
                notes=("official_share_count", *(("stale_share_count",) if stale else ())),
@@ -114,12 +120,16 @@ def _shares(company: Company, reference: date) -> Val:
 
 def official_count_lifts_guard(company: Company, reference: date | None) -> bool:
     """A fresh official count, cross-checked with the per-share basis of the latest report, does what the
-    cover check does for an SEC filer up to its date (decision 10 of Plan 7). A jump is never lifted."""
+    cover check does for an SEC filer up to its date (decision 10 of Plan 7), but only where it is the
+    count that gives the shares: a cover count in ``ok`` rules (decision 1), and with unresolved share
+    classes the guard also protects against mixing the classes. A jump is never lifted."""
     detail = company.detail or {}
+    cover = detail.get("cover_count") or {"status": "not_available"}
+    if cover.get("status") in ("ok", "unresolved_classes"):
+        return False
     official = detail.get("official_count") or {}
     return (detail.get("share_count_check") in (None, "not_available") and official.get("status") == "ok"
-            and reference is not None
-            and (reference - date.fromisoformat(official["as_of"])).days <= STALE_SHARE_DAYS)
+            and reference is not None and not _stale(official, reference))
 
 
 def per_share_guard(company: Company, reference: date | None = None) -> str | None:

@@ -23667,3 +23667,103 @@ old = '''    if not m.guard_lifted or val.value is None:'''
 new = '''    if True:'''
 tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py"]
 note = "a PER computed with the guard lifted does not carry J"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''    if cover.get("status") in ("ok", "unresolved_classes"):'''
+new = '''    if False:'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "a cover count in ok or unresolved classes does not keep the guard"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''and official.get("status") == "ok"'''
+new = '''and official.get("status") in ("ok", "older_than_annual")'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "an older_than_annual count lifts the guard"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''(reference - date.fromisoformat(official["as_of"])).days > STALE_SHARE_DAYS'''
+new = '''(reference - date.fromisoformat(official["as_of"])).days >= STALE_SHARE_DAYS'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "the six-month limit is one day short"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''(reference - date.fromisoformat(official["as_of"])).days > STALE_SHARE_DAYS'''
+new = '''(reference - date.fromisoformat(official["as_of"])).days > STALE_SHARE_DAYS + 30'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "the six-month limit is a month long"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''    reference = when or today
+'''
+new = '''    reference = today
+'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "the guard and the estimate are measured to today, not to the price date"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''detail.get("share_count_check") in (None, "not_available")'''
+new = '''detail.get("share_count_check") in ("not_available",)'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "an unrecorded split check is not lifted"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/cli.py"
+old = '''latest[1] if latest else None'''
+new = '''None'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "_analysable never marks older_than_annual"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/cli.py"
+old = '''text.isascii() and text.isdecimal()'''
+new = '''text.isdecimal()'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "full-width digits are accepted as a count"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/cli.py"
+old = '''today = market.now().astimezone(market.EXCHANGE_TZ).date()
+        created'''
+new = '''today = date.max
+        created'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "the command lets a future count through"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/report.py"
+old = '''{count['share_count_id']}'''
+new = '''{count['pdf_page']}'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "the table line names the page as the count id"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/report.py"
+old = '''    ("official_share_count", "acciones'''
+new = '''    ("official_share_count_x", "acciones'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "official_share_count is not explained"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/report.py"
+old = '''    ("split_check_by_official_count", "PER'''
+new = '''    ("split_check_by_official_count_x", "PER'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
+note = "split_check_by_official_count is not explained"

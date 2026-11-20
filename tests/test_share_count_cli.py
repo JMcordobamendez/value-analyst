@@ -3,6 +3,7 @@
 import io
 import json
 from contextlib import redirect_stdout
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -86,3 +87,39 @@ def test_metrics_use_the_count_once_recorded_and_lose_it_once_removed(world):
 
 def test_share_count_is_not_a_read_command():
     assert "share-count" not in READ_ONLY_COMMANDS
+
+
+def test_a_report_table_names_the_recorded_count(world):
+    env, pdf = world
+    run(env, "share-count", "remove", str(record(env, pdf)[1]["id"]))
+    ident = record(env, pdf)[1]["id"]  # id 2, not the page number
+    assert ident == 2
+    code, out = run(env, "report-tables", "ACM")
+    assert code == 0, out
+    assert ("Acciones: recuento del informe anual del 2026-08-31 (PDF, p. 1; "
+            f"recuento {ident} de `valor share-count`, juicio J)") in json.dumps(out, ensure_ascii=False)
+
+
+def test_a_fiscal_year_closing_after_the_count_retires_it_and_keeps_the_guard(world):
+    env, pdf = world
+    record(env, pdf)
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    later = [replace(f, fiscal_year=2027, period_end="2027-08-31") for f in _facts()]
+    s.replace_facts(LEI, Source.ESEF_XBRL, [*_facts(), *later])
+    s.close()
+    out = run(env, "metrics", "ACM")[1]["market"]
+    assert out["shares"].get("reason") == "official_count_older_than_annual"
+    assert out["per_share_guard"] == "share_count_check:not_available"
+
+
+def test_a_count_with_full_width_digits_is_a_usage_error(world):
+    env, pdf = world
+    code, out = run(env, "share-count", "ACM", "--pdf", str(pdf), "--page", "1", "--ordinary",
+                    "１４１３３１６３４", "--treasury", "3691345", "--as-of", "2026-08-31", "--quote",
+                    "a b c", "--reason", "r")
+    assert code == 1 and out["error"] == "usage"
+
+
+def test_a_count_dated_after_the_commands_own_day_is_refused(world):
+    env, pdf = world  # the clock is fixed at 2026-11-19
+    assert record(env, pdf, as_of="2026-11-20")[1].get("error") == "share_count_future"

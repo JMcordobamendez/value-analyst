@@ -889,8 +889,7 @@ def _whole_number(text: str) -> int:
 
 def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
     """Write command: record the official share count the skill read in a published annual report (every
-    quotation is checked against the PDF page), or remove one. Listed in the run and attacked by the
-    interrogation, like a basis reading."""
+    quotation is checked against the PDF page), or remove one. No approval step, like a basis reading."""
     rest = args.rest
     try:
         if rest and rest[0] == "remove":

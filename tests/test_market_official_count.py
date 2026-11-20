@@ -80,3 +80,41 @@ def test_without_any_count_nothing_changes():
     m = market(company())
     assert m.shares.reason == "cover_share_count_not_available"
     assert m.guard == "share_count_check:not_available" and not m.guard_lifted
+
+
+GRID = grid({"eps_diluted": ["1.21"]}, years=[2026])
+
+
+def refused(m):
+    return m.guard == "share_count_check:not_available" and not m.guard_lifted \
+        and per(GRID, 2026, m).value is None
+
+
+def test_a_cover_count_in_ok_keeps_the_guard_even_with_a_fresh_official_count():
+    m = market(company(cover_count=COVER, official_count=OFFICIAL))  # the cover rules: the guard stays
+    assert refused(m) and m.shares.value == 100
+
+
+def test_unresolved_share_classes_keep_the_guard_even_with_a_fresh_official_count():
+    m = market(company(cover_count={"status": "unresolved_classes"}, official_count=OFFICIAL))
+    assert refused(m) and m.shares.reason == "unresolved_share_classes"
+
+
+def test_an_official_count_older_than_the_annual_report_does_not_lift_the_guard():
+    assert refused(market(company(official_count={**OFFICIAL, "status": "older_than_annual"})))
+
+
+def test_a_company_without_a_recorded_split_check_has_its_guard_lifted_by_the_count():
+    co = Company("lei:X", "Acme N.V.", currency="EUR", detail={"official_count": OFFICIAL})  # a PDF-only one
+    m = market(co)
+    assert m.guard is None and m.guard_lifted
+
+
+def test_the_183_day_limit_is_measured_to_the_price_date_for_the_estimate_and_for_the_guard():
+    # the price is of 2026-06-30, months before TODAY: 183 days earlier is 2025-12-29 (fresh), 184 is stale
+    fresh = market(company(official_count={**OFFICIAL, "as_of": "2025-12-29"}), day="2026-06-30")
+    assert Flag.ESTIMATE not in fresh.shares.flags and "stale_share_count" not in fresh.shares.notes
+    assert fresh.guard is None and fresh.guard_lifted
+    old = market(company(official_count={**OFFICIAL, "as_of": "2025-12-28"}), day="2026-06-30")
+    assert Flag.ESTIMATE in old.shares.flags and "stale_share_count" in old.shares.notes
+    assert refused(old)

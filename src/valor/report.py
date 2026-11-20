@@ -1292,6 +1292,9 @@ JUDGEMENT_TEXT = (
     ("left_out:", "un año no significativo queda fuera de la media"),
     ("basis_break:", "media a caballo de un cambio de base contable"),
     ("stale_share_count", "recuento de acciones de más de seis meses"),
+    ("split_check_by_official_count", "PER con la comprobación de partición hecha por el recuento oficial "
+                                      "(valor share-count)"),
+    ("official_share_count", "acciones del recuento del informe anual registrado por la skill"),
 )
 UNKNOWNS_WRAP = 20  # characters of a cell per printed line: a list of figures wraps in a narrow column
 
