@@ -105,6 +105,14 @@ from valor.sec.client import (
     is_financial_sic,
     refuse_isin_shape,
 )
+from valor.sharecount import (
+    ShareCountError,
+    active_share_count,
+    add_share_count,
+    latest_year,
+    remove_share_count,
+    with_share_count,
+)
 from valor.snapshots import (
     TIERS,
     WEB_USER_AGENT,
@@ -429,7 +437,12 @@ def _analysable(ctx: Context, ref: str) -> Company:
             if known is None or event["first_fiscal_year"] < known["first_fiscal_year"]:
                 first[event["id"]] = event  # the adoption is the first year either source shows it
         company = replace(company, detail={**detail, "basis_events": list(first.values())})
-    return with_readings(company, readings_for(ctx.store, company.company_id))
+    company = with_readings(company, readings_for(ctx.store, company.company_id))
+    count = active_share_count(ctx.store, company.company_id)
+    if count is not None:
+        latest = latest_year(_facts(ctx, company))
+        company = with_share_count(company, count, latest[1] if latest else None)
+    return company
 
 
 def _resolve_remote(ctx: Context, ref: str) -> CompanyMatch:
@@ -860,6 +873,47 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
     ref = company.ticker or company.company_id
     _emit({**created.__dict__, "next": f"recorded; it takes effect at the next `valor report-tables {ref} "
                                        f"--run ...`; undo with `valor basis-reading remove {created.id}`"})
+
+
+SHARE_COUNT_USAGE = ('usage: valor share-count <company> --pdf <path> --page <N> --ordinary <N> '
+                     '--treasury <N> --as-of YYYY-MM-DD --quote "<text>" [--quote ...] --reason "<text>"; '
+                     'or: valor share-count remove <id>')
+
+
+def _whole_number(text: str) -> int:
+    """An option that is a count: ASCII digits only, the separator is the quotation's business."""
+    if not (text.isascii() and text.isdecimal() and len(text) <= 18):
+        raise CliError("usage", f"{text!r} is not a whole number of shares: ASCII digits only, no separators")
+    return int(text)
+
+
+def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command: record the official share count the skill read in a published annual report (every
+    quotation is checked against the PDF page), or remove one. Listed in the run and attacked by the
+    interrogation, like a basis reading."""
+    rest = args.rest
+    try:
+        if rest and rest[0] == "remove":
+            if len(rest) != 2 or not (rest[1].isascii() and rest[1].isdecimal() and len(rest[1]) <= 18):
+                raise CliError("usage", "usage: valor share-count remove <id>")
+            removed = remove_share_count(ctx.store, int(rest[1]))
+            _emit({**removed.as_entry(), "next": "removed; the next `valor metrics` or `valor report-tables` "
+                                                 "no longer uses it"})
+            return
+        given = (args.pdf, args.page, args.ordinary, args.treasury, args.as_of, args.quote, args.reason)
+        if len(rest) != 1 or any(v is None for v in given):
+            raise CliError("usage", SHARE_COUNT_USAGE)
+        company = _resolve_stored(ctx, rest[0])
+        today = market.now().astimezone(market.EXCHANGE_TZ).date()
+        created = add_share_count(ctx.store, company_id=company.company_id, pdf=Path(args.pdf),
+                                  page=args.page, ordinary=args.ordinary, treasury=args.treasury,
+                                  as_of=args.as_of, quotes=args.quote, reason=args.reason,
+                                  facts=_facts(ctx, company), today=today)
+    except ShareCountError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    _emit({**created.as_entry(), "next": "recorded; it takes effect at the next `valor metrics` or "
+                                         f"`valor report-tables`; undo with `valor share-count remove "
+                                         f"{created.id}`"})
 
 
 def _override_row(o: Override, effect: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1851,6 +1905,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--quote", help="the passage that says it, as the filing prints it")
     s.add_argument("--reason", help="why this reading")
     s.set_defaults(func=cmd_basis_reading)
+    s = sub.add_parser("share-count", help="record the official share count read in a published annual "
+                                           "report (PDF page and quotations), or `share-count remove <id>`")
+    s.add_argument("rest", nargs="+")
+    s.add_argument("--pdf", help="the annual report, a PDF with a text layer")
+    s.add_argument("--page", type=int, help="the page of the PDF that prints the count")
+    s.add_argument("--ordinary", type=_whole_number, help="the ordinary shares issued (digits only)")
+    s.add_argument("--treasury", type=_whole_number, help="the treasury shares (digits only)")
+    s.add_argument("--as-of", help="the date of the count, YYYY-MM-DD")
+    s.add_argument("--quote", action="append", help="a passage of the page that prints the figures; "
+                                                      "repeat for each")
+    s.add_argument("--reason", help="why this count")
+    s.set_defaults(func=cmd_share_count)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")

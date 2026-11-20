@@ -30,6 +30,7 @@ class Market:
     cap: Val
     guard: str | None  # why a per-share figure must not be set against the price
     price_date: date | None
+    guard_lifted: bool = False  # an official share count did what the cover check does for an SEC filer
 
 
 def shown_reason(status: str, reason: str | None) -> str | None:
@@ -82,12 +83,27 @@ def _price(company: Company, quote: QuoteRow | None, fx: FxBook) -> Val:
                inputs=("quote_price",), detail=detail)
 
 
+def _official(company: Company, reference: date) -> Val:
+    official = (company.detail or {}).get("official_count")
+    if official is None:
+        return missing("shares", "cover_share_count_not_available")
+    if official.get("status") != "ok":
+        return missing("shares", f"official_count_{official.get('status')}")
+    stale = (reference - date.fromisoformat(official["as_of"])).days > STALE_SHARE_DAYS
+    flags = {Flag.JUDGEMENT, *((Flag.ESTIMATE,) if stale else ())}
+    return Val("shares", Decimal(official["shares"]), Status.PDF_CHECKED_PARTIAL, flags=frozenset(flags),
+               notes=("official_share_count", *(("stale_share_count",) if stale else ())),
+               inputs=("official_shares",),
+               detail={k: official[k] for k in ("as_of", "source", "pdf_sha256", "pdf_page",
+                                                "share_count_id")})
+
+
 def _shares(company: Company, reference: date) -> Val:
     cover = (company.detail or {}).get("cover_count") or {"status": "not_available"}
     if cover.get("status") == "unresolved_classes":
         return missing("shares", "unresolved_share_classes")
     if cover.get("status") != "ok":
-        return missing("shares", "cover_share_count_not_available")
+        return _official(company, reference)  # an ESEF or PDF company
     detail = {k: cover[k] for k in ("as_of", "filed", "accession", "form") if k in cover}
     stale = (reference - date.fromisoformat(cover["as_of"])).days > STALE_SHARE_DAYS
     return Val("shares", Decimal(cover["shares"]), Status.OFFICIAL,
@@ -96,14 +112,33 @@ def _shares(company: Company, reference: date) -> Val:
                detail=detail)
 
 
-def per_share_guard(company: Company) -> str | None:
+def official_count_lifts_guard(company: Company, reference: date | None) -> bool:
+    """A fresh official count, cross-checked with the per-share basis of the latest report, does what the
+    cover check does for an SEC filer up to its date (decision 10 of Plan 7). A jump is never lifted."""
+    detail = company.detail or {}
+    official = detail.get("official_count") or {}
+    return (detail.get("share_count_check") in (None, "not_available") and official.get("status") == "ok"
+            and reference is not None
+            and (reference - date.fromisoformat(official["as_of"])).days <= STALE_SHARE_DAYS)
+
+
+def per_share_guard(company: Company, reference: date | None = None) -> str | None:
     """Why the per-share figures of the filings must not be mixed with the price, or None. The only
     defence is Plan 1's share-count check (a jump of 1.4 or more between the latest cover and the
-    last annual report): a split after the latest filed document, or a ratio under 1.4, is not seen."""
+    last annual report): a split after the latest filed document, or a ratio under 1.4, is not seen.
+    A fresh official share count stands in for the check of a company without a cover count."""
     check = (company.detail or {}).get("share_count_check")
-    if check != "ok":
-        return f"share_count_check:{check or 'not_recorded'}"
-    return None
+    if check == "ok" or official_count_lifts_guard(company, reference):
+        return None
+    return f"share_count_check:{check or 'not_recorded'}"
+
+
+def judged_by_official_count(val: Val, m: Market) -> Val:
+    """A per-share figure set against the price because an official count lifted the guard: J, and why."""
+    if not m.guard_lifted or val.value is None:
+        return val
+    return replace(val, flags=val.flags | {Flag.JUDGEMENT},
+                   notes=(*val.notes, "split_check_by_official_count"))
 
 
 def _lagged(val: Val, lag: dict[str, str]) -> Val:
@@ -123,7 +158,9 @@ def build_market(company: Company, quote: QuoteRow | None, fx: FxBook, today: da
         price, shares = _lagged(price, lag), _lagged(shares, lag)
     cap = calc("market_cap", lambda p, s: p * s, price, shares,
                detail={"xbrl_lag": lag} if lag else None)
-    return Market(price, shares, cap, per_share_guard(company), when)
+    reference = when or today
+    return Market(price, shares, cap, per_share_guard(company, reference), when,
+                  guard_lifted=official_count_lifts_guard(company, reference))
 
 
 def _dated(ev: Val, g: Grid, y: int, m: Market) -> Val:
@@ -183,8 +220,9 @@ def per(g: Grid, y: int, m: Market) -> Val:
     """Price over the diluted EPS of fiscal year ``y``; refused when a split may separate them."""
     if m.guard:
         return missing(f"per@{y}", f"per_share_refused:{m.guard}")
-    return calc(f"per@{y}", lambda price, eps: div(price, eps, "eps_diluted"), m.price,
-                g.v("eps_diluted", y))
+    return judged_by_official_count(
+        calc(f"per@{y}", lambda price, eps: div(price, eps, "eps_diluted"), m.price,
+             g.v("eps_diluted", y)), m)
 
 
 def ev_ebit(g: Grid, y: int, ev: Val) -> Val:

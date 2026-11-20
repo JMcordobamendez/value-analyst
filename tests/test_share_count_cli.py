@@ -1,0 +1,88 @@
+"""`valor share-count`: the write command that records an official count, and what metrics do with it."""
+
+import io
+import json
+from contextlib import redirect_stdout
+from datetime import UTC, datetime
+from decimal import Decimal
+
+import pytest
+from pdf_support import make_pdf
+from test_sharecount import GOOD, LEI, OWNERSHIP, _facts
+
+import valor.quote as market
+from valor.cli import READ_ONLY_COMMANDS, main
+from valor.model import Source
+from valor.store import Company, QuoteRow, Store
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    s = Store(data / "valor.sqlite")
+    s.upsert_company(Company(company_id=LEI, name="Acme N.V.", ticker="ACM", currency="EUR",
+                             detail={"source": Source.ESEF_XBRL.value, "chart_version": "2026.3",
+                                     "mapping_version": "2026.3", "cover_count": {"status": "not_available"},
+                                     "share_count_check": "not_available"}))
+    s.replace_facts(LEI, Source.ESEF_XBRL, _facts())
+    s.add_quote(QuoteRow(LEI, "2026-11-18T18:00:00", "agreed", Decimal("20"), "EUR", "2026-11-18", None,
+                         {"reason": None}))
+    s.close()
+    monkeypatch.setattr(market, "now", lambda: datetime(2026, 11, 19, 10, 0, tzinfo=UTC))
+    return {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}, make_pdf(tmp_path / "annual.pdf", [OWNERSHIP])
+
+
+def run(env, *argv):
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = main(list(argv), env=env)
+    return code, json.loads(out.getvalue())
+
+
+def record(env, pdf, **changes):
+    g = GOOD | changes
+    argv = ["share-count", "ACM", "--pdf", str(pdf), "--page", str(g["page"]),
+            "--ordinary", str(g["ordinary"]), "--treasury", str(g["treasury"]),
+            "--as-of", g["as_of"], "--reason", g["reason"]]
+    for quote in g["quotes"]:
+        argv += ["--quote", quote]
+    return run(env, *argv)
+
+
+def test_share_count_records_a_count_and_says_how_to_undo_it(world):
+    env, pdf = world
+    code, out = record(env, pdf)
+    assert code == 0 and out["outstanding"] == 137_640_289 and out["cross_check"]["ratio"] == "0.980"
+    assert f"valor share-count remove {out['id']}" in out["next"].replace("<id>", str(out["id"]))
+
+
+@pytest.mark.parametrize(("changes", "code"), [
+    ({"quotes": ["Ordinary Shares issued 141,331,634 as at 31 August",
+                 "Treasury shares held 3,691,345"]}, "share_count_quote_not_on_page"),
+    ({"ordinary": 204_371_997, "quotes": ["Total shares of every class 204,371,997",
+                                          "Treasury shares held 3,691,345"]}, "share_count_cross_check"),
+])
+def test_share_count_errors_are_the_codes_of_the_module(world, changes, code):
+    env, pdf = world
+    assert record(env, pdf, **changes)[1]["error"] == code
+
+
+def test_a_number_with_separators_is_a_usage_error(world):
+    env, pdf = world
+    code, out = run(env, "share-count", "ACM", "--pdf", str(pdf), "--page", "1", "--ordinary", "141,331,634",
+                    "--treasury", "3691345", "--as-of", "2026-08-31", "--quote", "a b c", "--reason", "r")
+    assert code == 1 and out["error"] == "usage"
+
+
+def test_metrics_use_the_count_once_recorded_and_lose_it_once_removed(world):
+    env, pdf = world
+    assert run(env, "metrics", "ACM")[1]["market"]["shares"]["reason"] == "cover_share_count_not_available"
+    ident = record(env, pdf)[1]["id"]
+    shares = run(env, "metrics", "ACM")[1]["market"]["shares"]
+    assert "official_share_count" in shares["notes"] and shares["mark"] == "P½J"
+    assert run(env, "share-count", "remove", str(ident))[0] == 0
+    assert run(env, "metrics", "ACM")[1]["market"]["shares"]["reason"] == "cover_share_count_not_available"
+
+
+def test_share_count_is_not_a_read_command():
+    assert "share-count" not in READ_ONLY_COMMANDS

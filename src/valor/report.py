@@ -748,6 +748,15 @@ def _balance_lines(ev_rows: Iterable[tuple[str, dict[str, Any] | None]]) -> list
     return out
 
 
+def _official_count_line(market: dict[str, Any]) -> list[str]:
+    """Where the shares come from when an annual report's count, recorded by the skill, stands in for one."""
+    count = (market.get("shares") or {}).get("detail") or {}
+    if count.get("source") != "annual_report_pdf":
+        return []
+    return [f"Acciones: recuento del informe anual del {clean(count['as_of'])} (PDF, p. "
+            f"{count['pdf_page']}; recuento {count['share_count_id']} de `valor share-count`, juicio J)"]
+
+
 def market_table(analysis: dict[str, Any]) -> str:
     market, notes = analysis["market"], Notes()
     last = analysis["latest_balance"]["fiscal_year"]
@@ -766,8 +775,8 @@ def market_table(analysis: dict[str, Any]) -> str:
              *market["ratios"].values(), *market["yields"].values()]
     years = set().union(*(cell_years(c) for c in cells))
     ev_based = [*ev_rows, *ratio_rows, *yield_rows]
-    extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_balance_lines(ev_based),
-             *basis_extra(years, analysis)]
+    extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
+             *_balance_lines(ev_based), *basis_extra(years, analysis)]
     return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
                  rows, notes, extra)
 
@@ -868,7 +877,8 @@ def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str
     count_date = ((market["shares"].get("detail") or {}).get("as_of"))
     extra = [*_price_line({"market": analysis["market"], "xbrl_lag": latest.get("xbrl_lag")},
                           [cell for _, cell in ev_based]),
-             *([f"Acciones: recuento de la portada del {clean(count_date)}"] if count_date else []),
+             *(_official_count_line(market) if (market["shares"].get("detail") or {}).get("source")
+               else [f"Acciones: recuento de la portada del {clean(count_date)}"] if count_date else []),
              *_balance_lines(ev_based)]
     return table("latest_market", f"Ratios a precio de hoy sobre los últimos doce meses "
                                   f"({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)

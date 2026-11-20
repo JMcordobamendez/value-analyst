@@ -173,8 +173,9 @@ def eps_growth(g: Grid, last: int) -> dict[str, Any]:
 def _per3(g: Grid, last: int, m: mk.Market) -> Val:
     if m.guard:
         return missing(f"per3@{last}", f"per_share_refused:{m.guard}")
-    return calc(f"per3@{last}", lambda price, avg: div(price, avg, "eps_diluted_avg3"), m.price,
-                _average(_sum3("eps_sum_3", g, last), "eps_avg_3"))
+    return mk.judged_by_official_count(
+        calc(f"per3@{last}", lambda price, avg: div(price, avg, "eps_diluted_avg3"), m.price,
+             _average(_sum3("eps_sum_3", g, last), "eps_avg_3")), m)
 
 
 def per(per3: Val, last: int) -> dict[str, Any]:

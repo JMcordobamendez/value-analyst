@@ -1612,3 +1612,23 @@ def test_the_ltm_ratios_say_when_the_latest_filing_is_not_in_the_data_yet():
     latest["xbrl_lag"] = {"form": "10-Q", "filed": "2026-08-01"}
     assert "- Datos pendientes: el 10-Q presentado el 2026-08-01 aún no está en los datos XBRL" in (
         latest_market_tables(latest, market_world())["latest_market"])
+
+
+OFFICIAL_SHARES = {"value": "137640289", "status": "pdf_checked_partial", "mark": "P½J",
+                   "detail": {"as_of": "2026-08-31", "source": "annual_report_pdf", "pdf_sha256": "ab" * 32,
+                              "pdf_page": 345, "share_count_id": 1}}
+
+
+def test_the_market_table_says_where_an_official_count_comes_from():
+    analysis = market_world()
+    analysis["market"]["shares"] = OFFICIAL_SHARES
+    text = market_table(analysis)
+    assert ("Acciones: recuento del informe anual del 2026-08-31 (PDF, p. 345; recuento 1 de "
+            "`valor share-count`, juicio J)") in text
+
+
+def test_the_latest_market_table_does_not_call_an_annual_report_count_a_cover_one():
+    latest = latest_stub()
+    latest["market"]["shares"] = OFFICIAL_SHARES
+    text = latest_market_tables(latest, market_world())["latest_market"]
+    assert "de la portada" not in text and "recuento del informe anual del 2026-08-31" in text

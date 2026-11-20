@@ -23627,3 +23627,43 @@ old = '''min(word.y1 - word.y0, last.y1 - last.y0)'''
 new = '''(word.y1 - word.y0)'''
 tests = ["tests/test_sharecount.py"]
 note = "N-16 (a'): the height of the right word only"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''    flags = {Flag.JUDGEMENT, *((Flag.ESTIMATE,) if stale else ())}'''
+new = '''    flags = {Flag.JUDGEMENT}'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py"]
+note = "a stale official count does not carry E"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''    if official.get("status") != "ok":'''
+new = '''    if False:'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py"]
+note = "an older_than_annual count is used"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''    return (detail.get("share_count_check") in (None, "not_available") and official.get("status") == "ok"'''
+new = '''    return (True and official.get("status") == "ok"'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py"]
+note = "a jump is lifted by an official count"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''    cover = (company.detail or {}).get("cover_count") or {"status": "not_available"}'''
+new = '''    cover = {"status": "not_available"}'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py"]
+note = "the cover count does not rule over the official one"
+
+[[mutation]]
+task = "p7-7"
+file = "src/valor/metrics/market.py"
+old = '''    if not m.guard_lifted or val.value is None:'''
+new = '''    if True:'''
+tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py"]
+note = "a PER computed with the guard lifted does not carry J"
