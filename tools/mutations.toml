@@ -22777,7 +22777,7 @@ note = "a root that is not a folder passes"
 [[mutation]]
 task = "p7-4"
 file = "src/valor/mcpserver.py"
-old = '''if not target.is_relative_to(root):'''
+old = '''if target == root or not target.is_relative_to(root):'''
 new = '''if False:'''
 tests = ["tests/test_mcp_paths.py"]
 note = "the root is not looked at"
@@ -22829,3 +22829,117 @@ old = '''    return str(target)'''
 new = '''    return given'''
 tests = ["tests/test_mcp_server.py"]
 note = "the command gets the given path, not the resolved one"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''    return str(target)'''
+new = '''    return str(root / given)'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the command gets the unresolved absolute path (links not followed) [RV-1]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''    return str(target)'''
+new = '''    return os.path.normpath(root / given)'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the command gets a normalised but unresolved path (a/../ read as text) [RV-15]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''for derived in (check_path(target), lock_path(target)):'''
+new = '''for derived in (check_path(root / given), lock_path(root / given)):'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the files beside the run are those of the given name, not the resolved one [RV-11]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if derived.is_symlink() or not derived.resolve().is_relative_to(root):'''
+new = '''if not derived.resolve().is_relative_to(root):'''
+tests = ["tests/test_mcp_paths.py"]
+note = "a link beside the run is refused only if it leads out of the root [RV-2]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if derived.is_symlink() or not derived.resolve().is_relative_to(root):'''
+new = '''if derived.is_symlink() and not derived.resolve().is_relative_to(root):'''
+tests = ["tests/test_mcp_paths.py"]
+note = "a link beside the run is refused only if it is a link and leads out [RV-3]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if target.suffix != SUFFIX[kind]:'''
+new = '''if Path(given).suffix != SUFFIX[kind]:'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the suffix of the given name, not of what it resolves to [RV-5]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if target.suffix != SUFFIX[kind]:'''
+new = '''if target.suffix.lower() != SUFFIX[kind]:'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the suffix is compared without case [RV-6]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if target == root or not target.is_relative_to(root):'''
+new = '''if target == root or not str(target).startswith(str(root)):'''
+tests = ["tests/test_mcp_paths.py"]
+note = "a string prefix instead of is_relative_to (a sibling folder of the same prefix) [RV-7]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if target == root or not target.is_relative_to(root):'''
+new = '''if not target.is_relative_to(root):'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the root itself passes for a file"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if target.exists() and not target.is_file():'''
+new = '''if False:'''
+tests = ["tests/test_mcp_paths.py"]
+note = "an existing directory passes for a file"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''        os.fsencode(given)
+'''
+new = '''        pass
+'''
+tests = ["tests/test_mcp_paths.py"]
+note = "a lone surrogate reaches resolve and raises"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if data.is_relative_to(base) or base.is_relative_to(data):'''
+new = '''if base.is_relative_to(data):'''
+tests = ["tests/test_mcp_paths.py"]
+note = "a root holding the data folder is accepted [I-3]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''if data.is_relative_to(base) or base.is_relative_to(data):'''
+new = '''if data.is_relative_to(base):'''
+tests = ["tests/test_mcp_paths.py"]
+note = "a root inside the data folder is accepted [I-3]"
+
+[[mutation]]
+task = "p7-4"
+file = "src/valor/mcpserver.py"
+old = '''data = load_config(environ).data_dir.resolve()'''
+new = '''data = load_config(environ).data_dir'''
+tests = ["tests/test_mcp_paths.py"]
+note = "the data folder is compared without resolving links [I-3]"

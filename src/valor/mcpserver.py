@@ -18,6 +18,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp_types import CallToolResult, TextContent, ToolAnnotations
 
 from valor import cli
+from valor.config import load_config
 from valor.runfile import check_path
 from valor.snapshots import lock_path
 
@@ -57,11 +58,17 @@ def confined(root: Path, given: str, kind: str) -> str:
     _value(given, kind)  # on the raw text: resolved, ``-x`` would no longer begin with '-'
     if Path(given).is_absolute():
         raise Refused("path_outside_root", f"{kind} is a path relative to the server's root, not {given!r}")
+    try:
+        os.fsencode(given)
+    except UnicodeEncodeError:  # a lone surrogate: no file name, and ``resolve`` would raise
+        raise Refused("usage", f"{kind} is not a valid file name: {given!r}") from None
     target = (root / given).resolve()
-    if not target.is_relative_to(root):
-        raise Refused("path_outside_root", f"{kind} {given!r} leads outside the server's root")
+    if target == root or not target.is_relative_to(root):
+        raise Refused("path_outside_root", f"{kind} {given!r} is not a file inside the server's root")
     if target.suffix != SUFFIX[kind]:
         raise Refused("usage", f"{kind} must end in {SUFFIX[kind]}: {given!r}")
+    if target.exists() and not target.is_file():
+        raise Refused("path_outside_root", f"{kind} {given!r} is not a regular file")
     if kind == "run_file":  # what the commands write beside the run follows a link (the check, the lock)
         for derived in (check_path(target), lock_path(target)):
             if derived.is_symlink() or not derived.resolve().is_relative_to(root):
@@ -85,6 +92,11 @@ def build_server(root: Path, env: Mapping[str, str] | None = None) -> MCPServer:
     if not base.is_dir():
         raise NotADirectoryError(f"the root {root} is not a folder")
     environ = dict(os.environ if env is None else env)
+    data = load_config(environ).data_dir.resolve()
+    if data.is_relative_to(base) or base.is_relative_to(data):  # also when they are the same folder
+        # the tools write run files, notes and locks under the root: never in the folder of the store
+        raise Refused("usage", f"the root {base} must be a folder apart from the data folder {data}, not it, "
+                               "not inside it and not holding it")
     server = MCPServer(NAME, instructions=INSTRUCTIONS)
 
     def run(build: Callable[[], list[str]]) -> CallToolResult:
