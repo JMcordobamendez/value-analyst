@@ -1,0 +1,6 @@
+PLUXEE (LEI 213800RQNIQT48SEEO85) captured 2026-11-20 as of 2026-11-19: 1846379 bytes, 3 filing(s), fiscal years 2024, 2025, 2026, newest report text 213800RQNIQT48SEEO85-2026-08-31-ESEF-NL-0, left out: []
+terms as read: filings.xbrl.org/docs/about (read 2026-11-20): 'At present, there are no restrictions on the ways that the data can be used.' GLEIF (gleif.org/en/about/open-data, read 2026-11-20): 'The data on GLEIF's website is provided under a Creative Commons (CC0) license.'
+sha256 213800RQNIQT48SEEO85-2026-08-31-ESEF-NL-0 375c7e9c07102c21feab757119409d358c7cee3f98461496d677a3706ef62bbd
+sha256 213800RQNIQT48SEEO85-2025-08-31-ESEF-NL-0 8894d9d0a19f09d13bf98f8ac61b8f6a97d012947d6e9d78bb9e16ba2af621ce
+sha256 213800RQNIQT48SEEO85-2024-08-31-ESEF-NL-0 4d80c777a79233910738099bf779d0ba75e2522fee29cc78925ce59398130cbb
+ISIN: NL0015001W49 (from GLEIF's /isins response in cache, read 2026-11-20: the only NL ISIN among the 19 linked to the LEI, the others are FR; the ordinary shares)

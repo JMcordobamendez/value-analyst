@@ -23991,3 +23991,11 @@ old = '''        cache[key] = Source(ident, "web", str(pdf) if entry.get("pdf_pa
 new = '''        cache[key] = Source(ident, "web", None, None)'''
 tests = ["tests/test_interrogation_answers.py"]
 note = "a changed or gone PDF is said to have no stored text"
+
+[[mutation]]
+task = "p7-9"
+file = "src/valor/metrics/market.py"
+old = '''                  cap + liabilities - clients + mi + temp - cash),'''
+new = '''                  cap + liabilities + mi + temp - cash),'''
+tests = ["tests/test_pluxee_golden.py"]
+note = "the clients' funds do not come out of the conservative EV"

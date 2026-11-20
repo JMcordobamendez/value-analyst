@@ -55,3 +55,11 @@ tests, it is never skipped.
 | UNILEVER | cfo | 2025 | 8,350 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 132 | Total cash flows from operating activities |
 | UNILEVER | capex_ppe | 2024 | -1,381 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 132 | Purchase of property, plant and equipment (comparative 2024(a), re-presented for the Ice Cream demerger) |
 | UNILEVER | capex_ppe | 2025 | -1,417 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 132 | Purchase of property, plant and equipment |
+| PLUXEE | revenue | 2025 | 1,287 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 108 (printed 106) | Total Revenues (comparative) |
+| PLUXEE | revenue | 2026 | 1,302 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 108 (printed 106) | Total Revenues |
+| PLUXEE | net_profit_attrib | 2025 | 197 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 108 (printed 106) | Attributable to the equity holders of the parent (comparative) |
+| PLUXEE | net_profit_attrib | 2026 | 170 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 108 (printed 106) | Attributable to the equity holders of the parent |
+| PLUXEE | total_assets | 2025 | 6,399 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 109 (printed 107) | Total Assets (comparative) |
+| PLUXEE | total_assets | 2026 | 6,469 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 109 (printed 107) | Total Assets |
+| PLUXEE | cfo | 2025 | 508 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 110 (printed 108) | Net cash provided by operating activities (comparative) |
+| PLUXEE | cfo | 2026 | 439 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 110 (printed 108) | Net cash provided by operating activities |

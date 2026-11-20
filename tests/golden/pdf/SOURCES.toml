@@ -315,3 +315,23 @@ text_layer = [
   { pdf_page = 109, words = 428 },
   { pdf_page = 121, words = 416 },
 ]
+
+[PLUXEE."2026-annual"]
+url = "https://www.pluxeegroup.com/media/5711"
+source = "download"
+sha256 = "5d0b7a3cf48782c94c54338012d383980acf14ee0ef76b7f69c152eb70278651"
+bytes = 5855615
+captured = "2026-11-20"
+terms = "pluxeegroup.com general terms of use (pluxeegroup.com/general-terms-use/, Copyright section, read 2026-11-20): all rights of reproduction and representation of any of the Website content are reserved and prohibited without the prior written authorisation of the editor; no personal-use allowance is stated. Personal local reading copy, not uploaded to git or GitHub (decision of Josemi, 2026-11-16, confirmed for this report on 2026-11-19)."
+pages_kept = [
+  { pdf_page = 108, printed_page = 106 },
+  { pdf_page = 109, printed_page = 107 },
+  { pdf_page = 110, printed_page = 108 },
+  { pdf_page = 345, printed_page = 343 },
+]
+text_layer = [
+  { pdf_page = 108, words = 314 },
+  { pdf_page = 109, words = 286 },
+  { pdf_page = 110, words = 369 },
+  { pdf_page = 345, words = 516 },
+]
