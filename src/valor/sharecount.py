@@ -7,8 +7,8 @@ the two numbers are printed in them, that the date is neither in the future nor 
 latest stored fiscal year, and a cross-check: the shares outstanding (ordinary minus treasury) against the
 weighted average shares of that year, or the net profit attributable over the basic EPS, within
 ``TOLERANCE`` (the profit over the EPS only when the printed EPS bounds the average within
-``EPS_PRECISION``). Each of the two numbers must be a whole figure the page prints, as the gap rule of
-``pdf.text.figures`` reads it, and be printed in a quotation. Whether the count is of the ordinary shares
+``EPS_PRECISION``). Each of the two numbers must be a whole figure, printed inside a quotation as a whole
+run of digits (``quoted_figures``). Whether the count is of the ordinary shares
 outstanding is a judgement: the run lists it, and the interrogation asks one mandatory question about it.
 """
 
@@ -27,7 +27,6 @@ from typing import Any
 from valor.citations import ELLIPSIS, _whole_words, occurs
 from valor.documents import normalise_for_match
 from valor.model import Fact
-from valor.pdf import printed
 from valor.pdf import text as pdf_text
 from valor.runfile import sha256_file
 from valor.store import Company, Store
@@ -36,10 +35,6 @@ TOLERANCE = Decimal("0.15")  # |outstanding / weighted - 1|: buybacks of a year 
 MAX_QUOTES = 3
 MIN_QUOTE_WORDS = 3
 EPS_PRECISION = Decimal("0.01")  # the printed EPS must bound the implied average shares within this
-# the thousands separators of a quotation once normalised: a no-break, thin or narrow space is a space and
-# a typographic apostrophe is ``'`` (``normalise_for_match``)
-SEPARATORS = (",", ".", " ", "'")
-DECIMALS = (".", ",")
 
 
 class ShareCountError(ValueError):
@@ -82,120 +77,54 @@ class ShareCount:
                 "cross_check": self.reference}
 
 
-def _grouped(n: int, separator: str) -> str:
-    return f"{n:,}".replace(",", separator)
+# digit groups joined by single separators (as normalised), not the tail of a longer run that the span of a
+# quotation or the break between two rows cut
+RUN = re.compile(r"(?<!\d)(?<!\d[ ,.'])\d+(?:[ ,.']\d+)*")
 
 
-def quotes_number(quotes: Sequence[str], n: int) -> bool:
-    """Whether a quotation, as it is matched on the page, prints ``n`` with or without a thousands separator,
-    and not inside a longer number (``1,141,331,634``, ``1'141'331'634``) or before decimals
-    (``141,331,634.5``). A number grouped with spaces next to another is not split here: the page decides
-    (``quoted_figures``)."""
-    forms = {str(n), *(_grouped(n, s) for s in SEPARATORS)}
-    for quote in quotes:
-        text = normalise_for_match(quote)
-        for form in forms:
-            if re.search(rf"(?<!\d)(?<!\d[,.']){re.escape(form)}(?!\d)(?![,.']\d)", text):
-                return True
-    return False
-
-
-def _reads_spaced(text: str) -> bool:
-    """Whether ``text`` reads as a number grouped with spaces, in either decimal format."""
-    for decimal in DECIMALS:
-        for negative in ("parentheses", "minus"):
-            try:
-                printed.parse(text, decimal=decimal, thousands=" ", negative=negative)
-                return True
-            except printed.PrintedError:
-                continue
-    return False
-
-
-def _bare(word: str) -> str:
-    return word.strip("()-\u2212")
+def _digits(run: str) -> str | None:
+    """The digits of a run that reads as a whole number: plain digits, or a group of one to three digits
+    and groups of exactly three, all joined by one kind of separator. Any other run (a decimal tail, mixed
+    separators, a group of another size) reads as no whole number."""
+    groups = re.split(r"[ ,.']", run)
+    if len(groups) == 1:
+        return run
+    one_kind = len(set(re.findall(r"[ ,.']", run))) == 1
+    if one_kind and len(groups[0]) <= 3 and all(len(g) == 3 for g in groups[1:]):
+        return "".join(groups)
+    return None
 
 
 def quoted_figures(pdf: Path, page: int, quotes: Sequence[str]) -> set[int]:
-    """The whole numbers of the page that lie inside the span a quotation matched: the figures, by the gap
-    rule of ``pdf.text.figures`` (a space of thousands joins two words, the gap between columns does not),
-    whose words are all inside the words of a quotation. ``3 691 345`` is 3691345 and neither 3 nor 345,
-    and a ``345`` that the page prints elsewhere (a page number) is not the ``345`` of the quotation.
-
-    The page does not say which separator it uses, so every one is tried. A figure whose neighbour word (in
-    its row within the join gap, or across the break of a row) would read as one number with it, grouped
-    with spaces, is not whole: the ``3`` of ``3 691 345`` is a figure of a page that groups with commas,
-    not of this one, and ``3 691`` at the end of a line with ``345`` at the start of the next are one
-    number the engine cannot tell from a ``3`` followed by ``691 345``. If the words of the page cannot be
-    placed in its text there are no figures: better to refuse than to guess."""
-    rows = pdf_text.rows(pdf, page)
-    pieces: list[str] = []
-    spans: dict[tuple[int, int], tuple[int, int]] = {}
-    order: list[tuple[int, int]] = []  # the words that have text, in reading order
-    pos = 0
-    for r, row in enumerate(rows):
-        for w, word in enumerate(row.words):
-            piece = normalise_for_match(word.text)
-            if not piece:
-                continue
-            pos += 1 if pieces else 0
-            spans[(r, w)] = (pos, pos + len(piece))
-            pieces.append(piece)
-            pos += len(piece)
-            order.append((r, w))
-    haystack = " ".join(pieces)
-    if haystack != normalise_for_match(pdf_text.page_text(pdf, page)):
-        return set()
-    where = {key: n for n, key in enumerate(order)}
-    windows = [m.span() for q in quotes for m in _whole_words(normalise_for_match(q)).finditer(haystack)]
+    """The whole numbers a quotation prints, as the page prints them: inside the span of the page that a
+    quotation matched, the maximal runs of digit groups joined by single separators (a space, a comma, a
+    dot, an apostrophe) that read as a whole number (``_digits``). Any other character ends a run: a letter,
+    a sign, a parenthesis, a ``~``, a ``%``, the punctuation after a figure, the edge of the span and the
+    break between two rows. A run that the page continues before the span, or after the end of a row, is the
+    piece of a longer number cut by a quotation or a line break, and is not read. ``3 691 345`` is 3691345
+    and neither 3 nor 345, and a ``345`` that the page prints elsewhere (a page number) is not the ``345`` of
+    the quotation. A figure that a quotation joins to another by the same separator (two columns,
+    ``note 7 691 345``) is one run, and reads as that or as nothing."""
+    rows = [text for text in (normalise_for_match(row.text) for row in pdf_text.rows(pdf, page)) if text]
+    haystack = " ".join(rows)
+    bounds: list[tuple[int, int]] = []
+    start = 0
+    for text in rows:
+        bounds.append((start, start + len(text)))
+        start += len(text) + 1
     found: set[int] = set()
-    for r, row in enumerate(rows):
-        read: list[tuple[float, float, Decimal, str]] = []
-        for thousands in SEPARATORS:
-            for decimal in DECIMALS:
-                if decimal == thousands:
-                    continue
-                for figure in pdf_text.figures(row, decimal=decimal, thousands=thousands):
-                    for negative in ("parentheses", "minus"):
-                        try:
-                            value = printed.parse(figure.text, decimal=decimal, thousands=thousands,
-                                                  negative=negative)
-                        except printed.PrintedError:
-                            continue
-                        read.append((figure.x0, figure.x1, abs(value), figure.text))
-        for x0, x1, value, text in read:
-            if value != value.to_integral_value():
-                continue
-            covered = [w for w, word in enumerate(row.words)
-                       if word.x0 >= x0 - 0.01 and word.x1 <= x1 + 0.01 and (r, w) in spans]
-            if not covered:
-                continue
-            first, last = where[(r, covered[0])], where[(r, covered[-1])]
-            if _could_continue(rows, order, row, covered, first, last, text):
-                continue
-            start, end = spans[(r, covered[0])][0], spans[(r, covered[-1])][1]
-            if any(a <= start and end <= b for a, b in windows):
-                found.add(int(value))
+    for quote in quotes:
+        for matched in _whole_words(normalise_for_match(quote)).finditer(haystack):
+            for n, (lo, hi) in enumerate(bounds):
+                # a row that ends in a digit before a row that starts with one may be one number cut in two
+                cut_after = n + 1 < len(rows) and rows[n + 1][0].isdecimal()
+                for run in RUN.finditer(haystack, max(matched.start(), lo), min(matched.end(), hi)):
+                    if run.end() == hi and cut_after:
+                        continue
+                    digits = _digits(run.group())
+                    if digits is not None and str(int(digits)) == digits:
+                        found.add(int(digits))
     return found
-
-
-def _could_continue(rows: list[pdf_text.Row], order: list[tuple[int, int]], row: pdf_text.Row,
-                    covered: list[int], first: int, last: int, text: str) -> bool:
-    """Whether the word before or after a figure would read with it as one number grouped with spaces."""
-    for n, left in ((first - 1, True), (last + 1, False)):
-        if not 0 <= n < len(order):
-            continue
-        other_row, other_word = order[n]
-        other = rows[other_row].words[other_word]
-        if rows[other_row] is row:  # in its row only a word within the join gap can be part of the number
-            mine = row.words[covered[0]] if left else row.words[covered[-1]]
-            gap = mine.x0 - other.x1 if left else other.x0 - mine.x1
-            if gap >= pdf_text.JOIN_GAP_EM * row.height:
-                continue
-        joined = f"{_bare(other.text)} {text}" if left else f"{text} {_bare(other.text)}"
-        if _reads_spaced(joined):
-            return True
-    return False
 
 
 def latest_year(facts: Sequence[Fact]) -> tuple[int, str] | None:
@@ -297,7 +226,7 @@ def _check_page(pdf: Path, page: int, quotes: Sequence[str], ordinary: int, trea
                                   f"{pdf.name}: quote the words as the page prints them")
     figures = quoted_figures(pdf, page, quotes)
     for what, number in (("ordinary", ordinary), ("treasury", treasury)):
-        if number not in figures or not quotes_number(quotes, number):
+        if number not in figures:
             raise ShareCountError("share_count_number_not_quoted",
                                   f"the {what} shares ({number}) are not printed in any quotation as a whole "
                                   "figure of the page: quote the row that gives them")

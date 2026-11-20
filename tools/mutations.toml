@@ -23030,14 +23030,6 @@ note = "a quotation is not sought on the page"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''(?<!\d)(?<!\d[,.'])'''
-new = '''(?<!\d)'''
-tests = ["tests/test_sharecount.py"]
-note = "a number inside another is found"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
 old = '''for what, number in (("ordinary", ordinary), ("treasury", treasury)):'''
 new = '''for what, number in (("ordinary", ordinary),):'''
 tests = ["tests/test_sharecount.py"]
@@ -23099,54 +23091,6 @@ old = '''    _check_form(page, ordinary, treasury, quotes, reason)
 new = ''''''
 tests = ["tests/test_sharecount.py"]
 note = "the form is not checked"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''(?!\d)(?![,.']\d)'''
-new = '''(?![,.']\d)'''
-tests = ["tests/test_sharecount.py"]
-note = "a digit may follow a number"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''(?<!\d)(?<!\d[,.'])'''
-new = '''(?<!\d[,.'])'''
-tests = ["tests/test_sharecount.py"]
-note = "a digit may precede a number"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''(?<!\d[,.'])'''
-new = '''(?<!\d[,.])'''
-tests = ["tests/test_sharecount.py"]
-note = "an apostrophe may precede a number inside another"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''(?![,.']\d)'''
-new = '''(?![,.]\d)'''
-tests = ["tests/test_sharecount.py"]
-note = "an apostrophe may follow a number before more digits"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''SEPARATORS = (",", ".", " ", "'")'''
-new = '''SEPARATORS = (",", ".", " ")'''
-tests = ["tests/test_sharecount.py"]
-note = "the apostrophe is no separator"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''SEPARATORS = (",", ".", " ", "'")'''
-new = '''SEPARATORS = (",", ".", "'")'''
-tests = ["tests/test_sharecount.py"]
-note = "the space is no separator"
 
 [[mutation]]
 task = "p7-6"
@@ -23225,24 +23169,6 @@ note = "a count removed is removed again"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''if number not in figures or not quotes_number(quotes, number):'''
-new = '''if not quotes_number(quotes, number):'''
-tests = ["tests/test_sharecount.py"]
-note = "a piece of a printed number is a figure"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''text = normalise_for_match(quote)
-'''
-new = '''text = quote
-'''
-tests = ["tests/test_sharecount.py"]
-note = "the number is sought in the raw quotation"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
 old = '''canonical = when.isoformat() == as_of'''
 new = '''canonical = True'''
 tests = ["tests/test_sharecount.py"]
@@ -23288,82 +23214,117 @@ new = '''    if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "a refusal shows a ratio inside the tolerance"
 
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''            if value != value.to_integral_value():'''
-new = '''            if False:'''
-tests = ["tests/test_sharecount.py"]
-note = "a decimal of the page is cut into a whole figure"
 
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''                    for negative in ("parentheses", "minus"):'''
-new = '''                    for negative in ("parentheses",):'''
-tests = ["tests/test_sharecount.py"]
-note = "a minus sign of the page is not read"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''read.append((figure.x0, figure.x1, abs(value), figure.text))'''
-new = '''read.append((figure.x0, figure.x1, value, figure.text))'''
-tests = ["tests/test_sharecount.py"]
-note = "a negative figure keeps its sign"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''DECIMALS = (".", ",")'''
-new = '''DECIMALS = (".",)'''
-tests = ["tests/test_sharecount.py"]
-note = "a decimal comma is not read"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''if any(a <= start and end <= b for a, b in windows):'''
-new = '''if True:'''
-tests = ["tests/test_sharecount.py"]
-note = "a figure need not lie inside a quotation"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''if _could_continue(rows, order, row, covered, first, last, text):'''
+old = '''if number not in figures:'''
 new = '''if False:'''
 tests = ["tests/test_sharecount.py"]
-note = "a figure that could continue is whole"
+note = "a number is not required among the figures of a quotation"
 
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''            if gap >= pdf_text.JOIN_GAP_EM * row.height:'''
-new = '''            if False:'''
+old = '''all(len(g) == 3 for g in groups[1:])'''
+new = '''all(len(g) <= 3 for g in groups[1:])'''
 tests = ["tests/test_sharecount.py"]
-note = "a neighbour in another column could continue a figure"
+note = "a group of another size than three is accepted"
 
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''for n, left in ((first - 1, True), (last + 1, False)):'''
-new = '''for n, left in ((first - 1, True),):'''
+old = '''len(groups[0]) <= 3 and '''
+new = ''''''
 tests = ["tests/test_sharecount.py"]
-note = "the word after a figure is not looked at"
+note = "a first group of more than three digits is accepted"
 
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''for n, left in ((first - 1, True), (last + 1, False)):'''
-new = '''for n, left in ((last + 1, False),):'''
+old = '''one_kind = len(set(re.findall(r"[ ,.']", run))) == 1'''
+new = '''one_kind = True'''
 tests = ["tests/test_sharecount.py"]
-note = "the word before a figure is not looked at"
+note = "a run with mixed separators is accepted"
 
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''return word.strip("()-\u2212")'''
-new = '''return word'''
+old = '''        return run
+    one_kind'''
+new = '''        return None
+    one_kind'''
 tests = ["tests/test_sharecount.py"]
-note = "a parenthesis hides the neighbour of a figure"
+note = "a run of plain digits is not read"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''RUN = re.compile(r"(?<!\d)(?<!\d[ ,.'])\d+(?:[ ,.']\d+)*")'''
+new = '''RUN = re.compile(r"(?<!\d)(?<!\d[ ,.'])\d+(?:[ ,.']\d+)?")'''
+tests = ["tests/test_sharecount.py"]
+note = "a part of a run is accepted"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''RUN = re.compile(r"(?<!\d)(?<!\d[ ,.'])\d+(?:[ ,.']\d+)*")'''
+new = '''RUN = re.compile(r"(?<!\d)(?<!\d[ ,.'])\d+(?:[ ,.']\d*)*")'''
+tests = ["tests/test_sharecount.py"]
+note = "a run does not stop at the punctuation after it"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''(?<!\d)(?<!\d[ ,.'])\d+(?:'''
+new = '''(?<!\d)\d+(?:'''
+tests = ["tests/test_sharecount.py"]
+note = "a run may start inside a longer one after its separator"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''(?<!\d)(?<!\d[ ,.'])\d+(?:'''
+new = '''(?<!\d[ ,.'])\d+(?:'''
+tests = ["tests/test_sharecount.py"]
+note = "a run may start in the middle of a group"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if run.end() == hi and cut_after:'''
+new = '''if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a number cut by the end of a row is read"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''min(matched.end(), hi)'''
+new = '''hi'''
+tests = ["tests/test_sharecount.py"]
+note = "the end of a quotation does not end a run"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''max(matched.start(), lo)'''
+new = '''lo'''
+tests = ["tests/test_sharecount.py"]
+note = "the start of a quotation does not start a run"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''start += len(text) + 1'''
+new = '''start += len(text)'''
+tests = ["tests/test_sharecount.py"]
+note = "the rows are placed one character early in the text"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''and str(int(digits)) == digits'''
+new = ''''''
+tests = ["tests/test_sharecount.py"]
+note = "a run with a leading zero is the number without it"

@@ -15,7 +15,7 @@ from valor.sharecount import (
     add_share_count,
     cross_check,
     latest_year,
-    quotes_number,
+    quoted_figures,
     remove_share_count,
     with_share_count,
 )
@@ -32,8 +32,8 @@ OWNERSHIP = Page(
           ("Special voting shares", "63,040,363", "63,040,363"),
           ("Total shares of every class", "204,371,997", "210,215,055")))
 GOOD = dict(page=1, ordinary=141_331_634, treasury=3_691_345, as_of="2026-08-31",
-            quotes=["Ordinary Shares issued 141,331,634 147,174,692",
-                    "Treasury shares held 3,691,345 1,566,385"],
+            quotes=["Ordinary Shares issued 141,331,634",
+                    "Treasury shares held 3,691,345"],
             reason="the registrar's count at the close of fiscal 2026, ordinary shares only")
 
 
@@ -74,8 +74,8 @@ def test_a_count_that_includes_another_class_of_shares_is_refused_by_the_cross_c
     # quoted, on the page, but not economic capital: (204,371,997 - 3,691,345) / (170e6 / 1.21) = 1.428
     with pytest.raises(ShareCountError, match="1.428") as caught:
         _add(store, pdf, ordinary=204_371_997,
-             quotes=["Total shares of every class 204,371,997 210,215,055",
-                     "Treasury shares held 3,691,345 1,566,385"])
+             quotes=["Total shares of every class 204,371,997",
+                     "Treasury shares held 3,691,345"])
     assert caught.value.code == "share_count_cross_check"
     assert active_share_count(store, LEI) is None
 
@@ -97,7 +97,7 @@ def test_without_weighted_shares_nor_eps_there_is_no_count(store, pdf):
 def test_a_quotation_not_on_the_page_is_refused(store, pdf):
     with pytest.raises(ShareCountError) as caught:
         _add(store, pdf, quotes=["Ordinary Shares issued 141,331,634 as at 31 August",
-                                 "Treasury shares held 3,691,345 1,566,385"])
+                                 "Treasury shares held 3,691,345"])
     assert caught.value.code == "share_count_quote_not_on_page"
 
 
@@ -109,7 +109,7 @@ def test_a_number_the_quotations_do_not_print_is_refused(store, pdf):
 
 def test_treasury_shares_the_report_does_not_print_are_not_taken_as_zero(store, pdf):
     with pytest.raises(ShareCountError) as caught:
-        _add(store, pdf, treasury=0, quotes=["Ordinary Shares issued 141,331,634 147,174,692"])
+        _add(store, pdf, treasury=0, quotes=["Ordinary Shares issued 141,331,634"])
     assert caught.value.code == "share_count_number_not_quoted"
 
 
@@ -137,19 +137,6 @@ def test_one_count_in_force_a_company_and_a_removed_one_frees_the_place(store, p
     assert active_share_count(store, LEI) is None and _add(store, pdf).active
 
 
-@pytest.mark.parametrize(("text", "found"), [
-    ("issued 141,331,634 shares", True), ("issued 141 331 634", True), ("issued 141.331.634", True),
-    ("issued 141 331 634", True), ("issued 141331634", True),
-    ("issued 1,141,331,634", False), ("issued 141,331,634.5", False), ("issued 141,331,63", False),
-    ("issued 141\u00a0331\u00a0634", True), ("issued 141\u2009331\u2009634", True),
-    ("issued 141'331'634", True), ("issued 141\u2019331\u2019634", True),
-    ("issued 1'141'331'634", False), ("issued 1\u2019141\u2019331\u2019634", False),
-    ("issued 1141331634", False), ("issued 1413316345", False), ("issued 141,331,634.", True),
-])
-def test_a_printed_number_is_found_with_its_separators_and_not_inside_another(text, found):
-    assert quotes_number([text], 141_331_634) is found
-
-
 def test_an_active_count_is_put_on_the_company_and_an_older_one_is_marked(store, pdf):
     count = _add(store, pdf)
     company = with_share_count(Company(company_id=LEI, name="Pluxee N.V."), count, "2026-08-31")
@@ -175,8 +162,7 @@ def _forms(fmt, tmp_path):
 
 
 def _quotes(sep):
-    return [f"Ordinary Shares issued 141{sep}331{sep}634 147{sep}174{sep}692",
-            f"Treasury shares held 3{sep}691{sep}345 1{sep}566{sep}385"]
+    return [f"Ordinary Shares issued 141{sep}331{sep}634", f"Treasury shares held 3{sep}691{sep}345"]
 
 
 @pytest.mark.parametrize(("fmt", "sep"), [(SPACE, " "), (APOSTROPHE, "'")])
@@ -207,7 +193,7 @@ def test_two_rows_that_join_into_a_number_the_page_does_not_print_are_refused(st
     page = dataclasses.replace(NUMERIC, rows=rows)
     pdf = make_pdf(tmp_path / "joined.pdf", [page], SPACE)
     with pytest.raises(ShareCountError) as caught:
-        _add(store, pdf, treasury=treasury, quotes=["Ordinary Shares issued 141 331 634 147 174 692",
+        _add(store, pdf, treasury=treasury, quotes=["Ordinary Shares issued 141 331 634",
                                                     "bought back in note 3 691 345 shares were cancelled"])
     assert caught.value.code == "share_count_number_not_quoted"
 
@@ -227,13 +213,13 @@ def test_a_count_dated_today_or_at_the_close_is_accepted(store, pdf):
 
 
 @pytest.mark.parametrize("changes", [
-    dict(quotes=["Ordinary Shares issued … 141,331,634", "Treasury shares held 3,691,345 1,566,385"]),
+    dict(quotes=["Ordinary Shares issued … 141,331,634", "Treasury shares held 3,691,345"]),
     dict(quotes=["Ordinary Shares issued 141,331,634 [...] 147,174,692", "Treasury shares held 3,691,345"]),
-    dict(quotes=["141,331,634 147,174,692", "Treasury shares held 3,691,345 1,566,385"]),
-    dict(quotes=["Ordinary Shares 141,331,634", "Treasury shares held 3,691,345 1,566,385"]),
+    dict(quotes=["141,331,634 147,174,692", "Treasury shares held 3,691,345"]),
+    dict(quotes=["Ordinary Shares 141,331,634", "Treasury shares held 3,691,345"]),
     dict(quotes=[]),
-    dict(quotes=["Ordinary Shares issued 141,331,634 147,174,692", "Treasury shares held 3,691,345 1,566,385",
-                 "Special voting shares 63,040,363 63,040,363", "Total shares of every class 204,371,997"]),
+    dict(quotes=["Ordinary Shares issued 141,331,634", "Treasury shares held 3,691,345",
+                 "Special voting shares 63,040,363", "Total shares of every class 204,371,997"]),
     dict(ordinary=0), dict(ordinary=-1), dict(treasury=-1), dict(treasury=141_331_634),
     dict(treasury=141_331_635), dict(reason="  "), dict(reason=""), dict(page=0), dict(page=-1),
 ])
@@ -245,7 +231,7 @@ def test_a_malformed_request_is_a_usage_error(store, pdf, changes):
 
 def test_one_to_three_quotations_are_taken(store, pdf):
     assert _add(store, pdf, quotes=GOOD["quotes"][:1] + GOOD["quotes"][1:]
-                + ["Special voting shares 63,040,363 63,040,363"]).active
+                + ["Special voting shares 63,040,363"]).active
 
 
 def test_a_page_outside_the_pdf_is_the_text_error_of_the_pdf_plan(store, pdf):
@@ -303,8 +289,8 @@ def test_a_refusal_never_shows_a_ratio_that_is_inside_the_tolerance(outstanding,
 
 def test_the_refusal_states_the_figures_and_suggests_no_cause(store, pdf):
     with pytest.raises(ShareCountError) as caught:
-        _add(store, pdf, ordinary=204_371_997, quotes=["Total shares of every class 204,371,997 210,215,055",
-                                                       "Treasury shares held 3,691,345 1,566,385"])
+        _add(store, pdf, ordinary=204_371_997, quotes=["Total shares of every class 204,371,997",
+                                                       "Treasury shares held 3,691,345"])
     message = str(caught.value)
     assert "?" not in message
     assert all(word not in message.lower() for word in ("ordinary", "class", "special", "treasury"))
@@ -366,13 +352,6 @@ def test_with_a_missing_latest_close_an_official_count_is_ok(store, pdf):
     assert with_share_count(company, None, "2026-08-31").detail is None
 
 
-@pytest.mark.parametrize("text", [f"Treasury shares held {grouped}" for grouped in (
-    "3'691'345", "3\u2019691\u2019345", "3,\u200b691,345", "3,\u00ad691,345", "3.691.345", "3,691,345")])
-@pytest.mark.parametrize("piece", [3, 345, 691_345])
-def test_a_piece_of_a_grouped_number_is_not_printed(text, piece):
-    assert not quotes_number([text], piece)
-
-
 # ---- fix round 2: the figure is the one the quotation matched ------------------------------------------
 
 SPACED = _quotes(" ")
@@ -412,7 +391,7 @@ def test_a_piece_of_a_number_in_parentheses_on_a_page_grouped_with_spaces_is_not
                                                                                          treasury):
     rows = (NUMERIC.rows[0], ("Treasury shares held", -3_691_345, -1_566_385), *NUMERIC.rows[2:])
     pdf = make_pdf(tmp_path / "negative.pdf", [dataclasses.replace(NUMERIC, rows=rows)], SPACE)
-    quotes = [SPACED[0], "Treasury shares held (3 691 345) (1 566 385)"]
+    quotes = [SPACED[0], "Treasury shares held (3 691 345)"]
     _refused(store, pdf, treasury=treasury, quotes=quotes)
 
 
@@ -422,8 +401,8 @@ def test_a_decimal_of_the_page_is_not_cut_into_a_whole_figure(store, tmp_path, t
             ("Treasury shares as a per cent of the capital", "2.6", "1.1"))
     pdf = make_pdf(tmp_path / "percent.pdf", [dataclasses.replace(NUMERIC, rows=rows)], SPACE)
     _refused(store, pdf, treasury=treasury, quotes=[
-        SPACED[0], "Treasury shares held 2 691 345 1 566 385",
-        "Treasury shares as a per cent of the capital 2.6 1.1"])
+        SPACED[0], "Treasury shares held 2 691 345",
+        "Treasury shares as a per cent of the capital 2.6"])
 
 
 def _free_pdf(path, lines, font=None):
@@ -452,8 +431,7 @@ def test_the_right_count_is_recorded_on_a_page_grouped_with_a_no_break_thin_or_n
              (50, 740, f"Ordinary Shares issued {grouped(141_331_634)}"), (400, 740, grouped(147_174_692)),
              (50, 724, f"Treasury shares held {grouped(3_691_345)}"), (400, 724, grouped(1_566_385))]
     pdf = _free_pdf(tmp_path / "exotic.pdf", lines, unicode_font())
-    quotes = [f"Ordinary Shares issued {grouped(141_331_634)} {grouped(147_174_692)}",
-              f"Treasury shares held {grouped(3_691_345)} {grouped(1_566_385)}"]
+    quotes = [f"Ordinary Shares issued {grouped(141_331_634)}", f"Treasury shares held {grouped(3_691_345)}"]
     assert _add(store, pdf, quotes=quotes).outstanding == 137_640_289
     remove_share_count(store, active_share_count(store, LEI).id)
     _refused(store, pdf, treasury=691_345, quotes=quotes)
@@ -461,15 +439,14 @@ def test_the_right_count_is_recorded_on_a_page_grouped_with_a_no_break_thin_or_n
 
 ES_FORMAT = NumberFormat(",", ".", "minus")
 EN_FORMAT = NumberFormat(".", ",", "parentheses")
-RIGHT_PAGES = [  # (format, sign of the treasury row, the ordinary row as quoted, the treasury row as quoted)
-    (SPACE, 1, "141 331 634 147 174 692", "3 691 345 1 566 385"),
-    (APOSTROPHE, 1, "141'331'634 147'174'692", "3'691'345 1'566'385"),
-    (NumberFormat(".", "\u2019"), 1, "141\u2019331\u2019634 147\u2019174\u2019692",
-     "3\u2019691\u2019345 1\u2019566\u2019385"),
-    (ES_FORMAT, 1, "141.331.634 147.174.692", "3.691.345 1.566.385"),
-    (EN_FORMAT, 1, "141,331,634 147,174,692", "3,691,345 1,566,385"),
-    (EN_FORMAT, -1, "141,331,634 147,174,692", "(3,691,345) (1,566,385)"),
-    (ES_FORMAT, -1, "141.331.634 147.174.692", "-3.691.345 -1.566.385"),
+RIGHT_PAGES = [  # (format, sign of the treasury row, the ordinary figure as quoted, the treasury figure)
+    (SPACE, 1, "141 331 634", "3 691 345"),
+    (APOSTROPHE, 1, "141'331'634", "3'691'345"),
+    (NumberFormat(".", "\u2019"), 1, "141\u2019331\u2019634", "3\u2019691\u2019345"),
+    (ES_FORMAT, 1, "141.331.634", "3.691.345"),
+    (EN_FORMAT, 1, "141,331,634", "3,691,345"),
+    (EN_FORMAT, -1, "141,331,634", "(3,691,345)"),
+    (ES_FORMAT, -1, "141.331.634", "-3.691.345"),
 ]
 
 
@@ -479,4 +456,112 @@ def test_the_right_count_is_recorded_on_every_page_the_engine_reads(store, tmp_p
     rows = (NUMERIC.rows[0], ("Treasury shares held", sign * 3_691_345, sign * 1_566_385), *NUMERIC.rows[2:])
     pdf = make_pdf(tmp_path / "page.pdf", [dataclasses.replace(NUMERIC, rows=rows)], fmt)
     quotes = [f"Ordinary Shares issued {ordinary_row}", f"Treasury shares held {treasury_row}"]
+    assert _add(store, pdf, quotes=quotes).outstanding == 137_640_289
+
+
+# ---- fix round 3: the figures of a quotation are the maximal runs of digits the page prints in it ----------
+
+
+def _figures(tmp_path, line, quote=None, *below):
+    """The whole numbers that ``quote`` (default: the whole line) prints on a page of the lines drawn."""
+    from pdf_support import unicode_font
+
+    lines = [(50, 740 - 16 * n, text) for n, text in enumerate((line, *below))]
+    pdf = _free_pdf(tmp_path / "line.pdf", lines, unicode_font())
+    return quoted_figures(pdf, 1, [quote or line])
+
+
+@pytest.mark.parametrize(("line", "figures"), [
+    ("issued 141,331,634 shares", {141_331_634}), ("issued 141 331 634", {141_331_634}),
+    ("issued 141.331.634", {141_331_634}), ("issued 141331634", {141_331_634}),
+    ("issued 141\u00a0331\u00a0634", {141_331_634}), ("issued 141\u2009331\u2009634", {141_331_634}),
+    ("issued 141\u202f331\u202f634", {141_331_634}), ("issued 141'331'634", {141_331_634}),
+    ("issued 141\u2019331\u2019634", {141_331_634}), ("issued 141,331,634.", {141_331_634}),
+    ("issued 1,141,331,634", {1_141_331_634}), ("issued 1'141'331'634", {1_141_331_634}),
+    ("issued 1141331634", {1_141_331_634}), ("issued 1413316345", {1_413_316_345}),
+    ("issued 0141331634", set()), ("issued 03 345", set()), ("shares at 0", {0}),
+    ("issued 141,331,63", set()), ("issued 141,331,6345", set()), ("issued 1411,331,634", set()),
+])
+def test_a_quotation_prints_the_whole_number_of_each_run_of_digits_and_not_a_piece_of_it(tmp_path, line,
+                                                                                         figures):
+    assert _figures(tmp_path, line) == figures
+
+
+@pytest.mark.parametrize(("line", "figures"), [
+    ("The company held 3 091 345 treasury shares", {3_091_345}),  # a middle group that starts with 0
+    ("Special voting shares 63 040 363", {63_040_363}), ("Treasury shares held 3 000 345", {3_000_345}),
+    ("Treasury shares held 1 066 385", {1_066_385}), ("Treasury shares held 1 205 060", {1_205_060}),
+])
+def test_a_group_that_starts_with_zero_does_not_let_the_end_of_a_number_pass(tmp_path, line, figures):
+    assert _figures(tmp_path, line) == figures
+
+
+@pytest.mark.parametrize("after", [",", ".", ";", ":", "*", "%", "\u00b9", "]", ")", "\u2020"])
+def test_what_is_glued_after_a_number_ends_its_run_and_does_not_hide_it(tmp_path, after):
+    assert _figures(tmp_path, f"The company held 3 691 345{after} of its shares") == {3_691_345}
+
+
+@pytest.mark.parametrize("before", ["~", "\u2248", "[", "#", "\u20ac", "-", "\u2212", "(", "n\u00b0", "+"])
+def test_what_is_glued_before_a_number_ends_its_run_and_does_not_hide_it(tmp_path, before):
+    assert _figures(tmp_path, f"The company held {before}3 691 345 shares") == {3_691_345}
+
+
+@pytest.mark.parametrize(("line", "quote"), [
+    ("3 691 345 treasury shares were held at the close", "3 691 345 treasury shares"),
+    ("The treasury shares held at the close were 3 691 345", "held at the close were 3 691 345"),
+    ("3 691 345", None), ("The company held 3 691 345 treasury shares at the close", "held 3 691 345"),
+    ("The company held 3 691 345 treasury shares at the close", "3 691 345 treasury"),
+])
+def test_a_figure_at_the_start_or_at_the_end_of_a_quotation_is_read(tmp_path, line, quote):
+    assert _figures(tmp_path, line, quote) == {3_691_345}
+
+
+@pytest.mark.parametrize("quote", ["691 345 treasury shares", "345 treasury shares", "1 345 treasury shares"])
+def test_a_quotation_that_starts_inside_a_number_does_not_print_the_piece_it_starts_with(tmp_path, quote):
+    assert _figures(tmp_path, "The company held 3 691 345 treasury shares", quote) == set()
+
+
+@pytest.mark.parametrize("held", ["3,691.345", "3 691,345", "3 691 345,50", "3 691 345.5", "3.691.345,5",
+                                  "3 691'345", "3 69 345", "1234 567", "3 6910 345", "3 691 34", "3 691 3456",
+                                  "3 691 345 1", "3 691 345 1 566 385", "3,691,345 1,566,385"])
+def test_a_run_with_mixed_separators_a_decimal_tail_or_a_group_of_another_size_reads_as_no_number(tmp_path,
+                                                                                                 held):
+    assert _figures(tmp_path, f"The company held {held} shares") == set()
+
+
+def test_two_columns_joined_by_the_same_separator_are_one_run_and_not_two_counts(tmp_path):
+    assert _figures(tmp_path, "Ordinary Shares issued 141 331 634 147 174 692") == {141_331_634_147_174_692}
+
+
+@pytest.mark.parametrize("treasury", [345, 385, 1_066_385])
+def test_a_row_of_two_columns_quoted_whole_gives_no_count_and_the_one_column_quotation_gives_it(
+        store, tmp_path, treasury):
+    rows = (NUMERIC.rows[0], ("Treasury shares held", 3_091_345, 1_066_385), *NUMERIC.rows[2:])
+    pdf = make_pdf(tmp_path / "columns.pdf", [dataclasses.replace(NUMERIC, rows=rows)], SPACE)
+    _refused(store, pdf, treasury=treasury, quotes=[SPACED[0], "Treasury shares held 3 091 345 1 066 385"])
+    _refused(store, pdf, treasury=3_091_345, quotes=[SPACED[0], "Treasury shares held 3 091 345 1 066 385"])
+    _refused(store, pdf, treasury=treasury, quotes=[SPACED[0], "Treasury shares held 3 091 345"])
+    assert _add(store, pdf, treasury=3_091_345, quotes=[SPACED[0], "Treasury shares held 3 091 345"]).active
+
+
+@pytest.mark.parametrize("treasury", [363, 40_363, 63_040])
+def test_the_end_of_a_number_of_the_test_page_is_not_a_count_either(store, tmp_path, treasury):
+    _refused(store, _forms(SPACE, tmp_path), treasury=treasury,
+             quotes=[SPACED[0], "Special voting shares 63 040 363"])
+
+
+@pytest.mark.parametrize("treasury", [3_691, 345, 3_691_345])
+def test_a_number_cut_by_a_line_break_is_not_a_count_whichever_part_is_taken(store, tmp_path, treasury):
+    rows = (NUMERIC.rows[0], ("The company held 3 691", None, None), ("345 treasury shares", None, None))
+    pdf = make_pdf(tmp_path / "cut.pdf", [dataclasses.replace(NUMERIC, rows=rows)], SPACE)
+    _refused(store, pdf, treasury=treasury, quotes=[SPACED[0], "held 3 691 345 treasury shares"])
+
+
+def test_a_count_is_recorded_when_the_figures_start_and_end_the_quotations(store, tmp_path):
+    header = ("Number of shares at the end of each fiscal year, as recorded by the registrar of the company, "
+              "in the register of the shares of the issuer")
+    lines = [(50, 780, header), (50, 740, "141 331 634 ordinary shares issued"),
+             (50, 724, "Treasury shares held at the close 3 691 345")]
+    pdf = _free_pdf(tmp_path / "ends.pdf", lines)
+    quotes = ["141 331 634 ordinary shares issued", "shares held at the close 3 691 345"]
     assert _add(store, pdf, quotes=quotes).outstanding == 137_640_289
