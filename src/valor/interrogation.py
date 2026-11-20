@@ -71,10 +71,11 @@ MIN_WITHDRAWN_WORDS = 4  # and a withdrawal of a word or two in any section 10
 TYPES = ("dato", "cita", "juicio", "omision")
 OUTCOMES = ("sostenida", "corregida", "disputada", "no_lo_se")
 VERDICTS = ("respaldada", "no_respaldada", "disputada")
-MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings"}
+MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings",
+                   "share_count": "share_counts"}
 # The turn of a mandatory question is fixed by the judgement itself, never by its place in a list: removing
 # one override (as the interrogation may ask) must not move the turn of the others.
-TURN_OFFSET = {"override": 0, "basis_reading": 1}
+TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2}
 # The commands whose saved output may back an answer: they only read the store.
 READ_ONLY = ("find", "accounts", "gaps", "metrics", "graham", "latest", "compare", "report-tables", "status")
 # Abbreviations whose full stops end no sentence.
@@ -522,7 +523,12 @@ SHOWN_OUTCOME = {"sostenida": "sostenida", "corregida": "corregida", "disputada"
 SHOWN_VERDICT = {"respaldada": "respaldada", "no_respaldada": "no respaldada", "disputada": "disputada",
                  None: "— (sin juez: retirada)"}
 SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "omisión"}
-SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base"}
+SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base",
+              "share_count": "recuento de acciones"}
+REMOVE_COMMAND = {"override": "valor override remove", "basis_reading": "valor basis-reading remove",
+                  "share_count": "valor share-count remove"}
+NOT_REMOVED = {"override": "override_not_removed", "basis_reading": "basis_reading_not_removed",
+               "share_count": "share_count_not_removed"}
 # The characters of a cell per printed line, for the lines of the table (``report.row_lines``). The table
 # is printed on portrait pages at 8 pt, where the question column holds 62 to 73 characters a line
 # (measured on the five pages of the Golar LNG interrogation: 559 characters in 9 lines, 493 in 7, 1173
@@ -648,9 +654,8 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
             continue
         listed = [i for i in judged[MANDATORY_KINDS[item["kind"]]] if i["id"] == item["id"]]
         if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry
-            override = item["kind"] == "override"
-            command = "valor override remove" if override else "valor basis-reading remove"
-            problems.append(Problem("override_not_removed" if override else "basis_reading_not_removed",
+            command = REMOVE_COMMAND[item["kind"]]
+            problems.append(Problem(NOT_REMOVED[item["kind"]],
                                     f"questions[{q['id']}]",
                                     f"the interrogation did not support {item['kind']} {item['id']}: run "
                                     f"`{command} {item['id']}`, `valor fetch` and `report-tables --run` "

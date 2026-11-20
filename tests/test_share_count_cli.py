@@ -123,3 +123,11 @@ def test_a_count_with_full_width_digits_is_a_usage_error(world):
 def test_a_count_dated_after_the_commands_own_day_is_refused(world):
     env, pdf = world  # the clock is fixed at 2026-11-19
     assert record(env, pdf, as_of="2026-11-20")[1].get("error") == "share_count_future"
+
+
+def test_gaps_lists_the_share_counts_removed_ones_included(world):
+    env, pdf = world
+    ident = record(env, pdf)[1]["id"]
+    run(env, "share-count", "remove", str(ident))
+    listed = run(env, "gaps", "ACM")[1]["share_counts"]
+    assert [c["id"] for c in listed] == [ident] and listed[0]["removed_at"]

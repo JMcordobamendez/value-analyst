@@ -23767,3 +23767,20 @@ old = '''    ("split_check_by_official_count", "PER'''
 new = '''    ("split_check_by_official_count_x", "PER'''
 tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
 note = "split_check_by_official_count is not explained"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''                   "share_count": "share_counts"}'''
+new = '''                   }'''
+tests = ["tests/test_share_count_judgement.py", "tests/test_interrogation_record.py"]
+note = "the share count is not a mandatory question"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/cli.py"
+old = '''                            "share_counts": [c.as_entry() for c in share_counts_for(
+                                ctx.store, company.company_id)]}))'''
+new = '''                            "share_counts": []}))'''
+tests = ["tests/test_run_judgements.py"]
+note = "the run does not list the share count"

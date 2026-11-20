@@ -21,8 +21,8 @@ from valor.runfile import (
 
 def test_a_run_of_apple_lists_its_restated_figures_with_both_reports(aapl_world):
     judgements = judgements_of(aapl_world.run)
-    assert list(judgements) == ["overrides", "restatements", "basis_readings"]
-    assert list(JUDGEMENT_KINDS) == ["overrides", "restatements", "basis_readings"]
+    assert list(judgements) == ["overrides", "restatements", "basis_readings", "share_counts"]
+    assert list(JUDGEMENT_KINDS) == ["overrides", "restatements", "basis_readings", "share_counts"]
     assert judgements["overrides"] == []
     restated = judgements["restatements"]
     assert {"cfo", "other_investing"} <= {r["line_item"] for r in restated}  # FY2017, by later 10-Ks
@@ -70,7 +70,8 @@ def test_build_run_always_writes_every_kind():
     built = build_run(company="X", ticker=None, company_id="x", as_of="2026-10-22", params={},
                       order=[], tables={}, references={}, documents=[], snapshots=[], engine="e",
                       judgements={"overrides": [{"id": 1}]})
-    assert built["judgements"] == {"overrides": [{"id": 1}], "restatements": [], "basis_readings": []}
+    assert built["judgements"] == {"overrides": [{"id": 1}], "restatements": [], "basis_readings": [],
+                                    "share_counts": []}
 
 
 def test_restated_figures_come_out_by_line_then_year_whatever_the_order_they_are_stored_in():
@@ -128,3 +129,36 @@ def test_a_damaged_judgements_entry_is_a_run_file_error_when_the_run_is_loaded(t
         path.write_text(json.dumps(run), encoding="utf-8")
         with pytest.raises(RunFileError, match="judgements"):
             load_run(path)
+
+
+def test_report_tables_lists_the_share_count_in_force(tmp_path):
+    from datetime import date
+
+    from pdf_support import Page, make_pdf
+    from run_support import APPLE
+
+    from valor.model import Source
+    from valor.sharecount import add_share_count, latest_year
+    from valor.store import Store
+
+    root = tmp_path / "world"
+    build_world(root)
+    store = Store(root / "valor.sqlite")
+    facts = store.facts(APPLE, source=Source.SEC_XBRL)
+    year, end = latest_year(facts)
+    average = next(f.value for f in facts if f.fiscal_year == year and f.line_item == "shares_basic")
+    outstanding = int(average)
+    page = Page(title="Evolution of stock ownership", years=(year, year - 1),
+                rows=(("Ordinary Shares issued", f"{outstanding + 5_000_000:,}", "1,000"),
+                      ("Treasury shares held", "5,000,000", "2,000")))
+    pdf = make_pdf(tmp_path / "annual.pdf", [page])
+    made = add_share_count(store, company_id=APPLE, pdf=pdf, page=1, ordinary=outstanding + 5_000_000,
+                           treasury=5_000_000, as_of=end,
+                           quotes=[f"Ordinary Shares issued {outstanding + 5_000_000:,}",
+                                   "Treasury shares held 5,000,000"],
+                           reason="the registrar's count", facts=facts, today=date(2026, 10, 22))
+    store.close()
+    path = root / "notes" / "with.json"
+    report_tables(root, "--run", str(path))
+    listed = judgements_of(json.loads(path.read_text(encoding="utf-8")))["share_counts"]
+    assert [c["id"] for c in listed] == [made.id]

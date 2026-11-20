@@ -191,6 +191,9 @@ def test_the_mandatory_question_of_an_auditor_fits_each_kind_the_engine_asks_for
 
     body = " ".join(agent("value-auditor-opus")[1].split())
     wanted = {"override": "For a mapping override: is the concept really this chart line",
-              "basis_reading": "For a basis reading: does the cited filing say this method"}
+              "basis_reading": "For a basis reading: does the cited filing say this method",
+              "share_count": "For a share count: is the cited PDF this company's annual report, and "
+                             "are these the shares issued minus the treasury shares at that date, as the "
+                             "cited page prints them?"}
     assert set(wanted) == set(MANDATORY_KINDS)
     assert all(sentence in body for sentence in wanted.values()), body

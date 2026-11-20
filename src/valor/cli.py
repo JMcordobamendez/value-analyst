@@ -111,6 +111,7 @@ from valor.sharecount import (
     add_share_count,
     latest_year,
     remove_share_count,
+    share_counts_for,
     with_share_count,
 )
 from valor.snapshots import (
@@ -776,6 +777,8 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
             ctx.store, company.company_id, include_removed=True)],
         "basis_readings": [dict(r.__dict__) for r in readings_for(ctx.store, company.company_id,
                                                                  include_removed=True)],
+        "share_counts": [c.as_entry() | {"removed_at": c.removed_at} for c in share_counts_for(
+            ctx.store, company.company_id, include_removed=True)],
         "source": _source_of(company).value,
         "cross_check": (company.detail or {}).get("sources"),
         # with the SEC as primary the analysis reads the 20-F: its gaps and overrides are asked there
@@ -1264,7 +1267,9 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 engine=f"valor {__version__}; chart {ctx.chart.version}; "
                        f"mapping {ctx.mapping_for(company).version}",
                 judgements={"overrides": in_force, "restatements": restated_figures(accounts),
-                            "basis_readings": readings}))
+                            "basis_readings": readings,
+                            "share_counts": [c.as_entry() for c in share_counts_for(
+                                ctx.store, company.company_id)]}))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values())}
     if not recent["available"]:

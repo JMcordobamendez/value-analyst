@@ -202,6 +202,15 @@ def test_a_save_says_how_many_questions_the_file_holds(tmp_path, monkeypatch, ca
     assert code == 0 and out["questions"] == 2
 
 
+def test_an_auditor_may_name_a_share_count_as_its_mandatory_question(tmp_path, monkeypatch, capsys):
+    folder = fake_copy(tmp_path / "audit-A")
+    good = raw({**RETURN, "questions": [q(0, mandatory={"kind": "share_count", "id": 1})]})
+    assert run_return(monkeypatch, capsys, folder, good)[0] == 0
+    bad = raw({**RETURN, "questions": [q(0, mandatory={"kind": "concept", "id": 1})]})
+    code, out = run_return(monkeypatch, capsys, folder, bad)
+    assert code == 1 and '"share_count"' in out["problems"][0]["message"]  # every kind is named
+
+
 @pytest.mark.parametrize("kind", [["override"], {"a": 1}, 3, None])
 def test_an_odd_mandatory_kind_is_a_problem_not_a_crash(tmp_path, monkeypatch, capsys, kind):
     folder = fake_copy(tmp_path / "audit-A")

@@ -82,8 +82,8 @@ def return_problems(ret: Any, note: str) -> list[Problem]:
                 isinstance(item, dict) and isinstance(item.get("kind"), str)
                 and item["kind"] in MANDATORY_KINDS and set(item) == {"kind", "id"}
                 and isinstance(item.get("id"), int) and not isinstance(item["id"], bool)):
-            out.append(Problem("mandatory_unknown", where, "mandatory is {\"kind\": \"override\" or "
-                                                           "\"basis_reading\", \"id\": a whole number}"))
+            out.append(Problem("mandatory_unknown", where, "mandatory is {\"kind\": " + " or ".join(
+                                 f'"{k}"' for k in MANDATORY_KINDS) + ", \"id\": a whole number}"))
     out.extend(_cap_problems(questions))
     return out
 

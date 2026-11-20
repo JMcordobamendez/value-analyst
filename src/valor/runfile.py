@@ -29,7 +29,7 @@ CHECK_SUFFIX = ".check.json"
 # What the note must answer for, beside its figures: the judgements the engine applied on the skill's
 # word (the mapping overrides, the readings of an accounting-basis change) and the figures a later
 # filing restated. The interrogation asks one mandatory question for each judgement (Plan 4).
-JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings")
+JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings", "share_counts")
 
 
 class RunFileError(Exception):

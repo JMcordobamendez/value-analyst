@@ -165,9 +165,16 @@ Each step names the command it runs; the fields and codes written after a comman
      `reading_unknown_document`, `reading_exists`, `reading_wrong_standard` (the event is not of the
      company's standard), `citation_quote_not_found`, `citation_quote_elsewhere` or
      `citation_quote_too_short`: fix what it says, never loosen the quotation to make it pass.
-   - Every override and every reading will be a mandatory question of the interrogation. To take one back:
-     `valor override remove <id>` or `valor basis-reading remove <id>`, then `valor fetch <TICKER>` again
-     (an ESEF filer: its LEI or that ticker).
+   - If `valor metrics` gives the market capitalisation as `missing:cover_share_count_not_available`, look
+     for the official share count in the company's annual report (`valor pdf-fetch`, `valor pdf-locate` and
+     `valor pdf-rasterise` find and show the page) and record it: `valor share-count <TICKER> --pdf <path>
+     --page <N> --ordinary <N> --treasury <N> --as-of <date> --quote "<line as printed>" --reason "<why>"`,
+     the digits only and in one command, never a heredoc. Every quotation must be on that page; a refusal
+     says what to fix, and you never loosen a quotation to make it pass.
+   - Every override, every reading and every share count will be a mandatory question of the interrogation.
+     To take one back: `valor override remove <id>`, `valor basis-reading remove <id>` or `valor share-count
+     remove <id>`; after an override or a reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
+     that ticker), and after any of them `valor report-tables` again.
    - PDF years: the answer of `valor gaps` has a `pdf` part with what the PDF import quarantined
      (`pdf.quarantine`, each with its `check` and `why`), what stays `pdf.unverified`, the years only one report
      backs (`pdf.single_year`) and the printed labels no chart line names (`pdf.label_not_mapped`). Handle them
@@ -230,7 +237,7 @@ Each step names the command it runs; the fields and codes written after a comman
    `valor interrogation "<note>" "<run file>"`. If it answers `interrogation_invalid`, fix the record or the
    note for every `problems[].code` (`problems[].where` says which entry): `record_shape` is a field of the
    wrong type, `audited_note_missing` and `section_10_missing` are files or sections that must exist before
-   the record is checked, `override_not_removed` and `basis_reading_not_removed` need the removal, `valor
+   the record is checked, `override_not_removed`, `basis_reading_not_removed` and `share_count_not_removed` need the removal, `valor
    fetch <TICKER>` and then a new `valor report-tables <TICKER> --run "<run file>"`: over the same run file
    it keeps the `--peers`, `--fcf-window` and `--lynch` of step 5 and says which in `kept_from_run`
    (check them; give one again only to change it). Then fill the holes

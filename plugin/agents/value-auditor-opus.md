@@ -93,9 +93,10 @@ Rules of the questions:
 - **no digits anywhere in your thesis or your questions**: they go into a table where no number can be
   checked. Name a figure by its line and period in words, or anchor the question to it.
 
-You may also be given mandatory questions: one per mapping override or basis reading of the run
-(`judgements` in the run file) whose turn is yours. Ask each one, outside your ten and outside your
-two `dato`. For a mapping override: is the concept really this chart line, on the same basis, for every
+You may also be given mandatory questions: one per mapping override, basis reading or share count of the
+run (`judgements` in the run file) whose turn is yours. Ask each one, outside your ten and outside
+your two `dato`. For a mapping override: is the concept really this chart line, on the same basis, for every
 period it covers? For a basis reading: does the cited filing say this method of adoption, for this first
-year, in the passage quoted? A figure a later filing restated is no mandatory question, but you may ask,
-among your ten, whether the note cites the report that restated it and what that report says.
+year, in the passage quoted? For a share count: is the cited PDF this company's annual report, and are
+these the shares issued minus the treasury shares at that date, as the cited page prints them? A figure a later filing restated is no mandatory
+question, but you may ask, among your ten, whether the note cites the report that restated it and what that report says.

@@ -414,9 +414,12 @@ def test_an_anchor_the_comparison_cannot_place_is_not_taken_as_gone():
     assert anchor_left("La calle es larga hoy.", "la straße es larga", "") is True
 
 
+ASKER = {"override": "A", "basis_reading": "B", "share_count": "C"}  # the turn of id 1 of each kind
+
+
 def _unsupported(kind, ident=1):
     no = backed("sostenida", "no_respaldada", reason="El concepto no es esa línea.")
-    return question("m1", ["A" if kind == "override" else "B"], mandatory={"kind": kind, "id": ident},
+    return question("m1", [ASKER[kind]], mandatory={"kind": kind, "id": ident},
                     rounds=[no, no], withdrawn="La línea que daba el juicio.")
 
 

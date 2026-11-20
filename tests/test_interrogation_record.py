@@ -91,6 +91,19 @@ def test_every_override_and_reading_has_its_mandatory_question_from_the_rotating
     assert codes(record(questions=[*asked, {**asked[0], "id": "o2bis"}]), run) == ["mandatory_duplicate"]
 
 
+def test_a_share_count_in_the_run_needs_its_mandatory_question_from_its_auditor(aapl_world):
+    run = run_with(aapl_world.run, overrides=(1,), readings=(1,), share_counts=(1,))
+    assert mandatory_items(run) == [("override", 1), ("basis_reading", 1), ("share_count", 1)]
+    ten = [question(f"q{i}", ["A"]) for i in range(MAX_QUESTIONS)]
+    asked = [question("o1", ["A"], mandatory={"kind": "override", "id": 1}),
+             question("r1", ["B"], mandatory={"kind": "basis_reading", "id": 1}),
+             question("s1", ["C"], mandatory={"kind": "share_count", "id": 1})]
+    assert codes(record(questions=[*ten, *asked]), run) == []
+    assert codes(record(questions=[*ten, *asked[:2]]), run) == ["mandatory_missing"]
+    wrong = [*asked[:2], {**asked[2], "askers": ["A"]}]
+    assert codes(record(questions=[*ten, *wrong]), run) == ["mandatory_asker"]
+
+
 def test_free_text_carries_no_figures(aapl_world):
     for change in (lambda q: q.update(text="¿Por qué crecen un 8 %?"),
                    lambda q: q["rounds"][0].update(answer="Subieron a 383.285"),

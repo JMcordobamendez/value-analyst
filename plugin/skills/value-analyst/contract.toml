@@ -39,7 +39,7 @@ reads = []
 errors = ["not_fetched", "stale_data", "ambiguous"]
 
 [commands.gaps]
-reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "primary_gaps", "cross_check.primary", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation", "pdf"]
+reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "primary_gaps", "cross_check.primary", "overrides", "basis_readings", "share_counts", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation", "pdf"]
 optional_reads = ["pdf.quarantine", "pdf.quarantine.check", "pdf.quarantine.why", "pdf.unverified", "pdf.unverified.reason", "pdf.single_year", "pdf.label_not_mapped", "pdf.label_not_mapped.label", "pdf.source_counts"]  # lists: empty for a company with no PDF report
 errors = ["not_fetched", "ambiguous"]
 
@@ -51,6 +51,11 @@ errors = ["override", "not_fetched", "usage", "ambiguous"]
 reads = ["id", "next"]
 errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
 modules = ["readings.py", "citations.py"]
+
+[commands.share-count]
+reads = ["id", "next"]
+errors = ["share_count_unknown_company", "share_count_not_cross_checked", "share_count_cross_check", "share_count_future", "share_count_older_than_annual", "share_count_no_text_layer", "share_count_quote_not_on_page", "share_count_number_not_quoted", "share_count_exists", "share_count_not_found", "usage", "ambiguous", "not_fetched"]
+modules = ["sharecount.py"]
 
 [commands.quote]
 reads = ["quote.status", "quote.detail.reason", "hint"]
@@ -182,7 +187,7 @@ codes = ["uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "
 
 [findings.interrogation]
 modules = ["interrogation.py", "verbatim.py"]
-codes = ["question_not_returned", "merged_asker_not_returned", "returned_question_missing", "auditor_return_missing", "auditor_return_invalid", "auditor_return_duplicate", "imposed_mandatory", "evidence_path", "judge_brief_missing", "judge_brief_hash", "judge_brief_stale", "record_shape", "too_many_questions", "too_many_dato", "mandatory_missing", "mandatory_asker", "digits_in_text", "anchor_not_in_note", "anchor_too_short", "judge_model", "auditors_count", "auditor_models", "evidence_not_backed", "evidence_missing", "second_round_missing", "second_round_not_allowed", "withdrawn_not_in_section_10", "withdrawn_still_in_note", "correction_not_made", "change_missing", "change_not_allowed", "override_not_removed", "basis_reading_not_removed", "section_10_missing", "audited_note_missing", "audited_note_changed", "auditor_id", "mandatory_duplicate", "mandatory_question_stale", "mandatory_unknown", "outcome_unknown", "positions_missing", "question_askers", "question_id", "question_sources", "question_text", "question_type", "questions", "reason_missing", "round", "rounds_missing", "thesis_length", "too_many_rounds", "verdict_missing", "verdict_not_allowed", "withdrawn_missing"]
+codes = ["question_not_returned", "merged_asker_not_returned", "returned_question_missing", "auditor_return_missing", "auditor_return_invalid", "auditor_return_duplicate", "imposed_mandatory", "evidence_path", "judge_brief_missing", "judge_brief_hash", "judge_brief_stale", "record_shape", "too_many_questions", "too_many_dato", "mandatory_missing", "mandatory_asker", "digits_in_text", "anchor_not_in_note", "anchor_too_short", "judge_model", "auditors_count", "auditor_models", "evidence_not_backed", "evidence_missing", "second_round_missing", "second_round_not_allowed", "withdrawn_not_in_section_10", "withdrawn_still_in_note", "correction_not_made", "change_missing", "change_not_allowed", "override_not_removed", "basis_reading_not_removed", "share_count_not_removed", "section_10_missing", "audited_note_missing", "audited_note_changed", "auditor_id", "mandatory_duplicate", "mandatory_question_stale", "mandatory_unknown", "outcome_unknown", "positions_missing", "question_askers", "question_id", "question_sources", "question_text", "question_type", "questions", "reason_missing", "round", "rounds_missing", "thesis_length", "too_many_rounds", "verdict_missing", "verdict_not_allowed", "withdrawn_missing"]
 
 [findings.check-pdf]
 modules = ["pdfcheck.py"]
@@ -205,7 +210,7 @@ codes = ["printed", "not_consolidated", "text_lookup", "unit_disagrees", "duplic
 # rulings, the Lynch categories and the names of the tables are read from the engine itself.
 [vocabulary]
 record = ["audited_note_sha256", "brief_sha256", "type", "text", "imposed", "change_not_allowed", "judge.model", "askers", "anchor", "mandatory", "withdrawn", "positions", "evidence", "sources", "fixed_in", "contact_sheet_seen", "pdf_sha256"]
-run = ["documents.id", "documents.kind", "documents.filed", "documents.text_path", "judgements.overrides", "judgements.basis_readings", "judgements.overrides.company", "read_only_commands"]
+run = ["documents.id", "documents.kind", "documents.filed", "documents.text_path", "judgements.overrides", "judgements.basis_readings", "judgements.share_counts", "judgements.overrides.company", "read_only_commands"]
 engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where", "note_only", "narrower_than", "not_indexed"]
 # Words the files of the skill put in code that are not a field or a code of the engine (a one-word span
 # must be an engine word or be listed here, on purpose).
