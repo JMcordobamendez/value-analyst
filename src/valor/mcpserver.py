@@ -20,7 +20,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp_types import CallToolResult, TextContent, ToolAnnotations
 
 from valor import cli
-from valor.config import load_config
+from valor.config import ConfigError, load_config
 from valor.runfile import check_path
 from valor.snapshots import lock_path
 
@@ -203,10 +203,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--root", required=True,
                         help="the folder notes and run files live in; every path a tool takes is inside it")
     args = parser.parse_args(argv)
+    if not args.root.strip():
+        print("valor-mcp: the root cannot be used: --root is empty", file=sys.stderr)
+        return 1
+    try:
+        load_config(os.environ)
+    except ConfigError as exc:  # not the root's fault
+        print(f"valor-mcp: cannot start: {exc}", file=sys.stderr)
+        return 1
     try:
         server = build_server(Path(args.root))
     except (OSError, ValueError) as exc:  # Refused is a ValueError: a root that overlaps the data folder
         print(f"valor-mcp: the root cannot be used: {exc}", file=sys.stderr)
+        return 1
+    if not os.access(args.root, os.R_OK | os.X_OK):  # the file tools would fail on every call
+        print(f"valor-mcp: the root cannot be used: {args.root} cannot be read and listed", file=sys.stderr)
         return 1
     server.run("stdio")
     return 0

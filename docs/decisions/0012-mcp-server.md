@@ -6,8 +6,9 @@ Date: 2026-11-20 (Plan 7, Task 5). Collects the decisions of Tasks 1 to 5.
 
 `valor-mcp --root <folder>` (`valor.mcpserver:main`) serves the read operations of the engine over stdio.
 `--root` is required; the store comes from the normal configuration (`VALOR_DATA_DIR` or the config file),
-as in the command line. A startup error (a missing root, or one that overlaps the data folder) goes to stderr
-with exit code 1: stdout belongs to the protocol. Phase 2 starts it from Hermes; this plan does not deploy it.
+as in the command line. A startup error (an empty root, one that does not exist, is not a folder, cannot be read and
+listed or overlaps the data folder, or a bad configuration) goes to stderr as one line with exit code 1: stdout belongs
+to the protocol. A missing `--root` is argparse's usage error, exit code 2. It needs the `mcp` extra. Phase 2 starts it from Hermes; this plan does not deploy it.
 
 ## Surface
 
@@ -38,9 +39,10 @@ read. Left out: `check-pdf`, `render-pdf`, `pdf-pages`, `interrogation` and `che
   the root.
 - A path with a lone surrogate is `usage`, not an exception.
 - The root itself, or a path that is not a regular file, is `path_outside_root`.
-- The shared `.venv` resolves `valor` to the main checkout, so no task runs `pip install -e` from a worktree;
-  `valor-mcp` is declared in `pyproject.toml` and registered after the merge. A test that starts a process
-  puts the checkout's `src` on `PYTHONPATH`, because pytest's `pythonpath` does not reach a child.
+- An editable install never points at a worktree. A test that starts a process puts the `src` of the tree
+  under test on `PYTHONPATH`, because pytest's `pythonpath` does not reach a child.
+- `main` refuses at startup an empty `--root` and a root it cannot read and list: otherwise the server would
+  look healthy while every file tool failed on each call.
 
 ## Left for phase 2
 

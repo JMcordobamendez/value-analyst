@@ -135,7 +135,9 @@ check-delivery` passes. The bench of the interrogation is `tools/eval_interrogat
 `valor-mcp --root <folder>` serves the read operations of the engine over stdio, for an agent that cannot run
 code (Hermes, phase 2). It reads the store the command line already filled (`VALOR_DATA_DIR` or the config
 file) and never fetches, overrides or imports. `--root` is required: notes and run files are paths inside it,
-and nothing outside it is written. A startup error goes to stderr with exit code 1 (stdout is the protocol).
+and nothing outside it is written. It needs the `mcp` extra (`pip install -e ".[mcp]"`). A startup error (an
+empty, missing, unreadable or overlapping root, or a bad configuration) goes to stderr with exit code 1; a
+missing `--root` is a usage error with exit code 2. Stdout is the protocol.
 The tools are `status`, `find`, `accounts`, `gaps`, `metrics`, `latest`, `graham`, `compare`,
 `report_tables`, `render_note` and `check_note`; see `docs/decisions/0012-mcp-server.md`.
 
