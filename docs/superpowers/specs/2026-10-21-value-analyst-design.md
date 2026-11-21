@@ -430,11 +430,11 @@ Each metric's mark is the weakest of its inputs'.
   liabilities; + pension deficit − investments in associates.
   **Conservative EV** (Josemi, 2026-10-21) = market cap + total liabilities
   (all "pasivo exigible": financial debt, leases, trade payables,
-  provisions, pensions, deferred tax, other), **except the client-fund
-  obligations** (vouchers and cards in circulation), whose matching
-  client-fund assets are not credited either (see above) + minorities −
-  cash − highly liquid investments. It treats every other obligation as
-  debt and credits no
+  provisions, pensions, deferred tax, other) − client-fund obligations +
+  minorities − cash − highly liquid investments. The client-fund
+  obligations (vouchers and cards in circulation) leave the sum because
+  their matching client-fund assets are not credited either (see above).
+  Every other obligation counts as debt and it credits no
   operating asset other than liquid ones, so it is ≥ the adjusted EV with
   leases; shown in every report beside the headline, with its yield on
   normalised FCF before leases (lease cost is already in its liabilities).

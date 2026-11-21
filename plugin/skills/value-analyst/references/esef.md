@@ -15,6 +15,8 @@ never cash or highly liquid investments, and the matching liabilities are never 
 - They are never cash and never financial debt. The engine keeps them out of every EV and of the net
   debt; the balance sheet shows both lines, and the variant that nets the float is computed apart (the
   solidity part of `valor metrics`) and is never the headline.
+- The engine does not separate cash tied to the float but unrestricted. When the company publishes how much of
+  its cash is tied to the float, the note quotes that split beside the net cash.
 - A company with only a PDF report has no concept to map: its printed label gets a label override, which
   takes effect with `valor pdf-recheck`, as `references/pdf.md` says.
 
