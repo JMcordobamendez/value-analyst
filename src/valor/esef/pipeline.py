@@ -33,7 +33,7 @@ from valor.chart import Chart, Mapping, note_only_lines
 from valor.derive import derive
 from valor.documents import DocumentTooLarge, store_document
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, absolute, choose_reports
-from valor.esef.combined import combined_reading, names
+from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
 from valor.esef.scope import financial_kind
@@ -148,6 +148,12 @@ def _carve_out(facts: list[Fact], combined: dict[str, tuple[set[tuple[str, int]]
                          "that year has a report of its own is not known: not marked, check by hand")
         elif hit:
             marked.setdefault(before, set()).update(years)
+        elif before not in own and any(ambiguous(f, years) for f in facts
+                                       if f.fiscal_year == before and f.value is not None):
+            notes.append(f"{c.row.filing_id}: its text calls a year combined financial statements with a "
+                         f"bare year label, which in a January-March year-end may name fiscal year "
+                         f"{before} or the year that starts after it: label ambiguous, not marked, "
+                         "check by hand")
         elif unread and before not in own:
             notes.append(f"{c.row.filing_id}: its text speaks of combined financial statements with no "
                          f"year I can read next to it ({unread} place(s)): if fiscal year {before} is a "

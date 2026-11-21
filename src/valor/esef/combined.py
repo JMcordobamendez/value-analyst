@@ -35,7 +35,7 @@ _CLAUSE_END = re.compile(r"(?<=[a-z0-9]{3})[.;]\s", re.IGNORECASE)
 # Another noun between the phrase and the year is another thing the year belongs to: «the combined financial
 # statements as included in the prospectus ... and the financial statements of Fiscal 2024» says nothing
 # of 2024.
-_OTHER_NOUN = re.compile(r"\b(?:financial\s+statements|accounts)\b", re.IGNORECASE)
+_OTHER_NOUN = re.compile(r"\b(?:statements|accounts|report|figures|information)\b", re.IGNORECASE)
 _NEAR = 100  # characters between the phrase and the year: one clause
 _BEHIND = 3  # characters of the phrase or the year the clause-end test looks back over
 
@@ -77,9 +77,21 @@ def combined_reading(text: str) -> tuple[set[tuple[str, int]], int]:
     return years, len(phrases) - len(read)
 
 
+def january_to_march(fact: Fact) -> bool:
+    """The period closes in January-March: the fiscal year (decision 0002) is not the year it ends in."""
+    return fact.fiscal_year != int(fact.period_end[:4])
+
+
 def names(fact: Fact, years: set[tuple[str, int]]) -> bool:
-    """The text names the year of ``fact``: a «fiscal 2023» by the engine's fiscal-year label (decision 0002;
-    for a year-end from January to March the company's «FY2024» may also be the year the comparative closes
-    in, but that is the label of the report's own year, which is never combined: it is not read), a «year
-    ended <date> 2023» by the calendar year the period ends in."""
-    return any(n == (fact.fiscal_year if kind == "fiscal" else int(fact.period_end[:4])) for kind, n in years)
+    """The text names the year of ``fact`` by a label the engine can read. «year ended <date> 2023» is the
+    calendar year of the date. A bare «fiscal 2023» / «FY23» is the engine's label, except in a year-end from
+    January to March, where a company may mean the year that ends or the year that starts: there it never
+    names a year (see ``ambiguous``)."""
+    return any(n == int(fact.period_end[:4]) if kind == "ended" else
+               (not january_to_march(fact) and n == fact.fiscal_year) for kind, n in years)
+
+
+def ambiguous(fact: Fact, years: set[tuple[str, int]]) -> bool:
+    """A bare label that could name ``fact``'s year by either convention (a January-March year-end)."""
+    return january_to_march(fact) and any(
+        kind == "fiscal" and n in (fact.fiscal_year, int(fact.period_end[:4])) for kind, n in years)

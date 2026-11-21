@@ -209,12 +209,14 @@ report's text calls those figures «combined financial statements», but only th
   matters: an auditor writes «Fiscal 2024» next to the phrase when comparing the prospectus with its own year, and a
   first reading that flagged every mention marked FY2024 too.
 - **Both reports give the year.** The flag goes by year: if FY2024 says fiscal 2023 is combined and FY2025 gives it
-  again as a normal year, FY2023 keeps the flag (the rule of the PDF path, `any(r.report.header.carve_out ...)`: the
-  safe error is a mark too many).
+  again as a normal year, FY2023 keeps the flag (the rule of the PDF path, `any(r.report.header.carve_out ...)`; a mark
+  that is sure is never cleared, while on a doubt the engine does not mark and says so).
 - **What stops a flag.** Another «financial statements» or «accounts» between the phrase and the year ties the year to
-  that other noun, not to the phrase. «Fiscal» years are matched by the engine's label only and «year ended <date>»
-  by the calendar year of the date, so in a January-March year-end the report's own year, written as the engine labels
-  it, never marks the comparative. If a filing of the register could not be read, nobody knows whether a year has a
+  that other noun, not to the phrase. A bare «fiscal 2023» / «FY2023» / «FY23» is the engine's
+  label of the year, except in a January-March year-end, where it may name the year that ends or the year that starts:
+  there a bare label never flags, and a note says the label is ambiguous («check by hand»). Only a full
+  «year(s) ended <day month year>» date flags those year-ends. The words that tie a year to another noun are
+  «statements», «accounts», «report», «figures» and «information». If a filing of the register could not be read, nobody knows whether a year has a
   report of its own: nothing is marked and a note says so. A combined year that does have a report of its own
   (a first annual report already combined) is not marked either, and a note says it: the rule cannot tell it from an
   auditor's mention, and the reader is told to check by hand.

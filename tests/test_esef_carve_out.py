@@ -124,16 +124,37 @@ def test_a_passing_mention_of_combined_flags_no_year(tmp_path, sentence):
     assert flagged_years(store) == set()
 
 
-def test_a_february_year_end_reads_fiscal_by_the_engines_label_and_ended_by_the_date(tmp_path):
+def test_a_january_to_march_year_end_flags_only_a_full_date(tmp_path):
     # The report closing 2025-02-28 is fiscal 2024 (decision 0002), its comparative, closing 2024-02-28,
-    # fiscal 2023. «fiscal 2023» is the engine's label of the comparative; «year ended 28 February 2024» is
-    # its date.
-    store, _ = run(tmp_path, {2025: page_of("The combined financial statements of fiscal 2023."),
-                              2026: PLAIN}, end=(2, 28))
+    # fiscal 2023. A bare «year ended 28 February 2024» is the comparative's date.
+    store, _ = run(tmp_path, {2025: page_of("Combined financial statements for the year ended "
+                                            "28 February 2024 are shown."), 2026: PLAIN}, end=(2, 28))
     assert flagged_years(store) == {2023}
-    store, _ = run(tmp_path / "b", {2025: page_of("Combined financial statements for the year ended "
-                                                  "28 February 2024 are shown."), 2026: PLAIN}, end=(2, 28))
+
+
+@pytest.mark.parametrize("end", [(2, 28), (3, 31)])
+@pytest.mark.parametrize("label", ["fiscal 2023", "fiscal year 2024", "FY2023", "FY2024", "FY24", "FY 23"])
+def test_a_bare_year_label_never_flags_in_a_january_to_march_year_end_and_is_said(tmp_path, end, label):
+    # «FY2024» may be the year that ends in 2024 or the year that starts in it: the engine cannot tell
+    # which a company means, so it refuses to flag and says why.
+    text = page_of(f"The Company prepared combined financial statements for {label}, drawn up from the "
+                   "values of the former parent.")
+    store, report = run(tmp_path, {2025: text, 2026: PLAIN}, end=end)
+    assert flagged_years(store) == set()
+    ambiguous = [n for n in report.notes if "ambiguous" in n and "by hand" in n and "January" in n]
+    assert len(ambiguous) == 1 and "2025-" in ambiguous[0]
+
+
+def test_a_bare_year_label_still_flags_in_a_december_year_end(tmp_path):
+    store, report = run(tmp_path, {2024: page_of("Combined financial statements for FY23."), 2025: PLAIN})
     assert flagged_years(store) == {2023}
+    assert not [n for n in report.notes if "ambiguous" in n]
+
+
+def test_a_bare_year_label_unrelated_to_the_comparative_gives_no_ambiguity_note(tmp_path):
+    text = page_of("The combined financial statements for fiscal 2019 were issued.")
+    _, report = run(tmp_path, {2025: text, 2026: PLAIN}, end=(2, 28))
+    assert not [n for n in report.notes if "ambiguous" in n]
 
 
 @pytest.mark.parametrize("end", [(2, 28), (3, 31)])
@@ -151,6 +172,20 @@ def test_a_january_to_march_year_end_never_flags_the_comparative_for_another_yea
     before = f"{'28 February' if end == (2, 28) else '31 March'} 2023"
     store, _ = run(tmp_path, {2025: page_of(sentence.format(before=before)), 2026: PLAIN}, end=end)
     assert flagged_years(store) == set()
+
+
+@pytest.mark.parametrize("tail", [
+    "and the annual report for Fiscal 2024.",
+    "with the consolidated figures of fiscal 2024.",
+    "with the financial information of fiscal 2024.",
+])
+def test_another_noun_between_the_phrase_and_the_year_ties_the_year_to_that_noun(tmp_path, tail):
+    # FY2024 is not in the register at all: the auditor's wording must not make it a comparative.
+    text = page_of("We compared the combined financial statements as included in the listing "
+                   "prospectus " + tail)
+    store, report = run(tmp_path, {2025: text, 2026: PLAIN})
+    assert flagged_years(store) == set()
+    assert any("by hand" in n for n in report.notes)
 
 
 def test_a_report_missing_from_the_register_does_not_make_its_year_a_comparative_of_the_next(tmp_path):

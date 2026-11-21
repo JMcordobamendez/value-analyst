@@ -24313,30 +24313,6 @@ note = "the legend of C names only the prospectus"
 [[mutation]]
 task = "p7-review-2"
 file = "src/valor/esef/combined.py"
-old = '''    return any(n == (fact.fiscal_year if kind == "fiscal" else int(fact.period_end[:4])) for kind, n in years)'''
-new = '''    return any(n in (fact.fiscal_year, int(fact.period_end[:4])) for kind, n in years)'''
-tests = ["tests/test_esef_carve_out.py"]
-note = "a mention of the year before a January-March comparative, or of the report's own year, marks the comparative"
-
-[[mutation]]
-task = "p7-review-2"
-file = "src/valor/esef/combined.py"
-old = '''    return any(n == (fact.fiscal_year if kind == "fiscal" else int(fact.period_end[:4])) for kind, n in years)'''
-new = '''    return any(n == fact.fiscal_year for kind, n in years)'''
-tests = ["tests/test_esef_carve_out.py"]
-note = "a year named by the date its period ends in is not matched"
-
-[[mutation]]
-task = "p7-review-2"
-file = "src/valor/esef/combined.py"
-old = '''    return any(n == (fact.fiscal_year if kind == "fiscal" else int(fact.period_end[:4])) for kind, n in years)'''
-new = '''    return any(n == int(fact.period_end[:4]) for kind, n in years)'''
-tests = ["tests/test_esef_carve_out.py"]
-note = "a year named by the engine's fiscal label is not matched"
-
-[[mutation]]
-task = "p7-review-2"
-file = "src/valor/esef/combined.py"
 old = '''        return (b - a <= _NEAR and not _CLAUSE_END.search(flat[max(a - _BEHIND, 0):b])
                 and not _OTHER_NOUN.search(flat[a:b]))'''
 new = '''        return b - a <= _NEAR and not _OTHER_NOUN.search(flat[a:b])'''
@@ -24391,3 +24367,57 @@ old = '''unreadable = sorted(k for k, v in scan.items() if ":" not in k and v !=
 new = '''unreadable = sorted(k for k, v in scan.items() if ":" not in k and v == "never")'''
 tests = ["tests/test_esef_carve_out.py"]
 note = "a filing that could not be read is not noticed"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    return any(n == int(fact.period_end[:4]) if kind == "ended" else
+               (not january_to_march(fact) and n == fact.fiscal_year) for kind, n in years)'''
+new = '''    return any(n == int(fact.period_end[:4]) if kind == "ended" else
+               n == fact.fiscal_year for kind, n in years)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a bare fiscal label marks a January-March comparative"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    return any(n == int(fact.period_end[:4]) if kind == "ended" else
+               (not january_to_march(fact) and n == fact.fiscal_year) for kind, n in years)'''
+new = '''    return any(n == fact.fiscal_year if kind == "ended" else
+               (not january_to_march(fact) and n == fact.fiscal_year) for kind, n in years)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a year named by the date its period ends in is matched by the engine's label"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    return any(n == int(fact.period_end[:4]) if kind == "ended" else
+               (not january_to_march(fact) and n == fact.fiscal_year) for kind, n in years)'''
+new = '''    return any(n == int(fact.period_end[:4]) if kind == "ended" else
+               (january_to_march(fact) and n == fact.fiscal_year) for kind, n in years)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a bare fiscal label no longer marks an ordinary year"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''        kind == "fiscal" and n in (fact.fiscal_year, int(fact.period_end[:4])) for kind, n in years)'''
+new = '''        kind == "fiscal" and n == fact.fiscal_year for kind, n in years)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "the year-end reading of a bare label is not said as ambiguous"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''        elif before not in own and any(ambiguous(f, years) for f in facts'''
+new = '''        elif False and any(ambiguous(f, years) for f in facts'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "an ambiguous label is not said"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''(?:statements|accounts|report|figures|information)'''
+new = '''(?:statements|accounts)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a report, figures or information between the phrase and the year do not tie the year to them"
