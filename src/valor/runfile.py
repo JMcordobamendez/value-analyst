@@ -52,7 +52,11 @@ def document_entries(documents: Iterable[Document]) -> list[dict[str, Any]]:
     out = []
     for doc in documents:
         path = Path(doc.text_path)
-        out.append({"id": document_id(doc), "kind": doc.kind, "url": doc.url, "filed": doc.filed,
+        url = doc.url
+        if doc.kind == "pdf_report" and url.startswith("pdf:"):  # the placeholder key, not an address
+            url = (doc.detail or {}).get("url") or url
+        out.append({"id": document_id(doc), "kind": doc.kind, "url": url, "filed": doc.filed,
+                    "fetched_on": doc.fetched_on,
                     "text_path": str(path),
                     "text_sha256": sha256_file(path) if path.is_file() else None})
     return sorted(out, key=lambda entry: entry["id"])

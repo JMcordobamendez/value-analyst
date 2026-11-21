@@ -213,3 +213,20 @@ def test_a_line_whose_concept_changes_between_years_is_recorded_in_the_ficha(mon
             "2025-2026: ifrs-full:Recognised |") in text
     assert "Concepto por año: ingresos" not in text and "net_income" not in text
     assert "Concepto por año" not in identity_tables(US)["identity"]
+
+
+def test_the_ficha_shows_the_sector_code_and_the_fetch_date_and_a_dash_when_the_engine_has_none():
+    text = identity_tables({**US, "sector_code": "3571", "fetched_on": "2026-11-21"})["identity"]
+    assert "| Código de sector | 3571 |" in text and "| Datos descargados | 2026-11-21 |" in text
+    bare = identity_tables(US)["identity"]
+    assert "| Código de sector | — |" in bare and "| Datos descargados | — |" in bare
+
+
+def test_the_identity_carries_the_sector_code_and_the_fetch_date_of_the_company(monkeypatch):
+    import valor.cli as cli
+    from valor.store import Company
+
+    monkeypatch.setattr(cli, "_facts", lambda ctx, company: [])
+    identity = cli._identity(None, Company(company_id="sec:1", name="X", sector_code="3571",
+                                           fetched_on="2026-11-21"), [2020])
+    assert identity["sector_code"] == "3571" and identity["fetched_on"] == "2026-11-21"

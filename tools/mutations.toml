@@ -24612,3 +24612,45 @@ old = '''    for line, by_year in (identity.get("concept_changes") or {}).items(
 new = '''    for line, by_year in ():'''
 tests = ["tests/test_identity_table.py"]
 note = "the Ficha does not show the concept change"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/runfile.py"
+old = '''                    "fetched_on": doc.fetched_on,'''
+new = '''                    "fetched_on": None,'''
+tests = ["tests/test_run_cli.py"]
+note = "the run file drops the fetch date of a document"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/runfile.py"
+old = '''            url = (doc.detail or {}).get("url") or url'''
+new = '''            url = url'''
+tests = ["tests/test_run_cli.py"]
+note = "a PDF report is listed under its placeholder key, not its address"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/report.py"
+old = '''cell_text(d.get("fetched_on") or NO_VALUE), age]'''
+new = '''NO_VALUE, age]'''
+tests = ["tests/test_sources.py"]
+note = "the sources table prints a dash under Descargada"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/report.py"
+old = '''["Código de sector", code("sector_code")], ["Datos descargados", code("fetched_on")],'''
+new = '''["Datos descargados", code("fetched_on")],'''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha has no sector row"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/cli.py"
+old = '''"sector_code": company.sector_code,
+             "fetched_on": company.fetched_on,'''
+new = '''"sector_code": None,
+             "fetched_on": company.fetched_on,'''
+tests = ["tests/test_identity_table.py"]
+note = "the identity does not carry the sector code of the company"

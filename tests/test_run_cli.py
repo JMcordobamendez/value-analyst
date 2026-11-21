@@ -439,3 +439,25 @@ def test_a_damaged_choice_in_the_run_is_an_error_not_a_default(aapl_world, tmp_p
         code = main(["report-tables", "AAPL", "--run", str(path)],
                     env={"VALOR_DATA_DIR": str(aapl_world.data_dir), "VALOR_OFFLINE": "1"})
     assert code == 1 and json.loads(capsys.readouterr().out)["error"] == "run_file"
+
+
+def test_a_document_entry_carries_its_fetch_date_and_a_pdf_report_its_real_url(tmp_path):
+    from valor.runfile import document_entries
+    from valor.store import Document
+
+    text = tmp_path / "t.txt"
+    text.write_text("x", encoding="utf-8")
+
+    def doc(kind, url, detail):
+        return Document(url=url, company_id="x", kind=kind, raw_path="r", text_path=str(text),
+                        sha256="0" * 64, fetched_on="2026-11-21", accession=f"a-{kind}-{len(url)}",
+                        detail=detail)
+
+    real = "https://www.afm.example/download?file=1"
+    entries = {e["kind"]: e for e in document_entries([
+        doc("pdf_report", "pdf:" + "ab" * 32, {"url": real}),
+        doc("sec_filing", "https://www.sec.gov/a", {"url": "https://other.example/x"})])}
+    assert entries["pdf_report"]["url"] == real and entries["pdf_report"]["fetched_on"] == "2026-11-21"
+    assert entries["sec_filing"]["url"] == "https://www.sec.gov/a"  # only a PDF report is re-addressed
+    [none] = document_entries([doc("pdf_report", "pdf:" + "cd" * 32, {"url": None})])
+    assert none["url"] == "pdf:" + "cd" * 32  # no stored address: never invented

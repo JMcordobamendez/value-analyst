@@ -49,7 +49,7 @@ def test_the_command_refuses_an_excluded_source_and_the_run_is_untouched(aapl_wo
 
 def test_the_run_of_apple_lists_its_filing_as_a_tier_a_source(aapl_world: World):
     table = aapl_world.run["tables"]["sources"]
-    assert "| 0000320193-23-000106 | A | informe SEC | sec.gov | 2023-11-03 | — | oficial |" in table
+    assert "| 0000320193-23-000106 | A | informe SEC | sec.gov | 2023-11-03 | 2026-10-21 | oficial |" in table
     assert aapl_world.run["order"][-1] == "sources"
     assert "\n|---|---|---|---|---|---|---|\n" in table  # words, not figures: none is right-aligned
 
@@ -191,3 +191,13 @@ def test_a_snapshot_kept_from_two_addresses_names_both_hosts():
                                     "published": "2025-01-01", "fetched_on": "2026-10-22",
                                     "stale": False}]).values()
     assert "| web-000000000001 | C | web | one.com; two.org | 2025-01-01 | 2026-10-22 | reciente |" in block
+
+
+def test_the_downloaded_column_prints_the_fetch_date_and_a_dash_when_there_is_none():
+    (block,) = sources_tables(
+        [{"id": "A1", "kind": "esef_report", "url": "https://filings.example/a", "filed": "2025-03-01",
+          "fetched_on": "2026-11-21", "text_sha256": "ab" * 32},
+         {"id": "A2", "kind": "pdf_report", "url": "pdf:" + "cd" * 32, "filed": None,
+          "text_sha256": None}], []).values()
+    assert "| A1 | A | informe ESEF | filings.example | 2025-03-01 | 2026-11-21 | oficial |" in block
+    assert "| A2 | A | informe PDF | — | — | — | texto no guardado |" in block

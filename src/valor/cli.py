@@ -359,7 +359,8 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
     found = {"standard": company.accounting_standard or "us-gaap", **ids,
              "source": link["primary"] if link else own,
              "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()},
-             "currency": company.currency,
+             "currency": company.currency, "sector_code": company.sector_code,
+             "fetched_on": company.fetched_on,
              "discontinued": {y: a for y, a in discontinued.years(facts).items() if y in years}}
     if changes := _concept_changes(facts, years):
         found["concept_changes"] = changes

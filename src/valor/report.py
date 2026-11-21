@@ -1107,7 +1107,7 @@ def _document_row(d: dict[str, Any]) -> Row:
     # a filing whose text is not on disk cannot be quoted: the table does not call it citable
     age = "texto no guardado" if "text_sha256" in d and d["text_sha256"] is None else "oficial"
     return lambda notes: [cell_text(d["id"]), "A", kind, cell_text(_host_of(d.get("url"))),
-                          cell_text(d.get("filed") or NO_VALUE), NO_VALUE, age]
+                          cell_text(d.get("filed") or NO_VALUE), cell_text(d.get("fetched_on") or NO_VALUE), age]
 
 
 def _snapshot_row(s: dict[str, Any]) -> Row:
@@ -1233,6 +1233,7 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
                           for source, found in sorted(years.items()) if found) or NO_VALUE
     rows = [["Norma contable", STANDARD_NAME.get(identity.get("standard") or "", NO_VALUE)],
             ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("cik")],
+            ["Código de sector", code("sector_code")], ["Datos descargados", code("fetched_on")],
             ["Fuente principal", SOURCE_NAME.get(identity.get("source") or "", NO_VALUE)]]
     check = identity.get("cross_check")
     if check:
