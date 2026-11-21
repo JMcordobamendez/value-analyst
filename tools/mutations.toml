@@ -24208,23 +24208,144 @@ note = "the source Josemi says he read a hand price on is kept in the run but ne
 [[mutation]]
 task = "p7-review-2"
 file = "src/valor/esef/pipeline.py"
-old = '''           if f.value is not None and years and is_combined(f, years) and Flag.CARVE_OUT not in f.flags'''
-new = '''           if False and years and is_combined(f, years) and Flag.CARVE_OUT not in f.flags'''
+old = '''           if f.value is not None and f.fiscal_year in marked and names(f, marked[f.fiscal_year])'''
+new = '''           if False and f.fiscal_year in marked and names(f, marked[f.fiscal_year])'''
 tests = ["tests/test_esef_carve_out.py"]
-note = "a year the report calls combined financial statements gets no carve_out flag, so no C mark"
+note = "a year the report calls combined gets no carve_out flag, so no C mark"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''        if before in own:'''
+new = '''        if False:'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a year with a report of its own, named next to the phrase by an auditor, is flagged"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''        elif unread:'''
+new = '''        elif False:'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a phrase with no readable year is not said"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''"carve_out": carve_out_years}'''
+new = '''"carve_out": []}'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "the years flagged are not kept in the company detail"
 
 [[mutation]]
 task = "p7-review-2"
 file = "src/valor/esef/combined.py"
-old = '''                if len(gap) <= _NEAR and not _SENTENCE_END.search(gap):'''
-new = '''                if len(gap) <= _NEAR:'''
+old = '''_NEAR = 100  #'''
+new = '''_NEAR = 100_000  #'''
 tests = ["tests/test_esef_carve_out.py"]
-note = "the phrase and a year of the next sentence are read as one clause: a year that is not combined is flagged"
+note = "the year and the phrase may be any distance apart"
 
 [[mutation]]
 task = "p7-review-2"
 file = "src/valor/esef/combined.py"
-old = '''    r"\b(?:combined\s+(?:financial\s+statements|accounts)|carve-?d?[\s-]?out\s+financial\s+statements)\b",'''
-new = '''    r"\b(?:combined|carve-?d?[\s-]?out\s+financial\s+statements)\b",'''
+old = '''        return b - a <= _NEAR and not _CLAUSE_END.search(flat[max(a - _BEHIND, 0):b])'''
+new = '''        return b - a <= _NEAR'''
 tests = ["tests/test_esef_carve_out.py"]
-note = "«combined» alone (combined ratio, the combined effect) is read as the phrase and flags the year"
+note = "the phrase and a year of the next clause are read as one"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''_CLAUSE_END = re.compile(r"(?<=[a-z0-9]{3})[.;]\s", re.IGNORECASE)'''
+new = '''_CLAUSE_END = re.compile(r"(?<=[a-z]{3})[.;]\s", re.IGNORECASE)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a clause that ends on a number does not end"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    for m in _ENDED.finditer(flat):'''
+new = '''    for m in []:'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "«year ended <date>» is never read"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''_ENDED = re.compile(rf"\byears?\s+ended'''
+new = '''_ENDED = re.compile(rf"\byear\s+ended'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "«years ended» in the plural is not read"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''2000 + int(m.group(1))'''
+new = '''1900 + int(m.group(1))'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "FY23 is read in the wrong century"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    return any(n in (fact.fiscal_year, int(fact.period_end[:4])) for _, n in years)'''
+new = '''    return any(n in (fact.fiscal_year,) for _, n in years)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a year named by the date its period ends in is not matched"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    return any(n in (fact.fiscal_year, int(fact.period_end[:4])) for _, n in years)'''
+new = '''    return any(n in (int(fact.period_end[:4]),) for _, n in years)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a year named by the company's fiscal label is not matched against the engine's"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''|carve-?d?[\s-]?out\s+financial\s+statements)\b", re.IGNORECASE)'''
+new = ''')\b", re.IGNORECASE)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "the carve-out forms of the phrase are not read"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''(?:and\s+consolidated\s+)?'''
+new = ''''''
+tests = ["tests/test_esef_carve_out.py"]
+note = "«combined and consolidated» is not read"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''(?!\s+(?:receivable|payable))'''
+new = ''''''
+tests = ["tests/test_esef_carve_out.py"]
+note = "the combined accounts receivable of a balance sheet are read as the phrase"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/cli.py"
+old = '''    if esef_carve_out:  # the PDF years' own are in ``pdf``'''
+new = '''    if False:  # the PDF years' own are in ``pdf``'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "the Ficha is told no ESEF carve-out year"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/report.py"
+old = '''    carve_years = sorted({*identity.get("esef_carve_out", ()),'''
+new = '''    carve_years = sorted({*(),'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "the Ficha row ignores the ESEF carve-out years"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/marks.py"
+old = '''"C": "carve-out: a year from combined (carve-out) statements, from before the separation, "
+         "not a standalone year",'''
+new = '''"C": "carve-out: a year from the combined statements of a prospectus, not a standalone report",'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "the legend of C names only the prospectus"

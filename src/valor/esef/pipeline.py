@@ -33,7 +33,7 @@ from valor.chart import Chart, Mapping, note_only_lines
 from valor.derive import derive
 from valor.documents import DocumentTooLarge, store_document
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, absolute, choose_reports
-from valor.esef.combined import combined_years, is_combined
+from valor.esef.combined import combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
 from valor.esef.scope import financial_kind
@@ -120,18 +120,32 @@ def _twin_conflicts(facts: list[Fact], chosen: dict[date, YearChoice]) -> list[F
     return out
 
 
-def _carve_out(facts: list[Fact], combined: dict[str, set[tuple[str, int]]]
-               ) -> tuple[list[Fact], list[int]]:
-    """``carve_out`` on every figure (a year with no value has nothing to mark) of a year some report's
-    text calls combined financial statements.
-    By year, not by the report a figure was taken from: a later report that gives the year again as a
-    normal one does not clear it (any read of the year from a combined source keeps the flag, as in
-    ``pdf.assemble._flags``)."""
-    years = {y for ys in combined.values() for y in ys}
+def _carve_out(facts: list[Fact], combined: dict[str, tuple[set[tuple[str, int]], int]],
+               chosen: dict[date, YearChoice]) -> tuple[list[Fact], list[int], list[str]]:
+    """``carve_out`` on the valued figures of a year that (a) no report of its own covers (it is only ever
+    the comparative of the report after it) and (b) the text of that report calls combined financial
+    statements. A year with a report of its own is a standalone year however often an auditor names it next
+    to the phrase; a later report giving the year again as a normal one does not clear it (any read of the
+    year from a combined source keeps the flag, as in ``pdf.assemble._flags``). A report whose comparative
+    could be one and whose text speaks of combined statements without a readable year is said, not guessed."""
+    own = {c.report.fiscal_year for c in chosen.values()}
+    marked: dict[int, set[tuple[str, int]]] = {}
+    notes: list[str] = []
+    for c in chosen.values():
+        before = c.report.fiscal_year - 1
+        years, unread = combined.get(c.row.filing_id, (set(), 0))
+        if before in own:
+            continue
+        if any(names(f, years) for f in facts if f.fiscal_year == before and f.value is not None):
+            marked.setdefault(before, set()).update(years)
+        elif unread:
+            notes.append(f"{c.row.filing_id}: its text speaks of combined financial statements with no "
+                         f"year I can read next to it ({unread} place(s)): if fiscal year {before} is a "
+                         "combined year the C mark is missing, check by hand")
     out = [replace(f, flags=(*f.flags, Flag.CARVE_OUT))
-           if f.value is not None and years and is_combined(f, years) and Flag.CARVE_OUT not in f.flags
-           else f for f in facts]
-    return out, sorted({f.fiscal_year for f in out if Flag.CARVE_OUT in f.flags})
+           if f.value is not None and f.fiscal_year in marked and names(f, marked[f.fiscal_year])
+           and Flag.CARVE_OUT not in f.flags else f for f in facts]
+    return out, sorted({f.fiscal_year for f in out if Flag.CARVE_OUT in f.flags}), notes
 
 
 def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_dir, chart: Chart,
@@ -180,7 +194,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     raw = [f for end in window for f in chosen[end].report.facts]
     evidence: dict[str, dict[str, Any]] = {}
     documents = 0
-    combined: dict[str, set[tuple[str, int]]] = {}  # filing -> the years its text calls combined
+    combined: dict[str, tuple[set[tuple[str, int]], int]] = {}  # filing -> its combined years, phrases unread
     for end in window:  # oldest first: the newest report's evidence is the one kept
         choice = chosen[end]
         row = choice.row
@@ -202,7 +216,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                 doc = store_document(store, fetcher, docs_dir, company_id=company_id, kind="esef_report",
                                      url=absolute(row.report_url), accession=row.filing_id,
                                      filed=row.day, created=created)
-                combined[row.filing_id] = combined_years(Path(doc.text_path).read_text(encoding="utf-8"))
+                combined[row.filing_id] = combined_reading(Path(doc.text_path).read_text(encoding="utf-8"))
                 documents += 1
                 scan[f"{row.filing_id}:report"] = "ok"
             except SourceRefused:
@@ -219,7 +233,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     except ValueError as exc:
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts = _twin_conflicts(result.facts, chosen)
-    facts, carve_out_years = _carve_out(facts, combined)
+    facts, carve_out_years, carve_notes = _carve_out(facts, combined, chosen)
     facts, identity_results = check_integrity(facts, chart, mapping, raw, active_concepts(overrides))
     facts = derive(facts)
     gaps = [{**g, "detail": evidence.get(g["concept"], {"label": None, "definition": None,
@@ -239,6 +253,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     if carve_out_years:
         notes.append(f"fiscal year(s) {', '.join(map(str, carve_out_years))}: a report calls them combined "
                      "(carve-out) financial statements, so their figures carry the C mark")
+    notes += carve_notes
     unread = sorted(k for k, v in scan.items() if v != "ok")
     if unread:
         notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")

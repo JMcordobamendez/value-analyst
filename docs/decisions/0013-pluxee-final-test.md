@@ -201,15 +201,20 @@ sha256 of the delivered note: `340cf71ca830f279f5b466126f867a263f63f20f2de7e08f5
 **Review fix: a combined year read through the ESEF path (`fix/esef-carve-out`).** A blind review found that
 FY2023, the comparative of the first ESEF report after the spin-off, was shown as a normal official year. The
 report's text calls those figures «combined financial statements», but only the PDF path set `carve_out`.
-- **Rule.** `valor.esef.combined` reads the stored text of each ESEF report. A year is combined when the phrase
-  («combined financial statements» or «accounts», or a carve-out form of «financial statements») and a year of
-  the report («fiscal year 2023», «FY2023», «year ended August 31, 2023») sit within 100 characters in the same
-  sentence. «Combined» alone, the phrase without a year, and a year in a date («filed on January 10, 2024») never
-  flag. The fetch then puts `carve_out` on every valued figure of that year; the C mark and every metric over it
-  follow as for the PDF years (`marks.py`, the union of inputs).
-- **Both reports give the year.** The flag goes by year, not by the report a figure was taken from: if FY2024 says
-  fiscal 2023 is combined and FY2025 gives it again as a normal year, FY2023 keeps the flag. This is the rule of
-  the PDF path (`any(r.report.header.carve_out ...)`): the safe error is a mark too many, never one too few.
-- **No text, no flag.** A report whose text could not be fetched is said in `extension_scan`; its years are not
-  flagged (the engine does not know). The years flagged are in the notes and in `detail.esef.carve_out`.
-- The C legend still says «of a prospectus»; it now also covers a first report's comparative.
+- **Rule.** A year is flagged `carve_out` only when (a) no ESEF report of its own covers it (it is only ever the
+  comparative of the next report) and (b) the text of that report calls it combined. `valor.esef.combined` reads
+  «combined financial statements» (or «accounts», «combined and consolidated», a carve-out form) with a year named
+  in the same clause, within 100 characters («fiscal year 2023», «FY23», «year(s) ended August 31, 2023»). The year
+  is matched through the engine's fiscal-year label (decision 0002) or the calendar year its period ends in. Rule (a)
+  matters: an auditor writes «Fiscal 2024» next to the phrase when comparing the prospectus with its own year, and a
+  first reading that flagged every mention marked FY2024 too.
+- **Both reports give the year.** The flag goes by year: if FY2024 says fiscal 2023 is combined and FY2025 gives it
+  again as a normal year, FY2023 keeps the flag (the rule of the PDF path, `any(r.report.header.carve_out ...)`: the
+  safe error is a mark too many).
+- **No text, no year, no flag.** A report whose text could not be fetched is said in `extension_scan`. A report
+  whose comparative has no report of its own and whose text speaks of combined statements without a readable year
+  adds a note («check by hand»): the engine does not know, and says so. Non-English texts are not read.
+- **Where it shows.** The flagged years are in the fetch notes, in `detail.esef.carve_out` and in the Ficha row
+  «Años con carve-out» (with the PDF years). The C legend now reads «a year from combined (carve-out) statements,
+  from before the separation, not a standalone year»: a PDF printed before this change needs printing again to pass
+  `check-pdf`, which compares the printed legend with the engine's.

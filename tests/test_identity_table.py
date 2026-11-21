@@ -159,7 +159,7 @@ def test_a_padded_year_without_a_report_is_credited_to_no_source(monkeypatch):
     from valor.store import Company
 
     def one(reason, year, source):
-        return Fact(line_item="revenue", value=None, reason=reason, fiscal_year=year, source=source)
+        return Fact(line_item="revenue", value=None, reason=reason, fiscal_year=year, source=source, flags=())
 
     facts = [one(None, 2021, Source.SEC_XBRL), one(NO_FILING_FOR_YEAR, 2020, Source.SEC_XBRL),
              one(NO_FILING_FOR_YEAR, 2021, Source.ESEF_XBRL)]
