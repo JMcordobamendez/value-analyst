@@ -1295,8 +1295,8 @@ note = "the associates are added to the EV instead of subtracted"
 [[mutation]]
 task = 10
 file = "src/valor/metrics/market.py"
-old = '    if check != "ok":'
-new = '    if check not in ("ok", "not_available"):'
+old = '''    if check == "ok" or official_count_lifts_guard(company, reference):'''
+new = '''    if check in ("ok", "not_available") or official_count_lifts_guard(company, reference):'''
 tests = ["tests/test_market.py"]
 note = "an unknown share-count check lets the per-share ratios through"
 
@@ -1311,8 +1311,8 @@ note = "an old share count is not flagged"
 [[mutation]]
 task = 10
 file = "src/valor/metrics/market.py"
-old = '.days > STALE_SHARE_DAYS'
-new = '.days >= STALE_SHARE_DAYS'
+old = '''    stale = (reference - date.fromisoformat(cover["as_of"])).days > STALE_SHARE_DAYS'''
+new = '''    stale = (reference - date.fromisoformat(cover["as_of"])).days >= STALE_SHARE_DAYS'''
 tests = ["tests/test_market.py"]
 note = "a share count of exactly 183 days is already stale"
 
@@ -1674,8 +1674,8 @@ note = "S5b minorities v"
 [[mutation]]
 task = 10
 file = "src/valor/metrics/market.py"
-old = '''                g.v("eps_diluted", y))'''
-new = '''                g.opt("eps_diluted", y))'''
+old = '''             g.v("eps_diluted", y)), m)'''
+new = '''             g.opt("eps_diluted", y)), m)'''
 tests = ["tests/test_market.py"]
 note = "S5c eps opt"
 
@@ -5699,10 +5699,10 @@ note = "the liquid lines stop being read while the table still calls them read"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '''    if stored != (ctx.chart.version, mapping.version) or (others is not None and (
+old = '''    if not pdf_only and (stored != (ctx.chart.version, mapping.version) or (others is not None and (
             others.get("chart_version"), others.get("mapping_version"))
-            != (ctx.chart.version, ctx.mapping_for(other).version)):'''
-new = '    if False:'
+            != (ctx.chart.version, ctx.mapping_for(other).version))):'''
+new = '''    if False:'''
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: stale chart/mapping versions are never refused"
 
@@ -12639,8 +12639,8 @@ note = "two auditors on the same model"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = 'TURN_OFFSET = {"override": 0, "basis_reading": 1}'
-new = 'TURN_OFFSET = {"override": 0, "basis_reading": 0}'
+old = '''TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2}'''
+new = '''TURN_OFFSET = {"override": 0, "basis_reading": 0, "share_count": 2}'''
 tests = ["tests/test_interrogation_record.py"]
 note = "the first reading and the first override fall to one auditor"
 
@@ -12772,8 +12772,8 @@ note = "the tables keep the generic ASC 606 line after a reading"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/cli.py"
-old = '    return with_readings(company, readings_for(ctx.store, company.company_id))'
-new = '    return company'
+old = '''    company = with_readings(company, readings_for(ctx.store, company.company_id))'''
+new = '''    company = company'''
 tests = ["tests/test_basis_reading.py"]
 note = "the metrics ignore the reading of a modified adoption"
 
@@ -12960,8 +12960,8 @@ note = "two dato questions are too many"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = '            if (item["kind"], item.get("id")) not in present:  # gone'
-new = '            if False:  # gone'
+old = '''(item["kind"], item.get("id")) not in present and final_outcome(q)[0] != "no_lo_se":'''
+new = '''False:'''
 tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
 note = "a question about a gone judgement is outside the cap"
 
@@ -13030,14 +13030,10 @@ note = "the record allows nine rounds (checked once, in its shape: final review 
 [[mutation]]
 task = "p4-8"
 file = "src/valor/interrogation.py"
-old = '''
-    if shape := check_shape(record):
+old = '''    if shape := check_shape(record):
         return shape
-    out: list[Problem] = []
-    cache'''
-new = '''
-    out: list[Problem] = []
-    cache'''
+    with tempfile.TemporaryDirectory(prefix="valor-answers-") as scratch:'''
+new = '''    with tempfile.TemporaryDirectory(prefix="valor-answers-") as scratch:'''
 tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
 note = "the answers of a record of another shape"
 
@@ -16398,8 +16394,8 @@ note = "the IFRS 16 adoption a 20-F shows is not registered"
 [[mutation]]
 task = "p5-12"
 file = "src/valor/cli.py"
-old = '        ctx.mapping_for(company).default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)'
-new = '        ctx.mapping.default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)'
+old = '''concept_sign=lambda line: ctx.mapping_for(company).default_sign(line))'''
+new = '''concept_sign=lambda line: ctx.mapping.default_sign(line))'''
 tests = ["tests/test_sec_ifrs.py"]
 note = "an override of an IFRS filer takes the sign of the US GAAP line"
 
@@ -16430,8 +16426,9 @@ note = "the run of a 20-F filer names the US GAAP mapping in its engine"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '''    return _merged(company, own, _own_facts(ctx, other), company.detail["sources"]["primary"])[0]'''
-new = '''    return own'''
+old = '''    primary = own if other is None else _merged(
+        company, own, _own_facts(ctx, other), company.detail["sources"]["primary"])[0]'''
+new = '''    primary = own'''
 tests = ["tests/test_esef_cli.py"]
 note = "the 20-F of a company in two sources is never read: no cross-check, no early years"
 
@@ -16472,8 +16469,8 @@ note = "an ISIN of another company is stored as the share's"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '    if stored != (ctx.chart.version, mapping.version) or (others is not None and ('
-new = '    if stored != (ctx.chart.version, mapping.version) or (False and ('
+old = '''    if not pdf_only and (stored != (ctx.chart.version, mapping.version) or (others is not None and ('''
+new = '''    if not pdf_only and (stored != (ctx.chart.version, mapping.version) or (False and ('''
 tests = ["tests/test_esef_cli.py"]
 note = "a cross-check stored by another mapping is read as current"
 
@@ -16520,8 +16517,10 @@ note = "the summary of the kept 20-F is not compared again"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '            ctx = build_context(config, sec=args.func not in (cmd_fetch, cmd_find))'
-new = '            ctx = build_context(config, sec=args.func is not cmd_find)'
+old = '''args.func not in (cmd_fetch, cmd_find, cmd_pdf_import,
+                                                              cmd_pdf_recheck)'''
+new = '''args.func not in (cmd_find, cmd_pdf_import,
+                                                              cmd_pdf_recheck)'''
 tests = ["tests/test_esef_cli.py"]
 note = "an ESEF fetch without a 20-F asks for the SEC contact"
 
@@ -16601,8 +16600,10 @@ note = "--primary without --sec is silently ignored"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '''sec=args.func not in (cmd_fetch, cmd_find))'''
-new = '''sec=args.func is not cmd_fetch)'''
+old = '''args.func not in (cmd_fetch, cmd_find, cmd_pdf_import,
+                                                              cmd_pdf_recheck)'''
+new = '''args.func not in (cmd_fetch, cmd_pdf_import,
+                                                              cmd_pdf_recheck)'''
 tests = ["tests/test_esef_cli.py"]
 note = "find by ISIN or LEI needs the SEC contact it never uses"
 
@@ -16628,8 +16629,8 @@ note = "two ESEF companies on one ticker fall through to the SEC at fetch"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '''            != (ctx.chart.version, ctx.mapping_for(other).version)):'''
-new = '''            != (ctx.chart.version, mapping.version)):'''
+old = '''!= (ctx.chart.version, ctx.mapping_for(other).version)'''
+new = '''!= (ctx.chart.version, mapping.version)'''
 tests = ["tests/test_esef_cli.py"]
 note = "a US GAAP cross-check is read as stale against the IFRS mapping"
 
@@ -16728,8 +16729,8 @@ note = "the Ficha names the ESEF report as the primary source when the SEC one i
 [[mutation]]
 task = "p5-16"
 file = "src/valor/cli.py"
-old = 'return {"standard": company.accounting_standard or "us-gaap", **ids,'
-new = 'return {"standard": "us-gaap", **ids,'
+old = '''    found = {"standard": company.accounting_standard or "us-gaap", **ids,'''
+new = '''    found = {"standard": "us-gaap", **ids,'''
 tests = ["tests/test_identity_table.py"]
 note = "an IFRS company is shown as US GAAP"
 
@@ -17653,8 +17654,8 @@ note = "Task 18 engine: the text of a block is dropped, not kept"
 [[mutation]]
 task = "t18-engine"
 file = "src/valor/interrogation.py"
-old = "    return \"\\n\".join([*out, body[pos:]])"
-new = "    return \"\\n\".join(out)"
+old = '''    return "\n\n".join([*out, body[pos:]])'''
+new = '''    return "\n\n".join(out)'''
 tests = ["tests/test_interrogation_cli.py"]
 note = "Task 18 engine: the prose after the last block is kept"
 
@@ -24118,5 +24119,13 @@ new = '''        if candidate is None or not _fits('''
 tests = ["tests/test_pdf_import_golden.py"]
 note = "the PDF replaces an ESEF figure as soon as it has a candidate for the line and year (killed today only by the Inditex pre-ESEF test; Pluxee's never_replaces test guards it once a Pluxee figure is read)"
 
-# Task 11 (p7-11): no mutation row. It adds guidance (a reference and a line of the skill), no code;
+# Task 11: no mutation row of its own (the label p7-11 below belongs to Task 12's gates). It adds guidance (a reference and a line of the skill), no code;
 # tests/test_skill_client_funds.py and tests/test_skill_contract.py guard the text.
+
+[[mutation]]
+task = "p7-11"
+file = "src/valor/cli.py"
+old = '''    if not argv or argv[0] not in READ_ONLY_COMMANDS or any(_forbidden(a) for a in argv):'''
+new = '''    if not argv:'''
+tests = ["tests/test_cli_read_only.py"]
+note = "the whole first layer (the list and the forbidden options) is gone, leaving only main's and the store's: --help and -h stop nobody and an unknown command reaches argparse"
