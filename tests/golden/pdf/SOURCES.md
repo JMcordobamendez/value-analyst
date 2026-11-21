@@ -196,3 +196,15 @@ figures»):
 | DIAGEO | dep_ppe | 2025 | 654 | Diageo annual report 2026, financial statements extract `2026-financial-statements.pdf` | 6 (printed 169) | Depreciation charge for the year (comparative) | pending Josemi |
 | DIAGEO | dep_rou | 2026 | 151 | Diageo annual report 2026, financial statements extract `2026-financial-statements.pdf` | 7 (printed 170) | Depreciation | pending Josemi |
 | DIAGEO | dep_rou | 2025 | 126 | Diageo annual report 2026, financial statements extract `2026-financial-statements.pdf` | 7 (printed 170) | Depreciation (comparative) | pending Josemi |
+| PLUXEE | revenue | 2024 | 1,210 | Pluxee annual report 2024, extract `2024-annual.pdf` | 1 (printed 90) | Total Revenues | pending Josemi |
+| PLUXEE | revenue | 2023 | 1,052 | Pluxee annual report 2024, extract `2024-annual.pdf` | 1 (printed 90) | Total Revenues (comparative) | pending Josemi |
+| PLUXEE | ebit | 2024 | 250 | Pluxee annual report 2024, extract `2024-annual.pdf` | 1 (printed 90) | Operating profit (EBIT) | pending Josemi |
+| PLUXEE | ebit | 2023 | 135 | Pluxee annual report 2024, extract `2024-annual.pdf` | 1 (printed 90) | Operating profit (EBIT) (comparative) | pending Josemi |
+| PLUXEE | net_profit_attrib | 2024 | 133 | Pluxee annual report 2024, extract `2024-annual.pdf` | 1 (printed 90) | Attributable to the equity holders of the parent | pending Josemi |
+| PLUXEE | net_profit_attrib | 2023 | 81 | Pluxee annual report 2024, extract `2024-annual.pdf` | 1 (printed 90) | Attributable to the equity holders of the parent (comparative) | pending Josemi |
+| PLUXEE | total_assets | 2024 | 5,947 | Pluxee annual report 2024, extract `2024-annual.pdf` | 2 (printed 91) | Total Assets | pending Josemi |
+| PLUXEE | total_assets | 2023 | 5,673 | Pluxee annual report 2024, extract `2024-annual.pdf` | 2 (printed 91) | Total Assets (comparative) | pending Josemi |
+| PLUXEE | total_equity | 2024 | 353 | Pluxee annual report 2024, extract `2024-annual.pdf` | 2 (printed 91) | Total Shareholders' Equity | pending Josemi |
+| PLUXEE | total_equity | 2023 | 47 | Pluxee annual report 2024, extract `2024-annual.pdf` | 2 (printed 91) | Total Shareholders' Equity (comparative) | pending Josemi |
+| PLUXEE | cfo | 2024 | 438 | Pluxee annual report 2024, extract `2024-annual.pdf` | 3 (printed 92) | Net cash provided by operating activities | pending Josemi |
+| PLUXEE | cfo | 2023 | 559 | Pluxee annual report 2024, extract `2024-annual.pdf` | 3 (printed 92) | Net cash provided by operating activities (comparative) | pending Josemi |

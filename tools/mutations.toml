@@ -24101,3 +24101,11 @@ new = '''                    known = locs.setdefault(loc.get(_x("label")), {})
                         known[target] = None'''
 tests = ["tests/test_esef_package.py"]
 note = "the locators of one label are deduplicated in linear time"
+
+[[mutation]]
+task = "p7-10"
+file = "src/valor/pdf/importer.py"
+old = '''            if not pdf_text.has_text_layer(pdf, pages.pdf_page):'''
+new = '''            if False:'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "a page without a text layer passes the page check"

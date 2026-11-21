@@ -918,3 +918,35 @@ statement, which have rows of their own) and is killed.
   ratio of an `official_inconsistent` figure and a PDF one is marked ✓! and shows no P, P½ or P¹, so the table
   does not say that a PDF figure went into it. The Ficha still lists the PDF years. Showing both would need a
   mark made of two states, as `QP½` is for a quote; left for a task of its own.
+
+## Pluxee in Plan 7 (Task 10)
+
+The extracts are the ones Plan 6 made (`tests/golden/pdf/PLUXEE/`, git-ignored, terms in `SOURCES.toml`): the
+fiscal 2023 prospectus (PDF pages 164, 166 and 168, now pages 1-3 of the extract: income statement F-1,
+assets F-3, cash flow F-5, all image-only) and the fiscal 2024 annual report (PDF pages 92-94, 109 and 121,
+now 1-5, printed 90-92, 107 and 119). The 2026 annual report extract (Task 9) serves only the share count.
+The candidates files are committed (`PLUXEE/candidates/`); no PDF is. A report's `sha256` is that of the
+extract, not of the original recorded in `SOURCES.toml`.
+
+- **The prospectus gives quarantine, not years.** `page_mismatches` finds no text layer on any statement
+  page, so every candidate of the three statements is quarantined with `check = "page"` and the years 2021
+  and 2022 never reach `accounts`. For that reason the test of the Plan 6 («...are_carve_out_and_check_2_uses_
+  the_first_standalone_comparative», left for later above) is not written: it is named for what happens,
+  `test_the_pluxee_prospectus_years_are_quarantined_where_its_statements_are_scanned`. The printed-page
+  test says the opposite for a scan: all its statements are unverified (`SCANNED`). The prospectus prints
+  «F-n», so `printed_page` is n; the income statement is F-1 on PDF page 1, so the test's «an offset to
+  apply» assertion cannot hold for it, and the scan branch goes before it.
+- **The 2024 report only fills gaps, and today it fills none.** `labels_pdf.toml` holds no Pluxee entry and
+  the generic table does not name «Total Revenues», «Net profit for the year» or most of the rest, so 187 of
+  its 193 candidates are `label_not_mapped`; the six that map (cash, goodwill and total assets, two years)
+  are quarantined as `no_check`, as no table of mapped lines ties. `MIN_PDF_COMPARED["PLUXEE"]` is 0 and the
+  ESEF figures stand alone; the test asserts that no ESEF figure is replaced. Pluxee's own labels are a
+  task of their own.
+- **The summary of the prospectus** (pp. 4-5 and 90 of the original) has a text layer but is not a
+  statement and is not imported.
+- **The 2026 share count** quotes the row of «Evolution of stock ownership» of page 345 of the 2026 report
+  in the order `page_text` prints it (checked: the quote is there as written), 141,331,634 ordinary and
+  3,691,345 treasury shares at 31 August 2026, 137,640,289 outstanding, ratio 0.980 to the profit over the
+  basic EPS. The 2025 column of the same table is refused by its date (`share_count_older_than_annual`).
+- **`published`** is required by the header, and none of the kept pages prints it: it is the first day of
+  the month in the URL's folder (2024-01 and 2024-10), a placeholder that only orders the reports.

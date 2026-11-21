@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 from test_esef_golden import ROW, World, measured
+from test_pluxee_golden import ISIN as PLUXEE_ISIN
 
 from valor import cli, discontinued
 from valor.analysis import YEARLY
@@ -41,7 +42,14 @@ MIN_CHECKED = 8  # hand-checked figures per company
 # the same line and year still agrees. Diageo's PDF fills nothing and most of its readings are refused (Y2).
 # Since the final review (finding 6) a figure no check of check 1 covers is quarantined, never stored: the
 # rows compared fell from 5, 59 and 42 (decision 0011, «A figure no check covers»).
-MIN_PDF_COMPARED = {"DIAGEO": 4, "INDITEX": 32, "NESTLE": 18}
+# Pluxee's is 0 (measured 2026-11-21, Plan 7 Task 10): its labels are not in labels_pdf.toml, so the 2024
+# report reads only three lines (cash, goodwill, total_assets), no check covers them (no_check, quarantined),
+# and the ESEF figures stand alone; the prospectus is a scan, quarantined whole. The SOURCES.md rows of
+# Pluxee are still compared with the ESEF figures the analysis holds.
+MIN_PDF_COMPARED = {"DIAGEO": 4, "INDITEX": 32, "NESTLE": 18, "PLUXEE": 0}
+# Reports whose statements are printed on image pages: no text layer to find their page on (decision 14 of
+# Plan 7), so every statement of them is unverified and every candidate quarantined.
+SCANNED = {"PLUXEE": ("2023-prospectus",)}
 # The hand-checked lines whose rows the readers did not group as a table or tie on these pages: no check of
 # check 1 covers them, so every reading of them is quarantined as no_check (final review, finding 6).
 UNCOVERED = {"INDITEX": ("ebit", "net_profit_attrib", "capex_ppe"),
@@ -53,6 +61,9 @@ COMPANIES = {
                "reports": ["2022-consolidated-fs", "2023-consolidated-fs", "2024-consolidated-fs"]},
     "DIAGEO": {"id": "lei:213800ZVIELEA55JMJ32", "fetch": ["213800ZVIELEA55JMJ32", "--isin", "GB0002374006"],
                "reports": ["2025-financial-statements", "2026-financial-statements"]},
+    "PLUXEE": {"id": "lei:213800RQNIQT48SEEO85",
+               "fetch": ["213800RQNIQT48SEEO85", "--isin", PLUXEE_ISIN, "--ticker", "PLX"],
+               "reports": ["2023-prospectus", "2024-annual"]},
 }
 # The lines decision 0010 measures (and Task 18 checks by hand) of every company.
 HAND_CHECKED = ("revenue", "ebit", "net_profit_attrib", "total_assets", "total_equity", "cfo", "capex_ppe")
@@ -137,6 +148,9 @@ def test_every_statement_is_found_on_its_pdf_page_past_the_printed_page_offset(n
     from valor.pdf.importer import page_mismatches
     for path in _extracts(name):
         header = load(path).report
+        if path.stem in SCANNED.get(name, ()):
+            assert set(page_mismatches(PDF / name / f"{path.stem}.pdf", header)) == set(header.statements)
+            continue
         assert all(p.printed_page != p.pdf_page for p in header.statements.values())  # an offset to apply
         assert page_mismatches(PDF / name / f"{path.stem}.pdf", header) == {}, path.name
         # two pages on: past both numbers a spread prints
@@ -249,6 +263,64 @@ def test_diageo_note_only_lines_stay_unknown_and_its_margins_basis_is_unchanged(
     assert w.merged[("lease_current", 2026)].reason == "not_tagged"
     # the 2025 extract is two-page spreads: the balance sheet's right half names the parent company's own
     assert {c for c, _ in w.quarantine("2025-financial-statements", "total_assets")} == {"not_consolidated"}
+
+
+# ---- Pluxee: a scanned prospectus, a first annual report that only fills gaps, the 2026 count -------------
+
+PLUXEE_2026 = PDF / "PLUXEE" / "2026-annual.pdf"
+OWNERSHIP_ROW = "Treasury shares(2) 3,691,345 2.61 % 1,566,385 1.06 % Ordinary Shares issued 141,331,634"
+DECLINED_2026 = PDF / "PLUXEE" / "NO_2026_ANNUAL.txt"  # Josemi said no to a local copy (Task 9, step 0)
+
+
+def _count(w: PdfWorld, *changes: str) -> tuple[int, dict]:
+    if not PLUXEE_2026.is_file():
+        if DECLINED_2026.is_file():
+            pytest.skip(f"no local copy of Pluxee's 2026 annual report: {DECLINED_2026.read_text().strip()}")
+        message = "no extract of Pluxee's 2026 annual report (Plan 7, Task 9, step 1: tools/fetch_pdfs.py)"
+        if os.environ.get("VALOR_REQUIRE_PDF_GOLDEN") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    argv = ["share-count", "PLX", "--pdf", str(PLUXEE_2026), "--page", "4", "--ordinary", "141331634",
+            "--treasury", "3691345", "--as-of", "2026-08-31", "--quote", OWNERSHIP_ROW,
+            "--reason", "Evolution of stock ownership, as at 31 August 2026, by trade date"]
+    for change in changes:  # "--flag=value" replaces the value given after --flag
+        flag, value = change.split("=", 1)
+        argv[argv.index(flag) + 1] = value
+    return _main(w.env, *argv)
+
+
+def test_the_pluxee_prospectus_years_are_quarantined_where_its_statements_are_scanned(worlds):
+    w = worlds("PLUXEE")
+    quarantine = w.imports["2023-prospectus"]["quarantine"]
+    assert quarantine and {q["check"] for q in quarantine} == {"page"}
+    assert all("no text layer" in q["why"] for q in quarantine)
+    assert not any(f.fiscal_year in (2021, 2022) and f.value is not None for f in w.facts)
+
+
+def test_pluxee_2024_annual_report_never_replaces_an_esef_figure(worlds):
+    w = worlds("PLUXEE")
+    before = {(f.line_item, f.fiscal_year): f for f in w.before if f.value is not None}
+    assert before
+    for key, f in before.items():
+        assert (w.merged[key].source, w.merged[key].value) == (f.source, f.value), key
+
+
+def test_pluxee_official_share_count_from_the_2026_annual_report(worlds):
+    w = worlds("PLUXEE")
+    code, out = _count(w)
+    try:
+        assert code == 0, out
+        assert out["outstanding"] == 137_640_289
+        assert out["cross_check"]["basis"] == "net_profit_attrib/eps_basic"
+        assert out["cross_check"]["ratio"] == "0.980"
+    finally:
+        if code == 0:
+            assert _main(w.env, "share-count", "remove", str(out["id"]))[0] == 0  # world unchanged
+
+
+def test_the_2025_column_of_the_same_table_is_refused_by_its_date(worlds):
+    code, out = _count(worlds("PLUXEE"), "--ordinary=147174692", "--treasury=1566385", "--as-of=2025-08-31")
+    assert code == 1 and out["error"] == "share_count_older_than_annual"
 
 
 # ---- Unilever: discontinued operations from the ESEF data alone (no PDF yet) -------------------------------
