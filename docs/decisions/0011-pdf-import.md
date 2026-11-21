@@ -954,8 +954,8 @@ extract, not of the original recorded in `SOURCES.toml`.
   `https://www.pluxeegroup.com/regulated-information/`, read on 2026-11-21 (the page lists `31/10/2024`
   over the link to `.../2024-10/Pluxee_Annual_Report_2024.pdf`). For the listing prospectus the same page
   shows only «01/2024» («Listing Prospectus — January 2024»): no day. Its `published` is therefore
-  **2024-01-01, a placeholder, not printed on any kept page and pending Josemi** (the real day is on the
-  regulated-information page's source, or the AMF approval). It is not nothing: `published` is stored as
+  **2024-01-01, a placeholder, not printed on any kept page and pending Josemi** (the page shows «01/2024»
+  with no day, so the day is not known here). It is not nothing: `published` is stored as
   `Document.filed`, shows as «Publicada» of the level-A «informe PDF» row of «Fuentes citables», and
   governs the window of `valor basis-reading` (a reading is refused if its document was not filed between
   June of the adoption year and June two years later). It changes no Pluxee figure, merge order or check
@@ -964,4 +964,7 @@ extract, not of the original recorded in `SOURCES.toml`.
 - **What the test of «never replaces an ESEF figure» guards.** Nothing yet: with no Pluxee labels the merge
   has no valued PDF figure to place (`merge.py` builds its candidates from valued facts only), so the test
   passes with any merge. `test_pluxee_2024_annual_report_fills_nothing_until_its_labels_exist` pins that
-  state and breaks when Pluxee's labels arrive; from then on the other test guards.
+  state and breaks at the first Pluxee label that gives a check-3 comparison, even while `read` is still 0;
+  the other test guards only once a PDF figure is read (`read > 0`). The merge.py row of p7-10 (the PDF replaces an
+  ESEF figure as soon as it has a candidate) is killed today only by the Inditex pre-ESEF test; Pluxee cannot
+  kill it until it has labels.

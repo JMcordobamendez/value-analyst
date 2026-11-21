@@ -24116,4 +24116,4 @@ file = "src/valor/pdf/merge.py"
 old = '''        if candidate is None or not (note_only and NOTE_ONLY_FROM_PDF or comparative) or not _fits('''
 new = '''        if candidate is None or not _fits('''
 tests = ["tests/test_pdf_import_golden.py"]
-note = "the PDF replaces an ESEF figure as soon as it has a candidate for the line and year"
+note = "the PDF replaces an ESEF figure as soon as it has a candidate for the line and year (killed today only by the Inditex pre-ESEF test; Pluxee's never_replaces test guards it once a Pluxee figure is read)"

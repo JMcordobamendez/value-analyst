@@ -300,8 +300,9 @@ def test_the_pluxee_prospectus_years_are_quarantined_where_its_statements_are_sc
 
 
 def test_pluxee_2024_annual_report_fills_nothing_until_its_labels_exist(worlds):
-    # When this breaks, Pluxee's labels exist (labels_pdf.toml): raise MIN_PDF_COMPARED["PLUXEE"], and the
-    # test below starts to guard something. Until then it is empty: nothing is read, so nothing is merged.
+    # Fires on the first Pluxee label (labels_pdf.toml) that gives a check-3 comparison, even while `read` is
+    # still 0. It does not make the test below guard anything: that one guards only once a PDF figure is read
+    # (read > 0). Until then it is empty: nothing is read, so nothing is merged.
     w = worlds("PLUXEE")
     imp = w.imports["2024-annual"]
     assert imp["read"] == 0
