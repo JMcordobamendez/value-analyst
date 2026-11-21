@@ -4,8 +4,13 @@
 # negations ("non-consolidated"). A page with both is single: the check would rather refuse than let a
 # parent's figure through. A bare "group" is no marker (a company name, "Group undertakings" in a
 # parent's note): it counts only inside a statement phrase. The report's language and English are searched.
+# `combined` is the prospectus's wording for the pre-listing statements of a spun-off company (a carve-out):
+# it counts as a group marker ONLY when the candidates header declares `carve_out`, and only as a statement
+# phrase (the bare word is no marker). `single` is tested first, so a parent page still wins.
 
 [en]
+combined = ["combined income statement", "combined statement of", "combined balance sheet",
+            "combined cash flow", "combined financial statements"]
 consolidated = ["consolidated", "group income statement", "group balance sheet", "group statement of",
                 "group cash flow", "group financial statements"]
 single = ["parent company", "parent-only", "company only", "statutory", "holding company",

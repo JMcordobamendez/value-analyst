@@ -24753,3 +24753,37 @@ old = '''            entry["address"] = redact_url_secrets(address)  # the run g
 new = '''            entry["address"] = address  # the run goes to the auditors'''
 tests = ["tests/test_run_cli.py"]
 note = "a tokenised download address reaches the run file"
+
+[[mutation]]
+task = "p7-review-4a"
+file = "src/valor/pdf/checks.py"
+old = '''    if header.carve_out and any(pattern.search(heading) for pattern in combined):'''
+new = '''    if any(pattern.search(heading) for pattern in combined):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a «combined» heading passes check 0b without the carve-out flag"
+
+[[mutation]]
+task = "p7-review-4a"
+file = "src/valor/pdf/checks.py"
+old = '''    if header.carve_out and any(pattern.search(heading) for pattern in combined):'''
+new = '''    if header.carve_out:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a carve-out report passes check 0b on any heading, the bare word «combined» included"
+
+[[mutation]]
+task = "p7-review-4a"
+file = "src/valor/pdf/checks.py"
+old = '''    if any(pattern.search(heading) for pattern in single):
+        return "single"
+    if any(pattern.search(heading) for pattern in consolidated):
+        return "consolidated"
+    if header.carve_out'''
+new = '''    if any(pattern.search(heading) for pattern in consolidated):
+        return "consolidated"
+    if header.carve_out and any(pattern.search(heading) for pattern in combined):
+        return "consolidated"
+    if any(pattern.search(heading) for pattern in single):
+        return "single"
+    if header.carve_out'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a combined page that also names the parent passes check 0b"

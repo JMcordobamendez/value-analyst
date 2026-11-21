@@ -55,15 +55,15 @@ def _fold(value: str) -> str:
     return re.sub(r"\s+", " ", HYPHENS.sub(" ", plain)).strip()
 
 
-def _markers(language: str) -> tuple[list[re.Pattern], list[re.Pattern]]:
+def _markers(language: str) -> tuple[list[re.Pattern], list[re.Pattern], list[re.Pattern]]:
     with resources.files("valor").joinpath("data/pdf_markers.toml").open("rb") as handle:
         table = tomllib.load(handle)
-    consolidated, single = [], []
+    consolidated, single, combined = [], [], []
     for code in dict.fromkeys((language, "en")):
-        for target, key in ((consolidated, "consolidated"), (single, "single")):
+        for target, key in ((consolidated, "consolidated"), (single, "single"), (combined, "combined")):
             for word in table.get(code, {}).get(key, []):
                 target.append(re.compile(rf"(?<!\w){re.escape(_fold(word))}(?!\w)"))
-    return consolidated, single
+    return consolidated, single, combined
 
 
 NOTE_REF = re.compile(r"\s+\(?(?:note\s+)?\d{1,2}[a-z]?(?:\s*[,/\-\u2013]\s*\d{1,2}[a-z]?)*\)?$")
@@ -74,11 +74,13 @@ def _heading(rows: list, header: ReportHeader) -> str | None:
     if sum(len(row.words) for row in rows) < text.MIN_WORDS:
         return "no_layer"
     heading = _fold(" ".join(row.text for row in rows[:HEADING_ROWS]))
-    consolidated, single = _markers(header.language)
+    consolidated, single, combined = _markers(header.language)
     if any(pattern.search(heading) for pattern in single):
         return "single"
     if any(pattern.search(heading) for pattern in consolidated):
         return "consolidated"
+    if header.carve_out and any(pattern.search(heading) for pattern in combined):
+        return "consolidated"  # the combined statements of a declared carve-out stand for the group's
     return None
 
 

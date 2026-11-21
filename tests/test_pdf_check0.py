@@ -1356,3 +1356,29 @@ def test_two_spellings_of_one_currency_are_that_currency():
     assert "EUR" in (disagree(({"$", "dollar"}, {"million"}), "currency", "EUR", "millions") or "")
     # two currencies that cannot be one say nothing, as before
     assert disagree(({"eur", "$"}, {"million"}), "currency", "GBP", "millions") is None
+
+
+@pytest.mark.parametrize("title", ["Combined income statement", "Combined statement of financial position",
+                                   "Combined cash flow statement", "Combined financial statements"])
+def test_a_combined_statement_page_passes_0b_only_when_the_report_is_a_declared_carve_out(tmp_path, title):
+    pages = retitled(acme_pages(2024), 1, title)
+    pdf, header, cands = build(tmp_path, pages, carve_out=True)
+    verdict = checks.consolidated(pdf, header, pick(cands, "Revenue"))
+    assert (verdict.ok, verdict.why) == (True, None), verdict
+    (tmp_path / "plain").mkdir()
+    pdf, header, cands = build(tmp_path / "plain", pages)
+    verdict = checks.consolidated(pdf, header, pick(cands, "Revenue"))
+    assert (verdict.ok, verdict.why) == (False, "not_consolidated")
+
+
+def test_a_combined_marker_never_passes_a_page_the_parent_alone_also_names(tmp_path):
+    pages = retitled(acme_pages(2024), 1, "Combined statement of the parent company")
+    pdf, header, cands = build(tmp_path, pages, carve_out=True)
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
+
+
+def test_the_bare_word_combined_is_no_marker_even_for_a_carve_out(tmp_path):
+    pages = retitled(acme_pages(2024), 1, "Combined notes and schedules")
+    pdf, header, cands = build(tmp_path, pages, carve_out=True)
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
+

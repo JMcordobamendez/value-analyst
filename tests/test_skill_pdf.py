@@ -403,3 +403,12 @@ def test_the_fields_the_contract_reads_of_the_pdf_commands_are_in_their_real_ans
             assert f'"{field.split(".")[-1]}"' in SOURCE, (name, field)
     fetched = [*CONTRACT["commands"]["pdf-fetch"]["reads"]]
     assert fetched and all(f'"{f}"' in SOURCE for f in fetched)
+
+
+def test_the_guide_says_how_a_session_declares_a_carve_out_and_when_combined_pages_pass():
+    item = " ".join(bullet("`report.kind` is `annual`").split())
+    assert "`report.carve_out` is `true` only for" in item
+    assert "pre-listing combined statements of a spun-off company" in item
+    assert "the prospectus is the source" in item
+    assert "heading says «Combined»" in item
+    assert "Without the flag the engine refuses that page" in item
