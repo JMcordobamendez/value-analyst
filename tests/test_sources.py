@@ -212,3 +212,11 @@ def test_the_sources_table_reads_the_address_of_a_pdf_report_and_survives_one_th
     assert "| A1 | A | informe PDF | afm.example |" in block
     assert "| A2 | A | informe PDF | — |" in block and "| A3 | A | informe PDF | — |" in block
     assert "[abc" not in block
+
+
+def test_a_pdf_report_in_the_table_brings_a_note_on_its_date_and_address():
+    pdf = {"id": "A1", "kind": "pdf_report", "url": "pdf:" + "ab" * 32, "text_sha256": "ab" * 32}
+    note = "«Descargada» de un informe PDF es la fecha de su importación y su dirección es la que se declaró"
+    (with_pdf,) = sources_tables([pdf], []).values()
+    (without,) = sources_tables([{**pdf, "kind": "sec_filing"}], []).values()
+    assert note in with_pdf and "importación" not in without

@@ -1134,6 +1134,9 @@ def sources_tables(documents: Sequence[dict[str, Any]],
     extra = ["Niveles: A oficial (informes, reguladores, tribunales, registros); B la empresa, sin auditar; "
              "C independiente; D voz de clientes y empleados, opinión y nunca un hecho. Una cita "
              "[cita: <id>, <lugar>] se lee con esta tabla"]
+    if any(d.get("kind") == "pdf_report" for d in documents):
+        extra.append("«Descargada» de un informe PDF es la fecha de su importación y su dirección es la que "
+                     "se declaró al importarlo")
     return paged("sources", "Fuentes citables",
                  ["Id", "Nivel", "Tipo", "Dirección", "Publicada", "Descargada", "Antigüedad"],
                  rows, extra, text_columns=range(1, 7), wrap=SOURCES_WRAP)
