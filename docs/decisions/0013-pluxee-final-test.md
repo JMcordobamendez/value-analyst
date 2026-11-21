@@ -19,11 +19,24 @@ liabilities» row of the balance sheet, p. 109 of the 2026 report) had `label: N
 - **Cause.** In the package's label linkbase one `xlink:label` can carry several resources (here the standard
   label and the documentation of the same concept), and one arc points to all of them. `read_package` kept a
   dictionary `xlink:label -> resource` and so only the last resource of each label.
-- **Real scope.** Not only Pluxee. Measured by the reviewer over the 29 frozen packages: Diageo, Unilever and
-  Pluxee had no extension label at all (for example 0 labels instead of 36 in Unilever 2026), and Inditex lost
-  one per package: 609 labels in all. Since Plan 5 and until `35830d9`. The evidence of a gap (label,
-  definition, anchors) is only shown beside the gap and never applied by the engine, so no figure was wrong; the
-  skill simply showed less than it should. Old against new over the 29 packages: 0 labels changed, 0 removed, 0
+- **Real scope.** Not only Pluxee. Measured on the 29 frozen packages with `tools/measure_label_loss.py` (the
+  command: `PYTHONPATH=src python tools/measure_label_loss.py`; it runs the offline fetch of each golden
+  company twice, with `read_package` of `a6c3559` and with the current one):
+  - the extension gaps that had no label with the old reader: Diageo 57 of 57, Pluxee 19 of 19, Unilever 46 of
+    46 and Inditex 0 of 22, 122 concepts in all (by concept, not by gap row: the stored rows are concept x
+    period x document);
+  - distinct concepts that gain a label in some package: 154 in that run (Diageo 66, Pluxee 26, Unilever 62,
+    Inditex 0). The first review counted 156 (the same three, plus Inditex 2) over all 11 Inditex package
+    files; the fetch reads only 6 of them, so the two figures are both reported here: they differ by the two
+    Inditex concepts, which sit in files the fetch does not read;
+  - Inditex lost labels of members only (`...EquityMethodMember`), in some packages (4 of the 6 the fetch
+    reads; 7 of its 11 files in the first review, from the report closing 2023-01-31 onwards), and no Inditex
+    gap lost its label;
+  - the old figure of «609 labels» was the sum of labels added over 29 package reads (twins and files frozen
+    twice counted again), not a count of labels, and is withdrawn.
+  The evidence of a gap (label, definition, anchors) is only shown beside the gap and never applied by the
+  engine, so no figure was wrong; the skill simply showed less than it should. Since Plan 5 (`package.py` is
+  of 2026-10-31) and until `35830d9`. Old against new over the 29 packages: 0 labels changed, 0 removed, 0
   definitions and 0 anchors different.
 - **Fix** (`35830d9`, tightened in fix round 2). Every resource per `xlink:label` and every locator per
   `xlink:label` is kept (XLink allows several of each); the standard label feeds the label and the
@@ -32,7 +45,10 @@ liabilities» row of the balance sheet, p. 109 of the 2026 report) had `label: N
   and a cap `MAX_RELATIONSHIPS` (1,000,000) on the locator-to-target pairs the arcs expand to in the whole
   package, counted before each arc is walked. The fan-out is a product, so a hostile or broken linkbase of a
   few hundred KB cost tens of seconds and hundreds of MB; past the cap the package is refused whole
-  (`package_too_large`, as the other limits). The 29 real packages reach at most 185 pairs.
+  (`package_too_large`, as the other limits). The 29 real packages reach at most 185 pairs. Round 3: the
+  locator dedup is an insertion-ordered set per label (a list membership test was quadratic in the locators of
+  one label), and the tests pin the cap over the definition arcs, before any pair is walked, and over several
+  files and links together.
 - **Tests.** `tests/test_esef_package.py` (a label and a documentation sharing one `xlink:label` in both
   orders; a locator label shared by two concepts, for labels and for anchors; a repeated locator; English
   documentation whatever the order; the cap, over the reviewer's two quadratic shapes, refused at once), and

@@ -268,3 +268,67 @@ def test_the_cap_counts_the_pairs_of_the_whole_package(monkeypatch):
     assert read_package(_label_package(*parts), EXT).labels == {"ejm:NetSales": "x"}  # 3 pairs: at the cap
     with pytest.raises(PackageError, match="relationships"):
         read_package(_label_package(*parts, _label_arc("o", "t")), EXT)  # the 4th pair: beyond it
+
+
+def _definition_over_cap(n: int) -> bytes:
+    ifrs = "".join(f'<link:loc xlink:type="locator" xlink:href="{IFRS}#ifrs-full_C{i}" xlink:label="w"/>'
+                   for i in range(n))
+    many = "".join(f'<xs:element id="ejm_E{i}" name="E{i}"/>' for i in range(n))
+    xsd = XSD.replace("</xs:schema>", many + "</xs:schema>").format(ns=EXT["ejm"])
+    body = "".join(_loc("n", f"E{i}") for i in range(n)) + ifrs + _wider_narrower("w", "n")
+    link = '<link:definitionLink xlink:type="extended">' + body + "</link:definitionLink>"
+    return zipped({"p/ejm-2025-12-31.xsd": xsd, "p/x_def.xml": LB.format(link)})
+
+
+def test_a_definition_linkbase_that_fans_out_beyond_the_cap_is_refused_whole():
+    with pytest.raises(PackageError, match="relationships") as refused:
+        read_package(_definition_over_cap(2000), EXT)  # 4,000,000 pairs from one arc
+    assert refused.value.code == "package_too_large"
+
+
+class _Counting(str):
+    """A role that counts how often it is compared: a pair walked is a comparison made."""
+
+    seen = 0
+
+    def __eq__(self, other):
+        _Counting.seen += 1
+        return str.__eq__(self, other)
+
+    __hash__ = str.__hash__
+
+
+def test_the_cap_refuses_an_arc_before_walking_any_of_its_pairs(monkeypatch):
+    monkeypatch.setattr(package, "MAX_RELATIONSHIPS", 3)
+    monkeypatch.setattr(package, "DOCUMENTATION_ROLE", _Counting(ROLE_DOC))
+    _Counting.seen = 0
+    parts = [_loc("o", "NetSales"), _loc("o", "TotalSales"), _res("t", ROLE_LABEL, "en", "a"),
+             _res("t", ROLE_LABEL, "en", "b"), _label_arc("o", "t")]  # 2 x 2 = 4 pairs against 3
+    with pytest.raises(PackageError, match="relationships"):
+        read_package(_label_package(*parts), EXT)
+    assert _Counting.seen == 0
+
+
+def _two_linkbase_package(arcs_per_file: int, links_per_file: int = 1) -> bytes:
+    link = ('<link:labelLink xlink:type="extended">' + _loc("o", "NetSales")
+            + _res("t", ROLE_LABEL, "en", "x") + _label_arc("o", "t") * arcs_per_file + "</link:labelLink>")
+    return zipped({"p/ejm-2025-12-31.xsd": XSD.format(ns=EXT["ejm"]),
+                   "p/a_lab.xml": LB.format(link * links_per_file),
+                   "p/b_lab.xml": LB.format(link * links_per_file)})
+
+
+def test_the_cap_counts_every_file_and_every_link_of_the_package_together(monkeypatch):
+    monkeypatch.setattr(package, "MAX_RELATIONSHIPS", 4)
+    assert read_package(_two_linkbase_package(2), EXT).labels == {"ejm:NetSales": "x"}  # 2 + 2: at the cap
+    with pytest.raises(PackageError, match="relationships"):
+        read_package(_two_linkbase_package(3), EXT)  # each file under it (3 <= 4), together beyond
+    with pytest.raises(PackageError, match="relationships"):
+        read_package(_two_linkbase_package(1, links_per_file=3), EXT)  # 3 links a file: 6 in all
+
+
+def test_a_great_many_locators_of_one_label_keep_their_order_and_are_read_at_once():
+    n = 50_000  # a quadratic membership test over the list of a label took half a minute here
+    locs = "".join(f'<link:loc xlink:type="locator" xlink:href="{IFRS}#ifrs-full_C{i}" xlink:label="o"/>'
+                   for i in range(n))
+    info = read_package(_label_package(locs, _res("t", ROLE_LABEL, "en", "x"), _label_arc("o", "t")), EXT)
+    assert list(info.labels) == [f"ifrs-full:C{i}" for i in range(n)]

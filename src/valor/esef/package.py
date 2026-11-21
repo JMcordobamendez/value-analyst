@@ -123,16 +123,17 @@ def read_package(body: bytes, extensions: dict[str, str]) -> PackageInfo:
         for link in root:
             if not isinstance(link.tag, str):
                 continue
-            locs: dict[str | None, list[str]] = {}  # a label may name several locators, and several resources
+            # a label may name several locators, and several resources; one insertion-ordered set per label
+            locs: dict[str | None, dict[str, None]] = {}
             for loc in link.iter(f"{{{LINK}}}loc"):
                 target = concept(loc.get(_x("href"), ""))
-                if target and target not in locs.setdefault(loc.get(_x("label")), []):
-                    locs[loc.get(_x("label"))].append(target)
+                if target:
+                    locs.setdefault(loc.get(_x("label")), {})[target] = None
             if link.tag == f"{{{LINK}}}definitionLink":
                 for arc in link.iter(f"{{{LINK}}}definitionArc"):
                     if arc.get(_x("arcrole")) != WIDER_NARROWER:
                         continue
-                    wides, narrows = locs.get(arc.get(_x("from")), []), locs.get(arc.get(_x("to")), [])
+                    wides, narrows = locs.get(arc.get(_x("from")), {}), locs.get(arc.get(_x("to")), {})
                     pairs += len(wides) * len(narrows)
                     _within_the_cap(pairs)
                     for wide in wides:
@@ -150,7 +151,7 @@ def read_package(body: bytes, extensions: dict[str, str]) -> PackageInfo:
                     resources.setdefault(lab.get(_x("label")), []).append(
                         (lab.get(_x("role")), rank, " ".join("".join(lab.itertext()).split())))
                 for arc in link.iter(f"{{{LINK}}}labelArc"):
-                    owners, found = locs.get(arc.get(_x("from")), []), resources.get(arc.get(_x("to")), [])
+                    owners, found = locs.get(arc.get(_x("from")), {}), resources.get(arc.get(_x("to")), [])
                     pairs += len(owners) * len(found)
                     _within_the_cap(pairs)
                     for owner in owners:

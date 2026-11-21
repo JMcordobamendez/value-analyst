@@ -24020,9 +24020,24 @@ note = "a package whose arcs fan out beyond the cap is refused whole"
 [[mutation]]
 task = "p7-9"
 file = "src/valor/esef/package.py"
-old = '''                if target and target not in locs.setdefault(loc.get(_x("label")), []):
-                    locs[loc.get(_x("label"))].append(target)'''
-new = '''                if target:
-                    locs[loc.get(_x("label"))] = [target]'''
+old = '''                    locs.setdefault(loc.get(_x("label")), {})[target] = None'''
+new = '''                    locs[loc.get(_x("label"))] = {target: None}'''
 tests = ["tests/test_esef_package.py"]
-note = "a label shared by several locators reaches each of them, and a repeated locator counts once"
+note = "a label shared by several locators reaches each of them"
+
+[[mutation]]
+task = "p7-9"
+file = "src/valor/esef/package.py"
+old = '''                    pairs += len(wides) * len(narrows)
+                    _within_the_cap(pairs)'''
+new = '''                    pass'''
+tests = ["tests/test_esef_package.py"]
+note = "the cap holds over the definition arcs too"
+
+[[mutation]]
+task = "p7-9"
+file = "src/valor/esef/package.py"
+old = '''                    pairs += len(owners) * len(found)'''
+new = '''                    pairs = len(owners) * len(found)'''
+tests = ["tests/test_esef_package.py"]
+note = "the cap counts the pairs of the whole package, not of each arc"
