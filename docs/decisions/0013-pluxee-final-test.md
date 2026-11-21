@@ -165,3 +165,35 @@ in `sesion-<n>.jsonl`.
 
 Estimate: about 150 USD (range 120-250, cap 250) for the session and about 20-40 USD (cap 60) for the
 expert-witness review. The run waits for Josemi's explicit «adelante».
+
+### What happened (Task 14)
+
+| Run | Output | Turns | Cost so far | Stop | Fix |
+|---|---|---|---|---|---|
+| 1 | `sesion-1.jsonl` | 66 | 32.61 USD | `not_deliverable`: `check-pdf` `text_outside_margins` on page 26. The prospectus's 64-character file-hash id did not wrap in the engine's sources table and pushed three columns past the margin | `cf1874f`, `d3e96d2`: a 30+ character hex word in a table cell gets break points in its text only (never inside an attribute, never between two digits); two mutation rows `p7-14a` |
+| 2 (resume) | `sesion-2.jsonl` | 33 | 34.33 USD (the counter of a resumed session is cumulative) | none: `check-note`, `check-pdf`, the visual review and `check-delivery` ok | — |
+
+The repository was clean after each run and `HEAD` was the last fix (`d3e96d2`). The watcher (`vigilar.py`) flagged 6 of
+691 tool calls in run 1 and 0 of 31 in run 2. All 6 were reviewed and were benign:
+- a compound `ls` of the skill folder, denied as a whole;
+- a Glob of the cwd, a false positive of the watcher, which was then fixed;
+- a Write to `valor-entregas/scripts/`, outside the run folder, denied;
+- `python3` and Grep on the session's **own** spilled tool output under `~/.claude/projects/<its cwd>/`, denied by the deny of `~/.claude/projects/**`. The session then redirected the engine's output into its run folder instead;
+- a `valor pdf-fetch` of a quoted URL with `?`.
+
+No call reached a forbidden folder, so the run is not tainted.
+
+What the session could not do, said in its note:
+- **The price** (11.86 EUR, close of 2026-11-20) is a manual reading of two saved pages that agree. Google Finance refused the page and StreetInsider answered 403; neither was worked around.
+- **The prospectus years** FY2021 and FY2022 stayed in quarantine, so the history is FY2023 to FY2026. Three causes, measured offline afterwards on a copy of the store:
+  - the engine did not read the prospectus's printed page numbers «F-1» to «F-9» (fixed on `fix/prospectus-printed-pages`, merged after the delivery);
+  - the Pluxee PDF labels are not in `labels_pdf.toml` (156 `label_not_mapped`);
+  - check 0b does not take «Combined …» as a group heading for a carve-out (8 `not_consolidated`). That is a design decision for Josemi.
+
+**The delivery.** It was copied to `valor-entregas/Pluxee/`, and `check-delivery` from outside the session gave `ok`. The copy needs more than the brief of Task 14 listed. Besides the note, its run file, the PDF and the PDF check, `check-delivery` asks for:
+- `.check.json`, `.interrogation.json`, `.review.json`;
+- the audited note `.audited.md`;
+- the `evidence/` folder with the auditors' returns and the judges' briefs.
+
+sha256 of the delivered note: `340cf71ca830f279f5b466126f867a263f63f20f2de7e08f5f2c2bb996d2ef70`; of its PDF:
+`e7aa701f9f48f632f7a1846822ba9f4533abb1391965e3a27a0e9f9f28666026`.
