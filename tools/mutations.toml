@@ -16637,8 +16637,10 @@ note = "a US GAAP cross-check is read as stale against the IFRS mapping"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '''    other = None if interim else _linked(ctx, company)'''
-new = '''    other = _linked(ctx, company)'''
+old = '''    if interim:
+        own = _own_facts(ctx, company, interim=True)'''
+new = '''    if False:
+        own = _own_facts(ctx, company, interim=True)'''
 tests = ["tests/test_esef_cli.py"]
 note = "the interim figures are merged with the cross-check's"
 
