@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from valor.esef.report import fiscal_year_label
+from valor.pdf import text as pdf_text
 from valor.pdf.printed import SCALES
 
 FORMAT = "valor-pdf-candidates/1"
@@ -43,7 +44,7 @@ class CandidateError(Exception):
 
 @dataclass(frozen=True)
 class StatementPages:
-    printed_page: int
+    printed_page: int | str  # a number, or "F-<n>" for the financial pages of a prospectus
     pdf_page: int
 
 
@@ -127,6 +128,20 @@ def _int(obj: dict, where: str, field: str, *, optional: bool = False, minimum: 
     return value
 
 
+def _printed_page(obj: dict, where: str) -> int | str:
+    """A printed page: a whole number, or ``"F-<n>"`` (a prospectus's financial pages: a series of its own,
+    never the plain page with the same digits)."""
+    value = _get(obj, where, "printed_page")
+    if isinstance(value, str):
+        label = pdf_text.page_label(value)
+        if isinstance(label, str):  # «12» as text is no page: a number is a JSON number
+            return label
+    elif type(value) is int and value >= 1:
+        return value
+    raise _shape(where, "printed_page", 'must be a whole number of at least 1, or "F-<n>" for the '
+                                        "financial pages of a prospectus")
+
+
 def _bool(obj: dict, where: str, field: str, default: bool) -> bool:
     value = _get(obj, where, field, default)
     if type(value) is not bool:
@@ -169,7 +184,7 @@ def _statements(report: dict) -> dict[str, StatementPages]:
             raise _shape("report", f"statements.{name}", f"is not one of {', '.join(STATEMENTS)}")
         where = f"report.statements.{name}"
         pages = _object(pages, "report", f"statements.{name}")
-        out[name] = StatementPages(_int(pages, where, "printed_page"), _int(pages, where, "pdf_page"))
+        out[name] = StatementPages(_printed_page(pages, where), _int(pages, where, "pdf_page"))
     return out
 
 

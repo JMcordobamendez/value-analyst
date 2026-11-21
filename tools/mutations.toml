@@ -24147,3 +24147,10 @@ old = '''BREAK_POINT = re.compile(r"(?<=[a-f])(?=[0-9a-f])|(?<=[0-9])(?=[a-f])")
 new = '''BREAK_POINT = re.compile(r"(?<=[0-9a-f])(?=[0-9a-f])")'''
 tests = ["tests/test_pdfcheck.py", "tests/test_pdfreport.py"]
 note = "a hash breaks between any two characters, digits included: half a number on the page and check-pdf reads a figure nobody checked"
+
+task = "p7-14b"
+file = "src/valor/pdf/text.py"
+old = '''    return f"F-{int(match.group(1))}" if match else None'''
+new = '''    return int(match.group(1)) if match else None'''
+tests = ["tests/test_pdf_text.py", "tests/test_pdf_cli.py"]
+note = "a prospectus's F-12 is read as the plain page 12, so a citation of page 12 is verified against the page that prints F-12"

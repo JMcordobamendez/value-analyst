@@ -281,3 +281,14 @@ def test_the_store_record_keeps_only_pages_of_this_pdf_at_this_resolution(report
     assert batch("e")["pages"] == [1]
     earlier(pages="4")  # not a list
     assert batch("f")["pages"] == [1]
+
+
+def test_pdf_locate_finds_an_f_page_of_a_prospectus_and_not_the_plain_page(tmp_path, capsys):
+    from pdf_support import make_pdf as draw
+
+    pdf = draw(tmp_path / "prospectus.pdf", [Page("Risk factors", ROWS, footer="12"),
+                                             Page("Income statement", ROWS, footer="F-12")])
+    code, out = run(capsys, tmp_path, "pdf-locate", str(pdf), "F-12")
+    assert (code, out["pdf_pages"]) == (0, [2])
+    code, out = run(capsys, tmp_path, "pdf-locate", str(pdf), "12")
+    assert (code, out["pdf_pages"]) == (0, [1])
