@@ -43,9 +43,9 @@ MIN_CHECKED = 8  # hand-checked figures per company
 # Since the final review (finding 6) a figure no check of check 1 covers is quarantined, never stored: the
 # rows compared fell from 5, 59 and 42 (decision 0011, «A figure no check covers»).
 # Pluxee's is 0 (measured 2026-11-21, Plan 7 Task 10): its labels are not in labels_pdf.toml, so the 2024
-# report reads only three lines (cash, goodwill, total_assets), no check covers them (no_check, quarantined),
-# and the ESEF figures stand alone; the prospectus is a scan, quarantined whole. The SOURCES.md rows of
-# Pluxee are still compared with the ESEF figures the analysis holds.
+# report reads none of its lines: three (cash, goodwill, total_assets) map, but no check covers them
+# (no_check, quarantined), and the ESEF figures stand alone; the prospectus is a scan, quarantined whole.
+# The SOURCES.md rows of Pluxee are still compared with the ESEF figures the analysis holds.
 MIN_PDF_COMPARED = {"DIAGEO": 4, "INDITEX": 32, "NESTLE": 18, "PLUXEE": 0}
 # Reports whose statements are printed on image pages: no text layer to find their page on (decision 14 of
 # Plan 7), so every statement of them is unverified and every candidate quarantined.
@@ -289,12 +289,26 @@ def _count(w: PdfWorld, *changes: str) -> tuple[int, dict]:
     return _main(w.env, *argv)
 
 
+# Its candidates file (2023-prospectus.json) carries "published": "2024-01-01", a placeholder: the
+# investor-relations page shows only "01/2024" and no kept page prints a day. PENDING JOSEMI (decision 0011).
 def test_the_pluxee_prospectus_years_are_quarantined_where_its_statements_are_scanned(worlds):
     w = worlds("PLUXEE")
     quarantine = w.imports["2023-prospectus"]["quarantine"]
     assert quarantine and {q["check"] for q in quarantine} == {"page"}
     assert all("no text layer" in q["why"] for q in quarantine)
     assert not any(f.fiscal_year in (2021, 2022) and f.value is not None for f in w.facts)
+
+
+def test_pluxee_2024_annual_report_fills_nothing_until_its_labels_exist(worlds):
+    # When this breaks, Pluxee's labels exist (labels_pdf.toml): raise MIN_PDF_COMPARED["PLUXEE"], and the
+    # test below starts to guard something. Until then it is empty: nothing is read, so nothing is merged.
+    w = worlds("PLUXEE")
+    imp = w.imports["2024-annual"]
+    assert imp["read"] == 0
+    assert imp["check3"]["lines"] == {"cash": "pass", "goodwill": "pass", "total_assets": "pass"}
+    assert {q["check"] for q in imp["quarantine"]} == {"label_not_mapped", "no_check"}
+    assert w.summary == {"pdf_years": [], "note_only_filled": [], "comparative_filled": [], "left_out": [],
+                         "short_periods": []}
 
 
 def test_pluxee_2024_annual_report_never_replaces_an_esef_figure(worlds):

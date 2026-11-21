@@ -921,7 +921,9 @@ statement, which have rows of their own) and is killed.
 
 ## Pluxee in Plan 7 (Task 10)
 
-The extracts are the ones Plan 6 made (`tests/golden/pdf/PLUXEE/`, git-ignored, terms in `SOURCES.toml`): the
+The extracts are the ones Plan 6 made (`tests/golden/pdf/PLUXEE/`, git-ignored; the site's terms reserve every right of reproduction and state no
+personal-use allowance, so they stay a personal local copy: see «Why the extracts are not in git» above and
+`SOURCES.toml`): the
 fiscal 2023 prospectus (PDF pages 164, 166 and 168, now pages 1-3 of the extract: income statement F-1,
 assets F-3, cash flow F-5, all image-only) and the fiscal 2024 annual report (PDF pages 92-94, 109 and 121,
 now 1-5, printed 90-92, 107 and 119). The 2026 annual report extract (Task 9) serves only the share count.
@@ -930,8 +932,7 @@ extract, not of the original recorded in `SOURCES.toml`.
 
 - **The prospectus gives quarantine, not years.** `page_mismatches` finds no text layer on any statement
   page, so every candidate of the three statements is quarantined with `check = "page"` and the years 2021
-  and 2022 never reach `accounts`. For that reason the test of the Plan 6 («...are_carve_out_and_check_2_uses_
-  the_first_standalone_comparative», left for later above) is not written: it is named for what happens,
+  and 2022 never reach `accounts`. For that reason the test of the Plan 6 («test_the_pluxee_prospectus_years_are_carve_out_and_check_2_uses_the_first_standalone_comparative», left for later above) is not written: it is named for what happens,
   `test_the_pluxee_prospectus_years_are_quarantined_where_its_statements_are_scanned`. The printed-page
   test says the opposite for a scan: all its statements are unverified (`SCANNED`). The prospectus prints
   «F-n», so `printed_page` is n; the income statement is F-1 on PDF page 1, so the test's «an offset to
@@ -944,9 +945,23 @@ extract, not of the original recorded in `SOURCES.toml`.
   task of their own.
 - **The summary of the prospectus** (pp. 4-5 and 90 of the original) has a text layer but is not a
   statement and is not imported.
-- **The 2026 share count** quotes the row of «Evolution of stock ownership» of page 345 of the 2026 report
+- **The 2026 share count** quotes the row of «Evolution of stock ownership» of PDF page 345 (printed 343) of the 2026 report
   in the order `page_text` prints it (checked: the quote is there as written), 141,331,634 ordinary and
   3,691,345 treasury shares at 31 August 2026, 137,640,289 outstanding, ratio 0.980 to the profit over the
   basic EPS. The 2025 column of the same table is refused by its date (`share_count_older_than_annual`).
-- **`published`** is required by the header, and none of the kept pages prints it: it is the first day of
-  the month in the URL's folder (2024-01 and 2024-10), a placeholder that only orders the reports.
+- **`published`** is required by the header, and no kept page prints it. For the 2024 annual report it is
+  **2024-10-31**, the date shown beside «Pluxee Annual Report - Fiscal Year 2024» on
+  `https://www.pluxeegroup.com/regulated-information/`, read on 2026-11-21 (the page lists `31/10/2024`
+  over the link to `.../2024-10/Pluxee_Annual_Report_2024.pdf`). For the listing prospectus the same page
+  shows only «01/2024» («Listing Prospectus — January 2024»): no day. Its `published` is therefore
+  **2024-01-01, a placeholder, not printed on any kept page and pending Josemi** (the real day is on the
+  regulated-information page's source, or the AMF approval). It is not nothing: `published` is stored as
+  `Document.filed`, shows as «Publicada» of the level-A «informe PDF» row of «Fuentes citables», and
+  governs the window of `valor basis-reading` (a reading is refused if its document was not filed between
+  June of the adoption year and June two years later). It changes no Pluxee figure, merge order or check
+  (measured: facts and import output are identical for any pair of dates). Change it in
+  `PLUXEE/candidates/2023-prospectus.json` when Josemi gives the day.
+- **What the test of «never replaces an ESEF figure» guards.** Nothing yet: with no Pluxee labels the merge
+  has no valued PDF figure to place (`merge.py` builds its candidates from valued facts only), so the test
+  passes with any merge. `test_pluxee_2024_annual_report_fills_nothing_until_its_labels_exist` pins that
+  state and breaks when Pluxee's labels arrive; from then on the other test guards.

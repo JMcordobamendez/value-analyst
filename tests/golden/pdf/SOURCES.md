@@ -4,17 +4,20 @@ Every figure of the frozen PDF extracts that the PDF golden tests compare with t
 (`tests/test_pdf_import_golden.py`, `test_the_hand_checked_figures_are_the_engines`), with the report, the
 page and the printed row it was read in. The rows were written by an independent reader from the page
 images alone (`valor pdf-rasterise`, 200 dpi), without seeing the candidates files (Plan 6, Task 18b). A row
-is never edited to make the engine pass: a difference is a finding.
+is never edited to make the engine pass: a difference is a finding. **The twelve Pluxee rows are the
+exception to the independent reader**: they were written by the same hand that wrote the Pluxee candidates
+files (Plan 7, Task 10), from the page images; their figures also equal the engine's ESEF figures, which are
+independent of that reader.
 
 **Checked.** `ESEF hand-checked` is a row equal to a row of `tests/golden/esef/SOURCES.md`, which Josemi
 checked by hand against the published report (Plan 5, Task 21). **The `pending Josemi` rows await Josemi's
 hand-check against the PDF.**
 
-Values in millions of the reporting currency (Inditex EUR, Nestlé CHF, Diageo USD), with commas between
+Values in millions of the reporting currency (Inditex EUR, Nestlé CHF, Diageo USD, Pluxee EUR), with commas between
 thousands, and with the sign the engine stores: an outflow is negative (capex), a cost is positive
 (`dep_rou`, `lease_interest`, `dep_ppe`), whatever brackets the page prints. `FY` is the engine's fiscal year:
 Inditex's year ends on 31 January of the next calendar year (`2018` = the year to 31/01/2019), Diageo's on
-30 June, Nestlé's on 31 December. `Page` is the page of the extract, then the page printed on it; a
+30 June, Nestlé's on 31 December, Pluxee's on 31 August (`2024` = the year to 31/08/2024). `Page` is the page of the extract, then the page printed on it; a
 comparative column says so in `Printed row`.
 
 What the reader was unsure of, and the rows left out (docs/decisions/0011-pdf-import.md, «The hand-checked
