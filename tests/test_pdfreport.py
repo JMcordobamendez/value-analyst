@@ -1,5 +1,7 @@
 """The PDF report: where the summary, the tables and the landscape pages land, and what the file says."""
 
+import re
+
 import pytest
 
 from valor import pdfreport
@@ -556,3 +558,11 @@ def test_removing_a_comment_cannot_make_a_new_unclosed_one():
 def test_a_tilde_fence_may_have_a_backtick_in_its_info_string():
     summary, report = split_summary("## Resumen\n\n~~~ a`b\n## dentro\n~~~\n\n## Informe\n\ncuerpo\n")
     assert "## dentro" in summary and report.startswith("## Informe")
+
+
+def test_a_file_hash_may_break_anywhere_but_between_two_digits():
+    cell = "<tr><td>15eef35d3d2b4476f049cc21273e4869580f803de8af2a367cc57050cb2f08b9</td></tr>"
+    marked = pdfreport.mark_long_cells(cell)
+    assert "<wbr>" in marked and "class=" not in marked
+    assert marked.replace("<wbr>", "") == cell  # nothing but break points added
+    assert not re.search(r"\d<wbr>\d", marked)

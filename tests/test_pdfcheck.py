@@ -494,3 +494,15 @@ def test_the_digit_of_the_pdf_mark_in_the_legend_is_no_number_of_the_note():
     lines.append(Line(1, 50.0, 300.0, 500.0, 310.0, 9.0, False, "Una cifra 12 del resumen"))
     assert _legend_lines(lines, [(595.0, 842.0)]) == {0, 1}  # the two lines of the legend, nothing else
     assert _legend_lines(lines[:1] + lines[2:], [(595.0, 842.0)]) == set()  # half a legend is no legend
+
+
+def test_a_document_hash_in_the_sources_table_breaks_instead_of_leaving_the_margin():
+    """The id of a prospectus is the 64-character hash of its file: it has digits, so it was never allowed
+    to break, and it pushed the last columns of the sources table out of the right margin."""
+    from valor.report import sources_tables
+
+    prospectus = "15eef35d3d2b4476f049cc21273e4869580f803de8af2a367cc57050cb2f08b9"
+    document = {"id": prospectus, "kind": "pdf_report", "url": None, "filed": "2023-12-15"}
+    tables = sources_tables([document], [])
+    codes, result = verdict(note(tables["sources"]))
+    assert codes == [] and result.ok

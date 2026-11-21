@@ -40,6 +40,8 @@ FONT_DIR = Path(__file__).parent / "data" / "fonts"
 WIDE_COLUMNS = 8  # a table with this many columns or more (label + seven years) goes landscape
 WIDE_TABLE_PT = 7  # their type size: a landscape page holds 43 lines of it (see report.BLOCK_BUDGET)
 LONG_WORD = 30  # a word this long, with no digit in it, may break anywhere: no column can hold it
+HASH_WORD = re.compile(rf"(?<![0-9A-Za-z])[0-9a-f]{{{LONG_WORD},}}(?![0-9A-Za-z])")  # a file hash
+BREAK_POINT = re.compile(r"(?<=[a-f])(?=[0-9a-f])|(?<=[0-9])(?=[a-f])")  # anywhere but between two digits
 CELL = re.compile(r"<(t[dh])([^>]*)>(.*?)</\1>")
 HASH_KEY = "valor-note-sha256="
 MARGIN_MM = (18, 16, 20, 16)  # top, right, bottom, left: ``check-pdf`` measures against the same
@@ -200,8 +202,15 @@ def mark_long_cells(rendered: str) -> str:
     and only in those may a word break anywhere (the stylesheet). A figure never breaks, however narrow
     its column, and neither does a word that has one inside (``insufficient_history:9_of_10_years``, in
     the comparison table): ``check-pdf`` reads the numbers back from the page, and half a number is not
-    the number."""
+    the number.
+
+    A bare hexadecimal hash of that length (the id of a prospectus) is the exception, because it has
+    digits and cannot be left to overflow: it gets a place to break between any two characters but two
+    digits, so that no run of digits is ever cut in half and ``check-pdf`` still finds the same numbers."""
     def mark(match: re.Match[str]) -> str:
+        inner = HASH_WORD.sub(lambda word: BREAK_POINT.sub("<wbr>", word[0]), match[3])
+        if inner != match[3]:
+            return f"<{match[1]}{match[2]}>{inner}</{match[1]}>"
         words = html.unescape(re.sub(r"<[^>]*>", "", match[3])).split()
         if any(len(word) >= LONG_WORD and not re.search(r"\d", word) for word in words):
             return f'<{match[1]}{match[2]} class="long">{match[3]}</{match[1]}>'

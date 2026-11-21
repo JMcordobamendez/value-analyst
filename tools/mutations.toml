@@ -24131,3 +24131,11 @@ old = '''    if not argv or argv[0] not in READ_ONLY_COMMANDS or any(_forbidden(
 new = '''    if not argv:'''
 tests = ["tests/test_cli_read_only.py"]
 note = "the whole first layer (the list and the forbidden options) is gone, leaving only main's and the store's: --help and -h stop nobody and an unknown command reaches argparse"
+
+[[mutation]]
+task = "p7-14a"
+file = "src/valor/pdfreport.py"
+old = '''        inner = HASH_WORD.sub(lambda word: BREAK_POINT.sub("<wbr>", word[0]), match[3])'''
+new = '''        inner = match[3]'''
+tests = ["tests/test_pdfcheck.py", "tests/test_pdfreport.py"]
+note = "the 64-character hash that is the id of a prospectus gets no place to break and the sources table runs past the right margin"
