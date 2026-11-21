@@ -24787,3 +24787,55 @@ new = '''    if any(pattern.search(heading) for pattern in consolidated):
     if header.carve_out'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a combined page that also names the parent passes check 0b"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/cli.py"
+old = '''            if e.get("why") == LOWER_RANK:'''
+new = '''            if e.get("why"):'''
+tests = ["tests/test_identity_table.py"]
+note = "an older filing's concept or an override's rival is listed as another measure"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/cli.py"
+old = '''        if f.value is None or f.fiscal_year not in years:
+            continue
+        for e in (f.detail or {}).get("shadowed", ()):'''
+new = '''        if f.value is None:
+            continue
+        for e in (f.detail or {}).get("shadowed", ()):'''
+tests = ["tests/test_identity_table.py"]
+note = "another measure of a year the Ficha does not show is listed"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''    if len(lines) > ALSO_ROWS + 1:'''
+new = '''    if len(lines) > 99:'''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha lists every other measure, however many"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''        lines = lines[:ALSO_ROWS]'''
+new = '''        lines = lines[:ALSO_ROWS + 1]'''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha details one other measure more than the cap"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''    if len(lines) > ALSO_ROWS + 1:'''
+new = '''    if len(lines) > ALSO_ROWS:'''
+tests = ["tests/test_identity_table.py"]
+note = "a single hidden other measure is folded into «1 líneas más»"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''        scale, places, suffix = KINDS[UNIT_KIND[found["unit"]]]'''
+new = '''        scale, places, suffix = KINDS["millions"]'''
+tests = ["tests/test_identity_table.py"]
+note = "a per-share other measure is shown in millions"

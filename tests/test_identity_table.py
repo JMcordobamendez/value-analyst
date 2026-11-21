@@ -262,3 +262,63 @@ def test_exactly_one_change_over_the_cap_is_shown_whole_not_folded_into_one_more
     text = identity_tables({**US, "concept_changes": changes})["identity"]
     assert text.count("| Concepto por año: ") == 6
     assert "métricas más" not in text and "métrica más" not in text
+
+
+# ---- a measure the filing also reports and the engine does not use is listed, never dropped ---------
+
+
+def _shadowing(line, year, concept, value, others):
+    from decimal import Decimal
+
+    from valor.model import Fact, Source, Status
+    return Fact("c", line, year, f"{year}-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(value),
+                concept=concept, detail={"shadowed": [
+                    {"concept": c, "value": v, "document": "d", "why": why} for c, v, why in others]})
+
+
+def _also(monkeypatch, facts, years=(2023, 2024)):
+    import valor.cli as cli
+    from valor.store import Company
+
+    monkeypatch.setattr(cli, "_facts", lambda ctx, company: facts)
+    return cli._identity(None, Company(company_id="esef:1", name="X"), list(years))
+
+
+def test_the_identity_lists_the_other_measure_a_filing_reports_beside_the_figure_used(monkeypatch):
+    facts = [_shadowing("revenue", 2023, "ifrs-full:Revenue", "1000000000",
+                        [("ifrs-full:RevenueFromContracts", "953000000", "lower_rank")]),
+             _shadowing("revenue", 2024, "ifrs-full:Revenue", "1100000000",
+                        [("ifrs-full:RevenueFromContracts", "1055000000", "lower_rank")]),
+             _shadowing("dps", 2024, "ifrs-full:Dps", "0.5",
+                        [("ifrs-full:DpsDeclared", "0.65", "lower_rank")])]
+    identity = _also(monkeypatch, facts)
+    assert set(identity["also_reported"]) == {"revenue", "dps"}
+    text = identity_tables(identity)["identity"]
+    assert ("| Otra medida etiquetada, no usada: ingresos | 2023: ifrs-full:RevenueFromContracts 953,0; "
+            "2024: ifrs-full:RevenueFromContracts 1.055,0 |") in text
+    assert ("| Otra medida etiquetada, no usada: dividendo por acción | "
+            "2024: ifrs-full:DpsDeclared 0,65 |") in text
+
+
+def test_only_a_lower_ranked_measure_of_a_year_shown_is_listed(monkeypatch):
+    facts = [_shadowing("revenue", 2023, "ifrs-full:Revenue", "1000000000",
+                        [("ifrs-full:Old", "900000000", "older_filing"),
+                         ("ifrs-full:Over", "800000000", "overridden")]),
+             _shadowing("ebit", 2020, "ifrs-full:Ebit", "5", [("ifrs-full:Other", "6", "lower_rank")])]
+    identity = _also(monkeypatch, facts)
+    assert "also_reported" not in identity
+    assert "Otra medida" not in identity_tables(identity)["identity"]
+
+
+def test_the_ficha_shows_four_other_measures_and_names_the_rest():
+    items = [{"year": 2024, "concept": "ifrs-full:B", "value": "5000000"}]
+    lines = ["revenue", "ebit", "net_income", "dps", "eps_basic", "total_assets"]
+    also = {line: {"unit": "currency", "items": items} for line in lines}
+    text = identity_tables({**US, "also_reported": also})["identity"]
+    assert text.count("| Otra medida etiquetada, no usada: ") == 4
+    assert "| Otra medida etiquetada, no usada | … y 2 líneas más con otra medida etiquetada: " in text
+    tail = text.split("… y 2 líneas más")[1].split("\n")[0]
+    for line in lines[4:]:
+        assert label_es(line, line).lower() in tail
+    five = identity_tables({**US, "also_reported": dict(list(also.items())[:5])})["identity"]
+    assert five.count("| Otra medida etiquetada, no usada: ") == 5 and "líneas más" not in five

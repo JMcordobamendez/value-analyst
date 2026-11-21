@@ -27,7 +27,7 @@ from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, ana
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
 from valor.auditreturn import append_return, audit_return
-from valor.chart import Chart, ChartError, load_ifrs, load_us_gaap
+from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.citations import sources_of
 from valor.compare import Entry, compare
@@ -105,6 +105,7 @@ from valor.sec.client import (
     is_financial_sic,
     refuse_isin_shape,
 )
+from valor.select import LOWER_RANK
 from valor.sharecount import (
     ShareCountError,
     active_share_count,
@@ -364,6 +365,8 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
              "discontinued": {y: a for y, a in discontinued.years(facts).items() if y in years}}
     if changes := _concept_changes(facts, years):
         found["concept_changes"] = changes
+    if also := _also_reported(ctx, facts, years):
+        found["also_reported"] = also
     esef_carve_out = sorted({f.fiscal_year for f in facts if Flag.CARVE_OUT in f.flags
                              and f.source == Source.ESEF_XBRL and f.value is not None
                              and f.fiscal_year in years})
@@ -384,6 +387,25 @@ def _concept_changes(facts: Sequence[Fact], years: Sequence[int]) -> dict[str, d
             per_line.setdefault(f.line_item, {}).setdefault(f.fiscal_year, f.concept)
     return {line: dict(sorted(by_year.items())) for line, by_year in sorted(per_line.items())
             if len(set(by_year.values())) > 1}
+
+
+def _also_reported(ctx: Context | None, facts: Sequence[Fact], years: Sequence[int]) -> dict[str, Any]:
+    """The other measures of a line the filing tags and the figure does not use (spec: «kept in the store
+    and listed in the Ficha, never dropped without trace»): line -> {unit, items: [{year, concept, value}]},
+    from the ``lower_rank`` entries of ``detail.shadowed`` of the figures of ``years`` that have a value.
+    An older filing's concept and an override's rival are not other measures of the year."""
+    units = {line.id: line.unit for line in (ctx.chart if ctx is not None else load_chart()).lines}
+    found: dict[str, list[dict[str, Any]]] = {}
+    for f in facts:
+        if f.value is None or f.fiscal_year not in years:
+            continue
+        for e in (f.detail or {}).get("shadowed", ()):
+            if e.get("why") == LOWER_RANK:
+                found.setdefault(f.line_item, []).append(
+                    {"year": f.fiscal_year, "concept": e["concept"], "value": e["value"]})
+    return {line: {"unit": units.get(line, "currency"),
+                   "items": sorted(items, key=lambda i: (i["year"], i["concept"]))}
+            for line, items in sorted(found.items())}
 
 
 def _pdf_ficha(ctx: Context | None, company: Company, facts: list[Fact], years: Sequence[int]

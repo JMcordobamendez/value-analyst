@@ -1230,6 +1230,30 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
 
 
 CONCEPT_ROWS = 5  # the concept changes the Ficha details; the others are only named
+ALSO_ROWS = 4  # the lines with another measure the Ficha details; the others are only named
+
+
+def _also_reported_rows(also: dict[str, Any]) -> list[list[str]]:
+    """One row per line whose filing tags another measure of it that the figure does not use: the
+    year, the other concept and the value the engine holds, in the format of the metrics tables. Past the
+    cap (two or more lines left) the rest are named: the table is not paged."""
+    lines = list(also.items())
+    if len(lines) > ALSO_ROWS + 1:
+        hidden = [label_es(line, line).lower() for line, _ in lines[ALSO_ROWS:]]
+        lines = lines[:ALSO_ROWS]
+    else:
+        hidden = []
+    rows = []
+    for line, found in lines:
+        scale, places, suffix = KINDS[UNIT_KIND[found["unit"]]]
+        rows.append([f"Otra medida etiquetada, no usada: {label_es(line, line).lower()}",
+                     "; ".join(f"{item['year']}: {cell_text(item['concept'])} "
+                               f"{spanish(Decimal(str(item['value'])) / scale, places)}{suffix}"
+                               for item in found["items"])])
+    if hidden:
+        rows.append(["Otra medida etiquetada, no usada",
+                     f"… y {len(hidden)} líneas más con otra medida etiquetada: {'; '.join(hidden)}"])
+    return rows
 
 
 def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
@@ -1274,6 +1298,7 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     if hidden:
         rows.append(["Concepto por año", f"… y {len(hidden)} métricas más con cambio de concepto: "
                                           f"{'; '.join(hidden)}"])
+    rows += _also_reported_rows(identity.get("also_reported") or {})
     if identity.get("discontinued"):
         unit = f" M {identity['currency']}" if identity.get("currency") else " M"
         rows.append(["Años con actividades interrumpidas",
