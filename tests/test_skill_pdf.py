@@ -411,4 +411,4 @@ def test_the_guide_says_how_a_session_declares_a_carve_out_and_when_combined_pag
     assert "pre-listing combined statements of a spun-off company" in item
     assert "the prospectus is the source" in item
     assert "heading says «Combined»" in item
-    assert "Without the flag the engine refuses that page" in item
+    assert "Without the flag the engine refuses that page at check 0b" in item

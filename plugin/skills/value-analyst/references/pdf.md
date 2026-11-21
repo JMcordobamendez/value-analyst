@@ -114,7 +114,7 @@ you do not have one, ask Josemi.
   prospectus is the source; never declare it for a report whose statements are consolidated. When it is `true`,
   a page whose heading says «Combined» (income statement, statement of financial position, cash flow
   statement) passes check 0b as the group's, and its figures carry the carve-out flag (the C mark). Without the
-  flag the engine refuses that page as `not_consolidated`.
+  flag the engine refuses that page at check 0b.
 - `report.period_start`, `report.period_end` and the two dates of `report.comparative` are the ones printed
   (a 52 or 53 week year is not calculated). `report.fiscal_year` is not the year the page prints: it is the
   year of `period_end`, less one when the period ends in January, February or March, the label the engine
