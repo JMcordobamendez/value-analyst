@@ -460,6 +460,7 @@ def test_a_document_entry_carries_its_fetch_date_and_a_pdf_report_its_real_url(t
     assert entries["pdf_report"]["url"] == "pdf:" + "ab" * 32  # the store key stays the key
     assert entries["pdf_report"]["address"] == real and entries["pdf_report"]["fetched_on"] == "2026-11-21"
     assert "address" not in entries["sec_filing"]  # only a PDF report carries one
-    for bad in (None, "", "http://[abc/x.pdf", "javascript:alert(1)", "/relative.pdf", "ftp://h.example/x.pdf", 7):
+    for bad in (None, "", "http://[abc/x.pdf", "javascript:alert(1)", "/relative.pdf",
+                "ftp://h.example/x.pdf", 7):
         [none] = document_entries([doc("pdf_report", "pdf:" + "cd" * 32, {"url": bad})])
         assert "address" not in none and none["url"] == "pdf:" + "cd" * 32  # never invented, never raw
