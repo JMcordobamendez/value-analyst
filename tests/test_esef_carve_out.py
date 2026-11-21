@@ -31,7 +31,7 @@ def page_of(*paragraphs: str) -> str:
     return "<html><body>" + "".join(f"<p>{p}</p>" for p in paragraphs) + "</body></html>"
 
 
-def run(tmp_path, texts: dict[int, str], end: tuple[int, int] = (12, 31)):
+def run(tmp_path, texts: dict[int, str], end: tuple[int, int] = (12, 31), *, missing=(), years=12):
     """One report per key of ``texts`` (the year its period ends in, with the year before as its
     comparative); ``end`` is the month and day of the year-end."""
     cache = tmp_path / "cache"
@@ -44,13 +44,14 @@ def run(tmp_path, texts: dict[int, str], end: tuple[int, int] = (12, 31)):
         item = filing_item(date(fy, *end), package=False, date_added=f"{fy + 1}-06-10 09:00:00")
         items.append(item)
         a = item["attributes"]
-        seed_cache(cache, BASE + a["json_url"], xbrl_json(facts), "2026-10-31")
+        if fy not in missing:  # in the register, but its xBRL-JSON cannot be fetched
+            seed_cache(cache, BASE + a["json_url"], xbrl_json(facts), "2026-10-31")
         seed_cache(cache, BASE + a["report_url"], text.encode(), "2026-10-31")
     seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
     fetcher = CachedFetcher(cache, offline=True)
     store = Store(tmp_path / "v.sqlite")
     report = fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "docs", CHART, MAPPING, LEI,
-                        name="EJEMPLO INDUSTRIAL, S.A.", fetched_on=date(2026, 10, 31))
+                        name="EJEMPLO INDUSTRIAL, S.A.", fetched_on=date(2026, 10, 31), years=years)
     return store, report
 
 
@@ -123,20 +124,79 @@ def test_a_passing_mention_of_combined_flags_no_year(tmp_path, sentence):
     assert flagged_years(store) == set()
 
 
-def test_a_february_year_end_is_compared_through_the_engines_fiscal_year(tmp_path):
-    # Year ends on 28 February: the report closing 2025-02-28 is fiscal 2024 (decision 0002), its
-    # comparative, closing 2024-02-28, is fiscal 2023. The company calls that year «FY2024»: it is the
-    # comparative, and the engine's own 2024 (which has a report) stays clean.
-    text = page_of("The Company prepared combined financial statements for FY2024, drawn up from",
-                   "the values of the former parent.")
-    store, _ = run(tmp_path, {2025: text, 2026: PLAIN}, end=(2, 28))
+def test_a_february_year_end_reads_fiscal_by_the_engines_label_and_ended_by_the_date(tmp_path):
+    # The report closing 2025-02-28 is fiscal 2024 (decision 0002), its comparative, closing 2024-02-28,
+    # fiscal 2023. «fiscal 2023» is the engine's label of the comparative; «year ended 28 February 2024» is
+    # its date.
+    store, _ = run(tmp_path, {2025: page_of("The combined financial statements of fiscal 2023."),
+                              2026: PLAIN}, end=(2, 28))
     assert flagged_years(store) == {2023}
     store, _ = run(tmp_path / "b", {2025: page_of("Combined financial statements for the year ended "
                                                   "28 February 2024 are shown."), 2026: PLAIN}, end=(2, 28))
     assert flagged_years(store) == {2023}
-    store, _ = run(tmp_path / "c", {2025: page_of("The combined financial statements of fiscal 2023."),
-                                    2026: PLAIN}, end=(2, 28))
-    assert flagged_years(store) == {2023}
+
+
+@pytest.mark.parametrize("end", [(2, 28), (3, 31)])
+@pytest.mark.parametrize("sentence", [
+    # the date of the year before the comparative
+    "The combined financial statements for the year ended {before} were included in the prospectus.",
+    # the auditor's wording, with the report's own year as the engine labels it (fiscal 2024)
+    "We assessed the consistency between the combined financial statements as included in the "
+    "prospectus and the financial statements Fiscal 2024.",
+    # the report's own year as the engine labels it, next to the phrase, no other noun
+    "The combined financial statements of fiscal 2024 are not the subject of this report.",
+])
+def test_a_january_to_march_year_end_never_flags_the_comparative_for_another_years_mention(
+        tmp_path, end, sentence):
+    before = f"{'28 February' if end == (2, 28) else '31 March'} 2023"
+    store, _ = run(tmp_path, {2025: page_of(sentence.format(before=before)), 2026: PLAIN}, end=end)
+    assert flagged_years(store) == set()
+
+
+def test_a_report_missing_from_the_register_does_not_make_its_year_a_comparative_of_the_next(tmp_path):
+    # FY2024 has no filing in the register: the real auditor paragraph of FY2025 names «Fiscal 2024» next
+    # to the prospectus phrase, but with another «financial statements» between them.
+    store, _ = run(tmp_path, {2025: page_of(*SECOND_REPORT), 2026: PLAIN})
+    assert flagged_years(store) == set()
+    store, _ = run(tmp_path / "b", {2025: page_of(*FIRST_REPORT), 2026: PLAIN})  # nothing names 2024 combined
+    assert flagged_years(store) == set()
+
+
+def test_a_filing_that_cannot_be_read_stops_the_flag_and_says_so(tmp_path):
+    # FY2024 is in the register but its xBRL-JSON cannot be fetched: whether 2024 has a report of its own
+    # is not known, so nothing is marked and the reader is told.
+    named = page_of("Combined financial statements for fiscal year 2024 are shown.")
+    store, report = run(tmp_path, {2024: PLAIN, 2025: named, 2026: PLAIN}, missing={2024})
+    assert flagged_years(store) == set()
+    assert any("could not be read" in n and "by hand" in n and "2024" in n for n in report.notes)
+    store, _ = run(tmp_path / "b", {2024: PLAIN, 2025: page_of(*SECOND_REPORT), 2026: PLAIN}, missing={2024})
+    assert flagged_years(store) == set()
+
+
+def test_a_year_with_a_report_of_its_own_that_is_called_combined_is_said_not_marked(tmp_path):
+    store, report = run(tmp_path, {2023: PLAIN,
+                                   2024: page_of("These combined financial statements for fiscal year 2023."),
+                                   2025: PLAIN})
+    assert flagged_years(store) == set()
+    assert any("has a report of its own" in n and "2023" in n and "by hand" in n for n in report.notes)
+
+
+def test_the_window_does_not_change_which_years_have_a_report_of_their_own(tmp_path):
+    named = page_of("Combined financial statements for fiscal year 2024 are shown.")
+    store, _ = run(tmp_path, {2024: PLAIN, 2025: named, 2026: PLAIN}, years=2)
+    assert flagged_years(store) == set()
+
+
+def test_a_passing_phrase_in_a_later_report_gives_no_note(tmp_path):
+    # the comparative of FY2024 has a report of its own: nothing to check by hand
+    text = page_of("The combined financial statements as included in the listing prospectus were used.")
+    _, report = run(tmp_path, {2023: PLAIN, 2024: text, 2025: PLAIN})
+    assert not [n for n in report.notes if "by hand" in n]
+
+
+def test_a_report_without_the_phrase_gives_no_note(tmp_path):
+    _, report = run(tmp_path, {2024: PLAIN, 2025: PLAIN})
+    assert not [n for n in report.notes if "by hand" in n]
 
 
 def test_a_phrase_with_no_readable_year_flags_nothing_and_says_so(tmp_path):
@@ -225,12 +285,51 @@ def test_a_phrase_with_no_year_near_it_is_counted_unread():
     assert years == {("fiscal", 2023)} and unread == 1
 
 
-def test_a_long_text_with_many_phrases_is_read_fast():
+def test_a_long_text_with_many_phrases_and_many_years_is_read_fast():
     import time
-    text = ("combined financial statements " + "word " * 40) * 3000 + " fiscal 2023"
+    block = "combined financial statements " + "word " * 40 + "fiscal 2023 " + "word " * 40
     started = time.perf_counter()
-    combined_reading(text)
-    assert time.perf_counter() - started < 2
+    combined_reading(block * 1000)
+    assert time.perf_counter() - started < 1.0  # a scan of every pair took 6 s
+
+
+def reference(text: str) -> tuple[set[tuple[str, int]], int]:
+    """The rule written the plain way, every phrase against every year."""
+    from valor.esef import combined as c
+    flat = c.re.sub(r"\s+", " ", text)
+    phrases = [(m.start(), m.end()) for m in c._PHRASE.finditer(flat)]
+    years, read = set(), set()
+    for start, end, named in c._tokens(flat):
+        for k, (ps, pe) in enumerate(phrases):
+            a, b = (pe, start) if pe <= start else (end, ps)
+            if ps >= end or pe <= start:
+                gap = flat[max(a - 3, 0):b]
+                if (b - a <= 100 and not c._CLAUSE_END.search(gap) and not c._OTHER_NOUN.search(flat[a:b])):
+                    years.update(named)
+                    read.add(k)
+    return years, len(phrases) - len(read)
+
+
+def test_the_reading_equals_the_plain_rule_on_random_texts():
+    import random
+    rng = random.Random(7)
+    words = ["combined financial statements", "combined accounts", "fiscal 2023", "FY24", "the", "of", "and",
+             "financial statements", "accounts", "year ended 31 March 2023", "2022.", "x;", "Group", "N.V.",
+             "prospectus", "carve-out financial statements", "fiscal year 2021"]
+    for _ in range(3000):
+        text = " ".join(rng.choice(words) for _ in range(rng.randint(1, 14)))
+        assert combined_reading(text) == reference(text), text
+
+
+@pytest.mark.parametrize("text, unread", [
+    ("combined financial statements of fiscal 2023", 0),
+    ("combined financial statements. Then fiscal 2023", 1),
+    ("combined financial statements and combined accounts of fiscal 2023", 1),  # the nearer owns the year
+    ("combined financial statements of fiscal 2023 and combined accounts", 0),  # a year serves both sides
+    ("combined financial statements; combined accounts", 2),
+])
+def test_the_phrases_without_a_year_are_counted_once_each(text, unread):
+    assert combined_reading(text)[1] == unread
 
 
 def test_the_identity_of_a_company_names_its_esef_carve_out_years(tmp_path):

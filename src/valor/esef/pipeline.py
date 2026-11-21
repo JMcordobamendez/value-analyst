@@ -121,24 +121,34 @@ def _twin_conflicts(facts: list[Fact], chosen: dict[date, YearChoice]) -> list[F
 
 
 def _carve_out(facts: list[Fact], combined: dict[str, tuple[set[tuple[str, int]], int]],
-               chosen: dict[date, YearChoice]) -> tuple[list[Fact], list[int], list[str]]:
+               chosen: dict[date, YearChoice], unreadable: list[str]
+               ) -> tuple[list[Fact], list[int], list[str]]:
     """``carve_out`` on the valued figures of a year that (a) no report of its own covers (it is only ever
     the comparative of the report after it) and (b) the text of that report calls combined financial
     statements. A year with a report of its own is a standalone year however often an auditor names it next
-    to the phrase; a later report giving the year again as a normal one does not clear it (any read of the
-    year from a combined source keeps the flag, as in ``pdf.assemble._flags``). A report whose comparative
-    could be one and whose text speaks of combined statements without a readable year is said, not guessed."""
+    to the phrase (said, not marked: an engine that cannot tell does not guess); a later report giving the
+    year again as a normal one does not clear it (any read of the year from a combined source keeps the
+    flag, as in ``pdf.assemble._flags``). If a filing of the register could not be read, whether a year has
+    a report of its own is not known: nothing is marked and it is said. A report whose comparative could
+    be one and whose text speaks of combined statements without a readable year is said too."""
     own = {c.report.fiscal_year for c in chosen.values()}
     marked: dict[int, set[tuple[str, int]]] = {}
     notes: list[str] = []
     for c in chosen.values():
         before = c.report.fiscal_year - 1
         years, unread = combined.get(c.row.filing_id, (set(), 0))
-        if before in own:
-            continue
-        if any(names(f, years) for f in facts if f.fiscal_year == before and f.value is not None):
+        hit = any(names(f, years) for f in facts if f.fiscal_year == before and f.value is not None)
+        if hit and before in own:
+            notes.append(f"{c.row.filing_id}: its text calls fiscal year {before} combined "
+                         "financial statements but that year has a report of its own: "
+                         "not marked, check by hand")
+        elif hit and unreadable:
+            notes.append(f"{c.row.filing_id}: its text calls fiscal year {before} combined "
+                         f"financial statements, but {', '.join(unreadable)} could not be read, so whether "
+                         "that year has a report of its own is not known: not marked, check by hand")
+        elif hit:
             marked.setdefault(before, set()).update(years)
-        elif unread:
+        elif unread and before not in own:
             notes.append(f"{c.row.filing_id}: its text speaks of combined financial statements with no "
                          f"year I can read next to it ({unread} place(s)): if fiscal year {before} is a "
                          "combined year the C mark is missing, check by hand")
@@ -233,7 +243,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     except ValueError as exc:
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts = _twin_conflicts(result.facts, chosen)
-    facts, carve_out_years, carve_notes = _carve_out(facts, combined, chosen)
+    unreadable = sorted(k for k, v in scan.items() if ":" not in k and v != "ok")  # filings, not their files
+    facts, carve_out_years, carve_notes = _carve_out(facts, combined, chosen, unreadable)
     facts, identity_results = check_integrity(facts, chart, mapping, raw, active_concepts(overrides))
     facts = derive(facts)
     gaps = [{**g, "detail": evidence.get(g["concept"], {"label": None, "definition": None,

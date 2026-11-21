@@ -32,6 +32,10 @@ _ENDED = re.compile(rf"\byears?\s+ended\s+{_DATE}(20\d\d)\b(?:\s+and\s+(?:{_DATE
                     re.IGNORECASE)
 # A full stop or a semicolon after a word or a number closes the clause; «N.V. prepared» does not.
 _CLAUSE_END = re.compile(r"(?<=[a-z0-9]{3})[.;]\s", re.IGNORECASE)
+# Another noun between the phrase and the year is another thing the year belongs to: «the combined financial
+# statements as included in the prospectus ... and the financial statements of Fiscal 2024» says nothing
+# of 2024.
+_OTHER_NOUN = re.compile(r"\b(?:financial\s+statements|accounts)\b", re.IGNORECASE)
 _NEAR = 100  # characters between the phrase and the year: one clause
 _BEHIND = 3  # characters of the phrase or the year the clause-end test looks back over
 
@@ -56,9 +60,11 @@ def combined_reading(text: str) -> tuple[set[tuple[str, int]], int]:
     years: set[tuple[str, int]] = set()
     read: set[int] = set()
 
-    def clause(a: int, b: int) -> bool:  # flat[a:b] is within one clause (the nearest phrase is enough:
-        return b - a <= _NEAR and not _CLAUSE_END.search(flat[max(a - _BEHIND, 0):b])  # a farther one
-        # has the gap of a nearer one inside its own)
+    def clause(a: int, b: int) -> bool:
+        """flat[a:b] is one clause with no other statements in it. The nearest phrase is enough: a
+        farther one has the nearer one (which holds «financial statements» or «accounts») in its gap."""
+        return (b - a <= _NEAR and not _CLAUSE_END.search(flat[max(a - _BEHIND, 0):b])
+                and not _OTHER_NOUN.search(flat[a:b]))
 
     for start, end, named in _tokens(flat):
         i = bisect_right(ends, start) - 1  # the last phrase that ends before the year
@@ -72,7 +78,8 @@ def combined_reading(text: str) -> tuple[set[tuple[str, int]], int]:
 
 
 def names(fact: Fact, years: set[tuple[str, int]]) -> bool:
-    """The text names the year of ``fact`` by the engine's fiscal-year label (decision 0002) or by the
-    calendar year its period ends in: a company with a year-end from January to March may use either,
-    and the candidate is only ever the one comparative, so the other reading cannot reach another year."""
-    return any(n in (fact.fiscal_year, int(fact.period_end[:4])) for _, n in years)
+    """The text names the year of ``fact``: a «fiscal 2023» by the engine's fiscal-year label (decision 0002;
+    for a year-end from January to March the company's «FY2024» may also be the year the comparative closes
+    in, but that is the label of the report's own year, which is never combined: it is not read), a «year
+    ended <date> 2023» by the calendar year the period ends in."""
+    return any(n == (fact.fiscal_year if kind == "fiscal" else int(fact.period_end[:4])) for kind, n in years)

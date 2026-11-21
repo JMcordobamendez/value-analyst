@@ -24216,22 +24216,6 @@ note = "a year the report calls combined gets no carve_out flag, so no C mark"
 [[mutation]]
 task = "p7-review-2"
 file = "src/valor/esef/pipeline.py"
-old = '''        if before in own:'''
-new = '''        if False:'''
-tests = ["tests/test_esef_carve_out.py"]
-note = "a year with a report of its own, named next to the phrase by an auditor, is flagged"
-
-[[mutation]]
-task = "p7-review-2"
-file = "src/valor/esef/pipeline.py"
-old = '''        elif unread:'''
-new = '''        elif False:'''
-tests = ["tests/test_esef_carve_out.py"]
-note = "a phrase with no readable year is not said"
-
-[[mutation]]
-task = "p7-review-2"
-file = "src/valor/esef/pipeline.py"
 old = '''"carve_out": carve_out_years}'''
 new = '''"carve_out": []}'''
 tests = ["tests/test_esef_carve_out.py"]
@@ -24244,14 +24228,6 @@ old = '''_NEAR = 100  #'''
 new = '''_NEAR = 100_000  #'''
 tests = ["tests/test_esef_carve_out.py"]
 note = "the year and the phrase may be any distance apart"
-
-[[mutation]]
-task = "p7-review-2"
-file = "src/valor/esef/combined.py"
-old = '''        return b - a <= _NEAR and not _CLAUSE_END.search(flat[max(a - _BEHIND, 0):b])'''
-new = '''        return b - a <= _NEAR'''
-tests = ["tests/test_esef_carve_out.py"]
-note = "the phrase and a year of the next clause are read as one"
 
 [[mutation]]
 task = "p7-review-2"
@@ -24284,22 +24260,6 @@ old = '''2000 + int(m.group(1))'''
 new = '''1900 + int(m.group(1))'''
 tests = ["tests/test_esef_carve_out.py"]
 note = "FY23 is read in the wrong century"
-
-[[mutation]]
-task = "p7-review-2"
-file = "src/valor/esef/combined.py"
-old = '''    return any(n in (fact.fiscal_year, int(fact.period_end[:4])) for _, n in years)'''
-new = '''    return any(n in (fact.fiscal_year,) for _, n in years)'''
-tests = ["tests/test_esef_carve_out.py"]
-note = "a year named by the date its period ends in is not matched"
-
-[[mutation]]
-task = "p7-review-2"
-file = "src/valor/esef/combined.py"
-old = '''    return any(n in (fact.fiscal_year, int(fact.period_end[:4])) for _, n in years)'''
-new = '''    return any(n in (int(fact.period_end[:4]),) for _, n in years)'''
-tests = ["tests/test_esef_carve_out.py"]
-note = "a year named by the company's fiscal label is not matched against the engine's"
 
 [[mutation]]
 task = "p7-review-2"
@@ -24349,3 +24309,85 @@ old = '''"C": "carve-out: a year from combined (carve-out) statements, from befo
 new = '''"C": "carve-out: a year from the combined statements of a prospectus, not a standalone report",'''
 tests = ["tests/test_esef_carve_out.py"]
 note = "the legend of C names only the prospectus"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    return any(n == (fact.fiscal_year if kind == "fiscal" else int(fact.period_end[:4])) for kind, n in years)'''
+new = '''    return any(n in (fact.fiscal_year, int(fact.period_end[:4])) for kind, n in years)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a mention of the year before a January-March comparative, or of the report's own year, marks the comparative"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    return any(n == (fact.fiscal_year if kind == "fiscal" else int(fact.period_end[:4])) for kind, n in years)'''
+new = '''    return any(n == fact.fiscal_year for kind, n in years)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a year named by the date its period ends in is not matched"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    return any(n == (fact.fiscal_year if kind == "fiscal" else int(fact.period_end[:4])) for kind, n in years)'''
+new = '''    return any(n == int(fact.period_end[:4]) for kind, n in years)'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a year named by the engine's fiscal label is not matched"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''        return (b - a <= _NEAR and not _CLAUSE_END.search(flat[max(a - _BEHIND, 0):b])
+                and not _OTHER_NOUN.search(flat[a:b]))'''
+new = '''        return b - a <= _NEAR and not _OTHER_NOUN.search(flat[a:b])'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "the phrase and a year of the next clause are read as one"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''        return (b - a <= _NEAR and not _CLAUSE_END.search(flat[max(a - _BEHIND, 0):b])
+                and not _OTHER_NOUN.search(flat[a:b]))'''
+new = '''        return b - a <= _NEAR and not _CLAUSE_END.search(flat[max(a - _BEHIND, 0):b])'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a year named after other financial statements is tied to the combined phrase before them"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''        elif hit and unreadable:'''
+new = '''        elif False:'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a year is marked although a filing of the register could not be read"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''        if hit and before in own:'''
+new = '''        if False:'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a combined year with a report of its own is not said"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''        elif unread and before not in own:'''
+new = '''        elif unread:'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a report with a year of its own as comparative is told to check by hand"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''        elif unread and before not in own:'''
+new = '''        elif True:'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "every report is told to check by hand"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''unreadable = sorted(k for k, v in scan.items() if ":" not in k and v != "ok")'''
+new = '''unreadable = sorted(k for k, v in scan.items() if ":" not in k and v == "never")'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a filing that could not be read is not noticed"
