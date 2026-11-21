@@ -180,6 +180,8 @@ Each step names the command it runs; the fields and codes written after a comman
      backs (`pdf.single_year`) and the printed labels no chart line names (`pdf.label_not_mapped`). Handle them
      as `references/pdf.md` says: a label with no line may get a label override, which takes effect with
      `valor pdf-recheck <TICKER>` and never with a fetch; the rest is «Lo que no sé».
+   - For client funds and for a company without a cover share count (ESEF or PDF only), read
+     `references/esef.md`.
 4. **Classify (Lynch).** From `valor metrics <TICKER> --years 10` (read `series`, `averages`, `stability`),
    decide the category and justify it from the figures in the note (`[juicio: lynch=<category>]` in a
    paragraph that has the figures). For a cyclical, choose the FCF window (at least 7 years) and pass it

@@ -24117,3 +24117,6 @@ old = '''        if candidate is None or not (note_only and NOTE_ONLY_FROM_PDF o
 new = '''        if candidate is None or not _fits('''
 tests = ["tests/test_pdf_import_golden.py"]
 note = "the PDF replaces an ESEF figure as soon as it has a candidate for the line and year (killed today only by the Inditex pre-ESEF test; Pluxee's never_replaces test guards it once a Pluxee figure is read)"
+
+# Task 11 (p7-11): no mutation row. It adds guidance (a reference and a line of the skill), no code;
+# tests/test_skill_client_funds.py and tests/test_skill_contract.py guard the text.

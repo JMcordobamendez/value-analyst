@@ -221,5 +221,8 @@ prose = ["valor", "true", "false", "remove"]
 pdf = ["pdf_checked", "pdf_checked_partial", "pdf_single", "printed_dash", "printed_unparseable", "printed_separator", "label_ambiguous", "no_text_layer", "fx_effect", "net_profit"]
 candidates = ["company.name", "company.isin", "company.standard", "company.currency", "company.country", "company.ticker", "report.file", "report.sha256", "report.url", "report.kind", "report.fiscal_year", "report.period_start", "report.period_end", "report.months", "report.comparative.period_start", "report.comparative.period_end", "report.balance_comparative_end", "report.net_change_includes_fx", "report.language", "report.decimal", "report.thousands", "report.negative", "report.carve_out", "report.published", "report.statements.income.printed_page", "report.statements.income.pdf_page", "report.scale_note_page", "report.currency_change_page", "id", "statement", "label", "printed", "column", "year", "page", "scale", "currency", "table", "role", "in_total", "restatement_page", "derived", "income", "balance", "cash_flow", "notes", "annual", "interim", "prospectus", "current", "comparative", "part", "total", "units", "thousands", "millions", "billions", "parentheses", "minus", "candidates"]
 
+# Added by Task 11 of Plan 7: the lines and the note the guide of ESEF and the share count names.
+esef = ["client_funds_assets", "client_funds_obligations", "stale_share_count"]
+
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
 interrogation = ["auditors.model", "change", "reason", "verdict", "seen"]
