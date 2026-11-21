@@ -182,3 +182,34 @@ def test_the_discontinued_years_are_those_of_the_ficha_only(monkeypatch):
     monkeypatch.setattr(cli, "_facts", lambda ctx, company: [one(2019, "5"), one(2020, "-6")])
     identity = cli._identity(None, Company(company_id="sec:1", name="X", currency="USD"), [2020, 2021])
     assert identity["discontinued"] == {2020: Decimal("-6")} and identity["currency"] == "USD"
+
+
+def _fact(line, year, concept, value="1"):
+    from decimal import Decimal
+
+    from valor.model import Fact, Source, Status
+    if value is None:
+        return Fact("c", line, year, f"{year}-12-31", Source.ESEF_XBRL, Status.MISSING, reason="gap",
+                    concept=concept)
+    return Fact("c", line, year, f"{year}-12-31", Source.ESEF_XBRL, Status.OFFICIAL,
+                value=Decimal(value), concept=concept)
+
+
+def test_a_line_whose_concept_changes_between_years_is_recorded_in_the_ficha(monkeypatch):
+    import valor.cli as cli
+    from valor.store import Company
+
+    facts = [_fact("dps", 2024, "ifrs-full:Proposed"), _fact("dps", 2025, "ifrs-full:Recognised"),
+             _fact("dps", 2026, "ifrs-full:Recognised"),
+             _fact("revenue", 2024, "ifrs-full:Revenue"), _fact("revenue", 2025, "ifrs-full:Revenue"),
+             _fact("net_income", 2024, "ifrs-full:A"), _fact("net_income", 2025, "ifrs-full:B", None),
+             _fact("ebit", 2025, None)]
+    monkeypatch.setattr(cli, "_facts", lambda ctx, company: facts)
+    identity = cli._identity(None, Company(company_id="esef:1", name="X"), [2024, 2025, 2026])
+    assert identity["concept_changes"] == {
+        "dps": {2024: "ifrs-full:Proposed", 2025: "ifrs-full:Recognised", 2026: "ifrs-full:Recognised"}}
+    text = identity_tables(identity)["identity"]
+    assert ("| Concepto por año: dividendo por acción | 2024: ifrs-full:Proposed; "
+            "2025-2026: ifrs-full:Recognised |") in text
+    assert "Concepto por año: ingresos" not in text and "net_income" not in text
+    assert "Concepto por año" not in identity_tables(US)["identity"]

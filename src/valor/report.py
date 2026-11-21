@@ -1245,6 +1245,13 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     else:
         rows.append(["Fuente de contraste", NO_VALUE])
     rows.append(["Años por fuente", by_source])
+    for line, by_year in (identity.get("concept_changes") or {}).items():
+        concepts: dict[str, list[int]] = {}
+        for year, concept in by_year.items():
+            concepts.setdefault(concept, []).append(year)
+        rows.append([f"Concepto por año: {label_es(line, line).lower()}",
+                     "; ".join(f"{year_ranges(found)}: {cell_text(concept)}"
+                               for concept, found in sorted(concepts.items(), key=lambda c: min(c[1])))])
     if identity.get("discontinued"):
         unit = f" M {identity['currency']}" if identity.get("currency") else " M"
         rows.append(["Años con actividades interrumpidas",

@@ -24588,3 +24588,27 @@ old = '''(?:statements|accounts|report|figures|information)'''
 new = '''(?:statements|accounts)'''
 tests = ["tests/test_esef_carve_out.py"]
 note = "a report, figures or information between the phrase and the year do not tie the year to them"
+
+[[mutation]]
+task = "p7-review-3a"
+file = "src/valor/cli.py"
+old = '''            if len(set(by_year.values())) > 1}'''
+new = '''            if len(set(by_year.values())) >= 1}'''
+tests = ["tests/test_identity_table.py"]
+note = "a line whose concept never changes is listed as a concept change in the Ficha"
+
+[[mutation]]
+task = "p7-review-3a"
+file = "src/valor/cli.py"
+old = '''        if f.value is not None and f.concept and f.fiscal_year in years:'''
+new = '''        if f.concept and f.fiscal_year in years:'''
+tests = ["tests/test_identity_table.py"]
+note = "a gap's concept counts as a concept change"
+
+[[mutation]]
+task = "p7-review-3a"
+file = "src/valor/report.py"
+old = '''    for line, by_year in (identity.get("concept_changes") or {}).items():'''
+new = '''    for line, by_year in ():'''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha does not show the concept change"

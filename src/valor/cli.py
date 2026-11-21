@@ -361,6 +361,8 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
              "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()},
              "currency": company.currency,
              "discontinued": {y: a for y, a in discontinued.years(facts).items() if y in years}}
+    if changes := _concept_changes(facts, years):
+        found["concept_changes"] = changes
     esef_carve_out = sorted({f.fiscal_year for f in facts if Flag.CARVE_OUT in f.flags
                              and f.source == Source.ESEF_XBRL and f.value is not None
                              and f.fiscal_year in years})
@@ -369,6 +371,18 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
     if (pdf := _pdf_ficha(ctx, company, facts, years)) is not None:
         found["pdf"] = pdf
     return found
+
+
+def _concept_changes(facts: Sequence[Fact], years: Sequence[int]) -> dict[str, dict[int, str]]:
+    """The lines whose figures of ``years`` come from more than one concept (spec: a concept change
+    between years is recorded per year and shown in the Ficha): line -> {year: concept}. A line whose
+    concept is the same every year, and a figure with no value or no concept, say nothing."""
+    per_line: dict[str, dict[int, str]] = {}
+    for f in facts:
+        if f.value is not None and f.concept and f.fiscal_year in years:
+            per_line.setdefault(f.line_item, {}).setdefault(f.fiscal_year, f.concept)
+    return {line: dict(sorted(by_year.items())) for line, by_year in sorted(per_line.items())
+            if len(set(by_year.values())) > 1}
 
 
 def _pdf_ficha(ctx: Context | None, company: Company, facts: list[Fact], years: Sequence[int]
