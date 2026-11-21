@@ -27,7 +27,8 @@ LEGEND = {
     "N": "not re-reported, under this line's concepts, by the latest filing that presents this year: "
          "it may now sit inside another line, or be tagged under another concept",
     "M": "average across a change of accounting basis (the opening balance is on the old basis)",
-    "C": "carve-out: a year from the combined statements of a prospectus, not a standalone report",
+    "C": "carve-out: a year from combined (carve-out) statements, from before the separation, "
+         "not a standalone year",
     NO_VALUE: "no value (the reason is in `valor gaps`)",
 }
 
@@ -46,7 +47,8 @@ LEGEND_ES = {
     "N": "no vuelta a informar, con los conceptos de esta línea, por el último informe que presenta "
          "el año: puede estar ahora dentro de otra línea o con otro concepto",
     "M": "media a caballo de un cambio de base contable (el saldo inicial está en la base anterior)",
-    "C": "carve-out: un año de las cuentas combinadas de un folleto, no de un informe independiente",
+    "C": "carve-out: un año de cuentas combinadas (carve-out), anteriores a la separación, "
+         "no de un año independiente",
     NO_VALUE: "sin valor (el motivo, en la nota al pie)",
 }
 

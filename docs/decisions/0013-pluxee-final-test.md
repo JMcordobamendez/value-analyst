@@ -197,3 +197,33 @@ What the session could not do, said in its note:
 
 sha256 of the delivered note: `340cf71ca830f279f5b466126f867a263f63f20f2de7e08f5f2c2bb996d2ef70`; of its PDF:
 `e7aa701f9f48f632f7a1846822ba9f4533abb1391965e3a27a0e9f9f28666026`.
+
+**Review fix: a combined year read through the ESEF path (`fix/esef-carve-out`).** A blind review found that
+FY2023, the comparative of the first ESEF report after the spin-off, was shown as a normal official year. The
+report's text calls those figures «combined financial statements», but only the PDF path set `carve_out`.
+- **Rule.** A year is flagged `carve_out` only when (a) no ESEF report of its own covers it (it is only ever the
+  comparative of the next report) and (b) the text of that report calls it combined. `valor.esef.combined` reads
+  «combined financial statements» (or «accounts», «combined and consolidated», a carve-out form) with a year named
+  in the same clause, within 100 characters («fiscal year 2023», «FY23», «year(s) ended August 31, 2023»). The year
+  is matched through the engine's fiscal-year label (decision 0002) or the calendar year its period ends in. Rule (a)
+  matters: an auditor writes «Fiscal 2024» next to the phrase when comparing the prospectus with its own year, and a
+  first reading that flagged every mention marked FY2024 too.
+- **Both reports give the year.** The flag goes by year: if FY2024 says fiscal 2023 is combined and FY2025 gives it
+  again as a normal year, FY2023 keeps the flag (the rule of the PDF path, `any(r.report.header.carve_out ...)`; a mark
+  that is sure is never cleared, while on a doubt the engine does not mark and says so).
+- **What stops a flag.** Another «financial statements» or «accounts» between the phrase and the year ties the year to
+  that other noun, not to the phrase. A bare «fiscal 2023» / «FY2023» / «FY23» is the engine's
+  label of the year, except in a January-March year-end, where it may name the year that ends or the year that starts:
+  there a bare label never flags, and a note says the label is ambiguous («check by hand»). Only a full
+  «year(s) ended <day month year>» date flags those year-ends. The words that tie a year to another noun are
+  «statements», «accounts», «report», «figures» and «information». If a filing of the register could not be read, nobody knows whether a year has a
+  report of its own: nothing is marked and a note says so. A combined year that does have a report of its own
+  (a first annual report already combined) is not marked either, and a note says it: the rule cannot tell it from an
+  auditor's mention, and the reader is told to check by hand.
+- **No text, no year, no flag.** A report whose text could not be fetched is said in `extension_scan`. A report
+  whose comparative has no report of its own and whose text speaks of combined statements without a readable year
+  adds a note («check by hand»): the engine does not know, and says so. Non-English texts are not read.
+- **Where it shows.** The flagged years are in the fetch notes, in `detail.esef.carve_out` and in the Ficha row
+  «Años con carve-out» (with the PDF years). The C legend now reads «a year from combined (carve-out) statements,
+  from before the separation, not a standalone year»: a PDF printed before this change needs printing again to pass
+  `check-pdf`, which compares the printed legend with the engine's.

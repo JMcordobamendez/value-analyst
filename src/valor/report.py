@@ -1155,7 +1155,15 @@ def _by_line(entries: Sequence[dict[str, Any]]) -> str:
     return ", ".join(f"{label} {year_ranges(found)}" for label, found in sorted(years.items()))
 
 
-def _pdf_ficha(pdf: dict[str, Any]) -> tuple[list[list[str]], list[str]]:
+def _carve_out_rows(years: Sequence[int]) -> tuple[list[list[str]], list[str]]:
+    """The row and the note of the years of combined (carve-out) statements, from either path."""
+    if not years:
+        return [], []
+    return ([["Años con carve-out", year_ranges(years)]],
+            ["carve-out: cuentas combinadas de un negocio segregado, marca C en sus cifras"])
+
+
+def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list[list[str]], list[str]]:
     """The rows and notes the Ficha adds for the figures read from PDF reports: the years by state,
     what check 3 did not look at, and the rulings of the merge that a reader needs to weigh them. A row
     with nothing to say is not there."""
@@ -1175,9 +1183,9 @@ def _pdf_ficha(pdf: dict[str, Any]) -> tuple[list[list[str]], list[str]]:
                        if (found := [e for e in pdf.get("not_looked", ()) if e["why"] == why]))
     if looked:
         rows.append(["Cifras que la comprobación 3 no miró", looked])
-    if pdf.get("carve_out"):
-        rows.append(["Años con carve-out", year_ranges(pdf["carve_out"])])
-        extra.append("carve-out: cuentas combinadas de un negocio segregado, marca C en sus cifras")
+    carve_rows, carve_extra = _carve_out_rows(carve_out)
+    rows += carve_rows
+    extra += carve_extra
     if pdf.get("short_periods"):
         rows.append(["Periodos cortos fuera de la serie",
                      "; ".join(f"{s['fiscal_year']}: {s['months']} meses" for s in pdf["short_periods"])])
@@ -1248,10 +1256,16 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     # whose line is not tagged
     extra.append("El motor solo ve las actividades interrumpidas que la empresa etiqueta en su "
                  "cuenta de resultados")
+    carve_years = sorted({*identity.get("esef_carve_out", ()),
+                          *(identity.get("pdf") or {}).get("carve_out", ())})
     if identity.get("pdf"):
-        pdf_rows, pdf_extra = _pdf_ficha(identity["pdf"])
+        pdf_rows, pdf_extra = _pdf_ficha(identity["pdf"], carve_years)
         rows += pdf_rows
         extra += pdf_extra
+    else:
+        carve_rows, carve_extra = _carve_out_rows(carve_years)
+        rows += carve_rows
+        extra += carve_extra
     return {"identity": table("identity", "Identificación y fuentes de las cifras", ["Dato", "Valor"], rows,
                               Notes(), extra, text_columns=(1,))}
 

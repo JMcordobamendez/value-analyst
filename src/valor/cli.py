@@ -361,6 +361,11 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
              "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()},
              "currency": company.currency,
              "discontinued": {y: a for y, a in discontinued.years(facts).items() if y in years}}
+    esef_carve_out = sorted({f.fiscal_year for f in facts if Flag.CARVE_OUT in f.flags
+                             and f.source == Source.ESEF_XBRL and f.value is not None
+                             and f.fiscal_year in years})
+    if esef_carve_out:  # the PDF years' own are in ``pdf``
+        found["esef_carve_out"] = esef_carve_out
     if (pdf := _pdf_ficha(ctx, company, facts, years)) is not None:
         found["pdf"] = pdf
     return found
