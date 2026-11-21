@@ -116,3 +116,48 @@ def test_a_year_without_its_own_report_is_no_filing_for_year_never_note_only_or_
     y23_lines = by_line(result, 2023)
     assert y23_lines["lease_interest"].reason == NO_FILING_FOR_YEAR
     assert y23_lines["revenue"].reason == NO_FILING_FOR_YEAR and y23_lines["revenue"].value is None
+
+
+# ---- the cash-flow statement's own closing cash (the balance sheet may close net of overdrafts) ------
+
+CLOSING = "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition"
+
+
+def cash_facts(*, with_statement_concept=True):
+    rows = [flow("Revenue", "1000", Y25), flow("Revenue", "900", Y24),
+            flow("Revenue", "900", Y24, report="R2024", fy=2024),  # 2024 has a report of its own
+            fact("CashAndCashEquivalents", "1400", Y25[1]), fact("CashAndCashEquivalents", "1500", Y24[1])]
+    if with_statement_concept:
+        rows += [fact(CLOSING, "1301", Y25[1]), fact(CLOSING, "1415", Y24[1])]
+    return rows
+
+
+def test_cash_cf_takes_the_closing_concept_of_the_cash_flow_statement_over_the_balance_sheets():
+    result = normalise("lei:X", cash_facts(), CHART, MAPPING, years=2, source=Source.ESEF_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    y25, y24 = by_line(result, 2025), by_line(result, 2024)
+    assert (y25["cash_cf"].value, y25["cash_cf"].concept) == (Decimal("1301"), f"ifrs-full:{CLOSING}")
+    assert y24["cash_cf"].value == Decimal("1415")
+    assert y25["cash"].value == Decimal("1400")  # the balance sheet keeps its own concept
+
+
+def test_cash_cf_falls_back_to_the_balance_sheet_concept_when_the_statement_has_no_closing_concept():
+    result = normalise("lei:X", cash_facts(with_statement_concept=False), CHART, MAPPING, years=2,
+                       source=Source.ESEF_XBRL, note_only=NOTE_ONLY_LINES)
+    y25 = by_line(result, 2025)
+    assert (y25["cash_cf"].value, y25["cash_cf"].concept) == (Decimal("1400"),
+                                                              "ifrs-full:CashAndCashEquivalents")
+
+
+def test_the_cash_roll_closes_on_the_statements_closing_cash_and_still_fails_on_a_real_mismatch():
+    from valor.integrity import FAIL, PASS, check_integrity
+
+    def roll(change):
+        rows = cash_facts() + [flow("IncreaseDecreaseInCashAndCashEquivalents", change, Y25)]
+        facts = normalise("lei:X", rows, CHART, MAPPING, years=2, source=Source.ESEF_XBRL,
+                          note_only=NOTE_ONLY_LINES).facts
+        _, results = check_integrity(facts, CHART, MAPPING)
+        return [r.outcome for r in results if r.identity == "cf_cash_roll" and r.fiscal_year == 2025]
+
+    assert roll("-114") == [PASS]  # 1415 - 114 = 1301; the balance sheet's 1500 would not
+    assert roll("-100") == [FAIL]

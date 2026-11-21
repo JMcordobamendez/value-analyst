@@ -24839,3 +24839,22 @@ old = '''        scale, places, suffix = KINDS[UNIT_KIND[found["unit"]]]'''
 new = '''        scale, places, suffix = KINDS["millions"]'''
 tests = ["tests/test_identity_table.py"]
 note = "a per-share other measure is shown in millions"
+
+[[mutation]]
+task = "p7-review-4c"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''candidates = [{ concept = "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition" },
+              { concept = "CashAndCashEquivalents" }]'''
+new = '''candidates = [{ concept = "CashAndCashEquivalents" },
+              { concept = "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition" }]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cash_cf takes the balance sheet's cash before the cash-flow statement's own closing concept"
+
+[[mutation]]
+task = "p7-review-4c"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''candidates = [{ concept = "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition" },
+              { concept = "CashAndCashEquivalents" }]'''
+new = '''candidates = [{ concept = "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition" }]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a filer that closes its cash flow on the balance sheet's element has no cash_cf"

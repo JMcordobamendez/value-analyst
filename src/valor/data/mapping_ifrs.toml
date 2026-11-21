@@ -16,7 +16,7 @@
 # is missing with the reason note_only, never "not tagged" (which some metrics read as zero): it is
 # in the report, as text. Only for the source esef_xbrl; a 20-F at the SEC tags its notes in detail.
 
-version = "2026.5"
+version = "2026.6"
 taxonomy = "ifrs-full"
 net_change_cash_includes_fx = true
 note_only = ["dep_ppe", "dep_rou", "amort_other", "ppe_gross", "rnd", "sbc", "interest_expense_debt",
@@ -275,8 +275,11 @@ candidates = [{ concept = "EffectOfExchangeRateChangesOnCashAndCashEquivalents" 
 # candidate: it would fail that identity every year.
 candidates = [{ concept = "IncreaseDecreaseInCashAndCashEquivalents" }]
 [line.cash_cf]
-# IFRS closes the cash-flow statement on the same element as the balance sheet.
-candidates = [{ concept = "CashAndCashEquivalents" }]
+# The cash-flow statement's own closing element first: a filer whose statement closes net of bank
+# overdrafts tags it IfDifferentFromStatementOfFinancialPosition, and its roll (cf_cash_roll) closes only on
+# that figure. Most filers close on the balance sheet's element, which stays the fallback.
+candidates = [{ concept = "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition" },
+              { concept = "CashAndCashEquivalents" }]
 [line.cash_disposal_group]
 # No IFRS element: cash of a disposal group is inside the assets held for sale.
 candidates = []
