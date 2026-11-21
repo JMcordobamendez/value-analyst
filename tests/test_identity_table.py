@@ -254,3 +254,11 @@ def test_the_ficha_shows_five_concept_changes_and_names_the_rest():
         assert label_es(line, line).lower() in text.split("… y 2 métricas")[1].split("\n")[0]
     few = identity_tables({**US, "concept_changes": dict(list(changes.items())[:5])})["identity"]
     assert "métricas más" not in few
+
+
+def test_exactly_one_change_over_the_cap_is_shown_whole_not_folded_into_one_more():
+    lines = ["revenue", "ebit", "net_income", "dps", "eps_basic", "total_assets"]
+    changes = {line: {2024: "ifrs-full:A", 2025: "ifrs-full:B"} for line in lines}
+    text = identity_tables({**US, "concept_changes": changes})["identity"]
+    assert text.count("| Concepto por año: ") == 6
+    assert "métricas más" not in text and "métrica más" not in text

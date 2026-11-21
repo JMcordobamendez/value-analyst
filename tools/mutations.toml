@@ -24608,8 +24608,8 @@ note = "a gap's concept counts as a concept change"
 [[mutation]]
 task = "p7-review-3a"
 file = "src/valor/report.py"
-old = '''    for line, by_year in (identity.get("concept_changes") or {}).items():'''
-new = '''    for line, by_year in ():'''
+old = '''    changes = list((identity.get("concept_changes") or {}).items())'''
+new = '''    changes = []'''
 tests = ["tests/test_identity_table.py"]
 note = "the Ficha does not show the concept change"
 
@@ -24725,7 +24725,7 @@ note = "a year outside the Ficha counts as a concept change"
 [[mutation]]
 task = "p7-review-3a"
 file = "src/valor/report.py"
-old = '''    if len(changes) > CONCEPT_ROWS:'''
+old = '''    if len(changes) > CONCEPT_ROWS + 1:'''
 new = '''    if len(changes) > 99:'''
 tests = ["tests/test_identity_table.py"]
 note = "the Ficha lists every concept change, however many"
@@ -24737,3 +24737,11 @@ old = '''        changes = changes[:CONCEPT_ROWS]'''
 new = '''        changes = changes[:CONCEPT_ROWS + 1]'''
 tests = ["tests/test_identity_table.py"]
 note = "the Ficha details one concept change more than the cap"
+
+[[mutation]]
+task = "p7-review-3a"
+file = "src/valor/report.py"
+old = '''    if len(changes) > CONCEPT_ROWS + 1:'''
+new = '''    if len(changes) > CONCEPT_ROWS:'''
+tests = ["tests/test_identity_table.py"]
+note = "a single hidden concept change is folded into «1 métricas más»"

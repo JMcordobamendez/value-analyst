@@ -1258,7 +1258,8 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
         rows.append(["Fuente de contraste", NO_VALUE])
     rows.append(["Años por fuente", by_source])
     changes = list((identity.get("concept_changes") or {}).items())
-    if len(changes) > CONCEPT_ROWS:  # a long table splits across pages: the rest are named, not detailed
+    # a long table splits across pages: past the cap the rest (two or more) are named, not detailed
+    if len(changes) > CONCEPT_ROWS + 1:
         hidden = [label_es(line, line).lower() for line, _ in changes[CONCEPT_ROWS:]]
         changes = changes[:CONCEPT_ROWS]
     else:
