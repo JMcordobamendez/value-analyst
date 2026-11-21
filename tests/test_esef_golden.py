@@ -149,6 +149,10 @@ def test_every_unmapped_extension_carries_its_evidence_and_the_anchors_are_read(
     packages = {k: v for k, v in world.report.extension_scan.items() if k.endswith(":package")}
     if any(v == "ok" for v in packages.values()):  # a register without packages says so, per report
         assert any(g["detail"]["anchors"] for g in gaps)
+        # ESEF obliges a standard label per extension: a gap with none means the reader lost it (Plan 7,
+        # Task 9: Diageo, Unilever and Pluxee lost every label until the shared-xlink:label fix)
+        unlabelled = [g["concept"] for g in gaps if not g["detail"]["label"]]
+        assert not unlabelled, unlabelled
         assert all(a["concept"].startswith("ifrs-full:") for g in gaps for a in g["detail"]["anchors"])
     else:
         assert all(v.startswith("source_unavailable:") for v in packages.values())

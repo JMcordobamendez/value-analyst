@@ -1,0 +1,79 @@
+# 0013 — Pluxee, the final test
+
+Date: 2026-11-21 (Plan 7, Task 9 and its fix rounds 1 and 2). This file starts with «Before the run»: what the
+frozen ESEF reports of Pluxee showed before the real, paid session, so that the session is not the first time
+the engine sees Pluxee. The sections after the run belong to the later tasks.
+
+## Before the run
+
+Pluxee's public ESEF reports (fiscal years 2024 to 2026, year end 31 August) were frozen under
+`tests/golden/esef/PLUXEE/` and the engine was run on them offline (`tests/test_pluxee_golden.py`, plus the
+generic `tests/test_esef_golden.py`). Three things came out of it.
+
+### Finding 1: the extension labels were lost (an engine bug since Plan 5)
+
+`test_pluxee_unmapped_short_term_debt_is_a_gap_not_a_silent_zero` failed: the gap of
+`plx:CurrentBorrowingsAndFinancialDebts` (137 million euros at 2026-08-31, which is the «Short-term financial
+liabilities» row of the balance sheet, p. 109 of the 2026 report) had `label: None`.
+
+- **Cause.** In the package's label linkbase one `xlink:label` can carry several resources (here the standard
+  label and the documentation of the same concept), and one arc points to all of them. `read_package` kept a
+  dictionary `xlink:label -> resource` and so only the last resource of each label.
+- **Real scope.** Not only Pluxee. Measured by the reviewer over the 29 frozen packages: Diageo, Unilever and
+  Pluxee had no extension label at all (for example 0 labels instead of 36 in Unilever 2026), and Inditex lost
+  one per package: 609 labels in all. Since Plan 5 and until `35830d9`. The evidence of a gap (label,
+  definition, anchors) is only shown beside the gap and never applied by the engine, so no figure was wrong; the
+  skill simply showed less than it should. Old against new over the 29 packages: 0 labels changed, 0 removed, 0
+  definitions and 0 anchors different.
+- **Fix** (`35830d9`, tightened in fix round 2). Every resource per `xlink:label` and every locator per
+  `xlink:label` is kept (XLink allows several of each); the standard label feeds the label and the
+  documentation the definition. Round 2 added: a repeated locator counts once (no repeated anchor); the
+  definition is chosen by the same language rank as the label (English first, then the first that appears);
+  and a cap `MAX_RELATIONSHIPS` (1,000,000) on the locator-to-target pairs the arcs expand to in the whole
+  package, counted before each arc is walked. The fan-out is a product, so a hostile or broken linkbase of a
+  few hundred KB cost tens of seconds and hundreds of MB; past the cap the package is refused whole
+  (`package_too_large`, as the other limits). The 29 real packages reach at most 185 pairs.
+- **Tests.** `tests/test_esef_package.py` (a label and a documentation sharing one `xlink:label` in both
+  orders; a locator label shared by two concepts, for labels and for anchors; a repeated locator; English
+  documentation whatever the order; the cap, over the reviewer's two quadratic shapes, refused at once), and
+  `tests/test_esef_golden.py`, which now requires a label on every extension gap of the four companies when
+  the package was read.
+- **Mutations** (task `p7-9`): last-resource-wins, last-locator-wins and the cap removed, each KILLED by
+  assertion.
+
+### Finding 2: `acquisitions` 2024 is stored positive, and it is right
+
+Adding Pluxee to the generic sign test (`tests/test_pdf_sign_convention.py`) flagged `acquisitions` 2024 stored
+as +62,000,000, against a list that says a payment is negative. The ESEF reports (FY2024 and FY2025) tag it
+`CashFlowsUsedInObtainingControlOfSubsidiariesOrOtherBusinessesClassifiedAsInvestingActivities` as
+-62,000,000, which is an inflow.
+
+- **Ruling (the controller, 2026-11-21): the engine is right.** Pluxee's 2024 annual report
+  (sha256 `8ae06b28041c8e00c97156c8d0ab14b9c402507f6e877ca5fe2bd0c927f5792e`), consolidated cash flow statement,
+  pdf page 94 (printed page 92), prints «Business combinations (net of cash acquired)(2) 4.1 62 —». Footnote 2:
+  «Including 65 million euros corresponding to cash and cash equivalents held by Ben (Santander's Employee
+  Benefits activity in Brazil), acquired on June 2024». The net 62 is an inflow because the cash acquired
+  exceeded the price paid.
+- **What was done.** One exact exception in the sign test, `("PLUXEE", "acquisitions", 2024, "62000000.0")`,
+  with that citation in its comment. It is not a skip: it must be present in the violations, or the test fails
+  saying the exception is dead; no other line, year or company is excused.
+- **Parked: `src/valor/pdf/identities.py` (the sign check at line 471).** The PDF reading refuses a stored
+  value whose sign is not the one the list expects, so for a genuine positive net acquisition it refuses a right
+  figure from the PDF. That is conservative: it refuses a right figure and never lets a wrong one through. Left
+  as it is; a company that really reports a net inflow would need a rule there.
+
+### The 2023 and 2024 float figures
+
+`test_pluxee_client_funds_stay_out_of_cash_net_debt_and_the_ev` asserts `client_float` of 2023 and 2024
+(-2,607 and -2,755 million). The 2026 extract does not contain those years, so the implementer could not check
+them by hand. The review did, from the 2024 extract of Plan 6 (pdf page 93, printed 91): restricted cash 973
+(2024) and 936 (2023), value in circulation 3,728 (2024) and 3,543 (2023). So 973 - 3,728 = -2,755 and
+936 - 3,543 = -2,607, and both hold (`client_float` is the funds less the obligations).
+
+### What was checked by hand against the 2026 report
+
+Eight rows of `tests/golden/esef/SOURCES.md` (revenue, attributable profit, total assets and operating cash flow
+of 2025 and 2026, pdf pages 108 to 110), all equal to the engine; also cash 1,306, restricted cash 922, value in
+circulation 3,906, and, on page 345, 141,331,634 ordinary shares issued less 3,691,345 treasury shares
+= 137,640,289, and 141,331,634 + 63,040,363 special voting shares = 204,371,997 (the ESEF `shares_issued`, which
+therefore is not the ordinary shares).

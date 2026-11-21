@@ -24003,7 +24003,26 @@ note = "the clients' funds do not come out of the conservative EV"
 [[mutation]]
 task = "p7-9"
 file = "src/valor/esef/package.py"
-old = '''                    resources.setdefault(lab.get(_x("label")), []).append(lab)'''
-new = '''                    resources[lab.get(_x("label"))] = [lab]'''
+old = '''                    resources.setdefault(lab.get(_x("label")), []).append('''
+new = '''                    [resources.pop(lab.get(_x("label")), None),
+                     resources.setdefault(lab.get(_x("label")), [])][1].append('''
 tests = ["tests/test_esef_package.py"]
 note = "a label sharing its xlink:label with a documentation resource keeps both"
+
+[[mutation]]
+task = "p7-9"
+file = "src/valor/esef/package.py"
+old = '''    if pairs > MAX_RELATIONSHIPS:'''
+new = '''    if False:'''
+tests = ["tests/test_esef_package.py"]
+note = "a package whose arcs fan out beyond the cap is refused whole"
+
+[[mutation]]
+task = "p7-9"
+file = "src/valor/esef/package.py"
+old = '''                if target and target not in locs.setdefault(loc.get(_x("label")), []):
+                    locs[loc.get(_x("label"))].append(target)'''
+new = '''                if target:
+                    locs[loc.get(_x("label"))] = [target]'''
+tests = ["tests/test_esef_package.py"]
+note = "a label shared by several locators reaches each of them, and a repeated locator counts once"

@@ -171,3 +171,100 @@ def test_a_label_and_a_documentation_sharing_one_xlink_label_are_both_kept(order
     info = read_package(a_package(**shared), EXT)
     assert info.evidence("ejm:Orphan") == {"label": "Orphan label", "definition": "Orphan documentation",
                                            "anchors": []}
+
+
+LB = ('<?xml version="1.0"?><link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" '
+      'xmlns:xlink="http://www.w3.org/1999/xlink">{}</link:linkbase>')
+ROLE_LABEL, ROLE_DOC = "http://www.xbrl.org/2003/role/label", "http://www.xbrl.org/2003/role/documentation"
+
+
+def _loc(label: str, concept: str) -> str:
+    href = f"ejm-2025-12-31.xsd#ejm_{concept}"
+    return f'<link:loc xlink:type="locator" xlink:href="{href}" xlink:label="{label}"/>'
+
+
+def _res(label: str, role: str, lang: str, text: str) -> str:
+    return (f'<link:label xlink:type="resource" xlink:label="{label}" xlink:role="{role}" '
+            f'xml:lang="{lang}">{text}</link:label>')
+
+
+def _label_arc(src: str, to: str) -> str:
+    return f'<link:labelArc xlink:type="arc" xlink:from="{src}" xlink:to="{to}"/>'
+
+
+def _label_package(*parts: str, xsd: str | None = None) -> bytes:
+    body = '<link:labelLink xlink:type="extended">' + "".join(parts) + "</link:labelLink>"
+    return zipped({"p/ejm-2025-12-31.xsd": xsd or XSD.format(ns=EXT["ejm"]), "p/x_lab.xml": LB.format(body)})
+
+
+def _definition_package(*parts: str) -> bytes:
+    body = '<link:definitionLink xlink:type="extended">' + "".join(parts) + "</link:definitionLink>"
+    return zipped({"p/ejm-2025-12-31.xsd": XSD.format(ns=EXT["ejm"]), "p/x_def.xml": LB.format(body)})
+
+
+def _wider_narrower(src: str, to: str) -> str:
+    return (f'<link:definitionArc xlink:type="arc" xlink:arcrole="{package.WIDER_NARROWER}" '
+            f'xlink:from="{src}" xlink:to="{to}"/>')
+
+
+def test_a_label_reaches_every_locator_that_shares_the_arcs_label():
+    info = read_package(_label_package(_loc("o", "NetSales"), _loc("o", "TotalSales"),
+                                       _res("t", ROLE_LABEL, "en", "Shared"), _label_arc("o", "t")), EXT)
+    assert info.labels == {"ejm:NetSales": "Shared", "ejm:TotalSales": "Shared"}
+
+
+def test_a_locator_without_a_concept_does_not_hide_the_one_that_shares_its_label():
+    nothing = '<link:loc xlink:type="locator" xlink:href="elsewhere.xsd#nothing" xlink:label="o"/>'
+    info = read_package(_label_package(_loc("o", "NetSales"), nothing,
+                                       _res("t", ROLE_LABEL, "en", "Kept"), _label_arc("o", "t")), EXT)
+    assert info.labels == {"ejm:NetSales": "Kept"}
+
+
+def test_a_definition_arc_anchors_every_locator_that_shares_its_label():
+    ifrs = f'<link:loc xlink:type="locator" xlink:href="{IFRS}#ifrs-full_Revenue" xlink:label="rev"/>'
+    info = read_package(_definition_package(ifrs, _loc("n", "NetSales"), _loc("n", "TotalSales"),
+                                            _wider_narrower("rev", "n")), EXT)
+    assert sorted(info.anchors) == ["ejm:NetSales", "ejm:TotalSales"]
+
+
+def test_a_repeated_locator_does_not_repeat_the_anchor():
+    ifrs = f'<link:loc xlink:type="locator" xlink:href="{IFRS}#ifrs-full_Revenue" xlink:label="rev"/>'
+    info = read_package(_definition_package(ifrs, _loc("n", "NetSales"), _loc("n", "NetSales"),
+                                            _wider_narrower("rev", "n")), EXT)
+    assert info.anchors == {"ejm:NetSales": [{"concept": "ifrs-full:Revenue", "relation": "narrower_than"}]}
+
+
+@pytest.mark.parametrize("order", [("nl", "en"), ("en", "nl")])
+def test_the_english_documentation_is_the_definition_whatever_the_order(order):
+    docs = [_res("t", ROLE_DOC, lang, f"definition {lang}") for lang in order]
+    info = read_package(_label_package(_loc("o", "NetSales"), *docs, _label_arc("o", "t")), EXT)
+    assert info.definitions == {"ejm:NetSales": "definition en"}
+
+
+def test_the_first_documentation_of_one_language_is_the_definition():
+    docs = [_res("t", ROLE_DOC, "en", text) for text in ("zzz first", "aaa second")]
+    info = read_package(_label_package(_loc("o", "NetSales"), *docs, _label_arc("o", "t")), EXT)
+    assert info.definitions == {"ejm:NetSales": "zzz first"}
+
+
+@pytest.mark.parametrize("shape", ["one_arc", "many_arcs"])
+def test_a_linkbase_that_fans_out_beyond_the_cap_is_refused_whole_and_at_once(shape):
+    n = 2000  # 4,000,000 pairs against a cap of 1,000,000: a quadratic walk would take half a minute
+    resources = [_res("t", ROLE_LABEL, "en", f"label {i}") for i in range(n)]
+    many = "".join(f'<xs:element id="ejm_Concept{i}" name="Concept{i}"/>' for i in range(n))
+    xsd = XSD.replace("</xs:schema>", many + "</xs:schema>").format(ns=EXT["ejm"])
+    if shape == "one_arc":  # n locators of one label to n resources of one label, a single arc
+        parts = [_loc("o", f"Concept{i}") for i in range(n)] + resources + [_label_arc("o", "t")]
+    else:  # one locator, n resources of one label, n identical arcs
+        parts = [_loc("o", "NetSales")] + resources + [_label_arc("o", "t")] * n
+    with pytest.raises(PackageError, match="relationships") as refused:
+        read_package(_label_package(*parts, xsd=xsd), EXT)
+    assert refused.value.code == "package_too_large"
+
+
+def test_the_cap_counts_the_pairs_of_the_whole_package(monkeypatch):
+    monkeypatch.setattr(package, "MAX_RELATIONSHIPS", 3)
+    parts = [_loc("o", "NetSales"), _res("t", ROLE_LABEL, "en", "x")] + [_label_arc("o", "t")] * 3
+    assert read_package(_label_package(*parts), EXT).labels == {"ejm:NetSales": "x"}  # 3 pairs: at the cap
+    with pytest.raises(PackageError, match="relationships"):
+        read_package(_label_package(*parts, _label_arc("o", "t")), EXT)  # the 4th pair: beyond it

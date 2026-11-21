@@ -27,6 +27,7 @@ XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 MAX_ENTRIES = 5000
 MAX_UNPACKED = 300_000_000  # bytes, all the files read together
 MAX_FILE = 50_000_000
+MAX_RELATIONSHIPS = 1_000_000  # locator-to-target pairs its arcs expand to, all the linkbases together
 
 
 class PackageError(ValueError):
@@ -84,6 +85,12 @@ def _files(body: bytes) -> tuple[dict[str, bytes], list[str]]:
     return files, reports
 
 
+def _within_the_cap(pairs: int) -> None:
+    if pairs > MAX_RELATIONSHIPS:
+        raise PackageError("package_too_large",
+                           f"its arcs expand to more than {MAX_RELATIONSHIPS} relationships")
+
+
 def read_package(body: bytes, extensions: dict[str, str]) -> PackageInfo:
     """``extensions``: prefix -> namespace of the report's own taxonomy (``EsefReport.prefixes``)."""
     files, reports = _files(body)
@@ -108,6 +115,8 @@ def read_package(body: bytes, extensions: dict[str, str]) -> PackageInfo:
 
     info = PackageInfo(reports=reports)
     labels: dict[str, list[tuple[int, str]]] = {}
+    definitions: dict[str, list[tuple[int, int, str]]] = {}  # (language rank, order of appearance, text)
+    pairs = 0
     for root in trees.values():
         if root.tag != f"{{{LINK}}}linkbase":
             continue
@@ -117,14 +126,17 @@ def read_package(body: bytes, extensions: dict[str, str]) -> PackageInfo:
             locs: dict[str | None, list[str]] = {}  # a label may name several locators, and several resources
             for loc in link.iter(f"{{{LINK}}}loc"):
                 target = concept(loc.get(_x("href"), ""))
-                if target:
-                    locs.setdefault(loc.get(_x("label")), []).append(target)
+                if target and target not in locs.setdefault(loc.get(_x("label")), []):
+                    locs[loc.get(_x("label"))].append(target)
             if link.tag == f"{{{LINK}}}definitionLink":
                 for arc in link.iter(f"{{{LINK}}}definitionArc"):
                     if arc.get(_x("arcrole")) != WIDER_NARROWER:
                         continue
-                    for wide in locs.get(arc.get(_x("from")), []):
-                        for narrow in locs.get(arc.get(_x("to")), []):
+                    wides, narrows = locs.get(arc.get(_x("from")), []), locs.get(arc.get(_x("to")), [])
+                    pairs += len(wides) * len(narrows)
+                    _within_the_cap(pairs)
+                    for wide in wides:
+                        for narrow in narrows:
                             if narrow.split(":")[0] in extensions and wide.startswith("ifrs-full:"):
                                 info.anchors.setdefault(narrow, []).append(
                                     {"concept": wide, "relation": "narrower_than"})
@@ -132,19 +144,23 @@ def read_package(body: bytes, extensions: dict[str, str]) -> PackageInfo:
                                 info.anchors.setdefault(wide, []).append(
                                     {"concept": narrow, "relation": "wider_than"})
             elif link.tag == f"{{{LINK}}}labelLink":
-                resources: dict[str | None, list[etree._Element]] = {}
-                for lab in link.iter(f"{{{LINK}}}label"):
-                    resources.setdefault(lab.get(_x("label")), []).append(lab)
+                resources: dict[str | None, list[tuple[str | None, int, str]]] = {}
+                for lab in link.iter(f"{{{LINK}}}label"):  # role, language rank and text, once each
+                    rank = 0 if (lab.get(XML_LANG) or "").lower().startswith("en") else 1
+                    resources.setdefault(lab.get(_x("label")), []).append(
+                        (lab.get(_x("role")), rank, " ".join("".join(lab.itertext()).split())))
                 for arc in link.iter(f"{{{LINK}}}labelArc"):
-                    for owner in locs.get(arc.get(_x("from")), []):
-                        for lab in resources.get(arc.get(_x("to")), []):
-                            text = " ".join("".join(lab.itertext()).split())
-                            role = lab.get(_x("role"))
+                    owners, found = locs.get(arc.get(_x("from")), []), resources.get(arc.get(_x("to")), [])
+                    pairs += len(owners) * len(found)
+                    _within_the_cap(pairs)
+                    for owner in owners:
+                        for role, rank, text in found:
                             if role == DOCUMENTATION_ROLE:
-                                info.definitions.setdefault(owner, text)
+                                known = definitions.setdefault(owner, [])
+                                known.append((rank, len(known), text))
                             elif role == LABEL_ROLE:
-                                rank = 0 if (lab.get(XML_LANG) or "").lower().startswith("en") else 1
                                 labels.setdefault(owner, []).append((rank, text))
+    info.definitions = {c: min(found)[2] for c, found in definitions.items()}
     info.labels = {c: min(found)[1] for c, found in labels.items()}
     for found in info.anchors.values():
         found.sort(key=lambda a: (a["relation"], a["concept"]))

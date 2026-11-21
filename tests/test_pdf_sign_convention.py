@@ -30,10 +30,12 @@ def test_the_stored_signs_hold_in_the_sec_golden_facts(capsys, tmp_path, ticker)
 
 # Exact (line, year, stored value) a company's ESEF reports with the sign the list never stores, and that is
 # right. PLUXEE acquisitions 2024: a real net inflow. Pluxee's 2024 annual report (sha256
-# 8ae06b28041c8e00c97156c8d0ab14b9c402507f6e877ca5fe2bd0c927f5792e), consolidated cash flow statement, pdf
-# page 94 (printed 92), prints "Business combinations (net of cash acquired)(2) 4.1 62 -"; footnote 2:
-# a business in Brazil acquired in June 2024 (checked by the controller, Plan 7 Task 9, fix round 1). The
-# engine stores it as +62,000,000 and is right. Never a skip of a line, a year or a company.
+# 8ae06b28041c8e00c97156c8d0ab14b9c402507f6e877ca5fe2bd0c927f5792e), consolidated cash flow statement,
+# pdf page 94 (printed 92), prints "Business combinations (net of cash acquired)(2) 4.1 62 -". Its footnote 2
+# says: "Including 65 million euros corresponding to cash and cash equivalents held by Ben (Santander's
+# Employee Benefits activity in Brazil), acquired on June 2024". So the net 62 is an inflow: the cash
+# acquired exceeded the price paid (checked by the controller, Plan 7 Task 9, fix round 1). The engine stores
+# +62,000,000 and is right. Never a skip of a line, a year or a company.
 SIGN_EXCEPTIONS = {"PLUXEE": (("acquisitions", 2024, "62000000.0"),)}
 
 
