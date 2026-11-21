@@ -24196,3 +24196,11 @@ old = '''            if entry.get("id") in pdfs and not entry.get("text_path"):'
 new = '''            if False:'''
 tests = ["tests/test_audit_copy.py"]
 note = "the PDF of a share count listed among the documents has no text and stops the audit copy"
+
+[[mutation]]
+task = "p7-review-1d"
+file = "src/valor/report.py"
+old = '''    if "price_given_by_hand" in codes and (read_from := (price.get("detail") or {}).get("read_from")):'''
+new = '''    if False and (read_from := (price.get("detail") or {}).get("read_from")):'''
+tests = ["tests/test_report.py"]
+note = "the source Josemi says he read a hand price on is kept in the run but never reaches the caveat the note shows"

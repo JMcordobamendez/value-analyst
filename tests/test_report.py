@@ -1668,3 +1668,22 @@ def test_net_debt_carries_a_footnote_on_the_client_funds_only_for_a_company_with
     analysis = analysis_with_float()
     assert f"\n- {note}\n" in summary_figures(analysis)
     assert note not in metrics_tables(with_funds)["metrics_cash"]
+
+
+def test_the_hand_price_line_names_the_source_the_person_said_they_read():
+    analysis = analysis_stub()
+    analysis["xbrl_lag"] = None
+    analysis["market"] = {
+        "quote": {"price_date": "2026-10-20"},
+        "price": cell("10", "Q") | {"notes": ["price_given_by_hand", "price_not_checked"],
+                                    "detail": {"read_from": "Google Finance (cierre)"}}}
+    assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente; "
+            "fuente indicada al darlo: Google Finance (cierre) "
+            "(price_given_by_hand, price_not_checked)") in _price_lines(analysis)
+    del analysis["market"]["price"]["detail"]
+    assert all("fuente indicada" not in line for line in _price_lines(analysis))
+
+
+def _price_lines(analysis):
+    from valor.report import _price_line
+    return [f"- {line}" for line in _price_line(analysis, [])]

@@ -734,6 +734,8 @@ def _price_line(analysis: dict[str, Any], cells: Iterable[dict[str, Any] | None]
     if any("price_before_balance" in (c or {}).get("notes", ()) for c in cells):
         codes.append("price_before_balance")
     parts = [PRICE_NOTES_ES[n] for n in codes]
+    if "price_given_by_hand" in codes and (read_from := (price.get("detail") or {}).get("read_from")):
+        parts.append(f"fuente indicada al darlo: {clean(str(read_from))}")  # where he says he read it
     if quote.get("price_date"):
         parts.insert(0, f"cotización del {quote['price_date']}")
     out = [f"Precio: {'; '.join(parts)} ({', '.join(codes)})" if codes else

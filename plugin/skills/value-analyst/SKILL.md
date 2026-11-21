@@ -191,19 +191,23 @@ Each step names the command it runs; the fields and codes written after a comman
    - `agreed`: go on.
    - `manual`: go on, but read `hint`: if it says the price was not checked, or was checked against an
      inferred date, the note says it is Josemi's own reading.
-   - `single_source`: there is no quote yet. Read `hint` and the close of that date on Google Finance (or
-     Josemi's broker), and give it with `valor quote <TICKER> --price <close> --date <date> --currency
-     <ccy> --source "Google Finance"` (repeat `--adr-ratio` if `hint` says so).
-   - `disagree`: what you typed differs from the stored close. Read `hint`, check that you read the close of
-     that date in the same currency and give it again. If it still disagrees there is no quote: go on without
-     a price, say so to Josemi, and the price-dependent figures are «no lo sé».
-   - `unavailable`: no source answered (`quote.detail.reason` says why). Tell Josemi; if he gives his own
-     reading, store it with the same command and `--price` (it will be `manual`); otherwise go on without a
-     price as above.
+   - `single_source`: there is no quote yet. The session never types a price it read itself: it asks Josemi
+     for the close and its date (`hint` says which day and currency). If he gives them, store only the close
+     Josemi gives with `valor quote <TICKER> --price <close> --date <date> --currency <ccy> --source "<where he
+     read it>"` (repeat `--adr-ratio` if `hint` says so). If he gives none, or the session runs headless with
+     no one to ask, the quote stays null and the note says «no lo sé» for the price and for every figure that
+     needs it (the multiples, the yields over the EV, the price-based criteria).
+   - `disagree`: what Josemi gave differs from the stored close. Read `hint`, ask him to check that he read the
+     close of that date in the same currency and to give it again. If it still disagrees there is no quote: go
+     on without a price, say so to Josemi, and the price-dependent figures are «no lo sé».
+   - `unavailable`: no source answered (`quote.detail.reason` says why). Tell Josemi and ask him for the
+     close and its date as under `single_source`; if he gives none, or no one is there to ask, go on without a
+     price: the quote stays null and the price-dependent figures are «no lo sé».
    - Any other value: stop and tell Josemi.
 
-   Alpha Vantage gives only US symbols: for an ESEF filer expect `single_source` or `unavailable` and give
-   the close of its home exchange as above, in its currency (`--currency EUR`, `GBP`; never pence).
+   Alpha Vantage gives only US symbols: for an ESEF filer expect `single_source` or `unavailable`, so the
+   price comes from Josemi, in the currency of its home exchange (`--currency EUR`, `GBP`; never pence), or
+   there is none.
 
    Then `valor fx <CCY>...` (every reporting currency of the company and of its peers: USD, EUR,
    GBP; read `currencies`), and fetch

@@ -157,7 +157,8 @@ def test_the_price_ratios_are_those_of_the_stored_quote_as_metrics_prints_them(c
     assert (Decimal(price["value"]), price["mark"]) == (Decimal(10), "Q")
     assert f"| Precio | {spanish(Decimal(price['value']), 2)} {price['mark']} |" in out["tables"]["market"]
     assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra "
-            "fuente (price_given_by_hand, price_not_checked)") in out["tables"]["market"]
+            "fuente; fuente indicada al darlo: Google Finance "
+            "(price_given_by_hand, price_not_checked)") in out["tables"]["market"]
     # the gaps are those of `valor metrics`: no cover share count, so no market cap, no PER
     no_shares = "missing_input:shares(cover_share_count_not_available)"
     assert metrics["market"]["market_cap"]["reason"] == no_shares
