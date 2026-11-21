@@ -17,6 +17,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from valor.http import redact_url_secrets
 from valor.store import Document
 
 RUN_FORMAT = "valor-run/1"
@@ -71,7 +72,7 @@ def document_entries(documents: Iterable[Document]) -> list[dict[str, Any]]:
         # a PDF report is stored under the key ``pdf:<sha>`` (the store finds it by ``url``): the address
         # its import declared goes apart, for the sources table
         if doc.kind == "pdf_report" and (address := web_address((doc.detail or {}).get("url"))):
-            entry["address"] = address
+            entry["address"] = redact_url_secrets(address)  # the run goes to the auditors
         out.append({**entry,
                     "text_path": str(path),
                     "text_sha256": sha256_file(path) if path.is_file() else None})

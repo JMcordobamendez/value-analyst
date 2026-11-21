@@ -24745,3 +24745,11 @@ old = '''    if len(changes) > CONCEPT_ROWS + 1:'''
 new = '''    if len(changes) > CONCEPT_ROWS:'''
 tests = ["tests/test_identity_table.py"]
 note = "a single hidden concept change is folded into «1 métricas más»"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/runfile.py"
+old = '''            entry["address"] = redact_url_secrets(address)  # the run goes to the auditors'''
+new = '''            entry["address"] = address  # the run goes to the auditors'''
+tests = ["tests/test_run_cli.py"]
+note = "a tokenised download address reaches the run file"

@@ -464,3 +464,17 @@ def test_a_document_entry_carries_its_fetch_date_and_a_pdf_report_its_real_url(t
                 "ftp://h.example/x.pdf", 7):
         [none] = document_entries([doc("pdf_report", "pdf:" + "cd" * 32, {"url": bad})])
         assert "address" not in none and none["url"] == "pdf:" + "cd" * 32  # never invented, never raw
+
+
+def test_the_address_of_a_pdf_report_in_the_run_hides_its_secrets(tmp_path):
+    from valor.runfile import document_entries
+    from valor.store import Document
+
+    text = tmp_path / "t.txt"
+    text.write_text("x", encoding="utf-8")
+    doc = Document(url="pdf:" + "ab" * 32, company_id="x", kind="pdf_report", raw_path="r",
+                   text_path=str(text), sha256="0" * 64, fetched_on="d", accession="a",
+                   detail={"url": "https://www.afm.example/dl?file=1&token=SECRET123"})
+    [entry] = document_entries([doc])
+    assert entry["address"] == "https://www.afm.example/dl?file=1&token=<redacted>"
+    assert "SECRET123" not in json.dumps(entry)
