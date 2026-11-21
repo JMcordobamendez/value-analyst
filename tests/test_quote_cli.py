@@ -99,8 +99,8 @@ def test_one_source_is_a_null_quote_and_the_hint_does_not_repeat_its_figure(
     assert out["quote"]["detail"]["sources"]["alphavantage"]["price"] == "12.5"
     hint = out["hint"]
     assert "12.5" not in hint and "12.1" not in hint  # confirming must not be copying
-    assert "<close read there>" in hint and "--date 2026-10-20 --currency USD" in hint
-    assert '--source "Google Finance"' in hint
+    assert "<close Josemi gives>" in hint and "--date 2026-10-20 --currency <its currency>" in hint
+    assert '--source "<where he read it>"' in hint
     row = stored(online)
     assert row.price is None and row.fetched_at.startswith("2026-10-21T10:00:01")
     assert KEY not in text and KEY not in json.dumps(row.detail)
@@ -509,3 +509,43 @@ def test_the_key_length_limits_are_eight_and_sixty_four(tmp_path, length, accept
 def test_redact_strips_the_tokens_it_is_given():
     from valor.redact import redact
     assert redact("key abc123 here", [], tokens=["  abc123\n"]) == "key <redacted> here"
+
+
+def test_the_single_source_hint_asks_josemi_and_never_tells_the_session_to_type_a_close_it_read(
+        capsys, online, monkeypatch):
+    hint = json.loads(fetched_and_asked(capsys, online, monkeypatch)[1])["hint"]
+    assert "Ask Josemi" in hint and "never types a close it read itself" in hint
+    assert "type what it shows" not in hint and "Google Finance" not in hint
+
+
+def test_the_unavailable_hint_asks_josemi_and_says_that_without_his_close_there_is_no_price(
+        capsys, online, monkeypatch):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    limit = json.dumps({"Information": "Our standard API rate limit is 25 requests per day."})
+    answer(monkeypatch, TIME_SERIES_DAILY=limit.encode())
+    out = run_json(capsys, online, "quote", "ACME")[1]
+    assert out["quote"]["status"] == "unavailable"
+    assert "Ask Josemi" in out["hint"] and "no lo sé" in out["hint"]
+
+
+def test_a_fetch_with_no_price_does_not_hide_a_price_josemi_gave_for_that_session(
+        capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)
+    run(capsys, online, "quote", "ACME", "--price", "12.52", *HAND)
+    before = stored(online)
+    answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*BARS, symbol="ACME"))
+    code, out = run_json(capsys, online, "quote", "ACME")
+    assert code == 0 and out["quote"]["status"] == "manual" and out["quote"]["price"] == "12.52"
+    assert "kept" in out["hint"]
+    assert stored(online) == before  # nothing was stored over it
+
+
+def test_a_fetch_that_sees_a_newer_session_than_the_hand_price_does_supersede_it(
+        capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)
+    run(capsys, online, "quote", "ACME", "--price", "12.10", "--date", "2026-10-19", "--currency", "USD",
+        "--source", "Google Finance")
+    assert stored(online).status == "manual"
+    answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*BARS, symbol="ACME"))
+    out = run_json(capsys, online, "quote", "ACME")[1]
+    assert out["quote"]["status"] == "single_source" and stored(online).price is None

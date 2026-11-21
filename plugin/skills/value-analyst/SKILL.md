@@ -189,6 +189,7 @@ Each step names the command it runs; the fields and codes written after a comman
 5. **The figures.** `valor quote <TICKER>` stores the close Alpha Vantage gives. Read `quote.status` and act
    on each value:
    - `agreed`: go on.
+   (If Josemi's own price for that session is already stored, `valor quote` keeps it and its hint says «kept».)
    - `manual`: go on, but read `hint`: if it says the price was not checked, or was checked against an
      inferred date, the note says it is Josemi's own reading.
    - `single_source`: there is no quote yet. The session never types a price it read itself: it asks Josemi

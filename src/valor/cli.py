@@ -974,6 +974,20 @@ def _inferred_note(inference: str) -> str:
             "holiday is possible) before trusting it, and use the date of the close you read.")
 
 
+def _hand_price_to_keep(ctx: Context, company: Company, decision: market.Decision,
+                        detail: dict[str, Any]) -> QuoteRow | None:
+    """The stored price Josemi gave, when a fetch that gives no price would hide it: a manual price whose
+    session is the one the fetch saw or a later one. A fetch that sees a newer session (or none at all, as
+    when no source answers) is stored, as before."""
+    previous = ctx.store.latest_quote(company.company_id)
+    seen = (detail.get("sources") or {}).get("alphavantage") or {}
+    if (decision.price is None and previous is not None and previous.status == "manual"
+            and previous.price is not None and previous.price_date and seen.get("price_date")
+            and previous.price_date >= seen["price_date"]):
+        return previous
+    return None
+
+
 def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, Any],
                 check: dict[str, Any], adr: Decimal | None) -> str | None:
     """What to do next. It never repeats Alpha Vantage's figure: to confirm a price is to read it
@@ -982,11 +996,14 @@ def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, A
     if decision.status == "single_source" and seen:
         hint = (f"one source only, so no quote yet: Alpha Vantage gave the {seen['price_kind']} of "
                 f"{seen['price_date']} ({seen['currency']}); the figure is not repeated here on "
-                "purpose. Read that day's close on an independent source (Google Finance, or your "
-                "broker's screen, with the date and the currency shown) and type what it shows: "
-                f"valor quote {company.ticker} --price <close read there> --date {seen['price_date']} "
-                f"--currency {seen['currency']} --source \"Google Finance\""
-                + (f" --adr-ratio {adr:f}" if adr else ""))
+                "purpose. Ask Josemi for that day's close, in the currency of the company's own exchange "
+                "(a US symbol of the same name may be another company): the session never types a close "
+                "it read itself. If he gives it: "
+                f"valor quote {company.ticker} --price <close Josemi gives> --date {seen['price_date']} "
+                f"--currency <its currency> --source \"<where he read it>\""
+                + (f" --adr-ratio {adr:f}" if adr else "")
+                + ". If he gives none (or no one can be asked) there is no quote and every figure that "
+                  "needs the price is «no lo sé»")
         if seen.get("date_inferred"):
             hint += _inferred_note(seen["date_inference"])
         return hint + "".join(f" ({note})" for note in detail["notes"])
@@ -998,6 +1015,10 @@ def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, A
         if check.get("date_inferred"):
             hint += _inferred_note("the weekday before Alpha Vantage's latest trading day")
         return hint
+    if decision.status == "unavailable":
+        return (f"no source answered ({decision.reason}): Ask Josemi for the close and its date; the session "
+                "never types a close it read itself. Without his close there is no quote and every figure "
+                "that needs the price is «no lo sé»")
     if decision.status == "manual" and check.get("date_inferred") and check.get("checked_against"):
         return ("checked against an INFERRED date (Alpha Vantage did not date its previous close): "
                 "make sure that day was a trading day (a holiday is possible); otherwise treat the "
@@ -1111,6 +1132,12 @@ def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
                 offline=ctx.config.offline, at=stamp)
     except market.QuoteError as exc:
         raise CliError("usage", str(exc)) from exc
+    if args.price is None and (kept := _hand_price_to_keep(ctx, company, decision, detail)) is not None:
+        _emit({"company": company.name, "reporting_currency": company.currency, "quote": asdict(kept),
+               "hint": "kept: Josemi's price for that session is stored and this fetch gave no price for a "
+                       "later one, so it is not stored over it (a manual price is replaced by a fetch only "
+                       "when the fetch sees a newer session or gives a price)"})
+        return
     # microseconds: two runs within one second must not collide on the (company, fetched_at) key
     row = QuoteRow(
         company.company_id, stamp.isoformat(timespec="microseconds"), decision.status,

@@ -24245,3 +24245,27 @@ old = '''"filed": None, "text_path": None, "text_sha256": None}'''
 new = '''"filed": None, "text_path": None}'''
 tests = ["tests/test_share_count_cli.py"]
 note = "the sources table calls the PDF of a count official and citable when it has no stored text"
+
+[[mutation]]
+task = "p7-review-1d"
+file = "src/valor/cli.py"
+old = '''                "purpose. Ask Josemi for that day's close, in the currency'''
+new = '''                "purpose. Read that day's close on an independent source and type what it shows, in the currency'''
+tests = ["tests/test_quote_cli.py"]
+note = "the single_source hint tells the session to read a close itself and type it"
+
+[[mutation]]
+task = "p7-review-1d"
+file = "src/valor/cli.py"
+old = '''            and previous.price_date >= seen["price_date"]):'''
+new = '''            and previous.price_date > "9999"):'''
+tests = ["tests/test_quote_cli.py"]
+note = "a fetch with no price is stored over the price Josemi gave for that same session"
+
+[[mutation]]
+task = "p7-review-1d"
+file = "src/valor/cli.py"
+old = '''            and previous.price_date >= seen["price_date"]):'''
+new = '''            and previous.price_date >= "0000"):'''
+tests = ["tests/test_quote_cli.py"]
+note = "a fetch that sees a newer session than Josemi's price is not stored: his old price stays for good"
