@@ -24155,3 +24155,19 @@ old = '''        if name == "metrics_solidity" and has_client_funds(analysis):''
 new = '''        if name == "metrics_solidity" and False:'''
 tests = ["tests/test_report.py"]
 note = "the float variant (funds less obligations) is computed but never rendered in the solidity table"
+
+[[mutation]]
+task = "p7-review-1b"
+file = "src/valor/report.py"
+old = '''        extra = [CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else []'''
+new = '''        extra = []'''
+tests = ["tests/test_report.py"]
+note = "the net debt of the solidity table gets no footnote that client funds are out of the cash"
+
+[[mutation]]
+task = "p7-review-1b"
+file = "src/valor/report.py"
+old = '''             *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]'''
+new = '''             ]'''
+tests = ["tests/test_report.py"]
+note = "the net debt of the summary figures gets no footnote that client funds are out of the cash"

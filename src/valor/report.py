@@ -333,7 +333,8 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     ev_based = [adjusted_row, conservative_row]  # the two yields over an EV
     extra = [*(_price_line(analysis, [cell for _, cell in ev_based])
                if any((c or {}).get("value") is not None for _, c in ev_based) else []),
-             *_balance_lines(ev_based), *basis_extra(years, analysis)]
+             *_balance_lines(ev_based), *basis_extra(years, analysis),
+             *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 
@@ -660,6 +661,9 @@ SHARES_WARNING = ("Por acción: {guard}; las cifras por acción de los informes 
                   "precio y el PER se rechaza")
 
 
+CLIENT_FUNDS_NOTE = ("Deuda neta: los fondos de clientes restringidos quedan fuera de la caja; el motor "
+                     "no separa la caja ligada al float pero no restringida, así que la caja neta "
+                     "puede incluirla")
 FLOAT_VARIANT = ("client_float", "Float neto (fondos de clientes − obligaciones)", "millions")
 
 
@@ -679,7 +683,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
             rows_def = [*rows_def, FLOAT_VARIANT]  # the variant of the spec: labelled, never the headline
         rows = [_line_row(label, [analysis["series"][group][key].get(y) for y in years], kind)
                 for key, label, kind in rows_def]
-        extra = []
+        extra = [CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else []
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(guard)))
         if name in REVENUE_TABLES:

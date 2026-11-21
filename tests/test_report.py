@@ -1654,3 +1654,17 @@ def test_the_net_float_variant_is_absent_without_a_client_funds_line_and_never_i
         "2023": cell(None, reason="missing_input:client_funds_assets@2023")}
     assert "Float neto" not in metrics_tables(stub)["metrics_solidity"]
     assert "Float neto" not in summary_figures(analysis_with_float())
+
+
+def test_net_debt_carries_a_footnote_on_the_client_funds_only_for_a_company_with_them():
+    note = ("Deuda neta: los fondos de clientes restringidos quedan fuera de la caja; el motor no separa "
+            "la caja ligada al float pero no restringida, así que la caja neta puede incluirla")
+    plain, analysis = metrics_stub(), analysis_stub()
+    assert note not in metrics_tables(plain)["metrics_solidity"]
+    assert note not in summary_figures(analysis)
+    with_funds = metrics_stub()
+    with_funds["series"]["solidity"]["client_float"] = {"2023": cell(-5_000_000)}
+    assert f"\n- {note}\n" in metrics_tables(with_funds)["metrics_solidity"]
+    analysis = analysis_with_float()
+    assert f"\n- {note}\n" in summary_figures(analysis)
+    assert note not in metrics_tables(with_funds)["metrics_cash"]
