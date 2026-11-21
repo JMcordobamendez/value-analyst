@@ -2,6 +2,7 @@
 extension (evidence for an override, never applied), read from a zip within limits."""
 
 import io
+import time
 import zipfile
 
 import pytest
@@ -326,9 +327,33 @@ def test_the_cap_counts_every_file_and_every_link_of_the_package_together(monkey
         read_package(_two_linkbase_package(1, links_per_file=3), EXT)  # 3 links a file: 6 in all
 
 
-def test_a_great_many_locators_of_one_label_keep_their_order_and_are_read_at_once():
-    n = 50_000  # a quadratic membership test over the list of a label took half a minute here
+def test_a_great_many_locators_of_one_label_keep_their_order_and_are_read_in_linear_time():
+    n = 50_000  # a quadratic membership test over the list of a label took 35 s here, the set 0.2 s
     locs = "".join(f'<link:loc xlink:type="locator" xlink:href="{IFRS}#ifrs-full_C{i}" xlink:label="o"/>'
                    for i in range(n))
-    info = read_package(_label_package(locs, _res("t", ROLE_LABEL, "en", "x"), _label_arc("o", "t")), EXT)
+    body = _label_package(locs, _res("t", ROLE_LABEL, "en", "x"), _label_arc("o", "t"))
+    started = time.perf_counter()
+    info = read_package(body, EXT)
+    assert time.perf_counter() - started < 5  # 20 times the linear cost, 7 times under the quadratic one
     assert list(info.labels) == [f"ifrs-full:C{i}" for i in range(n)]
+
+
+class _CountingExtensions(dict):
+    """The extensions dict of a read, counting how often a concept is tested against it."""
+
+    seen = 0
+
+    def __contains__(self, key):
+        type(self).seen += 1
+        return super().__contains__(key)
+
+
+def test_the_cap_refuses_a_definition_arc_before_walking_any_of_its_pairs(monkeypatch):
+    monkeypatch.setattr(package, "MAX_RELATIONSHIPS", 3)
+    _CountingExtensions.seen = 0
+    ifrs = "".join(f'<link:loc xlink:type="locator" xlink:href="{IFRS}#ifrs-full_{c}" xlink:label="w"/>'
+                   for c in ("Revenue", "RevenueFromSaleOfGoods"))
+    parts = [ifrs, _loc("n", "NetSales"), _loc("n", "TotalSales"), _wider_narrower("w", "n")]  # 2 x 2 = 4
+    with pytest.raises(PackageError, match="relationships"):
+        read_package(_definition_package(*parts), _CountingExtensions(EXT))
+    assert _CountingExtensions.seen == 0

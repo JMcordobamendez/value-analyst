@@ -24041,3 +24041,63 @@ old = '''                    pairs += len(owners) * len(found)'''
 new = '''                    pairs = len(owners) * len(found)'''
 tests = ["tests/test_esef_package.py"]
 note = "the cap counts the pairs of the whole package, not of each arc"
+
+[[mutation]]
+task = "p7-9"
+file = "src/valor/esef/package.py"
+old = '''                    pairs += len(owners) * len(found)
+                    _within_the_cap(pairs)
+                    for owner in owners:
+                        for role, rank, text in found:
+                            if role == DOCUMENTATION_ROLE:
+                                known = definitions.setdefault(owner, [])
+                                known.append((rank, len(known), text))
+                            elif role == LABEL_ROLE:
+                                labels.setdefault(owner, []).append((rank, text))'''
+new = '''                    pairs += len(owners) * len(found)
+                    for owner in owners:
+                        for role, rank, text in found:
+                            if role == DOCUMENTATION_ROLE:
+                                known = definitions.setdefault(owner, [])
+                                known.append((rank, len(known), text))
+                            elif role == LABEL_ROLE:
+                                labels.setdefault(owner, []).append((rank, text))
+                    _within_the_cap(pairs)'''
+tests = ["tests/test_esef_package.py"]
+note = "the cap refuses a label arc before any of its pairs is walked"
+
+[[mutation]]
+task = "p7-9"
+file = "src/valor/esef/package.py"
+old = '''                    pairs += len(wides) * len(narrows)
+                    _within_the_cap(pairs)
+                    for wide in wides:
+                        for narrow in narrows:
+                            if narrow.split(":")[0] in extensions and wide.startswith("ifrs-full:"):
+                                info.anchors.setdefault(narrow, []).append(
+                                    {"concept": wide, "relation": "narrower_than"})
+                            elif wide.split(":")[0] in extensions and narrow.startswith("ifrs-full:"):
+                                info.anchors.setdefault(wide, []).append(
+                                    {"concept": narrow, "relation": "wider_than"})'''
+new = '''                    pairs += len(wides) * len(narrows)
+                    for wide in wides:
+                        for narrow in narrows:
+                            if narrow.split(":")[0] in extensions and wide.startswith("ifrs-full:"):
+                                info.anchors.setdefault(narrow, []).append(
+                                    {"concept": wide, "relation": "narrower_than"})
+                            elif wide.split(":")[0] in extensions and narrow.startswith("ifrs-full:"):
+                                info.anchors.setdefault(wide, []).append(
+                                    {"concept": narrow, "relation": "wider_than"})
+                    _within_the_cap(pairs)'''
+tests = ["tests/test_esef_package.py"]
+note = "the cap refuses a definition arc before any of its pairs is walked"
+
+[[mutation]]
+task = "p7-9"
+file = "src/valor/esef/package.py"
+old = '''                    locs.setdefault(loc.get(_x("label")), {})[target] = None'''
+new = '''                    known = locs.setdefault(loc.get(_x("label")), {})
+                    if target not in list(known):
+                        known[target] = None'''
+tests = ["tests/test_esef_package.py"]
+note = "the locators of one label are deduplicated in linear time"

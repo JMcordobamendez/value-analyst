@@ -25,13 +25,18 @@ liabilities» row of the balance sheet, p. 109 of the 2026 report) had `label: N
   - the extension gaps that had no label with the old reader: Diageo 57 of 57, Pluxee 19 of 19, Unilever 46 of
     46 and Inditex 0 of 22, 122 concepts in all (by concept, not by gap row: the stored rows are concept x
     period x document);
-  - distinct concepts that gain a label in some package: 154 in that run (Diageo 66, Pluxee 26, Unilever 62,
-    Inditex 0). The first review counted 156 (the same three, plus Inditex 2) over all 11 Inditex package
-    files; the fetch reads only 6 of them, so the two figures are both reported here: they differ by the two
-    Inditex concepts, which sit in files the fetch does not read;
-  - Inditex lost labels of members only (`...EquityMethodMember`), in some packages (4 of the 6 the fetch
-    reads; 7 of its 11 files in the first review, from the report closing 2023-01-31 onwards), and no Inditex
+  - gain: 154 concepts are labelled by the current reader in some package the fetch reads and by the old reader
+    in none (Diageo 66, Pluxee 26, Unilever 62, Inditex 0). Inditex counts 0 because its one affected member,
+    `itx:ReservasDeInversionesContabilizadasSegunElMetodoDeLaParticipacionMember`, lost its label in 4 of the 6
+    packages the fetch reads (the report closing 2023-01-31 and the three after it) but kept it in the 2021 and
+    2022 ones, so the old reader did label it somewhere (checked with the tool: per package, old 46 -> 46,
+    46 -> 46, 23 -> 24, 22 -> 23, 22 -> 23, 22 -> 23 labels). The first review counted 156: a concept counted once
+    it lost its label in any of the 29 files, which adds that member and its English twin
+    (`...ReservesOfCompaniesAccountedForUsingTheEquityMethodMember`), which only the EN files, not read by the
+    fetch, carry. None of these figures (154, 156, and the 155 the second review got by counting only the packages the fetch reads) is stored: only gaps keep evidence, and no Inditex
     gap lost its label;
+  - in the packages the fetch reads, 4 of Inditex's 6 had fewer labels under the old reader (7 of its 11 files in
+    the first review, which counts the EN twins too), and always a member, never a gap concept;
   - the old figure of «609 labels» was the sum of labels added over 29 package reads (twins and files frozen
     twice counted again), not a count of labels, and is withdrawn.
   The evidence of a gap (label, definition, anchors) is only shown beside the gap and never applied by the
@@ -54,8 +59,11 @@ liabilities» row of the balance sheet, p. 109 of the 2026 report) had `label: N
   documentation whatever the order; the cap, over the reviewer's two quadratic shapes, refused at once), and
   `tests/test_esef_golden.py`, which now requires a label on every extension gap of the four companies when
   the package was read.
-- **Mutations** (task `p7-9`): last-resource-wins, last-locator-wins and the cap removed, each KILLED by
-  assertion.
+- **Mutations** (task `p7-9`, the rows of `tools/mutations.toml`, all KILLED by assertion): last resource
+  wins; last locator wins; the cap removed from the label arcs, and from the definition arcs; the pairs counted
+  per arc instead of in the whole package; the cap checked after the label arc is walked, and after the
+  definition arc is walked; the locator dedup by a list membership test (linear time, pinned by a bound of 5 s
+  against 35 s for the quadratic one).
 
 ### Finding 2: `acquisitions` 2024 is stored positive, and it is right
 
