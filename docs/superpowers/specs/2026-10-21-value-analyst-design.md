@@ -419,7 +419,9 @@ Each metric's mark is the weakest of its inputs'.
   or net debt, and the matching liabilities (vouchers in circulation,
   client fund obligations) are not financial debt. The Ficha shows both
   amounts. A variant that nets the float (funds − obligations) is shown,
-  labelled, never as the headline.
+  labelled, never as the headline. Cash tied to the float but unrestricted
+  is not separated by the engine: the note must say so when the company
+  publishes the split.
 - **Net financial debt** = financial debt − cash − highly liquid
   investments (the same netting as the EV). A negative value is shown as
   net cash.
@@ -428,8 +430,11 @@ Each metric's mark is the weakest of its inputs'.
   liabilities; + pension deficit − investments in associates.
   **Conservative EV** (Josemi, 2026-10-21) = market cap + total liabilities
   (all "pasivo exigible": financial debt, leases, trade payables,
-  provisions, pensions, deferred tax, other) + minorities − cash − highly
-  liquid investments. It treats every obligation as debt and credits no
+  provisions, pensions, deferred tax, other), **except the client-fund
+  obligations** (vouchers and cards in circulation), whose matching
+  client-fund assets are not credited either (see above) + minorities −
+  cash − highly liquid investments. It treats every other obligation as
+  debt and credits no
   operating asset other than liquid ones, so it is ≥ the adjusted EV with
   leases; shown in every report beside the headline, with its yield on
   normalised FCF before leases (lease cost is already in its liabilities).
