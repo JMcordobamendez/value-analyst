@@ -28,6 +28,7 @@ from valor.report import (
     Notes,
     figure,
     spanish,
+    with_float,
 )
 
 CURRENT = "current"  # the key of the only value of a figure that has no year
@@ -115,7 +116,7 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
             {y: line["values"].get(y) for y in years}, series=True)
     metric_years = [str(y) for y in analysis["fiscal_years"]]
     for _, (_, group, rows) in METRIC_GROUPS.items():
-        for key, label, kind in rows:
+        for key, label, kind in with_float(analysis, group, rows):
             # a share count is the one "millions" row of the metrics that is not money
             unit = ("shares" if key.startswith("shares_") and kind == "millions"
                     else "per_share" if kind == "plain" else "currency")

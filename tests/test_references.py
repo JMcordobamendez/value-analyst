@@ -256,3 +256,11 @@ def test_apple_has_the_year_to_date_block_and_both_sides_of_a_change(aapl_world)
     assert any(i.startswith("latest.ytd.") for i in ids)
     assert any(i.startswith("latest.quarter.") and i.endswith(".prior") for i in ids)
     assert any(i.startswith("latest.ytd.") and i.endswith(".prior") for i in ids)
+
+
+def test_the_net_float_is_a_quotable_figure_only_for_a_company_with_client_funds():
+    analysis, accounts, graham, latest = stubs()
+    assert "metric.client_float" not in build_references(analysis, accounts, graham, latest)
+    analysis["series"]["solidity"]["client_float"] = {"2022": cell("-5000000"), "2023": cell("-6000000")}
+    entry = build_references(analysis, accounts, graham, latest)["metric.client_float"]
+    assert entry["label"] == "Float neto (fondos de clientes − obligaciones)"

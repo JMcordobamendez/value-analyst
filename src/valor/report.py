@@ -661,16 +661,31 @@ SHARES_WARNING = ("Por acción: {guard}; las cifras por acción de los informes 
                   "precio y el PER se rechaza")
 
 
-CLIENT_FUNDS_NOTE = ("Deuda neta: los fondos de clientes restringidos quedan fuera de la caja; el motor "
-                     "no separa la caja ligada al float pero no restringida, así que la caja neta "
-                     "puede incluirla")
+CLIENT_FUNDS_NOTE = ("Deuda neta y VE: los fondos de clientes restringidos quedan fuera de la caja; el "
+                     "motor no separa la caja ligada al float pero no restringida, así que la caja que "
+                     "se resta puede incluirla")
+NO_OBLIGATIONS_NOTE = ("Float neto: las obligaciones con clientes no constan: el float neto es «no lo sé»")
 FLOAT_VARIANT = ("client_float", "Float neto (fondos de clientes − obligaciones)", "millions")
 
 
-def has_client_funds(analysis: dict[str, Any]) -> bool:
-    """Whether the company has a client-funds line: the float variant has a figure in some year."""
+def _float_cells(analysis: dict[str, Any]) -> list[dict[str, Any]]:
     cells = ((analysis.get("series") or {}).get("solidity") or {}).get("client_float") or {}
-    return any((c or {}).get("value") is not None for c in cells.values())
+    return [c or {} for c in cells.values()]
+
+
+def has_client_funds(analysis: dict[str, Any]) -> bool:
+    """Whether the company has a client-funds asset line: the float variant has a figure in some year,
+    or it lacks only the obligations (the calculation names the first missing line, the assets)."""
+    return any(c.get("value") is not None
+               or str(c.get("reason") or "").startswith("missing_input:client_funds_obligations")
+               for c in _float_cells(analysis))
+
+
+def with_float(analysis: dict[str, Any], group: str,
+               rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """The rows of a metrics group, with the net float variant at the end of the solidity ones when the
+    company has client funds."""
+    return [*rows, FLOAT_VARIANT] if group == "solidity" and has_client_funds(analysis) else rows
 
 
 def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
@@ -679,11 +694,13 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
     guard = (analysis.get("market") or {}).get("per_share_guard")
     out = {}
     for name, (title, group, rows_def) in METRIC_GROUPS.items():
-        if name == "metrics_solidity" and has_client_funds(analysis):
-            rows_def = [*rows_def, FLOAT_VARIANT]  # the variant of the spec: labelled, never the headline
+        rows_def = with_float(analysis, group, rows_def)  # the spec's variant, labelled
         rows = [_line_row(label, [analysis["series"][group][key].get(y) for y in years], kind)
                 for key, label, kind in rows_def]
         extra = [CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else []
+        if (name == "metrics_solidity" and has_client_funds(analysis)
+                and all(c.get("value") is None for c in _float_cells(analysis))):
+            extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(guard)))
         if name in REVENUE_TABLES:
@@ -793,7 +810,8 @@ def market_table(analysis: dict[str, Any]) -> str:
     years = set().union(*(cell_years(c) for c in cells))
     ev_based = [*ev_rows, *ratio_rows, *yield_rows]
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
-             *_balance_lines(ev_based), *basis_extra(years, analysis)]
+             *_balance_lines(ev_based), *basis_extra(years, analysis),
+             *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]
     return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
                  rows, notes, extra)
 
@@ -1371,7 +1389,7 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         for year in sorted(line["values"], key=int):
             read(line["label"], year, line["values"][year])
     for _, (_, group, rows) in METRIC_GROUPS.items():
-        for key, label, _ in rows:
+        for key, label, _ in with_float(analysis, group, rows):
             for year, cell in sorted((analysis.get("series", {}).get(group, {}).get(key) or {}).items()):
                 read(label, year, cell)
     for name, windows in analysis.get("averages", {}).items():

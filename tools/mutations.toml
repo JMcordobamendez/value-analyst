@@ -24151,8 +24151,8 @@ note = "a hash breaks between any two characters, digits included: half a number
 [[mutation]]
 task = "p7-review-1a"
 file = "src/valor/report.py"
-old = '''        if name == "metrics_solidity" and has_client_funds(analysis):'''
-new = '''        if name == "metrics_solidity" and False:'''
+old = '''    return [*rows, FLOAT_VARIANT] if group == "solidity" and has_client_funds(analysis) else rows'''
+new = '''    return rows'''
 tests = ["tests/test_report.py"]
 note = "the float variant (funds less obligations) is computed but never rendered in the solidity table"
 
@@ -24167,8 +24167,10 @@ note = "the net debt of the solidity table gets no footnote that client funds ar
 [[mutation]]
 task = "p7-review-1b"
 file = "src/valor/report.py"
-old = '''             *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]'''
-new = '''             ]'''
+old = '''             *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]
+    return table("summary_figures",'''
+new = '''             ]
+    return table("summary_figures",'''
 tests = ["tests/test_report.py"]
 note = "the net debt of the summary figures gets no footnote that client funds are out of the cash"
 
@@ -24269,3 +24271,45 @@ old = '''            and previous.price_date >= seen["price_date"]):'''
 new = '''            and previous.price_date >= "0000"):'''
 tests = ["tests/test_quote_cli.py"]
 note = "a fetch that sees a newer session than Josemi's price is not stored: his old price stays for good"
+
+[[mutation]]
+task = "p7-review-1b"
+file = "src/valor/report.py"
+old = '''             *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]
+    return table("market"'''
+new = '''             ]
+    return table("market"'''
+tests = ["tests/test_report.py"]
+note = "the EV of the market table subtracts the same cash and carries no footnote that client funds are out of it"
+
+[[mutation]]
+task = "p7-review-1b"
+file = "src/valor/report.py"
+old = '''               or str(c.get("reason") or "").startswith("missing_input:client_funds_obligations")'''
+new = '''               or False'''
+tests = ["tests/test_report.py"]
+note = "a company with only the client-funds assets line gets neither the footnote nor the net float row"
+
+[[mutation]]
+task = "p7-review-1b"
+file = "src/valor/report.py"
+old = '''            extra.append(NO_OBLIGATIONS_NOTE)'''
+new = '''            pass'''
+tests = ["tests/test_report.py"]
+note = "with the obligations unknown the table does not say the net float is «no lo sé»"
+
+[[mutation]]
+task = "p7-review-1a"
+file = "src/valor/report.py"
+old = '''        for key, label, _ in with_float(analysis, group, rows):'''
+new = '''        for key, label, _ in rows:'''
+tests = ["tests/test_report.py"]
+note = "a gap of the net float row never reaches «Lo que no sé»"
+
+[[mutation]]
+task = "p7-review-1a"
+file = "src/valor/references.py"
+old = '''        for key, label, kind in with_float(analysis, group, rows):'''
+new = '''        for key, label, kind in rows:'''
+tests = ["tests/test_references.py"]
+note = "the net float row has no reference, so a note cannot quote it"

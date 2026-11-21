@@ -1657,8 +1657,9 @@ def test_the_net_float_variant_is_absent_without_a_client_funds_line_and_never_i
 
 
 def test_net_debt_carries_a_footnote_on_the_client_funds_only_for_a_company_with_them():
-    note = ("Deuda neta: los fondos de clientes restringidos quedan fuera de la caja; el motor no separa "
-            "la caja ligada al float pero no restringida, así que la caja neta puede incluirla")
+    note = ("Deuda neta y VE: los fondos de clientes restringidos quedan fuera de la caja; el motor no "
+            "separa la caja ligada al float pero no restringida, así que la caja que se resta puede "
+            "incluirla")
     plain, analysis = metrics_stub(), analysis_stub()
     assert note not in metrics_tables(plain)["metrics_solidity"]
     assert note not in summary_figures(analysis)
@@ -1687,3 +1688,41 @@ def test_the_hand_price_line_names_the_source_the_person_said_they_read():
 def _price_lines(analysis):
     from valor.report import _price_line
     return [f"- {line}" for line in _price_line(analysis, [])]
+
+
+def test_the_footnote_also_covers_the_ev_of_the_market_table():
+    analysis = market_world()
+    assert "Deuda neta y VE:" not in market_table(analysis)
+    analysis["series"]["solidity"] = {"client_float": {"2023": cell(-5)}}
+    assert "\n- Deuda neta y VE: los fondos de clientes restringidos" in market_table(analysis)
+
+
+ONLY_ASSETS = {"2023": cell(None, reason="missing_input:client_funds_obligations@2023")}
+
+
+def test_a_company_with_only_the_assets_line_gets_the_note_and_a_net_float_that_is_no_lo_se():
+    stub = metrics_stub()
+    stub["series"]["solidity"]["client_float"] = ONLY_ASSETS
+    solidity = metrics_tables(stub)["metrics_solidity"]
+    assert "Deuda neta y VE: los fondos de clientes restringidos" in solidity
+    assert "| Float neto (fondos de clientes − obligaciones) | — [1] |" in solidity
+    assert "las obligaciones con clientes no constan: el float neto es «no lo sé»" in solidity
+    analysis = analysis_stub()
+    analysis["series"]["solidity"]["client_float"] = ONLY_ASSETS
+    assert "Deuda neta y VE:" in summary_figures(analysis)
+
+
+def test_a_company_without_either_line_has_no_float_row_note_or_gap_line():
+    stub = metrics_stub()
+    stub["series"]["solidity"]["client_float"] = {
+        "2023": cell(None, reason="missing_input:client_funds_assets@2023")}
+    solidity = metrics_tables(stub)["metrics_solidity"]
+    assert "Float neto" not in solidity and "Deuda neta y VE" not in solidity
+
+
+def test_a_gap_of_the_net_float_reaches_lo_que_no_se():
+    from valor.report import unknowns_tables
+
+    analysis = {"series": {"solidity": {"client_float": ONLY_ASSETS}}, "averages": {}}
+    (block,) = unknowns_tables(analysis, {"lines": []}).values()
+    assert "Float neto (fondos de clientes − obligaciones)" in block
