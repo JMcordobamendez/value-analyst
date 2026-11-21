@@ -660,12 +660,23 @@ SHARES_WARNING = ("Por acción: {guard}; las cifras por acción de los informes 
                   "precio y el PER se rechaza")
 
 
+FLOAT_VARIANT = ("client_float", "Float neto (fondos de clientes − obligaciones)", "millions")
+
+
+def has_client_funds(analysis: dict[str, Any]) -> bool:
+    """Whether the company has a client-funds line: the float variant has a figure in some year."""
+    cells = ((analysis.get("series") or {}).get("solidity") or {}).get("client_float") or {}
+    return any((c or {}).get("value") is not None for c in cells.values())
+
+
 def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
     years = [str(y) for y in analysis["fiscal_years"]]
     unit = f"millones de {analysis['currency']}, salvo ratios y por acción"
     guard = (analysis.get("market") or {}).get("per_share_guard")
     out = {}
     for name, (title, group, rows_def) in METRIC_GROUPS.items():
+        if name == "metrics_solidity" and has_client_funds(analysis):
+            rows_def = [*rows_def, FLOAT_VARIANT]  # the variant of the spec: labelled, never the headline
         rows = [_line_row(label, [analysis["series"][group][key].get(y) for y in years], kind)
                 for key, label, kind in rows_def]
         extra = []

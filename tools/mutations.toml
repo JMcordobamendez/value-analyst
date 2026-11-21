@@ -24147,3 +24147,11 @@ old = '''BREAK_POINT = re.compile(r"(?<=[a-f])(?=[0-9a-f])|(?<=[0-9])(?=[a-f])")
 new = '''BREAK_POINT = re.compile(r"(?<=[0-9a-f])(?=[0-9a-f])")'''
 tests = ["tests/test_pdfcheck.py", "tests/test_pdfreport.py"]
 note = "a hash breaks between any two characters, digits included: half a number on the page and check-pdf reads a figure nobody checked"
+
+[[mutation]]
+task = "p7-review-1a"
+file = "src/valor/report.py"
+old = '''        if name == "metrics_solidity" and has_client_funds(analysis):'''
+new = '''        if name == "metrics_solidity" and False:'''
+tests = ["tests/test_report.py"]
+note = "the float variant (funds less obligations) is computed but never rendered in the solidity table"

@@ -1632,3 +1632,25 @@ def test_the_latest_market_table_does_not_call_an_annual_report_count_a_cover_on
     latest["market"]["shares"] = OFFICIAL_SHARES
     text = latest_market_tables(latest, market_world())["latest_market"]
     assert "de la portada" not in text and "recuento del informe anual del 2026-08-31" in text
+
+
+def test_the_solidity_table_shows_the_net_float_variant_for_a_company_with_client_funds():
+    stub = metrics_stub()
+    stub["series"]["solidity"]["client_float"] = {"2023": cell(-2_984_000)}
+    solidity = metrics_tables(stub)["metrics_solidity"]
+    assert "| Float neto (fondos de clientes − obligaciones) | -3,0 ✓ |" in solidity
+
+
+def analysis_with_float():
+    analysis = analysis_stub()
+    analysis["series"]["solidity"]["client_float"] = {"2023": cell(-5)}
+    return analysis
+
+
+def test_the_net_float_variant_is_absent_without_a_client_funds_line_and_never_in_the_summary():
+    stub = metrics_stub()
+    assert "Float neto" not in metrics_tables(stub)["metrics_solidity"]
+    stub["series"]["solidity"]["client_float"] = {
+        "2023": cell(None, reason="missing_input:client_funds_assets@2023")}
+    assert "Float neto" not in metrics_tables(stub)["metrics_solidity"]
+    assert "Float neto" not in summary_figures(analysis_with_float())
