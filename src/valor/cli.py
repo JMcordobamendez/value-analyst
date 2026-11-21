@@ -1647,6 +1647,14 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
            "text_layer_pages": got.text_layer_pages, "url": got.url})
 
 
+def _printed_page_arg(value: str) -> pdf_text.Page:
+    """``12`` is the plain page 12 and ``F-12`` the prospectus's page F-12: two pages that never meet."""
+    label = pdf_text.page_label(value.strip())
+    if label is None:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a printed page: a number, or F-<n>")
+    return label
+
+
 def cmd_pdf_locate(config: Config, args: argparse.Namespace) -> None:
     """The PDF pages that print a page number of the report (``text.locate``: either half of a spread)."""
     pdf = Path(args.pdf)
@@ -2024,7 +2032,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_pdf_fetch, on_files=True)
     s = sub.add_parser("pdf-locate", help="the PDF pages that print a page number of the report")
     s.add_argument("pdf", help="the PDF")
-    s.add_argument("printed", type=int, help="the number printed on the page")
+    s.add_argument("printed", type=_printed_page_arg,
+                   help="the number printed on the page; F-<n> for a financial page of a prospectus")
     s.set_defaults(func=cmd_pdf_locate, on_files=True)
     s = sub.add_parser("pdf-rasterise", help="pages of a PDF as PNG files, for reading what text cannot give")
     s.add_argument("pdf", help="the PDF")

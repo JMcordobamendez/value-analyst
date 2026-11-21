@@ -22,12 +22,29 @@ RASTER_DPI = 200  # not pdfpages.PAGE_DPI (110): that one is for looking at fort
 EDGE_ROWS = 3  # the printed page number is one of the first or last rows
 PAGE_WORD = re.compile(r"(?:page|p[aá]gina|seite|s\.)\s*(\d{1,4})", re.IGNORECASE)
 LONE_NUMBER = re.compile(r"\d{1,4}")
+# a prospectus numbers its financial statements F-1, F-2, ...: a page of its own series, never page 1 or 2
+# of the main document; any hyphen or dash the font draws between the letter and the digits reads the same
+F_NUMBER = re.compile(r"F[-\u2010\u2011\u2012\u2013\u2212](\d{1,4})")
 TITLE_HEIGHT_TOLERANCE = 2.0  # pt: a running title sits at the same height on every page
 EDGE_MARGIN = 0.2  # a running title or a pair of numbers sits in the top or bottom fifth of the sheet
 SIDEWAYS = 0.1  # a line whose direction leans more than this (sine) from the horizontal runs sideways
 BOX_TOLERANCE = 1.0  # pt: a word's box lies within its line's, up to this
 MIN_YEAR, MAX_YEAR = 1900, 2100  # a year is never a page number
 MIN_TITLE_WORDS = 3  # a running title is a phrase: «Total 17» on two pages is a table row, not a title
+
+
+Page = int | str  # a plain printed page is its number; an F-page is the text "F-<n>"
+
+
+def page_label(token: str) -> Page | None:
+    """The printed page a token names: ``12`` for «12», ``"F-12"`` for «F-12» (any hyphen), else ``None``.
+    The two series never meet: an F-page is not the plain page with the same digits."""
+    if LONE_NUMBER.fullmatch(token):
+        return int(token)
+    match = F_NUMBER.fullmatch(token)
+    if match and int(match.group(1)) >= 1:  # there is no page F-0, as there is no page 0
+        return f"F-{int(match.group(1))}"
+    return None
 
 
 class TextError(Exception):
@@ -223,10 +240,10 @@ def figures(row: Row, *, decimal: str, thousands: str) -> list[Figure]:
     return out
 
 
-def _printed_candidates(row: Row) -> set[int]:
+def _printed_candidates(row: Row) -> set[Page]:
     text = row.text.strip()
-    if LONE_NUMBER.fullmatch(text):
-        return {int(text)}
+    if (label := page_label(text)) is not None:
+        return {label}
     match = PAGE_WORD.fullmatch(text)
     return {int(match.group(1))} if match else set()
 
@@ -238,7 +255,7 @@ class _Edge:
     page: int
     row: Row
     tokens: tuple[str, ...]
-    key: tuple[str, ...]  # the words that are not integers, case-folded, in order
+    key: tuple[str, ...]  # the words that are not page labels (integers or F-n), case-folded, in order
     ints: tuple[tuple[int, int, str], ...]  # (token index, words before it, text)
     margin: bool  # the row sits in the top or the bottom fifth of the sheet
 
@@ -254,7 +271,7 @@ def _edge(page: int, row: Row, height: float) -> _Edge:
     tokens = tuple(row.text.split())
     key, ints = [], []
     for i, token in enumerate(tokens):
-        if LONE_NUMBER.fullmatch(token):
+        if page_label(token) is not None:
             ints.append((i, len(key), token))
         else:
             key.append(token.casefold())
@@ -311,7 +328,21 @@ def _unshared(edge: _Edge, other: _Edge) -> list[int]:
     return left
 
 
-def _title_number(edge: _Edge, index: _Index) -> int | None:
+F_ALONE = re.compile(r"F[-\u2010-\u2013\u2212]?", re.IGNORECASE)
+DASH_ALONE = re.compile(r"[-\u2010-\u2013\u2212]")
+
+
+def _after_an_f(tokens: tuple[str, ...], i: int) -> bool:
+    """The token before ``tokens[i]`` is an F (with or without its hyphen), or a lone hyphen after an F."""
+    if i >= 1 and F_ALONE.fullmatch(tokens[i - 1]):
+        return True
+    return i >= 2 and DASH_ALONE.fullmatch(tokens[i - 1]) is not None and tokens[i - 2].casefold() == "f"
+
+
+SPLIT_F = object()  # a row that reads as a page number split from its F: the page is then ambiguous
+
+
+def _title_number(edge: _Edge, index: _Index) -> Page | object | None:
     """The page number of a row that is a running title with a number at one end, or ``None``.
 
     Another page has a row with the same words; the integers the two rows share, at the same place among
@@ -333,13 +364,15 @@ def _title_number(edge: _Edge, index: _Index) -> int | None:
     (left,) = remainders
     if len(left) != 1 or left[0] not in (0, len(edge.tokens) - 1):
         return None
-    return int(edge.tokens[left[0]])
+    if _after_an_f(edge.tokens, left[0]):
+        return SPLIT_F  # «F- 12», «F - 12»: an F-page whose label the text layer split, never the plain 12
+    return page_label(edge.tokens[left[0]])
 
 
-def _number_of(edges: tuple[_Edge, ...], index: _Index) -> int | None:
+def _number_of(edges: tuple[_Edge, ...], index: _Index) -> Page | None:
     """The page number among these edge rows: a lone number or a page word, or a running title with a
     number. The two kinds must agree; two different numbers give ``None``."""
-    found: set[int] = set()
+    found: set[Page] = set()
     for edge in edges:
         if not edge.row.upright:  # sideways text: a column of a table turned on its side
             continue
@@ -348,33 +381,36 @@ def _number_of(edges: tuple[_Edge, ...], index: _Index) -> int | None:
             found |= marked
         else:
             number = _title_number(edge, index)
+            if number is SPLIT_F:
+                return None  # the row is refused, and the page with it: another number must not win
             if number is not None:
                 found.add(number)
     found.discard(0)
-    found = {n for n in found if not MIN_YEAR <= n <= MAX_YEAR}
+    found = {n for n in found if not (type(n) is int and MIN_YEAR <= n <= MAX_YEAR)}
     return found.pop() if len(found) == 1 else None
 
 
-def _page_numbers(info: _PageEdges, index: _Index) -> tuple[int, ...]:
+def _page_numbers(info: _PageEdges, index: _Index) -> tuple[Page, ...]:
     single = _number_of(info.whole, index)
     if not info.spread:
         return (single,) if single else ()
     left, right = (_number_of(half, index) for half in info.halves)
     if left is not None and right is not None:
-        if right == left + 1:
+        # a spread prints consecutive plain pages; an F-page is no pair, so two F-pages are no spread
+        if type(left) is int and type(right) is int and right == left + 1:
             return (left, right) if single is None else ()
         return (single,) if single else ()
     return (single,) if single else ()
 
 
 @lru_cache(maxsize=8)
-def _numbers(path: str, version: tuple[int, int, int, int]) -> tuple[tuple[int, ...], ...]:
+def _numbers(path: str, version: tuple[int, int, int, int]) -> tuple[tuple[Page, ...], ...]:
     """The printed numbers of every page of the file, in one pass over it."""
     index = _index(path, version)
     return tuple(_page_numbers(info, index) for info in index.pages)
 
 
-def _all_numbers(pdf: Path) -> tuple[tuple[int, ...], ...]:
+def _all_numbers(pdf: Path) -> tuple[tuple[Page, ...], ...]:
     try:
         stat = Path(pdf).stat()
     except OSError as exc:
@@ -384,7 +420,7 @@ def _all_numbers(pdf: Path) -> tuple[tuple[int, ...], ...]:
     return _numbers(str(pdf), (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
 
 
-def printed_numbers(pdf: Path, page: int) -> tuple[int, ...]:
+def printed_numbers(pdf: Path, page: int) -> tuple[Page, ...]:
     """The numbers the page prints for itself: ``()`` when unknown, ``(n,)`` for a page and
     ``(left, right)`` for a spread (wider than tall, a number at the foot of each half, right = left + 1).
     A spread of which only one half reads is the whole sheet's single number or ``()``."""
@@ -394,14 +430,14 @@ def printed_numbers(pdf: Path, page: int) -> tuple[int, ...]:
     return numbers[page - 1]
 
 
-def printed_page(pdf: Path, page: int) -> int | None:
+def printed_page(pdf: Path, page: int) -> Page | None:
     """The one number the page prints for itself, or ``None`` when it is unknown, ambiguous or a spread
     with both halves read (which prints two): never a guess. See ``printed_numbers``."""
     numbers = printed_numbers(pdf, page)
     return numbers[0] if len(numbers) == 1 else None
 
 
-def locate(pdf: Path, printed: int) -> list[int]:
+def locate(pdf: Path, printed: Page) -> list[int]:
     """The PDF pages that print the number (either half of a spread); several when two pages claim it."""
     return [p for p, numbers in enumerate(_all_numbers(pdf), 1) if printed in numbers]
 

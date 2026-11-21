@@ -154,7 +154,10 @@ def test_every_statement_is_found_on_its_pdf_page_past_the_printed_page_offset(n
         assert all(p.printed_page != p.pdf_page for p in header.statements.values())  # an offset to apply
         assert page_mismatches(PDF / name / f"{path.stem}.pdf", header) == {}, path.name
         # two pages on: past both numbers a spread prints
-        moved = {s: replace(p, printed_page=p.printed_page + 2) for s, p in header.statements.items()}
+        moved = {s: replace(p, printed_page=p.printed_page + 2) for s, p in header.statements.items()
+                 if isinstance(p.printed_page, int)}
+        if len(moved) != len(header.statements):  # an F-numbered report (a prospectus): its page is a label
+            moved = {s: replace(p, printed_page="F-999") for s, p in header.statements.items()}
         wrong = page_mismatches(PDF / name / f"{path.stem}.pdf", replace(header, statements=moved))
         assert set(wrong) == set(header.statements), path.name
 

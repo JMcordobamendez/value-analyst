@@ -745,3 +745,61 @@ def test_a_candidate_citing_a_restatement_page_past_the_end_of_the_pdf_is_quaran
     assert code == 0, out
     pages = [q for q in out["quarantine"] if q["check"] == "page"]
     assert [q["cid"] for q in pages] == [data["candidates"][0]["id"]] and "99" in pages[0]["why"]
+
+
+# ---- a prospectus numbers its financial statements F-1, F-2, ... ----------------------------------------
+
+
+def prospectus_pages(year, footers):
+    """Acme's report with the foot of each statement page (income, balance, cash flow) as ``footers`` says."""
+    statements = acme_statements(year)
+    pages = [Page("Acme Holdings prospectus", (), years=None, note="Admission prospectus.")]
+    for (statement, _), footer in zip(ACME_PDF_PAGES.items(), footers, strict=True):
+        rows = tuple((ln.label, ln.current, ln.comparative) for ln in statements[statement])
+        pages.append(Page(ACME_TITLES[statement], rows, footer=footer, years=(year, year - 1)))
+    return pages
+
+
+def cited(*printed):
+    return {name: {"printed_page": page, "pdf_page": pdf_page}
+            for (name, pdf_page), page in zip(ACME_PDF_PAGES.items(), printed, strict=True)}
+
+
+def page_refusals(out):
+    return {q["cid"]: q["why"] for q in out["quarantine"] if q["check"] == "page"}
+
+
+def test_a_prospectus_cited_by_its_f_pages_passes_the_page_check(capsys, tmp_path):
+    out = imported(capsys, tmp_path, 2024, pages=prospectus_pages(2024, ("F-1", "F-2", "F-3")),
+                   statements=cited("F-1", "F-2", "F-3"))
+    assert page_refusals(out) == {}
+    lines = {f.line_item for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF) if f.value is not None}
+    assert "revenue" in lines and "total_assets" in lines
+
+
+def test_an_f_page_cited_as_the_plain_page_is_refused(capsys, tmp_path):
+    out = imported(capsys, tmp_path, 2024, pages=prospectus_pages(2024, ("F-1", "F-2", "F-3")),
+                   statements=cited(1, 2, 3))
+    refusals = page_refusals(out)
+    assert refusals and all("prints F-" in why for why in refusals.values())
+    assert "revenue" not in {f.line_item for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF)
+                             if f.value is not None}
+
+
+def test_a_plain_page_cited_as_an_f_page_is_refused(capsys, tmp_path):
+    out = imported(capsys, tmp_path, 2024, pages=prospectus_pages(2024, ("1", "2", "3")),
+                   statements=cited("F-1", "F-2", "F-3"))
+    assert page_refusals(out)
+    assert "revenue" not in {f.line_item for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF)
+                             if f.value is not None}
+
+
+def test_an_f_12_citation_matches_only_the_page_that_prints_f_12(capsys, tmp_path):
+    # the income statement is on a page that prints plain 12 (the main document's); F-12 is printed on
+    # the balance sheet's page: citing F-12 for the income statement is refused, for the balance it passes
+    out = imported(capsys, tmp_path, 2024, pages=prospectus_pages(2024, ("12", "F-12", "F-13")),
+                   statements=cited("F-12", "F-12", "F-13"))
+    income = {q["cid"] for q in out["quarantine"] if q["check"] == "page"}
+    assert len(income) == 2 * len(acme_statements(2024)["income"])
+    lines = {f.line_item for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF) if f.value is not None}
+    assert "revenue" not in lines and "total_assets" in lines

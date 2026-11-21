@@ -49,6 +49,9 @@ you need. Then, for each printed page number:
 
     valor pdf-locate "<pdf>" <printed page>
 
+A prospectus numbers its financial statements apart from the rest (F-1, F-2, ...): ask for `F-12`, not `12`,
+and cite `"printed_page": "F-12"` in the candidates (a text, never the number 12: they are different pages).
+
 The answer gives `pdf_pages` (the PDF pages that print that number: a spread prints two; if more than one
 claims it, draw them all and take the one whose heading is the statement), `text_layer` and `pdf_sha256`. No
 `pdf_pages`, or `text_layer` false: the page has no readable number or no text layer, so it cannot be

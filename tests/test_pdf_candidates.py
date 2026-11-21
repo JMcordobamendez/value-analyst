@@ -452,3 +452,16 @@ def test_an_interim_comparative_is_the_same_period_of_the_year_before(tmp_path):
     for bad in ("2022-12-31", "2023-06-29", "2024-06-30"):  # a year end outside the two periods
         doc = report_of(base(), **half, comparative=("2023-01-01", "2023-06-30"), balance_comparative_end=bad)
         assert "balance_comparative_end" in refused(tmp_path, doc, "candidates_invalid"), bad
+
+
+def test_a_statement_may_cite_an_f_page_of_a_prospectus(tmp_path):
+    doc = base()
+    doc["report"]["statements"]["income"] = {"printed_page": "F‑3", "pdf_page": 60}
+    assert load(write(tmp_path, doc)).report.statements["income"].printed_page == "F-3"
+
+
+@pytest.mark.parametrize("bad", ["12", "F-", "F3", "G-3", "F-0x", "f-12", "F-0", "", 0, -1, True, 1.5, None])
+def test_a_printed_page_that_is_neither_a_number_nor_an_f_page_is_refused(tmp_path, bad):
+    doc = base()
+    doc["report"]["statements"]["income"] = {"printed_page": bad, "pdf_page": 60}
+    assert "printed_page" in refused(tmp_path, doc, "candidates_shape")

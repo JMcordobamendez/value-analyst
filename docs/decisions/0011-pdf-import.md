@@ -143,7 +143,11 @@ Task 5 (`src/valor/pdf/text.py`) reads a PDF and holds no rule about what is cor
   and the figure beside it (`2024 354` is no number) stay apart.
 - **The printed page** (`printed_page`; the whole truth is `printed_numbers`) is read from the first or last
   three rows of the page, by three rules that must agree:
-  1. a row that is a whole number of up to four digits;
+  1. a row that is a whole number of up to four digits, or «F-n» (a prospectus's financial pages: any hyphen
+     or dash, n from 1; never a year filter apart from plain numbers). An F-page is a series of its own: the
+     label is the text `"F-12"`, which is never equal to the plain page 12, so `locate` and the page check
+     keep the two apart. Two F-pages are no spread, and a page with an F-label and a plain number, or an
+     «F» split from its number by a space («F- 12»), is ambiguous and reads as none;
   2. a row that is a page word (`Page`, `Página`, `Seite`, `S.`) and a number, and nothing else;
   3. a **running title** with a number at its start or its end (Nestlé «70 Consolidated Financial
      Statements of the Nestlé Group 2022», and «... 2022 75» on the odd pages). Rule 3 applies to an edge
@@ -153,7 +157,11 @@ Task 5 (`src/valor/pdf/text.py`) reads a PDF and holds no rule about what is cor
      (the year of the title), are the title's, and the other row reads the same way (exactly one integer of
      its own, at one end), so «As at December 31, 2023» is not confirmed by a table row «As at December 31,
      2022 2 203 152»; (c) exactly one integer remains, at the start or the end. Every page that has the
-     same words must agree on which one.
+     same words must agree on which one. An F-label counts as an integer here, so two identical margin rows
+     that end in «see F-3» and «see F-4» read as those pages: the same exposure the rule has with «see note
+     3», accepted, and it needs identical rows at the margin.
+     A running footer whose «F» is split from its number («F- 12») is refused and poisons the page: it reads as
+     none, and no other number of the edges may take its place.
   Two different numbers, a title and a lone number that disagree, a one-page PDF, or nothing: `None`. It is
   never guessed. The simpler rule of `tools/fetch_pdfs.py` (any standalone integer on the first or last two
   text lines) misread five real pages. With rule 3 the local extracts give 0 wrong numbers in 92 kept
@@ -935,8 +943,11 @@ extract, not of the original recorded in `SOURCES.toml`.
   and 2022 never reach `accounts`. For that reason the test of the Plan 6 («test_the_pluxee_prospectus_years_are_carve_out_and_check_2_uses_the_first_standalone_comparative», left for later above) is not written: it is named for what happens,
   `test_the_pluxee_prospectus_years_are_quarantined_where_its_statements_are_scanned`. The printed-page
   test says the opposite for a scan: all its statements are unverified (`SCANNED`). The prospectus prints
-  «F-n», so `printed_page` is n; the income statement is F-1 on PDF page 1, so the test's «an offset to
+  «F-n», so `printed_page` is the text "F-<n>" (an int n only for plain pages); the income statement is F-1 on PDF page 1, so the test's «an offset to
   apply» assertion cannot hold for it, and the scan branch goes before it.
+  That PDF (the golden fixture's prospectus) is image-only. A second edition of the same prospectus, the one
+  a real session imports, has a text layer: its F-numbered statement pages are read by the F-label rule above,
+  and were quarantined as `page` only until that rule existed.
 - **The 2024 report only fills gaps, and today it fills none.** `labels_pdf.toml` holds no Pluxee entry and
   the generic table does not name «Total Revenues», «Net profit for the year» or most of the rest, so 187 of
   its 193 candidates are `label_not_mapped`; the six that map (cash, goodwill and total assets, two years)

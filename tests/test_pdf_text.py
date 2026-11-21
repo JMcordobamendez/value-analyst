@@ -938,3 +938,88 @@ def test_the_printed_numbers_of_a_file_rewritten_with_the_same_size_and_mtime_ar
     os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert path.stat().st_mtime_ns == before.st_mtime_ns and path.stat().st_size == before.st_size
     assert text.printed_numbers(path, 2) == (8,)
+
+
+# ---- a prospectus numbers its financial statements F-1, F-2, ... -----------------------------------------
+
+RUNNING_F = "CONFIDENTIAL © Acme 2023 – All rights reserved"
+
+
+def test_a_lone_f_number_in_the_footer_is_the_printed_page(tmp_path):
+    pdf = pages_of(tmp_path, Page("Income statement", (("Revenue", 1, 2),), footer="F-12"))
+    assert text.printed_numbers(pdf, 1) == ("F-12",)
+    assert text.locate(pdf, "F-12") == [1]
+
+
+def test_a_running_footer_ending_in_an_f_number_gives_that_number(tmp_path):
+    one = Page("Income statement", (("Revenue", 1, 2),), footer=f"{RUNNING_F} F-1")
+    two = Page("Balance sheet", (("Cash", 1, 2),), footer=f"{RUNNING_F} F-2")
+    pdf = pages_of(tmp_path, one, two)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [("F-1",), ("F-2",)]
+
+
+def test_an_f_number_is_never_the_plain_page_of_the_same_digits(tmp_path):
+    pdf = pages_of(tmp_path, Page("Income statement", (("Revenue", 1, 2),), footer="F-12"))
+    assert 12 not in text.printed_numbers(pdf, 1)
+    assert text.locate(pdf, 12) == []
+
+
+def test_a_plain_page_is_never_found_as_an_f_page(tmp_path):
+    pdf = pages_of(tmp_path, Page("Income statement", (("Revenue", 1, 2),), footer="12"))
+    assert text.printed_numbers(pdf, 1) == (12,)
+    assert text.locate(pdf, "F-12") == []
+
+
+def test_a_main_page_12_and_a_financial_page_f_12_are_told_apart(tmp_path):
+    one = Page("Risk factors", (("Revenue", 1, 2),), footer="12")
+    two = Page("Income statement", (("Revenue", 1, 2),), footer="F-12")
+    pdf = pages_of(tmp_path, one, two)
+    assert text.locate(pdf, 12) == [1] and text.locate(pdf, "F-12") == [2]
+
+
+def test_the_hyphen_of_an_f_number_may_be_any_hyphen_and_reads_the_same():
+    for hyphen in "-\u2010\u2011\u2012\u2013\u2212":
+        assert text.page_label(f"F{hyphen}3") == "F-3"
+    assert text.page_label("12") == 12
+    for bad in ("f", "F-", "F3", "G-3", "F-3a", "F-12345", "-3", "F--3", "f-12", "F-0", "F-00"):
+        assert text.page_label(bad) is None
+
+
+def test_a_row_that_only_mentions_an_f_number_is_not_a_page_number(tmp_path):
+    pdf = pages_of(tmp_path, Page("Notes", (("Revenue", 1, 2),),
+                                  footer="See the statements on page F-12 of this document"))
+    assert text.printed_numbers(pdf, 1) == ()
+
+
+def test_an_f_number_and_a_plain_number_on_the_halves_of_a_spread_are_no_page(tmp_path):
+    pdf = pages_of(tmp_path, Page("Notes", (("Revenue", 1, 2),), footer="F-3", footer_right="9"))
+    assert text.printed_page(pdf, 1) is None
+
+
+def test_an_f_number_and_a_plain_number_on_one_upright_page_leave_it_ambiguous(tmp_path):
+    # a plain «9» in the top rows and «F-3» at the foot of a portrait page: neither is the page's number,
+    # so a citation of page 9 can never pass on this F-page, and F-3 is not found either
+    pdf = draw(tmp_path / "mixed.pdf", [(290, 800, "9", 10), (50, 600, "Revenue 1,234 1,100", 10),
+                                        (280, 40, "F-3", 10)])
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.locate(pdf, 9) == [] and text.locate(pdf, "F-3") == []
+
+
+@pytest.mark.parametrize("one, two", [
+    ("F- 12", "F- 13"), ("F - 1", "F - 2"), ("F \u2013 12", "F \u2013 13"), ("F 12", "F 13")])
+def test_an_f_split_from_its_number_in_a_running_footer_is_never_a_plain_page(tmp_path, one, two):
+    first = Page("Income statement", (("Revenue", 1, 2),), footer=f"{RUNNING_F} {one}")
+    second = Page("Balance sheet", (("Cash", 1, 2),), footer=f"{RUNNING_F} {two}")
+    pdf = pages_of(tmp_path, first, second)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+    assert text.locate(pdf, 12) == [] and text.locate(pdf, 1) == []
+
+
+def test_a_rejected_split_f_row_poisons_the_page_instead_of_vanishing(tmp_path):
+    # the footer «... F- 12» is an F-page the text layer split: it is refused, but it must not hand the
+    # page to the stray «9» at the top, which a citation of page 9 would then verify
+    first = Page("9", (("Revenue", 1, 2),), footer=f"{RUNNING_F} F- 12", years=None)
+    second = Page("Balance sheet", (("Cash", 1, 2),), footer=f"{RUNNING_F} F- 13", years=None)
+    pdf = pages_of(tmp_path, first, second)
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.locate(pdf, 9) == [] and text.locate(pdf, 12) == []
