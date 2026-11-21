@@ -386,6 +386,20 @@ def _documents(ctx: Context, company: Company):
             *(ctx.store.documents(other.company_id) if other is not None else [])]
 
 
+def _with_count_pdfs(documents: list[dict[str, Any]], counts: Sequence[Any]) -> list[dict[str, Any]]:
+    """The documents with the PDF each share count rests on, unless the store lists it already: a figure
+    of the run must trace to a source of the table. The PDF has no stored text here (the count cites its
+    page), so a citation to it fails loudly, as with any document whose text is gone."""
+    listed = {d["id"] for d in documents}
+    extra = []
+    for count in counts:
+        if count.pdf_sha256 not in listed:
+            listed.add(count.pdf_sha256)
+            extra.append({"id": count.pdf_sha256, "kind": "pdf_report", "url": f"pdf:{count.pdf_sha256}",
+                          "filed": count.as_of, "text_path": None, "text_sha256": None})
+    return sorted([*documents, *extra], key=lambda entry: entry["id"])
+
+
 def _resolve_stored(ctx: Context, ref: str) -> Company:
     try:
         company = ctx.store.company(ref)
@@ -1244,7 +1258,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
          *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],
         key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
-    documents = document_entries(_documents(ctx, company))
+    counts = share_counts_for(ctx.store, company.company_id)
+    documents = _with_count_pdfs(document_entries(_documents(ctx, company)), counts)
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))
     tables = with_sources(made, documents, [])  # without a run there are no snapshots to list
@@ -1268,8 +1283,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                        f"mapping {ctx.mapping_for(company).version}",
                 judgements={"overrides": in_force, "restatements": restated_figures(accounts),
                             "basis_readings": readings,
-                            "share_counts": [c.as_entry() for c in share_counts_for(
-                                ctx.store, company.company_id)]}))
+                            "share_counts": [c.as_entry() for c in counts]}))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values())}
     if not recent["available"]:

@@ -24171,3 +24171,28 @@ old = '''             *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [
 new = '''             ]'''
 tests = ["tests/test_report.py"]
 note = "the net debt of the summary figures gets no footnote that client funds are out of the cash"
+
+[[mutation]]
+task = "p7-review-1c"
+file = "src/valor/cli.py"
+old = '''        if count.pdf_sha256 not in listed:'''
+new = '''        if False:'''
+tests = ["tests/test_share_count_cli.py"]
+note = "the PDF a share count rests on is in the judgements but not in the documents, so the sources table does not list it"
+
+[[mutation]]
+task = "p7-review-1c"
+file = "src/valor/cli.py"
+old = '''        if count.pdf_sha256 not in listed:
+            listed.add(count.pdf_sha256)'''
+new = '''        if True:'''
+tests = ["tests/test_share_count_cli.py"]
+note = "a count whose PDF the store already lists lists it twice"
+
+[[mutation]]
+task = "p7-review-1c"
+file = "src/valor/auditcopy.py"
+old = '''            if entry.get("id") in pdfs and not entry.get("text_path"):'''
+new = '''            if False:'''
+tests = ["tests/test_audit_copy.py"]
+note = "the PDF of a share count listed among the documents has no text and stops the audit copy"

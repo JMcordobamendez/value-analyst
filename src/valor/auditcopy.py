@@ -173,7 +173,10 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
         texts = work / "sources"
         texts.mkdir()
         seen: set[str] = set()
+        pdfs = {c.get("pdf_sha256") for c in (run.get("judgements") or {}).get("share_counts", [])}
         for entry in [*run.get("documents", []), *run.get("snapshots", [])]:
+            if entry.get("id") in pdfs and not entry.get("text_path"):
+                continue  # the PDF of a share count is a source with no text: its page is copied below
             _copy_text(entry, texts, seen)
         hashes = {_count_name(c): _copy_count_page(c, texts, seen)
                   for c in (run.get("judgements") or {}).get("share_counts", [])}

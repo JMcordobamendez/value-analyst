@@ -144,3 +144,39 @@ def test_gaps_lists_the_share_counts_removed_ones_included(world):
     run(env, "share-count", "remove", str(ident))
     listed = run(env, "gaps", "ACM")[1]["share_counts"]
     assert [c["id"] for c in listed] == [ident] and listed[0]["removed_at"]
+
+
+def test_the_pdf_of_a_share_count_is_among_the_sources_of_the_run_once(world, tmp_path):
+    env, pdf = world
+    count = record(env, pdf)[1]
+    run_file = tmp_path / "run.json"
+    assert run(env, "report-tables", "ACM", "--run", str(run_file))[0] == 0
+    saved = json.loads(run_file.read_text(encoding="utf-8"))
+    sha = saved["judgements"]["share_counts"][0]["pdf_sha256"]
+    assert count["id"] == saved["judgements"]["share_counts"][0]["id"]
+    listed = [d for d in saved["documents"] if d["id"] == sha]
+    assert len(listed) == 1 and listed[0]["kind"] == "pdf_report"
+    assert f"| {sha} |" in saved["tables"]["sources"]
+    assert run(env, "report-tables", "ACM", "--run", str(run_file))[0] == 0  # again: no duplicate
+    again = json.loads(run_file.read_text(encoding="utf-8"))
+    assert [d["id"] for d in again["documents"]].count(sha) == 1
+
+
+def test_a_pdf_the_store_lists_already_is_not_listed_twice(world, tmp_path):
+    from valor.runfile import sha256_file
+    from valor.store import Document
+
+    env, pdf = world
+    record(env, pdf)
+    sha = sha256_file(pdf)
+    text = tmp_path / "annual.txt"
+    text.write_text("text", encoding="utf-8")
+    store = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    store.upsert_document(Document("file:annual.pdf", LEI, "pdf_report", str(pdf), str(text), sha,
+                                   "2026-11-19", accession=sha, filed="2026-08-31"))
+    store.close()
+    run_file = tmp_path / "run.json"
+    assert run(env, "report-tables", "ACM", "--run", str(run_file))[0] == 0
+    saved = json.loads(run_file.read_text(encoding="utf-8"))
+    assert [d["id"] for d in saved["documents"]].count(sha) == 1
+    assert next(d for d in saved["documents"] if d["id"] == sha)["text_sha256"] is not None

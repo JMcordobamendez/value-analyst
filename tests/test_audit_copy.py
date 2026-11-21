@@ -14,7 +14,7 @@ from valor.runfile import sha256_file
 SECRET = "Josemi secret@example.com"
 
 
-def checked_note(world: World, tmp_path, capsys, text, counts=()):
+def checked_note(world: World, tmp_path, capsys, text, counts=(), documents=()):
     """A run with one snapshot (and the share counts given), and a note quoting it that passed check-note."""
     url = "https://example.com/r"
     data = tmp_path / "data"
@@ -23,6 +23,7 @@ def checked_note(world: World, tmp_path, capsys, text, counts=()):
     if counts:
         saved = json.loads(run.read_text(encoding="utf-8"))
         saved["judgements"]["share_counts"] = list(counts)
+        saved["documents"] = [*saved["documents"], *documents]
         run.write_text(json.dumps(saved), encoding="utf-8")
     environ = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
     assert main(["snapshot", url, "--run", str(run), "--tier", "C"], env=environ) == 0
@@ -249,6 +250,19 @@ def test_the_copy_holds_the_text_of_the_cited_page_and_the_entry_points_at_it(aa
     assert "Ordinary Shares issued 141,331,634" in (out / "sources" / "share-count-1.txt").read_text(
         encoding="utf-8")
     assert entry["text_sha256"] == sha256_file(out / "sources" / "share-count-1.txt")
+
+
+def test_the_pdf_of_a_count_listed_among_the_documents_does_not_stop_the_copy(aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    count = _count(pdf)
+    listed = {"id": count["pdf_sha256"], "kind": "pdf_report", "url": f"pdf:{count['pdf_sha256']}",
+              "filed": "2026-08-31", "text_path": None, "text_sha256": None}  # as report-tables writes it
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[count],
+                                documents=[listed])
+    code, made = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 0, made
+    assert "sources/share-count-1.txt" in made["files"]
+    assert f"sources/{count['pdf_sha256']}.txt" not in made["files"]
 
 
 def test_no_path_of_the_analyst_machine_is_left_in_the_copy(aapl_world, tmp_path, capsys):
