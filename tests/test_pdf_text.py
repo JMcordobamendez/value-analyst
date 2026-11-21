@@ -1013,3 +1013,13 @@ def test_an_f_split_from_its_number_in_a_running_footer_is_never_a_plain_page(tm
     pdf = pages_of(tmp_path, first, second)
     assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
     assert text.locate(pdf, 12) == [] and text.locate(pdf, 1) == []
+
+
+def test_a_rejected_split_f_row_poisons_the_page_instead_of_vanishing(tmp_path):
+    # the footer «... F- 12» is an F-page the text layer split: it is refused, but it must not hand the
+    # page to the stray «9» at the top, which a citation of page 9 would then verify
+    first = Page("9", (("Revenue", 1, 2),), footer=f"{RUNNING_F} F- 12", years=None)
+    second = Page("Balance sheet", (("Cash", 1, 2),), footer=f"{RUNNING_F} F- 13", years=None)
+    pdf = pages_of(tmp_path, first, second)
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.locate(pdf, 9) == [] and text.locate(pdf, 12) == []

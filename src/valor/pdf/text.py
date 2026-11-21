@@ -339,7 +339,10 @@ def _after_an_f(tokens: tuple[str, ...], i: int) -> bool:
     return i >= 2 and DASH_ALONE.fullmatch(tokens[i - 1]) is not None and tokens[i - 2].casefold() == "f"
 
 
-def _title_number(edge: _Edge, index: _Index) -> Page | None:
+SPLIT_F = object()  # a row that reads as a page number split from its F: the page is then ambiguous
+
+
+def _title_number(edge: _Edge, index: _Index) -> Page | object | None:
     """The page number of a row that is a running title with a number at one end, or ``None``.
 
     Another page has a row with the same words; the integers the two rows share, at the same place among
@@ -362,7 +365,7 @@ def _title_number(edge: _Edge, index: _Index) -> Page | None:
     if len(left) != 1 or left[0] not in (0, len(edge.tokens) - 1):
         return None
     if _after_an_f(edge.tokens, left[0]):
-        return None  # «F- 12», «F - 12»: an F-page whose label the text layer split, never the plain 12
+        return SPLIT_F  # «F- 12», «F - 12»: an F-page whose label the text layer split, never the plain 12
     return page_label(edge.tokens[left[0]])
 
 
@@ -378,6 +381,8 @@ def _number_of(edges: tuple[_Edge, ...], index: _Index) -> Page | None:
             found |= marked
         else:
             number = _title_number(edge, index)
+            if number is SPLIT_F:
+                return None  # the row is refused, and the page with it: another number must not win
             if number is not None:
                 found.add(number)
     found.discard(0)

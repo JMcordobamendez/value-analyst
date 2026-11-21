@@ -160,6 +160,8 @@ Task 5 (`src/valor/pdf/text.py`) reads a PDF and holds no rule about what is cor
      same words must agree on which one. An F-label counts as an integer here, so two identical margin rows
      that end in «see F-3» and «see F-4» read as those pages: the same exposure the rule has with «see note
      3», accepted, and it needs identical rows at the margin.
+     A running footer whose «F» is split from its number («F- 12») is refused and poisons the page: it reads as
+     none, and no other number of the edges may take its place.
   Two different numbers, a title and a lone number that disagree, a one-page PDF, or nothing: `None`. It is
   never guessed. The simpler rule of `tools/fetch_pdfs.py` (any standalone integer on the first or last two
   text lines) misread five real pages. With rule 3 the local extracts give 0 wrong numbers in 92 kept
@@ -943,6 +945,9 @@ extract, not of the original recorded in `SOURCES.toml`.
   test says the opposite for a scan: all its statements are unverified (`SCANNED`). The prospectus prints
   «F-n», so `printed_page` is the text "F-<n>" (an int n only for plain pages); the income statement is F-1 on PDF page 1, so the test's «an offset to
   apply» assertion cannot hold for it, and the scan branch goes before it.
+  That PDF (the golden fixture's prospectus) is image-only. A second edition of the same prospectus, the one
+  a real session imports, has a text layer: its F-numbered statement pages are read by the F-label rule above,
+  and were quarantined as `page` only until that rule existed.
 - **The 2024 report only fills gaps, and today it fills none.** `labels_pdf.toml` holds no Pluxee entry and
   the generic table does not name «Total Revenues», «Net profit for the year» or most of the rest, so 187 of
   its 193 candidates are `label_not_mapped`; the six that map (cash, goodwill and total assets, two years)
