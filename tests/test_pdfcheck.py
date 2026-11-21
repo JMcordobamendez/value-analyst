@@ -498,11 +498,17 @@ def test_the_digit_of_the_pdf_mark_in_the_legend_is_no_number_of_the_note():
 
 def test_a_document_hash_in_the_sources_table_breaks_instead_of_leaving_the_margin():
     """The id of a prospectus is the 64-character hash of its file: it has digits, so it was never allowed
-    to break, and it pushed the last columns of the sources table out of the right margin."""
+    to break, and it pushed the last columns of the sources table out of the right margin. Several ids, so
+    that a break between two digits (half a number on the page) would show up too."""
+    import random
+
     from valor.report import sources_tables
 
-    prospectus = "15eef35d3d2b4476f049cc21273e4869580f803de8af2a367cc57050cb2f08b9"
-    document = {"id": prospectus, "kind": "pdf_report", "url": None, "filed": "2023-12-15"}
-    tables = sources_tables([document], [])
+    rng = random.Random(7)
+    documents = [{"id": "15eef35d3d2b4476f049cc21273e4869580f803de8af2a367cc57050cb2f08b9",
+                  "kind": "pdf_report", "url": None, "filed": "2023-12-15"}]
+    documents += [{"id": "".join(rng.choice("0123456789abcdef") for _ in range(64)),
+                   "kind": "pdf_report", "url": None, "filed": "2023-12-15"} for _ in range(8)]
+    tables = sources_tables(documents, [])
     codes, result = verdict(note(tables["sources"]))
     assert codes == [] and result.ok

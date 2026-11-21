@@ -207,14 +207,18 @@ def mark_long_cells(rendered: str) -> str:
     A bare hexadecimal hash of that length (the id of a prospectus) is the exception, because it has
     digits and cannot be left to overflow: it gets a place to break between any two characters but two
     digits, so that no run of digits is ever cut in half and ``check-pdf`` still finds the same numbers."""
+    def breakable(text: str) -> str:
+        return HASH_WORD.sub(lambda word: BREAK_POINT.sub("<wbr>", word[0]), text)
+
     def mark(match: re.Match[str]) -> str:
-        inner = HASH_WORD.sub(lambda word: BREAK_POINT.sub("<wbr>", word[0]), match[3])
-        if inner != match[3]:
-            return f"<{match[1]}{match[2]}>{inner}</{match[1]}>"
+        inner = "".join(part if part.startswith("<") else breakable(part)  # the text, never a tag
+                        for part in re.split(r"(<[^>]*>)", match[3]))
         words = html.unescape(re.sub(r"<[^>]*>", "", match[3])).split()
-        if any(len(word) >= LONG_WORD and not re.search(r"\d", word) for word in words):
-            return f'<{match[1]}{match[2]} class="long">{match[3]}</{match[1]}>'
-        return match[0]
+        long = any(len(word) >= LONG_WORD and not re.search(r"\d", word) for word in words)
+        if inner == match[3] and not long:
+            return match[0]
+        mark_as = ' class="long"' if long else ""
+        return f"<{match[1]}{match[2]}{mark_as}>{inner}</{match[1]}>"
 
     return CELL.sub(mark, rendered)
 

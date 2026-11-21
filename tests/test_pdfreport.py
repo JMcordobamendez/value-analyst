@@ -566,3 +566,17 @@ def test_a_file_hash_may_break_anywhere_but_between_two_digits():
     assert "<wbr>" in marked and "class=" not in marked
     assert marked.replace("<wbr>", "") == cell  # nothing but break points added
     assert not re.search(r"\d<wbr>\d", marked)
+
+
+def test_a_break_point_is_never_written_inside_a_tag():
+    h = "15eef35d3d2b4476f049cc21273e4869580f803de8af2a367cc57050cb2f08b9"
+    cell = f'<tr><td><a href="https://example.com/doc/{h}">{h}</a></td></tr>'
+    marked = pdfreport.mark_long_cells(cell)
+    assert f'href="https://example.com/doc/{h}"' in marked and "<wbr>" in marked.split(">", 3)[-1]
+
+
+def test_a_hash_does_not_stop_another_long_word_of_the_cell_from_breaking():
+    h = "15eef35d3d2b4476f049cc21273e4869580f803de8af2a367cc57050cb2f08b9"
+    word = "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+    marked = pdfreport.mark_long_cells(f"<tr><td>{h} {word}</td></tr>")
+    assert 'class="long"' in marked and "<wbr>" in marked

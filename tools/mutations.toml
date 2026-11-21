@@ -24135,7 +24135,15 @@ note = "the whole first layer (the list and the forbidden options) is gone, leav
 [[mutation]]
 task = "p7-14a"
 file = "src/valor/pdfreport.py"
-old = '''        inner = HASH_WORD.sub(lambda word: BREAK_POINT.sub("<wbr>", word[0]), match[3])'''
-new = '''        inner = match[3]'''
+old = '''        return HASH_WORD.sub(lambda word: BREAK_POINT.sub("<wbr>", word[0]), text)'''
+new = '''        return text'''
 tests = ["tests/test_pdfcheck.py", "tests/test_pdfreport.py"]
 note = "the 64-character hash that is the id of a prospectus gets no place to break and the sources table runs past the right margin"
+
+[[mutation]]
+task = "p7-14a"
+file = "src/valor/pdfreport.py"
+old = '''BREAK_POINT = re.compile(r"(?<=[a-f])(?=[0-9a-f])|(?<=[0-9])(?=[a-f])")'''
+new = '''BREAK_POINT = re.compile(r"(?<=[0-9a-f])(?=[0-9a-f])")'''
+tests = ["tests/test_pdfcheck.py", "tests/test_pdfreport.py"]
+note = "a hash breaks between any two characters, digits included: half a number on the page and check-pdf reads a figure nobody checked"
