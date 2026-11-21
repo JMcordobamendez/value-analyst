@@ -24204,3 +24204,27 @@ old = '''    if "price_given_by_hand" in codes and (read_from := (price.get("det
 new = '''    if False and (read_from := (price.get("detail") or {}).get("read_from")):'''
 tests = ["tests/test_report.py"]
 note = "the source Josemi says he read a hand price on is kept in the run but never reaches the caveat the note shows"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/pipeline.py"
+old = '''           if f.value is not None and years and is_combined(f, years) and Flag.CARVE_OUT not in f.flags'''
+new = '''           if False and years and is_combined(f, years) and Flag.CARVE_OUT not in f.flags'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "a year the report calls combined financial statements gets no carve_out flag, so no C mark"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''                if len(gap) <= _NEAR and not _SENTENCE_END.search(gap):'''
+new = '''                if len(gap) <= _NEAR:'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "the phrase and a year of the next sentence are read as one clause: a year that is not combined is flagged"
+
+[[mutation]]
+task = "p7-review-2"
+file = "src/valor/esef/combined.py"
+old = '''    r"\b(?:combined\s+(?:financial\s+statements|accounts)|carve-?d?[\s-]?out\s+financial\s+statements)\b",'''
+new = '''    r"\b(?:combined|carve-?d?[\s-]?out\s+financial\s+statements)\b",'''
+tests = ["tests/test_esef_carve_out.py"]
+note = "«combined» alone (combined ratio, the combined effect) is read as the phrase and flags the year"

@@ -311,3 +311,16 @@ def test_a_twin_disagreement_on_an_unmapped_concept_is_not_a_failure(tmp_path):
     assert report.reports["2025"]["disagreements"] == 1
     assert not [f for f in facts.values() if f.reason == "conflict:twins"]  # nothing mapped differs
     twins_are_consistent(facts, report.reports)
+
+
+def test_a_report_that_only_mentions_combined_statements_in_passing_flags_no_year(world):
+    # The newest Pluxee report says «combined financial statements» twice (the IFRS 1 transition of
+    # «Fiscal 2021», and a presentation «consistent with the combined financial statements as included
+    # in the listing prospectus»): history, not a year of this window. The frozen fixture holds no older
+    # report text, so the FY2024 report that calls fiscal 2023 combined is tested on invented text
+    # (test_esef_carve_out.py). None of the four companies has a year flagged by what is frozen.
+    docs = world.store.documents(world.company.company_id, kind="esef_report")
+    if world.spec is COMPANIES["PLUXEE"]:
+        text = " ".join(open(docs[-1].text_path, encoding="utf-8").read().split())
+        assert "combined financial statements as included in the listing prospectus" in text
+    assert [k for k, f in world.facts.items() if Flag.CARVE_OUT in f.flags] == []

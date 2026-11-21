@@ -33,6 +33,7 @@ from valor.chart import Chart, Mapping, note_only_lines
 from valor.derive import derive
 from valor.documents import DocumentTooLarge, store_document
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, absolute, choose_reports
+from valor.esef.combined import combined_years, is_combined
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
 from valor.esef.scope import financial_kind
@@ -119,6 +120,20 @@ def _twin_conflicts(facts: list[Fact], chosen: dict[date, YearChoice]) -> list[F
     return out
 
 
+def _carve_out(facts: list[Fact], combined: dict[str, set[tuple[str, int]]]
+               ) -> tuple[list[Fact], list[int]]:
+    """``carve_out`` on every figure (a year with no value has nothing to mark) of a year some report's
+    text calls combined financial statements.
+    By year, not by the report a figure was taken from: a later report that gives the year again as a
+    normal one does not clear it (any read of the year from a combined source keeps the flag, as in
+    ``pdf.assemble._flags``)."""
+    years = {y for ys in combined.values() for y in ys}
+    out = [replace(f, flags=(*f.flags, Flag.CARVE_OUT))
+           if f.value is not None and years and is_combined(f, years) and Flag.CARVE_OUT not in f.flags
+           else f for f in facts]
+    return out, sorted({f.fiscal_year for f in out if Flag.CARVE_OUT in f.flags})
+
+
 def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_dir, chart: Chart,
                mapping: Mapping, lei: str, *, name: str | None = None, isin: str | None = None,
                ticker: str | None = None, years: int = 12, fetched_on: date | None = None,
@@ -165,6 +180,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     raw = [f for end in window for f in chosen[end].report.facts]
     evidence: dict[str, dict[str, Any]] = {}
     documents = 0
+    combined: dict[str, set[tuple[str, int]]] = {}  # filing -> the years its text calls combined
     for end in window:  # oldest first: the newest report's evidence is the one kept
         choice = chosen[end]
         row = choice.row
@@ -183,9 +199,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             scan[f"{row.filing_id}:package"] = "source_unavailable:no package in the register"
         if row.report_url:
             try:
-                store_document(store, fetcher, docs_dir, company_id=company_id, kind="esef_report",
-                               url=absolute(row.report_url), accession=row.filing_id, filed=row.day,
-                               created=created)
+                doc = store_document(store, fetcher, docs_dir, company_id=company_id, kind="esef_report",
+                                     url=absolute(row.report_url), accession=row.filing_id,
+                                     filed=row.day, created=created)
+                combined[row.filing_id] = combined_years(Path(doc.text_path).read_text(encoding="utf-8"))
                 documents += 1
                 scan[f"{row.filing_id}:report"] = "ok"
             except SourceRefused:
@@ -202,6 +219,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     except ValueError as exc:
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts = _twin_conflicts(result.facts, chosen)
+    facts, carve_out_years = _carve_out(facts, combined)
     facts, identity_results = check_integrity(facts, chart, mapping, raw, active_concepts(overrides))
     facts = derive(facts)
     gaps = [{**g, "detail": evidence.get(g["concept"], {"label": None, "definition": None,
@@ -218,6 +236,9 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     if result.dropped_other_currency:
         notes.append(f"{result.dropped_other_currency} facts in a currency other than {result.currency} "
                      "were left out")
+    if carve_out_years:
+        notes.append(f"fiscal year(s) {', '.join(map(str, carve_out_years))}: a report calls them combined "
+                     "(carve-out) financial statements, so their figures carry the C mark")
     unread = sorted(k for k, v in scan.items() if v != "ok")
     if unread:
         notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")
@@ -243,7 +264,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                             "period_end": window[-1].isoformat()},
             "basis_events": detect_basis_events(raw, result.labels, facts, "ifrs-full"),
             "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
-            "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored},
+            "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
+                     "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
                        "financial": False},
             **({"sources": kept} if kept else {}),

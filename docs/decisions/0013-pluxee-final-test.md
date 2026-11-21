@@ -197,3 +197,19 @@ What the session could not do, said in its note:
 
 sha256 of the delivered note: `340cf71ca830f279f5b466126f867a263f63f20f2de7e08f5f2c2bb996d2ef70`; of its PDF:
 `e7aa701f9f48f632f7a1846822ba9f4533abb1391965e3a27a0e9f9f28666026`.
+
+**Review fix: a combined year read through the ESEF path (`fix/esef-carve-out`).** A blind review found that
+FY2023, the comparative of the first ESEF report after the spin-off, was shown as a normal official year. The
+report's text calls those figures «combined financial statements», but only the PDF path set `carve_out`.
+- **Rule.** `valor.esef.combined` reads the stored text of each ESEF report. A year is combined when the phrase
+  («combined financial statements» or «accounts», or a carve-out form of «financial statements») and a year of
+  the report («fiscal year 2023», «FY2023», «year ended August 31, 2023») sit within 100 characters in the same
+  sentence. «Combined» alone, the phrase without a year, and a year in a date («filed on January 10, 2024») never
+  flag. The fetch then puts `carve_out` on every valued figure of that year; the C mark and every metric over it
+  follow as for the PDF years (`marks.py`, the union of inputs).
+- **Both reports give the year.** The flag goes by year, not by the report a figure was taken from: if FY2024 says
+  fiscal 2023 is combined and FY2025 gives it again as a normal year, FY2023 keeps the flag. This is the rule of
+  the PDF path (`any(r.report.header.carve_out ...)`): the safe error is a mark too many, never one too few.
+- **No text, no flag.** A report whose text could not be fetched is said in `extension_scan`; its years are not
+  flagged (the engine does not know). The years flagged are in the notes and in `detail.esef.carve_out`.
+- The C legend still says «of a prospectus»; it now also covers a first report's comparative.
