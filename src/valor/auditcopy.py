@@ -4,7 +4,8 @@ text) and the read-only valor commands … They never get vault access»).
 
 The copy holds the note, the run with the paths of every stored text rewritten to the copy, the note's
 check result, the text of every document and snapshot the run lists (each checked against the hash the
-run recorded) and, if asked, a copy of the database for the read-only commands
+run recorded; the one exception is the PDF of a share count, which has no text and is not listed: its page
+is copied instead) and, if asked, a copy of the database for the read-only commands
 (``valor --copy <copy> metrics ...``). It never reads the configuration and
 never writes outside the folder it is given, which must be new or empty and outside the folder of the
 analysis (the auditors must not reach the record of the interrogation or each other's copies). Before it
@@ -52,6 +53,17 @@ def _checked_id(entry: dict[str, Any], seen: set[str]) -> str:
                              "appears once in the run")
     seen.add(ident)
     return ident
+
+
+def _is_count_pdf(entry: dict[str, Any], run: dict[str, Any]) -> bool:
+    """The entry ``report-tables`` writes for the PDF a share count cites, exactly as it writes it: no text
+    (the count's own page is the source, copied as ``share-count-<id>``). Nothing else is skipped."""
+    ident = entry.get("id")
+    counts = (run.get("judgements") or {}).get("share_counts", [])
+    return (isinstance(ident, str) and entry.get("kind") == "pdf_report"
+            and entry.get("url") == f"pdf:{ident}"
+            and not entry.get("text_path") and entry.get("text_sha256") is None
+            and any(c.get("pdf_sha256") == ident for c in counts))
 
 
 def _copy_text(entry: dict[str, Any], folder: Path, seen: set[str]) -> dict[str, Any]:
@@ -115,7 +127,9 @@ def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> d
         name = _count_name(entry)
         return {**kept, "text_path": str(folder / "sources" / f"{name}.txt"), "text_sha256": hashes[name]}
     judgements = run.get("judgements") or {}
-    return {**run, "documents": [point(d) for d in run.get("documents", [])],
+    # the PDF of a count has no text file in the copy: not listed, so nothing points at a missing file
+    kept = [point(d) for d in run.get("documents", []) if not _is_count_pdf(d, run)]
+    return {**run, "documents": kept,
             "snapshots": [point(s) for s in run.get("snapshots", [])],
             "judgements": {**judgements,
                            "share_counts": [point_count(c) for c in judgements.get("share_counts", [])]}}
@@ -173,10 +187,10 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
         texts = work / "sources"
         texts.mkdir()
         seen: set[str] = set()
-        pdfs = {c.get("pdf_sha256") for c in (run.get("judgements") or {}).get("share_counts", [])}
         for entry in [*run.get("documents", []), *run.get("snapshots", [])]:
-            if entry.get("id") in pdfs and not entry.get("text_path"):
-                continue  # the PDF of a share count is a source with no text: its page is copied below
+            if _is_count_pdf(entry, run):
+                _checked_id(entry, seen)  # one entry, once, like any source; its page is copied below
+                continue
             _copy_text(entry, texts, seen)
         hashes = {_count_name(c): _copy_count_page(c, texts, seen)
                   for c in (run.get("judgements") or {}).get("share_counts", [])}

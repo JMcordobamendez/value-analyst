@@ -396,7 +396,7 @@ def _with_count_pdfs(documents: list[dict[str, Any]], counts: Sequence[Any]) -> 
         if count.pdf_sha256 not in listed:
             listed.add(count.pdf_sha256)
             extra.append({"id": count.pdf_sha256, "kind": "pdf_report", "url": f"pdf:{count.pdf_sha256}",
-                          "filed": count.as_of, "text_path": None, "text_sha256": None})
+                          "filed": None, "text_path": None, "text_sha256": None})
     return sorted([*documents, *extra], key=lambda entry: entry["id"])
 
 

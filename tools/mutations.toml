@@ -24192,7 +24192,7 @@ note = "a count whose PDF the store already lists lists it twice"
 [[mutation]]
 task = "p7-review-1c"
 file = "src/valor/auditcopy.py"
-old = '''            if entry.get("id") in pdfs and not entry.get("text_path"):'''
+old = '''            if _is_count_pdf(entry, run):'''
 new = '''            if False:'''
 tests = ["tests/test_audit_copy.py"]
 note = "the PDF of a share count listed among the documents has no text and stops the audit copy"
@@ -24212,3 +24212,36 @@ old = '''        if not ("text_sha256" in d and d["text_sha256"] is None)}'''
 new = '''        if True}'''
 tests = ["tests/test_judgements.py"]
 note = "the PDF of a share count, a document with no stored text, backs a judgement as a tier-A source"
+
+[[mutation]]
+task = "p7-review-1c"
+file = "src/valor/auditcopy.py"
+old = '''            and not entry.get("text_path") and entry.get("text_sha256") is None'''
+new = '''            and entry.get("text_sha256") is None'''
+tests = ["tests/test_audit_copy.py"]
+note = "a stored PDF with text whose id is a count's sha is skipped too, and its text never reaches the auditors"
+
+[[mutation]]
+task = "p7-review-1c"
+file = "src/valor/auditcopy.py"
+old = '''            and entry.get("url") == f"pdf:{ident}"'''
+new = ''''''
+tests = ["tests/test_audit_copy.py"]
+note = "any entry with the id of a count's PDF is skipped, whatever its address"
+
+[[mutation]]
+task = "p7-review-1c"
+file = "src/valor/auditcopy.py"
+old = '''                _checked_id(entry, seen)  # one entry, once, like any source; its page is copied below
+'''
+new = ''''''
+tests = ["tests/test_audit_copy.py"]
+note = "the PDF entry of a count may appear twice in the run and the copy goes ahead"
+
+[[mutation]]
+task = "p7-review-1c"
+file = "src/valor/cli.py"
+old = '''"filed": None, "text_path": None, "text_sha256": None}'''
+new = '''"filed": None, "text_path": None}'''
+tests = ["tests/test_share_count_cli.py"]
+note = "the sources table calls the PDF of a count official and citable when it has no stored text"

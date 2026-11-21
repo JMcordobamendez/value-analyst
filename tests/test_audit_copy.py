@@ -256,13 +256,62 @@ def test_the_pdf_of_a_count_listed_among_the_documents_does_not_stop_the_copy(aa
     pdf = _page(tmp_path)
     count = _count(pdf)
     listed = {"id": count["pdf_sha256"], "kind": "pdf_report", "url": f"pdf:{count['pdf_sha256']}",
-              "filed": "2026-08-31", "text_path": None, "text_sha256": None}  # as report-tables writes it
+              "filed": None, "text_path": None, "text_sha256": None}  # as report-tables writes it
     note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[count],
                                 documents=[listed])
     code, made = copy(note, run, tmp_path / "copy", capsys)
     assert code == 0, made
     assert "sources/share-count-1.txt" in made["files"]
     assert f"sources/{count['pdf_sha256']}.txt" not in made["files"]
+    # the copy does not list it either: no entry may point at a text file the copy does not hold
+    copied = json.loads((tmp_path / "copy" / run.name).read_text(encoding="utf-8"))
+    assert count["pdf_sha256"] not in [d["id"] for d in copied["documents"]]
+
+
+def _listed(count, **changes):
+    return {"id": count["pdf_sha256"], "kind": "pdf_report", "url": f"pdf:{count['pdf_sha256']}",
+            "filed": None, "text_path": None, "text_sha256": None} | changes
+
+
+def test_the_pdf_of_a_count_listed_twice_is_refused_as_any_repeated_source(aapl_world, tmp_path, capsys):
+    count = _count(_page(tmp_path))
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[count],
+                                documents=[_listed(count), _listed(count)])
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out["error"] == "audit_copy_bad_id"
+
+
+@pytest.mark.parametrize("changes", [{"kind": "esef_report"}, {"url": "https://example.com/x"}])
+def test_an_entry_with_the_id_of_the_pdf_but_not_the_form_the_engine_writes_is_refused(
+        aapl_world, tmp_path, capsys, changes):
+    count = _count(_page(tmp_path))
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[count],
+                                documents=[_listed(count, **changes)])
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out["error"] == "audit_copy_source_missing"
+
+
+def test_an_entry_with_a_text_but_no_hash_is_not_skipped_but_refused_as_before(aapl_world, tmp_path, capsys):
+    count = _count(_page(tmp_path))
+    text = tmp_path / "stored.txt"
+    text.write_text("stored text", encoding="utf-8")
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[count],
+                                documents=[_listed(count, text_path=str(text))])
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out["error"] == "audit_copy_source_changed"
+
+
+def test_the_pdf_of_a_count_the_store_holds_with_its_text_is_copied_as_any_document(
+        aapl_world, tmp_path, capsys):
+    count = _count(_page(tmp_path))
+    text = tmp_path / "stored.txt"
+    text.write_text("stored text", encoding="utf-8")
+    stored = _listed(count, filed="2026-08-31", text_path=str(text), text_sha256=sha256_file(text))
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[count],
+                                documents=[stored])
+    code, made = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 0, made
+    assert f"sources/{count['pdf_sha256']}.txt" in made["files"]
 
 
 def test_no_path_of_the_analyst_machine_is_left_in_the_copy(aapl_world, tmp_path, capsys):

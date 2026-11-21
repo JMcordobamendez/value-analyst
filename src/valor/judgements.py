@@ -105,7 +105,8 @@ def _host(url: str | None) -> str:
 
 
 def tiers_of(run: dict[str, Any]) -> dict[str, tuple[str, str, bool | None]]:
-    """``id -> (tier, host, stale)`` for every source of the run: a stored filing is tier A (one whose text is not stored is no source)."""
+    """``id -> (tier, host, stale)`` for every source of the run: a stored filing is tier A, unless its
+    text is not stored (then it is no source)."""
     out: dict[str, tuple[str, str, bool | None]] = {
         d["id"]: ("A", _host(d.get("url")), False) for d in run.get("documents", [])
         if not ("text_sha256" in d and d["text_sha256"] is None)}  # a text nobody can read backs nothing

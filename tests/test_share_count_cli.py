@@ -156,7 +156,8 @@ def test_the_pdf_of_a_share_count_is_among_the_sources_of_the_run_once(world, tm
     assert count["id"] == saved["judgements"]["share_counts"][0]["id"]
     listed = [d for d in saved["documents"] if d["id"] == sha]
     assert len(listed) == 1 and listed[0]["kind"] == "pdf_report"
-    assert f"| {sha} |" in saved["tables"]["sources"]
+    row = next(line for line in saved["tables"]["sources"].splitlines() if line.startswith(f"| {sha} |"))
+    assert row == f"| {sha} | A | informe PDF | — | — | — | texto no guardado |"  # not citable; no date known
     assert run(env, "report-tables", "ACM", "--run", str(run_file))[0] == 0  # again: no duplicate
     again = json.loads(run_file.read_text(encoding="utf-8"))
     assert [d["id"] for d in again["documents"]].count(sha) == 1
