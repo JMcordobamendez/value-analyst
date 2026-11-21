@@ -204,3 +204,23 @@ def test_every_agent_that_reads_a_copy_is_told_where_the_page_of_a_share_count_i
                 "(`sources/share-count-<id>.txt`, its `text_path`)")
     for name in ("value-auditor-sonnet", "value-auditor-opus", "value-auditor-fable", "value-judge"):
         assert sentence in " ".join(agent(name)[1].split()), name
+
+
+def test_a_passage_written_after_the_interrogation_is_interrogated_or_listed_as_not():
+    """Third blind review: a valuation paragraph written once a price exists reached the delivery with no
+    auditor and no judge having read it."""
+    guide = flat(SKILL / "references" / "interrogation.md")
+    for phrase in ("A passage added or rewritten after the interrogation",
+                   "a valuation paragraph written once a price exists",
+                   "goes through a question before delivery",
+                   "or is listed in «Lo que no sé» as not interrogated"):
+        assert phrase in guide, phrase
+
+
+def test_a_heading_or_a_table_title_never_proves_a_figure_and_the_judge_looks_for_the_row():
+    guide = flat(SKILL / "references" / "interrogation.md")
+    assert "A quotation that is only a heading or the title of a table proves no figure" in guide
+    judge = " ".join(agent("value-judge")[1].split())
+    assert "A quotation that is only a heading or the title of a table never proves a figure" in judge
+    assert "find in the source the row or the sentence that holds the number" in judge
+    assert "`no_respaldada`" in judge.split("find in the source")[1][:400]

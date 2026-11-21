@@ -117,6 +117,10 @@ The outcome is one of four, never prose alone:
   If the anchor is text the engine prints in one of its tables, the table stays as the engine wrote it:
   the withdrawal is written in section 10 only.
 
+A quotation that is only a heading or the title of a table proves no figure: it shows where the figure
+might be, not what it is. Quote the row or the sentence that holds the number; if you cannot, the evidence
+is not there.
+
 Answer on the evidence, not on who asked: give way when the question is right, hold when the evidence
 holds.
 
@@ -145,6 +149,13 @@ it out of every section but 10, or rewrites its sentence as not known and closes
 new marker whose value is `no_lo_se` (a marker the sentence already had when the auditors read it, or one
 on another sentence of the paragraph, withdraws nothing); `valor interrogation` checks both
 (`correction_not_made`, `withdrawn_still_in_note`).
+
+**A passage added or rewritten after the interrogation** (a valuation paragraph written once a price
+exists, a new section, a sentence that brings figures or conclusions no auditor read) is not covered by any
+answer: a `corregida` may rewrite the anchored text or add a sentence next to it, not bring a paragraph of
+conclusions the auditors never saw. Such a passage goes through a question before delivery (run the
+auditors again on the changed note, or ask the question yourself and have it judged), or is listed in «Lo
+que no sé» as not interrogated, in words that name it.
 
 ## 4. Judge, separately
 
