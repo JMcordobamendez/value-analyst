@@ -183,3 +183,13 @@ def test_a_promise_backed_only_by_reviews_is_a_finding():
 def test_a_sample_written_in_other_digits_is_malformed():
     two = "fuentes: web-d00000000001, web-d00000000002"
     assert codes(f"[juicio: voz.clientes=mixta; {two}; muestra=３０]\n") == ["judgement_malformed"]
+
+
+def test_a_document_with_no_stored_text_is_not_a_source_of_a_judgement():
+    sha = "a" * 64
+    run = {**RUN, "documents": [*RUN["documents"], {
+        "id": sha, "kind": "pdf_report", "url": f"pdf:{sha}", "text_path": None, "text_sha256": None}]}
+    marker = f"[juicio: foso.intangibles=presente; fuentes: {sha}, {FILING}]"
+    assert codes(f"Texto. {marker}\n", run) == ["judgement_unknown_source"]
+    assert codes(f"Texto. [juicio: foso.intangibles=presente; fuentes: {FILING}]\n", run) != [
+        "judgement_unknown_source"]

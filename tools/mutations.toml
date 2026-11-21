@@ -24204,3 +24204,11 @@ old = '''    if "price_given_by_hand" in codes and (read_from := (price.get("det
 new = '''    if False and (read_from := (price.get("detail") or {}).get("read_from")):'''
 tests = ["tests/test_report.py"]
 note = "the source Josemi says he read a hand price on is kept in the run but never reaches the caveat the note shows"
+
+[[mutation]]
+task = "p7-review-1c"
+file = "src/valor/judgements.py"
+old = '''        if not ("text_sha256" in d and d["text_sha256"] is None)}'''
+new = '''        if True}'''
+tests = ["tests/test_judgements.py"]
+note = "the PDF of a share count, a document with no stored text, backs a judgement as a tier-A source"
