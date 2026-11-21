@@ -42,7 +42,9 @@ def page_label(token: str) -> Page | None:
     if LONE_NUMBER.fullmatch(token):
         return int(token)
     match = F_NUMBER.fullmatch(token)
-    return f"F-{int(match.group(1))}" if match else None
+    if match and int(match.group(1)) >= 1:  # there is no page F-0, as there is no page 0
+        return f"F-{int(match.group(1))}"
+    return None
 
 
 class TextError(Exception):
@@ -253,7 +255,7 @@ class _Edge:
     page: int
     row: Row
     tokens: tuple[str, ...]
-    key: tuple[str, ...]  # the words that are not integers, case-folded, in order
+    key: tuple[str, ...]  # the words that are not page labels (integers or F-n), case-folded, in order
     ints: tuple[tuple[int, int, str], ...]  # (token index, words before it, text)
     margin: bool  # the row sits in the top or the bottom fifth of the sheet
 
@@ -326,6 +328,17 @@ def _unshared(edge: _Edge, other: _Edge) -> list[int]:
     return left
 
 
+F_ALONE = re.compile(r"F[-\u2010-\u2013\u2212]?", re.IGNORECASE)
+DASH_ALONE = re.compile(r"[-\u2010-\u2013\u2212]")
+
+
+def _after_an_f(tokens: tuple[str, ...], i: int) -> bool:
+    """The token before ``tokens[i]`` is an F (with or without its hyphen), or a lone hyphen after an F."""
+    if i >= 1 and F_ALONE.fullmatch(tokens[i - 1]):
+        return True
+    return i >= 2 and DASH_ALONE.fullmatch(tokens[i - 1]) is not None and tokens[i - 2].casefold() == "f"
+
+
 def _title_number(edge: _Edge, index: _Index) -> Page | None:
     """The page number of a row that is a running title with a number at one end, or ``None``.
 
@@ -348,6 +361,8 @@ def _title_number(edge: _Edge, index: _Index) -> Page | None:
     (left,) = remainders
     if len(left) != 1 or left[0] not in (0, len(edge.tokens) - 1):
         return None
+    if _after_an_f(edge.tokens, left[0]):
+        return None  # «F- 12», «F - 12»: an F-page whose label the text layer split, never the plain 12
     return page_label(edge.tokens[left[0]])
 
 

@@ -460,7 +460,7 @@ def test_a_statement_may_cite_an_f_page_of_a_prospectus(tmp_path):
     assert load(write(tmp_path, doc)).report.statements["income"].printed_page == "F-3"
 
 
-@pytest.mark.parametrize("bad", ["12", "F-", "F3", "G-3", "F-0x", "", 0, -1, True, 1.5, None])
+@pytest.mark.parametrize("bad", ["12", "F-", "F3", "G-3", "F-0x", "f-12", "F-0", "", 0, -1, True, 1.5, None])
 def test_a_printed_page_that_is_neither_a_number_nor_an_f_page_is_refused(tmp_path, bad):
     doc = base()
     doc["report"]["statements"]["income"] = {"printed_page": bad, "pdf_page": 60}

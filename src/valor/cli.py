@@ -1606,7 +1606,7 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
            "text_layer_pages": got.text_layer_pages, "url": got.url})
 
 
-def _printed_page_arg(value: str) -> int | str:
+def _printed_page_arg(value: str) -> pdf_text.Page:
     """``12`` is the plain page 12 and ``F-12`` the prospectus's page F-12: two pages that never meet."""
     label = pdf_text.page_label(value.strip())
     if label is None:

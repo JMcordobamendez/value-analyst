@@ -24148,9 +24148,50 @@ new = '''BREAK_POINT = re.compile(r"(?<=[0-9a-f])(?=[0-9a-f])")'''
 tests = ["tests/test_pdfcheck.py", "tests/test_pdfreport.py"]
 note = "a hash breaks between any two characters, digits included: half a number on the page and check-pdf reads a figure nobody checked"
 
+[[mutation]]
 task = "p7-14b"
 file = "src/valor/pdf/text.py"
-old = '''    return f"F-{int(match.group(1))}" if match else None'''
-new = '''    return int(match.group(1)) if match else None'''
+old = '''        return f"F-{int(match.group(1))}"'''
+new = '''        return int(match.group(1))'''
 tests = ["tests/test_pdf_text.py", "tests/test_pdf_cli.py"]
 note = "a prospectus's F-12 is read as the plain page 12, so a citation of page 12 is verified against the page that prints F-12"
+
+[[mutation]]
+task = "p7-14b"
+file = "src/valor/pdf/text.py"
+old = '''    return found.pop() if len(found) == 1 else None'''
+new = '''    return sorted(found, key=lambda n: type(n) is int)[0] if found else None'''
+tests = ["tests/test_pdf_text.py"]
+note = "a page with both an F-label and a plain number reads as the F-page instead of staying ambiguous"
+
+[[mutation]]
+task = "p7-14b"
+file = "src/valor/pdf/text.py"
+old = '''    return found.pop() if len(found) == 1 else None'''
+new = '''    return sorted(found, key=lambda n: type(n) is str)[0] if found else None'''
+tests = ["tests/test_pdf_text.py"]
+note = "a page with both an F-label and a plain number reads as the plain number: a citation of that page would pass on an F-page"
+
+[[mutation]]
+task = "p7-14b"
+file = "src/valor/pdf/text.py"
+old = '''    if _after_an_f(edge.tokens, left[0]):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_text.py"]
+note = "«F- 12» in a repeated footer is read as the plain page 12 and a plain citation passes on an F-page"
+
+[[mutation]]
+task = "p7-14b"
+file = "src/valor/pdf/text.py"
+old = '''F_NUMBER = re.compile(r"F[-\u2010\u2011\u2012\u2013\u2212](\d{1,4})")'''
+new = '''F_NUMBER = re.compile(r"F[-\u2010\u2011\u2012\u2013\u2212](\d{1,4})", re.IGNORECASE)'''
+tests = ["tests/test_pdf_text.py", "tests/test_pdf_candidates.py"]
+note = "a lower-case «f-12» is taken as the page F-12"
+
+[[mutation]]
+task = "p7-14b"
+file = "src/valor/pdf/text.py"
+old = '''    if match and int(match.group(1)) >= 1:'''
+new = '''    if match and int(match.group(1)) >= 0:'''
+tests = ["tests/test_pdf_text.py", "tests/test_pdf_candidates.py"]
+note = "a page F-0 is taken as a label"

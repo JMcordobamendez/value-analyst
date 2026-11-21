@@ -981,7 +981,7 @@ def test_the_hyphen_of_an_f_number_may_be_any_hyphen_and_reads_the_same():
     for hyphen in "-\u2010\u2011\u2012\u2013\u2212":
         assert text.page_label(f"F{hyphen}3") == "F-3"
     assert text.page_label("12") == 12
-    for bad in ("f", "F-", "F3", "G-3", "F-3a", "F-12345", "-3", "F--3"):
+    for bad in ("f", "F-", "F3", "G-3", "F-3a", "F-12345", "-3", "F--3", "f-12", "F-0", "F-00"):
         assert text.page_label(bad) is None
 
 
@@ -991,6 +991,25 @@ def test_a_row_that_only_mentions_an_f_number_is_not_a_page_number(tmp_path):
     assert text.printed_numbers(pdf, 1) == ()
 
 
-def test_an_f_number_and_a_plain_number_on_one_page_are_ambiguous(tmp_path):
+def test_an_f_number_and_a_plain_number_on_the_halves_of_a_spread_are_no_page(tmp_path):
     pdf = pages_of(tmp_path, Page("Notes", (("Revenue", 1, 2),), footer="F-3", footer_right="9"))
     assert text.printed_page(pdf, 1) is None
+
+
+def test_an_f_number_and_a_plain_number_on_one_upright_page_leave_it_ambiguous(tmp_path):
+    # a plain «9» in the top rows and «F-3» at the foot of a portrait page: neither is the page's number,
+    # so a citation of page 9 can never pass on this F-page, and F-3 is not found either
+    pdf = draw(tmp_path / "mixed.pdf", [(290, 800, "9", 10), (50, 600, "Revenue 1,234 1,100", 10),
+                                        (280, 40, "F-3", 10)])
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.locate(pdf, 9) == [] and text.locate(pdf, "F-3") == []
+
+
+@pytest.mark.parametrize("one, two", [
+    ("F- 12", "F- 13"), ("F - 1", "F - 2"), ("F \u2013 12", "F \u2013 13"), ("F 12", "F 13")])
+def test_an_f_split_from_its_number_in_a_running_footer_is_never_a_plain_page(tmp_path, one, two):
+    first = Page("Income statement", (("Revenue", 1, 2),), footer=f"{RUNNING_F} {one}")
+    second = Page("Balance sheet", (("Cash", 1, 2),), footer=f"{RUNNING_F} {two}")
+    pdf = pages_of(tmp_path, first, second)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+    assert text.locate(pdf, 12) == [] and text.locate(pdf, 1) == []
