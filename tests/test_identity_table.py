@@ -8,7 +8,7 @@ import pytest
 from esef_support import ISIN, LEI, SEC_CIK, sec_20f_rows, seed_esef_world, seed_gleif
 
 from valor.cli import main
-from valor.report import GAP_TEXT, RUN_ORDER, SOURCE_KIND, identity_tables
+from valor.report import GAP_TEXT, RUN_ORDER, SOURCE_KIND, identity_tables, label_es
 
 from factories import facts_payload, seed_acme, seed_sec, seed_tickers
 
@@ -230,3 +230,27 @@ def test_the_identity_carries_the_sector_code_and_the_fetch_date_of_the_company(
     identity = cli._identity(None, Company(company_id="sec:1", name="X", sector_code="3571",
                                            fetched_on="2026-11-21"), [2020])
     assert identity["sector_code"] == "3571" and identity["fetched_on"] == "2026-11-21"
+
+
+def test_a_year_without_a_concept_or_outside_the_ficha_is_no_concept_change(monkeypatch):
+    import valor.cli as cli
+    from valor.store import Company
+
+    facts = [_fact("revenue", 2023, None), _fact("revenue", 2024, "ifrs-full:Revenue"),  # PDF year, ESEF year
+             _fact("ebit", 2022, "ifrs-full:Old"), _fact("ebit", 2023, "ifrs-full:New"),  # 2022 is not shown
+             _fact("ebit", 2024, "ifrs-full:New")]
+    monkeypatch.setattr(cli, "_facts", lambda ctx, company: facts)
+    identity = cli._identity(None, Company(company_id="esef:1", name="X"), [2023, 2024])
+    assert "concept_changes" not in identity
+
+
+def test_the_ficha_shows_five_concept_changes_and_names_the_rest():
+    lines = ["revenue", "ebit", "net_income", "dps", "eps_basic", "total_assets", "cash"]
+    changes = {line: {2024: "ifrs-full:A", 2025: "ifrs-full:B"} for line in lines}
+    text = identity_tables({**US, "concept_changes": changes})["identity"]
+    assert text.count("| Concepto por año: ") == 5
+    assert "| Concepto por año | … y 2 métricas más con cambio de concepto: " in text
+    for line in lines[5:]:
+        assert label_es(line, line).lower() in text.split("… y 2 métricas")[1].split("\n")[0]
+    few = identity_tables({**US, "concept_changes": dict(list(changes.items())[:5])})["identity"]
+    assert "métricas más" not in few

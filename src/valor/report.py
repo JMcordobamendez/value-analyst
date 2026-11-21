@@ -1226,6 +1226,9 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
     return rows, extra
 
 
+CONCEPT_ROWS = 5  # the concept changes the Ficha details; the others are only named
+
+
 def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     """The identifiers of the company (decision 0008 left ISIN and LEI to Plan 5) and the source of
     every year: the primary one, the cross-check and what their comparison gave. Digits here are the
@@ -1251,13 +1254,22 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     else:
         rows.append(["Fuente de contraste", NO_VALUE])
     rows.append(["Años por fuente", by_source])
-    for line, by_year in (identity.get("concept_changes") or {}).items():
+    changes = list((identity.get("concept_changes") or {}).items())
+    if len(changes) > CONCEPT_ROWS:  # a long table splits across pages: the rest are named, not detailed
+        hidden = [label_es(line, line).lower() for line, _ in changes[CONCEPT_ROWS:]]
+        changes = changes[:CONCEPT_ROWS]
+    else:
+        hidden = []
+    for line, by_year in changes:
         concepts: dict[str, list[int]] = {}
         for year, concept in by_year.items():
             concepts.setdefault(concept, []).append(year)
         rows.append([f"Concepto por año: {label_es(line, line).lower()}",
                      "; ".join(f"{year_ranges(found)}: {cell_text(concept)}"
                                for concept, found in sorted(concepts.items(), key=lambda c: min(c[1])))])
+    if hidden:
+        rows.append(["Concepto por año", f"… y {len(hidden)} métricas más con cambio de concepto: "
+                                          f"{'; '.join(hidden)}"])
     if identity.get("discontinued"):
         unit = f" M {identity['currency']}" if identity.get("currency") else " M"
         rows.append(["Años con actividades interrumpidas",

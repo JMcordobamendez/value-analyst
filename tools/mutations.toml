@@ -24705,3 +24705,35 @@ old = '''    except ValueError:  # an address that does not parse has no host'''
 new = '''    except KeyError:  # an address that does not parse has no host'''
 tests = ["tests/test_judgements.py"]
 note = "an address that does not parse crashes the tiers"
+
+[[mutation]]
+task = "p7-review-3a"
+file = "src/valor/cli.py"
+old = '''        if f.value is not None and f.concept and f.fiscal_year in years:'''
+new = '''        if f.value is not None and f.fiscal_year in years:'''
+tests = ["tests/test_identity_table.py"]
+note = "a figure with no concept (a PDF year) counts as a concept change"
+
+[[mutation]]
+task = "p7-review-3a"
+file = "src/valor/cli.py"
+old = '''        if f.value is not None and f.concept and f.fiscal_year in years:'''
+new = '''        if f.value is not None and f.concept:'''
+tests = ["tests/test_identity_table.py"]
+note = "a year outside the Ficha counts as a concept change"
+
+[[mutation]]
+task = "p7-review-3a"
+file = "src/valor/report.py"
+old = '''    if len(changes) > CONCEPT_ROWS:'''
+new = '''    if len(changes) > 99:'''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha lists every concept change, however many"
+
+[[mutation]]
+task = "p7-review-3a"
+file = "src/valor/report.py"
+old = '''        changes = changes[:CONCEPT_ROWS]'''
+new = '''        changes = changes[:CONCEPT_ROWS + 1]'''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha details one concept change more than the cap"
