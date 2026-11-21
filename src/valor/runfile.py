@@ -46,17 +46,33 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def web_address(value: Any) -> str | None:
+    """``value`` when it is an http or https address that parses, else ``None``: a string of any other
+    shape is never shown as an address."""
+    from urllib.parse import urlsplit
+
+    if not isinstance(value, str):
+        return None
+    try:
+        parts = urlsplit(value)
+        return value if parts.scheme in ("http", "https") and parts.hostname else None
+    except ValueError:
+        return None
+
+
 def document_entries(documents: Iterable[Document]) -> list[dict[str, Any]]:
     """What a citation may point at: id, kind, URL, filing date, the stored text and its hash. A
     text that is not on disk any more is listed without a hash, so a citation to it fails loudly."""
     out = []
     for doc in documents:
         path = Path(doc.text_path)
-        url = doc.url
-        if doc.kind == "pdf_report" and url.startswith("pdf:"):  # the placeholder key, not an address
-            url = (doc.detail or {}).get("url") or url
-        out.append({"id": document_id(doc), "kind": doc.kind, "url": url, "filed": doc.filed,
-                    "fetched_on": doc.fetched_on,
+        entry = {"id": document_id(doc), "kind": doc.kind, "url": doc.url, "filed": doc.filed,
+                 "fetched_on": doc.fetched_on}
+        # a PDF report is stored under the key ``pdf:<sha>`` (the store finds it by ``url``): the address
+        # its import declared goes apart, for the sources table
+        if doc.kind == "pdf_report" and (address := web_address((doc.detail or {}).get("url"))):
+            entry["address"] = address
+        out.append({**entry,
                     "text_path": str(path),
                     "text_sha256": sha256_file(path) if path.is_file() else None})
     return sorted(out, key=lambda entry: entry["id"])

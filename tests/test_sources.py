@@ -201,3 +201,14 @@ def test_the_downloaded_column_prints_the_fetch_date_and_a_dash_when_there_is_no
           "text_sha256": None}], []).values()
     assert "| A1 | A | informe ESEF | filings.example | 2025-03-01 | 2026-11-21 | oficial |" in block
     assert "| A2 | A | informe PDF | — | — | — | texto no guardado |" in block
+
+
+def test_the_sources_table_reads_the_address_of_a_pdf_report_and_survives_one_that_does_not_parse():
+    pdf = {"id": "A1", "kind": "pdf_report", "url": "pdf:" + "ab" * 32, "filed": None,
+           "text_sha256": "ab" * 32}
+    (block,) = sources_tables([{**pdf, "address": "https://www.afm.example/x"},
+                               {**pdf, "id": "A2", "address": "http://[abc/x.pdf"},
+                               {**pdf, "id": "A3", "url": "http://[abc/x.pdf"}], []).values()
+    assert "| A1 | A | informe PDF | afm.example |" in block
+    assert "| A2 | A | informe PDF | — |" in block and "| A3 | A | informe PDF | — |" in block
+    assert "[abc" not in block

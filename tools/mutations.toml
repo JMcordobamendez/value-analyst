@@ -24616,18 +24616,18 @@ note = "the Ficha does not show the concept change"
 [[mutation]]
 task = "p7-review-3b"
 file = "src/valor/runfile.py"
-old = '''                    "fetched_on": doc.fetched_on,'''
-new = '''                    "fetched_on": None,'''
+old = '''                 "fetched_on": doc.fetched_on}'''
+new = '''                 "fetched_on": None}'''
 tests = ["tests/test_run_cli.py"]
 note = "the run file drops the fetch date of a document"
 
 [[mutation]]
 task = "p7-review-3b"
 file = "src/valor/runfile.py"
-old = '''            url = (doc.detail or {}).get("url") or url'''
-new = '''            url = url'''
+old = '''        if doc.kind == "pdf_report" and (address := web_address((doc.detail or {}).get("url"))):'''
+new = '''        if False and (address := web_address((doc.detail or {}).get("url"))):'''
 tests = ["tests/test_run_cli.py"]
-note = "a PDF report is listed under its placeholder key, not its address"
+note = "a PDF report carries no address of its own"
 
 [[mutation]]
 task = "p7-review-3b"
@@ -24654,3 +24654,54 @@ new = '''"sector_code": None,
              "fetched_on": company.fetched_on,'''
 tests = ["tests/test_identity_table.py"]
 note = "the identity does not carry the sector code of the company"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/runfile.py"
+old = '''        return value if parts.scheme in ("http", "https") and parts.hostname else None'''
+new = '''        return value if parts.hostname else None'''
+tests = ["tests/test_run_cli.py"]
+note = "an address of another scheme is shown as an address"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/runfile.py"
+old = '''    except ValueError:
+        return None'''
+new = '''    except KeyError:
+        return None'''
+tests = ["tests/test_run_cli.py"]
+note = "an address that does not parse crashes the run file"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/auditcopy.py"
+old = '''{d["url"]: d["id"] for d in run.get("documents", []) if d.get("url")})'''
+new = '''{d["url"]: d["id"] for d in run.get("documents", [])
+                           if d.get("url") and d.get("kind") != "pdf_report"})'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copy does not point the stored PDF report at its text in the copy"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/report.py"
+old = '''    except ValueError:  # an address that does not parse is never shown as it was written'''
+new = '''    except KeyError:  # an address that does not parse is never shown as it was written'''
+tests = ["tests/test_sources.py"]
+note = "an address that does not parse crashes the sources table"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/report.py"
+old = '''cell_text(_host_of(d.get("address") or d.get("url"))),'''
+new = '''cell_text(_host_of(d.get("url"))),'''
+tests = ["tests/test_sources.py"]
+note = "the sources table ignores the address of a PDF report"
+
+[[mutation]]
+task = "p7-review-3b"
+file = "src/valor/judgements.py"
+old = '''    except ValueError:  # an address that does not parse has no host'''
+new = '''    except KeyError:  # an address that does not parse has no host'''
+tests = ["tests/test_judgements.py"]
+note = "an address that does not parse crashes the tiers"

@@ -193,3 +193,10 @@ def test_a_document_with_no_stored_text_is_not_a_source_of_a_judgement():
     assert codes(f"Texto. {marker}\n", run) == ["judgement_unknown_source"]
     assert codes(f"Texto. [juicio: foso.intangibles=presente; fuentes: {FILING}]\n", run) != [
         "judgement_unknown_source"]
+
+
+def test_a_document_whose_address_does_not_parse_has_no_host_and_does_not_crash():
+    from valor.judgements import tiers_of
+
+    run = {"documents": [{"id": "A1", "kind": "pdf_report", "url": "http://[abc/x.pdf"}], "snapshots": []}
+    assert tiers_of(run) == {"A1": ("A", "", False)}

@@ -1090,7 +1090,10 @@ SOURCES_WRAP = 30
 def _host_of(url: str | None) -> str:
     from urllib.parse import urlsplit  # only here: the rest of the module needs no URL
 
-    host = (urlsplit(url or "").hostname or "").lower()
+    try:
+        host = (urlsplit(url or "").hostname or "").lower()
+    except ValueError:  # an address that does not parse is never shown as it was written
+        return NO_VALUE
     return host[4:] if host.startswith("www.") else host or NO_VALUE
 
 
@@ -1106,7 +1109,7 @@ def _document_row(d: dict[str, Any]) -> Row:
     kind = SOURCE_KIND.get(d.get("kind"), cell_text(d.get("kind") or NO_VALUE))
     # a filing whose text is not on disk cannot be quoted: the table does not call it citable
     age = "texto no guardado" if "text_sha256" in d and d["text_sha256"] is None else "oficial"
-    return lambda notes: [cell_text(d["id"]), "A", kind, cell_text(_host_of(d.get("url"))),
+    return lambda notes: [cell_text(d["id"]), "A", kind, cell_text(_host_of(d.get("address") or d.get("url"))),
                           cell_text(d.get("filed") or NO_VALUE),
                           cell_text(d.get("fetched_on") or NO_VALUE), age]
 

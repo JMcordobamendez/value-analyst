@@ -457,7 +457,9 @@ def test_a_document_entry_carries_its_fetch_date_and_a_pdf_report_its_real_url(t
     entries = {e["kind"]: e for e in document_entries([
         doc("pdf_report", "pdf:" + "ab" * 32, {"url": real}),
         doc("sec_filing", "https://www.sec.gov/a", {"url": "https://other.example/x"})])}
-    assert entries["pdf_report"]["url"] == real and entries["pdf_report"]["fetched_on"] == "2026-11-21"
-    assert entries["sec_filing"]["url"] == "https://www.sec.gov/a"  # only a PDF report is re-addressed
-    [none] = document_entries([doc("pdf_report", "pdf:" + "cd" * 32, {"url": None})])
-    assert none["url"] == "pdf:" + "cd" * 32  # no stored address: never invented
+    assert entries["pdf_report"]["url"] == "pdf:" + "ab" * 32  # the store key stays the key
+    assert entries["pdf_report"]["address"] == real and entries["pdf_report"]["fetched_on"] == "2026-11-21"
+    assert "address" not in entries["sec_filing"]  # only a PDF report carries one
+    for bad in (None, "", "http://[abc/x.pdf", "javascript:alert(1)", "/relative.pdf", "ftp://h.example/x.pdf", 7):
+        [none] = document_entries([doc("pdf_report", "pdf:" + "cd" * 32, {"url": bad})])
+        assert "address" not in none and none["url"] == "pdf:" + "cd" * 32  # never invented, never raw

@@ -99,7 +99,11 @@ def _host(url: str | None) -> str:
     """The registrable domain of the address, the unit of independence: www.reuters.com and
     uk.reuters.com are one source, and so are ir.acme.com and blog.acme.com (no public-suffix list: the
     last two labels, three when the second-to-last is a common second-level label before a country code)."""
-    labels = (urlsplit(url or "").hostname or "").lower().split(".")
+    try:
+        host = (urlsplit(url or "").hostname or "").lower()
+    except ValueError:  # an address that does not parse has no host
+        host = ""
+    labels = host.split(".")
     keep = 3 if len(labels) >= 3 and labels[-2] in SECOND_LEVEL and len(labels[-1]) == 2 else 2
     return ".".join(labels[-keep:])
 

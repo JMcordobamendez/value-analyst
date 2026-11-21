@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 
 import pytest
 from run_support import World
@@ -20,7 +21,7 @@ def checked_note(world: World, tmp_path, capsys, text, counts=(), documents=()):
     data = tmp_path / "data"
     seed_cache(data / "cache", url, PAGE.encode(), "2026-10-22")
     run = world.copy_to(tmp_path / "notes")
-    if counts:
+    if counts or documents:
         saved = json.loads(run.read_text(encoding="utf-8"))
         saved["judgements"]["share_counts"] = list(counts)
         saved["documents"] = [*saved["documents"], *documents]
@@ -483,3 +484,33 @@ def test_the_old_paths_do_not_stay_in_the_free_pages_of_the_copied_store(tmp_pat
     monkeypatch.setattr(auditcopy.sqlite3, "connect", insecure)
     auditcopy._forget_paths(path, tmp_path / "copy", {})
     assert b"analyst-secret" not in path.read_bytes()
+
+
+def test_a_pdf_report_with_a_stored_address_stays_citable_in_the_copy(aapl_world, tmp_path, capsys):
+    """The run lists the report under its store key (``pdf:<sha>``) and shows the address apart: the copy
+    must find the stored row by the key, and read its text in the copy."""
+    from valor.runfile import document_entries
+    from valor.store import Document, Store
+
+    sha = "ab" * 32
+    text = tmp_path / "report.txt"
+    text.write_text("Annual report text", encoding="utf-8")
+    data = tmp_path / "world"  # the world is shared by the session: a copy of its store takes the report
+    shutil.copytree(aapl_world.data_dir, data)
+    store = Store(data / "valor.sqlite")
+    doc = Document(url=f"pdf:{sha}", company_id=store.company("AAPL").company_id, kind="pdf_report",
+                   raw_path="r", text_path=str(text), sha256=sha, fetched_on="2026-11-21", accession=sha,
+                   filed="2025-03-01", detail={"url": "https://www.afm.example/download?file=1"})
+    store.upsert_document(doc)
+    store.close()
+    [entry] = document_entries([doc])
+    assert entry["url"] == f"pdf:{sha}" and entry["address"] == "https://www.afm.example/download?file=1"
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", documents=[entry])
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys, "--store", str(data / "valor.sqlite"))[0] == 0
+    original = _tables_of({"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}, capsys)
+    on_copy = _tables_of({"VALOR_DATA_DIR": str(out / "data"), "VALOR_OFFLINE": "1"}, capsys)
+    row = f"| {sha} | A | informe PDF | afm.example | 2025-03-01 | 2026-11-21 | oficial |"
+    assert row in original[0] and row in on_copy[0]
+    assert json.loads((out / run.name).read_text(encoding="utf-8"))["documents"][-1]["text_path"] == str(
+        out / "sources" / f"{sha}.txt")
