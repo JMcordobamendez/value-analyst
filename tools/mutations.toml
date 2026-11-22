@@ -25024,52 +25024,6 @@ tests = ["tests/test_identity_table.py"]
 note = "the Ficha details one more also-reported line than the largest page allows"
 
 [[mutation]]
-task = "p7-review-5a"
-file = "src/valor/judgements.py"
-old = '''            if not any(visible(c.start()) for c in CITED.finditer(text, start, end)):
-                problems.append(Problem("fisher_uncited"'''
-new = '''            if False:
-                problems.append(Problem("fisher_uncited"'''
-tests = ["tests/test_judgements.py"]
-note = "a Fisher point answered with no cited passage passes"
-
-[[mutation]]
-task = "p7-review-5a"
-file = "src/valor/judgements.py"
-old = '''                and found.value != UNKNOWN:'''
-new = '''                and found.value != "no_se":'''
-tests = ["tests/test_judgements.py"]
-note = "a Fisher no_lo_se is asked for a cited passage"
-
-[[mutation]]
-task = "p7-review-5a"
-file = "src/valor/judgements.py"
-old = '''for c in CITED.finditer(text, start, end)):
-                problems.append(Problem("fisher_uncited"'''
-new = '''for c in ANCHOR_OPEN.finditer(text, start, end)):
-                problems.append(Problem("fisher_uncited"'''
-tests = ["tests/test_judgements.py"]
-note = "an engine anchor counts as a cited passage of a Fisher point"
-
-[[mutation]]
-task = "p7-review-5a"
-file = "src/valor/judgements.py"
-old = '''            if not any(visible(c.start()) for c in CITED.finditer(text, start, end)):
-                problems.append(Problem("fisher_uncited"'''
-new = '''            if not any(True for c in CITED.finditer(text, start, end)):
-                problems.append(Problem("fisher_uncited"'''
-tests = ["tests/test_judgements.py"]
-note = "a citation in a comment counts for a Fisher point"
-
-[[mutation]]
-task = "p7-review-5a"
-file = "src/valor/judgements.py"
-old = '''            start, end = paragraph_bounds(text, found.start)  # spec: no cited passage'''
-new = '''            start, end = 0, len(text)  # spec: no cited passage'''
-tests = ["tests/test_judgements.py"]
-note = "a citation anywhere in the note counts for a Fisher point"
-
-[[mutation]]
 task = "p7-review-5b"
 file = "src/valor/sharecount.py"
 old = '''if url else None'''
@@ -25140,3 +25094,83 @@ new = '''        if False:
             raise CliError("usage", "--published goes with --url'''
 tests = ["tests/test_share_count_cli.py"]
 note = "a date with no address is silently dropped"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''quoted = any(visible(q.start("cita")) for q in QUOTED.finditer(text, start, end))'''
+new = '''quoted = True'''
+tests = ["tests/test_judgements.py"]
+note = "a Fisher point answered with no cited passage passes"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''                and found.value != UNKNOWN:'''
+new = '''                and found.value != "no_se":'''
+tests = ["tests/test_judgements.py"]
+note = "a Fisher no_lo_se is asked for a cited passage"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''for q in QUOTED.finditer(text, start, end))'''
+new = '''for q in ANCHOR_OPEN.finditer(text, start, end))'''
+tests = ["tests/test_judgements.py"]
+note = "an engine anchor counts as a cited passage of a Fisher point"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''visible(q.start("cita"))'''
+new = '''True'''
+tests = ["tests/test_judgements.py"]
+note = "a citation in a comment counts for a Fisher point"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''start, end = paragraph_bounds(text, found.start)  # spec'''
+new = '''start, end = 0, len(text)  # spec'''
+tests = ["tests/test_judgements.py"]
+note = "a citation anywhere in the note counts for a Fisher point"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''start, end = paragraph_bounds(text, found.start)  # spec'''
+new = '''start, end = paragraph_bounds(text, found.start)[0], len(text)  # spec'''
+tests = ["tests/test_judgements.py"]
+note = "a citation in a later paragraph counts for a Fisher point"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''if shared or not quoted:'''
+new = '''if not quoted:'''
+tests = ["tests/test_judgements.py"]
+note = "two Fisher points of one paragraph share one citation"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''quoted = any(visible(q.start("cita")) for q in QUOTED.finditer(text, start, end))'''
+new = '''quoted = any(visible(c.start()) for c in CITED.finditer(text, start, end))'''
+tests = ["tests/test_judgements.py"]
+note = "a bare [cita: ...] (or the engine's own footnote) counts as a quoted passage"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''                         and o[1].strip().startswith("fisher.")'''
+new = '''                         and o[1].strip().startswith("fisherX.")'''
+tests = ["tests/test_judgements.py"]
+note = "another Fisher marker of the paragraph is not seen"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''PARAGRAPH_BREAK = re.compile(r"(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n)")'''
+new = '''PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")'''
+tests = ["tests/test_judgements.py"]
+note = "a lone carriage return is not a paragraph break"

@@ -31,12 +31,13 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from valor.analysis import LYNCH_CATEGORIES
+from valor.citations import QUOTED
 
 MARKER = re.compile(r"\[juicio:([^\]\n]*)\]")
 STRAY_MARKER = re.compile(r"\[\s*juicio\b[^\]\n]*(?:\]|$)", re.M | re.I)
 ANCHOR_OPEN = re.compile(r"<!--valor:[^>]*-->")
 CITED = re.compile(r"\[cita:\s*([^,\]\n]+)")
-PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
+PARAGRAPH_BREAK = re.compile(r"(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\n)|\n)")
 
 PRESENCE = ("presente", "ausente", "no_lo_se")
 ASSESSMENT = ("favorable", "desfavorable", "mixta", "no_lo_se")
@@ -180,7 +181,10 @@ def check(text: str, run: dict[str, Any], visible) -> tuple[list[Marker], list[P
         if found.key.startswith("fisher.") and found.value in KEYS.get(found.key, ()) \
                 and found.value != UNKNOWN:
             start, end = paragraph_bounds(text, found.start)  # spec: no cited passage, no «sí»/«no»
-            if not any(visible(c.start()) for c in CITED.finditer(text, start, end)):
+            quoted = any(visible(q.start("cita")) for q in QUOTED.finditer(text, start, end))
+            shared = any(o.start() != m.start() and visible(o.start())
+                         and o[1].strip().startswith("fisher.") for o in MARKER.finditer(text, start, end))
+            if shared or not quoted:  # one passage per point: a paragraph holds one Fisher marker
                 problems.append(Problem("fisher_uncited", found.start, m[0][:80],
                                         "a Fisher point answered si or no quotes a passage, with its "
                                         "[cita: ...] in its paragraph (an engine figure is not a passage); "

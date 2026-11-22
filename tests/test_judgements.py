@@ -240,3 +240,42 @@ def test_a_fisher_point_with_an_unknown_source_is_still_a_finding():
     quote = "«a passage» [cita: web-zzzzzzzzzzzz]"
     assert codes(f"Dice {quote}. [juicio: fisher.p01=si; fuentes: web-zzzzzzzzzzzz]\n") == [
         "judgement_unknown_source"]
+
+
+def _fisher(n, value="si"):
+    return f"[juicio: fisher.p{n:02d}={value}; fuentes: {FILING}]"
+
+
+@pytest.mark.parametrize("shape", [
+    "Alfa. {a}\nBeta {q}. {b}\n",  # one paragraph
+    "- Alfa. {a}\n- Beta {q}. {b}\n",  # list items
+    "> Alfa. {a}\n> Beta {q}. {b}\n",  # blockquote lines
+    "| Alfa | {a} |\n| Beta {q} | {b} |\n",  # a pipe table, one point per row
+])
+def test_two_fisher_points_in_one_paragraph_do_not_share_one_citation(shape):
+    text = shape.format(a=_fisher(1), b=_fisher(2), q=FISHER_QUOTE)
+    assert "fisher_uncited" in codes(text)
+
+
+def test_a_fisher_point_alone_in_its_paragraph_with_its_own_citation_passes_beside_another():
+    text = f"Alfa {FISHER_QUOTE}. {_fisher(1)}\n\nBeta {FISHER_QUOTE}. {_fisher(2)}\n"
+    assert codes(text) == []
+
+
+def test_a_bare_citation_or_the_text_the_engine_writes_is_not_a_quoted_passage():
+    assert codes(f"Alfa [cita: {FILING}, 3.1]. {FISHER_SI}\n") == ["fisher_uncited"]
+    footnote = "Cada fuente se cita [cita: <id>, <lugar>].\nAlfa. " + FISHER_SI + "\n"
+    assert codes(footnote) == ["fisher_uncited"]
+
+
+def test_a_lone_carriage_return_ends_the_paragraph():
+    assert codes(f"Dice {FISHER_QUOTE}.\r\rLanza. {FISHER_SI}\n") == ["fisher_uncited"]
+
+
+def test_a_citation_in_a_later_paragraph_does_not_count():
+    assert codes(f"Lanza. {FISHER_SI}\n\nDice {FISHER_QUOTE}.\n") == ["fisher_uncited"]
+
+
+def test_a_windows_line_end_is_one_break_not_a_paragraph():
+    assert codes(f"Dice {FISHER_QUOTE}.\r\nLanza. {FISHER_SI}\r\n") == []
+    assert codes(f"Dice {FISHER_QUOTE}.\r\n\r\nLanza. {FISHER_SI}\r\n") == ["fisher_uncited"]
