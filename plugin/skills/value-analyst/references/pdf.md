@@ -13,7 +13,9 @@ you never make one pass.
   annual report per year (each one also gives the year before, as its comparative).
 - For interim reports import only the latest one and the report of the same period of the year before: an
   interim figure is backed by its comparative and nothing else, and it never enters the series of ten years.
-- A prospectus (`carve_out` is `true` in its header) only for the years that are not in an annual report.
+- A prospectus (`kind` is `prospectus`) only for the years that are not in an annual report. Its header
+  says `carve_out` `true` only for the pre-listing combined statements of a spun-off company (see
+  `report.carve_out` below); a prospectus of another kind of listing has `carve_out` `false`.
 - Never import a PDF of a company whose XBRL data is already complete, except for the `note_only` gaps and
   for the years before the XBRL begins.
 - PDF import is for the companies of the European Union, Norway, Iceland, Liechtenstein, Great Britain and
@@ -111,10 +113,13 @@ you do not have one, ask Josemi.
   `valor pdf-rasterise`. `report.url` is the address the PDF came from, or no value.
 - `report.kind` is `annual`, `interim` or `prospectus`; an interim report says `report.months` 3, 6, 9 or 12.
   `report.carve_out` is `true` only for the pre-listing combined statements of a spun-off company, and the
-  prospectus is the source; never declare it for a report whose statements are consolidated. When it is `true`,
-  a page whose heading says «Combined» (income statement, statement of financial position, cash flow
-  statement) passes check 0b as the group's, and its figures carry the carve-out flag (the C mark). Without the
-  flag the engine refuses that page at check 0b.
+  prospectus is the source: the engine refuses `carve_out` `true` on a report whose `kind` is not
+  `prospectus`, and you never declare it for a report whose statements are
+  consolidated. When it is `true`, a page whose heading says «Combined» (income statement, statement of
+  financial position, cash flow statement; the engine knows these phrases in English only) passes check 0b as
+  the group's, and its figures carry the carve-out flag (the C mark). Without the flag the engine refuses
+  that page at check 0b. Cite the historical combined statements of the prospectus, never its pro forma
+  ones: a page headed «pro forma» is refused whether it says combined or consolidated.
 - `report.period_start`, `report.period_end` and the two dates of `report.comparative` are the ones printed
   (a 52 or 53 week year is not calculated). `report.fiscal_year` is not the year the page prints: it is the
   year of `period_end`, less one when the period ends in January, February or March, the label the engine

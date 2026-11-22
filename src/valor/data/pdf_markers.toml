@@ -6,14 +6,15 @@
 # parent's note): it counts only inside a statement phrase. The report's language and English are searched.
 # `combined` is the prospectus's wording for the pre-listing statements of a spun-off company (a carve-out):
 # it counts as a group marker ONLY when the candidates header declares `carve_out`, and only as a statement
-# phrase (the bare word is no marker). `single` is tested first, so a parent page still wins.
+# phrase (the bare word is no marker). A `pro forma` page is `single` in every language: it is no statement of
+# the group's, combined or consolidated. `single` is tested first, so a parent page still wins.
 
 [en]
 combined = ["combined income statement", "combined statement of", "combined balance sheet",
             "combined cash flow", "combined financial statements"]
 consolidated = ["consolidated", "group income statement", "group balance sheet", "group statement of",
                 "group cash flow", "group financial statements"]
-single = ["parent company", "parent-only", "company only", "statutory", "holding company",
+single = ["pro forma", "proforma", "parent company", "parent-only", "company only", "statutory", "holding company",
           "separate financial statements", "individual", "standalone",
           "non-consolidated", "non consolidated", "not consolidated", "unconsolidated",
           "company balance sheet", "company statement of", "company financial statements",
@@ -25,24 +26,24 @@ single = ["parent company", "parent-only", "company only", "statutory", "holding
 [es]
 consolidated = ["consolidado", "consolidada", "consolidados", "consolidadas",
                 "estados financieros del grupo", "cuentas anuales del grupo"]
-single = ["individual", "individuales", "sociedad dominante", "sociedad matriz", "matriz", "separado",
+single = ["pro forma", "proforma", "individual", "individuales", "sociedad dominante", "sociedad matriz", "matriz", "separado",
           "no consolidado", "no consolidada", "no consolidados", "no consolidadas",
           "balance de la sociedad", "cuenta de perdidas y ganancias de la sociedad",
           "estado de flujos de efectivo de la sociedad", "estado de situacion financiera de la sociedad"]
 
 [fr]
 consolidated = ["consolidé", "consolidée", "consolidés", "consolidées"]
-single = ["société mère", "comptes sociaux", "individuel", "individuels", "social",
+single = ["pro forma", "proforma", "société mère", "comptes sociaux", "individuel", "individuels", "social",
           "non consolidé", "non consolidée", "non consolidés", "non consolidées",
           "bilan de la société", "compte de résultat de la société",
           "tableau des flux de trésorerie de la société"]
 
 [de]
 consolidated = ["konzern", "konzernabschluss", "konzernbilanz", "konsolidiert", "konzernabschlusses"]
-single = ["einzelabschluss", "muttergesellschaft", "jahresabschluss der ag", "einzelgesellschaft",
+single = ["pro forma", "proforma", "einzelabschluss", "muttergesellschaft", "jahresabschluss der ag", "einzelgesellschaft",
           "nicht konsolidiert", "nicht konsolidierte"]
 
 [it]
 consolidated = ["consolidato", "consolidata", "consolidati", "consolidate"]
-single = ["bilancio separato", "individuale", "capogruppo", "società controllante", "d'esercizio",
+single = ["pro forma", "proforma", "bilancio separato", "individuale", "capogruppo", "società controllante", "d'esercizio",
           "non consolidato", "non consolidata", "non consolidati", "non consolidate"]

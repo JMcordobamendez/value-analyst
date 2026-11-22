@@ -390,6 +390,11 @@ def load(path: Path) -> CandidateFile:
         raise CandidateError(
             "candidates_months", f"an interim report covers 3, 6, 9 or 12 months, not {report.months}"
         )
+    if report.carve_out and report.kind != "prospectus":
+        raise CandidateError(
+            "candidates_invalid",
+            f"carve_out is true on a report of kind {report.kind!r}: the combined statements of a spun-off "
+            "company come from its listing prospectus, so declare kind 'prospectus' or carve_out false")
     _periods(report)
     check_dates(report)
     for cand in candidates:

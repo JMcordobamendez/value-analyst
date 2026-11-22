@@ -1362,23 +1362,52 @@ def test_two_spellings_of_one_currency_are_that_currency():
                                    "Combined cash flow statement", "Combined financial statements"])
 def test_a_combined_statement_page_passes_0b_only_when_the_report_is_a_declared_carve_out(tmp_path, title):
     pages = retitled(acme_pages(2024), 1, title)
-    pdf, header, cands = build(tmp_path, pages, carve_out=True)
+    pdf, header, cands = build(tmp_path, pages, carve_out=True, kind="prospectus")
     verdict = checks.consolidated(pdf, header, pick(cands, "Revenue"))
     assert (verdict.ok, verdict.why) == (True, None), verdict
     (tmp_path / "plain").mkdir()
-    pdf, header, cands = build(tmp_path / "plain", pages)
+    pdf, header, cands = build(tmp_path / "plain", pages, kind="prospectus")
     verdict = checks.consolidated(pdf, header, pick(cands, "Revenue"))
     assert (verdict.ok, verdict.why) == (False, "not_consolidated")
 
 
 def test_a_combined_marker_never_passes_a_page_the_parent_alone_also_names(tmp_path):
     pages = retitled(acme_pages(2024), 1, "Combined statement of the parent company")
-    pdf, header, cands = build(tmp_path, pages, carve_out=True)
+    pdf, header, cands = build(tmp_path, pages, carve_out=True, kind="prospectus")
     assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
 
 
 def test_the_bare_word_combined_is_no_marker_even_for_a_carve_out(tmp_path):
     pages = retitled(acme_pages(2024), 1, "Combined notes and schedules")
-    pdf, header, cands = build(tmp_path, pages, carve_out=True)
+    pdf, header, cands = build(tmp_path, pages, carve_out=True, kind="prospectus")
     assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
 
+
+
+@pytest.mark.parametrize("title", [
+    "Pro forma combined income statement", "Pro forma combined statement of financial position",
+    "Unaudited pro forma combined financial statements", "Pro-forma combined cash flow statement",
+    "Proforma combined balance sheet", "Pro forma consolidated income statement",
+    "Pro forma consolidated financial statements"])
+@pytest.mark.parametrize("carve_out", [False, True])
+def test_a_pro_forma_page_is_never_the_groups_whatever_the_flag(tmp_path, title, carve_out):
+    pages = retitled(acme_pages(2024), 1, title)
+    pdf, header, cands = build(tmp_path, pages, carve_out=carve_out, kind="prospectus")
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
+
+
+@pytest.mark.parametrize("language,title", [
+    ("es", "Estados financieros consolidados pro forma"), ("fr", "Comptes consolidés pro forma"),
+    ("de", "Pro-forma Konzernabschluss"), ("it", "Bilancio consolidato pro forma")])
+def test_a_pro_forma_page_is_refused_in_every_language(tmp_path, language, title):
+    pdf, header, cands = build(tmp_path, retitled(acme_pages(2024), 1, title), language=language)
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
+
+
+def test_carve_out_is_refused_unless_the_report_is_a_prospectus(tmp_path):
+    from valor.pdf.candidates import CandidateError
+
+    pdf = make_pdf(tmp_path / "r.pdf", acme_pages(2024), EN)
+    with pytest.raises(CandidateError) as err:
+        loaded(tmp_path, acme_candidates(pdf, 2024, EN, kind="annual", carve_out=True))
+    assert err.value.code == "candidates_invalid" and "carve_out" in str(err.value)

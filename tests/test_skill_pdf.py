@@ -410,5 +410,12 @@ def test_the_guide_says_how_a_session_declares_a_carve_out_and_when_combined_pag
     assert "`report.carve_out` is `true` only for" in item
     assert "pre-listing combined statements of a spun-off company" in item
     assert "the prospectus is the source" in item
-    assert "heading says «Combined»" in item
+    assert "refuses `carve_out` `true` on a report whose `kind` is not `prospectus`" in item
+    assert "heading says «Combined»" in item and "in English only" in item
     assert "Without the flag the engine refuses that page at check 0b" in item
+    assert "Cite the historical combined statements of the prospectus, never its pro forma ones" in item
+
+
+def test_the_prospectus_rule_of_the_import_order_agrees_with_the_carve_out_one():
+    rule = " ".join(bullet("A prospectus (`kind` is `prospectus`)").split())
+    assert "`carve_out` `true` only for the pre-listing combined statements of a spun-off company" in rule

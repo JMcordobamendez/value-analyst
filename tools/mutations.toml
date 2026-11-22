@@ -24858,3 +24858,35 @@ old = '''candidates = [{ concept = "CashAndCashEquivalentsIfDifferentFromStateme
 new = '''candidates = [{ concept = "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition" }]'''
 tests = ["tests/test_normalise_ifrs.py"]
 note = "a filer that closes its cash flow on the balance sheet's element has no cash_cf"
+
+[[mutation]]
+task = "p7-review-4a"
+file = "src/valor/data/pdf_markers.toml"
+old = '''single = ["pro forma", "proforma", "parent company"'''
+new = '''single = ["parent company"'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a pro forma combined or consolidated page passes check 0b (English)"
+
+[[mutation]]
+task = "p7-review-4a"
+file = "src/valor/data/pdf_markers.toml"
+old = '''single = ["pro forma", "proforma", "individual", "individuales"'''
+new = '''single = ["individual", "individuales"'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a Spanish pro forma page passes check 0b"
+
+[[mutation]]
+task = "p7-review-4a"
+file = "src/valor/data/pdf_markers.toml"
+old = '''single = ["pro forma", "proforma", "einzelabschluss"'''
+new = '''single = ["einzelabschluss"'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a German pro forma page passes check 0b"
+
+[[mutation]]
+task = "p7-review-4a"
+file = "src/valor/pdf/candidates.py"
+old = '''    if report.carve_out and report.kind != "prospectus":'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "carve_out is accepted on a report that is not a prospectus"
