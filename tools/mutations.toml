@@ -24902,7 +24902,7 @@ note = "the Ficha shows the printed shadowed value across a split"
 [[mutation]]
 task = "p7-review-4b"
 file = "src/valor/report.py"
-old = '''YEARS_PER_ROW = 3 '''
+old = '''YEARS_PER_ROW = 2 '''
 new = '''YEARS_PER_ROW = 99 '''
 tests = ["tests/test_identity_table.py"]
 note = "a Ficha row lists every year, however many"
@@ -24910,8 +24910,8 @@ note = "a Ficha row lists every year, however many"
 [[mutation]]
 task = "p7-review-4b"
 file = "src/valor/report.py"
-old = '''    return years[-YEARS_PER_ROW:], ('''
-new = '''    return years[-YEARS_PER_ROW - 1:], ('''
+old = '''    return years[-YEARS_PER_ROW:], ['''
+new = '''    return years[-YEARS_PER_ROW - 1:], ['''
 tests = ["tests/test_identity_table.py"]
 note = "a Ficha row details one year more than the cap"
 
@@ -24982,3 +24982,43 @@ old = '''None if unknown else printed if factor == 1'''
 new = '''None if False else printed if factor == 1'''
 tests = ["tests/test_normalise_splits.py"]
 note = "a shadowed value of a filing inside a split's bracket is given a basis"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''    if len(years) <= YEARS_PER_ROW + 1:'''
+new = '''    if len(years) <= YEARS_PER_ROW:'''
+tests = ["tests/test_identity_table.py"]
+note = "a year that would fold alone is folded («… y 1 años más»)"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''        if len(texts) > ALSO_ITEMS + 1:'''
+new = '''        if len(texts) > ALSO_ITEMS:'''
+tests = ["tests/test_identity_table.py"]
+note = "an entry that would fold alone is folded («… y 1 cifras más»)"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''            texts = [*texts[-ALSO_ITEMS:], f"… y {len(texts) - ALSO_ITEMS} cifras más"]'''
+new = '''            texts = [*texts[:ALSO_ITEMS], f"… y {len(texts) - ALSO_ITEMS} cifras más"]'''
+tests = ["tests/test_identity_table.py"]
+note = "the also-reported row keeps the oldest entries instead of the latest"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''ALSO_ITEMS = 1 '''
+new = '''ALSO_ITEMS = 99 '''
+tests = ["tests/test_identity_table.py"]
+note = "an also-reported row lists every entry, however many"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''ALSO_ROWS = 3 '''
+new = '''ALSO_ROWS = 4 '''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha details one more also-reported line than the largest page allows"

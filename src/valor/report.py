@@ -1230,16 +1230,22 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
 
 
 CONCEPT_ROWS = 5  # the concept changes the Ficha details; the others are only named
-ALSO_ROWS = 4  # the lines with another measure the Ficha details; the others are only named
-YEARS_PER_ROW = 3  # the years a Ficha row details (the latest); the older ones are counted, not listed
+ALSO_ROWS = 3  # the lines with another measure the Ficha details; the others are only named
+YEARS_PER_ROW = 2  # the years a Ficha row details (the latest); the older ones are counted, not listed
+
+
+ALSO_ITEMS = 1  # the year-concept-value entries an also-reported row details (the latest)
 
 
 def _latest_years(by_year: dict[Any, Any]) -> tuple[list[Any], list[str]]:
-    """The latest ``YEARS_PER_ROW`` years of a row, and ``… y N años más`` for the rest: a row that lists
-    every year of the history is taller than a page when the table has several of them."""
+    """The latest ``YEARS_PER_ROW`` years of a row, and ``… y N años más`` for the rest (never for one: a
+    year that would fold alone is shown): a row that lists every year of the history is taller than a page
+    when the table has several of them."""
     years = sorted(by_year)
+    if len(years) <= YEARS_PER_ROW + 1:
+        return years, []
     older = years[:-YEARS_PER_ROW]
-    return years[-YEARS_PER_ROW:], ([f"… y {len(older)} años más"] if older else [])
+    return years[-YEARS_PER_ROW:], [f"… y {len(older)} años más"]
 
 
 def _also_reported_rows(also: dict[str, Any], currency: str | None) -> list[list[str]]:
@@ -1259,15 +1265,15 @@ def _also_reported_rows(also: dict[str, Any], currency: str | None) -> list[list
         unit = (f" M {currency}" if currency else " M") if kind == "millions" else ""
         if found["unit"] == "shares":
             unit = " M"
-        by_year: dict[int, list[str]] = {}
-        for item in found["items"]:
+        texts: list[str] = []
+        for item in sorted(found["items"], key=lambda i: (i["year"], i["concept"])):
             number = ("" if item["value"] is None  # the basis is unknown: no value, never a guess
                       else f" {spanish(Decimal(str(item['value'])) / scale, places)}{unit}")
             name = cell_text(item["concept"])
-            by_year.setdefault(item["year"], []).append(f"{item['year']}: {name}{number}")
-        shown, older = _latest_years(by_year)
-        rows.append([f"Otra medida etiquetada, no usada: {label_es(line, line).lower()}",
-                     "; ".join([*(t for y in shown for t in by_year[y]), *older])])
+            texts.append(f"{item['year']}: {name}{number}")
+        if len(texts) > ALSO_ITEMS + 1:  # a row is as tall as its entries: the latest, the rest counted
+            texts = [*texts[-ALSO_ITEMS:], f"… y {len(texts) - ALSO_ITEMS} cifras más"]
+        rows.append([f"Otra medida etiquetada, no usada: {label_es(line, line).lower()}", "; ".join(texts)])
     if hidden:
         rows.append(["Otra medida etiquetada, no usada",
                      f"… y {len(hidden)} líneas más con otra medida etiquetada: {'; '.join(hidden)}"])

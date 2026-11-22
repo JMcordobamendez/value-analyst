@@ -8,7 +8,15 @@ import pytest
 from esef_support import ISIN, LEI, SEC_CIK, sec_20f_rows, seed_esef_world, seed_gleif
 
 from valor.cli import main
-from valor.report import GAP_TEXT, RUN_ORDER, SOURCE_KIND, identity_tables, label_es
+from valor.report import (
+    ALSO_ITEMS,
+    GAP_TEXT,
+    RUN_ORDER,
+    SOURCE_KIND,
+    YEARS_PER_ROW,
+    identity_tables,
+    label_es,
+)
 
 from factories import facts_payload, seed_acme, seed_sec, seed_tickers
 
@@ -310,18 +318,18 @@ def test_only_a_lower_ranked_measure_of_a_year_shown_is_listed(monkeypatch):
     assert "Otra medida" not in identity_tables(identity)["identity"]
 
 
-def test_the_ficha_shows_four_other_measures_and_names_the_rest():
+def test_the_ficha_shows_three_other_measures_and_names_the_rest():
     items = [{"year": 2024, "concept": "ifrs-full:B", "value": "5000000"}]
     lines = ["revenue", "ebit", "net_income", "dps", "eps_basic", "total_assets"]
     also = {line: {"unit": "currency", "items": items} for line in lines}
     text = identity_tables({**US, "also_reported": also})["identity"]
-    assert text.count("| Otra medida etiquetada, no usada: ") == 4
-    assert "| Otra medida etiquetada, no usada | … y 2 líneas más con otra medida etiquetada: " in text
-    tail = text.split("… y 2 líneas más")[1].split("\n")[0]
-    for line in lines[4:]:
+    assert text.count("| Otra medida etiquetada, no usada: ") == 3
+    assert "| Otra medida etiquetada, no usada | … y 3 líneas más con otra medida etiquetada: " in text
+    tail = text.split("… y 3 líneas más")[1].split("\n")[0]
+    for line in lines[3:]:
         assert label_es(line, line).lower() in tail
-    five = identity_tables({**US, "also_reported": dict(list(also.items())[:5])})["identity"]
-    assert five.count("| Otra medida etiquetada, no usada: ") == 5 and "líneas más" not in five
+    four = identity_tables({**US, "also_reported": dict(list(also.items())[:4])})["identity"]
+    assert four.count("| Otra medida etiquetada, no usada: ") == 4 and "líneas más" not in four
 
 
 def _items(*years, concept="ifrs-full:B", value="5000000"):
@@ -344,21 +352,27 @@ def test_an_other_measure_with_no_known_basis_shows_its_concept_and_no_value():
     assert "| Otra medida etiquetada, no usada: dividendo por acción | 2024: ifrs-full:B |" in text
 
 
-def test_a_row_of_other_measures_shows_the_latest_years_and_counts_the_older_ones():
+def test_a_row_of_other_measures_shows_the_latest_entries_and_counts_the_older_ones():
     also = {"revenue": {"unit": "currency", "items": _items(*range(2017, 2025))}}
     text = identity_tables({**US, "also_reported": also})["identity"]
     row = next(r for r in text.splitlines() if r.startswith("| Otra medida etiquetada, no usada: ingresos"))
-    assert "2024: " in row and "2022: " in row and "2021: " not in row
-    assert row.endswith("; … y 5 años más |")
-    three = {"revenue": {"unit": "currency", "items": _items(*range(2022, 2025))}}
-    assert "años más" not in identity_tables({**US, "also_reported": three})["identity"]
+    assert row.startswith("| Otra medida etiquetada, no usada: ingresos | 2024: ") and "2023: " not in row
+    assert row.endswith("; … y 7 cifras más |")
+
+
+def test_five_rivals_in_one_year_are_entries_of_their_own_and_the_row_keeps_the_latest():
+    items = [{"year": 2024, "concept": f"ifrs-full:R{k}", "value": "5000000"} for k in range(5)]
+    also = {"revenue": {"unit": "currency", "items": items}}
+    text = identity_tables({**US, "also_reported": also})["identity"]
+    row = next(r for r in text.splitlines() if r.startswith("| Otra medida etiquetada, no usada: ingresos"))
+    assert "ifrs-full:R4" in row and "ifrs-full:R0" not in row and row.endswith("; … y 4 cifras más |")
 
 
 def test_a_concept_change_row_shows_the_latest_years_and_counts_the_older_ones():
     changes = {"dps": {y: ("ifrs-full:A" if y % 2 else "ifrs-full:B") for y in range(2017, 2025)}}
     text = identity_tables({**US, "concept_changes": changes})["identity"]
     row = next(r for r in text.splitlines() if r.startswith("| Concepto por año: dividendo"))
-    assert row.endswith("; … y 5 años más |") and "2022" in row and "2021" not in row
+    assert row.endswith("; … y 6 años más |") and "2023" in row and "2022" not in row
 
 
 def test_the_identity_reads_the_basis_of_a_split_per_share_value_and_a_missing_one_has_no_value(monkeypatch):
@@ -391,11 +405,51 @@ def test_the_worst_case_ficha_still_fits_one_page_in_the_pdf():
 def test_an_entry_with_no_basis_of_a_split_figure_shows_no_value_but_a_plain_one_keeps_it(monkeypatch):
     """A store fetched before ``on_basis`` existed: its shadowed entries are as printed, and the figure
     beside them is on the basis of a split."""
-    split = _shadowing("dps", 2024, "ifrs-full:Dps", "0.67", [("ifrs-full:DpsDeclared", "2.00", "lower_rank")])
+    split = _shadowing("dps", 2024, "ifrs-full:Dps", "0.67",
+                       [("ifrs-full:DpsDeclared", "2.00", "lower_rank")])
     split.detail["split_adjustment"] = {"factor": "0.3333", "from_value": "2.00", "latest_filing": "A"}
-    plain = _shadowing("dps", 2023, "ifrs-full:Dps", "0.60", [("ifrs-full:DpsDeclared", "1.90", "lower_rank")])
-    money = _shadowing("revenue", 2024, "ifrs-full:Revenue", "1000", [("ifrs-full:Other", "900", "lower_rank")])
+    plain = _shadowing("dps", 2023, "ifrs-full:Dps", "0.60",
+                       [("ifrs-full:DpsDeclared", "1.90", "lower_rank")])
+    money = _shadowing("revenue", 2024, "ifrs-full:Revenue", "1000",
+                       [("ifrs-full:Other", "900", "lower_rank")])
     money.detail["split_adjustment"] = {"factor": "0.3333", "from_value": "1", "latest_filing": "A"}
     found = _also(monkeypatch, [split, plain, money])["also_reported"]
     assert [(i["year"], i["value"]) for i in found["dps"]["items"]] == [(2023, "1.90"), (2024, None)]
     assert [i["value"] for i in found["revenue"]["items"]] == ["900"]  # an amount is not on a share basis
+
+
+def _name(tag, k):
+    # a 126-character concept name with no digit, like the longest of the taxonomy (a digit stops the
+    # renderer breaking the word)
+    return f"ifrs-full:{tag}{chr(65 + k)}".ljust(126, "X")
+
+
+# the tallest row that is not folded, and one that is
+@pytest.mark.parametrize("entries", [ALSO_ITEMS + 1, 50])
+def test_the_largest_ficha_the_caps_allow_fits_one_page_in_the_pdf(entries):
+    """Every cap at its maximum: the also-reported lines (the cap and the fold row), the concept lines (the
+    cap and the fold row), five rivals a year, 126-character names with no digit (like the longest of the
+    taxonomy: a digit stops the renderer breaking the word)."""
+    from test_pdfcheck import verdict
+    from test_pdfreport import note
+
+    lines = ["revenue", "ebit", "net_income", "dps", "eps_basic", "total_assets", "cash"]
+    concepts = {line: {y: _name("Change", y - 2015) for y in range(2015, 2025)} for line in lines}
+    also = {line: {"unit": "currency", "items": [
+        {"year": 2024 - i // 5, "concept": _name("Rival", i % 5), "value": "123456789"}
+        for i in range(entries)]} for line in lines}
+    identity = {**US, "currency": "EUR", "concept_changes": concepts, "also_reported": also,
+                "discontinued": {2023: 5_000_000}, "esef_carve_out": [2022]}
+    codes, result = verdict(note(identity_tables(identity)["identity"]))
+    assert codes == [], result
+
+
+def test_a_fold_always_hides_two_or_more_items_never_one():
+    one_more = {"revenue": {"unit": "currency", "items": _items(*range(2017, 2017 + ALSO_ITEMS + 1))}}
+    text = identity_tables({**US, "also_reported": one_more})["identity"]
+    assert "más" not in text.split("ingresos")[1].split("\n")[0]  # the one item left is shown whole
+    two_more = {"revenue": {"unit": "currency", "items": _items(*range(2017, 2017 + ALSO_ITEMS + 2))}}
+    row = identity_tables({**US, "also_reported": two_more})["identity"].split("ingresos")[1].split("\n")[0]
+    assert row.endswith("; … y 2 cifras más |")
+    one_year_more = {"dps": {y: f"ifrs-full:{y}" for y in range(2023, 2023 + YEARS_PER_ROW + 1)}}
+    assert "años más" not in identity_tables({**US, "concept_changes": one_year_more})["identity"]
