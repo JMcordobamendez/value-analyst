@@ -412,3 +412,24 @@ def test_the_usage_line_names_the_new_flags():
     from valor.cli import SHARE_COUNT_USAGE
 
     assert "--url" in SHARE_COUNT_USAGE and "--published" in SHARE_COUNT_USAGE
+
+
+def test_an_address_with_a_user_or_password_is_a_usage_error_that_does_not_echo_it(world):
+    env, pdf = world
+    code, out = record_with(env, pdf, "--url", "https://alice:hunter2@www.example.org/r.pdf")
+    assert code != 0 and out["error"] == "usage"
+    assert "hunter2" not in json.dumps(out) and "alice" not in json.dumps(out)
+    assert _documents(env) == [] and _no_count(env)
+
+
+@pytest.mark.parametrize(("changes", "extra", "wanted", "unwanted"), [
+    ({"detail": {"url": None}}, ["--published", "2026-10-29"], "leave out --url", ("None", "give those")),
+    ({"detail": {"url": "https://x.example/r.pdf"}}, [], "give those", ("None",)),
+    ({"detail": {"url": "https://x.example/r.pdf?api_key=sekret123"}}, [], "<redacted>", ("sekret123",)),
+])
+def test_the_conflict_message_is_honest_about_what_to_do(stored, changes, extra, wanted, unwanted):
+    env, pdf = stored
+    _stored_before(env, **changes)
+    out = record_with(env, pdf, "--url", URL, *extra)[1]
+    assert out["error"] == "share_count_document_conflict"
+    assert wanted in out["message"] and not any(word in out["message"] for word in unwanted)

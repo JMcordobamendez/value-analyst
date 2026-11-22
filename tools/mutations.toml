@@ -25076,10 +25076,8 @@ note = "a publication date in the future is accepted"
 [[mutation]]
 task = "p7-review-5b"
 file = "src/valor/cli.py"
-old = '''    if web_address(url) is None:
-        raise CliError("usage", f"--url {url!r} is not an http or https address")'''
-new = '''    if False:
-        raise CliError("usage", f"--url {url!r} is not an http or https address")'''
+old = '''    if web_address(url) is None:'''
+new = '''    if False:'''
 tests = ["tests/test_share_count_cli.py"]
 note = "an address that is not http(s) is accepted"
 
@@ -25144,14 +25142,6 @@ note = "a citation in a later paragraph counts for a Fisher point"
 [[mutation]]
 task = "p7-review-5a"
 file = "src/valor/judgements.py"
-old = '''if shared or not quoted:'''
-new = '''if not quoted:'''
-tests = ["tests/test_judgements.py"]
-note = "two Fisher points of one paragraph share one citation"
-
-[[mutation]]
-task = "p7-review-5a"
-file = "src/valor/judgements.py"
 old = '''quoted = any(visible(q.start("cita")) for q in QUOTED.finditer(text, start, end))'''
 new = '''quoted = any(visible(c.start()) for c in CITED.finditer(text, start, end))'''
 tests = ["tests/test_judgements.py"]
@@ -25192,16 +25182,16 @@ note = "a PDF stored for the cross-check company is refused as another company's
 [[mutation]]
 task = "p7-review-5b"
 file = "src/valor/sharecount.py"
-old = '''if stored != address or ('''
-new = '''if False or ('''
+old = '''    if stored != address:'''
+new = '''    if False:'''
 tests = ["tests/test_share_count_cli.py"]
 note = "a stored document with another address is kept silently"
 
 [[mutation]]
 task = "p7-review-5b"
 file = "src/valor/sharecount.py"
-old = '''(published is not None and row["filed"] != published)'''
-new = '''False'''
+old = '''    if published is not None and row["filed"] != published:'''
+new = '''    if False:'''
 tests = ["tests/test_share_count_cli.py"]
 note = "a stored document with another date is kept silently"
 
@@ -25220,3 +25210,43 @@ old = '''redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None'''
 new = '''url if url else None'''
 tests = ["tests/test_share_count_cli.py"]
 note = "the address is stored with its secrets"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''quoted = any(visible(q.start("cita")) for q in QUOTED.finditer(text, start, end))'''
+new = '''quoted = any(visible(q.start()) for q in re.finditer(r"«[^»\n]*»", text[start:end]))'''
+tests = ["tests/test_judgements.py"]
+note = "a short quotation without its citation counts as a passage (QUOTED replaced by QUOTE)"
+
+[[mutation]]
+task = "p7-review-5a"
+file = "src/valor/judgements.py"
+old = '''            if shared:  #'''
+new = '''            if False:  #'''
+tests = ["tests/test_judgements.py"]
+note = "two Fisher points of one paragraph get the message of a missing passage"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/cli.py"
+old = '''    if parts.username is not None or parts.password is not None:'''
+new = '''    if False:'''
+tests = ["tests/test_share_count_cli.py"]
+note = "an address with a user name or password is stored and copied to the auditors"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''redact_url_secrets(stored, allow=BENIGN_PARAMETERS) if stored else None'''
+new = '''stored or None'''
+tests = ["tests/test_share_count_cli.py"]
+note = "the stored address echoed by the conflict message keeps its secrets"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''if published is not None and row["filed"] != published:'''
+new = '''if row["filed"] != published:'''
+tests = ["tests/test_share_count_cli.py"]
+note = "the conflict message names a date nobody gave"

@@ -19,6 +19,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import valor.fx as fx
 import valor.quote as market
@@ -962,7 +963,10 @@ def _count_pdf_origin(url: str | None, published: str | None, today: date) -> tu
             raise CliError("usage", "--published goes with --url: the address the PDF came from")
         return None, None
     if web_address(url) is None:
-        raise CliError("usage", f"--url {url!r} is not an http or https address")
+        raise CliError("usage", "--url is not an http or https address")
+    parts = urlsplit(url)
+    if parts.username is not None or parts.password is not None:
+        raise CliError("usage", "--url carries a user name or password: leave them out")
     if published is not None:
         try:
             day = date.fromisoformat(published)

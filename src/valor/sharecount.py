@@ -376,11 +376,19 @@ def _stored_document(store: Store, digest: str, address: str | None, published: 
                               f"this PDF (sha256 {digest}) is a document of {row['company_id']} already, "
                               "not of this company or its cross-check")
     stored = json.loads(row["detail"]).get("url")
-    if stored != address or (published is not None and row["filed"] != published):
+    said = []  # what disagrees: the address, and the date only when one was given
+    if stored != address:
+        shown = redact_url_secrets(stored, allow=BENIGN_PARAMETERS) if stored else None
+        said.append((f"the address {shown!r}, not {address!r}" if stored else
+                     f"no address (not {address!r})", stored is None))
+    if published is not None and row["filed"] != published:
+        said.append((f"the date {row['filed']!r}, not {published!r}" if row["filed"] else
+                     f"no date (not {published!r})", row["filed"] is None))
+    if said:
+        way = "leave out --url" if any(empty for _, empty in said) else "give those, or leave out --url"
         raise ShareCountError("share_count_document_conflict",
-                              f"this PDF is stored already with the address {stored!r} and the date "
-                              f"{row['filed']!r}, not {address!r} and {published!r}: give those, or leave "
-                              "out --url")
+                              "this PDF is stored already with " + " and ".join(t for t, _ in said)
+                              + f": {way}")
     return True
 
 

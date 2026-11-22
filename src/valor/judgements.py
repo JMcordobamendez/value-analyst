@@ -184,7 +184,11 @@ def check(text: str, run: dict[str, Any], visible) -> tuple[list[Marker], list[P
             quoted = any(visible(q.start("cita")) for q in QUOTED.finditer(text, start, end))
             shared = any(o.start() != m.start() and visible(o.start())
                          and o[1].strip().startswith("fisher.") for o in MARKER.finditer(text, start, end))
-            if shared or not quoted:  # one passage per point: a paragraph holds one Fisher marker
+            if shared:  # one passage per point: a paragraph holds one Fisher marker
+                problems.append(Problem("fisher_uncited", found.start, m[0][:80],
+                                        "a paragraph holds one Fisher point: give each point its own "
+                                        "paragraph, with the passage it quotes and its [cita: ...]"))
+            elif not quoted:
                 problems.append(Problem("fisher_uncited", found.start, m[0][:80],
                                         "a Fisher point answered si or no quotes a passage, with its "
                                         "[cita: ...] in its paragraph (an engine figure is not a passage); "

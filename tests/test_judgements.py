@@ -279,3 +279,15 @@ def test_a_citation_in_a_later_paragraph_does_not_count():
 def test_a_windows_line_end_is_one_break_not_a_paragraph():
     assert codes(f"Dice {FISHER_QUOTE}.\r\nLanza. {FISHER_SI}\r\n") == []
     assert codes(f"Dice {FISHER_QUOTE}.\r\n\r\nLanza. {FISHER_SI}\r\n") == ["fisher_uncited"]
+
+
+def test_a_short_quotation_without_its_citation_is_not_a_passage():
+    assert codes(f"Dice «muy bueno». {FISHER_SI}\n") == ["fisher_uncited"]
+
+
+def test_two_points_in_one_paragraph_get_their_own_message():
+    found = check(f"Alfa {FISHER_QUOTE}. {_fisher(1)} {_fisher(2)}\n", RUN, lambda at: True)[1]
+    assert [p.code for p in found] == ["fisher_uncited", "fisher_uncited"]
+    assert all("its own paragraph" in p.message and "quotes a passage" not in p.message for p in found)
+    [lone] = check(f"Alfa. {_fisher(1)}\n", RUN, lambda at: True)[1]
+    assert "quotes a passage" in lone.message

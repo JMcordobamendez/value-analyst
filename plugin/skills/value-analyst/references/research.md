@@ -98,8 +98,8 @@ would switch). Not enough evidence means `no_lo_se` or «evidencia débil».
 A judgement that states something (a moat source `presente`, a moat, a Fisher point answered, an
 assessment of the management or of the owner) needs **an A source, or two independent B/C sources one
 of them C**; a Fisher point answered also quotes a passage with its `[cita: …]` in its own paragraph
-(check-note refuses it otherwise). Otherwise write `no_lo_se`, or keep the judgement with the qualifier «evidencia débil»;
-one that rests only on the company (B) carries «según la empresa». A D source can support or
+(check-note refuses it otherwise); each Fisher point is its own paragraph. Otherwise write `no_lo_se`, or
+keep the judgement with the qualifier «evidencia débil»; one that rests only on the company (B) carries «según la empresa». A D source can support or
 contradict but never stands alone. A source older than three years that supports a current claim
 carries «fuente antigua» (the table «Fuentes» shows the age of each). When in doubt, `no_lo_se`: with it, `fuentes:` may list the sources that were looked at or be left
 empty (`[juicio: foso=no_lo_se; fuentes: ]`).
