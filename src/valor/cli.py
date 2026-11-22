@@ -941,7 +941,8 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
 
 
 SHARE_COUNT_USAGE = ('usage: valor share-count <company> --pdf <path> --page <N> --ordinary <N> '
-                     '--treasury <N> --as-of YYYY-MM-DD --quote "<text>" [--quote ...] --reason "<text>"; '
+                     '--treasury <N> --as-of YYYY-MM-DD --quote "<text>" [--quote ...] --reason "<text>" '
+                     '[--url <address> [--published YYYY-MM-DD]]; '
                      'or: valor share-count remove <id>')
 
 
@@ -990,14 +991,18 @@ def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
         company = _resolve_stored(ctx, rest[0])
         today = market.now().astimezone(market.EXCHANGE_TZ).date()
         url, published = _count_pdf_origin(args.url, args.published, today)
+        other = _linked(ctx, company)
+        report: dict[str, str] = {}
         created = add_share_count(ctx.store, company_id=company.company_id, pdf=Path(args.pdf),
                                   page=args.page, ordinary=args.ordinary, treasury=args.treasury,
                                   as_of=args.as_of, quotes=args.quote, reason=args.reason,
                                   facts=_facts(ctx, company), today=today, url=url, published=published,
-                                  folder=ctx.config.docs_dir / "pdf")
+                                  folder=ctx.config.docs_dir / "pdf",
+                                  own_companies=[other.company_id] if other is not None else [],
+                                  report=report)
     except ShareCountError as exc:
         raise CliError(exc.code, str(exc)) from exc
-    _emit({**created.as_entry(), "next": "recorded; it takes effect at the next `valor metrics` or "
+    _emit({**created.as_entry(), **report, "next": "recorded; it takes effect at the next `valor metrics` or "
                                          f"`valor report-tables`; undo with `valor share-count remove "
                                          f"{created.id}`"})
 

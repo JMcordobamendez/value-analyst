@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from pdf_support import make_pdf
@@ -238,7 +239,8 @@ def test_a_count_without_a_url_stores_no_document_as_before(world):
     assert _documents(env) == []
 
 
-@pytest.mark.parametrize("extra", [["--published", "2026-10-29"], ["--url", "ftp://example.org/r.pdf"],
+@pytest.mark.parametrize("extra", [["--published", "2026-10-29"],
+                                   ["--url", URL, "--published", "20261029"], ["--url", "ftp://example.org/r.pdf"],
                                    ["--url", URL, "--published", "29/10/2026"],
                                    ["--url", URL, "--published", "2026-11-20"]])
 def test_a_bad_url_or_date_is_a_usage_error_and_writes_nothing(world, extra):
@@ -249,27 +251,8 @@ def test_a_bad_url_or_date_is_a_usage_error_and_writes_nothing(world, extra):
     assert run(env, "metrics", "ACM")[1]["market"]["shares"]["reason"] == "cover_share_count_not_available"
 
 
-def test_a_refused_count_leaves_no_document_behind(world):
-    env, pdf = world
-    out = record_with(env, pdf, "--url", URL, "--published", "2026-10-29")[1]
-    assert "error" not in out
-    assert record_with(env, pdf, "--url", URL)[1]["error"] == "share_count_exists"
-    assert len(_documents(env)) == 1
 
 
-def test_a_pdf_imported_before_is_not_replaced_by_the_count(world):
-    from valor.store import Document
-
-    env, pdf = world
-    from valor.runfile import sha256_file
-    digest = sha256_file(pdf)
-    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
-    s.upsert_document(Document(f"pdf:{digest}", LEI, "pdf_report", "raw", "text", digest, "2026-01-01",
-                               accession=digest, filed="2025-12-31", detail={"url": "https://a.example/x.pdf"}))
-    s.close()
-    assert record_with(env, pdf, "--url", URL, "--published", "2026-10-29")[0] == 0
-    [doc] = _documents(env)
-    assert (doc.filed, doc.detail["url"], doc.text_path) == ("2025-12-31", "https://a.example/x.pdf", "text")
 
 
 def test_the_run_lists_the_count_pdf_once_with_its_text_and_the_sources_table_shows_it(world):
@@ -288,3 +271,144 @@ def test_the_run_lists_the_count_pdf_once_with_its_text_and_the_sources_table_sh
     row = "\n".join(sources_tables(entries, []).values())
     assert f"| {digest} | A | informe PDF | example.org | 2026-10-29 | 2026-11-19 | oficial |" in row
     assert "texto no guardado" not in row
+
+
+def _other_pdf(tmp_path):
+    return make_pdf(tmp_path / "other.pdf", [OWNERSHIP, OWNERSHIP])
+
+
+def test_a_refused_count_stores_no_document_of_the_pdf_it_was_given(world, tmp_path):
+    env, pdf = world
+    assert record_with(env, pdf)[0] == 0  # a count is in force
+    other = _other_pdf(tmp_path)
+    out = record_with(env, other, "--url", URL, "--published", "2026-10-29")[1]
+    assert out["error"] == "share_count_exists"
+    assert _documents(env) == []
+
+
+def test_a_publication_date_of_today_is_accepted(world):
+    env, pdf = world  # the clock is fixed at 2026-11-19
+    assert record_with(env, pdf, "--url", URL, "--published", "2026-11-19")[0] == 0
+    assert _documents(env)[0].filed == "2026-11-19"
+
+
+def test_the_stored_document_points_at_the_store_copy_and_names_its_text_by_the_hash(world):
+    from pathlib import Path
+
+    from valor.runfile import sha256_file
+
+    env, pdf = world
+    record_with(env, pdf, "--url", URL)
+    [doc] = _documents(env)
+    digest = sha256_file(pdf)
+    folder = Path(env["VALOR_DATA_DIR"]) / "documents" / "pdf"
+    assert Path(doc.raw_path) == folder / f"{digest}.pdf" and sha256_file(Path(doc.raw_path)) == digest
+    assert Path(doc.text_path) == folder / f"{digest}.txt"
+    assert doc.detail["pages"] == 1 and doc.detail["file"] == "annual.pdf" and doc.filed is None
+
+
+def test_a_pdf_import_after_the_count_leaves_one_row(world):
+    from dataclasses import replace
+
+    env, pdf = world
+    record_with(env, pdf, "--url", URL, "--published", "2026-10-29")
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    [doc] = s.documents(LEI)
+    s.upsert_document(replace(doc, detail={**doc.detail, "url": URL}))  # what import_report writes
+    assert len(s.documents(LEI)) == 1 and s.conn.execute("SELECT COUNT(*) FROM document").fetchone()[0] == 1
+    s.close()
+
+
+def test_the_address_is_stored_without_its_secrets(world):
+    env, pdf = world
+    record_with(env, pdf, "--url", "https://www.example.org/r.pdf?api_key=sekret123&file=1")
+    [doc] = _documents(env)
+    assert "sekret123" not in doc.detail["url"] and "<redacted>" in doc.detail["url"]
+    for path in Path(env["VALOR_DATA_DIR"]).glob("valor.sqlite*"):  # what audit-copy --store copies
+        assert b"sekret123" not in path.read_bytes()
+
+
+def _stored_before(env, *, company=LEI, **changes):
+    from valor.runfile import sha256_file
+    from valor.store import Document
+
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    if company != LEI:
+        s.upsert_company(Company(company_id=company, name="Other N.V.", ticker="OTH", currency="EUR"))
+    digest = sha256_file(Path(env["VALOR_PDF"]))
+    base = {"url": f"pdf:{digest}", "company_id": company, "kind": "pdf_report", "raw_path": "raw",
+            "text_path": "text", "sha256": digest, "fetched_on": "2026-01-01", "accession": digest,
+            "filed": "2026-10-29", "detail": {"url": URL}}
+    s.upsert_document(Document(**(base | changes)))
+    s.close()
+
+
+@pytest.fixture
+def stored(world):
+    env, pdf = world
+    return {**env, "VALOR_PDF": str(pdf)}, pdf
+
+
+def _no_count(env):
+    return run(env, "metrics", "ACM")[1]["market"]["shares"]["reason"] == "cover_share_count_not_available"
+
+
+def test_a_pdf_already_stored_for_another_company_is_an_error_and_nothing_is_recorded(stored):
+    env, pdf = stored
+    _stored_before(env, company="lei:OTHER")
+    code, out = record_with(env, pdf, "--url", URL, "--published", "2026-10-29")
+    assert code != 0 and out["error"] == "share_count_pdf_of_another_company"
+    assert _no_count(env) and _documents(env) == []
+
+
+def test_a_pdf_already_stored_for_the_linked_company_is_kept(stored):
+    env, pdf = stored
+    _stored_before(env, company="lei:OTHER")
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    me = s.company(LEI)
+    link = {"primary": "esef_xbrl", "cross_check": {"company_id": "lei:OTHER"}}
+    s.upsert_company(replace(me, detail={**me.detail, "sources": link}))
+    s.close()
+    code, out = record_with(env, pdf, "--url", URL, "--published", "2026-10-29")
+    assert code == 0, out
+    assert out["document"] == "already stored"
+
+
+@pytest.mark.parametrize("changes", [{"detail": {"url": "https://other.example/x.pdf"}},
+                                     {"detail": {"url": None}}, {"filed": "2026-10-01"}])
+def test_a_stored_document_of_the_company_that_disagrees_is_refused(stored, changes):
+    env, pdf = stored
+    _stored_before(env, **changes)
+    code, out = record_with(env, pdf, "--url", URL, "--published", "2026-10-29")
+    assert code != 0 and out["error"] == "share_count_document_conflict"
+    assert _no_count(env)
+
+
+def test_a_stored_document_of_the_company_that_agrees_is_kept_and_said_so(stored):
+    env, pdf = stored
+    _stored_before(env)
+    code, out = record_with(env, pdf, "--url", URL, "--published", "2026-10-29")
+    assert code == 0, out
+    assert out["document"] == "already stored"
+    [doc] = _documents(env)
+    assert (doc.raw_path, doc.text_path, doc.fetched_on) == ("raw", "text", "2026-01-01")
+
+
+def test_a_new_document_is_said_to_be_stored_and_without_a_url_there_is_no_word_of_it(stored):
+    env, pdf = stored
+    assert record_with(env, pdf, "--url", URL)[1]["document"] == "stored"
+    run(env, "share-count", "remove", "1")
+    assert "document" not in record_with(env, pdf)[1]
+
+
+def test_without_a_url_a_pdf_stored_for_another_company_changes_nothing(stored):
+    env, pdf = stored
+    _stored_before(env, company="lei:OTHER")
+    code, out = record_with(env, pdf)
+    assert code == 0 and "document" not in out and _documents(env) == []
+
+
+def test_the_usage_line_names_the_new_flags():
+    from valor.cli import SHARE_COUNT_USAGE
+
+    assert "--url" in SHARE_COUNT_USAGE and "--published" in SHARE_COUNT_USAGE

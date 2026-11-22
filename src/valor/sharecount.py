@@ -26,6 +26,7 @@ from typing import Any
 
 from valor.citations import ELLIPSIS, _whole_words, occurs
 from valor.documents import normalise_for_match
+from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.model import Fact
 from valor.pdf import text as pdf_text
 from valor.runfile import sha256_file
@@ -362,6 +363,27 @@ def _check_page(pdf: Path, page: int, quotes: Sequence[str], ordinary: int, trea
                                   "of the text that gives them")
 
 
+def _stored_document(store: Store, digest: str, address: str | None, published: str | None,
+                     own: set[str]) -> bool:
+    """Whether the PDF has a document in the store that stays as it is. Another company's is an error (as
+    ``pdf-import`` refuses it); one of ours with another address or date is an error, never overwritten."""
+    row = store.conn.execute("SELECT company_id, filed, detail FROM document WHERE url = ?",
+                             (f"pdf:{digest}",)).fetchone()
+    if row is None:
+        return False
+    if row["company_id"] not in own:
+        raise ShareCountError("share_count_pdf_of_another_company",
+                              f"this PDF (sha256 {digest}) is a document of {row['company_id']} already, "
+                              "not of this company or its cross-check")
+    stored = json.loads(row["detail"]).get("url")
+    if stored != address or (published is not None and row["filed"] != published):
+        raise ShareCountError("share_count_document_conflict",
+                              f"this PDF is stored already with the address {stored!r} and the date "
+                              f"{row['filed']!r}, not {address!r} and {published!r}: give those, or leave "
+                              "out --url")
+    return True
+
+
 def _document(pdf: Path, digest: str, company_id: str, url: str, published: str | None,
               folder: Path | None, today: date) -> Document:
     """The row ``pdf-import`` would write for this PDF: its copy and its text layer in ``folder``, the
@@ -388,11 +410,15 @@ def _document(pdf: Path, digest: str, company_id: str, url: str, published: str 
 def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordinary: int, treasury: int,
                     as_of: str, quotes: Sequence[str], reason: str, facts: Sequence[Fact], today: date,
                     now: datetime | None = None, url: str | None = None, published: str | None = None,
-                    folder: Path | None = None) -> ShareCount:
+                    folder: Path | None = None, own_companies: Sequence[str] = (),
+                    report: dict[str, str] | None = None) -> ShareCount:
     """Record a count after every check above; nothing is written if one fails. With ``url`` (and
     ``folder``, the store's PDF folder) the PDF is also stored as a ``pdf_report`` document with its
     address, its publication date and its text, as ``pdf-import`` stores one (spec: every document cited
-    is stored with its URL, fetch date and normalised text); a document stored before is left as it is."""
+    is stored with its URL, fetch date and normalised text). A document of that PDF stored before is kept
+    (``report["document"] = "already stored"``) when it is of this company or of ``own_companies`` (its
+    cross-check) and agrees with the address and date given; another company's, or one that disagrees, is
+    refused."""
     _check_form(page, ordinary, treasury, quotes, reason)
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:
         raise ShareCountError("share_count_unknown_company", f"no company {company_id!r} in the store")
@@ -404,11 +430,13 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
     reference = cross_check(facts, latest[0], ordinary - treasury)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     digest = sha256_file(pdf)
-    document = _document(pdf, digest, company_id, url, published, folder, today) if url else None
+    address = redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None
+    kept = _stored_document(store, digest, address, published, {company_id, *own_companies}) if url else None
+    document = _document(pdf, digest, company_id, address, published, folder, today) \
+        if address and not kept else None
     try:
         with store.atomic() as db:
-            if document is not None and db.execute("SELECT 1 FROM document WHERE url = ?",
-                                                   (document.url,)).fetchone() is None:
+            if document is not None:
                 store.upsert_document(document)
             cur = db.execute(
                 """INSERT INTO share_count (company_id, ordinary, treasury, as_of, pdf_sha256, pdf_path,
@@ -421,6 +449,8 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
                                                     "company: remove it first (`valor share-count remove "
                                                     "<id>`)") from exc
     assert cur.lastrowid is not None
+    if report is not None and url:
+        report["document"] = "already stored" if kept else "stored"
     return get_share_count(store, cur.lastrowid)
 
 

@@ -54,7 +54,7 @@ modules = ["readings.py", "citations.py"]
 
 [commands.share-count]
 reads = ["id", "next"]
-errors = ["share_count_unknown_company", "share_count_not_cross_checked", "share_count_cross_check", "share_count_future", "share_count_older_than_annual", "share_count_no_text_layer", "share_count_quote_not_on_page", "share_count_number_not_quoted", "share_count_exists", "share_count_no_folder", "share_count_pdf_unreadable", "share_count_not_found", "pdf_unreadable", "page_out_of_range", "usage", "ambiguous", "not_fetched"]
+errors = ["share_count_unknown_company", "share_count_not_cross_checked", "share_count_cross_check", "share_count_future", "share_count_older_than_annual", "share_count_no_text_layer", "share_count_quote_not_on_page", "share_count_number_not_quoted", "share_count_exists", "share_count_no_folder", "share_count_pdf_of_another_company", "share_count_document_conflict", "share_count_pdf_unreadable", "share_count_not_found", "pdf_unreadable", "page_out_of_range", "usage", "ambiguous", "not_fetched"]
 modules = ["sharecount.py"]
 
 [commands.quote]

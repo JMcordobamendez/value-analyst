@@ -25026,7 +25026,7 @@ note = "the Ficha details one more also-reported line than the largest page allo
 [[mutation]]
 task = "p7-review-5b"
 file = "src/valor/sharecount.py"
-old = '''if url else None'''
+old = '''if address and not kept else None'''
 new = '''if False else None'''
 tests = ["tests/test_share_count_cli.py"]
 note = "a count given its address stores no document"
@@ -25034,12 +25034,10 @@ note = "a count given its address stores no document"
 [[mutation]]
 task = "p7-review-5b"
 file = "src/valor/sharecount.py"
-old = '''"SELECT 1 FROM document WHERE url = ?",
-                                                   (document.url,)).fetchone() is None:'''
-new = '''"SELECT 1 FROM document WHERE url = ?",
-                                                   (document.url,)).fetchone() is None or True:'''
+old = '''if address and not kept else None'''
+new = '''if address else None'''
 tests = ["tests/test_share_count_cli.py"]
-note = "a document stored before by pdf-import is replaced by the count's"
+note = "a document stored before is replaced by the count's"
 
 [[mutation]]
 task = "p7-review-5b"
@@ -25174,3 +25172,51 @@ old = '''PARAGRAPH_BREAK = re.compile(r"(?:\r\n|\r(?!\n)|\n)[ \t]*(?:\r\n|\r(?!\
 new = '''PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")'''
 tests = ["tests/test_judgements.py"]
 note = "a lone carriage return is not a paragraph break"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''if row["company_id"] not in own:'''
+new = '''if False:'''
+tests = ["tests/test_share_count_cli.py"]
+note = "a PDF stored for another company is taken as the company's own"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''{company_id, *own_companies}'''
+new = '''{company_id}'''
+tests = ["tests/test_share_count_cli.py"]
+note = "a PDF stored for the cross-check company is refused as another company's"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''if stored != address or ('''
+new = '''if False or ('''
+tests = ["tests/test_share_count_cli.py"]
+note = "a stored document with another address is kept silently"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''(published is not None and row["filed"] != published)'''
+new = '''False'''
+tests = ["tests/test_share_count_cli.py"]
+note = "a stored document with another date is kept silently"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''"already stored" if kept else "stored"'''
+new = '''"stored"'''
+tests = ["tests/test_share_count_cli.py"]
+note = "a document kept is said to be stored now"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None'''
+new = '''url if url else None'''
+tests = ["tests/test_share_count_cli.py"]
+note = "the address is stored with its secrets"
