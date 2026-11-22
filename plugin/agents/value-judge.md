@@ -27,10 +27,10 @@ corrected it):
   by side and Josemi decides.
 
 A quotation that is only a heading or the title of a table never proves a figure. When the claim says a
-figure is this or that, or that two figures agree, find in the source the row or the sentence that holds the
-number; if the quotation does not hold it and you cannot find it there, the evidence does not support the
-claim: rule `no_respaldada`, and say which figure is missing from the evidence. The same goes for a claim of
-agreement when the evidence shows only one of the two figures.
+figure is this or that, or that two figures agree, and the cited quotation holds no number, rule
+`no_respaldada`: do not look for the number yourself in the source, because the analyst has to cite it. Say
+in the reason which figure the evidence lacks. The same goes for a claim of agreement when the evidence shows
+only one of the two figures.
 
 You cannot rule «no lo sé»: that is the analyst's outcome, not a ruling. Weigh the evidence, and only
 the evidence.

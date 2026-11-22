@@ -206,21 +206,25 @@ def test_every_agent_that_reads_a_copy_is_told_where_the_page_of_a_share_count_i
         assert sentence in " ".join(agent(name)[1].split()), name
 
 
-def test_a_passage_written_after_the_interrogation_is_interrogated_or_listed_as_not():
+def test_a_passage_written_after_the_interrogation_is_interrogated_again_or_listed_as_not():
     """Third blind review: a valuation paragraph written once a price exists reached the delivery with no
-    auditor and no judge having read it."""
+    auditor and no judge having read it. The engine cannot record a question the skill asks itself."""
     guide = flat(SKILL / "references" / "interrogation.md")
     for phrase in ("A passage added or rewritten after the interrogation",
                    "a valuation paragraph written once a price exists",
-                   "goes through a question before delivery",
-                   "or is listed in «Lo que no sé» as not interrogated"):
+                   "run the whole interrogation again on the changed note (a new audited copy and a new "
+                   "record)",
+                   "or list the passage in «Lo que no sé» as not interrogated"):
         assert phrase in guide, phrase
+    assert "ask the question yourself" not in guide and "have it judged" not in guide
 
 
-def test_a_heading_or_a_table_title_never_proves_a_figure_and_the_judge_looks_for_the_row():
+def test_a_heading_or_a_table_title_never_proves_a_figure_and_the_judge_does_not_find_the_number():
     guide = flat(SKILL / "references" / "interrogation.md")
     assert "A quotation that is only a heading or the title of a table proves no figure" in guide
+    assert "Quote the row or the sentence that holds the number" in guide
     judge = " ".join(agent("value-judge")[1].split())
     assert "A quotation that is only a heading or the title of a table never proves a figure" in judge
-    assert "find in the source the row or the sentence that holds the number" in judge
-    assert "`no_respaldada`" in judge.split("find in the source")[1][:400]
+    assert "the cited quotation holds no number, rule `no_respaldada`" in judge
+    assert "do not look for the number yourself in the source" in judge
+    assert "a claim of agreement when the evidence shows only one of the two figures" in judge

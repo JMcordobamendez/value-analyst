@@ -153,9 +153,10 @@ on another sentence of the paragraph, withdraws nothing); `valor interrogation` 
 **A passage added or rewritten after the interrogation** (a valuation paragraph written once a price
 exists, a new section, a sentence that brings figures or conclusions no auditor read) is not covered by any
 answer: a `corregida` may rewrite the anchored text or add a sentence next to it, not bring a paragraph of
-conclusions the auditors never saw. Such a passage goes through a question before delivery (run the
-auditors again on the changed note, or ask the question yourself and have it judged), or is listed in «Lo
-que no sé» as not interrogated, in words that name it.
+conclusions the auditors never saw. Such a passage goes through the interrogation before delivery: run
+the whole interrogation again on the changed note (a new audited copy and a new record), or list the passage
+in «Lo que no sé» as not interrogated, in words that name it. There is no third way: the engine records no
+question that an auditor did not ask.
 
 ## 4. Judge, separately
 
