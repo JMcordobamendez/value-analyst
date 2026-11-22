@@ -1422,6 +1422,16 @@ def test_a_stored_header_whose_dates_break_the_rule_quarantines_every_candidate(
     assert {q.check_failed for q in out.quarantine} == {"no_check"}  # only Acme's lines no check covers
 
 
+def test_a_stored_header_with_carve_out_on_a_report_that_is_not_a_prospectus_quarantines_every_candidate(
+        tmp_path):
+    """The rule of ``candidates.load`` holds for a header stored before it, at every recheck."""
+    report, bodies = build(tmp_path, 2023)
+    out = run([(replace(report, header={**report.header, "carve_out": True}), bodies)], tmp_path)
+    assert out.facts == []
+    assert {q.check_failed for q in out.quarantine} == {"candidates_invalid"}
+    assert len(out.quarantine) == len(bodies) and "carve_out" in out.quarantine[0].why
+
+
 def test_a_figure_no_check_covers_is_quarantined_never_stored(tmp_path):
     """Final review, finding 6: a reading that only check 0 vouches for (no identity, table, tie or twin
     covers it) goes to the quarantine with ``no_check``; nothing says it is right, so it is never stored."""

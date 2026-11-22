@@ -24872,7 +24872,7 @@ task = "p7-review-4a"
 file = "src/valor/pdf/candidates.py"
 old = '''    if report.carve_out and report.kind != "prospectus":'''
 new = '''    if False:'''
-tests = ["tests/test_pdf_check0.py"]
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
 note = "carve_out is accepted on a report that is not a prospectus"
 
 [[mutation]]
