@@ -1231,9 +1231,18 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
 
 CONCEPT_ROWS = 5  # the concept changes the Ficha details; the others are only named
 ALSO_ROWS = 4  # the lines with another measure the Ficha details; the others are only named
+YEARS_PER_ROW = 3  # the years a Ficha row details (the latest); the older ones are counted, not listed
 
 
-def _also_reported_rows(also: dict[str, Any]) -> list[list[str]]:
+def _latest_years(by_year: dict[Any, Any]) -> tuple[list[Any], list[str]]:
+    """The latest ``YEARS_PER_ROW`` years of a row, and ``… y N años más`` for the rest: a row that lists
+    every year of the history is taller than a page when the table has several of them."""
+    years = sorted(by_year)
+    older = years[:-YEARS_PER_ROW]
+    return years[-YEARS_PER_ROW:], ([f"… y {len(older)} años más"] if older else [])
+
+
+def _also_reported_rows(also: dict[str, Any], currency: str | None) -> list[list[str]]:
     """One row per line whose filing tags another measure of it that the figure does not use: the
     year, the other concept and the value the engine holds, in the format of the metrics tables. Past the
     cap (two or more lines left) the rest are named: the table is not paged."""
@@ -1245,11 +1254,20 @@ def _also_reported_rows(also: dict[str, Any]) -> list[list[str]]:
         hidden = []
     rows = []
     for line, found in lines:
-        scale, places, suffix = KINDS[UNIT_KIND[found["unit"]]]
+        kind = UNIT_KIND[found["unit"]]
+        scale, places, _ = KINDS[kind]
+        unit = (f" M {currency}" if currency else " M") if kind == "millions" else ""
+        if found["unit"] == "shares":
+            unit = " M"
+        by_year: dict[int, list[str]] = {}
+        for item in found["items"]:
+            number = ("" if item["value"] is None  # the basis is unknown: no value, never a guess
+                      else f" {spanish(Decimal(str(item['value'])) / scale, places)}{unit}")
+            name = cell_text(item["concept"])
+            by_year.setdefault(item["year"], []).append(f"{item['year']}: {name}{number}")
+        shown, older = _latest_years(by_year)
         rows.append([f"Otra medida etiquetada, no usada: {label_es(line, line).lower()}",
-                     "; ".join(f"{item['year']}: {cell_text(item['concept'])} "
-                               f"{spanish(Decimal(str(item['value'])) / scale, places)}{suffix}"
-                               for item in found["items"])])
+                     "; ".join([*(t for y in shown for t in by_year[y]), *older])])
     if hidden:
         rows.append(["Otra medida etiquetada, no usada",
                      f"… y {len(hidden)} líneas más con otra medida etiquetada: {'; '.join(hidden)}"])
@@ -1289,16 +1307,18 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     else:
         hidden = []
     for line, by_year in changes:
+        shown, older = _latest_years(by_year)
         concepts: dict[str, list[int]] = {}
-        for year, concept in by_year.items():
-            concepts.setdefault(concept, []).append(year)
+        for year in shown:
+            concepts.setdefault(by_year[year], []).append(year)
         rows.append([f"Concepto por año: {label_es(line, line).lower()}",
-                     "; ".join(f"{year_ranges(found)}: {cell_text(concept)}"
-                               for concept, found in sorted(concepts.items(), key=lambda c: min(c[1])))])
+                     "; ".join([*(f"{year_ranges(found)}: {cell_text(concept)}"
+                                  for concept, found in sorted(concepts.items(), key=lambda c: min(c[1]))),
+                                *older])])
     if hidden:
         rows.append(["Concepto por año", f"… y {len(hidden)} métricas más con cambio de concepto: "
                                           f"{'; '.join(hidden)}"])
-    rows += _also_reported_rows(identity.get("also_reported") or {})
+    rows += _also_reported_rows(identity.get("also_reported") or {}, identity.get("currency"))
     if identity.get("discontinued"):
         unit = f" M {identity['currency']}" if identity.get("currency") else " M"
         rows.append(["Años con actividades interrumpidas",

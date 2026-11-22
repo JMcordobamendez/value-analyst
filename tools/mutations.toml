@@ -24835,8 +24835,8 @@ note = "a single hidden other measure is folded into «1 líneas más»"
 [[mutation]]
 task = "p7-review-4b"
 file = "src/valor/report.py"
-old = '''        scale, places, suffix = KINDS[UNIT_KIND[found["unit"]]]'''
-new = '''        scale, places, suffix = KINDS["millions"]'''
+old = '''        kind = UNIT_KIND[found["unit"]]'''
+new = '''        kind = "millions"'''
 tests = ["tests/test_identity_table.py"]
 note = "a per-share other measure is shown in millions"
 
@@ -24890,3 +24890,69 @@ old = '''    if report.carve_out and report.kind != "prospectus":'''
 new = '''    if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "carve_out is accepted on a report that is not a prospectus"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/normalise.py"
+old = '''        on_basis = None if unknown else printed if factor == 1 else rebase(printed, factor, shares=shares)'''
+new = '''        on_basis = printed'''
+tests = ["tests/test_normalise_splits.py"]
+note = "a shadowed per-share value is not rebased across a split"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/normalise.py"
+old = '''    if per_unit and splits and detail.get("shadowed"):'''
+new = '''    if False:'''
+tests = ["tests/test_normalise_splits.py"]
+note = "a shadowed per-share value gets no basis at all"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/cli.py"
+old = '''                value = e["on_basis"] if "on_basis" in e else e["value"]'''
+new = '''                value = e["value"]'''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha shows the printed shadowed value across a split"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''YEARS_PER_ROW = 3 '''
+new = '''YEARS_PER_ROW = 99 '''
+tests = ["tests/test_identity_table.py"]
+note = "a Ficha row lists every year, however many"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''    return years[-YEARS_PER_ROW:], ('''
+new = '''    return years[-YEARS_PER_ROW - 1:], ('''
+tests = ["tests/test_identity_table.py"]
+note = "a Ficha row details one year more than the cap"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''        if found["unit"] == "shares":
+            unit = " M"'''
+new = '''        if False:
+            unit = " M"'''
+tests = ["tests/test_identity_table.py"]
+note = "a share count is shown with the currency"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''(f" M {currency}" if currency else " M") if kind == "millions" else ""'''
+new = '''" M" if kind == "millions" else ""'''
+tests = ["tests/test_identity_table.py"]
+note = "an amount is shown without its currency"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/report.py"
+old = '''if currency else " M") if kind == "millions" else ""'''
+new = '''if currency else " M") if True else ""'''
+tests = ["tests/test_identity_table.py"]
+note = "a per-share value is shown in millions"

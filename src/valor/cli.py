@@ -401,8 +401,10 @@ def _also_reported(ctx: Context | None, facts: Sequence[Fact], years: Sequence[i
             continue
         for e in (f.detail or {}).get("shadowed", ()):
             if e.get("why") == LOWER_RANK:
+                # across a split the value is the one on the basis of the figure shown (None: unknown)
+                value = e["on_basis"] if "on_basis" in e else e["value"]
                 found.setdefault(f.line_item, []).append(
-                    {"year": f.fiscal_year, "concept": e["concept"], "value": e["value"]})
+                    {"year": f.fiscal_year, "concept": e["concept"], "value": value})
     return {line: {"unit": units.get(line, "currency"),
                    "items": sorted(items, key=lambda i: (i["year"], i["concept"]))}
             for line, items in sorted(found.items())}

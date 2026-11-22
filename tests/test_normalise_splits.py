@@ -228,3 +228,40 @@ def test_the_cover_check_does_not_depend_on_the_order_of_the_covers_of_one_filin
              cover(100 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022)]
     for order in (later, later[::-1]):
         assert run(PLAIN + order, years=2).cover_check == "jump"
+
+
+def _with_other_measure(printed, filing_year=2019, **kw):
+    """The 2017 diluted EPS as the pre-split filing prints it, plus a lower-ranked concept beside it."""
+    return RAW + [flow("EarningsPerShareBasicAndDiluted", 2017, printed, unit="USD/shares",
+                       fy=filing_year, **kw)]
+
+
+def test_a_shadowed_per_share_value_carries_its_own_filings_basis_and_keeps_the_printed_one():
+    f = pick(run(_with_other_measure("4.80"), years=6), "eps_diluted", 2017)
+    assert f.value == Decimal("1.125")
+    [other] = [e for e in f.detail["shadowed"] if e["why"] == "lower_rank"]
+    assert other["value"] == "4.80"  # as printed, kept in the store
+    assert Decimal(other["on_basis"]) == Decimal("1.20")  # the 4-for-1 split of its own filing's bracket
+
+
+def test_a_shadowed_value_of_an_older_filing_is_rebased_with_that_filings_own_basis():
+    raw = RAW + [flow("EarningsPerShareBasicAndDiluted", 2017, "4.80", unit="USD/shares", fy=2019),
+                 flow("EarningsPerShareDiluted", 2017, "1.05", unit="USD/shares", fy=2021)]
+    f = pick(run(raw, years=6), "eps_diluted", 2017)
+    [other] = f.detail["shadowed"]
+    assert (other["why"], other["document"], other["value"]) == ("older_filing", "A2019", "4.80")
+    assert Decimal(other["on_basis"]) == Decimal("1.20")
+
+
+def test_a_shared_count_shadowed_value_is_rebased_like_a_per_share_one():
+    raw = RAW + [flow("WeightedAverageNumberOfShareOutstandingBasicAndDiluted", 2017, 390 * M,
+                      unit="shares", fy=2019)]
+    f = pick(run(raw, years=6), "shares_diluted", 2017)
+    [other] = [e for e in f.detail["shadowed"] if e["why"] == "lower_rank"]
+    assert other["value"] == str(390 * M) and Decimal(other["on_basis"]) == Decimal(1560 * M)
+
+
+def test_a_shadowed_value_of_a_line_that_is_not_per_unit_has_no_basis_key():
+    raw = RAW + [flow("SalesRevenueNet", 2018, 90 * M, fy=2019)]
+    f = pick(run(raw, years=6), "revenue", 2018)
+    assert f.detail.get("shadowed") and all("on_basis" not in e for e in f.detail["shadowed"])

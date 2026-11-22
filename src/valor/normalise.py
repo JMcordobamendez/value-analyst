@@ -114,6 +114,24 @@ def _matches(f: RawFact, line: ChartLine, unit: str) -> bool:
     return f.start is None
 
 
+def _shadowed_on_basis(shadowed: list[dict[str, Any]], usable, splits, shares: bool) -> list[dict[str, Any]]:
+    """The other reported values of a per-share or share line, each with ``on_basis``: its printed value
+    on the basis of the figure shown, by the split factor of its own filing (``None`` when that filing
+    sits in a split's bracket: the basis is unknown, never guessed). ``value`` stays as printed."""
+    filed_of = {o.accession: o.filed for _, obs in usable for o in obs}
+    out = []
+    for entry in shadowed:
+        filed = filed_of.get(entry.get("document"))
+        if filed is None or entry.get("value") is None:
+            out.append(entry)
+            continue
+        factor, unknown = basis_factor(filed, splits)
+        printed = Decimal(entry["value"])
+        on_basis = None if unknown else printed if factor == 1 else rebase(printed, factor, shares=shares)
+        out.append({**entry, "on_basis": None if on_basis is None else str(on_basis)})
+    return out
+
+
 def normalise(
     company_id: str,
     raw: list[RawFact],
@@ -463,6 +481,8 @@ def _figure(
             value = rebase(value, factor, shares=line.unit == "shares")
             detail["split_adjustment"] = {"factor": str(factor), "from_value": str(chosen.value),
                                           "latest_filing": chosen.accession}
+    if per_unit and splits and detail.get("shadowed"):
+        detail["shadowed"] = _shadowed_on_basis(detail["shadowed"], usable, splits, line.unit == "shares")
     if value != chosen.value:
         detail["as_printed"] = str(chosen.value)
     if selection.status == RESTATED:

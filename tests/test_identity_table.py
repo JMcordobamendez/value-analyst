@@ -294,8 +294,8 @@ def test_the_identity_lists_the_other_measure_a_filing_reports_beside_the_figure
     identity = _also(monkeypatch, facts)
     assert set(identity["also_reported"]) == {"revenue", "dps"}
     text = identity_tables(identity)["identity"]
-    assert ("| Otra medida etiquetada, no usada: ingresos | 2023: ifrs-full:RevenueFromContracts 953,0; "
-            "2024: ifrs-full:RevenueFromContracts 1.055,0 |") in text
+    assert ("| Otra medida etiquetada, no usada: ingresos | 2023: ifrs-full:RevenueFromContracts 953,0 M; "
+            "2024: ifrs-full:RevenueFromContracts 1.055,0 M |") in text
     assert ("| Otra medida etiquetada, no usada: dividendo por acción | "
             "2024: ifrs-full:DpsDeclared 0,65 |") in text
 
@@ -322,3 +322,67 @@ def test_the_ficha_shows_four_other_measures_and_names_the_rest():
         assert label_es(line, line).lower() in tail
     five = identity_tables({**US, "also_reported": dict(list(also.items())[:5])})["identity"]
     assert five.count("| Otra medida etiquetada, no usada: ") == 5 and "líneas más" not in five
+
+
+def _items(*years, concept="ifrs-full:B", value="5000000"):
+    return [{"year": y, "concept": concept, "value": value} for y in years]
+
+
+def test_an_other_measure_carries_the_unit_of_its_line_like_the_discontinued_operations_row():
+    also = {"revenue": {"unit": "currency", "items": _items(2024)},
+            "shares_diluted": {"unit": "shares", "items": _items(2024, value="7000000")},
+            "dps": {"unit": "per_share", "items": _items(2024, value="0.65")}}
+    text = identity_tables({**US, "currency": "EUR", "also_reported": also})["identity"]
+    assert "| Otra medida etiquetada, no usada: ingresos | 2024: ifrs-full:B 5,0 M EUR |" in text
+    assert "2024: ifrs-full:B 7,0 M |" in text and "7,0 M EUR" not in text
+    assert "2024: ifrs-full:B 0,65 |" in text and "0,65 M" not in text
+
+
+def test_an_other_measure_with_no_known_basis_shows_its_concept_and_no_value():
+    also = {"dps": {"unit": "per_share", "items": [{"year": 2024, "concept": "ifrs-full:B", "value": None}]}}
+    text = identity_tables({**US, "also_reported": also})["identity"]
+    assert "| Otra medida etiquetada, no usada: dividendo por acción | 2024: ifrs-full:B |" in text
+
+
+def test_a_row_of_other_measures_shows_the_latest_years_and_counts_the_older_ones():
+    also = {"revenue": {"unit": "currency", "items": _items(*range(2017, 2025))}}
+    text = identity_tables({**US, "also_reported": also})["identity"]
+    row = next(r for r in text.splitlines() if r.startswith("| Otra medida etiquetada, no usada: ingresos"))
+    assert "2024: " in row and "2022: " in row and "2021: " not in row
+    assert row.endswith("; … y 5 años más |")
+    three = {"revenue": {"unit": "currency", "items": _items(*range(2022, 2025))}}
+    assert "años más" not in identity_tables({**US, "also_reported": three})["identity"]
+
+
+def test_a_concept_change_row_shows_the_latest_years_and_counts_the_older_ones():
+    changes = {"dps": {y: ("ifrs-full:A" if y % 2 else "ifrs-full:B") for y in range(2017, 2025)}}
+    text = identity_tables({**US, "concept_changes": changes})["identity"]
+    row = next(r for r in text.splitlines() if r.startswith("| Concepto por año: dividendo"))
+    assert row.endswith("; … y 5 años más |") and "2022" in row and "2021" not in row
+
+
+def test_the_identity_reads_the_basis_of_a_split_per_share_value_and_a_missing_one_has_no_value(monkeypatch):
+    facts = [_shadowing("dps", 2024, "ifrs-full:Dps", "0.67",
+                        [("ifrs-full:DpsDeclared", "2.00", "lower_rank")]),
+             _shadowing("dps", 2023, "ifrs-full:Dps", "0.60",
+                        [("ifrs-full:DpsDeclared", "1.90", "lower_rank")])]
+    facts[0].detail["shadowed"][0]["on_basis"] = "0.667"
+    facts[1].detail["shadowed"][0]["on_basis"] = None
+    items = _also(monkeypatch, facts)["also_reported"]["dps"]["items"]
+    assert [(i["year"], i["value"]) for i in items] == [(2023, None), (2024, "0.667")]
+
+
+def test_the_worst_case_ficha_still_fits_one_page_in_the_pdf():
+    from test_pdfcheck import verdict
+    from test_pdfreport import note
+
+    concepts = {line: {y: f"ifrs-full:VeryLongConceptNameNumber{y % 2}ForThisLine" for y in range(2015, 2025)}
+                for line in ["revenue", "ebit", "net_income", "dps", "eps_basic", "total_assets"]}
+    also = {line: {"unit": "currency", "items": [
+        {"year": y, "concept": f"ifrs-full:AnotherVeryLongConceptName{k}ForThisLine", "value": "123456789"}
+        for y in range(2015, 2025) for k in range(2)]}
+        for line in ["revenue", "ebit", "net_income", "dps", "eps_basic", "total_assets"]}
+    identity = {**US, "currency": "EUR", "concept_changes": concepts, "also_reported": also,
+                "discontinued": {2023: 5_000_000}, "esef_carve_out": [2022]}
+    codes, result = verdict(note(identity_tables(identity)["identity"]))
+    assert codes == [], result
