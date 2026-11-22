@@ -24956,3 +24956,21 @@ old = '''if currency else " M") if kind == "millions" else ""'''
 new = '''if currency else " M") if True else ""'''
 tests = ["tests/test_identity_table.py"]
 note = "a per-share value is shown in millions"
+
+[[mutation]]
+task = "p7-review-4c"
+file = "src/valor/data/labels_es.toml"
+old = '''cash_cf = "Efectivo al cierre (estado de flujos)"'''
+new = '''cash_cf = "Efectivo y restringido (estado de flujos)"'''
+tests = ["tests/test_labels.py"]
+note = "the cash_cf row keeps the label of the balance sheet's concept"
+
+[[mutation]]
+task = "p7-review-4c"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''              { concept = "CashAndCashEquivalents" }]
+[line.cash_disposal_group]'''
+new = '''              { concept = "CashAndCashEquivalents", tied = true }]
+[line.cash_disposal_group]'''
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the two cash_cf concepts tie instead of ranking, so a disagreement is a conflict"

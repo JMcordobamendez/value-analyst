@@ -66,7 +66,7 @@ def test_the_labels_that_are_easy_to_confuse_say_what_their_line_is():
         "st_debt": "Deuda financiera a corto plazo", "lt_debt": "Deuda financiera a largo plazo",
         "other_investing": "Otros flujos de inversión",
         "associates_share": "Participación en el resultado de asociadas",
-        "cash_cf": "Efectivo y restringido (estado de flujos)"}
+        "cash_cf": "Efectivo al cierre (estado de flujos)"}
 
 
 def test_the_spanish_legend_explains_every_mark_the_engine_prints():

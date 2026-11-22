@@ -134,3 +134,12 @@ def test_the_attributable_profit_falls_back_to_the_ordinary_holders_element_as_a
     assert [(c.concept, c.judgement) for c in mapping.for_line("net_profit_attrib")] == [
         ("ifrs-full:ProfitLossAttributableToOwnersOfParent", False),
         ("ifrs-full:ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity", True)]
+
+
+def test_cash_cf_is_the_statements_own_closing_concept_then_the_balance_sheets_in_that_order():
+    from valor.chart import load_ifrs
+
+    _, mapping = load_ifrs()
+    assert [(c.concept, c.rank) for c in mapping.for_line("cash_cf")] == [
+        ("ifrs-full:CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition", 0),
+        ("ifrs-full:CashAndCashEquivalents", 1)]
