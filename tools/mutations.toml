@@ -24958,3 +24958,27 @@ new = '''              { concept = "CashAndCashEquivalents", tied = true }]
 [line.cash_disposal_group]'''
 tests = ["tests/test_mapping_ifrs.py"]
 note = "the two cash_cf concepts tie instead of ranking, so a disagreement is a conflict"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/cli.py"
+old = '''                if "on_basis" not in e and (f.detail or {}).get("split_adjustment") \'''
+new = '''                if False and (f.detail or {}).get("split_adjustment") \'''
+tests = ["tests/test_identity_table.py"]
+note = "an old store's as-printed shadowed value is shown beside a rebased figure"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/cli.py"
+old = '''                        and units.get(f.line_item) in ("per_share", "shares"):'''
+new = '''                        and units.get(f.line_item) in ("per_share", "shares", "currency"):'''
+tests = ["tests/test_identity_table.py"]
+note = "an old store's amount beside a split figure loses its value"
+
+[[mutation]]
+task = "p7-review-4b"
+file = "src/valor/normalise.py"
+old = '''None if unknown else printed if factor == 1'''
+new = '''None if False else printed if factor == 1'''
+tests = ["tests/test_normalise_splits.py"]
+note = "a shadowed value of a filing inside a split's bracket is given a basis"

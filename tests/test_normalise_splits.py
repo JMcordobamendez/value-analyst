@@ -265,3 +265,16 @@ def test_a_shadowed_value_of_a_line_that_is_not_per_unit_has_no_basis_key():
     raw = RAW + [flow("SalesRevenueNet", 2018, 90 * M, fy=2019)]
     f = pick(run(raw, years=6), "revenue", 2018)
     assert f.detail.get("shadowed") and all("on_basis" not in e for e in f.detail["shadowed"])
+
+
+def test_a_shadowed_value_of_a_filing_inside_a_split_bracket_has_no_basis_and_keeps_the_printed_one():
+    without = [x for x in RAW if x.end.year != 2017]
+    raw = without + [
+        flow("EarningsPerShareDiluted", 2017, "4.40", unit="USD/shares", accn="AX", form="10-K/A",
+             fy=2019, filed="2020-03-01"),
+        flow("EarningsPerShareBasicAndDiluted", 2017, "4.30", unit="USD/shares", accn="AX",
+             form="10-K/A", fy=2019, filed="2020-03-01"),
+        flow("EarningsPerShareDiluted", 2017, "1.05", unit="USD/shares", fy=2021)]
+    f = pick(run(raw, years=6), "eps_diluted", 2017)
+    [other] = f.detail["shadowed"]
+    assert (other["document"], other["value"], other["on_basis"]) == ("AX", "4.30", None)

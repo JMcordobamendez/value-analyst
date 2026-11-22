@@ -403,6 +403,9 @@ def _also_reported(ctx: Context | None, facts: Sequence[Fact], years: Sequence[i
             if e.get("why") == LOWER_RANK:
                 # across a split the value is the one on the basis of the figure shown (None: unknown)
                 value = e["on_basis"] if "on_basis" in e else e["value"]
+                if "on_basis" not in e and (f.detail or {}).get("split_adjustment") \
+                        and units.get(f.line_item) in ("per_share", "shares"):
+                    value = None  # a store from before ``on_basis``: its value is as printed, not on this basis
                 found.setdefault(f.line_item, []).append(
                     {"year": f.fiscal_year, "concept": e["concept"], "value": value})
     return {line: {"unit": units.get(line, "currency"),

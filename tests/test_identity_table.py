@@ -386,3 +386,16 @@ def test_the_worst_case_ficha_still_fits_one_page_in_the_pdf():
                 "discontinued": {2023: 5_000_000}, "esef_carve_out": [2022]}
     codes, result = verdict(note(identity_tables(identity)["identity"]))
     assert codes == [], result
+
+
+def test_an_entry_with_no_basis_of_a_split_figure_shows_no_value_but_a_plain_one_keeps_it(monkeypatch):
+    """A store fetched before ``on_basis`` existed: its shadowed entries are as printed, and the figure
+    beside them is on the basis of a split."""
+    split = _shadowing("dps", 2024, "ifrs-full:Dps", "0.67", [("ifrs-full:DpsDeclared", "2.00", "lower_rank")])
+    split.detail["split_adjustment"] = {"factor": "0.3333", "from_value": "2.00", "latest_filing": "A"}
+    plain = _shadowing("dps", 2023, "ifrs-full:Dps", "0.60", [("ifrs-full:DpsDeclared", "1.90", "lower_rank")])
+    money = _shadowing("revenue", 2024, "ifrs-full:Revenue", "1000", [("ifrs-full:Other", "900", "lower_rank")])
+    money.detail["split_adjustment"] = {"factor": "0.3333", "from_value": "1", "latest_filing": "A"}
+    found = _also(monkeypatch, [split, plain, money])["also_reported"]
+    assert [(i["year"], i["value"]) for i in found["dps"]["items"]] == [(2023, "1.90"), (2024, None)]
+    assert [i["value"] for i in found["revenue"]["items"]] == ["900"]  # an amount is not on a share basis
