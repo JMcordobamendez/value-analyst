@@ -454,8 +454,11 @@ ran and the targeted verifier became extra input.
 
 > After R6 + run 7: targeted check of F1/F2 only, no 6th full round.
 
-The ledger ends with that check announced for a Sonnet verifier after run 7; its result is not in the ledger
-at the time of this writing.
+The controller made that check itself on the run-7 delivery, against the note and the spec. F1 is closed: the
+ROCE paragraph of section four explains the 2023 combined balance with the engine's anchors, types no capital
+employed and compares only 2025 with 2026; a warning sits next to the key figures, and the passages are listed
+as not interrogated. F2 is closed: the Ficha carries «Fondos de clientes y efectivo restringido, 2026» (922,0 and
+3.906,0 M EUR) and «Restado del VE como caja, 2026». The review loop of the task closed there.
 
 Other rulings of the task, in short: the first review's engine items were fixed in batches, each with its own
 commit, seeded test and mutation row; the price for the resumed session came from Josemi, never from a session
