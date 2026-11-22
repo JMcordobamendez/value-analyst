@@ -292,3 +292,15 @@ def test_the_financial_debt_guard_only_fires_when_both_debt_lines_are_untagged()
     g = grid({"st_debt": [None, None], "lt_debt": [80, 70], "interest_expense_debt": [5, 5]}, years=Y)
     debt = financial_debt(g, 2023)
     assert debt.value == 70 and Flag.JUDGEMENT in debt.flags  # the missing line is a judged zero
+
+
+def test_liquid_reads_the_chart_at_most_once_however_many_lines_it_adds(monkeypatch):
+    import valor.metrics.blocks as blocks
+
+    calls = []
+    real = blocks.load_chart
+    monkeypatch.setattr(blocks, "load_chart", lambda *a, **k: calls.append(1) or real(*a, **k))
+    g = grid({"cash": [50, 60], "liquid_investments": [1, 2], "marketable_current": [3, 4]}, years=Y)
+    calls.clear()
+    assert liquid(g, 2023).value == 66
+    assert len(calls) <= 1

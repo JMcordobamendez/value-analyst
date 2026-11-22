@@ -25286,8 +25286,8 @@ note = "the client funds lines are a typed pair, not the chart's flag"
 [[mutation]]
 task = "p7-review-6"
 file = "src/valor/metrics/blocks.py"
-old = '''    return ("cash", *_liquid_lines())'''
-new = '''    return ("cash",)'''
+old = '''    return (CASH, *_liquid_lines())'''
+new = '''    return (CASH,)'''
 tests = ["tests/test_identity_table.py"]
 note = "the list of subtracted lines drifts from what the EV computes"
 
@@ -25360,3 +25360,53 @@ new = '''    if amount is None:
         return "0,0 M"'''
 tests = ["tests/test_identity_table.py"]
 note = "a missing amount in the Ficha cash rows shows a zero"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/report.py"
+old = '''    if amount is None:
+        return NO_VALUE'''
+new = '''    if not amount:
+        return NO_VALUE'''
+tests = ["tests/test_identity_table.py"]
+note = "a tagged zero is shown as a dash"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/cli.py"
+old = '''        if any(amount is not None for _, amount in funds):'''
+new = '''        if any(amount for _, amount in funds):'''
+tests = ["tests/test_identity_table.py"]
+note = "a client funds line tagged zero hides the row"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/cli.py"
+old = '''        if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in years:'''
+new = '''        if f.reason != NO_FILING_FOR_YEAR and f.value is not None and f.fiscal_year in years:'''
+tests = ["tests/test_identity_table.py"]
+note = "a source is credited only for facts with a value"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/report.py"
+old = '''no se separa, así que la caja restada puede incluirla'''
+new = '''no se separa'''
+tests = ["tests/test_identity_table.py"]
+note = "the caveat drops that the subtracted cash may include it"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/report.py"
+old = '''Fondos de clientes y efectivo restringido, {funds'''
+new = '''Fondos de clientes, {funds'''
+tests = ["tests/test_identity_table.py"]
+note = "the client funds heading drops the restricted cash"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/metrics/blocks.py"
+old = '''    return g.v(line, y) if line == CASH else g.opt(line, y)'''
+new = '''    return g.v(line, y) if line == ev_cash_lines()[0] else g.opt(line, y)'''
+tests = ["tests/test_blocks.py"]
+note = "ev_cash_val reparses the chart for every line"

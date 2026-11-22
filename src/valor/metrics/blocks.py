@@ -72,16 +72,19 @@ def client_funds_lines() -> tuple[str, ...]:
     return tuple(line.id for line in load_chart().lines if line.client_funds)
 
 
+CASH = "cash"  # the one line of the cash the EV subtracts that must be tagged; the rest are the liquid ones
+
+
 def ev_cash_lines() -> tuple[str, ...]:
     """The chart lines every EV and net debt subtract as cash: cash and the highly liquid ones (the
     Ficha lists these; client funds are never among them)."""
-    return ("cash", *_liquid_lines())
+    return (CASH, *_liquid_lines())
 
 
 def ev_cash_val(g: Grid, line: str, y: int) -> Val:
     """One term of the cash the EV subtracts, as the EV reads it: cash must be tagged (a gap is a gap),
     the highly liquid lines count as 0 when untagged (noted ``assumed_zero``)."""
-    return g.v(line, y) if line == ev_cash_lines()[0] else g.opt(line, y)
+    return g.v(line, y) if line == CASH else g.opt(line, y)
 
 
 def liquid(g: Grid, y: int) -> Val:

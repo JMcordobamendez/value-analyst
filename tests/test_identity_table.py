@@ -172,10 +172,12 @@ def test_a_padded_year_without_a_report_is_credited_to_no_source(monkeypatch):
         return Fact("c", line, year, f"{year}-12-31", source, Status.MISSING, reason=reason)
 
     facts = [one(None, 2021, Source.SEC_XBRL), one(NO_FILING_FOR_YEAR, 2020, Source.SEC_XBRL),
-             one(NO_FILING_FOR_YEAR, 2021, Source.ESEF_XBRL, "ebit")]
+             one(NO_FILING_FOR_YEAR, 2021, Source.ESEF_XBRL, "ebit"),
+             Fact("c", "cash", 2021, "2021-12-31", Source.ESEF_XBRL, Status.MISSING, reason="gap")]
     monkeypatch.setattr(cli, "_facts", lambda ctx, company: facts)
     identity = cli._identity(None, Company(company_id="sec:1", name="X"), [2020, 2021])
-    assert identity["years"] == {"sec_xbrl": [2021]}
+    # the gap of a figure the report holds is credited (it has no value); the padded years are not
+    assert identity["years"] == {"sec_xbrl": [2021], "esef_xbrl": [2021]}
 
 
 def test_the_discontinued_years_are_those_of_the_ficha_only(monkeypatch):
@@ -490,7 +492,8 @@ def test_the_ficha_shows_the_three_client_funds_lines_of_the_latest_year(monkeyp
     _, text = _ficha(monkeypatch, _grid_facts(
         cash="5000000", restricted_cash="1500000", client_funds_assets="12300000",
         client_funds_obligations="11000000"))
-    assert ("| Fondos de clientes, 2025 | Efectivo restringido (no es caja): 1,5 M EUR; "
+    assert ("| Fondos de clientes y efectivo restringido, 2025 | "
+            "Efectivo restringido (no es caja): 1,5 M EUR; "
             "Efectivo e inversiones de clientes (no es caja): 12,3 M EUR; "
             "Obligaciones con clientes, vales y tarjetas en circulación (no es deuda financiera): "
             "11,0 M EUR |") in text
@@ -507,14 +510,14 @@ def test_the_client_funds_lines_are_the_ones_the_chart_flags_never_a_typed_list(
 
 def test_restricted_cash_and_obligations_without_a_client_funds_asset_still_show_the_row(monkeypatch):
     _, text = _ficha(monkeypatch, _grid_facts(restricted_cash="500", client_funds_obligations="300"))
-    row = next(r for r in text.splitlines() if r.startswith("| Fondos de clientes, 2025"))
+    row = next(r for r in text.splitlines() if r.startswith("| Fondos de clientes y efectivo restr"))
     assert "Efectivo restringido (no es caja): <0,1 M EUR;" in row
     assert "Efectivo e inversiones de clientes (no es caja): —;" in row and row.endswith("<0,1 M EUR |")
 
 
 def test_restricted_cash_alone_shows_the_row_with_dashes_for_the_rest(monkeypatch):
     _, text = _ficha(monkeypatch, _grid_facts(restricted_cash="2500000"))
-    row = next(r for r in text.splitlines() if r.startswith("| Fondos de clientes, 2025"))
+    row = next(r for r in text.splitlines() if r.startswith("| Fondos de clientes y efectivo restr"))
     assert "Efectivo restringido (no es caja): 2,5 M EUR;" in row
     assert "(no es caja): —;" in row and row.endswith(": — |")
 
@@ -567,6 +570,20 @@ def test_the_ficha_says_restricted_client_funds_are_not_subtracted_only_when_the
     _, with_funds = _ficha(monkeypatch, _grid_facts(cash="5000000", client_funds_assets="1000000"))
     row = next(r for r in with_funds.splitlines() if r.startswith("| Restado del VE como caja"))
     assert row.endswith(". Los fondos de clientes restringidos no se restan; la caja ligada al float "
-                        "sin restricción no se separa |")
+                        "sin restricción no se separa, así que la caja restada puede incluirla |")
     _, without = _ficha(monkeypatch, _grid_facts(cash="5000000"))
     assert "no se restan" not in without
+
+
+def test_a_tagged_zero_shows_zero_not_a_dash_in_both_rows(monkeypatch):
+    _, text = _ficha(monkeypatch, _grid_facts(cash="0", marketable_current="0", restricted_cash="0"))
+    cash = next(r for r in text.splitlines() if r.startswith("| Restado del VE como caja"))
+    assert "Efectivo y equivalentes: 0,0 M EUR;" in cash
+    assert "Valores negociables, corrientes: 0,0 M EUR" in cash
+    funds = next(r for r in text.splitlines() if r.startswith("| Fondos de clientes y efectivo"))
+    assert "Efectivo restringido (no es caja): 0,0 M EUR;" in funds
+
+
+def test_a_client_funds_line_tagged_zero_still_shows_the_row(monkeypatch):
+    identity, text = _ficha(monkeypatch, _grid_facts(client_funds_obligations="0"))
+    assert "client_funds" in identity and "| Fondos de clientes y efectivo restringido, 2025 |" in text

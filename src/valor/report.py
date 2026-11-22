@@ -1296,7 +1296,7 @@ def _cash_rows(identity: dict[str, Any]) -> list[list[str]]:
     rows: list[list[str]] = []
     funds = identity.get("client_funds")
     if funds:
-        rows.append([f"Fondos de clientes, {funds['year']}",
+        rows.append([f"Fondos de clientes y efectivo restringido, {funds['year']}",
                      "; ".join(f"{label_es(line, line)}: {_million_text(amount, currency)}"
                                for line, amount in funds["lines"])])
     cash = identity.get("ev_cash")
@@ -1308,7 +1308,7 @@ def _cash_rows(identity: dict[str, Any]) -> list[list[str]]:
             for line, amount, how in cash["lines"])
         if funds:
             text += (". Los fondos de clientes restringidos no se restan; la caja ligada al float sin "
-                     "restricción no se separa")
+                     "restricción no se separa, así que la caja restada puede incluirla")
         rows.append([f"Restado del VE como caja, {cash['year']}", text])
     return rows
 
