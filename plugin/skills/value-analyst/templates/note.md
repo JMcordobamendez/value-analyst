@@ -128,6 +128,8 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ### Los quince puntos de Fisher
 
+<<Cada punto es un párrafo propio. Con si o no, el párrafo cita el pasaje en que se apoya, entre comillas y con su [cita: id, lugar]; una cifra del motor no es un pasaje. Sin pasaje citado, el punto es no_lo_se.>>
+
 <<Punto uno.>> [juicio: fisher.p01=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
 <<Punto dos.>> [juicio: fisher.p02=<<si|no|no_lo_se>>; fuentes: <<ids>>]

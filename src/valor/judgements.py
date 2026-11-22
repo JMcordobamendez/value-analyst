@@ -6,7 +6,7 @@ assessment of the management, the owner type, a Stoic virtue, a promise set agai
 voice of customers or employees, a captive finance arm) carries a marker with its sources::
 
     [juicio: foso.intangibles=presente; fuentes: 0000320193-23-000106, web-1a2b3c4d5e6f]
-    [juicio: fisher.p03=si; fuentes: web-1a2b3c4d5e6f, web-0f0e0d0c0b0a; evidencia débil]
+    «a quoted passage» [cita: web-1a2b3c4d5e6f, <where>] [juicio: fisher.p03=si; fuentes: web-1a2b3c4d5e6f]
     [juicio: voz.clientes=mixta; fuentes: web-aaaaaaaaaaaa, web-bbbbbbbbbbbb; muestra=120]
 
 The sources are the documents and snapshots of the run: a stored filing is tier A, a snapshot has the
@@ -18,7 +18,9 @@ supports or contradicts but never stands alone, except in a pattern of the voice
 employees, which states its sample (``muestra=N``) and draws on two sites at least; a D source quoted
 anywhere else is opinion stated as fact. A promise names where it was made (the company's word: any
 tier) and is set against its result, an engine figure of the same paragraph; the Lynch category is
-justified from the data, likewise. A source older than three years carries «fuente antigua».
+justified from the data, likewise. A source older than three years carries «fuente antigua». A Fisher point
+answered ``si`` or ``no`` quotes a passage with its ``[cita: …]`` in its own paragraph (an engine figure is
+not a passage); with none it is ``no_lo_se`` (spec).
 """
 
 from __future__ import annotations
@@ -175,6 +177,14 @@ def check(text: str, run: dict[str, Any], visible) -> tuple[list[Marker], list[P
             continue
         markers.append(found)
         problems += _problems(found, m[0], text, known)
+        if found.key.startswith("fisher.") and found.value in KEYS.get(found.key, ()) \
+                and found.value != UNKNOWN:
+            start, end = paragraph_bounds(text, found.start)  # spec: no cited passage, no «sí»/«no»
+            if not any(visible(c.start()) for c in CITED.finditer(text, start, end)):
+                problems.append(Problem("fisher_uncited", found.start, m[0][:80],
+                                        "a Fisher point answered si or no quotes a passage, with its "
+                                        "[cita: ...] in its paragraph (an engine figure is not a passage); "
+                                        "otherwise it is no_lo_se"))
     for m in STRAY_MARKER.finditer(text):
         if visible(m.start()) and not MARKER.match(text, m.start()):
             problems.append(Problem("judgement_malformed", m.start(), m[0][:80],

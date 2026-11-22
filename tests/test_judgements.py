@@ -65,7 +65,6 @@ def test_a_judgement_its_sources_allow_passes(marker):
     ("[juicio: foso.costes_de_cambio=presente; fuentes: web-d00000000001; evidencia débil]",
      "judgement_d_alone"),
     ("[juicio: direccion.capital=favorable]", "judgement_without_source"),
-    ("[juicio: fisher.p01=si; fuentes: web-zzzzzzzzzzzz]", "judgement_unknown_source"),
     ("[juicio: foso.marca=presente; fuentes: " + FILING + "]", "judgement_unknown"),
     ("[juicio: foso=enorme; fuentes: " + FILING + "]", "judgement_unknown"),
     ("[juicio: fisher.p16=si; fuentes: " + FILING + "]", "judgement_unknown"),
@@ -200,3 +199,44 @@ def test_a_document_whose_address_does_not_parse_has_no_host_and_does_not_crash(
 
     run = {"documents": [{"id": "A1", "kind": "pdf_report", "url": "http://[abc/x.pdf"}], "snapshots": []}
     assert tiers_of(run) == {"A1": ("A", "", False)}
+
+
+FISHER_SI = f"[juicio: fisher.p02=si; fuentes: {FILING}]"
+FISHER_QUOTE = f"«Fiscal 2027 will be a transition year» [cita: {FILING}, 3.1.1]"
+
+
+def test_a_fisher_point_answered_without_a_cited_passage_is_a_finding():
+    # spec l. 91-92: «A Fisher point with no cited passage defaults to "no lo sé"»
+    assert codes(f"Lanza productos. {FISHER_SI}\n") == ["fisher_uncited"]
+    assert codes(f"Lanza productos. {FISHER_SI.replace('=si', '=no')}\n") == ["fisher_uncited"]
+
+
+def test_a_fisher_point_with_a_cited_passage_in_its_paragraph_passes():
+    assert codes(f"Lanza productos, {FISHER_QUOTE}. {FISHER_SI}\n") == []
+    assert codes(f"{FISHER_SI} Lanza productos, {FISHER_QUOTE}.\n") == []  # the quote may follow the marker
+
+
+def test_a_fisher_point_that_is_no_lo_se_needs_no_cited_passage():
+    assert codes("No lo sé. [juicio: fisher.p02=no_lo_se]\n") == []
+
+
+def test_an_engine_anchor_alone_is_not_a_cited_passage():
+    assert codes(f"Las ventas fueron {ANCHOR}. {FISHER_SI}\n") == ["fisher_uncited"]
+
+
+def test_a_citation_in_another_paragraph_or_in_a_comment_does_not_count_for_a_fisher_point():
+    assert codes(f"Dice {FISHER_QUOTE}.\n\nLanza productos. {FISHER_SI}\n") == ["fisher_uncited"]
+    hidden = f"Lanza <!-- {FISHER_QUOTE} --> productos. {FISHER_SI}\n"
+    start = hidden.index("<!--")
+    end = hidden.index("-->")
+    assert [p.code for p in check(hidden, RUN, lambda at: not start <= at <= end)[1]] == ["fisher_uncited"]
+
+
+def test_only_a_fisher_key_needs_the_cited_passage():
+    assert codes(f"Es amplio. [juicio: foso.intangibles=presente; fuentes: {FILING}]\n") == []
+
+
+def test_a_fisher_point_with_an_unknown_source_is_still_a_finding():
+    quote = "«a passage» [cita: web-zzzzzzzzzzzz]"
+    assert codes(f"Dice {quote}. [juicio: fisher.p01=si; fuentes: web-zzzzzzzzzzzz]\n") == [
+        "judgement_unknown_source"]
