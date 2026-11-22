@@ -54,6 +54,7 @@ from valor.interrogation import (
 from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
+from valor.metrics.blocks import CLIENT_FUNDS_LINES, ev_cash_lines
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Source
 from valor.normalise import NormaliseError
@@ -367,6 +368,14 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
              "discontinued": {y: a for y, a in discontinued.years(facts).items() if y in years}}
     if changes := _concept_changes(facts, years):
         found["concept_changes"] = changes
+    if years:
+        latest = max(years)
+        funds = {key: _latest_amount(facts, line, latest)
+                 for key, line in zip(("assets", "obligations"), CLIENT_FUNDS_LINES, strict=True)}
+        if any(amount is not None for amount in funds.values()):
+            found["client_funds"] = {"year": latest, **funds}
+        found["ev_cash"] = {"year": latest, "lines": [[line, _latest_amount(facts, line, latest)]
+                                                      for line in ev_cash_lines()]}
     if also := _also_reported(ctx, facts, years):
         found["also_reported"] = also
     esef_carve_out = sorted({f.fiscal_year for f in facts if Flag.CARVE_OUT in f.flags
@@ -377,6 +386,14 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
     if (pdf := _pdf_ficha(ctx, company, facts, years)) is not None:
         found["pdf"] = pdf
     return found
+
+
+def _latest_amount(facts: Sequence[Fact], line: str, year: int) -> Decimal | None:
+    """The annual figure of a line in a year as the facts hold it, or ``None`` when it has none (an
+    untagged line, a gap or a conflict) or two figures disagree: the Ficha shows «—», never a zero."""
+    found = {f.value for f in facts if f.line_item == line and f.fiscal_year == year
+             and f.value is not None and Flag.INTERIM not in f.flags}
+    return found.pop() if len(found) == 1 else None
 
 
 def _concept_changes(facts: Sequence[Fact], years: Sequence[int]) -> dict[str, dict[int, str]]:

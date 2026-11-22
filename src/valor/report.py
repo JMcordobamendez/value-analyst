@@ -1280,6 +1280,36 @@ def _also_reported_rows(also: dict[str, Any], currency: str | None) -> list[list
     return rows
 
 
+def _million_text(amount: Any, currency: str | None) -> str:
+    """«12,3 M EUR» as the other Ficha rows print an amount; «—» for a figure the engine does not hold."""
+    if amount is None:
+        return NO_VALUE
+    return f"{spanish(Decimal(str(amount)) / MILLION, 1)} M{f' {currency}' if currency else ''}"
+
+
+def _cash_rows(identity: dict[str, Any]) -> list[list[str]]:
+    """The client funds with their obligations (a row only when the company has either), and the lines the
+    headline EV subtracts as cash (the engine's own list, ``ev_cash_lines``) with the latest amount of
+    each; the closing sentence about client funds only when the company has them (spec: the Ficha shows
+    both amounts and lists which lines were subtracted)."""
+    currency = identity.get("currency")
+    rows: list[list[str]] = []
+    funds = identity.get("client_funds")
+    if funds:
+        rows.append([f"Fondos de clientes, {funds['year']}",
+                     f"{label_es('client_funds_assets', 'client_funds_assets')}: "
+                     f"{_million_text(funds['assets'], currency)}; obligaciones con clientes: "
+                     f"{_million_text(funds['obligations'], currency)}"])
+    cash = identity.get("ev_cash")
+    if cash:
+        text = "; ".join(f"{label_es(line, line)}: {_million_text(amount, currency)}"
+                         for line, amount in cash["lines"])
+        if funds:
+            text += "; Los fondos de clientes no se restan"
+        rows.append([f"Restado del VE como caja, {cash['year']}", text])
+    return rows
+
+
 def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     """The identifiers of the company (decision 0008 left ISIN and LEI to Plan 5) and the source of
     every year: the primary one, the cross-check and what their comparison gave. Digits here are the
@@ -1325,6 +1355,7 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
         rows.append(["Concepto por año", f"… y {len(hidden)} métricas más con cambio de concepto: "
                                           f"{'; '.join(hidden)}"])
     rows += _also_reported_rows(identity.get("also_reported") or {}, identity.get("currency"))
+    rows += _cash_rows(identity)
     if identity.get("discontinued"):
         unit = f" M {identity['currency']}" if identity.get("currency") else " M"
         rows.append(["Años con actividades interrumpidas",

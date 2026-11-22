@@ -66,10 +66,20 @@ def _liquid_lines() -> tuple[str, ...]:
     return tuple(line.id for line in load_chart().lines if line.liquid)
 
 
+# The client funds asset and the obligations that match it: shown in the Ficha, never subtracted
+CLIENT_FUNDS_LINES = ("client_funds_assets", "client_funds_obligations")
+
+
+def ev_cash_lines() -> tuple[str, ...]:
+    """The chart lines every EV and net debt subtract as cash: cash and the highly liquid ones (the
+    Ficha lists these; client funds are never among them)."""
+    return ("cash", *_liquid_lines())
+
+
 def liquid(g: Grid, y: int) -> Val:
     """Cash plus the lines the chart flags as highly liquid (absent ones count as 0, noted)."""
     return calc(f"liquid@{y}", lambda cash, *rest: cash + sum(rest, Decimal(0)), g.v("cash", y),
-                *(g.opt(line, y) for line in _liquid_lines()))
+                *(g.opt(line, y) for line in ev_cash_lines()[1:]))
 
 
 def net_debt(g: Grid, y: int) -> Val:
