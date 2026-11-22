@@ -181,3 +181,110 @@ def test_a_pdf_the_store_lists_already_is_not_listed_twice(world, tmp_path):
     saved = json.loads(run_file.read_text(encoding="utf-8"))
     assert [d["id"] for d in saved["documents"]].count(sha) == 1
     assert next(d for d in saved["documents"] if d["id"] == sha)["text_sha256"] is not None
+
+
+URL = "https://www.example.org/download?file=annual-report.pdf"
+
+
+def record_with(env, pdf, *extra):
+    g = GOOD
+    argv = ["share-count", "ACM", "--pdf", str(pdf), "--page", str(g["page"]),
+            "--ordinary", str(g["ordinary"]), "--treasury", str(g["treasury"]),
+            "--as-of", g["as_of"], "--reason", g["reason"], *extra]
+    for quote in g["quotes"]:
+        argv += ["--quote", quote]
+    return run(env, *argv)
+
+
+def _documents(env):
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    try:
+        return s.documents(LEI)
+    finally:
+        s.close()
+
+
+def test_a_count_with_its_url_and_date_stores_the_pdf_as_a_document_with_its_text(world):
+    from pathlib import Path
+
+    from valor.runfile import document_entries, sha256_file
+
+    env, pdf = world
+    code, out = record_with(env, pdf, "--url", URL, "--published", "2026-10-29")
+    assert code == 0, out
+    [doc] = _documents(env)
+    digest = sha256_file(pdf)
+    assert (doc.url, doc.kind, doc.accession, doc.filed, doc.fetched_on) == (
+        f"pdf:{digest}", "pdf_report", digest, "2026-10-29", "2026-11-19")
+    assert doc.detail["url"] == URL and Path(doc.text_path).is_file()
+    assert "Total shares of every class\n204,371,997" in Path(doc.text_path).read_text(encoding="utf-8")
+    [entry] = document_entries([doc])
+    assert entry["address"] == URL and entry["url"] == f"pdf:{digest}"  # the store key stays the key
+    assert entry["text_sha256"] == sha256_file(Path(doc.text_path))
+
+
+def test_the_stored_address_of_a_count_pdf_is_redacted_in_the_run(world):
+    from valor.runfile import document_entries
+
+    env, pdf = world
+    record_with(env, pdf, "--url", "https://www.example.org/r.pdf?api_key=sekret123&file=1")
+    [entry] = document_entries(_documents(env))
+    assert "sekret123" not in json.dumps(entry) and entry["address"].startswith("https://www.example.org/r.pdf")
+
+
+def test_a_count_without_a_url_stores_no_document_as_before(world):
+    env, pdf = world
+    assert record_with(env, pdf)[0] == 0
+    assert _documents(env) == []
+
+
+@pytest.mark.parametrize("extra", [["--published", "2026-10-29"], ["--url", "ftp://example.org/r.pdf"],
+                                   ["--url", URL, "--published", "29/10/2026"],
+                                   ["--url", URL, "--published", "2026-11-20"]])
+def test_a_bad_url_or_date_is_a_usage_error_and_writes_nothing(world, extra):
+    env, pdf = world
+    code, out = record_with(env, pdf, *extra)
+    assert code == 1 and out["error"] == "usage"
+    assert _documents(env) == []
+    assert run(env, "metrics", "ACM")[1]["market"]["shares"]["reason"] == "cover_share_count_not_available"
+
+
+def test_a_refused_count_leaves_no_document_behind(world):
+    env, pdf = world
+    out = record_with(env, pdf, "--url", URL, "--published", "2026-10-29")[1]
+    assert "error" not in out
+    assert record_with(env, pdf, "--url", URL)[1]["error"] == "share_count_exists"
+    assert len(_documents(env)) == 1
+
+
+def test_a_pdf_imported_before_is_not_replaced_by_the_count(world):
+    from valor.store import Document
+
+    env, pdf = world
+    from valor.runfile import sha256_file
+    digest = sha256_file(pdf)
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    s.upsert_document(Document(f"pdf:{digest}", LEI, "pdf_report", "raw", "text", digest, "2026-01-01",
+                               accession=digest, filed="2025-12-31", detail={"url": "https://a.example/x.pdf"}))
+    s.close()
+    assert record_with(env, pdf, "--url", URL, "--published", "2026-10-29")[0] == 0
+    [doc] = _documents(env)
+    assert (doc.filed, doc.detail["url"], doc.text_path) == ("2025-12-31", "https://a.example/x.pdf", "text")
+
+
+def test_the_run_lists_the_count_pdf_once_with_its_text_and_the_sources_table_shows_it(world):
+    from valor.cli import _with_count_pdfs
+    from valor.report import sources_tables
+    from valor.runfile import document_entries, sha256_file
+    from valor.sharecount import share_counts_for
+
+    env, pdf = world
+    record_with(env, pdf, "--url", URL, "--published", "2026-10-29")
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    entries = _with_count_pdfs(document_entries(s.documents(LEI)), share_counts_for(s, LEI))
+    s.close()
+    digest = sha256_file(pdf)
+    assert [e["id"] for e in entries] == [digest]
+    row = "\n".join(sources_tables(entries, []).values())
+    assert f"| {digest} | A | informe PDF | example.org | 2026-10-29 | 2026-11-19 | oficial |" in row
+    assert "texto no guardado" not in row

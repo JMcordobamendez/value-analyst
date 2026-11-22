@@ -25068,3 +25068,75 @@ old = '''            start, end = paragraph_bounds(text, found.start)  # spec: n
 new = '''            start, end = 0, len(text)  # spec: no cited passage'''
 tests = ["tests/test_judgements.py"]
 note = "a citation anywhere in the note counts for a Fisher point"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''if url else None'''
+new = '''if False else None'''
+tests = ["tests/test_share_count_cli.py"]
+note = "a count given its address stores no document"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''"SELECT 1 FROM document WHERE url = ?",
+                                                   (document.url,)).fetchone() is None:'''
+new = '''"SELECT 1 FROM document WHERE url = ?",
+                                                   (document.url,)).fetchone() is None or True:'''
+tests = ["tests/test_share_count_cli.py"]
+note = "a document stored before by pdf-import is replaced by the count's"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''accession=digest, filed=published,'''
+new = '''accession=digest, filed=None,'''
+tests = ["tests/test_share_count_cli.py"]
+note = "the publication date of the count's PDF is dropped"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''detail={"file": pdf.name, "pages": pages, "url": url})'''
+new = '''detail={"file": pdf.name, "pages": pages, "url": None})'''
+tests = ["tests/test_share_count_cli.py"]
+note = "the address of the count's PDF is dropped"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/sharecount.py"
+old = '''    write_text(text_path, layer)
+    return Document'''
+new = '''    write_text(text_path, "")
+    return Document'''
+tests = ["tests/test_share_count_cli.py"]
+note = "the text of the count's PDF is stored empty"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/cli.py"
+old = '''if day > today or published != day.isoformat():'''
+new = '''if published != day.isoformat():'''
+tests = ["tests/test_share_count_cli.py"]
+note = "a publication date in the future is accepted"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/cli.py"
+old = '''    if web_address(url) is None:
+        raise CliError("usage", f"--url {url!r} is not an http or https address")'''
+new = '''    if False:
+        raise CliError("usage", f"--url {url!r} is not an http or https address")'''
+tests = ["tests/test_share_count_cli.py"]
+note = "an address that is not http(s) is accepted"
+
+[[mutation]]
+task = "p7-review-5b"
+file = "src/valor/cli.py"
+old = '''        if published is not None:
+            raise CliError("usage", "--published goes with --url'''
+new = '''        if False:
+            raise CliError("usage", "--published goes with --url'''
+tests = ["tests/test_share_count_cli.py"]
+note = "a date with no address is silently dropped"

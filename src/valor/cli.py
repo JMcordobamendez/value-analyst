@@ -94,6 +94,7 @@ from valor.runfile import (
     restated_figures,
     sha256_file,
     snapshots_of,
+    web_address,
     write_bytes,
     write_json,
     write_text,
@@ -951,6 +952,26 @@ def _whole_number(text: str) -> int:
     return int(text)
 
 
+def _count_pdf_origin(url: str | None, published: str | None, today: date) -> tuple[str | None, str | None]:
+    """The address and publication date given with ``--url`` and ``--published``, checked: an http(s)
+    address, and a date that is not after today. A date with no address is refused (nothing to attach it
+    to)."""
+    if url is None:
+        if published is not None:
+            raise CliError("usage", "--published goes with --url: the address the PDF came from")
+        return None, None
+    if web_address(url) is None:
+        raise CliError("usage", f"--url {url!r} is not an http or https address")
+    if published is not None:
+        try:
+            day = date.fromisoformat(published)
+        except ValueError:
+            raise CliError("usage", f"--published {published!r} is not a date YYYY-MM-DD") from None
+        if day > today or published != day.isoformat():
+            raise CliError("usage", f"--published {published!r} is not a past date written YYYY-MM-DD")
+    return url, published
+
+
 def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
     """Write command: record the official share count the skill read in a published annual report (every
     quotation is checked against the PDF page), or remove one. No approval step, like a basis reading."""
@@ -968,10 +989,12 @@ def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
             raise CliError("usage", SHARE_COUNT_USAGE)
         company = _resolve_stored(ctx, rest[0])
         today = market.now().astimezone(market.EXCHANGE_TZ).date()
+        url, published = _count_pdf_origin(args.url, args.published, today)
         created = add_share_count(ctx.store, company_id=company.company_id, pdf=Path(args.pdf),
                                   page=args.page, ordinary=args.ordinary, treasury=args.treasury,
                                   as_of=args.as_of, quotes=args.quote, reason=args.reason,
-                                  facts=_facts(ctx, company), today=today)
+                                  facts=_facts(ctx, company), today=today, url=url, published=published,
+                                  folder=ctx.config.docs_dir / "pdf")
     except ShareCountError as exc:
         raise CliError(exc.code, str(exc)) from exc
     _emit({**created.as_entry(), "next": "recorded; it takes effect at the next `valor metrics` or "
@@ -2016,6 +2039,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--quote", action="append", help="a passage of the page that prints the figures; "
                                                       "repeat for each")
     s.add_argument("--reason", help="why this count")
+    s.add_argument("--url", help="the address the PDF came from (http or https): stored with its text")
+    s.add_argument("--published", help="the date the report was published, YYYY-MM-DD (with --url)")
     s.set_defaults(func=cmd_share_count)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)

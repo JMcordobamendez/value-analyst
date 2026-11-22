@@ -168,8 +168,10 @@ Each step names the command it runs; the fields and codes written after a comman
    - If `valor metrics` shows `market.shares` missing with the reason `cover_share_count_not_available`, look
      for the official share count in the company's annual report (`valor pdf-fetch`, `valor pdf-locate` and
      `valor pdf-rasterise` find and show the page) and record it: `valor share-count <TICKER> --pdf <path>
-     --page <N> --ordinary <N> --treasury <N> --as-of <date> --quote "<line as printed>" --reason "<why>"`,
-     the digits only and in one command, never a heredoc. Every quotation must be on that page; a refusal
+     --page <N> --ordinary <N> --treasury <N> --as-of <date> --quote "<line as printed>" --reason "<why>" [--url "<address>" --published <date>]`,
+     the digits only and in one command, never a heredoc. When the PDF came from the web, pass its address
+     (`--url`, the address it was downloaded from) and its publication date (`--published`): the report is then stored
+     with them and its text, and the sources table shows them. Every quotation must be on that page; a refusal
      says what to fix, and you never loosen a quotation to make it pass.
    - Every override, every reading and every share count will be a mandatory question of the interrogation.
      To take one back: `valor override remove <id>`, `valor basis-reading remove <id>` or `valor share-count

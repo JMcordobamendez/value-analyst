@@ -29,7 +29,10 @@ the latest annual report, read through the PDF path (`valor pdf-fetch`, `valor p
 
 - Record it with one command, the page's own words in each quotation (each of at least three words, not
   only numbers):
-  `valor share-count ACME --pdf /path/to/annual-report.pdf --page 4 --ordinary 120000000 --treasury 1500000 --as-of 2025-12-31 --quote "Ordinary shares issued and fully paid 120,000,000" --quote "Treasury shares held by the company 1,500,000" --reason "share capital note, at the close of the year"`
+  `valor share-count ACME --pdf /path/to/annual-report.pdf --page 4 --ordinary 120000000 --treasury 1500000 --as-of 2025-12-31 --quote "Ordinary shares issued and fully paid 120,000,000" --quote "Treasury shares held by the company 1,500,000" --reason "share capital note, at the close of the year" --url "https://example.com/annual-report.pdf" --published 2026-01-31`
+  When the PDF came from the web, always pass its address (`--url`, the address it was downloaded from) and the
+  date it was published (`--published`): the engine then stores the report with them and its text (the
+  sources table shows the address, the date and «oficial»); without them it stores only the cited page.
 - An unknown treasury count, or a count the engine refuses, leaves the market cap unknown: the note says
   «no lo sé».
 - How to quote a count: quote a sentence of the text that gives the count, or a table row read up to and

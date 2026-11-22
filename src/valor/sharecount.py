@@ -29,7 +29,7 @@ from valor.documents import normalise_for_match
 from valor.model import Fact
 from valor.pdf import text as pdf_text
 from valor.runfile import sha256_file
-from valor.store import Company, Store
+from valor.store import Company, Document, Store
 
 TOLERANCE = Decimal("0.15")  # |outstanding / weighted - 1|: buybacks of a year pass, a 3:2 split does not
 MAX_QUOTES = 3
@@ -362,10 +362,37 @@ def _check_page(pdf: Path, page: int, quotes: Sequence[str], ordinary: int, trea
                                   "of the text that gives them")
 
 
+def _document(pdf: Path, digest: str, company_id: str, url: str, published: str | None,
+              folder: Path | None, today: date) -> Document:
+    """The row ``pdf-import`` would write for this PDF: its copy and its text layer in ``folder``, the
+    address in its detail, the publication date as ``filed``."""
+    from valor.pdf.importer import _keep, _text_layer
+    from valor.runfile import write_text
+
+    if folder is None:
+        raise ShareCountError("share_count_no_folder",
+                              "a PDF stored with its address needs the store's folder")
+    try:
+        kept = _keep(pdf, folder, digest)
+        layer, pages = _text_layer(kept)
+    except (pdf_text.TextError, OSError) as exc:
+        raise ShareCountError("share_count_pdf_unreadable",
+                              f"{pdf.name}: its text cannot be stored: {exc}") from exc
+    text_path = folder / f"{digest}.txt"
+    write_text(text_path, layer)
+    return Document(f"pdf:{digest}", company_id, "pdf_report", str(kept), str(text_path), digest,
+                    today.isoformat(), accession=digest, filed=published,
+                    detail={"file": pdf.name, "pages": pages, "url": url})
+
+
 def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordinary: int, treasury: int,
                     as_of: str, quotes: Sequence[str], reason: str, facts: Sequence[Fact], today: date,
-                    now: datetime | None = None) -> ShareCount:
-    """Record a count after every check above; nothing is written if one fails."""
+                    now: datetime | None = None, url: str | None = None, published: str | None = None,
+                    folder: Path | None = None) -> ShareCount:
+    """Record a count after every check above; nothing is written if one fails. With ``url`` (and
+    ``folder``, the store's PDF folder) the PDF is also stored as a ``pdf_report`` document with its
+    address, its publication date and its text, as ``pdf-import`` stores one (spec: every document cited
+    is stored with its URL, fetch date and normalised text); a document stored before is left as it is."""
     _check_form(page, ordinary, treasury, quotes, reason)
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:
         raise ShareCountError("share_count_unknown_company", f"no company {company_id!r} in the store")
@@ -376,12 +403,17 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
         raise ShareCountError("share_count_not_cross_checked", "no fiscal year is stored for this company")
     reference = cross_check(facts, latest[0], ordinary - treasury)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
+    digest = sha256_file(pdf)
+    document = _document(pdf, digest, company_id, url, published, folder, today) if url else None
     try:
-        with store.transaction() as db:
+        with store.atomic() as db:
+            if document is not None and db.execute("SELECT 1 FROM document WHERE url = ?",
+                                                   (document.url,)).fetchone() is None:
+                store.upsert_document(document)
             cur = db.execute(
                 """INSERT INTO share_count (company_id, ordinary, treasury, as_of, pdf_sha256, pdf_path,
                        pdf_page, quotes, reason, reference, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-                (company_id, ordinary, treasury, as_of, sha256_file(pdf), str(pdf.resolve()), page,
+                (company_id, ordinary, treasury, as_of, digest, str(pdf.resolve()), page,
                  json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False), reason.strip(),
                  json.dumps(reference, sort_keys=True), stamp))
     except sqlite3.IntegrityError as exc:
