@@ -24,7 +24,7 @@ DEBT_WITH_LEASES = frozenset({"us-gaap:LongTermDebtAndCapitalLeaseObligations",
 def invested_capital_lines(*, with_leases: bool = False) -> tuple[str, ...]:
     """The chart lines ``invested_capital`` reads, for the basis-break check of its average."""
     own = ("total_equity", "equity_attrib", "minorities_bs", "temporary_equity", "st_debt",
-           "lt_debt", "cash", *_liquid_lines())
+           "lt_debt", *ev_cash_lines())
     return (*own, *_LEASE_LINES) if with_leases else own
 
 
@@ -66,8 +66,10 @@ def _liquid_lines() -> tuple[str, ...]:
     return tuple(line.id for line in load_chart().lines if line.liquid)
 
 
-# The client funds asset and the obligations that match it: shown in the Ficha, never subtracted
-CLIENT_FUNDS_LINES = ("client_funds_assets", "client_funds_obligations")
+def client_funds_lines() -> tuple[str, ...]:
+    """The chart lines flagged ``client_funds`` (restricted cash, client funds, their obligations): the
+    Ficha shows them, no EV or net debt ever subtracts them."""
+    return tuple(line.id for line in load_chart().lines if line.client_funds)
 
 
 def ev_cash_lines() -> tuple[str, ...]:
@@ -76,10 +78,16 @@ def ev_cash_lines() -> tuple[str, ...]:
     return ("cash", *_liquid_lines())
 
 
+def ev_cash_val(g: Grid, line: str, y: int) -> Val:
+    """One term of the cash the EV subtracts, as the EV reads it: cash must be tagged (a gap is a gap),
+    the highly liquid lines count as 0 when untagged (noted ``assumed_zero``)."""
+    return g.v(line, y) if line == ev_cash_lines()[0] else g.opt(line, y)
+
+
 def liquid(g: Grid, y: int) -> Val:
     """Cash plus the lines the chart flags as highly liquid (absent ones count as 0, noted)."""
-    return calc(f"liquid@{y}", lambda cash, *rest: cash + sum(rest, Decimal(0)), g.v("cash", y),
-                *(g.opt(line, y) for line in ev_cash_lines()[1:]))
+    return calc(f"liquid@{y}", lambda cash, *rest: cash + sum(rest, Decimal(0)),
+                *(ev_cash_val(g, line, y) for line in ev_cash_lines()))
 
 
 def net_debt(g: Grid, y: int) -> Val:

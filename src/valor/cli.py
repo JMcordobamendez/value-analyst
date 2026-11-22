@@ -28,6 +28,7 @@ from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, ana
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
 from valor.auditreturn import append_return, audit_return
+from valor.calc import ASSUMED_ZERO, Grid
 from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.citations import sources_of
@@ -54,7 +55,7 @@ from valor.interrogation import (
 from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
-from valor.metrics.blocks import CLIENT_FUNDS_LINES, ev_cash_lines
+from valor.metrics.blocks import client_funds_lines, ev_cash_lines, ev_cash_val
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Source
 from valor.normalise import NormaliseError
@@ -370,11 +371,11 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
         found["concept_changes"] = changes
     if years:
         latest = max(years)
-        funds = {key: _latest_amount(facts, line, latest)
-                 for key, line in zip(("assets", "obligations"), CLIENT_FUNDS_LINES, strict=True)}
-        if any(amount is not None for amount in funds.values()):
-            found["client_funds"] = {"year": latest, **funds}
-        found["ev_cash"] = {"year": latest, "lines": [[line, _latest_amount(facts, line, latest)]
+        grid = Grid(facts, (company.detail or {}).get("basis_events", ()))
+        funds = [[line, grid.v(line, latest).value] for line in client_funds_lines()]
+        if any(amount is not None for _, amount in funds):
+            found["client_funds"] = {"year": latest, "lines": funds}
+        found["ev_cash"] = {"year": latest, "lines": [_ev_cash_entry(grid, line, latest)
                                                       for line in ev_cash_lines()]}
     if also := _also_reported(ctx, facts, years):
         found["also_reported"] = also
@@ -388,12 +389,16 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
     return found
 
 
-def _latest_amount(facts: Sequence[Fact], line: str, year: int) -> Decimal | None:
-    """The annual figure of a line in a year as the facts hold it, or ``None`` when it has none (an
-    untagged line, a gap or a conflict) or two figures disagree: the Ficha shows «—», never a zero."""
-    found = {f.value for f in facts if f.line_item == line and f.fiscal_year == year
-             and f.value is not None and Flag.INTERIM not in f.flags}
-    return found.pop() if len(found) == 1 else None
+def _ev_cash_entry(grid: Grid, line: str, year: int) -> list[Any]:
+    """[line, amount, how] of one term of the cash the EV subtracts, from the figure the EV itself reads
+    (``ev_cash_val``): how is None for a figure, ``assumed_zero`` for an untagged line the EV counts as 0,
+    and the reason of the gap when the EV has no value."""
+    val = ev_cash_val(grid, line, year)
+    if val.value is None:
+        return [line, None, val.reason or "missing"]
+    if any(note.startswith(ASSUMED_ZERO) for note in val.notes):
+        return [line, None, "assumed_zero"]
+    return [line, val.value, None]
 
 
 def _concept_changes(facts: Sequence[Fact], years: Sequence[int]) -> dict[str, dict[int, str]]:

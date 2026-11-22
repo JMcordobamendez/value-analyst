@@ -25254,7 +25254,7 @@ note = "the conflict message names a date nobody gave"
 [[mutation]]
 task = "p7-review-6"
 file = "src/valor/cli.py"
-old = '''        if any(amount is not None for amount in funds.values()):'''
+old = '''        if any(amount is not None for _, amount in funds):'''
 new = '''        if True:'''
 tests = ["tests/test_identity_table.py"]
 note = "a company with no client funds gets a client funds row anyway"
@@ -25262,10 +25262,26 @@ note = "a company with no client funds gets a client funds row anyway"
 [[mutation]]
 task = "p7-review-6"
 file = "src/valor/cli.py"
-old = '''for key, line in zip(("assets", "obligations"), CLIENT_FUNDS_LINES, strict=True)}'''
-new = '''for key, line in zip(("assets", "obligations"), (CLIENT_FUNDS_LINES[0],) * 2, strict=True)}'''
+old = '''funds = [[line, grid.v(line, latest).value] for line in client_funds_lines()]'''
+new = '''funds = [[line, grid.v(line, latest).value] for line in client_funds_lines()[1:]]'''
 tests = ["tests/test_identity_table.py"]
-note = "the obligations amount is read from the funds line"
+note = "restricted cash is left out of the client funds row"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/cli.py"
+old = '''funds = [[line, grid.v(line, latest).value] for line in client_funds_lines()]'''
+new = '''funds = [[line, grid.v(line, latest).value] for line in client_funds_lines()[:2]]'''
+tests = ["tests/test_identity_table.py"]
+note = "the obligations amount is left out of the client funds row"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/metrics/blocks.py"
+old = '''    return tuple(line.id for line in load_chart().lines if line.client_funds)'''
+new = '''    return ("client_funds_assets", "client_funds_obligations")'''
+tests = ["tests/test_identity_table.py"]
+note = "the client funds lines are a typed pair, not the chart's flag"
 
 [[mutation]]
 task = "p7-review-6"
@@ -25278,37 +25294,69 @@ note = "the list of subtracted lines drifts from what the EV computes"
 [[mutation]]
 task = "p7-review-6"
 file = "src/valor/metrics/blocks.py"
-old = '''*(g.opt(line, y) for line in ev_cash_lines()[1:]))'''
-new = '''*(g.opt(line, y) for line in ()))'''
+old = '''*(ev_cash_val(g, line, y) for line in ev_cash_lines()))'''
+new = '''*(ev_cash_val(g, line, y) for line in ev_cash_lines()[:1]))'''
 tests = ["tests/test_identity_table.py", "tests/test_blocks.py"]
 note = "the EV stops subtracting the liquid lines the Ficha lists"
 
 [[mutation]]
 task = "p7-review-6"
 file = "src/valor/cli.py"
-old = '''    return found.pop() if len(found) == 1 else None'''
-new = '''    return found.pop() if len(found) == 1 else Decimal(0)'''
+old = '''    if any(note.startswith(ASSUMED_ZERO) for note in val.notes):
+        return [line, None, "assumed_zero"]'''
+new = '''    if False:
+        return [line, None, "assumed_zero"]'''
 tests = ["tests/test_identity_table.py"]
-note = "a subtracted line with no figure shows 0 instead of a dash"
+note = "an untagged liquid line is shown as a figure instead of counting as 0"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/cli.py"
+old = '''        return [line, None, val.reason or "missing"]'''
+new = '''        return [line, None, "assumed_zero"]'''
+tests = ["tests/test_identity_table.py"]
+note = "a gap that stops the EV is shown as an assumed zero"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/report.py"
+old = '''else "sin cifra, cuenta 0" if how == "assumed_zero" else'''
+new = '''else "sin cifra, cuenta 0" if how else'''
+tests = ["tests/test_identity_table.py"]
+note = "a gap that stops the EV says it counts as 0"
 
 [[mutation]]
 task = "p7-review-6"
 file = "src/valor/report.py"
 old = '''        if funds:
-            text += "; Los fondos de clientes no se restan"'''
+            text += ('''
 new = '''        if True:
-            text += "; Los fondos de clientes no se restan"'''
+            text += ('''
 tests = ["tests/test_identity_table.py"]
 note = "the not-subtracted sentence shows for a company with no client funds"
 
 [[mutation]]
 task = "p7-review-6"
 file = "src/valor/report.py"
+old = '''Los fondos de clientes restringidos no se restan; la caja ligada al float sin '''
+new = '''Los fondos de clientes no se restan; la caja ligada al float sin '''
+tests = ["tests/test_identity_table.py"]
+note = "the sentence drops the restricted qualifier"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/report.py"
+old = '''            text += (". Los fondos'''
+new = '''            text += ("; Los fondos'''
+tests = ["tests/test_identity_table.py"]
+note = "the sentence reads as one more item of the list"
+
+[[mutation]]
+task = "p7-review-6"
+file = "src/valor/report.py"
 old = '''    if amount is None:
-        return NO_VALUE
-    return f"{spanish(Decimal(str(amount))'''
+        return NO_VALUE'''
 new = '''    if amount is None:
-        return "0,0 M"
-    return f"{spanish(Decimal(str(amount))'''
+        return "0,0 M"'''
 tests = ["tests/test_identity_table.py"]
 note = "a missing amount in the Ficha cash rows shows a zero"
