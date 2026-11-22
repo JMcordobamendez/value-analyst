@@ -524,3 +524,34 @@ Nothing in this list stops the delivery. Each item is a candidate for `docs/PEND
 
 **Open design questions** (already in this record, not new): the unrestricted cash of the float against the
 EV; the 2021 and 2022 years of the prospectus (156 labels not in `labels_pdf.toml`).
+
+## Frozen report
+
+Frozen on 2026-11-22, after review round 5 and the targeted check, before Josemi's own analysis of Pluxee was
+asked for or read. From here the delivery is not touched (plan, decision 17): a fix goes to the engine or the
+skill, and a corrected report would be another delivery with another name.
+
+The files of `/home/josemi/valor-entregas/Pluxee/` (`sha256sum`):
+
+| File | sha256 |
+|---|---|
+| `Pluxee (PLX) 2026-11-21.md` | `9e0d1a776baa5faf0cfb9177a91b0c850cf1e4c2c335f363ab949ec8d2ad7b86` |
+| `Pluxee (PLX) 2026-11-21.pdf` | `183b2d583837e80f2245aedb3b1da130047512f27502fe1540da66c52d2b59b6` |
+| `Pluxee (PLX) 2026-11-21.json` | `68467ba764a3da1bb3868647b85308564fc01c2b455e947ff12e193452fc0c81` |
+| `Pluxee (PLX) 2026-11-21.check.json` | `4c03766f4bfbec54a4808762a81d64a9c5c78fb86d41d8b2fabdee7f0734a8ee` |
+| `Pluxee (PLX) 2026-11-21.pdfcheck.json` | `dae49e550222dd981e27646fedb773323564745045714ca3bdaa930aec81f19b` |
+| `Pluxee (PLX) 2026-11-21.review.json` | `ce77789870623534a5f39a545c0f31856331fedd996c71d2ece133c1c6fc53bc` |
+| `Pluxee (PLX) 2026-11-21.interrogation.json` | `d049c7e262f5c5526bb565923a21cb505aa984b26f8ca1b53e4b5c520e316892` |
+| `Pluxee (PLX) 2026-11-21.audited.md` | `32a9ef43ae114c9ca9b593d6a6e569ca45340256c151d030f86dd73c4e5d68ca` |
+
+`valor check-delivery` on the note and its run, from outside the session, with the engine at `3038b03`:
+
+```json
+{
+  "format": "valor-delivery/1",
+  "ok": true,
+  "note": "/home/josemi/valor-entregas/Pluxee/Pluxee (PLX) 2026-11-21.md",
+  "run": "/home/josemi/valor-entregas/Pluxee/Pluxee (PLX) 2026-11-21.json",
+  "notes": []
+}
+```
