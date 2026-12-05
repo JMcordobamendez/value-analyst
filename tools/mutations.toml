@@ -25436,3 +25436,11 @@ old = '''return {"id": self.id, "company_id": self.company_id, "as_of"'''
 new = '''return {"id": self.id, "as_of"'''
 tests = ["tests/test_peer_share_count.py"]
 note = "the entry of a count does not say whose it is"
+
+[[mutation]]
+task = "p7-final"
+file = "src/valor/cli.py"
+old = '''         *(c for peer in peers for c in share_counts_for(ctx.store, peer.company.company_id))],'''
+new = '''         *(c for other in ctx.store.companies() if other.company_id != company.company_id for c in share_counts_for(ctx.store, other.company_id))],'''
+tests = ["tests/test_peer_share_count.py"]
+note = "the run lists the counts of every other company of the store, in the report or not"

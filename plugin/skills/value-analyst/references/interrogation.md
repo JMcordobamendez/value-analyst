@@ -65,7 +65,8 @@ count cites is in each copy as `sources/share-count-<id>.txt` (its `text_path` i
 an answer may quote it as `"kind": "cita"` with `"source": "share-count-<id>"`, and the quotation must be
 in that page. Each entry of `judgements.share_counts` says whose count it is, by the id of its
 company: the company's own or a competitor's, whose count gives its shares in the table of comparables
-(an entry written by an older run has no company, and is the company's).
+(an entry written by an older run has no company, and is the company's). The mandatory question about a
+competitor's count names the competitor, so that a reader of section 11 knows whose shares it asks about.
 
 **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
 question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor

@@ -151,6 +151,9 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
   tratan como 0 en el VE.
 - **Plan 7, lecturas de base de los competidores:** no figuran entre los juicios del run (mismo hueco que el
   recuento de un competidor, que se cerró al final del Plan 7; viene del Plan 5; lo encontró la revisión final).
+- **Plan 7, documento del recuento de un competidor:** si ese recuento se apuntó con `--url`, su documento
+  guardado no entra en `documents` del run (`_documents` solo lista los de la empresa y su enlazada) y la
+  tabla de fuentes dice «texto no guardado». El auditor sí recibe la página citada.
 - **Plan 7, lo que el plan dejó fuera:** los años 2021 y 2022 del folleto de Pluxee (156 etiquetas sin línea
   del plan; sin OCR ni lectura a mano); el anuncio oficial de derechos de voto como fuente del recuento; una
   orden `valor` lee la ruta que se le dé (cerrarlo es de la fase 2); la carrera de un enlace simbólico en la

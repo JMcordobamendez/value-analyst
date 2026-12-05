@@ -500,9 +500,10 @@ Nothing in this list stops the delivery. Each item is a candidate for `docs/PEND
   `text_outside_margins`, not shown wrong; the other measures of an older filing are left out; the caps of the
   Ficha rows are tighter than planned (one item per row, three rows, two years per concept row).
 - R5: a citation inside a link title counts as visible (D); the check-then-lock race of `share-count` (N5);
-  safe-side test gaps (N6); the paragraph approximation of the Fisher check (N7); `share_count_no_folder` is unreachable from the
-  command line; `today` uses New York time while the PDF import uses local time; nothing checks `published >= as_of`; files are written before the
-  transaction; the R3 footnote says «importación» for a PDF that came from `share-count`.
+  safe-side test gaps (N6); the paragraph approximation of the Fisher check (N7); `share_count_no_folder` is
+  unreachable from the command line; `today` uses New York time while the PDF import uses local time; nothing
+  checks `published >= as_of`; files are written before the transaction; the R3 footnote says «importación»
+  for a PDF that came from `share-count`.
 - R6: a dead branch (M4, M6).
 - The sign check in `src/valor/pdf/identities.py` refuses a right positive net acquisition (see finding 2 of
   «Before the run»).

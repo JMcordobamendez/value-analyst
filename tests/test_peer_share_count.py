@@ -88,7 +88,7 @@ def test_a_competitor_dropped_from_the_report_takes_its_count_out_of_the_run(wor
     env, pdf, tmp = world
     record_peer(env, pdf)
     path = tmp / "run.json"
-    tables(env, path)
+    assert len(tables(env, path)["judgements"]["share_counts"]) == 1
     assert run(env, "report-tables", "ACM", "--peers", "--run", str(path))[0] == 0
     assert json.loads(path.read_text(encoding="utf-8"))["judgements"]["share_counts"] == []
 
