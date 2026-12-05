@@ -1386,7 +1386,10 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
          *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],
         key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
-    counts = share_counts_for(ctx.store, company.company_id)
+    counts = sorted(  # the count of a competitor gives its shares in the table: a judgement of the run too
+        [*share_counts_for(ctx.store, company.company_id),
+         *(c for peer in peers for c in share_counts_for(ctx.store, peer.company.company_id))],
+        key=lambda c: c.id)
     documents = _with_count_pdfs(document_entries(_documents(ctx, company)), counts)
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))

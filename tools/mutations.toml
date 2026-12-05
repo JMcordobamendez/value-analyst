@@ -25410,3 +25410,29 @@ old = '''    return g.v(line, y) if line == CASH else g.opt(line, y)'''
 new = '''    return g.v(line, y) if line == ev_cash_lines()[0] else g.opt(line, y)'''
 tests = ["tests/test_blocks.py"]
 note = "ev_cash_val reparses the chart for every line"
+
+[[mutation]]
+task = "p7-final"
+file = "src/valor/cli.py"
+old = '''         *(c for peer in peers for c in share_counts_for(ctx.store, peer.company.company_id))],'''
+new = '''         ],'''
+tests = ["tests/test_peer_share_count.py"]
+note = "the run no longer lists the share counts of the competitors"
+
+[[mutation]]
+task = "p7-final"
+file = "src/valor/cli.py"
+old = '''        key=lambda c: c.id)
+    documents = _with_count_pdfs('''
+new = '''        key=lambda c: -c.id)
+    documents = _with_count_pdfs('''
+tests = ["tests/test_peer_share_count.py"]
+note = "the counts of the run are not sorted by id"
+
+[[mutation]]
+task = "p7-final"
+file = "src/valor/sharecount.py"
+old = '''return {"id": self.id, "company_id": self.company_id, "as_of"'''
+new = '''return {"id": self.id, "as_of"'''
+tests = ["tests/test_peer_share_count.py"]
+note = "the entry of a count does not say whose it is"

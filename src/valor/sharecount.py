@@ -72,7 +72,8 @@ class ShareCount:
 
     def as_entry(self) -> dict[str, Any]:
         """What the run file lists of it (``judgements.share_counts``)."""
-        return {"id": self.id, "as_of": self.as_of, "ordinary": self.ordinary, "treasury": self.treasury,
+        return {"id": self.id, "company_id": self.company_id, "as_of": self.as_of,
+                "ordinary": self.ordinary, "treasury": self.treasury,
                 "outstanding": self.outstanding, "pdf_sha256": self.pdf_sha256, "pdf_path": self.pdf_path,
                 "pdf_page": self.pdf_page, "quotes": list(self.quotes), "reason": self.reason,
                 "cross_check": self.reference}

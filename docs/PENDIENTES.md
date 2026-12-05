@@ -149,6 +149,8 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
   descubiertos bancarios (unos 5 millones en Pluxee) no cuentan ni como deuda ni contra la caja; la fila del
   dividendo por acción mezcla el declarado y el pagado según el año; los activos financieros corrientes se
   tratan como 0 en el VE.
+- **Plan 7, lecturas de base de los competidores:** no figuran entre los juicios del run (mismo hueco que el
+  recuento de un competidor, que se cerró al final del Plan 7; viene del Plan 5; lo encontró la revisión final).
 - **Plan 7, lo que el plan dejó fuera:** los años 2021 y 2022 del folleto de Pluxee (156 etiquetas sin línea
   del plan; sin OCR ni lectura a mano); el anuncio oficial de derechos de voto como fuente del recuento; una
   orden `valor` lee la ruta que se le dé (cerrarlo es de la fase 2); la carrera de un enlace simbólico en la
