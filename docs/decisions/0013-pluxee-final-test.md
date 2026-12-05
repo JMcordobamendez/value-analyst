@@ -4,7 +4,8 @@ Date: 2026-11-21 to 2026-11-22 (Plan 7, Tasks 9, 13, 14 and 15). This file start
 frozen ESEF reports of Pluxee showed before the real, paid session, so that the session is not the first time
 the engine sees Pluxee. «The run» is the paid session and its first two runs. «The review» is Task 15: five
 blind reviews, the engine fixes they led to, the runs that followed, and the delivery that stands. The sections
-after the review belong to the later tasks.
+after the review belong to Task 16: the frozen report, the blind comparison that was not made, and the final
+decision (2026-12-05).
 
 ## Before the run
 
@@ -555,3 +556,38 @@ The files of `/home/josemi/valor-entregas/Pluxee/` (`sha256sum`):
   "notes": []
 }
 ```
+
+## Blind comparison
+
+**Not made.** The plan's last test was to compare the frozen report, point by point, with Josemi's own earlier
+analysis of Pluxee, which nobody but him had seen. On 2026-12-05, with the report frozen, he was asked for it and
+decided not to hand it over. No session, skill, auditor or subagent has read it, at any time.
+
+What this leaves:
+
+- **No independent human reading of the note exists.** The only outside checks of the delivery are the five
+  blind reviews of «The review» and the interrogation, all by models. Whether the tool sees what a person who
+  knows the company sees, and misses what he misses, stays unmeasured.
+- **No `p7-blind-N` mutation rows** and no seeded failures from the comparison: steps 3 and 4 of Task 16 have
+  nothing to work on.
+- **The frozen report stays frozen**, as the reference of what the engine and the skill produced on 2026-11-22.
+
+In its place, on 2026-12-05 the two real deliveries (Pluxee and Golar LNG) were read whole by the session that
+ran the plan, looking for what the tool should do better, not for errors in the notes. The findings are the
+start of Plan 8 (`docs/PENDIENTES.md`, section 5); none of them changes a figure of the frozen report.
+
+## Final decision
+
+Phase 1 of the roadmap is closed on 2026-12-05.
+
+- **The read-only MCP server** is built and tested (decision 0012); its deployment is phase 2.
+- **Pluxee end to end**: delivered and frozen, with `check-delivery` ok from outside the session. It took seven
+  headless runs (120.46 USD of a 250 USD cap) and five blind review rounds (50.07 USD of a 60 USD cap).
+- **The blind comparison** was not made (above). The claim this record can support is «the delivery passes its
+  own gates and five blind reviews by models», not «the tool agrees with an expert's analysis».
+- **What the test showed about the tool**: the gates hold, and every confirmed important finding was fixed in the
+  engine or the skill, never in the note by hand. But the note of a business the chart does not fit (a float
+  issuer) reaches the reader with most key figures empty and with the headline net cash contradicted by its own
+  prose; that was repaired round by round with warnings in the text, not with a figure. Making the engine give
+  that figure, and the note readable, is Plan 8.
+- **Parked**: the list of «Parked» above goes to `docs/PENDIENTES.md` («Límites conocidos»).

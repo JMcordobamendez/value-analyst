@@ -216,10 +216,22 @@ financial companies told by their own statements, and the Ficha's `identity` tab
 `docs/decisions/0010-esef-ifrs.md`. Its frozen real data (Task 21) were captured on 2026-11-02. Plan 6 is done (engine and skill, 2026-11-18): PDF
 import (`valor pdf-fetch`, `pdf-locate`, `pdf-rasterise`, `pdf-import`, `pdf-recheck`), years before the
 primary source, the `note_only` lines, carve-out years and EU interim reports, with checks 0 to 4; see
-`docs/decisions/0011-pdf-import.md`. Plan 7: the read-only MCP server (`docs/decisions/0012-mcp-server.md`), Pluxee as the final test (its PDF test
-moved there from plan 6), the blind comparison.
+`docs/decisions/0011-pdf-import.md`. Plan 7 is done (2026-12-05) and closes phase 1: the read-only MCP server (`docs/decisions/0012-mcp-server.md`),
+the share count of an ESEF company from its annual report (`valor share-count`) and Pluxee as the final test,
+delivered and frozen (`docs/decisions/0013-pluxee-final-test.md`). The blind comparison with Josemi's own
+analysis was not made. Next is plan 8, the improvements of the note.
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 What is left, in order, and the parked limits: `docs/PENDIENTES.md` (in Spanish).
+
+Known limits of plan 7 (decision 0013): no person has compared a delivered note with an analysis of their own,
+so «passes its gates and five blind reviews by models» is all the record supports; the engine subtracts all
+cash and equivalents, so for a float issuer (Pluxee) the net cash, the EV and their ratios include float cash
+that is not the shareholders', and the note says so in prose only; a line given only in the notes (`note_only`)
+still empties the FCF, the cash conversion and the interest cover, and the summary table shows «—» instead of
+a marked fallback; the prospectus years of Pluxee (2021, 2022) did not pass the PDF import (labels not in
+`labels_pdf.toml`); European quotes are given by hand, and a hand price is not checked against a control
+source; peers are compared without stored prices; the MCP server is not deployed, and a `valor` command reads
+whatever path it is given (phase 2).
 
 Known limits of plan 1: the `N` mark also appears when a filer only changes the concept of a line
 and keeps the same value (Coca-Cola's `lt_debt` 2023 was the example until plan 2 mapped

@@ -1,7 +1,6 @@
 # Tareas pendientes
 
-Lo que queda por hacer después del Plan 6, en el orden recomendado. La primera necesita la red
-y la máquina de Josemi; no corre en la nube ni en la suite sin red.
+Lo que queda por hacer después del Plan 7, que cierra la fase 1 (2026-12-05), en el orden recomendado.
 
 ## 1. Plan 4, Task 18: hecha (2026-11-06)
 
@@ -49,13 +48,40 @@ el análisis), incluido el interés de arrendamientos de Inditex que daba el EBI
 - Las tolerancias del BPA y los dividendos, la letra `C` y el `pdf_checked_partial` de una empresa de la UE
   sin ESEF guardado (decisiones 6, 10 y 8 del plan).
 
-## 4. Plan 7: servidor MCP y prueba final
+## 4. Plan 7: servidor MCP y prueba final: hecho (2026-12-05)
 
-- Servidor MCP de solo lectura.
-- Pluxee como prueba final, incluida la prueba del PDF (folleto y primer informe anual) que el Plan 6 le
-  pasa.
-- La comparación a ciegas.
-- La capitalización bursátil de las empresas ESEF (el número de acciones, que el ESEF no da hoy).
+- Servidor MCP de solo lectura (decisión 0012). Su despliegue es de la fase 2.
+- Pluxee de punta a punta (decisión 0013): entrega congelada el 2026-11-22 en `/home/josemi/valor-entregas/Pluxee/`,
+  con `check-delivery` ok. Costó 120,46 USD de sesión (siete ejecuciones) y 50,07 USD de revisión (cinco rondas
+  a ciegas). El folleto de admisión no pasó: Pluxee tiene cuatro ejercicios.
+- La capitalización de las empresas ESEF: `valor share-count`, con el recuento del informe anual citado.
+- **La comparación a ciegas no se hizo**: Josemi decidió el 2026-12-05 no pasar su análisis. No hay, por tanto,
+  lectura humana independiente de la nota (decisión 0013, «Blind comparison»).
+
+## 5. Plan 8: mejoras de la nota (siguiente)
+
+Sale de leer enteras las dos entregas reales (Pluxee y Golar LNG) el 2026-12-05. Por orden:
+
+1. **Cabecera sin huecos evitables.** En Pluxee, 6 de las 8 cifras clave son «—» aunque el motor tiene el
+   «FCF simple» y los intereses pagados; en Golar no hay FCF de ningún año. Una cascada: si falta la medida
+   preferida, se muestra la siguiente mejor, marcada como tal.
+2. **Caja ajena al *float* como dato citado**, dado a mano como el recuento de acciones, y la deuda neta, el VE
+   y sus múltiplos en las dos bases. Los tres auditores de Pluxee dijeron que la «caja neta» de la cabecera es
+   un artefacto.
+3. **Primera página para decidir y lo técnico a un anexo**: motivos en castellano llano y no códigos del motor
+   (Pluxee lleva 156 celdas vacías y 76 notas al pie con códigos), notas idénticas agrupadas, fuera las filas
+   que una historia corta no puede llenar, y la procedencia del precio y «Lo que no sé: el motor» al final.
+4. **«Explicado fácil» como salida estándar** (el de Golar se hizo a mano: 2.850 palabras frente a 25.800).
+5. **Tabla de medidas de la empresa**, citadas, junto a las del motor. Los múltiplos sobre la guía de la
+   empresa rozan la regla de «sin precio objetivo»: decisión de Josemi.
+6. **Interrogatorio legible**: auditores en castellano, una sección «Dos lecturas» en prosa y la tabla al anexo.
+7. **Separar «no se puede saber» de «no lo hice»** en «Lo que no sé», e intentar lo segundo antes de entregar.
+8. **Abaratar el proceso**: los hallazgos que se repiten en las revisiones, como comprobaciones previas (una
+   cifra de prensa cuando el informe oficial la da; la caída del precio entre el cierre y la nota sin
+   mencionar; una cabecera que la prosa contradice).
+9. Más adelante: perfil de negocio al empezar (*float*, activos en construcción, cíclica), competidores con
+   precio y EBIT derivado, cotización europea fiable, años del folleto, medias que no se apoyen en un año de
+   carve-out.
 
 La hoja de ruta completa es la tabla de `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 
@@ -115,3 +141,16 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
   adoptarlas en 2019. Es el mismo arreglo que el de ASC 606 de `6da617c`.
 - **Banco de interrogatorio (Task 18):** una pregunta retórica que afirma el fallo («¿Acaso … no vende
   …?») cuenta como negada en el puntuador.
+- **Plan 7, lo aparcado en la revisión de Pluxee (decisión 0013, «Parked»):** la lista entera está allí. Lo
+  principal: la sesión reescribió los motivos de los jueces sin cifras, que la skill solo permite para las tesis
+  de los auditores (falta una comprobación); un precio dado a mano impide guardar la cifra de la fuente, así que
+  no se puede confirmar después; la comprobación de signo de `src/valor/pdf/identities.py` rechaza una
+  adquisición neta positiva que es correcta; una cita dentro del título de un enlace cuenta como visible; los
+  descubiertos bancarios (unos 5 millones en Pluxee) no cuentan ni como deuda ni contra la caja; la fila del
+  dividendo por acción mezcla el declarado y el pagado según el año; los activos financieros corrientes se
+  tratan como 0 en el VE.
+- **Plan 7, lo que el plan dejó fuera:** los años 2021 y 2022 del folleto de Pluxee (156 etiquetas sin línea
+  del plan; sin OCR ni lectura a mano); el anuncio oficial de derechos de voto como fuente del recuento; una
+  orden `valor` lee la ruta que se le dé (cerrarlo es de la fase 2); la carrera de un enlace simbólico en la
+  raíz del servidor MCP (fase 2).
+- **Sin lectura humana independiente:** la comparación a ciegas de Pluxee no se hizo (sección 4).
