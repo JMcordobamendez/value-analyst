@@ -67,7 +67,10 @@ Each row of `summary_figures` has an ordered list of measures: the preferred one
    fallback was not used and why («el crecimiento a 3 años partiría de 2023, un ejercicio de cuentas
    combinadas»).
 5. When the measure shown is a fallback, the row's **label names the measure actually shown** (never the
-   preferred one's label) and a footnote says, in Spanish, which preferred measure is missing and why.
+   preferred one's label) and a footnote says, in Spanish, which preferred measure is missing and why. The
+   same footnote names the earlier fallbacks that were refused or not meaningful, with their reason; the
+   ones merely missing are not named (the preferred measure's reason already says it). A row in «—» names
+   every fallback it did not use.
 6. A fallback is a different measure, not an estimate of the preferred one. It keeps its own status and marks.
    Nothing is filled in silently, and `summary_figures` never loses a row.
 
@@ -361,10 +364,14 @@ section.
 - **Frozen real data.** On the Pluxee golden (`tests/golden/esef/PLUXEE`), with the share count and a price
   given in the test: the key-figures table is pinned row by row (which measure each row shows, its label and
   its value, typed from the report and listed in `tests/golden/esef/SOURCES.md`): interest cover on interest
-  paid 295 / 46 ≈ 6,4x; ROIC and both CAGR rows «—» by rule 4; with an own-cash figure of 548 built from a
-  fabricated PDF page carrying the company's sentence, net debt 678 and 2,3x EBIT. On the SEC goldens (Apple,
-  Coca-Cola, Walmart, Micron): the summary keeps today's figures where it has them, so no fallback appears
-  there; Micron pins the `leases_inside_debt` flow.
+  paid 295 / 46 ≈ 6,4x; the golden carries no year of combined accounts (`carve_out == []`), so both CAGR
+  rows show their 3-year fallback (sales 7,4 %, diluted EPS 30,1 %) and rule 4's mark-C refusal is tested on
+  a fixture with a combined year; the ROIC row shows the 2026 figure, and «—» by rule 4 once the client-funds
+  figures are recorded; with an own-cash figure of 548 built from a fabricated PDF page carrying the
+  company's sentence, net debt 678 and 2,3x EBIT. On the SEC goldens (Apple, Coca-Cola, Walmart, Micron):
+  each row is pinned as the cascade chooses it (on Apple, Coca-Cola and Walmart the 10-year CAGR rows fall
+  back to 5 years, since the stored history is shorter than ten years); Micron pins the
+  `leases_inside_debt` flow.
 - **No raw codes:** the test of C1 over every frozen company.
 - **Versions:** a version-1 note fixture passes `check-note` and `check-delivery`, and its PDF passes
   `check-pdf` with the full legend; the same note declared version 2 fails for the missing section; a
