@@ -26192,7 +26192,15 @@ note = "the simple FCF note says «se usa» of a figure the summary may refuse"
 [[mutation]]
 task = "p8-6"
 file = "src/valor/reasons.py"
-old = '''            if first_year is not None and int(found[2]) < first_year:'''
-new = '''            if first_year is not None and int(found[2]) <= first_year:'''
+old = '''                said = ("no hay cuentas de" if int(found[2]) < first_year'''
+new = '''                said = ("no hay cuentas de" if int(found[2]) <= first_year'''
 tests = ["tests/test_reasons.py"]
 note = "the year the history starts in is said to have no accounts at all"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/reasons.py"
+old = '''                        else "no están guardadas todas las líneas de")'''
+new = '''                        else "no hay cuentas de")'''
+tests = ["tests/test_reasons.py"]
+note = "a partly stored year is said to have no accounts at all"

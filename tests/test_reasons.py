@@ -635,5 +635,6 @@ def test_a_short_history_year_says_cuentas_before_the_first_stored_year_and_name
     assert cell_text(code, first_year=2020) == (
         "no hay cuentas de {years}: la historia guardada es más corta", (2019,))
     assert cell_text(code, first_year=2019) == (
-        "no hay «Ingresos» de {years}: la historia guardada es más corta", (2019,))
+        "no están guardadas todas las líneas de {years}: la historia guardada es más corta", (2019,))
+    assert cell_text("insufficient_history:ebit@2019", first_year=2019) == cell_text(code, first_year=2019)
     assert cell_text(code) == ("no hay «Ingresos» de {years}: la historia guardada es más corta", (2019,))

@@ -366,6 +366,6 @@ def test_a_missing_year_from_the_first_stored_year_on_names_the_line():
     ten = gap("insufficient_history:revenue@2022")
     (text, years), = key_rows(analysis(**{"growth.revenue_cagr10": ten}))[6].footnotes
     assert text.startswith("Crecimiento anual compuesto sobre 5 años, no sobre 10: Ventas, CAGR 10 años no "
-                           "está disponible (no hay «Ingresos» de {years}: la historia guardada es más "
-                           "corta)")
+                           "está disponible (no están guardadas todas las líneas de {years}: la historia "
+                           "guardada es más corta)")
     assert years == (2022,)

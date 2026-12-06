@@ -368,8 +368,9 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
     and those years. Two cells whose templates are equal differ only in the year (C2). ``dated``: the
     sentence this one sits in already says the year, so this one leaves it out (one ``{years}`` each).
     ``first_year`` is the first stored year: a short-history year before it has no accounts at all
-    («no hay cuentas de …»); from it on one line is missing, and the sentence names it. Without it
-    (the caller has no analysis at hand) the line is named, the sentence that is always true."""
+    («no hay cuentas de …»); from it on some lines are missing, and one sentence says so whatever the
+    line (notes of different lines merge). Without it (the caller has no analysis at hand) the line is
+    named, the sentence that is always true."""
     if match := _MISSING.match(code):
         kind, names, year, inner = match.groups()
         interim = year == "interim"  # the balance sheet after the last annual report (latest.py)
@@ -392,8 +393,10 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         if found := re.match(r"^(\w+)@(\d{4})$", rest):
             if dated:
                 return "la historia guardada es más corta", ()
-            if first_year is not None and int(found[2]) < first_year:
-                return "no hay cuentas de {years}: la historia guardada es más corta", (int(found[2]),)
+            if first_year is not None:
+                said = ("no hay cuentas de" if int(found[2]) < first_year
+                        else "no están guardadas todas las líneas de")
+                return f"{said} {{years}}: la historia guardada es más corta", (int(found[2]),)
             return (f"no hay «{name_es(found[1])}» de {{years}}: la historia guardada es más corta",
                     (int(found[2]),))
     if found := _NON_CONTIGUOUS.match(code):
