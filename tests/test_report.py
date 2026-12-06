@@ -565,7 +565,7 @@ def test_an_untagged_lease_principal_with_finance_leases_is_explained_beside_the
     assert figure(cell(3_000_000, "✓EJ"), "millions", Notes()) == "3,0 ✓EJ"
 
 
-LEASE_ZEROS = ("tratada como 0: Pasivos por arrendamiento corrientes (financieros en US GAAP), "
+LEASE_ZEROS = ("tratada como 0: Pasivos por arrendamiento corrientes (financieros en US GAAP); "
                "Pasivos por arrendamiento no corrientes (financieros en US GAAP)")
 
 
@@ -1331,8 +1331,8 @@ def test_the_comparison_shows_each_period_end_coverage_and_who_is_not_covered():
         "| PER | 12,5x Q | 9,5x Q |",
         "",
         "- [1] falta «EBIT (resultado de explotación)»",
-        "- No cubierta: CCC (not_fetched: run `valor fetch CCC`)",
-        "- No cubierta: AAA (duplicate)",
+        "- No cubierta: CCC (no se ha descargado todavía: `valor fetch CCC`)",
+        "- No cubierta: AAA (ya está en la comparación)",
         "<!-- /valor-table:compare -->"])
 
 
@@ -1438,7 +1438,7 @@ def test_the_text_of_the_comparison_cannot_close_an_anchor_or_break_a_row():
     stub["not_covered"] = [{"company": "C\nCC <!-- y", "reason": "r\nr <!-- z"}]
     text = compare_tables(stub)["compare"]
     assert "| Cifra | A AA &lt;!-- x (2023-12-31; 3 años) |" in text
-    assert "- No cubierta: C CC &lt;!-- y (r r &lt;!-- z)" in text
+    assert "- No cubierta: C CC &lt;!-- y (motivo del motor: `r r &lt;!-- z`)" in text
     assert text.count("<!--") == 2  # the two anchors only
 
 

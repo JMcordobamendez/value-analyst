@@ -236,8 +236,8 @@ FAMILIES: tuple[Family, ...] = (
     _note("converted_", "precio convertido a la moneda del informe con el tipo de cambio guardado",
           shown=False),
     _note("fx:", "cifra convertida a euros con el tipo de cambio guardado", shown=False),
-    # not printed by any table today (``report.py`` only names ``ltm:mixed_sources`` in a legend line)
-    _note("ltm:mixed_sources", "los doce meses mezclan piezas de dos fuentes distintas", shown=False),
+    # the identity table says it in the line about interim reports (``report.py``, ``_pdf_ficha``)
+    _note("ltm:mixed_sources", "los doce meses mezclan piezas de dos fuentes distintas"),
     _note("ltm:fy+ytd-prior_ytd",
           "doce meses: el último ejercicio, más lo que va de año, menos lo mismo del año anterior",
           shown=False),
@@ -253,6 +253,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("original_value_not_recorded", "no se guardó la cifra original"),
     _gap("original_document_not_recorded", "no se guardó el documento de la cifra original"),
     _gap("restated_in_not_recorded", "no se guardó el informe donde se reexpresó"),
+    # ---- the peers a comparison could not cover (``valor compare``: ``not_covered``)
+    _gap("duplicate", "ya está en la comparación"),
+    _gap("not_fetched", "no se ha descargado todavía"),
+    _gap("no_data", "no tiene cifras anuales guardadas"),
     # ---- the criteria of Graham (``metrics/graham.py``: the ``why`` of a criterion; ``explain_graham``
     # reads each part with its own words, these are the sentences of the ``unknowns`` row)
     _gap("fails:", "el criterio no se cumple"),

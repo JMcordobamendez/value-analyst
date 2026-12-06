@@ -16,6 +16,11 @@ from valor.report import (
 APPLIED = {"id": 3, "key": "acme:SubscriptionRevenue", "line": "Revenue", "from": "2019-09-30",
            "to": "2023-09-30", "semantic": False, "reason": "Tagged as an extension of us-gaap",
            "figures": 5, "effect": "applied", "why": None}
+NO_FIGURE_ES = ("ninguna cifra lo usa: el concepto no figura en el informe para esta línea, unidad y "
+                "rango de años (revisa su ortografía y --from/--to), o la empresa no se ha descargado "
+                "desde entonces")
+KEPT_ES = ("deshecho, pero las cifras guardadas conservan el valor que dio hasta el próximo "
+           "`valor fetch`: vuelve a descargar antes de imprimir el informe")
 IDLE = {**APPLIED, "id": 4, "key": "acme:Typo", "semantic": True, "figures": 0, "effect": "no_effect",
         "why": "no figure uses it: check its spelling", "reason": "Wrong spelling"}
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
@@ -30,7 +35,7 @@ PINNED = "\n".join([
     "| Tagged as an extension of us-gaap |",
     "| 4 | acme:Typo | Revenue | 2019-09-30 a 2023-09-30 | sí | sin efecto [1] | Wrong spelling |",
     "",
-    "- [1] no figure uses it: check its spelling",
+    f"- [1] {NO_FIGURE_ES}",
     "- Los overrides vigentes y, hasta el siguiente `valor fetch`, los retirados cuyas cifras aún los "
     "llevan; «semántico» es el que cambia lo que significa la cifra, no solo su nombre; el veredicto "
     "del interrogatorio va en la nota, no aquí",
@@ -53,7 +58,7 @@ def test_a_retired_override_whose_figures_still_carry_it_is_listed_as_retired():
     table = overrides_tables([APPLIED, RETIRED])["overrides"]
     assert "| 5 | acme:SubscriptionRevenue | Revenue | 2019-09-30 a 2023-09-30 | no " \
            "| retirado: 3 cifras lo llevan aún [1] | Tagged as an extension of us-gaap |" in table
-    assert "- [1] undone, but the stored figures keep the value it gave" in table
+    assert f"- [1] {KEPT_ES}" in table
     one = overrides_tables([{**RETIRED, "figures": 1}])["overrides"]
     assert "retirado: 1 cifra lo lleva aún [1]" in one
 

@@ -82,7 +82,7 @@ def test_the_peers_add_the_comparison_and_say_who_is_not_covered(capsys, env):
     fetched(capsys, env)
     _, out = run(capsys, env, "report-tables", "ACME", "--peers", "NOPE")
     assert list(dict.fromkeys(table_base(n) for n in out["order"]))[-3:] == ["compare", "unknowns", "sources"]
-    assert "- No cubierta: NOPE (not_fetched:" in out["tables"]["compare"]
+    assert "- No cubierta: NOPE (no se ha descargado todavía: `valor fetch NOPE`)" in out["tables"]["compare"]
     assert "| Ventas |" in out["tables"]["compare"]
 
 
@@ -90,7 +90,7 @@ def test_a_peer_named_twice_or_the_company_itself_is_not_covered_as_a_duplicate(
     fetched(capsys, env)
     _, out = run(capsys, env, "report-tables", "ACME", "--peers", "ACME", "NOPE", "NOPE")
     text = out["tables"]["compare"]
-    assert "- No cubierta: ACME (duplicate)" in text
+    assert "- No cubierta: ACME (ya está en la comparación)" in text
     assert text.count("- No cubierta: NOPE (") == 1  # listed once, as in `valor compare`
     _, plain = run(capsys, env, "compare", "ACME", "ACME", "NOPE", "NOPE")
     assert [c["company"] for c in plain["not_covered"]] == ["ACME", "NOPE"]
@@ -238,9 +238,9 @@ def test_the_identity_table_lists_the_figures_check_3_did_not_look_at_with_their
         {"line_item": "ebit", "fiscal_year": 2017, "why": "other_layout"},
         {"line_item": "revenue", "fiscal_year": 2019, "why": "esef_year"}])
     row = row_of(text, "Cifras que la comprobación 3 no miró")
-    assert "no comparada (not_compared): Intereses de arrendamientos 2018" in row
-    assert "otro diseño (other_layout): EBIT (resultado de explotación) 2016-2017" in row
-    assert "año del informe ESEF (esef_year): Ingresos 2019" in row
+    assert "no comparada: Intereses de arrendamientos 2018" in row
+    assert "otro diseño: EBIT (resultado de explotación) 2016-2017" in row
+    assert "año del informe ESEF: Ingresos 2019" in row
     assert "Cifras que la comprobación 3 no miró" not in ficha()  # nothing to say, no row
 
 
@@ -265,7 +265,8 @@ def test_the_identity_table_says_an_interim_is_vouched_only_through_its_prior_ye
     text = ficha(interim=[2020])
     assert ("un informe intermedio se avala solo por su comparativo del año anterior: no pasa de P½"
             ) in text
-    assert "ltm:mixed_sources" in text
+    assert "(los doce meses mezclan piezas de dos fuentes distintas)" in text
+    assert "ltm:mixed_sources" not in text
     assert "intermedio" not in ficha()
 
 

@@ -1,10 +1,18 @@
 from decimal import Decimal
 
-from test_report import cell
+from test_report import cell, compare_stub
 
 from valor.labels import labels_es
 from valor.reasons import RAW_CODE
-from valor.report import Notes, accounts_tables, figure, graham_table
+from valor.report import (
+    Notes,
+    accounts_tables,
+    compare_tables,
+    figure,
+    graham_table,
+    identity_tables,
+    overrides_tables,
+)
 
 D = Decimal
 
@@ -50,7 +58,7 @@ def test_an_assumed_zero_names_its_lines_in_spanish():
                                    "assumed_zero:marketable_current@2026"]}
     assert figure(value, "millions", notes).endswith("[1]")
     labels = labels_es()
-    assert notes.items == [f"tratada como 0: {labels['liquid_investments']}, {labels['marketable_current']}"]
+    assert notes.items == [f"tratada como 0: {labels['liquid_investments']}; {labels['marketable_current']}"]
 
 
 def test_the_split_warning_of_the_accounts_is_spanish():
@@ -89,3 +97,85 @@ def test_the_graham_reason_is_read_part_by_part():
 def test_the_graham_product_keeps_its_spanish_decimal_comma():
     text = graham_table(graham_result("per_x_pb=17.3"))
     assert "PER por precio / valor contable: 17,3" in text
+
+
+# ---- fix round 1 ------------------------------------------------------------------------------
+
+
+def test_two_ids_that_name_the_same_line_are_named_once_in_the_assumed_zero():
+    notes = Notes()
+    value = cell("3") | {"notes": ["assumed_zero:capex_intangibles[quarter:current]@2026",
+                                   "assumed_zero:capex_intangibles[quarter:prior]@2026"]}
+    assert figure(value, "millions", notes).endswith("[1]")
+    assert notes.items == ["tratada como 0: Inversión en intangibles"]
+
+
+def test_the_assumed_zero_separates_its_lines_with_semicolons_in_the_order_the_engine_gives():
+    notes = Notes()
+    value = cell("3") | {"notes": ["assumed_zero:st_debt@2026", "assumed_zero:lease_current@2026"]}
+    figure(value, "millions", notes)
+    labels = labels_es()
+    assert notes.items == [f"tratada como 0: {labels['st_debt']}; {labels['lease_current']}"]
+
+
+def test_an_omitted_line_says_a_reason_once_with_its_years_as_a_range():
+    accounts = {"currency": "USD", "fiscal_years": [2022, 2023, 2024], "share_count_check": "ok",
+                "lines": [{"line_item": "revenue", "label": "Revenue", "statement": "is",
+                           "unit": "currency", "values": {"2022": cell("1")}},
+                          {"line_item": "dep_ppe", "label": "Depreciación", "statement": "cf",
+                           "unit": "currency",
+                           "values": {str(y): cell(None, reason=f"missing_input:dep_ppe@{y}(note_only)")
+                                      for y in (2022, 2023, 2024)}}]}
+    text = accounts_tables(accounts)["accounts_cf"]
+    sentence = ("falta «Depreciación del inmovilizado material» de 2022-2024: el informe solo la da "
+                "en las notas, sin cifra etiquetada")
+    assert text.count(sentence) == 1 and f"Sin dato en ningún año: Depreciación ({sentence})" in text
+
+
+def override_item(effect, why, figures=0):
+    return {"id": 1, "key": "us-gaap:Revenues", "line": "revenue", "from": "2020", "to": "2024",
+            "semantic": False, "effect": effect, "why": why, "figures": figures, "reason": "porque sí"}
+
+
+def test_the_overrides_table_says_why_an_override_has_no_effect_or_was_undone_in_spanish():
+    undone = ("undone: its figures revert to the mapped value, or to missing:no_mapping if no mapped "
+              "concept is reported")
+    text = overrides_tables([override_item("removed", undone)])["overrides"]
+    assert ("- [1] deshecho: sus cifras vuelven al valor mapeado, o quedan sin cifra si ningún concepto "
+            "mapeado se informa") in text
+    kept = override_item("removed", "undone, but the stored figures keep the value it gave until the next "
+                         "`valor fetch`: fetch again before the report is printed", 2)
+    assert ("- [1] deshecho, pero las cifras guardadas conservan el valor que dio hasta el próximo "
+            "`valor fetch`: vuelve a descargar antes de imprimir el informe") in overrides_tables(
+                [kept])["overrides"]
+    none = override_item("no_effect", "no figure uses it: the concept is not reported for this line, "
+                         "unit and range of years (check its spelling and --from/--to), or the company "
+                         "has not been fetched since")
+    assert ("- [1] ninguna cifra lo usa: el concepto no figura en el informe para esta línea, unidad y "
+            "rango de años (revisa su ortografía y --from/--to), o la empresa no se ha descargado "
+            "desde entonces") in overrides_tables([none])["overrides"]
+    for item in (override_item("removed", undone), kept, none):
+        assert not RAW_CODE.search(overrides_tables([item])["overrides"].replace("us-gaap", ""))
+
+
+def test_a_company_not_covered_says_why_in_spanish():
+    stub = compare_stub()
+    stub["not_covered"] = [
+        {"company": "NOPE", "reason": "not_fetched: 'NOPE' has not been fetched yet: run `valor fetch NOPE`"},
+        {"company": "AAA", "reason": "duplicate"},
+        {"company": "EMPTY", "reason": "no_data: Empty Inc. has no annual figures stored"}]
+    text = compare_tables(stub)["compare"]
+    assert "- No cubierta: NOPE (no se ha descargado todavía: `valor fetch NOPE`)" in text
+    assert "- No cubierta: AAA (ya está en la comparación)" in text
+    assert "- No cubierta: EMPTY (no tiene cifras anuales guardadas)" in text
+    assert not RAW_CODE.search(text.replace("valor-table", ""))
+
+
+def test_the_identity_ficha_says_what_check_3_did_not_look_at_without_the_code():
+    identity = {"standard": "ifrs-full", "pdf": {
+        "years": {}, "interim": True,
+        "not_looked": [{"why": "not_compared", "line_item": "revenue", "fiscal_year": 2018}]}}
+    text = identity_tables(identity)["identity"]
+    assert "no comparada: " in text and "(not_compared)" not in text
+    assert "(ltm:mixed_sources)" not in text
+    assert "(los doce meses mezclan piezas de dos fuentes distintas)" in text

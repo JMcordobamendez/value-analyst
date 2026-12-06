@@ -160,8 +160,8 @@ def test_the_comparison_converts_each_company_at_the_average_of_its_own_year(rep
     assert "| Deuda financiera neta |" in apple and "— [" in apple
     assert ("falta «Valores negociables, corrientes» de 2025: el concepto del informe puede ser esta "
             "línea, otra línea parecida o un total que las suma") in apple
-    assert "- No cubierta: NOPE (not_fetched:" in apple
-    assert "- No cubierta: KO (duplicate)" in "\n".join(parts_of(report[0]["KO"], "compare"))
+    assert "- No cubierta: NOPE (no se ha descargado todavía: `valor fetch NOPE`)" in apple
+    assert "- No cubierta: KO (ya está en la comparación)" in "\n".join(parts_of(report[0]["KO"], "compare"))
 
 
 def test_graham_shows_the_figures_of_the_engine_in_spanish_format_with_their_marks(report):
@@ -325,3 +325,16 @@ def test_the_comparison_is_never_taller_than_a_page(report):
     for name in ("AAPL", "KO"):
         parts = parts_of(report[0][name], "compare")
         assert parts and all(block_lines(b) <= BLOCK_BUDGET for b in parts), name
+
+
+def test_no_line_of_the_tables_of_apple_and_coca_cola_carries_a_raw_engine_code(report):
+    from valor.reasons import RAW_CODE
+
+    raw = []
+    for answer in (report[0]["AAPL"], report[0]["KO"]):  # the comparison with a peer not covered too
+        for name, text in answer["tables"].items():
+            if table_base(name) == "unknowns":
+                continue  # its first column is the engine code, on purpose
+            raw += [(name, found[0]) for line in text.splitlines() if not line.startswith("<!--")
+                    for found in [RAW_CODE.search(line)] if found]
+    assert not raw, raw

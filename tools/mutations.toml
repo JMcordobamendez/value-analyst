@@ -25686,8 +25686,8 @@ note = "a missing figure footnotes the raw code again"
 [[mutation]]
 task = "p8-3"
 file = "src/valor/report.py"
-old = '''        text += f" [{notes.ref('tratada como 0: ' + ', '.join(name_es(z) for z in zeros))}]"'''
-new = '''        text += f" [{notes.ref('tratada como 0: ' + ', '.join(zeros))}]"'''
+old = '''        text += f" [{notes.ref('tratada como 0: ' + '; '.join(zeros))}]"  # labels carry commas'''
+new = '''        text += f" [{notes.ref('tratada como 0: ' + ', '.join(zeros))}]"  # labels carry commas'''
 tests = ["tests/test_report_reasons.py"]
 note = "the assumed zero names the lines by their ids"
 
@@ -25715,3 +25715,22 @@ old = '''    out = [f"Precio: {'; '.join(parts)}"] if parts else []'''
 new = '''    out = [f"Precio: {'; '.join(parts)} ({', '.join(codes)})"] if parts else []'''
 tests = ["tests/test_report.py"]
 note = "the price line prints its codes again"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''    zeros = list(dict.fromkeys(name_es(note[len(ASSUMED_ZERO):].split("@")[0])
+                               for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))'''
+new = '''    zeros = [name_es(z) for z in dict.fromkeys(note[len(ASSUMED_ZERO):].split("@")[0]
+                                               for note in cell.get("notes", ())
+                                               if note.startswith(ASSUMED_ZERO))]'''
+tests = ["tests/test_report_reasons.py"]
+note = "the assumed zero names a line twice when two ids share a name"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''            found.setdefault(clean(template), set()).update(years)'''
+new = '''            found.setdefault(clean(template), set()).update(())'''
+tests = ["tests/test_report_reasons.py"]
+note = "the omitted lines forget the years of a reason"

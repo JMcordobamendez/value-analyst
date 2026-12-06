@@ -452,3 +452,18 @@ def test_walmarts_gross_profit_of_the_interim_tables_is_the_derived_line_and_say
             "usa una cifra calculada por identidad contable"), name
         assert note_text(table, "Margen bruto", header[1]) == (
             "usa una cifra calculada por identidad contable"), name
+
+
+def test_no_line_of_the_tables_of_the_frozen_companies_carries_a_raw_engine_code(built):
+    from valor.reasons import RAW_CODE
+
+    raw = []
+    for answer in (built["tables"], built["tables_WMT"]):
+        for name, text in answer["tables"].items():
+            if table_base(name) == "unknowns":
+                continue  # its first column is the engine code, on purpose: the reader can look it up
+            for line in text.splitlines():
+                if line.startswith("<!--"):
+                    continue  # the anchors of the tables are names, not prose
+                raw += [(name, found[0], line[:100]) for found in [RAW_CODE.search(line)] if found]
+    assert not raw, raw

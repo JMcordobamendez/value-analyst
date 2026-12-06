@@ -58,8 +58,6 @@ ASC606_WITH_READING = ("ASC 606 (ingresos de contratos con clientes): los años 
 STDEV_NOTE = ("Desviación típica muestral (n − 1), no poblacional: de 3 a 10 ejercicios son una "
               "muestra de la historia de la empresa")
 YEAR_IN_INPUT = re.compile(r"@(\d{4})")
-# An enterprise value at or below zero: ``denominator<=0:<name of the EV>`` (or the same reason
-# carried by a figure computed from it). The name of an EV has ``ev`` as a whole word of its own.
 # Reasons that say a year is not there, not why a whole line is: left out of the omitted-line note.
 PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf")
 
@@ -275,10 +273,10 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
     if kind.startswith("net_") and value < 0:
         value, prefix = -value, f"{NET_CASH} "
     text = f"{prefix}{spanish(value, places)}{suffix} {cell['mark']}"
-    zeros = list(dict.fromkeys(note[len(ASSUMED_ZERO):].split("@")[0]
+    zeros = list(dict.fromkeys(name_es(note[len(ASSUMED_ZERO):].split("@")[0])
                                for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))
     if zeros:  # a zero the engine put in where the filer gave nothing: said, never plain
-        text += f" [{notes.ref('tratada como 0: ' + ', '.join(name_es(z) for z in zeros))}]"
+        text += f" [{notes.ref('tratada como 0: ' + '; '.join(zeros))}]"  # labels carry commas
     if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a payment: judged, and said
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed
@@ -478,9 +476,14 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
 def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:
     """The line named in the note of omitted lines; when the engine gave a reason other than a plain
     absence (an ambiguous concept, say) the reason goes with it, so the gap is not silent."""
-    found = dict.fromkeys(clean(reasons.cell_sentence(c["reason"])) for c in cells
-                          if c and c.get("reason") and c["reason"] not in PLAIN_ABSENCE)
-    return f"{item} ({'; '.join(found)})" if found else item
+    found: dict[str, set[int]] = {}  # the sentence with ``{years}``, and the years of its reasons (C2)
+    for c in cells:
+        if c and c.get("reason") and c["reason"] not in PLAIN_ABSENCE:
+            template, years = reasons.cell_text(c["reason"])
+            found.setdefault(clean(template), set()).update(years)
+    sentences = [text.replace("{years}", year_ranges(sorted(years))) if "{years}" in text else text
+                 for text, years in found.items()]
+    return f"{item} ({'; '.join(sentences)})" if sentences else item
 
 
 def _units(accounts: dict[str, Any], lines: Iterable[dict[str, Any]]) -> str:
@@ -576,6 +579,31 @@ def restatements_tables(accounts: dict[str, Any]) -> dict[str, str]:
 
 # ---- the overrides in use, for the sheet of the note ------------------------------------------
 
+# What the engine says in English about an override that did nothing or was undone (``overrides.py``,
+# ``cli.py``): by its opening, in the Spanish of the report.
+OVERRIDE_WHY_ES = (
+    ("undone: its figures revert", "deshecho: sus cifras vuelven al valor mapeado, o quedan sin cifra "
+                                   "si ningún concepto mapeado se informa"),
+    ("undone, but the stored figures keep", "deshecho, pero las cifras guardadas conservan el valor que "
+                                            "dio hasta el próximo `valor fetch`: vuelve a descargar antes "
+                                            "de imprimir el informe"),
+    ("undone, but the stored PDF figures keep", "deshecho, pero las cifras de PDF guardadas conservan la "
+                                                "línea que dio hasta el próximo `valor pdf-recheck`: "
+                                                "revisa antes de imprimir el informe"),
+    ("no figure uses it", "ninguna cifra lo usa: el concepto no figura en el informe para esta línea, "
+                          "unidad y rango de años (revisa su ortografía y --from/--to), o la empresa no "
+                          "se ha descargado desde entonces"),
+    ("no PDF figure uses this label", "ninguna cifra de PDF usa esta etiqueta: revisa su ortografía, el "
+                                      "idioma y el rango --from/--to, o que el informe esté importado"),
+)
+
+
+def override_why(why: str) -> str:
+    """The sentence of an override's ``why`` in Spanish; one the engine adds later prints as unknown."""
+    return next((text for opening, text in OVERRIDE_WHY_ES if why.startswith(opening)),
+                reasons.UNTRANSLATED.format(code=why))
+
+
 EFFECT_TEXT = {"applied": "aplicado", "no_effect": "sin efecto", "inactive": "inactivo",
                "removed": "retirado"}
 # Characters of a justification per printed line of its column, measured on the portrait page (30):
@@ -596,9 +624,9 @@ def _override_row(item: dict[str, Any], whose: bool = False) -> Row:
             effect = f"{effect} en {count}"
         elif item["effect"] == "removed":  # taken back, but figures not fetched again still carry it
             carry = "lo lleva" if item["figures"] == 1 else "lo llevan"
-            effect = f"{effect}: {count} {carry} aún [{notes.ref(item['why'])}]"
+            effect = f"{effect}: {count} {carry} aún [{notes.ref(override_why(item['why']))}]"
         elif item.get("why"):
-            effect = f"{effect} [{notes.ref(item['why'])}]"
+            effect = f"{effect} [{notes.ref(override_why(item['why']))}]"
         cells = [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
                  f"{item['from']} a {item['to']}", "sí" if item["semantic"] else "no", effect,
                  cell_text(item["reason"])]
@@ -1042,13 +1070,22 @@ def _compare_lines(result: dict[str, Any]) -> list[str]:
     return [*quotes, *balances]
 
 
+def _not_covered(reason: str) -> str:
+    """Why a peer is not in the comparison, in the words of ``valor.reasons``; the command the engine
+    suggests (``run `valor fetch X```) goes after it."""
+    text = reasons.cell_sentence(reason)
+    if command := re.search(r"run (`[^`]+`)", reason):
+        text += f": {command[1]}"
+    return clean(text)
+
+
 def compare_tables(result: dict[str, Any]) -> dict[str, str]:
     companies = result["companies"]
     heads = [f"{clean(c['name'])} ({c['period_end']}; {years_text(c['years_with_data'])})"
              for c in companies]
     rows = [_compare_row(result, row) for row in result["rows"]]
     extra = [*_compare_lines(result),
-             *(f"No cubierta: {clean(skipped['company'])} ({clean(skipped['reason'])})"
+             *(f"No cubierta: {clean(skipped['company'])} ({_not_covered(skipped['reason'])})"
                for skipped in result["not_covered"])]
     return paged("compare", "Competencia (importes en millones de euros)", ["Cifra", *heads], rows,
                  extra)
@@ -1208,7 +1245,7 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
                                               f"{'directo' if overlap['direct'] else 'por diseño'}"])
         extra.append("una pasada del solapamiento con ESEF avala directamente un solo año; los demás "
                      "años de su diseño lo heredan")
-    looked = "; ".join(f"{NOT_LOOKED_TEXT[why]} ({why}): {_by_line(found)}"
+    looked = "; ".join(f"{NOT_LOOKED_TEXT[why]}: {_by_line(found)}"
                        for why in NOT_LOOKED_TEXT
                        if (found := [e for e in pdf.get("not_looked", ()) if e["why"] == why]))
     if looked:
@@ -1241,7 +1278,8 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
                      "comparación: el comparativo del primer informe ESEF")
     if pdf.get("interim"):
         extra.append("un informe intermedio se avala solo por su comparativo del año anterior: no pasa de "
-                     "P½; los doce meses que mezclan piezas de ESEF y de PDF lo dicen (ltm:mixed_sources)")
+                     "P½; los doce meses que mezclan piezas de ESEF y de PDF lo dicen "
+                     f"({reasons.cell_sentence('ltm:mixed_sources')})")
     extra.append("una fila de PDF solo da una línea del estado que su tabla presenta (balance, cuenta de "
                  "resultados o flujo de caja); cruza solo la depreciación y amortización de una cuenta de "
                  "resultados por naturaleza y el beneficio con que abre el flujo de caja (CROSSINGS); "

@@ -577,6 +577,40 @@ def test_the_raw_code_pattern_catches_engine_codes_and_not_spanish():
 
 GRAHAM_HEADS = ("fails:", "cannot_check:", "fails_in:", "no_figure_in:", "no_figure:",
                 "start_eps_not_positive", "per_x_pb=", "dividends_not_tagged:")
+GRAHAM_FAMILY_SENTENCES = {
+    "fails:": "el criterio no se cumple",
+    "cannot_check:": "no se puede comprobar una parte del criterio",
+    "fails_in:": "el criterio falla en algún año",
+    "no_figure_in:": "falta la cifra en algún año del criterio",
+    "dividends_not_tagged:": "la empresa no etiqueta los dividendos",
+    "no_figure:": "falta una cifra del criterio",
+    "start_eps_not_positive": "el BPA medio inicial no es positivo",
+    "per_x_pb=": "el producto del PER por el precio / valor contable",
+}
+
+
+def graham_heads_in_source() -> set[str]:
+    """The heads graham.py writes in the ``why`` of a criterion: a string that opens with ``word:`` or
+    ``word=``, the value of ``untagged=``, and the ``why`` (4th argument) of ``_criterion``."""
+    tree = ast.parse((SRC / "metrics" / "graham.py").read_text(encoding="utf-8"))
+    found: set[str] = set()
+
+    def head(node: ast.AST) -> str | None:
+        if isinstance(node, ast.JoinedStr) and node.values and isinstance(node.values[0], ast.Constant):
+            return str(node.values[0].value)
+        return str(node.value) if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            for keyword in node.keywords:
+                if keyword.arg == "untagged" and isinstance(keyword.value, ast.Constant):
+                    found.add(f"{keyword.value.value}:")
+            if getattr(node.func, "id", "") == "_criterion" and len(node.args) > 3:
+                if (text := head(node.args[3])) and re.fullmatch(r"[a-z_]+", text):
+                    found.add(text)  # a whole reason with no colon: ``start_eps_not_positive``
+        if (text := head(node)) and (found_head := re.match(r"^[a-z_]+[:=]", text)):
+            found.add(found_head[0])
+    return found
 
 
 def test_every_head_of_graham_has_a_family_and_is_in_the_source():
@@ -584,3 +618,13 @@ def test_every_head_of_graham_has_a_family_and_is_in_the_source():
     for head in GRAHAM_HEADS:
         assert explain(head) is not None, head
         assert head.rstrip(":=") in source, head  # the list is honest: graham.py still writes it
+    # and the other way: a head graham.py writes that the list does not know is a failure
+    assert graham_heads_in_source() >= set(GRAHAM_HEADS)
+    unknown = sorted(h for h in graham_heads_in_source() if explain(h) is None)
+    assert not unknown, f"heads graham.py writes with no family: {unknown}"
+
+
+def test_the_eight_family_sentences_of_graham_are_these_exactly():
+    assert set(GRAHAM_FAMILY_SENTENCES) == set(GRAHAM_HEADS)
+    for head, sentence in GRAHAM_FAMILY_SENTENCES.items():
+        assert explain(head) == sentence, head

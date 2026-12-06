@@ -48,7 +48,9 @@ def test_the_override_in_force_is_listed_with_its_effect_and_its_justification(w
     assert answer["tables"]["overrides"] == table
     assert "| 1 | us-gaap:NoSuchConcept | Ingresos | 2019-09-28 a 2023-09-30 | sí | sin efecto [1] " \
            "| Typo \\| in the concept |" in table
-    assert "- [1] no figure uses it" in table
+    assert ("- [1] ninguna cifra lo usa: el concepto no figura en el informe para esta línea, unidad "
+            "y rango de años (revisa su ortografía y --from/--to), o la empresa no se ha descargado "
+            "desde entonces") in table
 
 
 def test_a_removed_override_is_no_longer_listed(with_override, tmp_path):
@@ -72,7 +74,8 @@ def test_a_retired_override_is_not_hidden_while_figures_still_carry_it(tmp_path)
     run_cli(root, "override", "remove", "1")  # taken back, but nothing has been fetched again
     kept = report_tables(root, "--run", str(tmp_path / "kept.json"))["tables"]["overrides"]
     assert re.search(r"\| retirado: [1-9]\d* cifras lo llevan aún \[1\] \|", kept)
-    assert "- [1] undone, but the stored figures keep the value it gave" in kept
+    assert ("- [1] deshecho, pero las cifras guardadas conservan el valor que dio hasta el próximo "
+            "`valor fetch`: vuelve a descargar antes de imprimir el informe") in kept
     run_cli(root, "fetch", "AAPL", "--years", "12")  # now the figures are back to the mapped value
     assert "overrides" not in report_tables(root, "--run", str(tmp_path / "gone.json"))["tables"]
 
