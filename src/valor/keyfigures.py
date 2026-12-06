@@ -9,6 +9,7 @@ used. Pure: it reads the analysis dict and imports nothing of the report."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -16,10 +17,15 @@ from typing import Any
 from valor import reasons
 from valor.marks import split_mark
 from valor.model import Status
+from valor.reasons import year_ranges
 
 FALLBACK_NOTE = "{preferred} no está disponible ({why}): se muestra {shown}"
-REFUSAL_COMBINED = ("su cifra es de un año de cuentas combinadas, anterior a la separación de la empresa "
-                    "(marca C)")
+REFUSAL_COMBINED = ("su cifra incluye un año de cuentas combinadas, anterior a la separación de la "
+                    "empresa (marca C)")
+REFUSAL_COMBINED_FROM = ("su cifra incluye {year}, un ejercicio de cuentas combinadas, anterior a la "
+                         "separación de la empresa (marca C)")
+REFUSAL_COMBINED_CAGR = ("el crecimiento a {n} años partiría de {year}, un ejercicio de cuentas combinadas, "
+                         "anterior a la separación de la empresa (marca C)")
 REFUSAL_CLIENT_FUNDS_ROIC = ("la empresa guarda dinero de clientes y el ROIC de un solo año da saltos con "
                              "ese dinero: sin media no es una cifra fiable")
 SIMPLE_FCF_NOTE = ("FCF simple = caja de las operaciones − capex total − principal de arrendamientos, sin "
@@ -30,8 +36,8 @@ SIMPLE_FCF_BEFORE_LEASES_NOTE = ("FCF simple antes de arrendamientos = caja de l
                                  "motor no está disponible ({why})")
 CFO_CLIENT_FUNDS_NOTE = "La caja de las operaciones incluye la variación de los fondos de clientes"
 INTEREST_PAID_BASE = ("Cobertura sobre intereses pagados: los intereses pagados son caja del estado de "
-                      "flujos de efectivo y pueden incluir intereses de arrendamientos y de otra deuda que "
-                      "la financiera")
+                      "flujos de efectivo y pueden incluir intereses de arrendamientos y de deudas que no "
+                      "son la financiera")
 INTEREST_PAID_NOTE = (INTEREST_PAID_BASE
                       + "; la cobertura sobre el gasto financiero no está disponible ({why})")
 FEWER_YEARS_NOTE = ("Crecimiento anual compuesto sobre {n} años, no sobre 10: {preferred} no está "
@@ -63,12 +69,14 @@ def _float_cells(analysis: dict[str, Any]) -> list[dict[str, Any]]:
     return [c or {} for c in cells.values()]
 
 
-def has_client_funds(analysis: dict[str, Any]) -> bool:
-    """Whether the company has a client-funds asset line: the float variant has a figure in some year,
-    or it lacks only the obligations (the calculation names the first missing line, the assets)."""
+def has_client_funds(analysis: dict[str, Any], year: int | str | None = None) -> bool:
+    """Whether the company has a client-funds asset line: the float variant has a figure in some year
+    (in ``year`` when given), or it lacks only the obligations (the calculation names the first missing
+    line, the assets)."""
+    cells = ((analysis.get("series") or {}).get("solidity") or {}).get("client_float") or {}
     return any(c.get("value") is not None
                or str(c.get("reason") or "").startswith("missing_input:client_funds_obligations")
-               for c in _float_cells(analysis))
+               for key, c in ((k, v or {}) for k, v in cells.items()) if year is None or key == str(year))
 
 
 @dataclass(frozen=True)
@@ -100,9 +108,28 @@ def _fill(template: str, **parts: str) -> str:
     return template
 
 
+def _combined_text(measure: Measure) -> str:
+    """Why a figure with mark C is refused, naming the year of combined accounts it starts from (a
+    growth) or includes (a mean or a single year): the earliest year of its trace."""
+    cell = measure.cell or {}
+    years = {int(y) for y in (cell.get("detail") or {}).get("years_used", ())}
+    for text in cell.get("inputs", ()):
+        years.update(int(y) for y in re.findall(r"@(\d{4})", text))
+    if not years:
+        return REFUSAL_COMBINED
+    return _fill(REFUSAL_COMBINED_CAGR if measure.n else REFUSAL_COMBINED_FROM,
+                 year=str(min(years)), n=str(measure.n or ""))
+
+
+def _plain_reason(cell: dict[str, Any] | None) -> str:
+    """The reason of a figure that is not there, in words, with its own years written out."""
+    template, years = reasons.cell_text(str((cell or {}).get("reason") or "not_computed"))
+    return _fill(template, years=year_ranges(years))
+
+
 def _refusal(measure: Measure, client_funds: bool) -> str | None:
     if "C" in split_mark(str((measure.cell or {}).get("mark") or "")):
-        return REFUSAL_COMBINED
+        return _combined_text(measure)
     if measure.refuse_with_funds and client_funds:
         return REFUSAL_CLIENT_FUNDS_ROIC
     return None
@@ -115,19 +142,27 @@ def choose(measures: Sequence[Measure], *, client_funds: bool) -> Choice:
     why, years = reasons.cell_text(str((first.cell or {}).get("reason") or "not_computed"))
     if (first.cell or {}).get("status") == Status.NOT_MEANINGFUL.value:  # a rule, not a gap
         return Choice(first.label, first.kind, None, ((why, years),))
-    refused: list[str] = []
+    unused: list[tuple[str, bool]] = []  # (the sentence, whether the figure was merely missing)
     for fallback in fallbacks:
+        if fallback.cell is None:
+            continue
         if not has_value(fallback.cell):
+            merely_missing = fallback.cell.get("status") != Status.NOT_MEANINGFUL.value
+            unused.append((f"no se usa {fallback.label} porque {_plain_reason(fallback.cell)}",
+                           merely_missing))
             continue
         if (refusal := _refusal(fallback, client_funds)) is not None:
-            refused.append(f"no se usa {fallback.label} porque {refusal}")
+            unused.append((f"no se usa {fallback.label} porque {refusal}", False))
             continue
         template = fallback.note or FALLBACK_NOTE
-        notes = [(_fill(template, preferred=first.label, why=why, shown=fallback.label,
-                        n=str(fallback.n or "")), years)]
-        notes += [(text, ()) for text in fallback.extra]
+        text = _fill(template, preferred=first.label, why=why, shown=fallback.label,
+                     n=str(fallback.n or ""))
+        text = "; ".join([text, *(sentence for sentence, missing in unused if not missing)])
+        notes = [(text, years)]
+        notes += [(extra, ()) for extra in fallback.extra]
         return Choice(fallback.label, fallback.kind, fallback.cell, tuple(notes))
-    return Choice(first.label, first.kind, None, (("; ".join([why, *refused]), years),))
+    return Choice(first.label, first.kind, None,
+                  (("; ".join([why, *(sentence for sentence, _ in unused)]), years),))
 
 
 def key_rows(analysis: dict[str, Any]) -> list[Choice]:
@@ -136,6 +171,7 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
     series, avg = analysis.get("series") or {}, analysis.get("averages") or {}
     yields = (analysis.get("market") or {}).get("yields") or {}
     funds = has_client_funds(analysis)
+    funds_last = has_client_funds(analysis, last)
 
     def year(group: str, key: str) -> dict[str, Any] | None:
         return ((series.get(group) or {}).get(key) or {}).get(last)
@@ -171,4 +207,4 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
         growth("revenue", "Ventas"),
         growth("eps_diluted", "BPA diluido"),
     ]
-    return [choose(measures, client_funds=funds) for measures in rows]
+    return [choose(measures, client_funds=funds_last) for measures in rows]

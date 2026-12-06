@@ -25900,8 +25900,8 @@ note = "the single-year ROIC rule is inverted"
 [[mutation]]
 task = "p8-5"
 file = "src/valor/keyfigures.py"
-old = '''    return Choice(first.label, first.kind, None, (("; ".join([why, *refused]), years),))'''
-new = '''    return Choice(first.label, first.kind, None, ((why, years),))'''
+old = '''                  (("; ".join([why, *(sentence for sentence, _ in unused)]), years),))'''
+new = '''                  ((why, years),))'''
 tests = ["tests/test_keyfigures.py"]
 note = "the dash note forgets the fallbacks it refused"
 
@@ -25920,3 +25920,85 @@ old = '''                        note=FEWER_YEARS_NOTE if n != 10 else None, n=n
 new = '''                        note=FEWER_YEARS_NOTE if n != 10 else None, n=n) for n in (10, 3, 5)]'''
 tests = ["tests/test_keyfigures.py"]
 note = "the CAGR chain tries three years before five"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    if has_value(first.cell):
+        return Choice(first.label, first.kind, first.cell)'''
+new = '''    if has_value(first.cell) and "C" not in split_mark(str(first.cell.get("mark") or "")):
+        return Choice(first.label, first.kind, first.cell)'''
+tests = ["tests/test_keyfigures.py"]
+note = "a preferred measure with mark C is refused instead of shown as today"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''                 year=str(min(years)), n=str(measure.n or ""))'''
+new = '''                 year=str(max(years)), n=str(measure.n or ""))'''
+tests = ["tests/test_keyfigures.py"]
+note = "the refusal of a combined year names the latest year instead of the earliest"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    return [choose(measures, client_funds=funds_last) for measures in rows]'''
+new = '''    return [choose(measures, client_funds=funds) for measures in rows]'''
+tests = ["tests/test_keyfigures.py"]
+note = "the single-year ROIC is refused when the company had client funds in any year"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''(sentence for sentence, _ in unused)]), years),))'''
+new = '''(sentence for sentence, missing in unused if not missing)]), years),))'''
+tests = ["tests/test_keyfigures.py"]
+note = "a dash row forgets the fallbacks that were merely missing"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''*(sentence for sentence, missing in unused if not missing)])'''
+new = '''*(sentence for sentence, missing in unused)])'''
+tests = ["tests/test_keyfigures.py"]
+note = "a shown fallback names the earlier ones that were merely missing"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''            merely_missing = fallback.cell.get("status") != Status.NOT_MEANINGFUL.value'''
+new = '''            merely_missing = True'''
+tests = ["tests/test_keyfigures.py"]
+note = "a shown fallback forgets the earlier not-meaningful ones"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''        notes = [(text, years)]'''
+new = '''        notes = [(text, ())]'''
+tests = ["tests/test_keyfigures.py"]
+note = "the note of a shown fallback loses its years"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''        return Choice(first.label, first.kind, None, ((why, years),))'''
+new = '''        return Choice(first.label, first.kind, None, ((why, ()),))'''
+tests = ["tests/test_keyfigures.py"]
+note = "the note of a not-meaningful row loses its years"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''note=FEWER_YEARS_NOTE if n != 10 else None'''
+new = '''note=FEWER_YEARS_NOTE if n == 3 else None'''
+tests = ["tests/test_keyfigures.py"]
+note = "the 5-year growth uses the generic note"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''      + "; la cobertura sobre el gasto financiero no está disponible ({why})")'''
+new = '''      + "; la otra cobertura no está disponible ({why})")'''
+tests = ["tests/test_keyfigures.py"]
+note = "the middle of the paid-interest note changes"

@@ -368,7 +368,9 @@ def test_the_report_tables_print_the_hand_figures_the_way_a_spanish_reader_expec
         f"{es(PRICE / D(APPLE_EPS_RECENT[2025]))}x Q")
     summary = tables["summary_figures"]
     assert footnote_of(summary, "Cobertura de intereses", "Valor") == (
-        "falta «Gasto por intereses de la deuda financiera» de 2025: el informe no trae esta línea")
+        "falta «Gasto por intereses de la deuda financiera» de 2025: el informe no trae esta línea; no se "
+        "usa Cobertura de intereses (sobre intereses pagados) porque falta «Intereses pagados» de 2025: el "
+        "informe no trae esta línea")
     assert tables["graham"].count("| Cumple (cubierto) |") == 2
     assert "| Desconocido |" in tables["graham"]
 
