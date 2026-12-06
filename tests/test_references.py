@@ -274,3 +274,12 @@ def test_a_simple_yield_the_tables_do_not_print_is_not_quotable():
     refs = build_references(analysis, accounts, graham, latest)
     assert "market.fcf_yield_adjusted_last5" in refs
     assert not [i for i in refs if i.startswith("market.fcf_simple")]
+
+
+def test_a_simple_yield_the_market_table_draws_is_quotable():
+    analysis, accounts, graham, latest = stubs()
+    yields = analysis["market"]["yields"]
+    yields["fcf_yield_adjusted_last5"] = cell(None, reason="missing_input:dep_ppe@2024(note_only)")
+    yields["fcf_simple_yield_adjusted_last5"] = cell("0.05", "QJ")
+    refs = build_references(analysis, accounts, graham, latest)
+    assert "market.fcf_simple_yield_adjusted_last5" in refs

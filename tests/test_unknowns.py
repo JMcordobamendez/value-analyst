@@ -221,3 +221,10 @@ def test_the_list_of_unknowns_reads_a_market_that_carries_the_simple_yields():
     (block,) = unknowns_tables({"market": {"yields": yields}}, {"lines": []}).values()
     assert "| Rentabilidad FCF sobre VE ajustado (5 años) |" in block
     assert "simple" not in block  # a simple yield with no value is never part of the note
+
+
+def test_a_simple_yield_the_market_table_draws_is_listed_among_the_unknowns():
+    yields = {"fcf_yield_adjusted_last5": cell(reason="insufficient_history:eps_cagr10"),
+              "fcf_simple_yield_adjusted_last5": cell("0.05", notes=["leases_inside_debt"])}
+    (block,) = unknowns_tables({"market": {"yields": yields}}, {"lines": []}).values()
+    assert "| Rentabilidad FCF simple sobre VE ajustado (5 años) |" in block

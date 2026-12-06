@@ -18,9 +18,14 @@ from typing import Any
 from valor import reasons
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
 from valor.keyfigures import (  # noqa: F401  (re-exported)
+    CFO_CLIENT_FUNDS_NOTE,
+    INTEREST_PAID_BASE,
+    SIMPLE_FCF_BEFORE_LEASES_NOTE,
+    SIMPLE_FCF_NOTE,
     WINDOW_NOMINAL,
     _float_cells,
     has_client_funds,
+    has_value,
     key_rows,
     window_label,
     years_text,
@@ -323,13 +328,29 @@ def summary_figures(analysis: dict[str, Any]) -> str:
         text += "".join(f" [{notes.ref(template, years)}]" for template, years in choice.footnotes)
         rows.append([choice.label, text])
     years = set().union(*(cell_years(c.cell) for c in choices))
-    ev_based = [(c.label, c.cell) for c in choices[2:4]]  # the two yields over an EV
-    extra = [*(_price_line(analysis, [cell for _, cell in ev_based])
-               if any((c or {}).get("value") is not None for _, c in ev_based) else []),
-             *_balance_lines(ev_based), *basis_extra(years, analysis),
+    extra = [*_short_price_line(analysis), *_pending_line(analysis), *basis_extra(years, analysis),
              *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
+
+
+def _short_price_line(analysis: dict[str, Any]) -> list[str]:
+    """The one price line of the summary: the price, its date and the two doubts worth the words."""
+    market = analysis["market"]
+    price, quote = market.get("price") or {}, market.get("quote") or {}
+    if price.get("value") is None:
+        return []
+    notes = set(price.get("notes", ()))
+    doubts = [text for code, text in (("price_given_by_hand", "precio dado a mano"),
+                                      ("price_not_checked", "sin contrastar")) if code in notes]
+    line = f"Precio: {spanish(price['value'], 2)} {quote.get('currency') or analysis['currency']}"
+    if quote.get("price_date"):
+        line += f", cotización del {quote['price_date']}"
+    return [f"{line}; {', '.join(doubts)}" if doubts else line]
+
+
+def _pending_line(analysis: dict[str, Any]) -> list[str]:
+    return [line for line in _price_line(analysis, []) if line.startswith("Datos pendientes")]
 
 
 # ---- tables that fit one page ----------------------------------------------------------------
@@ -643,7 +664,9 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
     "metrics_cash": ("Caja", "cash", [
         ("capex", "Capex", "millions"), ("maintenance_capex", "Capex de mantenimiento", "millions"),
         ("fcf", "FCF", "millions"), ("fcf_before_leases", "FCF antes de arrendamientos", "millions"),
-        ("fcf_simple", "FCF simple", "millions"), ("fcf_minus_sbc", "FCF menos SBC", "millions"),
+        ("fcf_simple", "FCF simple", "millions"),
+        ("fcf_simple_before_leases", "FCF simple antes de arrendamientos", "millions"),
+        ("fcf_minus_sbc", "FCF menos SBC", "millions"),
         ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
         ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
     "metrics_solidity": ("Solidez", "solidity", [
@@ -658,7 +681,9 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
     "metrics_growth": ("Crecimiento", "growth", [
         ("revenue_yoy", "Ventas, variación anual", "pct"), ("ebit_yoy", "EBIT, variación anual", "pct"),
         ("eps_diluted_yoy", "BPA, variación anual", "pct"), ("fcf_yoy", "FCF, variación anual", "pct"),
+        ("revenue_cagr3", "Ventas, CAGR 3 años", "pct"),
         ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"), ("revenue_cagr10", "Ventas, CAGR 10 años", "pct"),
+        ("eps_diluted_cagr3", "BPA, CAGR 3 años", "pct"),
         ("eps_diluted_cagr5", "BPA, CAGR 5 años", "pct"),
         ("eps_diluted_cagr10", "BPA, CAGR 10 años", "pct")]),
     "metrics_per_share": ("Por acción", "per_share", [
@@ -685,6 +710,28 @@ def with_float(analysis: dict[str, Any], group: str,
     """The rows of a metrics group, with the net float variant at the end of the solidity ones when the
     company has client funds."""
     return [*rows, FLOAT_VARIANT] if group == "solidity" and has_client_funds(analysis) else rows
+
+
+# Rows that appear only when the figure they back up has no value in some year shown: the detail
+# table does not carry two almost equal measures. (table, (twin key, (key, label, kind)))
+BACKUP_ROWS = {
+    "metrics_solidity": (("interest_cover", ("interest_cover_paid",
+                                             "Cobertura de intereses (sobre intereses pagados)", "times")),),
+}
+BACKUP_NOTES = {"interest_cover_paid": INTEREST_PAID_BASE}
+
+
+def with_backup(analysis: dict[str, Any], name: str, group: str, years: Sequence[str],
+                rows: list[tuple[str, str, str]]) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """The rows of a metrics table plus the backup rows whose twin lacks a value in a year shown,
+    and the notes those rows carry. A series the analysis does not hold adds nothing."""
+    series, notes = analysis["series"][group], []
+    out = list(rows)
+    for twin, row in BACKUP_ROWS.get(name, ()):
+        if row[0] in series and any(not has_value(series[twin].get(y)) for y in years):
+            out.insert(next(i for i, r in enumerate(out) if r[0] == twin) + 1, row)
+            notes.append(BACKUP_NOTES[row[0]])
+    return out, notes
 
 
 SHORT_HISTORY_LINE = "Sin datos por historia corta ({years}): {rows}"
@@ -727,11 +774,13 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
     out = {}
     for name, (title, group, rows_def) in METRIC_GROUPS.items():
         rows_def = with_float(analysis, group, rows_def)  # the spec's variant, labelled
+        rows_def, backup_notes = with_backup(analysis, name, group, years, rows_def)
         entries = [(label, [analysis["series"][group][key].get(y) for y in years], kind)
                    for key, label, kind in rows_def]
         entries, closing = _without_short_rows(entries, analysis)
         rows = [_line_row(label, cells, kind) for label, cells, kind in entries]
-        extra = [CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else []
+        extra = [*backup_notes,
+                 *([CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else [])]
         if (name == "metrics_solidity" and has_client_funds(analysis)
                 and all(c.get("value") is None for c in _float_cells(analysis))):
             extra.append(NO_OBLIGATIONS_NOTE)
@@ -789,11 +838,36 @@ def _yield_label(key: str, cell: dict[str, Any] | None) -> str:
     return window_label(f"Rentabilidad FCF sobre VE {YIELD_KIND_ES[kind]}", window, cell)
 
 
+# The two simple yields and the yield of today each one stands in for: (twin, key, label, note)
+SIMPLE_YIELDS = (
+    ("fcf_yield_adjusted_last5", "fcf_simple_yield_adjusted_last5",
+     "Rentabilidad FCF simple sobre VE ajustado", SIMPLE_FCF_NOTE),
+    ("fcf_yield_conservative_last5", "fcf_simple_yield_conservative_last5",
+     "Rentabilidad FCF simple sobre VE conservador", SIMPLE_FCF_BEFORE_LEASES_NOTE))
+
+
+def drawn_simple(yields: dict[str, Any]) -> set[str]:
+    """The simple yields of ``yields`` the tables draw: the ones that have a value where the yield of today
+    they stand in for (the same key without ``simple_``; the own-cash ones too) has none. The one rule of
+    the market table, the list of unknowns and the references (via ``note_yields``)."""
+    return {key for key, cell in yields.items()
+            if key.startswith("fcf_simple_yield_") and has_value(cell)
+            and not has_value(yields.get(key.replace("fcf_simple_yield_", "fcf_yield_", 1)))}
+
+
+def simple_yields(yields: dict[str, Any]) -> list[tuple[str, str, str, str]]:
+    """The rows of ``SIMPLE_YIELDS`` the market table draws (the first basis)."""
+    drawn = drawn_simple(yields)
+    return [row for row in SIMPLE_YIELDS if row[1] in drawn]
+
+
 def note_yields(yields: dict[str, Any]) -> dict[str, Any]:
     """The yields of ``market.yields`` (or of ``market.own_cash.yields``) that are part of the note: the
     table, the list of unknowns and the references read this one helper, so what the note can quote is
-    what a table prints. Until Task 6 paints the simple yields, none of them is."""
-    return {key: cell for key, cell in yields.items() if not key.startswith("fcf_simple_yield_")}
+    what a table prints. A simple yield is part of it only when ``drawn_simple`` says a table draws it."""
+    drawn = drawn_simple(yields)
+    return {key: cell for key, cell in yields.items()
+            if not key.startswith("fcf_simple_yield_") or key in drawn}
 
 
 def _price_line(analysis: dict[str, Any], cells: Iterable[dict[str, Any] | None]) -> list[str]:
@@ -849,7 +923,19 @@ def market_table(analysis: dict[str, Any]) -> str:
     last = analysis["latest_balance"]["fiscal_year"]
     ev_rows = [(f"VE {EV_ES[key]} (M)", cell) for key, cell in market["ev"].items()]
     ratio_rows = [(f"VE / EBIT ({last})", market["ratios"]["ev_ebit"])]
-    yield_rows = [(_yield_label(key, cell), cell) for key, cell in note_yields(market["yields"]).items()]
+    yield_rows = [(_yield_label(key, cell), cell) for key, cell in market["yields"].items()
+                  if key.startswith("fcf_yield_")]
+    simple = simple_yields(market["yields"])
+    simple_rows = []
+    for twin, key, label, template in simple:
+        cell = market["yields"][key]
+        reason = str((market["yields"].get(twin) or {}).get("reason") or "not_computed")
+        why, years = reasons.cell_text(reason)
+        refs = [notes.ref(template.replace("{why}", why), years)]
+        if has_client_funds(analysis):
+            refs.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))
+        simple_rows.append([window_label(label, "last5", cell),
+                            figure(cell, "pct", notes) + "".join(f" [{n}]" for n in refs)])
     rows = [["Precio", figure(market["price"], "plain", notes)],
             ["Capitalización (M)", figure(market["market_cap"], "millions", notes)],
             *[[label, figure(cell, "millions", notes)] for label, cell in ev_rows],
@@ -857,11 +943,14 @@ def market_table(analysis: dict[str, Any]) -> str:
             [ratio_rows[0][0], figure(ratio_rows[0][1], "times", notes)],
             [f"Precio / valor contable ({last})", figure(market["ratios"]["price_book"], "times",
                                                           notes)],
-            *[[label, figure(cell, "pct", notes)] for label, cell in yield_rows]]
+            *[[label, figure(cell, "pct", notes)] for label, cell in yield_rows],
+            *simple_rows]
     cells = [market["price"], market["market_cap"], *market["ev"].values(),
              *market["ratios"].values(), *note_yields(market["yields"]).values()]
     years = set().union(*(cell_years(c) for c in cells))
-    ev_based = [*ev_rows, *ratio_rows, *yield_rows]
+    simple_cells = [(row[0], market["yields"][key])
+                    for row, (_, key, _, _) in zip(simple_rows, simple, strict=True)]
+    ev_based = [*ev_rows, *ratio_rows, *yield_rows, *simple_cells]
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
              *_balance_lines(ev_based), *basis_extra(years, analysis),
              *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]

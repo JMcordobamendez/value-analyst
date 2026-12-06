@@ -915,7 +915,9 @@ PINNED_METRICS = {
         ("capex", "Capex", "millions"),
         ("maintenance_capex", "Capex de mantenimiento", "millions"), ("fcf", "FCF", "millions"),
         ("fcf_before_leases", "FCF antes de arrendamientos", "millions"),
-        ("fcf_simple", "FCF simple", "millions"), ("fcf_minus_sbc", "FCF menos SBC", "millions"),
+        ("fcf_simple", "FCF simple", "millions"),
+        ("fcf_simple_before_leases", "FCF simple antes de arrendamientos", "millions"),
+        ("fcf_minus_sbc", "FCF menos SBC", "millions"),
         ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
         ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
     "metrics_solidity": ("Solidez", "solidity", [
@@ -930,8 +932,10 @@ PINNED_METRICS = {
     "metrics_growth": ("Crecimiento", "growth", [
         ("revenue_yoy", "Ventas, variación anual", "pct"),
         ("ebit_yoy", "EBIT, variación anual", "pct"), ("eps_diluted_yoy", "BPA, variación anual", "pct"),
-        ("fcf_yoy", "FCF, variación anual", "pct"), ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"),
+        ("fcf_yoy", "FCF, variación anual", "pct"), ("revenue_cagr3", "Ventas, CAGR 3 años", "pct"),
+        ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"),
         ("revenue_cagr10", "Ventas, CAGR 10 años", "pct"),
+        ("eps_diluted_cagr3", "BPA, CAGR 3 años", "pct"),
         ("eps_diluted_cagr5", "BPA, CAGR 5 años", "pct"),
         ("eps_diluted_cagr10", "BPA, CAGR 10 años", "pct")]),
     "metrics_per_share": ("Por acción", "per_share", [
@@ -968,7 +972,7 @@ DIRTY = "x\n  y <!-- z"
 CLEAN = "x y &lt;!-- z"
 
 
-def test_the_summary_carries_the_price_line_and_the_balance_date_of_its_ev_yields():
+def test_the_summary_carries_one_short_price_line_and_no_balance_date():
     analysis = market_world()
     analysis["market"]["yields"]["fcf_yield_conservative_last5"] = analysis["market"]["yields"][
         "fcf_yield_conservative_last5"] | {"detail": {
@@ -977,10 +981,8 @@ def test_the_summary_carries_the_price_line_and_the_balance_date_of_its_ev_yield
     analysis["averages"]["roic"]["last5"] = cell("0.12") | {"detail": {"years_used": [2020, 2021, 2022]}}
     analysis["latest_balance"] = {"fiscal_year": 2023}
     lines = summary_figures(analysis).splitlines()
-    assert "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente" in lines
-    assert ("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
-            "Rentabilidad FCF sobre VE ajustado (2 años); "
-            "Rentabilidad FCF sobre VE conservador (3 años)") in lines
+    assert "- Precio: 10,00 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar" in lines
+    assert not any(line.startswith("- Balance del") for line in lines)
     assert "| ROIC medio (3 años) | 12,0 % ✓ |" in lines
 
 
@@ -1069,11 +1071,13 @@ def test_every_free_text_from_the_engine_is_one_clean_line():
             in accounts_tables(split)["accounts_is"])
 
 
-def test_the_summary_with_a_quote_but_no_ev_yield_has_no_price_line():
+def test_the_summary_price_line_does_not_need_an_ev_yield():
     analysis = market_world()
     analysis["market"]["yields"] = {}
     text = summary_figures(analysis)
-    assert "- Precio:" not in text and "- Balance del" not in text
+    assert "- Precio: 10,00 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar" in (
+        text.splitlines())
+    assert "- Balance del" not in text
 
 
 # ---- fix round 3 ---------------------------------------------------------------------------------
@@ -1088,34 +1092,12 @@ def summary_world(**gaps):
     return analysis
 
 
-def test_the_summary_price_line_needs_only_one_ev_yield_with_a_value():
-    only_adjusted = summary_figures(summary_world(fcf_yield_conservative_last5=1)).splitlines()
-    assert any(line.startswith("- Precio: cotización del 2026-10-20") for line in only_adjusted)
-    assert ("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
-            "Rentabilidad FCF sobre VE ajustado (4 años)") in only_adjusted
-    only_conservative = summary_figures(summary_world(fcf_yield_adjusted_last5=1)).splitlines()
-    assert any(line.startswith("- Precio: cotización del 2026-10-20") for line in only_conservative)
-    assert ("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
-            "Rentabilidad FCF sobre VE conservador (1 año)") in only_conservative
-
-
-def test_the_summary_price_line_says_when_the_price_precedes_the_balance_sheet():
-    analysis = summary_world()
-    analysis["market"]["price"]["notes"] = ["price_checked"]
-    analysis["market"]["yields"]["fcf_yield_conservative_last5"]["notes"] = ["price_before_balance"]
-    assert ("- Precio: cotización del 2026-10-20; contrastado con otra fuente; el precio es "
-            "anterior al balance") in summary_figures(
-                analysis).splitlines()
-
-
-def test_the_summary_notes_come_in_this_order_price_balance_asc_606():
+def test_the_summary_notes_come_in_this_order_price_asc_606():
     analysis = summary_world()
     analysis["market"]["yields"]["fcf_yield_adjusted_last5"]["detail"]["years_used"] = [2017, 2023]
     text = summary_figures(analysis)
     assert text[text.index("- Precio"):] == "\n".join([
-        "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente",
-        "- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
-        "Rentabilidad FCF sobre VE ajustado (2 años); Rentabilidad FCF sobre VE conservador (1 año)",
+        "- Precio: 10,00 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar",
         ASC606_LINE,
         "<!-- /valor-table:summary_figures -->"])
 

@@ -26040,3 +26040,75 @@ old = '''        return f"no se usa {fallback.label}, por el mismo motivo en {ye
 new = '''        return f"no se usa {fallback.label}, por el mismo motivo en {year_ranges(years)}"'''
 tests = ["tests/test_keyfigures.py"]
 note = "the same-reason-other-years sentence names the preferred's years"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''        if row[0] in series and any(not has_value(series[twin].get(y)) for y in years):'''
+new = '''        if row[0] in series and all(not has_value(series[twin].get(y)) for y in years):'''
+tests = ["tests/test_report_rows.py"]
+note = "the backup row needs every year of the twin missing, not one"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''            and not has_value(yields.get(key.replace("fcf_simple_yield_", "fcf_yield_", 1)))}'''
+new = '''            and True}'''
+tests = ["tests/test_report_rows.py"]
+note = "the simple yields always show"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''            if key.startswith("fcf_simple_yield_") and has_value(cell)'''
+new = '''            if key.startswith("fcf_simple_yield_")'''
+tests = ["tests/test_report_rows.py"]
+note = "a simple yield with no value shows because its twin has none"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''            if not key.startswith("fcf_simple_yield_") or key in drawn}'''
+new = '''            if True}'''
+tests = ["tests/test_report_rows.py", "tests/test_references.py", "tests/test_unknowns.py"]
+note = "the note can quote a simple yield no table draws"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''        if has_client_funds(analysis):
+            refs.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))'''
+new = '''        if False:
+            refs.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))'''
+tests = ["tests/test_report_rows.py"]
+note = "the simple yield forgets the client-funds cash-flow note"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''    doubts = [text for code, text in (("price_given_by_hand", "precio dado a mano"),
+                                      ("price_not_checked", "sin contrastar")) if code in notes]'''
+new = '''    doubts = [text for code, text in (("price_given_by_hand", "precio dado a mano"),
+                                      ("price_checked", "sin contrastar")) if code in notes]'''
+tests = ["tests/test_report_rows.py"]
+note = "the short price line mistakes checked for not checked"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''    if price.get("value") is None:
+        return []
+    notes = set(price.get("notes", ()))'''
+new = '''    if price.get("value") is None:
+        return ["Precio: —"]
+    notes = set(price.get("notes", ()))'''
+tests = ["tests/test_report_rows.py"]
+note = "a missing price still prints a price line"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *basis_extra(years, analysis),'''
+new = '''    extra = [*_short_price_line(analysis), *basis_extra(years, analysis),'''
+tests = ["tests/test_report_rows.py"]
+note = "the summary drops the pending-filing line"
