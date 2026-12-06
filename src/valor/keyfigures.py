@@ -121,10 +121,18 @@ def _combined_text(measure: Measure) -> str:
                  year=str(min(years)), n=str(measure.n or ""))
 
 
-def _plain_reason(cell: dict[str, Any] | None) -> str:
-    """The reason of a figure that is not there, in words, with its own years written out."""
-    template, years = reasons.cell_text(str((cell or {}).get("reason") or "not_computed"))
-    return _fill(template, years=year_ranges(years))
+def _empty_sentence(fallback: Measure, preferred: Measure, why: str, years: tuple[int, ...]) -> str | None:
+    """What the note says of a fallback with no value. The preferred's reason already covers one that
+    fails for the same reason (said once, so two rows can share a note); the same reason in other years
+    says so; a different one is said in full."""
+    template, own_years = reasons.cell_text(str((fallback.cell or {}).get("reason") or "not_computed"))
+    if template == why:
+        if own_years == years:
+            return None
+        return f"no se usa {fallback.label}, por el mismo motivo en {year_ranges(own_years)}"
+    said = _fill(template, years=year_ranges(own_years))
+    # «no significativa: …» is a sentence of its own, not a cause that «porque» can introduce
+    return f"no se usa {fallback.label}" + (": " if said.startswith("no signific") else " porque ") + said
 
 
 def _refusal(measure: Measure, client_funds: bool) -> str | None:
@@ -148,8 +156,8 @@ def choose(measures: Sequence[Measure], *, client_funds: bool) -> Choice:
             continue
         if not has_value(fallback.cell):
             merely_missing = fallback.cell.get("status") != Status.NOT_MEANINGFUL.value
-            unused.append((f"no se usa {fallback.label} porque {_plain_reason(fallback.cell)}",
-                           merely_missing))
+            if sentence := _empty_sentence(fallback, first, why, years):
+                unused.append((sentence, merely_missing))
             continue
         if (refusal := _refusal(fallback, client_funds)) is not None:
             unused.append((f"no se usa {fallback.label} porque {refusal}", False))

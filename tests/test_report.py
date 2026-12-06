@@ -111,6 +111,18 @@ def test_the_summary_shows_the_fallback_with_its_label_and_a_note():
             "se muestra ROCE (ejercicio 2023)") in text
 
 
+def test_the_two_yields_without_a_price_share_one_note():
+    stub = analysis_stub()
+    no_price = cell(None, reason="missing_input:price@2023(quote_not_stored)")
+    stub["market"]["yields"] = {key: no_price for key in (
+        "fcf_yield_adjusted_last5", "fcf_yield_conservative_last5", "fcf_simple_yield_adjusted_last5",
+        "fcf_simple_yield_conservative_last5")}
+    text = summary_figures(stub)
+    assert "| Rentabilidad FCF sobre VE ajustado (5 años) | — [1] |" in text
+    assert "| Rentabilidad FCF sobre VE conservador (5 años) | — [1] |" in text
+    assert "- [1] falta «Precio» de 2023: sin cotización guardada: `valor quote` la guarda\n" in text
+
+
 def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_adoption():
     analysis = analysis_stub()
     analysis["fiscal_years"] = [2013, 2023]  # a wide horizon alone does not trigger the note

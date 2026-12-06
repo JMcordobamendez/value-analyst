@@ -26002,3 +26002,41 @@ old = '''      + "; la cobertura sobre el gasto financiero no está disponible (
 new = '''      + "; la otra cobertura no está disponible ({why})")'''
 tests = ["tests/test_keyfigures.py"]
 note = "the middle of the paid-interest note changes"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    if template == why:
+        if own_years == years:
+            return None'''
+new = '''    if template == why:
+        if True:
+            return None'''
+tests = ["tests/test_keyfigures.py"]
+note = "a fallback with the preferred's reason in other years is not named at all"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''        if own_years == years:
+            return None'''
+new = '''        if own_years != years:
+            return None'''
+tests = ["tests/test_keyfigures.py"]
+note = "a fallback with the very same reason is named"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    return f"no se usa {fallback.label}" + (": " if said.startswith("no signific") else " porque ") + said'''
+new = '''    return f"no se usa {fallback.label} porque " + said'''
+tests = ["tests/test_keyfigures.py"]
+note = "a not-meaningful reason is introduced with porque"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''        return f"no se usa {fallback.label}, por el mismo motivo en {year_ranges(own_years)}"'''
+new = '''        return f"no se usa {fallback.label}, por el mismo motivo en {year_ranges(years)}"'''
+tests = ["tests/test_keyfigures.py"]
+note = "the same-reason-other-years sentence names the preferred's years"

@@ -104,8 +104,7 @@ def test_a_fallback_with_mark_c_is_refused_and_says_why():
     assert rows[6].cell is None and rows[6].label == "Ventas, CAGR 10 años"
     (text, years), = rows[6].footnotes
     assert text == ("no hay cuentas de {years}: la historia guardada es más corta; "
-                    "no se usa Ventas, CAGR 5 años porque no hay cuentas de 2021: la historia guardada es "
-                    "más corta; "
+                    "no se usa Ventas, CAGR 5 años, por el mismo motivo en 2021; "
                     "no se usa Ventas, CAGR 3 años porque el crecimiento a 3 años partiría de 2023, un "
                     "ejercicio de cuentas combinadas, anterior a la separación de la empresa (marca C)")
     assert years == (2016,)
@@ -239,6 +238,61 @@ def test_a_dash_row_names_every_fallback_it_did_not_use_with_its_reason():
     # a fallback with no cell at all has nothing to say
     assert choose([Measure("A", gap(), "pct"), Measure("B", None, "pct")],
                   client_funds=False).footnotes == (("hacen falta al menos 3 años con significado", ()),)
+
+
+def test_a_fallback_with_the_same_reason_as_the_preferred_is_not_named():
+    no_price = gap("missing_input:price@2025(quote_not_stored)")
+    row = choose([Measure("A", no_price, "pct"), Measure("B", no_price, "pct")], client_funds=False)
+    assert row.cell is None
+    assert row.footnotes == (("falta «Precio» de {years}: sin cotización guardada: `valor quote` la guarda",
+                              (2025,)),)
+    # the two yields of a company without a price say it once: their notes are the same
+    rows = key_rows(analysis(**{"yield.fcf_yield_adjusted_last5": no_price,
+                                "yield.fcf_yield_conservative_last5": no_price,
+                                "yield.fcf_simple_yield_adjusted_last5": no_price,
+                                "yield.fcf_simple_yield_conservative_last5": no_price}))
+    assert rows[2].footnotes == rows[3].footnotes == row.footnotes
+    # a not-meaningful fallback with the preferred's reason is not named either
+    meaningless = cell(None, reason="missing_input:price@2025(quote_not_stored)", status="not_meaningful")
+    assert choose([Measure("A", no_price, "pct"), Measure("B", meaningless, "pct")],
+                  client_funds=False).footnotes == row.footnotes
+
+
+def test_a_fallback_with_the_same_reason_in_other_years_says_so_and_a_different_one_says_it_in_full():
+    note_only = "missing_input:dep_ppe@{}(note_only)"
+    row = choose([Measure("ROIC medio", gap(note_only.format(2021)), "pct"),
+                  Measure("ROIC (ejercicio 2025)", gap(note_only.format(2024)), "pct")], client_funds=False)
+    assert row.footnotes == (("falta «Depreciación del inmovilizado material» de {years}: el informe solo la "
+                              "da en las notas, sin cifra etiquetada; no se usa ROIC (ejercicio 2025), por "
+                              "el mismo motivo en 2024", (2021,)),)
+    other = choose([Measure("ROIC medio", gap(note_only.format(2021)), "pct"),
+                    Measure("ROIC (ejercicio 2025)", gap("not_tagged"), "pct")], client_funds=False)
+    assert other.footnotes[0][0].endswith("; no se usa ROIC (ejercicio 2025) porque el informe no trae "
+                                          "esta línea")
+
+
+def test_a_not_meaningful_reason_after_the_name_of_a_fallback_is_joined_with_a_colon():
+    for code, said in (
+            ("input_not_meaningful:interest_paid@2025(denominator<=0:interest_paid)",
+             "no significativa: «Intereses pagados» es cero o negativo en 2025"),
+            ("cagr_start_not_positive", "no significativo: el valor inicial no es positivo")):
+        row = choose([Measure("A", gap(), "pct"),
+                      Measure("B", cell(None, reason=code, status="not_meaningful"), "pct")],
+                     client_funds=False)
+        assert row.footnotes == ((f"hacen falta al menos 3 años con significado; no se usa B: {said}", ()),)
+
+
+def test_the_cash_flow_note_speaks_of_any_year_and_the_roic_refusal_names_mark_c_before_funds():
+    a = analysis(**{"yield.fcf_yield_adjusted_last5": gap("missing_input:dep_ppe@2024(note_only)")})
+    a["fiscal_years"] = [2022, 2023]
+    a["series"]["solidity"]["client_float"] = {"2022": cell("-1")}  # client funds only before the last year
+    assert kf.CFO_CLIENT_FUNDS_NOTE in [t for t, _ in key_rows(a)[2].footnotes]
+    both = analysis(**{"avg.roic": gap(), "returns/roic": with_inputs(cell("0.15", "✓C"), "roic@2023")})
+    both["series"]["solidity"]["client_float"] = {"2023": cell("-1")}
+    (text, _), = key_rows(both)[1].footnotes
+    assert text.endswith("no se usa ROIC (ejercicio 2023) porque su cifra incluye 2023, un ejercicio de "
+                         "cuentas combinadas, anterior a la separación de la empresa (marca C)")
+    assert "guarda dinero de clientes" not in text
 
 
 def test_the_diluted_eps_of_a_filer_that_never_tags_it_says_why_every_window_is_empty():
