@@ -117,7 +117,7 @@ ROLES = {
     "debt_issued": ("display", ()),
     "debt_repaid": ("display", ()),
     "lease_principal_paid": ("metric", ()),
-    "interest_paid": ("display", ()),
+    "interest_paid": ("metric", ()),
     "cff": ("metric", ("cf_net_change",)),  # the report cuts the cash flow after it
     "fx_effect": ("support", ("cf_net_change",)),
     "net_change_cash": ("support", ("cf_cash_roll", "cf_net_change")),

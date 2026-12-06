@@ -13,6 +13,7 @@ from valor.metrics.ratios import (
     goodwill_assets,
     goodwill_equity,
     interest_cover,
+    interest_cover_paid,
     net_debt_ebit,
     net_debt_ebit_ex_leases,
     net_debt_leases_ebit,
@@ -184,3 +185,26 @@ def test_an_interest_cover_built_on_a_total_of_finance_costs_is_a_judgement():
     out = interest_cover(lines(interest_expense_debt=total), 2023)
     assert out.value == 25 and out.mark == "✓J"  # 100 / 4, and the mark says it is a total
     assert interest_cover(lines(), 2023).mark == "✓"  # InterestExpense itself stays plain
+
+
+def paid(**extra):
+    return grid({"ebit": [90, 100], "interest_paid": [-3, -4], **extra}, years=Y)
+
+
+def test_interest_cover_paid_is_ebit_over_the_interest_paid_as_a_positive_amount():
+    out = interest_cover_paid(paid(), 2023)
+    assert out.value == 25 and out.mark == "✓J" and Flag.JUDGEMENT in out.flags
+    assert out.inputs == ("ebit@2023", "interest_paid@2023")
+
+
+def test_interest_cover_paid_is_not_meaningful_when_no_interest_was_paid():
+    for amount in (0, 4):  # nothing paid, or a refund the chart stores as an inflow
+        out = interest_cover_paid(paid(interest_paid=[-3, amount]), 2023)
+        assert out.value is None and out.status == Status.NOT_MEANINGFUL
+        assert out.reason == "denominator<=0:interest_paid"
+
+
+def test_interest_cover_paid_of_a_company_that_does_not_tag_it_is_a_gap():
+    out = interest_cover_paid(paid(interest_paid=[None, None]), 2023)
+    assert out.value is None and out.status == Status.MISSING
+    assert out.reason.startswith("missing_input:interest_paid@2023")

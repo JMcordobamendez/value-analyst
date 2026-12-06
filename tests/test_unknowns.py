@@ -211,3 +211,13 @@ def test_the_judgement_of_an_official_share_count_is_explained():
             "official_share_count |") in block
     assert ("| PER con la comprobación de partición hecha por el recuento oficial (valor share-count) "
             "| PER | — | split_check_by_official_count |") in block
+
+
+def test_the_list_of_unknowns_reads_a_market_that_carries_the_simple_yields():
+    """From Task 1 the engine writes two more yield keys; ``report-tables`` died on them as ``internal``."""
+    yields = {"fcf_yield_adjusted_last5": cell(reason="insufficient_history:eps_cagr10"),
+              "fcf_simple_yield_adjusted_last5": cell(reason="insufficient_history:eps_cagr10"),
+              "fcf_simple_yield_conservative_last5": cell(reason="insufficient_history:eps_cagr10")}
+    (block,) = unknowns_tables({"market": {"yields": yields}}, {"lines": []}).values()
+    assert "| Rentabilidad FCF sobre VE ajustado (5 años) |" in block
+    assert "simple" not in block  # a simple yield with no value is never part of the note

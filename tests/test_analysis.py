@@ -324,8 +324,8 @@ def test_the_cash_group_gives_the_hand_computed_values_of_each_line(rich_default
     maintenance, growth = expected_maintenance(y)
     assert maintenance == 4 and growth > 10  # the floor binds: growth capex is not maintenance
     assert set(c) == {"capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases",
-                      "fcf_simple", "fcf_minus_sbc", "cash_conversion", "accruals",
-                      "capex_revenue", "sbc_revenue"}
+                      "fcf_simple", "fcf_simple_before_leases", "fcf_minus_sbc", "cash_conversion",
+                      "accruals", "capex_revenue", "sbc_revenue"}
     near(c["capex"]["2023"], D(10))
     near(c["growth_capex"]["2023"], growth)
     near(c["maintenance_capex"]["2023"], maintenance)
@@ -346,8 +346,8 @@ def test_the_solidity_group_gives_the_hand_computed_values_of_each_line(rich_def
     ebit = rich("ebit", y)
     assert set(s) == {"financial_debt", "liquid", "net_debt", "net_debt_with_noncurrent_securities",
                       "leases", "net_debt_ebit", "net_debt_leases_ebit", "ebit_without_leases",
-                      "net_debt_ebit_ex_leases", "interest_cover", "current_ratio",
-                      "goodwill_equity", "goodwill_assets", "client_float"}
+                      "net_debt_ebit_ex_leases", "interest_cover", "interest_cover_paid",
+                      "current_ratio", "goodwill_equity", "goodwill_assets", "client_float"}
     near(s["financial_debt"]["2023"], D(100))
     near(s["liquid"]["2023"], D(75))
     near(s["net_debt"]["2023"], D(25))
@@ -438,7 +438,25 @@ def test_the_top_level_shape_and_the_company_fields_are_exact():
                                   "ev", "yields", "ratios"}
     assert set(out["market"]["yields"]) == {
         f"fcf_yield_{kind}_{window}" for kind in ("adjusted", "adjusted_with_leases", "conservative")
-        for window in ("last5", "full")}
+        for window in ("last5", "full")} | {"fcf_simple_yield_adjusted_last5",
+                                            "fcf_simple_yield_conservative_last5"}
+
+
+def test_the_simple_yields_are_the_window_mean_of_the_simple_flow_over_each_ev(rich_default):
+    market = rich_default["market"]
+    ev = {k: v["value"] for k, v in market["ev"].items()}
+    series = rich_default["series"]["cash"]
+    simple = [D(series["fcf_simple"][str(y)]["value"]) for y in rich_default["fiscal_years"][-5:]]
+    before = [D(series["fcf_simple_before_leases"][str(y)]["value"])
+              for y in rich_default["fiscal_years"][-5:]]
+    near(market["yields"]["fcf_simple_yield_adjusted_last5"], sum(simple) / 5 / ev["adjusted"])
+    near(market["yields"]["fcf_simple_yield_conservative_last5"],
+         sum(before) / 5 / ev["conservative"])
+
+
+def test_the_new_series_are_in_the_yearly_tables(rich_default):
+    assert "fcf_simple_before_leases" in rich_default["series"]["cash"]
+    assert "interest_cover_paid" in rich_default["series"]["solidity"]
 
 
 def test_the_market_block_values_are_the_hand_computed_ones(rich_default):

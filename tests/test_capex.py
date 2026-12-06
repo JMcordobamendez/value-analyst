@@ -9,6 +9,8 @@ from valor.metrics.capex import (
     fcf_before_leases,
     fcf_minus_sbc,
     fcf_simple,
+    fcf_simple_before_leases,
+    fcf_simple_flow,
     growth_capex,
     lease_principal,
     maintenance_capex,
@@ -379,3 +381,37 @@ def test_the_headline_fcf_inside_the_debt_reads_no_lease_principal_at_all():
     assert fcf(conflict, 2023).value == 271 and fcf_before_leases(conflict, 2023).value == 271
     assert fcf_simple(conflict, 2023).value is None
 
+
+def test_the_simple_fcf_before_leases_is_cash_from_operations_less_total_capex():
+    g = grid({"cfo": [200, 300], "capex_ppe": [-90, -100], "capex_intangibles": [-5, -20],
+              "lease_principal_paid": [-8, -12]}, years=Y)
+    out = fcf_simple_before_leases(g, 2023)
+    assert out.value == 180  # 300 - (100 + 20): the lease principal is not charged
+    assert out.mark == "✓"
+    assert out.inputs == ("cfo@2023", "capex_ppe@2023", "capex_intangibles@2023")
+    assert fcf_simple(g, 2023).value == 168  # the same year with the principal of 12
+
+
+def test_the_simple_flow_is_the_simple_fcf_when_the_leases_are_outside_the_debt():
+    g = grid({"cfo": [200, 300], "capex_ppe": [-90, -100], "lease_principal_paid": [-8, -12],
+              "lease_current": [5, 6], "lt_debt": [60, 70]}, years=Y)
+    out = fcf_simple_flow(g, 2023)
+    assert out.value == 188 and out.mark == "✓" and "leases_inside_debt" not in out.notes
+
+
+def test_the_simple_flow_does_not_charge_leases_twice_when_they_are_inside_the_debt():
+    inside = C(70, concept="us-gaap:LongTermDebtAndCapitalLeaseObligations")
+    g = grid({"cfo": [200, 300], "capex_ppe": [-90, -100], "lease_principal_paid": [-10, -12],
+              "lease_current": [5, 6], "lt_debt": [60, inside]}, years=Y)
+    out = fcf_simple_flow(g, 2023)
+    assert out.value == 200  # 300 - 100: no principal
+    assert Flag.JUDGEMENT in out.flags and out.mark == "✓J" and "leases_inside_debt" in out.notes
+    assert not any("lease_principal" in i for i in out.inputs)
+    assert fcf_simple(g, 2023).value == 188  # what the old flow would have said
+
+
+def test_the_simple_flow_of_a_missing_cash_flow_is_a_gap_with_the_reason():
+    g = grid({"cfo": [200, None], "capex_ppe": [-90, -100]}, years=Y)
+    out = fcf_simple_flow(g, 2023)
+    assert out.value is None and out.status == Status.MISSING
+    assert out.reason.startswith("missing_input:cfo")

@@ -45,6 +45,15 @@ def interest_cover(g: Grid, y: int) -> Val:
                   "interest_expense_debt")
 
 
+def interest_cover_paid(g: Grid, y: int) -> Val:
+    """EBIT over the interest PAID, from the cash-flow statement. ``interest_paid`` is stored as an
+    outflow (negative), so the interest paid is its opposite; nothing paid means no cover to
+    speak of (not meaningful). Always judged (J): it is cash, and may include more than the
+    interest on the financial debt."""
+    return calc(f"interest_cover_paid@{y}", lambda ebit, paid: div(ebit, -paid, "interest_paid"),
+                g.v("ebit", y), g.v("interest_paid", y), flags=[Flag.JUDGEMENT])
+
+
 def current_ratio(g: Grid, y: int) -> Val:
     return _ratio("current_ratio", y, g.v("total_current_assets", y),
                   g.v("total_current_liabilities", y), "total_current_liabilities")

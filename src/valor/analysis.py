@@ -52,6 +52,7 @@ YEARLY: dict[str, dict[str, Yearly]] = {
         "capex": capex.total_capex, "growth_capex": capex.growth_capex,
         "maintenance_capex": capex.maintenance_capex, "fcf": capex.fcf,
         "fcf_before_leases": capex.fcf_before_leases, "fcf_simple": capex.fcf_simple,
+        "fcf_simple_before_leases": capex.fcf_simple_before_leases,
         "fcf_minus_sbc": capex.fcf_minus_sbc, "cash_conversion": ratios.cash_conversion,
         "accruals": ratios.accruals, "capex_revenue": ratios.capex_revenue,
         "sbc_revenue": ratios.sbc_revenue},
@@ -63,7 +64,8 @@ YEARLY: dict[str, dict[str, Yearly]] = {
         "net_debt_leases_ebit": ratios.net_debt_leases_ebit,
         "ebit_without_leases": ratios.ebit_without_leases,
         "net_debt_ebit_ex_leases": ratios.net_debt_ebit_ex_leases,
-        "interest_cover": ratios.interest_cover, "current_ratio": ratios.current_ratio,
+        "interest_cover": ratios.interest_cover, "interest_cover_paid": ratios.interest_cover_paid,
+        "current_ratio": ratios.current_ratio,
         "goodwill_equity": ratios.goodwill_equity, "goodwill_assets": ratios.goodwill_assets,
         "client_float": ratios.client_float},
     "growth": {
@@ -163,6 +165,14 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
             evs["with_leases"])
         yields[f"fcf_yield_conservative_{key}"] = mk.fcf_yield(
             f"fcf_yield_conservative_{key}", norm["fcf_before_leases"][key], evs["conservative"])
+    simple = {"flow": normalised("fcf_simple_flow", per_year(capex.fcf_simple_flow)),
+              "before_leases": normalised("fcf_simple_before_leases",
+                                          per_year(capex.fcf_simple_before_leases))}
+    yields["fcf_simple_yield_adjusted_last5"] = mk.fcf_yield(
+        "fcf_simple_yield_adjusted_last5", simple["flow"]["last5"], evs["adjusted"])
+    yields["fcf_simple_yield_conservative_last5"] = mk.fcf_yield(
+        "fcf_simple_yield_conservative_last5", simple["before_leases"]["last5"],
+        evs["conservative"])
 
     return {
         "company": company.name, "ticker": company.ticker, "currency": company.currency,

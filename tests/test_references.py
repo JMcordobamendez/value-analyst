@@ -264,3 +264,13 @@ def test_the_net_float_is_a_quotable_figure_only_for_a_company_with_client_funds
     analysis["series"]["solidity"]["client_float"] = {"2022": cell("-5000000"), "2023": cell("-6000000")}
     entry = build_references(analysis, accounts, graham, latest)["metric.client_float"]
     assert entry["label"] == "Float neto (fondos de clientes − obligaciones)"
+
+
+def test_a_simple_yield_the_tables_do_not_print_is_not_quotable():
+    analysis, accounts, graham, latest = stubs()
+    analysis["market"]["yields"] |= {"fcf_yield_conservative_last5": cell("0.06"),
+                                     "fcf_simple_yield_adjusted_last5": cell("0.05", "QJ"),
+                                     "fcf_simple_yield_conservative_last5": cell("0.04", "Q")}
+    refs = build_references(analysis, accounts, graham, latest)
+    assert "market.fcf_yield_adjusted_last5" in refs
+    assert not [i for i in refs if i.startswith("market.fcf_simple")]

@@ -25444,3 +25444,71 @@ old = '''         *(c for peer in peers for c in share_counts_for(ctx.store, pee
 new = '''         *(c for other in ctx.store.companies() if other.company_id != company.company_id for c in share_counts_for(ctx.store, other.company_id))],'''
 tests = ["tests/test_peer_share_count.py"]
 note = "the run lists the counts of every other company of the store, in the report or not"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/metrics/capex.py"
+old = '''    return calc(f"fcf_simple_before_leases@{y}", lambda cfo, capex: cfo - capex,'''
+new = '''    return calc(f"fcf_simple_before_leases@{y}", lambda cfo, capex: cfo + capex,'''
+tests = ["tests/test_capex.py"]
+note = "the simple FCF before leases adds the capex"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/metrics/capex.py"
+old = '''    if leases_inside_debt(g, y):
+        return calc(f"fcf_simple_flow@{y}", lambda cfo, capex: cfo - capex,'''
+new = '''    if not leases_inside_debt(g, y):
+        return calc(f"fcf_simple_flow@{y}", lambda cfo, capex: cfo - capex,'''
+tests = ["tests/test_capex.py"]
+note = "the simple flow swaps the leases-inside-debt branch"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/metrics/capex.py"
+old = '''                    flags=[Flag.JUDGEMENT], notes=["leases_inside_debt"])
+    return fcf_simple(g, y)'''
+new = '''                    notes=["leases_inside_debt"])
+    return fcf_simple(g, y)'''
+tests = ["tests/test_capex.py"]
+note = "the simple flow inside the debt loses its J"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/metrics/ratios.py"
+old = '''div(ebit, -paid, "interest_paid")'''
+new = '''div(ebit, paid, "interest_paid")'''
+tests = ["tests/test_ratios.py"]
+note = "the paid-interest cover forgets the outflow sign"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/metrics/ratios.py"
+old = '''g.v("ebit", y), g.v("interest_paid", y), flags=[Flag.JUDGEMENT])'''
+new = '''g.v("ebit", y), g.v("interest_paid", y))'''
+tests = ["tests/test_ratios.py"]
+note = "the paid-interest cover loses its J"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/analysis.py"
+old = '''        "fcf_simple_yield_conservative_last5", simple["before_leases"]["last5"],'''
+new = '''        "fcf_simple_yield_conservative_last5", simple["flow"]["last5"],'''
+tests = ["tests/test_analysis.py"]
+note = "the conservative simple yield uses the adjusted flow"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/report.py"
+old = '''    return {key: cell for key, cell in yields.items() if not key.startswith("fcf_simple_yield_")}'''
+new = '''    return dict(yields)'''
+tests = ["tests/test_report.py", "tests/test_unknowns.py", "tests/test_references.py"]
+note = "the simple yields reach the table, the unknowns and the references before anything paints them"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/report.py"
+old = '''    kind = kind.removesuffix("_own_cash")'''
+new = '''    kind = kind'''
+tests = ["tests/test_report.py"]
+note = "the label of an own-cash yield key is not found"

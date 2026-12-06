@@ -172,5 +172,22 @@ def fcf_simple(g: Grid, y: int) -> Val:
                 g.v("cfo", y), total_capex(g, y), lease_principal(g, y))
 
 
+def fcf_simple_before_leases(g: Grid, y: int) -> Val:
+    """Cash from operations - total capex: nothing estimated, no lease principal charged."""
+    return calc(f"fcf_simple_before_leases@{y}", lambda cfo, capex: cfo - capex,
+                g.v("cfo", y), total_capex(g, y))
+
+
+def fcf_simple_flow(g: Grid, y: int) -> Val:
+    """The flow of the simple yield over the adjusted EV, which subtracts a debt that may already
+    hold the finance leases. In a ``leases_inside_debt`` year the principal is not charged again
+    (as in ``fcf``): cash from operations - total capex, judged (J) and noted."""
+    if leases_inside_debt(g, y):
+        return calc(f"fcf_simple_flow@{y}", lambda cfo, capex: cfo - capex,
+                    g.v("cfo", y), total_capex(g, y),
+                    flags=[Flag.JUDGEMENT], notes=["leases_inside_debt"])
+    return fcf_simple(g, y)
+
+
 def fcf_minus_sbc(g: Grid, y: int) -> Val:
     return calc(f"fcf_minus_sbc@{y}", lambda free, sbc: free - sbc, fcf(g, y), g.v("sbc", y))

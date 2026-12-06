@@ -737,9 +737,26 @@ PRICE_NOTES_ES = {
     "price_before_balance": "el precio es anterior al balance"}
 
 
+SIMPLE_YIELD_KIND_ES = {"adjusted": "ajustado", "conservative": "conservador"}
+
+
 def _yield_label(key: str, cell: dict[str, Any] | None) -> str:
-    kind, window = key.removeprefix("fcf_yield_").rsplit("_", 1)
+    """The row label of any yield the engine writes: ``fcf_yield_<kind>_<window>``, the simple
+    ``fcf_simple_yield_<kind>_<window>`` and the own-cash twins of both (``<kind>_own_cash``, which
+    have the label of their row: the caller adds the basis)."""
+    simple = key.startswith("fcf_simple_yield_")
+    kind, window = key.removeprefix("fcf_simple_yield_" if simple else "fcf_yield_").rsplit("_", 1)
+    kind = kind.removesuffix("_own_cash")
+    if simple:
+        return window_label(f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]}", window, cell)
     return window_label(f"Rentabilidad FCF sobre VE {YIELD_KIND_ES[kind]}", window, cell)
+
+
+def note_yields(yields: dict[str, Any]) -> dict[str, Any]:
+    """The yields of ``market.yields`` (or of ``market.own_cash.yields``) that are part of the note: the
+    table, the list of unknowns and the references read this one helper, so what the note can quote is
+    what a table prints. Until Task 6 paints the simple yields, none of them is."""
+    return {key: cell for key, cell in yields.items() if not key.startswith("fcf_simple_yield_")}
 
 
 def _price_line(analysis: dict[str, Any], cells: Iterable[dict[str, Any] | None]) -> list[str]:
@@ -796,7 +813,7 @@ def market_table(analysis: dict[str, Any]) -> str:
     last = analysis["latest_balance"]["fiscal_year"]
     ev_rows = [(f"VE {EV_ES[key]} (M)", cell) for key, cell in market["ev"].items()]
     ratio_rows = [(f"VE / EBIT ({last})", market["ratios"]["ev_ebit"])]
-    yield_rows = [(_yield_label(key, cell), cell) for key, cell in market["yields"].items()]
+    yield_rows = [(_yield_label(key, cell), cell) for key, cell in note_yields(market["yields"]).items()]
     rows = [["Precio", figure(market["price"], "plain", notes)],
             ["Capitalización (M)", figure(market["market_cap"], "millions", notes)],
             *[[label, figure(cell, "millions", notes)] for label, cell in ev_rows],
@@ -806,7 +823,7 @@ def market_table(analysis: dict[str, Any]) -> str:
                                                           notes)],
             *[[label, figure(cell, "pct", notes)] for label, cell in yield_rows]]
     cells = [market["price"], market["market_cap"], *market["ev"].values(),
-             *market["ratios"].values(), *market["yields"].values()]
+             *market["ratios"].values(), *note_yields(market["yields"]).values()]
     years = set().union(*(cell_years(c) for c in cells))
     ev_based = [*ev_rows, *ratio_rows, *yield_rows]
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
@@ -1536,7 +1553,7 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         for key, label in (("per", "PER"), ("ev_ebit", "VE / EBIT"),
                            ("price_book", "Precio / valor contable")):
             read(label, None, (market.get("ratios") or {}).get(key))
-        for key, cell in (market.get("yields") or {}).items():
+        for key, cell in note_yields(market.get("yields") or {}).items():
             read(_yield_label(key, cell), None, cell)
     if latest and latest.get("available"):
         for name, title in (("quarter", "Trimestre"), ("year_to_date", "Acumulado")):

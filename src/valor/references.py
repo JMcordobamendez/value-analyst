@@ -27,6 +27,7 @@ from valor.report import (
     UNIT_KIND,
     Notes,
     figure,
+    note_yields,
     spanish,
     with_float,
 )
@@ -136,7 +137,7 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
                    ("market_cap", "Capitalización", "millions", "currency", market["market_cap"]),
                    *[(f"ev_{k}", f"VE {k}", "millions", "currency", c) for k, c in market["ev"].items()],
                    *[(k, k, "times", "", c) for k, c in market["ratios"].items()],
-                   *[(k, k, "pct", "", c) for k, c in market["yields"].items()]]
+                   *[(k, k, "pct", "", c) for k, c in note_yields(market["yields"]).items()]]
     for key, label, kind, unit, cell in market_rows:
         refs[f"market.{key}"] = _entry(label, kind, unit, analysis["currency"], {CURRENT: cell},
                                        series=False)

@@ -14,6 +14,7 @@ from valor.report import (
     METRIC_GROUPS,
     TABLE_ORDER,
     Notes,
+    _yield_label,
     accounts_tables,
     cell_years,
     compare_tables,
@@ -1726,3 +1727,26 @@ def test_a_gap_of_the_net_float_reaches_lo_que_no_se():
     analysis = {"series": {"solidity": {"client_float": ONLY_ASSETS}}, "averages": {}}
     (block,) = unknowns_tables(analysis, {"lines": []}).values()
     assert "Float neto (fondos de clientes − obligaciones)" in block
+
+
+def test_the_market_table_skips_the_simple_yields_the_engine_now_adds():
+    stub = market_world()
+    stub["market"]["yields"]["fcf_simple_yield_adjusted_last5"] = cell("0.05", "QJ")
+    stub["market"]["yields"]["fcf_simple_yield_conservative_last5"] = cell("0.04", "Q")
+    text = market_table(stub)
+    assert "simple" not in text and "QJ" not in text
+
+
+@pytest.mark.parametrize(("key", "label"), [
+    ("fcf_yield_adjusted_last5", "Rentabilidad FCF sobre VE ajustado (5 años)"),
+    ("fcf_yield_adjusted_with_leases_last5",
+     "Rentabilidad FCF sobre VE ajustado con arrendamientos (5 años)"),
+    ("fcf_yield_adjusted_own_cash_last5", "Rentabilidad FCF sobre VE ajustado (5 años)"),
+    ("fcf_simple_yield_adjusted_last5", "Rentabilidad FCF simple sobre VE ajustado (5 años)"),
+    ("fcf_simple_yield_conservative_last5", "Rentabilidad FCF simple sobre VE conservador (5 años)"),
+    ("fcf_simple_yield_adjusted_own_cash_last5", "Rentabilidad FCF simple sobre VE ajustado (5 años)"),
+    ("fcf_simple_yield_conservative_own_cash_last5",
+     "Rentabilidad FCF simple sobre VE conservador (5 años)"),
+])
+def test_the_label_of_every_yield_key_the_engine_writes_exists(key, label):
+    assert _yield_label(key, None) == label
