@@ -10,17 +10,16 @@ there (``—``), with the reason.
 
 from __future__ import annotations
 
-import functools
 import re
-import tomllib
 from collections.abc import Callable, Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
-from importlib import resources
 from typing import Any
 
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
+from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of
 from valor.model import Status
+from valor.reasons import GAP_TEXT, JUDGEMENT_TEXT, PDF_CHECK_TEXT, year_ranges  # noqa: F401
 from valor.tablesyntax import close_tag, open_tag
 
 MILLION = Decimal(1_000_000)
@@ -448,19 +447,6 @@ STATEMENTS = (("accounts_is", "is", "Cuenta de resultados"), ("accounts_bs", "bs
               ("accounts_cf", "cf", "Flujo de caja"))
 SPLIT_WARNING = ("Per-share lines: split check {check} (the cover-page share count cannot rule out "
                  "a split after the last annual report)")  # the line `valor accounts --table` prints
-
-
-@functools.cache
-def labels_es() -> dict[str, str]:
-    """The Spanish label of every line of the chart (``data/labels_es.toml``): the report is in
-    Spanish, the chart and ``valor accounts`` keep their English labels."""
-    data = tomllib.loads(resources.files("valor.data").joinpath("labels_es.toml").read_text(encoding="utf-8"))
-    return dict(data["labels"])
-
-
-def label_es(line_item: str, label: str) -> str:
-    """The Spanish label of a line of the chart; a line the table does not know keeps ``label``."""
-    return labels_es().get(line_item, label)
 
 
 def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
@@ -1412,82 +1398,7 @@ def with_sources(tables: dict[str, str], documents: Sequence[dict[str, Any]],
 
 # ---- what the engine does not know: the first part of «Lo que no sé» (Plan 4) ---------------------
 
-# What each check of a PDF figure refuses (``pdf.assemble.PRECEDENCE``), in the order of that tuple
-PDF_CHECK_TEXT = (
-    ("printed", "la cifra impresa no se pudo leer como número"),
-    ("not_consolidated", "la cifra no es de las cuentas consolidadas"),
-    ("text_lookup", "la cifra no aparece en la capa de texto de la página"),
-    ("duplicate_disagrees", "la misma línea se lee dos veces con valores distintos"),
-    ("sign", "el signo de la cifra no es el que el plan guarda para la línea"),
-    ("identity", "la cifra rompe una identidad contable del informe"),
-    ("table_shape", "la tabla no tiene la forma que se esperaba"),
-    ("scale", "la escala de la tabla (miles, millones) no cuadra"),
-    ("currency", "la moneda de la cifra no cuadra con la del informe"),
-    ("comparative", "la cifra no coincide con el comparativo de otro informe"),
-    ("esef_overlap", "la cifra no coincide con el año que el primer informe ESEF etiqueta"),
-    ("no_check", "ninguna comprobación ata la cifra: el total de una nota que no se pudo cotejar con el "
-                 "estado ni con la cifra oficial"),
-)
-# Why a figure has no value, by the start of its reason; the first that matches. The code itself is
-# printed beside it, so nothing is lost when the text is general.
-GAP_TEXT = (
-    ("insufficient_history", "historia insuficiente: no hay años bastantes para calcularla"),
-    ("missing_input:price", "falta el precio: sin cotización guardada o sin tipo de cambio para convertirla"),
-    ("missing_input:", "falta una cifra de la que se calcula"),
-    ("denominator<=0", "denominador nulo o negativo: no significativa"),
-    ("no_mapping", "un concepto del informe sin mapear a la línea"),
-    ("not_read_in_pdf", "una línea que el informe PDF no dio, en un año cuyo estado imprime una fila "
-                        "que ninguna etiqueta leyó: no se toma como cero"),
-    ("label_not_mapped", "una etiqueta del informe PDF que ninguna línea del plan reconoce: no se lee"),
-    *((f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida ({check}): {text}")
-      for check, text in PDF_CHECK_TEXT),
-    ("pdf_check_failed:", "informe PDF: una comprobación de la cifra falló y no se toma"),
-    ("ambiguous_concept:", "concepto ambiguo: puede ser la línea, su hermana o la suma de ambas"),
-    ("filing_missing", "falta el informe de ese año en mitad de la serie"),
-    ("per_share_refused:", "por acción, rechazada: el recuento de acciones no casa con el informe"),
-    ("quote_not_stored", "sin cotización guardada: `valor quote` la guarda"),
-    ("quote_", "la cotización guardada no sirve: le falta la moneda o la fecha"),
-    ("fx_unavailable", "sin tipo de cambio guardado para esa fecha"),
-    ("ltm_needs:", "falta una línea para los doce meses: el informe intermedio no la trae"),
-    ("ltm_basis_differs:", "los doce meses no salen en la misma base"),
-    ("input_not_meaningful:", "una cifra de la que se calcula no es significativa"),
-    ("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
-    ("note_only", "solo en las notas del informe ESEF: texto sin cifra etiquetada"),
-    ("other_currency:", "el informe la presenta en otra moneda: no se convierte"),
-    ("capex_zero_from_wide_concept",
-     "capex cero en el concepto amplio de inversiones: no se toma como cero (puede ser una sola fila)"),
-    ("capex_zero_against_investing_outflow",
-     "capex cero con salidas de inversión materiales en el mismo periodo: no se toma como cero"),
-    ("conflict:sources", "el informe ESEF y el 20-F de la SEC dan valores distintos"),
-    ("conflict:twins", "dos versiones del mismo informe ESEF dan valores distintos"),
-)
-# The notes of judgement the engine leaves on a figure that has a value (its mark carries J or E or M),
-# which the tables mark but do not explain (Plan 3, Task 7, decision 4).
-JUDGEMENT_TEXT = (
-    ("floor_binds", "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación"),
-    ("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
-    ("floor_from_da_total", "el suelo usa la depreciación y amortización conjunta"),
-    ("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
-    ("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
-    ("left_out:", "un año no significativo queda fuera de la media"),
-    ("basis_break:", "media a caballo de un cambio de base contable"),
-    ("stale_share_count", "recuento de acciones de más de seis meses"),
-    ("split_check_by_official_count", "PER con la comprobación de partición hecha por el recuento oficial "
-                                      "(valor share-count)"),
-    ("official_share_count", "acciones del recuento del informe anual registrado por la skill"),
-)
 UNKNOWNS_WRAP = 20  # characters of a cell per printed line: a list of figures wraps in a narrow column
-
-
-def year_ranges(years: Sequence[int]) -> str:
-    """``2014-2016, 2019``: the years as runs, so a gap between them is never hidden."""
-    runs: list[list[int]] = []
-    for year in sorted(set(years)):
-        if runs and year == runs[-1][-1] + 1:
-            runs[-1].append(year)
-        else:
-            runs.append([year])
-    return ", ".join(str(r[0]) if len(r) == 1 else f"{r[0]}-{r[-1]}" for r in runs) or NO_VALUE
 
 
 def _explained(code: str, texts: tuple[tuple[str, str], ...]) -> str | None:

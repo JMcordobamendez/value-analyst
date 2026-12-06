@@ -25536,3 +25536,67 @@ old = '''*market["ratios"].values(), *note_yields(market["yields"]).values()]'''
 new = '''*market["ratios"].values(), *market["yields"].values()]'''
 tests = ["tests/test_report.py"]
 note = "the market table counts the years of yields it does not print"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''    _gap("not_tagged", "la empresa no da esta línea en su informe", "el informe no trae esta línea"),'''
+new = '''    _gap("not_tagged_x", "la empresa no da esta línea en su informe", "el informe no trae esta línea"),'''
+tests = ["tests/test_reasons.py"]
+note = "a head of the engine loses its family"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''        return f"{head}{' de {years}' if years else ''}: {text}", years'''
+new = '''        return f"{head}: {text}", years'''
+tests = ["tests/test_reasons.py"]
+note = "a nested reason drops the year of the outer line"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''        text, _ = cell_text(inner, nested=True, dated=dated or bool(years))'''
+new = '''        text, _ = cell_text(inner, nested=True)'''
+tests = ["tests/test_reasons.py"]
+note = "a nested reason says its year again inside the sentence of the outer one"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''RAW_CODE = re.compile(r"(?<![\w.-])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|fails:)")'''
+new = '''RAW_CODE = re.compile(r"(?<![\w.-])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b)")'''
+tests = ["tests/test_reasons.py"]
+note = "the raw-code pattern forgets the fails: head"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''    for piece in re.split(r",(?=[a-z])", why):'''
+new = '''    for piece in why.split(","):'''
+tests = ["tests/test_reasons.py"]
+note = "the Graham reason splits inside a list of years"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''        if parts and parts[-1].startswith(_CHECK_LISTS) and not _GRAHAM_HEAD.match(piece):'''
+new = '''        if parts and parts[-1].startswith(_CHECK_LISTS) and _GRAHAM_HEAD.match(piece):'''
+tests = ["tests/test_reasons.py"]
+note = "the second check of a failed Graham criterion is not joined to its head"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''    return next((f for f in FAMILIES if code.startswith(f.prefix)), None)'''
+new = '''    return next((f for f in reversed(FAMILIES) if code.startswith(f.prefix)), None)'''
+tests = ["tests/test_reasons.py"]
+note = "the last family that matches wins instead of the first"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''    if base.endswith("_eur") and base != "_eur":'''
+new = '''    if base.endswith("_eurx") and base != "_eur":'''
+tests = ["tests/test_reasons.py"]
+note = "the name of a figure in euros loses its suffix"

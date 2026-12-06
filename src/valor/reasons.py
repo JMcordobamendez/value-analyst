@@ -1,0 +1,398 @@
+"""One registry of why the engine has no figure for a year, or has one by a rule, in plain Spanish.
+
+Every code the engine can write (``Val.reason`` and the notes of judgement) belongs to a *family*
+here, with two sentences: the family sentence, which groups the rows of the ``unknowns`` table, and
+the cell sentence, which a footnote prints beside a figure (with the line and the year when the code
+says them). A code with no family prints «motivo del motor: `code`» and a test fails: the closure of
+``tests/test_reasons.py`` scans the engine for every head it writes. A leaf module: it imports the
+Spanish labels and nothing of the report."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from valor.labels import labels_es
+from valor.marks import NO_VALUE
+
+UNTRANSLATED = "motivo del motor: `{code}`"
+# An identifier of the engine in the text a reader sees: lowercase, with an underscore (the engine
+# writes ``not_tagged``, ``dep_ppe``, ``missing_input:…``); a Spanish word has none. ``fails:`` is the
+# one head of Graham without it.
+RAW_CODE = re.compile(r"(?<![\w.-])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|fails:)")
+
+
+def year_ranges(years: Sequence[int]) -> str:
+    """``2014-2016, 2019``: the years as runs, so a gap between them is never hidden."""
+    runs: list[list[int]] = []
+    for year in sorted(set(years)):
+        if runs and year == runs[-1][-1] + 1:
+            runs[-1].append(year)
+        else:
+            runs.append([year])
+    return ", ".join(str(r[0]) if len(r) == 1 else f"{r[0]}-{r[-1]}" for r in runs) or NO_VALUE
+
+
+# What each check of a PDF figure refuses (``pdf.assemble.PRECEDENCE``), in the order of that tuple
+PDF_CHECK_TEXT = (
+    ("printed", "la cifra impresa no se pudo leer como número"),
+    ("not_consolidated", "la cifra no es de las cuentas consolidadas"),
+    ("text_lookup", "la cifra no aparece en la capa de texto de la página"),
+    ("duplicate_disagrees", "la misma línea se lee dos veces con valores distintos"),
+    ("sign", "el signo de la cifra no es el que el plan guarda para la línea"),
+    ("identity", "la cifra rompe una identidad contable del informe"),
+    ("table_shape", "la tabla no tiene la forma que se esperaba"),
+    ("scale", "la escala de la tabla (miles, millones) no cuadra"),
+    ("currency", "la moneda de la cifra no cuadra con la del informe"),
+    ("comparative", "la cifra no coincide con el comparativo de otro informe"),
+    ("esef_overlap", "la cifra no coincide con el año que el primer informe ESEF etiqueta"),
+    ("no_check", "ninguna comprobación ata la cifra: el total de una nota que no se pudo cotejar con el "
+                "estado ni con la cifra oficial"),
+)
+
+
+@dataclass(frozen=True)
+class Family:
+    prefix: str        # a code belongs to the first family whose prefix it starts with
+    family: str        # the sentence of the ``unknowns`` row: no year, no line
+    cell: str          # the footnote beside a figure; ``{years}`` stands for the years of the code
+    note: bool = False  # a note of judgement on a figure that has a value, not a gap
+    shown: bool = True  # ``unknowns`` explains it (the notes it does not explain today are False)
+    nested: str | None = None  # the cell sentence when it comes after «falta «línea» de 2024: »
+
+
+def _gap(prefix: str, family: str, cell: str | None = None, nested: str | None = None) -> Family:
+    return Family(prefix, family, cell or family, nested=nested)
+
+
+def _note(prefix: str, text: str, *, shown: bool = True, cell: str | None = None) -> Family:
+    return Family(prefix, text, cell or text, note=True, shown=shown)
+
+
+FAMILIES: tuple[Family, ...] = (
+    # ---- no figure: the history and the inputs
+    _gap("insufficient_history", "historia insuficiente: no hay años bastantes para calcularla",
+         "la historia guardada es más corta de lo que hace falta"),
+    _gap("missing_input:price",
+         "falta el precio: sin cotización guardada o sin tipo de cambio para convertirla",
+         "falta el precio"),
+    _gap("missing_input:", "falta una cifra de la que se calcula", "falta una cifra de la que se calcula"),
+    _gap("input_not_meaningful:", "una cifra de la que se calcula no es significativa",
+         "una cifra de la que se calcula no es significativa"),
+    _gap("denominator<=0", "denominador nulo o negativo: no significativa",
+         "no significativa: el denominador es cero o negativo"),
+    _gap("filing_missing", "falta el informe de ese año en mitad de la serie",
+         "falta el informe de ese año en mitad de la serie"),
+    _gap("label_collision", "dos etiquetas del informe PDF caen en la misma línea: no se toma ninguna",
+         "dos etiquetas del informe PDF caen en la misma línea: no se toma ninguna"),
+    _gap("not_tagged_but_ifrs16_lease_liabilities_reported",
+         "la empresa tiene arrendamientos NIIF 16 y no etiqueta el principal pagado",
+         "la empresa tiene arrendamientos NIIF 16 y no etiqueta el principal pagado: no se toma como cero"),
+    _gap("not_tagged_but_interest_expense_reported",
+         "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
+         "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo: no se toma como cero"),
+    _gap("not_tagged", "la empresa no da esta línea en su informe", "el informe no trae esta línea"),
+    _gap("no_filing_for_year", "no hay cuentas de ese año: la historia guardada es más corta",
+         "no hay cuentas de ese año: la historia guardada es más corta",
+         nested="la historia guardada es más corta"),
+    _gap("not_computed", "la cifra no se calculó", "la cifra no se calculó"),
+    _gap("no_reason", "la cifra no se calculó", "la cifra no se calculó"),
+    # ---- no figure: the reading of the report
+    _gap("no_mapping", "un concepto del informe sin mapear a la línea",
+         "el informe trae un concepto que el motor no sabe a qué línea llevar"),
+    _gap("not_read_in_pdf", "una línea que el informe PDF no dio, en un año cuyo estado imprime una fila "
+                            "que ninguna etiqueta leyó: no se toma como cero",
+         "el informe PDF no la da y no se toma como cero"),
+    _gap("label_not_mapped", "una etiqueta del informe PDF que ninguna línea del plan reconoce: no se lee",
+         "una etiqueta del informe PDF que el motor no reconoce: no se lee"),
+    *(_gap(f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida ({check}): {text}",
+           f"informe PDF: {text}") for check, text in PDF_CHECK_TEXT),
+    _gap("pdf_check_failed:", "informe PDF: una comprobación de la cifra falló y no se toma",
+         "informe PDF: una comprobación de la cifra falló y no se toma"),
+    _gap("ambiguous_concept:", "concepto ambiguo: puede ser la línea, su hermana o la suma de ambas",
+         "el concepto del informe puede ser esta línea, su hermana o la suma de ambas"),
+    _gap("split_adjustment_unknown", "no se sabe si la cifra por acción está ajustada por particiones",
+         "no se sabe si la cifra por acción está ajustada por particiones"),
+    _gap("note_only", "solo en las notas del informe ESEF: texto sin cifra etiquetada",
+         "el informe solo la da en las notas, sin cifra etiquetada"),
+    _gap("other_currency:", "el informe la presenta en otra moneda: no se convierte",
+         "el informe la presenta en otra moneda: no se convierte"),
+    _gap("capex_zero_from_wide_concept",
+         "capex cero en el concepto amplio de inversiones: no se toma como cero (puede ser una sola fila)"),
+    _gap("capex_zero_against_investing_outflow",
+         "capex cero con salidas de inversión materiales en el mismo periodo: no se toma como cero"),
+    _gap("capex_ppe_includes_intangibles",
+         "el capex de inmovilizado material ya incluye los intangibles: sumarlos los contaría dos veces"),
+    _gap("conflict:sources", "el informe ESEF y el 20-F de la SEC dan valores distintos"),
+    _gap("conflict:twins", "dos versiones del mismo informe ESEF dan valores distintos"),
+    _gap("conflict:concepts", "dos conceptos del informe dan valores distintos para la misma línea"),
+    _gap("conflict:filings:", "dos informes dan valores distintos para ese año"),
+    _gap("source_unavailable:not_indexed", "el informe de ese año no está en el índice del registro"),
+    # ---- no figure: the period reports
+    _gap("ltm_needs:", "falta una línea para los doce meses: el informe intermedio no la trae"),
+    _gap("ltm_basis_differs:", "los doce meses no salen en la misma base"),
+    _gap("derived_needs:", "falta una línea para derivar la cifra del informe intermedio"),
+    _gap("derived_basis_differs:", "las líneas del informe intermedio no salen en la misma base"),
+    _gap("not_reported_in_period", "el informe intermedio no da esta línea en el periodo"),
+    _gap("period_length_unknown", "no se conoce la duración del periodo: `valor fetch` lo guarda",
+         "no se conoce la duración del periodo: `valor fetch` lo guarda"),
+    _gap("interim_does_not_follow_the_last_annual", "el informe intermedio no sigue al último informe anual"),
+    _gap("no_interim_balance_sheet", "no hay balance intermedio posterior al último informe anual"),
+    _gap("debt_untagged_in_interim", "el informe intermedio no etiqueta la deuda"),
+    # ---- no figure: the market
+    _gap("per_share_refused:", "por acción, rechazada: el recuento de acciones no casa con el informe"),
+    _gap("share_count_check:jump", "salto en el recuento de acciones: puede haber una partición después "
+                                   "del último informe anual"),
+    _gap("share_count_check:not_available", "no hay recuento de acciones en la portada con el que "
+                                            "comprobar una partición"),
+    _gap("share_count_check:", "el recuento de acciones de la portada no está comprobado"),
+    _gap("quote_not_stored", "sin cotización guardada: `valor quote` la guarda"),
+    _gap("quote_", "la cotización guardada no sirve: le falta la moneda o la fecha"),
+    _gap("fx_unavailable", "sin tipo de cambio guardado para esa fecha"),
+    _gap("no_balance_sheet_date", "no hay fecha de balance para convertir a euros"),
+    _gap("no_price_date", "no hay fecha de cotización para convertir a euros"),
+    _gap("fiscal_start_unknown:", "no se conoce el inicio del ejercicio para convertir a euros"),
+    _gap("reporting_currency_unknown", "no se sabe en qué moneda presenta la empresa"),
+    _gap("cover_share_count_not_available", "la portada no trae recuento de acciones"),
+    _gap("official_count_", "el recuento de acciones del informe anual registrado no se puede usar"),
+    _gap("unresolved_share_classes", "la empresa tiene varias clases de acciones sin resolver"),
+    # ---- no figure: a rule of the metric
+    _gap("cagr_start_not_positive", "un extremo del crecimiento compuesto no es positivo: no significativo",
+         "no significativo: el valor inicial no es positivo"),
+    _gap("cagr_end_not_positive", "un extremo del crecimiento compuesto no es positivo: no significativo",
+         "no significativo: el valor final no es positivo"),
+    _gap("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
+    _gap("all_years_not_meaningful", "ningún año tiene significado para esta cifra"),
+    _gap("non_contiguous_years:", "faltan años en mitad de la ventana: no se promedia"),
+    _gap("sign_change_in_average", "la media cambia de signo: no significativa"),
+    _gap("tax_rate_outside_0_1", "la tasa impositiva sale fuera de 0 a 100 %: no significativa"),
+    _gap("negative_capex", "el capex es negativo: un reembolso neto no es un gasto que mantener"),
+    _gap("non_positive_depreciation", "la depreciación no es positiva: no sirve de suelo para el capex"),
+    _gap("not_applicable:no_lease_interest",
+         "no se aplica: la empresa no etiqueta intereses de arrendamientos"),
+    # ---- a figure with a value, by a rule (notes of judgement)
+    _note("floor_binds", "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación"),
+    _note("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
+    _note("floor_from_da_total", "el suelo usa la depreciación y amortización conjunta"),
+    _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
+    _note("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
+    _note("left_out:", "un año no significativo queda fuera de la media"),
+    _note("basis_break:", "media a caballo de un cambio de base contable"),
+    _note("stale_share_count", "recuento de acciones de más de seis meses"),
+    _note("split_check_by_official_count", "PER con la comprobación de partición hecha por el recuento "
+                                           "oficial (valor share-count)"),
+    _note("official_share_count", "acciones del recuento del informe anual registrado por la skill"),
+    _note("total_equity=equity_attrib+minorities_bs", "el patrimonio total suma el de los accionistas y los "
+                                                      "minoritarios", shown=False),
+    _note("growth_capex_on_total_capex_with_ppe_ratio",
+          "el capex de crecimiento usa el capex total con el cociente del inmovilizado material",
+          shown=False),
+    _note("capex_floor", "el suelo del capex", shown=False),
+    _note("lease_principal_not_tagged",
+          "principal de arrendamientos financieros sin etiquetar: se toma como 0", shown=False),
+    _note("derived:", "línea calculada por el motor, no impresa por la empresa", shown=False),
+    _note("price_before_balance", "el precio es anterior al balance", shown=False),
+    _note("xbrl_lag:", "el último informe aún no está en los datos XBRL", shown=False),
+    _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
+    _note("assumed_zero:", "tratada como 0", shown=False),
+    # ---- the restatements table
+    _gap("original_basis_unknown", "no se sabe en qué base estaba la cifra original"),
+    _gap("original_value_not_recorded", "no se guardó la cifra original"),
+    _gap("original_document_not_recorded", "no se guardó el documento de la cifra original"),
+    _gap("restated_in_not_recorded", "no se guardó el informe donde se reexpresó"),
+)
+
+# The tuples older code (and its tests) import: derived from the registry, in its order.
+GAP_TEXT: tuple[tuple[str, str], ...] = tuple((f.prefix, f.family) for f in FAMILIES if not f.note)
+JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
+    (f.prefix, f.family) for f in FAMILIES if f.note and f.shown)
+
+# The Spanish name of a figure the engine derives (the lines of the chart are in ``labels_es``).
+DERIVED_NAMES_ES = {
+    "accruals": "Devengos", "adjusted_ev": "VE ajustado", "capex": "Capex",
+    "capex_floor": "Suelo del capex", "capex_revenue": "Capex / ventas",
+    "capital_employed": "Capital empleado", "cash_conversion": "Conversión en caja",
+    "client_float": "Fondos de clientes netos", "conservative_ev": "VE conservador",
+    "current_ratio": "Ratio corriente", "dividends_paid_amount": "Dividendos pagados",
+    "dps_over_eps": "Dividendo / BPA", "ebit_margin": "Margen EBIT",
+    "ebit_without_leases": "EBIT sin arrendamientos", "eps_avg_end": "BPA medio final",
+    "eps_avg_start": "BPA medio inicial", "ev_ebit": "VE / EBIT",
+    "ev_pension_associates": "VE con pensiones y asociadas", "ev_with_leases": "VE con arrendamientos",
+    "fcf": "FCF", "fcf_before_leases": "FCF antes de arrendamientos", "fcf_minus_sbc": "FCF menos SBC",
+    "fcf_simple": "FCF simple", "fcf_simple_before_leases": "FCF simple antes de arrendamientos",
+    "fcf_simple_flow": "FCF simple", "goodwill_assets": "Fondo de comercio / activos",
+    "goodwill_equity": "Fondo de comercio / patrimonio", "gross_margin": "Margen bruto",
+    "growth_capex": "Capex de crecimiento", "interest_cover": "Cobertura de intereses",
+    "interest_cover_paid": "Cobertura de intereses pagados", "invested_capital": "Capital invertido",
+    "lease_principal": "Principal de arrendamientos", "leases": "Arrendamientos", "liquid": "Liquidez",
+    "maintenance_capex": "Capex de mantenimiento", "market_cap": "Capitalización",
+    "net_current_assets": "Activo corriente neto", "net_debt": "Deuda financiera neta",
+    "net_debt_ebit": "Deuda neta / EBIT", "net_debt_leases": "Deuda neta más arrendamientos",
+    "net_debt_leases_ebit": "(Deuda neta + arrendamientos) / EBIT",
+    "net_debt_ebit_ex_leases": "Deuda neta / EBIT sin arrendamientos",
+    "net_debt_with_noncurrent_securities": "Deuda neta con valores no corrientes",
+    "net_margin": "Margen neto", "payout": "Payout", "per": "PER",
+    "per3": "PER sobre el BPA medio de 3 años", "price": "Precio", "price_book": "Precio / valor contable",
+    "roce": "ROCE", "roe": "ROE", "roic": "ROIC", "sbc_revenue": "SBC / ventas", "shares": "Acciones",
+    "tax_rate": "Tasa impositiva",
+    # the figures of the averages, of the twelve months and of the prior period (latest.py, returns.py)
+    "average_capital_employed": "Capital empleado medio",
+    "average_equity_attrib": "Patrimonio medio atribuido a la dominante",
+    "average_invested_capital": "Capital invertido medio",
+    "ebit_ltm": "EBIT de los últimos doce meses", "ev_ebit_ltm": "VE / EBIT de los últimos doce meses",
+    "eps_diluted_avg3": "BPA diluido medio de 3 años", "fcf_before_split": "FCF antes de la separación",
+    "net_profit_ltm": "Beneficio neto de los últimos doce meses",
+    "per_cap_ltm": "PER sobre la capitalización de los últimos doce meses",
+}
+
+
+def name_es(name: str) -> str:
+    """The Spanish name of a line or of a figure the engine derives; one it does not know comes
+    back as it is (``test_every_figure_name_the_engine_writes_has_a_spanish_name`` names it)."""
+    base, bracket, period = name.partition("[")  # ``capex[ltm]``, ``capex[quarter:current]``
+    base = base.split("@")[0]
+    if base.endswith("_eur") and base != "_eur":
+        return f"{name_es(base[:-4])} en euros"
+    if base.endswith("_prior"):
+        return f"{name_es(base[:-6])} del periodo anterior"
+    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base)
+    if found and bracket and period.startswith("ltm]"):
+        return f"{found} (últimos doce meses)"
+    return found or base
+
+
+def _family(code: str) -> Family | None:
+    return next((f for f in FAMILIES if code.startswith(f.prefix)), None)
+
+
+def explain(code: str) -> str | None:
+    """The family sentence of a code, or ``None`` if the engine has no family for it."""
+    found = _family(code)
+    return found.family if found else None
+
+
+_MISSING = re.compile(r"^(missing_input|input_not_meaningful):([^@(]+?)(?:@(\d{4}))?(?:\((.*)\))?$", re.S)
+_HISTORY = (
+    (re.compile(r"^needs_(\d+)_meaningful_years$"), "hacen falta al menos {0} años con significado"),
+    (re.compile(r"^needs_(\d+)_meaningful_values$"), "hacen falta al menos {0} cifras con significado"),
+    (re.compile(r"^needs_(\d+)_values$"), "hacen falta al menos {0} cifras"),
+    (re.compile(r"^(\d+)_of_(\d+)_years$"), "hay {0} de los {1} años que se piden"),
+    (re.compile(r"^\w+_window(\d+)$"), "la ventana pide {0} años y la historia guardada es más corta"),
+)
+_NON_CONTIGUOUS = re.compile(r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$")
+_DENOMINATOR = re.compile(r"^denominator<=0:(\w+)$")
+_FILING_MISSING = re.compile(r"^filing_missing:[^@]+@(\d{4})$")
+
+
+def _lines(raw: str) -> str:
+    return " y ".join(f"«{name_es(part)}»" for part in raw.split("+"))
+
+
+def cell_text(code: str, *, nested: bool = False, dated: bool = False) -> tuple[str, tuple[int, ...]]:
+    """The footnote sentence of a code as a template with ``{years}`` where the code names years,
+    and those years. Two cells whose templates are equal differ only in the year (C2). ``dated``: the
+    sentence this one sits in already says the year, so this one leaves it out (one ``{years}`` each)."""
+    if match := _MISSING.match(code):
+        kind, names, year, inner = match.groups()
+        years = (int(year),) if year and not dated else ()
+        if kind == "input_not_meaningful":  # the inside already says it is not meaningful
+            text, inner_years = cell_text(inner or "", nested=True, dated=dated or bool(years))
+            return text + (" en {years}" if years else ""), years or inner_years
+        head = "falta " + _lines(names)
+        if not inner:
+            return head + (" de {years}" if years else ""), years
+        _, inner_years = cell_text(inner, nested=True)
+        years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
+        text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
+        return f"{head}{' de {years}' if years else ''}: {text}", years
+    if code.startswith("insufficient_history:"):
+        rest = code.split(":", 1)[1]
+        for pattern, template in _HISTORY:
+            if found := pattern.match(rest):
+                return template.format(*found.groups()), ()
+        if found := re.match(r"^[\w]+@(\d{4})$", rest):
+            if dated:
+                return "la historia guardada es más corta", ()
+            return "no hay cuentas de {years}: la historia guardada es más corta", (int(found[1]),)
+    if found := _NON_CONTIGUOUS.match(code):
+        holes = found[1].replace(" ", "").replace(",", ", ")
+        return f"faltan años en mitad de la ventana: {holes}", ()
+    if found := _DENOMINATOR.match(code):
+        what = name_es(found[1])
+        subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
+        return f"no significativa: {subject} es cero o negativo", ()
+    if found := _FILING_MISSING.match(code):  # the engine writes filing_missing:<line>@<year> (calc.py)
+        if dated:
+            return "falta el informe de ese año en mitad de la serie", ()
+        return "falta el informe de {years} en mitad de la serie", (int(found[1]),)
+    family = _family(code)
+    if family is None:
+        return UNTRANSLATED.format(code=code), ()
+    return (family.nested if nested and family.nested else family.cell), ()
+
+
+def cell_sentence(code: str) -> str:
+    text, years = cell_text(code)
+    return text.replace("{years}", year_ranges(years))
+
+
+_GRAHAM_CHECKS = {
+    "current_ratio>=2": ("el ratio corriente es inferior a 2",
+                         "no se puede comprobar que el ratio corriente llegue a 2"),
+    "long_term_debt<=net_current_assets": (
+        "la deuda a largo plazo supera el activo corriente neto",
+        "no se puede comprobar que la deuda a largo plazo no supere el activo corriente neto"),
+}
+_YEARS_LIST = re.compile(r"\[([\d, ]*)\]")
+_UNTAGGED = re.compile(r"^(\w+)_not_tagged:\[([\d, ]*)\]$")
+_GRAHAM_NAMES = {"dividends": "los dividendos"}
+
+
+def _years_of(raw: str) -> str:
+    return year_ranges([int(y) for y in re.findall(r"\d{4}", raw)])
+
+
+def _graham_part(part: str) -> str:
+    if part.startswith("fails:"):
+        return "; ".join(_GRAHAM_CHECKS[c][0] if c in _GRAHAM_CHECKS else cell_sentence(c)
+                         for c in part[6:].split(","))
+    if part.startswith("cannot_check:"):
+        return "; ".join(_GRAHAM_CHECKS[c][1] if c in _GRAHAM_CHECKS else cell_sentence(c)
+                         for c in part[13:].split(","))
+    if part.startswith("fails_in:"):
+        return f"no cumple en {_years_of(part)}"
+    if part.startswith("no_figure_in:"):
+        return f"sin cifra en {_years_of(part)}"
+    if found := _UNTAGGED.match(part):
+        return f"la empresa no etiqueta {_GRAHAM_NAMES.get(found[1], found[1])} en {_years_of(part)}"
+    if part.startswith("no_figure:"):
+        return f"sin cifra: {cell_sentence(part[10:])}"
+    if part == "start_eps_not_positive":
+        return "el BPA medio inicial no es positivo"
+    if part.startswith("per_x_pb="):
+        return f"PER por precio / valor contable: {part[9:]}"
+    return cell_sentence(part)
+
+
+_GRAHAM_HEAD = re.compile(r"(?:fails_in|no_figure_in|no_figure|insufficient_history|fails|cannot_check"
+                          r"|\w+_not_tagged):|start_eps_not_positive$|per_x_pb=")
+_CHECK_LISTS = ("fails:", "cannot_check:")
+
+
+def _graham_parts(why: str) -> list[str]:
+    """The parts of a reason of Graham. The head of a list of checks (``fails:``, ``cannot_check:``) owns
+    every piece up to the next head: ``fails:current_ratio>=2,long_term_debt<=net_current_assets`` is one."""
+    parts: list[str] = []
+    for piece in re.split(r",(?=[a-z])", why):
+        if parts and parts[-1].startswith(_CHECK_LISTS) and not _GRAHAM_HEAD.match(piece):
+            parts[-1] += "," + piece
+        elif piece:
+            parts.append(piece)
+    return parts
+
+
+def explain_graham(why: str) -> str:
+    """The reason of a criterion of Graham, which is a list of parts separated by commas
+    (``insufficient_history:7_of_10_years,fails_in:[2019, 2020]``), as a sentence."""
+    return "; ".join(_graham_part(part) for part in _graham_parts(why))
