@@ -27137,3 +27137,45 @@ old = '''            "fcf_simple_yield_conservative_own_cash_last5", simple["bef
 new = '''            "fcf_simple_yield_conservative_own_cash_last5", simple["before_leases"]["last5"], adjusted)}'''
 tests = ["tests/test_analysis_own_cash.py"]
 note = "the conservative simple yield on own cash is over the adjusted EV"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/analysis.py"
+old = '''            "fcf_yield_conservative_own_cash_last5", norm["fcf_before_leases"]["last5"], conservative),'''
+new = '''            "fcf_yield_conservative_own_cash_last5", norm["fcf_before_leases"]["last5"], adjusted),'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "the normalised conservative yield on own cash is over the adjusted EV"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/analysis.py"
+old = '''            "fcf_yield_conservative_own_cash_last5", norm["fcf_before_leases"]["last5"], conservative),'''
+new = '''            "fcf_yield_conservative_own_cash_last5", norm["fcf"]["last5"], conservative),'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "the normalised conservative yield on own cash uses the flow after leases"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/analysis.py"
+old = '''            "fcf_yield_adjusted_own_cash_last5", norm["fcf"]["last5"], adjusted),'''
+new = '''            "fcf_yield_adjusted_own_cash_last5", norm["fcf_before_leases"]["last5"], adjusted),'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "the normalised adjusted yield on own cash uses the flow before leases"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/market.py"
+old = '''              g.opt("minorities_bs", y), g.opt("temporary_equity", y), own_cash(entries, y))
+    return _dated(ev, g, y, m)'''
+new = '''              g.opt("minorities_bs", y), g.opt("temporary_equity", y), own_cash(entries, y))
+    return ev'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "the conservative EV on own cash loses its balance sheet date"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/ratios.py"
+old = '''    return _ratio("net_debt_own_cash_ebit", y, net, g.v("ebit", y), "ebit")'''
+new = '''    return _ratio("net_debt_own_cash_ebit", y, net, g.v("ebit", y), "ebit_own")'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "the own-cash cover names another denominator"

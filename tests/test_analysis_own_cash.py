@@ -8,7 +8,8 @@ from decimal import Decimal
 
 import pytest
 from golden_support import fetch_and_read, golden_cache, stored_company, stored_facts
-from test_analysis import company, run
+from metric_support import facts_of
+from test_analysis import YEARS, company, facts, quote, run
 from test_pluxee_golden import FLOAT, OFFICIAL, QUOTE, M, Pluxee
 
 from valor.analysis import analyse
@@ -81,6 +82,23 @@ def test_the_market_block_on_own_cash_is_the_last_year_and_has_its_four_yields()
     assert D(market["ev"]["adjusted"]["value"]) == 1050  # the first basis is still there, unchanged
 
 
+def test_the_two_normalised_own_cash_yields_use_their_own_flow_and_their_own_ev():
+    extra = facts_of({"lease_principal_paid": [-5] * 12, "total_liabilities": [300] * 12,
+                      "lease_current": [2] * 12, "lease_noncurrent": [8] * 12}, years=YEARS)
+    out = analyse(company(own_cash={"2023": ENTRY}), facts() + extra, quote(), FxBook({}),
+                  today=date(2024, 4, 5))
+    norm, market = out["normalised_fcf"], out["market"]
+    assert D(norm["fcf_before_leases"]["last5"]["value"]) != D(norm["fcf"]["last5"]["value"])  # told apart
+    block = market["own_cash"]
+    for own_key, first_key, ev in (
+            ("fcf_yield_adjusted_own_cash_last5", "fcf_yield_adjusted_last5", "adjusted"),
+            ("fcf_yield_conservative_own_cash_last5", "fcf_yield_conservative_last5", "conservative")):
+        own_ev, first_ev = D(block["ev"][ev]["value"]), D(market["ev"][ev]["value"])
+        assert own_ev != first_ev
+        close(D(block["yields"][own_key]["value"]) * own_ev,
+              D(market["yields"][first_key]["value"]) * first_ev)
+
+
 def test_a_record_of_an_older_year_gives_the_cell_but_not_the_market_block():
     out = run(company=company(own_cash={"2022": ENTRY}))
     cells = out["series"]["solidity"]["net_debt_own_cash"]
@@ -135,3 +153,13 @@ def test_pluxee_on_own_cash_by_hand(pluxee_full):
     before = D(yields["fcf_simple_yield_conservative_own_cash_last5"]["value"])
     assert before.quantize(D("0.000001")) == D("0.082320")  # (322 + 410 + 340) / 3 = 357.333 over 4,340.806
     assert D(out["market"]["ev"]["adjusted"]["value"]) == D("2776805780")  # the first basis did not move
+
+
+def test_pluxee_with_no_own_cash_record_gets_no_second_basis_at_all(pluxee_full):
+    company_ = replace(pluxee_full.company, detail={
+        **(pluxee_full.company.detail or {}), "official_count": OFFICIAL})
+    out = analyse(company_, pluxee_full.all_facts, QUOTE, FxBook({}), today=date(2026, 11, 19))
+    assert "own_cash" not in out["market"]
+    assert not [k for k in out["series"]["solidity"] if "own_cash" in k]
+    assert not [k for k in out["market"]["yields"] if "own_cash" in k]
+    assert not [k for k in out["market"]["ev"] if "own_cash" in k]

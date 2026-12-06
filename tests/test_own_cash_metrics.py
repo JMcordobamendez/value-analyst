@@ -67,6 +67,7 @@ def test_the_ratio_over_ebit_and_its_refusal_when_the_ebit_is_not_positive():
     losing = lines(ebit=[90, -5])
     cell = net_debt_own_cash_ebit(losing, 2023, OWN)
     assert cell.value is None and cell.status == Status.NOT_MEANINGFUL
+    assert cell.reason == "denominator<=0:ebit"
     assert net_debt_own_cash(losing, 2023, OWN).value == 60
 
 
@@ -82,12 +83,17 @@ def test_the_adjusted_ev_takes_off_only_the_own_cash():
 def test_the_conservative_ev_keeps_the_client_obligations_out_and_takes_off_the_own_cash():
     ev = conservative_ev_own_cash(lines(), 2023, market(), OWN)
     assert ev.value == 1335  # 1,000 + 400 - 50 + 5 + 20 - 40
+    assert "balance_sheet_date" in ev.detail
+    assert ev.detail["balance_sheet_date"] == "2023-12-31"
 
 
 def test_the_registry_knows_the_three_codes_and_their_order_does_not_mix_them_up():
     assert cell_sentence("own_cash_not_recorded") == "sin cifra de caja propia registrada para ese año"
-    assert explain("own_cash_exceeds_liquid").startswith("la caja propia registrada supera")
-    assert explain("own_cash").startswith("caja propia leída")
+    assert explain("own_cash_exceeds_liquid") == (
+        "la caja propia registrada supera la caja que muestra el balance: se aceptó con la cita del informe")
+    assert explain("own_cash") == (
+        "caja propia leída de la página citada del informe y registrada a mano: es un juicio, "
+        "no una cifra del balance")
     assert "own_cash_not_recorded" in PLAIN_ABSENCE
 
 
