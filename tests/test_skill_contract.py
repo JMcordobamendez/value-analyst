@@ -422,9 +422,10 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
 def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
     # a table for people, the ECB (network), and the PDF commands, which need a PDF: test_skill_pdf runs them
     # on a made-up report (``pdf-fetch`` needs a server: test_pdf_cli_pages runs it): the source instead;
-    # ``share-count`` needs a PDF page and a count that cross-checks: test_share_count_cli runs it
+    # ``share-count`` needs a PDF page and a count that cross-checks: test_share_count_cli runs it;
+    # ``own-cash`` needs a PDF and a company with client funds: test_own_cash_cli runs it
     untested = {"accounts", "fx", "pdf-fetch", "pdf-locate", "pdf-rasterise", "pdf-import", "pdf-recheck",
-                "share-count"}
+                "share-count", "own-cash"}
     for name, entry in CONTRACT["commands"].items():
         if name in untested:
             assert all(f'"{field.split(".")[0]}"' in SOURCE for field in entry["reads"]), name
@@ -586,3 +587,13 @@ def test_the_errors_of_share_count_are_the_codes_the_command_can_give():
     text_layer = {"pdf_unreadable", "page_out_of_range"}
     given = raised | text_layer | {"ambiguous", "not_fetched"}
     assert set(CONTRACT["commands"]["share-count"]["errors"]) == given
+
+
+def test_the_errors_of_own_cash_are_the_codes_the_command_can_give():
+    """What the module raises, what it translates from the share-count helpers and what a stored company
+    can give."""
+    from valor.owncash import TRANSLATED
+
+    raised = set(re.findall(r'OwnCashError\(\s*"([a-z_]+)"', module_text("owncash.py")))
+    given = raised | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
+    assert set(CONTRACT["commands"]["own-cash"]["errors"]) == given

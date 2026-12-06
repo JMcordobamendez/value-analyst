@@ -15,15 +15,17 @@ from valor.runfile import sha256_file
 SECRET = "Josemi secret@example.com"
 
 
-def checked_note(world: World, tmp_path, capsys, text, counts=(), documents=()):
-    """A run with one snapshot (and the share counts given), and a note quoting it that passed check-note."""
+def checked_note(world: World, tmp_path, capsys, text, counts=(), documents=(), own=()):
+    """A run with one snapshot (and the share counts and the own cash given), and a note quoting it that
+    passed check-note."""
     url = "https://example.com/r"
     data = tmp_path / "data"
     seed_cache(data / "cache", url, PAGE.encode(), "2026-10-22")
     run = world.copy_to(tmp_path / "notes")
-    if counts or documents:
+    if counts or documents or own:
         saved = json.loads(run.read_text(encoding="utf-8"))
         saved["judgements"]["share_counts"] = list(counts)
+        saved["judgements"]["own_cash"] = list(own)
         saved["documents"] = [*saved["documents"], *documents]
         run.write_text(json.dumps(saved), encoding="utf-8")
     environ = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
@@ -514,3 +516,136 @@ def test_a_pdf_report_with_a_stored_address_stays_citable_in_the_copy(aapl_world
     assert row in original[0] and row in on_copy[0]
     assert json.loads((out / run.name).read_text(encoding="utf-8"))["documents"][-1]["text_path"] == str(
         out / "sources" / f"{sha}.txt")
+
+
+def _own(pdf, ident=1):
+    return {"id": ident, "fiscal_year": 2026, "amount": "548000000", "printed": "548", "scale": "millions",
+            "pdf_sha256": sha256_file(pdf), "pdf_path": str(pdf), "pdf_page": 1, "quotes": ["a b c"],
+            "reason": "r", "cross_check": {}}
+
+
+def _own_listed(entry):  # not `_listed`: the file has one already (line 272), with another signature
+    """The entry report-tables writes among the documents for the PDF a judgement cites."""
+    return {"id": entry["pdf_sha256"], "kind": "pdf_report", "url": f"pdf:{entry['pdf_sha256']}",
+            "filed": None, "text_path": None, "text_sha256": None}
+
+
+def test_the_copy_holds_the_text_of_the_page_an_own_cash_cites_and_the_entry_points_at_it(
+        aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", own=[_own(pdf)])
+    out = tmp_path / "copy"
+    code, made = copy(note, run, out, capsys)
+    assert code == 0 and "sources/own-cash-1.txt" in made["files"]
+    entry = json.loads((out / run.name).read_text(encoding="utf-8"))["judgements"]["own_cash"][0]
+    page = out / "sources" / "own-cash-1.txt"
+    assert entry["text_path"] == str(page) and "pdf_path" not in entry
+    assert "Ordinary Shares issued 141,331,634" in page.read_text(encoding="utf-8")
+    assert entry["text_sha256"] == sha256_file(page)
+
+
+def test_the_pdf_of_an_own_cash_listed_among_the_documents_does_not_stop_the_copy(
+        aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    own = _own(pdf)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", own=[own],
+                                documents=[_own_listed(own)])
+    code, made = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 0, made
+    assert f"sources/{own['pdf_sha256']}.txt" not in made["files"]
+    copied = json.loads((tmp_path / "copy" / run.name).read_text(encoding="utf-8"))
+    assert own["pdf_sha256"] not in [d["id"] for d in copied["documents"]]
+
+
+def test_a_share_count_and_an_own_cash_citing_one_pdf_are_two_pages_and_no_document(
+        aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    count, own = _count(pdf), _own(pdf)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[count],
+                                own=[own], documents=[_listed(count)])
+    code, made = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 0, made
+    assert {"sources/share-count-1.txt", "sources/own-cash-1.txt"} <= set(made["files"])
+    assert f"sources/{count['pdf_sha256']}.txt" not in made["files"]
+
+
+@pytest.mark.parametrize(("change", "code"), [({}, "audit_copy_source_missing"),
+                                              ({"pdf_sha256": "0" * 64}, "audit_copy_source_changed")])
+def test_an_own_cash_whose_pdf_is_gone_or_changed_is_not_copied(aapl_world, tmp_path, capsys, change, code):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n",
+                                own=[_own(pdf) | change])
+    if not change:
+        pdf.unlink()
+    done, out = copy(note, run, tmp_path / "copy", capsys)
+    assert done == 1 and out["error"] == code and "own cash 1" in out["message"]
+    assert not (tmp_path / "copy").exists()
+
+
+@pytest.mark.parametrize("change", [{"id": True}, {"id": "../x"}, {"id": None}, {"pdf_page": True},
+                                    {"pdf_page": "1"}])
+def test_an_own_cash_with_an_odd_id_or_page_is_a_bad_id(aapl_world, tmp_path, capsys, change):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n",
+                                own=[_own(pdf) | change])
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out["error"] == "audit_copy_bad_id"
+    assert not (tmp_path / "copy").exists()
+
+
+def test_two_own_cash_of_one_id_are_a_bad_id(aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n",
+                                own=[_own(pdf), _own(pdf)])
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_bad_id"
+
+
+def test_a_copy_with_its_store_carries_no_path_of_an_own_cash(aapl_world, tmp_path, capsys):
+    import shutil
+    import sqlite3
+    from contextlib import closing
+
+    from run_support import APPLE
+
+    from valor.store import Store
+
+    pdf = _page(tmp_path)
+    mine = tmp_path / "mine.sqlite"
+    shutil.copy(aapl_world.data_dir / "valor.sqlite", mine)
+    store = Store(mine)
+    store.conn.execute(
+        """INSERT INTO own_cash (company_id, fiscal_year, amount, printed, scale, pdf_sha256, pdf_path,
+               pdf_page, quotes, reason, reference, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (APPLE, 2023, "1", "1", "units", sha256_file(pdf), str(pdf), 1, "[]", "r", "{}", "t"))
+    store.conn.commit()
+    store.close()
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", own=[_own(pdf)])
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys, "--store", str(mine))[0] == 0
+    with closing(sqlite3.connect(out / "data" / "valor.sqlite")) as db:
+        assert db.execute("SELECT pdf_path FROM own_cash").fetchall() == [("sources/own-cash-1.txt",)]
+    for path in out.rglob("*"):
+        if path.is_file():
+            assert b"private-analyst-folder" not in path.read_bytes(), path
+
+
+def test_forgetting_the_paths_of_a_store_without_the_own_cash_table_does_not_fail(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    from valor.auditcopy import _forget_paths
+
+    db = tmp_path / "v6.sqlite"
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("CREATE TABLE document (url TEXT, raw_path TEXT, text_path TEXT)")
+        conn.execute("CREATE TABLE share_count (id INTEGER PRIMARY KEY, pdf_path TEXT)")
+        conn.execute("INSERT INTO share_count (pdf_path) VALUES ('/home/x/a.pdf')")
+        conn.commit()
+    failed = None
+    try:
+        _forget_paths(db, tmp_path / "copy", {})  # a store copied before the migration to V7
+    except sqlite3.OperationalError as exc:
+        failed = str(exc)
+    assert failed is None
+    with closing(sqlite3.connect(db)) as conn:
+        assert conn.execute("SELECT pdf_path FROM share_count").fetchall() == [("sources/share-count-1.txt",)]

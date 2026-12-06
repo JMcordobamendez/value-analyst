@@ -173,9 +173,19 @@ Each step names the command it runs; the fields and codes written after a comman
      (`--url`, the address it was downloaded from) and its publication date (`--published`): the report is then stored
      with them and its text, and the sources table shows them. Every quotation must be on that page; a refusal
      says what to fix, and you never loosen a quotation to make it pass.
-   - Every override, every reading and every share count will be a mandatory question of the interrogation.
-     To take one back: `valor override remove <id>`, `valor basis-reading remove <id>` or `valor share-count
-     remove <id>`; after an override or a reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
+   - A company that holds client funds and whose annual report states how much of its cash is its own:
+     record the figure of the latest fiscal year (one figure; the figure of an earlier year only when the
+     note argues from it),
+     with `valor own-cash <TICKER> --fiscal-year <year> --amount <figure as printed> --scale <units|thousands|
+     millions|billions> --pdf <path> --page <N> --quote "<line as printed>" --reason "<why>"` (the same
+     rules as a share count: the digits as printed, every quotation on that page, `--url` and `--published`
+     when the PDF came from the web). It is a second basis of the net debt and the enterprise value, never a
+     replacement of the first: the tables show both. If the report does not state it, record nothing: say
+     so in «Lo que no sé» and warn in the summary that the single basis overstates the cash.
+   - Every override, every reading, every share count and every own cash will be a mandatory question of the
+     interrogation. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
+     `valor share-count remove <id>` or `valor own-cash <TICKER> remove <id>`; after an override or a
+     reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
      that ticker), and after any of them `valor report-tables` again.
    - PDF years: the answer of `valor gaps` has a `pdf` part with what the PDF import quarantined
      (`pdf.quarantine`, each with its `check` and `why`), what stays `pdf.unverified`, the years only one report
@@ -246,8 +256,9 @@ Each step names the command it runs; the fields and codes written after a comman
    `valor interrogation "<note>" "<run file>"`. If it answers `interrogation_invalid`, fix the record or the
    note for every `problems[].code` (`problems[].where` says which entry): `record_shape` is a field of the
    wrong type, `audited_note_missing` and `section_10_missing` are files or sections that must exist before
-   the record is checked, `override_not_removed`, `basis_reading_not_removed` and
-   `share_count_not_removed` need the removal (`valor share-count remove <id>` needs no `valor fetch`; the
+   the record is checked, `override_not_removed`, `basis_reading_not_removed`,
+   `share_count_not_removed` and `own_cash_not_removed` need the removal (`valor share-count remove <id>`
+   needs no `valor fetch`, and neither does `valor own-cash <TICKER> remove <id>`; the
    others need `valor fetch <TICKER>`) and then a new `valor report-tables <TICKER> --run "<run
    file>"`: over the same run file it keeps the `--peers`, `--fcf-window` and `--lynch` of step 5 and says which in `kept_from_run`
    (check them; give one again only to change it). Then fill the holes

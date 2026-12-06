@@ -21,8 +21,9 @@ from valor.runfile import (
 
 def test_a_run_of_apple_lists_its_restated_figures_with_both_reports(aapl_world):
     judgements = judgements_of(aapl_world.run)
-    assert list(judgements) == ["overrides", "restatements", "basis_readings", "share_counts"]
-    assert list(JUDGEMENT_KINDS) == ["overrides", "restatements", "basis_readings", "share_counts"]
+    assert list(judgements) == ["overrides", "restatements", "basis_readings", "share_counts", "own_cash"]
+    assert list(JUDGEMENT_KINDS) == ["overrides", "restatements", "basis_readings", "share_counts",
+                                     "own_cash"]
     assert judgements["overrides"] == []
     restated = judgements["restatements"]
     assert {"cfo", "other_investing"} <= {r["line_item"] for r in restated}  # FY2017, by later 10-Ks
@@ -71,7 +72,7 @@ def test_build_run_always_writes_every_kind():
                       order=[], tables={}, references={}, documents=[], snapshots=[], engine="e",
                       judgements={"overrides": [{"id": 1}]})
     assert built["judgements"] == {"overrides": [{"id": 1}], "restatements": [], "basis_readings": [],
-                                    "share_counts": []}
+                                    "share_counts": [], "own_cash": []}
 
 
 def test_restated_figures_come_out_by_line_then_year_whatever_the_order_they_are_stored_in():
@@ -165,3 +166,9 @@ def test_report_tables_lists_the_share_count_in_force(tmp_path):
     store.close()
     report_tables(root, "--run", str(path))  # a removed count is no judgement of the run any more
     assert judgements_of(json.loads(path.read_text(encoding="utf-8")))["share_counts"] == []
+
+
+def test_a_run_written_before_plan_8_lists_no_own_cash_and_a_damaged_entry_is_an_error():
+    assert judgements_of({"judgements": {"overrides": [], "share_counts": []}})["own_cash"] == []
+    with pytest.raises(RunFileError, match="judgements.own_cash"):
+        judgements_of({"judgements": {"own_cash": "1"}})

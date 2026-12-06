@@ -21,7 +21,8 @@ def test_the_share_count_is_a_mandatory_kind_dealt_first_to_the_third_auditor():
     assert [turn_of(kind, 1) for kind in ("override", "basis_reading", "share_count")] == [0, 1, 2]
     assert REMOVE_COMMAND == {"override": "valor override remove",
                               "basis_reading": "valor basis-reading remove",
-                              "share_count": "valor share-count remove"}
+                              "share_count": "valor share-count remove",
+                              "own_cash": "valor own-cash <company> remove"}
 
 
 def test_every_map_of_the_kinds_has_the_same_keys():
@@ -50,7 +51,8 @@ def test_the_guides_and_the_auditor_schema_name_every_kind_and_every_removal_cod
 def test_the_removal_message_asks_for_a_fetch_only_where_a_fetch_changes_the_figures(
         aapl_world, tmp_path, capsys):
     notes = {}
-    for kind, key in (("basis_reading", "basis_readings"), ("share_count", "share_counts")):
+    for kind, key in (("basis_reading", "basis_readings"), ("share_count", "share_counts"),
+                      ("own_cash", "own_cash")):
         note, run = prepared(aapl_world, tmp_path / kind, capsys, questions=[_unsupported(kind)],
                              note_text=NOTE.replace("no la sé.", "no la sé. La línea que daba el juicio."))
         note.write_text(note.read_text(encoding="utf-8").replace(
@@ -62,6 +64,7 @@ def test_the_removal_message_asks_for_a_fetch_only_where_a_fetch_changes_the_fig
     assert "`valor fetch`" in notes["basis_reading"]
     assert "`valor fetch`" not in notes["share_count"]
     assert "`report-tables --run`" in notes["share_count"]
+    assert "`valor fetch`" not in notes["own_cash"]
 
 
 def test_the_unknown_kind_messages_name_every_kind_there_is():

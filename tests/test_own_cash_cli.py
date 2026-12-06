@@ -11,10 +11,10 @@ from pdf_support import make_pdf
 from test_owncash import GOOD, LEI, PAGE, facts
 
 import valor.quote as market
-from valor.cli import READ_ONLY_COMMANDS, build_context, main
+from valor.cli import READ_ONLY_COMMANDS, _with_count_pdfs, build_context, main
 from valor.config import load_config
 from valor.model import Source
-from valor.runfile import sha256_file
+from valor.runfile import judgements_of, sha256_file
 from valor.store import Company, Document, Store
 
 
@@ -316,3 +316,31 @@ def test_metrics_uses_the_own_cash_while_it_is_recorded_and_not_after_removing_i
     assert run(env, "own-cash", "ACM", "remove", str(ident))[0] == 0
     again = run(env, "metrics", "ACM", "--years", "1")[1]
     assert "net_debt_own_cash" not in again["series"]["solidity"] and "own_cash" not in again["market"]
+
+
+def test_report_tables_lists_the_own_cash_in_force_and_the_pdf_it_rests_on(world, tmp_path):
+    env, pdf = world
+    make_analysable(env)
+    ident = record(env, pdf)[1]["id"]
+    path = tmp_path / "notes" / "acme.json"
+    assert run(env, "report-tables", "ACM", "--run", str(path))[0] == 0
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    listed = judgements_of(saved)["own_cash"]
+    assert len(listed) == 1
+    (entry,) = listed
+    assert entry["id"] == ident and entry["fiscal_year"] == 2026 and entry["amount"] == "548000000"
+    assert entry["pdf_page"] == 1 and entry["quotes"] and entry["cross_check"]["exceeds_liquid"] is False
+    digest = entry["pdf_sha256"]
+    assert [d["id"] for d in saved["documents"]].count(digest) == 1
+    assert run(env, "own-cash", "ACM", "remove", str(ident))[0] == 0
+    assert run(env, "report-tables", "ACM", "--run", str(path))[0] == 0  # a removed one is no judgement
+    assert judgements_of(json.loads(path.read_text(encoding="utf-8")))["own_cash"] == []
+
+
+def test_a_pdf_cited_by_a_count_and_by_an_own_cash_is_listed_once():
+    from types import SimpleNamespace
+
+    same, other = SimpleNamespace(pdf_sha256="a" * 64), SimpleNamespace(pdf_sha256="b" * 64)
+    listed = _with_count_pdfs([], [same, other, same])
+    assert listed == [{"id": digest, "kind": "pdf_report", "url": f"pdf:{digest}", "filed": None,
+                       "text_path": None, "text_sha256": None} for digest in ("a" * 64, "b" * 64)]

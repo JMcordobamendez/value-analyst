@@ -56,14 +56,16 @@ runtime resolves a model name differently, write the model that really ran. The 
 three different models.
 
 **Mandatory questions.** One for each judgement of the run: the overrides of `judgements.overrides`, the
-readings of `judgements.basis_readings` and the share counts of `judgements.share_counts`. Its turn is
-fixed by its id: override 1 goes to auditor A, 2 to B, 3 to C, 4 to A again, and so on; reading 1 goes
-to B, 2 to C, 3 to A; share count 1 goes to C, 2 to A, 3 to B. Removing one judgement never moves the
-turn of the others. Each is a question with `"mandatory": {"kind": "override", "id": <id>}` (or
-`"basis_reading"`, or `"share_count"`), asked by that auditor alone, outside its cap. The page a share
-count cites is in each copy as `sources/share-count-<id>.txt` (its `text_path` in `judgements.share_counts`):
-an answer may quote it as `"kind": "cita"` with `"source": "share-count-<id>"`, and the quotation must be
-in that page. Each entry of `judgements.share_counts` says whose count it is, by the id of its
+readings of `judgements.basis_readings`, the share counts of `judgements.share_counts` and the own cash
+of `judgements.own_cash`. Its turn is fixed by its id: override 1 goes to auditor A, 2 to B, 3 to C, 4 to A again, and so on; reading 1 goes
+to B, 2 to C, 3 to A; share count 1 goes to C, 2 to A, 3 to B; own cash 1 goes to B, 2 to C, 3 to A.
+Removing one judgement never moves the turn of the others. Each is a question with `"mandatory": {"kind": "override", "id": <id>}` (or
+`"basis_reading"`, `"share_count"` or `"own_cash"`), asked by that auditor alone, outside its cap. The
+page a share count cites is in each copy as `sources/share-count-<id>.txt` (its `text_path` in
+`judgements.share_counts`): an answer may quote it as `"kind": "cita"` with `"source":
+"share-count-<id>"`, and the quotation must be in that page. The page an own cash cites is in each copy
+as `sources/own-cash-<id>.txt` (its `text_path` in `judgements.own_cash`), and an answer quotes it with
+`"source": "own-cash-<id>"` in the same way. Each entry of `judgements.share_counts` says whose count it is, by the id of its
 company: the company's own or a competitor's, whose count gives its shares in the table of comparables
 (an entry written by an older run has no company, and is the company's). The mandatory question about a
 competitor's count names the competitor, so that a reader of section 11 knows whose shares it asks about.
@@ -206,13 +208,15 @@ A question you were told to record carries `"imposed": true`. In a round, `brief
 `templates/interrogation.example.json` is a complete example. Then:
 
 1. `valor interrogation "<note>" "<run file>"`. Fix every `problems[].code` and run it again. If it answers
-   `override_not_removed` (or `basis_reading_not_removed`, or `share_count_not_removed`), the interrogation
+   `override_not_removed` (or `basis_reading_not_removed`, `share_count_not_removed` or
+   `own_cash_not_removed`), the interrogation
    did not support that judgement: `valor override remove <id>` (or `valor basis-reading remove <id>`,
-   or `valor share-count remove <id>`), `valor fetch <TICKER> --years 12` (not after a share count),
+   `valor share-count remove <id>` or `valor own-cash <company> remove <id>`), `valor fetch <TICKER>
+   --years 12` (not after a share count or an own cash),
    `valor report-tables <TICKER> --run "<run file>"` again (it drops section 11; it keeps the peers, the
    window and the category of the run, and lists them in `kept_from_run`), fix the note where its figures
    now say `missing:no_mapping` (after a share count, where the market capitalisation is now
-   missing), `render-note`, `check-note`, and `valor interrogation` once more.
+   missing; after an own cash, where the rows «solo caja propia» are gone), `render-note`, `check-note`, and `valor interrogation` once more.
 2. Fill the holes «tras el interrogatorio» of the note (`{{valor-table:interrogation}}` alone on its line
    in section 11, the theses, the verdicts of the overrides, the withdrawals in section 10), then `valor
    render-note` and `valor check-note`: the note is final only when check-note passes on it as it stands

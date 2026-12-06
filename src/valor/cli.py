@@ -462,9 +462,9 @@ def _documents(ctx: Context, company: Company):
 
 
 def _with_count_pdfs(documents: list[dict[str, Any]], counts: Sequence[Any]) -> list[dict[str, Any]]:
-    """The documents with the PDF each share count rests on, unless the store lists it already: a figure
-    of the run must trace to a source of the table. The PDF has no stored text here (the count cites its
-    page), so a citation to it fails loudly, as with any document whose text is gone."""
+    """The documents with the PDF each share count or own cash rests on, unless the store lists it already:
+    a figure of the run must trace to a source of the table. The PDF has no stored text here (the count
+    cites its page), so a citation to it fails loudly, as with any document whose text is gone."""
     listed = {d["id"] for d in documents}
     extra = []
     for count in counts:
@@ -1443,7 +1443,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         [*share_counts_for(ctx.store, company.company_id),
          *(c for peer in peers for c in share_counts_for(ctx.store, peer.company.company_id))],
         key=lambda c: c.id)
-    documents = _with_count_pdfs(document_entries(_documents(ctx, company)), counts)
+    owns = own_cash_for(ctx.store, company.company_id)  # the main company's, not a peer's
+    documents = _with_count_pdfs(document_entries(_documents(ctx, company)), [*counts, *owns])
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))
     tables = with_sources(made, documents, [])  # without a run there are no snapshots to list
@@ -1467,7 +1468,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                        f"mapping {ctx.mapping_for(company).version}",
                 judgements={"overrides": in_force, "restatements": restated_figures(accounts),
                             "basis_readings": readings,
-                            "share_counts": [c.as_entry() for c in counts]}))
+                            "share_counts": [c.as_entry() for c in counts],
+                            "own_cash": [o.as_entry() for o in owns]}))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values())}
     if not recent["available"]:

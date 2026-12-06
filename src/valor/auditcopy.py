@@ -4,8 +4,8 @@ text) and the read-only valor commands … They never get vault access»).
 
 The copy holds the note, the run with the paths of every stored text rewritten to the copy, the note's
 check result, the text of every document and snapshot the run lists (each checked against the hash the
-run recorded; the one exception is the PDF of a share count, which has no text and is not listed: its page
-is copied instead) and, if asked, a copy of the database for the read-only commands
+run recorded; the one exception is the PDF of a share count or an own cash, which has no text and is not
+listed: its page is copied instead) and, if asked, a copy of the database for the read-only commands
 (``valor --copy <copy> metrics ...``). It never reads the configuration and
 never writes outside the folder it is given, which must be new or empty and outside the folder of the
 analysis (the auditors must not reach the record of the interrogation or each other's copies). Before it
@@ -55,15 +55,26 @@ def _checked_id(entry: dict[str, Any], seen: set[str]) -> str:
     return ident
 
 
+# The judgements that cite a page of a PDF, by their key in ``judgements``: the prefix of the page in the copy
+# (``sources/<prefix>-<id>.txt``) and what the messages call one.
+PAGE_JUDGEMENTS = {"share_counts": ("share-count", "share count"), "own_cash": ("own-cash", "own cash")}
+
+
+def _cited(run: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Every judgement of the run that cites a page, with the key of its kind in ``judgements``."""
+    judgements = run.get("judgements") or {}
+    return [(key, entry) for key in PAGE_JUDGEMENTS for entry in judgements.get(key, [])]
+
+
 def _is_count_pdf(entry: dict[str, Any], run: dict[str, Any]) -> bool:
-    """The entry ``report-tables`` writes for the PDF a share count cites, exactly as it writes it: no text
-    (the count's own page is the source, copied as ``share-count-<id>``). Nothing else is skipped."""
+    """The entry ``report-tables`` writes for the PDF a share count or an own cash cites, exactly as it writes
+    it: no text (the page each cites is the source, copied as ``share-count-<id>`` or ``own-cash-<id>``).
+    Nothing else is skipped."""
     ident = entry.get("id")
-    counts = (run.get("judgements") or {}).get("share_counts", [])
     return (isinstance(ident, str) and entry.get("kind") == "pdf_report"
             and entry.get("url") == f"pdf:{ident}"
             and not entry.get("text_path") and entry.get("text_sha256") is None
-            and any(c.get("pdf_sha256") == ident for c in counts))
+            and any(c.get("pdf_sha256") == ident for _, c in _cited(run)))
 
 
 def _copy_text(entry: dict[str, Any], folder: Path, seen: set[str]) -> dict[str, Any]:
@@ -82,23 +93,24 @@ def _copy_text(entry: dict[str, Any], folder: Path, seen: set[str]) -> dict[str,
     return dict(entry)
 
 
-def _count_name(entry: dict[str, Any]) -> str:
+def _count_name(entry: dict[str, Any], key: str = "share_counts") -> str:
+    prefix, label = PAGE_JUDGEMENTS[key]
     ident = entry.get("id")
     if type(ident) is not int or ident < 1:  # a bool or a string would be a file name of its own
-        raise AuditCopyError("audit_copy_bad_id", f"{ident!r}: the id of a share count is a whole number")
-    return f"share-count-{ident}"
+        raise AuditCopyError("audit_copy_bad_id", f"{ident!r}: the id of a {label} is a whole number")
+    return f"{prefix}-{ident}"
 
 
-def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str]) -> str:
-    """The text of the page a share count cites, copied as a source: the auditor and the judge can only read
-    the copy, and the count stands on that page. A PDF that is gone, unreadable or no longer the one the run
-    recorded is no copy."""
-    name = _count_name(entry)
+def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str], key: str) -> str:
+    """The text of the page a share count or an own cash cites, copied as a source: the auditor and the judge
+    can only read the copy, and the judgement stands on that page. A PDF that is gone, unreadable or no longer
+    the one the run recorded is no copy."""
+    name = _count_name(entry, key)
     if name in seen:
         raise AuditCopyError("audit_copy_bad_id", f"{name!r}: a source id appears once in the run")
     seen.add(name)
     pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
-    label = f"share count {entry.get('id')}"
+    label = f"{PAGE_JUDGEMENTS[key][1]} {entry.get('id')}"
     if type(page) is not int:
         raise AuditCopyError("audit_copy_bad_id", f"{label}: the cited page is a whole number, not {page!r}")
     try:
@@ -117,30 +129,30 @@ def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str]) -> str
 
 
 def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> dict[str, Any]:
-    """The run with every stored text read from ``folder/sources``, and every share count reading the text
-    of its page there (its ``pdf_path`` is a path of the analyst's machine and does not travel)."""
+    """The run with every stored text read from ``folder/sources``, and every share count and own cash reading
+    the text of its page there (its ``pdf_path`` is a path of the analyst's machine and does not travel)."""
     def point(entry: dict[str, Any]) -> dict[str, Any]:
         return {**entry, "text_path": str(folder / "sources" / f"{entry['id']}.txt")}
 
-    def point_count(entry: dict[str, Any]) -> dict[str, Any]:
+    def point_page(key: str, entry: dict[str, Any]) -> dict[str, Any]:
         kept = {k: v for k, v in entry.items() if k != "pdf_path"}
-        name = _count_name(entry)
+        name = _count_name(entry, key)
         return {**kept, "text_path": str(folder / "sources" / f"{name}.txt"), "text_sha256": hashes[name]}
     judgements = run.get("judgements") or {}
     # the PDF of a count has no text file in the copy: not listed, so nothing points at a missing file
     kept = [point(d) for d in run.get("documents", []) if not _is_count_pdf(d, run)]
     return {**run, "documents": kept,
             "snapshots": [point(s) for s in run.get("snapshots", [])],
-            "judgements": {**judgements,
-                           "share_counts": [point_count(c) for c in judgements.get("share_counts", [])]}}
+            "judgements": {**judgements, **{key: [point_page(key, c) for c in judgements.get(key, [])]
+                                            for key in PAGE_JUDGEMENTS}}}
 
 
 def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
     """The copied store holds paths of the analyst's machine (the stored documents, the PDF of a share
     count). Each document the run lists reads its text in the copy (``out/sources/<id>.txt``, so the tables
     of the copy say what the original's do); the other paths are blanked, as no read-only command opens
-    them. A share count shows the copy's own text of its page. The file is rebuilt (``VACUUM``): an
-    UPDATE alone leaves the old paths in the free pages when ``secure_delete`` is off."""
+    them. A share count or an own cash shows the copy's own text of its page. The file is rebuilt
+    (``VACUUM``): an UPDATE alone leaves the old paths in the free pages when ``secure_delete`` is off."""
     db = sqlite3.connect(copied, isolation_level=None)
     try:
         db.execute("BEGIN")
@@ -149,6 +161,8 @@ def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
             db.execute("UPDATE document SET text_path = ? WHERE url = ?",
                        (str(out / "sources" / f"{ident}.txt"), url))
         db.execute("UPDATE share_count SET pdf_path = 'sources/share-count-' || id || '.txt'")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'own_cash'").fetchone():
+            db.execute("UPDATE own_cash SET pdf_path = 'sources/own-cash-' || id || '.txt'")
         db.execute("COMMIT")
         db.execute("VACUUM")
     finally:
@@ -192,8 +206,9 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
                 _checked_id(entry, seen)  # one entry, once, like any source; its page is copied below
                 continue
             _copy_text(entry, texts, seen)
-        hashes = {_count_name(c): _copy_count_page(c, texts, seen)
-                  for c in (run.get("judgements") or {}).get("share_counts", [])}
+        hashes = {}
+        for key, entry in _cited(run):
+            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)
         (work / note.name).write_bytes(note.read_bytes())
         shutil.copyfile(checked, check_path(work / run_path.name))
         if store is not None:

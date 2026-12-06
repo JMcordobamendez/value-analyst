@@ -74,10 +74,11 @@ TYPES = ("dato", "cita", "juicio", "omision")
 OUTCOMES = ("sostenida", "corregida", "disputada", "no_lo_se")
 VERDICTS = ("respaldada", "no_respaldada", "disputada")
 MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings",
-                   "share_count": "share_counts"}
+                   "share_count": "share_counts", "own_cash": "own_cash"}
 # The turn of a mandatory question is fixed by the judgement itself, never by its place in a list: removing
-# one override (as the interrogation may ask) must not move the turn of the others.
-TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2}
+# one override (as the interrogation may ask) must not move the turn of the others. The three offsets are
+# taken: the own cash shares the reading's, and the turn rotates with the id all the same.
+TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 1}
 # The commands whose saved output may back an answer: they only read the store.
 READ_ONLY = ("find", "accounts", "gaps", "metrics", "graham", "latest", "compare", "report-tables", "status")
 # Abbreviations whose full stops end no sentence.
@@ -155,7 +156,7 @@ def squash(text: str) -> str:
 
 def mandatory_items(run: dict[str, Any]) -> list[tuple[str, int]]:
     """The judgements of the run that each need their question, in the order they are dealt to the
-    auditors: the overrides, then the readings, each by id."""
+    auditors: the overrides, the readings, the share counts and the own cash, each by id."""
     found = judgements_of(run)
     return [(kind, item["id"]) for kind, key in MANDATORY_KINDS.items()
             for item in sorted(found[key], key=lambda i: i["id"])]
@@ -380,19 +381,26 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
 # ---- the answers: evidence, rounds and the outcome (Task 8) ------------------------------------------
 
 
-def _share_count_page(run: dict[str, Any], ident: str, cache: dict) -> Source | None:
-    """The page a share count of the run cites, as a source an answer may quote: ``share-count-<id>``. In the
-    audit copy the entry has the text of the page (``text_path``); in the analyst's run it has the PDF, whose
-    page is read here, once, into a file of the folder the cache keeps. ``None`` if the run has no such
-    count. A page that cannot be read gives a source with no text, which verify refuses by its code."""
-    entry = next((c for c in judgements_of(run)["share_counts"]
-                  if type(c.get("id")) is int and ident == f"share-count-{c['id']}"), None)
+# The pages a judgement cites, as sources an answer may quote: the name of the source is the prefix and the id
+# (``share-count-1``, ``own-cash-1``), and the value is where the run lists those judgements.
+PAGE_SOURCES = {"share-count": "share_counts", "own-cash": "own_cash"}
+
+
+def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | None:
+    """The page a share count or an own cash of the run cites, as a source an answer may quote:
+    ``share-count-<id>`` or ``own-cash-<id>``. In the audit copy the entry has the text of the page
+    (``text_path``); in the analyst's run it has the PDF, whose page is read here, once, into a file of the
+    folder the cache keeps. ``None`` if the run has no such judgement. A page that cannot be read gives a
+    source with no text, which verify refuses by its code."""
+    judged = judgements_of(run)
+    entry = next((c for prefix, key in PAGE_SOURCES.items() for c in judged[key]
+                  if type(c.get("id")) is int and ident == f"{prefix}-{c['id']}"), None)
     if entry is None:
         return None
     if entry.get("text_path"):
         return Source(ident, "web", entry["text_path"], entry.get("text_sha256"))
 
-    key = ("share-count", ident)
+    key = ("judgement-page", ident)
     if key not in cache:
         pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
         # a PDF that is gone or is not the recorded one is the source itself: verify then says «changed» or
@@ -426,7 +434,7 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict)
     if kind == "cita":
         source = sources_of(run).get(str(item.get("source")))
         if source is None:
-            source = _share_count_page(run, str(item.get("source")), cache)
+            source = _judgement_page(run, str(item.get("source")), cache)
         if source is None:
             return f"{item.get('source')!r} is neither a document nor a snapshot of this run"
         problem = verify(str(item.get("quote") or ""), source, str(item.get("locator") or ""), cache)
@@ -565,11 +573,13 @@ SHOWN_VERDICT = {"respaldada": "respaldada", "no_respaldada": "no respaldada", "
                  None: "— (sin juez: retirada)"}
 SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "omisión"}
 SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base",
-              "share_count": "recuento de acciones"}
+              "share_count": "recuento de acciones", "own_cash": "caja propia"}
 REMOVE_COMMAND = {"override": "valor override remove", "basis_reading": "valor basis-reading remove",
-                  "share_count": "valor share-count remove"}
+                  "share_count": "valor share-count remove", "own_cash": "valor own-cash <company> remove"}
 NOT_REMOVED = {"override": "override_not_removed", "basis_reading": "basis_reading_not_removed",
-               "share_count": "share_count_not_removed"}
+               "share_count": "share_count_not_removed", "own_cash": "own_cash_not_removed"}
+# The kinds whose removal changes what the next run calculates, not the facts a fetch stores.
+NO_FETCH = ("share_count", "own_cash")
 # The characters of a cell per printed line, for the lines of the table (``report.row_lines``). The table
 # is printed on portrait pages at 8 pt, where the question column holds 62 to 73 characters a line
 # (measured on the five pages of the Golar LNG interrogation: 559 characters in 9 lines, 493 in 7, 1173
@@ -696,8 +706,9 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
         listed = [i for i in judged[MANDATORY_KINDS[item["kind"]]] if i["id"] == item["id"]]
         if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry
             command = REMOVE_COMMAND[item["kind"]]
-            # an override or a reading changes the figures a fetch stores; a share count only the next run
-            again = "`report-tables --run`" if item["kind"] == "share_count" else (
+            # an override or a reading changes the figures a fetch stores; a share count or an own cash
+            # only the next run
+            again = "`report-tables --run`" if item["kind"] in NO_FETCH else (
                 "`valor fetch` and `report-tables --run`")
             problems.append(Problem(NOT_REMOVED[item["kind"]],
                                     f"questions[{q['id']}]",

@@ -18,7 +18,8 @@ sentences: it is yours alone and goes into the record beside the answers.
 **What you have.** Only the folder you are given (your audit copy): the note, its run file, its
 `.check.json`, the stored text of every document and snapshot in `sources/`, for each share count of
 `judgements.share_counts`, the text of the page it cites (`sources/share-count-<id>.txt`, its `text_path`),
-and `MANIFEST.json`. If
+for each own cash of `judgements.own_cash`, the text of the page it cites (`sources/own-cash-<id>.txt`,
+its `text_path`), and `MANIFEST.json`. If
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, written as the manifest says: `valor --copy "<your folder>" <command> ...`. You may search and fetch the web for contrary evidence, under
 the same tiers as the note (A official, B the company, C independent, D customers and employees, never
@@ -53,7 +54,7 @@ start with `valor`, and anything else is refused. Read, Grep and Glob are for lo
      "questions": [{"type": "dato|cita|juicio|omision",
                     "anchor": "<the exact sentence, figure or table cell of the note>",
                     "text": "<the question>", "sources": ["<ids you stored, if any>"],
-                    "mandatory": {"kind": "override|basis_reading|share_count", "id": <the id you were given>}}]}
+                    "mandatory": {"kind": "override|basis_reading|share_count|own_cash", "id": <the id you were given>}}]}
 
 `mandatory` is on each mandatory question you were given, and only on those.
 
@@ -95,11 +96,13 @@ Rules of the questions:
 - **no digits anywhere in your thesis or your questions**: they go into a table where no number can be
   checked. Name a figure by its line and period in words, or anchor the question to it.
 
-You may also be given mandatory questions: one per mapping override, basis reading or share count of the
+You may also be given mandatory questions: one per mapping override, basis reading, share count or own cash of the
 run (`judgements` in the run file) whose turn is yours. Ask each one, outside your ten and outside your
 two `dato`. For a mapping override: is the concept really this chart line, on the same basis, for every
 period it covers? For a basis reading: does the cited filing say this method of adoption, for this first
 year, in the passage quoted? For a share count: is the cited PDF this company's annual report, and are
-these the shares issued minus the treasury shares at that date, as the cited page prints them? A figure
+these the shares issued minus the treasury shares at that date, as the cited page prints them? For an own cash: is the cited PDF this company's annual
+report, and does the cited page print this amount as cash of the company itself, apart from the money it
+holds for its clients? A figure
 a later filing restated is no mandatory question, but you may ask, among your ten, whether the note
 cites the report that restated it and what that report says.

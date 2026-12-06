@@ -414,7 +414,8 @@ def test_an_anchor_the_comparison_cannot_place_is_not_taken_as_gone():
     assert anchor_left("La calle es larga hoy.", "la straße es larga", "") is True
 
 
-ASKER = {"override": "A", "basis_reading": "B", "share_count": "C"}  # the turn of id 1 of each kind
+# the turn of id 1 of each kind
+ASKER = {"override": "A", "basis_reading": "B", "share_count": "C", "own_cash": "B"}
 
 
 def _unsupported(kind, ident=1):

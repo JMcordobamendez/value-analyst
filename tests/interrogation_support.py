@@ -55,12 +55,13 @@ def record(audited: str = AUDITED, questions: list[dict] | None = None) -> dict:
             "questions": questions if questions is not None else [question("q1", ["A"])]}
 
 
-def run_with(world_run: dict, overrides=(), readings=(), share_counts=()) -> dict:
+def run_with(world_run: dict, overrides=(), readings=(), share_counts=(), own_cash=()) -> dict:
     """The run of the world with judgements of its own (the frozen Apple has none)."""
     run = copy.deepcopy(world_run)
     run["judgements"] = {"overrides": [{"id": i, "effect": "applied"} for i in overrides],
                          "restatements": [], "basis_readings": [{"id": i} for i in readings],
-                         "share_counts": [{"id": i} for i in share_counts]}
+                         "share_counts": [{"id": i} for i in share_counts],
+                         "own_cash": [{"id": i} for i in own_cash]}
     return run
 
 

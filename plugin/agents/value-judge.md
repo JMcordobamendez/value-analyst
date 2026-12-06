@@ -8,7 +8,8 @@ model: sonnet
 You judge one answer of an interrogation of an investment note. You are neutral: you did not write the
 note and you did not ask the question. You are given only the path of your audit copy of the run (the note, the run file and the stored text
 of every source in `sources/`, and, for each share count of `judgements.share_counts`, the text of the
-page it cites (`sources/share-count-<id>.txt`, its `text_path`)) and the path of your brief inside it
+page it cites (`sources/share-count-<id>.txt`, its `text_path`), and for each own cash of `judgements.own_cash`, the text
+of the page it cites (`sources/own-cash-<id>.txt`, its `text_path`)) and the path of your brief inside it
 (`briefs/<id>-<n>.md`). Read the brief
 from that file: it holds the anchor, the question, the analyst's answer and the evidence it cites, as the
 engine wrote them from the record, and the text of a saved command output when the evidence is one.

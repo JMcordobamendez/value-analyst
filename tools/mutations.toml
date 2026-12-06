@@ -27353,3 +27353,141 @@ old = '''names=", ".join(funds)'''
 new = '''names="".join(funds)'''
 tests = ["tests/test_basis_labels.py"]
 note = "the companies with client funds are listed without a separator"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/runfile.py"
+old = '''JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings", "share_counts", "own_cash")'''
+new = '''JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings", "share_counts")'''
+tests = ["tests/test_run_judgements.py", "tests/test_own_cash_judgement.py"]
+note = "the run does not list the own cash"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''                   "share_count": "share_counts", "own_cash": "own_cash"}'''
+new = '''                   "share_count": "share_counts"}'''
+tests = ["tests/test_own_cash_judgement.py", "tests/test_share_count_judgement.py"]
+note = "the own cash is no mandatory question"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 1}'''
+new = '''TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 2}'''
+tests = ["tests/test_own_cash_judgement.py"]
+note = "the own cash goes to another auditor"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''"own_cash": "own_cash_not_removed"}'''
+new = '''"own_cash": "share_count_not_removed"}'''
+tests = ["tests/test_own_cash_judgement.py", "tests/test_share_count_judgement.py"]
+note = "an unsupported own cash is refused with the code of a share count"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''PAGE_SOURCES = {"share-count": "share_counts", "own-cash": "own_cash"}'''
+new = '''PAGE_SOURCES = {"share-count": "share_counts"}'''
+tests = ["tests/test_own_cash_judgement.py"]
+note = "an answer cannot quote the page of an own cash"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''NO_FETCH = ("share_count", "own_cash")'''
+new = '''NO_FETCH = ("share_count",)'''
+tests = ["tests/test_own_cash_judgement.py", "tests/test_share_count_judgement.py"]
+note = "removing an own cash asks for a fetch"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''"own_cash": "valor own-cash <company> remove"}'''
+new = '''"own_cash": "valor own-cash remove"}'''
+tests = ["tests/test_own_cash_judgement.py", "tests/test_share_count_judgement.py"]
+note = "the removal command of an own cash is not the real one"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/auditcopy.py"
+old = '''PAGE_JUDGEMENTS = {"share_counts": ("share-count", "share count"), "own_cash": ("own-cash", "own cash")}'''
+new = '''PAGE_JUDGEMENTS = {"share_counts": ("share-count", "share count")}'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copy holds no page of an own cash"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/auditcopy.py"
+old = '''            db.execute("UPDATE own_cash SET pdf_path = 'sources/own-cash-' || id || '.txt'")'''
+new = '''            db.execute("UPDATE own_cash SET pdf_path = pdf_path")'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copied store keeps the path of the analyst's PDF"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/auditcopy.py"
+old = '''        if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'own_cash'").fetchone():'''
+new = '''        if True:'''
+tests = ["tests/test_audit_copy.py"]
+note = "a store copied before the V7 migration breaks the copy"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/cli.py"
+old = '''                            "own_cash": [o.as_entry() for o in owns]}))'''
+new = '''                            "own_cash": []}))'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "report-tables forgets to list the own cash"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/cli.py"
+old = '''document_entries(_documents(ctx, company)), [*counts, *owns])'''
+new = '''document_entries(_documents(ctx, company)), counts)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "the PDF of an own cash is not among the documents"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''"basis_reading": "basis_readings",
+                   "share_count": "share_counts", "own_cash": "own_cash"}'''
+new = '''"basis_reading": "basis_readings",
+                   "own_cash": "own_cash"}'''
+tests = ["tests/test_share_count_judgement.py", "tests/test_interrogation_record.py"]
+note = "the share count is not a mandatory question"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''NO_FETCH = ("share_count", "own_cash")'''
+new = '''NO_FETCH = ("own_cash",)'''
+tests = ["tests/test_share_count_judgement.py"]
+note = "a share count is told to fetch again"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''source = _judgement_page(run, str(item.get("source")), cache)'''
+new = '''source = None'''
+tests = ["tests/test_interrogation_answers.py", "tests/test_own_cash_judgement.py"]
+note = "an answer cannot cite the page of a share count or of an own cash"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''if type(c.get("id")) is int and ident == f"{prefix}-{c['id']}"), None)'''
+new = '''if str(c.get("id")) in ident), None)'''
+tests = ["tests/test_interrogation_answers.py", "tests/test_own_cash_judgement.py"]
+note = "the id of a page source has aliases"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/auditcopy.py"
+old = '''            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)'''
+new = '''            hashes[_count_name(entry, key)] = "0" * 64'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copy does not hold the page of a share count or of an own cash"
