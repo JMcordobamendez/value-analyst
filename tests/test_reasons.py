@@ -46,6 +46,17 @@ def test_a_nested_reason_translates_its_inside_with_the_same_registry():
         "falta «Precio»: sin cotización guardada: `valor quote` la guarda")
 
 
+def test_a_line_missing_in_the_interim_balance_is_named_and_keeps_its_inside():
+    # latest.py rewrites the synthetic year of the interim balance sheet as ``@interim``
+    code = "missing_input:marketable_current@interim(ambiguous_concept:us-gaap:MarketableSecurities)"
+    text, years = cell_text(code)
+    assert years == () and "{years}" not in text
+    assert text == ("falta «Valores negociables, corrientes» del balance intermedio: el concepto del "
+                    "informe puede ser esta línea, otra línea parecida o un total que las suma")
+    assert cell_sentence("missing_input:cash@interim") == (
+        "falta «Efectivo y equivalentes» del balance intermedio")
+
+
 def test_a_year_is_said_once_however_deep_the_reason_goes():
     code = "missing_input:ebit(insufficient_history:revenue@2016)"
     text, years = cell_text(code)
@@ -562,3 +573,14 @@ def test_the_raw_code_pattern_catches_engine_codes_and_not_spanish():
                  "cifras: 1,3x ✓", "valor share-count", "Deuda financiera neta / EBIT",
                  "sources/share-count-2.txt", "NL0015001W49", "plx:CurrentBorrowings"):
         assert not RAW_CODE.search(text), text
+
+
+GRAHAM_HEADS = ("fails:", "cannot_check:", "fails_in:", "no_figure_in:", "no_figure:",
+                "start_eps_not_positive", "per_x_pb=", "dividends_not_tagged:")
+
+
+def test_every_head_of_graham_has_a_family_and_is_in_the_source():
+    source = (SRC / "metrics" / "graham.py").read_text(encoding="utf-8")
+    for head in GRAHAM_HEADS:
+        assert explain(head) is not None, head
+        assert head.rstrip(":=") in source, head  # the list is honest: graham.py still writes it

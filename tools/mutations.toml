@@ -25666,3 +25666,52 @@ old = '''"concepto ambiguo: puede ser la línea, otra línea parecida o un total
 new = '''"concepto ambiguo: puede ser la línea, su hermana o la suma de ambas",'''
 tests = ["tests/test_reasons.py"]
 note = "the family sentence of an ambiguous concept says «su hermana» again"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''        self._years[template].update(years)'''
+new = '''        self._years[template].update(())'''
+tests = ["tests/test_report_reasons.py"]
+note = "notes that differ in the year forget the years"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''        return f"{NO_VALUE} [{notes.reason(cell.get('reason') if cell else 'not_computed')}]"'''
+new = '''        return f"{NO_VALUE} [{notes.ref(cell.get('reason') if cell else 'not_computed')}]"'''
+tests = ["tests/test_report_reasons.py"]
+note = "a missing figure footnotes the raw code again"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''        text += f" [{notes.ref('tratada como 0: ' + ', '.join(name_es(z) for z in zeros))}]"'''
+new = '''        text += f" [{notes.ref('tratada como 0: ' + ', '.join(zeros))}]"'''
+tests = ["tests/test_report_reasons.py"]
+note = "the assumed zero names the lines by their ids"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''                extra.append(SPLIT_WARNING_ES.format(
+                    why=clean(reasons.cell_sentence(f"share_count_check:{check}"))))'''
+new = '''                extra.append(SPLIT_WARNING.format(check=clean(check)))'''
+tests = ["tests/test_report_reasons.py"]
+note = "the split warning goes back to English"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''clean(reasons.explain_graham(why)) or NO_VALUE,'''
+new = '''clean(why) or NO_VALUE,'''
+tests = ["tests/test_report_reasons.py"]
+note = "the Graham reason is printed raw"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''    out = [f"Precio: {'; '.join(parts)}"] if parts else []'''
+new = '''    out = [f"Precio: {'; '.join(parts)} ({', '.join(codes)})"] if parts else []'''
+tests = ["tests/test_report.py"]
+note = "the price line prints its codes again"

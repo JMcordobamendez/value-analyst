@@ -58,7 +58,7 @@ def test_a_count_has_neither_unit_nor_mark():
 def test_what_the_engine_says_about_a_figure_is_beside_it_not_inside_the_sentence():
     zero = cell("5000000", "✓J", notes=["assumed_zero:minorities_bs@2023"])
     assert inline_text(zero, "millions", "currency", "USD") == "5,0 M USD ✓J"
-    assert caveats(zero, "millions") == ["tratada como 0: minorities_bs"]
+    assert caveats(zero, "millions") == ["tratada como 0: Minoritarios"]
     assert caveats(cell("5000000"), "millions") == []
     assert caveats(cell(None), "millions") == []
 

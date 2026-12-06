@@ -50,10 +50,10 @@ PEERS = ("AAPL", "KO", "WMT")
 CLOCK = datetime(2026, 10, 21, 10, 0, 0, tzinfo=UTC)
 # a different instant and a different time of day: nothing a report prints may depend on it
 OTHER_CLOCK = datetime(2026, 10, 21, 15, 42, 7, 123456, tzinfo=UTC)
-# the comparison is two pages, and so is the growth table: the ASC 606 line it carries takes one line more
+# the comparison is two pages; with the reasons in plain Spanish the growth table fits one
 TABLE_NAMES = ["summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
-               "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth_1",
-               "metrics_growth_2", "metrics_per_share", "metrics_stability", "market", "latest_quarter",
+               "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
+               "metrics_per_share", "metrics_stability", "market", "latest_quarter",
                "latest_ytd", "latest_ltm", "latest_balance", "latest_market", "graham", "compare_1",
                "compare_2"]
 
@@ -361,14 +361,14 @@ def test_the_report_tables_print_the_hand_figures_the_way_a_spanish_reader_expec
     for label, millions in ltm_cells:
         assert cell(tables["latest_ltm"], label, "LTM").split(" [")[0] == f"{es(millions)} ✓", label
         # only the two cells that use the capex of intangibles carry a note: a zero under a mark
-        expected = ("tratada como 0: capex_intangibles[ltm]"
+        expected = ("tratada como 0: Inversión en intangibles (últimos doce meses)"
                     if label in ("Capex", "FCF antes de la separación") else None)
         assert note_text(tables["latest_ltm"], label, "LTM") == expected, label
     assert cell(tables["market"], "PER (BPA 2025)", "Valor") == (
         f"{es(PRICE / D(APPLE_EPS_RECENT[2025]))}x Q")
     summary = tables["summary_figures"]
     assert footnote_of(summary, "Cobertura de intereses", "Valor") == (
-        "missing_input:interest_expense_debt@2025(not_tagged)")
+        "falta «Gasto por intereses de la deuda financiera» de 2025: el informe no trae esta línea")
     assert tables["graham"].count("| Cumple (cubierto) |") == 2
     assert "| Desconocido |" in tables["graham"]
 
@@ -390,7 +390,8 @@ def test_the_report_comparison_shows_the_euro_figures_of_the_hand_calculation(bu
                 "usa una cifra calculada por identidad contable")
         else:
             assert shown == margin, ticker
-    assert footnote_of(part("PER"), "PER", HEADERS["KO"]) == "missing_input:price(quote_not_stored)"
+    assert footnote_of(part("PER"), "PER", HEADERS["KO"]) == (
+        "falta «Precio»: sin cotización guardada: `valor quote` la guarda")
 
 
 def closing_rate(day: date) -> tuple[date, Decimal]:

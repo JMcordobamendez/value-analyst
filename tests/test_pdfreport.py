@@ -23,7 +23,8 @@ RUN = {"company": "Acme Corp", "ticker": "ACM", "as_of": "2026-10-22"}
 def block(name, rows, columns=3, notes=0, caption="Cuenta de resultados"):
     """An engine table of ``columns`` columns, ``rows`` rows and ``notes`` footnotes."""
     footnotes = Notes()
-    footnotes.items.extend(f"nota {i}: tratada como 0: concepto_a, concepto_b" for i in range(notes))
+    for i in range(notes):
+        footnotes.ref(f"nota {i}: tratada como 0: concepto_a, concepto_b")
     header = ["Línea", *(str(2016 + c) for c in range(columns - 1))]
     body = [[f"Línea {r}", *["103,9 % ✓J [1]"] * (columns - 1)] for r in range(rows)]
     return table(name, caption, header, body, footnotes)

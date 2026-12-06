@@ -253,6 +253,16 @@ FAMILIES: tuple[Family, ...] = (
     _gap("original_value_not_recorded", "no se guardó la cifra original"),
     _gap("original_document_not_recorded", "no se guardó el documento de la cifra original"),
     _gap("restated_in_not_recorded", "no se guardó el informe donde se reexpresó"),
+    # ---- the criteria of Graham (``metrics/graham.py``: the ``why`` of a criterion; ``explain_graham``
+    # reads each part with its own words, these are the sentences of the ``unknowns`` row)
+    _gap("fails:", "el criterio no se cumple"),
+    _gap("cannot_check:", "no se puede comprobar una parte del criterio"),
+    _gap("fails_in:", "el criterio falla en algún año"),
+    _gap("no_figure_in:", "falta la cifra en algún año del criterio"),
+    _gap("dividends_not_tagged:", "la empresa no etiqueta los dividendos"),
+    _gap("no_figure:", "falta una cifra del criterio"),
+    _gap("start_eps_not_positive", "el BPA medio inicial no es positivo"),
+    _gap("per_x_pb=", "el producto del PER por el precio / valor contable"),
 )
 
 # The tuples older code (and its tests) import: derived from the registry, in its order.
@@ -324,7 +334,8 @@ def explain(code: str) -> str | None:
     return found.family if found else None
 
 
-_MISSING = re.compile(r"^(missing_input|input_not_meaningful):([^@(]+?)(?:@(\d{4}))?(?:\((.*)\))?$", re.S)
+_MISSING = re.compile(r"^(missing_input|input_not_meaningful):([^@(]+?)(?:@(\d{4}|interim))?(?:\((.*)\))?$",
+                      re.S)
 _HISTORY = (
     (re.compile(r"^needs_(\d+)_meaningful_years$"), "hacen falta al menos {0} años con significado"),
     (re.compile(r"^needs_(\d+)_meaningful_values$"), "hacen falta al menos {0} cifras con significado"),
@@ -348,11 +359,12 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False) -> tuple[
     sentence this one sits in already says the year, so this one leaves it out (one ``{years}`` each)."""
     if match := _MISSING.match(code):
         kind, names, year, inner = match.groups()
-        years = (int(year),) if year and not dated else ()
+        interim = year == "interim"  # the balance sheet after the last annual report (latest.py)
+        years = (int(year),) if year and not interim and not dated else ()
         if kind == "input_not_meaningful":  # the inside already says it is not meaningful
             text, inner_years = cell_text(inner or "", nested=True, dated=dated or bool(years))
             return text + (" en {years}" if years else ""), years or inner_years
-        head = "falta " + _lines(names)
+        head = "falta " + _lines(names) + (" del balance intermedio" if interim else "")
         if not inner:
             return head + (" de {years}" if years else ""), years
         _, inner_years = cell_text(inner, nested=True)

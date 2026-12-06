@@ -130,7 +130,8 @@ def test_coca_cola_first_quarter_has_no_separate_year_to_date_and_a_zero_denomin
         "presentado 2026-04-30")
     # the cash from operations of the first quarter of 2025 was -5.202 M: no change against it
     assert "| Caja operativa | 2.021,0 ✓ | -5.202,0 ✓ | — [1] |" in quarter
-    assert "- [1] denominator<=0:cfo_prior" in quarter
+    assert ("- [1] no significativa: «Flujo de caja de explotación del periodo anterior» es cero o "
+            "negativo") in quarter
     assert "| Ventas | 12.472,0 ✓ |" in quarter
 
 
@@ -138,11 +139,11 @@ def test_coca_cola_first_quarter_has_no_separate_year_to_date_and_a_zero_denomin
 def test_graham_has_nine_years_of_history_so_two_criteria_are_covered_not_passed(report, name):
     text = report[0][name]["tables"]["graham"]
     assert ("| Beneficios positivos en cada uno de los últimos 10 años | Cumple (cubierto) | — "
-            "| insufficient_history:9_of_10_years | 2017-2025 (9) |") in text
+            "| hay 9 de los 10 años que se piden | 2017-2025 (9) |") in text
     assert ("| Dividendos pagados sin interrupción durante 20 años | Cumple (cubierto) | — "
-            "| insufficient_history:9_of_20_years | 2017-2025 (9) |") in text
+            "| hay 9 de los 20 años que se piden | 2017-2025 (9) |") in text
     assert ("| Crecimiento del BPA de al menos un tercio en 10 años (medias de 3 años) "
-            "| Desconocido | — | insufficient_history:9_of_12_years | 2017-2025 (9) |") in text
+            "| Desconocido | — | hay 9 de los 12 años que se piden | 2017-2025 (9) |") in text
     assert "| Tamaño: ventas de al menos 2000 millones de euros | Cumple | Ventas (M EUR) " in text
     assert " | — | 2025 (1) |" in text
     assert "- Superados 1 de 7; cubiertos 2; no superados 3; desconocidos 1" in text
@@ -157,7 +158,8 @@ def test_the_comparison_converts_each_company_at_the_average_of_its_own_year(rep
     assert "| Cifra | Apple Inc. (2025-09-27; 9 años) | COCA COLA CO (2025-12-31; 9 años) |" in apple
     # Coca-Cola's marketable securities are ambiguous: its net debt is a gap with that reason
     assert "| Deuda financiera neta |" in apple and "— [" in apple
-    assert "missing_input:marketable_current@2025(ambiguous_concept:us-gaap:MarketableSecurities)" in apple
+    assert ("falta «Valores negociables, corrientes» de 2025: el concepto del informe puede ser esta "
+            "línea, otra línea parecida o un total que las suma") in apple
     assert "- No cubierta: NOPE (not_fetched:" in apple
     assert "- No cubierta: KO (duplicate)" in "\n".join(parts_of(report[0]["KO"], "compare"))
 
@@ -175,7 +177,7 @@ def test_graham_shows_the_figures_of_the_engine_in_spanish_format_with_their_mar
     per3 = criteria["per"]["figures"]["per3"]
     assert f"PER sobre el BPA medio de 3 años {spanish(D(per3['value']), 1)}x {per3['mark']} |" in text
     product = criteria["price_book"]["why"].removeprefix("per_x_pb=")
-    assert f"| per_x_pb={spanish(D(product), 1)} |" in text
+    assert f"| PER por precio / valor contable: {spanish(D(product), 1)} |" in text
     assert product not in text  # the raw decimal does not leak
     assert "- Precio: cotización del 2026-10-20" in text  # an agreed quote has no further note
 
@@ -183,8 +185,7 @@ def test_graham_shows_the_figures_of_the_engine_in_spanish_format_with_their_mar
 def test_a_hand_price_that_nothing_confirmed_is_said_under_the_graham_table(report):
     text = report[4]["tables"]["graham"]
     assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra "
-            "fuente; fuente indicada al darlo: Google Finance "
-            "(price_given_by_hand, price_not_checked)") in text
+            "fuente; fuente indicada al darlo: Google Finance") in text
     assert "precio dado a mano" in report[4]["tables"]["market"]
 
 
@@ -259,7 +260,8 @@ def test_coca_cola_ltm_ratios_are_gaps_that_name_the_interim_concept_and_the_bal
     assert f"| Capitalización (M) | {spanish(cap / M, 1)} Q |" in market
     profit = (D(KO_FY2025["net_profit_attrib"][2025]) + 3_924 - 3_330) * M
     assert f"| PER (últimos doce meses) | {spanish(cap / profit, 1)}x Q |" in market
-    reason = "missing_input:marketable_current@interim(ambiguous_concept:us-gaap:MarketableSecurities)"
+    reason = ("falta «Valores negociables, corrientes» del balance intermedio: el concepto del informe "
+              "puede ser esta línea, otra línea parecida o un total que las suma")
     for label in ("VE ajustado, balance intermedio (M)", "VE / EBIT (últimos doce meses)",
                   "VE con arrendamientos, balance intermedio (M)",
                   "Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses)"):

@@ -107,7 +107,8 @@ def test_report_tables_takes_the_options_of_metrics_and_graham(capsys, env):
     assert code == 1 and out["error"] == "usage" and "at least 7" in out["message"]
     code, out = run(capsys, env, "report-tables", "ACME", "--fcf-window", "7", "--lynch", "cyclical")
     assert code == 0  # a window longer than the history is a gap in the yields, not an error
-    assert "insufficient_history" in out["tables"]["summary_figures"]
+    assert ("- [4] no hay cuentas de 2011: la historia guardada es más corta"
+            in out["tables"]["summary_figures"])
     for years in ("0", "101"):  # the Plan 1 bounds of --years
         code, out = run(capsys, env, "report-tables", "ACME", "--years", years)
         assert code == 1 and out["error"] == "usage"
@@ -157,12 +158,11 @@ def test_the_price_ratios_are_those_of_the_stored_quote_as_metrics_prints_them(c
     assert (Decimal(price["value"]), price["mark"]) == (Decimal(10), "Q")
     assert f"| Precio | {spanish(Decimal(price['value']), 2)} {price['mark']} |" in out["tables"]["market"]
     assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra "
-            "fuente; fuente indicada al darlo: Google Finance "
-            "(price_given_by_hand, price_not_checked)") in out["tables"]["market"]
+            "fuente; fuente indicada al darlo: Google Finance") in out["tables"]["market"]
     # the gaps are those of `valor metrics`: no cover share count, so no market cap, no PER
     no_shares = "missing_input:shares(cover_share_count_not_available)"
     assert metrics["market"]["market_cap"]["reason"] == no_shares
-    assert "- [1] missing_input:shares(cover_share_count_not_available)" in out["tables"]["market"]
+    assert "- [1] falta «Acciones»: la portada no trae recuento de acciones" in out["tables"]["market"]
 
 
 def test_the_accounts_are_asked_for_as_many_years_as_the_metrics(capsys, env, monkeypatch):

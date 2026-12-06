@@ -15,11 +15,18 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any
 
+from valor import reasons
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of
 from valor.model import Status
-from valor.reasons import GAP_TEXT, JUDGEMENT_TEXT, PDF_CHECK_TEXT, year_ranges  # noqa: F401
+from valor.reasons import (  # noqa: F401  (re-exported)
+    GAP_TEXT,
+    JUDGEMENT_TEXT,
+    PDF_CHECK_TEXT,
+    name_es,
+    year_ranges,
+)
 from valor.tablesyntax import close_tag, open_tag
 
 MILLION = Decimal(1_000_000)
@@ -53,7 +60,6 @@ STDEV_NOTE = ("Desviación típica muestral (n − 1), no poblacional: de 3 a 10
 YEAR_IN_INPUT = re.compile(r"@(\d{4})")
 # An enterprise value at or below zero: ``denominator<=0:<name of the EV>`` (or the same reason
 # carried by a figure computed from it). The name of an EV has ``ev`` as a whole word of its own.
-EV_NOT_POSITIVE = re.compile(r"denominator<=0:(?:[a-z]+_)*ev(?:_[a-z]+)*(?![a-z])")
 # Reasons that say a year is not there, not why a whole line is: left out of the omitted-line note.
 PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf")
 
@@ -206,18 +212,30 @@ UNIT_KIND = {"currency": "millions", "per_share": "plain", "shares": "millions"}
 
 
 class Notes:
-    """The numbered footnotes of one table: one per distinct reason, in order of appearance."""
+    """The numbered footnotes of one table: one per distinct sentence, in order of appearance. A
+    sentence with ``{years}`` gathers the years of every note that differs from it only in them."""
 
     def __init__(self) -> None:
-        self.items: list[str] = []
+        self._order: list[str] = []
+        self._years: dict[str, set[int]] = {}
 
-    def ref(self, reason: str | None) -> int:
-        text = clean(reason or "no_reason")
-        if EV_NOT_POSITIVE.search(text):
-            text += " (EV <= 0)"
-        if text not in self.items:
-            self.items.append(text)
-        return self.items.index(text) + 1
+    @property
+    def items(self) -> list[str]:
+        return [text.replace("{years}", year_ranges(sorted(self._years[text]))) if "{years}" in text
+                else text for text in self._order]
+
+    def ref(self, text: str | None, years: Iterable[int] = ()) -> int:
+        template = clean(text or "no_reason")
+        if template not in self._years:
+            self._order.append(template)
+            self._years[template] = set()
+        self._years[template].update(years)
+        return self._order.index(template) + 1
+
+    def reason(self, code: str | None) -> int:
+        """The footnote of a code of the engine, in the words of ``valor.reasons``."""
+        template, years = reasons.cell_text(code or "not_computed")
+        return self.ref(template, years)
 
 
 def _computed(cell: dict[str, Any]) -> list[str]:
@@ -251,7 +269,7 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
     engine completed with an assumed zero carries a footnote too (``[n]`` after the mark), and so does
     one the engine computed (a difference of year-to-date figures, an identity, a sum)."""
     if cell is None or cell.get("value") is None:
-        return f"{NO_VALUE} [{notes.ref(cell.get('reason') if cell else 'not_computed')}]"
+        return f"{NO_VALUE} [{notes.reason(cell.get('reason') if cell else 'not_computed')}]"
     scale, places, suffix = KINDS[kind]
     value, prefix = Decimal(str(cell["value"])) / scale, ""
     if kind.startswith("net_") and value < 0:
@@ -260,7 +278,7 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
     zeros = list(dict.fromkeys(note[len(ASSUMED_ZERO):].split("@")[0]
                                for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))
     if zeros:  # a zero the engine put in where the filer gave nothing: said, never plain
-        text += f" [{notes.ref('tratada como 0: ' + ', '.join(zeros))}]"
+        text += f" [{notes.ref('tratada como 0: ' + ', '.join(name_es(z) for z in zeros))}]"
     if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a payment: judged, and said
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed
@@ -445,6 +463,7 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
 
 STATEMENTS = (("accounts_is", "is", "Cuenta de resultados"), ("accounts_bs", "bs", "Balance"),
               ("accounts_cf", "cf", "Flujo de caja"))
+SPLIT_WARNING_ES = "Cifras por acción: {why}"
 SPLIT_WARNING = ("Per-share lines: split check {check} (the cover-page share count cannot rule out "
                  "a split after the last annual report)")  # the line `valor accounts --table` prints
 
@@ -459,9 +478,9 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
 def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:
     """The line named in the note of omitted lines; when the engine gave a reason other than a plain
     absence (an ambiguous concept, say) the reason goes with it, so the gap is not silent."""
-    reasons = dict.fromkeys(clean(c["reason"]) for c in cells
-                            if c and c.get("reason") and c["reason"] not in PLAIN_ABSENCE)
-    return f"{item} ({'; '.join(reasons)})" if reasons else item
+    found = dict.fromkeys(clean(reasons.cell_sentence(c["reason"])) for c in cells
+                          if c and c.get("reason") and c["reason"] not in PLAIN_ABSENCE)
+    return f"{item} ({'; '.join(found)})" if found else item
 
 
 def _units(accounts: dict[str, Any], lines: Iterable[dict[str, Any]]) -> str:
@@ -496,7 +515,8 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
         if statement == "is":  # the balance and the cash flow do not measure revenue
             check = accounts.get("share_count_check", "ok")
             if check != "ok":  # the ✓ of a per-share line would overstate it
-                extra.append(SPLIT_WARNING.format(check=clean(check)))
+                extra.append(SPLIT_WARNING_ES.format(
+                    why=clean(reasons.cell_sentence(f"share_count_check:{check}"))))
             extra += basis_extra((int(y) for y in years), accounts)
         out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
                      ends)
@@ -515,18 +535,18 @@ def _restated_row(line: dict[str, Any], year: str, cell: dict[str, Any]) -> Row:
             value = Decimal(str(as_printed))
             original_text = (f"{spanish(value / scale, places)} "
                              f"{mark_of(value, Status.OFFICIAL, (BASIS_UNKNOWN,))} "
-                             f"[{notes.ref('original_basis_unknown')}]")
+                             f"[{notes.reason('original_basis_unknown')}]")
         elif original is None:
-            original_text = f"{NO_VALUE} [{notes.ref('original_value_not_recorded')}]"
+            original_text = f"{NO_VALUE} [{notes.reason('original_value_not_recorded')}]"
         else:
             value = Decimal(str(original))
             original_text = f"{spanish(value / scale, places)} {mark_of(value, Status.OFFICIAL, ())}"
         return [
             line["label"], year, original_text, figure(cell, kind, notes),
             clean(detail["original_document"]) if detail.get("original_document")
-            else f"{NO_VALUE} [{notes.ref('original_document_not_recorded')}]",
+            else f"{NO_VALUE} [{notes.reason('original_document_not_recorded')}]",
             clean(detail["restated_in"]) if detail.get("restated_in")
-            else f"{NO_VALUE} [{notes.ref('restated_in_not_recorded')}]"]
+            else f"{NO_VALUE} [{notes.reason('restated_in_not_recorded')}]"]
     return row
 
 
@@ -688,7 +708,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
                 and all(c.get("value") is None for c in _float_cells(analysis))):
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
-            extra.append(SHARES_WARNING.format(guard=clean(guard)))
+            extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
         if name in REVENUE_TABLES:
             extra += basis_extra((int(y) for y in years), analysis)
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra)
@@ -758,8 +778,7 @@ def _price_line(analysis: dict[str, Any], cells: Iterable[dict[str, Any] | None]
         parts.append(f"fuente indicada al darlo: {clean(str(read_from))}")  # where he says he read it
     if quote.get("price_date"):
         parts.insert(0, f"cotización del {quote['price_date']}")
-    out = [f"Precio: {'; '.join(parts)} ({', '.join(codes)})" if codes else
-           f"Precio: {'; '.join(parts)}"] if parts else []
+    out = [f"Precio: {'; '.join(parts)}"] if parts else []
     lag = analysis.get("xbrl_lag")
     if lag:
         out.append(f"Datos pendientes: el {clean(lag['form'])} presentado el {clean(lag['filed'])} "
@@ -979,7 +998,7 @@ def graham_table(result: dict[str, Any]) -> str:
         why = PER_X_PB.sub(lambda m: "per_x_pb=" + spanish(Decimal(m.group(1)), 1),
                            criterion["why"] or "")  # the product, in Spanish format
         rows.append([clean(criterion["label"]), _verdict_text(criterion),
-                     "; ".join(shown) or NO_VALUE, clean(why) or NO_VALUE,
+                     "; ".join(shown) or NO_VALUE, clean(reasons.explain_graham(why)) or NO_VALUE,
                      _years_text(criterion["years"])])
     extra = [f"Superados {result['passed']} de {result['of']}; cubiertos {result['covered']}; "
              f"no superados {result['failed']}; desconocidos {result['unknown']}"]

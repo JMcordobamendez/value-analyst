@@ -631,7 +631,8 @@ def test_a_missing_report_is_named_in_the_windows_the_counts_and_the_footnotes()
     # the count does not compare 2017 with 2019 as if they were consecutive years
     assert out["counts"]["falling_revenue_years"]["reason"] == "filing_missing:revenue@2018"
     tables = metrics_tables(out)
-    assert "filing_missing:total_equity@2018" in tables["metrics_returns"]
+    assert "- [1] falta el informe de 2018 en mitad de la serie" in tables["metrics_returns"]
+    assert "filing_missing" not in tables["metrics_returns"]
     assert "insufficient_history:total_equity@2018" not in tables["metrics_returns"]
 
 
