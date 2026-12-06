@@ -20,8 +20,10 @@ from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     CFO_CLIENT_FUNDS_NOTE,
     INTEREST_PAID_BASE,
+    OWN_CASH_ONLY,
     SIMPLE_FCF_BEFORE_LEASES_NOTE,
     SIMPLE_FCF_NOTE,
+    WHOLE_CASH,
     WINDOW_NOMINAL,
     _float_cells,
     first_stored_year,
@@ -331,7 +333,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
         rows.append([choice.label, text])
     years = set().union(*(cell_years(c.cell) for c in choices))
     extra = [*_short_price_line(analysis), *_pending_line(analysis), *basis_extra(years, analysis),
-             *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]
+             *client_funds_notes(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 
@@ -716,6 +718,82 @@ def with_float(analysis: dict[str, Any], group: str,
     return [*rows, FLOAT_VARIANT] if group == "solidity" and has_client_funds(analysis) else rows
 
 
+OWN_CASH_HINT = ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, la orden "
+                 "`valor own-cash` la registra y las tablas enseñan una segunda base («solo caja propia»)")
+OWN_CASH_EXCEEDS_TEXT = "la cifra supera la caja que muestra el balance y se aceptó con la cita del informe"
+COMPARE_FUNDS_LINE = ("Con fondos de clientes: {names}. Su caja incluye dinero de clientes y la deuda neta y "
+                      "el VE de esta tabla se calculan con toda ella")
+# the rows of the solidity table computed with the cash the engine subtracts, and the own-cash twin of
+# each one
+WHOLE_CASH_KEYS = ("liquid", "net_debt", "net_debt_ebit", "net_debt_leases_ebit")
+OWN_CASH_TWINS = (
+    ("net_debt", ("net_debt_own_cash", "Deuda financiera neta" + OWN_CASH_ONLY, "net_millions")),
+    ("net_debt_ebit", ("net_debt_own_cash_ebit", "Deuda neta / EBIT" + OWN_CASH_ONLY, "net_times")))
+
+
+def with_basis(analysis: dict[str, Any], group: str,
+               rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """The rows of a metrics group with the net float variant (``with_float``), and, in the solidity
+    group, the basis said in the label (a company with client funds) and the own-cash twins right below
+    their rows (only when the analysis holds their series)."""
+    rows = with_float(analysis, group, rows)
+    if group != "solidity":
+        return rows
+    funds = has_client_funds(analysis)
+    solidity = (analysis.get("series") or {}).get("solidity") or {}
+    out: list[tuple[str, str, str]] = []
+    for key, label, kind in rows:
+        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))
+        out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]
+    return out
+
+
+def _own_cash_line(analysis: dict[str, Any]) -> list[str]:
+    """Where the own cash comes from: the year, the page, the record and that it is a judgement."""
+    own = (analysis.get("market") or {}).get("own_cash")
+    if not own:
+        return []
+    entry = own["entry"]
+    text = (f"Caja propia: {_million_text(entry['amount'], analysis['currency'])}, cifra del ejercicio "
+            f"{own['fiscal_year']} del informe anual (PDF, p. {entry['pdf_page']}; registro {entry['id']} "
+            "de `valor own-cash`, juicio J)")
+    return [f"{text}; {OWN_CASH_EXCEEDS_TEXT}" if entry.get("exceeds_liquid") else text]
+
+
+def client_funds_notes(analysis: dict[str, Any]) -> list[str]:
+    """The caveat on client funds, as today, and after it the second basis: its source when one is
+    recorded for the latest year, what to do when none is recorded for any year."""
+    if not has_client_funds(analysis):
+        return []
+    if (analysis.get("market") or {}).get("own_cash"):
+        return [CLIENT_FUNDS_NOTE, *_own_cash_line(analysis)]
+    recorded = (((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"))
+    return [CLIENT_FUNDS_NOTE] if recorded else [CLIENT_FUNDS_NOTE, OWN_CASH_HINT]
+
+
+def _own_key(key: str) -> str:
+    """The key of the own-cash twin of a yield: ``fcf_yield_adjusted_last5`` ->
+    ``fcf_yield_adjusted_own_cash_last5``."""
+    head, window = key.rsplit("_", 1)
+    return f"{head}_own_cash_{window}"
+
+
+def own_cash_rows(own: dict[str, Any]) -> list[tuple[str, str, str, str, dict[str, Any] | None]]:
+    """The figures of the second basis a note can quote, as the rows ``references.py`` builds ``market.*``
+    from: ``(key, label, kind, unit, cell)``. They are written here, not in ``references.py``, because
+    this module is one of the readers of the chart (``test_chart_closure``) and may name the cash line."""
+    return [("own_cash", "Caja propia", "millions", "currency", own["cash"]),
+            *[(f"ev_{k}_own_cash", f"VE {k} (solo caja propia)", "millions", "currency", c)
+              for k, c in own["ev"].items()],
+            *[(f"{k}_own_cash", f"{k} (solo caja propia)", "times", "", c)
+              for k, c in own["ratios"].items()],
+            *[(k, k, "pct", "", c) for k, c in note_yields(own["yields"]).items()]]
+
+
+def _latest_label(label: str, key: str, funds: bool, keys: Sequence[str]) -> str:
+    return label + WHOLE_CASH if funds and key in keys else label
+
+
 # Rows that appear only when the figure they back up has no value in some year shown: the detail
 # table does not carry two almost equal measures. (table, (twin key, (key, label, kind)))
 BACKUP_ROWS = {
@@ -777,7 +855,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
     guard = (analysis.get("market") or {}).get("per_share_guard")
     out = {}
     for name, (title, group, rows_def) in METRIC_GROUPS.items():
-        rows_def = with_float(analysis, group, rows_def)  # the spec's variant, labelled
+        rows_def = with_basis(analysis, group, rows_def)  # the spec's variant and the basis, labelled
         rows_def = with_backup(analysis, name, group, years, rows_def)
         entries = [(label, [analysis["series"][group][key].get(y) for y in years], kind)
                    for key, label, kind in rows_def]
@@ -786,7 +864,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         shown = {label for label, _, _ in entries}
         backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
         extra = [*backup_notes,
-                 *([CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else [])]
+                 *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]
         if (name == "metrics_solidity" and has_client_funds(analysis)
                 and all(c.get("value") is None for c in _float_cells(analysis))):
             extra.append(NO_OBLIGATIONS_NOTE)
@@ -928,39 +1006,53 @@ def _official_count_line(market: dict[str, Any]) -> list[str]:
 def market_table(analysis: dict[str, Any]) -> str:
     market, notes = analysis["market"], Notes(first_stored_year(analysis))
     last = analysis["latest_balance"]["fiscal_year"]
-    ev_rows = [(f"VE {EV_ES[key]} (M)", cell) for key, cell in market["ev"].items()]
-    ratio_rows = [(f"VE / EBIT ({last})", market["ratios"]["ev_ebit"])]
-    yield_rows = [(_yield_label(key, cell), cell) for key, cell in market["yields"].items()
-                  if key.startswith("fcf_yield_")]
-    simple = simple_yields(market["yields"])
-    simple_rows = []
-    for twin, key, label, template in simple:
-        cell = market["yields"][key]
-        reason = str((market["yields"].get(twin) or {}).get("reason") or "not_computed")
-        why, years = reasons.cell_text(reason, first_year=notes.first_year)
+    whole = WHOLE_CASH if has_client_funds(analysis) else ""
+    own = market.get("own_cash") or {}
+    own_yields = own.get("yields") or {}
+    rows: list[list[str]] = []
+    cells: list[dict[str, Any] | None] = []  # what the table paints: its marks and the years of its notes
+    ev_based: list[tuple[str, dict[str, Any] | None]] = []
+
+    def add(label: str, cell: dict[str, Any] | None, kind: str, *refs: int, ev: bool = False) -> None:
+        rows.append([label, figure(cell, kind, notes) + "".join(f" [{n}]" for n in refs)])
+        cells.append(cell)
+        if ev:
+            ev_based.append((label, cell))
+
+    def simple(yields: dict[str, Any], twin: str, key: str, label: str, template: str, suffix: str) -> None:
+        if key not in drawn_simple(yields):  # has a value, and its twin has none (the rule of the Task 6)
+            return
+        cell = yields[key]
+        why, years = reasons.cell_text(str((yields.get(twin) or {}).get("reason") or "not_computed"),
+                                       first_year=notes.first_year)
         refs = [notes.ref(template.replace("{why}", why), years)]
         if has_client_funds(analysis):
             refs.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))
-        simple_rows.append([window_label(label, "last5", cell),
-                            figure(cell, "pct", notes) + "".join(f" [{n}]" for n in refs)])
-    rows = [["Precio", figure(market["price"], "plain", notes)],
-            ["Capitalización (M)", figure(market["market_cap"], "millions", notes)],
-            *[[label, figure(cell, "millions", notes)] for label, cell in ev_rows],
-            [f"PER (BPA {last})", figure(market["ratios"]["per"], "times", notes)],
-            [ratio_rows[0][0], figure(ratio_rows[0][1], "times", notes)],
-            [f"Precio / valor contable ({last})", figure(market["ratios"]["price_book"], "times",
-                                                          notes)],
-            *[[label, figure(cell, "pct", notes)] for label, cell in yield_rows],
-            *simple_rows]
-    cells = [market["price"], market["market_cap"], *market["ev"].values(),
-             *market["ratios"].values(), *note_yields(market["yields"]).values()]
+        add(window_label(label, "last5", cell) + suffix, cell, "pct", *refs, ev=True)
+
+    add("Precio", market["price"], "plain")
+    add("Capitalización (M)", market["market_cap"], "millions")
+    for key, cell in market["ev"].items():
+        add(f"VE {EV_ES[key]} (M){whole}", cell, "millions", ev=True)
+        if key in (own.get("ev") or {}):
+            add(f"VE {EV_ES[key]} (M){OWN_CASH_ONLY}", own["ev"][key], "millions", ev=True)
+    add(f"PER (BPA {last})", market["ratios"]["per"], "times")
+    add(f"VE / EBIT ({last}){whole}", market["ratios"]["ev_ebit"], "times", ev=True)
+    if "ev_ebit" in (own.get("ratios") or {}):
+        add(f"VE / EBIT ({last}){OWN_CASH_ONLY}", own["ratios"]["ev_ebit"], "times", ev=True)
+    add(f"Precio / valor contable ({last})", market["ratios"]["price_book"], "times")
+    for key, cell in market["yields"].items():
+        if not key.startswith("fcf_yield_"):
+            continue
+        add(_yield_label(key, cell) + whole, cell, "pct", ev=True)
+        if (twin := own_yields.get(_own_key(key))) is not None:
+            add(_yield_label(_own_key(key), twin) + OWN_CASH_ONLY, twin, "pct", ev=True)
+    for twin, key, label, template in SIMPLE_YIELDS:
+        simple(market["yields"], twin, key, label, template, whole)
+        simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY)
     years = set().union(*(cell_years(c) for c in cells))
-    simple_cells = [(row[0], market["yields"][key])
-                    for row, (_, key, _, _) in zip(simple_rows, simple, strict=True)]
-    ev_based = [*ev_rows, *ratio_rows, *yield_rows, *simple_cells]
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
-             *_balance_lines(ev_based), *basis_extra(years, analysis),
-             *([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])]
+             *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis)]
     return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
                  rows, notes, extra)
 
@@ -1020,6 +1112,7 @@ def latest_tables(latest: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+BALANCE_WHOLE = ("liquid", "net_debt")
 BALANCE_ROWS = (
     ("financial_debt", "Deuda financiera", "millions"), ("liquid", "Liquidez", "millions"),
     ("net_debt", "Deuda financiera neta", "net_millions"), ("current_ratio", "Ratio corriente", "times"),
@@ -1039,12 +1132,13 @@ def _gap(reason: str) -> dict[str, Any]:
     return {"value": None, "reason": reason}
 
 
-def latest_balance_table(latest: dict[str, Any]) -> str:
+def latest_balance_table(latest: dict[str, Any], funds: bool = False) -> str:
     """The interim balance sheet: debt, liquidity and assets at the date of the report. When the
     record has no balance sheet of that date, every row is a gap with the one reason."""
     balance, notes = latest["balance_sheet"], Notes()
-    rows = [[label, figure(balance.get(key) or _gap(balance.get("reason", "not_computed")), kind,
-                           notes)] for key, label, kind in BALANCE_ROWS]
+    rows = [[_latest_label(label, key, funds, BALANCE_WHOLE),
+             figure(balance.get(key) or _gap(balance.get("reason", "not_computed")), kind,
+                    notes)] for key, label, kind in BALANCE_ROWS]
     return table("latest_balance",
                  f"Balance intermedio del {clean(balance['date'])} (millones de {latest['currency']}; "
                  "cifras intermedias no auditadas)", ["Línea", "Valor"], rows, notes)
@@ -1056,8 +1150,11 @@ def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str
     per-share guard is not repeated: it refuses the PER of the reports, and this one is built over
     the market capitalization."""
     market, notes = latest["market"], Notes()
-    rows = [[label, figure(market[key], kind, notes)] for key, label, kind in LATEST_MARKET_ROWS]
-    ev_based = [(label, market[key]) for key, label, _ in LATEST_MARKET_ROWS if key in EV_BASED_LATEST]
+    funds = has_client_funds(analysis)
+    rows = [[_latest_label(label, key, funds, EV_BASED_LATEST), figure(market[key], kind, notes)]
+            for key, label, kind in LATEST_MARKET_ROWS]
+    ev_based = [(_latest_label(label, key, funds, EV_BASED_LATEST), market[key])
+                for key, label, _ in LATEST_MARKET_ROWS if key in EV_BASED_LATEST]
     count_date = ((market["shares"].get("detail") or {}).get("as_of"))
     extra = [*_price_line({"market": analysis["market"], "xbrl_lag": latest.get("xbrl_lag")},
                           [cell for _, cell in ev_based]),
@@ -1072,7 +1169,7 @@ def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> di
     """The interim balance sheet and the LTM ratios; none when there is no interim report."""
     if not latest.get("available"):
         return {}
-    return {"latest_balance": latest_balance_table(latest),
+    return {"latest_balance": latest_balance_table(latest, has_client_funds(analysis)),
             "latest_market": latest_market_table(latest, analysis)}
 
 
@@ -1166,7 +1263,9 @@ def _compare_lines(result: dict[str, Any]) -> list[str]:
     for i, company in enumerate(result["companies"]):
         balances += [f"{clean(company['name'])}: {line}" for line in _balance_lines(
             (row["label"], row["values"][i]) for row in ev_rows)]
-    return [*quotes, *balances]
+    funds = [clean(c["name"]) for c in result["companies"] if c.get("client_funds")]
+    lines = [*quotes, *balances]
+    return [*lines, COMPARE_FUNDS_LINE.format(names=", ".join(funds))] if funds else lines
 
 
 def _not_covered(reason: str) -> str:
@@ -1469,6 +1568,9 @@ def _cash_rows(identity: dict[str, Any]) -> list[list[str]]:
         if funds:
             text += (". Los fondos de clientes restringidos no se restan; la caja ligada al float sin "
                      "restricción no se separa, así que la caja restada puede incluirla")
+        if own := identity.get("own_cash"):
+            text += (f". Caja propia registrada: {_million_text(own['amount'], currency)} (informe anual, "
+                     f"PDF p. {own['pdf_page']}; registro {own['id']} de `valor own-cash`, juicio J)")
         rows.append([f"Restado del VE como caja, {cash['year']}", text])
     return rows
 
@@ -1603,7 +1705,7 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
             read(line["label"], year, line["values"][year])
     for name, (_, group, rows) in METRIC_GROUPS.items():
         shown = [str(y) for y in analysis.get("fiscal_years", ())]
-        for key, label, _ in with_backup(analysis, name, group, shown, with_float(analysis, group, rows)):
+        for key, label, _ in with_backup(analysis, name, group, shown, with_basis(analysis, group, rows)):
             for year, cell in sorted((analysis.get("series", {}).get(group, {}).get(key) or {}).items()):
                 read(label, year, cell)
     for name, windows in analysis.get("averages", {}).items():
@@ -1613,17 +1715,26 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         for part, part_label in STABILITY_PARTS:
             read(f"{label} ({part_label})", None, (analysis.get("stability", {}).get(key) or {}).get(part))
     market = analysis.get("market")
+    funds = has_client_funds(analysis)
+    whole = WHOLE_CASH if funds else ""
     if market:
         read("Precio", None, market.get("price"))
         read("Capitalización", None, market.get("market_cap"))
         read("Acciones", None, market.get("shares"))
         for key, cell in (market.get("ev") or {}).items():
-            read(f"VE {EV_ES[key]}", None, cell)
-        for key, label in (("per", "PER"), ("ev_ebit", "VE / EBIT"),
+            read(f"VE {EV_ES[key]}{whole}", None, cell)
+        for key, label in (("per", "PER"), ("ev_ebit", f"VE / EBIT{whole}"),
                            ("price_book", "Precio / valor contable")):
             read(label, None, (market.get("ratios") or {}).get(key))
         for key, cell in note_yields(market.get("yields") or {}).items():
-            read(_yield_label(key, cell), None, cell)
+            read(_yield_label(key, cell) + whole, None, cell)
+        own = market.get("own_cash") or {}
+        read("Caja propia", None, own.get("cash"))
+        for key, cell in (own.get("ev") or {}).items():
+            read(f"VE {EV_ES[key]}{OWN_CASH_ONLY}", None, cell)
+        read(f"VE / EBIT{OWN_CASH_ONLY}", None, (own.get("ratios") or {}).get("ev_ebit"))
+        for key, cell in note_yields(own.get("yields") or {}).items():
+            read(_yield_label(key, cell) + OWN_CASH_ONLY, None, cell)
     if latest and latest.get("available"):
         for name, title in (("quarter", "Trimestre"), ("year_to_date", "Acumulado")):
             for key, label, _ in LATEST_ROWS:
@@ -1634,9 +1745,11 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
             read(f"Últimos doce meses: {label}", None, latest["ltm"]["lines"].get(key))
         balance = latest.get("balance_sheet") or {}
         for key, label, _ in BALANCE_ROWS:
+            label = _latest_label(label, key, funds, BALANCE_WHOLE)
             read(f"Balance intermedio: {label}", None,
                  balance.get(key) or (_gap(str(balance["reason"])) if balance.get("reason") else None))
         for key, label, _ in LATEST_MARKET_ROWS:
+            label = _latest_label(label, key, funds, EV_BASED_LATEST)
             read(label if "últimos doce meses" in label else f"Últimos doce meses: {label}", None,
                  (latest.get("market") or {}).get(key))
     for criterion in (graham or {}).get("criteria", ()):

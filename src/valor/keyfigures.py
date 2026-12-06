@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from valor import reasons
@@ -43,6 +43,8 @@ INTEREST_PAID_NOTE = (INTEREST_PAID_BASE
 FEWER_YEARS_NOTE = ("Crecimiento anual compuesto sobre {n} años, no sobre 10: {preferred} no está "
                     "disponible ({why})")
 
+WHOLE_CASH = " (toda la caja)"      # the label says the basis: the cash the engine subtracts is all of it
+OWN_CASH_ONLY = " (solo caja propia)"  # the second basis, with the company's own cash
 WINDOW_NOMINAL = {"last5": "5 años", "full": "periodo completo", "judgement": "ventana por criterio"}
 
 
@@ -205,23 +207,49 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
                         note=FEWER_YEARS_NOTE if n != 10 else None, n=n) for n in (10, 5, 3)]
 
     simple = (CFO_CLIENT_FUNDS_NOTE,) if funds else ()
-    rows = [
-        [mean("roce", "ROCE medio"),
-         Measure(f"ROCE (ejercicio {last})", year("returns", "roce"), "pct")],
-        [mean("roic", "ROIC medio"),
-         Measure(f"ROIC (ejercicio {last})", year("returns", "roic"), "pct", refuse_with_funds=True)],
-        [yield_("fcf_yield_adjusted_last5", "Rentabilidad FCF sobre VE ajustado"),
-         yield_("fcf_simple_yield_adjusted_last5", "Rentabilidad FCF simple sobre VE ajustado",
-                note=SIMPLE_FCF_NOTE, extra=simple)],
-        [yield_("fcf_yield_conservative_last5", "Rentabilidad FCF sobre VE conservador"),
-         yield_("fcf_simple_yield_conservative_last5", "Rentabilidad FCF simple sobre VE conservador",
-                note=SIMPLE_FCF_BEFORE_LEASES_NOTE, extra=simple)],
-        [Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_ebit"), "net_times")],
-        [Measure("Cobertura de intereses", year("solidity", "interest_cover"), "times"),
-         Measure("Cobertura de intereses (sobre intereses pagados)",
-                 year("solidity", "interest_cover_paid"), "times", note=INTEREST_PAID_NOTE)],
-        growth("revenue", "Ventas"),
-        growth("eps_diluted", "BPA diluido"),
+    whole = WHOLE_CASH if funds else ""
+    own = (analysis.get("market") or {}).get("own_cash") or {}
+    own_yields = own.get("yields") or {}
+
+    def own_yield(key: str, base: str, **more: Any) -> Measure:
+        cell = own_yields.get(key)
+        return Measure(window_label(base, "last5", cell), cell, "pct", **more)
+
+    plan: list[tuple[list[Measure], str]] = [
+        ([mean("roce", "ROCE medio"),
+          Measure(f"ROCE (ejercicio {last})", year("returns", "roce"), "pct")], ""),
+        ([mean("roic", "ROIC medio"),
+          Measure(f"ROIC (ejercicio {last})", year("returns", "roic"), "pct", refuse_with_funds=True)],
+         whole),
+        ([yield_("fcf_yield_adjusted_last5", "Rentabilidad FCF sobre VE ajustado"),
+          yield_("fcf_simple_yield_adjusted_last5", "Rentabilidad FCF simple sobre VE ajustado",
+                 note=SIMPLE_FCF_NOTE, extra=simple)], whole),
+        ([yield_("fcf_yield_conservative_last5", "Rentabilidad FCF sobre VE conservador"),
+          yield_("fcf_simple_yield_conservative_last5", "Rentabilidad FCF simple sobre VE conservador",
+                 note=SIMPLE_FCF_BEFORE_LEASES_NOTE, extra=simple)], whole),
+        ([Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_ebit"), "net_times")], whole),
+        ([Measure("Cobertura de intereses", year("solidity", "interest_cover"), "times"),
+          Measure("Cobertura de intereses (sobre intereses pagados)",
+                  year("solidity", "interest_cover_paid"), "times", note=INTEREST_PAID_NOTE)], ""),
+        (growth("revenue", "Ventas"), ""),
+        (growth("eps_diluted", "BPA diluido"), ""),
     ]
-    return [choose(measures, client_funds=funds_last, first_year=first_stored_year(analysis))
-            for measures in rows]
+    if own:  # the second basis: a twin right below each row that depends on the cash
+        owned = (CFO_CLIENT_FUNDS_NOTE,)
+        twin_adjusted = ([own_yield("fcf_yield_adjusted_own_cash_last5",
+                                    "Rentabilidad FCF sobre VE ajustado"),
+                          own_yield("fcf_simple_yield_adjusted_own_cash_last5",
+                                    "Rentabilidad FCF simple sobre VE ajustado", note=SIMPLE_FCF_NOTE,
+                                    extra=owned)], OWN_CASH_ONLY)
+        twin_conservative = ([own_yield("fcf_yield_conservative_own_cash_last5",
+                                        "Rentabilidad FCF sobre VE conservador"),
+                              own_yield("fcf_simple_yield_conservative_own_cash_last5",
+                                        "Rentabilidad FCF simple sobre VE conservador",
+                                        note=SIMPLE_FCF_BEFORE_LEASES_NOTE, extra=owned)], OWN_CASH_ONLY)
+        twin_debt = ([Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_own_cash_ebit"),
+                              "net_times")], OWN_CASH_ONLY)
+        plan = [*plan[:3], twin_adjusted, plan[3], twin_conservative, plan[4], twin_debt, *plan[5:]]
+    first_year = first_stored_year(analysis)
+    chosen = [(choose(measures, client_funds=funds_last, first_year=first_year), suffix)
+              for measures, suffix in plan]
+    return [replace(choice, label=choice.label + suffix) for choice, suffix in chosen]

@@ -28,9 +28,10 @@ from valor.report import (
     Notes,
     figure,
     note_yields,
+    own_cash_rows,
     spanish,
     with_backup,
-    with_float,
+    with_basis,
 )
 
 CURRENT = "current"  # the key of the only value of a figure that has no year
@@ -119,7 +120,7 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
     metric_years = [str(y) for y in analysis["fiscal_years"]]
     for name, (_, group, rows) in METRIC_GROUPS.items():
         for key, label, kind in with_backup(analysis, name, group, metric_years,
-                                            with_float(analysis, group, rows)):
+                                            with_basis(analysis, group, rows)):
             # a share count is the one "millions" row of the metrics that is not money
             unit = ("shares" if key.startswith("shares_") and kind == "millions"
                     else "per_share" if kind == "plain" else "currency")
@@ -140,6 +141,9 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
                    *[(f"ev_{k}", f"VE {k}", "millions", "currency", c) for k, c in market["ev"].items()],
                    *[(k, k, "times", "", c) for k, c in market["ratios"].items()],
                    *[(k, k, "pct", "", c) for k, c in note_yields(market["yields"]).items()]]
+    own = market.get("own_cash") or {}
+    if own:  # the second basis, quotable by its own ids
+        market_rows += own_cash_rows(own)
     for key, label, kind, unit, cell in market_rows:
         refs[f"market.{key}"] = _entry(label, kind, unit, analysis["currency"], {CURRENT: cell},
                                        series=False)

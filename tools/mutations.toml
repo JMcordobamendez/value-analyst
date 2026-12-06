@@ -27179,3 +27179,107 @@ old = '''    return _ratio("net_debt_own_cash_ebit", y, net, g.v("ebit", y), "eb
 new = '''    return _ratio("net_debt_own_cash_ebit", y, net, g.v("ebit", y), "ebit_own")'''
 tests = ["tests/test_own_cash_metrics.py"]
 note = "the own-cash cover names another denominator"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''    return label + WHOLE_CASH if funds and key in keys else label'''
+new = '''    return label + WHOLE_CASH if key in keys else label'''
+tests = ["tests/test_basis_labels.py"]
+note = "a company without client funds gets the basis in its latest labels"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))'''
+new = '''        out.append((key, label + WHOLE_CASH if key in WHOLE_CASH_KEYS else label, kind))'''
+tests = ["tests/test_basis_labels.py"]
+note = "a company without client funds gets the basis in the solidity table"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''        out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]'''
+new = '''        out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key]'''
+tests = ["tests/test_basis_labels.py"]
+note = "the own-cash rows appear although the analysis holds no series for them"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''            add(f"VE {EV_ES[key]} (M){OWN_CASH_ONLY}", own["ev"][key], "millions", ev=True)'''
+new = '''            add(f"VE {EV_ES[key]} (M){whole}", own["ev"][key], "millions", ev=True)'''
+tests = ["tests/test_basis_labels.py"]
+note = "the own-cash EV row carries the label of the whole cash"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''        if key not in drawn_simple(yields):  # has a value, and its twin has none (the rule of the Task 6)'''
+new = '''        if key not in yields:  # has a value, and its twin has none (the rule of the Task 6)'''
+tests = ["tests/test_basis_labels.py"]
+note = "a simple own yield shows although the yield of the engine has a value"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''    return [CLIENT_FUNDS_NOTE] if recorded else [CLIENT_FUNDS_NOTE, OWN_CASH_HINT]'''
+new = '''    return [CLIENT_FUNDS_NOTE]'''
+tests = ["tests/test_basis_labels.py"]
+note = "the hint to record the own cash is lost"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''    funds = [clean(c["name"]) for c in result["companies"] if c.get("client_funds")]'''
+new = '''    funds = [clean(c["name"]) for c in result["companies"] if not c.get("client_funds")]'''
+tests = ["tests/test_basis_labels.py"]
+note = "the comparison names the companies without client funds"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''        if own := identity.get("own_cash"):'''
+new = '''        if own := None:'''
+tests = ["tests/test_basis_labels.py"]
+note = "the Ficha forgets the own cash"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/keyfigures.py"
+old = '''    if own:  # the second basis: a twin right below each row that depends on the cash'''
+new = '''    if not own:  # the second basis: a twin right below each row that depends on the cash'''
+tests = ["tests/test_basis_labels.py"]
+note = "the twin rows of the summary are inverted"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/keyfigures.py"
+old = '''    whole = WHOLE_CASH if funds else ""'''
+new = '''    whole = ""'''
+tests = ["tests/test_basis_labels.py"]
+note = "the summary never says the basis"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/references.py"
+old = '''    if own:  # the second basis, quotable by its own ids'''
+new = '''    if False:  # the second basis, quotable by its own ids'''
+tests = ["tests/test_basis_labels.py"]
+note = "the own-cash figures cannot be quoted"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf", "own_cash_not_recorded")'''
+new = '''PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf")'''
+tests = ["tests/test_basis_labels.py"]
+note = "a year with no own cash recorded is listed as an unknown"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''    kind = kind.removesuffix("_own_cash")'''
+new = '''    kind = kind.removesuffix("_own_cash").replace("conservative", "adjusted")'''
+tests = ["tests/test_basis_labels.py"]
+note = "the own-cash conservative yield is labelled as the adjusted one"

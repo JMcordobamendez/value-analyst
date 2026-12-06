@@ -141,7 +141,7 @@ def test_single_year_roic_of_a_company_with_client_funds_is_refused():
     with_funds = analysis(**base)
     with_funds["series"]["solidity"]["client_float"] = {"2023": cell("-2607000000")}
     row = key_rows(with_funds)[1]
-    assert row.cell is None and row.label == "ROIC medio (5 años)"
+    assert row.cell is None and row.label == "ROIC medio (5 años) (toda la caja)"
     (text, _), = row.footnotes
     assert "no se usa ROIC (ejercicio 2023) porque la empresa guarda dinero de clientes" in text
     plain = key_rows(analysis(**base))[1]  # the same company without client funds
@@ -153,7 +153,7 @@ def test_the_single_year_roic_is_refused_only_with_client_funds_in_that_year():
     earlier["fiscal_years"] = [2022, 2023]
     earlier["series"]["solidity"]["client_float"] = {"2022": cell("-1"), "2023": cell(None)}
     row = key_rows(earlier)[1]
-    assert row.label == "ROIC (ejercicio 2023)" and row.cell is not None
+    assert row.label == "ROIC (ejercicio 2023) (toda la caja)" and row.cell is not None
     assert kf.has_client_funds(earlier) and not kf.has_client_funds(earlier, 2023)
     now = analysis(**{"avg.roic": gap()})
     only_assets = cell(None, reason="missing_input:client_funds_obligations@2023")

@@ -378,6 +378,9 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
             found["client_funds"] = {"year": latest, "lines": funds}
         found["ev_cash"] = {"year": latest, "lines": [_ev_cash_entry(grid, line, latest)
                                                       for line in ev_cash_lines()]}
+        if entry := ((company.detail or {}).get("own_cash") or {}).get(str(latest)):
+            found["own_cash"] = {"year": latest, "id": entry["id"], "amount": entry["amount"],
+                                 "pdf_page": entry["pdf_page"]}
     if also := _also_reported(ctx, facts, years):
         found["also_reported"] = also
     esef_carve_out = sorted({f.fiscal_year for f in facts if Flag.CARVE_OUT in f.flags

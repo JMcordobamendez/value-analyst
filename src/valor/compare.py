@@ -16,6 +16,7 @@ from typing import Any
 from valor.analysis import AnalysisError, analyse
 from valor.calc import Grid, Val
 from valor.fx import FxBook
+from valor.keyfigures import has_client_funds
 from valor.metrics import blocks, capex, eur
 from valor.metrics import market as mk
 from valor.model import Fact
@@ -98,6 +99,7 @@ def header(entry: Entry, analysis: dict[str, Any]) -> dict[str, Any]:
             "years_with_data": analysis["history"]["years_with_data"],
             "lines_with_value": len({f.line_item for f in entry.facts
                                      if f.fiscal_year == last and f.value is not None}),
+            "client_funds": has_client_funds(analysis),
             "quote": ({"status": quote.status, "price_date": quote.price_date}
                       if quote else None)}
 
