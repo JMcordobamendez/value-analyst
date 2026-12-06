@@ -70,7 +70,8 @@ Each row of `summary_figures` has an ordered list of measures: the preferred one
    preferred one's label) and a footnote says, in Spanish, which preferred measure is missing and why. The
    same footnote names the earlier fallbacks that were refused or not meaningful, with their reason; the
    ones merely missing are not named (the preferred measure's reason already says it). A row in «—» names
-   every fallback it did not use.
+   every fallback it did not use, except one that fails for the preferred's own reason in the same years
+   (said once, so two rows can share the note); in other years it reads «por el mismo motivo en …».
 6. A fallback is a different measure, not an estimate of the preferred one. It keeps its own status and marks.
    Nothing is filled in silently, and `summary_figures` never loses a row.
 
