@@ -783,9 +783,9 @@ def own_cash_rows(own: dict[str, Any]) -> list[tuple[str, str, str, str, dict[st
     from: ``(key, label, kind, unit, cell)``. They are written here, not in ``references.py``, because
     this module is one of the readers of the chart (``test_chart_closure``) and may name the cash line."""
     return [("own_cash", "Caja propia", "millions", "currency", own["cash"]),
-            *[(f"ev_{k}_own_cash", f"VE {k} (solo caja propia)", "millions", "currency", c)
+            *[(f"ev_{k}_own_cash", f"VE {k}{OWN_CASH_ONLY}", "millions", "currency", c)
               for k, c in own["ev"].items()],
-            *[(f"{k}_own_cash", f"{k} (solo caja propia)", "times", "", c)
+            *[(f"{k}_own_cash", f"{k}{OWN_CASH_ONLY}", "times", "", c)
               for k, c in own["ratios"].items()],
             *[(k, k, "pct", "", c) for k, c in note_yields(own["yields"]).items()]]
 
@@ -1019,16 +1019,25 @@ def market_table(analysis: dict[str, Any]) -> str:
         if ev:
             ev_based.append((label, cell))
 
-    def simple(yields: dict[str, Any], twin: str, key: str, label: str, template: str, suffix: str) -> None:
-        if key not in drawn_simple(yields):  # has a value, and its twin has none (the rule of the Task 6)
-            return
+    def simple(yields: dict[str, Any], twin: str, key: str, label: str, template: str,
+               suffix: str) -> list[Callable[[], None]]:
+        """The row of a simple yield, drawn only when it has a value and the yield it stands in for has
+        none. Its footnotes are taken now, before any other row's, as the table always numbered them; the
+        row itself is added later, after the yields."""
+        if key not in drawn_simple(yields):
+            return []
         cell = yields[key]
         why, years = reasons.cell_text(str((yields.get(twin) or {}).get("reason") or "not_computed"),
                                        first_year=notes.first_year)
         refs = [notes.ref(template.replace("{why}", why), years)]
         if has_client_funds(analysis):
             refs.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))
-        add(window_label(label, "last5", cell) + suffix, cell, "pct", *refs, ev=True)
+        return [lambda: add(window_label(label, "last5", cell) + suffix, cell, "pct", *refs, ev=True)]
+
+    drawn: list[Callable[[], None]] = []
+    for twin, key, label, template in SIMPLE_YIELDS:
+        drawn += simple(market["yields"], twin, key, label, template, whole)
+        drawn += simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY)
 
     add("Precio", market["price"], "plain")
     add("Capitalización (M)", market["market_cap"], "millions")
@@ -1047,9 +1056,8 @@ def market_table(analysis: dict[str, Any]) -> str:
         add(_yield_label(key, cell) + whole, cell, "pct", ev=True)
         if (twin := own_yields.get(_own_key(key))) is not None:
             add(_yield_label(_own_key(key), twin) + OWN_CASH_ONLY, twin, "pct", ev=True)
-    for twin, key, label, template in SIMPLE_YIELDS:
-        simple(market["yields"], twin, key, label, template, whole)
-        simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY)
+    for add_simple in drawn:
+        add_simple()
     years = set().union(*(cell_years(c) for c in cells))
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
              *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis)]

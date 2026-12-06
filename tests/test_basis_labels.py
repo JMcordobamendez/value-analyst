@@ -13,6 +13,7 @@ from test_report import (
     market_world,
     metrics_stub,
 )
+from test_report_rows import simple_world
 
 from valor import keyfigures as kf
 from valor.keyfigures import OWN_CASH_ONLY, WHOLE_CASH, key_rows
@@ -316,7 +317,82 @@ def test_the_unknowns_table_reads_the_simple_own_cash_yields_under_the_label_of_
 
 def test_the_unknowns_table_leaves_out_a_year_with_no_own_cash_recorded():
     analysis = with_funds(market_world())
+    recorded = cell(-678_000_000, "P½J")
+    recorded["notes"] = ["own_cash"]
     analysis["series"]["solidity"]["net_debt_own_cash"] = {
-        "2022": cell(None, reason="own_cash_not_recorded"), "2023": cell(-678_000_000, "P½J")}
+        "2022": cell(None, reason="own_cash_not_recorded"), "2023": recorded}
     text = unknowns_tables(analysis, {"lines": []}).get("unknowns", "")
     assert "own_cash_not_recorded" not in text and "no se ha registrado la caja propia" not in text
+    # the twin row IS read: the year with a record shows its judgement under the label of its row
+    assert "Deuda financiera neta (solo caja propia)" in text
+    assert "caja propia leída de la página citada del informe y registrada a mano" in text
+
+
+def all_unknowns(analysis, latest=None):
+    return "\n".join(unknowns_tables(analysis, {"lines": []}, None, latest).values())
+
+
+def test_the_unknowns_table_says_the_basis_in_the_labels_of_the_market_and_solidity_rows():
+    gap = cell(None, reason="insufficient_history:eps_cagr10")
+    analysis = with_funds(market_world())
+    analysis["market"]["ev"]["adjusted"] = gap
+    analysis["market"]["ratios"]["ev_ebit"] = gap
+    analysis["market"]["yields"]["fcf_yield_adjusted_last5"] = gap
+    analysis["series"]["solidity"]["liquid"] = {"2023": gap}
+    analysis["series"]["solidity"]["net_debt_own_cash"] = {"2023": gap}
+    analysis["market"]["own_cash"] = own_block()
+    analysis["market"]["own_cash"]["ratios"]["ev_ebit"] = gap
+    text = all_unknowns(analysis)
+    for label in ("VE ajustado (toda la caja)", "VE / EBIT (toda la caja)", "Liquidez (toda la caja)",
+                  "Rentabilidad FCF sobre VE ajustado (5 años) (toda la caja)",
+                  "Deuda financiera neta (solo caja propia)", "VE / EBIT (solo caja propia)"):
+        assert label in text, label
+
+
+def test_the_unknowns_table_says_the_basis_in_the_labels_of_the_latest_rows():
+    gap = cell(None, reason="insufficient_history:eps_cagr10")
+    latest = latest_stub()
+    latest["balance_sheet"]["liquid"] = gap
+    latest["market"]["adjusted_ev"] = gap
+    text = all_unknowns(with_funds(market_world()), latest)
+    assert "Balance intermedio: Liquidez (toda la caja)" in text
+    assert "Últimos doce meses: VE ajustado, balance intermedio (M) (toda la caja)" in text
+    plain = all_unknowns(market_world(), latest)
+    assert "Balance intermedio: Liquidez" in plain and "toda la caja" not in plain
+
+
+def test_a_record_for_another_year_than_the_latest_gives_neither_the_hint_nor_the_source_line():
+    analysis = with_funds(market_world())
+    analysis["series"]["solidity"]["net_debt_own_cash"] = {"2022": cell(-678_000_000, "P½J")}
+    text = market_table(analysis)
+    assert "\n- Deuda neta y VE:" in text
+    assert OWN_CASH_HINT not in text and "Caja propia:" not in text
+
+
+def test_the_solidity_table_carries_the_source_line_or_the_hint_in_its_notes():
+    with_record = solidity_stub(own=True)
+    with_record["market"] = {"own_cash": own_block()}
+    assert f"\n- {SOURCE_LINE}\n" in metrics_tables(with_record)["metrics_solidity"]
+    assert f"\n- {OWN_CASH_HINT}" in metrics_tables(solidity_stub(own=False))["metrics_solidity"]
+
+
+def test_the_comparison_names_every_company_with_client_funds_separated_by_commas():
+    stub = compare_stub()
+    stub["companies"][0]["client_funds"] = stub["companies"][1]["client_funds"] = True
+    assert "- Con fondos de clientes: AAA, BBB. " in compare_tables(stub)["compare"]
+
+
+def test_a_company_without_client_funds_keeps_the_footnote_numbers_and_rows_of_the_market_table():
+    # the simple yields take their footnotes first, and their rows come last: what the table printed before
+    # the basis was said in the labels (pinned from the code of that commit, not worked out by hand)
+    text = market_table(simple_world(adjusted=True, conservative=True))
+    lines = text.splitlines()
+    assert "| Rentabilidad FCF sobre VE ajustado (5 años) | — [3] |" in lines
+    assert "| Rentabilidad FCF sobre VE conservador (5 años) | — [3] |" in lines
+    assert "| Rentabilidad FCF simple sobre VE ajustado (2 años) | 5,0 % QJ [1] |" in lines
+    assert "| Rentabilidad FCF simple sobre VE conservador (1 año) | 4,0 % Q [2] |" in lines
+    assert [line[:5] for line in lines if line.startswith("- [")] == ["- [1]", "- [2]", "- [3]", "- [4]"]
+    assert "[1] FCF simple = caja" in text and "[2] FCF simple antes de arrendamientos" in text
+    assert [line for line in lines if line.startswith("| Rentabilidad")][-2:] == [
+        "| Rentabilidad FCF simple sobre VE ajustado (2 años) | 5,0 % QJ [1] |",
+        "| Rentabilidad FCF simple sobre VE conservador (1 año) | 4,0 % Q [2] |"]

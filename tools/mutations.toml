@@ -27215,8 +27215,8 @@ note = "the own-cash EV row carries the label of the whole cash"
 [[mutation]]
 task = "p8-10"
 file = "src/valor/report.py"
-old = '''        if key not in drawn_simple(yields):  # has a value, and its twin has none (the rule of the Task 6)'''
-new = '''        if key not in yields:  # has a value, and its twin has none (the rule of the Task 6)'''
+old = '''        if key not in drawn_simple(yields):'''
+new = '''        if key not in yields:'''
 tests = ["tests/test_basis_labels.py"]
 note = "a simple own yield shows although the yield of the engine has a value"
 
@@ -27282,4 +27282,74 @@ file = "src/valor/report.py"
 old = '''    kind = kind.removesuffix("_own_cash")'''
 new = '''    kind = kind.removesuffix("_own_cash").replace("conservative", "adjusted")'''
 tests = ["tests/test_basis_labels.py"]
-note = "the own-cash conservative yield is labelled as the adjusted one"
+note = "the conservative yields of both bases are labelled as the adjusted one"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''    return [CLIENT_FUNDS_NOTE] if recorded else [CLIENT_FUNDS_NOTE, OWN_CASH_HINT]'''
+new = '''    return [CLIENT_FUNDS_NOTE, OWN_CASH_HINT]'''
+tests = ["tests/test_basis_labels.py"]
+note = "the hint to record the own cash shows although a year has a record"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''                 *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]'''
+new = '''                 *([CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else [])]'''
+tests = ["tests/test_basis_labels.py"]
+note = "the solidity table loses the source line and the hint of the second basis"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''    whole = WHOLE_CASH if funds else ""
+    if market:'''
+new = '''    whole = ""
+    if market:'''
+tests = ["tests/test_basis_labels.py"]
+note = "the unknowns say no basis in the market rows"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''with_backup(analysis, name, group, shown, with_basis(analysis, group, rows)):'''
+new = '''with_backup(analysis, name, group, shown, with_float(analysis, group, rows)):'''
+tests = ["tests/test_basis_labels.py"]
+note = "the unknowns read the metric rows without the basis and the own-cash twins"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''            label = _latest_label(label, key, funds, BALANCE_WHOLE)
+'''
+new = '''            label = label
+'''
+tests = ["tests/test_basis_labels.py"]
+note = "the unknowns say no basis in the interim balance rows"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''            label = _latest_label(label, key, funds, EV_BASED_LATEST)
+'''
+new = '''            label = label
+'''
+tests = ["tests/test_basis_labels.py"]
+note = "the unknowns say no basis in the interim market rows"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''        read(f"VE / EBIT{OWN_CASH_ONLY}", None, (own.get("ratios") or {}).get("ev_ebit"))'''
+new = '''        read("VE / EBIT", None, (own.get("ratios") or {}).get("ev_ebit"))'''
+tests = ["tests/test_basis_labels.py"]
+note = "the unknowns label the own VE / EBIT as the whole-cash one"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''names=", ".join(funds)'''
+new = '''names="".join(funds)'''
+tests = ["tests/test_basis_labels.py"]
+note = "the companies with client funds are listed without a separator"
