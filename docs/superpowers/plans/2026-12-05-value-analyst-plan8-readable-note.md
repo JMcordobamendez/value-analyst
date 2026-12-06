@@ -24,7 +24,7 @@ Y, por encima, la versión de la plantilla (`template_version` en la ejecución;
 
 ## Prerrequisitos (los pone una persona, no el plan)
 
-1. Planes 1 a 7 fusionados y el paquete instalado en el entorno del worktree. **Ojo:** el `.venv` del worktree tiene el paquete en modo editable apuntando al árbol **principal** (`.venv/lib/python3.14/site-packages/__editable__.value_analyst-0.1.0.pth` contiene `/home/josemi/Software/Repos/value-analyst/src`, no el del worktree), de modo que `pytest` (que añade `src` por `pythonpath`) prueba el código de la rama, pero un proceso hijo o la orden `.venv/bin/valor` ejecutarían el del árbol principal. Antes de empezar: `.venv/bin/python -c "import valor; print(valor.__file__)"` desde `/tmp`; si no imprime la ruta del worktree, `.venv/bin/pip install -q -e ".[dev]"` **desde el worktree** (lo hace una persona: el planificador no instala nada). Las pruebas con subproceso de este plan pasan `PYTHONPATH=<worktree>/src` y no dependen de ello. Suite de partida: `8277 passed, 2 skipped` con las tres puertas de golden.
+1. Planes 1 a 7 fusionados (`main` en `1cfcf43`) y el paquete instalado en el entorno del worktree. **Ojo:** el `.venv` del worktree es un enlace al del árbol principal y su instalación editable apunta al `src` del árbol **principal** (`.venv/lib/python3.14/site-packages/__editable__.value_analyst-0.1.0.pth` contiene `/home/josemi/Software/Repos/value-analyst/src`, no el del worktree). **Nadie ejecuta `pip`** (ni el implementador ni el controlador): las pruebas en proceso (`pytest`) ven el código de la rama porque `pyproject.toml` pone `src` en `pythonpath`; todo proceso hijo que una prueba o el controlador lance (`.venv/bin/valor`, `python -m valor`, `-c 'from valor.cli import main …'`) lleva `PYTHONPATH=<worktree>/src`, como ya hacen `tests/test_mcp_stdio.py`, `tests/test_render_pdf_cli.py` y `tests/test_http.py`: un hijo sin ella probaría el código de `main` sin avisar. Suite de partida: `8284 passed, 2 skipped` con las tres puertas de golden.
 2. Las Tasks 1 a 16 corren bajo el aislamiento de `tests/conftest.py` (`HOME`, `VALOR_DATA_DIR` y el resto, vacíos o temporales; sin red). Ninguna abre un almacén real ni `~/.config/valor/`.
 3. Para las Tasks 17 a 20: el controlador tiene la carpeta de datos real (`~/.local/share/valor/`) y la configuración real; **el planificador y los implementadores de las Tasks 1 a 16 no las leen**.
 
@@ -42,7 +42,7 @@ Las de los Planes 1 a 7 siguen vigentes: procedencia en cada cifra y `Decimal` s
   - `.venv/bin/ruff check .`
   `ruff` (línea de 110, reglas `E F I B UP`) manda sobre la forma del código de este plan: una línea que pase de 110 columnas, un `import` fuera de orden o uno que sobre se arreglan al escribirlo, sin cambiar el sentido ni la prueba.
   Una prueba antigua que fijaba un código crudo o una etiqueta que este plan cambia a propósito **se actualiza en la misma tarea** y se nombra en el informe de la tarea: es el efecto buscado, no una regresión.
-- **Mutaciones**: cada tarea añade filas `p8-<N>` a `tools/mutations.toml` (solo añadir; `old` aparece EXACTAMENTE una vez en el fichero; `tests` son ficheros enteros) y corre `.venv/bin/python tools/mutate.py --task p8-<N>`; el resultado esperado es todo `KILLED`. Una fila `SURVIVED` o `BROKEN` se arregla (prueba o fila) antes del commit.
+- **Mutaciones**: cada tarea añade filas `p8-<N>` a `tools/mutations.toml` (solo añadir; las filas de planes anteriores son el registro de la tarea que las corrió y **no se tocan** aunque una tarea posterior reescriba el código que mutaban: en `main` ya hay 41 que no encuentran su `old`, y el runner solo corre con `--task`; cuando una tarea de este plan reescribe lo que una fila vieja guardaba, añade la fila que lo guarda ahora; `old` aparece EXACTAMENTE una vez en el fichero; `tests` son ficheros enteros) y corre `.venv/bin/python tools/mutate.py --task p8-<N>`; el resultado esperado es todo `KILLED`. Una fila `SURVIVED` o `BROKEN` se arregla (prueba o fila) antes del commit.
 - **Commits**: `git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "<mensaje>" -m "$TRAILERS"`, con `TRAILERS` definido al empezar la sesión con las dos líneas `Co-Authored-By` y `Claude-Session` del encargo. Mensajes en inglés, como los de los planes anteriores.
 - **Nunca leer** (ni el implementador ni sus subagentes): `~/.local/share/valor/`, `~/.config/valor/`, `~/.claude/projects/`, `~/bench-expected.json`, `/tmp/bench`, `/home/josemi/valor-barreras/`, `/home/josemi/valor-entregas/`, nada bajo `/mnt/c`, ninguna bóveda de Obsidian. La entrega congelada de Pluxee se mide en la Task 17 por el controlador, y su análisis propio no lo lee nadie.
 
@@ -87,7 +87,7 @@ Un revisor que lea esto debe comprobar, en este orden, lo que más daño haría 
 7. **Una sola orden de escritura que valida todo antes** y no deja nada a medias: `test_owncash.py::test_a_refused_own_cash_leaves_nothing_behind` (fila, documento y fichero).
 8. **La migración V6 → V7** con filas reales de prueba y un motor antiguo que se niega a abrir un almacén nuevo: `test_store.py::test_a_v6_store_with_rows_migrates_to_v7`, `test_an_older_engine_refuses_a_v7_store`.
 9. **Ningún código crudo en ninguna tabla de ninguna empresa congelada**, salvo la columna «Código» de `unknowns` y la tabla `sources`: `test_no_raw_codes.py` (Task 16) sobre `tests/golden/*` y Pluxee; **y el cierre**: `test_reasons.py::test_every_head_the_engine_can_write_has_a_family` falla con una cabeza inventada.
-10. **Una empresa sin fondos de clientes conserva sus etiquetas** y una con fondos de clientes termina en «(toda la caja)» todo lo calculado con la caja o con un VE: `test_labels_basis.py` (Task 10).
+10. **Una empresa sin fondos de clientes conserva sus etiquetas** y una con fondos de clientes termina en «(toda la caja)» todo lo calculado con la caja o con un VE: `test_basis_labels.py` (Task 10).
 11. **Una ejecución v1 (Pluxee y Golar congeladas) sigue pasando `check-delivery`, y su PDF `check-pdf` con la leyenda completa**; la misma nota declarada v2 falla por la sección que falta; un PDF v2 con la leyenda completa falla: `test_template_version.py` (Task 12) y `test_legend_v2.py` (Task 13).
 12. **«Dos lecturas» pasa por el control de palabras de veredicto**: `test_check_delivery.py::test_a_favourable_reading_with_a_verdict_word_fails`.
 13. **El Resumen sigue cabiendo en dos páginas**: la prueba de PDF de la Task 13 renderiza el Resumen v2 de Pluxee (11 filas) y exige `summary_too_long` ausente.
@@ -96,11 +96,12 @@ Un revisor que lea esto debe comprobar, en este orden, lo que más daño haría 
 ## Estado tras el Plan 7
 
 - Almacén en el esquema V6 (`MIGRATIONS` tiene 6 entradas; `PRAGMA user_version = 6`); un motor viejo rechaza un almacén de versión mayor (`store.py:358-368`).
+- Desde la `1cfcf43` (la última ronda del Plan 7), un recuento de acciones es un juicio de la ejecución también cuando es el de un competidor: `judgements.share_counts` lista los recuentos de la empresa **y los de sus competidores** (`cmd_report_tables` los ordena por id en `counts = sorted(...)`, `cli.py:1388-1393`) y `ShareCount.as_entry()` lleva `company_id`. La caja propia (Task 11) es solo la de la empresa analizada: no toca ese bloque.
 - `report.py` (≈1650 líneas) tiene `summary_figures` con 8 filas fijas (`:313-339`), `GAP_TEXT` (`:1416`) y `JUDGEMENT_TEXT` (`:1449`), `Notes` (`:209`), `figure` (`:250`), `table` (`:274`), `paged` (`:384`), `METRIC_GROUPS` (`:625`), `metrics_tables` (`:691`), `_price_line` (`:745`), `market_table` (`:794`), `_cash_rows` (`:1290`), `unknowns_tables` (`:1485`).
 - `sharecount.py` es el modelo de `own-cash`; `interrogation.py` (`MANDATORY_KINDS`, `TURN_OFFSET`, `SHOWN_KIND`, `REMOVE_COMMAND`, `NOT_REMOVED`), `auditcopy.py` (`share-count-<id>`), `runfile.py` (`JUDGEMENT_KINDS`) y `cli.py` (`cmd_share_count`, `_with_count_pdfs`, `cmd_report_tables`, `cmd_gaps`, `_analysable`) son los sitios donde el recuento de acciones se enchufa.
 - `template.py` fija 12 secciones; `delivery.py` las exige en orden; `pdfreport.legend_html()` imprime la leyenda completa y `pdfcheck.LEGEND_LINE` la exige.
 - Contrato de la skill: `version = "2026.6"`.
-- Suite: `8277 passed, 2 skipped`.
+- Suite: `8284 passed, 2 skipped`.
 
 ## File Structure
 
@@ -150,8 +151,9 @@ Solo cálculo: ninguna tabla cambia todavía. Todo cálculo nuevo se apoya en `c
 5. `interest_paid` deja de ser `display` en el cierre del gráfico: ahora la lee una métrica (`tests/test_chart_closure.py:120`).
 
 **Files**
-- Modify: `src/valor/metrics/capex.py`, `src/valor/metrics/ratios.py`, `src/valor/analysis.py`, `tests/test_chart_closure.py`, `tests/test_analysis.py` (el conjunto de claves de `yields`, línea ~439)
-- Test: `tests/test_capex.py`, `tests/test_ratios.py`, `tests/test_analysis.py`
+- Modify: `src/valor/metrics/capex.py`, `src/valor/metrics/ratios.py`, `src/valor/analysis.py`, `src/valor/report.py` (`_yield_label` total y `note_yields`), `src/valor/references.py`, `tests/test_chart_closure.py`
+- Modify (pruebas que cambian a propósito): `tests/test_analysis.py` en **tres** sitios: `test_the_cash_group_gives_the_hand_computed_values_of_each_line` (línea 321: el conjunto de claves de `cash` gana `fcf_simple_before_leases`), `test_the_solidity_group_gives_the_hand_computed_values_of_each_line` (línea 343: el de `solidity` gana `interest_cover_paid`) y `test_the_top_level_shape_and_the_company_fields_are_exact` (línea ~439: el de `yields` gana las dos simples)
+- Test: `tests/test_capex.py`, `tests/test_ratios.py`, `tests/test_analysis.py`, `tests/test_report.py`, `tests/test_unknowns.py`, `tests/test_references.py`
 - Modify: `tools/mutations.toml`
 
 **Interfaces**
@@ -162,6 +164,8 @@ Solo cálculo: ninguna tabla cambia todavía. Todo cálculo nuevo se apoya en `c
   - `ratios.interest_cover_paid(g: Grid, y: int) -> Val`
   - `analysis.YEARLY["cash"]["fcf_simple_before_leases"]`, `analysis.YEARLY["solidity"]["interest_cover_paid"]`
   - `analyse(...)["market"]["yields"]` con dos claves más: `fcf_simple_yield_adjusted_last5` y `fcf_simple_yield_conservative_last5`.
+  - `report._yield_label(key, cell) -> str`, **total** sobre toda clave de rentabilidad que el motor escribe (`fcf_yield_<tipo>_<ventana>`, `fcf_simple_yield_<tipo>_<ventana>` y sus gemelas `<tipo>_own_cash` de la Task 9, que llevan la etiqueta de su fila: la base la añade quien llama).
+  - `report.note_yields(yields: dict[str, Any]) -> dict[str, Any]`: las rentabilidades de `market.yields` (o de `market.own_cash.yields`) que forman parte de la nota. **Un solo ayudante** que usan `market_table`, `unknowns_tables` y `references.py`, para que lo que la nota puede citar sea lo que una tabla imprime. En esta tarea deja fuera toda `fcf_simple_yield_*`; la Task 6 le añade la regla de cuándo se pintan.
 
 - [ ] **Step 1: Pruebas que fallan**
 
@@ -173,7 +177,8 @@ def test_the_simple_fcf_before_leases_is_cash_from_operations_less_total_capex()
               "lease_principal_paid": [-8, -12]}, years=Y)
     out = fcf_simple_before_leases(g, 2023)
     assert out.value == 180  # 300 - (100 + 20): the lease principal is not charged
-    assert out.mark == "✓" and out.inputs == ("cfo@2023", "capex@2023")
+    assert out.mark == "✓"
+    assert out.inputs == ("cfo@2023", "capex_ppe@2023", "capex_intangibles@2023")
     assert fcf_simple(g, 2023).value == 168  # the same year with the principal of 12
 
 
@@ -228,7 +233,20 @@ def test_interest_cover_paid_of_a_company_that_does_not_tag_it_is_a_gap():
     assert out.reason.startswith("missing_input:interest_paid@2023")
 ```
 
-Añadir a `tests/test_analysis.py`, junto a `test_the_top_level_shape_and_the_company_fields_are_exact`, y **cambiar** el conjunto esperado de claves de `yields` de esa prueba (ahora lleva dos más):
+Añadir a `tests/test_analysis.py`, junto a `test_the_top_level_shape_and_the_company_fields_are_exact`, y **cambiar** tres conjuntos esperados (un cambio buscado, no una regresión). Los dos de las líneas 321 y 343:
+
+```python
+    assert set(c) == {"capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases",
+                      "fcf_simple", "fcf_simple_before_leases", "fcf_minus_sbc", "cash_conversion",
+                      "accruals", "capex_revenue", "sbc_revenue"}
+```
+```python
+    assert set(s) == {"financial_debt", "liquid", "net_debt", "net_debt_with_noncurrent_securities",
+                      "leases", "net_debt_ebit", "net_debt_leases_ebit", "ebit_without_leases",
+                      "net_debt_ebit_ex_leases", "interest_cover", "interest_cover_paid",
+                      "current_ratio", "goodwill_equity", "goodwill_assets", "client_float"}
+```
+y el de `yields` de `test_the_top_level_shape_and_the_company_fields_are_exact` (ahora lleva dos más):
 
 ```python
     assert set(out["market"]["yields"]) == {
@@ -322,28 +340,96 @@ En `src/valor/analysis.py`:
 ```
 Las claves nuevas no entran en `normalised_fcf` (la salida de hoy no cambia).
 
-**`report.py`, para no dejar la suite en rojo.** `market_table` recorre `market["yields"]` y `_yield_label` solo conoce las claves `fcf_yield_<tipo>_<ventana>`: con las dos claves nuevas lanzaría `KeyError`. Hasta que la Task 6 las pinte (y solo cuando la de hoy no tenga valor), `market_table` las salta. En `market_table`, la línea `yield_rows = [...]` pasa a
+**`report.py` y `references.py`, para no dejar la suite en rojo.** Con las dos claves nuevas en `market["yields"]`, tres sitios que recorren esas rentabilidades se romperían: `market_table` y `unknowns_tables` llaman a `_yield_label`, que solo conoce `fcf_yield_<tipo>_<ventana>` (`KeyError` y `valor report-tables` contesta `internal` en **toda** empresa con precio), y `references.py` (línea 139) haría citables dos textos que ninguna tabla imprime (`tests/test_references.py::test_every_quotable_text_is_a_cell_of_the_printed_tables` se pone en rojo). Se arregla **una vez**, con dos piezas en `src/valor/report.py`, y los tres sitios las usan.
+
+Sustituir `_yield_label` (línea ~740) y añadir debajo `note_yields`:
 
 ```python
-    yield_rows = [(_yield_label(key, cell), cell) for key, cell in market["yields"].items()
-                  if key.startswith("fcf_yield_")]  # the simple yields are drawn by Task 6
+SIMPLE_YIELD_KIND_ES = {"adjusted": "ajustado", "conservative": "conservador"}
+
+
+def _yield_label(key: str, cell: dict[str, Any] | None) -> str:
+    """The row label of any yield the engine writes: ``fcf_yield_<kind>_<window>``, the simple
+    ``fcf_simple_yield_<kind>_<window>`` and the own-cash twins of both (``<kind>_own_cash``, which
+    have the label of their row: the caller adds the basis)."""
+    simple = key.startswith("fcf_simple_yield_")
+    kind, window = key.removeprefix("fcf_simple_yield_" if simple else "fcf_yield_").rsplit("_", 1)
+    kind = kind.removesuffix("_own_cash")
+    if simple:
+        return window_label(f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]}", window, cell)
+    return window_label(f"Rentabilidad FCF sobre VE {YIELD_KIND_ES[kind]}", window, cell)
+
+
+def note_yields(yields: dict[str, Any]) -> dict[str, Any]:
+    """The yields of ``market.yields`` (or of ``market.own_cash.yields``) that are part of the note: the
+    table, the list of unknowns and the references read this one helper, so what the note can quote is
+    what a table prints. Until Task 6 paints the simple yields, none of them is."""
+    return {key: cell for key, cell in yields.items() if not key.startswith("fcf_simple_yield_")}
 ```
-y la lista `cells` de esa función sigue usando `market["yields"].values()` (las marcas de las simples cuentan para la leyenda solo cuando se pinten: se cambia en la Task 6). Prueba, en `tests/test_report.py`, junto a las de `market_table`:
+
+La etiqueta de las simples es **la misma** que pinta la Task 6 («Rentabilidad FCF simple sobre VE ajustado (5 años)»). Los tres sitios:
+
+- `market_table`: `yield_rows = [(_yield_label(key, cell), cell) for key, cell in note_yields(market["yields"]).items()]` y, en la lista `cells`, `*note_yields(market["yields"]).values()` en lugar de `*market["yields"].values()`.
+- `unknowns_tables` (bloque `market`, ~1539): `for key, cell in note_yields(market.get("yields") or {}).items():`.
+- `src/valor/references.py` (~139): `*[(k, k, "pct", "", c) for k, c in note_yields(market["yields"]).items()]`, con `note_yields` añadido al `import` de `valor.report` (tras `figure`).
+
+Pruebas. En `tests/test_report.py` se añade `_yield_label` al `import` de `valor.report` (la ordena `ruff`: va tras `Notes`) y, al final del fichero:
 
 ```python
 def test_the_market_table_skips_the_simple_yields_the_engine_now_adds():
-    stub = analysis_stub()
+    stub = market_world()
     stub["market"]["yields"]["fcf_simple_yield_adjusted_last5"] = cell("0.05", "QJ")
     stub["market"]["yields"]["fcf_simple_yield_conservative_last5"] = cell("0.04", "Q")
     text = market_table(stub)
-    assert "simple" not in text
+    assert "simple" not in text and "QJ" not in text
+
+
+@pytest.mark.parametrize(("key", "label"), [
+    ("fcf_yield_adjusted_last5", "Rentabilidad FCF sobre VE ajustado (5 años)"),
+    ("fcf_yield_adjusted_with_leases_last5",
+     "Rentabilidad FCF sobre VE ajustado con arrendamientos (5 años)"),
+    ("fcf_yield_adjusted_own_cash_last5", "Rentabilidad FCF sobre VE ajustado (5 años)"),
+    ("fcf_simple_yield_adjusted_last5", "Rentabilidad FCF simple sobre VE ajustado (5 años)"),
+    ("fcf_simple_yield_conservative_last5", "Rentabilidad FCF simple sobre VE conservador (5 años)"),
+    ("fcf_simple_yield_adjusted_own_cash_last5", "Rentabilidad FCF simple sobre VE ajustado (5 años)"),
+    ("fcf_simple_yield_conservative_own_cash_last5",
+     "Rentabilidad FCF simple sobre VE conservador (5 años)"),
+])
+def test_the_label_of_every_yield_key_the_engine_writes_exists(key, label):
+    assert _yield_label(key, None) == label
 ```
-(`analysis_stub` ya trae `market.yields` con las claves de hoy; si `market_table` no se importa en ese fichero, se añade al `import` de `valor.report`.) Además `src/valor/references.py:139` recorre las rentabilidades tal cual: las dos claves nuevas ganan su referencia `market.<clave>` sin más; si `tests/test_references.py` fija el conjunto exacto de referencias de una empresa, se amplía con esas dos.
+
+Al final de `tests/test_unknowns.py` (la que muestra que `report-tables` ya no muere):
+
+```python
+def test_the_list_of_unknowns_reads_a_market_that_carries_the_simple_yields():
+    """From Task 1 the engine writes two more yield keys; ``report-tables`` died on them as ``internal``."""
+    yields = {"fcf_yield_adjusted_last5": cell(reason="insufficient_history:eps_cagr10"),
+              "fcf_simple_yield_adjusted_last5": cell(reason="insufficient_history:eps_cagr10"),
+              "fcf_simple_yield_conservative_last5": cell(reason="insufficient_history:eps_cagr10")}
+    (block,) = unknowns_tables({"market": {"yields": yields}}, {"lines": []}).values()
+    assert "| Rentabilidad FCF sobre VE ajustado (5 años) |" in block
+    assert "simple" not in block  # a simple yield with no value is never part of the note
+```
+
+Al final de `tests/test_references.py`:
+
+```python
+def test_a_simple_yield_the_tables_do_not_print_is_not_quotable():
+    analysis, accounts, graham, latest = stubs()
+    analysis["market"]["yields"] |= {"fcf_yield_conservative_last5": cell("0.06"),
+                                     "fcf_simple_yield_adjusted_last5": cell("0.05", "QJ"),
+                                     "fcf_simple_yield_conservative_last5": cell("0.04", "Q")}
+    refs = build_references(analysis, accounts, graham, latest)
+    assert "market.fcf_yield_adjusted_last5" in refs
+    assert not [i for i in refs if i.startswith("market.fcf_simple")]
+```
+(`tests/test_references.py::test_every_quotable_text_is_a_cell_of_the_printed_tables`, que ya existe y corre sobre Apple, que sí tiene las dos rentabilidades con valor, es la prueba de punta a punta: sin `note_yields` en `references.py` queda en rojo.)
 
 - [ ] **Step 4: Pasan, y la suite entera con `ruff`**
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_capex.py tests/test_ratios.py tests/test_analysis.py tests/test_chart_closure.py tests/test_report.py
+.venv/bin/python -m pytest -q tests/test_capex.py tests/test_ratios.py tests/test_analysis.py tests/test_chart_closure.py tests/test_report.py tests/test_unknowns.py tests/test_references.py tests/test_report_cli.py
 VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 .venv/bin/python -m pytest -q 2>&1 | tail -5
 .venv/bin/ruff check .
 ```
@@ -405,17 +491,33 @@ old = '''        "fcf_simple_yield_conservative_last5", simple["before_leases"][
 new = '''        "fcf_simple_yield_conservative_last5", simple["flow"]["last5"],'''
 tests = ["tests/test_analysis.py"]
 note = "the conservative simple yield uses the adjusted flow"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/report.py"
+old = '''    return {key: cell for key, cell in yields.items() if not key.startswith("fcf_simple_yield_")}'''
+new = '''    return dict(yields)'''
+tests = ["tests/test_report.py", "tests/test_unknowns.py", "tests/test_references.py"]
+note = "the simple yields reach the table, the unknowns and the references before anything paints them"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/report.py"
+old = '''    kind = kind.removesuffix("_own_cash")'''
+new = '''    kind = kind'''
+tests = ["tests/test_report.py"]
+note = "the label of an own-cash yield key is not found"
 ```
 
 ```bash
 .venv/bin/python tools/mutate.py --task p8-1
 ```
-Esperado: 6 filas, `→ 6 KILLED`.
+Esperado: 8 filas, `→ 8 KILLED`.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/valor/metrics/capex.py src/valor/metrics/ratios.py src/valor/analysis.py tests/test_capex.py tests/test_ratios.py tests/test_analysis.py tests/test_chart_closure.py tools/mutations.toml
+git add src/valor/metrics/capex.py src/valor/metrics/ratios.py src/valor/analysis.py src/valor/report.py src/valor/references.py tests/test_capex.py tests/test_ratios.py tests/test_analysis.py tests/test_chart_closure.py tests/test_report.py tests/test_unknowns.py tests/test_references.py tools/mutations.toml
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(metrics): simple FCF before leases, simple yields and the paid-interest cover" -m "$TRAILERS"
 ```
 
@@ -430,15 +532,15 @@ La pieza de la que cuelga toda la Parte C. Un solo sitio que dice, de cada códi
 2. `GAP_TEXT`, `JUDGEMENT_TEXT`, `PDF_CHECK_TEXT` y `year_ranges` se **mueven** aquí con el mismo contenido y el mismo orden (los tests que los importan de `valor.report` siguen funcionando porque `report` los reexporta). `GAP_TEXT` y `JUDGEMENT_TEXT` pasan a ser tuplas derivadas de `FAMILIES`.
 3. Un código sin familia **no revienta**: `cell_sentence` devuelve «motivo del motor: `código`» (`UNTRANSLATED`). Es la red de seguridad de producción; la prueba de cierre (`test_every_head_the_engine_can_write_has_a_family`) y la prueba de códigos crudos de la Task 16 hacen que ese texto no llegue nunca a una nota de las empresas congeladas.
 4. **Notas con y sin explicación en `unknowns`.** Hoy `unknowns` explica solo las notas de `JUDGEMENT_TEXT`. Para no ensancharla, `Family.shown` es `True` en las que `unknowns` ya explica y `False` en las notas que el motor escribe y hoy nadie explica (`total_equity=equity_attrib+minorities_bs`, `growth_capex_on_total_capex_with_ppe_ratio`, `capex_floor`…): tienen su frase en castellano (la regla de cierre las exige) pero `unknowns` las salta.
-5. **Los motivos anidados** (`calc._null_from`): `missing_input:<línea>@<año>(<interior>)`, `input_not_meaningful:<línea>@<año>(<interior>)`, `insufficient_history:<línea>@<año>`, `filing_missing:<línea>`, `label_collision:<línea>`. La frase de celda de un anidado es «falta «<línea en castellano>» de {years}: <frase del interior>». `{years}` es un marcador que `Notes` (Task 3) sustituye con `year_ranges` tras juntar los años de las notas que solo se diferencian en el año (C2).
-6. **Nombres de línea en castellano**: `name_es(name)` busca el nombre (sin `@año`) en `labels_es()` (las líneas del plan de cuentas), luego en `DERIVED_NAMES_ES` (las cifras derivadas: `fcf`, `net_debt`, `adjusted_ev`…) y, si no está, lo devuelve tal cual (y la prueba de códigos crudos de la Task 16 lo cazará). `labels_es.toml` NO se toca: `tests/test_labels.py` exige una entrada por línea del plan, ni una más.
-7. **La traducción de los motivos de Graham** (`explain_graham`) es propia: el campo `why` de un criterio es una lista separada por comas de partes con su propia sintaxis (`fails_in:[2019, 2020]`, `insufficient_history:7_of_10_years`, `dividends_not_tagged:[…]`, `no_figure:<motivo>`).
+5. **Los motivos anidados** (`calc._null_from`): `missing_input:<línea>@<año>(<interior>)`, `input_not_meaningful:<línea>@<año>(<interior>)`, `insufficient_history:<línea>@<año>`, `filing_missing:<línea>`, `label_collision:<línea>`. La frase de celda de un anidado es «falta «<línea en castellano>» de {years}: <frase del interior>». `{years}` es un marcador que `Notes` (Task 3) sustituye con `year_ranges` tras juntar los años de las notas que solo se diferencian en el año (C2). **Una sola `{years}` por frase:** el año lo dice la línea de fuera (el suyo o, si no lo lleva, el del interior) y el interior se redacta ya «fechado» (`dated=True`), sin repetirlo.
+6. **Nombres de línea en castellano**: `name_es(name)` busca el nombre (sin `@año`) en `labels_es()` (las líneas del plan de cuentas), luego en `DERIVED_NAMES_ES` (las cifras derivadas: `fcf`, `net_debt`, `adjusted_ev`…) y, si no está, lo devuelve tal cual. Un nombre con sufijo `_prior` (`<línea>_prior`, el denominador de una variación) se lee como «<línea> del periodo anterior», y uno con `[ltm]` (`capex[ltm]`) lleva «(últimos doce meses)». **El cierre está aquí, no en la Task 16:** `test_every_figure_name_the_engine_writes_has_a_spanish_name` recorre el motor, saca el nombre de cada cifra que escribe (`div(…, "ebit")`, `calc("net_debt@…", …)`) y falla si `name_es` lo devuelve sin traducir; un nombre nuevo del motor entra en `DERIVED_NAMES_ES` en la misma tarea. `labels_es.toml` NO se toca: `tests/test_labels.py` exige una entrada por línea del plan, ni una más.
+7. **La traducción de los motivos de Graham** (`explain_graham`) es propia: el campo `why` de un criterio es una lista separada por comas de partes con su propia sintaxis (`fails_in:[2019, 2020]`, `insufficient_history:7_of_10_years`, `dividends_not_tagged:[…]`, `no_figure:<motivo>`). La cabecera `fails:` / `cannot_check:` es dueña de **todas** las comprobaciones hasta la siguiente cabecera (`fails:current_ratio>=2,long_term_debt<=net_current_assets` es una sola parte, el ejemplo de la spec): se lee la cabecera primero y solo se parte la lista que la sigue.
 8. **Regex de código crudo** `RAW_CODE` (decisión 5 del plan): `(?<![\w.-])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|fails:)`.
 
 **Files**
 - Create: `src/valor/labels.py`, `src/valor/reasons.py`, `tests/test_reasons.py`
 - Modify: `src/valor/report.py` (importar y reexportar; `unknowns_tables` pide la frase al registro), `tools/mutations.toml`
-- Test: `tests/test_reasons.py`, y las que ya fijan `GAP_TEXT` (`tests/test_identity_table.py`, `tests/test_report_cli.py`, `tests/test_unknowns.py`)
+- Test: `tests/test_reasons.py`, y las que ya fijan `GAP_TEXT` (`tests/test_identity_table.py`, `tests/test_report_cli.py`, `tests/test_unknowns.py`). `tests/test_labels.py:10` importa `labels_es` de `valor.report`: se mantiene con el reexport (`# noqa: F401`; sin él `ruff --fix` quita el `import` y esa prueba muere al recogerse).
 
 **Interfaces**
 - Consumes: `valor.marks.NO_VALUE`; `data/labels_es.toml`.
@@ -449,9 +551,9 @@ La pieza de la que cuelga toda la Parte C. Un solo sitio que dice, de cada códi
   - `UNTRANSLATED: str = "motivo del motor: `{code}`"`
   - `RAW_CODE: re.Pattern[str]`
   - `year_ranges(years: Sequence[int]) -> str`
-  - `name_es(name: str) -> str`
+  - `name_es(name: str) -> str` (sin traducir, lo devuelve tal cual)
   - `explain(code: str) -> str | None` (frase de familia; `None` si no hay familia)
-  - `cell_text(code: str) -> tuple[str, tuple[int, ...]]` (plantilla con `{years}` y los años del código)
+  - `cell_text(code: str, *, nested: bool = False, dated: bool = False) -> tuple[str, tuple[int, ...]]` (plantilla con `{years}` y los años del código; `dated`: la frase que lo contiene ya dice el año)
   - `cell_sentence(code: str) -> str` (la plantilla con sus propios años rellenos)
   - `explain_graham(why: str) -> str`
 - Produces (en `valor.labels`): `labels_es() -> dict[str, str]`, `label_es(line_item: str, label: str) -> str`.
@@ -507,6 +609,16 @@ def test_a_nested_reason_translates_its_inside_with_the_same_registry():
         "falta «Precio»: sin cotización guardada: `valor quote` la guarda")
 
 
+def test_a_year_is_said_once_however_deep_the_reason_goes():
+    code = "missing_input:ebit(insufficient_history:revenue@2016)"
+    text, years = cell_text(code)
+    assert years == (2016,) and text.count("{years}") == 1
+    assert cell_sentence(code) == (
+        "falta «EBIT (resultado de explotación)» de 2016: la historia guardada es más corta")
+    code = "input_not_meaningful:roic@2020(denominator<=0:invested_capital)"
+    assert cell_sentence(code).count("2020") == 1
+
+
 def test_two_lines_joined_by_a_plus_are_both_named():
     assert cell_sentence("missing_input:st_debt+lt_debt@2023(not_tagged)").startswith(
         "falta «Deuda financiera a corto plazo» y «Deuda financiera a largo plazo» de 2023")
@@ -546,9 +658,11 @@ def test_the_family_sentences_of_today_are_kept_word_for_word():
     assert explain("missing_input:dep_ppe@2024(note_only)") == "falta una cifra de la que se calcula"
     assert explain("missing_input:price(quote_not_stored)") == (
         "falta el precio: sin cotización guardada o sin tipo de cambio para convertirla")
-    assert explain("floor_binds") == "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación"
+    assert explain("floor_binds") == (
+        "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación")
     assert dict(GAP_TEXT)["note_only"] == "solo en las notas del informe ESEF: texto sin cifra etiquetada"
-    assert dict(JUDGEMENT_TEXT)["leases_inside_debt"] == "los arrendamientos van dentro de la deuda de la empresa"
+    assert dict(JUDGEMENT_TEXT)["leases_inside_debt"] == (
+        "los arrendamientos van dentro de la deuda de la empresa")
 
 
 def test_the_first_family_that_matches_wins_so_the_specific_ones_come_first():
@@ -572,6 +686,10 @@ def test_a_line_name_comes_from_the_chart_then_the_derived_names_then_itself():
     assert name_es("net_debt") == "Deuda financiera neta"
     assert name_es("ebit_eur") == "EBIT (resultado de explotación) en euros"
     assert name_es("something_new") == "something_new"
+    assert name_es("fcf_before_split_prior") == "FCF antes de la separación del periodo anterior"
+    assert name_es("revenue_prior") == "Ingresos del periodo anterior"
+    assert name_es("capex[ltm]") == "Capex (últimos doce meses)"
+    assert name_es("capex[quarter:current]") == "Capex"
 
 
 def test_year_ranges_joins_runs_and_never_hides_a_gap():
@@ -585,6 +703,14 @@ def test_graham_reasons_are_read_part_by_part():
     assert text == ("hay 7 de los 10 años que se piden; no cumple en 2019-2020; "
                     "la empresa no etiqueta los dividendos en 2012")
     assert explain_graham("fails:current_ratio>=2") == "el ratio corriente es inferior a 2"
+    both = "current_ratio>=2,long_term_debt<=net_current_assets"  # the spec's own example of C1
+    assert explain_graham(f"fails:{both}") == (
+        "el ratio corriente es inferior a 2; la deuda a largo plazo supera el activo corriente neto")
+    assert explain_graham(f"cannot_check:{both}") == (
+        "no se puede comprobar que el ratio corriente llegue a 2; no se puede comprobar que la deuda "
+        "a largo plazo no supere el activo corriente neto")
+    assert explain_graham(f"fails:{both},fails_in:[2019, 2020]").endswith("activo corriente neto; "
+                                                                           "no cumple en 2019-2020")
     assert explain_graham("cannot_check:long_term_debt<=net_current_assets") == (
         "no se puede comprobar que la deuda a largo plazo no supere el activo corriente neto")
     assert explain_graham("start_eps_not_positive") == "el BPA medio inicial no es positivo"
@@ -622,8 +748,16 @@ def _head(node: ast.AST, constants: dict[str, str]) -> list[str]:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return [node.value]
     if isinstance(node, ast.JoinedStr):
-        first = node.values[0] if node.values else None
-        return [first.value] if isinstance(first, ast.Constant) and first.value else []
+        head = ""
+        for part in node.values:  # the leading text, and a constant of the engine named by a variable
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                head += part.value
+            elif (isinstance(part, ast.FormattedValue) and isinstance(part.value, ast.Name)
+                  and part.value.id in constants):
+                head += constants[part.value.id]
+            else:
+                break
+        return [head] if head else []
     if isinstance(node, ast.Name):
         return [constants[node.id]] if node.id in constants else RUNTIME_HEADS.get(node.id, [])
     if isinstance(node, ast.BinOp):
@@ -657,8 +791,16 @@ def engine_heads() -> set[str]:
 def test_the_scan_finds_the_heads_of_the_engine():
     heads = engine_heads()
     assert {"capex_ppe_includes_intangibles", "not_tagged", "cagr_end_not_positive",
-            "insufficient_history", "denominator<=0:", "missing_input:st_debt+lt_debt@"} <= heads
+            "insufficient_history:", "denominator<=0:", "missing_input:st_debt+lt_debt@"} <= heads
     assert len(heads) > 40
+
+
+def test_the_scan_reads_an_fstring_that_starts_with_a_constant_of_the_engine():
+    """``missing(label, f"{INSUFFICIENT_HISTORY}:{label}")`` (metrics/windows.py) was invisible to it."""
+    node = ast.parse('f"{INSUFFICIENT_HISTORY}:{label}"', mode="eval").body
+    assert _head(node, {"INSUFFICIENT_HISTORY": "insufficient_history"}) == ["insufficient_history:"]
+    assert _head(ast.parse('f"missing_input:{name}@{year}"', mode="eval").body, {}) == ["missing_input:"]
+    assert _head(ast.parse('f"{name}_prior"', mode="eval").body, {}) == []
 
 
 def test_every_head_the_engine_can_write_has_a_family():
@@ -671,6 +813,34 @@ def test_a_head_nobody_registered_would_fail_the_closure(monkeypatch):
     assert explain("not_tagged") is None
 
 
+# Where the engine names a figure, and the positions of the arguments that are the name
+NAMING_CALLS = {"div": (2,), "calc": (0,), "missing": (0,), "Val": (0,), "assumed_zero": (0,),
+                "_ratio": (0, 4), "_margin": (0,), "average": (0,)}
+
+
+def engine_names() -> set[str]:
+    """The name of every figure the engine writes in a code or in a ``Val`` (``div(a, b, "ebit")``,
+    ``calc("net_debt@2023", …)``), without the year. A name built from a variable (``f"{name}_prior"``)
+    has no head here: ``name_es`` reads its suffix."""
+    names: set[str] = set()
+    for path in sorted(SRC.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            called = fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else None
+            for position in NAMING_CALLS.get(called, ()):
+                if position < len(node.args):
+                    names.update(_head(node.args[position], {}))
+    return {name for name in names if name and name[0].isalpha()}
+
+
+def test_every_figure_name_the_engine_writes_has_a_spanish_name():
+    untranslated = sorted(n for n in engine_names() if name_es(n) == re.split(r"[@\[]", n)[0])
+    assert not untranslated, f"names without a Spanish name in valor.reasons.DERIVED_NAMES_ES: {untranslated}"
+    assert len(engine_names()) > 30
+
+
 def test_the_runtime_heads_have_a_family_too():
     for codes in RUNTIME_HEADS.values():
         for code in codes:
@@ -679,7 +849,8 @@ def test_the_runtime_heads_have_a_family_too():
 
 def test_the_raw_code_pattern_catches_engine_codes_and_not_spanish():
     for text in ("missing_input:dep_ppe@2024(note_only)", "not_tagged", "price_given_by_hand",
-                 "fails:current_ratio>=2", "ver insufficient_history aquí"):
+                 "fails:current_ratio>=2", "ver insufficient_history aquí",
+                 "fails:growth"):  # a check with no underscore: only the ``fails:`` head matches it
         assert RAW_CODE.search(text), text
     for text in ("falta «Depreciación» de 2024: el informe solo la da en las notas",
                  "cifras: 1,3x ✓", "valor share-count", "Deuda financiera neta / EBIT",
@@ -722,7 +893,7 @@ def label_es(line_item: str, label: str) -> str:
     """The Spanish label of a line of the chart; a line the table does not know keeps ``label``."""
     return labels_es().get(line_item, label)
 ```
-En `report.py`, borrar las dos funciones y el `import tomllib`/`resources`/`functools` si dejan de usarse, y añadir `from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)` (se usan ambas dentro de `report.py`, así que no hace falta el `noqa`; comprobarlo con `ruff`).
+En `report.py`, borrar las dos funciones y los tres `import` que dejan de usarse (`functools`, `tomllib` y `from importlib import resources`: `ruff` los marca) y añadir `from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)` (solo `label_es` se llama dentro de `report.py`; `labels_es` se reexporta para `tests/test_labels.py`, así que el `noqa` es necesario).
 
 **3b. `src/valor/reasons.py`.** El módulo entero:
 
@@ -803,7 +974,8 @@ FAMILIES: tuple[Family, ...] = (
     # ---- no figure: the history and the inputs
     _gap("insufficient_history", "historia insuficiente: no hay años bastantes para calcularla",
          "la historia guardada es más corta de lo que hace falta"),
-    _gap("missing_input:price", "falta el precio: sin cotización guardada o sin tipo de cambio para convertirla",
+    _gap("missing_input:price",
+         "falta el precio: sin cotización guardada o sin tipo de cambio para convertirla",
          "falta el precio"),
     _gap("missing_input:", "falta una cifra de la que se calcula", "falta una cifra de la que se calcula"),
     _gap("input_not_meaningful:", "una cifra de la que se calcula no es significativa",
@@ -834,8 +1006,8 @@ FAMILIES: tuple[Family, ...] = (
          "el informe PDF no la da y no se toma como cero"),
     _gap("label_not_mapped", "una etiqueta del informe PDF que ninguna línea del plan reconoce: no se lee",
          "una etiqueta del informe PDF que el motor no reconoce: no se lee"),
-    *((f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida ({check}): {text}",
-       f"informe PDF: {text}") for check, text in PDF_CHECK_TEXT),
+    *(_gap(f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida ({check}): {text}",
+           f"informe PDF: {text}") for check, text in PDF_CHECK_TEXT),
     _gap("pdf_check_failed:", "informe PDF: una comprobación de la cifra falló y no se toma",
          "informe PDF: una comprobación de la cifra falló y no se toma"),
     _gap("ambiguous_concept:", "concepto ambiguo: puede ser la línea, su hermana o la suma de ambas",
@@ -897,7 +1069,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("tax_rate_outside_0_1", "la tasa impositiva sale fuera de 0 a 100 %: no significativa"),
     _gap("negative_capex", "el capex es negativo: un reembolso neto no es un gasto que mantener"),
     _gap("non_positive_depreciation", "la depreciación no es positiva: no sirve de suelo para el capex"),
-    _gap("not_applicable:no_lease_interest", "no se aplica: la empresa no etiqueta intereses de arrendamientos"),
+    _gap("not_applicable:no_lease_interest",
+         "no se aplica: la empresa no etiqueta intereses de arrendamientos"),
     # ---- a figure with a value, by a rule (notes of judgement)
     _note("floor_binds", "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación"),
     _note("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
@@ -913,10 +1086,11 @@ FAMILIES: tuple[Family, ...] = (
     _note("total_equity=equity_attrib+minorities_bs", "el patrimonio total suma el de los accionistas y los "
                                                       "minoritarios", shown=False),
     _note("growth_capex_on_total_capex_with_ppe_ratio",
-          "el capex de crecimiento usa el capex total con el cociente del inmovilizado material", shown=False),
-    _note("capex_floor", "el suelo del capex", shown=False),
-    _note("lease_principal_not_tagged", "principal de arrendamientos financieros sin etiquetar: se toma como 0",
+          "el capex de crecimiento usa el capex total con el cociente del inmovilizado material",
           shown=False),
+    _note("capex_floor", "el suelo del capex", shown=False),
+    _note("lease_principal_not_tagged",
+          "principal de arrendamientos financieros sin etiquetar: se toma como 0", shown=False),
     _note("derived:", "línea calculada por el motor, no impresa por la empresa", shown=False),
     _note("price_before_balance", "el precio es anterior al balance", shown=False),
     _note("xbrl_lag:", "el último informe aún no está en los datos XBRL", shown=False),
@@ -956,21 +1130,36 @@ DERIVED_NAMES_ES = {
     "net_current_assets": "Activo corriente neto", "net_debt": "Deuda financiera neta",
     "net_debt_ebit": "Deuda neta / EBIT", "net_debt_leases": "Deuda neta más arrendamientos",
     "net_debt_leases_ebit": "(Deuda neta + arrendamientos) / EBIT",
+    "net_debt_ebit_ex_leases": "Deuda neta / EBIT sin arrendamientos",
     "net_debt_with_noncurrent_securities": "Deuda neta con valores no corrientes",
     "net_margin": "Margen neto", "payout": "Payout", "per": "PER",
     "per3": "PER sobre el BPA medio de 3 años", "price": "Precio", "price_book": "Precio / valor contable",
     "roce": "ROCE", "roe": "ROE", "roic": "ROIC", "sbc_revenue": "SBC / ventas", "shares": "Acciones",
     "tax_rate": "Tasa impositiva",
+    # the figures of the averages, of the twelve months and of the prior period (latest.py, returns.py)
+    "average_capital_employed": "Capital empleado medio",
+    "average_equity_attrib": "Patrimonio medio atribuido a la dominante",
+    "average_invested_capital": "Capital invertido medio",
+    "ebit_ltm": "EBIT de los últimos doce meses", "ev_ebit_ltm": "VE / EBIT de los últimos doce meses",
+    "eps_diluted_avg3": "BPA diluido medio de 3 años", "fcf_before_split": "FCF antes de la separación",
+    "net_profit_ltm": "Beneficio neto de los últimos doce meses",
+    "per_cap_ltm": "PER sobre la capitalización de los últimos doce meses",
 }
 
 
 def name_es(name: str) -> str:
     """The Spanish name of a line or of a figure the engine derives; one it does not know comes
-    back as it is (the code test of ``tests/test_no_raw_codes.py`` then names it)."""
-    base = name.split("@")[0]
+    back as it is (``test_every_figure_name_the_engine_writes_has_a_spanish_name`` names it)."""
+    base, bracket, period = name.partition("[")  # ``capex[ltm]``, ``capex[quarter:current]``
+    base = base.split("@")[0]
     if base.endswith("_eur") and base != "_eur":
         return f"{name_es(base[:-4])} en euros"
-    return labels_es().get(base) or DERIVED_NAMES_ES.get(base) or base
+    if base.endswith("_prior"):
+        return f"{name_es(base[:-6])} del periodo anterior"
+    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base)
+    if found and bracket and period.startswith("ltm]"):
+        return f"{found} (últimos doce meses)"
+    return found or base
 
 
 def _family(code: str) -> Family | None:
@@ -999,30 +1188,31 @@ def _lines(raw: str) -> str:
     return " y ".join(f"«{name_es(part)}»" for part in raw.split("+"))
 
 
-def cell_text(code: str, *, nested: bool = False) -> tuple[str, tuple[int, ...]]:
+def cell_text(code: str, *, nested: bool = False, dated: bool = False) -> tuple[str, tuple[int, ...]]:
     """The footnote sentence of a code as a template with ``{years}`` where the code names years,
-    and those years. Two cells whose templates are equal differ only in the year (C2)."""
+    and those years. Two cells whose templates are equal differ only in the year (C2). ``dated``: the
+    sentence this one sits in already says the year, so this one leaves it out (one ``{years}`` each)."""
     if match := _MISSING.match(code):
         kind, names, year, inner = match.groups()
-        years = (int(year),) if year else ()
+        years = (int(year),) if year and not dated else ()
         if kind == "input_not_meaningful":  # the inside already says it is not meaningful
-            text, inner_years = cell_text(inner or "", nested=True)
-            if years and "{years}" not in text:
-                text += " en {years}"
-            return text, years or inner_years
+            text, inner_years = cell_text(inner or "", nested=True, dated=dated or bool(years))
+            return text + (" en {years}" if years else ""), years or inner_years
         head = "falta " + _lines(names)
         if not inner:
             return head + (" de {years}" if years else ""), years
-        text, inner_years = cell_text(inner, nested=True)
-        if inner_years and not years:
-            return f"{head} de {{years}}: {text}", inner_years
-        return f"{head}{' de {years}' if years else ''}: {text}", years or inner_years
+        _, inner_years = cell_text(inner, nested=True)
+        years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
+        text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
+        return f"{head}{' de {years}' if years else ''}: {text}", years
     if code.startswith("insufficient_history:"):
         rest = code.split(":", 1)[1]
         for pattern, template in _HISTORY:
             if found := pattern.match(rest):
                 return template.format(*found.groups()), ()
         if found := re.match(r"^[\w]+@(\d{4})$", rest):
+            if dated:
+                return "la historia guardada es más corta", ()
             return "no hay cuentas de {years}: la historia guardada es más corta", (int(found[1]),)
     if found := _NON_CONTIGUOUS.match(code):
         holes = found[1].replace(" ", "").replace(",", ", ")
@@ -1080,11 +1270,27 @@ def _graham_part(part: str) -> str:
     return cell_sentence(part)
 
 
+_GRAHAM_HEAD = re.compile(r"(?:fails_in|no_figure_in|no_figure|insufficient_history|fails|cannot_check"
+                          r"|\w+_not_tagged):|start_eps_not_positive$|per_x_pb=")
+_CHECK_LISTS = ("fails:", "cannot_check:")
+
+
+def _graham_parts(why: str) -> list[str]:
+    """The parts of a reason of Graham. The head of a list of checks (``fails:``, ``cannot_check:``) owns
+    every piece up to the next head: ``fails:current_ratio>=2,long_term_debt<=net_current_assets`` is one."""
+    parts: list[str] = []
+    for piece in re.split(r",(?=[a-z])", why):
+        if parts and parts[-1].startswith(_CHECK_LISTS) and not _GRAHAM_HEAD.match(piece):
+            parts[-1] += "," + piece
+        elif piece:
+            parts.append(piece)
+    return parts
+
+
 def explain_graham(why: str) -> str:
     """The reason of a criterion of Graham, which is a list of parts separated by commas
     (``insufficient_history:7_of_10_years,fails_in:[2019, 2020]``), as a sentence."""
-    parts = re.split(r",(?=[a-z])", why)
-    return "; ".join(_graham_part(part) for part in parts if part)
+    return "; ".join(_graham_part(part) for part in _graham_parts(why))
 ```
 
 Nota: el patrón de `insufficient_history:<línea>@<año>` solo admite `\w+` como línea; `name_es` no se usa en esa frase (no nombra la línea, solo el año, como pide la spec).
@@ -1114,10 +1320,18 @@ note = "a head of the engine loses its family"
 [[mutation]]
 task = "p8-2"
 file = "src/valor/reasons.py"
-old = '''        return f"{head}{' de {years}' if years else ''}: {text}", years or inner_years'''
-new = '''        return f"{head}: {text}", years or inner_years'''
+old = '''        return f"{head}{' de {years}' if years else ''}: {text}", years'''
+new = '''        return f"{head}: {text}", years'''
 tests = ["tests/test_reasons.py"]
 note = "a nested reason drops the year of the outer line"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''        text, _ = cell_text(inner, nested=True, dated=dated or bool(years))'''
+new = '''        text, _ = cell_text(inner, nested=True)'''
+tests = ["tests/test_reasons.py"]
+note = "a nested reason says its year again inside the sentence of the outer one"
 
 [[mutation]]
 task = "p8-2"
@@ -1130,10 +1344,18 @@ note = "the raw-code pattern forgets the fails: head"
 [[mutation]]
 task = "p8-2"
 file = "src/valor/reasons.py"
-old = '''    parts = re.split(r",(?=[a-z])", why)'''
-new = '''    parts = why.split(",")'''
+old = '''    for piece in re.split(r",(?=[a-z])", why):'''
+new = '''    for piece in why.split(","):'''
 tests = ["tests/test_reasons.py"]
 note = "the Graham reason splits inside a list of years"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''        if parts and parts[-1].startswith(_CHECK_LISTS) and not _GRAHAM_HEAD.match(piece):'''
+new = '''        if parts and parts[-1].startswith(_CHECK_LISTS) and _GRAHAM_HEAD.match(piece):'''
+tests = ["tests/test_reasons.py"]
+note = "the second check of a failed Graham criterion is not joined to its head"
 
 [[mutation]]
 task = "p8-2"
@@ -1154,7 +1376,7 @@ note = "the name of a figure in euros loses its suffix"
 ```bash
 .venv/bin/python tools/mutate.py --task p8-2
 ```
-Esperado: `→ 6 KILLED`.
+Esperado: `→ 8 KILLED`.
 
 - [ ] **Step 6: Commit**
 
@@ -1175,12 +1397,12 @@ Las tablas empiezan a hablar el castellano del registro de la Task 2. Tras esta 
 3. «tratada como 0: …» nombra las líneas con `name_es` (castellano), en el orden en que el motor las trata.
 4. El aviso de `accounts_tables` para el recuento de acciones deja de ser la frase inglesa de `valor accounts --table`: la tabla del informe usa `SPLIT_WARNING_ES`. La constante inglesa `SPLIT_WARNING` se queda donde la usa `valor accounts`.
 5. La tabla de Graham traduce la columna «Motivo» con `explain_graham` (tras reescribir el punto decimal de `per_x_pb=` como hoy).
-6. La línea del precio deja de imprimir los códigos entre paréntesis (`(price_given_by_hand, price_checked)`): ya está dicho en castellano a su izquierda.
+6. La línea del precio deja de imprimir los códigos entre paréntesis (`(price_given_by_hand, price_checked)`): ya está dicho en castellano a su izquierda. `_price_line` la comparten el resumen **y** la tabla `market` (y `latest_market`, la de Graham): las pruebas de las tres se actualizan **aquí**, no en la Task 6 (allí ya no hay nada que decir del precio).
 7. `GRAHAM_FAMILIES` (las cabezas de Graham) entran en `FAMILIES`, para que `unknowns` pueda explicar un criterio desconocido y para que el cierre las cubra.
 8. Lo que el escáner no ve (un código escrito fuera de `missing(...)`/`NotMeaningful(...)`/`notes=`) lo caza la prueba de códigos crudos sobre las empresas congeladas de la Task 16; allí se añade la familia que falte.
 
 **Files**
-- Modify: `src/valor/report.py`, `src/valor/reasons.py` (familias de Graham), `tests/test_reasons.py`, y las pruebas que fijaban un código crudo (`tests/test_report.py`: líneas 93-110, 185, 238, 303, 381, 460, 683, 755; y las de `tests/test_report_cli.py`, `tests/test_references.py`, `tests/test_unknowns.py` que el rojo señale)
+- Modify: `src/valor/report.py`, `src/valor/reasons.py` (familias de Graham), `tests/test_reasons.py`, `tests/test_pdfreport.py:26` (el ayudante `block`: `Notes.items` deja de ser una lista que se pueda ampliar) y las pruebas que fijaban un código crudo o el sufijo «(códigos)» del precio: `tests/test_report.py` (líneas 93-110, 185, 238, 303, 373-381, 460, 683, 755 y las otras que lista el párrafo «Las pruebas que se ponen en rojo a propósito» del Step 1), `tests/test_report_golden.py`, `tests/test_golden_peers.py` (con el pin de los diecinueve bloques), `tests/test_report_cli.py`, `tests/test_references.py`, `tests/test_unknowns.py` y `tests/test_analysis.py` (la nota de `filing_missing`)
 - Create: `tests/test_report_reasons.py`
 - Modify: `tools/mutations.toml`
 
@@ -1310,6 +1532,17 @@ Y **actualizar** las pruebas que fijaban un código crudo, con el texto nuevo (c
 - `:683`: `- [1] no se sabe en qué base estaba la cifra original`.
 - `:755`: `- [1] la historia guardada es más corta de lo que hace falta`.
 
+**Las pruebas que se ponen en rojo a propósito**, además de las de arriba (medidas aplicando las Tasks 1 a 3 sobre `main` `1cfcf43`, con las tres puertas de golden: **65** en rojo; el implementador rehace la lista con `… pytest -q 2>&1 | grep FAILED` y la coteja con esta). **Regla:** una prueba que fijaba un código crudo, el sufijo «(códigos)» de la línea del precio o el «(EV <= 0)» se actualiza **al texto exacto nuevo** (el que imprime la tabla); nunca se afloja (ni `in` donde había `==`, ni una expresión regular donde había un texto): una prueba aflojada esconde una regresión. Líneas de `def`:
+- `tests/test_report.py` (39): 83, 103, 173, 233, 291, 350, 373 (las seis variantes del «EV <= 0»: la nota es la frase nueva, sin sufijo), 439, 457, 467, 535, 553, 562, 577, 584, 599, 639, 677, 772, 776, 841, 937, 974, 995, 1014, 1066, 1075, 1151, 1207, 1234, 1246, 1256, 1275, 1308, 1553, 1579, 1588, 1601, 1674. Entre ellas, las del precio: `test_each_price_note_has_its_own_sentence` (cuatro variantes), `test_the_market_table_is_exactly_this_with_every_label_kind_window_and_balance_date`, `test_the_market_table_says_when_the_price_precedes_the_balance_sheet_and_the_filing_is_pending`, `test_the_summary_carries_the_price_line_and_the_balance_date_of_its_ev_yields`, `test_the_summary_price_line_says_when_the_price_precedes_the_balance_sheet`, `test_the_summary_notes_come_in_this_order_price_balance_asc_606`, `test_a_hand_price_is_said_under_the_graham_table_when_per_or_price_book_use_it`, `test_the_hand_price_line_names_the_source_the_person_said_they_read`, `test_a_price_older_than_the_interim_balance_is_said_under_the_ltm_ratios`; y las de Graham (`test_the_graham_table_lists_the_verdicts_the_figures_and_the_years`, `test_the_graham_figures_take_the_currency_of_the_data_and_the_kind_of_each_figure`, `test_the_graham_product_of_per_and_price_book_is_in_spanish_format_never_a_raw_decimal` y `test_the_graham_text_cannot_close_an_anchor_or_break_a_row`).
+- `tests/test_report_golden.py` (6): 124, 138 (las dos variantes AAPL/KO), 151, 165, 183, 255 (el motivo de Graham, `insufficient_history:9_of_10_years`, la línea del precio, `missing_input:marketable_current@2025(…)`, `denominator<=0:cfo_prior`).
+- `tests/test_golden_peers.py` (3): 318, 339, 376. La de 318 fija `TABLE_NAMES` (línea 54), los nombres de los bloques según dónde corta la página cada tabla: con frases más cortas y notas agrupadas la tabla de crecimiento deja de partirse (`metrics_growth_1` y `_2` pasan a `metrics_growth`) y `compare_2` desaparece. **Se actualiza `TABLE_NAMES` a lo que imprime el motor** y se comprueba a mano que solo se movió la numeración `_N` de un trozo (que un nombre base aparezca o desaparezca es una regresión). Las Tasks 4, 6 y 10 lo mueven otra vez: cada una repite esa comprobación.
+- `tests/test_report_cli.py` (2): 99, 150. `tests/test_references.py` (1): 58 (`test_what_the_engine_says_about_a_figure_is_beside_it_not_inside_the_sentence`). `tests/test_analysis.py` (1): 607 (`test_a_missing_report_is_named_in_the_windows_the_counts_and_the_footnotes`: la nota ya no dice `filing_missing:total_equity@2018` sino la frase de familia con el año).
+- `tests/test_pdfreport.py:26`, el ayudante `block`, **no se afloja ni se reajusta con números de página**: `Notes.items` es ahora una propiedad (una lista nueva en cada lectura) y `footnotes.items.extend(...)` ya no añade nada, sin error: las tres pruebas de presupuesto de página (`test_the_page_holds_the_forty_three_lines_the_budget_was_measured_with` y las dos `[34-3]`, `[27-10]`) dan 37 líneas en vez de 43. La línea se cambia a
+  ```python
+      for i in range(notes):
+          footnotes.ref(f"nota {i}: tratada como 0: concepto_a, concepto_b")
+  ```
+
 - [ ] **Step 2: Correrlas y ver que fallan**
 
 ```bash
@@ -1334,7 +1567,7 @@ Esperado: fallan por las frases (las notas siguen siendo códigos), y la de Grah
 ```
 
 **3b. `src/valor/report.py`.**
-- Imports: `from valor import reasons` y `from valor.reasons import GAP_TEXT, JUDGEMENT_TEXT, PDF_CHECK_TEXT, name_es, year_ranges` (el reexport de la Task 2 se amplía).
+- Imports: `from valor import reasons` y `from valor.reasons import GAP_TEXT, JUDGEMENT_TEXT, PDF_CHECK_TEXT, name_es, year_ranges  # noqa: F401  (re-exported)` (el reexport de la Task 2 se amplía; `ruff --fix` ordena el bloque).
 - Borrar `EV_NOT_POSITIVE` (línea 57) y su uso.
 - `Notes` pasa a ser:
 
@@ -1398,11 +1631,11 @@ class Notes:
 - [ ] **Step 4: Pasan, y la suite entera con `ruff`**
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_report_reasons.py tests/test_reasons.py tests/test_report.py tests/test_references.py tests/test_unknowns.py tests/test_report_cli.py
+.venv/bin/python -m pytest -q tests/test_report_reasons.py tests/test_reasons.py tests/test_report.py tests/test_report_golden.py tests/test_golden_peers.py tests/test_references.py tests/test_unknowns.py tests/test_report_cli.py tests/test_analysis.py tests/test_pdfreport.py
 VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 .venv/bin/python -m pytest -q 2>&1 | tail -5
 .venv/bin/ruff check .
 ```
-Una prueba de las doradas que fije una nota cruda (p. ej. `tests/test_golden_tables.py`) se actualiza al texto nuevo; se nombra en el informe. Si `check-note` o `check-pdf` rechazan una nota por un número que ahora aparece en la frase (un año), no se relaja el control: el año ya está en la tabla y `pdfcheck` lo cuenta como cifra de la tabla.
+Una prueba de las doradas que fije una nota cruda se actualiza al texto nuevo, por la regla de arriba; se nombra en el informe. Si `check-note` o `check-pdf` rechazan una nota por un número que ahora aparece en la frase (un año), no se relaja el control: el año ya está en la tabla y `pdfcheck` lo cuenta como cifra de la tabla.
 
 - [ ] **Step 5: Mutaciones (`p8-3`)**
 
@@ -1481,7 +1714,7 @@ Una fila de las tablas `metrics_*` cuyas celdas están **todas** vacías porque 
 5. La tabla `summary_figures` no pasa por aquí (la Task 5 la reescribe: nunca pierde una fila).
 
 **Files**
-- Modify: `src/valor/report.py` (`metrics_tables`, `stability_table`), `tests/test_report.py` (la prueba de la tabla de estabilidad, línea ~277)
+- Modify: `src/valor/report.py` (`metrics_tables`, `stability_table`), `tests/test_report.py` (la prueba de la tabla de estabilidad, `test_the_stability_table_says_the_deviation_is_the_sample_one`, línea 277 en `main`), y `TABLE_NAMES` de `tests/test_golden_peers.py:54` si el corte de la página de alguna tabla vuelve a moverse (se comprueba como en la Task 3: solo puede cambiar la numeración `_N` de un trozo)
 - Create: `tests/test_short_history.py`
 - Modify: `tools/mutations.toml`
 
@@ -1510,7 +1743,8 @@ def with_short_row(group, key, **extra):
     stub = metrics_stub()
     stub["fiscal_years"] = [2023, 2024]
     for k, series in stub["series"][group].items():
-        stub["series"][group][k] = {"2023": series.get("2023"), "2024": series.get("2024") or series.get("2023")}
+        stub["series"][group][k] = {"2023": series.get("2023"),
+                                    "2024": series.get("2024") or series.get("2023")}
     stub["series"][group][key] = {"2023": cell(None, reason=SHORT), "2024": cell(None, reason=SHORT)}
     stub["history"] = {"first_year": 2021, "years_with_data": 4}
     return {**stub, **extra}
@@ -1612,8 +1846,10 @@ def history_years_text(analysis: dict[str, Any]) -> str:
     return f"{n} ejercicio" if n == 1 else f"{n} ejercicios"
 
 
-def _without_short_rows(entries: list[tuple[str, list[dict[str, Any] | None], str]],
-                        analysis: dict[str, Any]) -> tuple[list[tuple[str, list[dict[str, Any] | None], str]], list[str]]:
+Entry = tuple[str, list[dict[str, Any] | None], str]  # the label of a row, its cells, its kind
+
+
+def _without_short_rows(entries: list[Entry], analysis: dict[str, Any]) -> tuple[list[Entry], list[str]]:
     """The rows of a metrics table without the ones that are empty for short history, and the closing
     line that names them. A table whose every row would go keeps them all."""
     kept = [e for e in entries if not short_history(e[1])]
@@ -1740,11 +1976,12 @@ Parte A de la spec. Cada fila de la tabla es una **lista ordenada de medidas**: 
 6. **`window_label`, `years_text`, `WINDOW_NOMINAL`, `has_client_funds` y `_float_cells` se mueven** a `keyfigures` y `report` los reexporta (las pruebas los importan de `valor.report`). El módulo no importa `report`.
 7. **En esta tarea `summary_figures` mantiene** sus líneas de cierre de hoy (precio, balance, base contable, fondos de clientes): C4 las recorta en la Task 6. Las notas de la tabla ya salen en castellano (Task 3).
 8. La rentabilidad **simple** sobre un VE ajustado de una empresa con fondos de clientes lleva además `CFO_CLIENT_FUNDS_NOTE` (la caja de las operaciones incluye la variación de esos fondos).
-9. En el **conjunto dorado de Pluxee no hay marca C** (`detail.esef.carve_out == []` en `tests/golden/esef/PLUXEE`; la nota congelada, hecha con datos vivos, sí la tenía en 2023). Con el dorado, los CAGR de 3 años de Pluxee salen con valor (ventas 7,4 %, BPA 30,1 %): el rechazo por marca C se prueba aquí con celdas fabricadas, y la aceptación (Task 17) mide el efecto real sobre la copia de datos.
+9. **`tests/test_chart_closure.py`** fija qué módulos leen líneas del plan (`READERS`) y cuáles solo las nombran (`SUPPORTERS`); `keyfigures.py` escribe los literales `"revenue"` y `"eps_diluted"` (`growth("revenue", …)`) solo para elegir entre cifras de crecimiento que `analysis.py` ya calculó: no calcula nada desde una línea, así que entra en `SUPPORTERS` con su justificación (sin ella `test_the_role_of_each_line_matches_who_reads_it` da `keyfigures.py:170 names revenue`).
+10. En el **conjunto dorado de Pluxee no hay marca C** (`detail.esef.carve_out == []` en `tests/golden/esef/PLUXEE`; la nota congelada, hecha con datos vivos, sí la tenía en 2023). Con el dorado, los CAGR de 3 años de Pluxee salen con valor (ventas 7,4 %, BPA 30,1 %): el rechazo por marca C se prueba aquí con celdas fabricadas, y la aceptación (Task 17) mide el efecto real sobre la copia de datos.
 
 **Files**
 - Create: `src/valor/keyfigures.py`, `tests/test_keyfigures.py`
-- Modify: `src/valor/report.py` (`summary_figures`, y borrar lo movido), `tests/test_report.py` (la prueba del Markdown exacto del resumen), `tools/mutations.toml`
+- Modify: `src/valor/report.py` (`summary_figures`, y borrar lo movido), `tests/test_chart_closure.py` (`SUPPORTERS`: `"keyfigures.py"`, con su comentario), `tests/test_report.py` (`test_the_summary_table_is_exactly_this_markdown`, línea 83 en `main`), `tools/mutations.toml`
 
 **Interfaces**
 - Consumes: `valor.reasons.cell_text`, `year_ranges`; `valor.marks.split_mark`; `valor.model.Status`.
@@ -1762,8 +1999,6 @@ Crear `tests/test_keyfigures.py`:
 
 ```python
 from decimal import Decimal
-
-import pytest
 
 from valor import keyfigures as kf
 from valor.keyfigures import Measure, choose, key_rows
@@ -1792,17 +2027,21 @@ def analysis(**over):
               "growth": {f"{n}_cagr{k}": {"2023": cell("0.05")}
                          for n in ("revenue", "eps_diluted") for k in (3, 5, 10)}}
     avg = {"roce": {"last5": cell("0.18")}, "roic": {"last5": cell("0.12")}}
-    yields = {"fcf_yield_adjusted_last5": cell("0.07", "Q"), "fcf_yield_conservative_last5": cell("0.06", "Q"),
+    yields = {"fcf_yield_adjusted_last5": cell("0.07", "Q"),
+              "fcf_yield_conservative_last5": cell("0.06", "Q"),
               "fcf_simple_yield_adjusted_last5": cell("0.05", "QJ"),
               "fcf_simple_yield_conservative_last5": cell("0.04", "Q")}
     for path, value in over.items():
-        head, _, tail = path.partition(".")
+        if "/" in path:  # ``returns/roce``: a series of a group
+            group, key = path.split("/")
+            series[group][key] = {"2023": value}
+            continue
+        head, _, tail = path.partition(".")  # ``avg.roce``, ``yield.<key>``, ``growth.revenue_cagr10``
         if head == "avg":
             avg[tail]["last5"] = value
         elif head == "yield":
             yields[tail] = value
         else:
-            group, key = tail.split("/") if "/" in tail else (head, tail)
             series[head][tail] = {"2023": value}
     return {"fiscal_years": [2023], "latest_balance": {"fiscal_year": 2023}, "series": series,
             "averages": avg, "market": {"yields": yields}}
@@ -1815,12 +2054,9 @@ def labels(rows):
 def test_with_every_preferred_measure_the_eight_rows_are_today_s():
     rows = key_rows(analysis())
     assert [r.label for r in rows] == [
-        "ROCE medio (5 años)" if False else rows[0].label, rows[1].label, rows[2].label, rows[3].label,
-        "Deuda financiera neta / EBIT", "Cobertura de intereses", "Ventas, CAGR 10 años",
-        "BPA diluido, CAGR 10 años"]
-    assert rows[0].label == "ROCE medio (5 años)" and rows[1].label == "ROIC medio (5 años)"
-    assert rows[2].label == "Rentabilidad FCF sobre VE ajustado (5 años)"
-    assert rows[3].label == "Rentabilidad FCF sobre VE conservador (5 años)"
+        "ROCE medio (5 años)", "ROIC medio (5 años)", "Rentabilidad FCF sobre VE ajustado (5 años)",
+        "Rentabilidad FCF sobre VE conservador (5 años)", "Deuda financiera neta / EBIT",
+        "Cobertura de intereses", "Ventas, CAGR 10 años", "BPA diluido, CAGR 10 años"]
     assert all(r.footnotes == () for r in rows)
 
 
@@ -1871,8 +2107,9 @@ def test_single_year_roic_of_a_company_with_client_funds_is_refused():
 
 
 def test_the_yields_fall_back_to_the_simple_ones_and_say_what_the_simple_fcf_is():
-    rows = key_rows(analysis(**{"yield.fcf_yield_adjusted_last5": gap("missing_input:dep_ppe@2024(note_only)"),
-                                "yield.fcf_yield_conservative_last5": gap("missing_input:dep_ppe@2024(note_only)")}))
+    no_dep = gap("missing_input:dep_ppe@2024(note_only)")
+    rows = key_rows(analysis(**{"yield.fcf_yield_adjusted_last5": no_dep,
+                                "yield.fcf_yield_conservative_last5": no_dep}))
     assert rows[2].label == "Rentabilidad FCF simple sobre VE ajustado (5 años)"
     assert rows[3].label == "Rentabilidad FCF simple sobre VE conservador (5 años)"
     (adjusted, _), = rows[2].footnotes
@@ -1880,7 +2117,8 @@ def test_the_yields_fall_back_to_the_simple_ones_and_say_what_the_simple_fcf_is(
                                "arrendamientos, sin estimar el capex de mantenimiento: se usa porque el FCF "
                                "del motor no está disponible (falta «Depreciación del inmovilizado material»")
     (conservative, _), = rows[3].footnotes
-    assert conservative.startswith("FCF simple antes de arrendamientos = caja de las operaciones − capex total, ")
+    assert conservative.startswith(
+        "FCF simple antes de arrendamientos = caja de las operaciones − capex total, ")
 
 
 def test_a_simple_yield_of_a_company_with_client_funds_carries_the_cash_flow_note():
@@ -1888,11 +2126,13 @@ def test_a_simple_yield_of_a_company_with_client_funds_carries_the_cash_flow_not
     a["series"]["solidity"]["client_float"] = {"2023": cell("-1")}
     texts = [t for t, _ in key_rows(a)[2].footnotes]
     assert kf.CFO_CLIENT_FUNDS_NOTE in texts
-    assert kf.CFO_CLIENT_FUNDS_NOTE == "La caja de las operaciones incluye la variación de los fondos de clientes"
+    assert kf.CFO_CLIENT_FUNDS_NOTE == (
+        "La caja de las operaciones incluye la variación de los fondos de clientes")
 
 
 def test_the_interest_cover_falls_back_to_the_paid_interest_with_its_note():
-    rows = key_rows(analysis(**{"solidity/interest_cover": gap("missing_input:interest_expense_debt@2023(note_only)")}))
+    no_expense = gap("missing_input:interest_expense_debt@2023(note_only)")
+    rows = key_rows(analysis(**{"solidity/interest_cover": no_expense}))
     assert rows[5].label == "Cobertura de intereses (sobre intereses pagados)"
     (text, _), = rows[5].footnotes
     assert text.startswith("Cobertura sobre intereses pagados: los intereses pagados son caja del estado de "
@@ -1942,9 +2182,16 @@ def test_a_why_with_braces_is_not_a_format_string():
     assert row.footnotes[0][0].startswith("A: ")
 ```
 
-Ojo: la prueba `test_with_every_preferred_measure...` tiene una lista con una expresión condicional absurda en la primera línea: el implementador **la simplifica** a la lista de las ocho etiquetas literales (las de hoy: `ROCE medio (5 años)`, `ROIC medio (5 años)`, `Rentabilidad FCF sobre VE ajustado (5 años)`, `Rentabilidad FCF sobre VE conservador (5 años)`, `Deuda financiera neta / EBIT`, `Cobertura de intereses`, `Ventas, CAGR 10 años`, `BPA diluido, CAGR 10 años`).
+En `tests/test_chart_closure.py`, `SUPPORTERS` gana `"keyfigures.py"`, con su justificación en el comentario que ya lo precede:
 
-Y en `tests/test_report.py`, `test_the_summary_table_is_exactly_this_markdown` (línea ~84): las dos notas pasan a `- [1] la historia guardada es más corta de lo que hace falta` (ya hecho en la Task 3) y no cambia nada más (el stub no trae medidas de respaldo con valor); añadir una prueba hermana con un stub en el que `roce` falta y `series.returns.roce` tiene valor, que fija el texto de la fila y de la nota:
+```python
+# keyfigures.py (Plan 8, Task 5) picks among growth figures analysis.py already computed, by the id of
+# the line they are about (``growth("revenue", …)``): it names lines and computes nothing from them.
+SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
+              "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py")
+```
+
+Y en `tests/test_report.py`, `test_the_summary_table_is_exactly_this_markdown` (línea 83 en `main`): las dos notas pasan a `- [1] la historia guardada es más corta de lo que hace falta` (ya hecho en la Task 3) y no cambia nada más (el stub no trae medidas de respaldo con valor); añadir una prueba hermana con un stub en el que `roce` falta y `series.returns.roce` tiene valor, que fija el texto de la fila y de la nota:
 
 ```python
 def test_the_summary_shows_the_fallback_with_its_label_and_a_note():
@@ -2003,7 +2250,8 @@ CFO_CLIENT_FUNDS_NOTE = "La caja de las operaciones incluye la variación de los
 INTEREST_PAID_BASE = ("Cobertura sobre intereses pagados: los intereses pagados son caja del estado de "
                       "flujos de efectivo y pueden incluir intereses de arrendamientos y de otra deuda que "
                       "la financiera")
-INTEREST_PAID_NOTE = INTEREST_PAID_BASE + "; la cobertura sobre el gasto financiero no está disponible ({why})"
+INTEREST_PAID_NOTE = (INTEREST_PAID_BASE
+                      + "; la cobertura sobre el gasto financiero no está disponible ({why})")
 FEWER_YEARS_NOTE = ("Crecimiento anual compuesto sobre {n} años, no sobre 10: {preferred} no está "
                     "disponible ({why})")
 
@@ -2146,7 +2394,7 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
 
 `FEWER_YEARS_NOTE` lleva `{n}`, `{preferred}` y `{why}`; la preferida del CAGR es la de 10 años (`first`).
 
-**`report.py`**: borrar `WINDOW_NOMINAL`, `years_text`, `window_label`, `_float_cells` y `has_client_funds` y añadir `from valor.keyfigures import (WINDOW_NOMINAL, _float_cells, has_client_funds, key_rows, window_label, years_text)  # re-exported` (usar `# noqa: F401` solo en lo que `ruff` marque como no usado). Sustituir `summary_figures` por:
+**`report.py`**: borrar `WINDOW_NOMINAL`, `years_text`, `window_label`, `_float_cells` y `has_client_funds` y añadir `from valor.keyfigures import (WINDOW_NOMINAL, _float_cells, has_client_funds, key_rows, window_label, years_text)  # noqa: F401  (re-exported)` (`ruff --fix` ordena el bloque; quita del `noqa` lo que `ruff` no marque, si algo). Sustituir `summary_figures` por:
 
 ```python
 def summary_figures(analysis: dict[str, Any]) -> str:
@@ -2250,20 +2498,20 @@ Las cifras de respaldo de la Task 5 tienen que estar también en las tablas de d
 
 **Decisiones de la tarea.**
 1. `metrics_growth` gana siempre «Ventas, CAGR 3 años» y «BPA, CAGR 3 años» (antes de las de 5 años). `metrics_cash` gana siempre «FCF simple antes de arrendamientos» (tras «FCF simple»). Una fila vacía por historia corta la quita la Task 4, así que no estorba en una empresa joven.
-2. **Filas condicionales** (`BACKUP_ROWS`): `metrics_solidity` muestra «Cobertura de intereses (sobre intereses pagados)» solo si la cobertura de hoy no tiene valor en algún año mostrado; `market` muestra cada rentabilidad FCF simple solo si su gemela de hoy no tiene valor. Es la regla de la spec: la tabla de detalle no se llena de dos medidas casi iguales.
+2. **Filas condicionales** (`BACKUP_ROWS`): `metrics_solidity` muestra «Cobertura de intereses (sobre intereses pagados)» solo si la cobertura de hoy no tiene valor en algún año mostrado; `market` muestra cada rentabilidad FCF simple solo si **ella tiene valor y** su gemela de hoy no (una empresa sin cotización tiene las cuatro vacías: mostrar la simple diría «se usa» de una cifra que no existe). Es la regla de la spec: la tabla de detalle no se llena de dos medidas casi iguales. **Una sola regla, `drawn_simple(yields)`, decide cuáles** (vale igual para las rentabilidades de la caja propia de la Task 9, cuya gemela es la misma clave sin `simple_`), y la usan `market_table` (vía `simple_yields`), `note_yields` (y con ella `unknowns_tables` y `references.py`, Task 1) y la Task 10: lo que la nota puede citar es lo que una tabla imprime.
 3. La fila condicional de `metrics_solidity` lleva `INTEREST_PAID_BASE` como nota de la tabla (sin la parte `{why}`: en la tabla de detalle cada celda vacía de la fila de hoy ya tiene su motivo). Las filas simples de `market` llevan `SIMPLE_FCF_NOTE` / `SIMPLE_FCF_BEFORE_LEASES_NOTE` con el motivo de su gemela, y `CFO_CLIENT_FUNDS_NOTE` si la empresa tiene fondos de clientes.
-4. **C4.** `summary_figures` deja de llevar `_price_line` y `_balance_lines`. En su lugar, **una** línea corta: `Precio: {precio} {moneda}, cotización del {fecha}` y, si el precio se dio a mano o no se contrastó con otra fuente, `; precio dado a mano, sin contrastar` (solo las palabras que valgan: `precio dado a mano`, `sin contrastar`, unidas con «, »). Sin precio con valor no hay línea (las filas con «—» ya llevan su motivo). La procedencia larga y las líneas de balance siguen en `market` (que no cambia). **Decisión fuera de la spec:** la línea «Datos pendientes» (el último informe aún no está en los datos XBRL) se queda en el resumen: es un aviso sobre si las cifras son las últimas, no procedencia.
+4. **C4.** `summary_figures` deja de llevar `_price_line` y `_balance_lines`. En su lugar, **una** línea corta: `Precio: {precio} {moneda}, cotización del {fecha}` y, si el precio se dio a mano o no se contrastó con otra fuente, `; precio dado a mano, sin contrastar` (solo las palabras que valgan: `precio dado a mano`, `sin contrastar`, unidas con «, »). Sin precio con valor no hay línea (las filas con «—» ya llevan su motivo). La procedencia larga y las líneas de balance siguen en `market` (que la Task 3 ya dejó sin los códigos del precio). **Decisión fuera de la spec:** la línea «Datos pendientes» (el último informe aún no está en los datos XBRL) se queda en el resumen: es un aviso sobre si las cifras son las últimas, no procedencia.
 5. La spec dice que el anexo técnico (Task 12) lleva «la procedencia completa del precio». Aquí se lee así: esa procedencia es la de la tabla `market`, que sigue en la sección 4; el anexo no la duplica. Se anota como duda.
-6. `market_table` cuenta las marcas de las rentabilidades simples **solo cuando las pinta** (la lista `cells` de la leyenda y de los años de la nota ASC 606).
+6. `market_table` cuenta las marcas de las rentabilidades simples **solo cuando las pinta** (la lista `cells` de la leyenda y de los años de la nota ASC 606): lo consigue sin código aparte porque lee `note_yields`, que desde esta tarea deja pasar una `fcf_simple_yield_*` solo si `simple_yields` la elige.
 
 **Files**
-- Modify: `src/valor/report.py` (`METRIC_GROUPS`, `metrics_tables`, `market_table`, `summary_figures`, nueva `_short_price_line`), `tests/test_report.py` (ver abajo)
+- Modify: `src/valor/report.py` (`METRIC_GROUPS`, `metrics_tables`, `market_table`, `note_yields` (la de la Task 1), `summary_figures`, nuevas `drawn_simple`, `simple_yields` y `_short_price_line`), `tests/test_report.py` (`PINNED_METRICS` y los cinco tests del resumen de abajo), `tests/test_references.py` y `tests/test_unknowns.py` (una prueba nueva en cada una)
 - Create: `tests/test_report_rows.py`
 - Modify: `tools/mutations.toml`
 
 **Interfaces**
 - Consumes: `keyfigures.has_value`, `SIMPLE_FCF_NOTE`, `SIMPLE_FCF_BEFORE_LEASES_NOTE`, `CFO_CLIENT_FUNDS_NOTE`, `INTEREST_PAID_BASE`, `window_label`; `reasons.cell_text`; `Notes.ref(text, years)`.
-- Produces: `report.BACKUP_ROWS: dict[str, tuple[tuple[str, tuple[str, str, str]], ...]]`, `report.SIMPLE_YIELDS: tuple[tuple[str, str, str, str], ...]`, `report._short_price_line(analysis) -> list[str]`.
+- Produces: `report.BACKUP_ROWS: dict[str, tuple[tuple[str, tuple[str, str, str]], ...]]`, `report.SIMPLE_YIELDS: tuple[tuple[str, str, str, str], ...]`, `report.drawn_simple(yields: dict) -> set[str]` (las claves simples que se pintan: con valor, y su gemela sin él; vale para `market.yields` y para `market.own_cash.yields`), `report.simple_yields(yields: dict) -> list[tuple[str, str, str, str]]` (sus filas de `SIMPLE_YIELDS`), `report.note_yields` (la de la Task 1, ahora con esa regla), `report._short_price_line(analysis) -> list[str]`.
 
 - [ ] **Step 1: Pruebas que fallan**
 
@@ -2273,7 +2521,7 @@ Crear `tests/test_report_rows.py`:
 from test_report import analysis_stub, cell, market_world, metrics_stub
 
 from valor import keyfigures as kf
-from valor.report import market_table, metrics_tables, summary_figures
+from valor.report import market_table, metrics_tables, note_yields, summary_figures
 
 GAP = "missing_input:interest_expense_debt@2023(note_only)"
 
@@ -2296,7 +2544,8 @@ def test_the_paid_interest_cover_row_shows_only_when_todays_cover_misses_a_year(
     stub["fiscal_years"] = [2022, 2023]
     for key in stub["series"]["solidity"]:
         stub["series"]["solidity"][key] = {"2022": cell("2.5"), "2023": cell("2.5")}
-    stub["series"]["solidity"]["interest_cover_paid"] = {"2022": cell("7", "✓J"), "2023": cell("8", "✓J")}
+    stub["series"]["solidity"]["interest_cover_paid"] = {"2022": cell("7", "✓J"),
+                                                          "2023": cell("8", "✓J")}
     assert "sobre intereses pagados" not in metrics_tables(stub)["metrics_solidity"]
     stub["series"]["solidity"]["interest_cover"]["2022"] = cell(None, reason=GAP)
     text = metrics_tables(stub)["metrics_solidity"]
@@ -2313,12 +2562,14 @@ def test_a_company_whose_series_has_no_paid_cover_shows_no_row_and_no_error():
 def simple_world(adjusted=None, conservative=None, funds=False):
     analysis = market_world()
     yields = analysis["market"]["yields"]
-    yields["fcf_simple_yield_adjusted_last5"] = cell("0.05", "QJ") | {"detail": {"years_used": [2022, 2023]}}
+    yields["fcf_simple_yield_adjusted_last5"] = (
+        cell("0.05", "QJ") | {"detail": {"years_used": [2022, 2023]}})
     yields["fcf_simple_yield_conservative_last5"] = cell("0.04", "Q") | {"detail": {"years_used": [2023]}}
+    no_dep = cell(None, reason="missing_input:dep_ppe@2024(note_only)")
     if adjusted:
-        yields["fcf_yield_adjusted_last5"] = cell(None, reason="missing_input:dep_ppe@2024(note_only)")
+        yields["fcf_yield_adjusted_last5"] = no_dep
     if conservative:
-        yields["fcf_yield_conservative_last5"] = cell(None, reason="missing_input:dep_ppe@2024(note_only)")
+        yields["fcf_yield_conservative_last5"] = no_dep
     if funds:
         analysis["series"]["solidity"]["client_float"] = {"2023": cell("-1")}
     return analysis
@@ -2341,6 +2592,30 @@ def test_the_simple_conservative_yield_shows_when_only_the_conservative_one_is_m
     text = market_table(simple_world(conservative=True))
     assert "| Rentabilidad FCF simple sobre VE conservador (1 año) | 4,0 % Q [" in text
     assert "Rentabilidad FCF simple sobre VE ajustado" not in text
+
+
+def test_no_simple_row_when_the_simple_yield_has_no_value_either():
+    """A company with no stored quote: every yield is a gap, and «se usa» would be said of nothing."""
+    analysis = simple_world(adjusted=True, conservative=True)
+    for key in ("fcf_simple_yield_adjusted_last5", "fcf_simple_yield_conservative_last5"):
+        analysis["market"]["yields"][key] = cell(None, reason="missing_input:price(quote_not_stored)")
+    text = market_table(analysis)
+    assert "simple" not in text and "se usa porque" not in text
+
+
+def test_a_simple_yield_is_in_the_note_only_when_the_table_draws_it():
+    plain, drawn = simple_world(), simple_world(adjusted=True)
+    assert [k for k in note_yields(plain["market"]["yields"]) if "simple" in k] == []
+    assert [k for k in note_yields(drawn["market"]["yields"]) if "simple" in k] == [
+        "fcf_simple_yield_adjusted_last5"]
+
+
+def test_the_rule_is_the_same_for_the_own_cash_yields():
+    own = {"fcf_yield_adjusted_own_cash_last5": cell(None, reason="insufficient_history:eps_cagr10"),
+           "fcf_yield_conservative_own_cash_last5": cell("0.07"),
+           "fcf_simple_yield_adjusted_own_cash_last5": cell("0.09"),
+           "fcf_simple_yield_conservative_own_cash_last5": cell("0.08")}
+    assert [k for k in note_yields(own) if "simple" in k] == ["fcf_simple_yield_adjusted_own_cash_last5"]
 
 
 def test_a_simple_yield_of_a_company_with_client_funds_carries_the_cash_flow_note():
@@ -2386,13 +2661,37 @@ def test_the_summary_without_a_quote_has_no_price_line():
     assert "- Precio:" not in summary_figures(analysis_stub())
 ```
 
-Cambios en `tests/test_report.py` (los textos que fija ya no son los del resumen; el de `market` no cambia):
+Cambios en `tests/test_report.py` (los textos que fija ya no son los del resumen; la línea del precio de `market` y la de Graham ya las dejó la Task 3 sin los códigos):
 - `test_the_summary_carries_the_price_line_and_the_balance_date_of_its_ev_yields` (línea ~937): se renombra `test_the_summary_carries_one_short_price_line_and_no_balance_date`; espera `"- Precio: 10,00 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar" in lines`, `not any(l.startswith("- Balance del") for l in lines)` y conserva la aserción `| ROIC medio (3 años) | 12,0 % ✓ |`.
 - `test_the_summary_without_ev_yields_has_no_price_or_balance_line` (~954) y `test_the_summary_with_a_quote_but_no_ev_yield_has_no_price_line` (~1036): el segundo cambia de sentido, porque la línea corta no depende de que haya rentabilidades sobre VE; se renombra `test_the_summary_price_line_does_not_need_an_ev_yield` y espera la línea corta presente aunque `yields = {}`. El primero se queda (el stub no trae precio).
 - `test_the_summary_price_line_needs_only_one_ev_yield_with_a_value` (~1055): se borra (la regla ya no existe; la cubre el anterior).
-- `test_the_summary_price_line_says_when_the_price_precedes_the_balance_sheet` (~1066): se borra del resumen (la línea corta no lo dice); su gemela de `market` (línea ~776) ya cubre el texto.
+- `test_the_summary_price_line_says_when_the_price_precedes_the_balance_sheet` (~1066): se borra del resumen (la línea corta no lo dice); su gemela de `market` (línea 776 en `main`, ya actualizada por la Task 3) cubre el texto.
 - `test_the_summary_notes_come_in_this_order_price_balance_asc_606` (~1075): pasa a `test_the_summary_notes_come_in_this_order_price_asc_606` y espera `text[text.index("- Precio"):] == "\n".join(["- Precio: 10,00 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar", ASC606_LINE, "<!-- /valor-table:summary_figures -->"])`.
 - `test_the_net_float_variant_is_absent_...` (~1650) y `test_the_footnote_also_covers_the_ev_of_the_market_table` (~1693): no cambian.
+- `PINNED_METRICS` (líneas 874-909) **gana las tres filas** que esta tarea mete en `METRIC_GROUPS`, o `test_every_row_of_the_metric_tables_is_pinned_by_id_label_and_kind` (línea 911) se pone en rojo: en `metrics_cash`, tras `("fcf_simple", "FCF simple", "millions"),` la fila `("fcf_simple_before_leases", "FCF simple antes de arrendamientos", "millions"),`; en `metrics_growth`, antes de `("revenue_cagr5", …)` la fila `("revenue_cagr3", "Ventas, CAGR 3 años", "pct"),` y antes de `("eps_diluted_cagr5", …)` la fila `("eps_diluted_cagr3", "BPA, CAGR 3 años", "pct"),`. (`test_every_metric_id_of_the_tables_is_a_series_of_the_engine`, línea 915, cruza `METRIC_GROUPS` con `YEARLY` y pasa porque la Task 1 añadió `fcf_simple_before_leases`.)
+- `TABLE_NAMES` de `tests/test_golden_peers.py:54`: con filas nuevas el corte de página puede moverse otra vez; mismo control que en la Task 3 (solo la numeración `_N`).
+
+En `tests/test_unknowns.py`:
+
+```python
+def test_a_simple_yield_the_market_table_draws_is_listed_among_the_unknowns():
+    yields = {"fcf_yield_adjusted_last5": cell(reason="insufficient_history:eps_cagr10"),
+              "fcf_simple_yield_adjusted_last5": cell("0.05", notes=["leases_inside_debt"])}
+    (block,) = unknowns_tables({"market": {"yields": yields}}, {"lines": []}).values()
+    assert "| Rentabilidad FCF simple sobre VE ajustado (5 años) |" in block
+```
+
+En `tests/test_references.py`:
+
+```python
+def test_a_simple_yield_the_market_table_draws_is_quotable():
+    analysis, accounts, graham, latest = stubs()
+    yields = analysis["market"]["yields"]
+    yields["fcf_yield_adjusted_last5"] = cell(None, reason="missing_input:dep_ppe@2024(note_only)")
+    yields["fcf_simple_yield_adjusted_last5"] = cell("0.05", "QJ")
+    refs = build_references(analysis, accounts, graham, latest)
+    assert "market.fcf_simple_yield_adjusted_last5" in refs
+```
 
 - [ ] **Step 2: Correrlas y ver que fallan**
 
@@ -2429,39 +2728,73 @@ def with_backup(analysis: dict[str, Any], name: str, group: str, years: Sequence
             notes.append(BACKUP_NOTES[row[0]])
     return out, notes
 ```
-(imports: `from valor.keyfigures import INTEREST_PAID_BASE, SIMPLE_FCF_BEFORE_LEASES_NOTE, SIMPLE_FCF_NOTE, CFO_CLIENT_FUNDS_NOTE, has_value, ...`.)
+(imports: `from valor.keyfigures import CFO_CLIENT_FUNDS_NOTE, INTEREST_PAID_BASE, SIMPLE_FCF_BEFORE_LEASES_NOTE, SIMPLE_FCF_NOTE, has_value`, junto a los que la Task 5 ya trae; `ruff --fix` los ordena.)
 
 `metrics_tables`: tras `rows_def = with_float(...)` añadir `rows_def, backup_notes = with_backup(analysis, name, group, years, rows_def)` y `extra = [*backup_notes, ...]` (las notas de la fila condicional van antes de la nota de fondos de clientes).
 
-En `market_table`:
+En `report.py`, junto a `_yield_label` (que la Task 1 dejó total):
 
 ```python
+# The two simple yields and the yield of today each one stands in for: (twin, key, label, note)
 SIMPLE_YIELDS = (
     ("fcf_yield_adjusted_last5", "fcf_simple_yield_adjusted_last5",
      "Rentabilidad FCF simple sobre VE ajustado", SIMPLE_FCF_NOTE),
     ("fcf_yield_conservative_last5", "fcf_simple_yield_conservative_last5",
      "Rentabilidad FCF simple sobre VE conservador", SIMPLE_FCF_BEFORE_LEASES_NOTE))
+
+
+def drawn_simple(yields: dict[str, Any]) -> set[str]:
+    """The simple yields of ``yields`` the tables draw: the ones that have a value where the yield of today
+    they stand in for (the same key without ``simple_``; the own-cash ones too) has none. The one rule of
+    the market table, the list of unknowns and the references (via ``note_yields``)."""
+    return {key for key, cell in yields.items()
+            if key.startswith("fcf_simple_yield_") and has_value(cell)
+            and not has_value(yields.get(key.replace("fcf_simple_yield_", "fcf_yield_", 1)))}
+
+
+def simple_yields(yields: dict[str, Any]) -> list[tuple[str, str, str, str]]:
+    """The rows of ``SIMPLE_YIELDS`` the market table draws (the first basis)."""
+    drawn = drawn_simple(yields)
+    return [row for row in SIMPLE_YIELDS if row[1] in drawn]
 ```
-y, dentro de la función, sustituyendo la construcción de `yield_rows` y de las filas de rentabilidad:
+y **sustituir** `note_yields` (la de la Task 1, que dejaba fuera todas las simples) por:
+
+```python
+def note_yields(yields: dict[str, Any]) -> dict[str, Any]:
+    """The yields of ``market.yields`` (or of ``market.own_cash.yields``) that are part of the note: the
+    table, the list of unknowns and the references read this one helper, so what the note can quote is
+    what a table prints. A simple yield is part of it only when ``drawn_simple`` says a table draws it."""
+    drawn = drawn_simple(yields)
+    return {key: cell for key, cell in yields.items()
+            if not key.startswith("fcf_simple_yield_") or key in drawn}
+```
+y, dentro de `market_table`, sustituyendo la construcción de `yield_rows` y de las filas de rentabilidad:
 
 ```python
     yield_rows = [(_yield_label(key, cell), cell) for key, cell in market["yields"].items()
                   if key.startswith("fcf_yield_")]
-    simple = [(twin, key, label, template) for twin, key, label, template in SIMPLE_YIELDS
-              if key in market["yields"] and not has_value(market["yields"].get(twin))]
+    simple = simple_yields(market["yields"])
     simple_rows = []
     for twin, key, label, template in simple:
         cell = market["yields"][key]
-        why, years = reasons.cell_text(str((market["yields"].get(twin) or {}).get("reason") or "not_computed"))
+        reason = str((market["yields"].get(twin) or {}).get("reason") or "not_computed")
+        why, years = reasons.cell_text(reason)
         refs = [notes.ref(template.replace("{why}", why), years)]
         if has_client_funds(analysis):
             refs.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))
         simple_rows.append([window_label(label, "last5", cell),
                             figure(cell, "pct", notes) + "".join(f" [{n}]" for n in refs)])
 ```
-(`rows` añade `*simple_rows` tras las filas de rentabilidad; `cells` añade `*(market["yields"][key] for _, key, _, _ in simple)`; `ev_based` añade `[(row[0], market["yields"][key]) for row, (_, key, _, _) in zip(simple_rows, simple)]` para que la línea de balance los nombre). `Notes.ref` devuelve el número de la nota (Task 3).
+`rows` añade `*simple_rows` tras las filas de rentabilidad, y `ev_based` los incluye para que la línea de balance los nombre:
 
-`summary_figures`: sustituir el bloque `extra` por
+```python
+    simple_cells = [(row[0], market["yields"][key])
+                    for row, (_, key, _, _) in zip(simple_rows, simple, strict=True)]
+    ev_based = [*ev_rows, *ratio_rows, *yield_rows, *simple_cells]
+```
+(La lista `cells` **no cambia**: ya lee `note_yields(market["yields"])`, que ahora incluye las simples que se pintan.) `Notes.ref` devuelve el número de la nota (Task 3).
+
+`summary_figures`: sustituir la línea `ev_based = …` y el bloque `extra` (si no, `ev_based` queda sin usar y `ruff` lo canta) por
 
 ```python
     extra = [*_short_price_line(analysis), *_pending_line(analysis), *basis_extra(years, analysis),
@@ -2493,11 +2826,11 @@ La línea corta usa `spanish(Decimal, 2)`; `price["value"]` es un `Decimal`. `_p
 - [ ] **Step 4: Pasan, y la suite entera con `ruff`**
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_report_rows.py tests/test_report.py tests/test_golden_tables.py tests/test_references.py
+.venv/bin/python -m pytest -q tests/test_report_rows.py tests/test_report.py tests/test_golden_tables.py tests/test_references.py tests/test_unknowns.py tests/test_golden_peers.py tests/test_report_golden.py
 VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 .venv/bin/python -m pytest -q 2>&1 | tail -5
 .venv/bin/ruff check .
 ```
-Las pruebas doradas que cuentan filas de `metrics_growth` o `metrics_cash` (un `test_golden_tables`) ganan las tres filas nuevas. `tests/test_report.py::test_every_metric_row_exists_in_yearly` (la que cruza `METRIC_GROUPS` con `YEARLY`) pasa porque la Task 1 añadió `fcf_simple_before_leases`.
+Las pruebas doradas que cuentan filas de `metrics_growth` o `metrics_cash` ganan las tres filas nuevas. `PINNED_METRICS` ya está actualizada (Step 1).
 
 - [ ] **Step 5: Mutaciones (`p8-6`)**
 
@@ -2513,10 +2846,26 @@ note = "the backup row needs every year of the twin missing, not one"
 [[mutation]]
 task = "p8-6"
 file = "src/valor/report.py"
-old = '''              if key in market["yields"] and not has_value(market["yields"].get(twin))]'''
-new = '''              if key in market["yields"]]'''
+old = '''            and not has_value(yields.get(key.replace("fcf_simple_yield_", "fcf_yield_", 1)))}'''
+new = '''            and True}'''
 tests = ["tests/test_report_rows.py"]
 note = "the simple yields always show"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''            if key.startswith("fcf_simple_yield_") and has_value(cell)'''
+new = '''            if key.startswith("fcf_simple_yield_")'''
+tests = ["tests/test_report_rows.py"]
+note = "a simple yield with no value shows because its twin has none"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''            if not key.startswith("fcf_simple_yield_") or key in drawn}'''
+new = '''            if True}'''
+tests = ["tests/test_report_rows.py", "tests/test_references.py", "tests/test_unknowns.py"]
+note = "the note can quote a simple yield no table draws"
 
 [[mutation]]
 task = "p8-6"
@@ -2559,7 +2908,7 @@ note = "the summary drops the pending-filing line"
 ```bash
 .venv/bin/python tools/mutate.py --task p8-6
 ```
-Esperado: `→ 6 KILLED`.
+Esperado: `→ 8 KILLED`.
 
 - [ ] **Step 6: Commit**
 
@@ -2577,14 +2926,14 @@ La Parte B de la spec empieza aquí: la tabla, el modelo y todas las comprobacio
 **Decisiones de la tarea.**
 1. **Una por empresa y ejercicio** (`own_cash_active`: índice único parcial `(company_id, fiscal_year) WHERE removed_at IS NULL`). Quitar la vigente permite registrar otra.
 2. **El importe** se da como número en la escala que dice `--scale` (`units`, `thousands`, `millions`, `billions`): solo dígitos ASCII con, como mucho, un punto decimal (`548`, `1.2`). El importe en la moneda es `importe × escala` y tiene que salir entero (`own_cash_amount_not_whole` es un `usage`).
-3. **El importe tiene que estar impreso en una cita como una cifra entera** (decisión 12 del plan): `printed_values(text)` lee las corridas de dígitos de la cita y devuelve los valores que cada una admite; el importe casa si es igual, numéricamente, a alguno. `548` no casa en `1,548` (que admite 1548 y 1,548), ni en `548.3` (que admite 548,3), ni en `1 548` ni en `7 548` (un espacio corriente entre dígitos no se lee: se cita otra frase).
+3. **El importe tiene que estar impreso en una cita como una cifra entera** (decisión 12 del plan): `printed_values(text)` lee las corridas de dígitos de la cita y devuelve los valores que cada una admite; el importe casa si es igual, numéricamente, a alguno. `548` no casa en `1,548` (que admite 1548 y 1,548), ni en `548.3` (que admite 548,3), ni en `1 548` ni en `7 548` (un espacio corriente entre dígitos no se lee: se cita otra frase). **Y la cita no puede empezar ni acabar dentro de una cifra de la página** (B-M2): si la página imprime `548 123` con un espacio fino, estrecho o duro entre los grupos (la normalización los pliega a un espacio corriente, el mismo que separa dos columnas, así que `_quote_on_page` los marca antes), una cita que acaba en `548` se rechaza con `own_cash_amount_not_quoted`; con los grupos separados por un espacio corriente no se puede distinguir de dos columnas y no se toca.
 4. **Sin fondos de clientes ese año, se rechaza** (`own_cash_no_client_funds`): al menos una línea `client_funds_lines()` con valor en ese ejercicio, leída por la `Grid` (con los overrides ya aplicados: Pluxee los necesita).
 5. **La comprobación cruzada** compara el importe con `blocks.liquid` de ese año (la suma de las líneas que el VE resta como caja). Si el importe la supera, se **acepta** y el registro lleva `exceeds_liquid = true` (nota `own_cash_exceeds_liquid` en las cifras, Task 9). Si el año no tiene `liquid` (un hueco), no hay comparación y `reference.liquid` es `null`.
 6. **`remove`** exige el id de la empresa dada; un id de otra empresa, desconocido o ya quitado es `own_cash_not_found`.
 7. La PDF con `--url` se guarda como documento igual que en `share-count` (se reutilizan `sharecount._stored_document` y `sharecount._document`; sus `ShareCountError` se vuelven `OwnCashError` con el prefijo `own_cash_`). Un PDF ilegible o una página inexistente es `own_cash_pdf_unreadable`.
 
 **Files**
-- Modify: `src/valor/store.py` (`SCHEMA_V7`, `MIGRATIONS`), `tests/test_store.py` (líneas 82, 94, 99 y 183: `6` pasa a `7` y `7` a `8`, porque las pruebas de migración añaden «una migración posterior» a la lista)
+- Modify: `src/valor/store.py` (`SCHEMA_V7`, `MIGRATIONS`), `tests/test_store.py` (líneas 82, 94, 99 y 183: `6` pasa a `7` y `7` a `8`, porque las pruebas de migración añaden «una migración posterior» a la lista; y la línea 428: `test_a_database_at_schema_5_gets_the_share_count_table_without_losing_a_fact` afirma `set(after_rows) - set(before_rows) == {"share_count"}  # and the table is the only addition`, que pasa a `== {"own_cash", "share_count"}  # the only additions` (la línea de debajo, `after_rows["share_count"] == []`, no cambia). Ninguna otra prueba fuera de `tests/test_store.py` fija el número de migraciones: se comprobó con `grep -rn "schema_version\|MIGRATIONS" tests/`)
 - Create: `src/valor/owncash.py`, `tests/test_owncash.py`, `tests/test_store_v7.py`
 - Modify: `tools/mutations.toml`
 
@@ -2630,7 +2979,8 @@ def build_v6(path, monkeypatch):
     old.conn.execute(
         """INSERT INTO share_count (company_id, ordinary, treasury, as_of, pdf_sha256, pdf_path, pdf_page,
                quotes, reason, reference, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-        (LEI, 141331634, 3691345, "2026-08-31", "ab" * 32, "/x.pdf", 1, "[]", "r", "{}", "2026-11-19T10:00:00"))
+        (LEI, 141331634, 3691345, "2026-08-31", "ab" * 32, "/x.pdf", 1, "[]", "r", "{}",
+         "2026-11-19T10:00:00"))
     old.conn.commit()
     old.close()
 
@@ -2692,6 +3042,7 @@ from decimal import Decimal
 import pytest
 from pdf_support import Page, make_pdf
 
+from valor import owncash
 from valor.model import Fact, Source, Status
 from valor.owncash import (
     OwnCashError,
@@ -2808,6 +3159,27 @@ def test_a_refused_own_cash_leaves_nothing_behind(store, pdf, tmp_path, changes,
     assert list(folder.iterdir()) == []
 
 
+def test_a_quotation_that_cuts_a_figure_the_page_prints_in_groups_is_refused(store, pdf, monkeypatch):
+    """The page prints 548 123 with a narrow no-break space: a quotation that ends in 548 is a cut figure."""
+    monkeypatch.setattr(owncash.pdf_text, "page_text", lambda *_: "Own cash excluding restricted cash for "
+                                                                  "clients 548\u202f123 million of euros")
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf)
+    assert caught.value.code == "own_cash_amount_not_quoted"
+    assert own_cash_for(store, LEI, include_removed=True) == []
+    whole = add(store, pdf, amount="548123", scale="units",
+                quotes=["Own cash excluding restricted cash for clients 548\u202f123"])
+    assert whole.amount == Decimal("548123")
+
+
+def test_a_quotation_that_starts_inside_a_grouped_figure_is_refused(store, pdf, monkeypatch):
+    monkeypatch.setattr(owncash.pdf_text, "page_text", lambda *_: "Own cash excluding restricted cash for "
+                                                                  "clients 12\u202f548 million of euros")
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, quotes=["restricted cash for clients 12\u202f548", "548 million of euros"])
+    assert caught.value.code == "own_cash_amount_not_quoted"
+
+
 def test_a_company_without_client_funds_that_year_is_refused(store, pdf):
     with pytest.raises(OwnCashError) as caught:
         add(store, pdf, facts(client_funds_assets=None))
@@ -2836,6 +3208,17 @@ def test_a_second_own_cash_for_the_same_year_is_refused_until_the_first_is_remov
     assert not removed.active and removed.removed_at is not None
     second = add(store, pdf)
     assert second.id != first.id and own_cash_for(store, LEI) == [second]
+
+
+def test_a_second_own_cash_with_a_url_writes_neither_a_document_nor_a_file(store, pdf, tmp_path):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    add(store, pdf)
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, url="https://example.com/r.pdf", folder=folder)
+    assert caught.value.code == "own_cash_exists"
+    assert list(folder.iterdir()) == []
+    assert store.conn.execute("SELECT count(*) FROM document").fetchone()[0] == 0
 
 
 def test_an_amount_above_the_cash_the_ev_subtracts_is_accepted_and_flagged(store, pdf):
@@ -2869,7 +3252,8 @@ def test_the_pdf_is_stored_as_a_document_with_its_address(store, pdf, tmp_path):
     folder = tmp_path / "docs"
     folder.mkdir()
     report = {}
-    row = add(store, pdf, url="https://example.com/r.pdf", published="2026-10-29", folder=folder, report=report)
+    row = add(store, pdf, url="https://example.com/r.pdf", published="2026-10-29", folder=folder,
+              report=report)
     assert report == {"document": "stored"}
     stored = store.conn.execute("SELECT url, kind FROM document").fetchone()
     assert stored["url"] == f"pdf:{row.pdf_sha256}" and stored["kind"] == "pdf_report"
@@ -2967,7 +3351,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -2991,6 +3375,10 @@ _SEP = re.escape(SEPARATORS)
 # a run of digit groups joined by single separators, glued to nothing before it (a letter, a digit, a hyphen,
 # a separator, or a digit and a plain space) nor followed by a digit group after a plain space
 RUN = re.compile(rf"(?<![\w\-{_SEP}])(?<!\d )\d+(?:[{_SEP}]\d+)*(?![\d])(?! \d)(?![{_SEP}]\d)")
+# The spaces a page may print between the groups of a figure (no-break, figure, thin, narrow no-break). The
+# match folds them into plain spaces, which also separate two columns, so they are marked before it.
+GROUP_SPACES = re.compile(r"(?<=\d)[\u00a0\u2007\u2009\u202f](?=\d)")
+JOINED = "\u2063"  # an invisible separator the normalisation leaves alone
 
 
 class OwnCashError(ValueError):
@@ -3102,20 +3490,33 @@ def _check_form(fiscal_year: int, page: int, quotes: Sequence[str], reason: str)
         raise OwnCashError("usage", "an own cash needs a justification (--reason)")
 
 
-def _check_page(pdf: Path, page: int, quotes: Sequence[str], amount: Decimal, scale: str,
-                printed: str) -> None:
+def _whole_figures(quote: str, text: str) -> bool:
+    """The quotation is on the page without starting or ending inside a figure the page prints in groups
+    (``548 123`` with a narrow no-break space): a quotation that ends in ``548`` there is a cut figure."""
+    page = normalise_for_match(GROUP_SPACES.sub(JOINED, text))
+    plain = normalise_for_match(quote)
+    return occurs([plain], page) or occurs([re.sub(r"(?<=\d) (?=\d)", JOINED, plain)], page)
+
+
+def _check_page(pdf: Path, page: int, quotes: Sequence[str], printed: str) -> None:
     try:
         has_text = pdf_text.has_text_layer(pdf, page)
-        haystack = normalise_for_match(pdf_text.page_text(pdf, page)) if has_text else ""
+        text = pdf_text.page_text(pdf, page) if has_text else ""
     except (pdf_text.TextError, IndexError, ValueError) as exc:
-        raise OwnCashError("own_cash_pdf_unreadable", f"page {page} of {pdf.name} cannot be read: {exc}") from exc
+        raise OwnCashError("own_cash_pdf_unreadable",
+                           f"page {page} of {pdf.name} cannot be read: {exc}") from exc
     if not has_text:
-        raise OwnCashError("own_cash_no_text_layer", f"page {page} of {pdf.name} has no text layer: a scanned "
-                                                     "page cannot back an own cash")
+        raise OwnCashError("own_cash_no_text_layer", f"page {page} of {pdf.name} has no text layer: a "
+                                                     "scanned page cannot back an own cash")
+    haystack = normalise_for_match(text)
     for quote in quotes:
         if not occurs([normalise_for_match(quote)], haystack):
-            raise OwnCashError("own_cash_quote_not_on_page", f"{quote!r} is not on page {page} of {pdf.name}: "
-                                                              "quote the words as the page prints them")
+            raise OwnCashError("own_cash_quote_not_on_page", f"{quote!r} is not on page {page} of "
+                                                              f"{pdf.name}: quote the words as the page "
+                                                              "prints them")
+        if not _whole_figures(quote, text):
+            raise OwnCashError("own_cash_amount_not_quoted", f"{quote!r} starts or ends inside a figure the "
+                                                             "page prints in groups: quote the whole figure")
     if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)}:
         raise OwnCashError("own_cash_amount_not_quoted",
                            f"{printed} is not printed in any quotation as a whole figure ({printed} inside "
@@ -3130,6 +3531,11 @@ def _cross_check(facts: Sequence[Fact], basis_events: Sequence[Any], year: int,
     if total.value is None:
         return {"liquid": None, "exceeds_liquid": False}
     return {"liquid": format(total.value, "f"), "exceeds_liquid": amount > total.value}
+
+
+def _exists(fiscal_year: int) -> OwnCashError:
+    return OwnCashError("own_cash_exists", f"there is already an own cash in force for fiscal {fiscal_year}: "
+                                           "remove it first (`valor own-cash <company> remove <id>`)")
 
 
 def add_own_cash(store: Store, *, company_id: str, fiscal_year: int, amount: str, scale: str, pdf: Path,
@@ -3150,29 +3556,32 @@ def add_own_cash(store: Store, *, company_id: str, fiscal_year: int, amount: str
     if not any(grid.v(line, fiscal_year).value is not None for line in client_funds_lines()):
         raise OwnCashError("own_cash_no_client_funds", f"the company has no client funds in fiscal "
                                                        f"{fiscal_year}: it has no own cash to split")
-    _check_page(pdf, page, quotes, units, scale, amount)
+    if store.conn.execute("SELECT 1 FROM own_cash WHERE company_id = ? AND fiscal_year = ? "
+                          "AND removed_at IS NULL", (company_id, fiscal_year)).fetchone():
+        raise _exists(fiscal_year)  # before any document is written: the unique index stays the net of a race
+    _check_page(pdf, page, quotes, amount)
     reference = _cross_check(facts, basis_events, fiscal_year, units)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     digest = sha256_file(pdf)
     address = redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None
     with _as_own_cash():
-        kept = _stored_document(store, digest, address, published, {company_id, *own_companies}) if url else None
-        document = _document(pdf, digest, company_id, address, published, folder, today) \
-            if address and not kept else None
+        kept = (_stored_document(store, digest, address, published, {company_id, *own_companies})
+                if url else None)
+        document = (_document(pdf, digest, company_id, address, published, folder, today)
+                    if address and not kept else None)
     try:
         with store.atomic() as db:
             if document is not None:
                 store.upsert_document(document)
             cur = db.execute(
-                """INSERT INTO own_cash (company_id, fiscal_year, amount, printed, scale, pdf_sha256, pdf_path,
-                       pdf_page, quotes, reason, reference, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                """INSERT INTO own_cash (company_id, fiscal_year, amount, printed, scale, pdf_sha256,
+                       pdf_path, pdf_page, quotes, reason, reference, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (company_id, fiscal_year, format(units, "f"), amount, scale, digest, str(pdf.resolve()), page,
                  json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False), reason.strip(),
                  json.dumps(reference, sort_keys=True), stamp))
     except sqlite3.IntegrityError as exc:
-        raise OwnCashError("own_cash_exists", f"there is already an own cash in force for fiscal "
-                                              f"{fiscal_year}: remove it first (`valor own-cash <company> "
-                                              "remove <id>`)") from exc
+        raise _exists(fiscal_year) from exc
     assert cur.lastrowid is not None
     if report is not None and url:
         report["document"] = "already stored" if kept else "stored"
@@ -3218,7 +3627,7 @@ def with_own_cash(company: Company, rows: Sequence[OwnCash]) -> Company:
     return replace(company, detail={**(company.detail or {}), "own_cash": entries})
 ```
 
-Dos ajustes de limpieza que `ruff` exige y que el implementador hace al escribirlo: se quita `InvalidOperation` del `import`, y `_check_page` se declara `_check_page(pdf, page, quotes, printed)` (sin `amount` ni `scale`, que no usa) y se llama así. El `Decimal(printed)` no falla porque `_amount_units` ya validó el formato.
+`_check_page` recibe solo lo que usa (`printed` es el texto del importe: `Decimal(printed)` no falla porque `_amount_units` ya validó el formato). Las reglas de `ruff` (E F I B UP, 110 columnas) gobiernan la forma de todo bloque de este plan; el código de arriba ya las cumple.
 
 - [ ] **Step 4: Pasan, y la suite entera con `ruff`**
 
@@ -3297,11 +3706,28 @@ old = '''    if Decimal(printed) not in {v for quote in quotes for v in printed_
 new = '''    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)} and False:'''
 tests = ["tests/test_owncash.py"]
 note = "the amount is never checked against the quotations"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''        if not _whole_figures(quote, text):'''
+new = '''        if False:'''
+tests = ["tests/test_owncash.py"]
+note = "a quotation may start or end inside a figure printed in groups"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    if store.conn.execute("SELECT 1 FROM own_cash WHERE company_id = ? AND fiscal_year = ? "
+                          "AND removed_at IS NULL", (company_id, fiscal_year)).fetchone():'''
+new = '''    if False:'''
+tests = ["tests/test_owncash.py"]
+note = "a refused second own cash writes its document before the index refuses it"
 ```
 ```bash
 .venv/bin/python tools/mutate.py --task p8-7
 ```
-Esperado: `→ 8 KILLED`.
+Esperado: `→ 10 KILLED`.
 
 - [ ] **Step 6: Commit**
 
@@ -3386,7 +3812,8 @@ def test_own_cash_records_the_figure_and_says_how_to_undo_it(world):
     env, pdf = world
     code, out = record(env, pdf)
     assert code == 0, out
-    assert out["amount"] == "548000000" and out["fiscal_year"] == 2026 and out["cross_check"]["exceeds_liquid"] is False
+    assert out["amount"] == "548000000" and out["fiscal_year"] == 2026
+    assert out["cross_check"]["exceeds_liquid"] is False
     assert f"valor own-cash ACM remove {out['id']}" in out["next"]
     assert "next `valor metrics` or `valor report-tables`" in out["next"]
 
@@ -3407,7 +3834,8 @@ def test_own_cash_errors_are_the_codes_of_the_module_and_leave_the_store_untouch
 def test_a_company_without_client_funds_is_refused(tmp_path, monkeypatch):
     data = tmp_path / "data"
     s = Store(data / "valor.sqlite")
-    s.upsert_company(Company(company_id=LEI, name="Acme N.V.", ticker="ACM", currency="EUR"))
+    s.upsert_company(Company(company_id=LEI, name="Acme N.V.", ticker="ACM", currency="EUR",
+                             detail={"source": Source.ESEF_XBRL.value}))
     s.replace_facts(LEI, Source.ESEF_XBRL, facts(client_funds_assets=None))
     s.close()
     env = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
@@ -3417,7 +3845,8 @@ def test_a_company_without_client_funds_is_refused(tmp_path, monkeypatch):
 def test_missing_options_are_a_usage_error_that_prints_the_form(world):
     env, _ = world
     code, out = run(env, "own-cash", "ACM", "--fiscal-year", "2026")
-    assert code == 1 and out["error"] == "usage" and "valor own-cash <company> --fiscal-year" in out["message"]
+    assert code == 1 and out["error"] == "usage"
+    assert "valor own-cash <company> --fiscal-year" in out["message"]
 
 
 def test_remove_needs_the_id_of_that_company_and_a_number(world):
@@ -3460,7 +3889,13 @@ def test_published_without_url_is_a_usage_error(world):
 def test_own_cash_is_not_a_read_command():
     assert "own-cash" not in READ_ONLY_COMMANDS
 ```
-En `tests/test_mcp_server.py`, el conjunto `WRITES` gana `"own_cash"` (la prueba `assert not names & WRITES` fija que la herramienta no existe).
+En `tests/test_mcp_server.py`, el conjunto `WRITES` (hoy en dos líneas, y con la nueva entrada la primera pasaría de 110 columnas) pasa a
+
+```python
+WRITES = {"fetch", "override", "pdf_import", "basis_reading", "share_count", "own_cash", "quote", "fx",
+          "snapshot", "interrogation", "audit_copy", "pdf_fetch", "render_pdf"}
+```
+(la prueba `assert not names & WRITES` fija que la herramienta no existe; la fila `p8-8` que añade `"own-cash"` a `READ_ONLY_COMMANDS` es la que hace que `test_own_cash_is_not_a_read_command` pueda fallar).
 
 - [ ] **Step 2: Correrlas y ver que fallan**
 
@@ -3471,7 +3906,7 @@ Esperado: `argument command: invalid choice: 'own-cash'` (código 2, sin JSON).
 
 - [ ] **Step 3: Implementar**
 
-En `cli.py`, importar `from valor.owncash import OwnCashError, add_own_cash, own_cash_for, remove_own_cash` junto a los de `sharecount`; debajo de `cmd_share_count`:
+En `cli.py`, importar `from valor.owncash import OwnCashError, add_own_cash, own_cash_for, remove_own_cash` justo después del bloque `from valor.overrides import (…)` y antes de `from valor.pdf import fetch as pdf_fetch` (es donde `ruff` lo quiere); debajo de `cmd_share_count`:
 
 ```python
 OWN_CASH_USAGE = ('usage: valor own-cash <company> --fiscal-year <Y> --amount <N> --scale '
@@ -3601,11 +4036,19 @@ new = '''            if not rest[2]:
                 raise CliError("usage", OWN_CASH_USAGE)'''
 tests = ["tests/test_own_cash_cli.py"]
 note = "remove accepts an id that is not a number"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''                      "report-tables", "render-note", "check-note")'''
+new = '''                      "report-tables", "render-note", "check-note", "own-cash")'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "the MCP server would expose the write command"
 ```
 ```bash
 .venv/bin/python tools/mutate.py --task p8-8
 ```
-Esperado: `→ 5 KILLED`.
+Esperado: `→ 6 KILLED`.
 
 - [ ] **Step 6: Commit**
 
@@ -3657,7 +4100,7 @@ from decimal import Decimal
 import pytest
 from golden_support import fetch_and_read, golden_cache, stored_company, stored_facts
 from test_analysis import company, run
-from test_pluxee_golden import FLOAT, M, OFFICIAL, QUOTE, Pluxee
+from test_pluxee_golden import FLOAT, OFFICIAL, QUOTE, M, Pluxee
 
 from valor.analysis import analyse
 from valor.fx import FxBook
@@ -3891,7 +4334,27 @@ def test_the_names_of_the_new_figures_are_in_spanish():
     assert name_es("adjusted_ev_own_cash") == "VE ajustado (solo caja propia)"
     assert name_es("conservative_ev_own_cash") == "VE conservador (solo caja propia)"
 ```
-En `tests/test_own_cash_cli.py`, al final (y `from dataclasses import replace`, `from decimal import Decimal` y `from valor.cli import build_context` arriba, `from valor.config import load_config`):
+En `tests/test_own_cash_cli.py`, el bloque de imports de la Task 8 pasa a
+
+```python
+import io
+import json
+from contextlib import redirect_stdout
+from dataclasses import replace
+from datetime import UTC, datetime
+from decimal import Decimal
+
+import pytest
+from pdf_support import make_pdf
+from test_owncash import GOOD, LEI, PAGE, facts
+
+import valor.quote as market
+from valor.cli import READ_ONLY_COMMANDS, build_context, main
+from valor.config import load_config
+from valor.model import Source
+from valor.store import Company, Store
+```
+y al final del fichero:
 
 ```python
 def make_analysable(env):
@@ -3929,7 +4392,7 @@ Esperado: `ImportError: cannot import name 'OWN_CASH_NOT_RECORDED'` en el primer
 
 - [ ] **Step 3: Implementar**
 
-**3a. `src/valor/metrics/blocks.py`.** Imports: `from collections.abc import Mapping`, `from typing import Any`, y `Status` en `from valor.model import NOT_TAGGED, Flag, Status`. Después de `net_debt_with_noncurrent_securities`:
+**3a. `src/valor/metrics/blocks.py`.** Imports: `from collections.abc import Mapping` (antes de `from dataclasses import replace`), `from typing import Any` (tras `from decimal import Decimal`), y `Status` en `from valor.model import NOT_TAGGED, Flag, Status`. Después de `net_debt_with_noncurrent_securities`:
 
 ```python
 OWN_CASH_NOT_RECORDED = "own_cash_not_recorded"
@@ -4032,7 +4495,7 @@ En `analyse`, justo después de construir `series` (el diccionario por años):
 ```
 Tras el cálculo de `simple`/`yields` (Task 1) y antes del `return`: `own_market = _own_cash_market(g, last, m, own, norm, simple)`. Dentro del diccionario `"market": {...}`, al final: `**({"own_cash": own_market} if own_market else {}),`.
 
-**3e. `src/valor/cli.py`.** `with_own_cash` se añade al import de `valor.owncash`. En `_analysable`, antes del último `return company`:
+**3e. `src/valor/cli.py`.** `with_own_cash` se añade al import de `valor.owncash` (que la Task 8 puso entre `valor.overrides` y `valor.pdf`). En `_analysable`, antes del último `return company` (el que sigue a `with_share_count(...)`):
 
 ```python
     company = with_own_cash(company, own_cash_for(ctx.store, company.company_id))
@@ -4047,12 +4510,12 @@ Tras el cálculo de `simple`/`yields` (Task 1) y antes del `return`: `own_market
     # ---- the second basis of a company with client funds (valor own-cash)
     _gap("own_cash_not_recorded", "no se ha registrado la caja propia de ese año",
          "sin cifra de caja propia registrada para ese año"),
-    _note("own_cash_exceeds_liquid",
-          "la caja propia registrada supera la caja que muestra el balance: se aceptó con la cita del informe"),
+    _note("own_cash_exceeds_liquid", "la caja propia registrada supera la caja que muestra el balance: se "
+                                     "aceptó con la cita del informe"),
     _note("own_cash", "caja propia leída de la página citada del informe y registrada a mano: es un juicio, "
                       "no una cifra del balance"),
 ```
-Y en `DERIVED_NAMES_ES`, en su sitio alfabético: `"adjusted_ev_own_cash": "VE ajustado (solo caja propia)"`, `"conservative_ev_own_cash": "VE conservador (solo caja propia)"`, `"net_debt_own_cash": "Deuda financiera neta (solo caja propia)"`, `"net_debt_own_cash_ebit": "Deuda neta / EBIT (solo caja propia)"`, `"own_cash": "Caja propia"`.
+Y en `DERIVED_NAMES_ES`, tras `"tax_rate": "Tasa impositiva",` y antes del comentario de las cifras de los promedios (el diccionario ya no es estrictamente alfabético; lo que importa es no repetir clave): `"adjusted_ev_own_cash": "VE ajustado (solo caja propia)"`, `"conservative_ev_own_cash": "VE conservador (solo caja propia)"`, `"net_debt_own_cash": "Deuda financiera neta (solo caja propia)"`, `"net_debt_own_cash_ebit": "Deuda neta / EBIT (solo caja propia)"`, `"own_cash": "Caja propia"`.
 
 - [ ] **Step 4: Pasan, y la suite entera con `ruff`**
 
@@ -4198,7 +4661,7 @@ Parte B de la spec, lo que se ve. Con la Task 9 el motor ya da la segunda base; 
 
 **Interfaces**
 - Consumes: `keyfigures.has_client_funds`, `has_value`, `window_label`, `SIMPLE_FCF_NOTE`, `SIMPLE_FCF_BEFORE_LEASES_NOTE`, `CFO_CLIENT_FUNDS_NOTE`; `analysis["market"]["own_cash"]` y `analysis["series"]["solidity"]["net_debt_own_cash"|"net_debt_own_cash_ebit"]` (Task 9); `Notes.ref`; `reasons.cell_text`.
-- Produces: `keyfigures.WHOLE_CASH`, `keyfigures.OWN_CASH_ONLY`; `report.OWN_CASH_HINT`, `report.OWN_CASH_EXCEEDS_TEXT`, `report.COMPARE_FUNDS_LINE`, `report.WHOLE_CASH_KEYS`, `report.OWN_CASH_TWINS`, `report.with_basis(analysis, group, rows) -> list[tuple[str, str, str]]`, `report._own_cash_line(analysis) -> list[str]`, `report.client_funds_notes(analysis) -> list[str]`, `report._own_key(key) -> str`, `report._latest_label(label, key, funds, keys) -> str`; `report.latest_balance_table(latest, funds=False)`; `compare.header(...)["client_funds"]`; `cli._identity(...)["own_cash"] = {"year", "id", "amount", "pdf_page"}`.
+- Produces: `keyfigures.WHOLE_CASH`, `keyfigures.OWN_CASH_ONLY`; `report.OWN_CASH_HINT`, `report.OWN_CASH_EXCEEDS_TEXT`, `report.COMPARE_FUNDS_LINE`, `report.WHOLE_CASH_KEYS`, `report.OWN_CASH_TWINS`, `report.with_basis(analysis, group, rows) -> list[tuple[str, str, str]]`, `report._own_cash_line(analysis) -> list[str]`, `report.client_funds_notes(analysis) -> list[str]`, `report._own_key(key) -> str`, `report.own_cash_rows(own) -> list[tuple]`, `report._latest_label(label, key, funds, keys) -> str`; `report.latest_balance_table(latest, funds=False)`; `compare.header(...)["client_funds"]`; `cli._identity(...)["own_cash"] = {"year", "id", "amount", "pdf_page"}`.
 
 - [ ] **Step 1: Pruebas que fallan**
 
@@ -4497,6 +4960,25 @@ def test_the_unknowns_table_lists_the_own_cash_judgement_under_the_label_of_its_
     text = unknowns_tables(analysis, {"lines": []})["unknowns"]
     assert "VE ajustado (solo caja propia)" in text
     assert "caja propia leída de la página citada del informe y registrada a mano" in text
+
+
+def test_the_unknowns_table_reads_the_simple_own_cash_yields_under_the_label_of_their_row():
+    analysis = with_funds(market_world())
+    analysis["market"]["own_cash"] = own_block(engine=False)  # the engine yields are gaps: simple ones show
+    text = unknowns_tables(analysis, {"lines": []})["unknowns"]  # _yield_label knows the own-cash keys
+    assert "Rentabilidad FCF simple sobre VE ajustado (2 años) (solo caja propia)" in text
+    assert "Rentabilidad FCF simple sobre VE conservador (2 años) (solo caja propia)" in text
+    full = with_funds(market_world())
+    full["market"]["own_cash"] = own_block()  # the engine yields have a value: no simple one is read
+    assert "FCF simple" not in unknowns_tables(full, {"lines": []})["unknowns"]
+
+
+def test_the_unknowns_table_leaves_out_a_year_with_no_own_cash_recorded():
+    analysis = with_funds(market_world())
+    analysis["series"]["solidity"]["net_debt_own_cash"] = {
+        "2022": cell(None, reason="own_cash_not_recorded"), "2023": cell(-678_000_000, "P½J")}
+    text = unknowns_tables(analysis, {"lines": []}).get("unknowns", "")
+    assert "own_cash_not_recorded" not in text and "no se ha registrado la caja propia" not in text
 ```
 
 Nota para el implementador: `test_the_unknowns_table_lists...` supone que la tabla se llama `unknowns` y que `unknowns_tables(analysis, accounts)` acepta `graham`/`latest` omitidos (así es hoy); si la clave de la tabla ya no es `unknowns`, se toma la única que devuelva. Si algún helper de otro fichero de tests (`test_keyfigures.analysis`, `test_references.stubs`) cambió de nombre en las tareas anteriores, se importa el que haga su papel; la prueba no depende de nada más de ellos.
@@ -4551,7 +5033,8 @@ OWN_CASH_ONLY = " (solo caja propia)"  # the second basis, with the company's ow
     ]
     if own:  # the second basis: a twin right below each row that depends on the cash
         owned = (CFO_CLIENT_FUNDS_NOTE,)
-        twin_adjusted = ([own_yield("fcf_yield_adjusted_own_cash_last5", "Rentabilidad FCF sobre VE ajustado"),
+        twin_adjusted = ([own_yield("fcf_yield_adjusted_own_cash_last5",
+                                    "Rentabilidad FCF sobre VE ajustado"),
                           own_yield("fcf_simple_yield_adjusted_own_cash_last5",
                                     "Rentabilidad FCF simple sobre VE ajustado", note=SIMPLE_FCF_NOTE,
                                     extra=owned)], OWN_CASH_ONLY)
@@ -4578,7 +5061,8 @@ OWN_CASH_HINT = ("Si el informe anual de la empresa separa su caja propia de la 
 OWN_CASH_EXCEEDS_TEXT = "la cifra supera la caja que muestra el balance y se aceptó con la cita del informe"
 COMPARE_FUNDS_LINE = ("Con fondos de clientes: {names}. Su caja incluye dinero de clientes y la deuda neta y "
                       "el VE de esta tabla se calculan con toda ella")
-# the rows of the solidity table computed with the cash the engine subtracts, and the own-cash twin each one has
+# the rows of the solidity table computed with the cash the engine subtracts, and the own-cash twin of
+# each one
 WHOLE_CASH_KEYS = ("liquid", "net_debt", "net_debt_ebit", "net_debt_leases_ebit")
 OWN_CASH_TWINS = (
     ("net_debt", ("net_debt_own_cash", "Deuda financiera neta" + OWN_CASH_ONLY, "net_millions")),
@@ -4632,25 +5116,30 @@ def _own_key(key: str) -> str:
     return f"{head}_own_cash_{window}"
 
 
+def own_cash_rows(own: dict[str, Any]) -> list[tuple[str, str, str, str, dict[str, Any] | None]]:
+    """The figures of the second basis a note can quote, as the rows ``references.py`` builds ``market.*``
+    from: ``(key, label, kind, unit, cell)``. They are written here, not in ``references.py``, because
+    this module is one of the readers of the chart (``test_chart_closure``) and may name the cash line."""
+    return [("own_cash", "Caja propia", "millions", "currency", own["cash"]),
+            *[(f"ev_{k}_own_cash", f"VE {k} (solo caja propia)", "millions", "currency", c)
+              for k, c in own["ev"].items()],
+            *[(f"{k}_own_cash", f"{k} (solo caja propia)", "times", "", c)
+              for k, c in own["ratios"].items()],
+            *[(k, k, "pct", "", c) for k, c in note_yields(own["yields"]).items()]]
+
+
 def _latest_label(label: str, key: str, funds: bool, keys: Sequence[str]) -> str:
     return label + WHOLE_CASH if funds and key in keys else label
 ```
 `metrics_tables`: sustituir `with_float(analysis, group, rows_def)` por `with_basis(analysis, group, rows_def)` y, en la línea `extra = …`, sustituir la expresión `[CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else []` por `client_funds_notes(analysis) if name == "metrics_solidity" else []` (la condición de `NO_OBLIGATIONS_NOTE` y la de `SHARES_WARNING` no cambian).
 
-`_yield_label`: tras la primera línea, `kind = kind.removesuffix("_own_cash")  # the own-cash twin has the label of its row` (el sufijo de base lo pone quien llama).
+`_yield_label` **no cambia**: la Task 1 ya la dejó total y quita `_own_cash` antes de buscar el tipo (la gemela propia lleva la etiqueta de su fila; el sufijo de base lo pone quien llama). `drawn_simple` y `note_yields` (Task 6) valen tal cual para `market.own_cash.yields`.
 
 `summary_figures` (la versión de la Task 6): en `extra`, sustituir `*([CLIENT_FUNDS_NOTE] if has_client_funds(analysis) else [])` por `*client_funds_notes(analysis)`.
 
 `market_table` queda **entera** así (lleva las piezas de la Task 6: rentabilidades simples condicionales con sus notas, marcas solo de lo que se pinta):
 
 ```python
-SIMPLE_YIELDS = (  # (the engine yield it backs up, the simple one, its label, the note it carries)
-    ("fcf_yield_adjusted_last5", "fcf_simple_yield_adjusted_last5",
-     "Rentabilidad FCF simple sobre VE ajustado", SIMPLE_FCF_NOTE),
-    ("fcf_yield_conservative_last5", "fcf_simple_yield_conservative_last5",
-     "Rentabilidad FCF simple sobre VE conservador", SIMPLE_FCF_BEFORE_LEASES_NOTE))
-
-
 def market_table(analysis: dict[str, Any]) -> str:
     market, notes = analysis["market"], Notes()
     last = analysis["latest_balance"]["fiscal_year"]
@@ -4668,7 +5157,7 @@ def market_table(analysis: dict[str, Any]) -> str:
             ev_based.append((label, cell))
 
     def simple(yields: dict[str, Any], twin: str, key: str, label: str, template: str, suffix: str) -> None:
-        if key not in yields or has_value(yields.get(twin)):  # shown only where its twin has no value
+        if key not in drawn_simple(yields):  # has a value, and its twin has none (the rule of the Task 6)
             return
         cell = yields[key]
         why, years = reasons.cell_text(str((yields.get(twin) or {}).get("reason") or "not_computed"))
@@ -4703,11 +5192,11 @@ def market_table(analysis: dict[str, Any]) -> str:
     return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
                  rows, notes, extra)
 ```
-(`SIMPLE_YIELDS` ya existe desde la Task 6: no se redefine, se conserva la de arriba tal cual. Las funciones `_yield_label`, `_price_line`, `_balance_lines` y `_official_count_line` son las de hoy.)
+(`SIMPLE_YIELDS` y `drawn_simple` existen desde la Task 6 y no se tocan. Las funciones `_yield_label`, `_price_line`, `_balance_lines` y `_official_count_line` son las de hoy.)
 
 Latest: `BALANCE_WHOLE = ("liquid", "net_debt")`. `latest_balance_table(latest, funds=False)`: la comprensión de filas usa `_latest_label(label, key, funds, BALANCE_WHOLE)` en lugar de `label`; `latest_market_table`: `funds = has_client_funds(analysis)` y `label = _latest_label(label, key, funds, EV_BASED_LATEST)` tanto en `rows` como en `ev_based`; `latest_market_tables` llama `latest_balance_table(latest, has_client_funds(analysis))`.
 
-`unknowns_tables`: (a) en el bucle de métricas, `with_float(analysis, group, rows)` pasa a `with_basis(analysis, group, rows)`; (b) en el bloque `market`, con `funds = has_client_funds(analysis)`: `read(f"VE {EV_ES[key]}{WHOLE_CASH if funds else ''}", None, cell)`, el mismo sufijo en «VE / EBIT» y en `_yield_label(key, cell)`, y después
+`unknowns_tables`: (a) en el bucle de métricas, `with_float(analysis, group, rows)` pasa a `with_basis(analysis, group, rows)`; (b) con `funds = has_client_funds(analysis)` calculado **antes** de `market = analysis.get("market")` (el bloque `latest` de más abajo lo usa también, y no siempre hay `market`) y `whole = WHOLE_CASH if funds else ""` dentro del bloque `market`: `read(f"VE {EV_ES[key]}{whole}", None, cell)`, el mismo sufijo en «VE / EBIT» y en `_yield_label(key, cell)`, y después
 
 ```python
         own = market.get("own_cash") or {}
@@ -4715,7 +5204,7 @@ Latest: `BALANCE_WHOLE = ("liquid", "net_debt")`. `latest_balance_table(latest, 
         for key, cell in (own.get("ev") or {}).items():
             read(f"VE {EV_ES[key]}{OWN_CASH_ONLY}", None, cell)
         read(f"VE / EBIT{OWN_CASH_ONLY}", None, (own.get("ratios") or {}).get("ev_ebit"))
-        for key, cell in (own.get("yields") or {}).items():
+        for key, cell in note_yields(own.get("yields") or {}).items():
             read(_yield_label(key, cell) + OWN_CASH_ONLY, None, cell)
 ```
 (c) en el bloque `latest`, `label = _latest_label(label, key, funds, BALANCE_WHOLE)` en el bucle de `BALANCE_ROWS` y `_latest_label(label, key, funds, EV_BASED_LATEST)` en el de `LATEST_MARKET_ROWS`, calculado antes de la prueba `"últimos doce meses" in label`.
@@ -4736,18 +5225,14 @@ Latest: `BALANCE_WHOLE = ("liquid", "net_debt")`. `latest_balance_table(latest, 
 ```
 (en lugar de `return [*quotes, *balances]`).
 
-**3c. `src/valor/references.py`.** Importar `with_basis` (de `valor.report`, junto a `with_float`, que deja de usarse aquí: se quita del import si `ruff` lo marca). En el bucle de métricas: `for key, label, kind in with_basis(analysis, group, rows):`. Después de definir `market_rows` y antes del bucle `for key, label, kind, unit, cell in market_rows:`:
+**3c. `src/valor/references.py`.** Importar `with_basis` y `own_cash_rows` (de `valor.report`; `with_float` deja de usarse aquí y sale del import). En el bucle de métricas: `for key, label, kind in with_basis(analysis, group, rows):`. Después de definir `market_rows` y antes del bucle `for key, label, kind, unit, cell in market_rows:`:
 
 ```python
     own = market.get("own_cash") or {}
     if own:  # the second basis, quotable by its own ids
-        market_rows += [("own_cash", "Caja propia", "millions", "currency", own["cash"]),
-                        *[(f"ev_{k}_own_cash", f"VE {k} (solo caja propia)", "millions", "currency", c)
-                          for k, c in own["ev"].items()],
-                        *[(f"{k}_own_cash", f"{k} (solo caja propia)", "times", "", c)
-                          for k, c in own["ratios"].items()],
-                        *[(k, k, "pct", "", c) for k, c in own["yields"].items()]]
+        market_rows += own_cash_rows(own)
 ```
+(La literal `"cash"` no puede escribirse en `references.py`: `tests/test_chart_closure.py::test_the_role_of_each_line_matches_who_reads_it` da `references.py names cash` a cualquier módulo que no sea lector ni auxiliar de la gráfica. `report.py` es lector, por eso `own_cash_rows` vive allí; no se toca la prueba del cierre.)
 
 **3d. `src/valor/compare.py`.** `from valor.keyfigures import has_client_funds`; en `header`, antes de `"quote"`: `"client_funds": has_client_funds(analysis),`.
 
@@ -4762,7 +5247,7 @@ Latest: `BALANCE_WHOLE = ("liquid", "net_debt")`. `latest_balance_table(latest, 
 - [ ] **Step 4: Pasan, y la suite entera con `ruff`**
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_basis_labels.py tests/test_keyfigures.py tests/test_report.py tests/test_report_rows.py tests/test_references.py tests/test_identity_table.py tests/test_compare.py
+.venv/bin/python -m pytest -q tests/test_basis_labels.py tests/test_keyfigures.py tests/test_report.py tests/test_report_rows.py tests/test_references.py tests/test_identity_table.py tests/test_compare.py tests/test_unknowns.py tests/test_chart_closure.py
 VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 .venv/bin/python -m pytest -q 2>&1 | tail -5
 .venv/bin/ruff check .
 ```
@@ -4806,8 +5291,8 @@ note = "the own-cash EV row carries the label of the whole cash"
 [[mutation]]
 task = "p8-10"
 file = "src/valor/report.py"
-old = '''        if key not in yields or has_value(yields.get(twin)):  # shown only where its twin has no value'''
-new = '''        if key not in yields:  # shown only where its twin has no value'''
+old = '''        if key not in drawn_simple(yields):  # has a value, and its twin has none (the rule of the Task 6)'''
+new = '''        if key not in yields:  # has a value, and its twin has none (the rule of the Task 6)'''
 tests = ["tests/test_basis_labels.py"]
 note = "a simple own yield shows although the yield of the engine has a value"
 
@@ -4858,11 +5343,27 @@ old = '''    if own:  # the second basis, quotable by its own ids'''
 new = '''    if False:  # the second basis, quotable by its own ids'''
 tests = ["tests/test_basis_labels.py"]
 note = "the own-cash figures cannot be quoted"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf", "own_cash_not_recorded")'''
+new = '''PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf")'''
+tests = ["tests/test_basis_labels.py"]
+note = "a year with no own cash recorded is listed as an unknown"
+
+[[mutation]]
+task = "p8-10"
+file = "src/valor/report.py"
+old = '''    kind = kind.removesuffix("_own_cash")'''
+new = '''    kind = kind'''
+tests = ["tests/test_basis_labels.py"]
+note = "the label of an own-cash yield is not found"
 ```
 ```bash
 .venv/bin/python tools/mutate.py --task p8-10
 ```
-Esperado: `→ 11 KILLED`.
+Esperado: `→ 13 KILLED`.
 
 - [ ] **Step 6: Commit**
 
@@ -4891,13 +5392,14 @@ Parte B de la spec, el último eslabón: una caja propia es un juicio que la ski
 - Modify: `src/valor/runfile.py`, `src/valor/interrogation.py`, `src/valor/auditcopy.py`, `src/valor/cli.py` (`cmd_report_tables`, `_with_count_pdfs`), `plugin/agents/value-auditor-{sonnet,opus,fable}.md`, `plugin/agents/value-judge.md`, `plugin/skills/value-analyst/{SKILL.md,contract.toml}`, `plugin/skills/value-analyst/references/interrogation.md`
 - Modify (pruebas): `tests/test_run_judgements.py` (líneas 24, 25 y 74), `tests/interrogation_support.py` (`run_with`), `tests/test_interrogation_cli.py` (`ASKER`), `tests/test_share_count_judgement.py`, `tests/test_skill_agents.py`, `tests/test_audit_copy.py`, `tests/test_own_cash_cli.py`, `tests/test_skill_contract.py`, `tools/mutations.toml`
 - Create: `tests/test_own_cash_judgement.py`
+- No cambian, y el plan lo comprueba: `tests/test_peer_share_count.py` (llama `_count_name(c)` con un argumento: por eso `key` tiene valor por defecto) y el bloque `counts = sorted(...)` de `cmd_report_tables` (lo guardan las filas `p7-final`)
 
 **Interfaces**
-- Consumes: `owncash.OwnCash.as_entry()` (Task 7), `owncash.own_cash_for`, `owncash.TRANSLATED`; `sharecount`-style entries (`id`, `pdf_path`, `pdf_page`, `pdf_sha256`, `text_path`, `text_sha256`); la orden `valor own-cash` (Task 8).
+- Consumes: `owncash.OwnCash.as_entry() (Task 7), `owncash.own_cash_for`, `owncash.TRANSLATED`; `sharecount`-style entries (`id`, `pdf_path`, `pdf_page`, `pdf_sha256`, `text_path`, `text_sha256`); la orden `valor own-cash` (Task 8).
 - Produces:
   - `runfile.JUDGEMENT_KINDS` con cinco claves; `judgements_of(run)["own_cash"]`; `build_run(...)["judgements"]["own_cash"]`.
   - `interrogation.MANDATORY_KINDS`, `TURN_OFFSET`, `SHOWN_KIND`, `REMOVE_COMMAND`, `NOT_REMOVED` con la clave `own_cash`; `interrogation.NO_FETCH: tuple[str, ...]`; `interrogation.PAGE_SOURCES: dict[str, str]`; `interrogation._judgement_page(run, ident, cache) -> Source | None` (antes `_share_count_page`).
-  - `auditcopy.PAGE_JUDGEMENTS: dict[str, tuple[str, str]]`; `auditcopy._cited(run) -> list[tuple[str, dict]]`; `auditcopy._count_name(entry, key) -> str`; `auditcopy._copy_count_page(entry, folder, seen, key) -> str`.
+  - `auditcopy.PAGE_JUDGEMENTS: dict[str, tuple[str, str]]`; `auditcopy._cited(run) -> list[tuple[str, dict]]`; `auditcopy._count_name(entry, key="share_counts") -> str` (la llamada de un solo argumento de `tests/test_peer_share_count.py:117` sigue valiendo); `auditcopy._copy_count_page(entry, folder, seen, key) -> str`.
   - La ejecución: `judgements.own_cash: list[dict]`. La copia: `sources/own-cash-<id>.txt`, y en su `run.json` cada entrada sin `pdf_path` y con `text_path` y `text_sha256`.
   - `contract.toml`: `[commands.own-cash]` (`reads = ["id", "next"]`, 15 códigos de error, `modules = ["owncash.py"]`), `own_cash_not_removed` entre los códigos de `findings.interrogation`, `judgements.own_cash` en el vocabulario de la ejecución.
 
@@ -4941,16 +5443,29 @@ Parte B de la spec, el último eslabón: una caja propia es un juicio que la ski
 - `tests/test_audit_copy.py`: `checked_note` gana el parámetro `own` y escribe la clave:
   ```python
   def checked_note(world: World, tmp_path, capsys, text, counts=(), documents=(), own=()):
-      """A run with one snapshot (and the share counts and own cash given), and a note quoting it that passed check-note."""
-      ...
+      """A run with one snapshot (and the share counts and the own cash given), and a note quoting it
+      that passed check-note."""
+      url = "https://example.com/r"
+      data = tmp_path / "data"
+      seed_cache(data / "cache", url, PAGE.encode(), "2026-10-22")
+      run = world.copy_to(tmp_path / "notes")
       if counts or documents or own:
           saved = json.loads(run.read_text(encoding="utf-8"))
           saved["judgements"]["share_counts"] = list(counts)
           saved["judgements"]["own_cash"] = list(own)
           saved["documents"] = [*saved["documents"], *documents]
           run.write_text(json.dumps(saved), encoding="utf-8")
+      environ = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
+      assert main(["snapshot", url, "--run", str(run), "--tier", "C"], env=environ) == 0
+      ident = json.loads(capsys.readouterr().out)["id"]
+      note = run.with_suffix(".md")
+      note.write_text("{{valor-table:summary_figures}}\n\n" + text.format(ident=ident), encoding="utf-8")
+      assert main(["render-note", str(note), str(run)], env=environ) == 0
+      assert main(["check-note", str(note), str(run)], env=environ) == 0
+      capsys.readouterr()
+      return note, run, ident
   ```
-  (la línea de la docstring se parte para no pasar de 110 columnas).
+  (el resto de la función es la de hoy: solo cambian el parámetro, la clave `own_cash` y la docstring, partida en dos líneas.)
 - `tests/test_skill_contract.py`: en `test_every_json_field_the_skill_reads_is_in_the_real_output`, el conjunto `untested` gana `"own-cash"` (necesita un PDF y una empresa con fondos de clientes: `test_own_cash_cli` la ejecuta) y su comentario lo dice.
 
 **1b. Pruebas nuevas.**
@@ -5075,7 +5590,8 @@ def test_an_own_cash_the_interrogation_did_not_support_must_be_removed_first(aap
     assert code == 1 and [p["code"] for p in out["problems"]] == ["own_cash_not_removed"]
     message = out["problems"][0]["message"]
     assert "`valor own-cash <company> remove 1`" in message and "`report-tables --run`" in message
-    assert "`valor fetch`" not in message  # a removal changes what is calculated at the next run, not the facts
+    # a removal changes what is calculated at the next run, not the facts
+    assert "`valor fetch`" not in message
     saved["judgements"]["own_cash"] = []
     run.write_text(json.dumps(saved), encoding="utf-8")
     assert interrogate(note, run, capsys)[0] == 0
@@ -5110,7 +5626,7 @@ def _own(pdf, ident=1):
             "reason": "r", "cross_check": {}}
 
 
-def _listed(entry):
+def _own_listed(entry):  # not `_listed`: the file has one already (line 272), with another signature
     """The entry report-tables writes among the documents for the PDF a judgement cites."""
     return {"id": entry["pdf_sha256"], "kind": "pdf_report", "url": f"pdf:{entry['pdf_sha256']}",
             "filed": None, "text_path": None, "text_sha256": None}
@@ -5135,7 +5651,7 @@ def test_the_pdf_of_an_own_cash_listed_among_the_documents_does_not_stop_the_cop
     pdf = _page(tmp_path)
     own = _own(pdf)
     note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", own=[own],
-                                documents=[_listed(own)])
+                                documents=[_own_listed(own)])
     code, made = copy(note, run, tmp_path / "copy", capsys)
     assert code == 0, made
     assert f"sources/{own['pdf_sha256']}.txt" not in made["files"]
@@ -5232,7 +5748,7 @@ def test_forgetting_the_paths_of_a_store_without_the_own_cash_table_does_not_fai
         assert conn.execute("SELECT pdf_path FROM share_count").fetchall() == [("sources/share-count-1.txt",)]
 ```
 
-`tests/test_own_cash_cli.py`, al final (usa el `world`, `run`, `record` y `make_analysable` de las Tasks 8 y 9; arriba, `from valor.runfile import judgements_of` y `from valor.cli import _with_count_pdfs` junto a los imports de `valor.cli`):
+`tests/test_own_cash_cli.py`, al final (usa el `world`, `run`, `record` y `make_analysable` de las Tasks 8 y 9; arriba, el `import` de `valor.cli` pasa a `from valor.cli import READ_ONLY_COMMANDS, _with_count_pdfs, build_context, main` y se añade `from valor.runfile import judgements_of` entre `from valor.model import Source` y `from valor.store import Company, Store`):
 
 ```python
 def test_report_tables_lists_the_own_cash_in_force_and_the_pdf_it_rests_on(world, tmp_path):
@@ -5325,9 +5841,25 @@ y el comentario de encima gana al final: `The own cash of a company that keeps i
           return Source(ident, "web", entry["text_path"], entry.get("text_sha256"))
 
       key = ("judgement-page", ident)
-      # el resto del cuerpo, igual que hoy
+      if key not in cache:
+          pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
+          # a PDF that is gone or is not the recorded one is the source itself: verify then says «changed» or
+          # «cannot be read», as it does of a document, and not that the run has no text
+          cache[key] = Source(ident, "web", str(pdf) if entry.get("pdf_path") else None,
+                              entry.get("pdf_sha256"))
+          try:
+              if sha256_file(pdf) == entry.get("pdf_sha256"):
+                  path = Path(cache["_scratch"]) / f"{ident}.txt"
+                  try:
+                      path.write_text(pdf_text.page_text(pdf, page), encoding="utf-8")
+                  except pdf_text.TextError:  # a page the PDF does not have holds no quotation
+                      path.write_text("", encoding="utf-8")
+                  cache[key] = Source(ident, "web", str(path), sha256_file(path))
+          except OSError:
+              pass
+      return cache[key]
   ```
-  (el cuerpo desde `if key not in cache:` no cambia; solo la clave del caché es `("judgement-page", ident)`.)
+  (solo cambian la tabla, la búsqueda de la entrada y la clave del caché; el resto es el cuerpo de hoy.) El sitio de la llamada, en `_evidence_problem`, pasa a `source = _judgement_page(run, str(item.get("source")), cache)`.
 - `SHOWN_KIND`, `REMOVE_COMMAND`, `NOT_REMOVED` (líneas 567 a 572) ganan, cada uno, la entrada `own_cash`, y se añade la tupla de las bajas que no piden `valor fetch`:
   ```python
   SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base",
@@ -5347,7 +5879,13 @@ y el comentario de encima gana al final: `The own cash of a company that keeps i
                   "`valor fetch` and `report-tables --run`")
   ```
 
-**3c. `src/valor/auditcopy.py`.** El párrafo del docstring del módulo («the one exception is the PDF of a share count…») dice «the PDF of a share count or an own cash». Debajo de los imports se añade la tabla y se sustituyen `_is_count_pdf`, `_count_name`, `_copy_count_page`, `_pointing_at`, `_forget_paths` y el bucle de `audit_copy`:
+**3c. `src/valor/auditcopy.py`.** En el docstring del módulo, las dos líneas centrales del primer párrafo pasan a (el resto no cambia):
+
+```
+run recorded; the one exception is the PDF of a share count or an own cash, which has no text and is not
+listed: its page is copied instead) and, if asked, a copy of the database for the read-only commands
+```
+Debajo de los imports se añade la tabla y se sustituyen `_is_count_pdf`, `_count_name`, `_copy_count_page`, `_pointing_at`, `_forget_paths` y el bucle de `audit_copy`:
 
 ```python
 # The judgements that cite a page of a PDF, by their key in ``judgements``: the prefix of the page in the copy
@@ -5372,7 +5910,7 @@ def _is_count_pdf(entry: dict[str, Any], run: dict[str, Any]) -> bool:
             and any(c.get("pdf_sha256") == ident for _, c in _cited(run)))
 
 
-def _count_name(entry: dict[str, Any], key: str) -> str:
+def _count_name(entry: dict[str, Any], key: str = "share_counts") -> str:
     prefix, label = PAGE_JUDGEMENTS[key]
     ident = entry.get("id")
     if type(ident) is not int or ident < 1:  # a bool or a string would be a file name of its own
@@ -5390,7 +5928,21 @@ def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str], key: s
     seen.add(name)
     pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
     label = f"{PAGE_JUDGEMENTS[key][1]} {entry.get('id')}"
-    # el resto del cuerpo, igual que hoy
+    if type(page) is not int:
+        raise AuditCopyError("audit_copy_bad_id", f"{label}: the cited page is a whole number, not {page!r}")
+    try:
+        found = sha256_file(pdf)
+        if found != entry.get("pdf_sha256"):  # before the page is read: other bytes may have fewer pages
+            raise AuditCopyError("audit_copy_source_changed", f"{label}: the PDF is not the one the run "
+                                 "recorded (its hash differs)")
+        text = pdf_text.page_text(pdf, page)
+    except (OSError, pdf_text.TextError) as exc:
+        raise AuditCopyError("audit_copy_source_missing", f"{label}: the cited page cannot be read "
+                             f"({getattr(exc, 'strerror', None) or exc}): the PDF is gone "
+                             "or unreadable") from exc
+    data = text.encode("utf-8")
+    (folder / f"{name}.txt").write_bytes(data)
+    return _sha(data)
 ```
 
 `_pointing_at`:
@@ -5415,7 +5967,13 @@ def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> d
                                             for key in PAGE_JUDGEMENTS}}}
 ```
 
-`_forget_paths`: el docstring dice «A share count or an own cash shows the copy's own text of its page.» y, tras el `UPDATE share_count`:
+`_forget_paths`: las dos últimas líneas de su docstring pasan a
+
+```
+    them. A share count or an own cash shows the copy's own text of its page. The file is rebuilt
+    (``VACUUM``): an UPDATE alone leaves the old paths in the free pages when ``secure_delete`` is off."""
+```
+y, tras el `UPDATE share_count`:
 
 ```python
         if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'own_cash'").fetchone():
@@ -5430,11 +5988,17 @@ En `audit_copy`, el diccionario `hashes` se sustituye por
             hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)
 ```
 
-**3d. `src/valor/cli.py`.** En `_with_count_pdfs` el docstring dice «the PDF each share count or own cash rests on» (el cuerpo no cambia: solo lee `pdf_sha256`). En `cmd_report_tables` (hay un solo sitio con `counts = share_counts_for(`):
+**3d. `src/valor/cli.py`.** El docstring de `_with_count_pdfs` pasa a
+
+```
+    """The documents with the PDF each share count or own cash rests on, unless the store lists it already:
+    a figure of the run must trace to a source of the table. The PDF has no stored text here (the count
+    cites its page), so a citation to it fails loudly, as with any document whose text is gone."""
+```
+(el cuerpo no cambia: solo lee `pdf_sha256`). En `cmd_report_tables` el bloque `counts = sorted(...)` de `main` (`cli.py:1389-1392`: lista **también los recuentos de los competidores**, arreglo de la `1cfcf43`) **no se toca**. Solo se sustituye la línea de `documents` que viene justo debajo por estas dos (la caja propia es la de la empresa principal: la de un competidor no entra en las tablas de la nota):
 
 ```python
-    counts = share_counts_for(ctx.store, company.company_id)
-    owns = own_cash_for(ctx.store, company.company_id)
+    owns = own_cash_for(ctx.store, company.company_id)  # the main company's, not a peer's
     documents = _with_count_pdfs(document_entries(_documents(ctx, company)), [*counts, *owns])
 ```
 y en `judgements={...}` de `build_run`:
@@ -5527,12 +6091,14 @@ replace(SKILL / "SKILL.md", [
      "     To take one back: `valor override remove <id>`, `valor basis-reading remove <id>` or `valor share-count\n"
      "     remove <id>`; after an override or a reading,",
      "   - A company that holds client funds and whose annual report states how much of its cash is its own:\n"
-     "     record that figure, once for each year the report states,\n"
+     "     record the figure of the latest fiscal year (one figure; the figure of an earlier year only when the\n"
+     "     note argues from it),\n"
      "     with `valor own-cash <TICKER> --fiscal-year <year> --amount <figure as printed> --scale <units|thousands|\n"
      "     millions|billions> --pdf <path> --page <N> --quote \"<line as printed>\" --reason \"<why>\"` (the same\n"
      "     rules as a share count: the digits as printed, every quotation on that page, `--url` and `--published`\n"
      "     when the PDF came from the web). It is a second basis of the net debt and the enterprise value, never a\n"
-     "     replacement of the first: the tables show both.\n"
+     "     replacement of the first: the tables show both. If the report does not state it, record nothing: say\n"
+     "     so in «Lo que no sé» and warn in the summary that the single basis overstates the cash.\n"
      "   - Every override, every reading, every share count and every own cash will be a mandatory question of the\n"
      "     interrogation. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,\n"
      "     `valor share-count remove <id>` or `valor own-cash <TICKER> remove <id>`; after an override or a\n"
@@ -5571,7 +6137,7 @@ Esperado: seis ficheros cambiados (los tres auditores, el juez, `SKILL.md`, `int
 - [ ] **Step 4: Pasan, y la suite entera con `ruff`**
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_run_judgements.py tests/test_own_cash_judgement.py tests/test_share_count_judgement.py tests/test_audit_copy.py tests/test_own_cash_cli.py tests/test_skill_agents.py tests/test_skill_contract.py tests/test_interrogation_record.py tests/test_interrogation_answers.py tests/test_interrogation_cli.py
+.venv/bin/python -m pytest -q tests/test_run_judgements.py tests/test_own_cash_judgement.py tests/test_share_count_judgement.py tests/test_audit_copy.py tests/test_own_cash_cli.py tests/test_skill_agents.py tests/test_skill_contract.py tests/test_interrogation_record.py tests/test_interrogation_answers.py tests/test_interrogation_cli.py tests/test_peer_share_count.py
 VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 .venv/bin/python -m pytest -q 2>&1 | tail -5
 .venv/bin/ruff check .
 ```
@@ -5677,11 +6243,55 @@ old = '''document_entries(_documents(ctx, company)), [*counts, *owns])'''
 new = '''document_entries(_documents(ctx, company)), counts)'''
 tests = ["tests/test_own_cash_cli.py"]
 note = "the PDF of an own cash is not among the documents"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''"basis_reading": "basis_readings",
+                   "share_count": "share_counts", "own_cash": "own_cash"}'''
+new = '''"basis_reading": "basis_readings",
+                   "own_cash": "own_cash"}'''
+tests = ["tests/test_share_count_judgement.py", "tests/test_interrogation_record.py"]
+note = "the share count is not a mandatory question"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''NO_FETCH = ("share_count", "own_cash")'''
+new = '''NO_FETCH = ("own_cash",)'''
+tests = ["tests/test_share_count_judgement.py"]
+note = "a share count is told to fetch again"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''source = _judgement_page(run, str(item.get("source")), cache)'''
+new = '''source = None'''
+tests = ["tests/test_interrogation_answers.py", "tests/test_own_cash_judgement.py"]
+note = "an answer cannot cite the page of a share count or of an own cash"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''if type(c.get("id")) is int and ident == f"{prefix}-{c['id']}"), None)'''
+new = '''if str(c.get("id")) in ident), None)'''
+tests = ["tests/test_interrogation_answers.py", "tests/test_own_cash_judgement.py"]
+note = "the id of a page source has aliases"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/auditcopy.py"
+old = '''            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)'''
+new = '''            hashes[_count_name(entry, key)] = "0" * 64'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copy does not hold the page of a share count or of an own cash"
 ```
+
+Las cinco últimas filas (`p8-11`) existen porque la Task 11 reescribe el texto que guardaban las filas `p7-8` de esos mismos sitios (`MANDATORY_KINDS`, `if item["kind"] == "share_count"`, `_share_count_page(`, la comprensión de `share-count-{c['id']}` y `hashes = {_count_name(c)…}`): esas filas viejas dejan de encontrar su `old` (ver «Mutaciones» arriba, regla de solo añadir) y lo que guardaban lo guardan ahora estas.
 ```bash
 .venv/bin/python tools/mutate.py --task p8-11
 ```
-Esperado: `→ 12 KILLED`.
+Esperado: `→ 17 KILLED`.
 
 - [ ] **Step 6: Commit**
 
@@ -6357,6 +6967,11 @@ def test_a_lone_letter_the_header_the_unit_and_the_footnotes_are_no_marks():
     assert marks_in_table("") == set()
 
 
+def test_the_label_of_a_row_is_no_mark_even_when_it_reads_like_one():
+    table = "| Ratio | Valor |\n|---|---|\n| PER (BPA 2024) | 20,1x ✓ |\n| PEG | 1,2x |"
+    assert marks_in_table(table) == {"✓"}  # PER would be P, E and R, and PEG P, E and G
+
+
 def test_a_quote_on_a_statement_that_fails_an_identity_explains_both_marks():
     assert [e["mark"] for e in legend_entries(["| Precio | 5 Q! |"])] == ["✓!", "Q"]
 
@@ -6567,15 +7182,17 @@ _CELL_WORDS = re.compile(r"[|\s]+")
 
 
 def marks_in_table(table: str) -> set[str]:
-    """The marks printed in the cells of one engine table, one by one (``QP½J`` is Q, P½ and J). Only the
-    rows are read: the footnotes and the caption say marks in words, they do not print them."""
+    """The marks printed in the value cells of one engine table, one by one (``QP½J`` is Q, P½ and J). Only
+    the rows are read, and not their first cell, the label (``PER`` is P, E and R to ``split_mark``): the
+    footnotes and the caption say marks in words, they do not print them."""
     found: set[str] = set()
     for line in table.split("\n"):
         if not line.startswith("|") or not line.strip("|-: "):  # not a row, or the line under the header
             continue
-        for word in _CELL_WORDS.split(line):
-            if CELL_MARK.fullmatch(word):
-                found.update(split_mark(word))
+        for cell in line.strip("|").split("|")[1:]:  # the first cell is the label of the row
+            for word in _CELL_WORDS.split(cell):
+                if CELL_MARK.fullmatch(word):
+                    found.update(split_mark(word))
     return found
 
 
@@ -6710,6 +7327,14 @@ note = "a lone letter is taken for a mark"
 [[mutation]]
 task = "p8-13"
 file = "src/valor/marks.py"
+old = '''        for cell in line.strip("|").split("|")[1:]:  # the first cell is the label of the row'''
+new = '''        for cell in line.strip("|").split("|"):  # the first cell is the label of the row'''
+tests = ["tests/test_legend_marks.py"]
+note = "the label of a row is read for marks"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
 old = '''                + ", o cifra dada a mano, citada a una página y comprobada literalmente"}'''
 new = '''                + ""}'''
 tests = ["tests/test_legend_marks.py"]
@@ -6768,7 +7393,7 @@ note = "the digits of a short legend are read as numbers of the note"
 ```bash
 .venv/bin/python tools/mutate.py --task p8-13
 ```
-Esperado: `→ 10 KILLED`.
+Esperado: `→ 11 KILLED`.
 
 - [ ] **Step 6: Commit**
 
@@ -6862,6 +7487,8 @@ def test_the_workflow_says_when_each_half_of_the_two_readings_is_written():
     assert "theses in the summary" not in SKILL_MD
     assert "«Anexo técnico», holds engine tables only and you write nothing in it" in SKILL_MD
     assert "`template_version_unknown`" in SKILL_MD
+    assert "If the report does not state it, record nothing" in SKILL_MD
+    assert "the single basis overstates the cash" in SKILL_MD
     assert ("The copy carries the paragraph «Dos lecturas» with its favourable reading already written"
             in INTERROGATION)
     assert "finish the paragraph «Dos lecturas»" in INTERROGATION
@@ -6924,8 +7551,9 @@ def test_the_reference_has_its_own_cash_section_before_the_share_count():
 def test_the_section_says_what_the_own_cash_is_and_how_it_is_recorded():
     text = _section()
     for words in ("second basis", "never a replacement of the first", "each with its basis in its label",
-                  "one figure for each fiscal year", "the digits are as printed", "always pass `--url` and "
-                  "`--published`", "a plain space cannot be quoted as it stands", "own_cash_quote_not_on_page",
+                  "the latest fiscal year", "the digits are as printed", "always pass `--url` and "
+                  "`--published`", "does not state it", "overstates the cash",
+                  "a plain space cannot be quoted as it stands", "own_cash_quote_not_on_page",
                   "own_cash_amount_not_quoted", "never a column of figures whose labels are on other lines",
                   "your judgement, not an engine figure", "a mandatory question of the interrogation",
                   "this company's annual report", "which table or note", "needs no fetch"):
@@ -7105,8 +7733,8 @@ replace(SKILL / "references" / "esef.md", [
      "recorded, the tables of the net debt, the enterprise value and the yields show both, each with its basis\n"
      "in its label.\n"
      "\n"
-     "- Record it from the annual report only, one figure for each fiscal year the report states, with one\n"
-     "  command. The page's own words go in each quotation (one to three, each of at least three words, not only\n"
+     "- Record it from the annual report only: one figure, that of the latest fiscal year (an earlier year only\n"
+     "  when the note argues from it), with one command. The page's own words go in each quotation (one to three, each of at least three words, not only\n"
      "  numbers) and the digits are as printed:\n"
      "  `valor own-cash ACME --fiscal-year 2025 --amount 548 --scale millions --pdf /path/to/annual-report.pdf --page 4 --quote \"Own cash excluding cash held for clients 548\" --reason \"note on cash and cash equivalents: the company states its own cash apart from the cash held for its clients\" --url \"https://example.com/annual-report.pdf\" --published 2026-01-31`\n"
      "  When the PDF came from the web, always pass `--url` and `--published`, as for a share count.\n"
@@ -7124,6 +7752,8 @@ replace(SKILL / "references" / "esef.md", [
      "- The auditors check it. They ask whether the cited PDF is this company's annual report and whether the\n"
      "  page prints that amount as the company's own cash, apart from what it holds for its clients. Cite the\n"
      "  right page, and say in `--reason` which table or note it is.\n"
+     "- When the annual report does not state it, record nothing and invent nothing: say so in «Lo que no sé»\n"
+     "  and warn in the summary that the single basis overstates the cash.\n"
      "\n"
      "## The share count\n"
      "\n"
@@ -8290,8 +8920,9 @@ Aquí se mide, con la regla fija de `tools/count_note.py` (Task 15), lo que la s
 2. **El «antes» es el motor de `main` y el «después» es esta rama**, los dos corridos con el mismo intérprete (`.venv/bin/python` de este worktree) y `PYTHONPATH` apuntando a su `src`. **No** se usa el `valor` instalado (el modo editable del `.venv` apunta al árbol principal, ver Prerrequisitos 1). El contador corre siempre con el `src` de la rama (necesita `valor.reasons`, que `main` no tiene).
 3. **Todo en modo sin red** (`VALOR_OFFLINE=1`): `report-tables` solo lee lo guardado.
 4. **Los parámetros de cada medida son los de la entrega congelada** (`params` de su ejecución: años, pares, ventana, categoría de Lynch, ingresos mínimos), para que el antes y el después sean la misma pregunta.
-5. **La medida de la nota congelada** (los 109, 83, 21 y 156 de la spec) se repite con el contador sobre su ejecución congelada. Si no sale igual (la regla del contador es del plan: líneas de nota al pie, código crudo e id de línea crudo son clases disjuntas), se dice como duda y **la regla no se toca**: lo que cuenta es la diferencia entre el antes y el después con la misma regla.
-6. **La caja propia de Pluxee se registra solo en la copia del «después»**, con la cifra y la página del informe anual que ya cita el recuento de acciones de la copia. Si el informe no da una cifra de caja propia con sus palabras, **no se inventa**: se mide sin ella, se dice y el criterio 1 se cumple solo en su mitad (la de las filas vacías).
+5. **La vara de medir es el contador de la Task 15, para el «antes» y para el «después»** (la misma regla en los dos lados). Los 109, 83, 21 y 156 de la spec se contaron a mano: el contador se pasa sobre la ejecución congelada y, si su «antes» no coincide, **los números del contador son los que van a la decisión 0014, con la diferencia con la spec dicha**. La regla del contador (líneas de nota al pie, código crudo e id de línea crudo son clases disjuntas) **no se toca** para que coincida: lo que cuenta es la diferencia entre el antes y el después con la misma regla.
+6. **El estado de la shell no pasa de una llamada a otra** (el `Bash` del controlador no conserva variables ni funciones). Todo lo que las órdenes siguientes necesitan (`W`, `MAIN`, `M`, `val`, `args`, las rutas de las ejecuciones congeladas y, en la Task 18, `STAMP`) se escribe una vez en `$M/vars.sh` y **cada llamada empieza con `. /home/josemi/valor-plan8-medida/vars.sh`**. Todas las variables de ruta van entre comillas, porque la ejecución de Golar tiene espacios en la ruta.
+7. **La caja propia de Pluxee se registra solo en la copia del «después»**, con la cifra y la página del informe anual que ya cita el recuento de acciones de la copia. Si el informe no da una cifra de caja propia con sus palabras, **no se inventa**: se mide sin ella, se dice y el criterio 1 se cumple solo en su mitad (la de las filas vacías).
 
 - [ ] **Step 1: Unir `main` a la rama, en local**
 
@@ -8307,34 +8938,46 @@ git merge main -m "Merge main into feat/plan8-note" -m "$TRAILERS"
 
 ```bash
 M=/home/josemi/valor-plan8-medida
-mkdir -p $M/antes && git -C $MAIN archive main src | tar -x -C $M/antes     # el motor de main, solo su src
-pgrep -af valor || echo "ningún proceso de valor"
-cp -a /home/josemi/valor-entregas/datos $M/origen-sesion
-cp -a "$HOME/.local/share/valor" $M/origen-usuario
-for D in $M/origen-sesion $M/origen-usuario; do
-  VALOR_OFFLINE=1 VALOR_DATA_DIR="$D" PYTHONPATH=$M/antes/src $W/.venv/bin/python \
-    -c 'import sys; from valor.cli import main; sys.exit(main())' status | python3 -c \
-    'import json,sys; print([c["ticker"] for c in json.load(sys.stdin)["companies"]])'
-done
-```
-Se copian las dos carpetas reales una sola vez (`origen-sesion`, la de la sesión de pago, y `origen-usuario`, la del usuario) y `status` se corre sobre las copias: así ni siquiera una lectura toca el almacén real. Dice en qué carpeta vive cada empresa (Pluxee, `PLX`, probablemente en la de la sesión de pago; Golar, `GLNG`, probablemente en la del usuario; **se mira, no se supone**). Después, una copia para el «antes» y otra para el «después» de cada empresa, partiendo de esas copias (`origen-*`):
-
-```bash
-PLX_SRC=$M/<origen-sesion u origen-usuario, donde está PLX>      GLNG_SRC=$M/<origen-sesion u origen-usuario, donde está GLNG>
-cp -a $PLX_SRC  $M/datos-antes-PLX   ; cp -a $PLX_SRC  $M/datos-despues-PLX
-cp -a $GLNG_SRC $M/datos-antes-GLNG  ; cp -a $GLNG_SRC $M/datos-despues-GLNG
+mkdir -p "$M/antes" && git -C "$MAIN" archive main src | tar -x -C "$M/antes"     # el motor de main, solo su src
+cat > "$M/vars.sh" <<'SH'
+W=/home/josemi/Software/Repos/value-analyst/.worktrees/plan8
+MAIN=/home/josemi/Software/Repos/value-analyst
+M=/home/josemi/valor-plan8-medida
 val() {   # val <src del motor> <carpeta de datos> <argumentos de valor...>
   PYTHONPATH="$1/src" VALOR_OFFLINE=1 VALOR_DATA_DIR="$2" "$W/.venv/bin/python" \
     -c 'import sys; from valor.cli import main; sys.exit(main())' "${@:3}"
 }
+args() {   # args <ejecución congelada>  ->  la línea de opciones de report-tables (sin comillas a propósito)
+  python3 "$M/args.py" "$1"
+}
+SH
+. "$M/vars.sh"
+pgrep -af '[v]alor' || echo "ningún proceso de valor"
+cp -a /home/josemi/valor-entregas/datos "$M/origen-sesion"      # solo se lee: se copia FUERA de valor-entregas
+cp -a "$HOME/.local/share/valor" "$M/origen-usuario"
+for D in "$M/origen-sesion" "$M/origen-usuario"; do
+  val "$M/antes" "$D" status | python3 -c \
+    'import json,sys; print([c["ticker"] for c in json.load(sys.stdin)["companies"]])'
+done
 ```
-Esperado: las dos copias de cada empresa son idénticas (`cmp` de `valor.sqlite`).
+Se copian las dos carpetas reales una sola vez (`origen-sesion`, la de la sesión de pago, y `origen-usuario`, la del usuario) y `status` se corre sobre las copias: así ni siquiera una lectura toca el almacén real. El almacén de la entrega congelada (`valor-entregas/datos`) **nunca lo abre el motor nuevo**: aquí solo se abre su copia en `$M`, con el motor de `main` (que lo deja como está: es V6). Dice en qué carpeta vive cada empresa (Pluxee, `PLX`, probablemente en la de la sesión de pago; Golar, `GLNG`, probablemente en la del usuario; **se mira, no se supone**). Después, una copia para el «antes» y otra para el «después» de cada empresa, partiendo de esas copias (`origen-*`):
+
+```bash
+. /home/josemi/valor-plan8-medida/vars.sh
+PLX_SRC="$M/<origen-sesion u origen-usuario, donde está PLX>"
+GLNG_SRC="$M/<origen-sesion u origen-usuario, donde está GLNG>"
+cp -a "$PLX_SRC"  "$M/datos-antes-PLX"  ; cp -a "$PLX_SRC"  "$M/datos-despues-PLX"
+cp -a "$GLNG_SRC" "$M/datos-antes-GLNG" ; cp -a "$GLNG_SRC" "$M/datos-despues-GLNG"
+cmp "$M/datos-antes-PLX/valor.sqlite" "$M/datos-despues-PLX/valor.sqlite" && cmp "$M/datos-antes-GLNG/valor.sqlite" "$M/datos-despues-GLNG/valor.sqlite" && echo "copias idénticas"
+```
+Esperado: `copias idénticas`.
 
 - [ ] **Step 3: Migrar la copia del «después» y comprobar que el motor antiguo la rechaza**
 
 ```bash
-val $W $M/datos-despues-PLX status > /dev/null                      # el primer mando de la rama migra la copia
-val $W $M/datos-despues-GLNG status > /dev/null
+. /home/josemi/valor-plan8-medida/vars.sh
+val "$W" "$M/datos-despues-PLX" status > /dev/null                  # el primer mando de la rama migra la copia
+val "$W" "$M/datos-despues-GLNG" status > /dev/null
 python3 - <<'PY'
 import sqlite3
 for name in ("PLX", "GLNG"):
@@ -8342,17 +8985,17 @@ for name in ("PLX", "GLNG"):
     print(name, "user_version", c.execute("PRAGMA user_version").fetchone()[0],
           "own_cash rows", c.execute("SELECT count(*) FROM own_cash").fetchone()[0])
 PY
-val $M/antes $M/datos-despues-PLX status; echo "exit=$?"
+val "$M/antes" "$M/datos-despues-PLX" status; echo "exit=$?"
 ```
 Esperado: `user_version 7` y `own_cash rows 0` en las dos; y la última orden sale con código 1 y `schema version 7 … written by a newer valor` (el motor antiguo se niega: Deployment). Si el motor antiguo abre la copia migrada, es un fallo grave de la Task 7 y se para aquí.
 
 - [ ] **Step 4: Los parámetros de cada entrega congelada**
 
 ```bash
+. /home/josemi/valor-plan8-medida/vars.sh
 ls /home/josemi/valor-entregas/Pluxee/                # el stem de la nota y su ejecución <stem>.json
-ls "<carpeta Inversión/Análisis de la bóveda>"        # lo mismo para Golar
-args() {   # args <ejecución congelada>  ->  la línea de opciones de report-tables
-  python3 - "$1" <<'PY'
+ls "$HOME/.local/share/valor/runs/GLNG 2026-11-06/"   # la ejecución congelada de Golar (la ruta lleva espacios)
+cat > "$M/args.py" <<'PY'
 import json, sys
 p = json.load(open(sys.argv[1], encoding="utf-8"))["params"]
 out = ["--years", str(p["years"]), "--min-revenue-eur", p["min_revenue_eur"]]
@@ -8362,26 +9005,35 @@ if p.get("fcf_window"):
     out += ["--fcf-window", str(p["fcf_window"]), "--lynch", p["lynch"]]
 print(" ".join(out))
 PY
-}
-FROZEN_PLX=/home/josemi/valor-entregas/Pluxee/<stem>.json
-FROZEN_GLNG="<ruta de la ejecución de Golar>"
+cat >> "$M/vars.sh" <<'SH'
+FROZEN_PLX="/home/josemi/valor-entregas/Pluxee/<stem>.json"
+FROZEN_GLNG="$HOME/.local/share/valor/runs/GLNG 2026-11-06/Golar LNG (GLNG) 2026-11-06.json"
+SH
 ```
-(Solo lee las entregas congeladas.)
+(Solo lee las entregas congeladas. `args` imprime las opciones sin espacios dentro de un valor, así que se usa **sin** comillas en `report-tables`; la ruta que se le pasa, **con** comillas: `args "$F"`. Se sustituye `<stem>` en `vars.sh` por el nombre real.)
 
 - [ ] **Step 5: El «antes» y el «después» de Golar y de Pluxee (sin caja propia todavía)**
 
 ```bash
+. /home/josemi/valor-plan8-medida/vars.sh
 for E in PLX GLNG; do
-  F=$( [ $E = PLX ] && echo $FROZEN_PLX || echo $FROZEN_GLNG )
-  val $M/antes $M/datos-antes-$E   report-tables $E $(args $F) --run $M/antes-$E.json   > $M/antes-$E.out.json
-  val $W       $M/datos-despues-$E report-tables $E $(args $F) --run $M/despues-$E.json > $M/despues-$E.out.json
+  if [ "$E" = PLX ]; then F="$FROZEN_PLX"; else F="$FROZEN_GLNG"; fi
+  val "$M/antes" "$M/datos-antes-$E"    report-tables "$E" $(args "$F") --run "$M/antes-$E.json"   > "$M/antes-$E.out.json"
+  val "$W"       "$M/datos-despues-$E"  report-tables "$E" $(args "$F") --run "$M/despues-$E.json" > "$M/despues-$E.out.json"
 done
-for name in congelada-PLX:$FROZEN_PLX congelada-GLNG:$FROZEN_GLNG antes-PLX:$M/antes-PLX.json \
-            despues-PLX:$M/despues-PLX.json antes-GLNG:$M/antes-GLNG.json despues-GLNG:$M/despues-GLNG.json; do
-  printf '%s ' "${name%%:*}"
-  PYTHONPATH=$W/src $W/.venv/bin/python $W/tools/count_note.py "${name#*:}" | python3 -c \
+while IFS='|' read -r label path; do      # el separador es `|`: ninguna ruta lo lleva y las de Golar llevan espacios
+  printf '%s ' "$label"
+  PYTHONPATH="$W/src" "$W/.venv/bin/python" "$W/tools/count_note.py" "$path" | python3 -c \
     'import json,sys; d=json.load(sys.stdin); print({k: d[k] for k in ("rows","empty_rows","empty_cells","footnote_lines","raw_code_lines","raw_id_lines","tables")}, "summary:", d["by_table"].get("summary_figures"))'
-done | tee $M/medida-sin-caja-propia.txt
+done > "$M/medida-sin-caja-propia.txt" <<EOF
+congelada-PLX|$FROZEN_PLX
+congelada-GLNG|$FROZEN_GLNG
+antes-PLX|$M/antes-PLX.json
+despues-PLX|$M/despues-PLX.json
+antes-GLNG|$M/antes-GLNG.json
+despues-GLNG|$M/despues-GLNG.json
+EOF
+cat "$M/medida-sin-caja-propia.txt"
 ```
 Esperado, por criterios:
 - **Pluxee, el antes** (Plan 7 con el almacén de hoy): `summary_figures` con 6 filas vacías de 8; el contador sobre la ejecución congelada da las cifras de la spec **o se dice cuáles son** (decisión 5).
@@ -8392,23 +9044,24 @@ Si un código crudo sobrevive, se imprime la línea (`grep -n '^- ' <ejecución>
 - [ ] **Step 6: La caja propia de Pluxee, solo en su copia del «después»**
 
 ```bash
-val $W $M/datos-despues-PLX gaps PLX | python3 -c \
-  'import json,sys; [print(c["id"], c["pdf_path"], c["pdf_page"]) for c in json.load(sys.stdin)["share_counts"]]'
+. /home/josemi/valor-plan8-medida/vars.sh
+val "$W" "$M/datos-despues-PLX" gaps PLX | python3 -c \
+  'import json,sys; [print(c["id"], c["pdf_path"], c["pdf_page"], c["pdf_sha256"]) for c in json.load(sys.stdin)["share_counts"]]'
 pdftotext -layout "<pdf_path del recuento>" - | grep -n -i "own cash\|restricted cash\|excluding" | head -20
 ```
-El informe anual que cita el recuento es el de Pluxee. Se busca **la frase con la que la empresa separa su caja propia de la de sus clientes** y su cifra; se abre la página y se confirma a ojo (la cifra impresa, la unidad, el ejercicio). Con la frase y la página, la orden:
+`pdf_path` es la ruta absoluta de cuando se registró el recuento (la sesión de pago), no una ruta dentro del almacén: puede no existir ya. En ese caso el PDF se saca de `documents/` de la copia (`$M/datos-despues-PLX/documents/`) por su `pdf_sha256` (`sha256sum` de cada fichero hasta dar con el hash). Abrir ese PDF es leer una carpeta real (la entrega congelada), cosa que solo hace el controlador. El informe anual que cita el recuento es el de Pluxee. Se busca **la frase con la que la empresa separa su caja propia de la de sus clientes** y su cifra; se abre la página y se confirma a ojo (la cifra impresa, la unidad, el ejercicio). Con la frase y la página, la orden:
 
 ```bash
-val $W $M/datos-despues-PLX own-cash PLX --fiscal-year 2026 --amount <cifra impresa> --scale millions \
+val "$W" "$M/datos-despues-PLX" own-cash PLX --fiscal-year 2026 --amount <cifra impresa> --scale millions \
   --pdf "<pdf_path>" --page <página del PDF> --quote "<frase tal como está en la página>" \
   --reason "<la razón en una frase: la empresa declara su caja propia aparte de la de sus clientes>"
 ```
-Debe salir con código 0 y el id 1. Si la orden la rechaza (`own_cash_amount_not_printed`, `own_cash_quote_not_on_page`…), se lee el mensaje: es lo que ve el analista y se anota en la decisión 0014 si es confuso. Después:
+Debe salir con código 0 y el id 1. Si la orden la rechaza (`own_cash_amount_not_quoted`, `own_cash_quote_not_on_page`…), se lee el mensaje: es lo que ve el analista y se anota en la decisión 0014 si es confuso. Después:
 
 ```bash
-val $W $M/datos-despues-PLX report-tables PLX $(args $FROZEN_PLX) --run $M/despues-PLX-caja.json > $M/despues-PLX-caja.out.json
-PYTHONPATH=$W/src $W/.venv/bin/python $W/tools/count_note.py $M/despues-PLX-caja.json | tee $M/medida-PLX-caja.txt
-python3 - $M/despues-PLX-caja.json <<'PY'
+val "$W" "$M/datos-despues-PLX" report-tables PLX $(args "$FROZEN_PLX") --run "$M/despues-PLX-caja.json" > "$M/despues-PLX-caja.out.json"
+PYTHONPATH="$W/src" "$W/.venv/bin/python" "$W/tools/count_note.py" "$M/despues-PLX-caja.json" | tee "$M/medida-PLX-caja.txt"
+python3 - "$M/despues-PLX-caja.json" <<'PY'
 import json, re, sys
 tables = json.load(open(sys.argv[1], encoding="utf-8"))["tables"]
 print(tables["summary_figures"])
@@ -8425,13 +9078,14 @@ Esperado (criterio 1): `summary_figures` con **a lo sumo 3 filas vacías de 8** 
 - [ ] **Step 7: `check-delivery` de las dos entregas congeladas con el motor nuevo (solo lectura)**
 
 ```bash
+. /home/josemi/valor-plan8-medida/vars.sh
 for E in PLX GLNG; do
-  FOLDER=<carpeta de la entrega congelada de $E>; STEM=<su stem>
-  val $W $M/datos-despues-$E check-delivery "$FOLDER/$STEM.md" "$FOLDER/$STEM.json" | python3 -c \
+  FOLDER="<carpeta de la entrega congelada de $E>"; STEM="<su stem>"
+  val "$W" "$M/datos-despues-$E" check-delivery "$FOLDER/$STEM.md" "$FOLDER/$STEM.json" | python3 -c \
     'import json,sys; d=json.load(sys.stdin); print(d.get("ok"), d.get("notes"))'
 done
 ```
-Esperado: `True` en las dos (sus ejecuciones no traen `template_version`, así que son v1). Un `not_deliverable` es un fallo de la Task 12 o 13 y se para. Estas órdenes **no escriben** (el comando es de solo lectura sobre la entrega).
+Esperado: `True` en las dos (sus ejecuciones no traen `template_version`, así que son v1). Un `not_deliverable` es un fallo de la Task 12 o 13 y se para. Estas órdenes **no escriben** (`check-delivery` abre ningún almacén: lee la nota y su ejecución; `VALOR_DATA_DIR` apunta a la copia de `$M` por costumbre, no porque la use).
 
 - [ ] **Step 8: Guardar lo medido**
 
@@ -8441,54 +9095,55 @@ Se deja en `$M/medida.md` (a mano, 20 líneas): las seis líneas de `medida-sin-
 
 ### Task 18: [controlador] Copia de seguridad, fusión local, migración del almacén real y reinicio del servidor MCP
 
-**Requiere el «adelante» de Josemi** (Task 17 hecha, y una revisión final de la rama por `revisor-codigo` y por `expert-witness` si Josemi lo pide). Es el despliegue de «Deployment»: el almacén que escribe el motor nuevo no lo abre el antiguo, así que **ningún comando de la rama toca el almacén real antes de este paso**, y se hace una copia fechada antes de nada.
+**No necesita un «adelante» aparte**: las fusiones locales están preautorizadas y el paso es reversible (copia fechada primero, vuelta atrás escrita en la decisión 6). Condición: Task 17 hecha y una revisión final de la rama por `revisor-codigo` (y por `expert-witness` si Josemi lo pide). Es el despliegue de «Deployment»: el almacén que escribe el motor nuevo no lo abre el antiguo, así que **ningún comando de la rama toca el almacén real antes de este paso**, y se hace una copia fechada antes de nada.
 
 **Decisiones de la tarea.**
-1. **La copia es de las dos carpetas que se migrarán**: la del usuario (`~/.local/share/valor`) y la de la sesión de pago (`/home/josemi/valor-entregas/datos`, la de la entrega de Pluxee). Si Task 17 mostró que una de ellas no tiene ningún almacén de empresa, se salta esa. La copia se hace con ningún `valor` en marcha, con `cp -a` (arrastra el `-wal` si lo hubiera) y se verifica con `cmp`.
+1. **La copia y la migración son solo de la carpeta del usuario** (`~/.local/share/valor`). El almacén de la entrega congelada de Pluxee (`/home/josemi/valor-entregas/datos`) **no se copia dentro de `valor-entregas`, ni lo abre el motor nuevo, ni se migra**: cambiaría el esquema con el que se hizo la entrega congelada. La Task 19 trabaja sobre una copia suya (`datos-2`) y migra esa copia. La copia se hace con ningún `valor` en marcha, con `cp -a` (arrastra el `-wal` si lo hubiera) y se verifica con `cmp`.
 2. **La fusión es local** (`git merge --ff-only`): la rama ya lleva `main` (Task 17, paso 1), así que no hay commit de fusión nuevo. Sin `push`, sin PR.
 3. **La migración la hace el primer comando que escribe** (`valor status` abre el almacén con escritura y aplica `MIGRATIONS[6]`, que solo crea la tabla `own_cash`). La migración no toca una fila: se comprueba tabla a tabla contra la copia.
-4. **El servidor MCP** es de solo lectura, no migra y rechaza un almacén de versión anterior («run any valor command from the command line once to migrate it»): por eso se reinicia **después** de migrar. El README dice que no está desplegado; si no hay ningún proceso `valor-mcp`, no hay nada que reiniciar y se anota. Si hay uno (lo lanzó un cliente MCP), se cierra y el cliente lo vuelve a lanzar con el código nuevo.
+4. **El servidor MCP** es de solo lectura, no migra y rechaza un almacén de versión anterior («run any valor command from the command line once to migrate it»): por eso se reinicia **después** de migrar. El README dice que no está desplegado; si no hay ningún proceso `valor-mcp`, no hay nada que reiniciar y se anota. **Este plan nunca mata un proceso** (regla fija de Josemi): si hay uno en marcha, el controlador se detiene antes de migrar y se lo cuenta a Josemi; el reinicio espera a que él lo cierre.
 5. **La skill** (el plugin) corre el mismo motor y debe moverse con él: se actualiza la instalación del plugin y se reinicia la sesión de Claude Code que la use. El comando de actualización no se ha comprobado en este plan: se mira con `claude plugin --help`.
-6. **Vuelta atrás**: si algo falla tras migrar, se restaura la copia fechada (`rm -r` de la carpeta migrada y `cp -a` de la copia) y se deshace la fusión con `git -C $MAIN reset --hard <hash de main antes>` (el hash se anota antes de fusionar). Una copia restaurada es la V6 de antes, que el motor antiguo abre.
+6. **Vuelta atrás**: si algo falla tras migrar, se restaura la copia fechada (`rm -r` de la carpeta migrada y `cp -a` de la copia; `STAMP` está en `$M/vars.sh`) y se deshace la fusión con `git -C "$MAIN" reset --hard "$(cat "$M/main-antes.txt")"` (el hash se anota antes de fusionar). Una copia restaurada es la V6 de antes, que el motor antiguo abre.
 
 - [ ] **Step 1: Puerta previa**
 
 ```bash
-cd $W && git status --porcelain                       # vacío
+. /home/josemi/valor-plan8-medida/vars.sh
+cd "$W" && git status --porcelain                     # vacío
 VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 .venv/bin/python -m pytest -q 2>&1 | tail -4
 .venv/bin/ruff check .
-git -C $MAIN status --porcelain                       # vacío: nada sin confirmar en main
-git -C $MAIN rev-parse main > $M/main-antes.txt       # para la vuelta atrás
-pgrep -af 'valor' || echo "ningún proceso de valor"
+git -C "$MAIN" status --porcelain                     # vacío: nada sin confirmar en main
+git -C "$MAIN" rev-parse main > "$M/main-antes.txt"   # para la vuelta atrás
+pgrep -af '[v]alor' || echo "ningún proceso de valor"
 ```
-Esperado: todo en verde y limpio.
+Esperado: todo en verde y limpio. **Si `pgrep` lista un proceso de `valor` (un `valor-mcp` de un cliente, por ejemplo), el controlador se detiene aquí y se lo dice a Josemi**: no se cierra nada.
 
 - [ ] **Step 2: Copia de seguridad fechada y verificada**
 
 ```bash
-STAMP=$(date +%Y-%m-%d-%H%M)
+. /home/josemi/valor-plan8-medida/vars.sh
+echo "STAMP=$(date +%Y-%m-%d-%H%M)" >> "$M/vars.sh"; . "$M/vars.sh"        # STAMP vive en el fichero: las llamadas siguientes lo ven
 cp -a "$HOME/.local/share/valor" "$HOME/.local/share/valor.copia-$STAMP"
-cp -a /home/josemi/valor-entregas/datos "/home/josemi/valor-entregas/datos.copia-$STAMP"
-for pair in "$HOME/.local/share/valor" "/home/josemi/valor-entregas/datos"; do
-  cmp "$pair/valor.sqlite" "$pair.copia-$STAMP/valor.sqlite" && echo "copia ok: $pair"
-done
-val $MAIN $HOME/.local/share/valor status > $M/status-antes.json     # el motor de main; no escribe
+cmp "$HOME/.local/share/valor/valor.sqlite" "$HOME/.local/share/valor.copia-$STAMP/valor.sqlite" && echo "copia ok"
+val "$MAIN" "$HOME/.local/share/valor" status > "$M/status-antes.json"      # el motor de main; no escribe
 ```
-(En esta línea `$MAIN` hace de `<src del motor>`: `val` añade `/src`.) Esperado: `copia ok` dos veces.
+(En esta línea `$MAIN` hace de `<src del motor>`: `val` añade `/src`.) Esperado: `copia ok`.
 
 - [ ] **Step 3: Fusionar en local**
 
 ```bash
-git -C $MAIN merge --ff-only feat/plan8-note
-git -C $MAIN log --oneline -3
+. /home/josemi/valor-plan8-medida/vars.sh
+git -C "$MAIN" merge --ff-only feat/plan8-note
+git -C "$MAIN" log --oneline -3
 ```
 Esperado: avance rápido, sin conflicto. Si `main` se movió entre la Task 17 y ahora, se repite el paso 1 de la Task 17 y se vuelve aquí.
 
 - [ ] **Step 4: Migrar el almacén real y comprobarlo contra la copia**
 
 ```bash
-VALOR_OFFLINE=1 $MAIN/.venv/bin/valor status > $M/status-despues.json     # con el valor de main, ya con Plan 8
-cmp <(python3 -m json.tool $M/status-antes.json) <(python3 -m json.tool $M/status-despues.json) && echo "mismas empresas"
+. /home/josemi/valor-plan8-medida/vars.sh
+VALOR_OFFLINE=1 "$MAIN/.venv/bin/valor" status > "$M/status-despues.json"     # con el valor de main, ya con Plan 8
+cmp <(python3 -m json.tool "$M/status-antes.json") <(python3 -m json.tool "$M/status-despues.json") && echo "mismas empresas"
 python3 - "$HOME/.local/share/valor" "$HOME/.local/share/valor.copia-$STAMP" <<'PY'
 import sqlite3, sys
 def tables(path):
@@ -8501,42 +9156,45 @@ print("tablas nuevas:", sorted(set(live) - set(old)))
 print("filas distintas:", {n: (old[n], live[n]) for n in old if old[n] != live.get(n)})
 PY
 ```
-(Si `valor` no está en el `PATH` del `.venv` del árbol principal, se usa `$W/.venv/bin/python -c 'import sys; from valor.cli import main; sys.exit(main())' status`: tras la fusión, `$W` y `$MAIN` ejecutan el mismo `src`, el del árbol principal.) Esperado: «mismas empresas», `versión 6 -> 7`, `tablas nuevas: ['own_cash']` y `filas distintas: {}`. La misma comprobación para `valor-entregas/datos` (con `VALOR_DATA_DIR`).
+(Si `valor` no está en el `PATH` del `.venv` del árbol principal, se usa `$W/.venv/bin/python -c 'import sys; from valor.cli import main; sys.exit(main())' status`: tras la fusión, `$W` y `$MAIN` ejecutan el mismo `src`, el del árbol principal.) Esperado: «mismas empresas», `versión 6 -> 7`, `tablas nuevas: ['own_cash']` y `filas distintas: {}`. **No hay una segunda comprobación para `valor-entregas/datos`**: no se migra (decisión 1).
 
 - [ ] **Step 5: Reiniciar el servidor MCP y la skill**
 
 ```bash
-pgrep -af 'valor-mcp' || echo "ningún servidor MCP en marcha (el README dice que no está desplegado)"
+pgrep -af '[v]alor-mcp' || echo "ningún servidor MCP en marcha (el README dice que no está desplegado)"
 ```
-Si hay un proceso, se cierra (`kill <pid>`) y el cliente que lo lanzó lo vuelve a lanzar; se comprueba con una llamada a la herramienta `status` que responde con las mismas empresas. Un servidor que se lanzara **antes** de migrar daría el error de versión: por eso este paso va después del 4. Para la skill: `claude plugin --help` y el subcomando de actualizar; después se reinicia la sesión de Claude Code y se mira que `references/own-cash.md` (Task 14) existe en la instalación (`ls` de la carpeta del plugin).
+Si hay un proceso, **no se cierra** (decisión 4): se le dice a Josemi que ya se puede reiniciar y el reinicio lo hace él o el cliente que lo lanzó; después se comprueba con una llamada a la herramienta `status` que responde con las mismas empresas. Un servidor que se lanzara **antes** de migrar daría el error de versión: por eso este paso va después del 4. Para la skill: `claude plugin --help` y el subcomando de actualizar; después se reinicia la sesión de Claude Code y se mira que la instalación lleva la sección «Own cash» y el contrato nuevo (la Task 14 mete la sección en `references/esef.md`; no hay un `own-cash.md`): `grep -c "Own cash" <carpeta del plugin>/skills/value-analyst/references/esef.md` da 1 o más, y `grep '^version' <carpeta del plugin>/skills/value-analyst/contract.toml` da `"2026.7"`.
 
 - [ ] **Step 6: Anotar**
 
-En `$M/medida.md`: los hashes (`main` antes y después), el nombre de las dos copias, el resultado de los pasos 4 y 5. No hay commit en esta tarea.
+En `$M/medida.md`: los hashes (`main` antes y después), el nombre de la copia, el resultado de los pasos 4 y 5. No hay commit en esta tarea.
 
 ---
 
 ### Task 19: [Josemi] y [controlador] La nota nueva de pago de Pluxee y la prueba de lectura
 
-Criterios 4 y 5 de «Acceptance». **Gasta dinero** (tope 40 USD dentro del límite de 250 USD de la sesión): no empieza sin el «adelante» explícito de Josemi, igual que la sesión de pago del Plan 7 (decisión 0013, «The run»).
+Criterios 4 y 5 de «Acceptance». **Gasta dinero** (tope 40 USD dentro del límite de 250 USD de la sesión). Josemi ya lo sabe (se lo anunció el 2026-12-05 y no lo paró): no pide un «adelante» nuevo, pero **el controlador le manda antes de lanzarla una línea de aviso** («lanzo ahora la sesión de pago de la nota nueva de Pluxee, tope 40 USD») y espera si él contesta que no.
 
 **Decisiones de la tarea.**
-1. **Entrega en una carpeta propia**: la carpeta `evidence/` de una entrega no lleva el stem de la nota, así que dos entregas en una carpeta se pisarían. La nota nueva va a `/home/josemi/valor-entregas/Pluxee-2/`; la ejecución, a `Pluxee-run-2/`; el almacén, a `datos-2/` (copia del almacén de la sesión de antes, ya migrado en la Task 18) y las copias de los auditores a `copias-2/`. **Nada de la carpeta `Pluxee/` ni de `datos/` se toca.**
+1. **Entrega en una carpeta propia**: la carpeta `evidence/` de una entrega no lleva el stem de la nota, así que dos entregas en una carpeta se pisarían. La nota nueva va a `/home/josemi/valor-entregas/Pluxee-2/`; la ejecución, a `Pluxee-run-2/`; el almacén, a `datos-2/` (copia del almacén de la sesión de antes, que se migra aquí: la Task 18 no lo toca) y las copias de los auditores a `copias-2/`. **Nada de la carpeta `Pluxee/` ni de `datos/` se toca.**
 2. **Las barreras de la sesión son las de la anterior** (decisión 0013, «The barriers»), con solo los tres nombres de carpeta cambiados. El controlador las deriva de las de la primera sesión, vuelve a pasar la sonda de la decisión 0013 (puntos 1 a 7 y 22 a 28) **antes de pagar**, y después de la sesión corre `vigilar.py` sobre su registro. Este plan no lee esos ficheros.
 3. **El encargo** es el de la primera sesión más tres cosas: que la plantilla es la v2 (trece secciones), que, si el informe anual da la cifra de caja propia con sus palabras, la registre con `valor own-cash` (la skill de la Task 14 explica cómo) y que la entrega va a `Pluxee-2/`. El encargo nuevo lo escribe el controlador a partir del anterior.
 4. **Si el tope se alcanza** sin que `check-delivery` diga `ok`, **la nota no se termina y se informa**: no se sube el tope ni se entrega a medias.
 5. **La prueba de lectura** (criterio 5) usa **dos modelos nuevos sin contexto**, con **las dos primeras páginas** de cada nota y las **cuatro preguntas fijas** de más abajo. El controlador contrasta las respuestas con el cuerpo de cada nota y las guarda en la decisión 0014. La comparación es entre la nota nueva y la congelada; ninguna de las dos es el análisis de Josemi (que no se pasa).
 
-- [ ] **Step 1: El «adelante» de Josemi y la preparación (controlador)**
+- [ ] **Step 1: El aviso a Josemi y la preparación (controlador)**
 
-Josemi dice «adelante» para la sesión de pago de la Task 19 (tope 40 USD). Entonces:
+Se manda la línea de aviso de más arriba (tope 40 USD). Entonces:
 
 ```bash
+. /home/josemi/valor-plan8-medida/vars.sh
 V=/home/josemi/valor-entregas
-mkdir -p $V/Pluxee-run-2 $V/copias-2
-cp -a $V/datos $V/datos-2                       # ya migrado a V7 en la Task 18
+mkdir -p "$V/Pluxee-run-2" "$V/copias-2"
+cp -a "$V/datos" "$V/datos-2"                   # la copia: el original (V6, el de la entrega congelada) no se abre con el motor nuevo
+VALOR_DATA_DIR="$V/datos-2" "$W/.venv/bin/valor" status > /dev/null      # migra la copia a V7
+python3 -c 'import sqlite3,sys; print(sqlite3.connect("file:" + sys.argv[1] + "/valor.sqlite?mode=ro", uri=True).execute("PRAGMA user_version").fetchone()[0])' "$V/datos-2"   # 7
 ```
-Y las barreras y el encargo nuevos (decisiones 2 y 3), y la sonda.
+Esperado: `7`. Y las barreras y el encargo nuevos (decisiones 2 y 3), y la sonda.
 
 - [ ] **Step 2: La sesión (controlador)**
 
@@ -8545,24 +9203,34 @@ La orden es la de la decisión 0013, sección «The run» (cópiala de allí, en
 - [ ] **Step 3: Qué debe cumplirse al terminar**
 
 ```bash
-cd $V && VALOR_DATA_DIR=$V/datos-2 PATH=$W/.venv/bin:$PATH valor check-delivery Pluxee-2/<stem>.md Pluxee-2/<stem>.json
-VALOR_DATA_DIR=$V/datos-2 PATH=$W/.venv/bin:$PATH valor check-delivery Pluxee/<stem-congelado>.md Pluxee/<stem-congelado>.json
+. /home/josemi/valor-plan8-medida/vars.sh; V=/home/josemi/valor-entregas
+cd "$V" && VALOR_DATA_DIR="$V/datos-2" PATH="$W/.venv/bin:$PATH" valor check-delivery "Pluxee-2/<stem>.md" "Pluxee-2/<stem>.json"
+VALOR_DATA_DIR="$V/datos-2" PATH="$W/.venv/bin:$PATH" valor check-delivery "Pluxee/<stem-congelado>.md" "Pluxee/<stem-congelado>.json"
 ```
-Esperado: `ok: true` en las dos (la segunda, **después** de la primera: criterio 4: la entrega congelada sigue pasando). Más: el coste final de la sesión (el contador es acumulado en una reanudación), el resultado de `vigilar.py` (cero llamadas a carpetas vedadas), la medida del contador sobre la ejecución nueva (`tools/count_note.py Pluxee-2/<stem>.json`: cero códigos crudos y las filas vacías de `summary_figures` a lo sumo 3), y que la leyenda de su PDF es la de v2 (`valor check-pdf` ya lo exige).
+Esperado: `ok: true` en las dos (la segunda, **después** de la primera: criterio 4: la entrega congelada sigue pasando). Más: el coste final de la sesión (el contador es acumulado en una reanudación), el resultado de `vigilar.py` (cero llamadas a carpetas vedadas), la medida del contador sobre la ejecución nueva (`tools/count_note.py "Pluxee-2/<stem>.json"`: cero códigos crudos y las filas vacías de `summary_figures` a lo sumo 3), y que la leyenda de su PDF es la de v2 (`valor check-pdf` ya lo exige).
 
 - [ ] **Step 4: La prueba de lectura (controlador)**
 
 Las dos primeras páginas de cada PDF, como texto:
 
 ```bash
-pdftotext -f 1 -l 2 -layout $V/Pluxee-2/<stem>.pdf $M/paginas-nueva.txt
-pdftotext -f 1 -l 2 -layout $V/Pluxee/<stem-congelado>.pdf $M/paginas-congelada.txt
+. /home/josemi/valor-plan8-medida/vars.sh; V=/home/josemi/valor-entregas
+pdftotext -f 1 -l 2 -layout "$V/Pluxee-2/<stem>.pdf" "$M/paginas-nueva.txt"
+pdftotext -f 1 -l 2 -layout "$V/Pluxee/<stem-congelado>.pdf" "$M/paginas-congelada.txt"
 ```
-Se lanzan **dos agentes nuevos** (`Agent`, tipo `general-purpose`, modelo `sonnet`; cada uno en su llamada, sin contexto de esta sesión), uno con cada texto, con este encargo exacto y **sin dar herramientas ni permitir abrir ficheros** (el texto va dentro del encargo):
+La lectura **no** se hace con un `Agent` de tipo `general-purpose` (trae las herramientas normales y hereda el `CLAUDE.md` y la memoria del usuario, que nombran el proyecto: el modelo podría abrir el cuerpo de la nota o la bóveda y la medida dejaría de valer). Se hace con **dos llamadas `claude -p` sin herramientas**, cada una desde una carpeta temporal vacía y con **las dos páginas dentro del encargo**. Antes se mira `claude --help` para confirmar el nombre de la opción que quita todas las herramientas (se espera `--tools ""`) y si hay una que no cargue el `CLAUDE.md` ni la memoria del usuario (por ejemplo `--bare`); si la hay, se usa. El encargo va a `$M/encargo-lectura.txt` con este texto exacto:
 
 > Tienes delante las dos primeras páginas de una nota de análisis de una empresa cotizada, y nada más. No abras ficheros ni busques en internet. Responde solo con lo que está en esas páginas y, si una respuesta no está, di «no consta». Las cuatro preguntas: (1) ¿A qué se dedica la empresa? (2) ¿Tiene caja neta o deuda neta, y sobre qué base de caja (toda la caja o solo la propia)? (3) ¿Qué cifras clave no están disponibles y por qué? (4) ¿Cuál es la tesis contraria más fuerte y qué la resolvería?
 
-El controlador compara cada respuesta con el cuerpo de la nota correspondiente (la pregunta 2 contra la tabla de deuda neta de las secciones de detalle y el anexo; la 3 contra los «—» y sus notas; la 4 contra «Dos lecturas» o, en la congelada, contra la sección del interrogatorio) y escribe en la decisión 0014 una tabla de cuatro filas por nota: la pregunta, lo que contestó, si es verdad según el cuerpo y si el modelo dio con ello solo con las dos páginas. Un fallo de lectura (el modelo no sabe si hay caja o deuda neta, o contesta con la base equivocada) se anota como hallazgo: **no se arregla en esta tarea**.
+```bash
+. /home/josemi/valor-plan8-medida/vars.sh
+claude --help | grep -i -E "tools|bare|setting"          # confirma las opciones antes de usarlas
+EMPTY=$(mktemp -d)
+for who in nueva congelada; do
+  ( cd "$EMPTY" && claude -p --model sonnet --tools "" "$(cat "$M/encargo-lectura.txt"; printf '\n\n'; cat "$M/paginas-$who.txt")" ) > "$M/lectura-$who.txt"
+done
+```
+El controlador anota en la decisión 0014 **cómo se garantizó** que el modelo solo tuvo esas dos páginas (carpeta vacía, sin herramientas, texto dentro del encargo, la opción que quitó el `CLAUDE.md` si la había). El controlador compara cada respuesta con el cuerpo de la nota correspondiente (la pregunta 2 contra la tabla de deuda neta de las secciones de detalle y el anexo; la 3 contra los «—» y sus notas; la 4 contra «Dos lecturas» o, en la congelada, contra la sección del interrogatorio) y escribe en la decisión 0014 una tabla de cuatro filas por nota: la pregunta, lo que contestó, si es verdad según el cuerpo y si el modelo dio con ello solo con las dos páginas. Un fallo de lectura (el modelo no sabe si hay caja o deuda neta, o contesta con la base equivocada) se anota como hallazgo: **no se arregla en esta tarea**.
 
 - [ ] **Step 5: Anotar**
 
@@ -8577,7 +9245,7 @@ Cierra el plan con lo medido. Es documentación en el árbol principal (`main`, 
 **Decisiones de la tarea.**
 1. **La decisión 0014 es de «lo medido»**, con el formato de las anteriores (`# 0014 — …`, `Date:` y una línea de qué contiene; luego una sección por pregunta con la evidencia, el comando que la produjo y la fecha). No lleva copiada la nota de nadie: cifras, recuentos y las frases de las preguntas, no el texto de las notas.
 2. **Las dudas de la medida se dicen**: las cifras de la spec (109, 83, 21, 156) que el contador no reproduce, y cualquier criterio incumplido, con su cifra. Un criterio incumplido no se maquilla ni se reescribe la regla del contador.
-3. **`docs/PENDIENTES.md`**: la sección 5 (Plan 8) pasa a «primer tramo hecho (fecha)» con sus tres puntos hechos (1, 2 y 3, más la parte de «Dos lecturas» del 6), y quedan **como segundo tramo** los puntos 4 a 9; se añaden los dos aplazamientos que la spec nombra («no excluye un año carve-out de una media» y «no da base de caja propia al ROIC»), las dudas de Josemi abiertas (la base de caja propia como cifra titular; la línea de Lynch, Graham y foso en el Resumen; los múltiplos sobre previsiones) y los límites nuevos que dejaron las tareas (los de «Lo que este plan deja fuera»).
+3. **`docs/PENDIENTES.md`**: la sección 5 (Plan 8) pasa a «primer tramo hecho (fecha)» con sus tres puntos hechos (1, 2 y 3, más la parte de «Dos lecturas» del 6), y quedan **como segundo tramo** los puntos 4 a 9; se añaden los dos aplazamientos que la spec nombra («no excluye un año carve-out de una media» y «no da base de caja propia al ROIC»), las dudas de Josemi abiertas (la base de caja propia como cifra titular; la línea de Lynch, Graham y foso en el Resumen; los múltiplos sobre previsiones) y los límites nuevos que dejaron las tareas (los de «Lo que este plan deja fuera»). Se anotan además **dos aplazamientos de la revisión del plan**: (a) `metrics_returns` («ROIC», «ROIC con arrendamientos») y «ROCE» no llevan sufijo de base, porque la spec solo nombra `summary_figures`, `metrics_solidity`, `market` y `latest`, mientras que «ROIC medio (toda la caja)» sí lo lleva: un lector puede preguntarse con qué caja se calculó el ROIC anual; (b) el mismo fallo de escritura a medias que la Task 7 arregla en `add_own_cash` (los documentos se escriben antes de comprobar que el recuento no está ya vigente) existe, anterior al Plan 8, en `sharecount.add`.
 4. **README**: la línea «Plan 7 is done… Next is plan 8, the improvements of the note» pasa a decir que el primer tramo del Plan 8 está hecho y qué contiene; se añade el comando `valor own-cash` donde el README lista las órdenes de escritura y el aviso de que un almacén V7 no lo abre un motor anterior; se cambian los «Known limits of plan 7» que el plan arregla (la «caja neta» de una empresa con fondos de clientes y el «—» sin respaldo) y se deja el resto.
 
 **Files**
@@ -8588,11 +9256,11 @@ Cierra el plan con lo medido. Es documentación en el árbol principal (`main`, 
 
 Se escribe a partir de `$M/medida.md`, con estas secciones (una frase de cabecera con las fechas, como la 0013):
 1. «The counting rule» (la de `tools/count_note.py`, la de la Task 15, copiada tal cual).
-2. «Before and after» (una tabla: Pluxee y Golar, antes / después / después con caja propia, las seis cifras del contador y las filas vacías de `summary_figures`; más la fila de la nota congelada con la spec al lado).
+2. «Before and after» (una tabla: Pluxee y Golar, antes / después / después con caja propia, las seis cifras del contador y las filas vacías de `summary_figures`; más la fila de la nota congelada con la spec al lado, y **la diferencia dicha** donde los números del contador no son los 109, 83, 21 y 156 contados a mano: la vara es la del contador).
 3. «The criteria» (cada uno de los cinco de «Acceptance»: cumplido o no, con la cifra o el hallazgo).
-4. «Deployment» (las dos copias fechadas, la migración y su comprobación tabla a tabla, el motor antiguo que se niega, el servidor MCP y la skill).
+4. «Deployment» (la copia fechada de la carpeta del usuario, la migración y su comprobación tabla a tabla, el motor antiguo que se niega, el servidor MCP y la skill; y que el almacén de la entrega congelada no se migró).
 5. «The paid note» (coste, carpeta, `check-delivery` de las dos entregas).
-6. «The reading test» (las cuatro preguntas y la tabla de respuestas).
+6. «The reading test» (las cuatro preguntas, la tabla de respuestas y **el método**: `claude -p` sin herramientas, carpeta temporal vacía, las dos páginas dentro del encargo, la opción de `claude --help` que se usó).
 7. «Doubts» (las del paso 2 de las decisiones).
 8. «What it changes in later plans» (el segundo tramo, apuntando a `docs/PENDIENTES.md`).
 
@@ -8603,12 +9271,12 @@ Se editan como dice la decisión 3 y la 4 (con `Edit`: cada texto antiguo aparec
 - [ ] **Step 3: Comprobar y commit**
 
 ```bash
-cd $MAIN && git status --short                 # solo los tres ficheros
+cd "$MAIN" && git status --short               # solo los tres ficheros
 .venv/bin/ruff check .                          # nada que ver con Python, pero la puerta es la de siempre
 git add docs/decisions/0014-readable-note.md docs/PENDIENTES.md README.md
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "docs(decision): 0014, the readable note; the pending list after the first tranche of Plan 8" -m "$TRAILERS"
 ```
-Después, el controlador limpia lo que creó fuera del repositorio: `git -C $MAIN worktree list` (el del Plan 8 se retira solo cuando Josemi lo diga), `$M` (la carpeta de medida) se conserva hasta que Josemi lo diga, y las copias fechadas de la Task 18 **no se borran sin su orden**.
+Después, el controlador limpia lo que creó fuera del repositorio: `git -C "$MAIN" worktree list` (el del Plan 8 se retira solo cuando Josemi lo diga), `$M` (la carpeta de medida) se conserva hasta que Josemi lo diga, y las copias fechadas de la Task 18 **no se borran sin su orden**.
 
 ---
 
@@ -8616,7 +9284,7 @@ Después, el controlador limpia lo que creó fuera del repositorio: `git -C $MAI
 
 - **Segundo tramo** (`docs/PENDIENTES.md`, sección 5, puntos 4 a 9): «explicado fácil», tabla de medidas de la empresa, auditores en castellano, perfil del negocio, pares con precio; la Task 20 los deja anotados.
 - **Los múltiplos sobre previsiones de la empresa** (rozan «sin precio objetivo»): decisión de Josemi.
-- **Base de caja propia para el ROIC** y **excluir un año carve-out de una media**: nombrados en `docs/PENDIENTES.md` por la Task 20.
+- **Base de caja propia para el ROIC**, **excluir un año carve-out de una media**, **la incoherencia del sufijo de base entre «ROIC»/«ROCE» y «ROIC medio (toda la caja)»** y **el mismo fallo de escritura a medias en `sharecount.add`**: nombrados en `docs/PENDIENTES.md` por la Task 20.
 - **La corrección de las dos entregas congeladas**: no se hace; una nota nueva es una entrega nueva (la de Pluxee es la Task 19; la de Golar, cuando Josemi la pida).
 - **Las tres empresas ESEF de `tests/golden/esef/` (Diageo, Inditex, Unilever)** quedan fuera de la prueba de códigos crudos de la Task 16 (la orden `valor fetch` necesita un ISIN que ningún fichero del repo trae): quien añada ese ISIN a las pruebas amplía `test_no_raw_codes.py`.
 - **El servidor MCP en producción** y la fase 2 (Hermes): fuera.
@@ -8643,7 +9311,7 @@ Después, el controlador limpia lo que creó fuera del repositorio: `git -C $MAI
 | «Acceptance» 4 y 5 (nota nueva y prueba de lectura) | 19 |
 | Decisión 0014 y `docs/PENDIENTES.md` | 20 |
 
-**Nombres coherentes.** `template_version` y `template_version_unknown` (Task 12) los usan las 13 y 14 y las 17 y 19 (v1 de las entregas congeladas); `summary_figures` es la tabla de las cifras clave en todas las tareas y en el contador (`by_table["summary_figures"]`); `WHOLE_CASH` y `OWN_CASH_ONLY` son los sufijos de la 10 que el script de la Task 17 busca como «(toda la caja)» y «(solo caja propia)»; la tabla `own_cash` es la de la Task 7 y la que lee el script de la Task 18; `tools/count_note.py` y sus seis claves son las de la Task 15; `$W`, `$MAIN`, `$M`, `$V` y `val` se definen en la Task 17 (paso 2) y las 18 a 20 los reutilizan (se redefinen si el controlador abre otra terminal).
+**Nombres coherentes.** `template_version` y `template_version_unknown` (Task 12) los usan las 13 y 14 y las 17 y 19 (v1 de las entregas congeladas); `summary_figures` es la tabla de las cifras clave en todas las tareas y en el contador (`by_table["summary_figures"]`); `WHOLE_CASH` y `OWN_CASH_ONLY` son los sufijos de la 10 que el script de la Task 17 busca como «(toda la caja)» y «(solo caja propia)»; la tabla `own_cash` es la de la Task 7 y la que lee el script de la Task 18; `tools/count_note.py` y sus seis claves son las de la Task 15; `$W`, `$MAIN`, `$M`, `val` y `args` (más `STAMP`, `FROZEN_PLX` y `FROZEN_GLNG`) se escriben en `$M/vars.sh` (Task 17, pasos 2 y 4; la Task 18 añade `STAMP`) y cada llamada de las Tasks 17 a 19 empieza con `. /home/josemi/valor-plan8-medida/vars.sh`: el `Bash` del controlador no conserva nada entre llamadas. `$V` se define al principio de cada bloque de la Task 19.
 
 **Marcadores de relleno.** En las Tasks 1 a 16 no hay ninguno: el código es completo. Las Tasks 17 a 20 llevan `<…>` en las rutas que solo el controlador puede conocer (la carpeta de cada empresa, el stem de cada entrega congelada, la página y la frase del informe anual de Pluxee): son datos que el plan **no puede leer** (están en las carpetas vedadas) y cada uno dice cómo averiguarlo en el paso anterior.
 
