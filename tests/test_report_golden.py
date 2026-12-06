@@ -331,10 +331,12 @@ def test_no_line_of_the_tables_of_apple_and_coca_cola_carries_a_raw_engine_code(
     from valor.reasons import RAW_CODE
 
     raw = []
-    for answer in (report[0]["AAPL"], report[0]["KO"]):  # the comparison with a peer not covered too
+    for answer in report[0].values():  # AAPL, KO (and WMT): the comparison with a peer not covered too
         for name, text in answer["tables"].items():
-            if table_base(name) == "unknowns":
-                continue  # its first column is the engine code, on purpose
-            raw += [(name, found[0]) for line in text.splitlines() if not line.startswith("<!--")
-                    for found in [RAW_CODE.search(line)] if found]
+            for line in text.splitlines():
+                if line.startswith("<!--"):
+                    continue
+                if table_base(name) == "unknowns" and line.startswith("| "):
+                    line = line.rsplit("|", 2)[0]  # its last cell, «Código», is the engine code on purpose
+                raw += [(name, found[0]) for found in [RAW_CODE.search(line)] if found]
     assert not raw, raw

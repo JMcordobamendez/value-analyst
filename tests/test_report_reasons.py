@@ -112,10 +112,11 @@ def test_two_ids_that_name_the_same_line_are_named_once_in_the_assumed_zero():
 
 def test_the_assumed_zero_separates_its_lines_with_semicolons_in_the_order_the_engine_gives():
     notes = Notes()
-    value = cell("3") | {"notes": ["assumed_zero:st_debt@2026", "assumed_zero:lease_current@2026"]}
+    value = cell("3") | {"notes": ["assumed_zero:lease_current@2026", "assumed_zero:st_debt@2026"]}
     figure(value, "millions", notes)
     labels = labels_es()
-    assert notes.items == [f"tratada como 0: {labels['st_debt']}; {labels['lease_current']}"]
+    assert labels["lease_current"] > labels["st_debt"]  # in reverse order: a sort would swap them
+    assert notes.items == [f"tratada como 0: {labels['lease_current']}; {labels['st_debt']}"]
 
 
 def test_an_omitted_line_says_a_reason_once_with_its_years_as_a_range():
@@ -177,5 +178,42 @@ def test_the_identity_ficha_says_what_check_3_did_not_look_at_without_the_code()
         "not_looked": [{"why": "not_compared", "line_item": "revenue", "fiscal_year": 2018}]}}
     text = identity_tables(identity)["identity"]
     assert "no comparada: " in text and "(not_compared)" not in text
-    assert "(ltm:mixed_sources)" not in text
-    assert "(los doce meses mezclan piezas de dos fuentes distintas)" in text
+    assert "ltm:mixed_sources" not in text
+    assert text.count("los doce meses que mezclan piezas de ESEF y de PDF lo dicen") == 1
+    assert "dos fuentes distintas" not in text  # said once, not repeated in a parenthesis
+
+
+def test_a_peer_that_is_stale_or_without_a_chart_or_contrast_source_says_so_in_spanish():
+    stub = compare_stub()
+    stub["not_covered"] = [
+        {"company": "OLD", "reason": "stale_data: run valor fetch OLD again (data stored by chart 3 / "
+                                     "mapping 4; running chart 5 / mapping 6)"},
+        {"company": "PDF", "reason": "stale_data: run valor pdf-recheck PDF (its PDF figures were "
+                                     "assembled by a 1; running a 2)"},
+        {"company": "IFRS", "reason": "chart: no IFRS mapping loaded"},
+        {"company": "LINK", "reason": "not_fetched: the cross-check sec:0000000001 of Link Corp is not "
+                                      "stored: fetch the company again"}]
+    text = compare_tables(stub)["compare"]
+    assert ("- No cubierta: OLD (sus datos guardados son de una versión anterior del motor: "
+            "`valor fetch OLD` los renueva)") in text
+    assert ("- No cubierta: PDF (sus cifras de PDF son de una versión anterior del motor: "
+            "`valor pdf-recheck PDF` las renueva)") in text
+    assert "- No cubierta: IFRS (no hay cargado el mapa de cuentas IFRS que necesita)" in text
+    assert ("- No cubierta: LINK (falta en el almacén la fuente de contraste de la empresa: hay que "
+            "descargar la empresa otra vez)") in text
+    assert "descargado todavía" not in text and not RAW_CODE.search(text.replace("valor-table", ""))
+
+
+def test_the_two_pdf_override_texts_and_an_unknown_one_are_said_in_spanish():
+    pdf = override_item("removed", "undone, but the stored PDF figures keep the line it gave until the "
+                        "next `valor pdf-recheck`: recheck before the report is printed", 1)
+    assert ("- [1] deshecho, pero las cifras de PDF guardadas conservan la línea que dio hasta el "
+            "próximo `valor pdf-recheck`: revisa antes de imprimir el informe") in overrides_tables(
+                [pdf])["overrides"]
+    label = override_item("no_effect", "no PDF figure uses this label: check its spelling, the language "
+                          "and the --from/--to range, or that the report has been imported")
+    assert ("- [1] ninguna cifra de PDF usa esta etiqueta: revisa su ortografía, el idioma y el rango "
+            "--from/--to, o que el informe esté importado") in overrides_tables([label])["overrides"]
+    new = override_item("no_effect", "something the engine will say tomorrow")
+    assert "- [1] motivo del motor: `something the engine will say tomorrow`" in overrides_tables(
+        [new])["overrides"]

@@ -25689,7 +25689,7 @@ file = "src/valor/report.py"
 old = '''        text += f" [{notes.ref('tratada como 0: ' + '; '.join(zeros))}]"  # labels carry commas'''
 new = '''        text += f" [{notes.ref('tratada como 0: ' + ', '.join(zeros))}]"  # labels carry commas'''
 tests = ["tests/test_report_reasons.py"]
-note = "the assumed zero names the lines by their ids"
+note = "the assumed zero joins its lines with commas again"
 
 [[mutation]]
 task = "p8-3"
@@ -25734,3 +25734,51 @@ old = '''            found.setdefault(clean(template), set()).update(years)'''
 new = '''            found.setdefault(clean(template), set()).update(())'''
 tests = ["tests/test_report_reasons.py"]
 note = "the omitted lines forget the years of a reason"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''    return next((text for opening, text in OVERRIDE_WHY_ES if why.startswith(opening)),'''
+new = '''    return next((text for opening, text in OVERRIDE_WHY_ES if why == opening),'''
+tests = ["tests/test_report_reasons.py"]
+note = "an override's English why prints as the engine wrote it"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''        text += f": {command[1]}"'''
+new = '''        text += ""'''
+tests = ["tests/test_report_reasons.py"]
+note = "a peer not covered loses the command the engine suggests"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''{'las' if 'pdf-recheck' in stale[1] else 'los'} renueva'''
+new = '''los renueva'''
+tests = ["tests/test_report_reasons.py"]
+note = "a stale peer with PDF figures is told to renew them as if they were data"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/report.py"
+old = '''f"{NOT_LOOKED_TEXT[why]}: {_by_line(found)}"'''
+new = '''f"{NOT_LOOKED_TEXT[why]} ({why}): {_by_line(found)}"'''
+tests = ["tests/test_report_reasons.py"]
+note = "the identity table prints the code of what check 3 did not look at"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/reasons.py"
+old = '''    _gap("chart: no IFRS mapping loaded", "no hay cargado el mapa de cuentas IFRS que necesita"),'''
+new = '''    _gap("chart: no IFRS mapping loadedX", "no hay cargado el mapa de cuentas IFRS que necesita"),'''
+tests = ["tests/test_report_reasons.py"]
+note = "a peer without the IFRS chart prints the engine code"
+
+[[mutation]]
+task = "p8-3"
+file = "src/valor/reasons.py"
+old = '''    _gap("not_fetched: the cross-check",'''
+new = '''    _gap("not_fetched: the cross-checkX",'''
+tests = ["tests/test_report_reasons.py"]
+note = "a missing contrast source says the company was not fetched"

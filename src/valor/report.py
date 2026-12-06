@@ -1076,6 +1076,8 @@ def _not_covered(reason: str) -> str:
     text = reasons.cell_sentence(reason)
     if command := re.search(r"run (`[^`]+`)", reason):
         text += f": {command[1]}"
+    elif stale := re.match(r"stale_data: run (valor (?:fetch|pdf-recheck) \S+)", reason):
+        text += f": `{stale[1]}` {'las' if 'pdf-recheck' in stale[1] else 'los'} renueva"
     return clean(text)
 
 
@@ -1278,8 +1280,7 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
                      "comparación: el comparativo del primer informe ESEF")
     if pdf.get("interim"):
         extra.append("un informe intermedio se avala solo por su comparativo del año anterior: no pasa de "
-                     "P½; los doce meses que mezclan piezas de ESEF y de PDF lo dicen "
-                     f"({reasons.cell_sentence('ltm:mixed_sources')})")
+                     "P½; los doce meses que mezclan piezas de ESEF y de PDF lo dicen")
     extra.append("una fila de PDF solo da una línea del estado que su tabla presenta (balance, cuenta de "
                  "resultados o flujo de caja); cruza solo la depreciación y amortización de una cuenta de "
                  "resultados por naturaleza y el beneficio con que abre el flujo de caja (CROSSINGS); "

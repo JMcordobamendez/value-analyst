@@ -265,7 +265,8 @@ def test_the_identity_table_says_an_interim_is_vouched_only_through_its_prior_ye
     text = ficha(interim=[2020])
     assert ("un informe intermedio se avala solo por su comparativo del año anterior: no pasa de P½"
             ) in text
-    assert "(los doce meses mezclan piezas de dos fuentes distintas)" in text
+    assert "los doce meses que mezclan piezas de ESEF y de PDF lo dicen" in text
+    assert "dos fuentes distintas" not in text
     assert "ltm:mixed_sources" not in text
     assert "intermedio" not in ficha()
 

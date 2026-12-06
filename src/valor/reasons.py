@@ -236,8 +236,8 @@ FAMILIES: tuple[Family, ...] = (
     _note("converted_", "precio convertido a la moneda del informe con el tipo de cambio guardado",
           shown=False),
     _note("fx:", "cifra convertida a euros con el tipo de cambio guardado", shown=False),
-    # the identity table says it in the line about interim reports (``report.py``, ``_pdf_ficha``)
-    _note("ltm:mixed_sources", "los doce meses mezclan piezas de dos fuentes distintas"),
+    # not printed as a footnote: the identity table says it in its own words (``report.py``, ``_pdf_ficha``)
+    _note("ltm:mixed_sources", "los doce meses mezclan piezas de dos fuentes distintas", shown=False),
     _note("ltm:fy+ytd-prior_ytd",
           "doce meses: el último ejercicio, más lo que va de año, menos lo mismo del año anterior",
           shown=False),
@@ -255,6 +255,11 @@ FAMILIES: tuple[Family, ...] = (
     _gap("restated_in_not_recorded", "no se guardó el informe donde se reexpresó"),
     # ---- the peers a comparison could not cover (``valor compare``: ``not_covered``)
     _gap("duplicate", "ya está en la comparación"),
+    _gap("stale_data: run valor pdf-recheck", "sus cifras de PDF son de una versión anterior del motor"),
+    _gap("stale_data", "sus datos guardados son de una versión anterior del motor"),
+    _gap("chart: no IFRS mapping loaded", "no hay cargado el mapa de cuentas IFRS que necesita"),
+    _gap("not_fetched: the cross-check",
+         "falta en el almacén la fuente de contraste de la empresa: hay que descargar la empresa otra vez"),
     _gap("not_fetched", "no se ha descargado todavía"),
     _gap("no_data", "no tiene cifras anuales guardadas"),
     # ---- the criteria of Graham (``metrics/graham.py``: the ``why`` of a criterion; ``explain_graham``
