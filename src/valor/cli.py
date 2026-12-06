@@ -69,6 +69,7 @@ from valor.overrides import (
     overrides_for,
     remove_override,
 )
+from valor.owncash import OwnCashError, add_own_cash, own_cash_for, remove_own_cash
 from valor.pdf import fetch as pdf_fetch
 from valor.pdf import importer as pdf_importer
 from valor.pdf import merge as pdf_merge
@@ -864,6 +865,8 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
                                                                  include_removed=True)],
         "share_counts": [c.as_entry() | {"removed_at": c.removed_at} for c in share_counts_for(
             ctx.store, company.company_id, include_removed=True)],
+        "own_cash": [c.as_entry() | {"removed_at": c.removed_at} for c in own_cash_for(
+            ctx.store, company.company_id, include_removed=True)],
         "source": _source_of(company).value,
         "cross_check": (company.detail or {}).get("sources"),
         # with the SEC as primary the analysis reads the 20-F: its gaps and overrides are asked there
@@ -1031,6 +1034,49 @@ def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
     _emit({**created.as_entry(), **report, "next": "recorded; it takes effect at the next `valor metrics` or "
                                          f"`valor report-tables`; undo with `valor share-count remove "
                                          f"{created.id}`"})
+
+
+OWN_CASH_USAGE = ('usage: valor own-cash <company> --fiscal-year <Y> --amount <N> --scale '
+                  '{units,thousands,millions,billions} --pdf <path> --page <N> --quote "<text>" '
+                  '[--quote ...] --reason "<text>" [--url <address> [--published YYYY-MM-DD]]; '
+                  'or: valor own-cash <company> remove <id>')
+
+
+def cmd_own_cash(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command: record the part of a client-funds company's cash that is its own, as the company
+    states it in a published annual report (every quotation is checked against the PDF page), or remove one.
+    No approval step, like a share count."""
+    rest = args.rest
+    try:
+        if len(rest) == 3 and rest[1] == "remove":
+            if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):
+                raise CliError("usage", OWN_CASH_USAGE)
+            company = _resolve_stored(ctx, rest[0])
+            removed = remove_own_cash(ctx.store, company.company_id, int(rest[2]))
+            _emit({**removed.as_entry(), "removed_at": removed.removed_at,
+                   "next": "removed; the next `valor metrics` or `valor report-tables` no longer uses it"})
+            return
+        given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)
+        if len(rest) != 1 or any(v is None for v in given):
+            raise CliError("usage", OWN_CASH_USAGE)
+        company = _resolve_stored(ctx, rest[0])
+        today = market.now().astimezone(market.EXCHANGE_TZ).date()
+        url, published = _count_pdf_origin(args.url, args.published, today)
+        other = _linked(ctx, company)
+        report: dict[str, str] = {}
+        created = add_own_cash(
+            ctx.store, company_id=company.company_id, fiscal_year=args.fiscal_year, amount=args.amount,
+            scale=args.scale, pdf=Path(args.pdf), page=args.page, quotes=args.quote, reason=args.reason,
+            facts=_facts(ctx, company), today=today,
+            basis_events=(company.detail or {}).get("basis_events", ()), url=url, published=published,
+            folder=ctx.config.docs_dir / "pdf",
+            own_companies=[other.company_id] if other is not None else [], report=report)
+    except OwnCashError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    ref = company.ticker or company.company_id
+    _emit({**created.as_entry(), **report,
+           "next": "recorded; it takes effect at the next `valor metrics` or `valor report-tables`; undo "
+                   f"with `valor own-cash {ref} remove {created.id}`"})
 
 
 def _override_row(o: Override, effect: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -2076,6 +2122,23 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--url", help="the address the PDF came from (http or https): stored with its text")
     s.add_argument("--published", help="the date the report was published, YYYY-MM-DD (with --url)")
     s.set_defaults(func=cmd_share_count)
+    s = sub.add_parser("own-cash", help="record the part of a client-funds company's cash that is its "
+                                        "own, read in a published annual report (PDF page and quotations), "
+                                        "or `own-cash <company> remove <id>`")
+    s.add_argument("rest", nargs="+")
+    s.add_argument("--fiscal-year", type=int, help="the fiscal year the figure is of")
+    s.add_argument("--amount", help="the amount as the report prints it, in the scale (548, 1.2): digits "
+                                    "and at most a decimal point; a figure the page splits with a plain "
+                                    "space (1 548) cannot be quoted: quote a sentence that writes it whole")
+    s.add_argument("--scale", help="units, thousands, millions or billions")
+    s.add_argument("--pdf", help="the annual report, a PDF with a text layer")
+    s.add_argument("--page", type=int, help="the page of the PDF that prints the figure")
+    s.add_argument("--quote", action="append", help="a passage of the page that prints it; repeat for each "
+                                                      "(1 to 3)")
+    s.add_argument("--reason", help="why this is the company's own cash")
+    s.add_argument("--url", help="the address the PDF came from (http or https): stored with its text")
+    s.add_argument("--published", help="the date the report was published, YYYY-MM-DD (with --url)")
+    s.set_defaults(func=cmd_own_cash)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")

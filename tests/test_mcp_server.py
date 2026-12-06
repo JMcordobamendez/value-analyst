@@ -17,8 +17,8 @@ from valor.cli import main
 from valor.mcpserver import FILE_TOOLS, READ_TOOLS, build_server
 
 pytestmark = pytest.mark.anyio
-WRITES = {"fetch", "override", "pdf_import", "basis_reading", "share_count", "quote", "fx", "snapshot",
-          "interrogation", "audit_copy", "pdf_fetch", "render_pdf"}
+WRITES = {"fetch", "override", "pdf_import", "basis_reading", "share_count", "own_cash", "quote", "fx",
+          "snapshot", "interrogation", "audit_copy", "pdf_fetch", "render_pdf"}
 
 
 @pytest.fixture

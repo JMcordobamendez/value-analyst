@@ -26829,3 +26829,57 @@ old = '''pdf_text.JOIN_GAP_EM * row.height'''
 new = '''2 * pdf_text.JOIN_GAP_EM * row.height'''
 tests = ["tests/test_owncash.py"]
 note = "the gap of thousands is doubled"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''            removed = remove_own_cash(ctx.store, company.company_id, int(rest[2]))'''
+new = '''            removed = remove_own_cash(ctx.store, "", int(rest[2]))'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "remove forgets the company"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''        if len(rest) != 1 or any(v is None for v in given):
+            raise CliError("usage", OWN_CASH_USAGE)'''
+new = '''        if len(rest) != 1:
+            raise CliError("usage", OWN_CASH_USAGE)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "a missing option is no longer a usage error"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''        "own_cash": [c.as_entry() | {"removed_at": c.removed_at} for c in own_cash_for(
+            ctx.store, company.company_id, include_removed=True)],'''
+new = '''        "own_cash": [c.as_entry() | {"removed_at": c.removed_at} for c in own_cash_for(
+            ctx.store, company.company_id)],'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "gaps hides the removed ones"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''                   f"with `valor own-cash {ref} remove {created.id}`"})'''
+new = '''                   f"with `valor own-cash remove {created.id}`"})'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "the undo hint forgets the company"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''            if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):
+                raise CliError("usage", OWN_CASH_USAGE)'''
+new = '''            if not rest[2]:
+                raise CliError("usage", OWN_CASH_USAGE)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "remove accepts an id that is not a number"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''                      "report-tables", "render-note", "check-note")'''
+new = '''                      "report-tables", "render-note", "check-note", "own-cash")'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "the MCP server would expose the write command"
