@@ -121,11 +121,13 @@ def _combined_text(measure: Measure) -> str:
                  year=str(min(years)), n=str(measure.n or ""))
 
 
-def _empty_sentence(fallback: Measure, preferred: Measure, why: str, years: tuple[int, ...]) -> str | None:
+def _empty_sentence(fallback: Measure, preferred: Measure, why: str, years: tuple[int, ...],
+                    first_year: int | None = None) -> str | None:
     """What the note says of a fallback with no value. The preferred's reason already covers one that
     fails for the same reason (said once, so two rows can share a note); the same reason in other years
     says so; a different one is said in full."""
-    template, own_years = reasons.cell_text(str((fallback.cell or {}).get("reason") or "not_computed"))
+    template, own_years = reasons.cell_text(str((fallback.cell or {}).get("reason") or "not_computed"),
+                                            first_year=first_year)
     if template == why:
         if own_years == years:
             return None
@@ -143,11 +145,12 @@ def _refusal(measure: Measure, client_funds: bool) -> str | None:
     return None
 
 
-def choose(measures: Sequence[Measure], *, client_funds: bool) -> Choice:
+def choose(measures: Sequence[Measure], *, client_funds: bool, first_year: int | None = None) -> Choice:
     first, *fallbacks = measures
     if has_value(first.cell):
         return Choice(first.label, first.kind, first.cell)
-    why, years = reasons.cell_text(str((first.cell or {}).get("reason") or "not_computed"))
+    why, years = reasons.cell_text(str((first.cell or {}).get("reason") or "not_computed"),
+                                  first_year=first_year)
     if (first.cell or {}).get("status") == Status.NOT_MEANINGFUL.value:  # a rule, not a gap
         return Choice(first.label, first.kind, None, ((why, years),))
     unused: list[tuple[str, bool]] = []  # (the sentence, whether the figure was merely missing)
@@ -156,7 +159,7 @@ def choose(measures: Sequence[Measure], *, client_funds: bool) -> Choice:
             continue
         if not has_value(fallback.cell):
             merely_missing = fallback.cell.get("status") != Status.NOT_MEANINGFUL.value
-            if sentence := _empty_sentence(fallback, first, why, years):
+            if sentence := _empty_sentence(fallback, first, why, years, first_year):
                 unused.append((sentence, merely_missing))
             continue
         if (refusal := _refusal(fallback, client_funds)) is not None:
@@ -171,6 +174,11 @@ def choose(measures: Sequence[Measure], *, client_funds: bool) -> Choice:
         return Choice(fallback.label, fallback.kind, fallback.cell, tuple(notes))
     return Choice(first.label, first.kind, None,
                   (("; ".join([why, *(sentence for sentence, _ in unused)]), years),))
+
+
+def first_stored_year(analysis: dict[str, Any]) -> int | None:
+    """The first year with stored accounts, or None when the analysis does not say."""
+    return (analysis.get("history") or {}).get("first_year")
 
 
 def key_rows(analysis: dict[str, Any]) -> list[Choice]:
@@ -215,4 +223,5 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
         growth("revenue", "Ventas"),
         growth("eps_diluted", "BPA diluido"),
     ]
-    return [choose(measures, client_funds=funds_last) for measures in rows]
+    return [choose(measures, client_funds=funds_last, first_year=first_stored_year(analysis))
+            for measures in rows]

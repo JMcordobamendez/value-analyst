@@ -156,3 +156,13 @@ def test_pluxee_short_history_rows_leave_the_growth_and_stability_tables_and_are
     stability = out["tables"]["metrics_stability"]
     assert "| ROIC |" not in stability
     assert "- Sin datos por historia corta (4 ejercicios guardados): ROIC" in stability
+
+
+def test_pluxee_short_history_notes_say_cuentas_only_for_the_years_it_has_none_of(pluxee):
+    """2023 is stored: its missing line is named; 2020-2022 have no accounts at all."""
+    code, out = run(pluxee.env, "report-tables", "PLX", "--years", "10")
+    assert code == 0
+    growth = out["tables"]["metrics_growth"].splitlines()
+    assert "- [1] no hay cuentas de 2020-2022: la historia guardada es más corta" in growth
+    assert any(line.endswith("no hay «Inversión en intangibles» de 2023: la historia guardada es más corta")
+               for line in growth)

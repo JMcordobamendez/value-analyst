@@ -48,6 +48,7 @@ def analysis(**over):
         else:
             series[head][tail] = {"2023": value}
     return {"fiscal_years": [2023], "latest_balance": {"fiscal_year": 2023}, "series": series,
+            "history": {"first_year": 2022, "years_with_data": 4},
             "averages": avg, "market": {"yields": yields}}
 
 
@@ -69,7 +70,7 @@ def test_a_missing_preferred_measure_falls_back_and_the_label_names_the_measure_
     assert years == ()
     dated = key_rows(analysis(**{"avg.roce": gap("insufficient_history:roce@2019")}))[0]
     (template, years), = dated.footnotes
-    assert template == ("ROCE medio (5 años) no está disponible (no hay «ROCE» de {years}: la historia "
+    assert template == ("ROCE medio (5 años) no está disponible (no hay cuentas de {years}: la historia "
                         "guardada es más corta): se muestra ROCE (ejercicio 2023)")
     assert years == (2019,)
 
@@ -103,7 +104,7 @@ def test_a_fallback_with_mark_c_is_refused_and_says_why():
         "growth.revenue_cagr3": with_inputs(cell("0.07", "✓C"), "revenue@2023", "revenue@2026")}))
     assert rows[6].cell is None and rows[6].label == "Ventas, CAGR 10 años"
     (text, years), = rows[6].footnotes
-    assert text == ("no hay «Ingresos» de {years}: la historia guardada es más corta; "
+    assert text == ("no hay cuentas de {years}: la historia guardada es más corta; "
                     "no se usa Ventas, CAGR 5 años, por el mismo motivo en 2021; "
                     "no se usa Ventas, CAGR 3 años porque el crecimiento a 3 años partiría de 2023, un "
                     "ejercicio de cuentas combinadas, anterior a la separación de la empresa (marca C)")
@@ -208,13 +209,13 @@ def test_the_growth_rows_walk_the_chain_ten_five_three_with_the_years_in_the_lab
     assert rows[6].label == "Ventas, CAGR 5 años"
     (five, years), = rows[6].footnotes
     assert five == ("Crecimiento anual compuesto sobre 5 años, no sobre 10: Ventas, CAGR 10 años no está "
-                    "disponible (no hay «Ingresos» de {years}: la historia guardada es más corta)")
+                    "disponible (no hay cuentas de {years}: la historia guardada es más corta)")
     assert years == (2016,)
     rows = key_rows(analysis(**{"growth.revenue_cagr10": ten, "growth.revenue_cagr5": ten}))
     assert rows[6].label == "Ventas, CAGR 3 años"
     (text, years), = rows[6].footnotes
     assert text == ("Crecimiento anual compuesto sobre 3 años, no sobre 10: Ventas, CAGR 10 años no está "
-                    "disponible (no hay «Ingresos» de {years}: la historia guardada es más corta)")
+                    "disponible (no hay cuentas de {years}: la historia guardada es más corta)")
     assert years == (2016,)  # the missing 5-year figure is not named: the preferred's reason says it
     eps = key_rows(analysis(**{"growth.eps_diluted_cagr10": ten}))[7]
     assert eps.label == "BPA diluido, CAGR 5 años"
@@ -301,7 +302,7 @@ def test_the_diluted_eps_of_a_filer_that_never_tags_it_says_why_every_window_is_
                                 "growth.eps_diluted_cagr5": never, "growth.eps_diluted_cagr3": never}))
     (text, years), = rows[7].footnotes
     assert rows[7].cell is None and years == (2015,)
-    assert text == ("no hay «BPA diluido» de {years}: la historia guardada es más corta; no se usa "
+    assert text == ("no hay cuentas de {years}: la historia guardada es más corta; no se usa "
                     "BPA diluido, CAGR 5 años porque falta «BPA diluido» de 2025; no se usa BPA diluido, "
                     "CAGR 3 años porque falta «BPA diluido» de 2025")
 
@@ -313,7 +314,7 @@ def test_a_row_that_shows_a_fallback_names_the_earlier_ones_refused_or_not_meani
     assert rows[6].label == "Ventas, CAGR 3 años"
     (text, years), = rows[6].footnotes
     assert text == ("Crecimiento anual compuesto sobre 3 años, no sobre 10: Ventas, CAGR 10 años no está "
-                    "disponible (no hay «Ingresos» de {years}: la historia guardada es más corta); no se usa "
+                    "disponible (no hay cuentas de {years}: la historia guardada es más corta); no se usa "
                     "Ventas, CAGR 5 años porque el crecimiento a 5 años partiría de 2021, un ejercicio de "
                     "cuentas combinadas, anterior a la separación de la empresa (marca C)")
     assert years == (2016,)
@@ -325,7 +326,7 @@ def test_a_row_that_shows_a_fallback_names_the_earlier_ones_refused_or_not_meani
     # merely missing: the plain note, nothing more
     rows = key_rows(analysis(**{"growth.revenue_cagr10": ten, "growth.revenue_cagr5": gap()}))
     (text, _), = rows[6].footnotes
-    assert text.endswith("(no hay «Ingresos» de {years}: la historia guardada es más corta)")
+    assert text.endswith("(no hay cuentas de {years}: la historia guardada es más corta)")
 
 
 def test_the_texts_the_reader_sees_are_fixed():
@@ -358,3 +359,13 @@ def test_a_why_with_braces_is_not_a_format_string():
     row = choose([Measure("A", cell(None, reason="not_tagged {x}"), "pct"),
                   Measure("B", cell("0.1"), "pct", note="{preferred}: {why} -> {shown}")], client_funds=False)
     assert row.footnotes[0][0].startswith("A: ")
+
+
+def test_a_missing_year_from_the_first_stored_year_on_names_the_line():
+    """«No hay cuentas de 2016» is false when 2016 is stored and only one line is missing (Pluxee)."""
+    ten = gap("insufficient_history:revenue@2022")
+    (text, years), = key_rows(analysis(**{"growth.revenue_cagr10": ten}))[6].footnotes
+    assert text.startswith("Crecimiento anual compuesto sobre 5 años, no sobre 10: Ventas, CAGR 10 años no "
+                           "está disponible (no hay «Ingresos» de {years}: la historia guardada es más "
+                           "corta)")
+    assert years == (2022,)

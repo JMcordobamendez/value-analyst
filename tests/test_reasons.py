@@ -628,3 +628,12 @@ def test_the_eight_family_sentences_of_graham_are_these_exactly():
     assert set(GRAHAM_FAMILY_SENTENCES) == set(GRAHAM_HEADS)
     for head, sentence in GRAHAM_FAMILY_SENTENCES.items():
         assert explain(head) == sentence, head
+
+
+def test_a_short_history_year_says_cuentas_before_the_first_stored_year_and_names_the_line_from_it():
+    code = "insufficient_history:revenue@2019"
+    assert cell_text(code, first_year=2020) == (
+        "no hay cuentas de {years}: la historia guardada es más corta", (2019,))
+    assert cell_text(code, first_year=2019) == (
+        "no hay «Ingresos» de {years}: la historia guardada es más corta", (2019,))
+    assert cell_text(code) == ("no hay «Ingresos» de {years}: la historia guardada es más corta", (2019,))

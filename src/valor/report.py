@@ -24,6 +24,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     SIMPLE_FCF_NOTE,
     WINDOW_NOMINAL,
     _float_cells,
+    first_stored_year,
     has_client_funds,
     has_value,
     key_rows,
@@ -226,7 +227,8 @@ class Notes:
     """The numbered footnotes of one table: one per distinct sentence, in order of appearance. A
     sentence with ``{years}`` gathers the years of every note that differs from it only in them."""
 
-    def __init__(self) -> None:
+    def __init__(self, first_year: int | None = None) -> None:
+        self.first_year = first_year  # the first stored year: ``reasons.cell_text`` says «cuentas» before it
         self._order: list[str] = []
         self._years: dict[str, set[int]] = {}
 
@@ -245,7 +247,7 @@ class Notes:
 
     def reason(self, code: str | None) -> int:
         """The footnote of a code of the engine, in the words of ``valor.reasons``."""
-        template, years = reasons.cell_text(code or "not_computed")
+        template, years = reasons.cell_text(code or "not_computed", first_year=self.first_year)
         return self.ref(template, years)
 
 
@@ -320,7 +322,7 @@ def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequenc
 def summary_figures(analysis: dict[str, Any]) -> str:
     last = str(analysis["latest_balance"]["fiscal_year"])
     choices = key_rows(analysis)
-    notes = Notes()
+    notes = Notes(first_stored_year(analysis))
     rows = []
     for choice in choices:
         text = (figure(choice.cell, choice.kind, notes) if choice.cell is not None
@@ -399,7 +401,8 @@ def block_lines(block: str, wrap: int | None = None) -> int:
 def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
           extra: Sequence[str] = (), ends: Collection[int] = (),
           text_columns: Collection[int] = (), wrap: int | None = None,
-          row_extra: Sequence[Sequence[str]] = (), budget: int = BLOCK_BUDGET) -> dict[str, str]:
+          row_extra: Sequence[Sequence[str]] = (), budget: int = BLOCK_BUDGET,
+          first_year: int | None = None) -> dict[str, str]:
     """The table, or its parts when it would not fit one page: each part a complete table with its
     caption (``— parte i de n``), header and its own footnotes, numbered again. ``ends`` are the
     numbers of rows after which a fixed boundary falls: the parts are cut there if they can be, by
@@ -416,7 +419,7 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
     own = [list(lines) for lines in row_extra] + [[] for _ in range(len(rows) - len(row_extra))]
 
     def render(part: Sequence[int], label: str, text: str) -> str:  # a part is the indexes of its rows
-        notes = Notes()
+        notes = Notes(first_year)
         cells = [rows[i](notes) for i in part]
         closing = [*extra, *(line for i in part for line in own[i])]
         return table(label, text, header, cells, notes, closing, text_columns)
@@ -792,7 +795,8 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         extra += closing
         if name in REVENUE_TABLES:
             extra += basis_extra((int(y) for y in years), analysis)
-        out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra)
+        out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
+                     first_year=first_stored_year(analysis))
     return out
 
 
@@ -801,7 +805,7 @@ STABILITY_ROWS = (("revenue_growth", "Crecimiento de ventas"), ("ebit_margin", "
 
 
 def stability_table(analysis: dict[str, Any]) -> str:
-    notes, rows, cells = Notes(), [], []
+    notes, rows, cells = Notes(first_stored_year(analysis)), [], []
     entries = [(label, [analysis["stability"][key][part] for part in ("stdev", "min", "max")], "pct")
                for key, label in STABILITY_ROWS]
     entries, closing = _without_short_rows(entries, analysis)
@@ -922,7 +926,7 @@ def _official_count_line(market: dict[str, Any]) -> list[str]:
 
 
 def market_table(analysis: dict[str, Any]) -> str:
-    market, notes = analysis["market"], Notes()
+    market, notes = analysis["market"], Notes(first_stored_year(analysis))
     last = analysis["latest_balance"]["fiscal_year"]
     ev_rows = [(f"VE {EV_ES[key]} (M)", cell) for key, cell in market["ev"].items()]
     ratio_rows = [(f"VE / EBIT ({last})", market["ratios"]["ev_ebit"])]
@@ -933,7 +937,7 @@ def market_table(analysis: dict[str, Any]) -> str:
     for twin, key, label, template in simple:
         cell = market["yields"][key]
         reason = str((market["yields"].get(twin) or {}).get("reason") or "not_computed")
-        why, years = reasons.cell_text(reason)
+        why, years = reasons.cell_text(reason, first_year=notes.first_year)
         refs = [notes.ref(template.replace("{why}", why), years)]
         if has_client_funds(analysis):
             refs.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))
