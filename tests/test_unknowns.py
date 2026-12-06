@@ -192,8 +192,8 @@ def test_apple_without_a_quote_says_what_depends_on_the_price(apple_without_quot
 def test_micron_lists_the_year_left_out_of_its_deviation_and_the_rule_judgements(micron):
     assert ("| un año no significativo queda fuera de la media | ROIC medio (5 años); ROIC medio (periodo "
             "completo); ROIC (desviación típica); ROIC (mínimo); ROIC (máximo) | 2023 | left_out |") in micron
-    assert ("| un extremo del crecimiento compuesto no es positivo: no significativo | BPA, CAGR 5 años "
-            "| 2023 | cagr_end_not_positive |") in micron
+    assert ("| un extremo del crecimiento compuesto no es positivo: no significativo | BPA diluido, CAGR "
+            "5 años | 2023 | cagr_end_not_positive |") in micron
     assert "| los arrendamientos van dentro de la deuda de la empresa | ROIC con arrendamientos;" in micron
     assert "| denominador nulo o negativo: no significativa | Tasa impositiva;" in micron
 
@@ -228,3 +228,15 @@ def test_a_simple_yield_the_market_table_draws_is_listed_among_the_unknowns():
               "fcf_simple_yield_adjusted_last5": cell("0.05", notes=["leases_inside_debt"])}
     (block,) = unknowns_tables({"market": {"yields": yields}}, {"lines": []}).values()
     assert "| Rentabilidad FCF simple sobre VE ajustado (5 años) |" in block
+
+
+def test_the_paid_interest_cover_gap_the_solidity_table_draws_is_listed_among_the_unknowns():
+    from test_report import metrics_stub
+
+    stub = metrics_stub()
+    gap = "missing_input:interest_expense_debt@2023(note_only)"
+    stub["series"]["solidity"]["interest_cover"]["2023"] = cell(reason=gap)
+    stub["series"]["solidity"]["interest_cover_paid"] = {
+        "2023": cell(reason="missing_input:interest_paid@2023(note_only)")}
+    blocks = unknowns_tables(stub | {"market": {"yields": {}}}, {"lines": []})
+    assert any("Cobertura de intereses (sobre intereses pagados)" in block for block in blocks.values())

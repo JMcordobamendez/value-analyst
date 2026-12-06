@@ -69,7 +69,7 @@ def test_a_missing_preferred_measure_falls_back_and_the_label_names_the_measure_
     assert years == ()
     dated = key_rows(analysis(**{"avg.roce": gap("insufficient_history:roce@2019")}))[0]
     (template, years), = dated.footnotes
-    assert template == ("ROCE medio (5 años) no está disponible (no hay cuentas de {years}: la historia "
+    assert template == ("ROCE medio (5 años) no está disponible (no hay «ROCE» de {years}: la historia "
                         "guardada es más corta): se muestra ROCE (ejercicio 2023)")
     assert years == (2019,)
 
@@ -103,7 +103,7 @@ def test_a_fallback_with_mark_c_is_refused_and_says_why():
         "growth.revenue_cagr3": with_inputs(cell("0.07", "✓C"), "revenue@2023", "revenue@2026")}))
     assert rows[6].cell is None and rows[6].label == "Ventas, CAGR 10 años"
     (text, years), = rows[6].footnotes
-    assert text == ("no hay cuentas de {years}: la historia guardada es más corta; "
+    assert text == ("no hay «Ingresos» de {years}: la historia guardada es más corta; "
                     "no se usa Ventas, CAGR 5 años, por el mismo motivo en 2021; "
                     "no se usa Ventas, CAGR 3 años porque el crecimiento a 3 años partiría de 2023, un "
                     "ejercicio de cuentas combinadas, anterior a la separación de la empresa (marca C)")
@@ -168,13 +168,13 @@ def test_the_yields_fall_back_to_the_simple_ones_and_say_what_the_simple_fcf_is(
     assert rows[3].label == "Rentabilidad FCF simple sobre VE conservador (5 años)"
     (adjusted, years), = rows[2].footnotes
     assert adjusted == ("FCF simple = caja de las operaciones − capex total − principal de arrendamientos, "
-                        "sin estimar el capex de mantenimiento: se usa porque el FCF del motor no está "
+                        "sin estimar el capex de mantenimiento: se muestra porque el FCF del motor no está "
                         "disponible (falta «Depreciación del inmovilizado material» de {years}: el informe "
                         "solo la da en las notas, sin cifra etiquetada)")
     assert years == (2024,)
     (conservative, years), = rows[3].footnotes
     assert conservative == ("FCF simple antes de arrendamientos = caja de las operaciones − capex total, sin "
-                            "estimar el capex de mantenimiento: se usa porque el FCF del motor no está "
+                            "estimar el capex de mantenimiento: se muestra porque el FCF del motor no está "
                             "disponible (falta «Depreciación del inmovilizado material» de {years}: el "
                             "informe solo la da en las notas, sin cifra etiquetada)")
     assert years == (2024,)
@@ -208,13 +208,13 @@ def test_the_growth_rows_walk_the_chain_ten_five_three_with_the_years_in_the_lab
     assert rows[6].label == "Ventas, CAGR 5 años"
     (five, years), = rows[6].footnotes
     assert five == ("Crecimiento anual compuesto sobre 5 años, no sobre 10: Ventas, CAGR 10 años no está "
-                    "disponible (no hay cuentas de {years}: la historia guardada es más corta)")
+                    "disponible (no hay «Ingresos» de {years}: la historia guardada es más corta)")
     assert years == (2016,)
     rows = key_rows(analysis(**{"growth.revenue_cagr10": ten, "growth.revenue_cagr5": ten}))
     assert rows[6].label == "Ventas, CAGR 3 años"
     (text, years), = rows[6].footnotes
     assert text == ("Crecimiento anual compuesto sobre 3 años, no sobre 10: Ventas, CAGR 10 años no está "
-                    "disponible (no hay cuentas de {years}: la historia guardada es más corta)")
+                    "disponible (no hay «Ingresos» de {years}: la historia guardada es más corta)")
     assert years == (2016,)  # the missing 5-year figure is not named: the preferred's reason says it
     eps = key_rows(analysis(**{"growth.eps_diluted_cagr10": ten}))[7]
     assert eps.label == "BPA diluido, CAGR 5 años"
@@ -301,9 +301,9 @@ def test_the_diluted_eps_of_a_filer_that_never_tags_it_says_why_every_window_is_
                                 "growth.eps_diluted_cagr5": never, "growth.eps_diluted_cagr3": never}))
     (text, years), = rows[7].footnotes
     assert rows[7].cell is None and years == (2015,)
-    assert text == ("no hay cuentas de {years}: la historia guardada es más corta; no se usa BPA diluido, "
-                    "CAGR 5 años porque falta «BPA diluido» de 2025; no se usa BPA diluido, CAGR 3 años "
-                    "porque falta «BPA diluido» de 2025")
+    assert text == ("no hay «BPA diluido» de {years}: la historia guardada es más corta; no se usa "
+                    "BPA diluido, CAGR 5 años porque falta «BPA diluido» de 2025; no se usa BPA diluido, "
+                    "CAGR 3 años porque falta «BPA diluido» de 2025")
 
 
 def test_a_row_that_shows_a_fallback_names_the_earlier_ones_refused_or_not_meaningful_not_the_missing():
@@ -313,7 +313,7 @@ def test_a_row_that_shows_a_fallback_names_the_earlier_ones_refused_or_not_meani
     assert rows[6].label == "Ventas, CAGR 3 años"
     (text, years), = rows[6].footnotes
     assert text == ("Crecimiento anual compuesto sobre 3 años, no sobre 10: Ventas, CAGR 10 años no está "
-                    "disponible (no hay cuentas de {years}: la historia guardada es más corta); no se usa "
+                    "disponible (no hay «Ingresos» de {years}: la historia guardada es más corta); no se usa "
                     "Ventas, CAGR 5 años porque el crecimiento a 5 años partiría de 2021, un ejercicio de "
                     "cuentas combinadas, anterior a la separación de la empresa (marca C)")
     assert years == (2016,)
@@ -325,7 +325,7 @@ def test_a_row_that_shows_a_fallback_names_the_earlier_ones_refused_or_not_meani
     # merely missing: the plain note, nothing more
     rows = key_rows(analysis(**{"growth.revenue_cagr10": ten, "growth.revenue_cagr5": gap()}))
     (text, _), = rows[6].footnotes
-    assert text.endswith("(no hay cuentas de {years}: la historia guardada es más corta)")
+    assert text.endswith("(no hay «Ingresos» de {years}: la historia guardada es más corta)")
 
 
 def test_the_texts_the_reader_sees_are_fixed():
@@ -340,11 +340,11 @@ def test_the_texts_the_reader_sees_are_fixed():
     assert kf.REFUSAL_CLIENT_FUNDS_ROIC == ("la empresa guarda dinero de clientes y el ROIC de un solo año "
                                             "da saltos con ese dinero: sin media no es una cifra fiable")
     assert kf.SIMPLE_FCF_NOTE == ("FCF simple = caja de las operaciones − capex total − principal de "
-                                  "arrendamientos, sin estimar el capex de mantenimiento: se usa porque el "
-                                  "FCF del motor no está disponible ({why})")
+                                  "arrendamientos, sin estimar el capex de mantenimiento: se muestra porque "
+                                  "el FCF del motor no está disponible ({why})")
     assert kf.SIMPLE_FCF_BEFORE_LEASES_NOTE == (
         "FCF simple antes de arrendamientos = caja de las operaciones − capex total, sin estimar el capex "
-        "de mantenimiento: se usa porque el FCF del motor no está disponible ({why})")
+        "de mantenimiento: se muestra porque el FCF del motor no está disponible ({why})")
     assert kf.INTEREST_PAID_BASE == (
         "Cobertura sobre intereses pagados: los intereses pagados son caja del estado de flujos de efectivo "
         "y pueden incluir intereses de arrendamientos y de deudas que no son la financiera")

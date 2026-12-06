@@ -107,8 +107,8 @@ def test_report_tables_takes_the_options_of_metrics_and_graham(capsys, env):
     assert code == 1 and out["error"] == "usage" and "at least 7" in out["message"]
     code, out = run(capsys, env, "report-tables", "ACME", "--fcf-window", "7", "--lynch", "cyclical")
     assert code == 0  # a window longer than the history is a gap in the yields, not an error
-    assert ("- [7] no hay cuentas de 2011: la historia guardada es más corta; no se usa Ventas, CAGR 5 años, "
-            "por el mismo motivo en 2016; no se usa Ventas, CAGR 3 años, por el mismo motivo en 2018"
+    assert ("- [7] no hay «Ingresos» de 2011: la historia guardada es más corta; no se usa Ventas, CAGR 5 "
+            "años, por el mismo motivo en 2016; no se usa Ventas, CAGR 3 años, por el mismo motivo en 2018"
             in out["tables"]["summary_figures"])
     for years in ("0", "101"):  # the Plan 1 bounds of --years
         code, out = run(capsys, env, "report-tables", "ACME", "--years", years)

@@ -343,7 +343,8 @@ def _short_price_line(analysis: dict[str, Any]) -> list[str]:
     notes = set(price.get("notes", ()))
     doubts = [text for code, text in (("price_given_by_hand", "precio dado a mano"),
                                       ("price_not_checked", "sin contrastar")) if code in notes]
-    line = f"Precio: {spanish(price['value'], 2)} {quote.get('currency') or analysis['currency']}"
+    currency = (price.get("detail") or {}).get("currency") or analysis["currency"]  # the engine converts
+    line = f"Precio: {spanish(Decimal(str(price['value'])), 2)} {currency}"
     if quote.get("price_date"):
         line += f", cotización del {quote['price_date']}"
     return [f"{line}; {', '.join(doubts)}" if doubts else line]
@@ -683,9 +684,9 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
         ("eps_diluted_yoy", "BPA, variación anual", "pct"), ("fcf_yoy", "FCF, variación anual", "pct"),
         ("revenue_cagr3", "Ventas, CAGR 3 años", "pct"),
         ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"), ("revenue_cagr10", "Ventas, CAGR 10 años", "pct"),
-        ("eps_diluted_cagr3", "BPA, CAGR 3 años", "pct"),
-        ("eps_diluted_cagr5", "BPA, CAGR 5 años", "pct"),
-        ("eps_diluted_cagr10", "BPA, CAGR 10 años", "pct")]),
+        ("eps_diluted_cagr3", "BPA diluido, CAGR 3 años", "pct"),
+        ("eps_diluted_cagr5", "BPA diluido, CAGR 5 años", "pct"),
+        ("eps_diluted_cagr10", "BPA diluido, CAGR 10 años", "pct")]),
     "metrics_per_share": ("Por acción", "per_share", [
         ("eps_diluted", "BPA diluido", "plain"), ("shares_diluted", "Acciones diluidas (M)", "millions"),
         ("shares_change", "Variación de acciones", "pct"), ("dps", "Dividendo por acción", "plain"),
@@ -722,16 +723,16 @@ BACKUP_NOTES = {"interest_cover_paid": INTEREST_PAID_BASE}
 
 
 def with_backup(analysis: dict[str, Any], name: str, group: str, years: Sequence[str],
-                rows: list[tuple[str, str, str]]) -> tuple[list[tuple[str, str, str]], list[str]]:
-    """The rows of a metrics table plus the backup rows whose twin lacks a value in a year shown,
-    and the notes those rows carry. A series the analysis does not hold adds nothing."""
-    series, notes = analysis["series"][group], []
+                rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """The rows of a metrics table plus the backup rows whose twin lacks a value in a year shown.
+    A series the analysis does not hold adds nothing. The notes of the rows (``BACKUP_NOTES``) are
+    added by the caller once the short-history rule has kept the row."""
+    series = (analysis.get("series") or {}).get(group) or {}
     out = list(rows)
     for twin, row in BACKUP_ROWS.get(name, ()):
         if row[0] in series and any(not has_value(series[twin].get(y)) for y in years):
             out.insert(next(i for i, r in enumerate(out) if r[0] == twin) + 1, row)
-            notes.append(BACKUP_NOTES[row[0]])
-    return out, notes
+    return out
 
 
 SHORT_HISTORY_LINE = "Sin datos por historia corta ({years}): {rows}"
@@ -774,11 +775,13 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
     out = {}
     for name, (title, group, rows_def) in METRIC_GROUPS.items():
         rows_def = with_float(analysis, group, rows_def)  # the spec's variant, labelled
-        rows_def, backup_notes = with_backup(analysis, name, group, years, rows_def)
+        rows_def = with_backup(analysis, name, group, years, rows_def)
         entries = [(label, [analysis["series"][group][key].get(y) for y in years], kind)
                    for key, label, kind in rows_def]
         entries, closing = _without_short_rows(entries, analysis)
         rows = [_line_row(label, cells, kind) for label, cells, kind in entries]
+        shown = {label for label, _, _ in entries}
+        backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
         extra = [*backup_notes,
                  *([CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else [])]
         if (name == "metrics_solidity" and has_client_funds(analysis)
@@ -1594,8 +1597,9 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
     for line in accounts.get("lines", []):
         for year in sorted(line["values"], key=int):
             read(line["label"], year, line["values"][year])
-    for _, (_, group, rows) in METRIC_GROUPS.items():
-        for key, label, _ in with_float(analysis, group, rows):
+    for name, (_, group, rows) in METRIC_GROUPS.items():
+        shown = [str(y) for y in analysis.get("fiscal_years", ())]
+        for key, label, _ in with_backup(analysis, name, group, shown, with_float(analysis, group, rows)):
             for year, cell in sorted((analysis.get("series", {}).get(group, {}).get(key) or {}).items()):
                 read(label, year, cell)
     for name, windows in analysis.get("averages", {}).items():

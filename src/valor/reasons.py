@@ -385,10 +385,11 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False) -> tuple[
         for pattern, template in _HISTORY:
             if found := pattern.match(rest):
                 return template.format(*found.groups()), ()
-        if found := re.match(r"^[\w]+@(\d{4})$", rest):
+        if found := re.match(r"^(\w+)@(\d{4})$", rest):
             if dated:
                 return "la historia guardada es más corta", ()
-            return "no hay cuentas de {years}: la historia guardada es más corta", (int(found[1]),)
+            return (f"no hay «{name_es(found[1])}» de {{years}}: la historia guardada es más corta",
+                    (int(found[2]),))
     if found := _NON_CONTIGUOUS.match(code):
         holes = found[1].replace(" ", "").replace(",", ", ")
         return f"faltan años en mitad de la ventana: {holes}", ()

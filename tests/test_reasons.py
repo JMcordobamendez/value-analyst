@@ -28,7 +28,7 @@ def test_the_four_examples_of_the_spec_read_in_plain_spanish():
         "falta «Depreciación del inmovilizado material» de 2024: el informe solo la da en las "
         "notas, sin cifra etiquetada")
     assert cell_sentence("insufficient_history:revenue@2016") == (
-        "no hay cuentas de 2016: la historia guardada es más corta")
+        "no hay «Ingresos» de 2016: la historia guardada es más corta")
     assert cell_sentence("insufficient_history:needs_3_meaningful_years") == (
         "hacen falta al menos 3 años con significado")
     assert cell_sentence("filing_missing:total_equity@2018") == (

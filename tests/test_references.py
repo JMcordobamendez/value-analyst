@@ -283,3 +283,16 @@ def test_a_simple_yield_the_market_table_draws_is_quotable():
     yields["fcf_simple_yield_adjusted_last5"] = cell("0.05", "QJ")
     refs = build_references(analysis, accounts, graham, latest)
     assert "market.fcf_simple_yield_adjusted_last5" in refs
+
+
+def test_the_paid_interest_cover_row_the_solidity_table_draws_is_quotable():
+    analysis, accounts, graham, latest = stubs()
+    solidity = analysis["series"]["solidity"]
+    gap = "missing_input:interest_expense_debt@2023(note_only)"
+    solidity["interest_cover"]["2023"] = cell(None, reason=gap)
+    solidity["interest_cover_paid"] = {"2022": cell("7", "✓J"), "2023": cell("8", "✓J")}
+    refs = build_references(analysis, accounts, graham, latest)
+    assert "metric.interest_cover_paid" in refs
+    assert refs["metric.interest_cover_paid"]["label"] == "Cobertura de intereses (sobre intereses pagados)"
+    del solidity["interest_cover_paid"]
+    assert "metric.interest_cover_paid" not in build_references(analysis, accounts, graham, latest)

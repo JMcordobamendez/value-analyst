@@ -935,9 +935,9 @@ PINNED_METRICS = {
         ("fcf_yoy", "FCF, variación anual", "pct"), ("revenue_cagr3", "Ventas, CAGR 3 años", "pct"),
         ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"),
         ("revenue_cagr10", "Ventas, CAGR 10 años", "pct"),
-        ("eps_diluted_cagr3", "BPA, CAGR 3 años", "pct"),
-        ("eps_diluted_cagr5", "BPA, CAGR 5 años", "pct"),
-        ("eps_diluted_cagr10", "BPA, CAGR 10 años", "pct")]),
+        ("eps_diluted_cagr3", "BPA diluido, CAGR 3 años", "pct"),
+        ("eps_diluted_cagr5", "BPA diluido, CAGR 5 años", "pct"),
+        ("eps_diluted_cagr10", "BPA diluido, CAGR 10 años", "pct")]),
     "metrics_per_share": ("Por acción", "per_share", [
         ("eps_diluted", "BPA diluido", "plain"),
         ("shares_diluted", "Acciones diluidas (M)", "millions"),

@@ -29,6 +29,7 @@ from valor.report import (
     figure,
     note_yields,
     spanish,
+    with_backup,
     with_float,
 )
 
@@ -116,8 +117,9 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
             line["label"], UNIT_KIND[line["unit"]], line["unit"], currency,
             {y: line["values"].get(y) for y in years}, series=True)
     metric_years = [str(y) for y in analysis["fiscal_years"]]
-    for _, (_, group, rows) in METRIC_GROUPS.items():
-        for key, label, kind in with_float(analysis, group, rows):
+    for name, (_, group, rows) in METRIC_GROUPS.items():
+        for key, label, kind in with_backup(analysis, name, group, metric_years,
+                                            with_float(analysis, group, rows)):
             # a share count is the one "millions" row of the metrics that is not money
             unit = ("shares" if key.startswith("shares_") and kind == "millions"
                     else "per_share" if kind == "plain" else "currency")

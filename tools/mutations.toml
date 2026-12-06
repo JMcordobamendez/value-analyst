@@ -26112,3 +26112,79 @@ old = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *b
 new = '''    extra = [*_short_price_line(analysis), *basis_extra(years, analysis),'''
 tests = ["tests/test_report_rows.py"]
 note = "the summary drops the pending-filing line"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''    currency = (price.get("detail") or {}).get("currency") or analysis["currency"]  # the engine converts'''
+new = '''    currency = quote.get("currency") or analysis["currency"]  # the engine converts'''
+tests = ["tests/test_report_rows.py"]
+note = "the short price line puts the quote's currency on a price the engine converted"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/references.py"
+old = '''        for key, label, kind in with_backup(analysis, name, group, metric_years,
+                                            with_float(analysis, group, rows)):'''
+new = '''        for key, label, kind in with_float(analysis, group, rows):'''
+tests = ["tests/test_references.py"]
+note = "the paid-cover row a table draws cannot be anchored"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''        for key, label, _ in with_backup(analysis, name, group, shown, with_float(analysis, group, rows)):'''
+new = '''        for key, label, _ in with_float(analysis, group, rows):'''
+tests = ["tests/test_unknowns.py"]
+note = "the gap of the paid-cover row never reaches the list of unknowns"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/reasons.py"
+old = '''            return (f"no hay «{name_es(found[1])}» de {{years}}: la historia guardada es más corta",'''
+new = '''            return (f"no hay cuentas de {{years}}: la historia guardada es más corta",'''
+tests = ["tests/test_reasons.py"]
+note = "the short-history sentence stops naming the line"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''        backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]'''
+new = '''        backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown
+                        or True]'''
+tests = ["tests/test_report_rows.py"]
+note = "the paid-cover note stays when the short-history rule drops the row"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''    ev_based = [*ev_rows, *ratio_rows, *yield_rows, *simple_cells]'''
+new = '''    ev_based = [*ev_rows, *ratio_rows, *yield_rows]'''
+tests = ["tests/test_report_rows.py"]
+note = "the balance line of the market table forgets the simple yields"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''            out.insert(next(i for i, r in enumerate(out) if r[0] == twin) + 1, row)'''
+new = '''            out.insert(0, row)'''
+tests = ["tests/test_report_rows.py"]
+note = "the paid-cover row is not right after today's cover"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/report.py"
+old = '''        extra = [*backup_notes,
+                 *([CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else [])]'''
+new = '''        extra = [*([CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else []),
+                 *backup_notes]'''
+tests = ["tests/test_report_rows.py"]
+note = "the paid-cover note comes after the client-funds note"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/keyfigures.py"
+old = '''"estimar el capex de mantenimiento: se muestra porque el FCF del motor no está disponible "'''
+new = '''"estimar el capex de mantenimiento: se usa porque el FCF del motor no está disponible "'''
+tests = ["tests/test_keyfigures.py"]
+note = "the simple FCF note says «se usa» of a figure the summary may refuse"

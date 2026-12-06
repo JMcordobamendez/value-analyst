@@ -1,4 +1,6 @@
-from test_report import analysis_stub, cell, market_world, metrics_stub
+from decimal import Decimal as D
+
+from test_report import ASC606_LINE, cell, market_world, metrics_stub
 
 from valor import keyfigures as kf
 from valor.report import market_table, metrics_tables, note_yields, summary_figures
@@ -10,7 +12,7 @@ def test_the_growth_table_has_the_three_year_rows_before_the_five_year_ones():
     text = metrics_tables(metrics_stub())["metrics_growth"]
     rows = [line.split(" | ")[0].lstrip("| ") for line in text.splitlines() if line.startswith("| ")]
     assert rows.index("Ventas, CAGR 3 años") < rows.index("Ventas, CAGR 5 años")
-    assert rows.index("BPA, CAGR 3 años") < rows.index("BPA, CAGR 5 años")
+    assert rows.index("BPA diluido, CAGR 3 años") < rows.index("BPA diluido, CAGR 5 años")
 
 
 def test_the_cash_table_has_the_simple_fcf_before_leases_right_after_the_simple_fcf():
@@ -64,7 +66,7 @@ def test_the_simple_adjusted_yield_shows_alone_when_only_todays_adjusted_is_miss
     assert "| Rentabilidad FCF simple sobre VE ajustado (2 años) | 5,0 % QJ [" in text
     assert "Rentabilidad FCF simple sobre VE conservador" not in text
     assert ("FCF simple = caja de las operaciones − capex total − principal de arrendamientos, sin "
-            "estimar el capex de mantenimiento: se usa porque el FCF del motor no está disponible "
+            "estimar el capex de mantenimiento: se muestra porque el FCF del motor no está disponible "
             "(falta «Depreciación del inmovilizado material»") in text
 
 
@@ -103,10 +105,58 @@ def test_a_simple_yield_of_a_company_with_client_funds_carries_the_cash_flow_not
     assert kf.CFO_CLIENT_FUNDS_NOTE not in market_table(simple_world(adjusted=True))
 
 
-def test_the_simple_yield_marks_reach_the_market_legend_inputs_only_when_it_is_drawn():
-    plain = market_table(simple_world())
-    drawn = market_table(simple_world(adjusted=True))
-    assert plain.count("QJ") == 0 and "QJ" in drawn
+def test_the_years_of_a_drawn_simple_yield_reach_the_asc_606_note_of_the_market_table():
+    drawn, plain = simple_world(adjusted=True), simple_world()
+    for analysis in (drawn, plain):
+        for twin in analysis["market"]["yields"].values():  # no other yield crosses 2018
+            if twin.get("detail"):
+                twin["detail"]["years_used"] = [2023]
+        analysis["market"]["yields"]["fcf_simple_yield_adjusted_last5"]["detail"]["years_used"] = [2017, 2023]
+    assert ASC606_LINE in market_table(drawn)
+    assert ASC606_LINE not in market_table(plain)
+
+
+def test_the_balance_line_of_the_market_table_names_a_drawn_simple_yield():
+    analysis = simple_world(adjusted=True)
+    analysis["market"]["yields"]["fcf_simple_yield_adjusted_last5"]["detail"] |= {
+        "balance_sheet_date": "2025-12-31", "lag_months": "9.7"}
+    line = next(line for line in market_table(analysis).splitlines()
+                if line.startswith("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "))
+    assert "Rentabilidad FCF simple sobre VE ajustado (2 años)" in line
+
+
+def test_the_paid_cover_row_comes_right_after_todays_cover_and_its_note_before_the_funds_note():
+    stub = metrics_stub()
+    stub["series"]["solidity"]["interest_cover_paid"] = {"2023": cell("7", "✓J")}
+    stub["series"]["solidity"]["interest_cover"]["2023"] = cell(None, reason=GAP)
+    stub["series"]["solidity"]["client_float"] = {"2023": cell("-1")}
+    text = metrics_tables(stub)["metrics_solidity"]
+    rows = [line.split(" | ")[0].lstrip("| ") for line in text.splitlines() if line.startswith("| ")]
+    assert rows.index("Cobertura de intereses (sobre intereses pagados)") == rows.index(
+        "Cobertura de intereses") + 1
+    assert text.index(kf.INTEREST_PAID_BASE) < text.index("Deuda neta y VE: los fondos de clientes")
+
+
+def test_a_paid_cover_row_the_short_history_rule_drops_leaves_no_note_behind():
+    stub = metrics_stub()
+    stub["fiscal_years"] = [2022, 2023]
+    for key in stub["series"]["solidity"]:
+        stub["series"]["solidity"][key] = {"2022": cell("2.5"), "2023": cell("2.5")}
+    short = cell(None, reason="insufficient_history:interest_paid@2020")
+    stub["series"]["solidity"]["interest_cover_paid"] = {"2022": short, "2023": short}
+    stub["series"]["solidity"]["interest_cover"]["2022"] = cell(None, reason=GAP)
+    text = metrics_tables(stub)["metrics_solidity"]
+    assert kf.INTEREST_PAID_BASE not in text
+
+
+def test_the_price_is_printed_in_the_currency_the_market_table_prints_it_in():
+    """The engine converts a quote in another currency: 10 GBP of a USD company is 15,63 USD."""
+    analysis = market_world()
+    analysis["market"]["quote"]["currency"] = "GBP"
+    analysis["market"]["price"]["value"] = D("15.625")
+    analysis["market"]["price"]["detail"] = {"currency": "USD"}
+    assert "- Precio: 15,63 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar" in (
+        summary_figures(analysis).splitlines())
 
 
 def test_the_summary_price_line_is_one_short_line_with_the_price_its_date_and_what_is_doubtful():
@@ -134,8 +184,6 @@ def test_the_summary_keeps_the_pending_filing_line_and_no_price_line_without_a_p
     analysis["xbrl_lag"] = {"form": "10-K", "filed": "2026-10-01"}
     assert any(line.startswith("- Datos pendientes:") for line in summary_figures(analysis).splitlines())
     analysis["market"]["price"] = cell(None, reason="missing_input:price(quote_not_stored)")
-    assert "- Precio:" not in summary_figures(analysis)
-
-
-def test_the_summary_without_a_quote_has_no_price_line():
-    assert "- Precio:" not in summary_figures(analysis_stub())
+    lines = summary_figures(analysis).splitlines()
+    assert "- Precio:" not in "\n".join(lines)
+    assert any(line.startswith("- Datos pendientes:") for line in lines)

@@ -29,10 +29,10 @@ REFUSAL_COMBINED_CAGR = ("el crecimiento a {n} años partiría de {year}, un eje
 REFUSAL_CLIENT_FUNDS_ROIC = ("la empresa guarda dinero de clientes y el ROIC de un solo año da saltos con "
                              "ese dinero: sin media no es una cifra fiable")
 SIMPLE_FCF_NOTE = ("FCF simple = caja de las operaciones − capex total − principal de arrendamientos, sin "
-                   "estimar el capex de mantenimiento: se usa porque el FCF del motor no está disponible "
+                   "estimar el capex de mantenimiento: se muestra porque el FCF del motor no está disponible "
                    "({why})")
 SIMPLE_FCF_BEFORE_LEASES_NOTE = ("FCF simple antes de arrendamientos = caja de las operaciones − capex "
-                                 "total, sin estimar el capex de mantenimiento: se usa porque el FCF del "
+                                 "total, sin estimar el capex de mantenimiento: se muestra porque el FCF del "
                                  "motor no está disponible ({why})")
 CFO_CLIENT_FUNDS_NOTE = "La caja de las operaciones incluye la variación de los fondos de clientes"
 INTEREST_PAID_BASE = ("Cobertura sobre intereses pagados: los intereses pagados son caja del estado de "

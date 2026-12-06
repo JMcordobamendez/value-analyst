@@ -371,6 +371,8 @@ def test_the_report_tables_print_the_hand_figures_the_way_a_spanish_reader_expec
         "falta «Gasto por intereses de la deuda financiera» de 2025: el informe no trae esta línea; no se "
         "usa Cobertura de intereses (sobre intereses pagados) porque falta «Intereses pagados» de 2025: el "
         "informe no trae esta línea")
+    assert "- Precio: 200,00 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar" in (
+        summary.splitlines())
     assert tables["graham"].count("| Cumple (cubierto) |") == 2
     assert "| Desconocido |" in tables["graham"]
 

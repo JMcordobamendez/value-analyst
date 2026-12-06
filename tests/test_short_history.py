@@ -37,7 +37,7 @@ def test_the_closing_line_names_every_dropped_row_in_table_order_joined_by_semic
                                                       "2024": cell(None, reason=SHORT)}
     text = metrics_tables(stub)["metrics_growth"]
     assert ("- Sin datos por historia corta (4 ejercicios guardados): Ventas, CAGR 10 años; "
-            "BPA, CAGR 10 años") in text
+            "BPA diluido, CAGR 10 años") in text
 
 
 def test_a_row_empty_for_another_reason_stays():

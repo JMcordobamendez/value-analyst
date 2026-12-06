@@ -347,7 +347,7 @@ def test_the_ten_year_growth_rows_of_a_real_company_leave_with_a_closing_line(re
     """C3 on the real engine's cells: if the engine stopped writing ``insufficient_history`` into them the
     rows would come back and this would fail."""
     text = report[0][name]["tables"]["metrics_growth"]
-    assert "| Ventas, CAGR 10 años |" not in text and "| BPA, CAGR 10 años |" not in text
+    assert "| Ventas, CAGR 10 años |" not in text and "| BPA diluido, CAGR 10 años |" not in text
     assert "| Ventas, CAGR 5 años |" in text
     assert (f"- Sin datos por historia corta ({kept} ejercicios guardados): "
-            "Ventas, CAGR 10 años; BPA, CAGR 10 años") in text
+            "Ventas, CAGR 10 años; BPA diluido, CAGR 10 años") in text

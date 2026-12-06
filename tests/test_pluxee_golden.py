@@ -147,11 +147,12 @@ def test_pluxee_short_history_rows_leave_the_growth_and_stability_tables_and_are
     code, out = run(pluxee.env, "report-tables", "PLX", "--years", "10")
     assert code == 0
     growth = out["tables"]["metrics_growth"]
-    for label in ("Ventas, CAGR 5 años", "Ventas, CAGR 10 años", "BPA, CAGR 5 años", "BPA, CAGR 10 años"):
+    for label in ("Ventas, CAGR 5 años", "Ventas, CAGR 10 años", "BPA diluido, CAGR 5 años",
+                  "BPA diluido, CAGR 10 años"):
         assert f"| {label} |" not in growth
     assert "| Ventas, variación anual |" in growth
     assert ("- Sin datos por historia corta (4 ejercicios guardados): Ventas, CAGR 5 años; "
-            "Ventas, CAGR 10 años; BPA, CAGR 5 años; BPA, CAGR 10 años") in growth
+            "Ventas, CAGR 10 años; BPA diluido, CAGR 5 años; BPA diluido, CAGR 10 años") in growth
     stability = out["tables"]["metrics_stability"]
     assert "| ROIC |" not in stability
     assert "- Sin datos por historia corta (4 ejercicios guardados): ROIC" in stability
