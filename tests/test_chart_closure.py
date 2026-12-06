@@ -145,8 +145,10 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # sharecount.py compares a recorded share count with the weighted shares, or the profit over the basic EPS,
 # of the last fiscal year to refuse it (Plan 7, Task 6): it computes the reference it records with the count,
 # and no metric reads it.
+# keyfigures.py (Plan 8, Task 5) picks among growth figures analysis.py already computed, by the id of
+# the line they are about (``growth("revenue", …)``): it names lines and computes nothing from them.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
-              "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py")
+              "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

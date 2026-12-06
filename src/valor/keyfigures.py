@@ -1,0 +1,174 @@
+"""The key figures of the summary: for each row an ordered list of measures, the preferred one and
+its fallbacks, and the rule that picks which is shown.
+
+A fallback is used only when the preferred measure is ``missing`` (a gap), never when it is
+``not_meaningful`` (a rule: no figure is the answer). A fallback is refused when its mark carries C
+(a combined, carve-out year) or when it is the single-year ROIC of a company with client funds; the
+row then shows «—» and its footnote says why the preferred is missing and which fallback was not
+used. Pure: it reads the analysis dict and imports nothing of the report."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from valor import reasons
+from valor.marks import split_mark
+from valor.model import Status
+
+FALLBACK_NOTE = "{preferred} no está disponible ({why}): se muestra {shown}"
+REFUSAL_COMBINED = ("su cifra es de un año de cuentas combinadas, anterior a la separación de la empresa "
+                    "(marca C)")
+REFUSAL_CLIENT_FUNDS_ROIC = ("la empresa guarda dinero de clientes y el ROIC de un solo año da saltos con "
+                             "ese dinero: sin media no es una cifra fiable")
+SIMPLE_FCF_NOTE = ("FCF simple = caja de las operaciones − capex total − principal de arrendamientos, sin "
+                   "estimar el capex de mantenimiento: se usa porque el FCF del motor no está disponible "
+                   "({why})")
+SIMPLE_FCF_BEFORE_LEASES_NOTE = ("FCF simple antes de arrendamientos = caja de las operaciones − capex "
+                                 "total, sin estimar el capex de mantenimiento: se usa porque el FCF del "
+                                 "motor no está disponible ({why})")
+CFO_CLIENT_FUNDS_NOTE = "La caja de las operaciones incluye la variación de los fondos de clientes"
+INTEREST_PAID_BASE = ("Cobertura sobre intereses pagados: los intereses pagados son caja del estado de "
+                      "flujos de efectivo y pueden incluir intereses de arrendamientos y de otra deuda que "
+                      "la financiera")
+INTEREST_PAID_NOTE = (INTEREST_PAID_BASE
+                      + "; la cobertura sobre el gasto financiero no está disponible ({why})")
+FEWER_YEARS_NOTE = ("Crecimiento anual compuesto sobre {n} años, no sobre 10: {preferred} no está "
+                    "disponible ({why})")
+
+WINDOW_NOMINAL = {"last5": "5 años", "full": "periodo completo", "judgement": "ventana por criterio"}
+
+
+def years_text(n: int) -> str:
+    return f"{n} año" if n == 1 else f"{n} años"
+
+
+def window_label(base: str, window: str, cell: dict[str, Any] | None) -> str:
+    """The label of a mean or a yield over a window, with the years it actually used: the last five
+    of a four-year history are four. A figure that is not there (or has no trace of its years)
+    shows the window by name."""
+    used = ((cell or {}).get("detail") or {}).get("years_used") if (
+        cell and cell.get("value") is not None) else None
+    if used is None:
+        return f"{base} ({WINDOW_NOMINAL[window]})"
+    span = years_text(len(used)) if used else "sin años"  # a figure with a value and no years
+    if window == "last5":
+        return f"{base} ({span})"
+    return f"{base} ({WINDOW_NOMINAL[window]}, {span})"
+
+
+def _float_cells(analysis: dict[str, Any]) -> list[dict[str, Any]]:
+    cells = ((analysis.get("series") or {}).get("solidity") or {}).get("client_float") or {}
+    return [c or {} for c in cells.values()]
+
+
+def has_client_funds(analysis: dict[str, Any]) -> bool:
+    """Whether the company has a client-funds asset line: the float variant has a figure in some year,
+    or it lacks only the obligations (the calculation names the first missing line, the assets)."""
+    return any(c.get("value") is not None
+               or str(c.get("reason") or "").startswith("missing_input:client_funds_obligations")
+               for c in _float_cells(analysis))
+
+
+@dataclass(frozen=True)
+class Measure:
+    label: str                      # the row label when this is the measure shown
+    cell: dict[str, Any] | None
+    kind: str                       # how ``report.figure`` formats it
+    note: str | None = None         # the footnote when it is a fallback that is shown (default FALLBACK_NOTE)
+    extra: tuple[str, ...] = ()     # fixed footnotes that go with it when shown
+    n: int | None = None            # the years of a CAGR, for FEWER_YEARS_NOTE
+    refuse_with_funds: bool = False  # the single-year ROIC of a company with client funds
+
+
+@dataclass(frozen=True)
+class Choice:
+    label: str
+    kind: str
+    cell: dict[str, Any] | None     # None: the row shows «—»
+    footnotes: tuple[tuple[str, tuple[int, ...]], ...] = ()  # (template with {years}, years)
+
+
+def has_value(cell: dict[str, Any] | None) -> bool:
+    return cell is not None and cell.get("value") is not None
+
+
+def _fill(template: str, **parts: str) -> str:
+    for key, text in parts.items():
+        template = template.replace("{" + key + "}", text)
+    return template
+
+
+def _refusal(measure: Measure, client_funds: bool) -> str | None:
+    if "C" in split_mark(str((measure.cell or {}).get("mark") or "")):
+        return REFUSAL_COMBINED
+    if measure.refuse_with_funds and client_funds:
+        return REFUSAL_CLIENT_FUNDS_ROIC
+    return None
+
+
+def choose(measures: Sequence[Measure], *, client_funds: bool) -> Choice:
+    first, *fallbacks = measures
+    if has_value(first.cell):
+        return Choice(first.label, first.kind, first.cell)
+    why, years = reasons.cell_text(str((first.cell or {}).get("reason") or "not_computed"))
+    if (first.cell or {}).get("status") == Status.NOT_MEANINGFUL.value:  # a rule, not a gap
+        return Choice(first.label, first.kind, None, ((why, years),))
+    refused: list[str] = []
+    for fallback in fallbacks:
+        if not has_value(fallback.cell):
+            continue
+        if (refusal := _refusal(fallback, client_funds)) is not None:
+            refused.append(f"no se usa {fallback.label} porque {refusal}")
+            continue
+        template = fallback.note or FALLBACK_NOTE
+        notes = [(_fill(template, preferred=first.label, why=why, shown=fallback.label,
+                        n=str(fallback.n or "")), years)]
+        notes += [(text, ()) for text in fallback.extra]
+        return Choice(fallback.label, fallback.kind, fallback.cell, tuple(notes))
+    return Choice(first.label, first.kind, None, (("; ".join([why, *refused]), years),))
+
+
+def key_rows(analysis: dict[str, Any]) -> list[Choice]:
+    """The rows of the key-figures table, in order, each one chosen from its measures."""
+    last = str(analysis["latest_balance"]["fiscal_year"])
+    series, avg = analysis.get("series") or {}, analysis.get("averages") or {}
+    yields = (analysis.get("market") or {}).get("yields") or {}
+    funds = has_client_funds(analysis)
+
+    def year(group: str, key: str) -> dict[str, Any] | None:
+        return ((series.get(group) or {}).get(key) or {}).get(last)
+
+    def mean(name: str, base: str) -> Measure:
+        cell = (avg.get(name) or {}).get("last5")
+        return Measure(window_label(base, "last5", cell), cell, "pct")
+
+    def yield_(key: str, base: str, **more: Any) -> Measure:
+        cell = yields.get(key)
+        return Measure(window_label(base, "last5", cell), cell, "pct", **more)
+
+    def growth(name: str, base: str) -> list[Measure]:
+        return [Measure(f"{base}, CAGR {n} años", year("growth", f"{name}_cagr{n}"), "pct",
+                        note=FEWER_YEARS_NOTE if n != 10 else None, n=n) for n in (10, 5, 3)]
+
+    simple = (CFO_CLIENT_FUNDS_NOTE,) if funds else ()
+    rows = [
+        [mean("roce", "ROCE medio"),
+         Measure(f"ROCE (ejercicio {last})", year("returns", "roce"), "pct")],
+        [mean("roic", "ROIC medio"),
+         Measure(f"ROIC (ejercicio {last})", year("returns", "roic"), "pct", refuse_with_funds=True)],
+        [yield_("fcf_yield_adjusted_last5", "Rentabilidad FCF sobre VE ajustado"),
+         yield_("fcf_simple_yield_adjusted_last5", "Rentabilidad FCF simple sobre VE ajustado",
+                note=SIMPLE_FCF_NOTE, extra=simple)],
+        [yield_("fcf_yield_conservative_last5", "Rentabilidad FCF sobre VE conservador"),
+         yield_("fcf_simple_yield_conservative_last5", "Rentabilidad FCF simple sobre VE conservador",
+                note=SIMPLE_FCF_BEFORE_LEASES_NOTE, extra=simple)],
+        [Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_ebit"), "net_times")],
+        [Measure("Cobertura de intereses", year("solidity", "interest_cover"), "times"),
+         Measure("Cobertura de intereses (sobre intereses pagados)",
+                 year("solidity", "interest_cover_paid"), "times", note=INTEREST_PAID_NOTE)],
+        growth("revenue", "Ventas"),
+        growth("eps_diluted", "BPA diluido"),
+    ]
+    return [choose(measures, client_funds=funds) for measures in rows]

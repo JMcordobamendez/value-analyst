@@ -101,6 +101,16 @@ def test_the_summary_table_is_exactly_this_markdown():
         "<!-- /valor-table:summary_figures -->"])
 
 
+def test_the_summary_shows_the_fallback_with_its_label_and_a_note():
+    stub = analysis_stub()
+    stub["averages"]["roce"]["last5"] = cell(None, reason="insufficient_history:needs_3_meaningful_years")
+    stub["series"]["returns"] = {"roce": {"2023": cell("0.2")}}
+    text = summary_figures(stub)
+    assert "| ROCE (ejercicio 2023) | 20,0 % ✓ [1] |" in text
+    assert ("- [1] ROCE medio (5 años) no está disponible (hacen falta al menos 3 años con significado): "
+            "se muestra ROCE (ejercicio 2023)") in text
+
+
 def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_adoption():
     analysis = analysis_stub()
     analysis["fiscal_years"] = [2013, 2023]  # a wide horizon alone does not trigger the note
@@ -855,10 +865,11 @@ def test_the_averages_of_a_short_real_history_say_how_many_years_they_used(aapl_
     if n == 5:  # five reports give four years of ROCE (each needs the balance before it)
         assert len(analysis["averages"]["roce"]["last5"]["detail"]["years_used"]) == 4
         assert "| ROCE medio (4 años) | " in text and "ROCE medio (5 años)" not in text
-    else:  # three reports give two: not enough for a mean, said by name
+    else:  # three reports give two: not enough for a mean, so the row shows the single year and says so
         assert analysis["averages"]["roce"]["last5"]["value"] is None
-        assert "| ROCE medio (5 años) | — [" in text
-        assert "hacen falta al menos 3 años con significado" in text
+        assert "| ROCE (ejercicio 2025) | " in text and "| ROCE medio" not in text
+        assert ("ROCE medio (5 años) no está disponible (hacen falta al menos 3 años con significado): "
+                "se muestra ROCE (ejercicio 2025)") in text
 
 
 def test_the_summary_with_every_figure_shows_each_one_in_its_kind():

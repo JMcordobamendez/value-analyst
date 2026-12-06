@@ -17,6 +17,14 @@ from typing import Any
 
 from valor import reasons
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
+from valor.keyfigures import (  # noqa: F401  (re-exported)
+    WINDOW_NOMINAL,
+    _float_cells,
+    has_client_funds,
+    key_rows,
+    window_label,
+    years_text,
+)
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of
 from valor.model import INSUFFICIENT_HISTORY, Status
@@ -304,48 +312,18 @@ def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequenc
 
 # ---- the summary figures ---------------------------------------------------------------------
 
-WINDOW_NOMINAL = {"last5": "5 años", "full": "periodo completo", "judgement": "ventana por criterio"}
-
-
-def years_text(n: int) -> str:
-    return f"{n} año" if n == 1 else f"{n} años"
-
-
-def window_label(base: str, window: str, cell: dict[str, Any] | None) -> str:
-    """The label of a mean or a yield over a window, with the years it actually used: the last five
-    of a four-year history are four. A figure that is not there (or has no trace of its years)
-    shows the window by name."""
-    used = ((cell or {}).get("detail") or {}).get("years_used") if (
-        cell and cell.get("value") is not None) else None
-    if used is None:
-        return f"{base} ({WINDOW_NOMINAL[window]})"
-    span = years_text(len(used)) if used else "sin años"  # a figure with a value and no years
-    if window == "last5":
-        return f"{base} ({span})"
-    return f"{base} ({WINDOW_NOMINAL[window]}, {span})"
-
-
 def summary_figures(analysis: dict[str, Any]) -> str:
     last = str(analysis["latest_balance"]["fiscal_year"])
-    series, market, avg = analysis["series"], analysis["market"], analysis["averages"]
-    roce, roic = avg["roce"]["last5"], avg["roic"]["last5"]
-    fcf_adj = market["yields"].get("fcf_yield_adjusted_last5")
-    fcf_con = market["yields"].get("fcf_yield_conservative_last5")
-    adjusted_row = (window_label("Rentabilidad FCF sobre VE ajustado", "last5", fcf_adj), fcf_adj)
-    conservative_row = (window_label("Rentabilidad FCF sobre VE conservador", "last5", fcf_con),
-                        fcf_con)
-    picks: list[tuple[str, str, dict[str, Any] | None]] = [
-        (window_label("ROCE medio", "last5", roce), "pct", roce),
-        (window_label("ROIC medio", "last5", roic), "pct", roic),
-        (adjusted_row[0], "pct", fcf_adj), (conservative_row[0], "pct", fcf_con),
-        ("Deuda financiera neta / EBIT", "net_times", series["solidity"]["net_debt_ebit"][last]),
-        ("Cobertura de intereses", "times", series["solidity"]["interest_cover"][last]),
-        ("Ventas, CAGR 10 años", "pct", series["growth"]["revenue_cagr10"][last]),
-        ("BPA diluido, CAGR 10 años", "pct", series["growth"]["eps_diluted_cagr10"][last])]
+    choices = key_rows(analysis)
     notes = Notes()
-    rows = [[label, figure(cell, kind, notes)] for label, kind, cell in picks]
-    years = set().union(*(cell_years(cell) for _, _, cell in picks))
-    ev_based = [adjusted_row, conservative_row]  # the two yields over an EV
+    rows = []
+    for choice in choices:
+        text = (figure(choice.cell, choice.kind, notes) if choice.cell is not None
+                else NO_VALUE)
+        text += "".join(f" [{notes.ref(template, years)}]" for template, years in choice.footnotes)
+        rows.append([choice.label, text])
+    years = set().union(*(cell_years(c.cell) for c in choices))
+    ev_based = [(c.label, c.cell) for c in choices[2:4]]  # the two yields over an EV
     extra = [*(_price_line(analysis, [cell for _, cell in ev_based])
                if any((c or {}).get("value") is not None for _, c in ev_based) else []),
              *_balance_lines(ev_based), *basis_extra(years, analysis),
@@ -700,19 +678,6 @@ CLIENT_FUNDS_NOTE = ("Deuda neta y VE: los fondos de clientes restringidos queda
                      "se resta puede incluirla")
 NO_OBLIGATIONS_NOTE = ("Float neto: las obligaciones con clientes no constan: el float neto es «no lo sé»")
 FLOAT_VARIANT = ("client_float", "Float neto (fondos de clientes − obligaciones)", "millions")
-
-
-def _float_cells(analysis: dict[str, Any]) -> list[dict[str, Any]]:
-    cells = ((analysis.get("series") or {}).get("solidity") or {}).get("client_float") or {}
-    return [c or {} for c in cells.values()]
-
-
-def has_client_funds(analysis: dict[str, Any]) -> bool:
-    """Whether the company has a client-funds asset line: the float variant has a figure in some year,
-    or it lacks only the obligations (the calculation names the first missing line, the assets)."""
-    return any(c.get("value") is not None
-               or str(c.get("reason") or "").startswith("missing_input:client_funds_obligations")
-               for c in _float_cells(analysis))
 
 
 def with_float(analysis: dict[str, Any], group: str,

@@ -25872,3 +25872,51 @@ new = '''        if name in REVENUE_TABLES:
         extra += closing'''
 tests = ["tests/test_short_history.py"]
 note = "the closing line goes after the accounting basis lines"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    if (first.cell or {}).get("status") == Status.NOT_MEANINGFUL.value:  # a rule, not a gap'''
+new = '''    if (first.cell or {}).get("status") == "never":  # a rule, not a gap'''
+tests = ["tests/test_keyfigures.py"]
+note = "a not-meaningful preferred measure falls back"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    if "C" in split_mark(str((measure.cell or {}).get("mark") or "")):'''
+new = '''    if "C" == str((measure.cell or {}).get("mark") or ""):'''
+tests = ["tests/test_keyfigures.py"]
+note = "the C mark is only seen when it is alone"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    if measure.refuse_with_funds and client_funds:'''
+new = '''    if measure.refuse_with_funds and not client_funds:'''
+tests = ["tests/test_keyfigures.py"]
+note = "the single-year ROIC rule is inverted"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    return Choice(first.label, first.kind, None, (("; ".join([why, *refused]), years),))'''
+new = '''    return Choice(first.label, first.kind, None, ((why, years),))'''
+tests = ["tests/test_keyfigures.py"]
+note = "the dash note forgets the fallbacks it refused"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''    simple = (CFO_CLIENT_FUNDS_NOTE,) if funds else ()'''
+new = '''    simple = ()'''
+tests = ["tests/test_keyfigures.py"]
+note = "the simple yield forgets the client-funds cash-flow note"
+
+[[mutation]]
+task = "p8-5"
+file = "src/valor/keyfigures.py"
+old = '''                        note=FEWER_YEARS_NOTE if n != 10 else None, n=n) for n in (10, 5, 3)]'''
+new = '''                        note=FEWER_YEARS_NOTE if n != 10 else None, n=n) for n in (10, 3, 5)]'''
+tests = ["tests/test_keyfigures.py"]
+note = "the CAGR chain tries three years before five"
