@@ -25782,3 +25782,61 @@ old = '''    _gap("not_fetched: the cross-check",'''
 new = '''    _gap("not_fetched: the cross-checkX",'''
 tests = ["tests/test_report_reasons.py"]
 note = "a missing contrast source says the company was not fetched"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''        c is not None and c.get("value") is None
+        and str(c.get("reason") or "").startswith(INSUFFICIENT_HISTORY) for c in found)'''
+new = '''        (c is None or c.get("value") is None)
+        and str(c.get("reason") or "").startswith(INSUFFICIENT_HISTORY) for c in found)'''
+tests = ["tests/test_short_history.py"]
+note = "a cell that is not there counts as short history"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''    return bool(found) and all('''
+new = '''    return all('''
+tests = ["tests/test_short_history.py"]
+note = "an empty row counts as short history"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''    if not kept or len(kept) == len(entries):'''
+new = '''    if len(kept) == len(entries):'''
+tests = ["tests/test_short_history.py"]
+note = "a table may lose every row"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''.startswith(INSUFFICIENT_HISTORY) for c in found)'''
+new = '''.startswith("missing_input") for c in found)'''
+tests = ["tests/test_short_history.py"]
+note = "any gap counts as short history, not only the history family"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''    return f"{n} ejercicio" if n == 1 else f"{n} ejercicios"'''
+new = '''    return f"{n} ejercicios"'''
+tests = ["tests/test_short_history.py"]
+note = "one exercise is said in the plural"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''                 [*closing, STDEV_NOTE, *basis_extra(years, analysis)])'''
+new = '''                 [STDEV_NOTE, *basis_extra(years, analysis)])'''
+tests = ["tests/test_short_history.py"]
+note = "the stability table drops its closing line"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''rows="; ".join(dropped))]'''
+new = '''rows=", ".join(dropped))]'''
+tests = ["tests/test_short_history.py"]
+note = "the dropped rows are joined by commas, which their own labels carry"

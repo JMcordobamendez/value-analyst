@@ -19,7 +19,7 @@ from valor import reasons
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of
-from valor.model import Status
+from valor.model import INSUFFICIENT_HISTORY, Status
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
     JUDGEMENT_TEXT,
@@ -722,6 +722,37 @@ def with_float(analysis: dict[str, Any], group: str,
     return [*rows, FLOAT_VARIANT] if group == "solidity" and has_client_funds(analysis) else rows
 
 
+SHORT_HISTORY_LINE = "Sin datos por historia corta ({years}): {rows}"
+
+
+def short_history(cells: Iterable[dict[str, Any] | None]) -> bool:
+    """Every cell of a row is empty because the stored history is shorter than the figure asks for.
+    A cell that is not there says nothing about why, so it never counts."""
+    found = list(cells)
+    return bool(found) and all(
+        c is not None and c.get("value") is None
+        and str(c.get("reason") or "").startswith(INSUFFICIENT_HISTORY) for c in found)
+
+
+def history_years_text(analysis: dict[str, Any]) -> str:
+    n = (analysis.get("history") or {}).get("years_with_data") or len(analysis["fiscal_years"])
+    return f"{n} ejercicio" if n == 1 else f"{n} ejercicios"
+
+
+Entry = tuple[str, list[dict[str, Any] | None], str]  # the label of a row, its cells, its kind
+
+
+def _without_short_rows(entries: list[Entry], analysis: dict[str, Any]) -> tuple[list[Entry], list[str]]:
+    """The rows of a metrics table without the ones that are empty for short history, and the closing
+    line that names them (joined by «; »: a label may carry commas). A table whose every row would go
+    keeps them all."""
+    kept = [e for e in entries if not short_history(e[1])]
+    if not kept or len(kept) == len(entries):
+        return entries, []
+    dropped = [label for label, cells, _ in entries if short_history(cells)]
+    return kept, [SHORT_HISTORY_LINE.format(years=history_years_text(analysis), rows="; ".join(dropped))]
+
+
 def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
     years = [str(y) for y in analysis["fiscal_years"]]
     unit = f"millones de {analysis['currency']}, salvo ratios y por acción"
@@ -729,14 +760,17 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
     out = {}
     for name, (title, group, rows_def) in METRIC_GROUPS.items():
         rows_def = with_float(analysis, group, rows_def)  # the spec's variant, labelled
-        rows = [_line_row(label, [analysis["series"][group][key].get(y) for y in years], kind)
-                for key, label, kind in rows_def]
+        entries = [(label, [analysis["series"][group][key].get(y) for y in years], kind)
+                   for key, label, kind in rows_def]
+        entries, closing = _without_short_rows(entries, analysis)
+        rows = [_line_row(label, cells, kind) for label, cells, kind in entries]
         extra = [CLIENT_FUNDS_NOTE] if name == "metrics_solidity" and has_client_funds(analysis) else []
         if (name == "metrics_solidity" and has_client_funds(analysis)
                 and all(c.get("value") is None for c in _float_cells(analysis))):
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
+        extra += closing
         if name in REVENUE_TABLES:
             extra += basis_extra((int(y) for y in years), analysis)
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra)
@@ -749,14 +783,16 @@ STABILITY_ROWS = (("revenue_growth", "Crecimiento de ventas"), ("ebit_margin", "
 
 def stability_table(analysis: dict[str, Any]) -> str:
     notes, rows, cells = Notes(), [], []
-    for key, label in STABILITY_ROWS:
-        parts = analysis["stability"][key]
-        cells += parts.values()
-        rows.append([label, *(figure(parts[part], "pct", notes) for part in ("stdev", "min", "max"))])
+    entries = [(label, [analysis["stability"][key][part] for part in ("stdev", "min", "max")], "pct")
+               for key, label in STABILITY_ROWS]
+    entries, closing = _without_short_rows(entries, analysis)
+    for label, parts, _ in entries:
+        cells += parts
+        rows.append([label, *(figure(c, "pct", notes) for c in parts)])
     years = set().union(*(cell_years(c) for c in cells))
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
-                 [STDEV_NOTE, *basis_extra(years, analysis)])
+                 [*closing, STDEV_NOTE, *basis_extra(years, analysis)])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
