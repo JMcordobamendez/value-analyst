@@ -1051,6 +1051,9 @@ def cmd_own_cash(ctx: Context, args: argparse.Namespace) -> None:
         if len(rest) == 3 and rest[1] == "remove":
             if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):
                 raise CliError("usage", OWN_CASH_USAGE)
+            if any(v is not None for v in (args.fiscal_year, args.amount, args.scale, args.pdf, args.page,
+                                           args.quote, args.reason, args.url, args.published)):
+                raise CliError("usage", OWN_CASH_USAGE)
             company = _resolve_stored(ctx, rest[0])
             removed = remove_own_cash(ctx.store, company.company_id, int(rest[2]))
             _emit({**removed.as_entry(), "removed_at": removed.removed_at,

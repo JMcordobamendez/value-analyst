@@ -26883,3 +26883,134 @@ old = '''                      "report-tables", "render-note", "check-note")'''
 new = '''                      "report-tables", "render-note", "check-note", "own-cash")'''
 tests = ["tests/test_own_cash_cli.py"]
 note = "the MCP server would expose the write command"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''own_companies=[other.company_id] if other is not None else [], report=report)'''
+new = '''own_companies=[], report=report)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "own_companies emptied (the linked company's PDF is refused)"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):'''
+new = '''if not (rest[2].isdecimal() and len(rest[2]) <= 18):'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "remove accepts a non-ASCII digit id"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''rest[2].isdecimal() and len(rest[2]) <= 18):
+                raise'''
+new = '''rest[2].isdecimal()):
+                raise'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "the 18-digit bound of the remove id is dropped"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''if len(rest) == 3 and rest[1] == "remove":'''
+new = '''if len(rest) >= 2 and rest[1] == "remove":'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "a bare remove is no longer a usage error"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)'''
+new = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "reason taken out of the required options"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)'''
+new = '''given = (args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "fiscal-year taken out of the required options"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)'''
+new = '''given = (args.fiscal_year, args.scale, args.pdf, args.page, args.quote, args.reason)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "amount taken out of the required options"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)'''
+new = '''given = (args.fiscal_year, args.amount, args.pdf, args.page, args.quote, args.reason)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "scale taken out of the required options"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)'''
+new = '''given = (args.fiscal_year, args.amount, args.scale, args.page, args.quote, args.reason)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "pdf taken out of the required options"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)'''
+new = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.quote, args.reason)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "page taken out of the required options"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)'''
+new = '''given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.reason)'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "quote taken out of the required options"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''        given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)
+        if len(rest) != 1 or any(v is None for v in given):'''
+new = '''        given = (args.fiscal_year, args.amount, args.scale, args.pdf, args.page, args.quote, args.reason)
+        if any(v is None for v in given):'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "a stray positional after the ticker is ignored"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''folder=ctx.config.docs_dir / "pdf",
+            own_companies'''
+new = '''folder=ctx.config.docs_dir,
+            own_companies'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "the PDF is stored outside the pdf folder"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''    ref = company.ticker or company.company_id
+    _emit({**created.as_entry(), **report,'''
+new = '''    ref = company.ticker
+    _emit({**created.as_entry(), **report,'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "a company without ticker loses its id in the undo hint"
+
+[[mutation]]
+task = "p8-8"
+file = "src/valor/cli.py"
+old = '''            if any(v is not None for v in (args.fiscal_year, args.amount, args.scale, args.pdf, args.page,
+                                           args.quote, args.reason, args.url, args.published)):
+                raise CliError("usage", OWN_CASH_USAGE)
+'''
+new = ''''''
+tests = ["tests/test_own_cash_cli.py"]
+note = "remove ignores the options of the add form"

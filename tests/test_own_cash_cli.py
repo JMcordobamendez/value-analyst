@@ -1,7 +1,9 @@
 import io
 import json
 from contextlib import redirect_stdout
+from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from pdf_support import make_pdf
@@ -10,7 +12,8 @@ from test_owncash import GOOD, LEI, PAGE, facts
 import valor.quote as market
 from valor.cli import READ_ONLY_COMMANDS, main
 from valor.model import Source
-from valor.store import Company, Store
+from valor.runfile import sha256_file
+from valor.store import Company, Document, Store
 
 
 @pytest.fixture
@@ -121,3 +124,167 @@ def test_published_without_url_is_a_usage_error(world):
 
 def test_own_cash_is_not_a_read_command():
     assert "own-cash" not in READ_ONLY_COMMANDS
+
+
+URL = "https://example.com/r.pdf"
+FORM = "valor own-cash <company> --fiscal-year"
+
+
+def with_url(env, pdf, *extra, **changes):
+    g = GOOD | changes
+    argv = ["own-cash", "ACM", "--fiscal-year", str(g["fiscal_year"]), "--amount", g["amount"],
+            "--scale", g["scale"], "--pdf", str(pdf), "--page", str(g["page"]), "--reason", g["reason"],
+            "--url", URL, "--published", "2026-10-29", *extra]
+    for quote in g["quotes"]:
+        argv += ["--quote", quote]
+    return run(env, *argv)
+
+
+def documents(env, company=LEI):
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    try:
+        return s.documents(company)
+    finally:
+        s.close()
+
+
+def stored_before(env, pdf, *, company=LEI, **changes):
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    if company != LEI:
+        s.upsert_company(Company(company_id=company, name="Other N.V.", ticker="OTH", currency="EUR"))
+    digest = sha256_file(pdf)
+    base = {"url": f"pdf:{digest}", "company_id": company, "kind": "pdf_report", "raw_path": "raw",
+            "text_path": "text", "sha256": digest, "fetched_on": "2026-01-01", "accession": digest,
+            "filed": "2026-10-29", "detail": {"url": URL}}
+    s.upsert_document(Document(**(base | changes)))
+    s.close()
+
+
+def no_own_cash(env):
+    return run(env, "gaps", "ACM")[1]["own_cash"] == []
+
+
+def test_a_pdf_stored_for_another_company_is_refused_and_nothing_is_recorded(world):
+    env, pdf = world
+    stored_before(env, pdf, company="lei:OTHER")
+    code, out = with_url(env, pdf)
+    assert code != 0 and out["error"] == "own_cash_pdf_of_another_company"
+    assert no_own_cash(env) and documents(env) == []
+
+
+def test_a_pdf_stored_for_the_linked_company_is_kept_and_said_so(world):
+    env, pdf = world
+    stored_before(env, pdf, company="lei:OTHER")
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    me = s.company(LEI)
+    link = {"primary": "esef_xbrl", "cross_check": {"company_id": "lei:OTHER"}}
+    s.upsert_company(replace(me, detail={**me.detail, "sources": link}))
+    s.close()
+    code, out = with_url(env, pdf)
+    assert code == 0, out
+    assert out["document"] == "already stored"
+
+
+def test_a_stored_document_of_the_company_is_kept_and_said_so(world):
+    env, pdf = world
+    stored_before(env, pdf)
+    code, out = with_url(env, pdf)
+    assert code == 0, out
+    assert out["document"] == "already stored"
+
+
+def test_a_refused_command_with_a_url_leaves_no_row_no_document_and_no_file(world):
+    env, pdf = world
+    code, out = with_url(env, pdf, quotes=["Own cash excluding restricted cash for clients 549"])
+    assert code != 0 and out["error"] == "own_cash_quote_not_on_page"
+    assert no_own_cash(env) and documents(env) == []
+    assert list((Path(env["VALOR_DATA_DIR"]) / "documents").rglob("*.*")) == []
+
+
+def test_the_stored_file_lands_in_the_pdf_folder_of_the_documents(world):
+    env, pdf = world
+    assert with_url(env, pdf)[0] == 0
+    [doc] = documents(env)
+    folder = Path(env["VALOR_DATA_DIR"]) / "documents" / "pdf"
+    assert Path(doc.raw_path) == folder / f"{sha256_file(pdf)}.pdf"
+
+
+@pytest.mark.parametrize("argv", [
+    ["own-cash", "ACM", "remove", "٣"],
+    ["own-cash", "ACM", "remove", "1" * 19],
+    ["own-cash", "ACM", "remove"],
+    ["own-cash", "ACM", "remove", "1", "2"],
+])
+def test_a_malformed_remove_is_a_usage_error_and_removes_nothing(world, argv):
+    env, pdf = world
+    ident = record(env, pdf)[1]["id"]
+    assert ident == 1
+    code, out = run(env, *argv)
+    assert code == 1 and out["error"] == "usage" and FORM in out["message"]
+    [row] = run(env, "gaps", "ACM")[1]["own_cash"]
+    assert row["removed_at"] is None
+
+
+def test_a_stray_positional_in_the_add_form_is_a_usage_error_and_writes_nothing(world):
+    env, pdf = world
+    g = GOOD
+    code, out = run(env, "own-cash", "ACM", "stray", "--fiscal-year", "2026", "--amount", g["amount"],
+                    "--scale", g["scale"], "--pdf", str(pdf), "--page", "1", "--quote", g["quotes"][0],
+                    "--reason", g["reason"])
+    assert code == 1 and out["error"] == "usage" and FORM in out["message"]
+    assert no_own_cash(env)
+
+
+@pytest.mark.parametrize("missing", ["--fiscal-year", "--amount", "--scale", "--pdf", "--page", "--quote",
+                                     "--reason"])
+def test_each_missing_option_of_the_add_form_is_a_usage_error_with_the_form(world, missing):
+    env, pdf = world
+    g = GOOD
+    options = {"--fiscal-year": "2026", "--amount": g["amount"], "--scale": g["scale"], "--pdf": str(pdf),
+               "--page": "1", "--quote": g["quotes"][0], "--reason": g["reason"]}
+    argv = ["own-cash", "ACM"]
+    for name, value in options.items():
+        if name != missing:
+            argv += [name, value]
+    code, out = run(env, *argv)
+    assert code == 1 and out["error"] == "usage" and FORM in out["message"]
+    assert no_own_cash(env)
+
+
+def test_remove_refuses_the_id_of_another_company(world):
+    env, pdf = world
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    s.upsert_company(Company(company_id="lei:OTHER", name="Other N.V.", ticker="OTH", currency="EUR"))
+    s.close()
+    ident = record(env, pdf)[1]["id"]
+    assert run(env, "own-cash", "OTH", "remove", str(ident))[1]["error"] == "own_cash_not_found"
+    [row] = run(env, "gaps", "ACM")[1]["own_cash"]
+    assert row["removed_at"] is None
+
+
+def test_a_company_without_ticker_gets_its_id_in_the_undo_hint(world):
+    env, pdf = world
+    s = Store(env["VALOR_DATA_DIR"] + "/valor.sqlite")
+    s.upsert_company(Company(company_id="lei:NOTICKER", name="No Ticker N.V.", currency="EUR",
+                             detail={"source": Source.ESEF_XBRL.value}))
+    s.replace_facts("lei:NOTICKER", Source.ESEF_XBRL,
+                    [replace(f, company_id="lei:NOTICKER") for f in facts()])
+    s.close()
+    g = GOOD
+    code, out = run(env, "own-cash", "lei:NOTICKER", "--fiscal-year", "2026", "--amount", g["amount"],
+                    "--scale", g["scale"], "--pdf", str(pdf), "--page", "1", "--quote", g["quotes"][0],
+                    "--reason", g["reason"])
+    assert code == 0, out
+    assert f"valor own-cash lei:NOTICKER remove {out['id']}" in out["next"]
+
+
+@pytest.mark.parametrize("extra", [["--fiscal-year", "2020"], ["--amount", "5"], ["--scale", "lakhs"],
+                                   ["--pdf", "x.pdf"], ["--page", "1"], ["--quote", "q"], ["--reason", "r"],
+                                   ["--url", URL], ["--published", "2026-10-29"]])
+def test_remove_with_any_option_of_the_add_form_is_a_usage_error_and_removes_nothing(world, extra):
+    env, pdf = world
+    ident = record(env, pdf)[1]["id"]
+    code, out = run(env, "own-cash", "ACM", "remove", str(ident), *extra)
+    assert code == 1 and out["error"] == "usage" and FORM in out["message"]
+    [row] = run(env, "gaps", "ACM")[1]["own_cash"]
+    assert row["removed_at"] is None
