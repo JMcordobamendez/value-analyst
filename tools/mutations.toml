@@ -26212,3 +26212,86 @@ old = '''NO_FILING_TEXT = "los informes guardados no traen esta cifra de ese añ
 new = '''NO_FILING_TEXT = "no hay cuentas de ese año: la historia guardada es más corta"'''
 tests = ["tests/test_reasons.py"]
 note = "the stored-history gap says again that the year has no accounts"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''RUN = re.compile(rf"(?<![\w\-{_SEP}])(?<!\d )\d+'''
+new = '''RUN = re.compile(rf"(?<![\w\-{_SEP}])\d+'''
+tests = ["tests/test_owncash.py"]
+note = "a plain space between digits no longer hides the figure"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    return 1 <= len(parts[0]) <= 3 and all(len(p) == 3 for p in parts[1:])'''
+new = '''    return 1 <= len(parts[0]) <= 3 and all(len(p) >= 1 for p in parts[1:])'''
+tests = ["tests/test_owncash.py"]
+note = "any group after a separator counts as thousands"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    return {"liquid": format(total.value, "f"), "exceeds_liquid": amount > total.value}'''
+new = '''    return {"liquid": format(total.value, "f"), "exceeds_liquid": amount >= total.value}'''
+tests = ["tests/test_owncash.py"]
+note = "an amount equal to the cash counts as above it"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    if not any(grid.v(line, fiscal_year).value is not None for line in client_funds_lines()):'''
+new = '''    if any(grid.v(line, fiscal_year).value is not None for line in client_funds_lines()):'''
+tests = ["tests/test_owncash.py"]
+note = "the client-funds check is inverted"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    if fiscal_year not in grid.years:'''
+new = '''    if fiscal_year < 1900:'''
+tests = ["tests/test_owncash.py"]
+note = "a fiscal year that is not stored is accepted"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    found = store.conn.execute("SELECT * FROM own_cash WHERE id = ? AND company_id = ?",
+                               (own_id, company_id)).fetchone()'''
+new = '''    found = store.conn.execute("SELECT * FROM own_cash WHERE id = ?", (own_id,)).fetchone()'''
+tests = ["tests/test_owncash.py"]
+note = "remove ignores the company of the id"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/store.py"
+old = '''CREATE UNIQUE INDEX IF NOT EXISTS own_cash_active ON own_cash (company_id, fiscal_year)
+    WHERE removed_at IS NULL;'''
+new = '''CREATE UNIQUE INDEX IF NOT EXISTS own_cash_active ON own_cash (company_id, fiscal_year);'''
+tests = ["tests/test_store_v7.py", "tests/test_owncash.py"]
+note = "a removed own cash still blocks the next one"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)}:'''
+new = '''    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)} and False:'''
+tests = ["tests/test_owncash.py"]
+note = "the amount is never checked against the quotations"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''        if not _whole_figures(quote, text):'''
+new = '''        if False:'''
+tests = ["tests/test_owncash.py"]
+note = "a quotation may start or end inside a figure printed in groups"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    if store.conn.execute("SELECT 1 FROM own_cash WHERE company_id = ? AND fiscal_year = ? "
+                          "AND removed_at IS NULL", (company_id, fiscal_year)).fetchone():'''
+new = '''    if False:'''
+tests = ["tests/test_owncash.py"]
+note = "a refused second own cash writes its document before the index refuses it"

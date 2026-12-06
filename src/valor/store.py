@@ -216,7 +216,30 @@ CREATE TABLE IF NOT EXISTS share_count (
 CREATE UNIQUE INDEX IF NOT EXISTS share_count_active ON share_count (company_id) WHERE removed_at IS NULL;
 """
 
-MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6]
+# Plan 8: the share of a client-funds company's cash that is its own, read by the skill in an annual report
+# and checked by the engine (``valor own-cash``). One in force per company and fiscal year.
+SCHEMA_V7 = """
+CREATE TABLE IF NOT EXISTS own_cash (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    fiscal_year INTEGER NOT NULL,
+    amount TEXT NOT NULL,
+    printed TEXT NOT NULL,
+    scale TEXT NOT NULL,
+    pdf_sha256 TEXT NOT NULL,
+    pdf_path TEXT NOT NULL,
+    pdf_page INTEGER NOT NULL,
+    quotes TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    removed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS own_cash_active ON own_cash (company_id, fiscal_year)
+    WHERE removed_at IS NULL;
+"""
+
+MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7]
 
 
 def _code(value: str | None) -> str | None:
