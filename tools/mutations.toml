@@ -27014,3 +27014,126 @@ old = '''            if any(v is not None for v in (args.fiscal_year, args.amoun
 new = ''''''
 tests = ["tests/test_own_cash_cli.py"]
 note = "remove ignores the options of the add form"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/blocks.py"
+old = '''    return Val(f"own_cash@{y}", Decimal(entry["amount"]), Status.PDF_CHECKED_PARTIAL,'''
+new = '''    return Val(f"own_cash@{y}", Decimal(entry["amount"]), Status.OFFICIAL,'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "the own cash looks officially checked"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/blocks.py"
+old = '''               flags=frozenset({Flag.JUDGEMENT}), notes=notes,'''
+new = '''               flags=frozenset(), notes=notes,'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "the own cash is not judged"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/blocks.py"
+old = '''lambda debt, own: debt - own, financial_debt(g, y), cash)'''
+new = '''lambda debt, own: debt + own, financial_debt(g, y), cash)'''
+tests = ["tests/test_own_cash_metrics.py", "tests/test_analysis_own_cash.py"]
+note = "own cash added to the debt instead of taken off"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/blocks.py"
+old = '''    if cash.value is None:
+        return missing(f"net_debt_own_cash@{y}", OWN_CASH_NOT_RECORDED)'''
+new = '''    if False:
+        return missing(f"net_debt_own_cash@{y}", OWN_CASH_NOT_RECORDED)'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "a year with no record is wrapped as a missing input"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/market.py"
+old = '''lambda cap, debt, mi, temp, cash: cap + debt + mi + temp - cash,
+              m.cap, financial_debt(g, y), g.opt("minorities_bs", y), g.opt("temporary_equity", y),
+              own_cash(entries, y))'''
+new = '''lambda cap, debt, mi, temp, cash: cap + debt + mi + temp - cash,
+              m.cap, financial_debt(g, y), g.opt("minorities_bs", y), g.opt("temporary_equity", y),
+              liquid(g, y))'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "the adjusted EV on own cash takes off all the cash"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/market.py"
+old = '''g.opt("minorities_bs", y), g.opt("temporary_equity", y), own_cash(entries, y))'''
+new = '''g.opt("minorities_bs", y), g.opt("temporary_equity", y), liquid(g, y))'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "the conservative EV on own cash takes off all the cash"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/analysis.py"
+old = '''    entry = own.get(str(last))
+    if entry is None:
+        return None'''
+new = '''    entry = own.get(str(last))
+    if entry is not None:
+        return None'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "the market block follows the record upside down"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/analysis.py"
+old = '''            str(y): _d(blocks.net_debt_own_cash(g, y, own)) for y in shown}'''
+new = '''            str(y): _d(blocks.net_debt_own_cash(g, y, own)) for y in stored}'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "the second basis is given for years that are not shown"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/cli.py"
+old = '''    company = with_own_cash(company, own_cash_for(ctx.store, company.company_id))
+    return company'''
+new = '''    return company'''
+tests = ["tests/test_own_cash_cli.py"]
+note = "the analysis never reads the own cash"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/report.py"
+old = '''PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf", "own_cash_not_recorded")'''
+new = '''PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf")'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "an unrecorded year would be listed as an unknown"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/ratios.py"
+old = '''    if net.reason == OWN_CASH_NOT_RECORDED:  # keep the reason as it is: not wrapped as a missing input'''
+new = '''    if False:  # keep the reason as it is: not wrapped as a missing input'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "the cover of an unrecorded year is wrapped as a missing input"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/metrics/blocks.py"
+old = '''    notes = (OWN_CASH_NOTE, *((OWN_CASH_EXCEEDS_NOTE,) if entry.get("exceeds_liquid") else ()))'''
+new = '''    notes = (OWN_CASH_NOTE,)'''
+tests = ["tests/test_own_cash_metrics.py"]
+note = "the own cash never says that it exceeds the liquid assets"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/analysis.py"
+old = '''    if own:  # a second basis, only where one was recorded: nothing changes for a company without it'''
+new = '''    if True:  # a second basis, only where one was recorded: nothing changes for a company without it'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "a company with no record gets the second basis keys anyway"
+
+[[mutation]]
+task = "p8-9"
+file = "src/valor/analysis.py"
+old = '''            "fcf_simple_yield_conservative_own_cash_last5", simple["before_leases"]["last5"], conservative)}'''
+new = '''            "fcf_simple_yield_conservative_own_cash_last5", simple["before_leases"]["last5"], adjusted)}'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "the conservative simple yield on own cash is over the adjusted EV"

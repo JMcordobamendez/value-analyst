@@ -3,6 +3,7 @@ import json
 from contextlib import redirect_stdout
 from dataclasses import replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,8 @@ from pdf_support import make_pdf
 from test_owncash import GOOD, LEI, PAGE, facts
 
 import valor.quote as market
-from valor.cli import READ_ONLY_COMMANDS, main
+from valor.cli import READ_ONLY_COMMANDS, build_context, main
+from valor.config import load_config
 from valor.model import Source
 from valor.runfile import sha256_file
 from valor.store import Company, Document, Store
@@ -288,3 +290,29 @@ def test_remove_with_any_option_of_the_add_form_is_a_usage_error_and_removes_not
     assert code == 1 and out["error"] == "usage" and FORM in out["message"]
     [row] = run(env, "gaps", "ACM")[1]["own_cash"]
     assert row["removed_at"] is None
+
+
+def make_analysable(env):
+    """The test store has no chart and mapping versions (nothing fetched it): stamp the running ones."""
+    ctx = build_context(load_config(env))
+    try:
+        company = ctx.store.company(LEI)
+        detail = {**company.detail, "chart_version": ctx.chart.version,
+                  "mapping_version": ctx.mapping_for(company).version}
+        ctx.store.upsert_company(replace(company, detail=detail))
+    finally:
+        ctx.store.close()
+
+
+def test_metrics_uses_the_own_cash_while_it_is_recorded_and_not_after_removing_it(world):
+    env, pdf = world
+    make_analysable(env)
+    ident = record(env, pdf)[1]["id"]
+    out = run(env, "metrics", "ACM", "--years", "1")[1]
+    assert "net_debt_own_cash" in out["series"]["solidity"]
+    cell = out["series"]["solidity"]["net_debt_own_cash"]["2026"]
+    assert Decimal(cell["value"]) == Decimal("678000000") and cell["mark"] == "P½J"  # 137 + 1,089 - 548
+    assert out["market"]["own_cash"]["fiscal_year"] == 2026
+    assert run(env, "own-cash", "ACM", "remove", str(ident))[0] == 0
+    again = run(env, "metrics", "ACM", "--years", "1")[1]
+    assert "net_debt_own_cash" not in again["series"]["solidity"] and "own_cash" not in again["market"]

@@ -274,6 +274,13 @@ FAMILIES: tuple[Family, ...] = (
     _gap("no_figure:", "falta una cifra del criterio"),
     _gap("start_eps_not_positive", "el BPA medio inicial no es positivo"),
     _gap("per_x_pb=", "el producto del PER por el precio / valor contable"),
+    # ---- the second basis of a company with client funds (valor own-cash)
+    _gap("own_cash_not_recorded", "no se ha registrado la caja propia de ese año",
+         "sin cifra de caja propia registrada para ese año"),
+    _note("own_cash_exceeds_liquid", "la caja propia registrada supera la caja que muestra el balance: se "
+                                     "aceptó con la cita del informe"),
+    _note("own_cash", "caja propia leída de la página citada del informe y registrada a mano: es un juicio, "
+                      "no una cifra del balance"),
 )
 
 # The tuples older code (and its tests) import: derived from the registry, in its order.
@@ -309,6 +316,11 @@ DERIVED_NAMES_ES = {
     "per3": "PER sobre el BPA medio de 3 años", "price": "Precio", "price_book": "Precio / valor contable",
     "roce": "ROCE", "roe": "ROE", "roic": "ROIC", "sbc_revenue": "SBC / ventas", "shares": "Acciones",
     "tax_rate": "Tasa impositiva",
+    "adjusted_ev_own_cash": "VE ajustado (solo caja propia)",
+    "conservative_ev_own_cash": "VE conservador (solo caja propia)",
+    "net_debt_own_cash": "Deuda financiera neta (solo caja propia)",
+    "net_debt_own_cash_ebit": "Deuda neta / EBIT (solo caja propia)",
+    "own_cash": "Caja propia",
     # the figures of the averages, of the twelve months and of the prior period (latest.py, returns.py)
     "average_capital_employed": "Capital empleado medio",
     "average_equity_attrib": "Patrimonio medio atribuido a la dominante",

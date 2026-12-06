@@ -69,7 +69,7 @@ from valor.overrides import (
     overrides_for,
     remove_override,
 )
-from valor.owncash import OwnCashError, add_own_cash, own_cash_for, remove_own_cash
+from valor.owncash import OwnCashError, add_own_cash, own_cash_for, remove_own_cash, with_own_cash
 from valor.pdf import fetch as pdf_fetch
 from valor.pdf import importer as pdf_importer
 from valor.pdf import merge as pdf_merge
@@ -529,6 +529,7 @@ def _analysable(ctx: Context, ref: str) -> Company:
     if count is not None:
         latest = latest_year(_facts(ctx, company))
         company = with_share_count(company, count, latest[1] if latest else None)
+    company = with_own_cash(company, own_cash_for(ctx.store, company.company_id))
     return company
 
 

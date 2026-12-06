@@ -73,7 +73,7 @@ STDEV_NOTE = ("Desviación típica muestral (n − 1), no poblacional: de 3 a 10
               "muestra de la historia de la empresa")
 YEAR_IN_INPUT = re.compile(r"@(\d{4})")
 # Reasons that say a year is not there, not why a whole line is: left out of the omitted-line note.
-PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf")
+PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf", "own_cash_not_recorded")
 
 
 def clean(text: str) -> str:

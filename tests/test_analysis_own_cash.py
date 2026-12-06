@@ -1,0 +1,137 @@
+"""The second basis in ``analyse``: its keys, its numbers on Pluxee by hand, and that nothing else moves."""
+
+import hashlib
+import json
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from golden_support import fetch_and_read, golden_cache, stored_company, stored_facts
+from test_analysis import company, run
+from test_pluxee_golden import FLOAT, OFFICIAL, QUOTE, M, Pluxee
+
+from valor.analysis import analyse
+from valor.fx import FxBook
+from valor.store import QuoteRow
+
+D = Decimal
+# The digest of Apple's whole analysis (no own cash), taken before this task touched anything.
+APPLE_DIGEST = "713b5fd16de89847af0f83038aa8ea60dab459e9f823f5a430fc15e310aac224"
+
+
+def test_without_own_cash_the_analysis_is_what_it_was(capsys, tmp_path):
+    fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    firm = stored_company(tmp_path, "sec:0000320193")
+    quote = QuoteRow(firm.company_id, "2024-01-02T10:00:00", "agreed", D("100"), "USD", "2023-12-31", None,
+                     {"reason": None})
+    out = analyse(firm, stored_facts(tmp_path, firm.company_id), quote, FxBook({}), today=date(2024, 1, 2))
+    out.pop("fetched_on")  # the day of the capture, not a figure
+    digest = hashlib.sha256(json.dumps(out, default=str).encode()).hexdigest()
+    assert digest == APPLE_DIGEST, digest
+
+
+ENTRY = {"id": 4, "amount": "30", "printed": "30", "scale": "units", "pdf_sha256": "ab" * 32,
+         "pdf_page": 3, "exceeds_liquid": False}
+YIELDS = {"fcf_yield_adjusted_own_cash_last5", "fcf_yield_conservative_own_cash_last5",
+          "fcf_simple_yield_adjusted_own_cash_last5", "fcf_simple_yield_conservative_own_cash_last5"}
+
+
+def close(a, b):
+    assert abs(D(a) - D(b)) < D("1e-9"), (a, b)
+
+
+def test_a_company_with_no_own_cash_gets_no_second_basis():
+    out = run()
+    assert not [k for k in out["series"]["solidity"] if "own_cash" in k]
+    assert "own_cash" not in out["market"]
+
+
+def test_the_net_debt_on_own_cash_is_the_debt_less_it_and_only_where_it_was_recorded():
+    out = run(company=company(own_cash={"2023": ENTRY}))
+    solidity = out["series"]["solidity"]
+    debt, cover = solidity["net_debt_own_cash"], solidity["net_debt_own_cash_ebit"]
+    assert D(debt["2023"]["value"]) == 70 and debt["2023"]["mark"] == "P½J"  # 100 of debt less 30
+    close(D(cover["2023"]["value"]) * 50, D(solidity["net_debt_ebit"]["2023"]["value"]) * 70)  # same EBIT
+    for year in ("2014", "2022"):
+        for cells in (debt, cover):
+            assert cells[year]["value"] is None and cells[year]["reason"] == "own_cash_not_recorded"
+            assert cells[year]["status"] == "missing"
+    assert D(solidity["net_debt"]["2023"]["value"]) == 50  # the first basis, untouched
+
+
+def test_the_second_basis_is_given_for_the_years_shown_only():
+    out = run(years=3, company=company(own_cash={"2023": ENTRY}))
+    assert set(out["series"]["solidity"]["net_debt_own_cash"]) == {"2021", "2022", "2023"}
+
+
+def test_the_market_block_on_own_cash_is_the_last_year_and_has_its_four_yields():
+    out = run(company=company(own_cash={"2023": ENTRY}))
+    assert "own_cash" in out["market"]
+    block, market = out["market"]["own_cash"], out["market"]
+    assert block["fiscal_year"] == 2023 and block["entry"]["id"] == 4
+    assert D(block["cash"]["value"]) == 30 and block["cash"]["mark"] == "P½J"
+    adjusted = block["ev"]["adjusted"]
+    assert D(adjusted["value"]) == 1070  # 1,000 of market cap + 100 of debt - 30 (the first basis: 1,050)
+    assert adjusted["mark"].startswith("Q") and "own_cash" in adjusted["notes"]
+    close(D(block["ratios"]["ev_ebit"]["value"]) * 1050, D(market["ratios"]["ev_ebit"]["value"]) * 1070)
+    assert set(block["yields"]) == YIELDS
+    close(D(block["yields"]["fcf_yield_adjusted_own_cash_last5"]["value"]) * 1070,
+          D(market["yields"]["fcf_yield_adjusted_last5"]["value"]) * 1050)
+    assert D(market["ev"]["adjusted"]["value"]) == 1050  # the first basis is still there, unchanged
+
+
+def test_a_record_of_an_older_year_gives_the_cell_but_not_the_market_block():
+    out = run(company=company(own_cash={"2022": ENTRY}))
+    cells = out["series"]["solidity"]["net_debt_own_cash"]
+    assert D(cells["2022"]["value"]) == 70 and cells["2023"]["reason"] == "own_cash_not_recorded"
+    assert "own_cash" not in out["market"]
+
+
+def test_a_record_the_report_could_not_back_carries_the_note_that_says_so():
+    out = run(company=company(own_cash={"2023": ENTRY | {"exceeds_liquid": True}}))
+    assert out["market"]["own_cash"]["cash"]["notes"] == ["own_cash", "own_cash_exceeds_liquid"]
+    assert "own_cash_exceeds_liquid" in out["series"]["solidity"]["net_debt_own_cash"]["2023"]["notes"]
+
+
+# ---- Pluxee, by hand from the frozen ESEF reports ------------------------------------------------
+ST_DEBT = ["override", "PLX", "plx:CurrentBorrowingsAndFinancialDebts", "st_debt", "--from", "2026-08-31",
+           "--to", "2026-08-31", "--reason", "current borrowings: the short-term debt of the balance sheet"]
+PLX_OWN = {"2026": {"id": 1, "amount": "548000000", "printed": "548", "scale": "millions",
+                    "pdf_sha256": "ab" * 32, "pdf_page": 4, "exceeds_liquid": False}}
+
+
+@pytest.fixture(scope="module")
+def pluxee_full(tmp_path_factory):
+    return Pluxee(tmp_path_factory.mktemp("pluxee-own-cash"), [*FLOAT, ST_DEBT])
+
+
+def test_pluxee_on_own_cash_by_hand(pluxee_full):
+    # 2026 (millions of euros, frozen ESEF): st_debt 137 (override) + lt_debt 1,089 = 1,226 of financial debt;
+    # EBIT 295; own cash 548 (the figure of the annual report's page, here a stand-in); market cap
+    # 137,640,289 shares x 20 = 2,752.805780; minorities 104; no temporary equity; total liabilities
+    # 5,938; obligations to clients 3,906; FCF simple 312 / 397 / 324 (2024 to 2026), before leases
+    # 322 / 410 / 340 (the lease principal of those years: 10 / 13 / 16).
+    company_ = replace(pluxee_full.company, detail={
+        **(pluxee_full.company.detail or {}), "official_count": OFFICIAL, "own_cash": PLX_OWN})
+    out = analyse(company_, pluxee_full.all_facts, QUOTE, FxBook({}), today=date(2026, 11, 19))
+    solidity = out["series"]["solidity"]
+    assert D(solidity["net_debt_own_cash"]["2026"]["value"]) == 678 * M  # 1,226 - 548
+    assert solidity["net_debt_own_cash"]["2026"]["mark"] == "P½J"
+    cover = D(solidity["net_debt_own_cash_ebit"]["2026"]["value"])
+    assert cover.quantize(D("0.0001")) == D("2.2983")  # 678 / 295
+    assert solidity["net_debt_own_cash"]["2025"]["reason"] == "own_cash_not_recorded"
+    assert D(solidity["net_debt"]["2026"]["value"]) == -80 * M  # first basis: 1,226 - 1,306, all its cash
+    block = out["market"]["own_cash"]
+    assert D(block["ev"]["adjusted"]["value"]) == D("3534805780")  # 2,752.805780 + 1,226 + 104 - 548
+    conservative = D(block["ev"]["conservative"]["value"])
+    assert conservative == D("4340805780")  # 2,752.805780 + 5,938 - 3,906 + 104 - 548
+    assert block["ev"]["adjusted"]["mark"] == "QP½J"
+    assert D(block["ratios"]["ev_ebit"]["value"]).quantize(D("0.0001")) == D("11.9824")  # 3,534.805780 / 295
+    yields = block["yields"]
+    assert yields["fcf_yield_adjusted_own_cash_last5"]["value"] is None  # no maintenance capex to build it
+    simple = D(yields["fcf_simple_yield_adjusted_own_cash_last5"]["value"])
+    assert simple.quantize(D("0.000001")) == D("0.097412")  # (312 + 397 + 324) / 3 = 344.333 over 3,534.806
+    before = D(yields["fcf_simple_yield_conservative_own_cash_last5"]["value"])
+    assert before.quantize(D("0.000001")) == D("0.082320")  # (322 + 410 + 340) / 3 = 357.333 over 4,340.806
+    assert D(out["market"]["ev"]["adjusted"]["value"]) == D("2776805780")  # the first basis did not move

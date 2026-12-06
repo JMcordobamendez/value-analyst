@@ -8,12 +8,14 @@ a variant, never the headline; restricted cash and client funds are never subtra
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from decimal import Decimal
+from typing import Any
 
 from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing
 from valor.chart import load_chart
-from valor.model import NOT_TAGGED, Flag
+from valor.model import NOT_TAGGED, Flag, Status
 
 _LEASE_LINES = ("lease_current", "lease_noncurrent")
 # Debt concepts that already contain the finance leases (see ``leases``).
@@ -100,6 +102,34 @@ def net_debt(g: Grid, y: int) -> Val:
 def net_debt_with_noncurrent_securities(g: Grid, y: int) -> Val:
     return calc(f"net_debt_with_noncurrent_securities@{y}", lambda nd, sec: nd - sec,
                 net_debt(g, y), g.opt("marketable_noncurrent", y))
+
+
+OWN_CASH_NOT_RECORDED = "own_cash_not_recorded"
+OWN_CASH_NOTE = "own_cash"
+OWN_CASH_EXCEEDS_NOTE = "own_cash_exceeds_liquid"
+
+
+def own_cash(entries: Mapping[str, Mapping[str, Any]], y: int) -> Val:
+    """The own cash recorded with ``valor own-cash`` for fiscal year ``y``: what the company's own report says
+    it holds apart from its clients' money. Read from a PDF page and quoted by hand, so a half-checked
+    figure (P½) and always a judgement (J); a year with no record is a gap that says so."""
+    entry = entries.get(str(y))
+    if entry is None:
+        return missing(f"own_cash@{y}", OWN_CASH_NOT_RECORDED)
+    notes = (OWN_CASH_NOTE, *((OWN_CASH_EXCEEDS_NOTE,) if entry.get("exceeds_liquid") else ()))
+    return Val(f"own_cash@{y}", Decimal(entry["amount"]), Status.PDF_CHECKED_PARTIAL,
+               flags=frozenset({Flag.JUDGEMENT}), notes=notes,
+               detail={"own_cash_id": entry["id"], "pdf_page": entry["pdf_page"]})
+
+
+def net_debt_own_cash(g: Grid, y: int, entries: Mapping[str, Mapping[str, Any]]) -> Val:
+    """The financial debt less the company's own cash instead of all its cash (the cash it holds for its
+    clients is not its own): the second basis of a company with client funds. A year with no record is a
+    gap that says so, never the first basis."""
+    cash = own_cash(entries, y)
+    if cash.value is None:
+        return missing(f"net_debt_own_cash@{y}", OWN_CASH_NOT_RECORDED)
+    return calc(f"net_debt_own_cash@{y}", lambda debt, own: debt - own, financial_debt(g, y), cash)
 
 
 def _leases_untagged(g: Grid, y: int) -> bool:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from valor.calc import Grid, Val, calc, div, missing
-from valor.metrics.blocks import leases, net_debt, total_equity
+from valor.metrics.blocks import OWN_CASH_NOT_RECORDED, leases, net_debt, net_debt_own_cash, total_equity
 from valor.metrics.capex import fcf, total_capex
 from valor.model import NOT_TAGGED, Flag, Status
 
@@ -15,6 +15,13 @@ def _ratio(name: str, y: int, top: Val, bottom: Val, what: str) -> Val:
 
 def net_debt_ebit(g: Grid, y: int) -> Val:
     return _ratio("net_debt_ebit", y, net_debt(g, y), g.v("ebit", y), "ebit")
+
+
+def net_debt_own_cash_ebit(g: Grid, y: int, entries) -> Val:
+    net = net_debt_own_cash(g, y, entries)
+    if net.reason == OWN_CASH_NOT_RECORDED:  # keep the reason as it is: not wrapped as a missing input
+        return missing(f"net_debt_own_cash_ebit@{y}", OWN_CASH_NOT_RECORDED)
+    return _ratio("net_debt_own_cash_ebit", y, net, g.v("ebit", y), "ebit")
 
 
 def net_debt_leases_ebit(g: Grid, y: int) -> Val:

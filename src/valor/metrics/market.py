@@ -8,6 +8,7 @@ today's price.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -15,7 +16,7 @@ from typing import Any
 
 from valor.calc import MARKET, Grid, NotMeaningful, Val, calc, div, missing
 from valor.fx import FxBook, convert
-from valor.metrics.blocks import financial_debt, leases, liquid
+from valor.metrics.blocks import financial_debt, leases, liquid, own_cash
 from valor.model import Flag, Status
 from valor.store import Company, QuoteRow
 
@@ -216,6 +217,26 @@ def conservative_ev(g: Grid, y: int, m: Market) -> Val:
                   cap + liabilities - clients + mi + temp - cash),
               m.cap, g.v("total_liabilities", y), g.opt("client_funds_obligations", y),
               g.opt("minorities_bs", y), g.opt("temporary_equity", y), liquid(g, y))
+    return _dated(ev, g, y, m)
+
+
+def adjusted_ev_own_cash(g: Grid, y: int, m: Market, entries: Mapping[str, Mapping[str, Any]]) -> Val:
+    """The adjusted EV with the company's own cash as the only cash taken off (the second basis of a company
+    with client funds): market cap + financial debt + minorities + temporary equity - own cash."""
+    ev = calc(f"adjusted_ev_own_cash@{y}", lambda cap, debt, mi, temp, cash: cap + debt + mi + temp - cash,
+              m.cap, financial_debt(g, y), g.opt("minorities_bs", y), g.opt("temporary_equity", y),
+              own_cash(entries, y))
+    return _dated(ev, g, y, m)
+
+
+def conservative_ev_own_cash(g: Grid, y: int, m: Market, entries: Mapping[str, Mapping[str, Any]]) -> Val:
+    """The conservative EV (every liability but the client obligations counts as debt) with the company's own
+    cash as the only cash taken off."""
+    ev = calc(f"conservative_ev_own_cash@{y}",
+              lambda cap, liabilities, clients, mi, temp, cash: (
+                  cap + liabilities - clients + mi + temp - cash),
+              m.cap, g.v("total_liabilities", y), g.opt("client_funds_obligations", y),
+              g.opt("minorities_bs", y), g.opt("temporary_equity", y), own_cash(entries, y))
     return _dated(ev, g, y, m)
 
 

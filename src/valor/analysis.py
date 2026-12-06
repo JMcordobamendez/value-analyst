@@ -6,7 +6,7 @@ exchange rates, and returns a JSON-ready dict of ``Val`` records. It never touch
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date
 from decimal import Decimal
 from functools import partial
@@ -111,6 +111,31 @@ def _quote_block(quote: QuoteRow | None) -> dict[str, Any] | None:
             "sources": sources}
 
 
+def _own_cash_market(g: Grid, last: int, m: mk.Market, own: Mapping[str, Mapping[str, Any]],
+                     norm: dict[str, dict[str, Val]],
+                     simple: dict[str, dict[str, Val]]) -> dict[str, Any] | None:
+    """The market block on the second basis (the company's own cash instead of all its cash), for the last
+    year only: the EV is of today's balance sheet. None when that year has no record."""
+    entry = own.get(str(last))
+    if entry is None:
+        return None
+    adjusted = mk.adjusted_ev_own_cash(g, last, m, own)
+    conservative = mk.conservative_ev_own_cash(g, last, m, own)
+    yields = {
+        "fcf_yield_adjusted_own_cash_last5": mk.fcf_yield(
+            "fcf_yield_adjusted_own_cash_last5", norm["fcf"]["last5"], adjusted),
+        "fcf_yield_conservative_own_cash_last5": mk.fcf_yield(
+            "fcf_yield_conservative_own_cash_last5", norm["fcf_before_leases"]["last5"], conservative),
+        "fcf_simple_yield_adjusted_own_cash_last5": mk.fcf_yield(
+            "fcf_simple_yield_adjusted_own_cash_last5", simple["flow"]["last5"], adjusted),
+        "fcf_simple_yield_conservative_own_cash_last5": mk.fcf_yield(
+            "fcf_simple_yield_conservative_own_cash_last5", simple["before_leases"]["last5"], conservative)}
+    return {"fiscal_year": last, "entry": dict(entry), "cash": _d(blocks.own_cash(own, last)),
+            "ev": {"adjusted": _d(adjusted), "conservative": _d(conservative)},
+            "ratios": {"ev_ebit": _d(mk.ev_ebit(g, last, adjusted))},
+            "yields": {k: _d(v) for k, v in yields.items()}}
+
+
 def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
             years: int = 10, today: date, fcf_window: int | None = None,
             lynch: str | None = None, cost_of_capital: Decimal = COST_OF_CAPITAL) -> dict[str, Any]:
@@ -138,6 +163,12 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
 
     series = {group: {name: {str(y): _d(fn(g, y)) for y in shown} for name, fn in metrics.items()}
               for group, metrics in YEARLY.items()}
+    own = (company.detail or {}).get("own_cash") or {}
+    if own:  # a second basis, only where one was recorded: nothing changes for a company without it
+        series["solidity"]["net_debt_own_cash"] = {
+            str(y): _d(blocks.net_debt_own_cash(g, y, own)) for y in shown}
+        series["solidity"]["net_debt_own_cash_ebit"] = {
+            str(y): _d(ratios.net_debt_own_cash_ebit(g, y, own)) for y in shown}
 
     def per_year(fn: Yearly) -> dict[int, Val]:
         return {y: fn(g, y) for y in stored}
@@ -173,6 +204,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     yields["fcf_simple_yield_conservative_last5"] = mk.fcf_yield(
         "fcf_simple_yield_conservative_last5", simple["before_leases"]["last5"],
         evs["conservative"])
+    own_market = _own_cash_market(g, last, m, own, norm, simple)
 
     return {
         "company": company.name, "ticker": company.ticker, "currency": company.currency,
@@ -203,7 +235,8 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
             "yields": {k: _d(v) for k, v in yields.items()},
             "ratios": {"per": _d(mk.per(g, last, m)),
                        "ev_ebit": _d(mk.ev_ebit(g, last, evs["adjusted"])),
-                       "price_book": _d(mk.price_book(g, last, m))}},
+                       "price_book": _d(mk.price_book(g, last, m))},
+            **({"own_cash": own_market} if own_market else {})},
         "xbrl_lag": lag,
         "warnings": xbrl_lag_warnings(lag) + discontinued.warnings(
             f for f in facts if f.fiscal_year in stored),  # as the means and counts, all years

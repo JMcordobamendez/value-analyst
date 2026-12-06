@@ -364,6 +364,9 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'cagr_end_not_positive': (
         'un extremo del crecimiento compuesto no es positivo: no significativo'
     ),
+    'own_cash_not_recorded': (
+        'no se ha registrado la caja propia de ese año'
+    ),
 }
 
 def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():
