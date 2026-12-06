@@ -191,10 +191,10 @@ REAL_CODES = [
     ("pdf_check_failed:other", "informe PDF: una comprobación de la cifra falló y no se toma"),
     # derive.py and fx.py
     ("component_unusable:total_equity",
-     "«Patrimonio neto total» está en el informe pero no tiene una cifra que se pueda usar"),
+     "«Patrimonio neto total» está en el informe, pero sin un valor que se pueda usar"),
     ("missing_input:total_liabilities@2021(component_unusable:total_equity)",
-     "falta «Total pasivo» de 2021: «Patrimonio neto total» está en el informe pero no tiene una "
-     "cifra que se pueda usar"),
+     "falta «Total pasivo» de 2021: «Patrimonio neto total» está en el informe, pero sin un "
+     "valor que se pueda usar"),
     ("contradiction:st_borrowings_total_below_commercial_paper",
      "los préstamos a corto plazo en total son menores que los pagarés que incluyen: "
      "el informe se contradice"),
@@ -203,7 +203,8 @@ REAL_CODES = [
      "el informe se contradice"),
     ("contradiction:something_new", "las cifras del informe se contradicen"),
     ("fx_stale:USD@2024-06-30",
-     "el último tipo de cambio guardado es de más de una semana antes de la fecha: no se convierte"),
+     "el último tipo de cambio guardado es anterior en más de una semana a la fecha de la cifra: "
+     "no se convierte"),
     ("fx_coverage:USD@2024-01-01..2024-12-31",
      "los tipos de cambio guardados no cubren todo el periodo (faltan datos en los extremos o hay un "
      "hueco largo): no se calcula la media"),
@@ -242,9 +243,10 @@ def test_the_unknowns_sentence_of_each_sub_family_says_what_the_code_means():
     assert "no se pudo comprobar" in explain("per_share_refused:share_count_check:not_recorded")
     assert "no casa" not in explain("per_share_refused:share_count_check:not_available")
     assert explain("component_unusable:total_equity") == (
-        "una cifra de la que se deriva está en el informe pero no tiene una cifra que se pueda usar")
+        "una de las cifras con las que se calcula está en el informe, pero sin un valor que se pueda usar")
     assert explain("fx_stale:USD@2024-06-30") == (
-        "el último tipo de cambio guardado es de más de una semana antes de la fecha: no se convierte")
+        "el último tipo de cambio guardado es anterior en más de una semana a la fecha de la cifra: "
+        "no se convierte")
 
 
 def test_gap_text_holds_no_note_and_judgement_text_only_the_shown_ones():
@@ -260,6 +262,104 @@ def test_a_graham_reason_with_a_year_list_without_figure_is_read():
 def test_a_window_with_several_holes_names_every_year_it_lacks():
     assert cell_sentence("non_contiguous_years:fcf_last5(2019, 2021)") == (
         "faltan años en mitad de la ventana: 2019, 2021")
+
+
+FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family whose cell sentence differs
+    'insufficient_history': (
+        'historia insuficiente: no hay años bastantes para calcularla'
+    ),
+    'missing_input:price': (
+        'falta el precio: sin cotización guardada o sin tipo de cambio para convertirla'
+    ),
+    'denominator<=0': (
+        'denominador nulo o negativo: no significativa'
+    ),
+    'not_tagged_but_ifrs16_lease_liabilities_reported': (
+        'la empresa tiene arrendamientos NIIF 16 y no etiqueta el principal pagado'
+    ),
+    'not_tagged_but_interest_expense_reported': (
+        'la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo'
+    ),
+    'not_tagged': (
+        'la empresa no da esta línea en su informe'
+    ),
+    'no_mapping': (
+        'un concepto del informe sin mapear a la línea'
+    ),
+    'not_read_in_pdf': (
+        'una línea que el informe PDF no dio, en un año cuyo estado imprime una fila que '
+        'ninguna etiqueta leyó: no se toma como cero'
+    ),
+    'label_not_mapped': (
+        'una etiqueta del informe PDF que ninguna línea del plan reconoce: no se lee'
+    ),
+    'pdf_check_failed:printed': (
+        'informe PDF, comprobación fallida (printed): la cifra impresa no se pudo leer como '
+        'número'
+    ),
+    'pdf_check_failed:not_consolidated': (
+        'informe PDF, comprobación fallida (not_consolidated): la cifra no es de las cuentas '
+        'consolidadas'
+    ),
+    'pdf_check_failed:text_lookup': (
+        'informe PDF, comprobación fallida (text_lookup): la cifra no aparece en la capa de '
+        'texto de la página'
+    ),
+    'pdf_check_failed:duplicate_disagrees': (
+        'informe PDF, comprobación fallida (duplicate_disagrees): la misma línea se lee dos '
+        'veces con valores distintos'
+    ),
+    'pdf_check_failed:sign': (
+        'informe PDF, comprobación fallida (sign): el signo de la cifra no es el que el plan '
+        'guarda para la línea'
+    ),
+    'pdf_check_failed:identity': (
+        'informe PDF, comprobación fallida (identity): la cifra rompe una identidad contable '
+        'del informe'
+    ),
+    'pdf_check_failed:table_shape': (
+        'informe PDF, comprobación fallida (table_shape): la tabla no tiene la forma que se '
+        'esperaba'
+    ),
+    'pdf_check_failed:scale': (
+        'informe PDF, comprobación fallida (scale): la escala de la tabla (miles, millones) no '
+        'cuadra'
+    ),
+    'pdf_check_failed:currency': (
+        'informe PDF, comprobación fallida (currency): la moneda de la cifra no cuadra con la '
+        'del informe'
+    ),
+    'pdf_check_failed:comparative': (
+        'informe PDF, comprobación fallida (comparative): la cifra no coincide con el '
+        'comparativo de otro informe'
+    ),
+    'pdf_check_failed:esef_overlap': (
+        'informe PDF, comprobación fallida (esef_overlap): la cifra no coincide con el año que '
+        'el primer informe ESEF etiqueta'
+    ),
+    'pdf_check_failed:no_check': (
+        'informe PDF, comprobación fallida (no_check): ninguna comprobación ata la cifra: el '
+        'total de una nota que no se pudo cotejar con el estado ni con la cifra oficial'
+    ),
+    'ambiguous_concept:': (
+        'concepto ambiguo: puede ser la línea, otra línea parecida o un total que las suma'
+    ),
+    'note_only': (
+        'solo en las notas del informe ESEF: texto sin cifra etiquetada'
+    ),
+    'cagr_start_not_positive': (
+        'un extremo del crecimiento compuesto no es positivo: no significativo'
+    ),
+    'cagr_end_not_positive': (
+        'un extremo del crecimiento compuesto no es positivo: no significativo'
+    ),
+}
+
+def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():
+    differing = {f.prefix for f in FAMILIES if f.family != f.cell}
+    assert differing == set(FAMILY_SENTENCES), differing ^ set(FAMILY_SENTENCES)
+    for prefix, sentence in FAMILY_SENTENCES.items():
+        assert explain(prefix) == sentence, prefix
 
 
 # ---- the closure: every head the engine can write has a family ---------------------------------
@@ -318,6 +418,20 @@ def _code_like(head: str) -> bool:
     return re.match(r"^[a-z][a-z0-9]*(?:[_:+=][\w:.+=<>@|-]*)?$", head) is not None
 
 
+def _note_elements(node: ast.AST) -> list[ast.AST]:
+    """The elements of a notes argument: a tuple or list, a comprehension, the branches of a
+    conditional and what a ``*`` spreads."""
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return [e for element in node.elts for e in _note_elements(element)]
+    if isinstance(node, ast.Starred):
+        return _note_elements(node.value)
+    if isinstance(node, (ast.ListComp, ast.GeneratorExp)):
+        return _note_elements(node.elt)
+    if isinstance(node, ast.IfExp):
+        return [*_note_elements(node.body), *_note_elements(node.orelse)]
+    return [node]
+
+
 def engine_heads(root: Path = SRC) -> set[str]:
     constants, heads = _constants(root), set()
     for path in sorted(root.rglob("*.py")):
@@ -326,9 +440,9 @@ def engine_heads(root: Path = SRC) -> set[str]:
                     isinstance(e, ast.Starred) and _is_notes(e.value) for e in node.elts):
                 for element in node.elts:  # ``(*notes, "price_before_balance")``
                     heads.update(h for h in _head(element, constants) if _code_like(h))
-            if (isinstance(node, ast.Assign) and any(_is_notes(t) for t in node.targets)
-                    and isinstance(node.value, (ast.Tuple, ast.List))):
-                for element in node.value.elts:  # ``notes = ["ltm:fy+ytd-prior_ytd"]``
+            if ((isinstance(node, ast.Assign) and any(_is_notes(t) for t in node.targets))
+                    or (isinstance(node, ast.AnnAssign) and _is_notes(node.target) and node.value)):
+                for element in _note_elements(node.value):  # ``notes = ["ltm:fy+ytd-prior_ytd"]``
                     heads.update(h for h in _head(element, constants) if _code_like(h))
             if not isinstance(node, ast.Call):
                 continue
@@ -347,12 +461,10 @@ def engine_heads(root: Path = SRC) -> set[str]:
                     heads.update(_head(element, constants))
             if name == "NotMeaningful" and node.args:
                 heads.update(_head(node.args[0], constants))
-            if name == "calc":
-                for kw in node.keywords:
-                    if kw.arg == "notes" and isinstance(kw.value, (ast.List, ast.Tuple)):
-                        for element in kw.value.elts:
-                            heads.update(_head(element, constants))
-            for kw in node.keywords:
+            for kw in node.keywords:  # ``Val(notes=(…))``, ``replace(v, notes=(…))``, ``calc(notes=[…])``
+                if kw.arg == "notes":
+                    for element in _note_elements(kw.value):
+                        heads.update(h for h in _head(element, constants) if _code_like(h))
                 if kw.arg == "reason":
                     heads.update(_head(kw.value, constants))
     return {h for h in heads if h and h not in DYNAMIC}
@@ -390,6 +502,8 @@ def test_a_head_nobody_registered_would_fail_the_closure(monkeypatch):
     ("metrics/market.py", '"price_given_by_hand"', "notes.append"),
     ("latest.py", '"ltm:fy+ytd-prior_ytd"', "notes ="),
     ("metrics/returns.py", '"numerator_attributable_profit_over_consolidated_revenue"', "_margin"),
+    ("metrics/market.py", '"official_share_count"', "Val(notes=(…))"),
+    ("calc.py", 'f"basis_break:{e[\'id\']}@{year}"', "calc(notes=[… for …])"),
 ])
 def test_the_scanner_finds_a_made_up_head_injected_into_a_copy_of_the_engine(tmp_path, source, old, how):
     """The closure is only as good as its scanner: a head written through any of these calls of a real

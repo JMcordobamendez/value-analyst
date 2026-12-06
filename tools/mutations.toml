@@ -25650,3 +25650,19 @@ old = '''    _gap("quote_disagree", "las fuentes'''
 new = '''    _gap("quote_", "las fuentes'''
 tests = ["tests/test_reasons.py"]
 note = "a quote state loses its own sentence to the generic one"
+
+[[mutation]]
+task = "p8-2"
+file = "tests/test_reasons.py"
+old = '''                if kw.arg == "notes":'''
+new = '''                if kw.arg == "notesx":'''
+tests = ["tests/test_reasons.py"]
+note = "the scanner stops reading the notes argument of Val(...), replace(...) and calc(...)"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''"concepto ambiguo: puede ser la línea, otra línea parecida o un total que las suma",'''
+new = '''"concepto ambiguo: puede ser la línea, su hermana o la suma de ambas",'''
+tests = ["tests/test_reasons.py"]
+note = "the family sentence of an ambiguous concept says «su hermana» again"

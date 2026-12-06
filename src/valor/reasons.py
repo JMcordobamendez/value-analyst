@@ -132,8 +132,7 @@ FAMILIES: tuple[Family, ...] = (
     _gap("conflict", "las fuentes dan valores distintos para esta línea"),
     # derive.py: a figure the engine derives (a sum or an accounting identity) and is refused
     _gap("component_unusable:",
-         "una cifra de la que se deriva está en el informe pero no tiene una cifra que se pueda usar",
-         "una cifra de la que se deriva está en el informe pero no tiene una cifra que se pueda usar"),
+         "una de las cifras con las que se calcula está en el informe, pero sin un valor que se pueda usar"),
     _gap("contradiction:st_borrowings_total_below_commercial_paper",
          "los préstamos a corto plazo en total son menores que los pagarés que incluyen: "
          "el informe se contradice"),
@@ -180,7 +179,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("quote_", "la cotización guardada no sirve"),
     _gap("fx_unavailable", "sin tipo de cambio guardado para esa fecha"),
     _gap("fx_stale:",
-         "el último tipo de cambio guardado es de más de una semana antes de la fecha: no se convierte"),
+         "el último tipo de cambio guardado es anterior en más de una semana a la fecha de la cifra: "
+         "no se convierte"),
     _gap("fx_coverage:",
          "los tipos de cambio guardados no cubren todo el periodo (faltan datos en los extremos o hay un "
          "hueco largo): no se calcula la media"),
@@ -232,16 +232,16 @@ FAMILIES: tuple[Family, ...] = (
     _note("price_check_date_inferred", "precio contrastado con otra fuente, con la fecha inferida",
           shown=False),
     _note("price_not_checked", "precio sin contrastar con otra fuente", shown=False),
-    # the basis of a conversion to euros is read on the line of the figure, not in ``unknowns``
+    # not printed by any table today (the conversion basis lives in the notes of the figure)
     _note("converted_", "precio convertido a la moneda del informe con el tipo de cambio guardado",
           shown=False),
     _note("fx:", "cifra convertida a euros con el tipo de cambio guardado", shown=False),
-    # the twelve months: the legend of the sources explains them, not ``unknowns``
-    _note("ltm:mixed_sources", "los doce meses mezclan piezas de dos fuentes (ESEF y PDF)", shown=False),
+    # not printed by any table today (``report.py`` only names ``ltm:mixed_sources`` in a legend line)
+    _note("ltm:mixed_sources", "los doce meses mezclan piezas de dos fuentes distintas", shown=False),
     _note("ltm:fy+ytd-prior_ytd",
           "doce meses: el último ejercicio, más lo que va de año, menos lo mismo del año anterior",
           shown=False),
-    # said once under the margin table itself
+    # not printed by any table today
     _note("numerator_attributable_profit_over_consolidated_revenue",
           "beneficio atribuido a la dominante sobre ingresos consolidados: con minoritarios no abarcan "
           "lo mismo", shown=False),
@@ -376,7 +376,7 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False) -> tuple[
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
         return f"no significativa: {subject} es cero o negativo", ()
     if found := _COMPONENT_UNUSABLE.match(code):
-        return f"«{name_es(found[1])}» está en el informe pero no tiene una cifra que se pueda usar", ()
+        return f"«{name_es(found[1])}» está en el informe, pero sin un valor que se pueda usar", ()
     if found := _FILING_MISSING.match(code):  # the engine writes filing_missing:<line>@<year> (calc.py)
         if dated:
             return "falta el informe de ese año en mitad de la serie", ()
