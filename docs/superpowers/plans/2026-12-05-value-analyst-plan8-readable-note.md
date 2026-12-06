@@ -19,7 +19,7 @@ Y, por encima, la versión de la plantilla (`template_version` en la ejecución;
 
 **Pasos que necesitan a una persona o al controlador.**
 - **[controlador]** Task 17 (medida antes y después sobre copias de la carpeta de datos), Task 18 (copia de seguridad, fusión local, migración del almacén real, reinicio del servidor MCP) y Task 20 (decisión 0014, `docs/PENDIENTES.md`, README).
-- **[Josemi]** Task 19 (la nota nueva de pago de Pluxee, tope 40 USD, y la prueba de lectura) y su «adelante» a la Task 18.
+- **[Josemi]** Task 19 (la nota nueva de pago de Pluxee, tope 40 USD, y la prueba de lectura): el controlador le avisa en una línea antes de empezar. La Task 18 no espera un «adelante» aparte (las fusiones locales están autorizadas; la copia fechada va antes).
 - Las Tasks 1 a 16 no usan red, ni la carpeta de datos real, ni la configuración real, ni ningún documento fuera de `tests/golden/`.
 
 ## Prerrequisitos (los pone una persona, no el plan)
@@ -596,6 +596,8 @@ def test_the_four_examples_of_the_spec_read_in_plain_spanish():
         "no hay cuentas de 2016: la historia guardada es más corta")
     assert cell_sentence("insufficient_history:needs_3_meaningful_years") == (
         "hacen falta al menos 3 años con significado")
+    assert cell_sentence("filing_missing:total_equity@2018") == (
+        "falta el informe de 2018 en mitad de la serie")
 
 
 def test_a_nested_reason_translates_its_inside_with_the_same_registry():
@@ -1182,6 +1184,7 @@ _HISTORY = (
 )
 _NON_CONTIGUOUS = re.compile(r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$")
 _DENOMINATOR = re.compile(r"^denominator<=0:(\w+)$")
+_FILING_MISSING = re.compile(r"^filing_missing:[^@]+@(\d{4})$")
 
 
 def _lines(raw: str) -> str:
@@ -1221,6 +1224,10 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False) -> tuple[
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
         return f"no significativa: {subject} es cero o negativo", ()
+    if found := _FILING_MISSING.match(code):  # the engine writes filing_missing:<line>@<year> (calc.py)
+        if dated:
+            return "falta el informe de ese año en mitad de la serie", ()
+        return "falta el informe de {years} en mitad de la serie", (int(found[1]),)
     family = _family(code)
     if family is None:
         return UNTRANSLATED.format(code=code), ()
@@ -1532,11 +1539,11 @@ Y **actualizar** las pruebas que fijaban un código crudo, con el texto nuevo (c
 - `:683`: `- [1] no se sabe en qué base estaba la cifra original`.
 - `:755`: `- [1] la historia guardada es más corta de lo que hace falta`.
 
-**Las pruebas que se ponen en rojo a propósito**, además de las de arriba (medidas aplicando las Tasks 1 a 3 sobre `main` `1cfcf43`, con las tres puertas de golden: **65** en rojo; el implementador rehace la lista con `… pytest -q 2>&1 | grep FAILED` y la coteja con esta). **Regla:** una prueba que fijaba un código crudo, el sufijo «(códigos)» de la línea del precio o el «(EV <= 0)» se actualiza **al texto exacto nuevo** (el que imprime la tabla); nunca se afloja (ni `in` donde había `==`, ni una expresión regular donde había un texto): una prueba aflojada esconde una regresión. Líneas de `def`:
+**Las pruebas que se ponen en rojo a propósito**, además de las de arriba (medidas aplicando las Tasks 1 a 3 sobre `main` `1cfcf43`, con las tres puertas de golden: **65** en rojo según el planificador, **62** según la segunda revisión; los números de línea de abajo son los de `main` antes de las Tasks 1 y 2, así que cada prueba se busca por su nombre; el implementador rehace la lista con `… pytest -q 2>&1 | grep FAILED` y la coteja con esta). **Regla:** una prueba que fijaba un código crudo, el sufijo «(códigos)» de la línea del precio o el «(EV <= 0)» se actualiza **al texto exacto nuevo** (el que imprime la tabla); nunca se afloja (ni `in` donde había `==`, ni una expresión regular donde había un texto): una prueba aflojada esconde una regresión. Líneas de `def`:
 - `tests/test_report.py` (39): 83, 103, 173, 233, 291, 350, 373 (las seis variantes del «EV <= 0»: la nota es la frase nueva, sin sufijo), 439, 457, 467, 535, 553, 562, 577, 584, 599, 639, 677, 772, 776, 841, 937, 974, 995, 1014, 1066, 1075, 1151, 1207, 1234, 1246, 1256, 1275, 1308, 1553, 1579, 1588, 1601, 1674. Entre ellas, las del precio: `test_each_price_note_has_its_own_sentence` (cuatro variantes), `test_the_market_table_is_exactly_this_with_every_label_kind_window_and_balance_date`, `test_the_market_table_says_when_the_price_precedes_the_balance_sheet_and_the_filing_is_pending`, `test_the_summary_carries_the_price_line_and_the_balance_date_of_its_ev_yields`, `test_the_summary_price_line_says_when_the_price_precedes_the_balance_sheet`, `test_the_summary_notes_come_in_this_order_price_balance_asc_606`, `test_a_hand_price_is_said_under_the_graham_table_when_per_or_price_book_use_it`, `test_the_hand_price_line_names_the_source_the_person_said_they_read`, `test_a_price_older_than_the_interim_balance_is_said_under_the_ltm_ratios`; y las de Graham (`test_the_graham_table_lists_the_verdicts_the_figures_and_the_years`, `test_the_graham_figures_take_the_currency_of_the_data_and_the_kind_of_each_figure`, `test_the_graham_product_of_per_and_price_book_is_in_spanish_format_never_a_raw_decimal` y `test_the_graham_text_cannot_close_an_anchor_or_break_a_row`).
 - `tests/test_report_golden.py` (6): 124, 138 (las dos variantes AAPL/KO), 151, 165, 183, 255 (el motivo de Graham, `insufficient_history:9_of_10_years`, la línea del precio, `missing_input:marketable_current@2025(…)`, `denominator<=0:cfo_prior`).
 - `tests/test_golden_peers.py` (3): 318, 339, 376. La de 318 fija `TABLE_NAMES` (línea 54), los nombres de los bloques según dónde corta la página cada tabla: con frases más cortas y notas agrupadas la tabla de crecimiento deja de partirse (`metrics_growth_1` y `_2` pasan a `metrics_growth`) y `compare_2` desaparece. **Se actualiza `TABLE_NAMES` a lo que imprime el motor** y se comprueba a mano que solo se movió la numeración `_N` de un trozo (que un nombre base aparezca o desaparezca es una regresión). Las Tasks 4, 6 y 10 lo mueven otra vez: cada una repite esa comprobación.
-- `tests/test_report_cli.py` (2): 99, 150. `tests/test_references.py` (1): 58 (`test_what_the_engine_says_about_a_figure_is_beside_it_not_inside_the_sentence`). `tests/test_analysis.py` (1): 607 (`test_a_missing_report_is_named_in_the_windows_the_counts_and_the_footnotes`: la nota ya no dice `filing_missing:total_equity@2018` sino la frase de familia con el año).
+- `tests/test_report_cli.py` (2): 99, 150. `tests/test_references.py` (1): 58 (`test_what_the_engine_says_about_a_figure_is_beside_it_not_inside_the_sentence`). `tests/test_analysis.py` (1): 607 (`test_a_missing_report_is_named_in_the_windows_the_counts_and_the_footnotes`: la nota ya no dice `filing_missing:total_equity@2018` sino exactamente `falta el informe de 2018 en mitad de la serie`, la rama `_FILING_MISSING` de `cell_text`).
 - `tests/test_pdfreport.py:26`, el ayudante `block`, **no se afloja ni se reajusta con números de página**: `Notes.items` es ahora una propiedad (una lista nueva en cada lectura) y `footnotes.items.extend(...)` ya no añade nada, sin error: las tres pruebas de presupuesto de página (`test_the_page_holds_the_forty_three_lines_the_budget_was_measured_with` y las dos `[34-3]`, `[27-10]`) dan 37 líneas en vez de 43. La línea se cambia a
   ```python
       for i in range(notes):
@@ -5395,7 +5402,7 @@ Parte B de la spec, el último eslabón: una caja propia es un juicio que la ski
 - No cambian, y el plan lo comprueba: `tests/test_peer_share_count.py` (llama `_count_name(c)` con un argumento: por eso `key` tiene valor por defecto) y el bloque `counts = sorted(...)` de `cmd_report_tables` (lo guardan las filas `p7-final`)
 
 **Interfaces**
-- Consumes: `owncash.OwnCash.as_entry() (Task 7), `owncash.own_cash_for`, `owncash.TRANSLATED`; `sharecount`-style entries (`id`, `pdf_path`, `pdf_page`, `pdf_sha256`, `text_path`, `text_sha256`); la orden `valor own-cash` (Task 8).
+- Consumes: `owncash.OwnCash.as_entry()` (Task 7), `owncash.own_cash_for`, `owncash.TRANSLATED`; `sharecount`-style entries (`id`, `pdf_path`, `pdf_page`, `pdf_sha256`, `text_path`, `text_sha256`); la orden `valor own-cash` (Task 8).
 - Produces:
   - `runfile.JUDGEMENT_KINDS` con cinco claves; `judgements_of(run)["own_cash"]`; `build_run(...)["judgements"]["own_cash"]`.
   - `interrogation.MANDATORY_KINDS`, `TURN_OFFSET`, `SHOWN_KIND`, `REMOVE_COMMAND`, `NOT_REMOVED` con la clave `own_cash`; `interrogation.NO_FETCH: tuple[str, ...]`; `interrogation.PAGE_SOURCES: dict[str, str]`; `interrogation._judgement_page(run, ident, cache) -> Source | None` (antes `_share_count_page`).
@@ -8937,12 +8944,16 @@ git merge main -m "Merge main into feat/plan8-note" -m "$TRAILERS"
 - [ ] **Step 2: Preparar el «antes», las copias y las funciones**
 
 ```bash
+MAIN=/home/josemi/Software/Repos/value-analyst
 M=/home/josemi/valor-plan8-medida
 mkdir -p "$M/antes" && git -C "$MAIN" archive main src | tar -x -C "$M/antes"     # el motor de main, solo su src
+test -f "$M/antes/src/valor/__init__.py" || { echo "el «antes» no tiene src: PARAR"; exit 1; }  # sin él, la instalación editable importaría el src de main en silencio
 cat > "$M/vars.sh" <<'SH'
 W=/home/josemi/Software/Repos/value-analyst/.worktrees/plan8
 MAIN=/home/josemi/Software/Repos/value-analyst
 M=/home/josemi/valor-plan8-medida
+TRAILERS='Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018sEc4ryqriprzoMZEF8pvu'
 val() {   # val <src del motor> <carpeta de datos> <argumentos de valor...>
   PYTHONPATH="$1/src" VALOR_OFFLINE=1 VALOR_DATA_DIR="$2" "$W/.venv/bin/python" \
     -c 'import sys; from valor.cli import main; sys.exit(main())' "${@:3}"
@@ -8952,7 +8963,7 @@ args() {   # args <ejecución congelada>  ->  la línea de opciones de report-ta
 }
 SH
 . "$M/vars.sh"
-pgrep -af '[v]alor' || echo "ningún proceso de valor"
+pgrep -af 'bin/[v]alor|valor[.]mcpserver' || echo "ningún proceso de valor"  # [v]: the pattern does not match this shell's own line
 cp -a /home/josemi/valor-entregas/datos "$M/origen-sesion"      # solo se lee: se copia FUERA de valor-entregas
 cp -a "$HOME/.local/share/valor" "$M/origen-usuario"
 for D in "$M/origen-sesion" "$M/origen-usuario"; do
@@ -9114,7 +9125,7 @@ VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 .v
 .venv/bin/ruff check .
 git -C "$MAIN" status --porcelain                     # vacío: nada sin confirmar en main
 git -C "$MAIN" rev-parse main > "$M/main-antes.txt"   # para la vuelta atrás
-pgrep -af '[v]alor' || echo "ningún proceso de valor"
+pgrep -af 'bin/[v]alor|valor[.]mcpserver' || echo "ningún proceso de valor"  # [v]: the pattern does not match this shell's own line
 ```
 Esperado: todo en verde y limpio. **Si `pgrep` lista un proceso de `valor` (un `valor-mcp` de un cliente, por ejemplo), el controlador se detiene aquí y se lo dice a Josemi**: no se cierra nada.
 
@@ -9161,7 +9172,7 @@ PY
 - [ ] **Step 5: Reiniciar el servidor MCP y la skill**
 
 ```bash
-pgrep -af '[v]alor-mcp' || echo "ningún servidor MCP en marcha (el README dice que no está desplegado)"
+pgrep -af 'bin/[v]alor-mcp|valor[.]mcpserver' || echo "ningún servidor MCP en marcha (el README dice que no está desplegado)"
 ```
 Si hay un proceso, **no se cierra** (decisión 4): se le dice a Josemi que ya se puede reiniciar y el reinicio lo hace él o el cliente que lo lanzó; después se comprueba con una llamada a la herramienta `status` que responde con las mismas empresas. Un servidor que se lanzara **antes** de migrar daría el error de versión: por eso este paso va después del 4. Para la skill: `claude plugin --help` y el subcomando de actualizar; después se reinicia la sesión de Claude Code y se mira que la instalación lleva la sección «Own cash» y el contrato nuevo (la Task 14 mete la sección en `references/esef.md`; no hay un `own-cash.md`): `grep -c "Own cash" <carpeta del plugin>/skills/value-analyst/references/esef.md` da 1 o más, y `grep '^version' <carpeta del plugin>/skills/value-analyst/contract.toml` da `"2026.7"`.
 
@@ -9218,7 +9229,7 @@ Las dos primeras páginas de cada PDF, como texto:
 pdftotext -f 1 -l 2 -layout "$V/Pluxee-2/<stem>.pdf" "$M/paginas-nueva.txt"
 pdftotext -f 1 -l 2 -layout "$V/Pluxee/<stem-congelado>.pdf" "$M/paginas-congelada.txt"
 ```
-La lectura **no** se hace con un `Agent` de tipo `general-purpose` (trae las herramientas normales y hereda el `CLAUDE.md` y la memoria del usuario, que nombran el proyecto: el modelo podría abrir el cuerpo de la nota o la bóveda y la medida dejaría de valer). Se hace con **dos llamadas `claude -p` sin herramientas**, cada una desde una carpeta temporal vacía y con **las dos páginas dentro del encargo**. Antes se mira `claude --help` para confirmar el nombre de la opción que quita todas las herramientas (se espera `--tools ""`) y si hay una que no cargue el `CLAUDE.md` ni la memoria del usuario (por ejemplo `--bare`); si la hay, se usa. El encargo va a `$M/encargo-lectura.txt` con este texto exacto:
+La lectura **no** se hace con un `Agent` de tipo `general-purpose` (trae las herramientas normales y hereda el `CLAUDE.md` y la memoria del usuario, que nombran el proyecto: el modelo podría abrir el cuerpo de la nota o la bóveda y la medida dejaría de valer). Se hace con **dos llamadas `claude -p` sin herramientas**, cada una desde una carpeta temporal vacía y con **las dos páginas dentro del encargo**. Antes se mira `claude --help` para confirmar el nombre de la opción que quita todas las herramientas (se espera `--tools ""`) `--bare` **no** se usa: no lee la sesión OAuth ni el llavero, y con la suscripción la autenticación falla. Desde una carpeta vacía no se carga la memoria de ningún proyecto, y el `CLAUDE.md` global solo lleva preferencias de idioma y de modelos, sin el nombre del proyecto: se acepta así y se anota en la decisión 0014. El encargo va a `$M/encargo-lectura.txt` con este texto exacto:
 
 > Tienes delante las dos primeras páginas de una nota de análisis de una empresa cotizada, y nada más. No abras ficheros ni busques en internet. Responde solo con lo que está en esas páginas y, si una respuesta no está, di «no consta». Las cuatro preguntas: (1) ¿A qué se dedica la empresa? (2) ¿Tiene caja neta o deuda neta, y sobre qué base de caja (toda la caja o solo la propia)? (3) ¿Qué cifras clave no están disponibles y por qué? (4) ¿Cuál es la tesis contraria más fuerte y qué la resolvería?
 
@@ -9271,10 +9282,11 @@ Se editan como dice la decisión 3 y la 4 (con `Edit`: cada texto antiguo aparec
 - [ ] **Step 3: Comprobar y commit**
 
 ```bash
+. /home/josemi/valor-plan8-medida/vars.sh
 cd "$MAIN" && git status --short               # solo los tres ficheros
 .venv/bin/ruff check .                          # nada que ver con Python, pero la puerta es la de siempre
 git add docs/decisions/0014-readable-note.md docs/PENDIENTES.md README.md
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "docs(decision): 0014, the readable note; the pending list after the first tranche of Plan 8" -m "$TRAILERS"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "docs(decision): 0014, the readable note; the pending list after the first tranche of Plan 8" -m "$TRAILERS" -m "$TRAILERS"
 ```
 Después, el controlador limpia lo que creó fuera del repositorio: `git -C "$MAIN" worktree list` (el del Plan 8 se retira solo cuando Josemi lo diga), `$M` (la carpeta de medida) se conserva hasta que Josemi lo diga, y las copias fechadas de la Task 18 **no se borran sin su orden**.
 
