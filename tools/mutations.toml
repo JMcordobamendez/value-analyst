@@ -25512,3 +25512,27 @@ old = '''    kind = kind.removesuffix("_own_cash")'''
 new = '''    kind = kind'''
 tests = ["tests/test_report.py"]
 note = "the label of an own-cash yield key is not found"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/analysis.py"
+old = '''normalised("fcf_simple_flow", per_year(capex.fcf_simple_flow))'''
+new = '''normalised("fcf_simple_flow", per_year(capex.fcf_simple))'''
+tests = ["tests/test_analysis.py"]
+note = "the simple yields are built from the plain simple FCF: the leases are charged twice inside the debt"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/analysis.py"
+old = '''"interest_cover_paid": ratios.interest_cover_paid,'''
+new = '''"interest_cover_paid": ratios.interest_cover,'''
+tests = ["tests/test_analysis.py"]
+note = "the paid-interest cover series is wired to the interest-expense cover"
+
+[[mutation]]
+task = "p8-1"
+file = "src/valor/report.py"
+old = '''*market["ratios"].values(), *note_yields(market["yields"]).values()]'''
+new = '''*market["ratios"].values(), *market["yields"].values()]'''
+tests = ["tests/test_report.py"]
+note = "the market table counts the years of yields it does not print"

@@ -1750,3 +1750,14 @@ def test_the_market_table_skips_the_simple_yields_the_engine_now_adds():
 ])
 def test_the_label_of_every_yield_key_the_engine_writes_exists(key, label):
     assert _yield_label(key, None) == label
+
+
+def test_a_simple_yield_that_crosses_asc606_adds_no_basis_line_to_the_market_table():
+    stub = market_world()
+    stub["market"]["yields"] = {k: v | {"detail": v["detail"] | {"years_used": [2021, 2022]}}
+                                for k, v in stub["market"]["yields"].items() if v["value"] is not None}
+    before = market_table(stub)
+    assert ASC606_NOTE not in before
+    stub["market"]["yields"]["fcf_simple_yield_adjusted_last5"] = stub["market"]["yields"][
+        "fcf_yield_adjusted_last5"] | {"detail": {"years_used": [2016, 2017, 2018, 2019, 2020]}}
+    assert market_table(stub) == before  # a row the table does not print adds nothing to its notes

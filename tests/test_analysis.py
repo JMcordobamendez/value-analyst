@@ -633,3 +633,31 @@ def test_a_missing_report_is_named_in_the_windows_the_counts_and_the_footnotes()
     tables = metrics_tables(out)
     assert "filing_missing:total_equity@2018" in tables["metrics_returns"]
     assert "insufficient_history:total_equity@2018" not in tables["metrics_returns"]
+
+
+def _rich_inside_debt():
+    """RICH with the long-term debt of 2023 tagged as holding the finance leases (lease lines tagged)."""
+    lines = {k: list(v) for k, v in RICH.items()}
+    inside = C(90, concept="us-gaap:LongTermDebtAndCapitalLeaseObligations")
+    lines["lt_debt"] = [*lines["lt_debt"][:-1], inside]
+    lines["interest_paid"] = [-5] * 12  # not the 4 of interest_expense_debt: the two covers differ
+    return analyse(company(), facts_of(lines, years=YEARS), quote(), FxBook({}),
+                   today=date(2024, 4, 5), years=12)
+
+
+def test_the_simple_yield_does_not_charge_the_leases_twice_in_a_year_inside_the_debt():
+    out = _rich_inside_debt()
+    market, last = out["market"], rich("cfo", 2023)
+    flows = [rich("cfo", y) - 10 - (0 if y == 2023 else 5) for y in range(2019, 2024)]
+    assert flows[-1] == last - 10  # 2023: cfo - capex, the principal of 5 is already in the debt
+    cell = market["yields"]["fcf_simple_yield_adjusted_last5"]
+    near(cell, sum(flows) / 5 / market["ev"]["adjusted"]["value"])
+    assert cell["mark"].endswith("J") and "leases_inside_debt" in cell["notes"]
+    # the series of the plain simple FCF still charges it: that is what the flow must not copy
+    near(out["series"]["cash"]["fcf_simple"]["2023"], last - 10 - 5)
+    near(out["series"]["cash"]["fcf_simple_before_leases"]["2023"], last - 10)
+
+
+def test_the_paid_interest_cover_is_ebit_over_the_interest_paid_for_a_year_of_the_series():
+    out = _rich_inside_debt()
+    near(out["series"]["solidity"]["interest_cover_paid"]["2023"], rich("ebit", 2023) / 5)
