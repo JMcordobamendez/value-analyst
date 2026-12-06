@@ -26204,3 +26204,11 @@ old = '''                        else "no están guardadas todas las líneas de"
 new = '''                        else "no hay cuentas de")'''
 tests = ["tests/test_reasons.py"]
 note = "a partly stored year is said to have no accounts at all"
+
+[[mutation]]
+task = "p8-6"
+file = "src/valor/reasons.py"
+old = '''NO_FILING_TEXT = "los informes guardados no traen esta cifra de ese año: la historia guardada es más corta"'''
+new = '''NO_FILING_TEXT = "no hay cuentas de ese año: la historia guardada es más corta"'''
+tests = ["tests/test_reasons.py"]
+note = "the stored-history gap says again that the year has no accounts"

@@ -1,9 +1,9 @@
 from decimal import Decimal as D
 
-from test_report import ASC606_LINE, cell, market_world, metrics_stub
+from test_report import ASC606_LINE, analysis_stub, cell, market_world, metrics_stub, stability_stub
 
 from valor import keyfigures as kf
-from valor.report import market_table, metrics_tables, note_yields, summary_figures
+from valor.report import market_table, metrics_tables, note_yields, stability_table, summary_figures
 
 GAP = "missing_input:interest_expense_debt@2023(note_only)"
 
@@ -82,7 +82,7 @@ def test_no_simple_row_when_the_simple_yield_has_no_value_either():
     for key in ("fcf_simple_yield_adjusted_last5", "fcf_simple_yield_conservative_last5"):
         analysis["market"]["yields"][key] = cell(None, reason="missing_input:price(quote_not_stored)")
     text = market_table(analysis)
-    assert "simple" not in text and "se usa porque" not in text
+    assert "simple" not in text and "se muestra porque" not in text
 
 
 def test_a_simple_yield_is_in_the_note_only_when_the_table_draws_it():
@@ -187,3 +187,28 @@ def test_the_summary_keeps_the_pending_filing_line_and_no_price_line_without_a_p
     lines = summary_figures(analysis).splitlines()
     assert "- Precio:" not in "\n".join(lines)
     assert any(line.startswith("- Datos pendientes:") for line in lines)
+
+
+BEFORE = "no hay cuentas de 2022: la historia guardada es más corta"
+FROM_FIRST = "no están guardadas todas las líneas de 2023: la historia guardada es más corta"
+
+
+def test_the_stability_table_says_cuentas_before_the_first_stored_year_and_not_all_lines_from_it():
+    analysis = {**analysis_stub(), "stability": stability_stub(), "history": {"first_year": 2023}}
+    analysis["stability"]["revenue_growth"]["stdev"] = cell(None, reason="insufficient_history:revenue@2022")
+    analysis["stability"]["ebit_margin"]["min"] = cell(None, reason="insufficient_history:ebit@2023")
+    text = stability_table(analysis)
+    assert f"- [1] {BEFORE}" in text and f"- [2] {FROM_FIRST}" in text
+
+
+def test_the_market_table_notes_and_its_simple_yield_note_use_the_first_stored_year():
+    analysis = simple_world(adjusted=True)
+    analysis["history"] = {"first_year": 2023}
+    yields = analysis["market"]["yields"]
+    yields["fcf_yield_adjusted_last5"] = cell(None, reason="insufficient_history:dep_ppe@2022")
+    yields["fcf_yield_conservative_last5"] = cell(None, reason="insufficient_history:dep_ppe@2023")
+    lines = market_table(analysis).splitlines()
+    simple_note = "(no hay cuentas de 2022: la historia guardada es más corta)"
+    assert any(simple_note in line for line in lines)
+    assert any(line.endswith(f"] {BEFORE}") for line in lines)
+    assert any(line.endswith(f"] {FROM_FIRST}") for line in lines)

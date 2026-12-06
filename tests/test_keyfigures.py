@@ -361,8 +361,8 @@ def test_a_why_with_braces_is_not_a_format_string():
     assert row.footnotes[0][0].startswith("A: ")
 
 
-def test_a_missing_year_from_the_first_stored_year_on_names_the_line():
-    """«No hay cuentas de 2016» is false when 2016 is stored and only one line is missing (Pluxee)."""
+def test_a_missing_year_from_the_first_stored_year_on_says_not_all_the_lines_are_stored():
+    """«No hay cuentas de 2022» is false when 2022 is stored and some lines are missing (Pluxee)."""
     ten = gap("insufficient_history:revenue@2022")
     (text, years), = key_rows(analysis(**{"growth.revenue_cagr10": ten}))[6].footnotes
     assert text.startswith("Crecimiento anual compuesto sobre 5 años, no sobre 10: Ventas, CAGR 10 años no "

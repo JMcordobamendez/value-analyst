@@ -638,3 +638,10 @@ def test_a_short_history_year_says_cuentas_before_the_first_stored_year_and_name
         "no están guardadas todas las líneas de {years}: la historia guardada es más corta", (2019,))
     assert cell_text("insufficient_history:ebit@2019", first_year=2019) == cell_text(code, first_year=2019)
     assert cell_text(code) == ("no hay «Ingresos» de {years}: la historia guardada es más corta", (2019,))
+
+
+def test_no_filing_for_year_does_not_say_there_are_no_accounts_of_a_year_that_has_figures():
+    text = "los informes guardados no traen esta cifra de ese año: la historia guardada es más corta"
+    assert explain("no_filing_for_year") == text
+    assert cell_text("no_filing_for_year") == (text, ())
+    assert cell_text("no_filing_for_year", nested=True) == ("la historia guardada es más corta", ())

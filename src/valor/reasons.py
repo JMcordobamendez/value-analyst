@@ -62,6 +62,9 @@ class Family:
     nested: str | None = None  # the cell sentence when it comes after «falta «línea» de 2024: »
 
 
+NO_FILING_TEXT = "los informes guardados no traen esta cifra de ese año: la historia guardada es más corta"
+
+
 def _gap(prefix: str, family: str, cell: str | None = None, nested: str | None = None) -> Family:
     return Family(prefix, family, cell or family, nested=nested)
 
@@ -93,8 +96,7 @@ FAMILIES: tuple[Family, ...] = (
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo: no se toma como cero"),
     _gap("not_tagged", "la empresa no da esta línea en su informe", "el informe no trae esta línea"),
-    _gap("no_filing_for_year", "no hay cuentas de ese año: la historia guardada es más corta",
-         "no hay cuentas de ese año: la historia guardada es más corta",
+    _gap("no_filing_for_year", NO_FILING_TEXT, NO_FILING_TEXT,
          nested="la historia guardada es más corta"),
     _gap("not_computed", "la cifra no se calculó", "la cifra no se calculó"),
     _gap("no_reason", "la cifra no se calculó", "la cifra no se calculó"),
