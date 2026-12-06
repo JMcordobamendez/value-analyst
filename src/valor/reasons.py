@@ -110,8 +110,9 @@ FAMILIES: tuple[Family, ...] = (
            f"informe PDF: {text}") for check, text in PDF_CHECK_TEXT),
     _gap("pdf_check_failed:", "informe PDF: una comprobación de la cifra falló y no se toma",
          "informe PDF: una comprobación de la cifra falló y no se toma"),
-    _gap("ambiguous_concept:", "concepto ambiguo: puede ser la línea, su hermana o la suma de ambas",
-         "el concepto del informe puede ser esta línea, su hermana o la suma de ambas"),
+    _gap("ambiguous_concept:",
+         "concepto ambiguo: puede ser la línea, otra línea parecida o un total que las suma",
+         "el concepto del informe puede ser esta línea, otra línea parecida o un total que las suma"),
     _gap("split_adjustment_unknown", "no se sabe si la cifra por acción está ajustada por particiones",
          "no se sabe si la cifra por acción está ajustada por particiones"),
     _gap("note_only", "solo en las notas del informe ESEF: texto sin cifra etiquetada",
@@ -128,6 +129,21 @@ FAMILIES: tuple[Family, ...] = (
     _gap("conflict:twins", "dos versiones del mismo informe ESEF dan valores distintos"),
     _gap("conflict:concepts", "dos conceptos del informe dan valores distintos para la misma línea"),
     _gap("conflict:filings:", "dos informes dan valores distintos para ese año"),
+    _gap("conflict", "las fuentes dan valores distintos para esta línea"),
+    # derive.py: a figure the engine derives (a sum or an accounting identity) and is refused
+    _gap("component_unusable:",
+         "una cifra de la que se deriva está en el informe pero no tiene una cifra que se pueda usar",
+         "una cifra de la que se deriva está en el informe pero no tiene una cifra que se pueda usar"),
+    _gap("contradiction:st_borrowings_total_below_commercial_paper",
+         "los préstamos a corto plazo en total son menores que los pagarés que incluyen: "
+         "el informe se contradice"),
+    _gap("contradiction:negative_total_liabilities",
+         "el pasivo total sale negativo al restar el patrimonio del total del pasivo y patrimonio: "
+         "el informe se contradice"),
+    _gap("contradiction:", "las cifras del informe se contradicen"),
+    _gap("component_unmapped",
+         "en el informe PDF hay una fila sin línea del plan que podría ser uno de sus componentes: "
+         "no se deriva la cifra"),
     _gap("source_unavailable:not_indexed", "el informe de ese año no está en el índice del registro"),
     # ---- no figure: the period reports
     _gap("ltm_needs:", "falta una línea para los doce meses: el informe intermedio no la trae"),
@@ -141,15 +157,33 @@ FAMILIES: tuple[Family, ...] = (
     _gap("no_interim_balance_sheet", "no hay balance intermedio posterior al último informe anual"),
     _gap("debt_untagged_in_interim", "el informe intermedio no etiqueta la deuda"),
     # ---- no figure: the market
-    _gap("per_share_refused:", "por acción, rechazada: el recuento de acciones no casa con el informe"),
+    _gap("per_share_refused:share_count_check:jump",
+         "por acción, rechazada: el recuento de acciones no casa con el informe"),
+    _gap("per_share_refused:share_count_check:not_available",
+         "por acción, rechazada: no se pudo comprobar el recuento de acciones "
+         "(la portada no trae recuento con el que compararlo)"),
+    _gap("per_share_refused:share_count_check:not_recorded",
+         "por acción, rechazada: no se pudo comprobar el recuento de acciones "
+         "(la comprobación no se guardó)"),
+    _gap("per_share_refused:", "por acción, rechazada: no se pudo comprobar el recuento de acciones"),
     _gap("share_count_check:jump", "salto en el recuento de acciones: puede haber una partición después "
                                    "del último informe anual"),
     _gap("share_count_check:not_available", "no hay recuento de acciones en la portada con el que "
                                             "comprobar una partición"),
     _gap("share_count_check:", "el recuento de acciones de la portada no está comprobado"),
     _gap("quote_not_stored", "sin cotización guardada: `valor quote` la guarda"),
-    _gap("quote_", "la cotización guardada no sirve: le falta la moneda o la fecha"),
+    _gap("quote_disagree", "las fuentes de cotización no coinciden: no se toma ningún precio"),
+    _gap("quote_single_source", "una sola fuente de cotización: no basta para fijar el precio"),
+    _gap("quote_unavailable", "ninguna fuente de cotización respondió"),
+    _gap("quote_currency_missing", "la cotización guardada no trae la moneda"),
+    _gap("quote_date_missing", "la cotización guardada no trae la fecha"),
+    _gap("quote_", "la cotización guardada no sirve"),
     _gap("fx_unavailable", "sin tipo de cambio guardado para esa fecha"),
+    _gap("fx_stale:",
+         "el último tipo de cambio guardado es de más de una semana antes de la fecha: no se convierte"),
+    _gap("fx_coverage:",
+         "los tipos de cambio guardados no cubren todo el periodo (faltan datos en los extremos o hay un "
+         "hueco largo): no se calcula la media"),
     _gap("no_balance_sheet_date", "no hay fecha de balance para convertir a euros"),
     _gap("no_price_date", "no hay fecha de cotización para convertir a euros"),
     _gap("fiscal_start_unknown:", "no se conoce el inicio del ejercicio para convertir a euros"),
@@ -188,11 +222,29 @@ FAMILIES: tuple[Family, ...] = (
     _note("growth_capex_on_total_capex_with_ppe_ratio",
           "el capex de crecimiento usa el capex total con el cociente del inmovilizado material",
           shown=False),
-    _note("capex_floor", "el suelo del capex", shown=False),
     _note("lease_principal_not_tagged",
           "principal de arrendamientos financieros sin etiquetar: se toma como 0", shown=False),
     _note("derived:", "línea calculada por el motor, no impresa por la empresa", shown=False),
+    # price_*: printed through PRICE_NOTES_ES (report.py) in the line of the price, not in ``unknowns``
     _note("price_before_balance", "el precio es anterior al balance", shown=False),
+    _note("price_given_by_hand", "precio dado a mano", shown=False),
+    _note("price_checked", "precio contrastado con otra fuente", shown=False),
+    _note("price_check_date_inferred", "precio contrastado con otra fuente, con la fecha inferida",
+          shown=False),
+    _note("price_not_checked", "precio sin contrastar con otra fuente", shown=False),
+    # the basis of a conversion to euros is read on the line of the figure, not in ``unknowns``
+    _note("converted_", "precio convertido a la moneda del informe con el tipo de cambio guardado",
+          shown=False),
+    _note("fx:", "cifra convertida a euros con el tipo de cambio guardado", shown=False),
+    # the twelve months: the legend of the sources explains them, not ``unknowns``
+    _note("ltm:mixed_sources", "los doce meses mezclan piezas de dos fuentes (ESEF y PDF)", shown=False),
+    _note("ltm:fy+ytd-prior_ytd",
+          "doce meses: el último ejercicio, más lo que va de año, menos lo mismo del año anterior",
+          shown=False),
+    # said once under the margin table itself
+    _note("numerator_attributable_profit_over_consolidated_revenue",
+          "beneficio atribuido a la dominante sobre ingresos consolidados: con minoritarios no abarcan "
+          "lo mismo", shown=False),
     _note("xbrl_lag:", "el último informe aún no está en los datos XBRL", shown=False),
     _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
     _note("assumed_zero:", "tratada como 0", shown=False),
@@ -282,6 +334,7 @@ _HISTORY = (
 )
 _NON_CONTIGUOUS = re.compile(r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$")
 _DENOMINATOR = re.compile(r"^denominator<=0:(\w+)$")
+_COMPONENT_UNUSABLE = re.compile(r"^component_unusable:(\w+)$")
 _FILING_MISSING = re.compile(r"^filing_missing:[^@]+@(\d{4})$")
 
 
@@ -322,6 +375,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False) -> tuple[
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
         return f"no significativa: {subject} es cero o negativo", ()
+    if found := _COMPONENT_UNUSABLE.match(code):
+        return f"«{name_es(found[1])}» está en el informe pero no tiene una cifra que se pueda usar", ()
     if found := _FILING_MISSING.match(code):  # the engine writes filing_missing:<line>@<year> (calc.py)
         if dated:
             return "falta el informe de ese año en mitad de la serie", ()

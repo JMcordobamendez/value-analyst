@@ -156,12 +156,118 @@ def test_graham_reasons_are_read_part_by_part():
         "sin cifra: falta «BPA diluido» de 2013")
 
 
+# ---- one real code of the engine -> the exact sentence, for every family that has sub-codes ----
+
+REAL_CODES = [
+    ("quote_not_stored", "sin cotización guardada: `valor quote` la guarda"),
+    ("quote_disagree:price_mismatch", "las fuentes de cotización no coinciden: no se toma ningún precio"),
+    ("quote_single_source:alphavantage", "una sola fuente de cotización: no basta para fijar el precio"),
+    ("quote_unavailable:no_source_answered", "ninguna fuente de cotización respondió"),
+    ("quote_currency_missing", "la cotización guardada no trae la moneda"),
+    ("quote_date_missing", "la cotización guardada no trae la fecha"),
+    ("quote_something_new", "la cotización guardada no sirve"),
+    ("per_share_refused:share_count_check:jump",
+     "por acción, rechazada: el recuento de acciones no casa con el informe"),
+    ("per_share_refused:share_count_check:not_available",
+     "por acción, rechazada: no se pudo comprobar el recuento de acciones "
+     "(la portada no trae recuento con el que compararlo)"),
+    ("per_share_refused:share_count_check:not_recorded",
+     "por acción, rechazada: no se pudo comprobar el recuento de acciones (la comprobación no se guardó)"),
+    ("pdf_check_failed:printed", "informe PDF: la cifra impresa no se pudo leer como número"),
+    ("pdf_check_failed:not_consolidated", "informe PDF: la cifra no es de las cuentas consolidadas"),
+    ("pdf_check_failed:text_lookup", "informe PDF: la cifra no aparece en la capa de texto de la página"),
+    ("pdf_check_failed:duplicate_disagrees",
+     "informe PDF: la misma línea se lee dos veces con valores distintos"),
+    ("pdf_check_failed:sign", "informe PDF: el signo de la cifra no es el que el plan guarda para la línea"),
+    ("pdf_check_failed:identity", "informe PDF: la cifra rompe una identidad contable del informe"),
+    ("pdf_check_failed:table_shape", "informe PDF: la tabla no tiene la forma que se esperaba"),
+    ("pdf_check_failed:scale", "informe PDF: la escala de la tabla (miles, millones) no cuadra"),
+    ("pdf_check_failed:currency", "informe PDF: la moneda de la cifra no cuadra con la del informe"),
+    ("pdf_check_failed:comparative", "informe PDF: la cifra no coincide con el comparativo de otro informe"),
+    ("pdf_check_failed:esef_overlap",
+     "informe PDF: la cifra no coincide con el año que el primer informe ESEF etiqueta"),
+    ("pdf_check_failed:no_check", "informe PDF: ninguna comprobación ata la cifra: el total de una nota que "
+                                  "no se pudo cotejar con el estado ni con la cifra oficial"),
+    ("pdf_check_failed:other", "informe PDF: una comprobación de la cifra falló y no se toma"),
+    # derive.py and fx.py
+    ("component_unusable:total_equity",
+     "«Patrimonio neto total» está en el informe pero no tiene una cifra que se pueda usar"),
+    ("missing_input:total_liabilities@2021(component_unusable:total_equity)",
+     "falta «Total pasivo» de 2021: «Patrimonio neto total» está en el informe pero no tiene una "
+     "cifra que se pueda usar"),
+    ("contradiction:st_borrowings_total_below_commercial_paper",
+     "los préstamos a corto plazo en total son menores que los pagarés que incluyen: "
+     "el informe se contradice"),
+    ("contradiction:negative_total_liabilities",
+     "el pasivo total sale negativo al restar el patrimonio del total del pasivo y patrimonio: "
+     "el informe se contradice"),
+    ("contradiction:something_new", "las cifras del informe se contradicen"),
+    ("fx_stale:USD@2024-06-30",
+     "el último tipo de cambio guardado es de más de una semana antes de la fecha: no se convierte"),
+    ("fx_coverage:USD@2024-01-01..2024-12-31",
+     "los tipos de cambio guardados no cubren todo el periodo (faltan datos en los extremos o hay un "
+     "hueco largo): no se calcula la media"),
+    ("fx_unavailable:USD@2024-06-30", "sin tipo de cambio guardado para esa fecha"),
+    ("component_unmapped",
+     "en el informe PDF hay una fila sin línea del plan que podría ser uno de sus componentes: "
+     "no se deriva la cifra"),
+    ("ambiguous_concept:us-gaap:Foo",
+     "el concepto del informe puede ser esta línea, otra línea parecida o un total que las suma"),
+    ("conflict", "las fuentes dan valores distintos para esta línea"),
+]
+
+
+@pytest.mark.parametrize("code, sentence", REAL_CODES)
+def test_a_real_code_of_the_engine_reads_as_this_exact_sentence(code, sentence):
+    assert cell_sentence(code) == sentence
+    assert not RAW_CODE.search(cell_sentence(code).replace("`valor quote`", "")), cell_sentence(code)
+
+
+def test_every_component_derive_can_refuse_has_a_spanish_name():
+    names = ("st_borrowings_total", "commercial_paper", "st_borrowings_other", "lt_debt_current",
+             "total_liabilities_and_equity", "total_equity", "equity_attrib", "minorities_bs",
+             "temporary_equity", "net_profit_attrib", "minorities_pl", "revenue", "cost_of_sales")
+    for name in names:
+        assert name_es(name) != name, name
+        assert cell_sentence(f"component_unusable:{name}").startswith(f"«{name_es(name)}» está en el informe")
+
+
+def test_the_unknowns_sentence_of_each_sub_family_says_what_the_code_means():
+    assert explain("quote_disagree:sources_differ") == (
+        "las fuentes de cotización no coinciden: no se toma ningún precio")
+    assert explain("quote_something_new") == "la cotización guardada no sirve"
+    assert explain("per_share_refused:share_count_check:jump") == (
+        "por acción, rechazada: el recuento de acciones no casa con el informe")
+    assert "no se pudo comprobar" in explain("per_share_refused:share_count_check:not_available")
+    assert "no se pudo comprobar" in explain("per_share_refused:share_count_check:not_recorded")
+    assert "no casa" not in explain("per_share_refused:share_count_check:not_available")
+    assert explain("component_unusable:total_equity") == (
+        "una cifra de la que se deriva está en el informe pero no tiene una cifra que se pueda usar")
+    assert explain("fx_stale:USD@2024-06-30") == (
+        "el último tipo de cambio guardado es de más de una semana antes de la fecha: no se convierte")
+
+
+def test_gap_text_holds_no_note_and_judgement_text_only_the_shown_ones():
+    notes = {f.prefix for f in FAMILIES if f.note}
+    assert notes and not notes & {prefix for prefix, _ in GAP_TEXT}
+    assert {prefix for prefix, _ in JUDGEMENT_TEXT} == {f.prefix for f in FAMILIES if f.note and f.shown}
+
+
+def test_a_graham_reason_with_a_year_list_without_figure_is_read():
+    assert explain_graham("no_figure_in:[2012, 2013, 2015]") == "sin cifra en 2012-2013, 2015"
+
+
+def test_a_window_with_several_holes_names_every_year_it_lacks():
+    assert cell_sentence("non_contiguous_years:fcf_last5(2019, 2021)") == (
+        "faltan años en mitad de la ventana: 2019, 2021")
+
+
 # ---- the closure: every head the engine can write has a family ---------------------------------
 
-def _constants() -> dict[str, str]:
+def _constants(root: Path = SRC) -> dict[str, str]:
     """The module-level string constants of the engine (``NOT_TAGGED = "not_tagged"``)."""
     found: dict[str, str] = {}
-    for path in SRC.rglob("*.py"):
+    for path in root.rglob("*.py"):
         for node in ast.parse(path.read_text(encoding="utf-8")).body:
             if (isinstance(node, ast.Assign) and len(node.targets) == 1
                     and isinstance(node.targets[0], ast.Name) and node.targets[0].id.isupper()
@@ -202,16 +308,43 @@ def _head(node: ast.AST, constants: dict[str, str]) -> list[str]:
     return []
 
 
-def engine_heads() -> set[str]:
-    constants, heads = _constants(), set()
-    for path in sorted(SRC.rglob("*.py")):
+def _is_notes(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Name) and node.id == "notes") or (
+        isinstance(node, ast.Attribute) and node.attr == "notes")
+
+
+def _code_like(head: str) -> bool:
+    """A note of the engine is a code (``price_checked``, ``fx:``), not a free sentence of a report."""
+    return re.match(r"^[a-z][a-z0-9]*(?:[_:+=][\w:.+=<>@|-]*)?$", head) is not None
+
+
+def engine_heads(root: Path = SRC) -> set[str]:
+    constants, heads = _constants(root), set()
+    for path in sorted(root.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, (ast.Tuple, ast.List)) and any(
+                    isinstance(e, ast.Starred) and _is_notes(e.value) for e in node.elts):
+                for element in node.elts:  # ``(*notes, "price_before_balance")``
+                    heads.update(h for h in _head(element, constants) if _code_like(h))
+            if (isinstance(node, ast.Assign) and any(_is_notes(t) for t in node.targets)
+                    and isinstance(node.value, (ast.Tuple, ast.List))):
+                for element in node.value.elts:  # ``notes = ["ltm:fy+ytd-prior_ytd"]``
+                    heads.update(h for h in _head(element, constants) if _code_like(h))
             if not isinstance(node, ast.Call):
                 continue
             fn = node.func
             name = fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else None
             if name == "missing" and len(node.args) >= 2:
                 heads.update(_head(node.args[1], constants))
+            if name == "_refused" and len(node.args) >= 3:  # derive.py: the reason is the third argument
+                heads.update(_head(node.args[2], constants))
+            if name == "Rate" and len(node.args) >= 2:  # fx.py: ``Rate(None, "fx_stale:…")``
+                heads.update(_head(node.args[1], constants))
+            if name == "append" and isinstance(fn, ast.Attribute) and _is_notes(fn.value) and node.args:
+                heads.update(h for h in _head(node.args[0], constants) if _code_like(h))
+            if name == "_margin" and node.args and isinstance(node.args[-1], (ast.Tuple, ast.List)):
+                for element in node.args[-1].elts:  # the notes of a margin (metrics/returns.py)
+                    heads.update(_head(element, constants))
             if name == "NotMeaningful" and node.args:
                 heads.update(_head(node.args[0], constants))
             if name == "calc":
@@ -250,6 +383,27 @@ def test_a_head_nobody_registered_would_fail_the_closure(monkeypatch):
     assert explain("not_tagged") is None
 
 
+@pytest.mark.parametrize("source, old, how", [
+    ("derive.py", '"contradiction:negative_total_liabilities"', "_refused"),
+    ("fx.py", 'f"fx_stale:{currency}@{on.isoformat()}"', "Rate"),
+    ("metrics/market.py", '"quote_currency_missing"', "missing"),
+    ("metrics/market.py", '"price_given_by_hand"', "notes.append"),
+    ("latest.py", '"ltm:fy+ytd-prior_ytd"', "notes ="),
+    ("metrics/returns.py", '"numerator_attributable_profit_over_consolidated_revenue"', "_margin"),
+])
+def test_the_scanner_finds_a_made_up_head_injected_into_a_copy_of_the_engine(tmp_path, source, old, how):
+    """The closure is only as good as its scanner: a head written through any of these calls of a real
+    source of the engine must show up in ``engine_heads`` and have no family."""
+    text = (SRC / source).read_text(encoding="utf-8")
+    assert text.count(old) == 1, (source, old)
+    copy = tmp_path / "valor"
+    copy.mkdir()
+    (copy / "engine.py").write_text(text.replace(old, '"zzz_made_up:x"'), encoding="utf-8")
+    heads = engine_heads(copy)
+    assert "zzz_made_up:x" in heads, how
+    assert explain("zzz_made_up:x") is None
+
+
 # Where the engine names a figure, and the positions of the arguments that are the name
 NAMING_CALLS = {"div": (2,), "calc": (0,), "missing": (0,), "Val": (0,), "assumed_zero": (0,),
                 "_ratio": (0, 4), "_margin": (0,), "average": (0,)}
@@ -276,6 +430,7 @@ def test_every_figure_name_the_engine_writes_has_a_spanish_name():
     untranslated = sorted(n for n in engine_names() if name_es(n) == re.split(r"[@\[]", n)[0])
     assert not untranslated, f"names without a Spanish name in valor.reasons.DERIVED_NAMES_ES: {untranslated}"
     assert len(engine_names()) > 30
+    assert {"ebit_ltm", "pretax_profit", "interest_paid"} <= engine_names()  # only ``div(...)`` writes them
 
 
 def test_the_runtime_heads_have_a_family_too():

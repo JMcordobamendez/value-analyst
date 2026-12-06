@@ -25600,3 +25600,53 @@ old = '''    if base.endswith("_eur") and base != "_eur":'''
 new = '''    if base.endswith("_eurx") and base != "_eur":'''
 tests = ["tests/test_reasons.py"]
 note = "the name of a figure in euros loses its suffix"
+
+[[mutation]]
+task = "p8-2"
+file = "tests/test_reasons.py"
+old = '''            elif (isinstance(part, ast.FormattedValue) and isinstance(part.value, ast.Name)
+                  and part.value.id in constants):'''
+new = '''            elif (isinstance(part, ast.FormattedValue) and isinstance(part.value, ast.Name)
+                  and part.value.id in {}):'''
+tests = ["tests/test_reasons.py"]
+note = "the scanner stops reading a constant of the engine inside an f-string head"
+
+[[mutation]]
+task = "p8-2"
+file = "tests/test_reasons.py"
+old = '''NAMING_CALLS = {"div": (2,), "calc": (0,),'''
+new = '''NAMING_CALLS = {"div": (9,), "calc": (0,),'''
+tests = ["tests/test_reasons.py"]
+note = "the name scan stops reading the figure names of div(...)"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''        return "falta el informe de {years} en mitad de la serie", (int(found[1]),)'''
+new = '''        return "falta el informe de {years} en mitad de la serie", ()'''
+tests = ["tests/test_reasons.py"]
+note = "a missing filing loses its year"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''    _gap("fx_stale:",'''
+new = '''    _gap("fx_stale_x:",'''
+tests = ["tests/test_reasons.py"]
+note = "a head of fx.py loses its family"
+
+[[mutation]]
+task = "p8-2"
+file = "tests/test_reasons.py"
+old = '''            if name == "_refused" and len(node.args) >= 3:'''
+new = '''            if name == "_refusedx" and len(node.args) >= 3:'''
+tests = ["tests/test_reasons.py"]
+note = "the scanner stops reading the reason of _refused(...)"
+
+[[mutation]]
+task = "p8-2"
+file = "src/valor/reasons.py"
+old = '''    _gap("quote_disagree", "las fuentes'''
+new = '''    _gap("quote_", "las fuentes'''
+tests = ["tests/test_reasons.py"]
+note = "a quote state loses its own sentence to the generic one"
