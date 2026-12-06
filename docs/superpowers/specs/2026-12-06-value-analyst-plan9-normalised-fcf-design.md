@@ -52,9 +52,11 @@ term for discontinued operations). The cells below were then recomputed by hand 
 the rules of Part A, and that recomputation left no file. Millions of the reporting currency, rounded;
 the fractions come from the engine's maintenance-capex estimate. **These figures are the probe's, not a
 pin**: the plan recomputes each one by hand from the printed statements before it pins it, and a difference
-is ruled in the ledger. One sign is open: the probe could not verify that Micron's
-`GainLossOnDispositionOfAssets` (24 to 59 millions a year) is positive for a gain; the plan rules it from the
-printed cash-flow statement before any Micron cell is pinned.
+is ruled in the ledger. The probe could not verify that Micron's `GainLossOnDispositionOfAssets` (24 to 59
+millions a year) is positive for a gain. Read on 2026-12-06: the 10-K of fiscal 2024 prints «(Gain) loss on
+disposition of property, plant, and equipment (59) | (54) | (41)» for 2024, 2023 and 2022, in the note
+«Other Operating (Income) Expense, Net», and the fixture holds 59, 54 and 41: positive is a gain. The 24 of
+2021 was not read in print, and the cash-flow statement has no line of its own for it.
 
 | Company (fixture) | Years | FCF normalizado | FCF de caja (today's `fcf`) | Cash ÷ normalised, 5 years |
 |---|---|---|---|---|
@@ -62,7 +64,7 @@ printed cash-flow statement before any Micron cell is pinned.
 | Coca-Cola (SEC) | 2021–2025 | 8 723 · 9 359 · 9 106 · 8 282 · 11 506 | 11 994 · 10 456 · 10 339 · 5 016 · 5 481 | 92 % |
 | Walmart (SEC) | 2022–2026 | 13 470 · 11 159 · 12 687 · 14 027 · 14 845 | 12 620 · 17 763 · 20 290 · 17 340 · 19 937 | 133 % (apart) |
 | Micron (SEC) | 2022–2026 | 7 497 · −5 708 · 4 660 · 12 751 · 89 703 | 6 857 · −6 117 · 4 657 · 13 385 · 84 965 | 95 % |
-| Pluxee (ESEF) | 2024–2026 | gap (maintenance capex: `dep_ppe` is `note_only`). **With the whole capex: 39 · 223 · 202** | gap. Simple FCF: 312 · 397 · 324 | 223 % (apart; simple FCF against the twin) |
+| Pluxee (ESEF) | 2024–2026 | gap (maintenance capex: `dep_ppe` is `note_only`). **With the whole capex: 105 · 223 · 202** | gap. Simple FCF: 312 · 397 · 324 | 195 % (apart; simple FCF against the twin) |
 | Inditex (ESEF) | 2021–2025 | gap (lease principal not tagged, maintenance capex not estimable). **With the whole capex, before leases: 5 018 · 5 606 · 6 516 · 6 319 · 6 689** | gap | no contrast |
 | Unilever, Diageo (20-F) | 2020 only | 6 452 (UL), 2 237 (DEO); later years: lease principal or capex not tagged | | |
 | Unilever, Diageo (ESEF) | none | `da_total` is not tagged (the only D&A concept they tag is a combined one the mapping does not read) | | |
@@ -70,11 +72,15 @@ printed cash-flow statement before any Micron cell is pinned.
 What the probe found and Part A answers:
 
 1. **Coca-Cola is where the two figures part most.** Its cash FCF halves in 2024–2025 while its profit does
-   not: the normalised figure stays between 8 and 11,5 thousand millions. The probe did not look for the
-   cause. The fixture tags an increase in operating capital of 6 234 and 7 208 millions in those two years,
-   so the drop may be cash that really left and that the profit does not show; then it is a company to read,
-   not the showcase of the figure. The plan reads the cash-flow statements of 2024 and 2025 before a test or
-   the skill uses Coca-Cola as an example. Over five years the cash sum is 92 % of the normalised one, inside
+   not: the normalised figure stays between 8 and 11,5 thousand millions. The fixture tags an
+   increase in operating capital of 6 234 and 7 208 millions in those two years. Read on 2026-12-06 in the
+   two 10-Ks: it is cash that really left, one payment each year. In 2024, a deposit of 6,0 thousand
+   millions with the tax authority for a litigation under appeal (a non-current asset, refunded if the
+   appeal is won; it has not passed through profit). In 2025, the final payment for the purchase of
+   fairlife, 6,2 thousand millions (6,1 in operating activities), whose cost had passed through profit in
+   earlier years as a remeasurement (3 109 in 2024). So the warning of C4 is right here and the note names
+   the two payments; Coca-Cola is a company to read, not the showcase of the figure, and no test or skill
+   text uses it as the example of the figure working. Over five years the cash sum is 92 % of the normalised one, inside
    any reasonable band; over the last three, 72 %: this is why C4 looks at two windows.
 2. **Pluxee.** No year has the figure with the maintenance capex; the twin with the whole capex gives 202 in
    the last year against a simple FCF of 324 and cash from operations of 439, moved by the float.
@@ -86,8 +92,10 @@ What the probe found and Part A answers:
 5. **A D&A concept that already holds the impairments** (Pluxee; Diageo 20-F 2020–2022): A3, rule 1.
 6. **Concepts that mix an impairment with something else** (restructuring in Micron, provisions in Pluxee's
    extension, dividends in Diageo's): excluded by name in Part B.
-7. **Two sign conventions in the same filing** (Pluxee 2024: the cash-flow adjustment, positive = loss, 3;
-   and the income-statement line, positive = gain, 66): Part B stores every disposal line as a gain.
+7. **Two sign conventions for the same thing** (the IFRS cash-flow adjustment, positive = loss: Pluxee 2024,
+   3; the income-statement concepts, positive = gain): Part B stores every disposal line as a gain. **And a
+   gain concept on something that is not a gain** (Pluxee 2024 tags with
+   `GainsLossesOnDisposalsOfInvestments` the 66 millions it received for a stake, an investing inflow): A1.
 8. **A lease principal that is a silent zero** (Unilever ESEF 2021–2025: the principal, 300 to 500 millions
    a year, is tagged only with a company extension, and its lease liabilities are not tagged at all, so
    today's rule sees no lease). The new figure adds back the depreciation of the right of use, so a silent
@@ -163,11 +171,21 @@ the bridge label and the A6 sentence stay, and the rule goes to `docs/PENDIENTES
 The two disposal lines are different assets and are both subtracted. `disposal_gains_investments` is a
 judgement line (flag J): what a filer calls an investment may be a business it sold once (Walmart 2021, a
 loss of 8 401) or, in a company that holds client money, the securities of its float, whose gains are its
-ordinary income. Pluxee 2024 tags 66 millions there, in that year only, and they take its figure from 105 to
-39; the fixtures do not say what they are. They are subtracted (the lower figure), and the plan reads the
-note of Pluxee's annual report before that cell is pinned; if they are income of the float, the ruling is
-that the line is not read for a company with client funds. Where a filer tags a gain in both lines for the
-same sale the figure is lower than it should be, never higher; a loss tagged in both would raise it.
+ordinary income. Under IFRS the line has no candidate. The only fixture that tags
+`GainsLossesOnDisposalsOfInvestments` is Pluxee 2024, 66 millions, and they are not a gain (read on
+2026-12-06 in the extract of its annual report). Its cash flow statement prints them in the investing
+section, as a footnote of «(Acquisitions)/Disposals of non-current financial assets and investments in
+companies accounted for using the equity method»: «Including 66 million euros in Fiscal 2024 in relation
+with the disposal of ePassi investment». The revaluation of that stake went through other comprehensive
+income in 2023, never through profit. Subtracting them would take out of the figure money that was never
+in it (39 instead of 105). So the concept is not read. It is not in the «never a candidate» list of Part B
+either, so the rule above sees it, with `disposal_gains_investments` as its term: Pluxee 2024 is 105 with
+the flag J and the note `possible_untagged_adjustment:GainsLossesOnDisposalsOfInvestments` (105 without
+them if that rule is cut). The cost: an IFRS filer with a real gain on the sale of an investment keeps it
+inside the figure of that year, flagged and not subtracted; what the profit holds from the sale of a
+non-current asset is still read from the cash-flow adjustment of `disposal_gains_assets`. Where a filer
+tags a gain in both lines for the same sale the figure is lower than it should be, never higher; a loss
+tagged in both would raise it.
 
 **A year with discontinued operations.** The result of discontinued operations already holds that
 business's depreciation, its impairment on reclassification and the gain or loss on its sale, while
@@ -383,7 +401,7 @@ Seven new lines, 89 → 96, chart version `2026.3` → `2026.4`, both mapping ve
 | `impairment_goodwill` | cf | + = charge | `ImpairmentLossRecognisedInProfitOrLossGoodwill` | `GoodwillImpairmentLoss` |
 | `impairment_intangibles` | cf | + = charge | `ImpairmentLossRecognisedInProfitOrLossIntangibleAssetsOtherThanGoodwill` | `ImpairmentOfIntangibleAssetsExcludingGoodwill` (Coca-Cola) |
 | `disposal_gains_assets` | cf | + = gain | `AdjustmentsForLossesGainsOnDisposalOfNoncurrentAssets` (sign −1; Pluxee), `GainsLossesOnDisposalsOfNoncurrentAssets`, `GainsLossesOnDisposalsOfPropertyPlantAndEquipment` | `GainLossOnDispositionOfAssets` (Micron), `GainLossOnSaleOfPropertyPlantEquipment`, `GainLossOnSaleOfOtherAssets` (Coca-Cola) |
-| `disposal_gains_investments` | cf | + = gain | `GainsLossesOnDisposalsOfInvestments` (Pluxee 2024) | `GainLossOnSaleOfBusiness` (Walmart: −8 401 in 2021, a loss), `GainLossOnSaleOfEquityInvestments` |
+| `disposal_gains_investments` | cf | + = gain | none (`GainsLossesOnDisposalsOfInvestments` is not read: A1) | `GainLossOnSaleOfBusiness` (Walmart: −8 401 in 2021, a loss), `GainLossOnSaleOfEquityInvestments` |
 | `associates_dividends` | cf | + = received | `DividendsReceivedFromAssociatesClassifiedAsInvestingActivities`, `DividendsReceivedFromJointVenturesClassifiedAsInvestingActivities`, `DividendsReceivedFromInvestmentsAccountedForUsingEquityMethodClassifiedAsInvestingActivities`, and their operating-activities twins where the taxonomy has them | `ProceedsFromEquityMethodInvestmentDividendsOrDistributions` |
 | `associates_undistributed` | cf | + = result above the dividends | `AdjustmentsForUndistributedProfitsOfInvestmentsAccountedForUsingEquityMethod` (Inditex), `AdjustmentsForUndistributedProfitsOfAssociates` | `IncomeLossFromEquityMethodInvestmentsNetOfDividendsOrDistributions` (Coca-Cola) |
 
@@ -519,7 +537,7 @@ recent break.
 reports print: `last5` when it is apart or when neither is, `last3` when only it is.
 
 On the probe's figures: Coca-Cola is apart by `last3` only (92 % and 72 %), Walmart by both (133 % and
-139 %), Pluxee by both (its three years, 223 %); Apple (102 % and 101 %) and Micron (95 % and 96 %) are not.
+139 %), Pluxee by both (its three years, 195 %); Apple (102 % and 101 %) and Micron (95 % and 96 %) are not.
 
 ## Part D — What the reports show
 
@@ -668,7 +686,8 @@ lines and the new figure names have Spanish names, so no raw id reaches a page (
 - The frozen fixtures: for each company of «Measured on the frozen data» the figure of each year, computed
   by hand from the printed statements, pinned in a golden test (at least Apple, Coca-Cola, Walmart, Micron,
   Pluxee and Inditex), with the bridge rows. Coca-Cola pins rule 1 of A4 and the largest-of-several of A3;
-  Pluxee pins `impairments_inside_da` and the two disposal conventions of 2024; Walmart pins a loss on a
+  Pluxee pins `impairments_inside_da`, the sign of the disposal adjustment of 2024 and its 66 millions left
+  unread with their note; Walmart pins a loss on a
   disposal added back; Micron pins a year inside the debt.
 - The tightened lease rule: Unilever (ESEF) 2021–2025 is a gap with the new reason, and with an override
   that maps its extension concept the principal is read and the gap closes; Diageo's 20-F of 2023–2025,
@@ -734,9 +753,9 @@ Departures from the formula as it was said in the conversation, found by the rev
 12. **The items leave before tax, not net of tax** (A6, «What this plan does not do»). A deductible
     impairment leaves its tax saving inside the figure of that year; a taxed gain leaves its tax as a cost.
 13. **Deferred taxes are never adjusted, not even «structural» ones**: the engine cannot tell which are.
-14. **«Asset disposals» includes disposals of businesses and investments**, as a judgement line (A1).
-    Pluxee 2024 tags 66 millions there and they take that year from 105 to 39; they are subtracted until
-    the note of its annual report says what they are.
+14. **«Asset disposals» includes disposals of businesses and investments**, as a judgement line (A1), read
+    under US GAAP only. The IFRS concept is not read: Pluxee 2024 tags with it the 66 millions it received
+    for a stake (read in its printed statements on 2026-12-06), so that year is 105 and not 39, with a note.
 15. **«Impairments» means non-current non-financial assets.** A write-down of inventories or receivables
     stays in the profit as a cost (A3; Micron 2023, 1 831 millions).
 16. **A year with discontinued operations** keeps its figure, with J and a sentence that says it is not
