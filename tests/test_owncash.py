@@ -551,3 +551,124 @@ def test_a_file_that_was_there_before_is_not_deleted_by_a_failure(store, pdf, do
     with pytest.raises(OwnCashError):
         add(store, pdf, url="https://example.com/r.pdf", folder=docs)
     assert _files(docs) == [kept.name]
+
+
+# ---- fix round 2 -----------------------------------------------------------------------------------------
+
+GROUP_CHARS = ["\u00a0", *map(chr, range(0x2000, 0x200b)), "\u202f", "\u205f", "\u3000"]
+
+
+@pytest.mark.parametrize("space", GROUP_CHARS)
+def test_every_unicode_space_of_a_figure_is_a_separator_of_thousands(space):
+    values = printed_values(f"Own cash 1{space}548 million")
+    assert Decimal("1548") in values and Decimal("548") not in values
+
+
+@pytest.mark.parametrize("space", ["\u2028", "\u2029", "\u0085", "\u001c", "\u001f", "\u1680"])
+def test_a_line_separator_between_digits_is_a_space_that_cuts_the_figure(space):
+    values = printed_values(f"Own cash 1{space}548 million")
+    assert Decimal("548") not in values and Decimal("1548") not in values
+
+
+@pytest.mark.parametrize("mark", ["\u200b", "\u00ad"])
+def test_the_marks_the_match_deletes_are_deleted_before_the_figure_is_read(mark):
+    values = printed_values(f"Own cash 1{mark}548 million")
+    assert Decimal("1548") in values and Decimal("548") not in values
+
+
+@pytest.mark.parametrize("mark", ["\u2019", "\u2018", "\u02bc", "\u2032", "\u00b4"])
+def test_every_apostrophe_of_the_fold_table_is_the_apostrophe(mark):
+    values = printed_values(f"Own cash 1{mark}548 million")
+    assert Decimal("1548") in values and Decimal("548") not in values
+
+
+@pytest.mark.parametrize("dash", [*map(chr, range(0x2010, 0x2016)), "\u2212"])
+def test_every_dash_of_the_fold_table_glues_a_number_like_the_hyphen(dash):
+    assert Decimal("548") not in printed_values(f"Own cash 2025{dash}548 million")
+
+
+def test_a_real_page_with_a_hair_space_between_the_groups_is_a_cut_figure(store, tmp_path):
+    pdf = font_pdf(tmp_path / "g.pdf", [
+        "Own cash excluding restricted cash for clients 548\u200a123 million",
+        "Own cash of the group is 548 million of euros"])
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, quotes=["Own cash excluding restricted cash for clients 548"])
+    assert caught.value.code == "own_cash_amount_not_quoted"
+    row = add(store, pdf, amount="548123", scale="units",
+              quotes=["Own cash excluding restricted cash for clients 548\u200a123"])
+    assert row.amount == Decimal("548123")
+
+
+@pytest.mark.parametrize("cut", ["\u2028", "\u0085", "\u001f"])
+def test_a_line_separator_inside_a_quoted_plain_space_figure_is_still_a_cut(store, tmp_path, cut):
+    pdf = font_pdf(tmp_path / "g.pdf", ["Own cash excluding restricted cash for clients 1 548 million"])
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, quotes=[f"Own cash excluding restricted cash for clients 1{cut}548"])
+    assert caught.value.code == "own_cash_amount_not_quoted"
+
+
+@pytest.mark.parametrize("mark", ["\u200b", "\u00ad"])
+def test_a_quotation_with_an_invisible_mark_inside_a_figure_reads_the_figure_whole(store, tmp_path, mark):
+    pdf = font_pdf(tmp_path / "g.pdf", ["Own cash excluding restricted cash for clients 1548 million"])
+    quote = f"Own cash excluding restricted cash for clients 1{mark}548"
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, quotes=[quote])
+    assert caught.value.code == "own_cash_amount_not_quoted"
+    assert add(store, pdf, amount="1548", scale="units", quotes=[quote]).amount == Decimal("1548")
+
+
+def test_a_quotation_with_regex_metacharacters_passes_the_guard():
+    marked = normalise_for_match("Own cash (note 3) of $548 + fees [2026] a.b* million")
+    assert owncash._whole_figures("Own cash (note 3) of $548 + fees [2026] a.b*", marked)
+    assert not owncash._whole_figures("Own cash (note 3) of $548 + feesX", marked)
+
+
+def test_two_digit_words_between_one_and_two_gaps_of_thousands_are_not_joined():
+    threshold = owncash.pdf_text.JOIN_GAP_EM * 10.0
+    for gap, joined in ((threshold * 0.9, True), (threshold * 1.5, False), (threshold * 2.5, False)):
+        row = Row(0.0, 10.0, (_word("548", 0, 20), _word("123", 20 + gap, 40 + gap)))
+        assert owncash._marked_page([row]) == ("548\u2063123" if joined else "548 123")
+
+
+# ---- the cleanup: what is not ours, and what is committed ------------------------------------------
+
+def test_files_another_command_stored_in_the_meantime_survive_our_failure(store, pdf, docs, monkeypatch):
+    real = owncash._stored_document
+
+    def racing(*args):
+        monkeypatch.setattr(owncash, "_stored_document", real)
+        add(store, pdf, url="https://example.com/r.pdf", folder=docs)  # the other command, in full
+        return real(*args)
+
+    monkeypatch.setattr(owncash, "_stored_document", racing)
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, url="https://example.com/r.pdf", folder=docs)
+    assert caught.value.code == "own_cash_exists"
+    assert store.conn.execute("SELECT count(*) FROM own_cash").fetchone()[0] == 1
+    stored = store.conn.execute("SELECT raw_path, text_path FROM document").fetchone()
+    assert Path(stored["raw_path"]).is_file() and Path(stored["text_path"]).is_file()
+
+
+def test_an_interrupt_in_the_document_stage_leaves_no_file_and_propagates(store, pdf, docs, monkeypatch):
+    import valor.pdf.importer as importer
+
+    def interrupted(_pdf):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(importer, "_text_layer", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        add(store, pdf, url="https://example.com/r.pdf", folder=docs)
+    _nothing_left(store, docs)
+
+
+def test_an_interrupt_after_the_commit_deletes_nothing(store, pdf, docs, monkeypatch):
+    def interrupted(*_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(owncash, "_get", interrupted)
+    # the flag alone must keep them, not the row that points at them
+    monkeypatch.setattr(owncash, "_pointed_at", lambda *_: False)
+    with pytest.raises(KeyboardInterrupt):
+        add(store, pdf, url="https://example.com/r.pdf", folder=docs)
+    assert store.conn.execute("SELECT count(*) FROM own_cash").fetchone()[0] == 1
+    assert len(_files(docs)) == 2

@@ -38,8 +38,11 @@ SCALES = {"units": 1, "thousands": 1_000, "millions": 1_000_000, "billions": 1_0
 MAX_QUOTES = 3
 MIN_QUOTE_WORDS = 3
 AMOUNT = re.compile(r"\d+(?:\.\d+)?")
-# the spaces a page may print between the groups of a figure (no-break, figure, thin, narrow no-break)
-GROUP_SPACE_CHARS = "\u00a0\u2007\u2009\u202f"
+# the spaces a page may print between the groups of a figure: every Unicode space that is not a line or
+# paragraph break (no-break, the en/em/figure/thin/hair spaces, narrow no-break, medium mathematical,
+# ideographic)
+GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+                     "\u202f\u205f\u3000")
 SEPARATORS = ".,'" + GROUP_SPACE_CHARS
 _SEP = re.escape(SEPARATORS)
 # a run of digit groups joined by single separators, glued to nothing before it (a letter, a digit, a hyphen,
@@ -48,9 +51,11 @@ RUN = re.compile(rf"(?<![\w\-{_SEP}])(?<!\d )\d+(?:[{_SEP}]\d+)*(?![\d])(?! \d)(
 # The match folds the spaces of the groups of a figure into plain spaces, which also separate two columns, so
 # they are marked before it (those that survive inside a word; the others are marked by their geometry).
 GROUP_SPACES = re.compile(rf"(?<=\d)[{GROUP_SPACE_CHARS}](?=\d)")
-# what the reader sees as one character: ASCII white space is one plain space (str.split() would eat the
-# no-break and thin spaces), the typographic apostrophes and dashes are the ASCII ones
-ASCII_SPACES = re.compile(r"[ \t\r\n\f\v]+")
+# what the reader sees as one character, as ``normalise_for_match`` reads it: any white space that is not a
+# space of a figure is one plain space, the zero-width space and the soft hyphen are nothing, and the
+# typographic apostrophes and dashes are the ASCII ones
+OTHER_SPACES = re.compile(rf"[^\S{GROUP_SPACE_CHARS}]+")
+INVISIBLE = str.maketrans("", "", "\u200b\u00ad")
 FOLD = str.maketrans({**dict.fromkeys("\u2019\u2018\u02bc\u2032\u00b4", "'"),
                       **dict.fromkeys([*map(chr, range(0x2010, 0x2016)), "\u2212"], "-")})
 LAST_GROUP = re.compile(r"(?<!\d)\d{1,3}$")
@@ -119,7 +124,7 @@ def _run_values(run: str) -> set[Decimal]:
 def printed_values(text: str) -> set[Decimal]:
     """The numbers a quotation prints, as whole tokens: ``1,548`` is 1548 or 1.548 and is not 548 nor 1;
     ``548.3`` is 548.3 and is not 548; ``1 548`` (a plain space between digits) is none."""
-    folded = ASCII_SPACES.sub(" ", text).translate(FOLD)
+    folded = OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)
     return {value for run in RUN.finditer(folded) for value in _run_values(run.group())}
 
 
@@ -276,6 +281,7 @@ def add_own_cash(store: Store, *, company_id: str, fiscal_year: int, amount: str
     address = redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None
     ours = [] if folder is None else [folder / f"{digest}.pdf", folder / f"{digest}.txt"]
     before = {path for path in ours if path.exists()}  # what was there is not ours to delete
+    committed = False
     try:
         with _as_own_cash():
             kept = (_stored_document(store, digest, address, published, {company_id, *own_companies})
@@ -295,15 +301,27 @@ def add_own_cash(store: Store, *, company_id: str, fiscal_year: int, amount: str
                      reason.strip(), json.dumps(reference, sort_keys=True), stamp))
         except sqlite3.IntegrityError as exc:
             raise _exists(fiscal_year) from exc
-    except Exception:
-        for path in ours:  # a refused command leaves no file it wrote: only those this call created
-            if path not in before:
-                path.unlink(missing_ok=True)
+        committed = True
+        assert cur.lastrowid is not None
+        if report is not None and url:
+            report["document"] = "already stored" if kept else "stored"
+        return _get(store, cur.lastrowid)
+    except BaseException:  # an interrupt too, as ``runfile.write_text`` does
+        if not committed:
+            for path in ours:  # a refused command leaves no file it wrote: only those this call created
+                if path not in before and not _pointed_at(store, path):
+                    path.unlink(missing_ok=True)
         raise
-    assert cur.lastrowid is not None
-    if report is not None and url:
-        report["document"] = "already stored" if kept else "stored"
-    return _get(store, cur.lastrowid)
+
+
+def _pointed_at(store: Store, path: Path) -> bool:
+    """Whether a document row of the store points at the file (another command stored it meanwhile). When
+    that cannot be told the file stays: an orphan is better than a row pointing at nothing."""
+    try:
+        return store.conn.execute("SELECT 1 FROM document WHERE raw_path = ? OR text_path = ?",
+                                  (str(path), str(path))).fetchone() is not None
+    except sqlite3.Error:
+        return True
 
 
 def _row(row: sqlite3.Row) -> OwnCash:

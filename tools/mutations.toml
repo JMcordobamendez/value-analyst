@@ -26301,32 +26301,32 @@ note = "a refused second own cash writes its document before the index refuses i
 [[mutation]]
 task = "p8-7"
 file = "src/valor/owncash.py"
-old = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009\u202f"'''
-new = '''GROUP_SPACE_CHARS = "\u2007\u2009\u202f"'''
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
 note = "the no-break space is no group space"
 
 [[mutation]]
 task = "p8-7"
 file = "src/valor/owncash.py"
-old = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009\u202f"'''
-new = '''GROUP_SPACE_CHARS = "\u00a0\u2009\u202f"'''
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
 note = "the figure space is no group space"
 
 [[mutation]]
 task = "p8-7"
 file = "src/valor/owncash.py"
-old = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009\u202f"'''
-new = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u202f"'''
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u200a"'''
 tests = ["tests/test_owncash.py"]
 note = "the thin space is no group space"
 
 [[mutation]]
 task = "p8-7"
 file = "src/valor/owncash.py"
-old = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009\u202f"'''
-new = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009"'''
+old = '''                     "\u202f\u205f\u3000")'''
+new = '''                     "\u205f\u3000")'''
 tests = ["tests/test_owncash.py"]
 note = "the narrow no-break space is no group space"
 
@@ -26453,16 +26453,16 @@ note = "any fiscal year is a year"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/owncash.py"
-old = '''ASCII_SPACES.sub(" ", text).translate(FOLD)'''
-new = '''text.translate(FOLD)'''
+old = '''OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)'''
+new = '''text.translate(INVISIBLE).translate(FOLD)'''
 tests = ["tests/test_owncash.py"]
 note = "white space is not folded"
 
 [[mutation]]
 task = "p8-7"
 file = "src/valor/owncash.py"
-old = '''ASCII_SPACES.sub(" ", text).translate(FOLD)'''
-new = '''ASCII_SPACES.sub(" ", text)'''
+old = '''OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)'''
+new = '''OTHER_SPACES.sub(" ", text.translate(INVISIBLE))'''
 tests = ["tests/test_owncash.py"]
 note = "typographic marks are not folded"
 
@@ -26565,8 +26565,8 @@ note = "the spaces that survive in a word are not marked"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/owncash.py"
-old = '''            if path not in before:'''
-new = '''            if True:'''
+old = '''                if path not in before and not _pointed_at(store, path):'''
+new = '''                if not _pointed_at(store, path):'''
 tests = ["tests/test_owncash.py"]
 note = "a file that was there is deleted by a failure"
 
@@ -26649,3 +26649,183 @@ old = '''"exceeds_liquid": bool(r.reference.get("exceeds_liquid"))}'''
 new = '''"exceeds_liquid": False}'''
 tests = ["tests/test_owncash.py"]
 note = "with_own_cash hides exceeds_liquid"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u2000 is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u2001 is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u2002 is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u2003 is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2005\u2006\u2007\u2008\u2009\u200a"'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u2004 is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2006\u2007\u2008\u2009\u200a"'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u2005 is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2007\u2008\u2009\u200a"'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u2006 is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2009\u200a"'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u2008 is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
+new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009"'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u200a is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''                     "\u202f\u205f\u3000")'''
+new = '''                     "\u202f\u3000")'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u205f is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''                     "\u202f\u205f\u3000")'''
+new = '''                     "\u202f\u205f")'''
+tests = ["tests/test_owncash.py"]
+note = "the space \u3000 is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)'''
+new = '''text.translate(INVISIBLE).translate(FOLD)'''
+tests = ["tests/test_owncash.py"]
+note = "other white space is not folded to a plain space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''OTHER_SPACES = re.compile(rf"[^\S{GROUP_SPACE_CHARS}]+")'''
+new = '''OTHER_SPACES = re.compile(r"[ \t\r\n\f\v]+")'''
+tests = ["tests/test_owncash.py"]
+note = "only ASCII white space is folded"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''INVISIBLE = str.maketrans("", "", "\u200b\u00ad")'''
+new = '''INVISIBLE = str.maketrans("", "", "\u00ad")'''
+tests = ["tests/test_owncash.py"]
+note = "the zero-width space is not deleted"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''INVISIBLE = str.maketrans("", "", "\u200b\u00ad")'''
+new = '''INVISIBLE = str.maketrans("", "", "\u200b")'''
+tests = ["tests/test_owncash.py"]
+note = "the soft hyphen is not deleted"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''                if path not in before and not _pointed_at(store, path):'''
+new = '''                if path not in before:'''
+tests = ["tests/test_owncash.py"]
+note = "files another command stored meanwhile are deleted"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''WHERE raw_path = ? OR text_path = ?"'''
+new = '''WHERE raw_path = ?"'''
+tests = ["tests/test_owncash.py"]
+note = "the text file of a stored document is deleted"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    except BaseException:  # an interrupt too'''
+new = '''    except Exception:  # an interrupt too'''
+tests = ["tests/test_owncash.py"]
+note = "an interrupt leaves the files"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''        committed = True
+'''
+new = '''        committed = False
+'''
+tests = ["tests/test_owncash.py"]
+note = "files are deleted after the commit"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''        if not committed:
+'''
+new = '''        if True:
+'''
+tests = ["tests/test_owncash.py"]
+note = "files are deleted whatever the commit"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''re.escape(normalise_for_match(quote))'''
+new = '''normalise_for_match(quote)'''
+tests = ["tests/test_owncash.py"]
+note = "the quotation is a regex"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''pdf_text.JOIN_GAP_EM * row.height'''
+new = '''2 * pdf_text.JOIN_GAP_EM * row.height'''
+tests = ["tests/test_owncash.py"]
+note = "the gap of thousands is doubled"
