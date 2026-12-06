@@ -26224,8 +26224,10 @@ note = "a plain space between digits no longer hides the figure"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/owncash.py"
-old = '''    return 1 <= len(parts[0]) <= 3 and all(len(p) == 3 for p in parts[1:])'''
-new = '''    return 1 <= len(parts[0]) <= 3 and all(len(p) >= 1 for p in parts[1:])'''
+old = '''    return (len(parts[0]) <= 3 and not parts[0].startswith("0")
+            and all(len(p) == 3 for p in parts[1:]))'''
+new = '''    return (len(parts[0]) <= 3 and not parts[0].startswith("0")
+            and all(len(p) >= 1 for p in parts[1:]))'''
 tests = ["tests/test_owncash.py"]
 note = "any group after a separator counts as thousands"
 
@@ -26282,7 +26284,7 @@ note = "the amount is never checked against the quotations"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/owncash.py"
-old = '''        if not _whole_figures(quote, text):'''
+old = '''        if not _whole_figures(quote, marked):'''
 new = '''        if False:'''
 tests = ["tests/test_owncash.py"]
 note = "a quotation may start or end inside a figure printed in groups"
@@ -26295,3 +26297,355 @@ old = '''    if store.conn.execute("SELECT 1 FROM own_cash WHERE company_id = ? 
 new = '''    if False:'''
 tests = ["tests/test_owncash.py"]
 note = "a refused second own cash writes its document before the index refuses it"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009\u202f"'''
+new = '''GROUP_SPACE_CHARS = "\u2007\u2009\u202f"'''
+tests = ["tests/test_owncash.py"]
+note = "the no-break space is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009\u202f"'''
+new = '''GROUP_SPACE_CHARS = "\u00a0\u2009\u202f"'''
+tests = ["tests/test_owncash.py"]
+note = "the figure space is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009\u202f"'''
+new = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u202f"'''
+tests = ["tests/test_owncash.py"]
+note = "the thin space is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009\u202f"'''
+new = '''GROUP_SPACE_CHARS = "\u00a0\u2007\u2009"'''
+tests = ["tests/test_owncash.py"]
+note = "the narrow no-break space is no group space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''SEPARATORS = ".,'" + GROUP_SPACE_CHARS'''
+new = '''SEPARATORS = ",'" + GROUP_SPACE_CHARS'''
+tests = ["tests/test_owncash.py"]
+note = "the dot is no separator"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''SEPARATORS = ".,'" + GROUP_SPACE_CHARS'''
+new = '''SEPARATORS = ".'" + GROUP_SPACE_CHARS'''
+tests = ["tests/test_owncash.py"]
+note = "the comma is no separator"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''SEPARATORS = ".,'" + GROUP_SPACE_CHARS'''
+new = '''SEPARATORS = ".," + GROUP_SPACE_CHARS'''
+tests = ["tests/test_owncash.py"]
+note = "the apostrophe is no separator"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''GROUP_SPACES = re.compile(rf"(?<=\d)[{GROUP_SPACE_CHARS}](?=\d)")'''
+new = '''GROUP_SPACES = re.compile(r"(?<=\d)[x](?=\d)")'''
+tests = ["tests/test_owncash.py"]
+note = "a space that survives in a word is no group"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''(?<![\w\-{_SEP}])(?<!\d )'''
+new = '''(?<![\w\-])(?<!\d )'''
+tests = ["tests/test_owncash.py"]
+note = "a separator before a run does not glue it"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''(?![\d])(?! \d)(?![{_SEP}]\d)")'''
+new = '''(?![\d])(?! \d)")'''
+tests = ["tests/test_owncash.py"]
+note = "a run followed by a separator and a digit is still a run"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    if seps[-1] not in seps[:-1] and len(set(seps[:-1])) <= 1'''
+new = '''    if True and len(set(seps[:-1])) <= 1'''
+tests = ["tests/test_owncash.py"]
+note = "the decimal mark may repeat a thousands mark"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    if seps[-1] not in seps[:-1] and len(set(seps[:-1])) <= 1'''
+new = '''    if seps[-1] not in seps[:-1] and True'''
+tests = ["tests/test_owncash.py"]
+note = "thousands marks of two kinds before a decimal mark"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    if len(set(seps)) == 1 and _is_thousands(parts):'''
+new = '''    if _is_thousands(parts):'''
+tests = ["tests/test_owncash.py"]
+note = "mixed separators read as thousands"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''(len(head) == 1 or _is_thousands(head))'''
+new = '''True'''
+tests = ["tests/test_owncash.py"]
+note = "the head before a decimal mark is any digits"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    return (len(parts[0]) <= 3 and not parts[0]'''
+new = '''    return (len(parts[0]) <= 4 and not parts[0]'''
+tests = ["tests/test_owncash.py"]
+note = "a first group of four digits is thousands"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''and not parts[0].startswith("0")'''
+new = ''''''
+tests = ["tests/test_owncash.py"]
+note = "a leading zero reads as thousands"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''amount.isascii() and AMOUNT.fullmatch(amount)'''
+new = '''AMOUNT.fullmatch(amount)'''
+tests = ["tests/test_owncash.py"]
+note = "a non-ASCII digit is an amount"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''MIN_QUOTE_WORDS = 3'''
+new = '''MIN_QUOTE_WORDS = 2'''
+tests = ["tests/test_owncash.py"]
+note = "two words are a quotation"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''if page < 1 or fiscal_year < 1900:'''
+new = '''if page < 1:'''
+tests = ["tests/test_owncash.py"]
+note = "any fiscal year is a year"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''ASCII_SPACES.sub(" ", text).translate(FOLD)'''
+new = '''text.translate(FOLD)'''
+tests = ["tests/test_owncash.py"]
+note = "white space is not folded"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''ASCII_SPACES.sub(" ", text).translate(FOLD)'''
+new = '''ASCII_SPACES.sub(" ", text)'''
+tests = ["tests/test_owncash.py"]
+note = "typographic marks are not folded"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''"\u2019\u2018\u02bc\u2032\u00b4"'''
+new = '''"\u2018\u02bc\u2032\u00b4"'''
+tests = ["tests/test_owncash.py"]
+note = "the typographic apostrophe is not folded"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''[*map(chr, range(0x2010, 0x2016)), "\u2212"]'''
+new = '''[*map(chr, range(0x2010, 0x2013)), "\u2212"]'''
+tests = ["tests/test_owncash.py"]
+note = "the en dash is not folded"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''[*map(chr, range(0x2010, 0x2016)), "\u2212"]'''
+new = '''[*map(chr, range(0x2010, 0x2016))]'''
+tests = ["tests/test_owncash.py"]
+note = "the minus sign is not folded"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''LAST_GROUP = re.compile(r"(?<!\d)\d{1,3}$")'''
+new = '''LAST_GROUP = re.compile(r"(?<!\d)\d+$")'''
+tests = ["tests/test_owncash.py"]
+note = "a year before a figure is a group"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''LAST_GROUP = re.compile(r"(?<!\d)\d{1,3}$")'''
+new = '''LAST_GROUP = re.compile(r"\d{1,3}$")'''
+tests = ["tests/test_owncash.py"]
+note = "the end of a longer number is a group"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''FIRST_GROUP = re.compile(r"^\d{3}(?!\d)")'''
+new = '''FIRST_GROUP = re.compile(r"^\d{3}")'''
+tests = ["tests/test_owncash.py"]
+note = "a number of four digits after a figure is a group"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''FIRST_GROUP = re.compile(r"^\d{3}(?!\d)")'''
+new = '''FIRST_GROUP = re.compile(r"^\d+")'''
+tests = ["tests/test_owncash.py"]
+note = "any number after a figure is a group"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''0 <= gap < pdf_text.JOIN_GAP_EM * row.height'''
+new = '''0 <= gap'''
+tests = ["tests/test_owncash.py"]
+note = "a column away is a space of thousands"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''0 <= gap < pdf_text.JOIN_GAP_EM * row.height'''
+new = '''gap < pdf_text.JOIN_GAP_EM * row.height'''
+tests = ["tests/test_owncash.py"]
+note = "overlapping words are a space of thousands"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''text += JOINED if grouped else " "'''
+new = '''text += " "'''
+tests = ["tests/test_owncash.py"]
+note = "no word is marked as joined"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''.replace("\\ ", f"[ {JOINED}]")'''
+new = '''.replace("\\ ", " ")'''
+tests = ["tests/test_owncash.py"]
+note = "a space of the quotation matches only a plain space"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''marked = normalise_for_match(GROUP_SPACES.sub(JOINED, _marked_page(pdf_text.rows(pdf, page))))'''
+new = '''marked = normalise_for_match(_marked_page(pdf_text.rows(pdf, page)))'''
+tests = ["tests/test_owncash.py"]
+note = "the spaces that survive in a word are not marked"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''            if path not in before:'''
+new = '''            if True:'''
+tests = ["tests/test_owncash.py"]
+note = "a file that was there is deleted by a failure"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''                path.unlink(missing_ok=True)'''
+new = '''                pass'''
+tests = ["tests/test_owncash.py"]
+note = "a failure leaves the files it wrote"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''before = {path for path in ours if path.exists()}'''
+new = '''before = set()'''
+tests = ["tests/test_owncash.py"]
+note = "every file counts as written by this call"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    except PdfImportError as exc:'''
+new = '''    except KeyError as exc:'''
+tests = ["tests/test_owncash.py"]
+note = "a PdfImportError from the copy escapes"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''    return units.to_integral_value()'''
+new = '''    return units'''
+tests = ["tests/test_owncash.py"]
+note = "the amount keeps fractional zeros"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''localcontext(Context(prec=len(amount) + 20))'''
+new = '''localcontext(Context(prec=28))'''
+tests = ["tests/test_owncash.py"]
+note = "the product is rounded to 28 digits"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''{company_id, *own_companies}'''
+new = '''{company_id}'''
+tests = ["tests/test_owncash.py"]
+note = "own_companies is ignored"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''"reason": self.reason, "cross_check": self.reference}'''
+new = '''"reason": self.reason}'''
+tests = ["tests/test_owncash.py"]
+note = "as_entry drops the cross check"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''address = redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None'''
+new = '''address = url'''
+tests = ["tests/test_owncash.py"]
+note = "the secrets of the address are stored"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''report["document"] = "already stored" if kept else "stored"'''
+new = '''report["document"] = "stored"'''
+tests = ["tests/test_owncash.py"]
+note = "a reused document is reported as stored"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/owncash.py"
+old = '''"exceeds_liquid": bool(r.reference.get("exceeds_liquid"))}'''
+new = '''"exceeds_liquid": False}'''
+tests = ["tests/test_owncash.py"]
+note = "with_own_cash hides exceeds_liquid"

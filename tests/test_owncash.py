@@ -1,11 +1,15 @@
 import json
+import sqlite3
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
+import pymupdf
 import pytest
 from pdf_support import Page, make_pdf
 
 from valor import owncash
+from valor.documents import normalise_for_match
 from valor.model import Fact, Source, Status
 from valor.owncash import (
     OwnCashError,
@@ -15,7 +19,8 @@ from valor.owncash import (
     remove_own_cash,
     with_own_cash,
 )
-from valor.store import Company, Store
+from valor.pdf.text import Row, Word
+from valor.store import Company, Store, StoreError
 
 LEI = "lei:213800TESTPLUXEE0001"
 TODAY = date(2026, 11, 19)
@@ -82,6 +87,47 @@ def test_an_own_cash_read_on_a_page_is_recorded_in_currency_units(store, pdf):
     ("Own cash 548m", "548", True),                   # a unit glued after it is fine
     ("Own cash 0.5 billion", "0.5", True),
     ("Own cash 12,34 million", "1234", False),        # two digits after a comma are decimals, not thousands
+    ("Own cash 1,234,567 million", "1234567", True),
+    ("Own cash 1,234,567 million", "1234.567", False),  # several commas are thousands only
+    ("Own cash 1.234,567 million", "1234.567", True),
+    ("Own cash 1.234,567 million", "1234567", False),   # a decimal comma after dots of thousands
+    ("Own cash 1'548 million", "1548", True),
+    ("Own cash 1'548 million", "548", False),
+    ("Own cash 1\u00a0548 million", "548", False),       # a no-break space is a separator of thousands
+    ("Own cash 1\u00a0548 million", "1548", True),
+    ("Own cash 1\u2009548 million", "548", False),       # so is a thin space
+    ("Own cash 1\u2009548 million", "1548", True),
+    ("Own cash 0.548 billion", "548", False),           # a leading zero is a decimal, not thousands
+    ("Own cash 0.548 billion", "0.548", True),
+    ("Own cash 0,548 billion", "548", False),
+    ("Own cash 00,548 billion", "548", False),
+    ("Own cash 1  548 million", "548", False),          # two plain spaces fold into one: still a cut
+    ("Own cash 1\t548 million", "548", False),
+    ("Own cash 1\r548 million", "548", False),
+    ("Own cash 1\f548 million", "548", False),
+    ("Own cash 1\v548 million", "548", False),
+    ("Own cash 1\u2007548 million", "548", False),      # a figure space
+    ("Own cash 1\u202f548 million", "548", False),      # a narrow no-break space
+    ("Own cash 1\u202f548 million", "1548", True),
+    ("Own cash 1\u2007548 million", "1548", True),
+    ("Own cash .548 million", "548", False),            # a separator before a run glues it
+    ("Own cash '548 million", "548", False),
+    ("Own cash 1,548 600 million", "1", False),         # a run cut by a plain space is no run at all
+    ("Own cash 1.234'567,89 million", "1234567.89", False),  # two kinds of thousands marks
+    ("Own cash 12,34,567.5 million", "1234567.5", False),    # a head that is not groups of three
+    ("Own cash 1234,567 million", "1234567", False),    # a first group of four digits
+    ("Own cash 1.5 million", "1.5", True),
+    ("Own cash 1,5 million", "1.5", True),
+    ("Own cash 12,345.67 million", "12345.67", True),
+    ("Own cash 12,345.67 million", "12345", False),
+    ("Own cash 1.234.567,89 million", "1234567.89", True),
+    ("Own cash 1.234.567,89 million", "1234567", False),
+    ("Own cash 12.345,67,8 million", "12345.678", False),
+    ("Own cash 1\n548 million", "548", False),
+    ("Own cash 1\u2019548 million", "548", False),       # a typographic apostrophe is the apostrophe
+    ("Own cash 1\u2019548 million", "1548", True),
+    ("Own cash \u2212548 million", "548", False),        # a true minus glues like the hyphen
+    ("Own cash 2025\u2013548 million", "548", False),    # an en dash glues like the hyphen
 ])
 def test_the_amount_must_be_a_whole_token(text, wanted, found):
     assert (Decimal(wanted) in printed_values(text)) is found
@@ -102,6 +148,9 @@ def test_the_whole_token_rule_through_the_command_function(store, pdf):
     ({"quotes": ["a b c 1", "a b c 2", "a b c 3", "a b c 4"]}, "usage"),
     ({"quotes": ["Own cash ... clients 548"]}, "usage"),
     ({"quotes": ["Own 548"]}, "usage"),
+    ({"quotes": ["Own cash 548"]}, "usage"),            # two words of text are not three
+    ({"fiscal_year": 1899}, "usage"),
+    ({"amount": "\u0665\u0664\u0668"}, "usage"),       # Arabic-Indic digits are not ASCII digits
     ({"reason": "   "}, "usage"),
     ({"page": 0}, "usage"),
     ({"scale": "lakhs"}, "usage"),
@@ -120,27 +169,6 @@ def test_a_refused_own_cash_leaves_nothing_behind(store, pdf, tmp_path, changes,
     assert own_cash_for(store, LEI, include_removed=True) == []
     assert store.conn.execute("SELECT count(*) FROM document").fetchone()[0] == 0
     assert list(folder.iterdir()) == []
-
-
-def test_a_quotation_that_cuts_a_figure_the_page_prints_in_groups_is_refused(store, pdf, monkeypatch):
-    """The page prints 548 123 with a narrow no-break space: a quotation that ends in 548 is a cut figure."""
-    monkeypatch.setattr(owncash.pdf_text, "page_text", lambda *_: "Own cash excluding restricted cash for "
-                                                                  "clients 548\u202f123 million of euros")
-    with pytest.raises(OwnCashError) as caught:
-        add(store, pdf)
-    assert caught.value.code == "own_cash_amount_not_quoted"
-    assert own_cash_for(store, LEI, include_removed=True) == []
-    whole = add(store, pdf, amount="548123", scale="units",
-                quotes=["Own cash excluding restricted cash for clients 548\u202f123"])
-    assert whole.amount == Decimal("548123")
-
-
-def test_a_quotation_that_starts_inside_a_grouped_figure_is_refused(store, pdf, monkeypatch):
-    monkeypatch.setattr(owncash.pdf_text, "page_text", lambda *_: "Own cash excluding restricted cash for "
-                                                                  "clients 12\u202f548 million of euros")
-    with pytest.raises(OwnCashError) as caught:
-        add(store, pdf, quotes=["restricted cash for clients 12\u202f548", "548 million of euros"])
-    assert caught.value.code == "own_cash_amount_not_quoted"
 
 
 def test_a_company_without_client_funds_that_year_is_refused(store, pdf):
@@ -173,13 +201,17 @@ def test_a_second_own_cash_for_the_same_year_is_refused_until_the_first_is_remov
     assert second.id != first.id and own_cash_for(store, LEI) == [second]
 
 
-def test_a_second_own_cash_with_a_url_writes_neither_a_document_nor_a_file(store, pdf, tmp_path):
+def test_a_second_own_cash_with_a_url_writes_neither_a_document_nor_a_file(store, pdf, tmp_path, monkeypatch):
     folder = tmp_path / "docs"
     folder.mkdir()
     add(store, pdf)
+
+    built = []
+    monkeypatch.setattr(owncash, "_document", lambda *args: built.append(args))
     with pytest.raises(OwnCashError) as caught:
         add(store, pdf, url="https://example.com/r.pdf", folder=folder)
     assert caught.value.code == "own_cash_exists"
+    assert built == []  # the document is not even built before the own cash in force is refused
     assert list(folder.iterdir()) == []
     assert store.conn.execute("SELECT count(*) FROM document").fetchone()[0] == 0
 
@@ -252,3 +284,270 @@ def test_the_row_is_stored_with_its_quotes_as_json(store, pdf):
     raw = store.conn.execute("SELECT quotes, amount FROM own_cash").fetchone()
     assert json.loads(raw["quotes"]) == ["Own cash excluding restricted cash for clients 548"]
     assert raw["amount"] == "548000000"
+
+
+def test_a_figure_in_parentheses_is_read_as_the_figure_by_decision():
+    """Decided: prose parentheses cannot be told from a negative cell, so (548) reads as 548."""
+    assert Decimal("548") in printed_values("Own cash (548) million")
+
+
+# ---- the cut-figure guard on real PDFs (DejaVu draws the spaces the reportlab test font cannot) ----------
+
+FONT = Path(owncash.__file__).parent / "data" / "fonts" / "DejaVuSans.ttf"
+FILLER = "The consolidated statement of financial position of the group at the end of the year follows."
+
+
+def font_pdf(path, lines):
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_font(fontname="dj", fontfile=str(FONT))
+    page.insert_text((40, 60), FILLER, fontname="dj", fontsize=9)
+    for n, line in enumerate(lines):
+        page.insert_text((40, 90 + 20 * n), line, fontname="dj", fontsize=11)
+    doc.save(str(path))
+    doc.close()
+    return path
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u202f", "\u2009", "\u2007"])
+def test_a_quotation_that_cuts_a_figure_a_real_page_prints_in_groups_is_refused(store, tmp_path, space):
+    pdf = font_pdf(tmp_path / "g.pdf", [
+        f"Own cash excluding restricted cash for clients 548{space}123 million",
+        "Own cash of the group is 548 million of euros"])
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, quotes=["Own cash excluding restricted cash for clients 548"])
+    assert caught.value.code == "own_cash_amount_not_quoted"
+    assert own_cash_for(store, LEI, include_removed=True) == []
+    # the sentence elsewhere on the same page that prints the amount whole is fine
+    row = add(store, pdf, quotes=["Own cash of the group is 548 million of euros"])
+    assert row.amount == Decimal("548000000")
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u202f"])
+def test_the_whole_grouped_figure_is_a_quotation_the_guard_accepts(store, tmp_path, space):
+    pdf = font_pdf(tmp_path / "g.pdf",
+                   [f"Own cash excluding restricted cash for clients 548{space}123 million"])
+    row = add(store, pdf, amount="548123", scale="units",
+              quotes=[f"Own cash excluding restricted cash for clients 548{space}123"])
+    assert row.amount == Decimal("548123")
+
+
+def test_a_quotation_that_starts_inside_a_grouped_figure_is_refused(store, tmp_path):
+    pdf = font_pdf(tmp_path / "g.pdf", [
+        "Own cash excluding restricted cash for clients 12\u202f548 million of euros",
+        "Own cash of the group is 548 units"])
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, quotes=["Own cash of the group is 548 units", "548 million of euros"])
+    assert caught.value.code == "own_cash_amount_not_quoted"
+
+
+def test_two_words_of_running_prose_are_not_one_figure(store, tmp_path):
+    pdf = font_pdf(tmp_path / "g.pdf", ["In the year 2026 548 customers joined the group",
+                                        "Own cash of the group is 548 million of euros"])
+    row = add(store, pdf, quotes=["Own cash of the group is 548 million of euros", "In the year 2026"])
+    assert row.amount == Decimal("548000000")
+
+
+def test_a_quotation_with_two_grouped_figures_is_accepted(store, tmp_path):
+    pdf = font_pdf(tmp_path / "g.pdf", ["Own cash 548\u202f123 and restricted cash 600\u202f200 million"])
+    row = add(store, pdf, amount="548123", scale="units",
+              quotes=["Own cash 548\u202f123 and restricted cash 600\u202f200"])
+    assert row.amount == Decimal("548123")
+
+
+def _word(text, x0, x1):
+    return Word(text, x0, x1, 0.0, 10.0)
+
+
+def test_the_marking_joins_only_words_a_space_of_thousands_apart():
+    row = Row(0.0, 10.0, (_word("clients", 0, 30), _word("548", 34, 50), _word("123", 53, 69),
+                          _word("2026", 72, 92), _word("548", 95, 111),
+                          _word("12", 200, 210), _word("345", 230, 250),   # a column away
+                          _word("7", 251, 255), _word("1234", 256, 280),   # four digits after
+                          _word("x", 281, 285)))
+    marked = owncash._marked_page([row])
+    assert marked == ("clients 548\u2063123 2026 548 12 345 7 1234 x")
+    assert owncash._marked_page([row, row]).count("clients") == 2  # rows apart by a plain space
+    touching = Row(0.0, 10.0, (_word("548", 0, 20), _word("123", 20, 40)))
+    assert owncash._marked_page([touching]) == "548\u2063123"          # a gap of 0 is a space of nothing
+    overlapping = Row(0.0, 10.0, (_word("548", 0, 20), _word("123", 19, 40)))
+    assert owncash._marked_page([overlapping]) == "548 123"
+
+
+def test_the_guard_matches_a_space_of_the_quotation_to_either_kind():
+    marked = normalise_for_match("Own cash is 548\u2063123\u2063600\u2063200 million of euros")
+    assert owncash._whole_figures("Own cash is 548 123 600 200", marked)
+    assert not owncash._whole_figures("Own cash is 548", marked)
+    assert not owncash._whole_figures("123 600 200 million", marked)
+    assert not owncash._whole_figures("600 200 million", marked)
+    plain = normalise_for_match("Own cash is 548 million and 600 200 units")
+    assert owncash._whole_figures("Own cash is 548", plain)
+
+
+# ---- amounts -------------------------------------------------------------------------------------------
+
+def test_the_product_of_amount_and_scale_is_exact_whatever_its_digits(store, tmp_path):
+    with pytest.raises(OwnCashError) as caught:
+        add(store, make_pdf(tmp_path / "a.pdf", [PAGE]), amount="1.0000000000000000000000000001",
+            scale="units")
+    assert caught.value.code == "usage"
+    big = "12345678901234567890123456789012"
+    page = Page(title="Cash", years=(2026, 2025), note="Amounts in units.",
+                rows=(("Own cash balance of the year", big, "1"), *PAGE.rows[1:4]))
+    pdf = make_pdf(tmp_path / "big.pdf", [page])
+    row = add(store, pdf, amount=big, scale="units", quotes=[f"Own cash balance of the year {big}"])
+    assert row.amount == Decimal(big)
+    assert store.conn.execute("SELECT amount FROM own_cash").fetchone()["amount"] == big
+
+
+@pytest.mark.parametrize("amount, scale, stored", [("1.2", "millions", "1200000"),
+                                                   ("548.0", "millions", "548000000"),
+                                                   ("548", "units", "548")])
+def test_the_amount_is_stored_and_shown_as_a_whole_number(store, tmp_path, amount, scale, stored):
+    page = Page(title="Cash", years=(2026, 2025), note="Amounts.",
+                rows=(("Own cash balance of the year", amount, "1"), *PAGE.rows[1:4]))
+    row = add(store, make_pdf(tmp_path / "a.pdf", [page]), amount=amount, scale=scale,
+              quotes=[f"Own cash balance of the year {amount}"])
+    assert str(row.amount) == stored
+    assert row.as_entry()["amount"] == stored
+    assert with_own_cash(store.company("PLX"), [row]).detail["own_cash"]["2026"]["amount"] == stored
+
+
+# ---- the rest of the surface ---------------------------------------------------------------------------
+
+def test_as_entry_lists_every_key_the_run_file_reads(store, pdf):
+    row = add(store, pdf)
+    assert row.as_entry() == {
+        "id": row.id, "fiscal_year": 2026, "amount": "548000000", "printed": "548", "scale": "millions",
+        "pdf_sha256": row.pdf_sha256, "pdf_path": str(pdf.resolve()), "pdf_page": 1,
+        "quotes": ["Own cash excluding restricted cash for clients 548"], "reason": GOOD["reason"],
+        "cross_check": {"liquid": "1306000000", "exceeds_liquid": False}}
+
+
+def test_with_own_cash_reports_an_amount_above_the_liquid_cash(store, pdf):
+    row = add(store, pdf, facts(cash="500000000"))
+    assert with_own_cash(store.company("PLX"), [row]).detail["own_cash"]["2026"]["exceeds_liquid"] is True
+
+
+def test_the_secrets_of_the_address_stay_redacted_in_the_stored_document(store, pdf, tmp_path):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    add(store, pdf, url="https://example.com/r.pdf?api_key=SECRETVALUE123", folder=folder)
+    stored = store.conn.execute("SELECT detail FROM document").fetchone()["detail"]
+    assert "SECRETVALUE123" not in stored and "r.pdf" in stored
+
+
+def test_a_pdf_stored_before_with_the_same_address_is_reused(store, pdf, tmp_path):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    add(store, pdf, url="https://example.com/r.pdf", folder=folder)
+    remove_own_cash(store, LEI, own_cash_for(store, LEI)[0].id)
+    report = {}
+    add(store, pdf, url="https://example.com/r.pdf", folder=folder, report=report)
+    assert report == {"document": "already stored"}
+    assert store.conn.execute("SELECT count(*) FROM document").fetchone()[0] == 1
+
+
+def test_a_pdf_of_another_company_is_refused_unless_that_company_is_listed_as_ours(store, pdf, tmp_path):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    add(store, pdf, url="https://example.com/r.pdf", folder=folder)
+    store.upsert_company(Company(company_id="lei:other", name="Other", ticker="OTH"))
+    other = dict(company_id="lei:other", pdf=pdf, facts=facts(), today=TODAY, url="https://example.com/r.pdf",
+                 folder=folder, **GOOD)
+    with pytest.raises(OwnCashError) as caught:
+        add_own_cash(store, **other)
+    assert caught.value.code == "own_cash_pdf_of_another_company"
+    report = {}
+    try:
+        add_own_cash(store, own_companies=(LEI,), report=report, **other)
+        refused = None
+    except OwnCashError as exc:
+        refused = exc.code
+    assert refused is None
+    assert report == {"document": "already stored"}
+
+
+# ---- nothing half-done after the document is written --------------------------------------------------
+
+def _files(folder):
+    return sorted(p.name for p in folder.iterdir())
+
+
+def _nothing_left(store, folder):
+    assert own_cash_for(store, LEI, include_removed=True) == []
+    assert store.conn.execute("SELECT count(*) FROM document").fetchone()[0] == 0
+    assert _files(folder) == []
+
+
+@pytest.fixture
+def docs(tmp_path):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    return folder
+
+
+def test_a_text_layer_that_fails_after_the_copy_leaves_no_file(store, pdf, docs, monkeypatch):
+    import valor.pdf.importer as importer
+
+    def broken(_pdf):
+        raise owncash.pdf_text.TextError("pdf_unreadable", "cannot read")
+
+    monkeypatch.setattr(importer, "_text_layer", broken)
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, url="https://example.com/r.pdf", folder=docs)
+    assert caught.value.code == "own_cash_pdf_unreadable"
+    _nothing_left(store, docs)
+
+
+def test_a_copy_that_changes_while_it_is_made_is_a_refused_pdf_not_a_crash(store, pdf, docs, monkeypatch):
+    import valor.pdf.importer as importer
+
+    def changed(*_):
+        raise importer.PdfImportError("pdf_hash_differs", "changed while it was being copied")
+
+    monkeypatch.setattr(importer, "_keep", changed)
+    with pytest.raises(Exception) as caught:  # noqa: B017 (whatever escapes, it must be the module's error)
+        add(store, pdf, url="https://example.com/r.pdf", folder=docs)
+    assert type(caught.value) is OwnCashError and caught.value.code == "own_cash_pdf_unreadable"
+    _nothing_left(store, docs)
+
+
+def test_a_race_that_inserts_the_row_first_leaves_neither_document_nor_files(store, pdf, docs, monkeypatch):
+    real = owncash._cross_check
+
+    def racing(*args, **kwargs):
+        monkeypatch.setattr(owncash, "_cross_check", real)
+        add(store, pdf)  # another command records the same own cash between the check and the write
+        store.conn.commit()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(owncash, "_cross_check", racing)
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, url="https://example.com/r.pdf", folder=docs)
+    assert caught.value.code == "own_cash_exists"
+    assert store.conn.execute("SELECT count(*) FROM document").fetchone()[0] == 0
+    assert _files(docs) == []
+
+
+def test_a_store_that_fails_in_the_transaction_leaves_no_file(store, pdf, docs, monkeypatch):
+    def locked(_document):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(store, "upsert_document", locked)
+    with pytest.raises(StoreError):
+        add(store, pdf, url="https://example.com/r.pdf", folder=docs)
+    _nothing_left(store, docs)
+
+
+def test_a_file_that_was_there_before_is_not_deleted_by_a_failure(store, pdf, docs, monkeypatch):
+    import valor.pdf.importer as importer
+    from valor.runfile import sha256_file
+
+    kept = docs / f"{sha256_file(pdf)}.pdf"
+    kept.write_bytes(pdf.read_bytes())
+    monkeypatch.setattr(importer, "_text_layer", lambda _p: (_ for _ in ()).throw(
+        owncash.pdf_text.TextError("pdf_unreadable", "cannot read")))
+    with pytest.raises(OwnCashError):
+        add(store, pdf, url="https://example.com/r.pdf", folder=docs)
+    assert _files(docs) == [kept.name]
