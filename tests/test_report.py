@@ -301,7 +301,7 @@ def test_the_stability_table_says_the_deviation_is_the_sample_one():
         "| Crecimiento de ventas | 5,2 % ✓ | -2,0 % ✓ | 18,0 % ✓ |",
         "| Margen EBIT | 1,2 % ✓ | 20,0 % ✓ | 25,0 % ✓ |",
         "",
-        "- Sin datos por historia corta (1 ejercicio): ROIC",
+        "- Sin datos por historia corta (1 ejercicio guardado): ROIC",
         "- Desviación típica muestral (n − 1), no poblacional: de 3 a 10 ejercicios son una "
         "muestra de la historia de la empresa",
         "<!-- /valor-table:metrics_stability -->"])

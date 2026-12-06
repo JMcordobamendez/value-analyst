@@ -727,16 +727,18 @@ SHORT_HISTORY_LINE = "Sin datos por historia corta ({years}): {rows}"
 
 def short_history(cells: Iterable[dict[str, Any] | None]) -> bool:
     """Every cell of a row is empty because the stored history is shorter than the figure asks for.
-    A cell that is not there says nothing about why, so it never counts."""
+    A cell that is not there says nothing about why, so it never counts, and neither does
+    ``needs_N_meaningful_*``: those years exist, too few of them mean anything, and the row says so."""
     found = list(cells)
     return bool(found) and all(
         c is not None and c.get("value") is None
-        and str(c.get("reason") or "").startswith(INSUFFICIENT_HISTORY) for c in found)
+        and str(c.get("reason") or "").startswith(INSUFFICIENT_HISTORY)
+        and "_meaningful_" not in str(c.get("reason")) for c in found)
 
 
 def history_years_text(analysis: dict[str, Any]) -> str:
     n = (analysis.get("history") or {}).get("years_with_data") or len(analysis["fiscal_years"])
-    return f"{n} ejercicio" if n == 1 else f"{n} ejercicios"
+    return f"{n} ejercicio guardado" if n == 1 else f"{n} ejercicios guardados"
 
 
 Entry = tuple[str, list[dict[str, Any] | None], str]  # the label of a row, its cells, its kind

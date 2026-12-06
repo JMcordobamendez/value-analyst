@@ -140,3 +140,18 @@ def test_a_share_count_from_the_esef_issued_line_is_refused_by_the_cross_check(p
     with pytest.raises(ShareCountError, match="1.455") as refused:
         sharecount.cross_check(pluxee.all_facts, 2026, 204_371_997)
     assert refused.value.code == "share_count_cross_check"
+
+
+def test_pluxee_short_history_rows_leave_the_growth_and_stability_tables_and_are_named(pluxee):
+    """C3 on a real short history: four stored years, so the CAGR rows and the ROIC stability row go."""
+    code, out = run(pluxee.env, "report-tables", "PLX", "--years", "10")
+    assert code == 0
+    growth = out["tables"]["metrics_growth"]
+    for label in ("Ventas, CAGR 5 años", "Ventas, CAGR 10 años", "BPA, CAGR 5 años", "BPA, CAGR 10 años"):
+        assert f"| {label} |" not in growth
+    assert "| Ventas, variación anual |" in growth
+    assert ("- Sin datos por historia corta (4 ejercicios guardados): Ventas, CAGR 5 años; "
+            "Ventas, CAGR 10 años; BPA, CAGR 5 años; BPA, CAGR 10 años") in growth
+    stability = out["tables"]["metrics_stability"]
+    assert "| ROIC |" not in stability
+    assert "- Sin datos por historia corta (4 ejercicios guardados): ROIC" in stability

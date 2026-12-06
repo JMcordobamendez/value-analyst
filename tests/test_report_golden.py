@@ -340,3 +340,14 @@ def test_no_line_of_the_tables_of_apple_and_coca_cola_carries_a_raw_engine_code(
                     line = line.rsplit("|", 2)[0]  # its last cell, «Código», is the engine code on purpose
                 raw += [(name, found[0]) for found in [RAW_CODE.search(line)] if found]
     assert not raw, raw
+
+
+@pytest.mark.parametrize("name, kept", [("AAPL", 9), ("KO", 9), ("WMT", 10)])
+def test_the_ten_year_growth_rows_of_a_real_company_leave_with_a_closing_line(report, name, kept):
+    """C3 on the real engine's cells: if the engine stopped writing ``insufficient_history`` into them the
+    rows would come back and this would fail."""
+    text = report[0][name]["tables"]["metrics_growth"]
+    assert "| Ventas, CAGR 10 años |" not in text and "| BPA, CAGR 10 años |" not in text
+    assert "| Ventas, CAGR 5 años |" in text
+    assert (f"- Sin datos por historia corta ({kept} ejercicios guardados): "
+            "Ventas, CAGR 10 años; BPA, CAGR 10 años") in text

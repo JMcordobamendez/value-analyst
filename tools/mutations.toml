@@ -25787,9 +25787,11 @@ note = "a missing contrast source says the company was not fetched"
 task = "p8-4"
 file = "src/valor/report.py"
 old = '''        c is not None and c.get("value") is None
-        and str(c.get("reason") or "").startswith(INSUFFICIENT_HISTORY) for c in found)'''
-new = '''        (c is None or c.get("value") is None)
-        and str(c.get("reason") or "").startswith(INSUFFICIENT_HISTORY) for c in found)'''
+        and str(c.get("reason") or "").startswith(INSUFFICIENT_HISTORY)
+        and "_meaningful_" not in str(c.get("reason")) for c in found)'''
+new = '''        c is None or (c.get("value") is None
+        and str(c.get("reason") or "").startswith(INSUFFICIENT_HISTORY)
+        and "_meaningful_" not in str(c.get("reason"))) for c in found)'''
 tests = ["tests/test_short_history.py"]
 note = "a cell that is not there counts as short history"
 
@@ -25812,16 +25814,18 @@ note = "a table may lose every row"
 [[mutation]]
 task = "p8-4"
 file = "src/valor/report.py"
-old = '''.startswith(INSUFFICIENT_HISTORY) for c in found)'''
-new = '''.startswith("missing_input") for c in found)'''
+old = '''.startswith(INSUFFICIENT_HISTORY)
+        and "_meaningful_" not in str(c.get("reason")) for c in found)'''
+new = '''.startswith("missing_input")
+        and "_meaningful_" not in str(c.get("reason")) for c in found)'''
 tests = ["tests/test_short_history.py"]
 note = "any gap counts as short history, not only the history family"
 
 [[mutation]]
 task = "p8-4"
 file = "src/valor/report.py"
-old = '''    return f"{n} ejercicio" if n == 1 else f"{n} ejercicios"'''
-new = '''    return f"{n} ejercicios"'''
+old = '''    return f"{n} ejercicio guardado" if n == 1 else f"{n} ejercicios guardados"'''
+new = '''    return f"{n} ejercicios guardados"'''
 tests = ["tests/test_short_history.py"]
 note = "one exercise is said in the plural"
 
@@ -25840,3 +25844,31 @@ old = '''rows="; ".join(dropped))]'''
 new = '''rows=", ".join(dropped))]'''
 tests = ["tests/test_short_history.py"]
 note = "the dropped rows are joined by commas, which their own labels carry"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''        and "_meaningful_" not in str(c.get("reason")) for c in found)'''
+new = '''        for c in found)'''
+tests = ["tests/test_short_history.py"]
+note = "a row short of meaningful years counts as short history"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''    if not kept or len(kept) == len(entries):'''
+new = '''    if len(kept) <= 1 or len(kept) == len(entries):'''
+tests = ["tests/test_short_history.py"]
+note = "a table with one row alive keeps its short-history rows"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = '''        extra += closing
+        if name in REVENUE_TABLES:
+            extra += basis_extra((int(y) for y in years), analysis)'''
+new = '''        if name in REVENUE_TABLES:
+            extra += basis_extra((int(y) for y in years), analysis)
+        extra += closing'''
+tests = ["tests/test_short_history.py"]
+note = "the closing line goes after the accounting basis lines"
