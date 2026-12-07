@@ -196,6 +196,9 @@ def load_run(path: Path) -> dict[str, Any]:
         _checked_snapshots(run["snapshots"], path)
     if "legend" in run:
         _checked_legend(run["legend"], path)
+    elif run.get("template_version") == 2:
+        raise RunFileError(f"{path}: a version-2 run lacks its 'legend': run "
+                           f"`valor report-tables ... --run {path}` again")
     judgements_of(run)  # a damaged list is this error, not an internal one at the first read
     return run
 

@@ -54,7 +54,7 @@ from valor.interrogation import (
 )
 from valor.judgebrief import judge_brief
 from valor.latest import latest
-from valor.marks import NO_VALUE, legend, mark
+from valor.marks import NO_VALUE, legend, legend_entries, mark
 from valor.metrics.blocks import client_funds_lines, ev_cash_lines, ev_cash_val
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Source
@@ -1472,7 +1472,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                             "share_counts": [c.as_entry() for c in counts],
                             "own_cash": [o.as_entry() for o in owns]}))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
-                           "markdown": "\n\n".join(tables.values())}
+                           "markdown": "\n\n".join(tables.values()),
+                           "legend": legend_entries(tables.values())}
     if not recent["available"]:
         out["latest_note"] = recent["note"]
     if run_path is not None:

@@ -27789,3 +27789,99 @@ new = '''la nota añade debajo lo que el análisis no sabe y lo que el "
              "interrogatorio rebajó"]'''
 tests = ["tests/test_unknowns.py"]
 note = "the unknowns footer says the analyst's unknowns go below, which is false in the annex"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''word == "—" or before == "%" or any(c.isdigit() for c in before)'''
+new = '''word == "—" or any(c.isdigit() for c in before)'''
+tests = ["tests/test_legend_marks.py"]
+note = "a mark beside a % is not read"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''word == "—" or before == "%" or any(c.isdigit() for c in before)'''
+new = '''word == "—" or before == "%"'''
+tests = ["tests/test_legend_marks.py"]
+note = "a mark beside a figure is not read"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''word == "—" or before == "%" or any(c.isdigit() for c in before)'''
+new = '''True'''
+tests = ["tests/test_legend_marks.py"]
+note = "a word of prose that reads like a mark (PER) is a mark"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''word.rstrip(";")'''
+new = '''word.rstrip("")'''
+tests = ["tests/test_legend_marks.py"]
+note = "a mark glued to a semicolon is not read"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''and not _FOOTNOTE_REF.fullmatch(w)'''
+new = ''''''
+tests = ["tests/test_legend_marks.py"]
+note = "a footnote reference stands between a figure and its mark"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''CELL_MARK.fullmatch(word)'''
+new = '''CELL_MARK.match(word)'''
+tests = ["tests/test_legend_marks.py"]
+note = "a word that only begins like a mark is a mark"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''[EJRGSNMC]*|—")'''
+new = '''[EJRSNMC]*|—")'''
+tests = ["tests/test_legend_marks.py"]
+note = "the flag G is not read"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''[EJRGSNMC]*|—")'''
+new = '''[EJRGNMC]*|—")'''
+tests = ["tests/test_legend_marks.py"]
+note = "the flag S is not read"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''[EJRGSNMC]*|—")'''
+new = '''[EJRGSNM]*|—")'''
+tests = ["tests/test_legend_marks.py"]
+note = "the flag C is not read"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/runfile.py"
+old = '''isinstance(e.get("mark"), str)'''
+new = '''True'''
+tests = ["tests/test_legend_marks.py"]
+note = "a legend entry without a text mark is accepted"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/runfile.py"
+old = '''    elif run.get("template_version") == 2:'''
+new = '''    elif False:'''
+tests = ["tests/test_legend_marks.py"]
+note = "a version-2 run without a legend is accepted"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/cli.py"
+old = '''"legend": legend_entries(tables.values())}'''
+new = '''"legend": []}'''
+tests = ["tests/test_legend_marks.py"]
+note = "report-tables does not answer the legend"

@@ -233,9 +233,10 @@ def _margins(number: int, width: float, height: float, body: list[Line], footer:
 def _legend_lines(lines: list[Line], sizes: list[tuple[float, float]],
                   legend: str = LEGEND_LINE) -> set[int]:
     """The indexes of the lines that hold the marks legend, as ``legend_missing`` finds it (the whole of
-    ``LEGEND_LINE``, however wrapped). The legend is the engine's own constant text, not the note's: its
-    digits (the ``1`` of ``P¹``) are no figure of the note, and ``check-note`` never counted them. A
-    legend that is not there is ``legend_missing``'s to say, and nothing is left out."""
+    ``legend``, the line the run asks for, however wrapped). The legend is the engine's own text, taken
+    from the run, not the note's: its digits (the ``1`` of ``P¹``) are no figure of the note, and
+    ``check-note`` never counted them. A legend that is not there is ``legend_missing``'s to say, and
+    nothing is left out."""
     heights = {number: height for number, (_, height) in enumerate(sizes, start=1)}
     order = sorted((i for i, line in enumerate(lines) if not _is_footer(line, heights.get(line.page, 0.0))),
                    key=lambda i: (lines[i].page, lines[i].y0, lines[i].x0))

@@ -133,19 +133,25 @@ def legend(marks: Iterable[str]) -> str:
 # of a PDF figure) and then the letters of its flags, or the dash of no value. A lone letter is no mark.
 CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?)[EJRGSNMC]*|—")
 _CELL_WORDS = re.compile(r"[|\s]+")
+_FOOTNOTE_REF = re.compile(r"\[\d+\]")
 
 
 def marks_in_table(table: str) -> set[str]:
-    """The marks printed in the value cells of one engine table, one by one (``QP½J`` is Q, P½ and J). Only
-    the rows are read, and not their first cell, the label (``PER`` is P, E and R to ``split_mark``): the
-    footnotes and the caption say marks in words, they do not print them."""
+    """The marks printed in the value cells of one engine table, one by one (``QP½J`` is Q, P½ and J). A word
+    is a mark only if it is whole one and sits beside a figure: the word before it (not counting a footnote
+    reference) has a digit or is ``%``, or the word is the dash of no value. A trailing ``;`` is not part of
+    the word. So ``PER`` in a text cell (P, E and R to ``split_mark``) is no mark, nor is the label of a row,
+    which is not read at all; the footnotes and the caption say marks in words, they do not print them."""
     found: set[str] = set()
     for line in table.split("\n"):
         if not line.startswith("|") or not line.strip("|-: "):  # not a row, or the line under the header
             continue
         for cell in line.strip("|").split("|")[1:]:  # the first cell is the label of the row
-            for word in _CELL_WORDS.split(cell):
-                if CELL_MARK.fullmatch(word):
+            words = [w for w in (word.rstrip(";") for word in _CELL_WORDS.split(cell))
+                     if w and not _FOOTNOTE_REF.fullmatch(w)]
+            for before, word in zip(["", *words], words, strict=False):
+                if CELL_MARK.fullmatch(word) and (
+                        word == "—" or before == "%" or any(c.isdigit() for c in before)):
                     found.update(split_mark(word))
     return found
 
