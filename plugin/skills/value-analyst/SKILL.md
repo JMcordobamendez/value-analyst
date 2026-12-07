@@ -235,7 +235,9 @@ Each step names the command it runs; the fields and codes written after a comman
    store every source you quote with `valor snapshot <url> --run "<run file>" --tier A|B|C|D [--published
    YYYY-MM-DD]` (read `id` and `tier`); never quote what `snapshot` refuses (`snapshot_not_storable`,
    `snapshot_refused`, `snapshot_excluded`, `snapshot_url`, `snapshot_unreadable`). Write every section of
-   `templates/note.md` following `references/writing.md`.
+   `templates/note.md` following `references/writing.md`. The note has thirteen sections: the last,
+   «Anexo técnico», holds engine tables only and you write nothing in it. The summary opens on the
+   business, and its paragraph «Dos lecturas» starts with a favourable reading: both are written now.
    - **Captive finance arm.** Read the segment note of the latest annual report (the text of the filing is
      `documents[].text_path` in the run file, `documents[].kind` and `documents[].filed` say which it is). If
      a financing business is a material part of the company (a captive finance arm), tell Josemi and keep
@@ -244,13 +246,16 @@ Each step names the command it runs; the fields and codes written after a comman
      limite.financiera_cautiva=material; fuentes: <accession of the filing>]` and in «Lo que no sé». If the
      segment note shows none, `no_material`; if you cannot tell, `no_lo_se`.
 7. **Assemble and render.** Copy `templates/note.md` to the note and fill every `<<...>>` except the ones
-   that start «tras el interrogatorio»: those wait for step 9. Then `valor render-note "<note>" "<run
+   that start «tras el interrogatorio»: those wait for step 9. The favourable reading of «Dos lecturas» is
+   not one of them: it is written now, so that the audit copies carry it and the auditors question it like
+   the rest. Then `valor render-note "<note>" "<run
    file>"`; if it answers `render_failed`, fix every `issues[].code` it lists (`issues[].line` and
    `issues[].text` say where).
 8. **Check the note.** `valor check-note "<note>" "<run file>"`. Until `ok` is true, read each
    `findings[]` (`rule`, `code`, `line`, `token`) and fix the note (a judgement marker the engine cannot
    read is `judgement_malformed`; one it reads and rejects has its own `judgement_*` code); then render and
-   check again.
+   check again. If it answers `template_version_unknown`, the run file was written by an engine of
+   another version: stop and tell Josemi.
 9. **Interrogation.** Follow `references/interrogation.md` exactly: the audit copy, three blind auditors on
    three models, the mandatory questions, your answers, a fresh judge for each answer, the record and
    `valor interrogation "<note>" "<run file>"`. If it answers `interrogation_invalid`, fix the record or the
@@ -263,7 +268,7 @@ Each step names the command it runs; the fields and codes written after a comman
    file>"`: over the same run file it keeps the `--peers`, `--fcf-window` and `--lynch` of step 5 and says which in `kept_from_run`
    (check them; give one again only to change it). Then fill the holes
    «tras el interrogatorio» (the marker `{{valor-table:interrogation}}` alone on its line in section 11, the
-   theses in the summary, the verdict of each override in the Ficha, the withdrawals in section 10) and run
+   contrary lines of «Dos lecturas» in the summary, the verdict of each override in the Ficha, the withdrawals in section 10) and run
    render-note and check-note again: the note is final only when check-note passes on the note as it stands
    after the interrogation.
 10. **PDF.** `valor render-pdf "<note>" "<run file>"` (it refuses `note_not_checked`,

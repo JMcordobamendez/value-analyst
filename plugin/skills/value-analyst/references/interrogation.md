@@ -8,7 +8,9 @@ lists every problem by `code`.
 ## 1. Freeze what the auditors read
 
 1. Copy the note as it stands to `<note stem>.audited.md` beside it. Every question is anchored to a text
-   of this copy, and the record keeps its SHA-256 (`audited_note_sha256`).
+   of this copy, and the record keeps its SHA-256 (`audited_note_sha256`). The copy carries the paragraph «Dos lecturas»
+   with its favourable reading already written (step 7 of the skill) and its contrary lines still open: the
+   auditors question the favourable reading like any other sentence.
 2. Make a scratch folder of its own for each copy, outside the working folder and outside the vault, so that
    no copy is a sibling of another: the returns of the auditors now sit on disk, and an auditor must not
    find another's. `A=$(mktemp -d)`, `B=$(mktemp -d)`, `C=$(mktemp -d)` and `J=$(mktemp -d)`. In each of the
@@ -219,8 +221,9 @@ A question you were told to record carries `"imposed": true`. In a round, `brief
    missing) or `render-note` gives `unknown_reference` (after an own cash, where it quotes a «solo caja propia» figure:
    those figures no longer exist), `render-note`, `check-note`, and `valor interrogation` once more.
 2. Fill the holes «tras el interrogatorio» of the note (`{{valor-table:interrogation}}` alone on its line
-   in section 11, the theses, the verdicts of the overrides, the withdrawals in section 10), then `valor
+   in section 11, the contrary lines of «Dos lecturas», the verdicts of the overrides, the withdrawals in section 10), then `valor
    render-note` and `valor check-note`: the note is final only when check-note passes on it as it stands
    now.
-3. In the summary, one line per auditor's contrary thesis, in your words, and in the Ficha the verdict of
-   each override.
+3. In the summary, finish the paragraph «Dos lecturas»: after its favourable reading, which you do not
+   touch now, one line for each auditor with its contrary thesis in your words and the fact that would
+   settle it; and in the Ficha the verdict of each override.

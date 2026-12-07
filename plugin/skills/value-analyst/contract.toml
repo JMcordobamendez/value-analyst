@@ -9,7 +9,7 @@
 # codes of that entry: a code is looked for in them and nowhere else, so to add a code the engine gains
 # later it is one word in `errors` (or in `codes` below).
 
-version = "2026.6"
+version = "2026.7"
 
 # A global option, given before the command (`valor --copy <audit copy> <command> ...`): the auditors' way to the
 # read-only commands, because the permission rule of a headless session only covers commands that start with

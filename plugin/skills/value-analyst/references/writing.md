@@ -71,8 +71,25 @@ have: quote the whole clause, negations included.
 
 ## The summary (section «Resumen», at most two pages)
 
-Company, ticker and date; the key-figures table; the Lynch category; Graham criteria passed out of
-seven; the moat conclusion and its confidence; one line per auditor's contrary thesis; the latest
-period in two or three lines; the three most important items of «Lo que no sé»; and the line «Sin
-precio objetivo ni veredicto: la decisión es tuya». If it does not fit in two pages, shorten the
-summary, never the font.
+In this order: two or three sentences on what the company is and how it earns money, with no figure
+typed by hand; the key-figures table (8 rows, up to 11 when the engine has an own-cash figure), which
+carries the short price line; the Lynch category, the Graham criteria passed out of seven and the moat
+conclusion with its confidence, in one line; the paragraph «Dos lecturas»; the latest period in two or
+three lines; the three most important items of «Lo que no sé»; and the line «Sin precio objetivo ni
+veredicto: la decisión es tuya». The engine's unknowns are not in the summary: they are in the annex.
+If it does not fit in two pages, shorten the summary, never the font.
+
+«Dos lecturas» is a reading, not a verdict. It opens with the favourable reading in one or two
+sentences, written before the audit copies are made, so that the auditors question it like the rest.
+After the interrogation it gains one line for each auditor: its contrary thesis in your words and the
+fact that would settle it. `valor check-delivery` reads it with the same list of verdict phrases as
+the rest of the note.
+
+Two rules for the prose of the summary:
+
+- Never cite a fallback figure without the qualifier of its label. When a row of the key-figures table
+  shows a named fallback measure in the place of the one asked for («FCF simple», «solo caja propia»,
+  «sobre intereses pagados»), the prose names that measure and carries its qualifier; it never writes
+  the figure as if it were the usual one.
+- Say plainly which key figures are «—», and why in a phrase («el FCF normalizado no se puede calcular:
+  la historia es corta»). A reader who finds a dash in the table must find its reason in the text.

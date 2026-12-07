@@ -27885,3 +27885,89 @@ old = '''"legend": legend_entries(tables.values())}'''
 new = '''"legend": []}'''
 tests = ["tests/test_legend_marks.py"]
 note = "report-tables does not answer the legend"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''Dos lecturas. A favor: <<la lectura favorable'''
+new = '''Lecturas. A favor: <<la lectura favorable'''
+tests = ["tests/test_skill_template.py"]
+note = "the summary loses the paragraph Dos lecturas"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''En contra: <<tras el interrogatorio: una línea por auditor, con su tesis contraria'''
+new = '''En contra: <<una línea por auditor, con su tesis contraria'''
+tests = ["tests/test_skill_template.py"]
+note = "the contrary half is asked for before the interrogation"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''a quién se lo vende, sin cifras escritas a mano.>>
+
+'''
+new = '''a quién se lo vende, sin cifras escritas a mano.>>
+
+La cotización: {{valor:market.price}}.
+
+'''
+tests = ["tests/test_skill_template.py"]
+note = "the summary brings back the price line the table already prints"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''written before the audit copies are made'''
+new = '''written after the audit copies are made'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide says the favourable reading escapes the audit copies"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''- Never cite a fallback figure without the qualifier of its label.'''
+new = '''- Cite a fallback figure without the qualifier of its label.'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide allows a fallback figure without its qualifier"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''The favourable reading of «Dos lecturas» is'''
+new = '''The contrary reading of «Dos lecturas» is'''
+tests = ["tests/test_skill_template.py"]
+note = "the workflow writes the wrong half of the two readings at step 7"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = '''its favourable reading already written (step 7 of the skill)'''
+new = '''its favourable reading still to write (step 7 of the skill)'''
+tests = ["tests/test_skill_template.py"]
+note = "the interrogation guide copies the note before the favourable reading exists"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = '''never a replacement of the first'''
+new = '''a replacement of the first'''
+tests = ["tests/test_skill_own_cash.py"]
+note = "the reference makes the own cash replace the first basis"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = '''--amount 548 --scale millions'''
+new = '''--amount 5,48 --scale millions'''
+tests = ["tests/test_skill_own_cash.py"]
+note = "the example of the reference gives an amount the engine refuses"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''version = "2026.7"'''
+new = '''version = "2026.6"'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the contract keeps the old version"

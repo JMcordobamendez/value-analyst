@@ -15,10 +15,41 @@ never cash or highly liquid investments, and the matching liabilities are never 
 - They are never cash and never financial debt. The engine keeps them out of every EV and of the net
   debt; the balance sheet shows both lines, and the variant that nets the float is computed apart (the
   solidity part of `valor metrics`) and is never the headline.
-- The engine does not separate cash tied to the float but unrestricted. When the company publishes how much of
-  its cash is tied to the float, the note quotes that split beside the net cash.
+- The engine does not separate cash tied to the float but unrestricted by itself. When the company states how
+  much of its cash is its own, record it (the section «Own cash» below); when it only says how much is tied
+  to the float, the note quotes that split beside the net cash.
 - A company with only a PDF report has no concept to map: its printed label gets a label override, which
   takes effect with `valor pdf-recheck`, as `references/pdf.md` says.
+
+## Own cash
+
+A company that holds client funds sometimes states, in a published annual report, how much of its cash is
+its own and how much it holds for its clients. The engine subtracts all the cash and liquid lines from the
+debt; the own cash is a second basis beside that one, never a replacement of the first: once one is
+recorded, the tables of the net debt, the enterprise value and the yields show both, each with its basis
+in its label.
+
+- Record it from the annual report only: one figure, that of the latest fiscal year (an earlier year only
+  when the note argues from it), with one command. The page's own words go in each quotation (one to three, each of at least three words, not only
+  numbers) and the digits are as printed:
+  `valor own-cash ACME --fiscal-year 2025 --amount 548 --scale millions --pdf /path/to/annual-report.pdf --page 4 --quote "Own cash excluding cash held for clients 548" --reason "note on cash and cash equivalents: the company states its own cash apart from the cash held for its clients" --url "https://example.com/annual-report.pdf" --published 2026-01-31`
+  When the PDF came from the web, always pass `--url` and `--published`, as for a share count.
+- `--amount` is the figure as the page prints it, in the scale you give (548 with `--scale millions` is 548
+  million): digits and at most one decimal point. A figure the page splits with a plain space cannot be
+  quoted as it stands: quote a sentence of the text that writes it whole. The engine refuses a quotation
+  that is not on the page (`own_cash_quote_not_on_page`) and an amount that no quotation prints
+  (`own_cash_amount_not_quoted`).
+- How to quote it is as for a share count: a sentence of the text, or a table row read up to and including
+  its figure; never a column of figures whose labels are on other lines.
+- It is your judgement, not an engine figure: the tables mark it with a J and the note says so wherever it
+  uses it. Every own cash is a mandatory question of the interrogation.
+- To take one back: `valor own-cash ACME remove 3` (the id the recording printed). It needs no fetch
+  of the data; the next `valor report-tables` no longer uses it.
+- The auditors check it. They ask whether the cited PDF is this company's annual report and whether the
+  page prints that amount as the company's own cash, apart from what it holds for its clients. Cite the
+  right page, and say, when you run `valor own-cash`, in its option `--reason`, which table or note it is.
+- When the annual report does not state it, record nothing and invent nothing: say so in «Lo que no sé»
+  and warn in the summary that the single basis overstates the cash.
 
 ## The share count
 

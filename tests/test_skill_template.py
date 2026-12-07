@@ -18,6 +18,8 @@ SKILL = Path(__file__).resolve().parent.parent / "plugin" / "skills" / "value-an
 TEMPLATE = (SKILL / "templates" / "note.md").read_text(encoding="utf-8")
 RESEARCH = (SKILL / "references" / "research.md").read_text(encoding="utf-8")
 WRITING = (SKILL / "references" / "writing.md").read_text(encoding="utf-8")
+SKILL_MD = " ".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split())
+INTERROGATION = " ".join((SKILL / "references" / "interrogation.md").read_text(encoding="utf-8").split())
 PLACEHOLDER = re.compile(r"<<[^>]*>>")
 TABLE = re.compile(r"\{\{valor-table:([a-z0-9_]+)\}\}")
 AFTER = "<<tras el interrogatorio:"
@@ -183,3 +185,60 @@ def test_the_examples_of_the_writing_guide_are_what_check_note_does(aapl_world, 
         ("Es un top-10 del sector.", ["uncited_number"]),
     ]):
         assert codes_of(sentence, aapl_world, tmp_path / str(i), capsys) == expected, sentence
+
+
+def summary_of_the_template() -> str:
+    return next(s for s in sections(TEMPLATE) if s.title == SECTIONS_V2[0]).body(TEMPLATE)
+
+
+def test_the_summary_of_the_template_follows_the_order_of_the_spec():
+    body = summary_of_the_template()
+    wanted = ["<<Dos o tres frases", "{{valor-table:summary_figures}}", "Clasificación de Lynch:",
+              "Dos lecturas. A favor:", "Último periodo:", "Lo que no sé, lo más importante:", NO_VERDICT]
+    at = [body.index(part) for part in wanted]
+    assert at == sorted(at)
+    assert body.lstrip().startswith("<<Dos o tres frases")  # the business first
+    assert body.rstrip().endswith(f"{NO_VERDICT}.")
+
+
+def test_the_summary_has_no_price_hole_because_the_table_prints_the_short_price_line():
+    body = summary_of_the_template()
+    assert "market.price" not in body and "cotización" not in body.lower()
+
+
+def test_dos_lecturas_has_a_favourable_half_to_write_now_and_a_contrary_half_for_after_the_interrogation():
+    paragraph = next(p for p in summary_of_the_template().split("\n\n") if p.startswith("Dos lecturas."))
+    favourable, contrary = paragraph.split(" En contra: ")
+    assert favourable.startswith("Dos lecturas. A favor: <<") and AFTER not in favourable
+    assert contrary.startswith(AFTER) and "dato que la resolvería" in contrary
+    assert "Tesis contrarias" not in TEMPLATE
+    assert TEMPLATE.count(AFTER) == 4  # the overrides, the contrary half, section 10 and the marker of 11
+
+
+def test_at_step_seven_the_favourable_half_is_written_and_the_contrary_half_still_waits(aapl_world):
+    text = fill(TEMPLATE, aapl_world.run, step=7)
+    assert "Dos lecturas. A favor: Texto. En contra: <<tras el interrogatorio:" in text
+
+
+def test_the_writing_guide_describes_the_summary_of_version_two():
+    flat = " ".join(WRITING.split())
+    for point in ("two or three sentences on what the company is", "8 rows, up to 11", "short price line",
+                  "«Dos lecturas» is a reading, not a verdict", "written before the audit copies are made",
+                  "one line for each auditor", "the fact that would settle it",
+                  "Never cite a fallback figure without the qualifier of its label",
+                  "Say plainly which key figures are «—»", "they are in the annex"):
+        assert point in flat, point
+    assert "one line per auditor's contrary thesis" not in flat  # replaced by «Dos lecturas»
+
+
+def test_the_workflow_says_when_each_half_of_the_two_readings_is_written():
+    assert "The favourable reading of «Dos lecturas» is not one of them: it is written now" in SKILL_MD
+    assert "the contrary lines of «Dos lecturas» in the summary" in SKILL_MD
+    assert "theses in the summary" not in SKILL_MD
+    assert "«Anexo técnico», holds engine tables only and you write nothing in it" in SKILL_MD
+    assert "`template_version_unknown`" in SKILL_MD
+    assert "If the report does not state it, record nothing" in SKILL_MD
+    assert "the single basis overstates the cash" in SKILL_MD
+    assert ("The copy carries the paragraph «Dos lecturas» with its favourable reading already written"
+            in INTERROGATION)
+    assert "finish the paragraph «Dos lecturas»" in INTERROGATION

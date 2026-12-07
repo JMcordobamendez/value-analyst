@@ -2,15 +2,13 @@
 
 ## Resumen
 
-<<Una frase: qué es la empresa y cómo gana dinero, sin cifras escritas a mano.>>
-
-<<La cotización con su fecha y sus fuentes: el precio como referencia del motor (market.price) y las fuentes y la fecha que dice la tabla market.>>
+<<Dos o tres frases: qué es la empresa, cómo gana dinero y a quién se lo vende, sin cifras escritas a mano.>>
 
 {{valor-table:summary_figures}}
 
 Clasificación de Lynch: <<categoría, en una frase con su razón>>. Graham: cumple {{valor:graham.passed}} de 7 criterios. Foso: <<conclusión y confianza, en una frase>>.
 
-Tesis contrarias del interrogatorio: <<tras el interrogatorio: una línea por auditor, resumida de su tesis contraria>>.
+Dos lecturas. A favor: <<la lectura favorable, en una o dos frases y solo con referencias del motor; se escribe ahora, antes de la copia de auditoría, para que los auditores la interroguen>>. En contra: <<tras el interrogatorio: una línea por auditor, con su tesis contraria y el dato que la resolvería>>.
 
 Último periodo: <<dos o tres líneas con referencias {{valor:latest...}} a la variación de las ventas y del EBIT y a cualquier cambio de previsiones citado; si la corrida trae latest_note, dilo en una línea>>.
 
