@@ -28051,3 +28051,35 @@ new = '''        print(f"count_note: cannot count {args.path}: {exc}", file=sys.
         return 0'''
 tests = ["tests/test_count_note.py"]
 note = "a file it cannot count exits 0"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?)'''
+new = '''(?:Q!?(?:P[½]?)?|✓!?|P[½¹]?)'''
+tests = ["tests/test_legend_marks.py"]
+note = "a quote on a figure read once (QP¹) loses its P¹"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''_FOOTNOTE_REF = re.compile(r"\[\d+\]")'''
+new = '''_FOOTNOTE_REF = re.compile(r"\[\d\]")'''
+tests = ["tests/test_legend_marks.py"]
+note = "a two-digit footnote reference is not skipped"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''any(c.isdigit() for c in before)'''
+new = '''any(c.isdigit() for c in words[:words.index(word)])'''
+tests = ["tests/test_legend_marks.py"]
+note = "any earlier word with a digit counts, not the nearest"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/cli.py"
+old = '''"markdown": "\n\n".join(tables.values()),'''
+new = '''"markdown": "\n".join(tables.values()),'''
+tests = ["tests/test_report_cli.py"]
+note = "the markdown of the answer joins the tables with one newline (task 14, at its new place)"
