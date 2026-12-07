@@ -46,10 +46,18 @@ def test_a_us_gaap_finance_lessee_keeps_its_judged_zero_decision_0006():
     assert principal.value == 0 and "lease_principal_not_tagged" in principal.notes
 
 
-def test_an_ifrs_filer_with_no_leases_owes_no_principal():
+def test_a_grid_with_no_standard_and_no_leases_owes_no_principal():
     g = grid({"cfo": [100, 100], "lease_current": [C(0, concept=IFRS + "CurrentLeaseLiabilities")] * 2},
              years=Y)
     assert lease_principal(g, 2025).value == 0
+
+
+def test_an_ifrs_filer_with_no_leases_tagged_still_has_a_gap_since_ifrs_16():
+    g = grid({"cfo": [100, 100], "lease_current": [C(0, concept=IFRS + "CurrentLeaseLiabilities")] * 2},
+             years=Y, standard="ifrs-full")
+    out = lease_principal(g, 2025)
+    assert out.value is None
+    assert out.reason == "missing_input:lease_principal_paid@2025(not_tagged_ifrs_filer)"
 
 
 def test_ebit_without_leases_takes_the_lease_interest_off_an_ifrs_16_ebit():

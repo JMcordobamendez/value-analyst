@@ -28367,6 +28367,32 @@ tests = ["tests/test_identity_table.py"]
 note = "a client funds line tagged zero counts as no client funds (replaces the p7-review-6 row whose text moved)"
 
 [[mutation]]
+task = "p9-2"
+file = "src/valor/metrics/capex.py"
+old = '''IFRS16_FROM = "2019-12-31"'''
+new = '''IFRS16_FROM = "2019-07-01"'''
+tests = ["tests/test_fcf_lease_gap.py"]
+note = "a year that ends in mid 2019 falls inside the rule"
+
+[[mutation]]
+task = "p9-2"
+file = "src/valor/analysis.py"
+old = '''    g = Grid(facts, (company.detail or {}).get("basis_events", ()),
+             standard=company.accounting_standard)'''
+new = '''    g = Grid(facts, (company.detail or {}).get("basis_events", ()))'''
+tests = ["tests/test_fcf_lease_gap.py"]
+note = "analyse does not hand the company's standard to its grid"
+
+[[mutation]]
+task = "p9-2"
+file = "src/valor/compare.py"
+old = '''        g = Grid(entry.facts, (entry.company.detail or {}).get("basis_events", ()),
+                 standard=entry.company.accounting_standard)'''
+new = '''        g = Grid(entry.facts, (entry.company.detail or {}).get("basis_events", ()))'''
+tests = ["tests/test_fcf_lease_gap.py"]
+note = "compare does not hand the company's standard to its grid"
+
+[[mutation]]
 task = "p9-1"
 file = "src/valor/data/mapping_us_gaap.toml"
 old = '''candidates = [{ concept = "GainLossOnSaleOfBusiness", judgement = true },

@@ -24,11 +24,12 @@ from pathlib import Path
 
 import pytest
 
-from valor.analysis import YEARLY
+from valor.analysis import YEARLY, analyse
 from valor.calc import Grid
 from valor.chart import load_ifrs, load_us_gaap
 from valor.esef.client import EsefClient
 from valor.esef.pipeline import fetch_esef
+from valor.fx import FxBook
 from valor.http import CachedFetcher
 from valor.metrics.capex import fcf_simple, lease_principal
 from valor.model import Flag, Source, Status
@@ -303,6 +304,15 @@ def test_an_ifrs_filer_that_does_not_tag_its_lease_principal_has_a_gap_not_a_zer
         assert all(fcf_simple(g, y).value is None for y in UNTAGGED_PRINCIPAL[name])
     if name == "PLUXEE":  # it tags its principal: nothing changes
         assert all(lease_principal(g, y).value is not None for y in g.years if g.period_end(y) >= "2024")
+
+
+def test_unilevers_simple_fcf_is_a_gap_through_analyse(world):
+    if world.spec["lei"] != COMPANIES["UNILEVER"]["lei"]:
+        pytest.skip("Unilever only")
+    out = analyse(world.company, list(world.facts.values()), None, FxBook({}), today=date(2026, 10, 31))
+    cell = out["series"]["cash"]["fcf_simple"]["2021"]
+    assert cell["value"] is None
+    assert cell["reason"] == "missing_input:lease_principal_paid@2021(not_tagged_ifrs_filer)"
 
 
 def test_diageos_20f_lease_principal_is_a_gap_from_the_ifrs_16_date(tmp_path):

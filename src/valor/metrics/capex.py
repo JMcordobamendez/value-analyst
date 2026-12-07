@@ -116,7 +116,7 @@ _FINANCE_LEASE_LINES = ("lease_current", "lease_noncurrent")
 IFRS16_PRINCIPAL_UNKNOWN = "not_tagged_but_ifrs16_lease_liabilities_reported"
 
 # An IFRS filer's lease principal that is not tagged is a gap from the date IFRS 16 became mandatory
-# (periods ending on or after 2019-12-31 are all after the first mandatory year), whether or not the
+# (periods ending on or after 2019-12-31 are all within or after the first mandatory year), whether or not the
 # tagged balance sheet shows lease liabilities: a filer that tags neither with a standard concept
 # (Unilever in ESEF) would otherwise lose its whole rent from every FCF.
 IFRS_FILER_PRINCIPAL_UNKNOWN = "not_tagged_ifrs_filer"
@@ -150,7 +150,9 @@ def lease_principal(g: Grid, y: int) -> Val:
     holds only while the balance sheet has no finance leases: with them and no principal tagged,
     the zero is a judgement (J) with the note ``lease_principal_not_tagged``, not a plain ✓
     (decisions/0006). An IFRS 16 lessee is not that case: under IFRS 16 every lease's principal is
-    a financing payment, so with lease liabilities and no principal tagged the figure is a gap."""
+    a financing payment, so with lease liabilities and no principal tagged the figure is a gap. So it
+    is, with or without liabilities tagged, for any IFRS filer (``Grid.standard``) whose year ends on or
+    after 2019-12-31 (``IFRS16_FROM``): reason ``not_tagged_ifrs_filer``. Earlier years keep the zero."""
     if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _ifrs16_leases(g, y):
         return missing(f"lease_principal@{y}", f"missing_input:lease_principal_paid@{y}"
                                                f"({IFRS16_PRINCIPAL_UNKNOWN})")

@@ -35,6 +35,14 @@ def test_the_four_examples_of_the_spec_read_in_plain_spanish():
         "falta el informe de 2018 en mitad de la serie")
 
 
+def test_the_cell_sentence_of_the_ifrs_filer_gap_names_the_remedy():
+    assert cell_sentence("missing_input:lease_principal_paid@2021(not_tagged_ifrs_filer)") == (
+        "falta «Principal de arrendamientos pagado» de 2021: la empresa presenta sus cuentas con NIIF y no "
+        "etiqueta el principal pagado de sus arrendamientos: no se supone cero. Si lo etiqueta con un "
+        "concepto propio, `valor override` lo asigna a la partida; si no lo etiqueta de ninguna forma, "
+        "el hueco se queda")
+
+
 def test_a_nested_reason_translates_its_inside_with_the_same_registry():
     code = "missing_input:maintenance_capex@2024(missing_input:dep_ppe@2024(note_only))"
     text, years = cell_text(code)
@@ -119,6 +127,8 @@ def test_the_first_family_that_matches_wins_so_the_specific_ones_come_first():
     assert prefixes.index("quote_not_stored") < prefixes.index("quote_")
     assert prefixes.index("cagr_start_not_positive") < prefixes.index("cagr_")
     assert prefixes.index("pdf_check_failed:scale") < prefixes.index("pdf_check_failed:")
+    assert prefixes.index("not_tagged_ifrs_filer") < prefixes.index("not_tagged")
+    assert prefixes.index("not_tagged_but_ifrs16_lease_liabilities_reported") < prefixes.index("not_tagged")
 
 
 def test_a_note_nobody_explains_in_unknowns_still_has_its_sentence():
