@@ -27971,3 +27971,83 @@ old = '''version = "2026.7"'''
 new = '''version = "2026.6"'''
 tests = ["tests/test_skill_pdf.py"]
 note = "the contract keeps the old version"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''        if line.startswith("- "):
+            counts["footnote_lines"] += 1'''
+new = '''        if line.startswith("- ["):
+            counts["footnote_lines"] += 1'''
+tests = ["tests/test_count_note.py"]
+note = "the extra lines under a table are not footnote lines"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''            if any(token not in line_ids for token in tokens):'''
+new = '''            if any(token in line_ids for token in tokens):'''
+tests = ["tests/test_count_note.py"]
+note = "a line of raw codes is taken for one of line ids"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''            elif tokens:
+                counts["raw_id_lines"] += 1'''
+new = '''            else:
+                counts["raw_id_lines"] += 1'''
+tests = ["tests/test_count_note.py"]
+note = "a plain Spanish footnote counts as a raw line id"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''                if table_base(name) not in SKIPPED}'''
+new = '''                if name not in SKIPPED}'''
+tests = ["tests/test_count_note.py"]
+note = "the second part of the interrogation table is counted"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''EMPTY = re.compile(r"—(?: \[\d+\])*")'''
+new = '''EMPTY = re.compile(r"—(?: \[\d+\])?")'''
+tests = ["tests/test_count_note.py"]
+note = "a dash with two footnote numbers is not an empty cell"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''                data = cells[1:]'''
+new = '''                data = cells'''
+tests = ["tests/test_count_note.py"]
+note = "the label column counts as a data column"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''            if not in_rows:
+                in_rows = all(SEPARATOR.fullmatch(cell) for cell in cells)'''
+new = '''            if False:
+                pass'''
+tests = ["tests/test_count_note.py"]
+note = "the header is counted as a row"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''                if data and all(EMPTY.fullmatch(cell) for cell in data):'''
+new = '''                if data and any(EMPTY.fullmatch(cell) for cell in data):'''
+tests = ["tests/test_count_note.py"]
+note = "a row with one empty cell is an empty row"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''        print(f"count_note: cannot count {args.path}: {exc}", file=sys.stderr)
+        return 1'''
+new = '''        print(f"count_note: cannot count {args.path}: {exc}", file=sys.stderr)
+        return 0'''
+tests = ["tests/test_count_note.py"]
+note = "a file it cannot count exits 0"
