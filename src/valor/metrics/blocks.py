@@ -74,6 +74,13 @@ def client_funds_lines() -> tuple[str, ...]:
     return tuple(line.id for line in load_chart().lines if line.client_funds)
 
 
+def has_client_funds_in(g: Grid, year: int) -> bool:
+    """Whether the company has a value on some client funds line in ``year``: the one rule of whether an own
+    cash can exist for that year (the record is refused without it, and a record of a year without it is
+    not read)."""
+    return any(g.v(line, year).value is not None for line in client_funds_lines())
+
+
 CASH = "cash"  # the one line of the cash the EV subtracts that must be tagged; the rest are the liquid ones
 
 

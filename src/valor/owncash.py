@@ -26,7 +26,7 @@ from valor.calc import Grid
 from valor.citations import ELLIPSIS, occurs
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
-from valor.metrics.blocks import client_funds_lines, liquid
+from valor.metrics.blocks import has_client_funds_in, liquid
 from valor.model import Fact
 from valor.pdf import text as pdf_text
 from valor.pdf.text import Row
@@ -268,7 +268,7 @@ def add_own_cash(store: Store, *, company_id: str, fiscal_year: int, amount: str
     if fiscal_year not in grid.years:
         raise OwnCashError("own_cash_year_not_stored", f"fiscal year {fiscal_year} is not stored for this "
                                                        f"company (stored: {', '.join(map(str, grid.years))})")
-    if not any(grid.v(line, fiscal_year).value is not None for line in client_funds_lines()):
+    if not has_client_funds_in(grid, fiscal_year):
         raise OwnCashError("own_cash_no_client_funds", f"the company has no client funds in fiscal "
                                                        f"{fiscal_year}: it has no own cash to split")
     if store.conn.execute("SELECT 1 FROM own_cash WHERE company_id = ? AND fiscal_year = ? "

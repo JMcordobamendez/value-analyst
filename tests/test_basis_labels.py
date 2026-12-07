@@ -256,8 +256,9 @@ def test_the_comparison_names_the_companies_with_client_funds_and_keeps_its_labe
     stub["companies"][0]["client_funds"] = True
     stub["companies"][1]["client_funds"] = False
     text = compare_tables(stub)["compare"]
-    assert ("- Con fondos de clientes: AAA. Su caja incluye dinero de clientes y la deuda neta y el VE de "
-            "esta tabla se calculan con toda ella") in text
+    assert ("\n- Con fondos de clientes: AAA; su caja incluye dinero de clientes, y la deuda neta, el VE "
+            "y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da saltos con ese "
+            "dinero).\n") in text
     assert WHOLE_CASH not in text and OWN_CASH_ONLY not in text
     assert "Con fondos de clientes" not in compare_tables(compare_stub())["compare"]
 
@@ -379,7 +380,20 @@ def test_the_solidity_table_carries_the_source_line_or_the_hint_in_its_notes():
 def test_the_comparison_names_every_company_with_client_funds_separated_by_commas():
     stub = compare_stub()
     stub["companies"][0]["client_funds"] = stub["companies"][1]["client_funds"] = True
-    assert "- Con fondos de clientes: AAA, BBB. " in compare_tables(stub)["compare"]
+    assert ("\n- Con fondos de clientes: AAA, BBB; su caja incluye dinero de clientes, y la deuda neta, "
+            "el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da saltos "
+            "con ese dinero).\n") in compare_tables(stub)["compare"]
+
+
+def test_the_funds_line_ends_with_one_full_stop_when_a_name_ends_with_one():
+    stub = compare_stub()
+    stub["companies"][0]["name"] = "PLUXEE N.V."
+    stub["companies"][0]["client_funds"] = True
+    text = compare_tables(stub)["compare"]
+    assert ("\n- Con fondos de clientes: PLUXEE N.V.; su caja incluye dinero de clientes, y la deuda neta, "
+            "el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da saltos "
+            "con ese dinero).\n") in text
+    assert ".." not in text.split("Con fondos de clientes")[1].split("\n")[0]
 
 
 def test_a_company_without_client_funds_keeps_the_footnote_numbers_and_rows_of_the_market_table():

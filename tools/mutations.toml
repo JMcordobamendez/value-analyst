@@ -28291,3 +28291,43 @@ old = '''RAW_CODE = re.compile(r"(?<![\w.-])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|f
 new = '''RAW_CODE = re.compile(r"(?<![\w.-])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+){9}\b|fails:)")'''
 tests = ["tests/test_no_raw_codes.py"]
 note = "the raw-code pattern no longer reaches an ordinary identifier"
+
+[[mutation]]
+task = "p8-final"
+file = "src/valor/report.py"
+old = '''"el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da "'''
+new = '''"el VE de esta tabla se calculan con toda ella (el ROIC de un solo año da "'''
+tests = ["tests/test_basis_labels.py"]
+note = "the line under the compare table stops naming the ROIC among the figures built with all the cash"
+
+[[mutation]]
+task = "p8-final"
+file = "src/valor/report.py"
+old = '''"saltos con ese dinero).")'''
+new = '''"saltos con ese dinero)..")'''
+tests = ["tests/test_basis_labels.py"]
+note = "the funds line ends with a doubled full stop"
+
+[[mutation]]
+task = "p8-final"
+file = "src/valor/analysis.py"
+old = '''           if blocks.has_client_funds_in(g, int(year))}'''
+new = '''           if True}'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "an own cash record is read for a year in which the company has no client funds"
+
+[[mutation]]
+task = "p8-final"
+file = "src/valor/analysis.py"
+old = '''    own_market = _own_cash_market(g, last, m, own, norm, simple)'''
+new = '''    own_market = _own_cash_market(g, last, m, (company.detail or {}).get("own_cash") or {}, norm, simple)'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "the own-cash market block is built from the unfiltered records"
+
+[[mutation]]
+task = "p8-final"
+file = "src/valor/metrics/blocks.py"
+old = '''    return any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''    return all(g.v(line, year).value is not None for line in client_funds_lines())'''
+tests = ["tests/test_analysis_own_cash.py", "tests/test_own_cash_cli.py", "tests/test_owncash.py"]
+note = "client funds in some line becomes client funds in every line (replaces p8-7's refusal row, whose text moved here)"

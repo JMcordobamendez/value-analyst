@@ -444,7 +444,6 @@ _GRAHAM_CHECKS = {
         "la deuda a largo plazo supera el activo corriente neto",
         "no se puede comprobar que la deuda a largo plazo no supere el activo corriente neto"),
 }
-_YEARS_LIST = re.compile(r"\[([\d, ]*)\]")
 _UNTAGGED = re.compile(r"^(\w+)_not_tagged:\[([\d, ]*)\]$")
 _GRAHAM_NAMES = {"dividends": "los dividendos"}
 

@@ -163,7 +163,9 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
 
     series = {group: {name: {str(y): _d(fn(g, y)) for y in shown} for name, fn in metrics.items()}
               for group, metrics in YEARLY.items()}
-    own = (company.detail or {}).get("own_cash") or {}
+    # an own cash counts only for a year in which the company has client funds (the record-time rule)
+    own = {year: entry for year, entry in ((company.detail or {}).get("own_cash") or {}).items()
+           if blocks.has_client_funds_in(g, int(year))}
     if own:  # a second basis, only where one was recorded: nothing changes for a company without it
         series["solidity"]["net_debt_own_cash"] = {
             str(y): _d(blocks.net_debt_own_cash(g, y, own)) for y in shown}

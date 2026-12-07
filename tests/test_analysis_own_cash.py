@@ -9,7 +9,7 @@ from decimal import Decimal
 import pytest
 from golden_support import fetch_and_read, golden_cache, stored_company, stored_facts
 from metric_support import facts_of
-from test_analysis import YEARS, company, facts, quote, run
+from test_analysis import YEARS, company, facts, quote
 from test_pluxee_golden import FLOAT, OFFICIAL, QUOTE, M, Pluxee
 
 from valor.analysis import analyse
@@ -36,6 +36,14 @@ ENTRY = {"id": 4, "amount": "30", "printed": "30", "scale": "units", "pdf_sha256
          "pdf_page": 3, "exceeds_liquid": False}
 YIELDS = {"fcf_yield_adjusted_own_cash_last5", "fcf_yield_conservative_own_cash_last5",
           "fcf_simple_yield_adjusted_own_cash_last5", "fcf_simple_yield_conservative_own_cash_last5"}
+
+
+def run(**kw):
+    """``test_analysis.run`` on facts that carry client funds in every year: an own cash is read only for a
+    year in which the company has them (the record command refuses it otherwise)."""
+    kw.setdefault("today", date(2024, 4, 5))
+    firm = kw.pop("company", None) or company()
+    return analyse(firm, funded(YEARS), kw.pop("quote", quote()), FxBook({}), **kw)
 
 
 def close(a, b):
@@ -85,7 +93,7 @@ def test_the_market_block_on_own_cash_is_the_last_year_and_has_its_four_yields()
 def test_the_two_normalised_own_cash_yields_use_their_own_flow_and_their_own_ev():
     extra = facts_of({"lease_principal_paid": [-5] * 12, "total_liabilities": [300] * 12,
                       "lease_current": [2] * 12, "lease_noncurrent": [8] * 12}, years=YEARS)
-    out = analyse(company(own_cash={"2023": ENTRY}), facts() + extra, quote(), FxBook({}),
+    out = analyse(company(own_cash={"2023": ENTRY}), funded(YEARS) + extra, quote(), FxBook({}),
                   today=date(2024, 4, 5))
     norm, market = out["normalised_fcf"], out["market"]
     assert D(norm["fcf_before_leases"]["last5"]["value"]) != D(norm["fcf"]["last5"]["value"])  # told apart
@@ -110,6 +118,44 @@ def test_a_record_the_report_could_not_back_carries_the_note_that_says_so():
     out = run(company=company(own_cash={"2023": ENTRY | {"exceeds_liquid": True}}))
     assert out["market"]["own_cash"]["cash"]["notes"] == ["own_cash", "own_cash_exceeds_liquid"]
     assert "own_cash_exceeds_liquid" in out["series"]["solidity"]["net_debt_own_cash"]["2023"]["notes"]
+
+
+def funded(years):
+    """The synthetic facts plus restricted cash (a client funds line) in the given fiscal years only."""
+    return [*facts(), *facts_of({"restricted_cash": {y: 20 for y in years}}, years=YEARS)]
+
+
+def analysed_with(own, funds_years):
+    firm = company(own_cash=own) if own else company()
+    return analyse(firm, funded(funds_years), quote(), FxBook({}), today=date(2024, 4, 5))
+
+
+def test_an_own_cash_record_of_a_company_that_has_no_client_funds_draws_nothing():
+    from valor.report import market_table, metrics_tables, summary_figures
+
+    out = analysed_with({"2023": ENTRY}, [])
+    plain = analysed_with(None, [])
+    assert not [k for k in out["series"]["solidity"] if "own_cash" in k]
+    assert "own_cash" not in out["market"]
+    assert out["series"] == plain["series"] and out["market"] == plain["market"]
+    texts = [summary_figures(out), market_table(out), *metrics_tables(out).values()]
+    assert not any("solo caja propia" in t or "Caja propia" in t for t in texts)
+    assert summary_figures(out) == summary_figures(plain)
+
+
+def test_a_record_counts_only_for_the_years_in_which_the_company_has_client_funds():
+    out = analysed_with({"2022": ENTRY, "2023": ENTRY | {"id": 5}}, [2023])
+    cells = out["series"]["solidity"]["net_debt_own_cash"]
+    assert D(cells["2023"]["value"]) == 70
+    assert cells["2022"]["value"] is None and cells["2022"]["reason"] == "own_cash_not_recorded"
+    assert out["market"]["own_cash"]["entry"]["id"] == 5
+    gone = analysed_with({"2022": ENTRY, "2023": ENTRY | {"id": 5}}, [2022])  # funds in 2022 only
+    assert D(gone["series"]["solidity"]["net_debt_own_cash"]["2022"]["value"]) == 70
+    assert gone["series"]["solidity"]["net_debt_own_cash"]["2023"]["reason"] == "own_cash_not_recorded"
+    assert "own_cash" not in gone["market"]  # the last year has a record but no client funds
+    only_old = analysed_with({"2022": ENTRY}, [2023])
+    assert not [k for k in only_old["series"]["solidity"] if "own_cash" in k]
+    assert "own_cash" not in only_old["market"]
 
 
 # ---- Pluxee, by hand from the frozen ESEF reports ------------------------------------------------
