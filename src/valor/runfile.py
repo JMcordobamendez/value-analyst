@@ -19,6 +19,7 @@ from typing import Any
 
 from valor.http import redact_url_secrets
 from valor.store import Document
+from valor.template import TEMPLATE_VERSION
 
 RUN_FORMAT = "valor-run/1"
 # what the commands on a note read from the run, and the type each must have
@@ -85,7 +86,9 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
               references: dict[str, dict[str, Any]], documents: list[dict[str, Any]],
               snapshots: list[dict[str, Any]], engine: str,
               judgements: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
-    return {"format": RUN_FORMAT, "engine": engine, "company": company, "ticker": ticker,
+    return {"format": RUN_FORMAT,
+            "template_version": TEMPLATE_VERSION,
+            "engine": engine, "company": company, "ticker": ticker,
             "company_id": company_id, "as_of": as_of, "params": params, "order": order,
             "required": [name for name in REQUIRED_TABLES if name in tables],
             "tables": tables, "references": references, "documents": documents,

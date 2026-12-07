@@ -134,6 +134,7 @@ from valor.snapshots import (
     store,
 )
 from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
+from valor.template import TemplateVersionError, template_version
 from valor.tickers import ticker_key
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
@@ -1679,11 +1680,21 @@ def _is_valor_verdict(path: Path) -> bool:
     return isinstance(saved, dict) and str(saved.get("format", "")).startswith("valor-pdfcheck/")
 
 
+def _known_template(run: dict[str, Any]) -> dict[str, Any]:
+    """The run itself, when its template version is one this engine reads: the commands that judge a note
+    (check-note, render-pdf, check-pdf, check-delivery) ask before they read anything else."""
+    try:
+        template_version(run)
+    except TemplateVersionError as exc:
+        raise CliError("template_version_unknown", str(exc)) from exc
+    return run
+
+
 def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
     """Print the note as a PDF beside it, only if it is the one ``check-note`` passed. The result
     says where the tables landed, so the skill can look at the pages; ``check-pdf`` decides."""
     note, run_path = Path(args.note), Path(args.run)
-    run = load_run(run_path)
+    run = _known_template(load_run(run_path))
     text = _read_text(note, "the note")
     target = _pdf_of(note)
     if _is_note(target, note):
@@ -1716,7 +1727,7 @@ def cmd_check_pdf(config: Config | None, args: argparse.Namespace) -> None:
     """Check a printed report (spec, "PDF report"). The result is saved beside it
     (``<stem>.pdfcheck.json``) whether it passes or not; any finding is exit code 1 and blocks delivery."""
     report, run_path = Path(args.report), Path(args.run)
-    run = load_run(run_path)
+    run = _known_template(load_run(run_path))
     try:
         pdf = report.read_bytes()
     except OSError as exc:
@@ -1927,7 +1938,8 @@ def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
     """Whether the analysis can be delivered: what each step left, read back; every gap by code."""
     note, run_path = Path(args.note), Path(args.run)
     text = _read_text(note, "the note")
-    result = check_delivery(note, text, run_path, load_run(run_path))
+    run = _known_template(load_run(run_path))
+    result = check_delivery(note, text, run_path, run)
     if not result.ok:
         raise CliError("not_deliverable", f"{len(result.findings)} thing(s) missing before delivery; the "
                        f"first: {result.findings[0]['message']}", findings=result.findings)
@@ -1976,7 +1988,7 @@ def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
         read = sha256_file(run_path)
     except OSError:
         read = None  # load_run says why it cannot be read
-    run = load_run(run_path)
+    run = _known_template(load_run(run_path))
     missing = [key for key in ("engine", "as_of", "tables", "order", "references") if key not in run]
     if missing:
         raise CliError("run_file", f"{run_path}: a run file without {', '.join(missing)}: run "

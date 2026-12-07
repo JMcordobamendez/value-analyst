@@ -103,7 +103,7 @@ errors = ["render_failed", "io"]
 
 [commands.check-note]
 reads = ["ok", "findings", "findings.rule", "findings.code", "findings.line", "findings.token", "external_unregistered", "check"]
-errors = ["note_check_failed", "run_file", "io"]
+errors = ["note_check_failed", "run_file", "template_version_unknown", "io"]
 
 [commands.audit-copy]
 reads = ["folder", "files", "read_only_commands"]
@@ -132,12 +132,12 @@ modules = ["interrogation.py"]
 
 [commands.render-pdf]
 reads = ["pdf", "pages", "landscape_pages", "tables"]
-errors = ["note_not_checked", "note_changed_since_check", "run_changed_since_check", "output_not_ours", "output_is_note", "empty_note", "note_without_report", "note_without_summary", "reserved_marker", "table_in_comment", "unclosed_comment", "io"]
+errors = ["note_not_checked", "note_changed_since_check", "run_changed_since_check", "output_not_ours", "output_is_note", "empty_note", "note_without_report", "note_without_summary", "reserved_marker", "table_in_comment", "unclosed_comment", "template_version_unknown", "io"]
 modules = ["pdfreport.py"]
 
 [commands.check-pdf]
 reads = ["ok", "pages", "findings", "findings.code", "findings.message", "check"]
-errors = ["pdf_check_failed", "pdf_unreadable", "io", "output_not_ours"]
+errors = ["pdf_check_failed", "pdf_unreadable", "io", "output_not_ours", "template_version_unknown"]
 modules = ["pdfcheck.py"]
 
 [commands.pdf-pages]
@@ -177,7 +177,7 @@ modules = ["pdf/text.py"]
 [commands.check-delivery]
 reads = ["ok", "notes", "findings", "findings.code", "findings.message"]
 optional_reads = ["findings.cause"]  # only on interrogation_not_held: the code of the record's rule
-errors = ["not_deliverable", "io", "run_file", "internal"]
+errors = ["not_deliverable", "io", "run_file", "internal", "template_version_unknown"]
 
 # The codes of the findings and problems the skill branches on, by the command that reports them (each in
 # the `findings[].code`, `issues[].code` or `problems[].code` of that command's answer), and the modules that

@@ -12,7 +12,7 @@ from valor.cli import main
 from valor.delivery import NO_VERDICT, REQUIRED_JUDGEMENTS, Delivery, check_template
 from valor.judgements import KEYS, MARKER, MIN_SAMPLE
 from valor.report import RUN_ORDER, table_base
-from valor.template import SECTIONS, sections
+from valor.template import SECTIONS_V2, sections
 
 SKILL = Path(__file__).resolve().parent.parent / "plugin" / "skills" / "value-analyst"
 TEMPLATE = (SKILL / "templates" / "note.md").read_text(encoding="utf-8")
@@ -25,7 +25,17 @@ STUB = re.compile(r"\[juicio: ([a-z0-9_.]+)=<<[^>]*>>(?:; fuentes: <<ids>>)?\]")
 
 
 def test_the_sections_of_the_template_are_the_engines_in_order():
-    assert [s.title for s in sections(TEMPLATE)] == list(SECTIONS)
+    assert [s.title for s in sections(TEMPLATE)] == list(SECTIONS_V2)
+
+
+def test_the_annex_holds_the_engines_unknowns_and_sources_and_section_10_only_the_analysts_list():
+    from valor.template import ANNEX_SECTION, UNKNOWN_SECTION, section
+
+    annex, unknown = section(TEMPLATE, ANNEX_SECTION), section(TEMPLATE, UNKNOWN_SECTION)
+    assert annex is not None and unknown is not None
+    assert TABLE.findall(annex.body(TEMPLATE)) == ["unknowns", "sources"]
+    assert TABLE.findall(unknown.body(TEMPLATE)) == []
+    assert "anexo técnico" in unknown.body(TEMPLATE)
 
 
 def test_every_table_of_the_template_is_a_table_of_the_run():

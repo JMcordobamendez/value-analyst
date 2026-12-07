@@ -27534,3 +27534,107 @@ new = '''`valor share-count remove <id>` or `valor own-cash remove <id>`; after 
 tests = ["tests/test_own_cash_judgement.py"]
 note = "the skill gives the removal of an own cash without its company"
 
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/template.py"
+old = '''    found = run.get("template_version", 1)'''
+new = '''    found = run.get("template_version", 2)'''
+tests = ["tests/test_template.py"]
+note = "a run without the field is read as version 2"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/template.py"
+old = '''    if type(found) is int and found in TEMPLATE_VERSIONS:'''
+new = '''    if found in TEMPLATE_VERSIONS:'''
+tests = ["tests/test_template.py"]
+note = "a True or a 2.0 is taken for a version"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/template.py"
+old = '''    return SECTIONS_V2 if version == 2 else SECTIONS_V1'''
+new = '''    return SECTIONS_V1 if version == 2 else SECTIONS_V2'''
+tests = ["tests/test_template.py"]
+note = "the versions swap their sections"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/runfile.py"
+old = '''            "template_version": TEMPLATE_VERSION,'''
+new = '''            "template_version": 1,'''
+tests = ["tests/test_template_version.py"]
+note = "report-tables writes the old version"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/delivery.py"
+old = '''    titles = sections_of(template_version(run))'''
+new = '''    titles = sections_of(1)'''
+tests = ["tests/test_check_delivery.py"]
+note = "check-delivery asks every run for twelve sections"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/delivery.py"
+old = '''f"{len(titles) - 1} «{titles[-1].capitalize()}»")'''
+new = '''"11 «Interrogatorio»")'''
+tests = ["tests/test_check_delivery.py"]
+note = "the order message names the old last section for every version"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/cli.py"
+old = '''    run = _known_template(load_run(run_path))
+    result = check_delivery(note, text, run_path, run)'''
+new = '''    run = load_run(run_path)
+    result = check_delivery(note, text, run_path, run)'''
+tests = ["tests/test_template_version.py"]
+note = "check-delivery reads a run of an unknown version"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/cli.py"
+old = '''    run = _known_template(load_run(run_path))
+    missing = [key for key in'''
+new = '''    run = load_run(run_path)
+    missing = [key for key in'''
+tests = ["tests/test_template_version.py"]
+note = "check-note reads a run of an unknown version"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/cli.py"
+old = '''    run = _known_template(load_run(run_path))
+    text = _read_text(note, "the note")
+    target = _pdf_of(note)'''
+new = '''    run = load_run(run_path)
+    text = _read_text(note, "the note")
+    target = _pdf_of(note)'''
+tests = ["tests/test_template_version.py"]
+note = "render-pdf prints a run of an unknown version"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/cli.py"
+old = '''    run = _known_template(load_run(run_path))
+    try:
+        pdf = report.read_bytes()'''
+new = '''    run = load_run(run_path)
+    try:
+        pdf = report.read_bytes()'''
+tests = ["tests/test_template_version.py"]
+note = "check-pdf checks a run of an unknown version"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/cli.py"
+old = '''    text = _read_text(note, "the note")
+    run = _known_template(load_run(run_path))
+    result = check_delivery('''
+new = '''    text = note.read_bytes().decode("utf-8")
+    run = _known_template(load_run(run_path))
+    result = check_delivery('''
+tests = ["tests/test_check_delivery.py"]
+note = "moved p4-12: a note that is not UTF-8 is an internal error of check-delivery, not io"

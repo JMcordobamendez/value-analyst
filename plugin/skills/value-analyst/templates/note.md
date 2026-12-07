@@ -174,12 +174,14 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ## 10. Lo que no sé
 
-{{valor-table:unknowns}}
-
-<<Cada hueco de datos que importa y cada juicio con «evidencia débil» o «no_lo_se», en un sitio.>> <<tras el interrogatorio: lo que el interrogatorio rebajó, el texto de cada retirada tal cual.>>
+<<Lo que importa y no se sabe: cada hueco de datos que pesa y cada juicio con «evidencia débil» o «no_lo_se», en un sitio. La lista de lo que el motor no sabe está en el anexo técnico, sección 12: aquí va la tuya.>> <<tras el interrogatorio: lo que el interrogatorio rebajó, el texto de cada retirada tal cual.>>
 
 ## 11. Interrogatorio
 
 <<tras el interrogatorio: el marcador de la tabla interrogation, solo en su línea, cuando valor interrogation la haya escrito en la corrida.>>
+
+## 12. Anexo técnico
+
+{{valor-table:unknowns}}
 
 {{valor-table:sources}}

@@ -1,9 +1,10 @@
 """``valor check-delivery``: whether an analysis can be delivered (spec, "The skill", steps 7 to 10, and
 "Report template"). It checks nothing a check already checks; it reads what each step left and says what
-is missing, by ``code``: the twelve sections of the template in order, every table of the run, the
-judgements it needs, no hole of the template left, no table typed by hand, no bare URL, the line «Sin
-precio objetivo ni veredicto: la decisión es tuya», each restating filing cited, each external figure
-with a stored source (else it has no tier), and then the chain of the delivery: ``check.json`` of this
+is missing, by ``code``: the sections of the template in order (twelve, thirteen from template version
+2), every table of the run, the judgements it needs, no hole of the template left, no table typed by
+hand, no bare URL, the line «Sin precio objetivo ni veredicto: la decisión es tuya», each restating
+filing cited, each external figure with a stored source (else it has no tier), and then the chain of
+the delivery: ``check.json`` of this
 note and this run, the interrogation written into the run from the record beside the note, the PDF of
 this note, its ``pdfcheck.json`` and the visual review of every one of its pages. Read only: the store,
 the configuration and the network are never touched.
@@ -26,7 +27,7 @@ from valor.pdfpages import check_review, read_review
 from valor.report import table_base
 from valor.runfile import check_path, judgements_of, sha256_file
 from valor.tablesyntax import table_blocks
-from valor.template import SECTIONS, sections
+from valor.template import sections, sections_of, template_version
 
 FORMAT = "valor-delivery/1"
 NO_VERDICT = "Sin precio objetivo ni veredicto: la decisión es tuya"
@@ -104,14 +105,15 @@ def as_printed(text: str) -> str:
 
 def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
     text = as_printed(text)
+    titles = sections_of(template_version(run))
     found = [s.title for s in sections(text)]
-    wanted = [s for s in SECTIONS if s in found]
-    for title in SECTIONS:
+    wanted = [s for s in titles if s in found]
+    for title in titles:
         if title not in found:
             result.add("section_missing", f"the note has no section «{title}» (## N. Title)")
-    if [t for t in found if t in SECTIONS] != wanted:
-        result.add("section_order", "the sections of the template go in its order, 0 «Resumen» to 11 "
-                                    "«Interrogatorio»")
+    if [t for t in found if t in titles] != wanted:
+        result.add("section_order", "the sections of the template go in its order, 0 «Resumen» to "
+                                    f"{len(titles) - 1} «{titles[-1].capitalize()}»")
     # Every table the run has goes in the note, each part of one the engine cut too: the template puts
     # each in its section, and a table that cannot be printed well is a report to Josemi, never a cut.
     tables = run.get("tables", {})
@@ -149,7 +151,7 @@ def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
         line = stated[:m.start()].count("\n") + 1
         result.add("verdict_in_note", f"line {line}: «{m[0]}» is a recommendation or a price target; the "
                                       "note gives neither (the decision is Josemi's)")
-    summary = next((s for s in sections(text) if s.title == SECTIONS[0]), None)
+    summary = next((s for s in sections(text) if s.title == titles[0]), None)
     if summary is None or NO_VERDICT not in summary.body(text):
         result.add("no_verdict_line_missing", f"the summary ends with «{NO_VERDICT}»")
     cited = {split_cita(m[1])[0] for m in CITA.finditer(text)}

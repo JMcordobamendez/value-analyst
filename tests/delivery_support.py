@@ -1,6 +1,7 @@
 """A complete analysis of Apple on the frozen data, every step of the skill done by hand: the note with
-the twelve sections of the template, its judgements, section 11 from a record, the PDF, its check and the
-review of every page. ``check-delivery`` passes on it; each test breaks one thing."""
+the sections of the template (twelve, thirteen from template version 2), its judgements, section 11
+from a record, the PDF, its check and the review of every page. ``check-delivery`` passes on it; each
+test breaks one thing."""
 
 from __future__ import annotations
 
@@ -60,8 +61,16 @@ def asked(qid: str, **kw) -> dict:
     return q
 
 
-def note_text(order: list[str]) -> str:
-    """The note of the analysis: every table of the run where the template puts it (``order``)."""
+def note_text(order: list[str], version: int = 2) -> str:
+    """The note of the analysis: every table of the run where the template puts it (``order``). Version
+    1 is the twelve sections (the engine's unknowns in 10, the sources in 11); version 2 adds the annex
+    «Anexo técnico», where those two tables go, and leaves 10 with the analyst's own list."""
+    if version == 1:
+        unknown = "{{valor-table:unknowns}}\n\nLa cuota de mercado en servicios no la sé."
+        tail = "{{valor-table:sources}}\n"
+    else:
+        unknown = "La cuota de mercado en servicios no la sé. Lo que el motor no sabe, en el anexo técnico."
+        tail = "## 12. Anexo técnico\n\n{{valor-table:unknowns}}\n\n{{valor-table:sources}}\n"
     return f"""# Apple (AAPL)
 
 ## Resumen
@@ -110,14 +119,11 @@ Ninguna que el motor vea.
 
 ## 10. Lo que no sé
 
-{{{{valor-table:unknowns}}}}
-
-La cuota de mercado en servicios no la sé.
+{unknown}
 
 ## 11. Interrogatorio
 
-{{{{valor-table:sources}}}}
-"""
+{tail}"""
 
 
 @dataclass
@@ -131,21 +137,28 @@ def run_ok(*argv: str) -> None:
     assert main(list(argv), env=ENV) == 0, argv
 
 
-def complete(world: World, folder: Path, capsys) -> Analysis:
-    """Every step, in the skill's order."""
+def complete(world: World, folder: Path, capsys, version: int = 2) -> Analysis:
+    """Every step, in the skill's order, for the template ``version`` (1: a run without the field, as one
+    written before Plan 8)."""
     run = world.copy_to(folder)
     saved = json.loads(run.read_text(encoding="utf-8"))
     saved["judgements"]["restatements"] = []  # the frozen cache keeps only the last 10-K: nothing to cite
+    if version == 1:
+        del saved["template_version"]
+    assert saved.get("template_version", 1) == version
     run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
     note = run.with_suffix(".md")
-    note.write_text(note_text(saved["order"]), encoding="utf-8")
+    note.write_text(note_text(saved["order"], version), encoding="utf-8")
     run_ok("render-note", str(note), str(run))
     run_ok("check-note", str(note), str(run))
     audited = note.read_text(encoding="utf-8")
     audited_path(note).write_text(audited, encoding="utf-8")
     write_record(note, record(audited, [asked("q1")]))
     run_ok("interrogation", str(note), str(run))
-    note.write_text(audited + "\n{{valor-table:interrogation}}\n", encoding="utf-8")
+    heading = "## 11. Interrogatorio\n"
+    assert audited.count(heading) == 1
+    note.write_text(audited.replace(heading, heading + "\n{{valor-table:interrogation}}\n", 1),
+                    encoding="utf-8")
     run_ok("render-note", str(note), str(run))
     run_ok("check-note", str(note), str(run))
     run_ok("render-pdf", str(note), str(run))

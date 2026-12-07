@@ -545,3 +545,75 @@ def test_the_reference_delivery_does_not_teach_a_judgement_without_its_marker(an
     """Final review m9: its summary said «foso amplio» while the marker said no_lo_se."""
     summary = analysis.note.read_text(encoding="utf-8").split("## 1. Ficha", 1)[0]
     assert "foso" not in summary.lower()
+
+
+@pytest.fixture(scope="module")
+def old_analysis(aapl_world, tmp_path_factory):
+    """The same analysis written for template version 1: no field in the run, twelve sections."""
+    class Quiet:
+        def readouterr(self):
+            return None
+    return complete(aapl_world, tmp_path_factory.mktemp("delivery-v1"), Quiet(), version=1)
+
+
+def test_an_analysis_of_template_version_1_still_passes_check_delivery(old_analysis, capsys):
+    """The frozen deliveries (Pluxee, Golar) were written before the field existed: a run without it is
+    version 1, twelve sections and no annex, and it passes as it did."""
+    run = json.loads(old_analysis.run.read_text(encoding="utf-8"))
+    text = old_analysis.note.read_text(encoding="utf-8")
+    assert "template_version" not in run and "## 12." not in text
+    code, out = deliver(old_analysis.note, old_analysis.run, capsys)
+    assert code == 0 and out["ok"] is True
+
+
+def test_the_same_note_declared_version_2_lacks_the_annex(old_analysis):
+    run = json.loads(old_analysis.run.read_text(encoding="utf-8"))
+    text = old_analysis.note.read_text(encoding="utf-8")
+    assert template_codes(text, run) == []
+    run["template_version"] = 1
+    assert template_codes(text, run) == []
+    run["template_version"] = 2
+    assert template_codes(text, run) == ["section_missing"]
+
+
+def test_a_version_2_note_needs_the_annex_last_and_in_its_place(analysis):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    assert run["template_version"] == 2 and "## 12. Anexo técnico" in text
+    assert template_codes(text, run) == []
+    assert template_codes(text.replace("## 12. Anexo técnico", "## 12. Apéndice"), run) == ["section_missing"]
+    swapped = (text.replace("## 11. Interrogatorio", "## 11. @").replace("## 12. Anexo técnico",
+               "## 11. Interrogatorio").replace("## 11. @", "## 12. Anexo técnico"))
+    assert template_codes(swapped, run) == ["section_order"]
+
+
+def test_the_order_message_names_the_last_section_of_each_version(analysis, old_analysis):
+    for done, last in ((analysis, "12 «Anexo técnico»"), (old_analysis, "11 «Interrogatorio»")):
+        run = json.loads(done.run.read_text(encoding="utf-8"))
+        text = done.note.read_text(encoding="utf-8")
+        text = (text.replace("## 5. Graham", "## 5. X").replace("## 4. Métricas a 10 años", "## 5. Graham")
+                .replace("## 5. X", "## 4. Métricas a 10 años"))
+        result = Delivery()
+        check_template(text, run, result)
+        order = [f["message"] for f in result.findings if f["code"] == "section_order"]
+        assert order and order[0].endswith(f"0 «Resumen» to {last}")
+
+
+@pytest.mark.parametrize("paragraph", [
+    "Dos lecturas. A favor: recomiendo comprar mientras el precio no suba.",
+    "Dos lecturas. A favor: los servicios pesan más. En contra: la acción está sobrevalorada.",
+    "Dos lecturas. A favor: es una oportunidad de compra.",
+])
+def test_the_paragraph_two_readings_is_under_the_verdict_check(analysis, paragraph):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    said = text.replace(NO_VERDICT, f"{paragraph}\n\n{NO_VERDICT}", 1)
+    assert "verdict_in_note" in template_codes(said, run)
+
+
+def test_a_reading_that_gives_no_verdict_passes(analysis):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    reading = ("Dos lecturas. A favor: los servicios ya pesan más que el teléfono. En contra, según el "
+               "auditor A: «la cuota de servicios depende de un solo acuerdo»; lo resolvería el contrato.")
+    assert template_codes(text.replace(NO_VERDICT, f"{reading}\n\n{NO_VERDICT}", 1), run) == []
