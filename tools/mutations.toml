@@ -28083,3 +28083,65 @@ old = '''"markdown": "\n\n".join(tables.values()),'''
 new = '''"markdown": "\n".join(tables.values()),'''
 tests = ["tests/test_report_cli.py"]
 note = "the markdown of the answer joins the tables with one newline (task 14, at its new place)"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = '''--amount 310 --scale millions'''
+new = '''--amount 3,10 --scale millions'''
+tests = ["tests/test_skill_own_cash.py"]
+note = "the example of the reference gives an amount the engine refuses (replaces the row of the 548 example)"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''stop and tell Josemi, even if the message suggests running `valor report-tables`
+   again.'''
+new = '''stop and tell Josemi, then run `valor report-tables`
+   again.'''
+tests = ["tests/test_skill_template.py"]
+note = "step 8 gives a remedy for an unknown template version instead of stopping"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = '''(`own_cash_quote_not_on_page`) and an amount that no quotation prints
+  (`own_cash_amount_not_quoted`).'''
+new = '''(`own_cash_amount_not_quoted`) and an amount that no quotation prints
+  (`own_cash_quote_not_on_page`).'''
+tests = ["tests/test_skill_own_cash.py"]
+note = "the reference swaps the two own-cash codes with their clauses"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = '''Every own cash is a mandatory question of the interrogation.'''
+new = '''No own cash is a mandatory question of the interrogation.'''
+tests = ["tests/test_skill_own_cash.py"]
+note = "the reference drops the mandatory question of the own cash"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = '''which you do not
+   touch now, one sentence'''
+new = '''which you rewrite
+   now, one sentence'''
+tests = ["tests/test_skill_template.py"]
+note = "the interrogation guide lets the favourable reading be rewritten after the audit"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''el dato que la resolvería; sin punto final>>.'''
+new = '''el dato que la resolvería>>.'''
+tests = ["tests/test_skill_template.py"]
+note = "the contrary gap may end in a stop and the paragraph gets a double one"
+
+[[mutation]]
+task = "p8-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''En contra: <<tras el interrogatorio: una frase por auditor, con su tesis'''
+new = '''En contra: <<una frase por auditor, con su tesis'''
+tests = ["tests/test_skill_template.py"]
+note = "the contrary half is asked for before the interrogation (replaces the row of one line per auditor)"

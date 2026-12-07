@@ -255,7 +255,8 @@ Each step names the command it runs; the fields and codes written after a comman
    `findings[]` (`rule`, `code`, `line`, `token`) and fix the note (a judgement marker the engine cannot
    read is `judgement_malformed`; one it reads and rejects has its own `judgement_*` code); then render and
    check again. If it answers `template_version_unknown`, the run file was written by an engine of
-   another version: stop and tell Josemi.
+   another version: stop and tell Josemi, even if the message suggests running `valor report-tables`
+   again.
 9. **Interrogation.** Follow `references/interrogation.md` exactly: the audit copy, three blind auditors on
    three models, the mandatory questions, your answers, a fresh judge for each answer, the record and
    `valor interrogation "<note>" "<run file>"`. If it answers `interrogation_invalid`, fix the record or the

@@ -81,15 +81,15 @@ If it does not fit in two pages, shorten the summary, never the font.
 
 «Dos lecturas» is a reading, not a verdict. It opens with the favourable reading in one or two
 sentences, written before the audit copies are made, so that the auditors question it like the rest.
-After the interrogation it gains one line for each auditor: its contrary thesis in your words and the
+After the interrogation it gains one sentence for each auditor: its contrary thesis in your words and the
 fact that would settle it. `valor check-delivery` reads it with the same list of verdict phrases as
 the rest of the note.
 
 Two rules for the prose of the summary:
 
 - Never cite a fallback figure without the qualifier of its label. When a row of the key-figures table
-  shows a named fallback measure in the place of the one asked for («FCF simple», «solo caja propia»,
-  «sobre intereses pagados»), the prose names that measure and carries its qualifier; it never writes
+  shows a named fallback («FCF simple», «sobre intereses pagados») or a second basis («solo caja
+  propia») in the place of the one asked for, the prose names that measure and carries its qualifier; it never writes
   the figure as if it were the usual one.
 - Say plainly which key figures are «—», and why in a phrase («el FCF normalizado no se puede calcular:
   la historia es corta»). A reader who finds a dash in the table must find its reason in the text.

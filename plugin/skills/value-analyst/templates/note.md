@@ -8,7 +8,7 @@
 
 Clasificación de Lynch: <<categoría, en una frase con su razón>>. Graham: cumple {{valor:graham.passed}} de 7 criterios. Foso: <<conclusión y confianza, en una frase>>.
 
-Dos lecturas. A favor: <<la lectura favorable, en una o dos frases y solo con referencias del motor; se escribe ahora, antes de la copia de auditoría, para que los auditores la interroguen>>. En contra: <<tras el interrogatorio: una línea por auditor, con su tesis contraria y el dato que la resolvería>>.
+Dos lecturas. A favor: <<la lectura favorable, en una o dos frases y solo con referencias del motor; se escribe ahora, antes de la copia de auditoría, para que los auditores la interroguen; sin punto final>>. En contra: <<tras el interrogatorio: una frase por auditor, con su tesis contraria y el dato que la resolvería; sin punto final>>.
 
 Último periodo: <<dos o tres líneas con referencias {{valor:latest...}} a la variación de las ventas y del EBIT y a cualquier cambio de previsiones citado; si la corrida trae latest_note, dilo en una línea>>.
 

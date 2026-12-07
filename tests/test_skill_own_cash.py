@@ -44,6 +44,7 @@ def test_the_reference_has_its_own_cash_section_before_the_share_count():
 
 def test_the_section_says_what_the_own_cash_is_and_how_it_is_recorded():
     text = _section()
+    assert "when you run `valor own-cash`, say in its `--reason` which table or note it is." in text
     for words in ("second basis", "never a replacement of the first", "each with its basis in its label",
                   "the latest fiscal year", "the digits are as printed", "always pass `--url` and "
                   "`--published`", "does not state it", "overstates the cash",
@@ -90,4 +91,18 @@ def test_the_recording_example_is_accepted_by_the_engine_on_a_page_that_prints_i
     with redirect_stdout(out):
         code = main(words[1:], env={"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"})
     assert code == 0, out.getvalue()
-    assert json.loads(out.getvalue())["amount"] == "548000000"
+    assert json.loads(out.getvalue())["amount"] == "310000000"
+
+
+def test_the_section_pins_whole_sentences_that_a_reversal_would_break():
+    text = _section()
+    assert "Every own cash is a mandatory question of the interrogation." in text
+    assert ("The engine refuses a quotation that is not on the page (`own_cash_quote_not_on_page`) and an "
+            "amount that no quotation prints (`own_cash_amount_not_quoted`).") in text
+    assert ("once one is recorded, the net-debt table shows both for the recorded year, and the enterprise "
+            "value and the yields show both only when the recorded year is the latest, each with its "
+            "basis in its label.") in text
+    flat = " ".join(_text().split())
+    assert "On its own, the engine does not separate cash tied to the float but unrestricted." in flat
+    assert "--amount 548" not in flat and "548" not in text  # the example carries no real company's figure
+

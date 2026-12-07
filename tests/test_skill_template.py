@@ -224,7 +224,7 @@ def test_the_writing_guide_describes_the_summary_of_version_two():
     flat = " ".join(WRITING.split())
     for point in ("two or three sentences on what the company is", "8 rows, up to 11", "short price line",
                   "«Dos lecturas» is a reading, not a verdict", "written before the audit copies are made",
-                  "one line for each auditor", "the fact that would settle it",
+                  "one sentence for each auditor", "the fact that would settle it",
                   "Never cite a fallback figure without the qualifier of its label",
                   "Say plainly which key figures are «—»", "they are in the annex"):
         assert point in flat, point
@@ -242,3 +242,32 @@ def test_the_workflow_says_when_each_half_of_the_two_readings_is_written():
     assert ("The copy carries the paragraph «Dos lecturas» with its favourable reading already written"
             in INTERROGATION)
     assert "finish the paragraph «Dos lecturas»" in INTERROGATION
+
+
+def test_the_workflow_and_the_guides_say_whole_sentences_that_a_reversal_would_break():
+    assert ("If it answers `template_version_unknown`, the run file was written by an engine of another "
+            "version: stop and tell Josemi, even if the message suggests running `valor report-tables` "
+            "again.") in SKILL_MD
+    assert ("The note has thirteen sections: the last, «Anexo técnico», holds engine tables only and you "
+            "write nothing in it.") in SKILL_MD
+    assert ("it is written now, so that the audit copies carry it and the auditors question it like the "
+            "rest.") in SKILL_MD
+    assert ("and its contrary lines still open: the auditors question the favourable reading like any "
+            "other sentence.") in INTERROGATION
+    assert ("after its favourable reading, which you do not touch now, one sentence for each auditor with "
+            "its contrary thesis in your words and the fact that would settle it") in INTERROGATION
+    flat = " ".join(WRITING.split())
+    assert "After the interrogation it gains one sentence for each auditor:" in flat
+    assert ("`valor check-delivery` reads it with the same list of verdict phrases as the rest of the "
+            "note.") in flat
+    assert ("shows a named fallback («FCF simple», «sobre intereses pagados») or a second basis («solo caja "
+            "propia») in the place of the one asked for") in flat
+    assert "one line for each auditor" not in flat + INTERROGATION + SKILL_MD
+
+
+def test_the_gaps_of_dos_lecturas_ask_for_a_text_without_a_final_stop_so_the_paragraph_has_no_double_stop():
+    paragraph = next(p for p in summary_of_the_template().split("\n\n") if p.startswith("Dos lecturas."))
+    assert "para que los auditores la interroguen; sin punto final>>. En contra:" in paragraph
+    assert ("una frase por auditor, con su tesis contraria y el dato que la resolvería; sin punto "
+            "final>>.") in paragraph
+

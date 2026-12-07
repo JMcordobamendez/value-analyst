@@ -225,5 +225,5 @@ A question you were told to record carries `"imposed": true`. In a round, `brief
    render-note` and `valor check-note`: the note is final only when check-note passes on it as it stands
    now.
 3. In the summary, finish the paragraph «Dos lecturas»: after its favourable reading, which you do not
-   touch now, one line for each auditor with its contrary thesis in your words and the fact that would
+   touch now, one sentence for each auditor with its contrary thesis in your words and the fact that would
    settle it; and in the Ficha the verdict of each override.
