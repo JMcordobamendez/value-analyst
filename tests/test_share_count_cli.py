@@ -13,6 +13,7 @@ from pdf_support import make_pdf
 from test_sharecount import GOOD, LEI, OWNERSHIP, _facts
 
 import valor.quote as market
+from valor.chart import load_us_gaap
 from valor.cli import READ_ONLY_COMMANDS, main
 from valor.model import Source
 from valor.store import Company, QuoteRow, Store
@@ -23,8 +24,10 @@ def world(tmp_path, monkeypatch):
     data = tmp_path / "data"
     s = Store(data / "valor.sqlite")
     s.upsert_company(Company(company_id=LEI, name="Acme N.V.", ticker="ACM", currency="EUR",
-                             detail={"source": Source.ESEF_XBRL.value, "chart_version": "2026.3",
-                                     "mapping_version": "2026.3", "cover_count": {"status": "not_available"},
+                             detail={"source": Source.ESEF_XBRL.value,
+                                     "chart_version": load_us_gaap()[0].version,
+                                     "mapping_version": load_us_gaap()[1].version,
+                                     "cover_count": {"status": "not_available"},
                                      "share_count_check": "not_available"}))
     s.replace_facts(LEI, Source.ESEF_XBRL, _facts())
     s.add_quote(QuoteRow(LEI, "2026-11-18T18:00:00", "agreed", Decimal("20"), "EUR", "2026-11-18", None,

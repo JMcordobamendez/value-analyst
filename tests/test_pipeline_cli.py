@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from valor.chart import load_us_gaap
 from valor.cli import main
 from valor.http import cache_key, seed_cache
 from valor.model import Fact, Flag, Source, Status
@@ -69,7 +70,7 @@ def test_fetch_stores_the_versions_of_the_chart_and_the_mapping_it_ran_with(caps
         ctx.store.close()
     # Both versions are equal today, so swapping chart.version and mapping.version in the
     # pipeline cannot be detected until they differ.
-    assert detail["chart_version"] == detail["mapping_version"] == "2026.3"
+    assert detail["chart_version"] == detail["mapping_version"] == load_us_gaap()[0].version
 
 
 def test_accounts_returns_hand_checked_values_with_marks(capsys, env):
@@ -1671,7 +1672,8 @@ ANALYSIS = (("accounts", "ACME"), ("metrics", "ACME"), ("latest", "ACME"), ("gra
 
 
 @pytest.mark.parametrize("stamp", [{"chart_version": "2026.1"}, {"mapping_version": "2026.1"},
-                                   {"chart_version": None}])
+                                   {"chart_version": None},
+                                   {"chart_version": "2026.3"}, {"mapping_version": "2026.3"}])
 @pytest.mark.parametrize("command", ANALYSIS, ids=lambda c: c[0])
 def test_data_stored_by_another_chart_or_mapping_is_refused_with_the_cure(
         capsys, env, command, stamp):

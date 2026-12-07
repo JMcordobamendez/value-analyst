@@ -11,6 +11,7 @@ from test_share_count_cli import run
 from test_sharecount import GOOD, LEI, OWNERSHIP, _facts
 
 import valor.quote as market
+from valor.chart import load_us_gaap
 from valor.model import Fact, Source, Status
 from valor.store import Company, QuoteRow, Store
 
@@ -19,8 +20,10 @@ PEER = "lei:213800TESTPEER00001"
 
 def _company(s, company_id, name, ticker):
     s.upsert_company(Company(company_id=company_id, name=name, ticker=ticker, currency="EUR",
-                             detail={"source": Source.ESEF_XBRL.value, "chart_version": "2026.3",
-                                     "mapping_version": "2026.3", "cover_count": {"status": "not_available"},
+                             detail={"source": Source.ESEF_XBRL.value,
+                                     "chart_version": load_us_gaap()[0].version,
+                                     "mapping_version": load_us_gaap()[1].version,
+                                     "cover_count": {"status": "not_available"},
                                      "share_count_check": "not_available"}))
     s.replace_facts(company_id, Source.ESEF_XBRL,
                     [Fact(company_id, f.line_item, f.fiscal_year, f.period_end, Source.ESEF_XBRL,

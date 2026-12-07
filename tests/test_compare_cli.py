@@ -9,6 +9,7 @@ from metric_support import facts_of
 
 import valor.cli as cli
 import valor.quote as market
+from valor.chart import load_us_gaap
 from valor.cli import EXIT_AMBIGUOUS, CliError, main
 from valor.model import Source
 from valor.store import Company, QuoteRow, Store
@@ -93,7 +94,8 @@ def store_beta(env, *, facts=True, quote=True):
     count and a quote of 10 dollars on 20 October 2026."""
     store = store_of(env)
     company = Company("beta", "Beta Inc", ticker="BETA", currency="USD", fetched_on="2026-10-21",
-                      detail={"chart_version": "2026.3", "mapping_version": "2026.3",
+                      detail={"chart_version": load_us_gaap()[0].version,
+                              "mapping_version": load_us_gaap()[1].version,
                               "cover_count": {"status": "ok", "shares": "100",
                                               "as_of": "2026-09-30"}, "share_count_check": "ok"})
     store.upsert_company(company)

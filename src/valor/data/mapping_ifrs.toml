@@ -16,7 +16,7 @@
 # is missing with the reason note_only, never "not tagged" (which some metrics read as zero): it is
 # in the report, as text. Only for the source esef_xbrl; a 20-F at the SEC tags its notes in detail.
 
-version = "2026.6"
+version = "2026.7"
 taxonomy = "ifrs-full"
 net_change_cash_includes_fx = true
 note_only = ["dep_ppe", "dep_rou", "amort_other", "ppe_gross", "rnd", "sbc", "interest_expense_debt",
@@ -223,6 +223,29 @@ candidates = [{ concept = "CashFlowsFromUsedInOperatingActivities" }]
 # The expense of the remuneration note stands in for the cash-flow add-back: a judgement (J).
 candidates = [{ concept = "AdjustmentsForSharebasedPayments" },
               { concept = "ExpenseFromSharebasedPaymentTransactionsWithEmployees", judgement = true }]
+[line.impairments]
+# The wide IFRS elements hold every impairment loss in profit or loss, inventories and receivables
+# among them: judgements (J).
+candidates = [{ concept = "AdjustmentsForImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", judgement = true },
+              { concept = "ImpairmentLoss", judgement = true }]
+[line.impairment_goodwill]
+candidates = [{ concept = "ImpairmentLossRecognisedInProfitOrLossGoodwill" }]
+[line.impairment_intangibles]
+# Not seen in the frozen fixtures: written from the taxonomy; its meaning is unambiguous.
+candidates = [{ concept = "ImpairmentLossRecognisedInProfitOrLossIntangibleAssetsOtherThanGoodwill" }]
+[line.disposal_gains_assets]
+# The cash-flow adjustment is «losses (gains)»: positive for a loss, so its sign is -1.
+candidates = [{ concept = "AdjustmentsForLossesGainsOnDisposalOfNoncurrentAssets", sign = -1 }]
+[line.disposal_gains_investments]
+# GainsLossesOnDisposalsOfInvestments is not read: Pluxee 2024 tags with it the 66 millions it received
+# for a stake, an investing inflow and not a gain of the profit (read in its annual report on 2026-12-06).
+candidates = []
+[line.associates_dividends]
+# No standard concept for the dividends received from associates was found in any frozen fixture and
+# none is checked: an override assigns the line.
+candidates = []
+[line.associates_undistributed]
+candidates = [{ concept = "AdjustmentsForUndistributedProfitsOfInvestmentsAccountedForUsingEquityMethod" }]
 [line.capex_ppe]
 # The second one covers PP&E, intangibles, investment property and other non-current assets: a
 # judgement (J), and the capex of the intangibles is not added to it again (metrics/capex.py,

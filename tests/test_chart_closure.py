@@ -105,6 +105,13 @@ ROLES = {
     "treasury_shares": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "cfo": ("metric", ("cf_net_change",)),
     "sbc": ("metric", ()),
+    "impairments": ("display", ()),
+    "impairment_goodwill": ("display", ()),
+    "impairment_intangibles": ("display", ()),
+    "disposal_gains_assets": ("display", ()),
+    "disposal_gains_investments": ("display", ()),
+    "associates_dividends": ("display", ()),
+    "associates_undistributed": ("display", ()),
     "capex_ppe": ("metric", ()),
     "capex_intangibles": ("metric", ()),
     "acquisitions": ("display", ()),
@@ -197,9 +204,9 @@ def line_prefixes(path: Path, ids) -> list[tuple[str, int]]:
     return found
 
 
-def test_the_table_names_exactly_the_89_lines_of_the_chart():
+def test_the_table_names_exactly_the_96_lines_of_the_chart():
     chart, _ = load_us_gaap()
-    assert len(chart.lines) == 89
+    assert len(chart.lines) == 96
     assert set(ROLES) == {line.id for line in chart.lines}
 
 

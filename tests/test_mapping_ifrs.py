@@ -16,7 +16,7 @@ def _raw():
 
 def test_the_ifrs_table_maps_onto_the_same_chart_with_qualified_concepts():
     chart, mapping = load_ifrs()
-    assert mapping.taxonomy == "ifrs-full" and mapping.version == "2026.6"
+    assert mapping.taxonomy == "ifrs-full" and mapping.version == "2026.7"
     assert set(mapping.candidates) == set(chart.ids())
     assert mapping.for_line("revenue")[0].concept == "ifrs-full:Revenue"
     assert mapping.for_line("ebit")[0].concept == "ifrs-full:ProfitLossFromOperatingActivities"
@@ -74,7 +74,8 @@ def test_the_lines_without_an_ifrs_element_are_these_and_nothing_else():
     assert empty == {"amort_acquired_intangibles", "other_finance_costs", "client_funds_assets",
                      "client_funds_obligations", "marketable_current", "marketable_noncurrent",
                      "ppe_gross", "commercial_paper", "st_borrowings_other", "temporary_equity",
-                     "treasury_shares", "cash_disposal_group"}
+                     "treasury_shares", "cash_disposal_group", "disposal_gains_investments",
+                     "associates_dividends"}
 
 
 def test_the_depreciation_by_nature_is_ambiguous_and_never_a_figure_of_its_own():

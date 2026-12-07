@@ -19,7 +19,7 @@
 # they are never a figure. A year whose own annual filing tags one and no candidate (and no override
 # claims it) is a gap with the reason ambiguous_concept:<concept>, never a zero; an override maps it.
 
-version = "2026.3"
+version = "2026.4"
 taxonomy = "us-gaap"
 net_change_cash_includes_fx = true
 
@@ -237,6 +237,31 @@ candidates = [{ concept = "NetCashProvidedByUsedInOperatingActivities" }, { conc
 # The expense of the remuneration note stands in for the cash-flow add-back when that is not
 # tagged (Walmart): a judgement (J).
 candidates = [{ concept = "ShareBasedCompensation" }, { concept = "AllocatedShareBasedCompensationExpense", judgement = true }]
+[line.impairments]
+# The wide figure of the cash-flow adjustment. AssetImpairmentCharges «includes, but is not limited to,
+# losses from tangible assets, intangible assets and goodwill» and Micron's OtherAssetImpairmentCharges
+# states no narrower scope: both are judgements (J). A write-down of inventories is never a candidate.
+candidates = [{ concept = "AssetImpairmentCharges", judgement = true },
+              { concept = "OtherAssetImpairmentCharges", judgement = true }]
+[line.impairment_goodwill]
+candidates = [{ concept = "GoodwillImpairmentLoss" }]
+[line.impairment_intangibles]
+candidates = [{ concept = "ImpairmentOfIntangibleAssetsExcludingGoodwill" }]
+[line.disposal_gains_assets]
+# Positive is a gain, as the income-statement elements are (Micron's note prints «(Gain) loss … (59)»
+# for fiscal 2024 and the fixture holds 59).
+candidates = [{ concept = "GainLossOnDispositionOfAssets" }, { concept = "GainLossOnSaleOfPropertyPlantEquipment" },
+              { concept = "GainLossOnSaleOfOtherAssets" }]
+[line.disposal_gains_investments]
+# What a filer calls a business or an investment may be one it sold once, or the securities of its
+# float: a judgement (J).
+candidates = [{ concept = "GainLossOnSaleOfBusiness", judgement = true },
+              { concept = "GainLossOnSaleOfEquityInvestments", judgement = true }]
+[line.associates_dividends]
+candidates = [{ concept = "ProceedsFromEquityMethodInvestmentDividendsOrDistributions" }]
+[line.associates_undistributed]
+# The equity-method result net of the dividends received: positive when the result is above them.
+candidates = [{ concept = "IncomeLossFromEquityMethodInvestmentsNetOfDividendsOrDistributions" }]
 [line.capex_ppe]
 # The second one covers PP&E and intangibles together: a judgement (J), and the capex of the
 # intangibles is not added to it again (metrics/capex.py, BROAD_CAPEX).

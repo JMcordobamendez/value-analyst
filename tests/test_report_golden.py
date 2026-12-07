@@ -310,9 +310,9 @@ def test_no_table_of_a_real_report_is_taller_than_a_page_and_the_long_ones_come_
     assert first.count("\n| ") and "| Total activo |" in first and "| Total activo |" not in second
     assert "parte 1 de 2" in first.splitlines()[1] and "parte 2 de 2" in second.splitlines()[1]
     restated = parts_of(coca, "restatements")
-    assert len(restated) >= 2  # 55 restated figures
+    assert len(restated) >= 2  # 59 restated figures (55 before the seven lines of the normalised FCF)
     rows = [x for b in restated for x in b.splitlines() if re.match(r"\| .* \| \d{4} \| ", x)]
-    assert len(rows) == 55
+    assert len(rows) == 59
 
 
 def test_every_part_of_a_split_real_table_says_its_own_gaps_and_its_legend(report):

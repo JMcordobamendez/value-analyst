@@ -28365,3 +28365,37 @@ old = '''    return any(g.v(line, year).value is not None for line in client_fun
 new = '''    return any(g.v(line, year).value for line in client_funds_lines())'''
 tests = ["tests/test_identity_table.py"]
 note = "a client funds line tagged zero counts as no client funds (replaces the p7-review-6 row whose text moved)"
+
+[[mutation]]
+task = "p9-1"
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '''candidates = [{ concept = "GainLossOnSaleOfBusiness", judgement = true },
+              { concept = "GainLossOnSaleOfEquityInvestments", judgement = true }]'''
+new = '''candidates = [{ concept = "GainLossOnSaleOfBusiness" },
+              { concept = "GainLossOnSaleOfEquityInvestments", judgement = true }]'''
+tests = ["tests/test_fcf_chart.py"]
+note = "a business sold once enters the disposal gains as a plain figure"
+
+[[mutation]]
+task = "p9-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''candidates = [{ concept = "AdjustmentsForLossesGainsOnDisposalOfNoncurrentAssets", sign = -1 }]'''
+new = '''candidates = [{ concept = "AdjustmentsForLossesGainsOnDisposalOfNoncurrentAssets", sign = 1 }]'''
+tests = ["tests/test_fcf_chart.py"]
+note = "the IFRS adjustment for losses (gains) is read with the wrong sign"
+
+[[mutation]]
+task = "p9-1"
+file = "src/valor/data/chart.toml"
+old = '''  { id = "associates_undistributed", statement = "cf", kind = "flow"'''
+new = '''  { id = "associates_undistributed", statement = "is", kind = "flow"'''
+tests = ["tests/test_fcf_chart.py"]
+note = "the undistributed result of the associates moves to the income statement"
+
+[[mutation]]
+task = "p9-1"
+file = "src/valor/data/chart.toml"
+old = '''version = "2026.4"'''
+new = '''version = "2026.3"'''
+tests = ["tests/test_chart.py"]
+note = "the chart goes back to the old version"
