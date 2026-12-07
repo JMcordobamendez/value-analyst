@@ -63,3 +63,35 @@ tests, it is never skipped.
 | PLUXEE | total_assets | 2026 | 6,469 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 109 (printed 107) | Total Assets |
 | PLUXEE | cfo | 2025 | 508 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 110 (printed 108) | Net cash provided by operating activities (comparative) |
 | PLUXEE | cfo | 2026 | 439 | Pluxee Fiscal 2026 annual report (PDF, pluxeegroup.com/media/5711) | 110 (printed 108) | Net cash provided by operating activities |
+
+## Plan 8: figures calculated from the rows above
+
+Not checked against a page of the report: calculated from the lines the frozen Pluxee reports store, with the
+arithmetic of `tests/test_pluxee_note.py` in view. Millions of euros; fiscal years end on 31 August. The cash
+flow of 2025 and 2026 and the revenue of both years are rows of the table above; the other lines are read
+from the stored facts (`valor accounts PLX --years 4` on a copy of the frozen cache).
+
+- Simple free cash flow, 2024 to 2026: cash from operations (438, 508, 439) less the purchases of property,
+  plant and equipment (116, 98, 99) less the principal of the lease liabilities paid (10, 13, 16): 312, 397 and
+  324, a mean of 344.333. Before leases (the same without the principal): 322, 410 and 340, a mean of 357.333.
+- Financial debt, 2026: current borrowings 137 (`plx:CurrentBorrowingsAndFinancialDebts`, a concept the chart
+  does not map: the tests override it to `st_debt`) plus long-term borrowings 1,089 = 1,226. Without the
+  override the debt is 1,089: the net debt on the own cash of 548 would be 541 (1.83x), not 678 (2.30x).
+- EBIT 295 and interest paid 46 (2026): cover on the interest paid 295 / 46 = 6.41x. The financial expense of
+  the income statement is not tagged, so the cover on it is a gap.
+- Enterprise value, 2026: 137,640,289 shares x a price of 20 euros = 2,752.805780; minorities 104; total
+  liabilities 5,938; obligations to clients 3,906; cash 1,306; own cash 548 (a stand-in, a fabricated page: it
+  is not Pluxee's figure). Adjusted: 2,752.806 + 1,226 + 104 - 1,306 = 2,776.806 (all the cash) and 3,534.806
+  (own cash). Conservative: 2,752.806 + 5,938 - 3,906 + 104 - 1,306 = 3,582.806 and 4,340.806.
+- Yields: 344.333 / 2,776.806 = 12.4 %, 357.333 / 3,582.806 = 10.0 %, 344.333 / 3,534.806 = 9.7 %,
+  357.333 / 4,340.806 = 8.2 %.
+- Growth over three years: revenue (1,302 / 1,052)^(1/3) - 1 = 7.4 %; diluted earnings per share (1.21 / 0.55)^(1/3)
+  - 1 = 30.1 %. The history starts in 2023, so the ten- and five-year figures are gaps.
+- The mean ROCE of 21.0 % over 2024 to 2026 is the engine's own figure, not recalculated here.
+
+## Plan 8: the summary of the four SEC companies
+
+The value column of `summary_figures` as the Plan 7 engine printed it on the frozen filings (Apple 2025, Coca-Cola
+2025, Walmart 2026, Micron 2026; no quote stored, so the two yields over an EV are gaps): the pins of
+`tests/test_sec_note_figures.py`. The growth over five years is recalculated there from two stored figures,
+(last year / five years earlier)^(1/5) - 1, for the revenue and the diluted earnings per share.

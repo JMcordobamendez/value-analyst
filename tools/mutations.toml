@@ -28187,3 +28187,75 @@ old = '''EMPTY = re.compile(r"—(?: \[\d+\])*")'''
 new = '''EMPTY = re.compile(r"—(?: \[\d\])*")'''
 tests = ["tests/test_count_note.py"]
 note = "a footnote number of two digits is not part of an empty cell"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/keyfigures.py"
+old = '''    if measure.refuse_with_funds and client_funds:'''
+new = '''    if measure.refuse_with_funds and not client_funds:'''
+tests = ["tests/test_pluxee_note.py"]
+note = "the single-year ROIC of Pluxee (70.6 %) is shown"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/metrics/ratios.py"
+old = '''div(ebit, -paid, "interest_paid")'''
+new = '''div(ebit, paid, "interest_paid")'''
+tests = ["tests/test_pluxee_note.py"]
+note = "the interest paid keeps its outflow sign: Pluxee has no cover on it"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/metrics/capex.py"
+old = '''        return calc(f"fcf_simple_flow@{y}", lambda cfo, capex: cfo - capex,'''
+new = '''        return calc(f"fcf_simple_flow@{y}", lambda cfo, capex: cfo - capex - 1,'''
+tests = ["tests/test_sec_note_figures.py"]
+note = "Micron's simple flow is off by one"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/keyfigures.py"
+old = '''    whole = WHOLE_CASH if funds else ""'''
+new = '''    whole = WHOLE_CASH'''
+tests = ["tests/test_sec_note_figures.py"]
+note = "a company without client funds gets the whole-cash suffix"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/keyfigures.py"
+old = '''OWN_CASH_ONLY = " (solo caja propia)"'''
+new = '''OWN_CASH_ONLY = " (caja propia)"'''
+tests = ["tests/test_pluxee_note.py"]
+note = "the own-cash suffix changes its words"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/report.py"
+old = '''"de `valor own-cash`, juicio J)")'''
+new = '''"de `valor own-cash`)")'''
+tests = ["tests/test_pluxee_note.py"]
+note = "the source line of the own cash forgets that it is a judgement"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/keyfigures.py"
+old = '''        plan = [*plan[:3], twin_adjusted, plan[3], twin_conservative, plan[4], twin_debt, *plan[5:]]'''
+new = '''        plan = [*plan[:3], plan[3], twin_adjusted, twin_conservative, plan[4], twin_debt, *plan[5:]]'''
+tests = ["tests/test_pluxee_note.py"]
+note = "the twins are not right below their rows"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/keyfigures.py"
+old = '''note=FEWER_YEARS_NOTE if n != 10 else None'''
+new = '''note=FEWER_YEARS_NOTE if n != 5 else None'''
+tests = ["tests/test_sec_note_figures.py"]
+note = "the growth over five years does not say it is not ten"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/reasons.py"
+old = '''    family = _family(code)'''
+new = '''    family = None'''
+tests = ["tests/test_no_raw_codes.py"]
+note = "a code with no family reaches the footnotes of the frozen companies"
