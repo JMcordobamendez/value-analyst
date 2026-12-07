@@ -217,6 +217,17 @@ FAMILIES: tuple[Family, ...] = (
     _note("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
     _note("floor_from_da_total", "el suelo usa la depreciación y amortización conjunta"),
     _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
+    _note("impairments_inside_da", "la amortización que se suma ya incluye los deterioros: no se suman "
+                                   "otra vez"),
+    _note("impairments_largest_of_several", "la empresa etiqueta varios deterioros y no se sabe si uno "
+                                            "contiene a otro: se suma el mayor"),
+    _note("impairments_wide_line_only", "los deterioros etiquetados tienen signos distintos: se suma "
+                                        "solo la cifra amplia"),
+    _note("impairments_recur", "hay deterioros en tres o más de los últimos 5 ejercicios: sumarlos de "
+                               "vuelta, como hace el FCF normalizado, favorece a una empresa que compra "
+                               "caro de forma habitual"),
+    _gap("impairments_mixed_signs", "los deterioros etiquetados tienen signos distintos y falta la cifra "
+                                    "amplia: no se pueden netear"),
     _note("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
     _note("left_out:", "un año no significativo queda fuera de la media"),
     _note("basis_break:", "media a caballo de un cambio de base contable"),
@@ -325,6 +336,7 @@ DERIVED_NAMES_ES = {
     "conservative_ev_own_cash": "VE conservador (solo caja propia)",
     "net_debt_own_cash": "Deuda financiera neta (solo caja propia)",
     "net_debt_own_cash_ebit": "Deuda neta / EBIT (solo caja propia)",
+    "impairments_added_back": "Deterioros sumados de vuelta",
     "own_cash": "Caja propia",
     # the figures of the averages, of the twelve months and of the prior period (latest.py, returns.py)
     "average_capital_employed": "Capital empleado medio",

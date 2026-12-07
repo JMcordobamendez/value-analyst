@@ -28433,3 +28433,35 @@ new = """candidates = [{ concept = "ImpairmentLoss", judgement = true },
               { concept = "AdjustmentsForImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", judgement = true }]"""
 tests = ["tests/test_fcf_chart.py"]
 note = "the order of the IFRS impairment candidates is swapped (Task 1 review M1)"
+
+[[mutation]]
+task = "p9-3"
+file = "src/valor/metrics/normalised.py"
+old = '''    if g.concept("da_total", y) == DA_WITH_IMPAIRMENTS:  # the D&A already holds them'''
+new = '''    if False:  # the D&A already holds them'''
+tests = ["tests/test_fcf_normalised_impairments.py"]
+note = "impairments are added back on top of a D&A that already holds them"
+
+[[mutation]]
+task = "p9-3"
+file = "src/valor/metrics/normalised.py"
+old = '''    if all(p.value > 0 for p in shown if p.value is not None):'''
+new = '''    if True:'''
+tests = ["tests/test_fcf_normalised_impairments.py"]
+note = "a reversal among several impairments is dropped by the largest-of-several rule"
+
+[[mutation]]
+task = "p9-3"
+file = "src/valor/metrics/normalised.py"
+old = '''    if any(p.value is None for p in parts) or len(shown) < 2:'''
+new = '''    if any(p.value is None for p in parts) or len(shown) < 1:'''
+tests = ["tests/test_fcf_normalised_impairments.py"]
+note = "a single amount is judged as if it were the largest of several"
+
+[[mutation]]
+task = "p9-3"
+file = "src/valor/metrics/normalised.py"
+old = '''(v := impairments(g, year).value) is not None and v > 0) >= RECUR_MIN'''
+new = '''(v := impairments(g, year).value) is not None and v > 0) > RECUR_MIN'''
+tests = ["tests/test_fcf_normalised_impairments.py"]
+note = "impairments recur only from four years of five"

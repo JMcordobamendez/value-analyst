@@ -105,9 +105,9 @@ ROLES = {
     "treasury_shares": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "cfo": ("metric", ("cf_net_change",)),
     "sbc": ("metric", ()),
-    "impairments": ("display", ()),
-    "impairment_goodwill": ("display", ()),
-    "impairment_intangibles": ("display", ()),
+    "impairments": ("metric", ()),
+    "impairment_goodwill": ("metric", ()),
+    "impairment_intangibles": ("metric", ()),
     "disposal_gains_assets": ("display", ()),
     "disposal_gains_investments": ("display", ()),
     "associates_dividends": ("display", ()),
