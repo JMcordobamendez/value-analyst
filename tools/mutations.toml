@@ -28145,3 +28145,45 @@ old = '''En contra: <<tras el interrogatorio: una frase por auditor, con su tesi
 new = '''En contra: <<una frase por auditor, con su tesis'''
 tests = ["tests/test_skill_template.py"]
 note = "the contrary half is asked for before the interrogation (replaces the row of one line per auditor)"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''    suffix = path.suffix.lower()'''
+new = '''    suffix = path.suffix'''
+tests = ["tests/test_count_note.py"]
+note = "an upper-case suffix is refused"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''    if not blocks:
+        raise ValueError("no engine table block found (is the note rendered?)")'''
+new = '''    if False:
+        raise ValueError("no engine table block found (is the note rendered?)")'''
+tests = ["tests/test_count_note.py"]
+note = "a file with no table block counts zeros"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''        if not isinstance(tables, dict) or not all(isinstance(value, str) for value in tables.values()):'''
+new = '''        if not isinstance(tables, dict):'''
+tests = ["tests/test_count_note.py"]
+note = "the tables of a run are not checked to be texts"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''            if names.count(name) > 1:'''
+new = '''            if names.count(name) > 2:'''
+tests = ["tests/test_count_note.py"]
+note = "a table that appears twice in a note is accepted"
+
+[[mutation]]
+task = "p8-15"
+file = "tools/count_note.py"
+old = '''EMPTY = re.compile(r"—(?: \[\d+\])*")'''
+new = '''EMPTY = re.compile(r"—(?: \[\d\])*")'''
+tests = ["tests/test_count_note.py"]
+note = "a footnote number of two digits is not part of an empty cell"

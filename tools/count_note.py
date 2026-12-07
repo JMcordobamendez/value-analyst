@@ -39,10 +39,25 @@ SKIPPED = frozenset({"interrogation"})  # the record writes it after the run: a 
 
 def blocks_of(path: Path) -> list[tuple[str, str]]:
     """``(name, text)`` of each engine table of a note (``.md``) or of a run file (``.json``)."""
+    suffix = path.suffix.lower()
+    if suffix not in (".md", ".json"):
+        raise ValueError("neither a note (.md) nor a run file (.json)")
     text = path.read_text(encoding="utf-8")
-    if path.suffix == ".json":
-        return list(json.loads(text)["tables"].items())
-    return [(name, text[start:end]) for start, end, name in table_blocks(text)]
+    if suffix == ".json":
+        run = json.loads(text)
+        tables = run.get("tables") if isinstance(run, dict) else None
+        if not isinstance(tables, dict) or not all(isinstance(value, str) for value in tables.values()):
+            raise ValueError("not a run file: it has no `tables` object of texts")
+        blocks = list(tables.items())
+    else:
+        blocks = [(name, text[start:end]) for start, end, name in table_blocks(text)]
+        names = [name for name, _ in blocks]
+        for name in names:
+            if names.count(name) > 1:
+                raise ValueError(f"a table appears twice: {name}")
+    if not blocks:
+        raise ValueError("no engine table block found (is the note rendered?)")
+    return blocks
 
 
 def count_block(text: str, line_ids: frozenset[str]) -> dict[str, int]:
@@ -85,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         result = count(args.path)
-    except (OSError, ValueError, KeyError, AttributeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         print(f"count_note: cannot count {args.path}: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=2))

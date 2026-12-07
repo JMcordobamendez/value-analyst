@@ -146,3 +146,76 @@ def test_a_file_it_cannot_count_is_exit_1_with_one_line_on_stderr(tmp_path, name
 def test_help_prints_usage_and_a_missing_path_is_exit_2(tmp_path):
     assert "usage" in run_tool("--help").stdout.lower()
     assert run_tool().returncode == 2
+
+
+REFUSED = [
+    ("empty.md", ""),
+    ("unrendered.md", "# Nota\n\n{{valor-table:summary_figures}}\n"),
+    ("empty-run.json", '{"tables": {}}'),
+    ("note.txt", NOTE),
+    ("note", NOTE),
+    ("list.json", "[]"),
+    ("null.json", "null"),
+    ("number.json", "1"),
+    ("string.json", '"x"'),
+    ("list-tables.json", '{"tables": []}'),
+    ("not-text.json", '{"tables": {"a": 1}}'),
+    ("twice.md", "\n\n".join([block("accounts_is", ACCOUNTS), block("accounts_is", ACCOUNTS)])),
+]
+
+
+@pytest.mark.parametrize("name, text", REFUSED)
+def test_a_file_that_was_not_counted_is_never_zeros_with_exit_0(tmp_path, name, text):
+    done = run_tool(str(write(tmp_path, name, text)))
+    assert done.returncode == 1 and done.stdout == ""
+    lines = done.stderr.splitlines()
+    assert len(lines) == 1 and lines[0].startswith("count_note: cannot count ")
+    assert "Traceback" not in done.stderr
+
+
+@pytest.mark.parametrize("name, text, message", [
+    ("note.txt", NOTE, "neither a note (.md) nor a run file (.json)"),
+    ("empty.md", "", "no engine table block found (is the note rendered?)"),
+    ("empty-run.json", '{"tables": {}}', "no engine table block found (is the note rendered?)"),
+    ("list.json", "[]", "not a run file: it has no `tables` object of texts"),
+    ("not-text.json", '{"tables": {"a": 1}}', "not a run file: it has no `tables` object of texts"),
+    ("twice.md", "\n\n".join([block("accounts_is", ACCOUNTS), block("accounts_is", ACCOUNTS)]),
+     "a table appears twice: accounts_is"),
+])
+def test_the_refusal_says_why(tmp_path, name, text, message):
+    with pytest.raises(ValueError) as caught:
+        count_note.count(write(tmp_path, name, text))
+    assert str(caught.value) == message
+
+
+def test_a_note_whose_only_block_is_the_interrogation_counts_zero_tables(tmp_path):
+    got = count_note.count(write(tmp_path, "note.md", block("interrogation", INTERROGATION)))
+    assert got["tables"] == 0 and got["rows"] == 0
+
+
+def test_a_cell_with_a_two_digit_footnote_number_is_empty():
+    got = count_note.count_block("| a | b |\n|---|---|\n| x | — [12] |", IDS)
+    assert got["empty_cells"] == 1 and got["empty_rows"] == 1
+
+
+def test_an_upper_case_suffix_is_read_like_the_lower_case_one(tmp_path):
+    run = {"tables": {name: block(name, body) for name, body in TABLES.items()}}
+    done = run_tool(str(write(tmp_path, "RUN.JSON", json.dumps(run))))
+    assert done.returncode == 0 and json.loads(done.stdout)["tables"] == 2
+
+
+def test_a_one_column_table_has_rows_and_no_empty_rows():
+    got = count_note.count_block("| a |\n|---|\n| x |\n| — |", IDS)
+    assert got["rows"] == 2 and got["empty_rows"] == 0 and got["empty_cells"] == 0
+
+
+def test_a_crlf_note_counts_like_its_lf_twin(tmp_path):
+    crlf = write(tmp_path, "crlf.md", NOTE.replace("\n", "\r\n"))
+    assert count_note.count(crlf) == count_note.count(write(tmp_path, "lf.md", NOTE))
+
+
+def test_a_json_nested_too_deep_is_one_line_not_a_traceback(tmp_path):
+    # not a parameter: the text would travel in the test id that pytest puts in the child's environment
+    done = run_tool(str(write(tmp_path, "deep.json", "[" * 100000 + "]" * 100000)))
+    assert done.returncode == 1 and done.stdout == ""
+    assert len(done.stderr.splitlines()) == 1 and done.stderr.startswith("count_note: cannot count ")
