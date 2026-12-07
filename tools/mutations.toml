@@ -28331,3 +28331,37 @@ old = '''    return any(g.v(line, year).value is not None for line in client_fun
 new = '''    return all(g.v(line, year).value is not None for line in client_funds_lines())'''
 tests = ["tests/test_analysis_own_cash.py", "tests/test_own_cash_cli.py", "tests/test_owncash.py"]
 note = "client funds in some line becomes client funds in every line (replaces p8-7's refusal row, whose text moved here)"
+
+[[mutation]]
+task = "p8-final"
+file = "src/valor/report.py"
+old = '''"saltos con ese dinero)")'''
+new = '''"saltos con ese dinero).")'''
+tests = ["tests/test_basis_labels.py"]
+note = "the funds line under the compare table ends with a full stop again (no sibling note does)"
+
+[[mutation]]
+task = "p8-final"
+file = "src/valor/cli.py"
+old = '''        if funded and (entry := ((company.detail or {}).get("own_cash") or {}).get(str(latest))):'''
+new = '''        if entry := ((company.detail or {}).get("own_cash") or {}).get(str(latest)):'''
+tests = ["tests/test_basis_labels.py"]
+note = "the Ficha shows an own cash record of a company without client funds"
+
+[[mutation]]
+task = "p8-final"
+file = "src/valor/cli.py"
+old = '''        if funded:
+            found["client_funds"]'''
+new = '''        if True:
+            found["client_funds"]'''
+tests = ["tests/test_identity_table.py"]
+note = "a company with no client funds gets a client funds row anyway (replaces the p7-review-6 row whose text moved to the helper)"
+
+[[mutation]]
+task = "p8-final"
+file = "src/valor/metrics/blocks.py"
+old = '''    return any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''    return any(g.v(line, year).value for line in client_funds_lines())'''
+tests = ["tests/test_identity_table.py"]
+note = "a client funds line tagged zero counts as no client funds (replaces the p7-review-6 row whose text moved)"

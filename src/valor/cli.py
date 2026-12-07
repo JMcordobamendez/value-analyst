@@ -55,7 +55,7 @@ from valor.interrogation import (
 from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, legend_entries, mark
-from valor.metrics.blocks import client_funds_lines, ev_cash_lines, ev_cash_val
+from valor.metrics.blocks import client_funds_lines, ev_cash_lines, ev_cash_val, has_client_funds_in
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Source
 from valor.normalise import NormaliseError
@@ -375,11 +375,12 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
         latest = max(years)
         grid = Grid(facts, (company.detail or {}).get("basis_events", ()))
         funds = [[line, grid.v(line, latest).value] for line in client_funds_lines()]
-        if any(amount is not None for _, amount in funds):
+        funded = has_client_funds_in(grid, latest)
+        if funded:
             found["client_funds"] = {"year": latest, "lines": funds}
         found["ev_cash"] = {"year": latest, "lines": [_ev_cash_entry(grid, line, latest)
                                                       for line in ev_cash_lines()]}
-        if entry := ((company.detail or {}).get("own_cash") or {}).get(str(latest)):
+        if funded and (entry := ((company.detail or {}).get("own_cash") or {}).get(str(latest))):
             found["own_cash"] = {"year": latest, "id": entry["id"], "amount": entry["amount"],
                                  "pdf_page": entry["pdf_page"]}
     if also := _also_reported(ctx, facts, years):

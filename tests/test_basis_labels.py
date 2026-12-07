@@ -227,16 +227,22 @@ def test_the_latest_tables_carry_the_whole_cash_label_only_with_client_funds():
     assert "PER (últimos doce meses)" in market and "Capitalización (M)" in market
 
 
-def ficha(monkeypatch, own):
+def ficha(monkeypatch, own, **lines):
     import valor.cli as cli
     from valor.store import Company
 
-    facts = _grid_facts(cash="5000000", client_funds_assets="1000000")
+    facts = _grid_facts(**(lines or {"cash": "5000000", "client_funds_assets": "1000000"}))
     monkeypatch.setattr(cli, "_facts", lambda ctx, company: facts)
     company = Company(company_id="esef:1", name="X", currency="EUR",
                       detail={"own_cash": own} if own else None)
     identity = cli._identity(None, company, [2024, 2025])
     return identity, identity_tables(identity)["identity"]
+
+
+def test_the_ficha_ignores_an_own_cash_record_of_a_company_without_client_funds(monkeypatch):
+    identity, text = ficha(monkeypatch, {"2025": {**ENTRY, "amount": "500000"}}, cash="5000000")
+    assert "own_cash" not in identity and "client_funds" not in identity
+    assert "Caja propia registrada" not in text
 
 
 def test_the_ficha_adds_the_own_cash_and_its_source_to_the_row_of_the_cash_the_ev_subtracts(monkeypatch):
@@ -258,7 +264,7 @@ def test_the_comparison_names_the_companies_with_client_funds_and_keeps_its_labe
     text = compare_tables(stub)["compare"]
     assert ("\n- Con fondos de clientes: AAA; su caja incluye dinero de clientes, y la deuda neta, el VE "
             "y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da saltos con ese "
-            "dinero).\n") in text
+            "dinero)\n") in text
     assert WHOLE_CASH not in text and OWN_CASH_ONLY not in text
     assert "Con fondos de clientes" not in compare_tables(compare_stub())["compare"]
 
@@ -382,17 +388,17 @@ def test_the_comparison_names_every_company_with_client_funds_separated_by_comma
     stub["companies"][0]["client_funds"] = stub["companies"][1]["client_funds"] = True
     assert ("\n- Con fondos de clientes: AAA, BBB; su caja incluye dinero de clientes, y la deuda neta, "
             "el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da saltos "
-            "con ese dinero).\n") in compare_tables(stub)["compare"]
+            "con ese dinero)\n") in compare_tables(stub)["compare"]
 
 
-def test_the_funds_line_ends_with_one_full_stop_when_a_name_ends_with_one():
+def test_the_funds_line_has_no_doubled_stop_when_a_name_ends_with_one():
     stub = compare_stub()
     stub["companies"][0]["name"] = "PLUXEE N.V."
     stub["companies"][0]["client_funds"] = True
     text = compare_tables(stub)["compare"]
     assert ("\n- Con fondos de clientes: PLUXEE N.V.; su caja incluye dinero de clientes, y la deuda neta, "
             "el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da saltos "
-            "con ese dinero).\n") in text
+            "con ese dinero)\n") in text
     assert ".." not in text.split("Con fondos de clientes")[1].split("\n")[0]
 
 

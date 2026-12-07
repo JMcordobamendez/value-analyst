@@ -723,7 +723,7 @@ OWN_CASH_HINT = ("Si el informe anual de la empresa separa su caja propia de la 
 OWN_CASH_EXCEEDS_TEXT = "la cifra supera la caja que muestra el balance y se aceptó con la cita del informe"
 COMPARE_FUNDS_LINE = ("Con fondos de clientes: {names}; su caja incluye dinero de clientes, y la deuda neta, "
                       "el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da "
-                      "saltos con ese dinero).")
+                      "saltos con ese dinero)")
 # the rows of the solidity table computed with the cash the engine subtracts, and the own-cash twin of
 # each one
 WHOLE_CASH_KEYS = ("liquid", "net_debt", "net_debt_ebit", "net_debt_leases_ebit")
