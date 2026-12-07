@@ -28267,3 +28267,27 @@ old = '''         "sin cifra de caja propia registrada para ese año"),'''
 new = '''         "sin cifra de caja propia"),'''
 tests = ["tests/test_pluxee_note.py"]
 note = "the gap of a year without a recorded own cash changes its sentence"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/report.py"
+old = '''        drawn += simple(market["yields"], twin, key, label, template, whole)'''
+new = '''        drawn += simple(market["yields"], twin, key, label, template, "")'''
+tests = ["tests/test_pluxee_note.py"]
+note = "the simple-yield rows of a company with client funds lose their whole-cash suffix"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/report.py"
+old = '''"; ".join(shown) or NO_VALUE, clean(reasons.explain_graham(why)) or NO_VALUE,'''
+new = '''"; ".join(shown) or NO_VALUE, clean(why) or NO_VALUE,'''
+tests = ["tests/test_no_raw_codes.py"]
+note = "a raw Graham reason reaches a cell of the Graham table"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/reasons.py"
+old = '''RAW_CODE = re.compile(r"(?<![\w.-])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|fails:)")'''
+new = '''RAW_CODE = re.compile(r"(?<![\w.-])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+){9}\b|fails:)")'''
+tests = ["tests/test_no_raw_codes.py"]
+note = "the raw-code pattern no longer reaches an ordinary identifier"

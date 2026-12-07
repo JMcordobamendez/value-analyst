@@ -23,7 +23,7 @@ D = Decimal
 M = 10**6
 YEARS = (2024, 2025, 2026)
 CFO = {2024: 438, 2025: 508, 2026: 439}       # net cash provided by operating activities
-CAPEX = {2024: 116, 2025: 98, 2026: 99}       # purchases of property, plant and equipment (no intangibles)
+CAPEX = {2024: 116, 2025: 98, 2026: 99}       # PP&E, intangibles and other non-current assets (one tag)
 PRINCIPAL = {2024: 10, 2025: 13, 2026: 16}    # principal of the lease liabilities paid
 EBIT, INTEREST_PAID = 295, 46                 # 2026
 DEBT, CASH, OWN_CASH = 137 + 1089, 1306, 548  # financial debt (137 + 1,089), all the cash, the own cash
@@ -146,6 +146,26 @@ def test_the_market_table_names_the_cash_of_every_ev_and_ratio(pluxee):
     assert shown["Capitalización (M)"].startswith("2.752,8")  # the market cap is no cash: no suffix
 
 
+# The rows of the two cash tables that carry no basis: nothing in them depends on which cash is taken.
+NO_BASIS = {
+    "Precio", "Capitalización (M)", "PER (BPA 2026)", "Precio / valor contable (2026)",
+    "Deuda financiera", "Arrendamientos", "Cobertura de intereses",
+    "Cobertura de intereses (sobre intereses pagados)", "Ratio corriente", "Fondo de comercio / patrimonio",
+    "Fondo de comercio / activos", "Float neto (fondos de clientes − obligaciones)",
+}
+
+
+def test_every_cash_row_of_the_market_and_solidity_tables_names_its_basis(pluxee):
+    world = analysed(pluxee, own_cash=PLX_OWN)
+    market, solidity = market_table(world), metrics_tables(world)["metrics_solidity"]
+    simple = [label for label in labels(market) if "FCF simple" in label]
+    assert len(simple) == 4, simple  # both simple yields are drawn, on both bases
+    for text in (market, solidity):
+        for label in labels(text):
+            assert label in NO_BASIS or label.endswith((WHOLE, OWN)), label
+    assert {label for label in labels(market) + labels(solidity) if label in NO_BASIS} == NO_BASIS
+
+
 def test_the_solidity_table_has_the_own_cash_twins_only_in_the_year_it_was_recorded(pluxee):
     text = metrics_tables(analysed(pluxee, own_cash=PLX_OWN))["metrics_solidity"]
     rows = dict(table_rows(text))
@@ -155,11 +175,10 @@ def test_the_solidity_table_has_the_own_cash_twins_only_in_the_year_it_was_recor
     # 2023 to 2025: nothing recorded, and the gap says so
     numbered = {number: note for number, note in note_lines(text) if number is not None}
     cells = [*debt[:3], *ratio[:3]]
-    assert all(cell.startswith("— [") and len(refs(cell)) == 1 and cell.split(" ", 1)[0] == "—"
-               for cell in cells), cells
-    assert all(cell == f"— [{refs(cell)[0]}]" for cell in cells), cells
+    assert all(len(refs(cell)) == 1 and cell == f"— [{refs(cell)[0]}]" for cell in cells), cells
     assert len({refs(cell)[0] for cell in cells}) == 1, cells
-    assert numbered[refs(cells[0])[0]] == "sin cifra de caja propia registrada para ese año"
+    gap = numbered.get(refs(cells[0])[0])
+    assert gap == "sin cifra de caja propia registrada para ese año", (gap, numbered)
     assert debt[3].startswith(one_decimal(D(DEBT - OWN_CASH)))  # 1,226 - 548 = 678
     assert ratio[3].startswith(times(D(DEBT - OWN_CASH) / EBIT))  # 678 / 295
     assert rows["Deuda financiera neta" + WHOLE][3].startswith("Caja neta 80,0")  # 1,226 - 1,306

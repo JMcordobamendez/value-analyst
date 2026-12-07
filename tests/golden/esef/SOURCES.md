@@ -71,8 +71,8 @@ arithmetic of `tests/test_pluxee_note.py` in view. Millions of euros; fiscal yea
 flow of 2025 and 2026 and the revenue of both years are rows of the table above; the other lines are read
 from the stored facts (`valor accounts PLX --years 4` on a copy of the frozen cache).
 
-- Simple free cash flow, 2024 to 2026: cash from operations (438, 508, 439) less the purchases of property,
-  plant and equipment (116, 98, 99) less the principal of the lease liabilities paid (10, 13, 16): 312, 397 and
+- Simple free cash flow, 2024 to 2026: cash from operations (438, 508, 439) less the purchases of PP&E,
+  intangibles and other non-current assets (one tag: 116, 98, 99) less the principal of the lease liabilities paid (10, 13, 16): 312, 397 and
   324, a mean of 344.333. Before leases (the same without the principal): 322, 410 and 340, a mean of 357.333.
 - Financial debt, 2026: current borrowings 137 (`plx:CurrentBorrowingsAndFinancialDebts`, a concept the chart
   does not map: the tests override it to `st_debt`) plus long-term borrowings 1,089 = 1,226. Without the
