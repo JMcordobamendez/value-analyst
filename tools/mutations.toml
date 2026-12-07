@@ -27491,3 +27491,46 @@ old = '''            hashes[_count_name(entry, key)] = _copy_count_page(entry, t
 new = '''            hashes[_count_name(entry, key)] = "0" * 64'''
 tests = ["tests/test_audit_copy.py"]
 note = "the copy does not hold the page of a share count or of an own cash"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 1}'''
+new = '''TURN_OFFSET = {"override": 0, "basis_reading": 0, "share_count": 2, "own_cash": 1}'''
+tests = ["tests/test_interrogation_record.py", "tests/test_own_cash_judgement.py"]
+note = "the first reading and the first override fall to one auditor"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/cli.py"
+old = '''        key=lambda c: c.id)
+    owns = own_cash_for('''
+new = '''        key=lambda c: -c.id)
+    owns = own_cash_for('''
+tests = ["tests/test_peer_share_count.py"]
+note = "the counts of the run are not sorted by id"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''    key = ("judgement-page", ident)'''
+new = '''    key = ("judgement-page",)'''
+tests = ["tests/test_own_cash_judgement.py"]
+note = "the pages of a share count and of an own cash share one cache slot"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/interrogation.py"
+old = '''    key = ("judgement-page", ident)'''
+new = '''    key = ("judgement-page", entry["id"])'''
+tests = ["tests/test_own_cash_judgement.py"]
+note = "the cache slot of a page is its judgement id alone"
+
+[[mutation]]
+task = "p8-11"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''`valor share-count remove <id>` or `valor own-cash <TICKER> remove <id>`; after an override or a'''
+new = '''`valor share-count remove <id>` or `valor own-cash remove <id>`; after an override or a'''
+tests = ["tests/test_own_cash_judgement.py"]
+note = "the skill gives the removal of an own cash without its company"
+

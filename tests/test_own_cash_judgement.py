@@ -69,6 +69,46 @@ def test_a_quotation_of_the_page_an_own_cash_cites_backs_an_answer(aapl_world, t
     assert problem.code == "evidence_not_backed" and "citation_quote_not_found" in problem.message
 
 
+@pytest.mark.parametrize("copied", [False, True])
+def test_a_share_count_and_an_own_cash_citing_two_pages_of_one_pdf_are_read_each_on_its_page(
+        aapl_world, tmp_path, copied):
+    from valor.pdf import text as pdf_text
+    from valor.runfile import sha256_file
+
+    run, count_text = _count_run(aapl_world.run, tmp_path, copied=copied)
+    count = run["judgements"]["share_counts"][0]
+    pdf = Path(tmp_path / "annual.pdf")
+    own_text = pdf_text.page_text(pdf, 1)
+    own = {"id": 1, "pdf_path": str(pdf), "pdf_page": 1, "pdf_sha256": sha256_file(pdf)}
+    if copied:
+        page = tmp_path / "own-cash-1.txt"
+        page.write_text(own_text, encoding="utf-8")
+        own = {k: v for k, v in own.items() if k != "pdf_path"} | {
+            "text_path": str(page), "text_sha256": sha256_file(page)}
+    run["judgements"]["own_cash"] = [own]
+    assert count["pdf_sha256"] == own["pdf_sha256"] and count_text != own_text
+    mine = cita(" ".join(own_text.split()[:8]), source="own-cash-1")
+    theirs = cita(" ".join(count_text.split()[:8]), source="share-count-1")
+    for evidence in ([theirs, mine], [mine, theirs]):
+        assert codes(one(backed(evidence=evidence)), run, tmp_path) == []
+    (problem,) = check_answers(one(backed(evidence=[cita(" ".join(own_text.split()[:8]),
+                                                           source="share-count-1")])), run, tmp_path)
+    assert problem.code == "evidence_not_backed"
+
+
+def test_the_plugin_texts_pin_the_removal_of_an_own_cash():
+    skill = " ".join((PLUGIN / "skills/value-analyst/SKILL.md").read_text(encoding="utf-8").split())
+    guide = " ".join((PLUGIN / "skills/value-analyst/references/interrogation.md").read_text(
+        encoding="utf-8").split())
+    assert "`valor own-cash <TICKER> remove <id>`; after an override or a reading," in skill
+    assert ("`valor share-count remove <id>` needs no `valor fetch`, and neither does "
+            "`valor own-cash <TICKER> remove <id>`;") in skill
+    assert "(not after a share count or an own cash)" in guide
+    assert ("(after a share count, where the market capitalisation is now missing) or `render-note` gives "
+            "`unknown_reference` (after an own cash, where it quotes a «solo caja propia» figure: "
+            "those figures no longer exist)") in guide
+
+
 def test_the_name_of_one_kind_of_page_does_not_open_the_page_of_the_other(aapl_world, tmp_path):
     run, text = _own_run(aapl_world.run, tmp_path)
     quote = " ".join(text.split()[:10])

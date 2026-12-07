@@ -216,7 +216,8 @@ A question you were told to record carries `"imposed": true`. In a round, `brief
    `valor report-tables <TICKER> --run "<run file>"` again (it drops section 11; it keeps the peers, the
    window and the category of the run, and lists them in `kept_from_run`), fix the note where its figures
    now say `missing:no_mapping` (after a share count, where the market capitalisation is now
-   missing; after an own cash, where the rows «solo caja propia» are gone), `render-note`, `check-note`, and `valor interrogation` once more.
+   missing) or `render-note` gives `unknown_reference` (after an own cash, where it quotes a «solo caja propia» figure:
+   those figures no longer exist), `render-note`, `check-note`, and `valor interrogation` once more.
 2. Fill the holes «tras el interrogatorio» of the note (`{{valor-table:interrogation}}` alone on its line
    in section 11, the theses, the verdicts of the overrides, the withdrawals in section 10), then `valor
    render-note` and `valor check-note`: the note is final only when check-note passes on it as it stands
