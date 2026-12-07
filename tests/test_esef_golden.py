@@ -30,6 +30,7 @@ from valor.chart import load_ifrs, load_us_gaap
 from valor.esef.client import EsefClient
 from valor.esef.pipeline import fetch_esef
 from valor.http import CachedFetcher
+from valor.metrics.capex import fcf_simple, lease_principal
 from valor.model import Flag, Source, Status
 from valor.pipeline import fetch_sec
 from valor.precedence import merge
@@ -284,6 +285,45 @@ def test_the_metrics_a_note_only_line_leaves_unknown_are_measured(world):
     name = next(k for k, v in COMPANIES.items() if v is world.spec)
     print("\n".join(f"| {name} | {metric} | {y} | {text} |" for metric, y, text in rows))  # for 0010
     assert "unknown: None" not in [text for *_, text in rows]  # an unknown always says why
+
+
+# Plan 9, Task 2: the years whose untagged lease principal was an assumed zero and is a gap now.
+UNTAGGED_PRINCIPAL = {"UNILEVER": range(2021, 2026), "DIAGEO": range(2022, 2027)}
+
+
+def test_an_ifrs_filer_that_does_not_tag_its_lease_principal_has_a_gap_not_a_zero(world):
+    name = next(k for k, v in COMPANIES.items() if v is world.spec)
+    g = Grid(world.facts.values(), world.company.detail.get("basis_events", ()),
+             standard=world.company.accounting_standard)
+    assert g.standard == "ifrs-full"
+    for y in UNTAGGED_PRINCIPAL.get(name, ()):
+        assert lease_principal(g, y).reason == (
+            f"missing_input:lease_principal_paid@{y}(not_tagged_ifrs_filer)"), (name, y)
+    if name == "UNILEVER":
+        assert all(fcf_simple(g, y).value is None for y in UNTAGGED_PRINCIPAL[name])
+    if name == "PLUXEE":  # it tags its principal: nothing changes
+        assert all(lease_principal(g, y).value is not None for y in g.years if g.period_end(y) >= "2024")
+
+
+def test_diageos_20f_lease_principal_is_a_gap_from_the_ifrs_16_date(tmp_path):
+    shutil.copytree(_sec_cache("DEO"), tmp_path / "cache")
+    fetcher = CachedFetcher(tmp_path / "cache", offline=True)
+    store = Store(tmp_path / "v.sqlite")
+    chart, us = load_us_gaap()
+    fetch_sec(store, SecClient(fetcher), fetcher, tmp_path / "docs", chart, us, _cik(fetcher, "DEO"),
+              ifrs_mapping=load_ifrs()[1])
+    company = store.company("DEO")
+    g = Grid(store.facts(company.company_id), company.detail.get("basis_events", ()),
+             standard=company.accounting_standard)
+    ends = {y: g.period_end(y) for y in g.years}
+    got = {ends[y]: lease_principal(g, y) for y in g.years}
+    for end in ("2024-06-30", "2025-06-30", "2026-06-30"):
+        y = next(y for y in g.years if ends[y] == end)
+        assert got[end].reason == f"missing_input:lease_principal_paid@{y}(not_tagged_ifrs_filer)", end
+    y19 = next(y for y in g.years if ends[y] == "2019-06-30")
+    before = got["2019-06-30"]
+    assert before.value == 0 and f"assumed_zero:lease_principal_paid@{y19}" in before.notes
+    assert got["2020-06-30"].value == 74 * M
 
 
 def test_a_twin_disagreement_on_an_unmapped_concept_is_not_a_failure(tmp_path):

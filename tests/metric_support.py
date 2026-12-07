@@ -54,8 +54,9 @@ def facts_of(lines: Mapping[str, Mapping[int, Any] | Sequence[Any]], *,
 
 
 def grid(lines: Mapping[str, Mapping[int, Any] | Sequence[Any]], *, years: Sequence[int] | None = None,
-         first: int | None = None, events: Sequence[Mapping[str, Any]] = ()) -> Grid:
-    return Grid(facts_of(lines, years=years, first=first), events)
+         first: int | None = None, events: Sequence[Mapping[str, Any]] = (),
+         standard: str | None = None) -> Grid:
+    return Grid(facts_of(lines, years=years, first=first), events, standard=standard)
 
 
 def q(val, places: int = 6) -> Decimal:

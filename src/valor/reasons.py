@@ -92,6 +92,11 @@ FAMILIES: tuple[Family, ...] = (
     _gap("not_tagged_but_ifrs16_lease_liabilities_reported",
          "la empresa tiene arrendamientos NIIF 16 y no etiqueta el principal pagado",
          "la empresa tiene arrendamientos NIIF 16 y no etiqueta el principal pagado: no se toma como cero"),
+    _gap("not_tagged_ifrs_filer",
+         "la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos",
+         "la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos: "
+         "no se supone cero. Si lo etiqueta con un concepto propio, `valor override` lo asigna a la "
+         "partida; si no lo etiqueta de ninguna forma, el hueco se queda"),
     _gap("not_tagged_but_interest_expense_reported",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo: no se toma como cero"),

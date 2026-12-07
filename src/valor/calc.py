@@ -181,7 +181,7 @@ class Grid:
     """The annual figures of one company: lookups by chart line and fiscal year."""
 
     def __init__(self, facts: Iterable[Fact], basis_events: Sequence[Mapping[str, Any]] = (),
-                 chart: Chart | None = None):
+                 chart: Chart | None = None, *, standard: str | None = None):
         annual = [f for f in facts if Flag.INTERIM not in f.flags]
         self._facts: dict[tuple[str, int], Fact] = {}
         for f in annual:
@@ -190,6 +190,7 @@ class Grid:
                 raise ValueError(f"two figures for {f.line_item}@{f.fiscal_year}")
             self._facts[key] = f
         self._chart = chart
+        self.standard = standard  # "ifrs-full", "us-gaap" or None: the company's, not a line's
         # a year only a PDF reports: the weakest state of its figures, which an assumed zero takes
         self._pdf_years: dict[int, Status] = {}
         by_year: dict[int, list[Fact]] = {}

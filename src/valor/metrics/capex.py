@@ -115,6 +115,19 @@ _FINANCE_LEASE_LINES = ("lease_current", "lease_noncurrent")
 # not tag is unknown, never zero (the FCF would ignore the rent).
 IFRS16_PRINCIPAL_UNKNOWN = "not_tagged_but_ifrs16_lease_liabilities_reported"
 
+# An IFRS filer's lease principal that is not tagged is a gap from the date IFRS 16 became mandatory
+# (periods ending on or after 2019-12-31 are all after the first mandatory year), whether or not the
+# tagged balance sheet shows lease liabilities: a filer that tags neither with a standard concept
+# (Unilever in ESEF) would otherwise lose its whole rent from every FCF.
+IFRS_FILER_PRINCIPAL_UNKNOWN = "not_tagged_ifrs_filer"
+IFRS16_FROM = "2019-12-31"
+
+
+def _ifrs_filer(g: Grid, y: int) -> bool:
+    """The company reports under IFRS and the year ends on or after the date IFRS 16 is in force. A fact
+    of the company, not of a line: a year whose profit has no concept (Diageo's 20-F) is no exception."""
+    return g.standard == "ifrs-full" and (g.period_end(y) or "") >= IFRS16_FROM
+
 
 def _ifrs16_leases(g: Grid, y: int) -> bool:
     """The year's balance sheet shows IFRS 16 lease liabilities (read from an ifrs-full concept)."""
@@ -141,6 +154,9 @@ def lease_principal(g: Grid, y: int) -> Val:
     if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _ifrs16_leases(g, y):
         return missing(f"lease_principal@{y}", f"missing_input:lease_principal_paid@{y}"
                                                f"({IFRS16_PRINCIPAL_UNKNOWN})")
+    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _ifrs_filer(g, y):
+        return missing(f"lease_principal@{y}", f"missing_input:lease_principal_paid@{y}"
+                                               f"({IFRS_FILER_PRINCIPAL_UNKNOWN})")
     out = calc(f"lease_principal@{y}", lambda paid: -paid, g.opt("lease_principal_paid", y))
     if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _holds_finance_leases(g, y):
         return _flagged(out, LEASE_PRINCIPAL_NOT_TAGGED)

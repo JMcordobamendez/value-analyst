@@ -28399,3 +28399,27 @@ old = '''version = "2026.4"'''
 new = '''version = "2026.3"'''
 tests = ["tests/test_chart.py"]
 note = "the chart goes back to the old version"
+
+[[mutation]]
+task = "p9-2"
+file = "src/valor/metrics/capex.py"
+old = '''    return g.standard == "ifrs-full" and (g.period_end(y) or "") >= IFRS16_FROM'''
+new = '''    return g.standard == "ifrs-full"'''
+tests = ["tests/test_fcf_lease_gap.py"]
+note = "the lease principal of an IFRS filer is a gap before IFRS 16 was mandatory too"
+
+[[mutation]]
+task = "p9-2"
+file = "src/valor/metrics/capex.py"
+old = '''    return g.standard == "ifrs-full" and (g.period_end(y) or "") >= IFRS16_FROM'''
+new = '''    return g.standard is not None and (g.period_end(y) or "") >= IFRS16_FROM'''
+tests = ["tests/test_fcf_lease_gap.py"]
+note = "a US filer's untagged lease principal becomes a gap"
+
+[[mutation]]
+task = "p9-2"
+file = "src/valor/metrics/capex.py"
+old = '''IFRS16_FROM = "2019-12-31"'''
+new = '''IFRS16_FROM = "2020-01-01"'''
+tests = ["tests/test_fcf_lease_gap.py"]
+note = "a year that ends on 2019-12-31 is left outside the rule"

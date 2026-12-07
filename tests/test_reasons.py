@@ -288,6 +288,9 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'not_tagged_but_ifrs16_lease_liabilities_reported': (
         'la empresa tiene arrendamientos NIIF 16 y no etiqueta el principal pagado'
     ),
+    'not_tagged_ifrs_filer': (
+        'la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos'
+    ),
     'not_tagged_but_interest_expense_reported': (
         'la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo'
     ),

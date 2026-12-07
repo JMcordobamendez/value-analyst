@@ -119,7 +119,8 @@ def compare(entries: list[Entry], not_covered: list[dict[str, str]], *, today: d
                 raise  # the company under study has to be analysable: a peer may be missing
             skipped.append({"company": entry.company.name, "reason": f"{exc.code}: {exc}"})
             continue
-        g = Grid(entry.facts, (entry.company.detail or {}).get("basis_events", ()))
+        g = Grid(entry.facts, (entry.company.detail or {}).get("basis_events", ()),
+                 standard=entry.company.accounting_standard)
         covered.append((entry, analysis, amounts(entry, g, analysis["latest_balance"]["fiscal_year"],
                                                   today)))
     rows: list[dict[str, Any]] = [
