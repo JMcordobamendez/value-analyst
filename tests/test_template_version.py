@@ -79,3 +79,18 @@ def test_render_note_does_not_look_at_the_version(aapl_world, tmp_path, capsys):
 @pytest.mark.parametrize("name", ["cmd_render_note", "cmd_snapshot", "cmd_interrogation", "cmd_audit_copy"])
 def test_the_other_note_commands_never_ask_for_the_version(name):
     assert "_known_template" not in inspect.getsource(getattr(cli, name))
+
+
+@pytest.mark.parametrize("command", ["interrogation", "audit-copy"])
+def test_interrogation_and_audit_copy_do_not_answer_template_version_unknown(aapl_world, tmp_path, capsys,
+                                                                             command, tmp_path_factory):
+    """Whatever else they answer (a missing record, say), a run of version 3 is not what stops them."""
+    note, run = folder_of(aapl_world, tmp_path, 3)
+    argv = [command, str(note), str(run)]
+    if command == "audit-copy":
+        argv += ["--out", str(tmp_path_factory.mktemp("copy-elsewhere") / "copy")]  # not inside the analysis
+    capsys.readouterr()
+    main(argv)
+    out = capsys.readouterr().out
+    assert out.strip() and "audit_copy_inside_analysis" not in out  # it got as far as reading the run
+    assert "template_version_unknown" not in out and "template version" not in out

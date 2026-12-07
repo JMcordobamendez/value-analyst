@@ -27753,3 +27753,39 @@ old = '''        if legend and " ".join(legend.split()) not in " ".join(shown.sp
 new = '''        if legend and "Marcas." not in shown:  # however wrapped'''
 tests = ["tests/test_pdfcheck.py"]
 note = "any line with Marcas. is taken for the legend (p3-15, at its new place)"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/delivery.py"
+old = '''    if [t for t in found if t in titles] != wanted:'''
+new = '''    if [t for t in found if t in sections_of(2)] != wanted:'''
+tests = ["tests/test_check_delivery.py"]
+note = "a version-1 run counts the annex of a note as a section out of its place"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/auditcopy.py"
+old = '''    run = load_run(run_path)'''
+new = '''    run = __import__("valor.cli").cli._known_template(load_run(run_path))'''
+tests = ["tests/test_template_version.py"]
+note = "audit-copy refuses a run of an unknown template version"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/cli.py"
+old = '''        run = load_run(run_path)
+        finals, problems = check_record('''
+new = '''        run = _known_template(load_run(run_path))
+        finals, problems = check_record('''
+tests = ["tests/test_template_version.py"]
+note = "interrogation refuses a run of an unknown template version"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/report.py"
+old = '''lo que el análisis no sabe y lo que el "
+             "interrogatorio rebajó van en las secciones 10 y 11 de la nota"]'''
+new = '''la nota añade debajo lo que el análisis no sabe y lo que el "
+             "interrogatorio rebajó"]'''
+tests = ["tests/test_unknowns.py"]
+note = "the unknowns footer says the analyst's unknowns go below, which is false in the annex"

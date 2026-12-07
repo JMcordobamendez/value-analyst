@@ -240,3 +240,13 @@ def test_the_paid_interest_cover_gap_the_solidity_table_draws_is_listed_among_th
         "2023": cell(reason="missing_input:interest_paid@2023(note_only)")}
     blocks = unknowns_tables(stub | {"market": {"yields": {}}}, {"lines": []})
     assert any("Cobertura de intereses (sobre intereses pagados)" in block for block in blocks.values())
+
+
+def test_the_footer_names_the_sections_that_hold_the_analysts_own_unknowns():
+    """The table sits in section 10 of a version-1 note and in the annex of a version-2 one: the footer
+    says where the rest goes (10 and 11), not «below»."""
+    accounts = {"lines": [{"label": "Fondo de comercio", "values": {"2019": cell(reason="no_mapping")}}]}
+    (block,) = unknowns_tables({"series": {}, "averages": {}}, accounts).values()
+    assert ("Lo que el motor no sabe o decidió por regla; lo que el análisis no sabe y lo que el "
+            "interrogatorio rebajó van en las secciones 10 y 11 de la nota") in block
+    assert "debajo" not in block

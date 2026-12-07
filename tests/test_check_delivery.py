@@ -635,3 +635,12 @@ def test_the_pdf_of_each_version_carries_the_legend_of_its_run(analysis, old_ana
             assert wanted == LEGEND_LINE
         else:
             assert 0 < len(run["legend"]) < len(LEGEND_ES) and "P¹ cifra de PDF leída" not in printed
+
+
+def test_a_version_1_run_ignores_an_annex_the_note_carries(old_analysis):
+    """Only the sections of its version count: a note of version 1 with a «Anexo técnico» at the end is
+    judged as the twelve it was asked for, the annex being one more title that is not asked for."""
+    run = json.loads(old_analysis.run.read_text(encoding="utf-8"))
+    text = old_analysis.note.read_text(encoding="utf-8")
+    assert "template_version" not in run
+    assert template_codes(text + "\n## 12. Anexo técnico\n\nTablas.\n", run) == []

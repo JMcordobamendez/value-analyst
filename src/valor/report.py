@@ -1788,7 +1788,7 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
             cell_text(text), cell_text("; ".join(row["labels"])), years,
             cell_text(", ".join(row["codes"]))]
         for (text, years), row in grouped.items()]
-    extra = ["Lo que el motor no sabe o decidió por regla; la nota añade debajo lo que el análisis no "
-             "sabe y lo que el interrogatorio rebajó"]
+    extra = ["Lo que el motor no sabe o decidió por regla; lo que el análisis no sabe y lo que el "
+             "interrogatorio rebajó van en las secciones 10 y 11 de la nota"]
     return paged("unknowns", "Lo que no sé: el motor", ["Por qué", "Cifras", "Años", "Código"], rows, extra,
                  text_columns=range(1, 4), wrap=UNKNOWNS_WRAP)

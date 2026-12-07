@@ -4,10 +4,9 @@ is missing, by ``code``: the sections of the template in order (twelve, thirteen
 2), every table of the run, the judgements it needs, no hole of the template left, no table typed by
 hand, no bare URL, the line «Sin precio objetivo ni veredicto: la decisión es tuya», each restating
 filing cited, each external figure with a stored source (else it has no tier), and then the chain of
-the delivery: ``check.json`` of this
-note and this run, the interrogation written into the run from the record beside the note, the PDF of
-this note, its ``pdfcheck.json`` and the visual review of every one of its pages. Read only: the store,
-the configuration and the network are never touched.
+the delivery: ``check.json`` of this note and this run, the interrogation written into the run from the
+record beside the note, the PDF of this note, its ``pdfcheck.json`` and the visual review of every one
+of its pages. Read only: the store, the configuration and the network are never touched.
 """
 
 from __future__ import annotations
