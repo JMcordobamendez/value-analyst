@@ -42,8 +42,17 @@ from typing import Any
 
 from valor.marks import LEGEND_ES
 from valor.pdfmap import Line, PageMap, read_lines, read_page_map
-from valor.pdfreport import FOOTER_PT, HEADING_PT, LEGEND_TITLE, MARGIN_MM, WIDE_COLUMNS, columns_of
+from valor.pdfreport import (
+    FOOTER_PT,
+    HEADING_PT,
+    MARGIN_MM,
+    WIDE_COLUMNS,
+    columns_of,
+    legend_items,
+    legend_text,
+)
 from valor.report import table_base
+from valor.template import template_version
 from valor.tokens import numeric_tokens
 
 CHECK_FORMAT = "valor-pdfcheck/1"
@@ -52,7 +61,13 @@ MM = 72 / 25.4
 TOLERANCE_PT = 1.0  # rounding of the layout engine, not a licence to overflow
 
 # The legend as the renderer writes it (``pdfreport.legend_html``): a line that only says «Marcas.» is not it.
-LEGEND_LINE = f"{LEGEND_TITLE} " + " · ".join(f"{k} {v}" for k, v in LEGEND_ES.items())
+LEGEND_LINE = legend_text(LEGEND_ES.items())
+
+
+def legend_line(run: dict[str, Any]) -> str:
+    """The legend the summary has to carry for this run: the fixed one of a version-1 run, the marks of
+    ``run['legend']`` for a version-2 one (``""`` when it has none: nothing is asked for)."""
+    return LEGEND_LINE if template_version(run) == 1 else legend_text(legend_items(run))
 
 
 class PdfCheckError(Exception):
@@ -119,7 +134,7 @@ def _note_findings(pages: PageMap, check: dict[str, Any] | None, run_sha256: str
     return []
 
 
-def _summary_findings(pages: PageMap, lines: list[Line]) -> list[PdfFinding]:
+def _summary_findings(pages: PageMap, lines: list[Line], legend: str = LEGEND_LINE) -> list[PdfFinding]:
     first, last = pages.page_of("S", "summary", "start"), pages.page_of("S", "summary", "end")
     report = pages.page_of("S", "report", "start")
     out = []
@@ -138,7 +153,7 @@ def _summary_findings(pages: PageMap, lines: list[Line]) -> list[PdfFinding]:
                                   f"where the summary ends (page {last})", page=report))
         shown = " ".join(line.text for line in sorted(lines, key=lambda line: (line.page, line.y0, line.x0))
                          if first <= line.page <= last and abs(line.size - FOOTER_PT) > 0.05)
-        if " ".join(LEGEND_LINE.split()) not in " ".join(shown.split()):  # the whole legend, however wrapped
+        if legend and " ".join(legend.split()) not in " ".join(shown.split()):  # however wrapped
             out.append(PdfFinding("legend_missing", "the marks legend is not on the summary pages"))
     if report is None:
         out.append(PdfFinding("report_missing", "the PDF has no report: its start marker is not there"))
@@ -215,7 +230,8 @@ def _margins(number: int, width: float, height: float, body: list[Line], footer:
     return out
 
 
-def _legend_lines(lines: list[Line], sizes: list[tuple[float, float]]) -> set[int]:
+def _legend_lines(lines: list[Line], sizes: list[tuple[float, float]],
+                  legend: str = LEGEND_LINE) -> set[int]:
     """The indexes of the lines that hold the marks legend, as ``legend_missing`` finds it (the whole of
     ``LEGEND_LINE``, however wrapped). The legend is the engine's own constant text, not the note's: its
     digits (the ``1`` of ``P¹``) are no figure of the note, and ``check-note`` never counted them. A
@@ -231,7 +247,9 @@ def _legend_lines(lines: list[Line], sizes: list[tuple[float, float]]) -> set[in
         start = len(flat) + (1 if flat else 0)
         flat = f"{flat} {text}" if flat else text
         spans.append((i, start, len(flat)))
-    wanted = " ".join(LEGEND_LINE.split())
+    wanted = " ".join(legend.split())
+    if not wanted:
+        return set()
     at = flat.find(wanted)
     if at < 0:
         return set()
@@ -240,17 +258,17 @@ def _legend_lines(lines: list[Line], sizes: list[tuple[float, float]]) -> set[in
 
 
 def _number_findings(lines: list[Line], sizes: list[tuple[float, float]],
-                     printed: dict[str, int]) -> list[PdfFinding]:
+                     printed: dict[str, int], legend: str = LEGEND_LINE) -> list[PdfFinding]:
     """The second door. The numbers of the page, read back from the PDF with the tokenizer of
     ``check-note``, against ``printed`` (what ``check-note`` counted among the numbers the printer
     prints, from the note and the run alone, not from the PDF): a number the page prints more often
     than that is a figure no one read. The footer is left out; the digits are compared without their
     sign, because a sign can come out of the page glued to a word or apart from it."""
     left, seen, out = dict(printed), set(), []
-    legend = _legend_lines(lines, sizes)
+    legend_at = _legend_lines(lines, sizes, legend)
     for number, (_, height) in enumerate(sizes, start=1):
         page = "\n".join(line.text for i, line in enumerate(lines)
-                         if line.page == number and not _is_footer(line, height) and i not in legend)
+                         if line.page == number and not _is_footer(line, height) and i not in legend_at)
         for token in numeric_tokens(page):
             digits = token.text.lstrip("-−+")
             if left.get(digits, 0) > 0:
@@ -290,9 +308,10 @@ def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
     first, last = pages.page_of("S", "summary", "start"), pages.page_of("S", "summary", "end")
     if first is not None and last is not None:
         result.summary_pages = [first, last]
+    legend = legend_line(run)
     note_findings = _note_findings(pages, check, run_sha256)
     result.findings += note_findings
-    result.findings += _summary_findings(pages, lines)
+    result.findings += _summary_findings(pages, lines, legend)
     result.tables, table_findings = _table_findings(pages, run)
     result.findings += table_findings
     if not pages.fonts_embedded:
@@ -300,6 +319,6 @@ def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
     result.findings += _page_findings(pages, lines, sizes, run)
     if not note_findings:  # with no valid check there is nothing to compare the page with
         assert check is not None
-        result.findings += _number_findings(lines, sizes, check["printed_numbers"])
+        result.findings += _number_findings(lines, sizes, check["printed_numbers"], legend)
     result.findings += _image_findings(pages)
     return result

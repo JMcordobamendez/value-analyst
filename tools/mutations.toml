@@ -27638,3 +27638,118 @@ new = '''    text = note.read_bytes().decode("utf-8")
     result = check_delivery('''
 tests = ["tests/test_check_delivery.py"]
 note = "moved p4-12: a note that is not UTF-8 is an internal error of check-delivery, not io"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''    return [{"mark": k, "text": v} for k, v in LEGEND_ES_V2.items() if k in used]'''
+new = '''    return [{"mark": k, "text": v} for k, v in LEGEND_ES_V2.items() if k not in used]'''
+tests = ["tests/test_legend_marks.py"]
+note = "the legend lists the marks that are not used"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''        used |= {"Q", "✓!"}'''
+new = '''        used |= {"Q"}'''
+tests = ["tests/test_legend_marks.py"]
+note = "a Q! does not explain the failed identity"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?)[EJRGSNMC]*|—")'''
+new = '''CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?|[EJRGSNMC])[EJRGSNMC]*|—")'''
+tests = ["tests/test_legend_marks.py"]
+note = "a lone letter is taken for a mark"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''        for cell in line.strip("|").split("|")[1:]:  # the first cell is the label of the row'''
+new = '''        for cell in line.strip("|").split("|"):  # the first cell is the label of the row'''
+tests = ["tests/test_legend_marks.py"]
+note = "the label of a row is read for marks"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/marks.py"
+old = '''                + ", o cifra dada a mano, citada a una página y comprobada literalmente"}'''
+new = '''                + ""}'''
+tests = ["tests/test_legend_marks.py"]
+note = "version 2 does not say the hand-given figure"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/runfile.py"
+old = '''"legend": legend_entries(tables.values()), '''
+new = '''"legend": [], '''
+tests = ["tests/test_legend_marks.py"]
+note = "the run forgets its legend"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/runfile.py"
+old = '''        _checked_legend(run["legend"], path)'''
+new = '''        pass'''
+tests = ["tests/test_legend_marks.py"]
+note = "a damaged legend is not seen when the run is loaded"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/pdfreport.py"
+old = '''    if template_version(run) == 1:
+        return legend_html()'''
+new = '''    if template_version(run) != 1:
+        return legend_html()'''
+tests = ["tests/test_pdf_legend.py"]
+note = "the versions swap their legends in the PDF"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/pdfcheck.py"
+old = '''    return LEGEND_LINE if template_version(run) == 1 else legend_text(legend_items(run))'''
+new = '''    return LEGEND_LINE'''
+tests = ["tests/test_pdf_legend.py"]
+note = "check-pdf asks every run for the fixed legend"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/pdfcheck.py"
+old = '''        if legend and " ".join(legend.split()) not in'''
+new = '''        if not legend and " ".join(legend.split()) not in'''
+tests = ["tests/test_pdf_legend.py"]
+note = "check-pdf does not ask for the legend of the run"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/pdfcheck.py"
+old = '''    wanted = " ".join(legend.split())'''
+new = '''    wanted = " ".join(LEGEND_LINE.split())'''
+tests = ["tests/test_pdf_legend.py"]
+note = "the digits of a short legend are read as numbers of the note"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/pdfreport.py"
+old = '''{legend_for(run)}'
+            f'{marker("S", "summary", "end")}'''
+new = '''{marker("S", "summary", "end")}{legend_for(run)}'''
+tests = ["tests/test_pdfreport.py"]
+note = "the legend of the marks is outside the summary (p3-14, at its new place)"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/pdfcheck.py"
+old = '''        if legend and " ".join(legend.split()) not in " ".join(shown.split()):  # however wrapped'''
+new = '''        if False:  # however wrapped'''
+tests = ["tests/test_pdfcheck.py"]
+note = "the legend is not looked for (p3-15, at its new place)"
+
+[[mutation]]
+task = "p8-13"
+file = "src/valor/pdfcheck.py"
+old = '''        if legend and " ".join(legend.split()) not in " ".join(shown.split()):  # however wrapped'''
+new = '''        if legend and "Marcas." not in shown:  # however wrapped'''
+tests = ["tests/test_pdfcheck.py"]
+note = "any line with Marcas. is taken for the legend (p3-15, at its new place)"

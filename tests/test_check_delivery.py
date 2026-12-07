@@ -617,3 +617,21 @@ def test_a_reading_that_gives_no_verdict_passes(analysis):
     reading = ("Dos lecturas. A favor: los servicios ya pesan más que el teléfono. En contra, según el "
                "auditor A: «la cuota de servicios depende de un solo acuerdo»; lo resolvería el contrato.")
     assert template_codes(text.replace(NO_VERDICT, f"{reading}\n\n{NO_VERDICT}", 1), run) == []
+
+
+def test_the_pdf_of_each_version_carries_the_legend_of_its_run(analysis, old_analysis):
+    import pymupdf
+
+    from valor.marks import LEGEND_ES
+    from valor.pdfcheck import LEGEND_LINE, legend_line
+
+    for done, version in ((analysis, 2), (old_analysis, 1)):
+        run = json.loads(done.run.read_text(encoding="utf-8"))
+        with pymupdf.open(done.pdf) as doc:
+            printed = " ".join(" ".join(page.get_text().split()) for page in doc)
+        wanted = legend_line(run)
+        assert " ".join(wanted.split()) in printed
+        if version == 1:
+            assert wanted == LEGEND_LINE
+        else:
+            assert 0 < len(run["legend"]) < len(LEGEND_ES) and "P¹ cifra de PDF leída" not in printed

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from valor.http import redact_url_secrets
+from valor.marks import legend_entries
 from valor.store import Document
 from valor.template import TEMPLATE_VERSION
 
@@ -91,7 +92,8 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
             "engine": engine, "company": company, "ticker": ticker,
             "company_id": company_id, "as_of": as_of, "params": params, "order": order,
             "required": [name for name in REQUIRED_TABLES if name in tables],
-            "tables": tables, "references": references, "documents": documents,
+            "tables": tables, "legend": legend_entries(tables.values()), "references": references,
+            "documents": documents,
             "snapshots": snapshots,
             "judgements": {kind: list((judgements or {}).get(kind, ())) for kind in JUDGEMENT_KINDS}}
 
@@ -192,6 +194,8 @@ def load_run(path: Path) -> dict[str, Any]:
                            f"`valor report-tables ... --run {path}` again")
     if "snapshots" in run:
         _checked_snapshots(run["snapshots"], path)
+    if "legend" in run:
+        _checked_legend(run["legend"], path)
     judgements_of(run)  # a damaged list is this error, not an internal one at the first read
     return run
 
@@ -201,6 +205,15 @@ def _checked_snapshots(snapshots: object, path: Path) -> list[dict[str, Any]]:
         raise RunFileError(f"{path}: 'snapshots' must be a list of entries, not "
                            f"{type(snapshots).__name__}: fix or remove it by hand")
     return snapshots
+
+
+def _checked_legend(legend: object, path: Path) -> None:
+    ok = isinstance(legend, list) and all(
+        isinstance(e, dict) and isinstance(e.get("mark"), str) and isinstance(e.get("text"), str)
+        for e in legend)
+    if not ok:
+        raise RunFileError(f"{path}: 'legend' must be a list of {{mark, text}} entries: run "
+                           f"`valor report-tables ... --run {path}` again")
 
 
 def snapshots_of(path: Path) -> list[dict[str, Any]]:

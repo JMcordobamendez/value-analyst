@@ -23,6 +23,7 @@ from __future__ import annotations
 import html
 import re
 from bisect import bisect_left
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -31,6 +32,7 @@ from valor import __version__
 from valor.marks import LEGEND_ES
 from valor.notecheck import comment_spans, note_hash
 from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN, table_blocks
+from valor.template import template_version
 from valor.tokens import BLANKS
 
 if TYPE_CHECKING:
@@ -348,9 +350,31 @@ def split_summary(text: str) -> tuple[str, str]:
     return "\n".join(lines[:end]), "\n".join(lines[end:])
 
 
-def legend_html() -> str:
-    items = " · ".join(f"<b>{html.escape(k)}</b> {html.escape(v)}" for k, v in LEGEND_ES.items())
+def legend_html(marks: Iterable[tuple[str, str]] | None = None) -> str:
+    """The legend of the summary: the marks given, as ``(mark, text)``, or the whole fixed one (version 1)."""
+    pairs = LEGEND_ES.items() if marks is None else marks
+    items = " · ".join(f"<b>{html.escape(k)}</b> {html.escape(v)}" for k, v in pairs)
     return f'<div class="legend"><b>{LEGEND_TITLE}</b> {items}</div>'
+
+
+def legend_items(run: dict[str, Any]) -> list[tuple[str, str]]:
+    """The marks of the legend of a version-2 run, in its order."""
+    return [(e["mark"], e["text"]) for e in run.get("legend", ())]
+
+
+def legend_text(items: Iterable[tuple[str, str]]) -> str:
+    """The legend as a line of text, as ``check-pdf`` looks for it on the summary page (``""`` for none)."""
+    pairs = list(items)
+    return f"{LEGEND_TITLE} " + " · ".join(f"{k} {v}" for k, v in pairs) if pairs else ""
+
+
+def legend_for(run: dict[str, Any]) -> str:
+    """What the summary prints as its legend: the whole fixed one for a version-1 run, the marks of the
+    run's tables for a version-2 one, and nothing for a version-2 run that prints no mark."""
+    if template_version(run) == 1:
+        return legend_html()
+    items = legend_items(run)
+    return legend_html(items) if items else ""
 
 
 def preflight(text: str) -> tuple[str, str]:
@@ -383,7 +407,8 @@ def build_html(text: str, run: dict[str, Any]) -> str:
             f'<meta name="keywords" content="{HASH_KEY}{note_hash(text)}">'
             f'<meta name="generator" content="valor {__version__}"><style>{css}</style></head><body>'
             f'<section class="summary">{marker("S", "summary", "start")}'
-            f'{body_html(summary, allow_wide=False)}{legend_html()}{marker("S", "summary", "end")}</section>'
+            f'{body_html(summary, allow_wide=False)}{legend_for(run)}'
+            f'{marker("S", "summary", "end")}</section>'
             f'<main>{body_html(report, allow_wide=True, lead=marker("S", "report", "start"))}</main>'
             "</body></html>")
 

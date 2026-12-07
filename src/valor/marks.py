@@ -52,6 +52,11 @@ LEGEND_ES = {
     NO_VALUE: "sin valor (el motivo, en la nota al pie)",
 }
 
+# The legend of a version-2 run (Plan 8): the same, with the hand-given figure in the mark of a figure
+# checked in part. The old legend stays as it was: the PDFs already printed are checked against it.
+LEGEND_ES_V2 = {**LEGEND_ES, "P½": LEGEND_ES["P½"]
+                + ", o cifra dada a mano, citada a una página y comprobada literalmente"}
+
 
 def _basis_unknown(fact: Fact) -> bool:
     """A restatement whose original (or an intermediate value) sits in a split's bracket: its
@@ -122,3 +127,35 @@ def legend(marks: Iterable[str]) -> str:
     if not used:
         return ""
     return "Marks: " + " · ".join(f"{k} {v}" for k, v in LEGEND.items() if k in used)
+
+
+# A word of a table row that is a mark whole: a base (✓ · ✓! · P · P½ · P¹ · Q · Q! and, after a Q, the state
+# of a PDF figure) and then the letters of its flags, or the dash of no value. A lone letter is no mark.
+CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?)[EJRGSNMC]*|—")
+_CELL_WORDS = re.compile(r"[|\s]+")
+
+
+def marks_in_table(table: str) -> set[str]:
+    """The marks printed in the value cells of one engine table, one by one (``QP½J`` is Q, P½ and J). Only
+    the rows are read, and not their first cell, the label (``PER`` is P, E and R to ``split_mark``): the
+    footnotes and the caption say marks in words, they do not print them."""
+    found: set[str] = set()
+    for line in table.split("\n"):
+        if not line.startswith("|") or not line.strip("|-: "):  # not a row, or the line under the header
+            continue
+        for cell in line.strip("|").split("|")[1:]:  # the first cell is the label of the row
+            for word in _CELL_WORDS.split(cell):
+                if CELL_MARK.fullmatch(word):
+                    found.update(split_mark(word))
+    return found
+
+
+def legend_entries(tables: Iterable[str]) -> list[dict[str, str]]:
+    """The legend of a run: the marks its tables print, in the order of the fixed legend, each with its
+    Spanish text (version 2)."""
+    used: set[str] = set()
+    for table in tables:
+        used |= marks_in_table(table)
+    if "Q!" in used:  # a quote on a statement that fails an identity: explain both
+        used |= {"Q", "✓!"}
+    return [{"mark": k, "text": v} for k, v in LEGEND_ES_V2.items() if k in used]
