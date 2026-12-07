@@ -28259,3 +28259,11 @@ old = '''    family = _family(code)'''
 new = '''    family = None'''
 tests = ["tests/test_no_raw_codes.py"]
 note = "a code with no family reaches the footnotes of the frozen companies"
+
+[[mutation]]
+task = "p8-16"
+file = "src/valor/reasons.py"
+old = '''         "sin cifra de caja propia registrada para ese año"),'''
+new = '''         "sin cifra de caja propia"),'''
+tests = ["tests/test_pluxee_note.py"]
+note = "the gap of a year without a recorded own cash changes its sentence"

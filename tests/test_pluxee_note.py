@@ -10,7 +10,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
-from note_support import labels, note_lines, record_own_cash, table_rows, values
+from note_support import labels, note_lines, record_own_cash, refs, table_rows, values
 from test_analysis_own_cash import PLX_OWN, ST_DEBT
 from test_pluxee_golden import FLOAT, OFFICIAL, QUOTE, Pluxee, run
 
@@ -152,7 +152,14 @@ def test_the_solidity_table_has_the_own_cash_twins_only_in_the_year_it_was_recor
     for label in ("Liquidez" + WHOLE, "Deuda financiera neta" + WHOLE, "Deuda neta / EBIT" + WHOLE):
         assert label in rows, label
     debt, ratio = rows["Deuda financiera neta" + OWN], rows["Deuda neta / EBIT" + OWN]
-    assert debt[:3] == ratio[:3] == ["—", "—", "—"]  # 2023 to 2025: nothing recorded, and no footnote either
+    # 2023 to 2025: nothing recorded, and the gap says so
+    numbered = {number: note for number, note in note_lines(text) if number is not None}
+    cells = [*debt[:3], *ratio[:3]]
+    assert all(cell.startswith("— [") and len(refs(cell)) == 1 and cell.split(" ", 1)[0] == "—"
+               for cell in cells), cells
+    assert all(cell == f"— [{refs(cell)[0]}]" for cell in cells), cells
+    assert len({refs(cell)[0] for cell in cells}) == 1, cells
+    assert numbered[refs(cells[0])[0]] == "sin cifra de caja propia registrada para ese año"
     assert debt[3].startswith(one_decimal(D(DEBT - OWN_CASH)))  # 1,226 - 548 = 678
     assert ratio[3].startswith(times(D(DEBT - OWN_CASH) / EBIT))  # 678 / 295
     assert rows["Deuda financiera neta" + WHOLE][3].startswith("Caja neta 80,0")  # 1,226 - 1,306
