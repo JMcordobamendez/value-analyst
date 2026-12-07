@@ -239,8 +239,9 @@ candidates = [{ concept = "NetCashProvidedByUsedInOperatingActivities" }, { conc
 candidates = [{ concept = "ShareBasedCompensation" }, { concept = "AllocatedShareBasedCompensationExpense", judgement = true }]
 [line.impairments]
 # The wide figure of the cash-flow adjustment. AssetImpairmentCharges «includes, but is not limited to,
-# losses from tangible assets, intangible assets and goodwill» and Micron's OtherAssetImpairmentCharges
-# states no narrower scope: both are judgements (J). A write-down of inventories is never a candidate.
+# losses from tangible assets, intangible assets and goodwill»; OtherAssetImpairmentCharges is defined as
+# the write-down of long-lived assets other than goodwill, but a filer may use it for more than that:
+# both are judgements (J), by decision. A write-down of inventories is never a candidate.
 candidates = [{ concept = "AssetImpairmentCharges", judgement = true },
               { concept = "OtherAssetImpairmentCharges", judgement = true }]
 [line.impairment_goodwill]

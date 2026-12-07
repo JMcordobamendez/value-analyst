@@ -231,7 +231,8 @@ candidates = [{ concept = "AdjustmentsForImpairmentLossReversalOfImpairmentLossR
 [line.impairment_goodwill]
 candidates = [{ concept = "ImpairmentLossRecognisedInProfitOrLossGoodwill" }]
 [line.impairment_intangibles]
-# Not seen in the frozen fixtures: written from the taxonomy; its meaning is unambiguous.
+# Not seen in the frozen fixtures: written from memory of the taxonomy, unverified; its meaning is
+# unambiguous.
 candidates = [{ concept = "ImpairmentLossRecognisedInProfitOrLossIntangibleAssetsOtherThanGoodwill" }]
 [line.disposal_gains_assets]
 # The cash-flow adjustment is «losses (gains)»: positive for a loss, so its sign is -1.

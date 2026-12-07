@@ -75,6 +75,13 @@ def test_every_ifrs_candidate_of_the_new_lines_is_either_seen_in_a_fixture_or_li
     assert got == known, sorted(got ^ known)  # a name nobody listed is a name nobody checked
 
 
+def test_the_ifrs_candidates_of_the_new_lines_in_order():
+    _, ifrs = load_ifrs()
+    seen = {line: [(c.concept, c.sign, c.judgement) for c in ifrs.for_line(line)] for line in NEW}
+    # the first candidate with a fact wins: the order is part of the mapping
+    assert seen == {line: IFRS_SEEN.get(line, []) + IFRS_UNSEEN.get(line, []) for line in NEW}
+
+
 def test_the_ifrs_line_of_investments_has_no_candidate_and_says_why():
     _, ifrs = load_ifrs()
     assert ifrs.for_line("disposal_gains_investments") == ()  # Pluxee's 66 millions are not a gain

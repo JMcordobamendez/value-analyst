@@ -28423,3 +28423,13 @@ old = '''IFRS16_FROM = "2019-12-31"'''
 new = '''IFRS16_FROM = "2020-01-01"'''
 tests = ["tests/test_fcf_lease_gap.py"]
 note = "a year that ends on 2019-12-31 is left outside the rule"
+
+[[mutation]]
+task = "p9-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = """candidates = [{ concept = "AdjustmentsForImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", judgement = true },
+              { concept = "ImpairmentLoss", judgement = true }]"""
+new = """candidates = [{ concept = "ImpairmentLoss", judgement = true },
+              { concept = "AdjustmentsForImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", judgement = true }]"""
+tests = ["tests/test_fcf_chart.py"]
+note = "the order of the IFRS impairment candidates is swapped (Task 1 review M1)"
