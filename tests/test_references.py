@@ -21,6 +21,7 @@ from valor.report import (
     METRIC_GROUPS,
     STABILITY_ROWS,
     spanish,
+    table_base,
 )
 
 D = Decimal
@@ -205,9 +206,15 @@ def test_the_message_of_an_ambiguous_name_lists_the_ids_and_that_of_a_gap_gives_
 # ---- the references are the cells of the tables (round 1, I1) ---------------------------------
 
 UNITS = (" M USD", " M acc.", " USD")
-# counts the tables write as a sentence, not as a cell; and (Plan 9, Task 9 to 11) the yields of the
-# normalised FCF, which the references quote from Task 9 on but the market table prints only from Task 11
-NOT_IN_A_TABLE = ("graham.", "market.fcf_normalised_")
+# counts the tables write as a sentence, not as a cell
+NOT_IN_A_TABLE = ("graham.",)
+
+
+def is_range_end(ref_id: str) -> bool:
+    """An end of the range of a yield of the normalised FCF (Plan 9). The market table prints the two ends
+    of a range in ONE cell («15,0 % QE (2019) – 18,9 % QE (2023)»), so an end alone is never a cell: it is
+    checked as part of its range row (``test_the_text_of_each_range_end_is_inside_its_printed_range_row``)."""
+    return ref_id.startswith("market.fcf_normalised_") and "_range_" in ref_id
 
 
 def _cells(tables: dict) -> set[str]:
@@ -226,7 +233,8 @@ def test_every_quotable_text_is_a_cell_of_the_printed_tables(aapl_world):
     cells = _cells(run["tables"])
     checked, bad = 0, []
     for ref_id, entry in run["references"].items():
-        if ref_id.startswith(NOT_IN_A_TABLE) or (ref_id.startswith("avg.") and ref_id.endswith(".full")):
+        if (ref_id.startswith(NOT_IN_A_TABLE) or is_range_end(ref_id)
+                or (ref_id.startswith("avg.") and ref_id.endswith(".full"))):
             continue  # no table prints a count of Graham tests or a full-window average
         for year, value in entry["values"].items():
             if value["text"] is None:
@@ -238,6 +246,40 @@ def test_every_quotable_text_is_a_cell_of_the_printed_tables(aapl_world):
             if text not in cells:
                 bad.append((ref_id, year, value["text"]))
     assert checked > 900 and not bad, bad[:5]
+
+
+def test_the_five_normalised_yields_are_quotable_and_are_cells_of_the_market_table(aapl_world):
+    cells = _cells({"market": "\n".join(t for n, t in aapl_world.run["tables"].items()
+                                 if table_base(n) == "market")})
+    for key in ("fcf_normalised_yield_adjusted", "fcf_normalised_yield_adjusted_with_leases",
+                "fcf_normalised_yield_conservative", "fcf_normalised_total_capex_yield_adjusted",
+                "fcf_normalised_total_capex_yield_conservative"):
+        text = aapl_world.run["references"][f"market.{key}"]["values"][CURRENT]["text"]
+        assert text is not None and text.replace(" USD", "") in cells, (key, text)
+
+
+def test_the_exemption_of_the_range_ends_is_exactly_the_ends():
+    assert is_range_end("market.fcf_normalised_yield_adjusted_range_low")
+    assert is_range_end("market.fcf_normalised_total_capex_yield_conservative_own_cash_range_high")
+    assert not is_range_end("market.fcf_normalised_yield_adjusted")
+    assert not is_range_end("market.fcf_normalised_yield_conservative_own_cash")
+    assert not is_range_end("market.fcf_yield_adjusted_last5")
+    assert NOT_IN_A_TABLE == ("graham.",)
+
+
+def test_the_text_of_each_range_end_is_inside_its_printed_range_row(aapl_world):
+    refs = aapl_world.run["references"]
+    ranges = [line for name, text in aapl_world.run["tables"].items() if table_base(name) == "market"
+              for line in text.splitlines() if line.startswith("| Rango en ")]
+    lows = [i for i in refs if is_range_end(i) and i.endswith("_range_low")]
+    assert len(lows) == 4  # the adjusted and the conservative yield of both flows; Apple has no own cash
+    for low_id in lows:
+        low = refs[low_id]["values"][CURRENT]["text"]
+        high = refs[low_id.removesuffix("low") + "high"]["values"][CURRENT]["text"]
+        assert low is not None and high is not None, low_id
+        found = [row for row in ranges if low in row and high in row]
+        assert found, (low_id, low, high)
+        assert all(row.index(low) < row.index(high) for row in found)
 
 
 def test_the_stored_value_is_the_figure_the_text_rounds(aapl_world):

@@ -36,7 +36,8 @@ def test_the_labels_of_every_new_key_and_of_the_ends_of_its_range():
         "Rentabilidad FCF normalizado con todo el capex sobre VE conservador (2022)")
     assert _yield_label("fcf_normalised_yield_conservative_own_cash_range_low", None, 2023) == (
         "Rentabilidad FCF normalizado sobre VE conservador (2023): extremo bajo del rango")
-    assert _yield_label("fcf_yield_adjusted_last5", None) == "Rentabilidad FCF sobre VE ajustado (5 años)"
+    assert _yield_label("fcf_yield_adjusted_last5", None) == (
+        "Rentabilidad FCF de caja sobre VE ajustado (5 años)")
     assert set(NORMALISED_YIELDS) <= set(run()["market"]["yields"])
 
 
@@ -104,8 +105,8 @@ def test_the_year_of_an_end_is_the_year_of_its_own_cell_and_else_the_last_year_g
         "Rentabilidad FCF normalizado sobre VE conservador (último ejercicio): extremo alto del rango")
 
 
-def test_the_old_labels_do_not_change():
+def test_the_old_cash_yields_say_cash_and_the_simple_ones_keep_their_label():
     assert _yield_label("fcf_yield_adjusted_own_cash_last5", None) == (
-        "Rentabilidad FCF sobre VE ajustado (5 años)")
+        "Rentabilidad FCF de caja sobre VE ajustado (5 años)")
     assert _yield_label("fcf_simple_yield_conservative_last5", None) == (
         "Rentabilidad FCF simple sobre VE conservador (5 años)")

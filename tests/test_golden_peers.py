@@ -53,7 +53,7 @@ OTHER_CLOCK = datetime(2026, 10, 21, 15, 42, 7, 123456, tzinfo=UTC)
 # the comparison is two pages; with the reasons in plain Spanish the growth table fits one
 TABLE_NAMES = ["summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
                "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
-               "metrics_per_share", "metrics_stability", "market", "latest_quarter",
+               "metrics_per_share", "metrics_stability", "market_1", "market_2", "latest_quarter",
                "latest_ytd", "latest_ltm", "latest_balance", "latest_market", "graham", "compare_1",
                "compare_2"]
 
@@ -364,7 +364,8 @@ def test_the_report_tables_print_the_hand_figures_the_way_a_spanish_reader_expec
         expected = ("tratada como 0: Inversión en intangibles (últimos doce meses)"
                     if label in ("Capex", "FCF antes de la separación") else None)
         assert note_text(tables["latest_ltm"], label, "LTM") == expected, label
-    assert cell(tables["market"], "PER (BPA 2025)", "Valor") == (
+    market_text = "\n".join(t for n, t in tables.items() if table_base(n) == "market")
+    assert cell(market_text, "PER (BPA 2025)", "Valor") == (
         f"{es(PRICE / D(APPLE_EPS_RECENT[2025]))}x Q")
     summary = tables["summary_figures"]
     assert footnote_of(summary, "Cobertura de intereses", "Valor") == (

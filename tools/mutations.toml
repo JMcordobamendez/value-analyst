@@ -30185,3 +30185,463 @@ old = '''            return f"{_yield_label(key.removesuffix(suffix), cell, last
 new = '''            return f"{_yield_label(key.removesuffix(suffix), None, last)}: {side}"'''
 tests = ["tests/test_yield_labels.py"]
 note = "the label of an end of a range ignores the year of its own cell"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/reasons.py"
+old = '''    "fcf": "FCF de caja", "fcf_before_leases": "FCF de caja antes de arrendamientos",'''
+new = '''    "fcf": "FCF", "fcf_before_leases": "FCF de caja antes de arrendamientos",'''
+tests = ["tests/test_report_fcf.py", "tests/test_reasons.py"]
+note = "the cash FCF keeps the bare label in the reasons"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/reasons.py"
+old = '''    "fcf_minus_sbc": "FCF de caja menos SBC",'''
+new = '''    "fcf_minus_sbc": "FCF menos SBC",'''
+tests = ["tests/test_reasons.py"]
+note = "the cash FCF less SBC keeps the bare label in the reasons"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        ("fcf", "FCF de caja", "millions"),'''
+new = '''        ("fcf", "FCF", "millions"),'''
+tests = ["tests/test_report_fcf.py"]
+note = "the cash table labels the cash FCF with the bare name"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        ("fcf_minus_sbc", "FCF de caja menos SBC", "millions"),'''
+new = '''        ("fcf_minus_sbc", "FCF menos SBC", "millions"),'''
+tests = ["tests/test_report_fcf.py"]
+note = "the cash table labels the FCF less SBC with the bare name"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    window, currency = block[block["shown"]], analysis.get("currency")'''
+new = '''    window, currency = block["last5"], analysis.get("currency")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the contrast line always prints the long window"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    percent = f" ({spanish(Decimal(str(ratio)) / PERCENT, 0)} %)" if ratio is not None else ""'''
+new = '''    percent = ""'''
+tests = ["tests/test_report_fcf.py"]
+note = "the contrast line never writes the percentage"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    percent = f" ({spanish(Decimal(str(ratio)) / PERCENT, 0)} %)" if ratio is not None else ""'''
+new = '''    percent = f" ({spanish(Decimal(str(ratio)) / PERCENT, 0)} %)"'''
+tests = ["tests/test_report_fcf.py"]
+note = "the contrast line writes a percentage when the ratio is missing"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''CONTRAST_NAMES = {"cash_vs_normalised": ("el FCF de caja", "el FCF normalizado"),
+                  "simple_vs_total_capex": ("el FCF simple", "el FCF normalizado con todo el capex")}'''
+new = '''CONTRAST_NAMES = {"cash_vs_normalised": ("el FCF de caja", "el FCF normalizado"),
+                  "simple_vs_total_capex": ("el FCF de caja", "el FCF normalizado")}'''
+tests = ["tests/test_report_fcf.py"]
+note = "the second pair of the contrast is named like the first"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        if name == "metrics_cash":
+            extra += contrast_line(analysis)'''
+new = '''        if name:
+            extra += contrast_line(analysis)'''
+tests = ["tests/test_report_fcf.py"]
+note = "every metrics table carries the contrast line"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        if key not in market["yields"]:  # an analysis that predates the figure has none of these rows'''
+new = '''        if False:  # an analysis that predates the figure has none of these rows'''
+tests = ["tests/test_report.py", "tests/test_basis_labels.py", "tests/test_report_fcf.py"]
+note = "a market block without the new yields gets rows with no cell"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/reasons.py"
+old = '''        return POSSIBLE_SENTENCE.format(concept=rest, year=year if year is not None else "ese año")'''
+new = '''        return POSSIBLE_SENTENCE.format(concept="el concepto", year=year if year is not None else "ese año")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the sentence of a possible adjustment does not name the concept"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/reasons.py"
+old = '''        return POSSIBLE_SENTENCE.format(concept=rest, year=year if year is not None else "ese año")'''
+new = '''        return POSSIBLE_SENTENCE.format(concept=rest, year="ese año")'''
+tests = ["tests/test_report_fcf.py", "tests/test_reasons.py"]
+note = "the sentence of a possible adjustment ignores the year"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/reasons.py"
+old = '''    if head == "possible_untagged_adjustment" and rest:'''
+new = '''    if head == "possible_untagged_adjustment":'''
+tests = ["tests/test_report_fcf.py"]
+note = "a possible adjustment without concept still gets a sentence"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/reasons.py"
+old = '''    if head == "possible_untagged_adjustment" and rest:'''
+new = '''    if rest:'''
+tests = ["tests/test_report_fcf.py", "tests/test_reasons.py"]
+note = "any note with a concept gets the sentence of a possible adjustment"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''            if text := reasons.judgement_sentence(str(note)) or _explained(str(note), JUDGEMENT_TEXT):'''
+new = '''            if text := _explained(str(note), JUDGEMENT_TEXT):'''
+tests = ["tests/test_report_fcf.py"]
+note = "the unknowns table prints the generic text of a possible adjustment"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''            if text := reasons.judgement_sentence(str(note)) or _explained(str(note), JUDGEMENT_TEXT):'''
+new = '''            if text := None:'''
+tests = ["tests/test_unknowns.py"]
+note = "the notes of judgement are not explained"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        extra += closing
+        if name == "metrics_cash":
+            extra += contrast_line(analysis)
+        if name in REVENUE_TABLES:
+            extra += basis_extra((int(y) for y in years), analysis)'''
+new = '''        if name == "metrics_cash":
+            extra += contrast_line(analysis)
+        if name in REVENUE_TABLES:
+            extra += basis_extra((int(y) for y in years), analysis)
+        extra += closing'''
+tests = ["tests/test_short_history.py"]
+note = "the closing line goes after the accounting basis lines"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    return window_label(f"Rentabilidad FCF de caja sobre VE {YIELD_KIND_ES[kind]}", window, cell)'''
+new = '''    return window_label(f"Rentabilidad FCF sobre VE {YIELD_KIND_ES[kind]}", window, cell)'''
+tests = ["tests/test_report_fcf.py", "tests/test_yield_labels.py"]
+note = "the yields of cash are labelled without saying cash"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    text = f"Rango en {len(used)} ejercicios" if used else "Rango en los últimos ejercicios"'''
+new = '''    text = "Rango en 5 ejercicios" if used else "Rango en los últimos ejercicios"'''
+tests = ["tests/test_report_fcf.py"]
+note = "the range label always says five years"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    return f"{text} (ventana por criterio)" if detail.get("window") else text'''
+new = '''    return text'''
+tests = ["tests/test_report_fcf.py"]
+note = "the range label does not say when the window was judged"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''            f"{figure(high, 'pct', notes)} ({high['detail']['fiscal_year']})")'''
+new = '''            f"{figure(high, 'pct', notes)} ({low['detail']['fiscal_year']})")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the high end of a range carries the year of the low end"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        return figure(low if not has_value(low) else high, "pct", notes)'''
+new = '''        return figure(low, "pct", notes)'''
+tests = ["tests/test_report_fcf.py"]
+note = "a range with only a gap high end prints the low figure alone"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    if not has_value(low) or not has_value(high):
+        return figure('''
+new = '''    if not has_value(low) and not has_value(high):
+        return figure('''
+tests = ["tests/test_report_fcf.py"]
+note = "a range with one end a gap prints the ends as if both were figures"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        if low is None or high is None:
+            return
+        label = range_label(low) + suffix'''
+new = '''        if False:
+            return
+        label = range_label(low) + suffix'''
+tests = ["tests/test_report_fcf.py"]
+note = "a range with a key missing still draws a row"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        label = range_label(low) + suffix'''
+new = '''        label = range_label(low)'''
+tests = ["tests/test_report_fcf.py"]
+note = "the range row does not say the basis of its cash"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        cells.extend([low, high])'''
+new = '''        pass'''
+tests = ["tests/test_report_fcf.py", "tests/test_basis_labels.py"]
+note = "the cells of a range row do not count for the table"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''            add_range(f"{key}_own_cash", own_yields, OWN_CASH_ONLY)'''
+new = '''            pass'''
+tests = ["tests/test_report_fcf.py"]
+note = "the own-cash twin has no range row under it"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        if (twin := own_yields.get(f"{key}_own_cash")) is not None:'''
+new = '''        if False:'''
+tests = ["tests/test_report_fcf.py"]
+note = "the normalised yields have no own-cash twin"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        add_range(key, market["yields"], whole)'''
+new = '''        pass'''
+tests = ["tests/test_report_fcf.py"]
+note = "the normalised yields have no range row"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        and str(mate.get("reason")) == str(drawn[key].get("reason")))'''
+new = '''        and True)'''
+tests = ["tests/test_report_fcf.py"]
+note = "two ends that are gaps for different reasons are listed as one"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        mate = drawn.get(key.removesuffix(side) + other)
+        return (mate is not None and not has_value(mate)'''
+new = '''        mate = drawn.get(key.removesuffix(side) + other)
+        return (mate is not None'''
+tests = ["tests/test_report_fcf.py"]
+note = "a range end with a figure is merged with its gap mate"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''            read(f"{_yield_label(base, drawn.get(base), last)}: rango{suffix}", None, cell)'''
+new = '''            read(f"{_yield_label(base, drawn.get(base), last)}: rango", None, cell)'''
+tests = ["tests/test_report_fcf.py"]
+note = "the merged label of a range gap loses the basis"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        if key.endswith("_range_high") and paired_gap(key, "_range_high", "_range_low"):
+            continue  # said with its low end'''
+new = '''        if False:
+            continue  # said with its low end'''
+tests = ["tests/test_report_fcf.py"]
+note = "the high end of a range gap is listed again after the merged label"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        _read_yields(own.get("yields") or {}, last, OWN_CASH_ONLY, read)'''
+new = '''        _read_yields(own.get("yields") or {}, last, whole, read)'''
+tests = ["tests/test_report_fcf.py"]
+note = "the own-cash yields of the unknowns table carry the basis of the whole cash"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    if bridge and any(line in ADJUSTMENT_LINES for line in lines):'''
+new = '''    if any(line in ADJUSTMENT_LINES for line in lines):'''
+tests = ["tests/test_report_fcf.py"]
+note = "a row that is not normalised collapses the bridge zeros too"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    if bridge and any(line in ADJUSTMENT_LINES for line in lines):'''
+new = '''    if False and any(line in ADJUSTMENT_LINES for line in lines):'''
+tests = ["tests/test_report_fcf.py"]
+note = "the normalised rows list the bridge zeros by name"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        lines = [line for line in lines if line not in ADJUSTMENT_LINES]'''
+new = '''        lines = lines'''
+tests = ["tests/test_report_fcf.py"]
+note = "the bridge zeros are said by the fixed note and listed by name again"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        text += f" [{notes.ref(BRIDGE_ZEROS_NOTE)}]"'''
+new = '''        text += f" [{notes.ref(BRIDGE_ZEROS_NOTE + str(cell.get('notes')))}]"'''
+tests = ["tests/test_report_fcf.py"]
+note = "each year gets its own footnote of the bridge zeros"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''NORMALISED_CASH_ROWS = ("fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+                        "fcf_normalised_total_capex_before_leases")'''
+new = '''NORMALISED_CASH_ROWS = ("fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the fourth normalised row of the cash table does not collapse"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''if name == "metrics_cash" and key in NORMALISED_CASH_ROWS}'''
+new = '''if name == "metrics_cash" and key not in NORMALISED_CASH_ROWS}'''
+tests = ["tests/test_report_fcf.py"]
+note = "the cash table collapses the rows that are not normalised"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''normalizado» del anexo dice cuáles, año a año")'''
+new = '''normalizado» del anexo dice cuáles, año por año")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the fixed footnote of the bridge zeros says another text"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/metrics/normalised.py"
+old = '''"discontinued_ops", "associates_share", "associates_dividends")'''
+new = '''"discontinued_ops", "associates_share")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the dividends of the associates are not a bridge zero"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/metrics/normalised.py"
+old = '''"discontinued_ops", "associates_share", "associates_dividends")'''
+new = '''"discontinued_ops", "associates_share", "associates_dividends", "capex_intangibles")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the capex of intangibles is a bridge zero"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/metrics/normalised.py"
+old = '''ADJUSTMENT_LINES = (*IMPAIRMENT_LINES, "disposal_gains_assets", "disposal_gains_investments",'''
+new = '''ADJUSTMENT_LINES = ("impairments", "disposal_gains_assets", "disposal_gains_investments",'''
+tests = ["tests/test_report_fcf.py"]
+note = "the impairment lines other than the wide one are not bridge zeros"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''MARKET_BUDGET = 56'''
+new = '''MARKET_BUDGET = 62'''
+tests = ["tests/test_report_market_pages.py"]
+note = "the market budget is the measured page less its margin, not the whole page"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''budget=MARKET_BUDGET if budget is None else budget,'''
+new = '''budget=BLOCK_BUDGET if budget is None else budget,'''
+tests = ["tests/test_report_market_pages.py"]
+note = "the market table is paged at its own budget, not the general one"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    return market_tables(analysis, budget=10**9)["market"]'''
+new = '''    return market_tables(analysis, budget=BLOCK_BUDGET)["market"]'''
+tests = ["tests/test_report_fcf.py"]
+note = "market_table is the whole table in one block, however long"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        add(_yield_label(key, cell, last) + whole, cell, "pct", ev=True)
+        add_range(key, market["yields"], whole)'''
+new = '''        add(_yield_label(key, cell, last) + whole, cell, "pct", ev=True)
+        close()
+        add_range(key, market["yields"], whole)'''
+tests = ["tests/test_report_market_pages.py"]
+note = "a range row may not leave its yield row"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''            add(f"VE {EV_ES[key]} (M){OWN_CASH_ONLY}", own["ev"][key], "millions", ev=True)
+        close()'''
+new = '''            close()
+            add(f"VE {EV_ES[key]} (M){OWN_CASH_ONLY}", own["ev"][key], "millions", ev=True)
+        close()'''
+tests = ["tests/test_report_market_pages.py"]
+note = "an own-cash twin of a value may not leave its row"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''            add(_yield_label(f"{key}_own_cash", twin, last) + OWN_CASH_ONLY, twin, "pct", ev=True)
+            add_range(f"{key}_own_cash", own_yields, OWN_CASH_ONLY)
+        close()'''
+new = '''            close()
+            add(_yield_label(f"{key}_own_cash", twin, last) + OWN_CASH_ONLY, twin, "pct", ev=True)
+            add_range(f"{key}_own_cash", own_yields, OWN_CASH_ONLY)
+        close()'''
+tests = ["tests/test_report_market_pages.py"]
+note = "an own-cash twin of a yield may not leave its row"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        taken.update({i: ahead[i](notes) for i in part if i in ahead})'''
+new = '''        taken.update({i: ahead[i](notes) for i in ahead})'''
+tests = ["tests/test_report_market_pages.py", "tests/test_report_fcf.py"]
+note = "a part numbers the footnotes of its own rows only"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        if prepare:
+            prepare(notes, part)'''
+new = '''        if prepare and part is everything:
+            prepare(notes, part)'''
+tests = ["tests/test_report_market_pages.py", "tests/test_report_fcf.py"]
+note = "paged calls prepare for every part"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''    zeros = list(dict.fromkeys(name_es(line) for line in lines))'''
+new = '''    zeros = [name_es(line) for line in lines]'''
+tests = ["tests/test_report_reasons.py"]
+note = "two ids that name one line are named once in the assumed zero"

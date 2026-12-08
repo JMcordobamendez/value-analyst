@@ -331,7 +331,8 @@ DERIVED_NAMES_ES = {
     "ebit_without_leases": "EBIT sin arrendamientos", "eps_avg_end": "BPA medio final",
     "eps_avg_start": "BPA medio inicial", "ev_ebit": "VE / EBIT",
     "ev_pension_associates": "VE con pensiones y asociadas", "ev_with_leases": "VE con arrendamientos",
-    "fcf": "FCF", "fcf_before_leases": "FCF antes de arrendamientos", "fcf_minus_sbc": "FCF menos SBC",
+    "fcf": "FCF de caja", "fcf_before_leases": "FCF de caja antes de arrendamientos",
+    "fcf_minus_sbc": "FCF de caja menos SBC",
     "fcf_simple": "FCF simple", "fcf_simple_before_leases": "FCF simple antes de arrendamientos",
     "fcf_simple_flow": "FCF simple", "goodwill_assets": "Fondo de comercio / activos",
     "goodwill_equity": "Fondo de comercio / patrimonio", "gross_margin": "Margen bruto",
@@ -399,6 +400,19 @@ def explain(code: str) -> str | None:
     """The family sentence of a code, or ``None`` if the engine has no family for it."""
     found = _family(code)
     return found.family if found else None
+
+
+POSSIBLE_SENTENCE = ("La empresa etiqueta {concept} con un concepto que el motor no lee: el FCF normalizado "
+                     "de {year} puede incluir una plusvalía o un deterioro sin corregir.")
+
+
+def judgement_sentence(code: str, year: int | None = None) -> str | None:
+    """The full sentence of a note whose text names a concept or a year (the registry holds the static one),
+    or ``None`` for a code that has no such text."""
+    head, _, rest = code.partition(":")
+    if head == "possible_untagged_adjustment" and rest:
+        return POSSIBLE_SENTENCE.format(concept=rest, year=year if year is not None else "ese año")
+    return None
 
 
 _MISSING = re.compile(r"^(missing_input|input_not_meaningful):([^@(]+?)(?:@(\d{4}|interim))?(?:\((.*)\))?$",

@@ -93,10 +93,10 @@ def test_the_own_cash_rows_sit_right_below_their_twins_and_the_source_line_names
     rows = labels(text)
     for twin, own in (("VE ajustado (M)", "VE ajustado (M)"), ("VE conservador (M)", "VE conservador (M)"),
                       ("VE / EBIT (2023)", "VE / EBIT (2023)"),
-                      ("Rentabilidad FCF sobre VE ajustado (4 años)",
-                       "Rentabilidad FCF sobre VE ajustado (3 años)"),
-                      ("Rentabilidad FCF sobre VE conservador (1 año)",
-                       "Rentabilidad FCF sobre VE conservador (3 años)")):
+                      ("Rentabilidad FCF de caja sobre VE ajustado (4 años)",
+                       "Rentabilidad FCF de caja sobre VE ajustado (3 años)"),
+                      ("Rentabilidad FCF de caja sobre VE conservador (1 año)",
+                       "Rentabilidad FCF de caja sobre VE conservador (3 años)")):
         assert own + OWN_CASH_ONLY in rows and twin + WHOLE_CASH in rows, own
         assert rows.index(own + OWN_CASH_ONLY) == rows.index(twin + WHOLE_CASH) + 1, own
     assert f"\n- {SOURCE_LINE}\n" in text
@@ -127,7 +127,7 @@ def test_a_simple_own_yield_shows_only_when_the_own_yield_of_the_engine_has_no_v
     short = with_funds(market_world())
     short["market"]["own_cash"] = own_block(engine=False)
     text = market_table(short)
-    assert "Rentabilidad FCF sobre VE ajustado (5 años) (solo caja propia)" in labels(text)  # a dash
+    assert "Rentabilidad FCF de caja sobre VE ajustado (5 años) (solo caja propia)" in labels(text)  # a dash
     assert "Rentabilidad FCF simple sobre VE ajustado (2 años) (solo caja propia)" in labels(text)
     assert "Rentabilidad FCF simple sobre VE conservador (2 años) (solo caja propia)" in labels(text)
     assert kf.CFO_CLIENT_FUNDS_NOTE in text and kf.SIMPLE_FCF_NOTE.split("{why}")[0] in text
@@ -351,7 +351,7 @@ def test_the_unknowns_table_says_the_basis_in_the_labels_of_the_market_and_solid
     analysis["market"]["own_cash"]["ratios"]["ev_ebit"] = gap
     text = all_unknowns(analysis)
     for label in ("VE ajustado (toda la caja)", "VE / EBIT (toda la caja)", "Liquidez (toda la caja)",
-                  "Rentabilidad FCF sobre VE ajustado (5 años) (toda la caja)",
+                  "Rentabilidad FCF de caja sobre VE ajustado (5 años) (toda la caja)",
                   "Deuda financiera neta (solo caja propia)", "VE / EBIT (solo caja propia)"):
         assert label in text, label
 
@@ -407,8 +407,8 @@ def test_a_company_without_client_funds_keeps_the_footnote_numbers_and_rows_of_t
     # the basis was said in the labels (pinned from the code of that commit, not worked out by hand)
     text = market_table(simple_world(adjusted=True, conservative=True))
     lines = text.splitlines()
-    assert "| Rentabilidad FCF sobre VE ajustado (5 años) | — [3] |" in lines
-    assert "| Rentabilidad FCF sobre VE conservador (5 años) | — [3] |" in lines
+    assert "| Rentabilidad FCF de caja sobre VE ajustado (5 años) | — [3] |" in lines
+    assert "| Rentabilidad FCF de caja sobre VE conservador (5 años) | — [3] |" in lines
     assert "| Rentabilidad FCF simple sobre VE ajustado (2 años) | 5,0 % QJ [1] |" in lines
     assert "| Rentabilidad FCF simple sobre VE conservador (1 año) | 4,0 % Q [2] |" in lines
     assert [line[:5] for line in lines if line.startswith("- [")] == ["- [1]", "- [2]", "- [3]", "- [4]"]

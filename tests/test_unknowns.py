@@ -108,7 +108,7 @@ def test_the_figures_that_need_a_quote_say_so_once_the_quote_is_missing():
     (block,) = unknowns_tables(analysis, {"lines": []}).values()
     assert "| sin cotización guardada: `valor quote` la guarda | Precio | — | quote_not_stored |" in block
     assert (f"| {NO_PRICE} | Capitalización; VE ajustado; PER; "
-            "Rentabilidad FCF sobre VE ajustado (5 años) | — | missing_input |") in block
+            "Rentabilidad FCF de caja sobre VE ajustado (5 años) | — | missing_input |") in block
 
 
 def test_the_latest_period_and_the_stability_notes_are_read_too():
@@ -184,7 +184,8 @@ def test_apple_without_a_quote_says_what_depends_on_the_price(apple_without_quot
     text = apple_without_quote
     assert "| sin cotización guardada: `valor quote` la guarda | Precio | — | quote_not_stored |" in text
     assert f"| {NO_PRICE} | Capitalización; VE ajustado; VE con arrendamientos;" in text
-    assert "PER; VE / EBIT; Precio / valor contable; Rentabilidad FCF sobre VE ajustado (5 años)" in text
+    assert ("PER; VE / EBIT; Precio / valor contable; "
+            "Rentabilidad FCF de caja sobre VE ajustado (5 años)") in text
     assert f"| {NO_PRICE} | Graham: PER no superior a 15" in text
     assert "| sin tipo de cambio guardado para esa fecha | Graham: Tamaño" in text  # and no rate either
 
@@ -219,7 +220,7 @@ def test_the_list_of_unknowns_reads_a_market_that_carries_the_simple_yields():
               "fcf_simple_yield_adjusted_last5": cell(reason="insufficient_history:eps_cagr10"),
               "fcf_simple_yield_conservative_last5": cell(reason="insufficient_history:eps_cagr10")}
     (block,) = unknowns_tables({"market": {"yields": yields}}, {"lines": []}).values()
-    assert "| Rentabilidad FCF sobre VE ajustado (5 años) |" in block
+    assert "| Rentabilidad FCF de caja sobre VE ajustado (5 años) |" in block
     assert "simple" not in block  # a simple yield with no value is never part of the note
 
 

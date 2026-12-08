@@ -1,0 +1,142 @@
+"""The market table, paged: a table that fits a page is one block; a longer one is cut into parts
+that never separate a range row from its yield or an own-cash twin from its row."""
+
+import hashlib
+import re
+
+import pytest
+from test_analysis import company
+from test_analysis_fcf_yields import ENTRY
+from test_analysis_fcf_yields import run as yields_run
+from test_render_pdf_cli import SUMMARY, prepare, render
+from test_report_fcf import labels, rows, run
+
+from valor import report
+from valor.cli import main
+from valor.report import BLOCK_BUDGET, MARKET_BUDGET, block_lines, market_table, market_tables, table_base
+
+# sha256 of ``market_table(run())`` as it was printed before the table was paged: a table that fits is
+# still that text, byte for byte.
+UNPAGED_SHA256 = "ee3ccdfe3beb7aa1cf8b29c8714f722e30442546551762ebe35fcb03293c6554"
+OWN_CASH_TWIN = "(solo caja propia)"
+
+
+def own_cash_run():
+    return yields_run(company=company(own_cash={"2023": ENTRY}))
+
+
+def first_label(part):
+    return labels(part)[0]
+
+
+def test_the_market_budget_is_the_measured_page_less_a_margin_and_above_the_general_one():
+    assert MARKET_BUDGET == 56 and BLOCK_BUDGET == 40  # measured 62 lines with a heading on the page
+
+
+def test_a_market_table_that_fits_is_one_block_named_market_byte_for_byte(monkeypatch):
+    monkeypatch.setattr(report, "MARKET_BUDGET", 100)
+    tables = market_tables(run())
+    assert list(tables) == ["market"]
+    assert hashlib.sha256(tables["market"].encode()).hexdigest() == UNPAGED_SHA256
+    assert tables["market"] == market_table(run())
+
+
+def test_a_market_without_the_normalised_rows_is_one_block_at_the_real_budget():
+    analysis = run()
+    yields = analysis["market"]["yields"]
+    analysis["market"]["yields"] = {k: v for k, v in yields.items() if k.startswith("fcf_yield_")}
+    tables = market_tables(analysis)
+    assert list(tables) == ["market"] and block_lines(tables["market"]) <= MARKET_BUDGET
+
+
+def test_a_market_over_the_budget_is_parts_that_each_fit_it():
+    tables = market_tables(run())  # 67 lines
+    assert list(tables) == ["market_1", "market_2"]
+    assert all(block_lines(part) <= MARKET_BUDGET for part in tables.values())
+    assert "— parte 1 de 2" in tables["market_1"] and "— parte 2 de 2" in tables["market_2"]
+    assert all(table_base(name) == "market" for name in tables)
+
+
+# below ~40 lines one group (a yield, its range, its twin) alone does not fit: paged then cuts by rows
+@pytest.mark.parametrize("budget", [40, 48, 56])
+def test_no_part_starts_with_a_range_or_an_own_cash_twin_and_the_rows_keep_their_order(
+        monkeypatch, budget):
+    monkeypatch.setattr(report, "MARKET_BUDGET", budget)
+    analysis = own_cash_run()
+    tables = market_tables(analysis)
+    assert len(tables) > 1
+    for part in tables.values():
+        first = first_label(part)
+        assert not first.startswith("Rango") and not first.endswith(OWN_CASH_TWIN), first
+    assert [x for part in tables.values() for x in labels(part)] == labels(market_table(analysis))
+
+
+def test_each_part_has_its_own_footnotes_numbered_from_one_and_the_lines_that_close_it(monkeypatch):
+    monkeypatch.setattr(report, "MARKET_BUDGET", 36)
+    tables = market_tables(own_cash_run())
+    assert len(tables) > 2
+    for part in tables.values():
+        numbers = [int(n) for n in re.findall(r"^- \[(\d+)\]", part, re.M)]
+        assert numbers == list(range(1, len(numbers) + 1)) and numbers
+        used = {int(n) for line in rows(part) for n in re.findall(r"\[(\d+)\]", line)}
+        assert used == set(numbers)
+        assert "- Precio: cotización del" in part and "- Balance del" in part
+
+
+def test_a_part_that_cannot_be_cut_further_is_never_empty(monkeypatch):
+    monkeypatch.setattr(report, "MARKET_BUDGET", 1)  # nothing fits: the common lines alone fill it
+    tables = market_tables(run())
+    assert list(tables) == ["market"] and tables["market"] == market_table(run())
+
+
+def test_the_smallest_note_with_a_heading_before_the_long_market_table_prints_without_a_finding(
+        aapl_world, tmp_path, capsys):
+    note, run_file = prepare(aapl_world, tmp_path, SUMMARY + "### market\n\n{{valor-table:market}}\n")
+    code, out = render(note, run_file, tmp_path, capsys)
+    assert code == 0, out
+    assert main(["check-pdf", str(note.with_suffix(".pdf")), str(run_file)],
+                env={"VALOR_DATA_DIR": str(tmp_path / "no-store")}) == 0
+    assert {"market_1", "market_2"} <= set(out["tables"]) and "market" not in out["tables"]
+
+
+def test_the_cuts_the_table_allows_never_fall_before_a_range_or_a_twin(monkeypatch):
+    seen = {}
+    real = report.paged
+
+    def spy(*args, **kwargs):
+        seen["ends"] = list(args[5] if len(args) > 5 else kwargs["ends"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(report, "paged", spy)
+    analysis = own_cash_run()
+    market_tables(analysis)
+    names = labels(market_table(analysis))
+    assert seen["ends"][-1] == len(names) and len(seen["ends"]) > 10
+    for end in seen["ends"][:-1]:  # the row that opens the next group
+        assert not names[end].startswith("Rango") and not names[end].endswith(OWN_CASH_TWIN), names[end]
+    assert any(name.startswith("VE ") and name.endswith(OWN_CASH_TWIN) for name in names)
+
+
+def simple_run():
+    """A market whose yield of the last five years has no value, so the simple one is drawn."""
+    analysis = run()
+    yields = analysis["market"]["yields"]
+    yields["fcf_simple_yield_adjusted_last5"] = {**yields["fcf_yield_adjusted_last5"]}
+    yields["fcf_yield_adjusted_last5"] = {"value": None, "mark": "—", "reason": "not_computed"}
+    return analysis
+
+
+def test_the_simple_row_takes_its_footnote_first_in_the_part_it_lands_in(monkeypatch):
+    monkeypatch.setattr(report, "MARKET_BUDGET", 40)
+    tables = market_tables(simple_run())
+    assert len(tables) > 2
+    holder = [part for part in tables.values()
+              if any(line.startswith("| Rentabilidad FCF simple") for line in rows(part))]
+    assert len(holder) == 1
+    line = next(x for x in rows(holder[0]) if x.startswith("| Rentabilidad FCF simple"))
+    assert line.endswith("[1] |")
+    assert next(x for x in holder[0].splitlines() if x.startswith("- [1] ")).startswith("- [1] FCF simple")
+    for part in tables.values():  # no other part reads a note it does not hold
+        assert part is holder[0] or "- [1] FCF simple" not in part
+    single = market_table(simple_run())
+    assert "[1] FCF simple" in single

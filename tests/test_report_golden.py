@@ -191,7 +191,7 @@ def test_a_hand_price_that_nothing_confirmed_is_said_under_the_graham_table(repo
 
 def test_the_price_ratios_are_those_of_valor_metrics(report):
     _, _, _, metrics, _ = report
-    market_table = report[0]["AAPL"]["tables"]["market"]
+    market_table = "\n".join(t for n, t in report[0]["AAPL"]["tables"].items() if table_base(n) == "market")
     price, per = metrics["market"]["price"], metrics["market"]["ratios"]["per"]
     assert (D(price["value"]), price["mark"]) == (D(250), "Q")
     assert f"| Precio | {spanish(D(price['value']), 2)} {price['mark']} |" in market_table

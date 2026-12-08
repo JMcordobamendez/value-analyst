@@ -22,6 +22,10 @@ from valor.model import NOT_TAGGED, Flag
 DA_WITH_IMPAIRMENTS = (
     "ifrs-full:DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss")
 IMPAIRMENT_LINES = ("impairments", "impairment_goodwill", "impairment_intangibles")
+# The chart lines the adjustment terms read with ``Grid.opt``: an assumed zero of one of them is a term of
+# the bridge the filer does not tag (the tables say it once, not by name)
+ADJUSTMENT_LINES = (*IMPAIRMENT_LINES, "disposal_gains_assets", "disposal_gains_investments",
+                    "discontinued_ops", "associates_share", "associates_dividends")
 RECUR_YEARS, RECUR_MIN = 5, 3  # impairments in three of the last five stored years recur
 
 

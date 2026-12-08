@@ -351,7 +351,7 @@ def test_the_market_table_names_the_year_of_each_ratio():
     assert "| Precio | 10,00 Q |" in text and "| VE ajustado (M) | 1.050,0 Q |" in text
     assert "| PER (BPA 2023) | 12,5x Q |" in text
     assert "| Precio / valor contable (2023) | — [1] |" in text
-    assert "| Rentabilidad FCF sobre VE ajustado (5 años) | 7,3 % Q |" in text
+    assert "| Rentabilidad FCF de caja sobre VE ajustado (5 años) | 7,3 % Q |" in text
     assert "ASC 606" not in text  # the price and the market cap have no year in their trace
 
 
@@ -775,29 +775,29 @@ MARKET_PIN = "\n".join([
     "| PER (BPA 2023) | 12,5x Q |",
     "| VE / EBIT (2023) | 9,5x Q |",
     "| Precio / valor contable (2023) | 1,2x Q |",
-    "| Rentabilidad FCF sobre VE ajustado (4 años) | 5,0 % Q |",
-    "| Rentabilidad FCF sobre VE ajustado con arrendamientos (5 años) | 6,0 % Q |",
-    "| Rentabilidad FCF sobre VE conservador (1 año) | 7,0 % Q |",
-    "| Rentabilidad FCF sobre VE ajustado (periodo completo, 3 años) | 8,0 % Q |",
-    "| Rentabilidad FCF sobre VE ajustado con arrendamientos (periodo completo, 4 años) | 9,0 % Q |",
-    "| Rentabilidad FCF sobre VE conservador (periodo completo, 2 años) | 10,0 % Q |",
-    "| Rentabilidad FCF sobre VE ajustado (ventana por criterio, 8 años) | 11,0 % Q |",
-    "| Rentabilidad FCF sobre VE ajustado con arrendamientos (ventana por criterio, 9 años) "
+    "| Rentabilidad FCF de caja sobre VE ajustado (4 años) | 5,0 % Q |",
+    "| Rentabilidad FCF de caja sobre VE ajustado con arrendamientos (5 años) | 6,0 % Q |",
+    "| Rentabilidad FCF de caja sobre VE conservador (1 año) | 7,0 % Q |",
+    "| Rentabilidad FCF de caja sobre VE ajustado (periodo completo, 3 años) | 8,0 % Q |",
+    "| Rentabilidad FCF de caja sobre VE ajustado con arrendamientos (periodo completo, 4 años) | 9,0 % Q |",
+    "| Rentabilidad FCF de caja sobre VE conservador (periodo completo, 2 años) | 10,0 % Q |",
+    "| Rentabilidad FCF de caja sobre VE ajustado (ventana por criterio, 8 años) | 11,0 % Q |",
+    "| Rentabilidad FCF de caja sobre VE ajustado con arrendamientos (ventana por criterio, 9 años) "
     "| 12,0 % Q |",
-    "| Rentabilidad FCF sobre VE conservador (ventana por criterio) | — [1] |",
+    "| Rentabilidad FCF de caja sobre VE conservador (ventana por criterio) | — [1] |",
     "",
     "- [1] la historia guardada es más corta de lo que hace falta",
     "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente",
     "- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): VE ajustado (M); "
     "VE con arrendamientos (M); VE con pensiones y asociadas (M); VE conservador (M); "
-    "VE / EBIT (2023); Rentabilidad FCF sobre VE ajustado (4 años); "
-    "Rentabilidad FCF sobre VE ajustado con arrendamientos (5 años); "
-    "Rentabilidad FCF sobre VE conservador (1 año); "
-    "Rentabilidad FCF sobre VE ajustado (periodo completo, 3 años); "
-    "Rentabilidad FCF sobre VE ajustado con arrendamientos (periodo completo, 4 años); "
-    "Rentabilidad FCF sobre VE conservador (periodo completo, 2 años); "
-    "Rentabilidad FCF sobre VE ajustado (ventana por criterio, 8 años); "
-    "Rentabilidad FCF sobre VE ajustado con arrendamientos (ventana por criterio, 9 años)",
+    "VE / EBIT (2023); Rentabilidad FCF de caja sobre VE ajustado (4 años); "
+    "Rentabilidad FCF de caja sobre VE ajustado con arrendamientos (5 años); "
+    "Rentabilidad FCF de caja sobre VE conservador (1 año); "
+    "Rentabilidad FCF de caja sobre VE ajustado (periodo completo, 3 años); "
+    "Rentabilidad FCF de caja sobre VE ajustado con arrendamientos (periodo completo, 4 años); "
+    "Rentabilidad FCF de caja sobre VE conservador (periodo completo, 2 años); "
+    "Rentabilidad FCF de caja sobre VE ajustado (ventana por criterio, 8 años); "
+    "Rentabilidad FCF de caja sobre VE ajustado con arrendamientos (ventana por criterio, 9 años)",
     ASC606_LINE,
     "<!-- /valor-table:market -->"])
 
@@ -912,12 +912,17 @@ PINNED_METRICS = {
         ("tax_rate", "Tasa impositiva", "pct"), ("gross_margin", "Margen bruto", "pct"),
         ("ebit_margin", "Margen EBIT", "pct"), ("net_margin", "Margen neto", "pct")]),
     "metrics_cash": ("Caja", "cash", [
+        ("fcf_normalised", "FCF normalizado", "millions"),
+        ("fcf_normalised_before_leases", "FCF normalizado antes de arrendamientos", "millions"),
+        ("fcf_normalised_total_capex", "FCF normalizado con todo el capex", "millions"),
+        ("fcf_normalised_total_capex_before_leases",
+         "FCF normalizado con todo el capex, antes de arrendamientos", "millions"),
         ("capex", "Capex", "millions"),
-        ("maintenance_capex", "Capex de mantenimiento", "millions"), ("fcf", "FCF", "millions"),
-        ("fcf_before_leases", "FCF antes de arrendamientos", "millions"),
+        ("maintenance_capex", "Capex de mantenimiento", "millions"), ("fcf", "FCF de caja", "millions"),
+        ("fcf_before_leases", "FCF de caja antes de arrendamientos", "millions"),
         ("fcf_simple", "FCF simple", "millions"),
         ("fcf_simple_before_leases", "FCF simple antes de arrendamientos", "millions"),
-        ("fcf_minus_sbc", "FCF menos SBC", "millions"),
+        ("fcf_minus_sbc", "FCF de caja menos SBC", "millions"),
         ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
         ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
     "metrics_solidity": ("Solidez", "solidity", [
@@ -1754,10 +1759,10 @@ def test_the_market_table_skips_the_simple_yields_the_engine_now_adds():
 
 
 @pytest.mark.parametrize(("key", "label"), [
-    ("fcf_yield_adjusted_last5", "Rentabilidad FCF sobre VE ajustado (5 años)"),
+    ("fcf_yield_adjusted_last5", "Rentabilidad FCF de caja sobre VE ajustado (5 años)"),
     ("fcf_yield_adjusted_with_leases_last5",
-     "Rentabilidad FCF sobre VE ajustado con arrendamientos (5 años)"),
-    ("fcf_yield_adjusted_own_cash_last5", "Rentabilidad FCF sobre VE ajustado (5 años)"),
+     "Rentabilidad FCF de caja sobre VE ajustado con arrendamientos (5 años)"),
+    ("fcf_yield_adjusted_own_cash_last5", "Rentabilidad FCF de caja sobre VE ajustado (5 años)"),
     ("fcf_simple_yield_adjusted_last5", "Rentabilidad FCF simple sobre VE ajustado (5 años)"),
     ("fcf_simple_yield_conservative_last5", "Rentabilidad FCF simple sobre VE conservador (5 años)"),
     ("fcf_simple_yield_adjusted_own_cash_last5", "Rentabilidad FCF simple sobre VE ajustado (5 años)"),

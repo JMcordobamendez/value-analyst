@@ -692,3 +692,27 @@ def test_the_impairments_figure_has_its_spanish_name():
 @pytest.mark.parametrize("code", ["associates_dividends_not_tagged", "associates_share_not_tagged"])
 def test_the_associates_notes_are_judgement_notes_and_not_gaps(code):
     assert code in dict(JUDGEMENT_TEXT) and code not in dict(GAP_TEXT)
+
+
+def test_the_three_cash_figures_are_named_as_cash_and_the_simple_ones_keep_their_name():
+    names = reasons.DERIVED_NAMES_ES
+    assert names["fcf"] == "FCF de caja"
+    assert names["fcf_before_leases"] == "FCF de caja antes de arrendamientos"
+    assert names["fcf_minus_sbc"] == "FCF de caja menos SBC"
+    assert names["fcf_simple"] == "FCF simple"
+    assert names["fcf_simple_before_leases"] == "FCF simple antes de arrendamientos"
+    assert names["fcf_simple_flow"] == "FCF simple"
+    assert reasons.name_es("fcf") == "FCF de caja"
+
+
+def test_the_sentence_of_a_possible_adjustment_is_the_registry_text_with_the_concept_and_the_year_put_in():
+    assert reasons.POSSIBLE_SENTENCE == (
+        "La empresa etiqueta {concept} con un concepto que el motor no lee: el FCF normalizado de {year} "
+        "puede incluir una plusvalía o un deterioro sin corregir.")
+    assert reasons.judgement_sentence("possible_untagged_adjustment:Gain", 2021) == (
+        "La empresa etiqueta Gain con un concepto que el motor no lee: el FCF normalizado de 2021 puede "
+        "incluir una plusvalía o un deterioro sin corregir.")
+    assert reasons.judgement_sentence("possible_untagged_adjustment:Gain") == (
+        "La empresa etiqueta Gain con un concepto que el motor no lee: el FCF normalizado de ese año puede "
+        "incluir una plusvalía o un deterioro sin corregir.")
+    assert reasons.judgement_sentence("impairments_recur") is None

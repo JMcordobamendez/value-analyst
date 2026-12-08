@@ -35,6 +35,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
 )
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of
+from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.model import INSUFFICIENT_HISTORY, Status
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
@@ -279,7 +280,13 @@ AFTER_FX_NOTE = ("La variación neta de la caja va después del efecto del cambi
                  "imprimió y lo dice")
 
 
-def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
+BRIDGE_ZEROS_NOTE = ("ajustes que la empresa no etiqueta, tomados como 0: la tabla «Del beneficio al FCF "
+                     "normalizado» del anexo dice cuáles, año a año")
+NORMALISED_CASH_ROWS = ("fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+                        "fcf_normalised_total_capex_before_leases")
+
+
+def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool = False) -> str:
     """One cell: the number in Spanish format and its mark, or ``—`` and a footnote. A value the
     engine completed with an assumed zero carries a footnote too (``[n]`` after the mark), and so does
     one the engine computed (a difference of year-to-date figures, an identity, a sum)."""
@@ -290,8 +297,12 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
     if kind.startswith("net_") and value < 0:
         value, prefix = -value, f"{NET_CASH} "
     text = f"{prefix}{spanish(value, places)}{suffix} {cell['mark']}"
-    zeros = list(dict.fromkeys(name_es(note[len(ASSUMED_ZERO):].split("@")[0])
+    lines = list(dict.fromkeys(note[len(ASSUMED_ZERO):].split("@")[0]
                                for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))
+    if bridge and any(line in ADJUSTMENT_LINES for line in lines):  # the terms of the bridge: said once
+        text += f" [{notes.ref(BRIDGE_ZEROS_NOTE)}]"
+        lines = [line for line in lines if line not in ADJUSTMENT_LINES]
+    zeros = list(dict.fromkeys(name_es(line) for line in lines))  # two ids of one line are named once
     if zeros:  # a zero the engine put in where the filer gave nothing: said, never plain
         text += f" [{notes.ref('tratada como 0: ' + '; '.join(zeros))}]"  # labels carry commas
     if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a payment: judged, and said
@@ -365,6 +376,13 @@ Row = Callable[[Notes], list[str]]  # a row of a table, given the footnotes of t
 # size the PDF prints tables at (measured: 37 rows with 3 notes, 31 rows with 10), so 40 leaves a
 # margin for a note that wraps.
 BLOCK_BUDGET = 40
+# The market table is printed on a portrait page under its heading, and holds more rows than the other
+# tables. Measured on 2026-12-08 by rendering a table of the market table's rows (with 0, 8 and 16
+# notes of 108 characters) after a heading and a paragraph, and running ``check-pdf``: heading and table
+# stay together on a page up to 57 lines with no note, 59 with 8 and 62 with 16 as ``block_lines``
+# counts them; one line more and the heading is left alone at the foot of the page. 56 keeps six
+# lines for a row or a note that wraps more than counted.
+MARKET_BUDGET = 56
 BLOCK_OVERHEAD = 2  # the caption, and the gap before the notes
 NOTE_CHARS = 110  # characters of a note per printed line
 # The lines after which an accounting statement may be cut: the balance into assets and the rest, the
@@ -404,7 +422,8 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
           extra: Sequence[str] = (), ends: Collection[int] = (),
           text_columns: Collection[int] = (), wrap: int | None = None,
           row_extra: Sequence[Sequence[str]] = (), budget: int = BLOCK_BUDGET,
-          first_year: int | None = None) -> dict[str, str]:
+          first_year: int | None = None,
+          prepare: Callable[[Notes, Sequence[int]], None] | None = None) -> dict[str, str]:
     """The table, or its parts when it would not fit one page: each part a complete table with its
     caption (``— parte i de n``), header and its own footnotes, numbered again. ``ends`` are the
     numbers of rows after which a fixed boundary falls: the parts are cut there if they can be, by
@@ -414,7 +433,9 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
     then by the lines of the rows it holds, in row order, and ``fits`` counts exactly that. A row
     whose own lines do not fit a page sits alone in its part (``check-pdf`` rejects it). Parts are
     named ``<name>_1``, ``<name>_2``... ``budget`` is the lines a part may take: a table printed on
-    other pages than the landscape ones gives its own."""
+    other pages than the landscape ones gives its own. ``prepare`` is called with the footnotes of a
+    part and the indexes of its rows before the rows are drawn: a row whose footnotes have to be
+    numbered ahead of the others takes them there."""
 
     if len(row_extra) > len(rows):
         raise ValueError(f"row_extra has lines for {len(row_extra)} rows and the table has {len(rows)}")
@@ -422,6 +443,8 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
 
     def render(part: Sequence[int], label: str, text: str) -> str:  # a part is the indexes of its rows
         notes = Notes(first_year)
+        if prepare:
+            prepare(notes, part)
         cells = [rows[i](notes) for i in part]
         closing = [*extra, *(line for i in part for line in own[i])]
         return table(label, text, header, cells, notes, closing, text_columns)
@@ -498,8 +521,8 @@ def _units(accounts: dict[str, Any], lines: Iterable[dict[str, Any]]) -> str:
     return unit
 
 
-def _line_row(label: str, cells: Sequence[dict[str, Any] | None], kind: str) -> Row:
-    return lambda notes: [label, *(figure(c, kind, notes) for c in cells)]
+def _line_row(label: str, cells: Sequence[dict[str, Any] | None], kind: str, bridge: bool = False) -> Row:
+    return lambda notes: [label, *(figure(c, kind, notes, bridge=bridge) for c in cells)]
 
 
 def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
@@ -668,11 +691,17 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
         ("gross_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "pct"),
         ("net_margin", "Margen neto", "pct")]),
     "metrics_cash": ("Caja", "cash", [
+        ("fcf_normalised", "FCF normalizado", "millions"),
+        ("fcf_normalised_before_leases", "FCF normalizado antes de arrendamientos", "millions"),
+        ("fcf_normalised_total_capex", "FCF normalizado con todo el capex", "millions"),
+        ("fcf_normalised_total_capex_before_leases",
+         "FCF normalizado con todo el capex, antes de arrendamientos", "millions"),
         ("capex", "Capex", "millions"), ("maintenance_capex", "Capex de mantenimiento", "millions"),
-        ("fcf", "FCF", "millions"), ("fcf_before_leases", "FCF antes de arrendamientos", "millions"),
+        ("fcf", "FCF de caja", "millions"),
+        ("fcf_before_leases", "FCF de caja antes de arrendamientos", "millions"),
         ("fcf_simple", "FCF simple", "millions"),
         ("fcf_simple_before_leases", "FCF simple antes de arrendamientos", "millions"),
-        ("fcf_minus_sbc", "FCF menos SBC", "millions"),
+        ("fcf_minus_sbc", "FCF de caja menos SBC", "millions"),
         ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
         ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
     "metrics_solidity": ("Solidez", "solidity", [
@@ -851,6 +880,27 @@ def _without_short_rows(entries: list[Entry], analysis: dict[str, Any]) -> tuple
     return kept, [SHORT_HISTORY_LINE.format(years=history_years_text(analysis), rows="; ".join(dropped))]
 
 
+CONTRAST_NAMES = {"cash_vs_normalised": ("el FCF de caja", "el FCF normalizado"),
+                  "simple_vs_total_capex": ("el FCF simple", "el FCF normalizado con todo el capex")}
+CONTRAST_LINE = "En {years} {cash_name} suma {cash} y {normalised_name} {normalised}{ratio}."
+
+
+def contrast_line(analysis: dict[str, Any]) -> list[str]:
+    """Under the cash table, always: the sums of the two figures of the contrast over the window it says to
+    show, and their ratio when it means something. Nothing when the analysis has no contrast."""
+    block = analysis.get("fcf_contrast")
+    if not block:
+        return []
+    window, currency = block[block["shown"]], analysis.get("currency")
+    cash_name, normalised_name = CONTRAST_NAMES[block["pair"]]
+    ratio = (window.get("ratio") or {}).get("value")
+    percent = f" ({spanish(Decimal(str(ratio)) / PERCENT, 0)} %)" if ratio is not None else ""
+    return [CONTRAST_LINE.format(
+        years=year_ranges(window["years"]), cash_name=cash_name, normalised_name=normalised_name,
+        cash=_million_text(window["cash"]["value"], currency),
+        normalised=_million_text(window["normalised"]["value"], currency), ratio=percent)]
+
+
 def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
     years = [str(y) for y in analysis["fiscal_years"]]
     unit = f"millones de {analysis['currency']}, salvo ratios y por acción"
@@ -862,7 +912,9 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         entries = [(label, [analysis["series"][group][key].get(y) for y in years], kind)
                    for key, label, kind in rows_def]
         entries, closing = _without_short_rows(entries, analysis)
-        rows = [_line_row(label, cells, kind) for label, cells, kind in entries]
+        normalised = {label for key, label, _ in rows_def
+                      if name == "metrics_cash" and key in NORMALISED_CASH_ROWS}
+        rows = [_line_row(label, cells, kind, label in normalised) for label, cells, kind in entries]
         shown = {label for label, _, _ in entries}
         backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
         extra = [*backup_notes,
@@ -873,6 +925,8 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
         extra += closing
+        if name == "metrics_cash":
+            extra += contrast_line(analysis)
         if name in REVENUE_TABLES:
             extra += basis_extra((int(y) for y in years), analysis)
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
@@ -943,7 +997,24 @@ def _yield_label(key: str, cell: dict[str, Any] | None, last: int | str | None =
     kind = kind.removesuffix("_own_cash")
     if simple:
         return window_label(f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]}", window, cell)
-    return window_label(f"Rentabilidad FCF sobre VE {YIELD_KIND_ES[kind]}", window, cell)
+    return window_label(f"Rentabilidad FCF de caja sobre VE {YIELD_KIND_ES[kind]}", window, cell)
+
+
+def range_label(low: dict[str, Any] | None) -> str:
+    """«Rango en 5 ejercicios», with the size of the window when it was judged."""
+    detail = (low or {}).get("detail") or {}
+    used = detail.get("years_used")
+    text = f"Rango en {len(used)} ejercicios" if used else "Rango en los últimos ejercicios"
+    return f"{text} (ventana por criterio)" if detail.get("window") else text
+
+
+def range_text(low: dict[str, Any] | None, high: dict[str, Any] | None, notes: Notes) -> str:
+    """The two ends with the year of each and their marks; the cell of a gap end, with its reason, when
+    there is no range."""
+    if not has_value(low) or not has_value(high):
+        return figure(low if not has_value(low) else high, "pct", notes)
+    return (f"{figure(low, 'pct', notes)} ({low['detail']['fiscal_year']}) – "
+            f"{figure(high, 'pct', notes)} ({high['detail']['fiscal_year']})")
 
 
 # The two simple yields and the yield of today each one stands in for: (twin, key, label, note)
@@ -1021,36 +1092,65 @@ def _official_count_line(market: dict[str, Any]) -> list[str]:
             f"{count['pdf_page']}; recuento {count['share_count_id']} de `valor share-count`, juicio J)"]
 
 
-def market_table(analysis: dict[str, Any]) -> str:
-    market, notes = analysis["market"], Notes(first_stored_year(analysis))
+def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[str, str]:
+    """The market table, or its parts when it would not fit a page (``MARKET_BUDGET``). The cuts fall
+    between the groups of rows that belong together: a yield with its range and its own-cash twin, a
+    value with its own-cash twin. What closes the table (the price line, the count of shares, the
+    balance dates, the notes of the basis and of the client funds) is ``paged``'s ``extra``: it closes
+    every part, so each reads alone, and names what the whole table draws."""
+    market, first_year = analysis["market"], first_stored_year(analysis)
     last = analysis["latest_balance"]["fiscal_year"]
     whole = WHOLE_CASH if has_client_funds(analysis) else ""
     own = market.get("own_cash") or {}
     own_yields = own.get("yields") or {}
-    rows: list[list[str]] = []
+    rows: list[Row] = []
+    ends: list[int] = []  # the rows after which a group closes: the parts are cut only there
     cells: list[dict[str, Any] | None] = []  # what the table paints: its marks and the years of its notes
     ev_based: list[tuple[str, dict[str, Any] | None]] = []
+    ahead: dict[int, Callable[[Notes], list[int]]] = {}  # row -> its footnotes, numbered before the rest
+    taken: dict[int, list[int]] = {}  # row -> the numbers of those footnotes in the part being drawn
 
-    def add(label: str, cell: dict[str, Any] | None, kind: str, *refs: int, ev: bool = False) -> None:
-        rows.append([label, figure(cell, kind, notes) + "".join(f" [{n}]" for n in refs)])
+    def add(label: str, cell: dict[str, Any] | None, kind: str, *, ev: bool = False,
+            footnotes: Callable[[Notes], list[int]] | None = None) -> None:
+        index = len(rows)
+        if footnotes:
+            ahead[index] = footnotes
+        rows.append(lambda notes: [label, figure(cell, kind, notes)
+                                   + "".join(f" [{n}]" for n in taken.get(index, ()))])
         cells.append(cell)
         if ev:
             ev_based.append((label, cell))
 
+    def add_range(key: str, yields: dict[str, Any], suffix: str) -> None:
+        low, high = yields.get(f"{key}_range_low"), yields.get(f"{key}_range_high")
+        if low is None or high is None:
+            return
+        label = range_label(low) + suffix
+        rows.append(lambda notes: [label, range_text(low, high, notes)])
+        cells.extend([low, high])
+
+    def close() -> None:
+        ends.append(len(rows))
+
     def simple(yields: dict[str, Any], twin: str, key: str, label: str, template: str,
                suffix: str) -> list[Callable[[], None]]:
         """The row of a simple yield, drawn only when it has a value and the yield it stands in for has
-        none. Its footnotes are taken now, before any other row's, as the table always numbered them; the
+        none. Its footnotes are taken before any other row's, as the table always numbered them; the
         row itself is added later, after the yields."""
         if key not in drawn_simple(yields):
             return []
         cell = yields[key]
         why, years = reasons.cell_text(str((yields.get(twin) or {}).get("reason") or "not_computed"),
-                                       first_year=notes.first_year)
-        refs = [notes.ref(template.replace("{why}", why), years)]
-        if has_client_funds(analysis):
-            refs.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))
-        return [lambda: add(window_label(label, "last5", cell) + suffix, cell, "pct", *refs, ev=True)]
+                                       first_year=first_year)
+
+        def refs(notes: Notes) -> list[int]:
+            found = [notes.ref(template.replace("{why}", why), years)]
+            if has_client_funds(analysis):
+                found.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))
+            return found
+
+        return [lambda: (add(window_label(label, "last5", cell) + suffix, cell, "pct", ev=True,
+                             footnotes=refs), close())]
 
     drawn: list[Callable[[], None]] = []
     for twin, key, label, template in SIMPLE_YIELDS:
@@ -1058,29 +1158,57 @@ def market_table(analysis: dict[str, Any]) -> str:
         drawn += simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY)
 
     add("Precio", market["price"], "plain")
+    close()
     add("Capitalización (M)", market["market_cap"], "millions")
+    close()
     for key, cell in market["ev"].items():
         add(f"VE {EV_ES[key]} (M){whole}", cell, "millions", ev=True)
         if key in (own.get("ev") or {}):
             add(f"VE {EV_ES[key]} (M){OWN_CASH_ONLY}", own["ev"][key], "millions", ev=True)
+        close()
     add(f"PER (BPA {last})", market["ratios"]["per"], "times")
+    close()
     add(f"VE / EBIT ({last}){whole}", market["ratios"]["ev_ebit"], "times", ev=True)
     if "ev_ebit" in (own.get("ratios") or {}):
         add(f"VE / EBIT ({last}){OWN_CASH_ONLY}", own["ratios"]["ev_ebit"], "times", ev=True)
+    close()
     add(f"Precio / valor contable ({last})", market["ratios"]["price_book"], "times")
+    close()
+    for key in NORMALISED_YIELDS:
+        if key not in market["yields"]:  # an analysis that predates the figure has none of these rows
+            continue
+        cell = market["yields"][key]
+        add(_yield_label(key, cell, last) + whole, cell, "pct", ev=True)
+        add_range(key, market["yields"], whole)
+        if (twin := own_yields.get(f"{key}_own_cash")) is not None:
+            add(_yield_label(f"{key}_own_cash", twin, last) + OWN_CASH_ONLY, twin, "pct", ev=True)
+            add_range(f"{key}_own_cash", own_yields, OWN_CASH_ONLY)
+        close()
     for key, cell in market["yields"].items():
         if not key.startswith("fcf_yield_"):
             continue
         add(_yield_label(key, cell) + whole, cell, "pct", ev=True)
         if (twin := own_yields.get(_own_key(key))) is not None:
             add(_yield_label(_own_key(key), twin) + OWN_CASH_ONLY, twin, "pct", ev=True)
+        close()
     for add_simple in drawn:
         add_simple()
+
+    def prepare(notes: Notes, part: Sequence[int]) -> None:
+        taken.clear()
+        taken.update({i: ahead[i](notes) for i in part if i in ahead})
+
     years = set().union(*(cell_years(c) for c in cells))
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
              *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis)]
-    return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
-                 rows, notes, extra)
+    return paged("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"], rows,
+                 extra, ends, budget=MARKET_BUDGET if budget is None else budget,
+                 first_year=first_year, prepare=prepare)
+
+
+def market_table(analysis: dict[str, Any]) -> str:
+    """The whole market table in one block, however long (``market_tables`` pages it)."""
+    return market_tables(analysis, budget=10**9)["market"]
 
 
 # ---- the latest period -----------------------------------------------------------------------
@@ -1353,7 +1481,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
                              "metrics_stability": stability_table(analysis),
-                             "market": market_table(analysis), **latest_tables(latest),
+                             **market_tables(analysis), **latest_tables(latest),
                              **latest_market_tables(latest, analysis),
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))
@@ -1695,6 +1823,27 @@ STABILITY_PARTS = (("stdev", "desviación típica"), ("min", "mínimo"), ("max",
 LEFT_OUT_YEAR = re.compile(r"^left_out:(\d{4})$")
 
 
+def _read_yields(yields: dict[str, Any], last: int | str | None, suffix: str,
+                 read: Callable[[str, str | None, dict[str, Any] | None], None]) -> None:
+    """Read the yields the note holds, one label each. The two ends of a range that are gaps for the same
+    reason are one label (the yield's, then «: rango»), not two that say the same."""
+    drawn = note_yields(yields)
+
+    def paired_gap(key: str, side: str, other: str) -> bool:
+        mate = drawn.get(key.removesuffix(side) + other)
+        return (mate is not None and not has_value(mate) and not has_value(drawn[key])
+                and str(mate.get("reason")) == str(drawn[key].get("reason")))
+
+    for key, cell in drawn.items():
+        if key.endswith("_range_high") and paired_gap(key, "_range_high", "_range_low"):
+            continue  # said with its low end
+        if key.endswith("_range_low") and paired_gap(key, "_range_low", "_range_high"):
+            base = key.removesuffix("_range_low")
+            read(f"{_yield_label(base, drawn.get(base), last)}: rango{suffix}", None, cell)
+            continue
+        read(_yield_label(key, cell, last) + suffix, None, cell)
+
+
 def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any] | None = None,
                     latest: dict[str, Any] | None = None) -> dict[str, str]:
     """Every figure of the report the engine could not give or gave by a rule it applied for the
@@ -1722,7 +1871,7 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
                 add(label, key, reason, _explained(reason, GAP_TEXT) or "sin valor")
             return
         for note in cell.get("notes", ()):
-            if text := _explained(str(note), JUDGEMENT_TEXT):
+            if text := reasons.judgement_sentence(str(note)) or _explained(str(note), JUDGEMENT_TEXT):
                 left_out = LEFT_OUT_YEAR.match(str(note))
                 add(label, key or (left_out[1] if left_out else None), str(note), text)
 
@@ -1740,6 +1889,7 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
     for key, label in STABILITY_ROWS:
         for part, part_label in STABILITY_PARTS:
             read(f"{label} ({part_label})", None, (analysis.get("stability", {}).get(key) or {}).get(part))
+    last = (analysis.get("latest_balance") or {}).get("fiscal_year")
     market = analysis.get("market")
     funds = has_client_funds(analysis)
     whole = WHOLE_CASH if funds else ""
@@ -1752,15 +1902,13 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         for key, label in (("per", "PER"), ("ev_ebit", f"VE / EBIT{whole}"),
                            ("price_book", "Precio / valor contable")):
             read(label, None, (market.get("ratios") or {}).get(key))
-        for key, cell in note_yields(market.get("yields") or {}).items():
-            read(_yield_label(key, cell) + whole, None, cell)
+        _read_yields(market.get("yields") or {}, last, whole, read)
         own = market.get("own_cash") or {}
         read("Caja propia", None, own.get("cash"))
         for key, cell in (own.get("ev") or {}).items():
             read(f"VE {EV_ES[key]}{OWN_CASH_ONLY}", None, cell)
         read(f"VE / EBIT{OWN_CASH_ONLY}", None, (own.get("ratios") or {}).get("ev_ebit"))
-        for key, cell in note_yields(own.get("yields") or {}).items():
-            read(_yield_label(key, cell) + OWN_CASH_ONLY, None, cell)
+        _read_yields(own.get("yields") or {}, last, OWN_CASH_ONLY, read)
     if latest and latest.get("available"):
         for name, title in (("quarter", "Trimestre"), ("year_to_date", "Acumulado")):
             for key, label, _ in LATEST_ROWS:
