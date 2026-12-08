@@ -1510,8 +1510,11 @@ def full_analysis():
               "ratios": {"per": cell("12.5", "Q"), "ev_ebit": cell("9.5", "Q"),
                          "price_book": cell("1.2", "Q")},
               "yields": analysis_stub()["market"]["yields"]}
-    return {**analysis_stub(), "series": metrics_stub()["series"], "market": market,
-            "stability": stability_stub()}
+    bridge = {name: {str(analysis_stub()["fiscal_years"][-1]): cell(1_000_000)}
+              for name in ("net_profit", "da", "impairments", "disposal_gains", "discontinued_ops",
+                           "associates", "lease_principal", "capex", "result")}
+    series = {**metrics_stub()["series"], "fcf_bridge": bridge}  # the bridge comes with the engine's series
+    return {**analysis_stub(), "series": series, "market": market, "stability": stability_stub()}
 
 
 def test_the_tables_come_in_report_order_and_are_the_same_every_time():

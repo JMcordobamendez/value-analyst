@@ -65,12 +65,13 @@ def note_text(order: list[str], version: int = 2) -> str:
     """The note of the analysis: every table of the run where the template puts it (``order``). Version
     1 is the twelve sections (the engine's unknowns in 10, the sources in 11); version 2 adds the annex
     «Anexo técnico», where those two tables go, and leaves 10 with the analyst's own list."""
+    bridge = "{{valor-table:fcf_bridge}}\n\n" if any(table_base(n) == "fcf_bridge" for n in order) else ""
     if version == 1:
-        unknown = "{{valor-table:unknowns}}\n\nLa cuota de mercado en servicios no la sé."
+        unknown = bridge + "{{valor-table:unknowns}}\n\nLa cuota de mercado en servicios no la sé."
         tail = "{{valor-table:sources}}\n"
     else:
         unknown = "La cuota de mercado en servicios no la sé. Lo que el motor no sabe, en el anexo técnico."
-        tail = "## 12. Anexo técnico\n\n{{valor-table:unknowns}}\n\n{{valor-table:sources}}\n"
+        tail = "## 12. Anexo técnico\n\n" + bridge + "{{valor-table:unknowns}}\n\n{{valor-table:sources}}\n"
     return f"""# Apple (AAPL)
 
 ## Resumen

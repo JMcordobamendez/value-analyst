@@ -81,7 +81,8 @@ def test_the_tables_are_the_figures_the_other_commands_print(capsys, env):
 def test_the_peers_add_the_comparison_and_say_who_is_not_covered(capsys, env):
     fetched(capsys, env)
     _, out = run(capsys, env, "report-tables", "ACME", "--peers", "NOPE")
-    assert list(dict.fromkeys(table_base(n) for n in out["order"]))[-3:] == ["compare", "unknowns", "sources"]
+    bases = list(dict.fromkeys(table_base(n) for n in out["order"]))
+    assert bases[-4:] == ["compare", "fcf_bridge", "unknowns", "sources"]
     assert "- No cubierta: NOPE (no se ha descargado todavía: `valor fetch NOPE`)" in out["tables"]["compare"]
     assert "| Ventas |" in out["tables"]["compare"]
 

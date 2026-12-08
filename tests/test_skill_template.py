@@ -35,7 +35,7 @@ def test_the_annex_holds_the_engines_unknowns_and_sources_and_section_10_only_th
 
     annex, unknown = section(TEMPLATE, ANNEX_SECTION), section(TEMPLATE, UNKNOWN_SECTION)
     assert annex is not None and unknown is not None
-    assert TABLE.findall(annex.body(TEMPLATE)) == ["unknowns", "sources"]
+    assert TABLE.findall(annex.body(TEMPLATE)) == ["fcf_bridge", "unknowns", "sources"]
     assert TABLE.findall(unknown.body(TEMPLATE)) == []
     assert "anexo técnico" in unknown.body(TEMPLATE)
 

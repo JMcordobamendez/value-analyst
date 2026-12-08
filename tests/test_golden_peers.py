@@ -55,7 +55,7 @@ TABLE_NAMES = ["summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "
                "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
                "metrics_per_share", "metrics_stability", "market_1", "market_2", "latest_quarter",
                "latest_ytd", "latest_ltm", "latest_balance", "latest_market", "graham", "compare_1",
-               "compare_2"]
+               "compare_2", "fcf_bridge"]
 
 
 def run_cli(data_dir, *argv) -> dict:

@@ -180,6 +180,8 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ## 12. Anexo técnico
 
+{{valor-table:fcf_bridge}}
+
 {{valor-table:unknowns}}
 
 {{valor-table:sources}}

@@ -56,7 +56,7 @@ TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
-    "latest_market", "graham", "compare", "unknowns")
+    "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
 # The tables of the run file that ``report_tables`` does not make: who the company is and where its
 # figures come from (Plan 5, the Ficha, after the overrides that open it), the sources the note may cite
 # (the run knows its snapshots, the report does not) and the interrogation (``valor interrogation``).
@@ -1474,13 +1474,66 @@ def restrict_years(accounts: dict[str, Any], years: Iterable[int | str]) -> dict
                       for line in accounts["lines"]]}
 
 
+BRIDGE_LABELS = (
+    ("net_profit", "Beneficio neto consolidado"), ("da", "Amortizaciones y depreciaciones"),
+    ("impairments", "Deterioros"), ("disposal_gains", "Plusvalías por ventas"),
+    ("discontinued_ops", "Operaciones interrumpidas"), ("associates", "Asociadas"),
+    ("lease_principal", "Principal de arrendamientos"), ("capex", "Capex"),
+    ("result", "FCF normalizado"))
+NOT_TAGGED_TEXT = "no etiquetado"
+WHICH_TEXT = "este año la cifra es «{name}»: las anteriores de la lista no tienen cifra"
+BRIDGE_TEXT = (
+    "El FCF normalizado parte del beneficio contable y se fía de él: no corrige provisiones, cambios "
+    "de valor razonable, gastos de reestructuración ni rebajas de existencias o de clientes, y no "
+    "calcula el efecto fiscal de las partidas que quita: un deterioro deducible deja su ahorro fiscal "
+    "dentro de la cifra de ese año. Solo quita lo que la empresa etiqueta con un concepto estándar: "
+    "una plusvalía por una venta que no etiqueta así se queda dentro de la cifra. Va después de "
+    "intereses y se compara con un valor de empresa neto de deuda y de caja: en una empresa endeudada "
+    "la rentabilidad sale algo más baja de lo que saldría sin deuda, y en una con caja neta algo más "
+    "alta, porque cuenta los intereses de una caja que el valor de empresa ya descuenta. El capex de "
+    "mantenimiento es una estimación. El contraste es el FCF de caja, que sale del estado de flujos "
+    "de efectivo.")
+
+
+def _bridge_row(label: str, key: str, cells: Sequence[dict[str, Any] | None]) -> Row:
+    def row(notes: Notes) -> list[str]:
+        texts = []
+        for cell in cells:
+            value = None if cell is None else cell.get("value")
+            if value is not None and Decimal(str(value)) == 0 and any(
+                    str(n).startswith(ASSUMED_ZERO) for n in cell.get("notes", ())):
+                texts.append(NOT_TAGGED_TEXT)  # the filer tags nothing of it: a zero put in, not a zero found
+                continue
+            text = figure(cell, "millions", notes)
+            which = ((cell or {}).get("detail") or {}).get("which")
+            if key == "result" and value is not None and which and which != "fcf_normalised":
+                text += f" [{notes.ref(WHICH_TEXT.format(name=name_es(which)))}]"
+            texts.append(text)
+        return [label, *texts]
+
+    return row
+
+
+def bridge_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    """The annex table that follows the normalised FCF from the profit, year by year, and the fixed text of
+    what the engine cannot see. Nothing when the analysis has no bridge."""
+    group = (analysis.get("series") or {}).get("fcf_bridge")
+    if not group:
+        return {}
+    years = [str(y) for y in analysis["fiscal_years"]]
+    rows = [_bridge_row(label, key, [group[key].get(y) for y in years]) for key, label in BRIDGE_LABELS]
+    unit = f"millones de {analysis['currency']}"
+    return paged("fcf_bridge", f"Del beneficio al FCF normalizado ({unit})", ["Término", *years], rows,
+                 [BRIDGE_TEXT], first_year=first_stored_year(analysis))
+
+
 def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any],
                   latest: dict[str, Any], comparison: dict[str, Any] | None,
                   overrides: Sequence[dict[str, Any]] = ()) -> dict[str, str]:
     """Every table of the report by name, in report order."""
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
-                             "metrics_stability": stability_table(analysis),
+                             **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
                              **market_tables(analysis), **latest_tables(latest),
                              **latest_market_tables(latest, analysis),
                              "graham": graham_table(graham)}

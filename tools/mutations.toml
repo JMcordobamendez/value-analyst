@@ -30661,3 +30661,113 @@ old = '''    cash_contrast = contrast.fcf_contrast(stored, ['''
 new = '''    cash_contrast = contrast.fcf_contrast(shown, ['''
 tests = ["tests/test_fcf_contrast.py"]
 note = "the contrast is over the stored years, not the years shown"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''            if value is not None and Decimal(str(value)) == 0 and any('''
+new = '''            if value is not None and any('''
+tests = ["tests/test_report_bridge.py"]
+note = "a figure with an assumed zero among its parts is printed as not tagged"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''                 [BRIDGE_TEXT], first_year=first_stored_year(analysis))'''
+new = '''                 [], first_year=first_stored_year(analysis))'''
+tests = ["tests/test_report_bridge.py"]
+note = "the bridge has no fixed text"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''            if key == "result" and value is not None and which and which != "fcf_normalised":'''
+new = '''            if False:'''
+tests = ["tests/test_report_bridge.py"]
+note = "the result does not say which of the four figures it is"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''    "latest_market", "graham", "compare", "fcf_bridge", "unknowns")'''
+new = '''    "latest_market", "graham", "compare", "unknowns", "fcf_bridge")'''
+tests = ["tests/test_report_bridge.py"]
+note = "the bridge comes after the unknowns"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''"latest_ltm", "latest_balance",
+    "latest_market", "graham", "compare", "fcf_bridge", "unknowns")'''
+new = '''"latest_ltm", "latest_market",
+    "latest_balance", "graham", "compare", "fcf_bridge", "unknowns")'''
+tests = ["tests/test_golden_peers.py", "tests/test_report.py"]
+note = "the LTM ratios come before the interim balance sheet they rest on"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''            if key == "result" and value is not None and which and which != "fcf_normalised":'''
+new = '''            if key == "result" and value is not None and which and which != "fcf_normalised_total_capex":'''
+tests = ["tests/test_report_bridge.py"]
+note = "the first of the four figures is the one that is said"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''    if not group:
+        return {}'''
+new = '''    if not group:
+        return {"fcf_bridge": ""}'''
+tests = ["tests/test_report_bridge.py"]
+note = "an analysis without the bridge group has no bridge table"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''                texts.append(NOT_TAGGED_TEXT)'''
+new = '''                texts.append("0,0")'''
+tests = ["tests/test_report_bridge.py"]
+note = "an assumed zero is printed as a zero"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''**bridge_tables(analysis), "metrics_stability"'''
+new = '''"metrics_stability"'''
+tests = ["tests/test_report_bridge.py"]
+note = "the bridge does not reach the tables of the report"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''f"Del beneficio al FCF normalizado ({unit})"'''
+new = '''f"Resumen del FCF ({unit})"'''
+tests = ["tests/test_report_bridge.py"]
+note = "the caption is not the name the cash table points to"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''("lease_principal", "Principal de arrendamientos"), ("capex", "Capex"),'''
+new = '''("capex", "Capex"), ("lease_principal", "Principal de arrendamientos"),'''
+tests = ["tests/test_report_bridge.py"]
+note = "the capex comes before the lease principal in the bridge"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = ''': las anteriores de la lista no tienen cifra"'''
+new = '''"'''
+tests = ["tests/test_report_bridge.py"]
+note = "the year note of the result row loses its reason"
+
+[[mutation]]
+task = "p9-12"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''{{valor-table:fcf_bridge}}
+
+{{valor-table:unknowns}}'''
+new = '''{{valor-table:unknowns}}'''
+tests = ["tests/test_report_bridge.py"]
+note = "the template has no anchor for the bridge"
