@@ -11,13 +11,16 @@ from collections.abc import Iterable
 from dataclasses import replace
 from decimal import Decimal
 
-from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
+from valor.calc import ASSUMED_ZERO, Grid, NotMeaningful, Val, calc, div, missing
 from valor.capexzero import BROAD_CAPEX
 from valor.metrics.blocks import leases_inside_debt
 from valor.model import NOT_TAGGED, Flag
 
 FLOOR_SHARE = Decimal("0.5")  # of the depreciation of PP&E
 CAPEX_DOUBLE_COUNT = "capex_ppe_includes_intangibles"
+# The floor of a year whose D&A is read as a whole holds the right-of-use depreciation (the rent is
+# charged again where the floor binds): the figure is not changed, the floor says so.
+FLOOR_INCLUDES_ROU = "floor_includes_rou"
 
 
 def double_counts(ppe_concepts: Iterable[str | None], intangibles: Val) -> bool:
@@ -77,10 +80,14 @@ def _half(depreciation: Decimal) -> Decimal:
 def capex_floor(g: Grid, y: int) -> Val:
     name = f"capex_floor@{y}"
     if g.v("dep_ppe", y).reason == NOT_TAGGED:
-        return calc(name, lambda total, acquired, other, rou: _half(total - acquired - other - rou),
+        rou = g.opt("dep_rou", y)
+        notes = ["floor_from_da_total"]
+        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):
+            notes.append(FLOOR_INCLUDES_ROU)
+        return calc(name, lambda total, acquired, other, depreciation: _half(
+                        total - acquired - other - depreciation),
                     g.v("da_total", y), g.opt("amort_acquired_intangibles", y),
-                    g.opt("amort_other", y), g.opt("dep_rou", y),
-                    flags=[Flag.JUDGEMENT], notes=["floor_from_da_total"])
+                    g.opt("amort_other", y), rou, flags=[Flag.JUDGEMENT], notes=notes)
     return calc(name, _half, g.v("dep_ppe", y))
 
 

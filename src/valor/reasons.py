@@ -216,6 +216,9 @@ FAMILIES: tuple[Family, ...] = (
     _note("floor_binds", "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación"),
     _note("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
     _note("floor_from_da_total", "el suelo usa la depreciación y amortización conjunta"),
+    _note("floor_includes_rou", "el suelo del capex de mantenimiento se calcula sobre una amortización que "
+                                "incluye la de los derechos de uso: puede cargar parte del alquiler dos "
+                                "veces y dejar la cifra más baja"),
     _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
     _note("discontinued_ops_year", "hay operaciones interrumpidas en el año: su resultado sale del FCF "
                                    "normalizado, pero las amortizaciones, los deterioros y el capex del "

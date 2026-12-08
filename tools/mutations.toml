@@ -28879,3 +28879,95 @@ old = '''"fcf_normalised_before_leases": "FCF normalizado antes de arrendamiento
 new = '''"fcf_normalised_before_leases": "FCF normalizado antes"'''
 tests = ["tests/test_fcf_normalised.py"]
 note = "a figure loses its Spanish name"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):'''
+new = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes:'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "a US filer with only operating leases gets the note on its floor"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):'''
+new = '''        if _ifrs_filer(g, y) or _holds_finance_leases(g, y):'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "a floor that already subtracts a tagged right-of-use depreciation says it holds it"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):'''
+new = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and _ifrs_filer(g, y):'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "a US filer with finance leases gets no note"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):'''
+new = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and _holds_finance_leases(g, y):'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "an IFRS filer without finance leases gets no note"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):'''
+new = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (g.standard == "ifrs-full" or _holds_finance_leases(g, y)):'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "an IFRS filer before IFRS 16 gets the note"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):'''
+new = '''        if True:'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "the note is put on every floor read from the whole D&A"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''        notes = ["floor_from_da_total"]
+'''
+new = '''        notes = ["floor_from_da_total", FLOOR_INCLUDES_ROU]
+'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "the note is put on a floor read from the whole D&A whatever the filer"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''                        total - acquired - other - depreciation),'''
+new = '''                        total - acquired - other),'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "the floor figure forgets to subtract the tagged right-of-use depreciation"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''FLOOR_INCLUDES_ROU = "floor_includes_rou"'''
+new = '''FLOOR_INCLUDES_ROU = "floor_includes_rou_"'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "the note code is renamed"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/reasons.py"
+old = '''puede cargar parte del alquiler dos "
+                                "veces y dejar la cifra más baja"'''
+new = '''puede cargar parte del alquiler dos "
+                                "veces y dejar la cifra más alta"'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "the note sentence changes a word"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/reasons.py"
+old = '''_note("floor_includes_rou",'''
+new = '''_gap("floor_includes_rou",'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "the note becomes a gap family"
