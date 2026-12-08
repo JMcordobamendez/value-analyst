@@ -17,8 +17,10 @@ from valor.fx import FxBook
 from valor.store import QuoteRow
 
 D = Decimal
-# The digest of Apple's whole analysis (no own cash), taken before this task touched anything.
-APPLE_DIGEST = "713b5fd16de89847af0f83038aa8ea60dab459e9f823f5a430fc15e310aac224"
+# The digest of Apple's whole analysis (no own cash). Plan 9, Task 8 moved it: the output gained the four
+# normalised figures of `series.cash`, the group `series.fcf_bridge` and the growth keys of the normalised
+# figure, and lost `fcf_yoy`, `fcf_cagr*` and the old name of the mean; no figure of a key that stays moved.
+APPLE_DIGEST = "b8eed6d508464c1dbc280244e3c697e0efe6f8e0f53e431e34da482e365f9845"
 
 
 def test_without_own_cash_the_analysis_is_what_it_was(capsys, tmp_path):
@@ -95,7 +97,7 @@ def test_the_two_normalised_own_cash_yields_use_their_own_flow_and_their_own_ev(
                       "lease_current": [2] * 12, "lease_noncurrent": [8] * 12}, years=YEARS)
     out = analyse(company(own_cash={"2023": ENTRY}), funded(YEARS) + extra, quote(), FxBook({}),
                   today=date(2024, 4, 5))
-    norm, market = out["normalised_fcf"], out["market"]
+    norm, market = out["fcf_cash_means"], out["market"]
     assert D(norm["fcf_before_leases"]["last5"]["value"]) != D(norm["fcf"]["last5"]["value"])  # told apart
     block = market["own_cash"]
     for own_key, first_key, ev in (

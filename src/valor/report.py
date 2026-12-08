@@ -686,7 +686,8 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
         ("goodwill_assets", "Fondo de comercio / activos", "pct")]),
     "metrics_growth": ("Crecimiento", "growth", [
         ("revenue_yoy", "Ventas, variación anual", "pct"), ("ebit_yoy", "EBIT, variación anual", "pct"),
-        ("eps_diluted_yoy", "BPA, variación anual", "pct"), ("fcf_yoy", "FCF, variación anual", "pct"),
+        ("eps_diluted_yoy", "BPA, variación anual", "pct"),
+        ("fcf_normalised_yoy", "FCF normalizado, variación anual", "pct"),
         ("revenue_cagr3", "Ventas, CAGR 3 años", "pct"),
         ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"), ("revenue_cagr10", "Ventas, CAGR 10 años", "pct"),
         ("eps_diluted_cagr3", "BPA diluido, CAGR 3 años", "pct"),

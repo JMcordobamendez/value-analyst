@@ -149,7 +149,8 @@ def test_the_loss_year_margins_and_returns_by_hand(capsys, tmp_path):
     assert cell(out, "cash", "cash_conversion", 2023)["status"] == "not_meaningful"
     assert cell(out, "solidity", "net_debt_ebit", 2023)["reason"] == "denominator<=0:ebit"
     assert cell(out, "growth", "eps_diluted_cagr3", 2023)["reason"] == "cagr_end_not_positive"
-    assert cell(out, "growth", "fcf_cagr3", 2023)["reason"] == "cagr_end_not_positive"  # 83 -> -6,117
+    # the start (2020) has a positive figure and the end (2023) is -5,708
+    assert cell(out, "growth", "fcf_normalised_cagr3", 2023)["reason"] == "cagr_end_not_positive"
     assert cell(out, "growth", "revenue_cagr10", 2023)["reason"].startswith("insufficient_history")
 
 
@@ -323,14 +324,14 @@ def test_a_window_chosen_by_judgement_for_the_cyclical_is_the_mean_of_its_years(
     read(capsys, tmp_path)
     out = metrics(capsys, tmp_path)
     fcf = {y: num(out, "cash", "fcf", y) for y in range(2018, 2027)}
-    window = out["normalised_fcf"]["fcf"]["judgement"]
+    window = out["fcf_cash_means"]["fcf"]["judgement"]
     assert window["detail"]["years_used"] == list(range(2020, 2027))
     assert_near(D(window["value"]) / M, sum((fcf[y] for y in range(2020, 2027)), D(0)) / M / 7)
-    assert "J" in window["mark"] and out["normalised_fcf"]["judgement"] == {
+    assert "J" in window["mark"] and out["fcf_cash_means"]["judgement"] == {
         "window": 7, "lynch": "cyclical"}
     # beside it, always: the last five years and the whole period, with the years they use
-    assert out["normalised_fcf"]["fcf"]["last5"]["detail"]["years_used"] == list(range(2022, 2027))
-    assert out["normalised_fcf"]["fcf"]["full"]["detail"]["years_used"] == list(range(2018, 2027))
+    assert out["fcf_cash_means"]["fcf"]["last5"]["detail"]["years_used"] == list(range(2022, 2027))
+    assert out["fcf_cash_means"]["fcf"]["full"]["detail"]["years_used"] == list(range(2018, 2027))
 
 
 def test_the_headline_fcf_yield_is_the_variant_when_the_leases_sit_inside_the_debt(

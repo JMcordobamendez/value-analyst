@@ -99,13 +99,44 @@ def test_latest_gives_no_discontinued_warning():
     assert not any("discontinued" in w for w in out.get("warnings", []))
 
 
+NORMALISED = ("fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+              "fcf_normalised_total_capex_before_leases")
+
+
+def apart(series):
+    """The series without what the discontinued result is meant to move: the bridge and the four figures."""
+    return {group: {k: v for k, v in rows.items() if k not in NORMALISED}
+            for group, rows in series.items() if group != "fcf_bridge"}
+
+
+def test_the_discontinued_result_leaves_the_normalised_figure_and_the_bridge_shows_it():
+    base = {"revenue": [100, 110, 120, 130], "ppe_net": [100, 100, 100, 100], "capex_ppe": [-10] * 4,
+            "dep_ppe": [10] * 4, "net_profit": [20, 21, 22, 23], "da_total": [10] * 4,
+            "lease_principal_paid": [-3] * 4}
+    plain = analysed(facts_of({**base, "discontinued_ops": [None] * 4}, years=YEARS))
+    marked = analysed(facts_of({**base, "discontinued_ops": [None, None, 40, -50]}, years=YEARS))
+
+    def at(out, group, name, year):
+        cell = out["series"][group][name][str(year)]
+        assert cell["value"] is not None, cell
+        return Decimal(cell["value"])
+
+    for year, result in ((2024, 40), (2025, -50)):
+        assert at(marked, "fcf_bridge", "discontinued_ops", year) == -result
+        figure_marked = at(marked, "cash", "fcf_normalised", year)
+        assert figure_marked == at(plain, "cash", "fcf_normalised", year) - result
+        assert at(marked, "fcf_bridge", "result", year) == at(marked, "cash", "fcf_normalised", year)
+    assert at(marked, "cash", "fcf_normalised", 2023) == at(plain, "cash", "fcf_normalised", 2023)
+    assert at(plain, "fcf_bridge", "discontinued_ops", 2024) == 0
+
+
 def test_the_warning_changes_no_figure():
     base = {"revenue": [100, 110, 120, 130], "ebit": [20, 22, 24, 26],
             "net_profit_attrib": [15, 16, 17, 18], "cfo": [30, 31, 32, 33],
             "capex_ppe": [-10, -10, -11, -11]}
     plain = analysed(facts_of({**base, "discontinued_ops": [None] * 4}, years=YEARS))
     marked = analysed(facts_of({**base, "discontinued_ops": [None, None, 40, 50]}, years=YEARS))
-    assert marked["series"] == plain["series"] and marked["averages"] == plain["averages"]
-    for key in ("counts", "stability", "normalised_fcf", "market"):
+    assert apart(marked["series"]) == apart(plain["series"]) and marked["averages"] == plain["averages"]
+    for key in ("counts", "stability", "fcf_cash_means", "market"):
         assert marked[key] == plain[key], key
     assert plain["warnings"] == [] and len(marked["warnings"]) == 2

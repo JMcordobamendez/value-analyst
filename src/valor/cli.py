@@ -2087,7 +2087,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("company")
     s.add_argument("--years", type=_years, default=10)
     s.add_argument("--fcf-window", type=int,
-                   help="years of the normalised FCF chosen by judgement (7 or more); needs --lynch")
+                   help="years of the cash FCF mean chosen by judgement (7 or more); needs --lynch")
     s.add_argument("--lynch", help="the Lynch category that justifies the window: "
                                    + ", ".join(LYNCH_CATEGORIES))
     s.add_argument("--cost-of-capital", default=format(COST_OF_CAPITAL, "f"),

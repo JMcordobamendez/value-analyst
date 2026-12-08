@@ -89,7 +89,7 @@ def test_the_judgement_window_options_are_checked(capsys, env):
 def test_a_window_longer_than_the_history_is_a_gap_in_the_answer(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "3")
     code, out = run(capsys, env, "metrics", "ACME", "--fcf-window", "7", "--lynch", "cyclical")
-    judged = out["normalised_fcf"]["fcf"]["judgement"]
+    judged = out["fcf_cash_means"]["fcf"]["judgement"]
     assert code == 0 and judged["value"] is None
     assert judged["reason"] == "insufficient_history:fcf_window7"
 
@@ -127,7 +127,7 @@ def test_the_lynch_category_must_be_one_of_the_six(capsys, env):
     assert code == 1 and out["error"] == "usage" and "not a Lynch category" in out["message"]
     for category in ("slow_grower", "asset_play"):
         code, out = run(capsys, env, "metrics", "ACME", "--fcf-window", "7", "--lynch", category)
-        assert code == 0 and out["normalised_fcf"]["judgement"]["lynch"] == category
+        assert code == 0 and out["fcf_cash_means"]["judgement"]["lynch"] == category
 
 
 def test_the_day_given_to_the_metrics_is_the_exchange_day_not_the_utc_one(

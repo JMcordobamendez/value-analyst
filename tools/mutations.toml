@@ -29317,3 +29317,98 @@ old = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g
 new = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y - 1)):'''
 tests = ["tests/test_fcf_normalised_bar.py"]
 note = "the finance leases are read in the year before"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/analysis.py"
+old = '''    "fcf_normalised": figures.fcf_normalised}'''
+new = '''    "fcf_normalised": capex.fcf}'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the growth of the normalised FCF is read from the cash figure"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/analysis.py"
+old = '''    "fcf_normalised": figures.fcf_normalised}'''
+new = '''    "fcf": figures.fcf_normalised}'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the growth keeps the old key fcf_yoy for the normalised figure"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/analysis.py"
+old = '''        "fcf_normalised": figures.fcf_normalised,
+        "fcf_normalised_before_leases": figures.fcf_normalised_before_leases,'''
+new = '''        "fcf_normalised": figures.fcf_normalised_before_leases,
+        "fcf_normalised_before_leases": figures.fcf_normalised,'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the two normalised figures of the cash group swap their keys"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/analysis.py"
+old = '''        "fcf_normalised_total_capex": figures.fcf_normalised_total_capex,
+        "fcf_normalised_total_capex_before_leases": figures.fcf_normalised_total_capex_before_leases,'''
+new = '''        "fcf_normalised_total_capex": figures.fcf_normalised_total_capex_before_leases,
+        "fcf_normalised_total_capex_before_leases": figures.fcf_normalised_total_capex,'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the two total-capex figures of the cash group swap their keys"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/analysis.py"
+old = '''        "fcf_normalised": figures.fcf_normalised,
+'''
+new = '''        "fcf_normalised": figures.fcf_normalised_total_capex,
+'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the headline reads the total-capex figure"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/analysis.py"
+old = '''        "fcf_normalised_total_capex_before_leases": figures.fcf_normalised_total_capex_before_leases,
+'''
+new = ''''''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the fourth normalised figure is left out of the cash group"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/analysis.py"
+old = '''(*figures.BRIDGE_ROWS, "result")'''
+new = '''figures.BRIDGE_ROWS'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the bridge group has no result row"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/analysis.py"
+old = '''partial(figures.bridge_row, row=row)'''
+new = '''partial(figures.bridge_row, row="net_profit")'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "every bridge key reads the profit row"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/analysis.py"
+old = '''        "fcf_cash_means": {'''
+new = '''        "normalised_fcf": {'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the mean keeps the old name"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/report.py"
+old = '''("fcf_normalised_yoy", "FCF normalizado, variación anual", "pct")'''
+new = '''("fcf_normalised_yoy", "FCF, variación anual", "pct")'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the report row of the growth keeps the old label"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/cli.py"
+old = '''help="years of the cash FCF mean chosen by judgement (7 or more); needs --lynch"'''
+new = '''help="years of the normalised FCF chosen by judgement (7 or more); needs --lynch"'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the help of --fcf-window loses the cash FCF wording"

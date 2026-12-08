@@ -346,7 +346,12 @@ def test_no_line_of_the_tables_of_apple_and_coca_cola_carries_a_raw_engine_code(
 def test_the_ten_year_growth_rows_of_a_real_company_leave_with_a_closing_line(report, name, kept):
     """C3 on the real engine's cells: if the engine stopped writing ``insufficient_history`` into them the
     rows would come back and this would fail."""
-    text = report[0][name]["tables"]["metrics_growth"]
+    tables = report[0][name]["tables"]
+    # the table is one block, or its parts when the footnotes of the normalised FCF row (Plan 9, Task 8:
+    # WMT) make it longer than a page; each part closes with the line
+    text = "\n".join(t for key, t in tables.items()
+                     if key == "metrics_growth" or key.startswith("metrics_growth_"))
+    assert text, sorted(tables)
     assert "| Ventas, CAGR 10 años |" not in text and "| BPA diluido, CAGR 10 años |" not in text
     assert "| Ventas, CAGR 5 años |" in text
     assert (f"- Sin datos por historia corta ({kept} ejercicios guardados): "

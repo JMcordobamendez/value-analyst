@@ -59,7 +59,7 @@ def q_of(cell):
 def test_the_answer_covers_the_requested_years_and_every_group_of_metrics():
     out = run(years=5)
     assert out["fiscal_years"] == [2019, 2020, 2021, 2022, 2023]
-    assert set(out["series"]) == {"returns", "cash", "solidity", "growth", "per_share"}
+    assert set(out["series"]) == {"returns", "cash", "fcf_bridge", "solidity", "growth", "per_share"}
     assert set(out["series"]["growth"]["revenue_yoy"]) == {"2019", "2020", "2021", "2022", "2023"}
     assert out["latest_balance"] == {"fiscal_year": 2023, "period_end": "2023-12-31"}
     assert out["cost_of_capital"] == "0.08" and COST_OF_CAPITAL == D("0.08")
@@ -75,7 +75,7 @@ def test_one_year_can_be_shown_and_the_windows_still_see_them_all():
     out = run(years=1)
     assert out["fiscal_years"] == [2023]
     assert set(out["series"]["growth"]["revenue_yoy"]) == {"2023"}
-    assert len(out["normalised_fcf"]["fcf"]["full"]["detail"]["years_used"]) == 11
+    assert len(out["fcf_cash_means"]["fcf"]["full"]["detail"]["years_used"]) == 11
 
 
 def test_the_default_is_ten_years_shown():
@@ -99,7 +99,7 @@ def test_growth_series_are_computed_year_by_year_from_the_stored_figures():
 
 
 def test_the_normalised_fcf_gives_the_last_five_and_the_full_period_with_their_years():
-    norm = run()["normalised_fcf"]
+    norm = run()["fcf_cash_means"]
     assert norm["fcf"]["last5"]["detail"]["years_used"] == [2019, 2020, 2021, 2022, 2023]
     assert len(norm["fcf"]["full"]["detail"]["years_used"]) == 11  # all the stored years, 2013 on
     assert norm["fcf"]["last5"]["mark"] == "✓E"
@@ -110,15 +110,15 @@ def test_the_normalised_fcf_gives_the_last_five_and_the_full_period_with_their_y
 
 def test_a_judgement_window_is_taken_with_its_lynch_category():
     out = run(fcf_window=8, lynch="cyclical")
-    judged = out["normalised_fcf"]["fcf"]["judgement"]
+    judged = out["fcf_cash_means"]["fcf"]["judgement"]
     assert len(judged["detail"]["years_used"]) == 8 and judged["mark"] == "✓EJ"
-    assert out["normalised_fcf"]["judgement"] == {"window": 8, "lynch": "cyclical"}
-    assert "judgement" in out["normalised_fcf"]["fcf_before_leases"]
+    assert out["fcf_cash_means"]["judgement"] == {"window": 8, "lynch": "cyclical"}
+    assert "judgement" in out["fcf_cash_means"]["fcf_before_leases"]
 
 
 def test_a_judgement_window_longer_than_the_stored_history_is_a_named_gap_not_an_error():
     out = run(fcf_window=13, lynch="cyclical", years=10)
-    judged = out["normalised_fcf"]["fcf"]["judgement"]
+    judged = out["fcf_cash_means"]["fcf"]["judgement"]
     assert judged["value"] is None and judged["reason"] == "insufficient_history:fcf_window13"
     assert judged.get("detail", {}).get("years_used") == []
 
@@ -212,7 +212,7 @@ def test_the_leases_and_conservative_yields_use_the_fcf_before_leases_and_the_pl
     extra = facts_of({"lease_principal_paid": [-5] * 12, "total_liabilities": [300] * 12,
                       "lease_current": [2] * 12, "lease_noncurrent": [8] * 12}, years=YEARS)
     out = analyse(company(), facts() + extra, quote(), FxBook({}), today=date(2024, 4, 5))
-    norm, market = out["normalised_fcf"], out["market"]
+    norm, market = out["fcf_cash_means"], out["market"]
     plain = D(norm["fcf"]["last5"]["value"])
     before = D(norm["fcf_before_leases"]["last5"]["value"])
     assert abs(before - plain - 5) < D("1e-9")  # the lease principal is the only difference
@@ -325,7 +325,9 @@ def test_the_cash_group_gives_the_hand_computed_values_of_each_line(rich_default
     assert maintenance == 4 and growth > 10  # the floor binds: growth capex is not maintenance
     assert set(c) == {"capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases",
                       "fcf_simple", "fcf_simple_before_leases", "fcf_minus_sbc", "cash_conversion",
-                      "accruals", "capex_revenue", "sbc_revenue"}
+                      "accruals", "capex_revenue", "sbc_revenue", "fcf_normalised",
+                      "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+                      "fcf_normalised_total_capex_before_leases"}
     near(c["capex"]["2023"], D(10))
     near(c["growth_capex"]["2023"], growth)
     near(c["maintenance_capex"]["2023"], maintenance)
@@ -366,21 +368,25 @@ def test_the_solidity_group_gives_the_hand_computed_values_of_each_line(rich_def
 
 def test_the_growth_group_takes_each_rate_from_its_own_series(rich_default):
     gr = rich_default["series"]["growth"]
-    assert set(gr) == {f"{n}_{k}" for n in ("revenue", "ebit", "eps_diluted", "fcf")
+    assert set(gr) == {f"{n}_{k}" for n in ("revenue", "ebit", "eps_diluted", "fcf_normalised")
                        for k in ("yoy", "cagr3", "cagr5", "cagr10")}
+    # the normalised figure needs the D&A, which RICH does not give: the same company with 12 a year
+    with_da = analyse(company(), facts_of({**RICH, "da_total": [12] * 12}, years=YEARS), quote(),
+                      FxBook({}), today=date(2024, 4, 5), years=12)["series"]["growth"]
 
-    def fcf(y):
-        return rich("cfo", y) - 5 - expected_maintenance(y)[0]
+    def fcf(y):  # profit + D&A - lease principal - maintenance capex
+        return rich("net_profit", y) + 12 - 5 - expected_maintenance(y)[0]
 
     def cagr(start, end, n):
         return ((end / start).ln() / n).exp() - 1
 
-    for name, line in (("revenue", None), ("ebit", None), ("eps_diluted", None), ("fcf", fcf)):
+    for name, line in (("revenue", None), ("ebit", None), ("eps_diluted", None), ("fcf_normalised", fcf)):
         def at(y, name=name, line=line):
             return line(y) if line else rich(name, y)
-        near(gr[f"{name}_yoy"]["2023"], at(2023) / at(2022) - 1)
+        rates = with_da if line else gr
+        near(rates[f"{name}_yoy"]["2023"], at(2023) / at(2022) - 1)
         for n in (3, 5, 10):
-            near(gr[f"{name}_cagr{n}"]["2023"], cagr(at(2023 - n), at(2023), n))
+            near(rates[f"{name}_cagr{n}"]["2023"], cagr(at(2023 - n), at(2023), n))
     assert gr["revenue_yoy"]["2023"]["value"] != gr["ebit_yoy"]["2023"]["value"]
 
 
@@ -426,14 +432,14 @@ def test_the_top_level_shape_and_the_company_fields_are_exact():
     out = run_rich(years=5)
     assert set(out) == {"company", "ticker", "currency", "fetched_on", "fiscal_years", "history",
                         "latest_balance", "series", "counts", "stability", "averages",
-                        "normalised_fcf", "market", "xbrl_lag", "warnings", "cost_of_capital",
+                        "fcf_cash_means", "market", "xbrl_lag", "warnings", "cost_of_capital",
                         "window_minimum_years"}
     assert (out["company"], out["ticker"], out["currency"], out["fetched_on"]) == (
         "Synth", "SYN", "USD", "2026-10-21")
     assert out["history"] == {"first_year": 2012, "years_with_data": 12}
     assert set(out["counts"]) == {"falling_revenue_years", "falling_eps_years"}
-    assert set(out["normalised_fcf"]) == {"fcf", "fcf_before_leases", "judgement"}
-    assert set(out["normalised_fcf"]["fcf"]) == {"last5", "full"}
+    assert set(out["fcf_cash_means"]) == {"fcf", "fcf_before_leases", "judgement"}
+    assert set(out["fcf_cash_means"]["fcf"]) == {"last5", "full"}
     assert set(out["market"]) == {"quote", "price", "shares", "market_cap", "per_share_guard",
                                   "ev", "yields", "ratios"}
     assert set(out["market"]["yields"]) == {
@@ -469,7 +475,7 @@ def test_the_market_block_values_are_the_hand_computed_ones(rich_default):
     assert ev["pension_associates"] == D(1049)
     # cap + all liabilities 300 - client obligations 65 + minorities 20 - liquid 75
     assert ev["conservative"] == D(1180)
-    norm = rich_default["normalised_fcf"]
+    norm = rich_default["fcf_cash_means"]
     for key, flow, which in (("fcf_yield_adjusted_last5", norm["fcf"]["last5"], "adjusted"),
                              ("fcf_yield_conservative_full", norm["fcf_before_leases"]["full"],
                               "conservative")):
@@ -504,11 +510,11 @@ def test_years_only_trims_what_is_shown_and_never_the_windows():
     assert short["fiscal_years"] == [2021, 2022, 2023]
     assert set(short["series"]["returns"]["roe"]) == {"2021", "2022", "2023"}
     for key in ("fcf", "fcf_before_leases"):
-        assert short["normalised_fcf"][key] == full["normalised_fcf"][key]
-    assert short["normalised_fcf"]["fcf"]["full"]["detail"]["years_used"] == list(range(2013, 2024))
+        assert short["fcf_cash_means"][key] == full["fcf_cash_means"][key]
+    assert short["fcf_cash_means"]["fcf"]["full"]["detail"]["years_used"] == list(range(2013, 2024))
     assert short["averages"] == full["averages"]
     assert short["counts"] == full["counts"] and short["stability"] == full["stability"]
-    judged = run_rich(years=3, fcf_window=7, lynch="cyclical")["normalised_fcf"]["fcf"]["judgement"]
+    judged = run_rich(years=3, fcf_window=7, lynch="cyclical")["fcf_cash_means"]["fcf"]["judgement"]
     assert judged["detail"]["years_used"] == list(range(2017, 2024)) and judged["mark"] == "✓EJ"
     assert short["market"] == full["market"]
 
@@ -520,7 +526,7 @@ LYNCH = ("slow_grower", "stalwart", "fast_grower", "cyclical", "turnaround", "as
 def test_only_the_six_lynch_categories_justify_a_window():
     for category in LYNCH:
         out = run(fcf_window=8, lynch=category)
-        assert out["normalised_fcf"]["judgement"] == {"window": 8, "lynch": category}
+        assert out["fcf_cash_means"]["judgement"] == {"window": 8, "lynch": category}
     for wrong in ("", "growth", "Cyclical", "cyclical "):
         with pytest.raises(AnalysisError, match="Lynch category") as err:
             run(fcf_window=8, lynch=wrong)
@@ -627,7 +633,7 @@ def test_a_missing_report_is_named_in_the_windows_the_counts_and_the_footnotes()
     # the 2019 figures read the 2018 balance: the window is voided, not shrunk to four years
     assert out["averages"]["roic"]["last5"]["value"] is None
     assert out["averages"]["roic"]["last5"]["reason"] == "filing_missing:total_equity@2018"
-    assert out["normalised_fcf"]["fcf"]["last5"]["reason"] == "filing_missing:ppe_net@2018"
+    assert out["fcf_cash_means"]["fcf"]["last5"]["reason"] == "filing_missing:ppe_net@2018"
     # the count does not compare 2017 with 2019 as if they were consecutive years
     assert out["counts"]["falling_revenue_years"]["reason"] == "filing_missing:revenue@2018"
     tables = metrics_tables(out)

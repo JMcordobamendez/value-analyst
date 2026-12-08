@@ -17,6 +17,7 @@ from valor.calc import Grid, Val
 from valor.fx import FxBook
 from valor.metrics import blocks, capex, growth, ratios, returns
 from valor.metrics import market as mk
+from valor.metrics import normalised as figures
 from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
 from valor.model import Fact
 from valor.store import Company, QuoteRow
@@ -40,7 +41,7 @@ def _line(name: str) -> Yearly:
 
 GROWTH_SERIES: dict[str, growth.Series] = {
     "revenue": growth.revenue, "ebit": growth.ebit, "eps_diluted": growth.eps_diluted,
-    "fcf": capex.fcf}
+    "fcf_normalised": figures.fcf_normalised}
 
 YEARLY: dict[str, dict[str, Yearly]] = {
     "returns": {
@@ -54,8 +55,13 @@ YEARLY: dict[str, dict[str, Yearly]] = {
         "fcf_before_leases": capex.fcf_before_leases, "fcf_simple": capex.fcf_simple,
         "fcf_simple_before_leases": capex.fcf_simple_before_leases,
         "fcf_minus_sbc": capex.fcf_minus_sbc, "cash_conversion": ratios.cash_conversion,
+        "fcf_normalised": figures.fcf_normalised,
+        "fcf_normalised_before_leases": figures.fcf_normalised_before_leases,
+        "fcf_normalised_total_capex": figures.fcf_normalised_total_capex,
+        "fcf_normalised_total_capex_before_leases": figures.fcf_normalised_total_capex_before_leases,
         "accruals": ratios.accruals, "capex_revenue": ratios.capex_revenue,
         "sbc_revenue": ratios.sbc_revenue},
+    "fcf_bridge": {row: partial(figures.bridge_row, row=row) for row in (*figures.BRIDGE_ROWS, "result")},
     "solidity": {
         "financial_debt": blocks.financial_debt, "liquid": blocks.liquid,
         "net_debt": blocks.net_debt,
@@ -229,7 +235,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
             "roic": {k: _d(v) for k, v in growth.stability("roic", [
                 (y, returns.roic(g, y)) for y in stored]).items()}},
         "averages": averages,
-        "normalised_fcf": {
+        "fcf_cash_means": {
             **{name: {k: _d(v) for k, v in windows.items()} for name, windows in norm.items()},
             "judgement": ({"window": fcf_window, "lynch": lynch} if fcf_window else None)},
         "market": {
