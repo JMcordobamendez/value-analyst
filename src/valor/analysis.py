@@ -154,7 +154,8 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
         raise AnalysisError("usage", f"a window by judgement must be at least {WINDOW_MIN} years, "
                                      f"not {fcf_window}")
     g = Grid(facts, (company.detail or {}).get("basis_events", ()),
-             standard=company.accounting_standard)
+             standard=company.accounting_standard,
+             possible_adjustments=(company.detail or {}).get("possible_adjustments"))
     stored = g.years  # the windows, means, counts and stability look at all of them
     if not stored:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")

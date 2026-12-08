@@ -120,7 +120,8 @@ def compare(entries: list[Entry], not_covered: list[dict[str, str]], *, today: d
             skipped.append({"company": entry.company.name, "reason": f"{exc.code}: {exc}"})
             continue
         g = Grid(entry.facts, (entry.company.detail or {}).get("basis_events", ()),
-                 standard=entry.company.accounting_standard)
+                 standard=entry.company.accounting_standard,
+                 possible_adjustments=(entry.company.detail or {}).get("possible_adjustments"))
         covered.append((entry, analysis, amounts(entry, g, analysis["latest_balance"]["fiscal_year"],
                                                   today)))
     rows: list[dict[str, Any]] = [

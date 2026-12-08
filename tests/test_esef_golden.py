@@ -374,3 +374,45 @@ def test_a_report_that_only_mentions_combined_statements_in_passing_flags_no_yea
         text = " ".join(open(docs[-1].text_path, encoding="utf-8").read().split())
         assert "combined financial statements as included in the listing prospectus" in text
     assert [k for k, f in world.facts.items() if Flag.CARVE_OUT in f.flags] == []
+
+
+def scan_of(world) -> dict:
+    assert "possible_adjustments" in world.company.detail  # a missing key is a failed assertion
+    return world.company.detail["possible_adjustments"]
+
+
+def test_a_fetch_stores_the_scan_of_the_possible_adjustments(world):
+    stored = scan_of(world)
+    assert isinstance(stored, dict)
+    assert all(set(e) == {"concept", "term"} for entries in stored.values() for e in entries)
+
+
+def test_pluxees_66_millions_are_a_possible_adjustment_the_mapping_does_not_read(world):
+    if world.spec["lei"] != COMPANIES["PLUXEE"]["lei"]:
+        pytest.skip("only Pluxee tags the sale of a stake with this concept")
+    entries = scan_of(world)["2024"]
+    assert {"concept": "GainsLossesOnDisposalsOfInvestments", "term": "disposal_investments"} in entries
+    fact = world.facts.get(("disposal_gains_investments", 2024))
+    assert fact is None or fact.value is None  # the mapping does not read it
+
+
+PROCEEDS = ("ProceedsFromDisposalsOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwill"
+            "InvestmentPropertyAndOtherNoncurrentAssets")
+SCANNED = {  # measured on the frozen fixtures, 2026-12-08: fiscal year -> (term, concept), in order
+    "INDITEX": {},
+    "DIAGEO": {"2025": [("disposal_investments", "IncreaseDecreaseThroughDisposalOfSubsidiary")]},
+    "UNILEVER": {year: [("discontinued", "ComprehensiveIncomeFromDiscontinuedOperations"),
+                        ("discontinued",
+                         "ProfitLossFromDiscontinuedOperationsAttributableToNoncontrollingInterests")]
+                 for year in ("2023", "2024", "2025")},
+    "PLUXEE": {"2023": [("disposal_investments", PROCEEDS)],
+               "2024": [("disposal_investments", "GainsLossesOnDisposalsOfInvestments"),
+                        ("disposal_investments", PROCEEDS)],
+               "2026": [("disposal_investments", PROCEEDS)]},
+}
+
+
+def test_the_scan_of_each_frozen_company_is_the_one_measured(world):
+    name = next(k for k, v in COMPANIES.items() if v["lei"] == world.spec["lei"])
+    stored = scan_of(world)
+    assert {y: [(e["term"], e["concept"]) for e in entries] for y, entries in stored.items()} == SCANNED[name]

@@ -28,6 +28,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
 from valor.derive import derive
@@ -295,6 +296,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "last_annual": {"accession": newest.row.filing_id, "form": "ESEF", "filed": newest.row.day,
                             "period_end": window[-1].isoformat()},
             "basis_events": detect_basis_events(raw, result.labels, facts, "ifrs-full"),
+            "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},

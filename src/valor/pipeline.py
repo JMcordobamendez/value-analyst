@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping
 from valor.cover import cover_count, last_annual_report, xbrl_lag
@@ -319,6 +320,7 @@ def _store_run(
             "currency_tie": list(result.currency_tie),
             "cover_count": cover_count(raw_all), "last_annual": last_annual_report(raw_all),
             "basis_events": detect_basis_events(raw_all, result.labels, facts, standard),
+            "possible_adjustments": possible_adjustments(raw_all, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, standard), "xbrl_lag": xbrl_lag(sub.filings, raw),
         }))
     store.replace_facts(company_id, Source.SEC_XBRL, [*facts, *interim_facts])

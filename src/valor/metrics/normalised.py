@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import replace
 from decimal import Decimal
 
-from valor.calc import Grid, Val, calc, missing
+from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing
 from valor.metrics.blocks import leases_inside_debt
 from valor.metrics.capex import lease_principal, maintenance_capex, total_capex
 from valor.model import NOT_TAGGED, Flag
@@ -157,6 +157,22 @@ def rows(g: Grid, y: int, *, whole_capex: bool, charge_lease: bool) -> dict[str,
             "capex": capex_charge(g, y, whole=whole_capex)}
 
 
+POSSIBLE_NOTE = "possible_untagged_adjustment:"
+POSSIBLE_TERMS = (("impairment", IMPAIRMENT_LINES), ("disposal_assets", ("disposal_gains_assets",)),
+                  ("disposal_investments", ("disposal_gains_investments",)),
+                  ("discontinued", ("discontinued_ops",)))
+
+
+def possible_untagged(g: Grid, y: int) -> list[str]:
+    """One note for each concept of the filing that may hold an adjustment of a term the filer does not tag
+    (an assumed zero in every line it reads): the figure is judged and says which concept."""
+    notes: list[str] = []
+    for term, lines in POSSIBLE_TERMS:
+        if all(f"{ASSUMED_ZERO}{line}@{y}" in g.opt(line, y).notes for line in lines):
+            notes += [f"{POSSIBLE_NOTE}{concept}" for concept in g.possible(y, term)]
+    return notes
+
+
 IMPAIRMENTS_RECUR = "impairments_recur"  # the note of A3: they are added back, and they are habitual
 
 
@@ -164,7 +180,9 @@ def _figure(g: Grid, y: int, name: str, *, whole_capex: bool, charge_lease: bool
     terms = rows(g, y, whole_capex=whole_capex, charge_lease=charge_lease)
     last = bool(g.years) and y == g.years[-1]  # the note speaks of the last stored year only
     notes = [IMPAIRMENTS_RECUR] if last and recurs(g, y) else []
-    return calc(f"{name}@{y}", _sum, *terms.values(), notes=notes)
+    possible = possible_untagged(g, y)
+    return calc(f"{name}@{y}", _sum, *terms.values(), flags=[Flag.JUDGEMENT] if possible else (),
+                notes=[*notes, *possible])
 
 
 def fcf_normalised(g: Grid, y: int) -> Val:

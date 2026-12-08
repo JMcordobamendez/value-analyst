@@ -29021,3 +29021,283 @@ new = '''    terms = {**rows(g, y, whole_capex=whole_capex, charge_lease=charge_
              **({"lease_principal": calc("x", _zero)} if whole_capex and leases_inside_debt(g, y) else {})}'''
 tests = ["tests/test_fcf_normalised.py"]
 note = "the total-capex variants lose the judgement and the note in a year whose debt holds the leases"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if f.start is None or not is_annual_duration(f.start, f.end) or f.value == 0:'''
+new = '''        if f.start is None or not is_annual_duration(f.start, f.end):'''
+tests = ["tests/test_adjustments.py"]
+note = "a tagged zero is listed as a possible adjustment"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if f.start is None or not is_annual_duration(f.start, f.end) or f.value == 0:'''
+new = '''        if f.start is None or f.value == 0:'''
+tests = ["tests/test_adjustments.py"]
+note = "a fact of a quarter-long period is scanned"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if f.concept in read or f.concept in gates:'''
+new = '''        if f.concept in gates:'''
+tests = ["tests/test_adjustments.py"]
+note = "a concept a line reads is listed as a possible adjustment"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if f.concept in read or f.concept in gates:'''
+new = '''        if f.concept in read:'''
+tests = ["tests/test_adjustments.py"]
+note = "a concept used as a gate is listed as a possible adjustment"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if not is_standard_concept(f.concept) or not is_annual_form(f.form):
+            continue'''
+new = '''        if not is_annual_form(f.form):
+            continue'''
+tests = ["tests/test_adjustments.py"]
+note = "a company extension is scanned"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if not is_standard_concept(f.concept) or not is_annual_form(f.form):
+            continue'''
+new = '''        if not is_standard_concept(f.concept):
+            continue'''
+tests = ["tests/test_adjustments.py"]
+note = "a quarterly report is scanned"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''    return {str(year): [{"concept": name, "term": term} for term, name in sorted(entries)]
+            for year, entries in sorted(found.items())}'''
+new = '''    return {str(year): [{"concept": name, "term": term} for term, name in entries]
+            for year, entries in sorted(found.items())}'''
+tests = ["tests/test_adjustments.py"]
+note = "the entries of a year come in no order"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''    return {str(year): [{"concept": name, "term": term} for term, name in sorted(entries)]
+            for year, entries in sorted(found.items())}'''
+new = '''    return {str(year): [{"concept": name, "term": term} for term, name in sorted(entries)]
+            for year, entries in found.items()}'''
+tests = ["tests/test_adjustments.py"]
+note = "the years come in the order they were found"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''    if name in NEVER_NAMES or any(word in name for word in NEVER_WORDS):'''
+new = '''    if name in NEVER_NAMES:'''
+tests = ["tests/test_adjustments.py"]
+note = "an inventory write-down is a hint"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''    if "Discontinued" in name and "NotDiscontinued" not in name:'''
+new = '''    if "Discontinued" in name:'''
+tests = ["tests/test_adjustments.py"]
+note = "a disposal group that is not a discontinued operation is a discontinued term"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        return "disposal_investments" if any(w in name for w in INVESTMENT_WORDS) else "disposal_assets"'''
+new = '''        return "disposal_assets"'''
+tests = ["tests/test_adjustments.py"]
+note = "a sale of a business is a disposal of assets"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''    if "Disposal" in name or ("Sale" in name and ("GainLoss" in name or "GainsLosses" in name)):'''
+new = '''    if "Disposal" in name or ("Sale" in name and "GainLoss" in name):'''
+tests = ["tests/test_adjustments.py"]
+note = "a GainsLosses name of a sale is not a hint"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''    if "Disposal" in name or ("Sale" in name and ("GainLoss" in name or "GainsLosses" in name)):'''
+new = '''    if "Disposal" in name or "Sale" in name:'''
+tests = ["tests/test_adjustments.py"]
+note = "any sale is a hint"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/calc.py"
+old = '''        return [e["concept"] for e in self._possible.get(y, ()) if e["term"] == term]'''
+new = '''        return [e["concept"] for e in self._possible.get(y, ())]'''
+tests = ["tests/test_fcf_possible.py"]
+note = "the grid gives the concepts of every term"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/calc.py"
+old = '''        return [e["concept"] for e in self._possible.get(y, ()) if e["term"] == term]'''
+new = '''        return [e["concept"] for es in self._possible.values() for e in es if e["term"] == term]'''
+tests = ["tests/test_fcf_possible.py"]
+note = "the grid gives the concepts of every year"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''        if all(f"{ASSUMED_ZERO}{line}@{y}" in g.opt(line, y).notes for line in lines):'''
+new = '''        if True:'''
+tests = ["tests/test_fcf_possible.py"]
+note = "a term the filer does tag is still flagged"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''        if all(f"{ASSUMED_ZERO}{line}@{y}" in g.opt(line, y).notes for line in lines):'''
+new = '''        if any(f"{ASSUMED_ZERO}{line}@{y}" in g.opt(line, y).notes for line in lines):'''
+tests = ["tests/test_fcf_possible.py"]
+note = "an impairment is flagged when only one of its three lines is untagged"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''        if all(f"{ASSUMED_ZERO}{line}@{y}" in g.opt(line, y).notes for line in lines):'''
+new = '''        if all(g.opt(line, y).value == 0 for line in lines):'''
+tests = ["tests/test_fcf_possible.py"]
+note = "a tagged zero counts as an untagged line"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(f"{name}@{y}", _sum, *terms.values(), flags=[Flag.JUDGEMENT] if possible else (),'''
+new = '''    return calc(f"{name}@{y}", _sum, *terms.values(), flags=(),'''
+tests = ["tests/test_fcf_possible.py"]
+note = "a possible adjustment is noted and not judged"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''                notes=[*notes, *possible])'''
+new = '''                notes=notes)'''
+tests = ["tests/test_fcf_possible.py"]
+note = "a possible adjustment judges the figure and does not say which concept"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''POSSIBLE_NOTE = "possible_untagged_adjustment:"'''
+new = '''POSSIBLE_NOTE = "possible_untagged_adjustment_"'''
+tests = ["tests/test_fcf_possible.py"]
+note = "the note changes its name"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''POSSIBLE_TERMS = (("impairment", IMPAIRMENT_LINES), ("disposal_assets", ("disposal_gains_assets",)),'''
+new = '''POSSIBLE_TERMS = (("impairment", IMPAIRMENT_LINES[:2]), ("disposal_assets", ("disposal_gains_assets",)),'''
+tests = ["tests/test_fcf_possible.py"]
+note = "the impairment term ignores its intangibles line"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''                  ("discontinued", ("discontinued_ops",)))'''
+new = '''                  ("discontinued", ("disposal_gains_assets",)))'''
+tests = ["tests/test_fcf_possible.py"]
+note = "the discontinued term reads the wrong line"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''                  ("disposal_investments", ("disposal_gains_investments",)),'''
+new = '''                  ("disposal_investments", ("disposal_gains_assets",)),'''
+tests = ["tests/test_fcf_possible.py"]
+note = "the investments term reads the assets line"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/analysis.py"
+old = '''             possible_adjustments=(company.detail or {}).get("possible_adjustments"))'''
+new = '''             possible_adjustments=None)'''
+tests = ["tests/test_fcf_possible.py"]
+note = "analyse drops the stored scan"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/compare.py"
+old = '''                 possible_adjustments=(entry.company.detail or {}).get("possible_adjustments"))'''
+new = '''                 possible_adjustments=None)'''
+tests = ["tests/test_fcf_possible.py"]
+note = "compare drops the stored scan"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/reasons.py"
+old = '''    _note("possible_untagged_adjustment", "la empresa etiqueta'''
+new = '''    _note("possible_untagged_adjustment_x", "la empresa etiqueta'''
+tests = ["tests/test_fcf_possible.py"]
+note = "the family of the note changes its prefix"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/reasons.py"
+old = '''"puede incluirlo sin corregir"),'''
+new = '''"puede incluirlo"),'''
+tests = ["tests/test_fcf_possible.py"]
+note = "the sentence of the note loses its ending"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/pipeline.py"
+old = '''            "possible_adjustments": possible_adjustments(raw_all, chart, mapping, result.labels),'''
+new = '''            "possible_adjustments_x": possible_adjustments(raw_all, chart, mapping, result.labels),'''
+tests = ["tests/test_adjustments_stored.py"]
+note = "the SEC fetch does not store the scan"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/esef/pipeline.py"
+old = '''            "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),'''
+new = '''            "possible_adjustments_x": possible_adjustments(raw, chart, mapping, result.labels),'''
+tests = ["tests/test_esef_golden.py"]
+note = "the ESEF fetch does not store the scan"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''                notes=[*notes, *possible])'''
+new = '''                notes=[*possible, *notes])'''
+tests = ["tests/test_fcf_possible.py"]
+note = "the possible-adjustment notes go before the recurrence note"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/analysis.py"
+old = '''             standard=company.accounting_standard,'''
+new = '''             standard=None,'''
+tests = ["tests/test_fcf_lease_gap.py"]
+note = "analyse does not hand the company's standard to its grid (replaces the p9-2 row the new keyword moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/compare.py"
+old = '''                 standard=entry.company.accounting_standard,'''
+new = '''                 standard=None,'''
+tests = ["tests/test_fcf_lease_gap.py"]
+note = "compare does not hand the company's standard to its grid (replaces the p9-2 row the new keyword moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(f"{name}@{y}", _sum, *terms.values(), flags=[Flag.JUDGEMENT] if possible else (),'''
+new = '''    return calc(f"{name}@{y}", _sum, *list(terms.values())[1:], flags=[Flag.JUDGEMENT] if possible else (),'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the profit is left out of the sum (replaces the p9-5 row the new flags keyword moved)"

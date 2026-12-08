@@ -181,7 +181,8 @@ class Grid:
     """The annual figures of one company: lookups by chart line and fiscal year."""
 
     def __init__(self, facts: Iterable[Fact], basis_events: Sequence[Mapping[str, Any]] = (),
-                 chart: Chart | None = None, *, standard: str | None = None):
+                 chart: Chart | None = None, *, standard: str | None = None,
+                 possible_adjustments: Mapping[str, Sequence[Mapping[str, str]]] | None = None):
         annual = [f for f in facts if Flag.INTERIM not in f.flags]
         self._facts: dict[tuple[str, int], Fact] = {}
         for f in annual:
@@ -191,6 +192,9 @@ class Grid:
             self._facts[key] = f
         self._chart = chart
         self.standard = standard  # "ifrs-full", "us-gaap" or None: the company's, not a line's
+        # fiscal year -> the concepts of its filings no line reads whose name may be an adjustment (A1)
+        self._possible = {int(year): [dict(e) for e in entries]
+                          for year, entries in (possible_adjustments or {}).items()}
         # a year only a PDF reports: the weakest state of its figures, which an assumed zero takes
         self._pdf_years: dict[int, Status] = {}
         by_year: dict[int, list[Fact]] = {}
@@ -257,6 +261,10 @@ class Grid:
         self.v(line, year)  # a typo must fail loudly, never read as "no concept" (see ``v``)
         fact = self._facts.get((line, year))
         return None if fact is None else fact.concept
+
+    def possible(self, y: int, term: str) -> list[str]:
+        """The concepts of year ``y`` that no line reads and whose name says they may be of ``term``."""
+        return [e["concept"] for e in self._possible.get(y, ()) if e["term"] == term]
 
     def opt(self, line: str, year: int) -> Val:
         """The figure, or 0 for a line the filer does not tag (the spec: "tratada como 0").
