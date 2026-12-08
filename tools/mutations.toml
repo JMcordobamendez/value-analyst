@@ -28619,3 +28619,263 @@ old = '''    name = f"associates_adjustment@{y}"'''
 new = '''    name = f"associates_adjust@{y}"'''
 tests = ["tests/test_fcf_normalised_associates.py"]
 note = "the emitted name is renamed"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(name, lambda a, i: Decimal(0) - a - i, assets, g.opt("disposal_gains_investments", y))'''
+new = '''    return calc(name, lambda a, i: Decimal(0) - a + i, assets, g.opt("disposal_gains_investments", y))'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a gain on a sold business is added instead of taken out"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    if discontinued_year(g, y):  # the sale of the business is inside the discontinued result'''
+new = '''    if False:  # the sale of the business is inside the discontinued result'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a discontinued year reads the gain on the sold business a second time"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(name, _negate, result, flags=[Flag.JUDGEMENT], notes=["discontinued_ops_year"])'''
+new = '''        return calc(name, _negate, result, flags=[], notes=["discontinued_ops_year"])'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a discontinued year is not judged"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    if leases_inside_debt(g, y):
+        return calc(f"lease_principal_charged@{y}", _zero,'''
+new = '''    if False:
+        return calc(f"lease_principal_charged@{y}", _zero,'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the lease principal is charged again where the debt holds the leases"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    if not charged:
+        return calc(f"lease_principal_not_charged@{y}", _zero)'''
+new = '''    if charged:
+        return calc(f"lease_principal_not_charged@{y}", _zero)'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the before-leases twin charges the principal and the headline does not"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    if whole:
+        return calc(f"capex_charged@{y}", _negate, total_capex(g, y))'''
+new = '''    if not whole:
+        return calc(f"capex_charged@{y}", _negate, total_capex(g, y))'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the headline charges the whole capex and the twin the maintenance one"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''                  if _figure(g, y, name, whole_capex=whole, charge_lease=charge).value is not None),'''
+new = '''                  if _figure(g, y, name, whole_capex=whole, charge_lease=charge).value is None),'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the bridge shows the first variant that has no figure"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    notes = [IMPAIRMENTS_RECUR] if last and recurs(g, y) else []'''
+new = '''    notes = [IMPAIRMENTS_RECUR] if recurs(g, y) else []'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the note of recurring impairments goes on the figures of every year that recurs"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    notes = [IMPAIRMENTS_RECUR] if last and recurs(g, y) else []'''
+new = '''    notes = [IMPAIRMENTS_RECUR] if last else []'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the note of recurring impairments goes on the last year even when they do not recur"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(name, lambda a, i: Decimal(0) - a - i, assets, g.opt('''
+new = '''    return calc(name, lambda a, i: Decimal(0) + a - i, assets, g.opt('''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a gain on assets is added instead of taken out"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(name, _negate, assets)'''
+new = '''        return calc(name, _zero, assets)'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a discontinued year leaves the gain on assets in"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(name, _negate, result, flags=[Flag.JUDGEMENT], notes=["discontinued_ops_year"])'''
+new = '''        return calc(name, _zero, result, flags=[Flag.JUDGEMENT], notes=["discontinued_ops_year"])'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a discontinued year does not take its result out"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(name, _negate, result, flags=[Flag.JUDGEMENT], notes=["discontinued_ops_year"])'''
+new = '''        return calc(name, _negate, result, flags=[Flag.JUDGEMENT], notes=[])'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a discontinued year does not say so"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    return value is not None and value != 0
+'''
+new = '''    return value is not None
+'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a tagged zero of discontinued operations is a discontinued year"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(f"lease_principal_charged@{y}", _zero, flags=[Flag.JUDGEMENT],
+                    notes=["leases_inside_debt"])'''
+new = '''        return calc(f"lease_principal_charged@{y}", _zero, flags=[Flag.JUDGEMENT],
+                    notes=[])'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the year with the leases in the debt does not say so"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(f"lease_principal_charged@{y}", _zero, flags=[Flag.JUDGEMENT],'''
+new = '''        return calc(f"lease_principal_charged@{y}", _zero, flags=[],'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the year with the leases in the debt is not judged"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(f"lease_principal_charged@{y}", _negate, lease_principal(g, y))'''
+new = '''    return calc(f"lease_principal_charged@{y}", _zero, lease_principal(g, y))'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the lease principal is never charged"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(f"lease_principal_charged@{y}", _negate, lease_principal(g, y))'''
+new = '''    return calc(f"lease_principal_charged@{y}", lambda x: x, lease_principal(g, y))'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the lease principal is added instead of charged"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(f"capex_charged@{y}", _negate, maintenance_capex(g, y))'''
+new = '''    return calc(f"capex_charged@{y}", lambda x: x, maintenance_capex(g, y))'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the maintenance capex is added instead of charged"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(f"capex_charged@{y}", _negate, total_capex(g, y))'''
+new = '''        return calc(f"capex_charged@{y}", lambda x: x, total_capex(g, y))'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the whole capex is added instead of charged"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    last = bool(g.years) and y == g.years[-1]'''
+new = '''    last = bool(g.years) and y != g.years[-1]'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the recurrence note goes on every year but the last"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''                 next(iter(VARIANTS)))'''
+new = '''                 list(VARIANTS)[-1])'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a bridge with no figure shows the last variant"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''detail={"which": which})'''
+new = '''detail={"which": "fcf_normalised"})'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the bridge always says the headline"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''VARIANTS = {"fcf_normalised": (False, True), "fcf_normalised_before_leases": (False, False),
+            "fcf_normalised_total_capex": (True, True),'''
+new = '''VARIANTS = {"fcf_normalised": (False, True), "fcf_normalised_total_capex": (True, True),
+            "fcf_normalised_before_leases": (False, False),'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the variants are not in the order of the spec"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''            "discontinued_ops": discontinued_ops(g, y), "associates": associates(g, y),'''
+new = '''            "discontinued_ops": discontinued_ops(g, y), "associates": associates(g, y) if False else associates(g, y - 1),'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the associates of the previous year are used"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''"da": g.v("da_total", y),'''
+new = '''"da": g.v("da_total", y - 1),'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the D&A of the previous year is used"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(f"{name}@{y}", _sum, *terms.values(), notes=notes)'''
+new = '''    return calc(f"{name}@{y}", _sum, *list(terms.values())[1:], notes=notes)'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the profit is left out of the sum"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/reasons.py"
+old = '''hay operaciones interrumpidas en el año: su resultado sale'''
+new = '''hay operaciones interrumpidas: su resultado sale'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the discontinued note loses a clause"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/reasons.py"
+old = '''_note("discontinued_ops_year", "hay'''
+new = '''_gap("discontinued_ops_year", "hay'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the discontinued note is a gap"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/reasons.py"
+old = '''"capex_charged": "Capex restado"'''
+new = '''"capex_charged": "Capex"'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the capex row loses its Spanish name"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/reasons.py"
+old = '''"fcf_normalised_before_leases": "FCF normalizado antes de arrendamientos"'''
+new = '''"fcf_normalised_before_leases": "FCF normalizado antes"'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a figure loses its Spanish name"

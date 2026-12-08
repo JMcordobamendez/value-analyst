@@ -217,6 +217,10 @@ FAMILIES: tuple[Family, ...] = (
     _note("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
     _note("floor_from_da_total", "el suelo usa la depreciación y amortización conjunta"),
     _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
+    _note("discontinued_ops_year", "hay operaciones interrumpidas en el año: su resultado sale del FCF "
+                                   "normalizado, pero las amortizaciones, los deterioros y el capex del "
+                                   "año pueden incluirlas; la cifra de ese año no es fiable sin leer la "
+                                   "nota"),
     _note("impairments_inside_da", "la amortización que se suma ya incluye los deterioros: no se suman "
                                    "otra vez"),
     _note("impairments_largest_of_several", "la empresa etiqueta varios deterioros y no se sabe si uno "
@@ -344,6 +348,15 @@ DERIVED_NAMES_ES = {
     "net_debt_own_cash_ebit": "Deuda neta / EBIT (solo caja propia)",
     "impairments_added_back": "Deterioros sumados de vuelta",
     "associates_adjustment": "Ajuste por participadas",
+    "fcf_normalised": "FCF normalizado",
+    "fcf_normalised_before_leases": "FCF normalizado antes de arrendamientos",
+    "fcf_normalised_total_capex": "FCF normalizado con todo el capex",
+    "fcf_normalised_total_capex_before_leases": "FCF normalizado con todo el capex, antes de arrendamientos",
+    "disposal_gains_removed": "Plusvalías por ventas quitadas",
+    "discontinued_ops_removed": "Operaciones interrumpidas quitadas",
+    "lease_principal_charged": "Principal de arrendamientos restado",
+    "lease_principal_not_charged": "Principal de arrendamientos no restado",
+    "capex_charged": "Capex restado",
     "own_cash": "Caja propia",
     # the figures of the averages, of the twelve months and of the prior period (latest.py, returns.py)
     "average_capital_employed": "Capital empleado medio",
