@@ -585,7 +585,9 @@ Row over the conservative EV: `fcf_normalised_yield_conservative`, then
 
 When the range of the link shown exists, the cell carries it: «6,1 % (entre 3,9 % y 7,2 % en 2020–2024)».
 For a company analysed with `--fcf-window`, the row also carries the fixed footnote «Empresa analizada como
-cíclica: la rentabilidad es la de un solo ejercicio y el rango cubre los {n} últimos.»
+cíclica: la rentabilidad es la de un solo ejercicio y el rango cubre los {n} últimos.» `{n}` is the number
+of years of the range shown on that row (its `years_used`), not the window asked for: a history shorter than
+the window gives a shorter range, and the sentence says the years it covers.
 
 What the fixtures show: Apple, Coca-Cola, Walmart and Micron, link 1 in both rows; Pluxee, link 2 in both;
 Inditex, no link with a figure in the adjusted row (its lease principal is a gap: «—» with that reason) and

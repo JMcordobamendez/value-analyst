@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+import pytest
+
 from valor import keyfigures as kf
 from valor.keyfigures import MAINTENANCE_CHAIN, Measure, choose, is_rule, key_rows
 
@@ -221,17 +223,24 @@ def test_the_yields_fall_to_the_simple_ones_and_say_what_the_simple_fcf_is():
     assert years == (2024,)
 
 
-def test_a_maintenance_capex_that_is_not_meaningful_falls_through():
-    for culprit in MAINTENANCE_CHAIN:  # the first figure that was not meaningful is named in the reason
-        reason = f"input_not_meaningful:{culprit}@2023(denominator<=0:revenue)"
-        stuck = cell(None, reason=reason, status="not_meaningful")
-        a = analysis(**{"yield.fcf_normalised_yield_adjusted": stuck})
-        row = key_rows(a)[2]
-        assert row.label == "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)", culprit
-        assert str(row.cell["value"]) == "0.06"
-        (note, years), = row.footnotes
-        assert note.startswith("FCF normalizado con todo el capex = el mismo cálculo"), culprit
-        assert "no significativa: «Ingresos» es cero o negativo" in note and years == (2023,)
+NAMES = ("maintenance_capex", "capex_floor", "growth_capex", "growth_capex_intangibles")
+
+
+def test_the_chain_holds_the_four_names_the_engine_can_put_in_the_reason():
+    assert MAINTENANCE_CHAIN == NAMES
+
+
+@pytest.mark.parametrize("culprit", NAMES)
+def test_each_name_of_the_chain_is_a_gap_and_the_row_goes_on_to_the_whole_capex(culprit):
+    # the first figure that was not meaningful is named in the reason
+    reason = f"input_not_meaningful:{culprit}@2023(denominator<=0:revenue)"
+    stuck = cell(None, reason=reason, status="not_meaningful")
+    row = key_rows(analysis(**{"yield.fcf_normalised_yield_adjusted": stuck}))[2]
+    assert row.label == "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)"
+    assert str(row.cell["value"]) == "0.06"
+    (note, years), = row.footnotes
+    assert note.startswith("FCF normalizado con todo el capex = el mismo cálculo")
+    assert "no significativa: «Ingresos» es cero o negativo" in note and years == (2023,)
 
 
 def test_a_denominator_that_is_not_meaningful_does_not_fall_through():
@@ -299,6 +308,19 @@ def test_a_company_analysed_as_cyclical_says_so_on_the_rows_that_show_a_yield():
     refused = analysis(**{"yield.fcf_normalised_yield_adjusted": stuck})
     refused["fcf_cash_means"] = {"judgement": {"window": 7, "lynch": None}}
     assert key_rows(refused)[2].cell is None and key_rows(refused)[2].footnotes[-1][0] != note
+
+
+def test_the_cyclical_note_counts_the_years_of_the_range_shown_not_the_window_asked_for():
+    low, high = ends("0.030", "0.050", years=range(2018, 2026))  # eight years of a window of twelve
+    a = analysis(**{"yield.fcf_normalised_yield_adjusted_range_low": low,
+                    "yield.fcf_normalised_yield_adjusted_range_high": high})
+    a["fcf_cash_means"] = {"judgement": {"window": 12, "lynch": None}}
+    row = key_rows(a)[2]
+    assert row.footnotes == (("Empresa analizada como cíclica: la rentabilidad es la de un solo ejercicio y "
+                              "el rango cubre los 8 últimos.", ()),)
+    # the row that has no range stored says the window it was asked for
+    assert key_rows(a)[3].footnotes == (("Empresa analizada como cíclica: la rentabilidad es la de un solo "
+                                         "ejercicio y el rango cubre los 12 últimos.", ()),)
 
 
 def test_the_interest_cover_falls_back_to_the_paid_interest_with_its_note():

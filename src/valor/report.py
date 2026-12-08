@@ -23,18 +23,21 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     OWN_CASH_ONLY,
     SIMPLE_FCF_BEFORE_LEASES_NOTE,
     SIMPLE_FCF_NOTE,
+    SIMPLE_YEAR_BEFORE_LEASES_NOTE,
+    SIMPLE_YEAR_NOTE,
     WHOLE_CASH,
     WINDOW_NOMINAL,
     _float_cells,
     first_stored_year,
     has_client_funds,
     has_value,
+    is_rule,
     key_rows,
     window_label,
     years_text,
 )
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
-from valor.marks import BASIS_UNKNOWN, mark_of
+from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.model import INSUFFICIENT_HISTORY, Status
 from valor.reasons import (  # noqa: F401  (re-exported)
@@ -348,14 +351,21 @@ def contrast_warning(analysis: dict[str, Any]) -> list[str]:
     return [f"{text} {CFO_CLIENT_FUNDS_NOTE}."] if has_client_funds(analysis) else [text]
 
 
+def _bare_pct(cell: dict[str, Any]) -> str:
+    """A percentage as the first page prints the ends of a range: the number alone, with no mark and no
+    footnote (the market table prints the ends in full, with both)."""
+    scale, places, suffix = KINDS["pct"]
+    return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix}"
+
+
 def range_suffix(ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | None, notes: Notes) -> str:
-    """«(entre 3,9 % y 7,2 % en 2019-2023)» after the yield of the last year; nothing when the range has no
-    two ends with a figure."""
+    """«(entre 3,9 % y 7,2 % en 2019-2023)» after the yield of the last year, the ends bare; nothing when
+    the range has no two ends with a figure. ``notes`` is kept for the callers: the ends number nothing."""
     low, high = ends or (None, None)
     if not (has_value(low) and has_value(high)):
         return ""
     years = year_ranges((low.get("detail") or {}).get("years_used") or [])
-    return f" (entre {figure(low, 'pct', notes)} y {figure(high, 'pct', notes)} en {years})"
+    return f" (entre {_bare_pct(low)} y {_bare_pct(high)} en {years})"
 
 
 def summary_figures(analysis: dict[str, Any]) -> str:
@@ -1056,14 +1066,34 @@ SIMPLE_YIELDS = (
      "Rentabilidad FCF simple sobre VE conservador", SIMPLE_FCF_BEFORE_LEASES_NOTE))
 
 
+YEAR_SIMPLE = re.compile(r"fcf_simple_yield_(adjusted|conservative)(_own_cash)?_year")
+
+
+def _third_link(yields: dict[str, Any], key: str) -> bool:
+    """Whether the first page shows ``key``, a simple yield of the year, as the third link of its row: it has
+    a figure and neither the normalised yield nor the same with the whole capex does (a normalised one that
+    is not meaningful by a rule has no fallback, and a second link with a combined-accounts mark is
+    refused)."""
+    found = YEAR_SIMPLE.fullmatch(key)
+    if not found or not has_value(yields[key]):
+        return False
+    tag, own = found[1], found[2] or ""
+    first = yields.get(f"fcf_normalised_yield_{tag}{own}")
+    second = yields.get(f"fcf_normalised_total_capex_yield_{tag}{own}")
+    return (first is not None and not has_value(first) and not is_rule(first)  # an old analysis has none
+            and not (has_value(second) and "C" not in split_mark(str((second or {}).get("mark") or ""))))
+
+
 def drawn_simple(yields: dict[str, Any]) -> set[str]:
     """The simple yields of ``yields`` the tables draw: the ones that have a value where the yield of today
-    they stand in for (the same key without ``simple_``; the own-cash ones too) has none. The one rule of
-    the market table, the list of unknowns and the references (via ``note_yields``)."""
+    they stand in for (the same key without ``simple_``; the own-cash ones too) has none, and the simple
+    yields of the year the first page shows as the third link of its row. The one rule of the market table,
+    the list of unknowns and the references (via ``note_yields``)."""
     return {key for key, cell in yields.items()
             if key.startswith("fcf_simple_yield_") and has_value(cell)
-            and key.endswith("_last5")
-            and not has_value(yields.get(key.replace("fcf_simple_yield_", "fcf_yield_", 1)))}
+            and (key.endswith("_last5")
+                 and not has_value(yields.get(key.replace("fcf_simple_yield_", "fcf_yield_", 1)))
+                 or _third_link(yields, key))}
 
 
 def note_yields(yields: dict[str, Any]) -> dict[str, Any]:
@@ -1183,10 +1213,40 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
         return [lambda: (add(window_label(label, "last5", cell) + suffix, cell, "pct", ev=True,
                              footnotes=refs), close())]
 
+    def simple_year(yields: dict[str, Any], key: str, template: str, suffix: str) -> list[Callable[[], None]]:
+        """The row of a simple yield of the year, drawn when the first page shows it as the third link of its
+        row, with its range row when both ends have a figure. Its footnotes are taken first, like the
+        others'."""
+        if key not in drawn_simple(yields):
+            return []
+        cell = yields[key]
+        found = YEAR_SIMPLE.fullmatch(key)
+        first = f"fcf_normalised_yield_{found[1]}{found[2] or ''}"
+        why, years = reasons.cell_text(str((yields.get(first) or {}).get("reason") or "not_computed"),
+                                       first_year=first_year)
+
+        def refs(notes: Notes) -> list[int]:
+            found = [notes.ref(template.replace("{why}", why), years)]
+            if has_client_funds(analysis):
+                found.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))
+            return found
+
+        def draw() -> None:
+            add(_yield_label(key, cell, last) + suffix, cell, "pct", ev=True, footnotes=refs)
+            low, high = yields.get(f"{key}_range_low"), yields.get(f"{key}_range_high")
+            if has_value(low) and has_value(high):
+                add_range(key, yields, suffix)
+            close()
+
+        return [draw]
+
     drawn: list[Callable[[], None]] = []
     for twin, key, label, template in SIMPLE_YIELDS:
         drawn += simple(market["yields"], twin, key, label, template, whole)
         drawn += simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY)
+    for tag, template in (("adjusted", SIMPLE_YEAR_NOTE), ("conservative", SIMPLE_YEAR_BEFORE_LEASES_NOTE)):
+        drawn += simple_year(market["yields"], f"fcf_simple_yield_{tag}_year", template, whole)
+        drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, OWN_CASH_ONLY)
 
     add("Precio", market["price"], "plain")
     close()

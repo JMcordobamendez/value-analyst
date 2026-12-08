@@ -35,17 +35,27 @@ def block(pair="cash_vs_normalised", shown="last5", apart=True, ratio="0.89"):
             "last3": window([2021, 2022, 2023], 474, 564, D("0.84"))}
 
 
+def widen(stub, years):
+    """Make every stored range of ``stub`` cover ``years``: a note that counts the years of the range it sits
+    on says seven only where the range has seven."""
+    blocks = [stub["market"]["yields"], *[(stub["market"].get("own_cash") or {}).get("yields", {})]]
+    for yields in blocks:
+        for key, found in yields.items():
+            if "_range_" in key:
+                found["detail"]["years_used"] = list(years)
+
+
 def test_the_range_is_written_after_the_figure_with_the_ends_their_marks_and_the_years_it_covers():
     used = [2019, 2020, 2021, 2022, 2023]
     ends = (end("0.039", 2019, used), end("0.0725", 2023, used))
-    assert range_suffix(ends, Notes(None)) == " (entre 3,9 % Q y 7,3 % Q en 2019-2023)"
+    assert range_suffix(ends, Notes(None)) == " (entre 3,9 % y 7,3 % en 2019-2023)"
     gapped = (end("0.039", 2019, [2019, 2021, 2022]), end("0.0725", 2023, [2019, 2021, 2022]))
     assert range_suffix(gapped, Notes(None)).endswith(" en 2019, 2021-2022)")  # a gap is never hidden
 
 
 def test_a_judged_range_keeps_its_mark_and_a_range_without_both_ends_is_not_written():
     judged = (end("0.03", 2018, [2018, 2023], "QJ"), end("0.08", 2023, [2018, 2023], "QJ"))
-    assert range_suffix(judged, Notes(None)) == " (entre 3,0 % QJ y 8,0 % QJ en 2018, 2023)"
+    assert range_suffix(judged, Notes(None)) == " (entre 3,0 % y 8,0 % en 2018, 2023)"
     no_high = cell(None, reason="insufficient_history:needs_3_meaningful_years")
     low_only = (end("0.03", 2018, [2018, 2023]), no_high)
     assert range_suffix(low_only, Notes(None)) == "" and range_suffix(None, Notes(None)) == ""
@@ -61,18 +71,19 @@ def test_the_range_of_a_link_that_falls_through_is_the_range_of_that_link():
         "fcf_normalised_total_capex_yield_adjusted_range_high": end("0.06", 2021, [2019, 2020, 2021])}
     label = "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)"
     line = row(summary_figures(stub), label)
-    assert "5,0 % Q (entre 4,0 % Q y 6,0 % Q en 2019-2021) [1]" in line
+    assert "5,0 % Q (entre 4,0 % y 6,0 % en 2019-2021) [1]" in line
 
 
 def test_a_company_analysed_as_cyclical_carries_the_fixed_footnote_on_both_yield_rows():
     stub = summary_stub()
     stub["fcf_cash_means"] = {"judgement": {"window": 7, "lynch": None}}
     stub["market"]["yields"]["fcf_normalised_yield_conservative"] = year_cell("0.06")
+    widen(stub, range(2017, 2024))
     text = summary_figures(stub)
     note = ("Empresa analizada como cíclica: la rentabilidad es la de un solo ejercicio y el rango cubre los "
             "7 últimos.")
     assert f"- [1] {note}\n" in text
-    assert row(text, "Rentabilidad FCF normalizado sobre VE ajustado (2023)").endswith("en 2019-2023) [1] |")
+    assert row(text, "Rentabilidad FCF normalizado sobre VE ajustado (2023)").endswith("en 2017-2023) [1] |")
     assert row(text, "Rentabilidad FCF normalizado sobre VE conservador (2023)").endswith("6,0 % Q [1] |")
     assert "Empresa analizada como cíclica" not in summary_figures(summary_stub())
 
@@ -138,15 +149,15 @@ def test_the_warning_comes_after_the_price_line_and_before_the_asc_606_note():
 
 def test_the_range_of_a_one_year_history_and_of_equal_ends_is_written_as_it_is():
     one = (end("0.0725", 2023, [2023]), end("0.0725", 2023, [2023]))
-    assert range_suffix(one, Notes(None)) == " (entre 7,3 % Q y 7,3 % Q en 2023)"
+    assert range_suffix(one, Notes(None)) == " (entre 7,3 % y 7,3 % en 2023)"
     equal = (end("0.05", 2019, [2019, 2020, 2021]), end("0.05", 2021, [2019, 2020, 2021]))
-    assert range_suffix(equal, Notes(None)) == " (entre 5,0 % Q y 5,0 % Q en 2019-2021)"
+    assert range_suffix(equal, Notes(None)) == " (entre 5,0 % y 5,0 % en 2019-2021)"
 
 
 def test_a_range_with_a_negative_end_writes_the_minus_sign_and_one_with_a_gap_end_is_not_written():
     used = [2019, 2020, 2021]
     assert range_suffix((end("-0.02", 2020, used), end("0.03", 2021, used)), Notes(None)) == (
-        " (entre -2,0 % Q y 3,0 % Q en 2019-2021)")
+        " (entre -2,0 % y 3,0 % en 2019-2021)")
     no_low = cell(None, reason="insufficient_history:needs_3_meaningful_years")
     assert range_suffix((no_low, end("0.03", 2021, used)), Notes(None)) == ""
 
@@ -159,7 +170,7 @@ def test_the_first_page_prints_the_range_of_a_one_year_history_and_a_negative_yi
         "fcf_normalised_yield_adjusted_range_high": end("-0.021", 2023, [2023])}
     line = row(summary_figures(stub), "Rentabilidad FCF normalizado sobre VE ajustado (2023)")
     assert line == ("| Rentabilidad FCF normalizado sobre VE ajustado (2023) | "
-                    "-2,1 % Q (entre -2,1 % Q y -2,1 % Q en 2023) |")
+                    "-2,1 % Q (entre -2,1 % y -2,1 % en 2023) |")
 
 
 def test_a_row_without_a_range_prints_the_figure_alone():
@@ -192,14 +203,15 @@ def own_world(window=None):
 
 def test_a_twin_of_the_own_cash_prints_its_own_range_and_the_row_of_the_whole_cash_its_own():
     text = summary_figures(own_world())
-    assert "9,0 % P½J (entre 6,1 % P½J y 9,3 % P½J en 2019-2023)" in row(text, OWN_ADJUSTED)
+    assert "9,0 % P½J (entre 6,1 % y 9,3 % en 2019-2023)" in row(text, OWN_ADJUSTED)
     whole = row(text, WHOLE_ADJUSTED)
-    assert "(entre 3,9 % Q y 7,3 % Q en 2019-2023)" in whole and "6,1 %" not in whole
+    assert "(entre 3,9 % y 7,3 % en 2019-2023)" in whole and "6,1 %" not in whole
 
 
 def test_the_cyclical_note_is_on_every_row_that_shows_a_yield_twins_included_and_said_once():
     stub = own_world(window=7)
     stub["market"]["yields"]["fcf_normalised_yield_conservative"] = year_cell("0.0611")
+    widen(stub, range(2017, 2024))
     text = summary_figures(stub)
     foot = ("Empresa analizada como cíclica: la rentabilidad es la de un solo ejercicio y el rango cubre "
             "los 7 últimos.")
@@ -259,3 +271,40 @@ def test_a_run_with_a_negative_cash_flow_writes_the_negative_sum_and_ratio():
         "Aviso: en 2019-2023 el FCF de caja suma -110,0 M USD y el FCF normalizado 890,0 M USD (-12 %)."
         + TAIL]
     assert "\n- Aviso: en 2019-2023 el FCF de caja suma -110,0 M USD" in summary_figures(world(20))
+
+
+def test_the_ends_of_the_range_are_printed_bare_and_leave_no_footnote_of_their_own():
+    stub = summary_stub()
+    used = [2019, 2020, 2021, 2022, 2023]
+    # the figure carries a mark and a footnote (a net change before the exchange effect); its ends carry other
+    # marks, an assumed zero and a footnote of their own, none of which the first page repeats
+    figure_cell = year_cell("0.0725", "Q") | {"detail": {"fiscal_year": 2023, "years_used": [2023],
+                                                        "not_converted": True}}
+    low = end("0.039", 2019, used, "QJ") | {"notes": ["assumed_zero:impairments@2019"]}
+    high = end("0.0811", 2022, used, "P½J") | {"detail": {"fiscal_year": 2022, "years_used": used,
+                                                         "not_converted": True}}
+    stub["market"]["yields"] |= {"fcf_normalised_yield_adjusted": figure_cell,
+                                 "fcf_normalised_yield_adjusted_range_low": low,
+                                 "fcf_normalised_yield_adjusted_range_high": high}
+    text = summary_figures(stub)
+    line = row(text, "Rentabilidad FCF normalizado sobre VE ajustado (2023)")
+    assert line == ("| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q [1] "
+                    "(entre 3,9 % y 8,1 % en 2019-2023) |")
+    notes = [x for x in text.splitlines() if x.startswith("- [")]  # the ends numbered nothing: [3] is theirs
+    assert len(notes) == 2 and notes[0].startswith("- [1] antes del efecto del cambio")
+    assert notes[1] == "- [2] la historia guardada es más corta de lo que hace falta"
+    assert "tratada como 0" not in text  # the assumed zero of an end is in the market table, not here
+
+
+def test_a_footnote_only_a_range_end_would_have_referenced_is_not_in_the_table():
+    stub = summary_stub()
+    used = [2019, 2020, 2021, 2022, 2023]
+    stub["market"]["yields"] |= {
+        "fcf_normalised_yield_adjusted_range_low": end("0.039", 2019, used) | {
+            "notes": ["assumed_zero:impairments@2019"]},
+        "fcf_normalised_yield_adjusted_range_high": end("0.0725", 2023, used)}
+    text = summary_figures(stub)
+    assert "(entre 3,9 % y 7,3 % en 2019-2023) |" in text
+    assert "tratada como 0" not in text
+    assert [x for x in text.splitlines() if x.startswith("- [")] == [
+        "- [1] la historia guardada es más corta de lo que hace falta"]

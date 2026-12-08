@@ -286,6 +286,8 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
     for measures, suffix in plan:
         choice = choose(measures, client_funds=funds_last, first_year=first_year)
         if window and has_value(choice.cell) and measures[0].label.startswith(YIELD_ROW):
-            choice = replace(choice, footnotes=(*choice.footnotes, (CYCLICAL_NOTE.format(n=window), ())))
+            shown = ((choice.ends or (None, None))[0] or {}).get("detail") or {}
+            years_used = len(shown.get("years_used") or ()) or window  # the years of the range shown
+            choice = replace(choice, footnotes=(*choice.footnotes, (CYCLICAL_NOTE.format(n=years_used), ())))
         rows.append(replace(choice, label=choice.label + suffix))
     return rows

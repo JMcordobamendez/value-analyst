@@ -107,7 +107,7 @@ def test_the_summary_table_is_exactly_this_markdown():
         "|---|---:|",
         "| ROCE medio (5 años) | 15,3 % ✓ |",
         "| ROIC medio (5 años) | 12,0 % ✓ |",
-        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % Q y 7,3 % Q en "
+        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % y 7,3 % en "
         "2019-2023) |",
         "| Rentabilidad FCF normalizado sobre VE conservador (2023) | — [1] |",
         "| Deuda financiera neta / EBIT | 1,3x ✓ |",
@@ -915,7 +915,7 @@ def test_the_summary_with_every_figure_shows_each_one_in_its_kind():
         "|---|---:|",
         "| ROCE medio (5 años) | 15,3 % ✓ |",
         "| ROIC medio (5 años) | 12,0 % ✓ |",
-        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % Q y 7,3 % Q en "
+        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % y 7,3 % en "
         "2019-2023) |",
         "| Rentabilidad FCF normalizado sobre VE conservador (2023) | 6,1 % Q |",
         "| Deuda financiera neta / EBIT | 1,3x ✓ |",

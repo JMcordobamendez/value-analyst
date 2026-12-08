@@ -31298,3 +31298,141 @@ old = '''"actually used; the normalised FCF and its yields are those of the last
 new = '''"actually used; the normalised FCF and its yields are those of the five fiscal "'''
 tests = ["tests/test_compare.py"]
 note = "the note says the yields are those of five fiscal years"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''len(shown.get("years_used") or ()) or window  # the years of the range shown'''
+new = '''window  # the years of the range shown'''
+tests = ["tests/test_keyfigures.py"]
+note = "the cyclical note says the window asked for, not the years of the range"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''len(shown.get("years_used") or ()) or window  # the years of the range shown'''
+new = '''len(shown.get("years_used") or ())  # the years of the range shown'''
+tests = ["tests/test_keyfigures.py"]
+note = "the cyclical note of a row with no range says no years"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''MAINTENANCE_CHAIN = ("maintenance_capex", "capex_floor",'''
+new = '''MAINTENANCE_CHAIN = ("capex_floor",'''
+tests = ["tests/test_keyfigures.py"]
+note = "the maintenance capex is not a name of the chain"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''"growth_capex", "growth_capex_intangibles")'''
+new = '''"growth_capex")'''
+tests = ["tests/test_keyfigures.py"]
+note = "the growth capex of the intangibles is not a name of the chain"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix}"'''
+new = '''    return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix} {cell['mark']}"'''
+tests = ["tests/test_summary_fcf.py"]
+note = "the ends of the first-page range carry their marks"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    return f" (entre {_bare_pct(low)} y {_bare_pct(high)} en {years})"'''
+new = '''    return f" (entre {figure(low, 'pct', notes)} y {figure(high, 'pct', notes)} en {years})"'''
+tests = ["tests/test_summary_fcf.py"]
+note = "the ends of the first-page range carry their marks and footnotes"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    return (first is not None and not has_value(first) and not is_rule(first)  # an old analysis has none'''
+new = '''    return (not has_value(first) and not is_rule(first)  # an old analysis has none'''
+tests = ["tests/test_report_fcf.py"]
+note = "an analysis without the normalised yields draws the simple one"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    return (first is not None and not has_value(first) and not is_rule(first)  # an old analysis has none'''
+new = '''    return (first is not None and not is_rule(first)  # an old analysis has none'''
+tests = ["tests/test_report_fcf.py"]
+note = "the simple yield of the year is drawn although the first link has a figure"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    return (first is not None and not has_value(first) and not is_rule(first)  # an old analysis has none'''
+new = '''    return (first is not None and not has_value(first)  # an old analysis has none'''
+tests = ["tests/test_report_fcf.py"]
+note = "a first link that is a rule is given a third link"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            and not (has_value(second) and "C" not in split_mark(str((second or {}).get("mark") or ""))))'''
+new = '''            and not has_value(second) is False)'''
+tests = ["tests/test_report_fcf.py"]
+note = "the simple yield is drawn although the second link has a figure"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            and not (has_value(second) and "C" not in split_mark(str((second or {}).get("mark") or ""))))'''
+new = '''            and not has_value(second))'''
+tests = ["tests/test_report_fcf.py"]
+note = "a second link refused for its combined accounts hides the third from the table"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''YEAR_SIMPLE = re.compile(r"fcf_simple_yield_(adjusted|conservative)(_own_cash)?_year")'''
+new = '''YEAR_SIMPLE = re.compile(r"fcf_simple_yield_(adjusted|conservative)()_year")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the own-cash twin of the simple yield of the year is not drawn"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''                 or _third_link(yields, key))}'''
+new = '''                 or False)}'''
+tests = ["tests/test_report_fcf.py"]
+note = "no simple yield of the year is drawn"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            if has_value(low) and has_value(high):
+                add_range(key, yields, suffix)'''
+new = '''            if low is not None and high is not None:
+                add_range(key, yields, suffix)'''
+tests = ["tests/test_report_fcf.py"]
+note = "the range row of a simple yield of the year is drawn with gap ends"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''        first = f"fcf_normalised_yield_{found[1]}{found[2] or ''}"'''
+new = '''        first = f"fcf_normalised_yield_{found[1]}"'''
+tests = ["tests/test_report_fcf.py"]
+note = "the own-cash simple yield of the year gives the reason of the whole-cash first link"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''        drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, OWN_CASH_ONLY)'''
+new = '''        drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, WHOLE_CASH)'''
+tests = ["tests/test_report_fcf.py"]
+note = "the own-cash simple yield of the year is labelled as the whole cash"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    for tag, template in (("adjusted", SIMPLE_YEAR_NOTE), ("conservative", SIMPLE_YEAR_BEFORE_LEASES_NOTE)):'''
+new = '''    for tag, template in (("adjusted", SIMPLE_YEAR_BEFORE_LEASES_NOTE), ("conservative", SIMPLE_YEAR_NOTE)):'''
+tests = ["tests/test_report_fcf.py"]
+note = "the two simple yields of the year swap their notes"

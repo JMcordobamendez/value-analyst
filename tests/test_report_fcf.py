@@ -657,3 +657,134 @@ def test_the_parts_of_the_depreciation_stay_named_on_a_normalised_row(line):
     notes = Notes(2014)
     assert figure(zero_cell(line), "millions", notes, bridge=True) == "168,0 ✓E [1]"
     assert notes.items[0].startswith("tratada como 0: ") and BRIDGE_NOTE not in notes.items
+
+
+# ---- the third link of the first page is a figure of the market table (Task 13, finding 4) ------------
+
+
+def third_link(base):
+    """The analysis of ``base`` (a run) with the first two links of every yield row a gap and the simple FCF
+    of the year at figures that tell the adjusted row from the conservative one and the whole cash from the
+    own cash."""
+    def gap(reason):
+        return {"value": None, "mark": "—", "status": "missing", "reason": reason}
+
+    def end(figure, year):
+        return {"value": D(figure), "mark": "Q", "status": "official",
+                "detail": {"fiscal_year": year, "years_used": YEARS[-5:]}}
+
+    whole = {"adjusted": ("0.0641", "0.0731", "0.0797"), "conservative": ("0.0502", "0.0613", "0.0688")}
+    own = {"adjusted": ("0.0701", "0.0829", "0.0913"), "conservative": ("0.0559", "0.0677", "0.0741")}
+    own_yields = (base["market"].get("own_cash") or {}).get("yields", {})
+    reasons = {"": "missing_input:dep_ppe@2023(note_only)",
+               "_own_cash": "missing_input:capex_ppe@2022(note_only)"}
+    for source, suffix, figures in ((base["market"]["yields"], "", whole), (own_yields, "_own_cash", own)):
+        if not source:
+            continue
+        for tag, (low, value, high) in figures.items():
+            for first in (f"fcf_normalised_yield_{tag}", f"fcf_normalised_total_capex_yield_{tag}"):
+                for key in (f"{first}{suffix}", f"{first}{suffix}_range_low", f"{first}{suffix}_range_high"):
+                    source[key] = gap(reasons[suffix])
+            simple = f"fcf_simple_yield_{tag}{suffix}_year"
+            source[simple] = end(value, 2023) | {"detail": {"fiscal_year": 2023, "years_used": [2023]}}
+            source[f"{simple}_range_low"], source[f"{simple}_range_high"] = end(low, 2019), end(high, 2022)
+    return base
+
+
+def test_the_market_table_draws_the_simple_yield_of_the_year_when_it_stands_in_on_the_first_page():
+    from valor.report import summary_figures
+
+    analysis = third_link(run())
+    page = summary_figures(analysis)
+    assert ("| Rentabilidad FCF simple sobre VE ajustado (2023) | 7,3 % Q (entre 6,4 % y 8,0 % en "
+            "2019-2023) [3] |") in page
+    table = market_table(analysis)
+    line = next(x for x in rows(table)
+                if x.startswith("| Rentabilidad FCF simple sobre VE ajustado (2023) |"))
+    assert line.startswith("| Rentabilidad FCF simple sobre VE ajustado (2023) | 7,3 % Q [")
+    names = labels(table)
+    here = names.index("Rentabilidad FCF simple sobre VE ajustado (2023)")
+    assert names[here + 1] == "Rango en 5 ejercicios"
+    assert last_cell(table, "Rango en 5 ejercicios").startswith("6,4 % Q (2019) – 8,0 % Q (2022)")
+    conservative = next(x for x in rows(table)
+                        if x.startswith("| Rentabilidad FCF simple sobre VE conservador (2023) |"))
+    assert "6,1 % Q" in conservative
+    assert any(x.startswith("- [1] FCF simple = caja de las operaciones − capex total − principal de "
+                            "arrendamientos, sin estimar el capex de mantenimiento: se muestra porque el "
+                            "FCF normalizado no está disponible") for x in table.splitlines())
+    assert any("FCF simple antes de arrendamientos = caja de las operaciones − capex total" in x
+               and "el FCF normalizado no está disponible" in x for x in table.splitlines())
+
+
+def test_the_own_cash_twin_of_the_simple_yield_of_the_year_is_drawn_with_its_range():
+    analysis = third_link(yields_run(company=company(own_cash={"2023": ENTRY})))
+    table = market_table(analysis)
+    names = labels(table)
+    assert "Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)" in names
+    own = names.index("Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)")
+    assert names[own + 1] == "Rango en 5 ejercicios (solo caja propia)"
+    assert last_cell(table, "Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)").startswith(
+        "8,3 % Q")
+    assert last_cell(table, "Rango en 5 ejercicios (solo caja propia)").startswith("7,0 % Q (2019) – 9,1 % Q")
+
+
+def test_the_simple_yield_of_the_year_is_not_drawn_while_the_first_page_shows_another_link():
+    from valor.report import drawn_simple
+
+    analysis = run()  # the first link has a figure: the simple one is not the page's
+    assert drawn_simple(analysis["market"]["yields"]) == set()
+    assert "Rentabilidad FCF simple" not in market_table(analysis)
+    whole_capex = third_link(run())
+    whole_capex["market"]["yields"]["fcf_normalised_total_capex_yield_adjusted"] = run()["market"]["yields"][
+        "fcf_normalised_total_capex_yield_adjusted"]  # the second link has a figure for the adjusted row
+    assert drawn_simple(whole_capex["market"]["yields"]) == {"fcf_simple_yield_conservative_year"}
+    figure_only = third_link(run())  # the first link has a figure and the second has none
+    figure_only["market"]["yields"]["fcf_normalised_yield_adjusted"] = run()["market"]["yields"][
+        "fcf_normalised_yield_adjusted"]
+    assert drawn_simple(figure_only["market"]["yields"]) == {"fcf_simple_yield_conservative_year"}
+    rule = third_link(run())
+    rule["market"]["yields"]["fcf_normalised_yield_conservative"] = {
+        "value": None, "mark": "—", "status": "not_meaningful",
+        "reason": "denominator<=0:conservative_ev"}  # a rule has no fallback: the page shows a gap
+    assert drawn_simple(rule["market"]["yields"]) == {"fcf_simple_yield_adjusted_year"}
+
+
+def test_the_simple_yield_of_the_year_is_quotable_and_its_range_ends_are_not():
+    from valor.report import note_yields
+
+    analysis = third_link(run())
+    kept = note_yields(analysis["market"]["yields"])
+    assert "fcf_simple_yield_adjusted_year" in kept and "fcf_simple_yield_conservative_year" in kept
+    assert not [k for k in kept if k.startswith("fcf_simple_yield") and "_range_" in k]
+    assert "fcf_simple_yield_adjusted_year" not in note_yields(run()["market"]["yields"])
+
+
+def test_a_second_link_refused_for_its_combined_accounts_leaves_the_third_in_the_table():
+    analysis = third_link(run())
+    analysis["market"]["yields"]["fcf_normalised_total_capex_yield_adjusted"] = {
+        "value": D("0.0555"), "mark": "QC", "status": "official", "detail": {"fiscal_year": 2023}}
+    names = labels(market_table(analysis))
+    assert "Rentabilidad FCF simple sobre VE ajustado (2023)" in names  # the page refuses the second link
+    clean = third_link(run())
+    clean["market"]["yields"]["fcf_normalised_total_capex_yield_adjusted"] = {
+        "value": D("0.0555"), "mark": "Q", "status": "official", "detail": {"fiscal_year": 2023}}
+    assert "Rentabilidad FCF simple sobre VE ajustado (2023)" not in labels(market_table(clean))
+
+
+def test_the_simple_yield_of_the_year_has_no_range_row_when_the_page_prints_no_range():
+    analysis = third_link(run())
+    for key in ("fcf_simple_yield_adjusted_year_range_low", "fcf_simple_yield_adjusted_year_range_high"):
+        analysis["market"]["yields"][key] = {"value": None, "mark": "—", "status": "missing",
+                                             "reason": "insufficient_history:needs_3_meaningful_years"}
+    names = labels(market_table(analysis))
+    here = names.index("Rentabilidad FCF simple sobre VE ajustado (2023)")
+    assert not names[here + 1].startswith("Rango")
+    assert names.count("Rango en 5 ejercicios") == 1  # the conservative row keeps its own
+
+
+def test_each_simple_yield_of_the_year_says_why_its_own_first_link_is_missing():
+    analysis = third_link(yields_run(company=company(own_cash={"2023": ENTRY})))
+    text = market_table(analysis)
+    whole = "se muestra porque el FCF normalizado no está disponible (falta «Depreciación del inmovilizado"
+    own = "se muestra porque el FCF normalizado no está disponible (falta «Inversión en inmovilizado"
+    assert whole in text and own in text
