@@ -31436,3 +31436,93 @@ old = '''    for tag, template in (("adjusted", SIMPLE_YEAR_NOTE), ("conservativ
 new = '''    for tag, template in (("adjusted", SIMPLE_YEAR_BEFORE_LEASES_NOTE), ("conservative", SIMPLE_YEAR_NOTE)):'''
 tests = ["tests/test_report_fcf.py"]
 note = "the two simple yields of the year swap their notes"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''label = "Impairment"
+language = "en"
+line = "impairments"'''
+new = '''label = "Impairment"
+language = "en"
+line = "impairment_goodwill"'''
+tests = ["tests/test_pdf_labels.py"]
+note = "Nestlé's «Impairment» is the goodwill line"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''label = "Impairment"
+language = "en"'''
+new = '''label = "Impairments"
+language = "en"'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "Nestlé's «Impairment» is not recognised: the row is unread and the line says not_read_in_pdf"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''line = "disposal_gains_investments"
+sign = -1
+company = "pdf:CH0038863350"'''
+new = '''line = "disposal_gains_investments"
+sign = 1
+company = "pdf:CH0038863350"'''
+tests = ["tests/test_pdf_labels.py"]
+note = "Nestlé's net result on disposals keeps the sign it is printed with (a loss added back)"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''label = "Net result on disposal of businesses"
+language = "en"
+line = "disposal_gains_investments"'''
+new = '''label = "Net result on disposal of businesses"
+language = "en"
+line = "disposal_gains_assets"'''
+tests = ["tests/test_pdf_labels.py"]
+note = "Nestlé's disposal of businesses is the line of the assets"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''line = "associates_undistributed"
+sign = -1
+statement = "cash_flow"'''
+new = '''line = "associates_undistributed"
+sign = 1
+statement = "cash_flow"'''
+tests = ["tests/test_pdf_labels.py"]
+note = "Inditex's equity-method adjustment (printed negative) keeps the sign of the income row"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''sign = -1
+statement = "cash_flow"
+company = "lei:549300TTCXZOGZM2EY83"'''
+new = '''sign = -1
+statement = "notes"
+company = "lei:549300TTCXZOGZM2EY83"'''
+tests = ["tests/test_pdf_labels.py"]
+note = "Inditex's adjustment is keyed by the wrong statement"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''label = "Results from companies consolidated by equity method"
+language = "en"
+line = "associates_undistributed"'''
+new = '''label = "Results from companies consolidated by equity method"
+language = "en"
+line = "associates_share"'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the 2018 and 2019 wording of the adjustment maps to the income line"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''version = "2026.4"'''
+new = '''version = "2026.3"'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the label table keeps its old version"

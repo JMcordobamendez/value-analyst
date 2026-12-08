@@ -146,7 +146,7 @@ def test_an_entry_naming_a_line_outside_the_chart_is_a_load_error(chart):
 
 
 def test_every_line_the_table_names_is_in_the_chart(table, chart):
-    assert table.version == "2026.3"
+    assert table.version == "2026.4"
     assert {e.line for e in table.entries if e.line is not None} <= set(chart.ids())
     assert len(generic(table)) > 40
     # an entry with no line is a company's `unmapped = true` (Task 18b seeds a few)
@@ -661,3 +661,34 @@ def test_an_override_of_a_continuing_only_profit_label_to_net_profit_is_refused(
     assert err.value.code == "label_override_continuing"
     other = override(key=label, line="ebit")  # another line: no guard
     assert lookup(t, label, language=language, overrides=[other]).line == "ebit"
+
+
+NESTLE = "pdf:CH0038863350"
+INDITEX = "lei:549300TTCXZOGZM2EY83"
+EQUITY_METHOD = "Results of companies accounted for using the equity method"
+
+
+def test_the_pdf_wordings_of_the_new_cash_flow_lines_are_the_companies_own(table):
+    assert table.version == "2026.4"
+    cash = {"company": NESTLE, "statement": "cash_flow"}
+    assert lookup(table, "Impairment", **cash) == Mapped("impairments", 1, "company")
+    # printed positive when it is a loss that is added back: the plan stores the gain
+    assert lookup(table, "Net result on disposal of businesses", **cash) == Mapped(
+        "disposal_gains_investments", -1, "company")
+    # the dividends of the associates also carry the interest: no label, so it is read as no line
+    assert lookup(table, "Dividends and interest from associates and joint ventures", **cash) is None
+    # a wording another company may print for another thing is no one else's
+    assert lookup(table, "Impairment", company="c:1", statement="cash_flow") is None
+
+
+def test_inditex_prints_its_equity_method_result_in_two_statements_with_two_lines(table):
+    # the adjustment of the cash flow statement is the result above the dividends (Inditex prints none)
+    # and is printed negative; the income statement keeps the result itself
+    assert lookup(table, EQUITY_METHOD, company=INDITEX, statement="income") == Mapped(
+        "associates_share", 1, "company")
+    assert lookup(table, EQUITY_METHOD, company=INDITEX, statement="cash_flow") == Mapped(
+        "associates_undistributed", -1, "company")
+    # the wording of its 2018 and 2019 reports
+    assert lookup(table, "Results from companies consolidated by equity method", company=INDITEX,
+                  statement="cash_flow") == Mapped("associates_undistributed", -1, "company")
+    assert lookup(table, EQUITY_METHOD, company="c:1", statement="cash_flow") is None

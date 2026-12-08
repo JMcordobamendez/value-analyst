@@ -19,7 +19,7 @@
 # («Generic label table: what was taken out»); the companies' own labels are added from the frozen
 # extracts (Plan 6, Task 18b).
 
-version = "2026.3"
+version = "2026.4"
 
 [[label]]
 label = "Revenue"
@@ -602,6 +602,23 @@ line = "associates_share"
 sign = 1
 company = "lei:549300TTCXZOGZM2EY83"
 
+# The cash-flow adjustment of the same result, printed negative: the line is the result above the
+# dividends received, and Inditex prints no dividends, so the whole result (Plan 9)
+[[label]]
+label = "Results of companies accounted for using the equity method"
+language = "en"
+line = "associates_undistributed"
+sign = -1
+statement = "cash_flow"
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Results from companies consolidated by equity method"
+language = "en"
+line = "associates_undistributed"
+sign = -1
+company = "lei:549300TTCXZOGZM2EY83"
+
 [[label]]
 label = "PROFIT BEFORE TAXES"
 language = "en"
@@ -920,6 +937,20 @@ label = "Income from associates and joint ventures"
 language = "en"
 line = "associates_share"
 sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Impairment"
+language = "en"
+line = "impairments"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Net result on disposal of businesses"
+language = "en"
+line = "disposal_gains_investments"
+sign = -1
 company = "pdf:CH0038863350"
 
 [[label]]

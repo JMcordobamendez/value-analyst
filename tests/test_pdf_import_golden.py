@@ -384,6 +384,42 @@ def test_nestle_years_are_pdf_checked_partial_and_the_latest_is_pdf_single(world
     assert not any(line == "dep_rou" for line, _ in w.pdf)
 
 
+def test_nestle_impairments_and_disposals_are_read_and_quarantined_never_a_silent_zero(worlds):
+    """Plan 9: the cash flow statement of Nestlé prints «Impairment» and «Net result on disposal of
+    businesses». Their labels are known, so the rows are read and refused by check 1 (no check covers a
+    figure of that table: ``no_check``), and the line is a gap that says so. It is never an unrecognised
+    label (``label_not_mapped``, ``not_read_in_pdf``) and never the assumed zero of a line nobody tags."""
+    w = worlds("NESTLE")
+    printed = {("impairments", 2024): "580", ("impairments", 2023): "647",
+               ("disposal_gains_investments", 2024): "62", ("disposal_gains_investments", 2023): "221"}
+    g = Grid(w.facts, w.company.detail.get("basis_events", ()))
+    for (line, year), text in printed.items():
+        fact = w.merged[(line, year)]
+        assert (fact.value, fact.status) == (None, Status.UNVERIFIED), (line, year)
+        assert fact.reason == "pdf_check_failed:no_check", (line, year)
+        assert fact.detail["printed"] == text and fact.detail["statement"] == "cash_flow"
+        assert g.opt(line, year).value is None, (line, year)  # a gap, never the zero of an untagged line
+    for report in w.imports:
+        assert {check for check, _ in w.quarantine(report, "impairments")} == {"no_check"}
+        assert {check for check, _ in w.quarantine(report, "disposal_gains_investments")} == {"no_check"}
+        unread = {entry["label"] for entry in w.imports[report]["label_not_mapped"]}
+        assert not unread & {"Impairment", "Net result on disposal of businesses"}, report
+    # the dividends of the associates carry the interest too: no label, so the row stays unread
+    assert w.merged[("associates_dividends", 2024)].reason == "not_read_in_pdf"
+
+
+def test_inditex_equity_method_adjustment_is_read_as_its_own_line_and_the_income_row_is_unchanged(worlds):
+    w = worlds("INDITEX")
+    for year, text in {2017: "(42)", 2018: "(54)", 2023: "(72)", 2024: "(99)", 2025: "(102)"}.items():
+        fact = w.pdf.get(("associates_undistributed", year))
+        if fact is not None:  # the years of the reports that print it in their cash flow statement
+            assert fact.detail["printed"] == text, year
+    printing = {2017, 2018, 2019, 2023, 2024, 2025}  # the years of the four reports and their comparatives
+    assert {y for line, y in w.pdf if line == "associates_undistributed"} == printing
+    # the income statement row is the line it was
+    assert {y for line, y in w.pdf if line == "associates_share"} == printing
+
+
 # ---- the measure of decision 0010, again with the PDF ------------------------------------------------------
 
 def test_the_metrics_the_note_only_lines_left_unknown_are_measured_again(worlds, tmp_path):
