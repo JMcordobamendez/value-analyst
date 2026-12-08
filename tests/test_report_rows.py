@@ -66,7 +66,7 @@ def test_the_simple_adjusted_yield_shows_alone_when_only_todays_adjusted_is_miss
     assert "| Rentabilidad FCF simple sobre VE ajustado (2 años) | 5,0 % QJ [" in text
     assert "Rentabilidad FCF simple sobre VE conservador" not in text
     assert ("FCF simple = caja de las operaciones − capex total − principal de arrendamientos, sin "
-            "estimar el capex de mantenimiento: se muestra porque el FCF del motor no está disponible "
+            "estimar el capex de mantenimiento: se muestra porque el FCF de caja no está disponible "
             "(falta «Depreciación del inmovilizado material»") in text
 
 

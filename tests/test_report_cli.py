@@ -108,7 +108,7 @@ def test_report_tables_takes_the_options_of_metrics_and_graham(capsys, env):
     assert code == 1 and out["error"] == "usage" and "at least 7" in out["message"]
     code, out = run(capsys, env, "report-tables", "ACME", "--fcf-window", "7", "--lynch", "cyclical")
     assert code == 0  # a window longer than the history is a gap in the yields, not an error
-    assert ("- [7] no hay cuentas de 2011: la historia guardada es más corta; no se usa Ventas, CAGR 5 "
+    assert ("no hay cuentas de 2011: la historia guardada es más corta; no se usa Ventas, CAGR 5 "
             "años, por el mismo motivo en 2016; no se usa Ventas, CAGR 3 años, por el mismo motivo en 2018"
             in out["tables"]["summary_figures"])
     for years in ("0", "101"):  # the Plan 1 bounds of --years
@@ -371,3 +371,15 @@ def test_report_tables_still_renders_for_a_company_with_a_stored_quote_and_names
     assert "fcf_normalised_yield_adjusted" in metrics["market"]["yields"]
     unknowns = "\n".join(v for k, v in out["tables"].items() if k.startswith("unknowns"))
     assert "Rentabilidad FCF normalizado sobre VE ajustado" in unknowns
+
+
+def test_the_first_page_of_report_tables_has_the_yields_of_the_last_year(capsys, env):
+    fetched(capsys, env)
+    _, out = run(capsys, env, "report-tables", "ACME")
+    summary = out["tables"]["summary_figures"]
+    assert "| Rentabilidad FCF normalizado sobre VE ajustado (2021) | — [3] |" in summary
+    assert "| Rentabilidad FCF normalizado sobre VE conservador (2021) | — [4] |" in summary
+    rows_only = summary.split("\n- [")[0]  # the table, without its footnotes
+    assert "(5 años)" not in rows_only.split("ROIC medio (5 años)")[1] and "FCF simple" not in rows_only
+    assert "- [3] falta «Beneficio neto consolidado» de 2021: el informe no trae esta línea" in summary
+    assert "Aviso" not in summary  # no contrast to warn about without a price and a flow

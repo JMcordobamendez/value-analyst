@@ -29,11 +29,28 @@ REFUSAL_COMBINED_CAGR = ("el crecimiento a {n} años partiría de {year}, un eje
 REFUSAL_CLIENT_FUNDS_ROIC = ("la empresa guarda dinero de clientes y el ROIC de un solo año da saltos con "
                              "ese dinero: sin media no es una cifra fiable")
 SIMPLE_FCF_NOTE = ("FCF simple = caja de las operaciones − capex total − principal de arrendamientos, sin "
-                   "estimar el capex de mantenimiento: se muestra porque el FCF del motor no está disponible "
+                   "estimar el capex de mantenimiento: se muestra porque el FCF de caja no está disponible "
                    "({why})")
 SIMPLE_FCF_BEFORE_LEASES_NOTE = ("FCF simple antes de arrendamientos = caja de las operaciones − capex "
-                                 "total, sin estimar el capex de mantenimiento: se muestra porque el FCF del "
-                                 "motor no está disponible ({why})")
+                                 "total, sin estimar el capex de mantenimiento: se muestra porque el FCF de "
+                                 "caja no está disponible ({why})")
+# The same two figures as the third link of the yields of the first page: there they stand in for the
+# normalised FCF, not for the cash one
+SIMPLE_YEAR_NOTE = ("FCF simple = caja de las operaciones − capex total − principal de arrendamientos, sin "
+                    "estimar el capex de mantenimiento: se muestra porque el FCF normalizado no está "
+                    "disponible ({why})")
+SIMPLE_YEAR_BEFORE_LEASES_NOTE = ("FCF simple antes de arrendamientos = caja de las operaciones − capex "
+                                  "total, sin estimar el capex de mantenimiento: se muestra porque el FCF "
+                                  "normalizado no está disponible ({why})")
+TOTAL_CAPEX_NOTE = ("FCF normalizado con todo el capex = el mismo cálculo restando todo el capex en lugar "
+                    "del de mantenimiento, que no se puede estimar ({why}): es una cifra más baja que el "
+                    "FCF normalizado.")
+CYCLICAL_NOTE = ("Empresa analizada como cíclica: la rentabilidad es la de un solo ejercicio y el rango "
+                 "cubre los {n} últimos.")
+# The names a reason gives to the first figure that is not meaningful when the maintenance capex is the one:
+# the estimate itself, its floor (a depreciation that is not positive) and its two growth parts
+YIELD_ROW = "Rentabilidad FCF normalizado"
+MAINTENANCE_CHAIN = ("maintenance_capex", "capex_floor", "growth_capex", "growth_capex_intangibles")
 CFO_CLIENT_FUNDS_NOTE = "La caja de las operaciones incluye la variación de los fondos de clientes"
 INTEREST_PAID_BASE = ("Cobertura sobre intereses pagados: los intereses pagados son caja del estado de "
                       "flujos de efectivo y pueden incluir intereses de arrendamientos y de deudas que no "
@@ -90,6 +107,7 @@ class Measure:
     extra: tuple[str, ...] = ()     # fixed footnotes that go with it when shown
     n: int | None = None            # the years of a CAGR, for FEWER_YEARS_NOTE
     refuse_with_funds: bool = False  # the single-year ROIC of a company with client funds
+    ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | None = None  # the range: (low, high)
 
 
 @dataclass(frozen=True)
@@ -98,6 +116,7 @@ class Choice:
     kind: str
     cell: dict[str, Any] | None     # None: the row shows «—»
     footnotes: tuple[tuple[str, tuple[int, ...]], ...] = ()  # (template with {years}, years)
+    ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | None = None  # the range of the cell shown
 
 
 def has_value(cell: dict[str, Any] | None) -> bool:
@@ -147,13 +166,23 @@ def _refusal(measure: Measure, client_funds: bool) -> str | None:
     return None
 
 
+def is_rule(cell: dict[str, Any] | None) -> bool:
+    """A figure that is not meaningful by a rule of its own: it has no fallback. One that is not
+    meaningful only because the maintenance capex is (its reason names the first figure that was not
+    meaningful) is a gap of the estimate, and the twin with the whole capex may have a figure."""
+    if (cell or {}).get("status") != Status.NOT_MEANINGFUL.value:
+        return False
+    culprit = re.match(r"input_not_meaningful:([a-z_]+)", str((cell or {}).get("reason") or ""))
+    return culprit is None or culprit.group(1) not in MAINTENANCE_CHAIN
+
+
 def choose(measures: Sequence[Measure], *, client_funds: bool, first_year: int | None = None) -> Choice:
     first, *fallbacks = measures
     if has_value(first.cell):
-        return Choice(first.label, first.kind, first.cell)
+        return Choice(first.label, first.kind, first.cell, ends=first.ends)
     why, years = reasons.cell_text(str((first.cell or {}).get("reason") or "not_computed"),
                                   first_year=first_year)
-    if (first.cell or {}).get("status") == Status.NOT_MEANINGFUL.value:  # a rule, not a gap
+    if is_rule(first.cell):  # a rule, not a gap
         return Choice(first.label, first.kind, None, ((why, years),))
     unused: list[tuple[str, bool]] = []  # (the sentence, whether the figure was merely missing)
     for fallback in fallbacks:
@@ -173,7 +202,7 @@ def choose(measures: Sequence[Measure], *, client_funds: bool, first_year: int |
         text = "; ".join([text, *(sentence for sentence, missing in unused if not missing)])
         notes = [(text, years)]
         notes += [(extra, ()) for extra in fallback.extra]
-        return Choice(fallback.label, fallback.kind, fallback.cell, tuple(notes))
+        return Choice(fallback.label, fallback.kind, fallback.cell, tuple(notes), fallback.ends)
     return Choice(first.label, first.kind, None,
                   (("; ".join([why, *(sentence for sentence, _ in unused)]), years),))
 
@@ -191,6 +220,11 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
     funds = has_client_funds(analysis)
     funds_last = has_client_funds(analysis, last)
 
+    simple = (CFO_CLIENT_FUNDS_NOTE,) if funds else ()
+    whole = WHOLE_CASH if funds else ""
+    own = (analysis.get("market") or {}).get("own_cash") or {}
+    own_yields = own.get("yields") or {}
+
     def year(group: str, key: str) -> dict[str, Any] | None:
         return ((series.get(group) or {}).get(key) or {}).get(last)
 
@@ -198,22 +232,29 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
         cell = (avg.get(name) or {}).get("last5")
         return Measure(window_label(base, "last5", cell), cell, "pct")
 
-    def yield_(key: str, base: str, **more: Any) -> Measure:
-        cell = yields.get(key)
-        return Measure(window_label(base, "last5", cell), cell, "pct", **more)
+    def yield_(key: str, base: str, source: dict[str, Any] = yields, **more: Any) -> Measure:
+        """A yield of the last fiscal year, with the fiscal year in its label and its range beside it."""
+        cell = source.get(key)
+        fiscal = ((cell or {}).get("detail") or {}).get("fiscal_year") if has_value(cell) else None
+        low, high = source.get(f"{key}_range_low"), source.get(f"{key}_range_high")
+        return Measure(f"{base} ({fiscal or last})", cell, "pct", ends=(low, high), **more)
+
+    def chain(source: dict[str, Any], tag: str, ev: str, suffix: str = "",
+              extra: tuple[str, ...] = simple) -> list[Measure]:
+        """The three links of a yield row: the normalised FCF, the same with the whole capex, the simple
+        FCF of the year. ``tag`` is the EV in the key, ``ev`` its name in the label."""
+        simple_note = SIMPLE_YEAR_NOTE if tag == "adjusted" else SIMPLE_YEAR_BEFORE_LEASES_NOTE
+        return [yield_(f"fcf_normalised_yield_{tag}{suffix}", f"Rentabilidad FCF normalizado sobre VE {ev}",
+                       source),
+                yield_(f"fcf_normalised_total_capex_yield_{tag}{suffix}",
+                       f"Rentabilidad FCF normalizado con todo el capex sobre VE {ev}", source,
+                       note=TOTAL_CAPEX_NOTE),
+                yield_(f"fcf_simple_yield_{tag}{suffix}_year", f"Rentabilidad FCF simple sobre VE {ev}",
+                       source, note=simple_note, extra=extra)]
 
     def growth(name: str, base: str) -> list[Measure]:
         return [Measure(f"{base}, CAGR {n} años", year("growth", f"{name}_cagr{n}"), "pct",
                         note=FEWER_YEARS_NOTE if n != 10 else None, n=n) for n in (10, 5, 3)]
-
-    simple = (CFO_CLIENT_FUNDS_NOTE,) if funds else ()
-    whole = WHOLE_CASH if funds else ""
-    own = (analysis.get("market") or {}).get("own_cash") or {}
-    own_yields = own.get("yields") or {}
-
-    def own_yield(key: str, base: str, **more: Any) -> Measure:
-        cell = own_yields.get(key)
-        return Measure(window_label(base, "last5", cell), cell, "pct", **more)
 
     plan: list[tuple[list[Measure], str]] = [
         ([mean("roce", "ROCE medio"),
@@ -221,12 +262,8 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
         ([mean("roic", "ROIC medio"),
           Measure(f"ROIC (ejercicio {last})", year("returns", "roic"), "pct", refuse_with_funds=True)],
          whole),
-        ([yield_("fcf_yield_adjusted_last5", "Rentabilidad FCF sobre VE ajustado"),
-          yield_("fcf_simple_yield_adjusted_last5", "Rentabilidad FCF simple sobre VE ajustado",
-                 note=SIMPLE_FCF_NOTE, extra=simple)], whole),
-        ([yield_("fcf_yield_conservative_last5", "Rentabilidad FCF sobre VE conservador"),
-          yield_("fcf_simple_yield_conservative_last5", "Rentabilidad FCF simple sobre VE conservador",
-                 note=SIMPLE_FCF_BEFORE_LEASES_NOTE, extra=simple)], whole),
+        (chain(yields, "adjusted", "ajustado"), whole),
+        (chain(yields, "conservative", "conservador"), whole),
         ([Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_ebit"), "net_times")], whole),
         ([Measure("Cobertura de intereses", year("solidity", "interest_cover"), "times"),
           Measure("Cobertura de intereses (sobre intereses pagados)",
@@ -236,20 +273,19 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
     ]
     if own:  # the second basis: a twin right below each row that depends on the cash
         owned = (CFO_CLIENT_FUNDS_NOTE,)
-        twin_adjusted = ([own_yield("fcf_yield_adjusted_own_cash_last5",
-                                    "Rentabilidad FCF sobre VE ajustado"),
-                          own_yield("fcf_simple_yield_adjusted_own_cash_last5",
-                                    "Rentabilidad FCF simple sobre VE ajustado", note=SIMPLE_FCF_NOTE,
-                                    extra=owned)], OWN_CASH_ONLY)
-        twin_conservative = ([own_yield("fcf_yield_conservative_own_cash_last5",
-                                        "Rentabilidad FCF sobre VE conservador"),
-                              own_yield("fcf_simple_yield_conservative_own_cash_last5",
-                                        "Rentabilidad FCF simple sobre VE conservador",
-                                        note=SIMPLE_FCF_BEFORE_LEASES_NOTE, extra=owned)], OWN_CASH_ONLY)
+        twin_adjusted = (chain(own_yields, "adjusted", "ajustado", "_own_cash", owned), OWN_CASH_ONLY)
+        twin_conservative = (chain(own_yields, "conservative", "conservador", "_own_cash", owned),
+                             OWN_CASH_ONLY)
         twin_debt = ([Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_own_cash_ebit"),
                               "net_times")], OWN_CASH_ONLY)
         plan = [*plan[:3], twin_adjusted, plan[3], twin_conservative, plan[4], twin_debt, *plan[5:]]
     first_year = first_stored_year(analysis)
-    chosen = [(choose(measures, client_funds=funds_last, first_year=first_year), suffix)
-              for measures, suffix in plan]
-    return [replace(choice, label=choice.label + suffix) for choice, suffix in chosen]
+    judged = (analysis.get("fcf_cash_means") or {}).get("judgement") or {}
+    window = judged.get("window")  # a cyclical: the range runs over the last N years
+    rows = []
+    for measures, suffix in plan:
+        choice = choose(measures, client_funds=funds_last, first_year=first_year)
+        if window and has_value(choice.cell) and measures[0].label.startswith(YIELD_ROW):
+            choice = replace(choice, footnotes=(*choice.footnotes, (CYCLICAL_NOTE.format(n=window), ())))
+        rows.append(replace(choice, label=choice.label + suffix))
+    return rows

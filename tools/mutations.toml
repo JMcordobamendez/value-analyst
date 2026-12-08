@@ -30818,3 +30818,304 @@ new = '''                    "discontinued_ops", "associates_share", "associates
                     "dep_rou", "amort_acquired_intangibles", "amort_other")'''
 tests = ["tests/test_report_fcf.py"]
 note = "the parts of the depreciation are taken for terms of the bridge and lose their own name"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''    if is_rule(first.cell):  # a rule, not a gap'''
+new = '''    if (first.cell or {}).get("status") == "never":  # a rule, not a gap'''
+tests = ["tests/test_keyfigures.py"]
+note = "a not-meaningful preferred measure falls back"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''    if has_value(first.cell):
+        return Choice(first.label, first.kind, first.cell, ends=first.ends)'''
+new = '''    if has_value(first.cell) and "C" not in split_mark(str(first.cell.get("mark") or "")):
+        return Choice(first.label, first.kind, first.cell, ends=first.ends)'''
+tests = ["tests/test_keyfigures.py"]
+note = "a preferred measure with mark C is refused instead of shown as today"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),'''
+new = '''    extra = [*_short_price_line(analysis), *contrast_warning(analysis),'''
+tests = ["tests/test_report_rows.py"]
+note = "the summary drops the pending-filing line"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''"estimar el capex de mantenimiento: se muestra porque el FCF de caja no está disponible "'''
+new = '''"estimar el capex de mantenimiento: se usa porque el FCF de caja no está disponible "'''
+tests = ["tests/test_keyfigures.py"]
+note = "the simple FCF note says «se usa» of a figure the summary may refuse"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''    return culprit is None or culprit.group(1) not in MAINTENANCE_CHAIN'''
+new = '''    return True'''
+tests = ["tests/test_keyfigures.py"]
+note = "a yield that is not meaningful only because of the maintenance capex does not fall through"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''MAINTENANCE_CHAIN = ("maintenance_capex", "capex_floor", "growth_capex", "growth_capex_intangibles")'''
+new = '''MAINTENANCE_CHAIN = ("maintenance_capex", "growth_capex", "growth_capex_intangibles")'''
+tests = ["tests/test_keyfigures.py"]
+note = "a depreciation that is not positive is a rule and not a gap of the estimate"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''    if (cell or {}).get("status") != Status.NOT_MEANINGFUL.value:
+        return False'''
+new = '''    if (cell or {}).get("status") != Status.NOT_MEANINGFUL.value:
+        return True'''
+tests = ["tests/test_keyfigures.py"]
+note = "a gap or a figure counts as a rule"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''        return Measure(f"{base} ({fiscal or last})", cell, "pct", ends=(low, high), **more)'''
+new = '''        return Measure(f"{base} ({fiscal or last})", cell, "pct", ends=None, **more)'''
+tests = ["tests/test_keyfigures.py"]
+note = "the yield of the first page has no range"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''        return Measure(f"{base} ({fiscal or last})", cell, "pct", ends=(low, high), **more)'''
+new = '''        return Measure(f"{base} ({last})", cell, "pct", ends=(low, high), **more)'''
+tests = ["tests/test_keyfigures.py"]
+note = "the label of a yield names the last year and not the year of its cell"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''        return Choice(fallback.label, fallback.kind, fallback.cell, tuple(notes), fallback.ends)'''
+new = '''        return Choice(fallback.label, fallback.kind, fallback.cell, tuple(notes))'''
+tests = ["tests/test_keyfigures.py"]
+note = "a link that falls through loses its range"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''                yield_(f"fcf_normalised_total_capex_yield_{tag}{suffix}",'''
+new = '''                yield_(f"fcf_normalised_yield_{tag}{suffix}",'''
+tests = ["tests/test_keyfigures.py"]
+note = "the second link is the first one again"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''                       note=TOTAL_CAPEX_NOTE),'''
+new = '''                       note=None),'''
+tests = ["tests/test_keyfigures.py"]
+note = "the whole-capex link does not say what it is"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''        simple_note = SIMPLE_YEAR_NOTE if tag == "adjusted" else SIMPLE_YEAR_BEFORE_LEASES_NOTE'''
+new = '''        simple_note = SIMPLE_FCF_NOTE if tag == "adjusted" else SIMPLE_FCF_BEFORE_LEASES_NOTE'''
+tests = ["tests/test_keyfigures.py"]
+note = "the simple link says it stands in for the cash FCF"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''        if window and has_value(choice.cell) and measures[0].label.startswith(YIELD_ROW):'''
+new = '''        if window and measures[0].label.startswith(YIELD_ROW):'''
+tests = ["tests/test_keyfigures.py"]
+note = "a yield row that shows no figure carries the note of the cyclical window"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''        if window and has_value(choice.cell) and measures[0].label.startswith(YIELD_ROW):'''
+new = '''        if window and has_value(choice.cell):'''
+tests = ["tests/test_keyfigures.py"]
+note = "every row carries the note of the cyclical window"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''    window = judged.get("window")  # a cyclical: the range runs over the last N years'''
+new = '''    window = judged.get("lynch")  # a cyclical: the range runs over the last N years'''
+tests = ["tests/test_keyfigures.py"]
+note = "the cyclical note reads another field of the judgement"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''        text += range_suffix(choice.ends, notes)'''
+new = '''        text += ""'''
+tests = ["tests/test_report.py"]
+note = "the first page does not write the range"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    if not (has_value(low) and has_value(high)):
+        return ""'''
+new = '''    if not (has_value(low) or has_value(high)):
+        return ""'''
+tests = ["tests/test_summary_fcf.py"]
+note = "a range with one end is written"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    return f" (entre {figure(low, 'pct', notes)} y {figure(high, 'pct', notes)} en {years})"'''
+new = '''    return f" (entre {figure(high, 'pct', notes)} y {figure(low, 'pct', notes)} en {years})"'''
+tests = ["tests/test_report.py", "tests/test_summary_fcf.py"]
+note = "the range is written from the high end to the low end"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))'''
+new = '''    years = set().union(*(cell_years(c.cell) for c in choices))'''
+tests = ["tests/test_summary_fcf.py"]
+note = "the years of the range do not reach the ASC 606 note"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    if not block or not block.get("apart"):
+        return []
+    line = contrast_line(analysis)[0]'''
+new = '''    if not block:
+        return []
+    line = contrast_line(analysis)[0]'''
+tests = ["tests/test_summary_fcf.py"]
+note = "the warning is written when the figures agree"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    text = CONTRAST_WARNING.format(line=line[0].lower() + line[1:])'''
+new = '''    text = CONTRAST_WARNING.format(line=line)'''
+tests = ["tests/test_summary_fcf.py"]
+note = "the warning starts a sentence in the middle of one"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    return [f"{text} {CFO_CLIENT_FUNDS_NOTE}."] if has_client_funds(analysis) else [text]'''
+new = '''    return [text]'''
+tests = ["tests/test_summary_fcf.py"]
+note = "the warning of a company with client funds does not say the cash from operations holds their change"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),'''
+new = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis),'''
+tests = ["tests/test_summary_fcf.py"]
+note = "the first page has no warning"
+
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''        return f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]} ({year})"'''
+new = '''        return f"Rentabilidad FCF de caja sobre VE {SIMPLE_YIELD_KIND_ES[kind]} ({year})"'''
+tests = ["tests/test_report_fcf.py"]
+note = "the simple yield of the year is labelled as a cash yield"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''        year = ((cell or {}).get("detail") or {}).get("fiscal_year") or last or "último ejercicio"
+        return f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]} ({year})"'''
+new = '''        year = ((cell or {}).get("detail") or {}).get("fiscal_year") or "último ejercicio"
+        return f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]} ({year})"'''
+tests = ["tests/test_report_fcf.py"]
+note = "the label of a gap simple yield of the year loses the last fiscal year"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''        year = ((cell or {}).get("detail") or {}).get("fiscal_year") or last or "último ejercicio"
+        return f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]} ({year})"'''
+new = '''        year = last or "último ejercicio"
+        return f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]} ({year})"'''
+tests = ["tests/test_report_fcf.py"]
+note = "the label of a simple yield of the year names the last year and not the year of its cell"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''        cell = source.get(key)
+        fiscal ='''
+new = '''        cell = yields.get(key)
+        fiscal ='''
+tests = ["tests/test_basis_labels.py"]
+note = "a twin of the own cash reads the yield of the whole cash"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''        low, high = source.get(f"{key}_range_low"), source.get(f"{key}_range_high")'''
+new = '''        low, high = source.get(f"{key}_range_high"), source.get(f"{key}_range_low")'''
+tests = ["tests/test_keyfigures.py"]
+note = "the range of the first page is read from the high end to the low end"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''                       source, note=simple_note, extra=extra)]'''
+new = '''                       source, note=simple_note, extra=())]'''
+tests = ["tests/test_keyfigures.py", "tests/test_basis_labels.py"]
+note = "the simple link of a company with client funds does not say what the cash from operations holds"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''        simple_note = SIMPLE_YEAR_NOTE if tag == "adjusted" else SIMPLE_YEAR_BEFORE_LEASES_NOTE'''
+new = '''        simple_note = SIMPLE_YEAR_NOTE if tag != "adjusted" else SIMPLE_YEAR_BEFORE_LEASES_NOTE'''
+tests = ["tests/test_keyfigures.py"]
+note = "the conservative row says the simple FCF with the leases and the adjusted one without"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''                yield_(f"fcf_simple_yield_{tag}{suffix}_year", f"Rentabilidad FCF simple sobre VE {ev}",'''
+new = '''                yield_(f"fcf_simple_yield_{tag}{suffix}_last5", f"Rentabilidad FCF simple sobre VE {ev}",'''
+tests = ["tests/test_keyfigures.py"]
+note = "the third link reads the simple yield of the five-year mean and not the one of the year"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''            choice = replace(choice, footnotes=(*choice.footnotes, (CYCLICAL_NOTE.format(n=window), ())))'''
+new = '''            choice = replace(choice, footnotes=((CYCLICAL_NOTE.format(n=window), ()), *choice.footnotes))'''
+tests = ["tests/test_keyfigures.py"]
+note = "the cyclical note comes before the note of the link that fell through"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''    if has_value(first.cell):
+        return Choice(first.label, first.kind, first.cell, ends=first.ends)'''
+new = '''    if has_value(first.cell):
+        return Choice(first.label, first.kind, first.cell)'''
+tests = ["tests/test_keyfigures.py"]
+note = "the first link shown loses its range"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
+             *basis_extra(years, analysis),'''
+new = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *basis_extra(years, analysis),
+             *contrast_warning(analysis),'''
+tests = ["tests/test_summary_fcf.py"]
+note = "the warning comes after the ASC 606 note and not before it"

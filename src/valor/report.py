@@ -332,6 +332,32 @@ def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequenc
 
 # ---- the summary figures ---------------------------------------------------------------------
 
+CONTRAST_WARNING = ("Aviso: {line} El FCF normalizado parte del beneficio contable; una diferencia así pide "
+                    "mirar el capital circulante, la retribución en acciones y los impuestos diferidos.")
+
+
+def contrast_warning(analysis: dict[str, Any]) -> list[str]:
+    """Under the key figures, when the cash FCF and the normalised FCF are apart: the line of the contrast
+    (on the window it says to show) and what to look at. A company with client funds adds that the cash
+    from operations holds their change."""
+    block = analysis.get("fcf_contrast")
+    if not block or not block.get("apart"):
+        return []
+    line = contrast_line(analysis)[0]
+    text = CONTRAST_WARNING.format(line=line[0].lower() + line[1:])
+    return [f"{text} {CFO_CLIENT_FUNDS_NOTE}."] if has_client_funds(analysis) else [text]
+
+
+def range_suffix(ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | None, notes: Notes) -> str:
+    """«(entre 3,9 % y 7,2 % en 2019-2023)» after the yield of the last year; nothing when the range has no
+    two ends with a figure."""
+    low, high = ends or (None, None)
+    if not (has_value(low) and has_value(high)):
+        return ""
+    years = year_ranges((low.get("detail") or {}).get("years_used") or [])
+    return f" (entre {figure(low, 'pct', notes)} y {figure(high, 'pct', notes)} en {years})"
+
+
 def summary_figures(analysis: dict[str, Any]) -> str:
     last = str(analysis["latest_balance"]["fiscal_year"])
     choices = key_rows(analysis)
@@ -340,10 +366,12 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     for choice in choices:
         text = (figure(choice.cell, choice.kind, notes) if choice.cell is not None
                 else NO_VALUE)
+        text += range_suffix(choice.ends, notes)
         text += "".join(f" [{notes.ref(template, years)}]" for template, years in choice.footnotes)
         rows.append([choice.label, text])
-    years = set().union(*(cell_years(c.cell) for c in choices))
-    extra = [*_short_price_line(analysis), *_pending_line(analysis), *basis_extra(years, analysis),
+    years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))
+    extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
+             *basis_extra(years, analysis),
              *client_funds_notes(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
@@ -995,6 +1023,9 @@ def _yield_label(key: str, cell: dict[str, Any] | None, last: int | str | None =
     simple = key.startswith("fcf_simple_yield_")
     kind, window = key.removeprefix("fcf_simple_yield_" if simple else "fcf_yield_").rsplit("_", 1)
     kind = kind.removesuffix("_own_cash")
+    if simple and window == "year":  # the simple FCF of the last fiscal year, as the first page shows it
+        year = ((cell or {}).get("detail") or {}).get("fiscal_year") or last or "último ejercicio"
+        return f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]} ({year})"
     if simple:
         return window_label(f"Rentabilidad FCF simple sobre VE {SIMPLE_YIELD_KIND_ES[kind]}", window, cell)
     return window_label(f"Rentabilidad FCF de caja sobre VE {YIELD_KIND_ES[kind]}", window, cell)

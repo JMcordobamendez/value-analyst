@@ -131,6 +131,25 @@ def test_the_label_of_a_cash_yield_of_today_says_it_is_of_cash():
         "Rentabilidad FCF de caja sobre VE conservador (5 años)")
 
 
+def test_the_label_of_a_simple_yield_of_the_year_names_its_fiscal_year_or_the_last_one():
+    done = {"value": D("0.05"), "mark": "Q", "detail": {"fiscal_year": 2022, "years_used": [2022]}}
+    assert _yield_label("fcf_simple_yield_adjusted_year", done) == (
+        "Rentabilidad FCF simple sobre VE ajustado (2022)")
+    assert _yield_label("fcf_simple_yield_conservative_year", done, 2023) == (
+        "Rentabilidad FCF simple sobre VE conservador (2022)")
+    assert _yield_label("fcf_simple_yield_adjusted_own_cash_year", done) == (
+        "Rentabilidad FCF simple sobre VE ajustado (2022)")  # the caller adds the basis
+    gap = {"value": None, "mark": "—", "reason": "missing_input:price(quote_not_stored)"}
+    assert _yield_label("fcf_simple_yield_conservative_year", gap, 2023) == (
+        "Rentabilidad FCF simple sobre VE conservador (2023)")
+    assert _yield_label("fcf_simple_yield_adjusted_year", gap) == (
+        "Rentabilidad FCF simple sobre VE ajustado (último ejercicio)")
+    assert _yield_label("fcf_simple_yield_adjusted_year_range_low", done, 2023) == (
+        "Rentabilidad FCF simple sobre VE ajustado (2022): extremo bajo del rango")
+    assert _yield_label("fcf_simple_yield_conservative_own_cash_year_range_high", done, 2023) == (
+        "Rentabilidad FCF simple sobre VE conservador (2022): extremo alto del rango")
+
+
 def test_the_sentence_of_a_possible_adjustment_names_the_concept_and_the_year_when_it_has_one():
     code = "possible_untagged_adjustment:GainOnSaleOfBusiness"
     assert judgement_sentence(code, 2023) == (

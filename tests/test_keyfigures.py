@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from valor import keyfigures as kf
-from valor.keyfigures import Measure, choose, key_rows
+from valor.keyfigures import MAINTENANCE_CHAIN, Measure, choose, is_rule, key_rows
 
 D = Decimal
 
@@ -22,6 +22,32 @@ def gap(reason="insufficient_history:needs_3_meaningful_years"):
     return cell(None, reason=reason)
 
 
+def year_cell(value, mark="Q", year=2023):
+    """A yield of the last fiscal year: it says which year it is."""
+    return cell(value, mark) | {"detail": {"fiscal_year": year, "years_used": [year]}}
+
+
+def ends(low, high, years=(2019, 2020, 2021, 2022, 2023)):
+    """The two ends of a range, each with its year and the years the range used."""
+    used = list(years)
+    return (cell(low, "Q") | {"detail": {"fiscal_year": used[0], "years_used": used}},
+            cell(high, "Q") | {"detail": {"fiscal_year": used[-1], "years_used": used}})
+
+
+ADJUSTED = ("fcf_normalised_yield_adjusted", "fcf_normalised_total_capex_yield_adjusted",
+            "fcf_simple_yield_adjusted_year")
+CONSERVATIVE = ("fcf_normalised_yield_conservative", "fcf_normalised_total_capex_yield_conservative",
+                "fcf_simple_yield_conservative_year")
+
+
+def without(*links, only=None, reason="missing_input:dep_ppe@2024(note_only)"):
+    """The override that empties the links of the yield rows: ``links`` are the positions of the chain
+    (0 the normalised FCF, 1 the same with the whole capex, 2 the simple FCF of the year)."""
+    keys = {"adjusted": ADJUSTED, "conservative": CONSERVATIVE}
+    pick = [keys[only]] if only else list(keys.values())
+    return {f"yield.{chain[i]}": gap(reason) for chain in pick for i in links}
+
+
 def analysis(**over):
     """A complete analysis for the eight rows: every figure has a value unless ``over`` says otherwise.
     ``over`` maps ``group.key`` (or ``avg.name`` / ``yield.key``) to a cell."""
@@ -31,10 +57,12 @@ def analysis(**over):
               "growth": {f"{n}_cagr{k}": {"2023": cell("0.05")}
                          for n in ("revenue", "eps_diluted") for k in (3, 5, 10)}}
     avg = {"roce": {"last5": cell("0.18")}, "roic": {"last5": cell("0.12")}}
-    yields = {"fcf_yield_adjusted_last5": cell("0.07", "Q"),
-              "fcf_yield_conservative_last5": cell("0.06", "Q"),
-              "fcf_simple_yield_adjusted_last5": cell("0.05", "QJ"),
-              "fcf_simple_yield_conservative_last5": cell("0.04", "Q")}
+    yields = {"fcf_normalised_yield_adjusted": year_cell("0.07"),
+              "fcf_normalised_total_capex_yield_adjusted": year_cell("0.06"),
+              "fcf_simple_yield_adjusted_year": year_cell("0.05", "QJ"),
+              "fcf_normalised_yield_conservative": year_cell("0.06"),
+              "fcf_normalised_total_capex_yield_conservative": year_cell("0.05"),
+              "fcf_simple_yield_conservative_year": year_cell("0.04")}
     for path, value in over.items():
         if "/" in path:  # ``returns/roce``: a series of a group
             group, key = path.split("/")
@@ -55,8 +83,8 @@ def analysis(**over):
 def test_with_every_preferred_measure_the_eight_rows_are_today_s():
     rows = key_rows(analysis())
     assert [r.label for r in rows] == [
-        "ROCE medio (5 años)", "ROIC medio (5 años)", "Rentabilidad FCF sobre VE ajustado (5 años)",
-        "Rentabilidad FCF sobre VE conservador (5 años)", "Deuda financiera neta / EBIT",
+        "ROCE medio (5 años)", "ROIC medio (5 años)", "Rentabilidad FCF normalizado sobre VE ajustado (2023)",
+        "Rentabilidad FCF normalizado sobre VE conservador (2023)", "Deuda financiera neta / EBIT",
         "Cobertura de intereses", "Ventas, CAGR 10 años", "BPA diluido, CAGR 10 años"]
     assert all(r.footnotes == () for r in rows)
 
@@ -161,33 +189,116 @@ def test_the_single_year_roic_is_refused_only_with_client_funds_in_that_year():
     assert key_rows(now)[1].cell is None
 
 
-def test_the_yields_fall_back_to_the_simple_ones_and_say_what_the_simple_fcf_is():
-    no_dep = gap("missing_input:dep_ppe@2024(note_only)")
-    rows = key_rows(analysis(**{"yield.fcf_yield_adjusted_last5": no_dep,
-                                "yield.fcf_yield_conservative_last5": no_dep}))
-    assert rows[2].label == "Rentabilidad FCF simple sobre VE ajustado (5 años)"
-    assert rows[3].label == "Rentabilidad FCF simple sobre VE conservador (5 años)"
+def test_the_yields_fall_to_the_whole_capex_and_say_what_that_figure_is():
+    no_dep = "missing_input:dep_ppe@2024(note_only)"
+    rows = key_rows(analysis(**without(0, reason=no_dep)))
+    assert rows[2].label == "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)"
+    assert rows[3].label == "Rentabilidad FCF normalizado con todo el capex sobre VE conservador (2023)"
+    assert str(rows[2].cell["value"]) == "0.06" and str(rows[3].cell["value"]) == "0.05"
+    (note, years), = rows[2].footnotes
+    assert note == ("FCF normalizado con todo el capex = el mismo cálculo restando todo el capex en lugar "
+                    "del de mantenimiento, que no se puede estimar (falta «Depreciación del inmovilizado "
+                    "material» de {years}: el informe solo la da en las notas, sin cifra etiquetada): es "
+                    "una cifra más baja que el FCF normalizado.")
+    assert years == (2024,) and rows[3].footnotes == rows[2].footnotes
+
+
+def test_the_yields_fall_to_the_simple_ones_and_say_what_the_simple_fcf_is():
+    rows = key_rows(analysis(**without(0, 1)))
+    assert rows[2].label == "Rentabilidad FCF simple sobre VE ajustado (2023)"
+    assert rows[3].label == "Rentabilidad FCF simple sobre VE conservador (2023)"
     (adjusted, years), = rows[2].footnotes
     assert adjusted == ("FCF simple = caja de las operaciones − capex total − principal de arrendamientos, "
-                        "sin estimar el capex de mantenimiento: se muestra porque el FCF del motor no está "
-                        "disponible (falta «Depreciación del inmovilizado material» de {years}: el informe "
-                        "solo la da en las notas, sin cifra etiquetada)")
+                        "sin estimar el capex de mantenimiento: se muestra porque el FCF normalizado no "
+                        "está disponible (falta «Depreciación del inmovilizado material» de {years}: el "
+                        "informe solo la da en las notas, sin cifra etiquetada)")
     assert years == (2024,)
     (conservative, years), = rows[3].footnotes
     assert conservative == ("FCF simple antes de arrendamientos = caja de las operaciones − capex total, sin "
-                            "estimar el capex de mantenimiento: se muestra porque el FCF del motor no está "
-                            "disponible (falta «Depreciación del inmovilizado material» de {years}: el "
+                            "estimar el capex de mantenimiento: se muestra porque el FCF normalizado no "
+                            "está disponible (falta «Depreciación del inmovilizado material» de {years}: el "
                             "informe solo la da en las notas, sin cifra etiquetada)")
     assert years == (2024,)
 
 
+def test_a_maintenance_capex_that_is_not_meaningful_falls_through():
+    for culprit in MAINTENANCE_CHAIN:  # the first figure that was not meaningful is named in the reason
+        reason = f"input_not_meaningful:{culprit}@2023(denominator<=0:revenue)"
+        stuck = cell(None, reason=reason, status="not_meaningful")
+        a = analysis(**{"yield.fcf_normalised_yield_adjusted": stuck})
+        row = key_rows(a)[2]
+        assert row.label == "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)", culprit
+        assert str(row.cell["value"]) == "0.06"
+        (note, years), = row.footnotes
+        assert note.startswith("FCF normalizado con todo el capex = el mismo cálculo"), culprit
+        assert "no significativa: «Ingresos» es cero o negativo" in note and years == (2023,)
+
+
+def test_a_denominator_that_is_not_meaningful_does_not_fall_through():
+    for reason in ("input_not_meaningful:adjusted_ev(denominator<=0:adjusted_ev)",
+                   "denominator<=0:adjusted_ev"):
+        stuck = cell(None, reason=reason, status="not_meaningful")
+        row = key_rows(analysis(**{"yield.fcf_normalised_yield_adjusted": stuck}))[2]
+        assert row.cell is None and row.label == "Rentabilidad FCF normalizado sobre VE ajustado (2023)"
+        assert row.footnotes == (("no significativa: el VE ajustado es cero o negativo", ()),)
+
+
+def test_a_rule_of_another_figure_is_a_rule_and_a_gap_is_not():
+    rule = cell(None, reason="input_not_meaningful:interest_paid@2025(denominator<=0:interest_paid)",
+                status="not_meaningful")
+    assert is_rule(rule) and not is_rule(gap()) and not is_rule(None) and not is_rule(cell("0.1"))
+    assert not is_rule(cell(None, reason="input_not_meaningful:capex_floor@2023(non_positive_depreciation)",
+                            status="not_meaningful"))
+
+
 def test_a_simple_yield_of_a_company_with_client_funds_carries_the_cash_flow_note():
-    a = analysis(**{"yield.fcf_yield_adjusted_last5": gap("missing_input:dep_ppe@2024(note_only)")})
+    a = analysis(**without(0, 1, only="adjusted"))
     a["series"]["solidity"]["client_float"] = {"2023": cell("-1")}
     texts = [t for t, _ in key_rows(a)[2].footnotes]
     assert kf.CFO_CLIENT_FUNDS_NOTE in texts
     assert kf.CFO_CLIENT_FUNDS_NOTE == (
         "La caja de las operaciones incluye la variación de los fondos de clientes")
+
+
+def test_the_label_of_a_yield_names_the_fiscal_year_of_its_cell_and_the_last_year_when_it_has_none():
+    a = analysis(**{"yield.fcf_normalised_yield_adjusted": year_cell("0.07", year=2022)})
+    assert key_rows(a)[2].label == "Rentabilidad FCF normalizado sobre VE ajustado (2022)"
+    fallen = key_rows(analysis(**without(0, only="adjusted")))[2]
+    assert fallen.label == "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)"
+    empty = analysis(**{f"yield.{key}": gap() for key in ADJUSTED})
+    assert key_rows(empty)[2].label == "Rentabilidad FCF normalizado sobre VE ajustado (2023)"
+
+
+def test_the_yield_of_the_last_year_carries_the_range_beside_it_with_the_years_it_covers():
+    low, high = ends("0.039", "0.072")
+    a = analysis(**{"yield.fcf_normalised_yield_adjusted_range_low": low,
+                    "yield.fcf_normalised_yield_adjusted_range_high": high})
+    row = key_rows(a)[2]
+    assert row.ends == (low, high) and key_rows(a)[3].ends == (None, None)  # the other row has none stored
+    assert key_rows(analysis())[2].ends == (None, None)
+
+
+def test_a_fallback_link_brings_its_own_range():
+    low, high = ends("0.030", "0.050")
+    a = analysis(**{**without(0, only="adjusted"),
+                    "yield.fcf_normalised_total_capex_yield_adjusted_range_low": low,
+                    "yield.fcf_normalised_total_capex_yield_adjusted_range_high": high})
+    assert key_rows(a)[2].ends == (low, high)
+
+
+def test_a_company_analysed_as_cyclical_says_so_on_the_rows_that_show_a_yield():
+    note = ("Empresa analizada como cíclica: la rentabilidad es la de un solo ejercicio y el rango cubre los "
+            "7 últimos.")
+    assert kf.CYCLICAL_NOTE.format(n=7) == note
+    a = analysis() | {"fcf_cash_means": {"judgement": {"window": 7, "lynch": None}}}
+    rows = key_rows(a)
+    assert rows[2].footnotes == rows[3].footnotes == ((note, ()),)
+    assert all(r.footnotes == () for i, r in enumerate(rows) if i not in (2, 3))
+    assert all(r.footnotes == () for r in key_rows(analysis()))  # no window, no note
+    stuck = cell(None, reason="denominator<=0:adjusted_ev", status="not_meaningful")
+    refused = analysis(**{"yield.fcf_normalised_yield_adjusted": stuck})
+    refused["fcf_cash_means"] = {"judgement": {"window": 7, "lynch": None}}
+    assert key_rows(refused)[2].cell is None and key_rows(refused)[2].footnotes[-1][0] != note
 
 
 def test_the_interest_cover_falls_back_to_the_paid_interest_with_its_note():
@@ -248,10 +359,7 @@ def test_a_fallback_with_the_same_reason_as_the_preferred_is_not_named():
     assert row.footnotes == (("falta «Precio» de {years}: sin cotización guardada: `valor quote` la guarda",
                               (2025,)),)
     # the two yields of a company without a price say it once: their notes are the same
-    rows = key_rows(analysis(**{"yield.fcf_yield_adjusted_last5": no_price,
-                                "yield.fcf_yield_conservative_last5": no_price,
-                                "yield.fcf_simple_yield_adjusted_last5": no_price,
-                                "yield.fcf_simple_yield_conservative_last5": no_price}))
+    rows = key_rows(analysis(**{f"yield.{key}": no_price for key in (*ADJUSTED, *CONSERVATIVE)}))
     assert rows[2].footnotes == rows[3].footnotes == row.footnotes
     # a not-meaningful fallback with the preferred's reason is not named either
     meaningless = cell(None, reason="missing_input:price@2025(quote_not_stored)", status="not_meaningful")
@@ -284,7 +392,7 @@ def test_a_not_meaningful_reason_after_the_name_of_a_fallback_is_joined_with_a_c
 
 
 def test_the_cash_flow_note_speaks_of_any_year_and_the_roic_refusal_names_mark_c_before_funds():
-    a = analysis(**{"yield.fcf_yield_adjusted_last5": gap("missing_input:dep_ppe@2024(note_only)")})
+    a = analysis(**without(0, 1, only="adjusted"))
     a["fiscal_years"] = [2022, 2023]
     a["series"]["solidity"]["client_float"] = {"2022": cell("-1")}  # client funds only before the last year
     assert kf.CFO_CLIENT_FUNDS_NOTE in [t for t, _ in key_rows(a)[2].footnotes]
@@ -342,10 +450,18 @@ def test_the_texts_the_reader_sees_are_fixed():
                                             "da saltos con ese dinero: sin media no es una cifra fiable")
     assert kf.SIMPLE_FCF_NOTE == ("FCF simple = caja de las operaciones − capex total − principal de "
                                   "arrendamientos, sin estimar el capex de mantenimiento: se muestra porque "
-                                  "el FCF del motor no está disponible ({why})")
+                                  "el FCF de caja no está disponible ({why})")
+    assert kf.SIMPLE_YEAR_NOTE == kf.SIMPLE_FCF_NOTE.replace("el FCF de caja", "el FCF normalizado")
+    assert kf.TOTAL_CAPEX_NOTE == (
+        "FCF normalizado con todo el capex = el mismo cálculo restando todo el capex en lugar del de "
+        "mantenimiento, que no se puede estimar ({why}): es una cifra más baja que el FCF normalizado.")
+    assert kf.CYCLICAL_NOTE == ("Empresa analizada como cíclica: la rentabilidad es la de un solo ejercicio "
+                                "y el rango cubre los {n} últimos.")
     assert kf.SIMPLE_FCF_BEFORE_LEASES_NOTE == (
         "FCF simple antes de arrendamientos = caja de las operaciones − capex total, sin estimar el capex "
-        "de mantenimiento: se muestra porque el FCF del motor no está disponible ({why})")
+        "de mantenimiento: se muestra porque el FCF de caja no está disponible ({why})")
+    assert kf.SIMPLE_YEAR_BEFORE_LEASES_NOTE == kf.SIMPLE_FCF_BEFORE_LEASES_NOTE.replace(
+        "el FCF de caja", "el FCF normalizado")
     assert kf.INTEREST_PAID_BASE == (
         "Cobertura sobre intereses pagados: los intereses pagados son caja del estado de flujos de efectivo "
         "y pueden incluir intereses de arrendamientos y de deudas que no son la financiera")
@@ -369,3 +485,29 @@ def test_a_missing_year_from_the_first_stored_year_on_says_not_all_the_lines_are
                            "está disponible (no están guardadas todas las líneas de {years}: la historia "
                            "guardada es más corta)")
     assert years == (2022,)
+
+
+LINK_LABELS = ("Rentabilidad FCF normalizado sobre VE {ev} (2022)",
+               "Rentabilidad FCF normalizado con todo el capex sobre VE {ev} (2022)",
+               "Rentabilidad FCF simple sobre VE {ev} (2022)")
+
+
+def test_each_link_of_each_row_shows_its_figure_when_it_is_the_only_one_with_one():
+    every = [*ADJUSTED, *CONSERVATIVE]
+    for chain, ev, index in ((ADJUSTED, "ajustado", 2), (CONSERVATIVE, "conservador", 3)):
+        for position, only in enumerate(chain):
+            over = {f"yield.{key}": gap("missing_input:dep_ppe@2024(note_only)") for key in every}
+            over[f"yield.{only}"] = year_cell("0.0123", year=2022)
+            rows = key_rows(analysis(**over))
+            assert rows[index].label == LINK_LABELS[position].format(ev=ev), only
+            assert str(rows[index].cell["value"]) == "0.0123", only
+            assert rows[5 - index].cell is None, only  # the other row has no link with a figure
+            assert bool(rows[index].footnotes) == (position > 0), only
+
+
+def test_the_cyclical_note_comes_after_the_note_of_the_link_that_fell_through():
+    a = analysis(**without(0, only="adjusted")) | {"fcf_cash_means": {"judgement": {"window": 7}}}
+    footnotes = key_rows(a)[2].footnotes
+    assert len(footnotes) == 2
+    assert footnotes[0][0].startswith("FCF normalizado con todo el capex = el mismo")
+    assert footnotes[1][0].startswith("Empresa analizada como cíclica: la rentabilidad")

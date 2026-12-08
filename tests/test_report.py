@@ -81,8 +81,25 @@ def analysis_stub(last=2023):
             "fcf_yield_conservative_last5": cell(None, reason="insufficient_history:eps_cagr10")}}}
 
 
+def summary_stub(last=2023):
+    """The analysis of the first page: the yield of the last fiscal year over each EV with the range of the
+    last five years beside the adjusted one. The yields of the market table stay as ``analysis_stub`` has
+    them."""
+    stub = analysis_stub(last)
+    years = list(range(last - 4, last + 1))
+    stub["market"]["yields"] |= {
+        "fcf_normalised_yield_adjusted": cell("0.0725", "Q") | {
+            "detail": {"fiscal_year": last, "years_used": [last]}},
+        "fcf_normalised_yield_adjusted_range_low": cell("0.039", "Q") | {
+            "detail": {"fiscal_year": years[0], "years_used": years}},
+        "fcf_normalised_yield_adjusted_range_high": cell("0.0725", "Q") | {
+            "detail": {"fiscal_year": last, "years_used": years}},
+        "fcf_normalised_yield_conservative": cell(None, reason="insufficient_history:eps_cagr10")}
+    return stub
+
+
 def test_the_summary_table_is_exactly_this_markdown():
-    assert summary_figures(analysis_stub()) == "\n".join([
+    assert summary_figures(summary_stub()) == "\n".join([
         "<!-- valor-table:summary_figures -->",
         "**Cifras clave (ejercicio 2023)**",
         "",
@@ -90,8 +107,9 @@ def test_the_summary_table_is_exactly_this_markdown():
         "|---|---:|",
         "| ROCE medio (5 años) | 15,3 % ✓ |",
         "| ROIC medio (5 años) | 12,0 % ✓ |",
-        "| Rentabilidad FCF sobre VE ajustado (5 años) | 7,3 % Q |",
-        "| Rentabilidad FCF sobre VE conservador (5 años) | — [1] |",
+        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % Q y 7,3 % Q en "
+        "2019-2023) |",
+        "| Rentabilidad FCF normalizado sobre VE conservador (2023) | — [1] |",
         "| Deuda financiera neta / EBIT | 1,3x ✓ |",
         "| Cobertura de intereses | 12,0x ✓ |",
         "| Ventas, CAGR 10 años | 8,3 % ✓ |",
@@ -115,16 +133,17 @@ def test_the_two_yields_without_a_price_share_one_note():
     stub = analysis_stub()
     no_price = cell(None, reason="missing_input:price@2023(quote_not_stored)")
     stub["market"]["yields"] = {key: no_price for key in (
-        "fcf_yield_adjusted_last5", "fcf_yield_conservative_last5", "fcf_simple_yield_adjusted_last5",
-        "fcf_simple_yield_conservative_last5")}
+        "fcf_normalised_yield_adjusted", "fcf_normalised_total_capex_yield_adjusted",
+        "fcf_simple_yield_adjusted_year", "fcf_normalised_yield_conservative",
+        "fcf_normalised_total_capex_yield_conservative", "fcf_simple_yield_conservative_year")}
     text = summary_figures(stub)
-    assert "| Rentabilidad FCF sobre VE ajustado (5 años) | — [1] |" in text
-    assert "| Rentabilidad FCF sobre VE conservador (5 años) | — [1] |" in text
+    assert "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | — [1] |" in text
+    assert "| Rentabilidad FCF normalizado sobre VE conservador (2023) | — [1] |" in text
     assert "- [1] falta «Precio» de 2023: sin cotización guardada: `valor quote` la guarda\n" in text
 
 
 def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_adoption():
-    analysis = analysis_stub()
+    analysis = summary_stub()
     analysis["fiscal_years"] = [2013, 2023]  # a wide horizon alone does not trigger the note
     assert "ASC 606" not in summary_figures(analysis)
     cagr = analysis["series"]["growth"]["revenue_cagr10"]["2023"]
@@ -885,8 +904,8 @@ def test_the_averages_of_a_short_real_history_say_how_many_years_they_used(aapl_
 
 
 def test_the_summary_with_every_figure_shows_each_one_in_its_kind():
-    analysis = analysis_stub()
-    analysis["market"]["yields"]["fcf_yield_conservative_last5"] = cell("0.0611", "Q")
+    analysis = summary_stub()
+    analysis["market"]["yields"]["fcf_normalised_yield_conservative"] = cell("0.0611", "Q")
     analysis["series"]["growth"]["eps_diluted_cagr10"]["2023"] = cell("0.0512")
     assert summary_figures(analysis) == "\n".join([
         "<!-- valor-table:summary_figures -->",
@@ -896,8 +915,9 @@ def test_the_summary_with_every_figure_shows_each_one_in_its_kind():
         "|---|---:|",
         "| ROCE medio (5 años) | 15,3 % ✓ |",
         "| ROIC medio (5 años) | 12,0 % ✓ |",
-        "| Rentabilidad FCF sobre VE ajustado (5 años) | 7,3 % Q |",
-        "| Rentabilidad FCF sobre VE conservador (5 años) | 6,1 % Q |",
+        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % Q y 7,3 % Q en "
+        "2019-2023) |",
+        "| Rentabilidad FCF normalizado sobre VE conservador (2023) | 6,1 % Q |",
         "| Deuda financiera neta / EBIT | 1,3x ✓ |",
         "| Cobertura de intereses | 12,0x ✓ |",
         "| Ventas, CAGR 10 años | 8,3 % ✓ |",
@@ -1092,6 +1112,8 @@ def test_the_summary_price_line_does_not_need_an_ev_yield():
 def summary_world(**gaps):
     analysis = market_world()
     analysis["latest_balance"] = {"fiscal_year": 2023}
+    analysis["market"]["yields"]["fcf_normalised_yield_adjusted"] = cell("0.05", "Q") | {
+        "detail": {"fiscal_year": 2023, "years_used": [2023]}}
     for key in gaps:  # a gap EV yield still carries the balance date of its EV (as KO's does)
         analysis["market"]["yields"][key] = cell(None, reason="r") | {
             "detail": {"balance_sheet_date": "2025-12-31", "lag_months": "9.7"}}
@@ -1100,7 +1122,7 @@ def summary_world(**gaps):
 
 def test_the_summary_notes_come_in_this_order_price_asc_606():
     analysis = summary_world()
-    analysis["market"]["yields"]["fcf_yield_adjusted_last5"]["detail"]["years_used"] = [2017, 2023]
+    analysis["market"]["yields"]["fcf_normalised_yield_adjusted"]["detail"]["years_used"] = [2017, 2023]
     text = summary_figures(analysis)
     assert text[text.index("- Precio"):] == "\n".join([
         "- Precio: 10,00 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar",

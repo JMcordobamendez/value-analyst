@@ -36,7 +36,12 @@ TODAY = date(2026, 11, 19)
 
 SIMPLE = {year: CFO[year] - CAPEX[year] - PRINCIPAL[year] for year in YEARS}  # 312, 397, 324
 BEFORE_LEASES = {year: CFO[year] - CAPEX[year] for year in YEARS}             # 322, 410, 340
-FLOW, FLOW_BEFORE = D(sum(SIMPLE.values())) / 3, D(sum(BEFORE_LEASES.values())) / 3  # 344.333 and 357.333
+# The first page now shows the normalised FCF of the last year with the whole capex (A2, Task 13), by hand
+# from the 2026 statements: profit 191, D&A 128 (it already holds the impairments), a gain on disposal of 2
+# (the cash-flow adjustment is -2), lease principal 16, capex 99; the conservative EV pairs with the
+# figure before leases.
+FLOW = D(191 + 128 - 2 - PRINCIPAL[2026] - CAPEX[2026])  # 202
+FLOW_BEFORE = FLOW + PRINCIPAL[2026]                     # 218
 EV_ADJUSTED = {"whole": CAP + DEBT + MINORITIES - CASH, "own": CAP + DEBT + MINORITIES - OWN_CASH}
 EV_CONSERVATIVE = {basis: CAP + LIABILITIES - OWED_TO_CLIENTS + MINORITIES - cash
                    for basis, cash in (("whole", CASH), ("own", OWN_CASH))}
@@ -69,8 +74,10 @@ OWN = " (solo caja propia)"
 WHOLE_ROWS = [
     ("ROCE medio (3 años)", ROCE_MEAN),
     ("ROIC medio (5 años)" + WHOLE, "—"),
-    ("Rentabilidad FCF simple sobre VE ajustado (3 años)" + WHOLE, YIELD_ADJUSTED["whole"]),
-    ("Rentabilidad FCF simple sobre VE conservador (3 años)" + WHOLE, YIELD_CONSERVATIVE["whole"]),
+    ("Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2026)" + WHOLE,
+     YIELD_ADJUSTED["whole"]),
+    ("Rentabilidad FCF normalizado con todo el capex sobre VE conservador (2026)" + WHOLE,
+     YIELD_CONSERVATIVE["whole"]),
     ("Deuda financiera neta / EBIT" + WHOLE, "Caja neta " + times(D(CASH - DEBT) / EBIT)),
     ("Cobertura de intereses (sobre intereses pagados)", COVER),
     ("Ventas, CAGR 3 años", CAGR_REVENUE + " ✓"),
@@ -78,9 +85,10 @@ WHOLE_ROWS = [
 ]
 OWN_ROWS = [
     WHOLE_ROWS[0], WHOLE_ROWS[1], WHOLE_ROWS[2],
-    ("Rentabilidad FCF simple sobre VE ajustado (3 años)" + OWN, YIELD_ADJUSTED["own"]),
+    ("Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2026)" + OWN, YIELD_ADJUSTED["own"]),
     WHOLE_ROWS[3],
-    ("Rentabilidad FCF simple sobre VE conservador (3 años)" + OWN, YIELD_CONSERVATIVE["own"]),
+    ("Rentabilidad FCF normalizado con todo el capex sobre VE conservador (2026)" + OWN,
+     YIELD_CONSERVATIVE["own"]),
     WHOLE_ROWS[4],
     ("Deuda financiera neta / EBIT" + OWN, times(D(DEBT - OWN_CASH) / EBIT)),
     *WHOLE_ROWS[5:],
@@ -104,8 +112,8 @@ def test_the_hand_arithmetic_of_the_pins_is_what_the_comments_say():
     assert (SIMPLE, BEFORE_LEASES) == ({2024: 312, 2025: 397, 2026: 324}, {2024: 322, 2025: 410, 2026: 340})
     assert CAP == D("2752.80578") and EV_ADJUSTED == {"whole": D("2776.80578"), "own": D("3534.80578")}
     assert EV_CONSERVATIVE == {"whole": D("3582.80578"), "own": D("4340.80578")}
-    assert (YIELD_ADJUSTED, YIELD_CONSERVATIVE) == ({"whole": "12,4 %", "own": "9,7 %"},
-                                                    {"whole": "10,0 %", "own": "8,2 %"})
+    assert (YIELD_ADJUSTED, YIELD_CONSERVATIVE) == ({"whole": "7,3 %", "own": "5,7 %"},
+                                                    {"whole": "6,1 %", "own": "5,0 %"})
     assert (COVER, CAGR_REVENUE, CAGR_EPS) == ("6,4x", "7,4 %", "30,1 %")
 
 
@@ -119,7 +127,10 @@ def test_the_summary_of_a_company_with_client_funds_and_no_own_cash(pluxee):
     refused = "no se usa ROIC (ejercicio 2026) porque " + kf.REFUSAL_CLIENT_FUNDS_ROIC
     assert any(refused in note for note in notes)  # the single-year ROIC is 70.6 %: the float moves it
     assert "70,6" not in text
-    assert sum(kf.CFO_CLIENT_FUNDS_NOTE in note for note in notes) == 1  # two rows, one footnote (C2)
+    # the contrast warning says what the cash from operations holds (C2)
+    assert sum(kf.CFO_CLIENT_FUNDS_NOTE in note for note in notes) == 1
+    assert any(note.startswith("FCF normalizado con todo el capex = el mismo cálculo restando todo el capex "
+                               "en lugar del de mantenimiento, que no se puede estimar (") for note in notes)
     assert any(kf.INTEREST_PAID_BASE in note for note in notes)
     assert CLIENT_FUNDS_NOTE in notes and OWN_CASH_HINT in notes  # today's caveat stays, and the hint comes
 
@@ -132,7 +143,10 @@ def test_the_summary_with_an_own_cash_has_eleven_rows_with_the_twins_below_their
         assert shown[label].startswith(start), (label, shown[label])
     notes = [note for _, note in note_lines(text)]
     assert SOURCE_LINE in notes and OWN_CASH_HINT not in notes and CLIENT_FUNDS_NOTE in notes
-    assert sum(kf.CFO_CLIENT_FUNDS_NOTE in note for note in notes) == 1  # four rows, one footnote (C2)
+    # the contrast warning says what the cash from operations holds (C2)
+    assert sum(kf.CFO_CLIENT_FUNDS_NOTE in note for note in notes) == 1
+    assert any(note.startswith("FCF normalizado con todo el capex = el mismo cálculo restando todo el capex "
+                               "en lugar del de mantenimiento, que no se puede estimar (") for note in notes)
 
 
 def test_the_market_table_names_the_cash_of_every_ev_and_ratio(pluxee):

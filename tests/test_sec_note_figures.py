@@ -27,12 +27,14 @@ from valor.report import OWN_CASH_HINT
 D = Decimal
 M = 10**6
 NO_FIGURE = "—"  # no quote is stored in these folders: a yield over an EV has no figure to show
-YIELDS = ["Rentabilidad FCF sobre VE ajustado (5 años)", "Rentabilidad FCF sobre VE conservador (5 años)"]
+LAST = {"AAPL": 2025, "KO": 2025, "WMT": 2026, "MU": 2026}  # the last stored fiscal year of each company
 
 
-def rows(roce, roic, debt, cover, sales, eps, roic_label="ROIC medio (5 años)"):
+def rows(ticker, roce, roic, debt, cover, sales, eps, roic_label="ROIC medio (5 años)"):
     """The eight rows of the summary: the label of each and where its value cell starts."""
-    return [("ROCE medio (5 años)", roce), (roic_label, roic), (YIELDS[0], NO_FIGURE), (YIELDS[1], NO_FIGURE),
+    yields = [f"Rentabilidad FCF normalizado sobre VE ajustado ({LAST[ticker]})",
+              f"Rentabilidad FCF normalizado sobre VE conservador ({LAST[ticker]})"]
+    return [("ROCE medio (5 años)", roce), (roic_label, roic), (yields[0], NO_FIGURE), (yields[1], NO_FIGURE),
             ("Deuda financiera neta / EBIT", debt), ("Cobertura de intereses", cover),
             ("Ventas, CAGR 5 años", sales), ("BPA diluido, CAGR 5 años", eps)]
 
@@ -40,10 +42,10 @@ def rows(roce, roic, debt, cover, sales, eps, roic_label="ROIC medio (5 años)")
 # The figures and marks of today's summary on each frozen company, read before this plan changed anything. The
 # two growth rows are the five-year fallback of a ten-year figure the filings cannot give (history from 2017).
 SUMMARY = {
-    "AAPL": rows("58,7 % ✓", "89,2 % ✓J", "0,3x ✓J", "—", "8,7 % ✓", "17,9 % ✓"),
-    "KO": rows("15,0 % ✓", "—", "—", "8,3x ✓", "7,7 % ✓", "11,2 % ✓"),
-    "WMT": rows("16,5 % ✓", "16,1 % ✓", "1,1x ✓", "12,9x ✓", "4,9 % ✓", "11,5 % ✓"),
-    "MU": rows("21,5 % ✓", "36,0 % ✓JN", "Caja neta 0,4x ✓J", "937,2x ✓J", "36,9 % ✓", "70,6 % ✓",
+    "AAPL": rows("AAPL", "58,7 % ✓", "89,2 % ✓J", "0,3x ✓J", "—", "8,7 % ✓", "17,9 % ✓"),
+    "KO": rows("KO", "15,0 % ✓", "—", "—", "8,3x ✓", "7,7 % ✓", "11,2 % ✓"),
+    "WMT": rows("WMT", "16,5 % ✓", "16,1 % ✓", "1,1x ✓", "12,9x ✓", "4,9 % ✓", "11,5 % ✓"),
+    "MU": rows("MU", "21,5 % ✓", "36,0 % ✓JN", "Caja neta 0,4x ✓J", "937,2x ✓J", "36,9 % ✓", "70,6 % ✓",
                roic_label="ROIC medio (4 años)"),
 }
 

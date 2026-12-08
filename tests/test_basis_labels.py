@@ -12,6 +12,7 @@ from test_report import (
     latest_stub,
     market_world,
     metrics_stub,
+    summary_stub,
 )
 from test_report_rows import simple_world
 
@@ -165,13 +166,14 @@ def test_the_solidity_table_says_the_basis_and_adds_the_own_cash_twins_only_when
 
 
 def summary_world():
-    stub = analysis_stub()
+    stub = summary_stub()
     stub["series"]["solidity"]["client_float"] = FUNDS
     stub["series"]["solidity"]["net_debt_own_cash_ebit"] = {"2023": cell("-2.3", "P½J")}
     gap = cell(None, reason="insufficient_history:eps_cagr10")
     stub["market"]["own_cash"] = {"fiscal_year": 2023, "entry": dict(ENTRY), "yields": {
-        "fcf_yield_adjusted_own_cash_last5": cell("0.09", "P½J"),
-        "fcf_yield_conservative_own_cash_last5": gap}}
+        "fcf_normalised_yield_adjusted_own_cash": cell("0.09", "P½J") | {
+            "detail": {"fiscal_year": 2023, "years_used": [2023]}},
+        "fcf_normalised_yield_conservative_own_cash": gap}}
     return stub
 
 
@@ -179,10 +181,10 @@ def test_the_summary_has_up_to_eleven_rows_with_the_twins_right_below_their_rows
     text = summary_figures(summary_world())
     assert labels(text) == [
         "ROCE medio (5 años)", "ROIC medio (5 años) (toda la caja)",
-        "Rentabilidad FCF sobre VE ajustado (5 años) (toda la caja)",
-        "Rentabilidad FCF sobre VE ajustado (5 años) (solo caja propia)",
-        "Rentabilidad FCF sobre VE conservador (5 años) (toda la caja)",
-        "Rentabilidad FCF sobre VE conservador (5 años) (solo caja propia)",
+        "Rentabilidad FCF normalizado sobre VE ajustado (2023) (toda la caja)",
+        "Rentabilidad FCF normalizado sobre VE ajustado (2023) (solo caja propia)",
+        "Rentabilidad FCF normalizado sobre VE conservador (2023) (toda la caja)",
+        "Rentabilidad FCF normalizado sobre VE conservador (2023) (solo caja propia)",
         "Deuda financiera neta / EBIT (toda la caja)", "Deuda financiera neta / EBIT (solo caja propia)",
         "Cobertura de intereses", "Ventas, CAGR 10 años", "BPA diluido, CAGR 10 años"]
     assert f"\n- {SOURCE_LINE}\n" in text and "\n- Deuda neta y VE:" in text
@@ -192,24 +194,26 @@ def test_the_summary_has_up_to_eleven_rows_with_the_twins_right_below_their_rows
     assert f"\n- {OWN_CASH_HINT}" not in summary_figures(summary_world())
 
 
-def test_an_own_yield_falls_back_to_the_simple_one_with_the_cash_flow_note():
+def test_an_own_yield_falls_through_to_the_simple_one_of_the_year_with_the_cash_flow_note():
     analysis = key_analysis()
     analysis["series"]["solidity"]["client_float"] = {"2023": key_cell("-5")}
     analysis["series"]["solidity"]["net_debt_own_cash_ebit"] = {"2023": key_cell("-2.3", "P½J")}
     gap = key_cell(None, reason="insufficient_history:eps_cagr10")
     analysis["market"]["own_cash"] = {"fiscal_year": 2023, "entry": dict(ENTRY), "yields": {
-        "fcf_yield_adjusted_own_cash_last5": gap,
-        "fcf_simple_yield_adjusted_own_cash_last5": key_cell("0.097", "P½J"),
-        "fcf_yield_conservative_own_cash_last5": key_cell("0.08", "P½J")}}
+        "fcf_normalised_yield_adjusted_own_cash": gap,
+        "fcf_normalised_total_capex_yield_adjusted_own_cash": gap,
+        "fcf_simple_yield_adjusted_own_cash_year": key_cell("0.097", "P½J") | {
+            "detail": {"fiscal_year": 2023, "years_used": [2023]}},
+        "fcf_normalised_yield_conservative_own_cash": key_cell("0.08", "P½J")}}
     rows = key_rows(analysis)
     assert len(rows) == 11
     twin = rows[3]
-    assert twin.label == "Rentabilidad FCF simple sobre VE ajustado (5 años) (solo caja propia)"
+    assert twin.label == "Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)"
     assert kf.CFO_CLIENT_FUNDS_NOTE in [text for text, _ in twin.footnotes]
-    assert rows[2].label == "Rentabilidad FCF sobre VE ajustado (5 años) (toda la caja)"
+    assert rows[2].label == "Rentabilidad FCF normalizado sobre VE ajustado (2023) (toda la caja)"
     assert [r.label for r in key_rows(key_analysis())] == [
-        "ROCE medio (5 años)", "ROIC medio (5 años)", "Rentabilidad FCF sobre VE ajustado (5 años)",
-        "Rentabilidad FCF sobre VE conservador (5 años)", "Deuda financiera neta / EBIT",
+        "ROCE medio (5 años)", "ROIC medio (5 años)", "Rentabilidad FCF normalizado sobre VE ajustado (2023)",
+        "Rentabilidad FCF normalizado sobre VE conservador (2023)", "Deuda financiera neta / EBIT",
         "Cobertura de intereses", "Ventas, CAGR 10 años", "BPA diluido, CAGR 10 años"]
 
 
