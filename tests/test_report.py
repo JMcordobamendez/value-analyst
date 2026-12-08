@@ -1388,10 +1388,10 @@ def windowed_compare_stub():
                              "quote": {"status": "agreed", "price_date": "2023-12-29"}}
     stub["companies"][1] |= {"last_fiscal_year": 2022, "quote": None}
 
-    def ev(value, mark, years=None, lag="9.5"):
+    def ev(value, mark, fiscal=None, lag="9.5"):
         detail = {"balance_sheet_date": "2023-12-31", "lag_months": lag}
-        if years is not None:
-            detail["years_used"] = years
+        if fiscal is not None:
+            detail["fiscal_year"] = fiscal
         return cell(value, mark) | {"detail": detail}
 
     stub["rows"] = [
@@ -1402,11 +1402,12 @@ def windowed_compare_stub():
          "values": [cell("12.5", "Q"), cell("9.5", "Q")]},
         {"id": "ev_ebit", "label": "VE / EBIT", "kind": "ratio",
          "values": [ev("5", "Q"), cell(None, reason="missing_input:ebit")]},
-        {"id": "fcf_yield_adjusted", "label": "Rentabilidad FCF sobre VE ajustado",
-         "kind": "ratio", "window": "last5",
-         "values": [ev("0.143", "QE", [2022, 2023]), cell(None, reason="missing_input:cfo")]},
-        {"id": "fcf_yield_conservative", "label": "Rentabilidad FCF sobre VE conservador",
-         "kind": "ratio", "window": "last5", "values": [ev("0.05", "Q", [2023]), cell("0.06", "Q")]}]
+        {"id": "fcf_normalised_yield_adjusted", "label": "Rentabilidad FCF normalizado sobre VE ajustado",
+         "kind": "ratio",
+         "values": [ev("0.143", "QE", 2023), cell(None, reason="missing_input:cfo")]},
+        {"id": "fcf_normalised_yield_conservative",
+         "label": "Rentabilidad FCF normalizado sobre VE conservador",
+         "kind": "ratio", "values": [ev("0.05", "Q", 2023), cell("0.06", "Q")]}]
     return stub
 
 
@@ -1414,9 +1415,14 @@ def test_a_window_cell_says_the_years_it_used_and_a_gap_says_none():
     # a figure with no trace of its years shows the window by name, as ``window_label`` does
     lines = compare_tables(windowed_compare_stub())["compare"].splitlines()
     assert "| ROIC medio | 36,0 % ✓JN (4 años) | 12,0 % ✓ (5 años) |" in lines
-    assert "| Rentabilidad FCF sobre VE ajustado | 14,3 % QE (2 años) | — [2] |" in lines
-    assert "| Rentabilidad FCF sobre VE conservador | 5,0 % Q (1 año) | 6,0 % Q (5 años) |" \
-        in lines
+
+
+def test_a_yield_cell_says_its_fiscal_year_when_it_knows_it_and_a_gap_says_none():
+    lines = compare_tables(windowed_compare_stub())["compare"].splitlines()
+    assert "| Rentabilidad FCF normalizado sobre VE ajustado | 14,3 % QE (ejercicio 2023) | — [2] |" in lines
+    # a figure that does not say its year (one from an older analysis) is shown as it is
+    assert ("| Rentabilidad FCF normalizado sobre VE conservador | 5,0 % Q (ejercicio 2023) | 6,0 % Q |"
+            in lines)
 
 
 def test_the_per_of_the_comparison_names_the_year_of_the_earnings_it_rests_on():
@@ -1429,8 +1435,8 @@ def test_the_comparison_says_the_quote_date_and_the_balance_lag_of_each_company(
     assert "- Cotización de AAA: 2023-12-29" in lines
     assert not any(x.startswith("- Cotización de BBB") for x in lines)  # no quote, nothing to say
     assert ("- AAA: Balance del 2023-12-31 (desfase de 9,5 meses respecto al precio): "
-            "VE / EBIT; Rentabilidad FCF sobre VE ajustado; "
-            "Rentabilidad FCF sobre VE conservador") in lines
+            "VE / EBIT; Rentabilidad FCF normalizado sobre VE ajustado; "
+            "Rentabilidad FCF normalizado sobre VE conservador") in lines
     assert not any(x.startswith("- BBB: Balance") for x in lines)  # its EV rows have no value
 
 
@@ -1807,3 +1813,25 @@ def test_a_simple_yield_that_crosses_asc606_adds_no_basis_line_to_the_market_tab
     stub["market"]["yields"]["fcf_simple_yield_adjusted_last5"] = stub["market"]["yields"][
         "fcf_yield_adjusted_last5"] | {"detail": {"years_used": [2016, 2017, 2018, 2019, 2020]}}
     assert market_table(stub) == before  # a row the table does not print adds nothing to its notes
+
+
+def test_the_normalised_rows_keep_a_negative_sign_and_say_their_year():
+    rows = [{"id": "fcf_normalised", "label": "FCF normalizado del año", "kind": "amount",
+             "values": [cell(-5_000_000_000, "QE")]},
+            {"id": "fcf_normalised_yield_conservative",
+             "label": "Rentabilidad FCF normalizado sobre VE conservador", "kind": "ratio",
+             "values": [cell("-0.015", "Q") | {"detail": {"fiscal_year": 2022}}]}]
+    stub = {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3}],
+            "rows": rows, "not_covered": []}
+    lines = compare_tables(stub)["compare"].splitlines()
+    assert "| FCF normalizado del año | -5.000,0 QE |" in lines
+    assert "| Rentabilidad FCF normalizado sobre VE conservador | -1,5 % Q (ejercicio 2022) |" in lines
+
+
+def test_a_company_with_client_funds_keeps_its_line_beside_the_normalised_yields():
+    stub = windowed_compare_stub()
+    stub["companies"][0]["client_funds"] = True
+    lines = compare_tables(stub)["compare"].splitlines()
+    assert any(x.startswith("- Con fondos de clientes: AAA; su caja incluye dinero de clientes")
+               for x in lines)
+    assert "| Rentabilidad FCF normalizado sobre VE ajustado | 14,3 % QE (ejercicio 2023) | — [2] |" in lines

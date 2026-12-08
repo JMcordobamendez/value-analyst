@@ -158,12 +158,14 @@ def test_the_market_amounts_are_converted_at_the_close_of_the_price_date(table):
 def test_coca_cola_has_nine_named_gaps_while_the_rest_of_its_column_carries_values(table):
     _, rows, _ = table
     gaps = ["net_debt", "adjusted_ev", "roic", "roic_avg_last5", "net_debt_ebit", "ev_ebit",
-            "fcf_yield_adjusted", "fcf_yield_with_leases", "fcf_yield_conservative"]
+            "fcf_normalised_yield_adjusted", "fcf_normalised_yield_adjusted_with_leases",
+            "fcf_normalised_yield_conservative"]
     for key in gaps:
         found = cell(rows, key, 1)
         assert found["value"] is None and AMBIGUOUS in found["reason"], key
     held = [key for key in rows if key not in gaps]
-    assert set(held) == {"revenue", "ebit", "net_profit_attrib", "fcf", "market_cap", "roce",
+    assert set(held) == {"revenue", "ebit", "net_profit_attrib", "fcf_normalised", "market_cap",
+                         "roce",
                          "gross_margin", "ebit_margin", "net_margin", "revenue_cagr5",
                          "interest_cover", "current_ratio", "cash_conversion", "per",
                          "price_book"}
@@ -202,9 +204,10 @@ METRIC_PATHS = {
     "cash_conversion": ("series", "cash", "cash_conversion", "2025"),
     "per": ("market", "ratios", "per"), "ev_ebit": ("market", "ratios", "ev_ebit"),
     "price_book": ("market", "ratios", "price_book"),
-    "fcf_yield_adjusted": ("market", "yields", "fcf_yield_adjusted_last5"),
-    "fcf_yield_with_leases": ("market", "yields", "fcf_yield_adjusted_with_leases_last5"),
-    "fcf_yield_conservative": ("market", "yields", "fcf_yield_conservative_last5")}
+    "fcf_normalised_yield_adjusted": ("market", "yields", "fcf_normalised_yield_adjusted"),
+    "fcf_normalised_yield_adjusted_with_leases": (
+        "market", "yields", "fcf_normalised_yield_adjusted_with_leases"),
+    "fcf_normalised_yield_conservative": ("market", "yields", "fcf_normalised_yield_conservative")}
 
 
 def test_every_ratio_of_the_table_is_the_cell_valor_metrics_prints_for_that_company(table):
@@ -216,3 +219,11 @@ def test_every_ratio_of_the_table_is_the_cell_valor_metrics_prints_for_that_comp
             for step in path:
                 expected = expected[step]
             assert raw(rows, key, column) == expected, (ref, key)
+
+
+def test_the_normalised_fcf_of_the_year_is_the_figure_valor_metrics_prints_at_the_average_rate(table):
+    _, rows, metrics = table
+    apple = D(metrics["AAPL"]["series"]["cash"]["fcf_normalised"]["2025"]["value"])
+    coca = D(metrics["KO"]["series"]["cash"]["fcf_normalised"]["2025"]["value"])
+    assert apple / average(date(2024, 9, 29), date(2025, 9, 27)) == cell(rows, "fcf_normalised", 0)["value"]
+    assert coca / average(date(2025, 1, 1), date(2025, 12, 31)) == cell(rows, "fcf_normalised", 1)["value"]

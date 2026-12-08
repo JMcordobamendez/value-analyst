@@ -1426,7 +1426,9 @@ COMPARE_KINDS = {"net_debt_ebit": "net_times", "interest_cover": "times", "curre
                  "per": "times", "ev_ebit": "times", "price_book": "times"}  # the rest: pct
 
 
-COMPARE_EV_ROWS = ("ev_ebit", "fcf_yield_adjusted", "fcf_yield_with_leases", "fcf_yield_conservative")
+COMPARE_YIELD_ROWS = ("fcf_normalised_yield_adjusted", "fcf_normalised_yield_adjusted_with_leases",
+                      "fcf_normalised_yield_conservative")
+COMPARE_EV_ROWS = ("ev_ebit", *COMPARE_YIELD_ROWS)
 COMPARE_AMOUNTS = {"net_debt": "net_millions"}  # a negative net debt is net cash
 
 
@@ -1489,6 +1491,9 @@ def _compare_row(result: dict[str, Any], row: dict[str, Any]) -> Row:
                 text = _window_cell(text, row, cell)
             elif row["id"] == "per" and company.get("last_fiscal_year") and cell.get("value") is not None:
                 text += f" (BPA FY{company['last_fiscal_year']})"  # spec: PER "on EPS FY<year>"
+            elif row["id"] in COMPARE_YIELD_ROWS and cell.get("value") is not None:
+                year = (cell.get("detail") or {}).get("fiscal_year")
+                text += f" (ejercicio {year})" if year else ""
             shown.append(text)
         return [row["label"], *shown]
     return build

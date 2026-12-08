@@ -109,11 +109,16 @@ def test_analyse_hands_the_company_standard_to_the_grid():
 def test_compare_hands_the_company_standard_to_the_grid():
     today = date(2024, 1, 15)
 
+    # the normalised FCF starts from the profit and the depreciation of the cash flow statement:
+    # 100 + 30 - 50 (the maintenance capex) = 80 for a filer that tags no lease principal and is not IFRS
+    profit = facts_of({"net_profit": [100] * 3, "da_total": [30] * 3}, years=[2021, 2022, 2023])
+
     def fcf_cell(standard):
-        out = compare([Entry(_company(standard), _facts(), None, FxBook({}))], [], today=today)
-        return next(r for r in out["rows"] if r["id"] == "fcf")["values"][0]
+        entry = Entry(_company(standard), [*_facts(), *profit], None, FxBook({}))
+        out = compare([entry], [], today=today)
+        return next(r for r in out["rows"] if r["id"] == "fcf_normalised")["values"][0]
 
     gap = fcf_cell("ifrs-full")
     assert gap["value"] is None
     assert gap["reason"] == "missing_input:lease_principal_paid@2023(not_tagged_ifrs_filer)"
-    assert fcf_cell("us-gaap")["value"] == D(150)
+    assert fcf_cell("us-gaap")["value"] == D(80)

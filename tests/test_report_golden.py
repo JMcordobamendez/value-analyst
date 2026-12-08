@@ -368,3 +368,13 @@ def test_the_bridge_of_every_frozen_company_is_one_table_that_fits_a_page(report
         answer = report[0][name]
         assert [n for n in answer["order"] if table_base(n) == "fcf_bridge"] == ["fcf_bridge"], name
         assert block_lines(answer["tables"]["fcf_bridge"]) <= BLOCK_BUDGET, name
+
+
+def test_the_comparison_of_a_real_report_has_the_normalised_rows_and_the_year_of_the_yield(report):
+    text = "\n".join(parts_of(report[0]["AAPL"], "compare"))
+    assert "| FCF normalizado del año |" in text
+    assert "| FCF del año |" not in text
+    assert "Rentabilidad FCF sobre VE" not in text and "Rentabilidad FCF antes de arrendamientos" not in text
+    adjusted = next(x for x in text.splitlines()
+                    if x.startswith("| Rentabilidad FCF normalizado sobre VE ajustado |"))
+    assert "(ejercicio 2025)" in adjusted.split("|")[2]  # Apple: the first column

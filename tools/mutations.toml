@@ -31186,3 +31186,115 @@ old = '''                text = NOT_TAGGED_TEXT  # the filer tags nothing of it:
 new = '''                text = "0,0"  # the filer tags nothing of it: a zero put in, not a zero found'''
 tests = ["tests/test_report_bridge.py"]
 note = "replaces the p9-12 row «an assumed zero is printed as a zero»"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''"fcf_normalised": flow(normalised.fcf_normalised(g, last))'''
+new = '''"fcf_normalised": normalised.fcf_normalised(g, last)'''
+tests = ["tests/test_compare.py"]
+note = "the FCF is left in the reporting currency"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''("market", "yields", "fcf_normalised_yield_adjusted"), False)'''
+new = '''("market", "yields", "fcf_normalised_yield_conservative"), False)'''
+tests = ["tests/test_compare.py"]
+note = "the adjusted yield row reads the conservative yield"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''("market", "yields", "fcf_normalised_yield_conservative"), False)'''
+new = '''("market", "yields", "fcf_normalised_yield_adjusted_with_leases"), False)'''
+tests = ["tests/test_compare.py"]
+note = "the conservative yield reads the one with the leases"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''WINDOWED = {"roic_avg_last5": "last5"}'''
+new = '''WINDOWED = {}'''
+tests = ["tests/test_compare.py"]
+note = "the average ROIC is not marked as a window row"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''WINDOWED = {"roic_avg_last5": "last5"}'''
+new = '''WINDOWED = {"roic_avg_last5": "last5", "fcf_normalised_yield_adjusted": "last5"}'''
+tests = ["tests/test_compare.py"]
+note = "the yield of the last fiscal year is marked as a window row"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/report.py"
+old = '''                text += f" (ejercicio {year})" if year else ""'''
+new = '''                text += f" (ejercicio {year})"'''
+tests = ["tests/test_report.py"]
+note = "a yield that does not say its fiscal year is printed with a made-up one"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/report.py"
+old = '''            elif row["id"] in COMPARE_YIELD_ROWS and cell.get("value") is not None:'''
+new = '''            elif row["id"] == "fcf_normalised_yield_adjusted" and cell.get("value") is not None:'''
+tests = ["tests/test_report.py"]
+note = "only the first yield row says its fiscal year"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/report.py"
+old = '''COMPARE_EV_ROWS = ("ev_ebit", *COMPARE_YIELD_ROWS)'''
+new = '''COMPARE_EV_ROWS = ("ev_ebit", COMPARE_YIELD_ROWS[0], COMPARE_YIELD_ROWS[1])'''
+tests = ["tests/test_report.py"]
+note = "the balance line forgets the conservative yield"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/report.py"
+old = '''COMPARE_EV_ROWS = ("ev_ebit", *COMPARE_YIELD_ROWS)'''
+new = '''COMPARE_EV_ROWS = ("ev_ebit",)'''
+tests = ["tests/test_report.py"]
+note = "the balance line forgets every yield"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''("market", "yields", "fcf_normalised_yield_adjusted_with_leases"), False)'''
+new = '''("market", "yields", "fcf_normalised_yield_adjusted"), False)'''
+tests = ["tests/test_compare.py"]
+note = "the row with the leases reads the yield without them"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''     "Rentabilidad FCF normalizado antes de arrendamientos sobre VE + arrendamientos",'''
+new = '''     "Rentabilidad FCF normalizado sobre VE + arrendamientos",'''
+tests = ["tests/test_compare.py"]
+note = "the row with the leases loses «antes de arrendamientos» from its label"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''("fcf_normalised", "FCF normalizado del año")'''
+new = '''("fcf_normalised", "FCF del año")'''
+tests = ["tests/test_compare.py"]
+note = "the amount row keeps the label of the cash FCF"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''"fcf_normalised": flow(normalised.fcf_normalised(g, last)),'''
+new = '''"fcf_normalised": flow(normalised.fcf_normalised_before_leases(g, last)),'''
+tests = ["tests/test_compare.py"]
+note = "the amount row is the figure before the leases"
+
+[[mutation]]
+task = "p9-14"
+file = "src/valor/compare.py"
+old = '''"actually used; the normalised FCF and its yields are those of the last fiscal "'''
+new = '''"actually used; the normalised FCF and its yields are those of the five fiscal "'''
+tests = ["tests/test_compare.py"]
+note = "the note says the yields are those of five fiscal years"

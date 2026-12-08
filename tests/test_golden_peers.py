@@ -50,12 +50,13 @@ PEERS = ("AAPL", "KO", "WMT")
 CLOCK = datetime(2026, 10, 21, 10, 0, 0, tzinfo=UTC)
 # a different instant and a different time of day: nothing a report prints may depend on it
 OTHER_CLOCK = datetime(2026, 10, 21, 15, 42, 7, 123456, tzinfo=UTC)
-# the comparison is two pages; with the reasons in plain Spanish the growth table fits one
+# the comparison is three pages since the normalised FCF and its yields carry the long list of the assumed
+# zeros by name (Task 14); with the reasons in plain Spanish the growth table fits one
 TABLE_NAMES = ["summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
                "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
                "metrics_per_share", "metrics_stability", "market_1", "market_2", "latest_quarter",
                "latest_ytd", "latest_ltm", "latest_balance", "latest_market", "graham", "compare_1",
-               "compare_2", "fcf_bridge"]
+               "compare_2", "compare_3", "fcf_bridge"]
 
 
 def run_cli(data_dir, *argv) -> dict:
@@ -427,8 +428,8 @@ def test_net_debt_is_converted_at_the_closing_rate_and_free_cash_flow_at_the_ave
             rate_day, rate = closing_rate(balance_day)  # Saturday 27-09-2025: the Friday's rate
             assert abs(D(net_debt["value"]) - usd / rate) < 1, ticker
             assert net_debt["notes"][-1] == f"fx:USD:closing {rate_day}", ticker
-        fcf = row(out, "fcf", index)
-        usd = D(series({"series": stored}, "cash", "fcf", year)["value"])
+        fcf = row(out, "fcf_normalised", index)
+        usd = D(series({"series": stored}, "cash", "fcf_normalised", year)["value"])
         assert abs(D(fcf["value"]) - usd / mean_rate(ticker)) < 1, ticker
     # the simple free cash flow is cash from operations less capex less the lease principal paid:
     # Apple's and Coca-Cola's leases are not tagged, so for them it is the printed cells alone

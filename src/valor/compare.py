@@ -17,7 +17,7 @@ from valor.analysis import AnalysisError, analyse
 from valor.calc import Grid, Val
 from valor.fx import FxBook
 from valor.keyfigures import has_client_funds
-from valor.metrics import blocks, capex, eur
+from valor.metrics import blocks, eur, normalised
 from valor.metrics import market as mk
 from valor.model import Fact
 from valor.store import Company, QuoteRow
@@ -38,20 +38,21 @@ RATIOS = (
     ("per", "PER", ("market", "ratios", "per"), False),
     ("ev_ebit", "VE / EBIT", ("market", "ratios", "ev_ebit"), False),
     ("price_book", "Precio / valor contable", ("market", "ratios", "price_book"), False),
-    ("fcf_yield_adjusted", "Rentabilidad FCF sobre VE ajustado",
-     ("market", "yields", "fcf_yield_adjusted_last5"), False),
-    ("fcf_yield_with_leases", "Rentabilidad FCF antes de arrendamientos sobre VE + arrendamientos",
-     ("market", "yields", "fcf_yield_adjusted_with_leases_last5"), False),
-    ("fcf_yield_conservative", "Rentabilidad FCF sobre VE conservador",
-     ("market", "yields", "fcf_yield_conservative_last5"), False),
+    ("fcf_normalised_yield_adjusted", "Rentabilidad FCF normalizado sobre VE ajustado",
+     ("market", "yields", "fcf_normalised_yield_adjusted"), False),
+    ("fcf_normalised_yield_adjusted_with_leases",
+     "Rentabilidad FCF normalizado antes de arrendamientos sobre VE + arrendamientos",
+     ("market", "yields", "fcf_normalised_yield_adjusted_with_leases"), False),
+    ("fcf_normalised_yield_conservative", "Rentabilidad FCF normalizado sobre VE conservador",
+     ("market", "yields", "fcf_normalised_yield_conservative"), False),
 )
-# The rows that are an average or a yield over a window of years: each company can have used a
-# different number of them, so the report says it in the cell (``window_label``), never in the label.
-WINDOWED = {"roic_avg_last5": "last5", "fcf_yield_adjusted": "last5",
-            "fcf_yield_with_leases": "last5", "fcf_yield_conservative": "last5"}
+# The row that is an average over a window of years: each company can have used a different number of
+# them, so the report says it in the cell (``window_label``), never in the label. The normalised FCF
+# and its yields are those of the last fiscal year and say which one (``detail.fiscal_year``).
+WINDOWED = {"roic_avg_last5": "last5"}
 AMOUNTS = (
     ("revenue", "Ventas"), ("ebit", "EBIT"), ("net_profit_attrib", "Beneficio atribuible"),
-    ("fcf", "FCF del año"), ("net_debt", "Deuda financiera neta"),
+    ("fcf_normalised", "FCF normalizado del año"), ("net_debt", "Deuda financiera neta"),
     ("market_cap", "Capitalización"), ("adjusted_ev", "VE ajustado"))
 
 
@@ -84,7 +85,7 @@ def amounts(entry: Entry, g: Grid, last: int, today: date) -> dict[str, Val]:
     return {
         "revenue": flow(g.v("revenue", last)), "ebit": flow(g.v("ebit", last)),
         "net_profit_attrib": flow(g.v("net_profit_attrib", last)),
-        "fcf": flow(capex.fcf(g, last)),
+        "fcf_normalised": flow(normalised.fcf_normalised(g, last)),
         "net_debt": eur.balance_eur(g, last, blocks.net_debt(g, last), currency, fx),
         "market_cap": market(m.cap), "adjusted_ev": market(mk.adjusted_ev(g, last, m))}
 
@@ -139,5 +140,6 @@ def compare(entries: list[Entry], not_covered: list[dict[str, str]], *, today: d
         "notes": ["Amounts in euros: flows at the average rate of each fiscal year, balances at "
                   "the closing rate of the balance sheet date, market data at the price date. "
                   "Ratios are not converted. Each company is at its own last fiscal year; the "
-                  "average ROIC and the FCF yields use the last-5-years window, and each cell "
-                  "says the years it actually used."]}
+                  "average ROIC uses the last-5-years window and each cell says the years it "
+                  "actually used; the normalised FCF and its yields are those of the last fiscal "
+                  "year."]}
