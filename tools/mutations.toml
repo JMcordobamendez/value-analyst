@@ -31620,3 +31620,123 @@ old = '''del estado de flujos de efectivo. Cada fila lleva el signo con el que e
 new = '''del estado de flujos de efectivo.")'''
 tests = ["tests/test_report_bridge.py"]
 note = "replaces the p9-12 row «the fixed text loses the sentence on the signs of the rows» after the text was shortened"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''adds to that row a note that says the company was analysed as a cyclical (the'''
+new = '''marks that row as judged (the'''
+tests = ["tests/test_skill_fcf.py"]
+note = "replaces the broken «marks that row as judged» row: the skill claims a mark the row does not get"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''It does not undo share-based pay,'''
+new = '''It undoes share-based pay,'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the definition claims it undoes share-based pay"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''principal and the maintenance capex, which'''
+new = '''principal and the lease capex, which'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the definition forgets the lease principal"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''only where the added-back depreciation holds the lease'''
+new = '''always'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the lease principal is said to come off always"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''never type its sums;'''
+new = '''type its sums;'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the note may type the sums of a contrast with no figure id"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''range cells carry J) and sets'''
+new = '''range cells) and sets'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the range cells' judged mark is not said"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''"fcf_contrast.apart", "fcf_contrast.shown"]'''
+new = '''"fcf_contrast.apart"]'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the contract does not read the years of the contrast"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''la empresa no etiqueta el principal de arrendamientos'''
+new = '''la historia es corta'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the dash example gives a reason that is not the real one"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''(«FCF normalizado con todo el capex», «FCF simple»'''
+new = '''(«FCF simple»'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the fallback examples lose the total-capex twin"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''The cash FCF stays in the tables as the contrast.'''
+new = '''The cash FCF stays in the tables as the contrast (owner earnings).'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the plugin says owner earnings"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''Never cite a fallback figure'''
+new = '''The «FCF normalizado» is the media de cinco años. Never cite a fallback figure'''
+tests = ["tests/test_skill_fcf.py"]
+note = "a sentence calls a five-year mean the normalised FCF"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''version = "2026.8"'''
+new = '''version = "2026.8" # beneficio del propietario'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the contract names the owner's profit"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''any mean «media del FCF de caja»'''
+new = '''any mean «FCF normalizado»'''
+tests = ["tests/test_skill_fcf.py"]
+note = "replaces the p9-16 row «the skill gives a mean the name of the figure» after the definition was rewrapped"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''`fcf_contrast.apart` is true, a note'''
+new = '''`fcf_contrast.apart` is false, a note'''
+tests = ["tests/test_skill_fcf.py"]
+note = "replaces the p9-16 row «the contrast is asked for when the flows are not apart» after the definition was rewrapped"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''it no longer chooses the figure the yield'''
+new = '''it no longer chooses the figure (Coca-Cola) the yield'''
+tests = ["tests/test_skill_fcf.py"]
+note = "replaces the p9-16 row «the skill uses Coca-Cola as the example of the figure» after the definition was rewrapped"

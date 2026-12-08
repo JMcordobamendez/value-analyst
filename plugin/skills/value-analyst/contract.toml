@@ -72,7 +72,7 @@ errors = ["fx_failed", "usage"]
 
 [commands.metrics]
 reads = ["series", "averages", "stability", "counts", "market", "market.shares", "fcf_cash_means",
-         "fcf_contrast", "fcf_contrast.apart"]
+         "fcf_contrast", "fcf_contrast.apart", "fcf_contrast.shown"]
 errors = ["not_fetched", "stale_data", "ambiguous", "usage"]
 
 [commands.latest]

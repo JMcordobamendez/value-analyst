@@ -98,7 +98,7 @@ def test_growth_series_are_computed_year_by_year_from_the_stored_figures():
     assert growth["revenue_cagr10"]["2012"]["reason"] == "insufficient_history:revenue@2002"
 
 
-def test_the_normalised_fcf_gives_the_last_five_and_the_full_period_with_their_years():
+def test_the_cash_fcf_means_give_the_last_five_and_the_full_period_with_their_years():
     norm = run()["fcf_cash_means"]
     assert norm["fcf"]["last5"]["detail"]["years_used"] == [2019, 2020, 2021, 2022, 2023]
     assert len(norm["fcf"]["full"]["detail"]["years_used"]) == 11  # all the stored years, 2013 on

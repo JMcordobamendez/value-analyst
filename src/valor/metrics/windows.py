@@ -1,4 +1,4 @@
-"""Means over several years: the normalised FCF of the spec.
+"""Means of the cash FCF over several years (``fcf_cash_means``).
 
 A window needs all its years. The years before the company's first report (a short history)
 shorten it; any other null inside it voids it, naming the input. The years used are always

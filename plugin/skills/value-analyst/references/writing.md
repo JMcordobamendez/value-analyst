@@ -88,8 +88,8 @@ the rest of the note.
 Two rules for the prose of the summary:
 
 - Never cite a fallback figure without the qualifier of its label. When a row of the key-figures table
-  shows a named fallback («FCF simple», «sobre intereses pagados») or a second basis («solo caja
+  shows a named fallback («FCF normalizado con todo el capex», «FCF simple», «sobre intereses pagados») or a second basis («solo caja
   propia») in the place of the one asked for, the prose names that measure and carries its qualifier; it never writes
   the figure as if it were the usual one.
 - Say plainly which key figures are «—», and why in a phrase («el FCF normalizado no se puede calcular:
-  la historia es corta»). A reader who finds a dash in the table must find its reason in the text.
+  la empresa no etiqueta el principal de arrendamientos»). A reader who finds a dash in the table must find its reason in the text.

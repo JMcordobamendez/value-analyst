@@ -260,8 +260,8 @@ def test_the_workflow_and_the_guides_say_whole_sentences_that_a_reversal_would_b
     assert "After the interrogation it gains one sentence for each auditor:" in flat
     assert ("`valor check-delivery` reads it with the same list of verdict phrases as the rest of the "
             "note.") in flat
-    assert ("shows a named fallback («FCF simple», «sobre intereses pagados») or a second basis («solo caja "
-            "propia») in the place of the one asked for") in flat
+    assert ("shows a named fallback («FCF normalizado con todo el capex», «FCF simple», «sobre intereses "
+            "pagados») or a second basis («solo caja propia») in the place of the one asked for") in flat
     assert "one line for each auditor" not in flat + INTERROGATION + SKILL_MD
 
 
