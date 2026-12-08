@@ -27,9 +27,11 @@ NEVER_WORDS = ("Inventory", "Inventories", "Receivable", "CreditLoss", "Financia
                "FinancingActivities",  # the cash flows of the discontinued operations are not a result
                "DepreciationAmortization", "DepreciationDepletion",  # more spellings of a D&A bundle
                # not a result of the year: proceeds, tax lines, shares of the result, a comprehensive
-               # income, a cash concept, a change in a balance
+               # income, a cash concept, a change in a balance, a transaction with the minorities (equity),
+               # a cash tax payment
                "Proceeds", "TaxEffect", "TaxRateEffect", "TaxExpense", "AttributableTo",
-               "ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough")
+               "ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
+               "NonControllingInterests", "TaxPaid")
 LOCAL_NAME = re.compile(r"[A-Za-z0-9_]+")
 INVESTMENT_WORDS = ("Investment", "Business", "Securities", "Subsidiar")
 

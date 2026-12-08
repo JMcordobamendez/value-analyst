@@ -223,7 +223,9 @@ def test_a_name_with_no_hint_has_no_term(name):
     ("DiscontinuedOperationsAttributableToOwners", "DiscontinuedOperationsOfOwners"),
     ("ComprehensiveIncomeFromDiscontinuedOperations", "IncomeFromDiscontinuedOperations"),
     ("CashCashEquivalentsDisposalOfThing", "ThingsDisposalOfThing"),
-    ("IncreaseDecreaseThroughDisposalOfSubsidiary", "ThroughDisposalOfSubsidiary")])
+    ("IncreaseDecreaseThroughDisposalOfSubsidiary", "ThroughDisposalOfSubsidiary"),
+    ("AcquisitionsDisposalsOfNonControllingInterests", "AcquisitionsDisposalsOfControllingInterests"),
+    ("IncomeTaxPaidFromDiscontinuedOperation", "IncomeTaxFromDiscontinuedOperation")])
 def test_a_name_that_is_not_a_result_of_the_year_is_never_a_candidate(never, plain):
     assert term_of(never) is None
     assert term_of(plain) is not None

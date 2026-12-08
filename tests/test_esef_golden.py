@@ -399,8 +399,7 @@ def test_pluxees_66_millions_are_a_possible_adjustment_the_mapping_does_not_read
 FX_RECYCLED = "ExchangeGainLossRecycledToTheIncomeStatementOnTranslationOfForeignOperationsInRespectOf"
 UL_STANDING = [("disposal_investments",
                 "AdjustmentsForLossesGainsOnPropertyPlantAndEquipmentDisposalAndBusinessDisposalAnchored")]
-UL_DISCONTINUED = [("discontinued", "IncomeTaxPaidFromDiscontinuedOperation"),
-                   ("discontinued",
+UL_DISCONTINUED = [("discontinued",
                     "ProfitLossFromDiscontinuedOperationsBeforeGainLossOnDisposalOfDiscontinuedOperations")]
 SCANNED = {  # measured on the frozen fixtures, 2026-12-08 (extensions included): year -> (term, concept)
     "INDITEX": {},
@@ -419,8 +418,7 @@ SCANNED = {  # measured on the frozen fixtures, 2026-12-08 (extensions included)
                           *UL_STANDING],
                  "2025": [("discontinued", "GainOfDisposalOfDiscontinuedOperations"), *UL_DISCONTINUED,
                           ("disposal_assets", "ProfitLossOnDisposalOfGroupCompanies"), *UL_STANDING]},
-    "PLUXEE": {"2024": [("disposal_assets", "AcquisitionsDisposalsOfNonControllingInterests"),
-                        ("disposal_investments", "GainsLossesOnDisposalsOfInvestments")]},
+    "PLUXEE": {"2024": [("disposal_investments", "GainsLossesOnDisposalsOfInvestments")]},
 }
 
 

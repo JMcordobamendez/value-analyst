@@ -184,6 +184,17 @@ def test_each_bridge_row_of_the_output_is_a_hand_computed_figure():
     assert (D(other["net_profit"]["value"]), D(other["result"]["value"])) == (D(-120), D(-147))
 
 
+def test_every_row_of_the_bridge_reads_its_own_term_when_all_eight_are_different():
+    out = four_run(impairments=[11] * 10, disposal_gains_assets=[7] * 10, discontinued_ops=[None] * 9 + [9],
+                   associates_share=[20] * 10, associates_dividends=[5] * 10)
+    rows = bridge_of(out, 2023)
+    got = {row: Decimal(c["value"]) for row, c in rows.items()}
+    assert got == {"net_profit": D(60), "da": D(50), "impairments": D(11), "disposal_gains": D(-7),
+                   "discontinued_ops": D(-9), "associates": D(-15), "lease_principal": D(-12),
+                   "capex": D(-65), "result": D(13)}  # 60 + 50 + 11 - 7 - 9 - 15 - 12 - 65
+    assert Decimal(cell(out, "cash", "fcf_normalised", 2023)["value"]) == D(13)
+
+
 def test_the_bridge_of_the_first_year_takes_the_first_variant_that_has_a_figure():
     rows = bridge_of(four_run(), 2014)  # no prior year: no maintenance capex, the whole capex remains
     assert rows["result"]["detail"] == {"which": "fcf_normalised_total_capex"}

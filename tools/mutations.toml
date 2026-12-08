@@ -29611,3 +29611,61 @@ old = '''    inside = g.concept("da_total", y) == DA_WITH_IMPAIRMENTS  # the D&A
 new = '''    inside = g.concept("da_total", y) is not None  # the D&A already holds the impairments'''
 tests = ["tests/test_fcf_possible.py"]
 note = "any D&A concept is read as holding the impairments"
+
+[[mutation]]
+task = "p9-8"
+file = "src/valor/metrics/normalised.py"
+old = '''            "discontinued_ops": discontinued_ops(g, y), "associates": associates(g, y),'''
+new = '''            "discontinued_ops": associates(g, y), "associates": discontinued_ops(g, y),'''
+tests = ["tests/test_analysis_fcf_normalised.py"]
+note = "the bridge rows discontinued_ops and associates read each other's term (the sum is unchanged)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
+               "NonControllingInterests", "TaxPaid")'''
+new = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
+               "TaxPaid")'''
+tests = ["tests/test_adjustments.py"]
+note = "the word NonControllingInterests no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
+               "NonControllingInterests", "TaxPaid")'''
+new = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
+               "NonControllingInterests")'''
+tests = ["tests/test_adjustments.py"]
+note = "the word TaxPaid no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
+               "NonControllingInterests", "TaxPaid")'''
+new = '''"CashCashEquivalents", "IncreaseDecreaseThrough",
+               "NonControllingInterests", "TaxPaid")'''
+tests = ["tests/test_adjustments.py"]
+note = "the word ComprehensiveIncome no longer keeps a name out (replaces the row the new words moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
+               "NonControllingInterests", "TaxPaid")'''
+new = '''"ComprehensiveIncome", "IncreaseDecreaseThrough",
+               "NonControllingInterests", "TaxPaid")'''
+tests = ["tests/test_adjustments.py"]
+note = "the word CashCashEquivalents no longer keeps a name out (replaces the row the new words moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
+               "NonControllingInterests", "TaxPaid")'''
+new = '''"ComprehensiveIncome", "CashCashEquivalents",
+               "NonControllingInterests", "TaxPaid")'''
+tests = ["tests/test_adjustments.py"]
+note = "the word IncreaseDecreaseThrough no longer keeps a name out (replaces the row the new words moved)"

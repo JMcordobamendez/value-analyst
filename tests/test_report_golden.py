@@ -349,10 +349,13 @@ def test_the_ten_year_growth_rows_of_a_real_company_leave_with_a_closing_line(re
     tables = report[0][name]["tables"]
     # the table is one block, or its parts when the footnotes of the normalised FCF row (Plan 9, Task 8:
     # WMT) make it longer than a page; each part closes with the line
-    text = "\n".join(t for key, t in tables.items()
-                     if key == "metrics_growth" or key.startswith("metrics_growth_"))
-    assert text, sorted(tables)
+    parts = [t for key, t in tables.items() if table_base(key) == "metrics_growth"]
+    assert parts, sorted(tables)
+    text = "\n".join(parts)
     assert "| Ventas, CAGR 10 años |" not in text and "| BPA diluido, CAGR 10 años |" not in text
     assert "| Ventas, CAGR 5 años |" in text
     assert (f"- Sin datos por historia corta ({kept} ejercicios guardados): "
             "Ventas, CAGR 10 años; BPA diluido, CAGR 10 años") in text
+    closing = (f"- Sin datos por historia corta ({kept} ejercicios guardados): "
+               "Ventas, CAGR 10 años; BPA diluido, CAGR 10 años")
+    assert [closing in part for part in parts] == [True] * len(parts)  # every part closes with it (WMT: 3)
