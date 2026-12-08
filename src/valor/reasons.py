@@ -226,6 +226,12 @@ FAMILIES: tuple[Family, ...] = (
     _note("impairments_recur", "hay deterioros en tres o más de los últimos 5 ejercicios: sumarlos de "
                                "vuelta, como hace el FCF normalizado, favorece a una empresa que compra "
                                "caro de forma habitual"),
+    _note("associates_dividends_not_tagged", "la empresa no etiqueta los dividendos cobrados de sus "
+                                             "participadas: el FCF normalizado quita su resultado por "
+                                             "puesta en equivalencia y no suma ninguno"),
+    _note("associates_share_not_tagged", "la empresa etiqueta dividendos cobrados de participadas pero no "
+                                         "su resultado por puesta en equivalencia: el FCF normalizado no "
+                                         "ajusta ninguno de los dos"),
     _gap("impairments_mixed_signs", "los deterioros etiquetados tienen signos distintos y falta la cifra "
                                     "amplia: no se pueden netear"),
     _note("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
@@ -337,6 +343,7 @@ DERIVED_NAMES_ES = {
     "net_debt_own_cash": "Deuda financiera neta (solo caja propia)",
     "net_debt_own_cash_ebit": "Deuda neta / EBIT (solo caja propia)",
     "impairments_added_back": "Deterioros sumados de vuelta",
+    "associates_adjustment": "Ajuste por participadas",
     "own_cash": "Caja propia",
     # the figures of the averages, of the twelve months and of the prior period (latest.py, returns.py)
     "average_capital_employed": "Capital empleado medio",

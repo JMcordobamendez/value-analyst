@@ -28491,3 +28491,35 @@ old = '''(v := impairments(g, year).value) is not None and v > 0) >= RECUR_MIN''
 new = '''(v := impairments(g, year).value) is not None and v > 0) > RECUR_MIN'''
 tests = ["tests/test_fcf_normalised_impairments.py"]
 note = "impairments recur only from four years of five"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''    if undistributed.value is not None or _gap_other_than_untagged(undistributed):'''
+new = '''    if False:'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "the undistributed result is not the first rule"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''lambda result, paid: paid - result, share, dividends)'''
+new = '''lambda result, paid: result - paid, share, dividends)'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "the dividends and the result enter the sum with the wrong sign"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''                    notes=["associates_dividends_not_tagged"])'''
+new = '''                    notes=[])'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "a result taken out without dividends is not said"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''    if dividends.value and share.value is None:  # rule 4'''
+new = '''    if dividends.value is not None and share.value is None:  # rule 4'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "a tagged zero dividend is judged as if it hid a result"
