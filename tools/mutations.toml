@@ -31557,6 +31557,62 @@ tests = ["tests/test_report_bridge.py"]
 note = "the result row drops only the assumed zeros of the adjustment lines, so a capex or lease zero comes back as a footnote"
 
 [[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''It is never a mean: call'''
+new = '''It is sometimes a mean: call'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the skill lets a mean be called «FCF normalizado»"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''call any mean «media del FCF de caja»'''
+new = '''call any mean «FCF normalizado»'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the skill gives a mean the name of the figure"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''When `fcf_contrast.apart` is true, a note'''
+new = '''When `fcf_contrast.apart` is false, a note'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the contrast is asked for when the flows are not apart"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''marks that row as judged and sets'''
+new = '''marks that row as cash and sets'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the window no longer marks the row as judged"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''longer chooses the figure the yield is made of.'''
+new = '''longer chooses the figure the yield is made of (Coca-Cola, for one).'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the skill uses Coca-Cola as the example of the figure"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''"fcf_cash_means",'''
+new = '''"fcf_cash_mean",'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the contract does not name the renamed block"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''version = "2026.8"'''
+new = '''version = "2026.7"'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the contract keeps the version of Plan 8"
+
+[[mutation]]
 task = "p9-12"
 file = "src/valor/report.py"
 old = '''del estado de flujos de efectivo. Cada fila lleva el signo con el que entra en la "

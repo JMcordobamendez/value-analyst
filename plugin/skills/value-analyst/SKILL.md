@@ -196,8 +196,16 @@ Each step names the command it runs; the fields and codes written after a comman
      `references/esef.md`.
 4. **Classify (Lynch).** From `valor metrics <TICKER> --years 10` (read `series`, `averages`, `stability`),
    decide the category and justify it from the figures in the note (`[juicio: lynch=<category>]` in a
-   paragraph that has the figures). For a cyclical, choose the FCF window (at least 7 years) and pass it
-   in step 5 with `--fcf-window` and `--lynch cyclical`.
+   paragraph that has the figures). For a cyclical, choose the window (at least 7 years) and pass it
+   in step 5 with `--fcf-window` and `--lynch cyclical`. The window widens the range printed beside the
+   yield on the first page, marks that row as judged and sets the window of `fcf_cash_means`; it no
+   longer chooses the figure the yield is made of.
+   - The «FCF normalizado» is one figure per fiscal year. It starts from the consolidated net profit,
+     adds back what the accounts mark as not cash or not of the business and takes off the lease
+     principal and the maintenance capex that the engine estimates. It is never a mean: call
+     «FCF normalizado» only that figure and call any mean «media del FCF de caja». The cash FCF stays in
+     the tables as the contrast. When `fcf_contrast.apart` is true, a note that leans on the normalised
+     FCF says in the same paragraph what the contrast line says.
 5. **The figures.** `valor quote <TICKER>` stores the close Alpha Vantage gives. Read `quote.status` and act
    on each value:
    - `agreed`: go on.

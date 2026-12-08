@@ -331,8 +331,8 @@ def test_the_guide_says_what_an_upgrade_of_the_label_table_does_to_the_stored_fi
 # ---- the contract ---------------------------------------------------------------------------------------
 
 
-def test_the_contract_is_version_2026_7_and_gives_the_pdf_findings_their_modules():
-    assert CONTRACT["version"] == "2026.7"
+def test_the_contract_is_version_2026_8_and_gives_the_pdf_findings_their_modules():
+    assert CONTRACT["version"] == "2026.8"
     group = CONTRACT["findings"]["pdf-import"]
     assert set(group["modules"]) == {f"pdf/{m}.py" for m in (
         "assemble", "candidates", "checks", "identities", "importer", "labels")}
