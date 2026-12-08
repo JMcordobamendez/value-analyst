@@ -368,6 +368,23 @@ def test_the_bridge_of_every_frozen_company_is_one_table_that_fits_a_page(report
         answer = report[0][name]
         assert [n for n in answer["order"] if table_base(n) == "fcf_bridge"] == ["fcf_bridge"], name
         assert block_lines(answer["tables"]["fcf_bridge"]) <= BLOCK_BUDGET, name
+        assert block_lines(answer["tables"]["fcf_bridge"]) <= 40, name
+
+
+@pytest.fixture(scope="module")
+def diageo_20f(tmp_path_factory):
+    """Diageo's 20-F from the frozen cache, offline: the longest bridge of the frozen companies."""
+    tmp_path = tmp_path_factory.mktemp("diageo")
+    shutil.copytree(golden_cache("DEO"), tmp_path / "cache")
+    run_cli(tmp_path, "fetch", "DEO", "--years", "12")
+    run_cli(tmp_path, "quote", "DEO", "--price", "100", "--date", "2026-10-20", "--currency", "USD",
+            "--source", "Google Finance")
+    return run_cli(tmp_path, "report-tables", "DEO", "--years", "12")
+
+
+def test_the_bridge_of_diageos_20f_is_one_table_of_at_most_forty_lines(diageo_20f):
+    assert [n for n in diageo_20f["order"] if table_base(n) == "fcf_bridge"] == ["fcf_bridge"]
+    assert block_lines(diageo_20f["tables"]["fcf_bridge"]) <= 40
 
 
 def test_the_comparison_of_a_real_report_has_the_normalised_rows_and_the_year_of_the_yield(report):

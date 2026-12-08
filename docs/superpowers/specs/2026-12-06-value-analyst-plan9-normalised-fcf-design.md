@@ -382,15 +382,13 @@ figure» proves nothing.)
 The technical annex carries this fixed text (tested verbatim), after the formula:
 
 «El FCF normalizado parte del beneficio contable y se fía de él: no corrige provisiones, cambios de valor
-razonable, gastos de reestructuración ni rebajas de existencias o de clientes, y no calcula el efecto fiscal
-de las partidas que quita: un deterioro deducible deja su ahorro fiscal dentro de la cifra de ese año. Solo
-quita lo que la empresa etiqueta con un concepto estándar: una plusvalía por una venta que no etiqueta así
-se queda dentro de la cifra. Va después de intereses y se compara con un valor de empresa neto de deuda y de
-caja: en una empresa endeudada la rentabilidad sale algo más baja de lo que saldría sin deuda, y en una con
-caja neta algo más alta, porque cuenta los intereses de una caja que el valor de empresa ya descuenta. El
-capex de mantenimiento es una estimación. El contraste es el FCF de caja, que sale del estado de flujos de
-efectivo. Cada fila lleva el signo con el que entra en la suma: una plusvalía resta y una pérdida por una
-venta suma.»
+razonable, reestructuraciones ni rebajas de existencias o de clientes, ni el efecto fiscal de lo que quita (un
+deterioro deducible deja su ahorro fiscal en la cifra). Solo quita lo que la empresa etiqueta con un concepto
+estándar: una plusvalía sin esa etiqueta se queda dentro. Va después de intereses y se compara con un valor de
+empresa neto de deuda y de caja: con deuda la rentabilidad sale algo más baja que sin ella, y con caja neta
+algo más alta, porque cuenta intereses de una caja ya descontada. El capex de mantenimiento es una estimación.
+El contraste es el FCF de caja, del estado de flujos de efectivo. Cada fila lleva el signo con el que entra en
+la suma: una plusvalía resta y una pérdida por una venta suma.»
 
 ## Part B — The chart
 

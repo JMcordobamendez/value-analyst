@@ -105,6 +105,20 @@ def test_the_fixed_text_is_the_one_of_the_spec_word_for_word_and_closes_the_tabl
     assert " ".join(BRIDGE_TEXT.split()) in spec
 
 
+def test_the_fixed_text_is_exactly_the_short_one_of_the_ruling():
+    assert BRIDGE_TEXT == (
+        "El FCF normalizado parte del beneficio contable y se fía de él: no corrige provisiones, cambios "
+        "de valor razonable, reestructuraciones ni rebajas de existencias o de clientes, ni el efecto "
+        "fiscal de lo que quita (un deterioro deducible deja su ahorro fiscal en la cifra). Solo quita lo"
+        " que la empresa etiqueta con un concepto estándar: una plusvalía sin esa etiqueta se queda "
+        "dentro. Va después de intereses y se compara con un valor de empresa neto de deuda y de caja: "
+        "con deuda la rentabilidad sale algo más baja que sin ella, y con caja neta algo más alta, porque"
+        " cuenta intereses de una caja ya descontada. El capex de mantenimiento es una estimación. El "
+        "contraste es el FCF de caja, del estado de flujos de efectivo. Cada fila lleva el signo con el "
+        "que entra en la suma: una plusvalía resta y una pérdida por una venta suma.")
+    assert len(BRIDGE_TEXT) == 829
+
+
 def test_the_table_is_in_the_run_order_before_the_unknowns():
     assert TABLE_ORDER.index("fcf_bridge") == TABLE_ORDER.index("unknowns") - 1
 
@@ -220,7 +234,8 @@ def test_the_bridge_of_ten_years_with_other_zeros_each_year_is_one_table_that_fi
 def test_the_result_row_does_not_repeat_the_untagged_terms_the_rows_above_already_say():
     notes = ["assumed_zero:impairments@2023", "assumed_zero:associates_dividends@2023"]
     data = by_hand(impairments=cell(0, notes=notes[:1]), associates=cell(0, notes=notes[1:]),
-                   result=cell(100, notes=notes))
+                   result=cell(100, notes=[*notes, "assumed_zero:capex_intangibles@2023",
+                                           "assumed_zero:lease_principal_paid@2023"]))
     table = bridge_tables(data)["fcf_bridge"]
     assert row(table, "FCF normalizado")[-1] == "100,0 ✓"
     assert "tratada como 0" not in table

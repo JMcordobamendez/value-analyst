@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 from metric_support import facts_of
 
-from valor.analysis import AnalysisError
+from valor.analysis import AnalysisError, analyse
 from valor.compare import AMOUNTS, RATIOS, Entry, compare
 from valor.fx import FxBook
 from valor.quote import confirm_by_hand
@@ -443,3 +443,31 @@ def test_the_with_leases_row_reads_the_flow_before_leases_over_the_ev_with_lease
     assert rows["fcf_normalised"]["value"] == D(100)  # 150 dollars at 1.5
     assert rows["fcf_normalised_yield_adjusted_with_leases"]["value"] != rows[
         "fcf_normalised_yield_adjusted"]["value"]
+
+
+KEYS = ("fcf_normalised", "fcf_normalised_yield_adjusted", "fcf_normalised_yield_adjusted_with_leases",
+        "fcf_normalised_yield_conservative")
+
+
+def test_a_gap_of_the_maintenance_capex_is_a_gap_in_the_row_and_never_the_whole_capex_twin():
+    no_ppe = [f for f in lines(1) if f.line_item != "ppe_net"]
+    out = compare([entry("AAA", "USD", facts=no_ppe)], [], today=TODAY)
+    rows = {row["id"]: row["values"][0] for row in out["rows"]}
+    for key in KEYS:
+        assert rows[key]["value"] is None and "ppe_net" in rows[key]["reason"], key
+
+
+OWN_CASH = {"id": 4, "amount": "30", "printed": "30", "scale": "units", "pdf_sha256": "ab" * 32,
+            "pdf_page": 3, "exceeds_liquid": False}
+
+
+def test_a_client_funds_company_is_compared_on_its_whole_cash_even_with_an_own_cash_recorded():
+    base = entry("AAA", "USD")
+    firm = replace(base.company, detail={**base.company.detail, "own_cash": {"2023": OWN_CASH}})
+    facts = [*lines(1), *facts_of({"restricted_cash": [20] * 3}, years=YEARS)]
+    out = compare([Entry(firm, facts, base.quote, base.fx)], [], today=TODAY)
+    market = analyse(firm, facts, base.quote, base.fx, today=TODAY)["market"]
+    key = "fcf_normalised_yield_adjusted"
+    whole, own = market["yields"][key]["value"], market["own_cash"]["yields"][f"{key}_own_cash"]["value"]
+    assert whole != own
+    assert next(row for row in out["rows"] if row["id"] == key)["values"][0]["value"] == whole
