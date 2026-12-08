@@ -221,8 +221,8 @@ FAMILIES: tuple[Family, ...] = (
                                    "otra vez"),
     _note("impairments_largest_of_several", "la empresa etiqueta varios deterioros y no se sabe si uno "
                                             "contiene a otro: se suma el mayor"),
-    _note("impairments_wide_line_only", "los deterioros etiquetados tienen signos distintos: se suma "
-                                        "solo la cifra amplia"),
+    _note("impairments_wide_line_only", "en los deterioros etiquetados alguno es una reversión: se "
+                                        "suma solo la cifra amplia"),
     _note("impairments_recur", "hay deterioros en tres o más de los últimos 5 ejercicios: sumarlos de "
                                "vuelta, como hace el FCF normalizado, favorece a una empresa que compra "
                                "caro de forma habitual"),
@@ -232,8 +232,8 @@ FAMILIES: tuple[Family, ...] = (
     _note("associates_share_not_tagged", "la empresa etiqueta dividendos cobrados de participadas pero no "
                                          "su resultado por puesta en equivalencia: el FCF normalizado no "
                                          "ajusta ninguno de los dos"),
-    _gap("impairments_mixed_signs", "los deterioros etiquetados tienen signos distintos y falta la cifra "
-                                    "amplia: no se pueden netear"),
+    _gap("impairments_mixed_signs", "en los deterioros etiquetados alguno es una reversión y falta la "
+                                    "cifra amplia: no se pueden compensar"),
     _note("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
     _note("left_out:", "un año no significativo queda fuera de la media"),
     _note("basis_break:", "media a caballo de un cambio de base contable"),

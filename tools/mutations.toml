@@ -28523,3 +28523,43 @@ old = '''    if dividends.value and share.value is None:  # rule 4'''
 new = '''    if dividends.value is not None and share.value is None:  # rule 4'''
 tests = ["tests/test_fcf_normalised_associates.py"]
 note = "a tagged zero dividend is judged as if it hid a result"
+
+[[mutation]]
+task = "p9-3"
+file = "src/valor/metrics/normalised.py"
+old = '''RECUR_YEARS, RECUR_MIN = 5, 3'''
+new = '''RECUR_YEARS, RECUR_MIN = 6, 3'''
+tests = ["tests/test_fcf_normalised_impairments.py"]
+note = "the recurrence window is six years, not five"
+
+[[mutation]]
+task = "p9-3"
+file = "src/valor/metrics/normalised.py"
+old = '''[year for year in g.years if year <= y][-RECUR_YEARS:]'''
+new = '''[year for year in g.years][-RECUR_YEARS:]'''
+tests = ["tests/test_fcf_normalised_impairments.py"]
+note = "years after the one asked count towards the recurrence"
+
+[[mutation]]
+task = "p9-3"
+file = "src/valor/metrics/normalised.py"
+old = '''is not None and v > 0) >= RECUR_MIN'''
+new = '''is not None and v != 0) >= RECUR_MIN'''
+tests = ["tests/test_fcf_normalised_impairments.py"]
+note = "a reversal year counts as an impairment year"
+
+[[mutation]]
+task = "p9-3"
+file = "src/valor/metrics/normalised.py"
+old = '''    if any(p.value is None for p in parts) or len(shown) < 2:'''
+new = '''    if len(shown) < 2:'''
+tests = ["tests/test_fcf_normalised_impairments.py"]
+note = "a conflict gap among the impairment lines is read as mixed signs"
+
+[[mutation]]
+task = "p9-3"
+file = "src/valor/metrics/normalised.py"
+old = '''    if all(p.value > 0 for p in shown):'''
+new = '''    if True:'''
+tests = ["tests/test_fcf_normalised_impairments.py"]
+note = "a reversal among several impairments is dropped by the largest-of-several rule (after N3)"

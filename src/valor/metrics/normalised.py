@@ -45,11 +45,12 @@ def impairments(g: Grid, y: int) -> Val:
     name = f"impairments_added_back@{y}"
     if g.concept("da_total", y) == DA_WITH_IMPAIRMENTS:  # the D&A already holds them
         return calc(name, _zero, notes=["impairments_inside_da"])
+    # IMPAIRMENT_LINES[0] is the wide line and the code below relies on that order
     parts = [g.opt(line, y) for line in IMPAIRMENT_LINES]
     shown = [p for p in parts if p.value is not None and p.value != 0]
     if any(p.value is None for p in parts) or len(shown) < 2:
         return calc(name, _sum, *parts)  # a gap names itself; none or one amount is its own sum
-    if all(p.value > 0 for p in shown if p.value is not None):
+    if all(p.value > 0 for p in shown):
         return calc(name, _largest, *parts, flags=[Flag.JUDGEMENT],
                     notes=["impairments_largest_of_several"])
     if parts[0].value:  # a reversal among them: the wide line alone, the only one that nets them
@@ -58,7 +59,8 @@ def impairments(g: Grid, y: int) -> Val:
 
 
 def recurs(g: Grid, y: int) -> bool:
-    """Impairments above zero in three or more of the last five stored years up to ``y``."""
+    """Impairments above zero in three or more of the last five stored years up to ``y``. A year whose
+    impairments are a gap counts as a year without impairments."""
     last = [year for year in g.years if year <= y][-RECUR_YEARS:]
     return sum(1 for year in last if (v := impairments(g, year).value) is not None and v > 0) >= RECUR_MIN
 

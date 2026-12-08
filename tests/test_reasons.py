@@ -236,6 +236,9 @@ REAL_CODES = [
     ("ambiguous_concept:us-gaap:Foo",
      "el concepto del informe puede ser esta línea, otra línea parecida o un total que las suma"),
     ("conflict", "las fuentes dan valores distintos para esta línea"),
+    ("impairments_mixed_signs",
+     "en los deterioros etiquetados alguno es una reversión y falta la cifra amplia: "
+     "no se pueden compensar"),
 ]
 
 
@@ -661,3 +664,26 @@ def test_no_filing_for_year_does_not_say_there_are_no_accounts_of_a_year_that_ha
     assert explain("no_filing_for_year") == text
     assert cell_text("no_filing_for_year") == (text, ())
     assert cell_text("no_filing_for_year", nested=True) == ("la historia guardada es más corta", ())
+
+
+def test_the_impairments_sentences_are_these_exactly():
+    notes = dict(JUDGEMENT_TEXT)
+    assert notes["impairments_inside_da"] == (
+        "la amortización que se suma ya incluye los deterioros: no se suman otra vez")
+    assert notes["impairments_largest_of_several"] == (
+        "la empresa etiqueta varios deterioros y no se sabe si uno contiene a otro: se suma el mayor")
+    assert notes["impairments_wide_line_only"] == (
+        "en los deterioros etiquetados alguno es una reversión: se suma solo la cifra amplia")
+    assert notes["impairments_recur"] == (
+        "hay deterioros en tres o más de los últimos 5 ejercicios: sumarlos de vuelta, como hace el "
+        "FCF normalizado, favorece a una empresa que compra caro de forma habitual")
+
+
+def test_impairments_mixed_signs_is_a_gap_family_and_not_a_note():
+    gaps = {f.prefix for f in FAMILIES if not f.note}
+    assert "impairments_mixed_signs" in gaps
+    assert "impairments_mixed_signs" not in dict(JUDGEMENT_TEXT)
+
+
+def test_the_impairments_figure_has_its_spanish_name():
+    assert name_es("impairments_added_back") == "Deterioros sumados de vuelta"
