@@ -19,7 +19,7 @@ RAW = [
     flow("ImpairmentOfInventory", 2021, 4),  # a write-down of inventories is a loss of the business
     flow("RestructuringCostsAndAssetImpairmentCharges", 2021, 11),
     flow("ImpairmentOfNothing", 2021, 0),  # tagged zero: nothing to correct
-    flow("ImpairmentOfOwnThing", 2021, 8, prefix="co"),  # a company extension is a gap of its own
+    flow("ImpairmentOfOwnThing", 2021, 8, prefix="co"),  # a company extension is scanned by its local name
     flow("ImpairmentOfLateThing", 2021, 6, form="10-Q"),  # not an annual report
     flow("GainLossOnSaleOfAccountsReceivable", 2021, 2),  # the cost of factoring
 ]
@@ -35,7 +35,8 @@ def test_the_scan_lists_what_no_line_reads_by_year_term_and_name():
         {"concept": "IncomeLossFromDiscontinuedOperationsOther", "term": "discontinued"},
         {"concept": "GainLossOnDisposalOfEquipment", "term": "disposal_assets"},
         {"concept": "GainLossOnSaleOfBusinessUnit", "term": "disposal_investments"},
-        {"concept": "ImpairmentOfOtherAssets", "term": "impairment"}]}
+        {"concept": "ImpairmentOfOtherAssets", "term": "impairment"},
+        {"concept": "ImpairmentOfOwnThing", "term": "impairment"}]}
 
 
 def test_an_ifrs_concept_of_the_taxonomy_is_scanned_like_a_us_one():
@@ -89,10 +90,30 @@ def test_an_instant_is_not_an_adjustment_of_the_year():
     assert concepts(scan(raw)) == ["ImpairmentOfYearThing"]
 
 
-def test_an_extension_concept_is_not_scanned_and_a_standard_one_is():
+def test_a_company_extension_is_scanned_by_its_local_name_like_a_standard_concept():
     raw = [flow("ImpairmentOfOwnThing", 2021, 8, prefix="co"),
            flow("ImpairmentOfStandardThing", 2021, 8)]
-    assert scan(raw) == {"2021": [{"concept": "ImpairmentOfStandardThing", "term": "impairment"}]}
+    assert scan(raw) == {"2021": [{"concept": "ImpairmentOfOwnThing", "term": "impairment"},
+                                  {"concept": "ImpairmentOfStandardThing", "term": "impairment"}]}
+
+
+def test_an_extension_follows_the_name_rules_of_a_standard_concept():
+    raw = [flow("ImpairmentOfInventoryOwn", 2021, 8, prefix="co"),
+           flow("GainOfDisposalOfDiscontinuedOperations", 2021, 8, prefix="co")]
+    assert scan(raw) == {"2021": [
+        {"concept": "GainOfDisposalOfDiscontinuedOperations", "term": "discontinued"}]}
+
+
+@pytest.mark.parametrize("bad", ["Impairment-Of.Thing", "Impairment Of Thing", "ImpairmentOf:Thing",
+                                 "ImpairmentOfÜberThing", "Impairment<b>Thing"])
+def test_an_extension_whose_local_name_has_a_character_outside_letters_digits_and_underscore_is_skipped(bad):
+    raw = [flow(bad, 2021, 8, prefix="co"), flow("Impairment_Of_Thing2", 2021, 8, prefix="co")]
+    assert scan(raw) == {"2021": [{"concept": "Impairment_Of_Thing2", "term": "impairment"}]}
+
+
+def test_a_standard_and_an_extension_concept_with_one_local_name_are_one_entry():
+    raw = [flow("ImpairmentOfTwinThing", 2021, 8), flow("ImpairmentOfTwinThing", 2021, 8, prefix="co")]
+    assert scan(raw) == {"2021": [{"concept": "ImpairmentOfTwinThing", "term": "impairment"}]}
 
 
 def test_a_negative_amount_is_an_adjustment_and_a_zero_is_not():
@@ -189,3 +210,61 @@ def test_the_term_of_each_branch(name, term):
                                   "NetIncomeLoss", "GainOnSomethingElse"])
 def test_a_name_with_no_hint_has_no_term(name):
     assert term_of(name) is None
+
+
+# ---- names that are not a result of the year: each word on both sides
+
+
+@pytest.mark.parametrize(("never", "plain"), [
+    ("ProceedsFromDisposalOfThing", "GainLossOnDisposalOfThing"),
+    ("DisposalGroupTaxEffectOfImpairment", "DisposalGroupOfImpairment"),
+    ("TaxRateEffectOfImpairmentOfGoodwill", "RateOfImpairmentOfGoodwill"),
+    ("TaxExpenseOfDiscontinuedOperations", "ResultOfDiscontinuedOperations"),
+    ("DiscontinuedOperationsAttributableToOwners", "DiscontinuedOperationsOfOwners"),
+    ("ComprehensiveIncomeFromDiscontinuedOperations", "IncomeFromDiscontinuedOperations"),
+    ("CashCashEquivalentsDisposalOfThing", "ThingsDisposalOfThing"),
+    ("IncreaseDecreaseThroughDisposalOfSubsidiary", "ThroughDisposalOfSubsidiary")])
+def test_a_name_that_is_not_a_result_of_the_year_is_never_a_candidate(never, plain):
+    assert term_of(never) is None
+    assert term_of(plain) is not None
+
+
+# ---- the investment property is not an investment
+
+
+def test_a_disposal_of_investment_property_is_a_disposal_of_assets_not_of_investments():
+    assert term_of("GainLossOnDisposalOfInvestmentPropertyAndEquipment") == "disposal_assets"
+    assert term_of("AdjustmentsForGainsLossesOnDisposalOfInvestmentProperty") == "disposal_assets"
+    assert term_of("GainsLossesOnDisposalsOfInvestments") == "disposal_investments"
+    assert term_of("GainLossOnDisposalOfInvestmentPropertyAndOfInvestments") == "disposal_investments"
+
+
+# ---- the unit: only an amount of money can be an adjustment
+
+
+@pytest.mark.parametrize("unit", ["pure", "shares", "USD/shares", "EUR/shares", "pure/pure"])
+def test_a_fact_that_is_a_ratio_or_a_count_is_not_scanned(unit):
+    raw = [flow("ImpairmentOfRateThing", 2021, 5, unit=unit), flow("ImpairmentOfMoneyThing", 2021, 5)]
+    assert concepts(scan(raw)) == ["ImpairmentOfMoneyThing"]
+
+
+def test_a_foreign_currency_amount_is_scanned():
+    assert concepts(scan([flow("ImpairmentOfMoneyThing", 2021, 5, unit="EUR")])) == ["ImpairmentOfMoneyThing"]
+
+
+# ---- the fiscal year of the period, not the calendar year of its end
+
+
+def test_a_year_ending_in_january_is_labelled_by_the_year_it_mostly_covers():
+    raw = [flow("ImpairmentOfOtherAssets", 2021, 5, start="2021-02-01", end="2022-01-31")]
+    assert scan(raw) == {"2021": [{"concept": "ImpairmentOfOtherAssets", "term": "impairment"}]}
+
+
+# ---- the spellings of the D&A with an american z or the word depletion
+
+
+@pytest.mark.parametrize("name", ["DepreciationAmortizationAndImpairmentThing",
+                                  "DepreciationDepletionAndImpairmentThing"])
+def test_a_depreciation_bundle_with_these_spellings_is_never_a_candidate(name):
+    assert term_of(name) is None
+    assert term_of(name.replace("Depreciation", "Charge", 1)) == "impairment"

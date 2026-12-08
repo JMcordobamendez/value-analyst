@@ -29412,3 +29412,202 @@ old = '''help="years of the cash FCF mean chosen by judgement (7 or more); needs
 new = '''help="years of the normalised FCF chosen by judgement (7 or more); needs --lynch"'''
 tests = ["tests/test_analysis_fcf_normalised.py"]
 note = "the help of --fcf-window loses the cash FCF wording"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if not is_annual_form(f.form) or f.unit in ("pure", "shares") or "/" in f.unit:'''
+new = '''        if f.unit in ("pure", "shares") or "/" in f.unit:'''
+tests = ["tests/test_adjustments.py"]
+note = "a quarterly report is scanned (replaces the row the extension rule moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if not is_annual_form(f.form) or f.unit in ("pure", "shares") or "/" in f.unit:'''
+new = '''        if not is_annual_form(f.form) or f.unit in ("shares",) or "/" in f.unit:'''
+tests = ["tests/test_adjustments.py"]
+note = "a fact in pure units is scanned"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if not is_annual_form(f.form) or f.unit in ("pure", "shares") or "/" in f.unit:'''
+new = '''        if not is_annual_form(f.form) or f.unit in ("pure",) or "/" in f.unit:'''
+tests = ["tests/test_adjustments.py"]
+note = "a fact counting shares is scanned"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if not is_annual_form(f.form) or f.unit in ("pure", "shares") or "/" in f.unit:'''
+new = '''        if not is_annual_form(f.form) or f.unit in ("pure", "shares"):'''
+tests = ["tests/test_adjustments.py"]
+note = "a ratio unit such as USD/shares is scanned"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        name = f.concept.split(":", 1)[1]
+'''
+new = '''        name = f.concept.split(":", 1)[1]
+        if f.concept.split(":", 1)[0] not in ("us-gaap", "ifrs-full"):
+            continue
+'''
+tests = ["tests/test_adjustments.py"]
+note = "a company extension is not scanned (replaces the row the extension rule moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        if not LOCAL_NAME.fullmatch(name):  # a third party's text ends in the notes: letters only
+            continue'''
+new = '''        if False:
+            continue'''
+tests = ["tests/test_adjustments.py"]
+note = "an extension with a character outside letters, digits and underscore is scanned"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]+")'''
+new = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9]+")'''
+tests = ["tests/test_adjustments.py"]
+note = "an underscore in a local name is refused"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]+")'''
+new = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_.-]+")'''
+tests = ["tests/test_adjustments.py"]
+note = "a dot or a hyphen in a local name is accepted"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        financial = name.replace("InvestmentProperty", "")  # a property is an asset, not an investment
+        return "disposal_investments" if any(w in financial for w in INVESTMENT_WORDS) else "disposal_assets"'''
+new = '''        return "disposal_assets"'''
+tests = ["tests/test_adjustments.py"]
+note = "a sale of a business is a disposal of assets (replaces the row the investment-property rule moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''        financial = name.replace("InvestmentProperty", "")  # a property is an asset, not an investment'''
+new = '''        financial = name'''
+tests = ["tests/test_adjustments.py"]
+note = "an investment property is an investment"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''found[labels.label(f.end)[0]]'''
+new = '''found[f.end.year]'''
+tests = ["tests/test_adjustments.py"]
+note = "the year of a period is the calendar year of its end"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"DepreciationAmortization", "DepreciationDepletion",  # more spellings of a D&A bundle'''
+new = '''"DepreciationDepletion",  # more spellings of a D&A bundle'''
+tests = ["tests/test_adjustments.py"]
+note = "the word DepreciationAmortization no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"DepreciationAmortization", "DepreciationDepletion",  # more spellings of a D&A bundle'''
+new = '''"DepreciationAmortization",  # more spellings of a D&A bundle'''
+tests = ["tests/test_adjustments.py"]
+note = "the word DepreciationDepletion no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"Proceeds", "TaxEffect", "TaxRateEffect", "TaxExpense", "AttributableTo",'''
+new = '''"TaxEffect", "TaxRateEffect", "TaxExpense", "AttributableTo",'''
+tests = ["tests/test_adjustments.py"]
+note = "the word Proceeds no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"Proceeds", "TaxEffect", "TaxRateEffect", "TaxExpense", "AttributableTo",'''
+new = '''"Proceeds", "TaxRateEffect", "TaxExpense", "AttributableTo",'''
+tests = ["tests/test_adjustments.py"]
+note = "the word TaxEffect no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"Proceeds", "TaxEffect", "TaxRateEffect", "TaxExpense", "AttributableTo",'''
+new = '''"Proceeds", "TaxEffect", "TaxExpense", "AttributableTo",'''
+tests = ["tests/test_adjustments.py"]
+note = "the word TaxRateEffect no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"Proceeds", "TaxEffect", "TaxRateEffect", "TaxExpense", "AttributableTo",'''
+new = '''"Proceeds", "TaxEffect", "TaxRateEffect", "AttributableTo",'''
+tests = ["tests/test_adjustments.py"]
+note = "the word TaxExpense no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"Proceeds", "TaxEffect", "TaxRateEffect", "TaxExpense", "AttributableTo",'''
+new = '''"Proceeds", "TaxEffect", "TaxRateEffect", "TaxExpense",'''
+tests = ["tests/test_adjustments.py"]
+note = "the word AttributableTo no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough")'''
+new = '''"CashCashEquivalents", "IncreaseDecreaseThrough")'''
+tests = ["tests/test_adjustments.py"]
+note = "the word ComprehensiveIncome no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough")'''
+new = '''"ComprehensiveIncome", "IncreaseDecreaseThrough")'''
+tests = ["tests/test_adjustments.py"]
+note = "the word CashCashEquivalents no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''"ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough")'''
+new = '''"ComprehensiveIncome", "CashCashEquivalents")'''
+tests = ["tests/test_adjustments.py"]
+note = "the word IncreaseDecreaseThrough no longer keeps a name out"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''        if term == "impairment" and inside:'''
+new = '''        if False:'''
+tests = ["tests/test_fcf_possible.py"]
+note = "an impairment is flagged where the D&A already holds the impairments"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''        if term == "impairment" and inside:'''
+new = '''        if inside:'''
+tests = ["tests/test_fcf_possible.py"]
+note = "no term is flagged where the D&A already holds the impairments"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''    inside = g.concept("da_total", y) == DA_WITH_IMPAIRMENTS  # the D&A already holds the impairments'''
+new = '''    inside = g.concept("da_total", y) is not None  # the D&A already holds the impairments'''
+tests = ["tests/test_fcf_possible.py"]
+note = "any D&A concept is read as holding the impairments"

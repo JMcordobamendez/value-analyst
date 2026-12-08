@@ -34,6 +34,10 @@ SENTENCE = ("la empresa etiqueta un concepto que el motor no lee y que puede ser
             "deterioro: el FCF normalizado de ese año puede incluirlo sin corregir")
 
 
+BASE_DA = {"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, -100],
+           "dep_ppe": [45, 50], "net_profit": [90, 100], "lease_principal_paid": [-10, -12]}
+
+
 def world(possible=None, **lines):
     base = {"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, -100],
             "dep_ppe": [45, 50], "net_profit": [90, 100], "da_total": [48, 50],
@@ -157,6 +161,32 @@ def test_the_notes_come_in_the_order_of_the_terms_of_the_engine():
         "possible_untagged_adjustment:GainLossOnDisposalOfEquipment",
         "possible_untagged_adjustment:GainLossOnSaleOfBusinessUnit",
         "possible_untagged_adjustment:IncomeLossFromDiscontinuedOperationsOther"]
+
+
+# ---- a D&A that already holds the impairments leaves no impairment to flag
+
+IMP = {"concept": "ImpairmentOfOtherAssets", "term": "impairment"}
+INSIDE = "ifrs-full:DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss"
+
+
+def test_an_impairment_is_not_flagged_where_the_da_already_holds_the_impairments():
+    g = grid({**BASE_DA, "da_total": [C(48), C(50, concept=INSIDE)]}, years=Y, possible={"2023": [IMP]})
+    assert "impairments_inside_da" in fcf_normalised(g, 2023).notes
+    assert possible_untagged(g, 2023) == []
+    assert Flag.JUDGEMENT not in fcf_normalised(g, 2023).flags
+
+
+def test_an_impairment_is_flagged_where_the_da_is_the_plain_one():
+    g = grid({**BASE_DA, "da_total": [C(48), C(50, concept="ifrs-full:DepreciationAndAmortisationExpense")]},
+             years=Y, possible={"2023": [IMP]})
+    assert "impairments_inside_da" not in fcf_normalised(g, 2023).notes
+    assert possible_untagged(g, 2023) == ["possible_untagged_adjustment:ImpairmentOfOtherAssets"]
+
+
+def test_a_disposal_is_still_flagged_where_the_da_holds_the_impairments():
+    g = grid({**BASE_DA, "da_total": [C(48), C(50, concept=INSIDE)]}, years=Y,
+             possible={"2023": [IMP, BUSINESS]})
+    assert possible_untagged(g, 2023) == ["possible_untagged_adjustment:GainLossOnSaleOfBusinessUnit"]
 
 
 # ---- the hint never moves a figure

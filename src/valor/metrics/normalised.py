@@ -167,7 +167,10 @@ def possible_untagged(g: Grid, y: int) -> list[str]:
     """One note for each concept of the filing that may hold an adjustment of a term the filer does not tag
     (an assumed zero in every line it reads): the figure is judged and says which concept."""
     notes: list[str] = []
+    inside = g.concept("da_total", y) == DA_WITH_IMPAIRMENTS  # the D&A already holds the impairments
     for term, lines in POSSIBLE_TERMS:
+        if term == "impairment" and inside:
+            continue
         if all(f"{ASSUMED_ZERO}{line}@{y}" in g.opt(line, y).notes for line in lines):
             notes += [f"{POSSIBLE_NOTE}{concept}" for concept in g.possible(y, term)]
     return notes

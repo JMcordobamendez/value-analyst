@@ -396,19 +396,31 @@ def test_pluxees_66_millions_are_a_possible_adjustment_the_mapping_does_not_read
     assert fact is None or fact.value is None  # the mapping does not read it
 
 
-PROCEEDS = ("ProceedsFromDisposalsOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwill"
-            "InvestmentPropertyAndOtherNoncurrentAssets")
-SCANNED = {  # measured on the frozen fixtures, 2026-12-08: fiscal year -> (term, concept), in order
+FX_RECYCLED = "ExchangeGainLossRecycledToTheIncomeStatementOnTranslationOfForeignOperationsInRespectOf"
+UL_STANDING = [("disposal_investments",
+                "AdjustmentsForLossesGainsOnPropertyPlantAndEquipmentDisposalAndBusinessDisposalAnchored")]
+UL_DISCONTINUED = [("discontinued", "IncomeTaxPaidFromDiscontinuedOperation"),
+                   ("discontinued",
+                    "ProfitLossFromDiscontinuedOperationsBeforeGainLossOnDisposalOfDiscontinuedOperations")]
+SCANNED = {  # measured on the frozen fixtures, 2026-12-08 (extensions included): year -> (term, concept)
     "INDITEX": {},
-    "DIAGEO": {"2025": [("disposal_investments", "IncreaseDecreaseThroughDisposalOfSubsidiary")]},
-    "UNILEVER": {year: [("discontinued", "ComprehensiveIncomeFromDiscontinuedOperations"),
-                        ("discontinued",
-                         "ProfitLossFromDiscontinuedOperationsAttributableToNoncontrollingInterests")]
-                 for year in ("2023", "2024", "2025")},
-    "PLUXEE": {"2023": [("disposal_investments", PROCEEDS)],
-               "2024": [("disposal_investments", "GainsLossesOnDisposalsOfInvestments"),
-                        ("disposal_investments", PROCEEDS)],
-               "2026": [("disposal_investments", PROCEEDS)]},
+    "DIAGEO": {"2020": [("disposal_assets", FX_RECYCLED + "StepAcquisitionsAndDisposals")],
+               "2022": [("disposal_assets", FX_RECYCLED + "Disposals"),
+                        ("disposal_assets", FX_RECYCLED + "StepAcquisitionsAndDisposals")],
+               "2023": [("disposal_assets", FX_RECYCLED + "Disposals")],
+               "2024": [("disposal_assets", FX_RECYCLED + "Disposals")],
+               "2025": [("disposal_assets", FX_RECYCLED + "Disposals")]},
+    "UNILEVER": {"2019": UL_STANDING, "2020": UL_STANDING, "2021": UL_STANDING,
+                 "2022": [("disposal_assets", "ProfitLossOnDisposalOfEkaterra"),
+                          ("disposal_assets", "ProfitLossOnDisposalOfGroupCompanies"), *UL_STANDING],
+                 "2023": [*UL_DISCONTINUED, ("disposal_assets", "ProfitLossOnDisposalOfGroupCompanies"),
+                          ("disposal_assets", "ProfitLossOnDisposalOfSuave"), *UL_STANDING],
+                 "2024": [*UL_DISCONTINUED, ("disposal_assets", "ProfitLossOnDisposalOfGroupCompanies"),
+                          *UL_STANDING],
+                 "2025": [("discontinued", "GainOfDisposalOfDiscontinuedOperations"), *UL_DISCONTINUED,
+                          ("disposal_assets", "ProfitLossOnDisposalOfGroupCompanies"), *UL_STANDING]},
+    "PLUXEE": {"2024": [("disposal_assets", "AcquisitionsDisposalsOfNonControllingInterests"),
+                        ("disposal_investments", "GainsLossesOnDisposalsOfInvestments")]},
 }
 
 
