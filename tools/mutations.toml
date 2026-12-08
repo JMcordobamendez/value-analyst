@@ -29301,3 +29301,19 @@ old = '''    return calc(f"{name}@{y}", _sum, *terms.values(), flags=[Flag.JUDGE
 new = '''    return calc(f"{name}@{y}", _sum, *list(terms.values())[1:], flags=[Flag.JUDGEMENT] if possible else (),'''
 tests = ["tests/test_fcf_normalised.py"]
 note = "the profit is left out of the sum (replaces the p9-5 row the new flags keyword moved)"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):'''
+new = '''        if rou.value == 0 and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "a tagged zero right-of-use depreciation is read as the assumed zero"
+
+[[mutation]]
+task = "p9-6"
+file = "src/valor/metrics/capex.py"
+old = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y)):'''
+new = '''        if f"{ASSUMED_ZERO}dep_rou@{y}" in rou.notes and (_ifrs_filer(g, y) or _holds_finance_leases(g, y - 1)):'''
+tests = ["tests/test_fcf_normalised_bar.py"]
+note = "the finance leases are read in the year before"

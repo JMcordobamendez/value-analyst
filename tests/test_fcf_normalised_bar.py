@@ -28,7 +28,7 @@ def us_world():
                 years=YEARS, standard="us-gaap")
 
 
-def ifrs_lines(*, dep_ppe: bool = True, dep_rou: bool = True):
+def ifrs_lines(*, dep_ppe: bool = True, dep_rou: bool = True, concept="ifrs-full:NoncurrentLeaseLiabilities"):
     depreciation = RIGHT_OF_USE / 10
     liability, interest, principal, balance = RIGHT_OF_USE, [None], [None], [None]
     for _ in range(10):
@@ -37,7 +37,7 @@ def ifrs_lines(*, dep_ppe: bool = True, dep_rou: bool = True):
         interest.append(paid_interest)
         principal.append(RENT - paid_interest)
         liability -= RENT - paid_interest
-        balance.append(C(opening, concept="ifrs-full:NoncurrentLeaseLiabilities"))
+        balance.append(C(opening, concept=concept))
     lines = {"revenue": [1000] * 11, "ppe_net": [200] * 11, "capex_ppe": _flat(-20),
              "da_total": _flat(20 + depreciation),
              "net_profit": [None] + [D(1000) - COSTS - 20 - depreciation - i for i in interest[1:]],
@@ -63,6 +63,20 @@ def test_the_two_worlds_have_the_same_figure_in_each_contract_year_though_the_pr
     assert len(set(profits.values())) == 10 and all(p != D(280) for p in profits.values())
     interest_year_1 = D(1000) - COSTS - 20 - RIGHT_OF_USE / 10 - profits[2021]
     assert interest_year_1 == D("38.6")  # 5 % of 772: the profit of year 1 is 264,2
+    assert profits[2021] == D("264.20")  # 380 less 115,80 of lease cost (77,20 + 38,60): 116 in the spec
+    assert profits[2030].quantize(D("0.01")) == D("298.05")  # 380 less 81,95: the spec's 82
+
+
+def us_finance_world():
+    lines = ifrs_lines(concept="us-gaap:FinanceLeaseLiabilityNoncurrent")
+    return grid(lines, years=YEARS, standard="us-gaap")
+
+
+def test_a_us_filer_with_finance_leases_on_the_same_schedule_has_the_same_figure_in_each_year():
+    g = us_finance_world()
+    for y in CONTRACT:
+        for fn in (fcf_normalised, fcf_normalised_total_capex):
+            assert fn(g, y).value == D(280), (fn.__name__, y)
 
 
 def test_the_rent_is_in_the_figure_exactly_once_in_each_regime():
@@ -106,6 +120,21 @@ def test_a_us_filer_with_finance_leases_gets_the_note():
              "net_profit": _flat(280), "lease_noncurrent": _flat(50)}
     floor = capex_floor(grid(lines, years=YEARS, standard="us-gaap"), 2025)
     assert floor.value == D(15) and "floor_includes_rou" in floor.notes  # half of 30, the note moves nothing
+
+
+def test_a_us_filer_whose_finance_leases_start_in_the_last_year_gets_the_note_only_from_then():
+    lines = {"revenue": [1000] * 11, "ppe_net": [200] * 11, "capex_ppe": _flat(-20), "da_total": _flat(30),
+             "net_profit": _flat(280), "lease_noncurrent": [None] * 5 + [50] + [None] * 5}
+    g = grid(lines, years=YEARS, standard="us-gaap")
+    assert "floor_includes_rou" in capex_floor(g, 2025).notes
+    assert "floor_includes_rou" not in capex_floor(g, 2024).notes
+
+
+def test_a_tagged_zero_right_of_use_depreciation_is_not_held_in_the_floor_and_gets_no_note():
+    lines = ifrs_lines(dep_ppe=False, dep_rou=False)
+    lines["dep_rou"] = _flat(0)
+    floor = capex_floor(grid(lines, years=YEARS, standard="ifrs-full"), 2025)
+    assert floor.value == D("48.6") and "floor_includes_rou" not in floor.notes
 
 
 def test_an_ifrs_filer_before_ifrs_16_gets_no_such_note():
