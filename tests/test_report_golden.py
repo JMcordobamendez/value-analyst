@@ -361,3 +361,10 @@ def test_the_ten_year_growth_rows_of_a_real_company_leave_with_a_closing_line(re
     closing = (f"- Sin datos por historia corta ({kept} ejercicios guardados): "
                "Ventas, CAGR 10 años; BPA diluido, CAGR 10 años")
     assert [closing in part for part in parts] == [True] * len(parts)  # every part closes with it (WMT: 3)
+
+
+def test_the_bridge_of_every_frozen_company_is_one_table_that_fits_a_page(report):
+    for name in ("AAPL", "KO", "WMT"):
+        answer = report[0][name]
+        assert [n for n in answer["order"] if table_base(n) == "fcf_bridge"] == ["fcf_bridge"], name
+        assert block_lines(answer["tables"]["fcf_bridge"]) <= BLOCK_BUDGET, name

@@ -31119,3 +31119,70 @@ new = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *b
              *contrast_warning(analysis),'''
 tests = ["tests/test_summary_fcf.py"]
 note = "the warning comes after the ASC 606 note and not before it"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''            if key != "result" and value is not None and Decimal(str(value)) == 0 and any('''
+new = '''            if key != "result" and value is not None and any('''
+tests = ["tests/test_report_bridge.py"]
+note = "replaces the first p9-12 row of the not-tagged rule: a figure with an assumed zero among its parts is printed as not tagged"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''                shown = {**cell, "notes": [n for n in cell_notes if not str(n).startswith(ASSUMED_ZERO)]}'''
+new = '''                shown = cell'''
+tests = ["tests/test_report_bridge.py"]
+note = "the result row repeats the assumed zeros of the terms"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''            if key != "result" and value is not None and Decimal(str(value)) == 0 and any('''
+new = '''            if value is not None and Decimal(str(value)) == 0 and any('''
+tests = ["tests/test_report_bridge.py"]
+note = "a result of exactly zero with assumed zeros prints not tagged"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''                if NO_PRINCIPAL in cell_notes:
+                    text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
+                texts.append(text)'''
+new = '''                texts.append(text)'''
+tests = ["tests/test_report_bridge.py"]
+note = "the not-tagged lease cell loses the warning of its note"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''BRIDGE_NOTES = ("impairments_inside_da", "leases_inside_debt")'''
+new = '''BRIDGE_NOTES = ("leases_inside_debt",)'''
+tests = ["tests/test_report_bridge.py"]
+note = "a bridge cell under impairments_inside_da does not say the note"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''BRIDGE_NOTES = ("impairments_inside_da", "leases_inside_debt")'''
+new = '''BRIDGE_NOTES = ("impairments_inside_da",)'''
+tests = ["tests/test_report_bridge.py"]
+note = "a bridge cell under leases_inside_debt does not say the note"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''    "de efectivo. Cada fila lleva el signo con el que entra en la suma: una plusvalía resta y una "
+    "pérdida por una venta suma.")'''
+new = '''    "de efectivo.")'''
+tests = ["tests/test_report_bridge.py"]
+note = "the fixed text loses the sentence on the signs of the rows"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = '''                text = NOT_TAGGED_TEXT  # the filer tags nothing of it: a zero put in, not a zero found'''
+new = '''                text = "0,0"  # the filer tags nothing of it: a zero put in, not a zero found'''
+tests = ["tests/test_report_bridge.py"]
+note = "replaces the p9-12 row «an assumed zero is printed as a zero»"

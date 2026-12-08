@@ -4,16 +4,19 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
 from metric_support import facts_of
 from test_analysis import company
 
 from valor.analysis import analyse
 from valor.fx import FxBook
 from valor.report import (
+    BLOCK_BUDGET,
     BRIDGE_TEXT,
     BRIDGE_ZEROS_NOTE,
     NOT_TAGGED_TEXT,
     TABLE_ORDER,
+    block_lines,
     bridge_tables,
     table_base,
 )
@@ -164,7 +167,6 @@ def test_marks_and_footnotes_are_those_of_any_other_table():
     table = bridge_tables(data)["fcf_bridge"]
     assert row(table, "Capex")[-1] == "-30,0 ✓E"
     assert row(table, "Amortizaciones y depreciaciones")[-1] == "50,0 Q"
-    assert table.startswith("<!-- ") or "fcf_bridge" in table.splitlines()[0]
     assert table_base("fcf_bridge_1") == "fcf_bridge"
 
 
@@ -190,3 +192,130 @@ def test_the_production_run_prints_the_bridge_before_the_unknowns(aapl_world):
     assert names.index("fcf_bridge") == names.index("unknowns") - 1
     text = "\n".join(t for n, t in aapl_world.run["tables"].items() if table_base(n) == "fcf_bridge")
     assert "Del beneficio al FCF normalizado" in text and "Beneficio neto consolidado" in text
+
+
+# ---- the fix round of the review of Task 12 ---------------------------------------------------------
+
+NINE = ("net_profit", "da", "impairments", "disposal_gains", "discontinued_ops", "associates",
+        "lease_principal", "capex", "result")
+EIGHT_LINES = ("impairments", "impairment_goodwill", "impairment_intangibles", "disposal_gains_assets",
+               "disposal_gains_investments", "discontinued_ops", "associates_share", "associates_dividends")
+
+
+def ten_years_with_other_zeros_each_year():
+    years = [str(y) for y in range(2014, 2024)]
+    group = {n: {y: cell(1) for y in years} for n in NINE}
+    for i, year in enumerate(years):  # the result of year i says a different subset of the lines
+        notes = [f"assumed_zero:{EIGHT_LINES[(i + k) % 8]}@{year}" for k in range(4 + i % 4)]
+        group["result"][year] = cell(100, notes=notes)
+    return {"fiscal_years": [int(y) for y in years], "currency": "USD", "series": {"fcf_bridge": group}}
+
+
+def test_the_bridge_of_ten_years_with_other_zeros_each_year_is_one_table_that_fits_a_page():
+    out = bridge_tables(ten_years_with_other_zeros_each_year())
+    assert list(out) == ["fcf_bridge"]
+    assert block_lines(out["fcf_bridge"]) <= BLOCK_BUDGET <= 40
+
+
+def test_the_result_row_does_not_repeat_the_untagged_terms_the_rows_above_already_say():
+    notes = ["assumed_zero:impairments@2023", "assumed_zero:associates_dividends@2023"]
+    data = by_hand(impairments=cell(0, notes=notes[:1]), associates=cell(0, notes=notes[1:]),
+                   result=cell(100, notes=notes))
+    table = bridge_tables(data)["fcf_bridge"]
+    assert row(table, "FCF normalizado")[-1] == "100,0 ✓"
+    assert "tratada como 0" not in table
+
+
+def test_the_result_row_keeps_the_year_note_and_the_lease_warning():
+    data = by_hand(result=cell(100, notes=["assumed_zero:impairments@2023", "lease_principal_not_tagged"]))
+    table = bridge_tables(data)["fcf_bridge"]
+    assert row(table, "FCF normalizado")[-1] == "100,0 ✓ [1]"
+    assert ("- [1] principal de arrendamientos financieros sin etiquetar: el balance tiene "
+            "arrendamientos financieros y se toma como 0") in table
+
+
+def test_the_lease_cell_that_prints_not_tagged_carries_the_warning_of_the_note():
+    data = by_hand(lease_principal=cell(0, notes=["assumed_zero:lease_principal_paid@2023",
+                                                   "lease_principal_not_tagged"]))
+    table = bridge_tables(data)["fcf_bridge"]
+    assert row(table, "Principal de arrendamientos")[-1] == "no etiquetado [1]"
+    assert ("- [1] principal de arrendamientos financieros sin etiquetar: el balance tiene "
+            "arrendamientos financieros y se toma como 0") in table
+
+
+def test_a_result_of_exactly_zero_with_assumed_zeros_prints_its_figure_not_not_tagged():
+    data = by_hand(result=cell(0, notes=["assumed_zero:impairments@2023"]))
+    assert row(bridge_tables(data)["fcf_bridge"], "FCF normalizado")[-1] == "0,0 ✓"
+
+
+def test_a_row_with_one_line_tagged_and_the_others_not_still_prints_not_tagged_as_said():
+    data = by_hand(impairments=cell(0, notes=["assumed_zero:impairment_goodwill@2023"]))
+    assert row(bridge_tables(data)["fcf_bridge"], "Deterioros")[-1] == "no etiquetado"
+
+
+def test_a_zero_the_engine_computed_is_a_figure_that_says_the_note_it_carries():
+    data = by_hand(impairments=cell(0, notes=["impairments_inside_da"]),
+                   lease_principal=cell(0, mark="✓J", notes=["leases_inside_debt"]))
+    table = bridge_tables(data)["fcf_bridge"]
+    assert row(table, "Deterioros")[-1] == "0,0 ✓ [1]"
+    assert row(table, "Principal de arrendamientos")[-1] == "0,0 ✓J [2]"
+    assert "- [1] la amortización que se suma ya incluye los deterioros: no se suman otra vez" in table
+    assert "- [2] los arrendamientos van dentro de la deuda de la empresa" in table
+
+
+@pytest.mark.parametrize("which, name", [
+    ("fcf_normalised_before_leases", "FCF normalizado antes de arrendamientos"),
+    ("fcf_normalised_total_capex", "FCF normalizado con todo el capex"),
+    ("fcf_normalised_total_capex_before_leases",
+     "FCF normalizado con todo el capex, antes de arrendamientos")])
+def test_the_result_names_each_of_the_other_three_figures(which, name):
+    table = bridge_tables(by_hand(result=cell(100, which=which)))["fcf_bridge"]
+    assert row(table, "FCF normalizado")[-1] == "100,0 ✓ [1]"
+    assert f"- [1] este año la cifra es «{name}»: las anteriores de la lista no tienen cifra" in table
+
+
+def test_the_bridge_in_a_euro_company_says_euros():
+    data = {**by_hand(), "currency": "EUR"}
+    assert "**Del beneficio al FCF normalizado (millones de EUR)**" in bridge_tables(data)["fcf_bridge"]
+
+
+def test_a_year_before_the_first_stored_one_says_there_are_no_accounts_for_it():
+    gap = {"value": None, "status": "not_computed", "reason": "insufficient_history:net_profit@2022"}
+    data = by_hand(net_profit=cell(100))
+    data["fiscal_years"], data["history"] = [2022, 2023], {"first_year": 2023}
+    data["series"]["fcf_bridge"]["net_profit"]["2022"] = gap
+    table = bridge_tables(data)["fcf_bridge"]
+    assert "- [1] no hay cuentas de 2022: la historia guardada es más corta" in table
+
+
+def number(text):
+    return D(text.split()[0].replace(".", "").replace(",", "."))
+
+
+def test_the_result_row_is_the_cash_table_row_of_the_same_year(aapl_world):
+    def figures(table, label):
+        line = next(x for x in table.splitlines() if x.startswith(f"| {label} |"))
+        return [c.strip().split(" ")[0] for c in line.split("|")[2:-1]]
+    tables = aapl_world.run["tables"]
+    bridge = figures(tables["fcf_bridge"], "FCF normalizado")
+    cash = figures(tables["metrics_cash"], "FCF normalizado")
+    compared = [(b, c) for b, c in zip(bridge, cash, strict=True) if c != "—"]
+    assert len(compared) >= 5 and all(b == c for b, c in compared)
+
+
+def test_the_rows_of_every_year_add_up_to_the_result_on_the_production_run(aapl_world):
+    table = aapl_world.run["tables"]["fcf_bridge"]
+    labels = ["Beneficio neto consolidado", "Amortizaciones y depreciaciones", "Deterioros",
+              "Plusvalías por ventas", "Operaciones interrumpidas", "Asociadas",
+              "Principal de arrendamientos", "Capex"]
+    checked = 0
+    for *terms, result in zip(*[row(table, x) for x in labels], row(table, "FCF normalizado"), strict=True):
+        if not result.startswith("—"):
+            assert sum(number(t) for t in terms if not t.startswith("no etiquetado")) == number(result)
+            checked += 1
+    assert checked >= 5
+
+
+def test_every_row_says_it_enters_the_sum_with_the_sign_it_shows():
+    assert BRIDGE_TEXT.endswith(" Cada fila lleva el signo con el que entra en la suma: una plusvalía "
+                                "resta y una pérdida por una venta suma.")

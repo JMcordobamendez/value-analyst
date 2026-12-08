@@ -1523,7 +1523,11 @@ BRIDGE_TEXT = (
     "la rentabilidad sale algo más baja de lo que saldría sin deuda, y en una con caja neta algo más "
     "alta, porque cuenta los intereses de una caja que el valor de empresa ya descuenta. El capex de "
     "mantenimiento es una estimación. El contraste es el FCF de caja, que sale del estado de flujos "
-    "de efectivo.")
+    "de efectivo. Cada fila lleva el signo con el que entra en la suma: una plusvalía resta y una "
+    "pérdida por una venta suma.")
+
+
+BRIDGE_NOTES = ("impairments_inside_da", "leases_inside_debt")  # the engine's own zeros: said under the table
 
 
 def _bridge_row(label: str, key: str, cells: Sequence[dict[str, Any] | None]) -> Row:
@@ -1531,11 +1535,21 @@ def _bridge_row(label: str, key: str, cells: Sequence[dict[str, Any] | None]) ->
         texts = []
         for cell in cells:
             value = None if cell is None else cell.get("value")
-            if value is not None and Decimal(str(value)) == 0 and any(
-                    str(n).startswith(ASSUMED_ZERO) for n in cell.get("notes", ())):
-                texts.append(NOT_TAGGED_TEXT)  # the filer tags nothing of it: a zero put in, not a zero found
+            cell_notes = [] if cell is None else cell.get("notes", ())
+            if key != "result" and value is not None and Decimal(str(value)) == 0 and any(
+                    str(n).startswith(ASSUMED_ZERO) for n in cell_notes):
+                text = NOT_TAGGED_TEXT  # the filer tags nothing of it: a zero put in, not a zero found
+                if NO_PRINCIPAL in cell_notes:
+                    text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
+                texts.append(text)
                 continue
-            text = figure(cell, "millions", notes)
+            shown = cell
+            if key == "result" and cell is not None:  # the rows above already say which terms are untagged
+                shown = {**cell, "notes": [n for n in cell_notes if not str(n).startswith(ASSUMED_ZERO)]}
+            text = figure(shown, "millions", notes)
+            for code in BRIDGE_NOTES:
+                if code in cell_notes:
+                    text += f" [{notes.reason(code)}]"
             which = ((cell or {}).get("detail") or {}).get("which")
             if key == "result" and value is not None and which and which != "fcf_normalised":
                 text += f" [{notes.ref(WHICH_TEXT.format(name=name_es(which)))}]"

@@ -389,7 +389,8 @@ se queda dentro de la cifra. Va después de intereses y se compara con un valor 
 caja: en una empresa endeudada la rentabilidad sale algo más baja de lo que saldría sin deuda, y en una con
 caja neta algo más alta, porque cuenta los intereses de una caja que el valor de empresa ya descuenta. El
 capex de mantenimiento es una estimación. El contraste es el FCF de caja, que sale del estado de flujos de
-efectivo.»
+efectivo. Cada fila lleva el signo con el que entra en la suma: una plusvalía resta y una pérdida por una
+venta suma.»
 
 ## Part B — The chart
 
