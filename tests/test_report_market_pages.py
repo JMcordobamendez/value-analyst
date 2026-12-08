@@ -140,3 +140,28 @@ def test_the_simple_row_takes_its_footnote_first_in_the_part_it_lands_in(monkeyp
         assert part is holder[0] or "- [1] FCF simple" not in part
     single = market_table(simple_run())
     assert "[1] FCF simple" in single
+
+
+def test_the_balance_line_names_every_normalised_yield_with_its_own_cash_twin():
+    analysis = yields_run(company=company(own_cash={"2023": ENTRY}))
+    text = market_table(analysis)
+    line = next(x for x in text.splitlines() if x.startswith("- Balance del"))
+    yields = [x for x in labels(text) if x.startswith("Rentabilidad FCF normalizado")]
+    assert len(yields) == 9 and all(x in line for x in yields)
+
+
+def test_a_gap_normalised_yield_still_says_the_last_fiscal_year_in_the_market_table():
+    a = run()
+    gap = {"value": None, "mark": "—", "reason": "missing_input:price(quote_not_stored)",
+           "notes": [], "detail": {"years_used": []}}
+    for k in [k for k in a["market"]["yields"] if k.startswith("fcf_normalised_") and "_range_" not in k]:
+        a["market"]["yields"][k] = gap
+    names = [x for x in labels(market_table(a)) if x.startswith("Rentabilidad FCF normalizado")]
+    assert len(names) == 5 and all("(2023)" in x for x in names)
+
+
+@pytest.mark.parametrize("budget", range(43, 70))
+def test_no_part_with_several_rows_is_over_the_budget(monkeypatch, budget):
+    monkeypatch.setattr(report, "MARKET_BUDGET", budget)
+    tables = market_tables(yields_run(company=company(own_cash={"2023": ENTRY})))
+    assert all(len(tables) == 1 or report.block_lines(p) <= budget for p in tables.values())

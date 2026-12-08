@@ -340,3 +340,26 @@ def test_the_paid_interest_cover_row_the_solidity_table_draws_is_quotable():
     assert refs["metric.interest_cover_paid"]["label"] == "Cobertura de intereses (sobre intereses pagados)"
     del solidity["interest_cover_paid"]
     assert "metric.interest_cover_paid" not in build_references(analysis, accounts, graham, latest)
+
+
+def test_the_text_of_each_range_end_is_inside_its_printed_range_row_with_own_cash():
+    from test_analysis import company
+    from test_analysis_fcf_yields import ENTRY
+    from test_analysis_fcf_yields import run as yields_run
+
+    from valor.report import market_tables
+
+    analysis = yields_run(company=company(own_cash={"2023": ENTRY}))
+    _, accounts, graham, latest = stubs()
+    refs = build_references(analysis, accounts, graham, latest)
+    ranges = [line for text in market_tables(analysis).values()
+              for line in text.splitlines() if line.startswith("| Rango en ")]
+    lows = [i for i in refs if is_range_end(i) and i.endswith("_range_low")]
+    assert len(lows) == 8  # the adjusted and the conservative yield of both flows, with and without own cash
+    for low_id in lows:
+        low = refs[low_id]["values"][CURRENT]["text"]
+        high = refs[low_id.removesuffix("low") + "high"]["values"][CURRENT]["text"]
+        assert low is not None and high is not None, low_id
+        found = [row for row in ranges if low in row and high in row]
+        assert found, (low_id, low, high)
+        assert all(row.index(low) < row.index(high) for row in found)

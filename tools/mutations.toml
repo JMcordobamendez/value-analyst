@@ -30771,3 +30771,50 @@ old = '''{{valor-table:fcf_bridge}}
 new = '''{{valor-table:unknowns}}'''
 tests = ["tests/test_report_bridge.py"]
 note = "the template has no anchor for the bridge"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        add(_yield_label(key, cell, last) + whole, cell, "pct", ev=True)
+        add_range(key, market["yields"], whole)'''
+new = '''        add(_yield_label(key, cell) + whole, cell, "pct", ev=True)
+        add_range(key, market["yields"], whole)'''
+tests = ["tests/test_report_market_pages.py"]
+note = "a gap normalised yield loses the last-fiscal-year fallback of its label"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        add(_yield_label(key, cell, last) + whole, cell, "pct", ev=True)
+        add_range(key, market["yields"], whole)'''
+new = '''        add(_yield_label(key, cell, last) + whole, cell, "pct", ev=False)
+        add_range(key, market["yields"], whole)'''
+tests = ["tests/test_report_market_pages.py"]
+note = "the normalised yield is not named in the balance line"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''twin, "pct", ev=True)
+            add_range(f"{key}_own_cash", own_yields, OWN_CASH_ONLY)'''
+new = '''twin, "pct", ev=False)
+            add_range(f"{key}_own_cash", own_yields, OWN_CASH_ONLY)'''
+tests = ["tests/test_report_market_pages.py"]
+note = "the own-cash twin of the normalised yield is not named in the balance line"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = '''        return block_lines(render(part, name, caption), wrap) <= budget'''
+new = '''        return block_lines(render(part, name, caption), wrap) <= budget + (1 if prepare else 0)'''
+tests = ["tests/test_report_market_pages.py"]
+note = "a part that takes one line more than the budget still fits when the rows prepare their notes"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/metrics/normalised.py"
+old = '''                    "discontinued_ops", "associates_share", "associates_dividends")'''
+new = '''                    "discontinued_ops", "associates_share", "associates_dividends",
+                    "dep_rou", "amort_acquired_intangibles", "amort_other")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the parts of the depreciation are taken for terms of the bridge and lose their own name"

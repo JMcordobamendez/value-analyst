@@ -629,3 +629,12 @@ def test_the_cash_table_of_diageo_20f_is_two_parts_because_its_gaps_have_their_o
     # the 20-F has no contrast between the cash and the normalised figure: no line, in neither part
     assert not any("suma" in line for name in cash for line in tables[name].splitlines())
     assert "parte 1 de 2" in tables["metrics_cash_1"] and "parte 2 de 2" in tables["metrics_cash_2"]
+
+
+@pytest.mark.parametrize("line", ["dep_rou", "amort_acquired_intangibles", "amort_other"])
+def test_the_parts_of_the_depreciation_stay_named_on_a_normalised_row(line):
+    from valor.report import figure
+
+    notes = Notes(2014)
+    assert figure(zero_cell(line), "millions", notes, bridge=True) == "168,0 ✓E [1]"
+    assert notes.items[0].startswith("tratada como 0: ") and BRIDGE_NOTE not in notes.items
