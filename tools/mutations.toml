@@ -28563,3 +28563,59 @@ old = '''    if all(p.value > 0 for p in shown):'''
 new = '''    if True:'''
 tests = ["tests/test_fcf_normalised_impairments.py"]
 note = "a reversal among several impairments is dropped by the largest-of-several rule (after N3)"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(name, lambda result: Decimal(0) - result, share, flags=[Flag.JUDGEMENT],'''
+new = '''        return calc(name, lambda result: -abs(result), share, flags=[Flag.JUDGEMENT],'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "a loss without dividends is taken out again instead of added back"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''    if share.value and dividends.value is None:  # rule 3'''
+new = '''    if share.value and share.value > 0 and dividends.value is None:  # rule 3'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "rule 3 only applies to a profit, not to a loss"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(name, lambda result: Decimal(0) - result, undistributed)  # rule 1'''
+new = '''        return calc(name, lambda result, a, b: Decimal(0) - result, undistributed, g.v("associates_share", y), g.v("associates_dividends", y))  # rule 1'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "rule 1 reads the other two lines"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''    if share.value is not None and dividends.value is not None:  # rule 2'''
+new = '''    if share.value is not None and dividends.value:  # rule 2'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "a tagged zero dividend is read as a missing one"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''    if undistributed.value is not None or _gap_other_than_untagged(undistributed):'''
+new = '''    if undistributed.value or _gap_other_than_untagged(undistributed):'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "a tagged zero undistributed result is read as a missing one"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''    return val.value is None and val.reason != NOT_TAGGED'''
+new = '''    return val.value is None and val.reason == "conflict"'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "only a conflict is a gap of the term"
+
+[[mutation]]
+task = "p9-4"
+file = "src/valor/metrics/normalised.py"
+old = '''    name = f"associates_adjustment@{y}"'''
+new = '''    name = f"associates_adjust@{y}"'''
+tests = ["tests/test_fcf_normalised_associates.py"]
+note = "the emitted name is renamed"

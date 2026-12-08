@@ -687,3 +687,8 @@ def test_impairments_mixed_signs_is_a_gap_family_and_not_a_note():
 
 def test_the_impairments_figure_has_its_spanish_name():
     assert name_es("impairments_added_back") == "Deterioros sumados de vuelta"
+
+
+@pytest.mark.parametrize("code", ["associates_dividends_not_tagged", "associates_share_not_tagged"])
+def test_the_associates_notes_are_judgement_notes_and_not_gaps(code):
+    assert code in dict(JUDGEMENT_TEXT) and code not in dict(GAP_TEXT)

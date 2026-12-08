@@ -7,6 +7,7 @@ from metric_support import C, grid
 from valor.metrics import normalised
 from valor.metrics.normalised import DA_WITH_IMPAIRMENTS, IMPAIRMENT_LINES, impairments, recurs
 from valor.model import Flag
+from valor.reasons import name_es
 
 D = Decimal
 Y = [2022, 2023]
@@ -111,3 +112,9 @@ def test_an_all_negative_pair_with_the_wide_line_takes_the_wide_line_alone():
 def test_an_all_negative_pair_without_the_wide_line_is_a_gap():
     out = impairments(world(impairment_goodwill=[0, -5], impairment_intangibles=[0, -3]), 2023)
     assert out.value is None and out.reason == "impairments_mixed_signs"
+
+
+def test_the_term_is_named_by_year_and_has_a_spanish_name():
+    out = impairments(world(impairment_goodwill=[0, 40]), 2023)
+    assert out.name == "impairments_added_back@2023"
+    assert name_es(out.name) == "Deterioros sumados de vuelta"

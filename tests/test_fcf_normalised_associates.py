@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+import pytest
 from metric_support import C, grid
 
 from valor.metrics.normalised import associates
@@ -16,7 +17,7 @@ def world(**lines):
     return grid({"revenue": [1, 1], **lines}, years=Y)
 
 
-def test_rule_1_the_undistributed_result_is_the_whole_adjustment_and_the_others_are_not_read():
+def test_rule_1_the_undistributed_result_is_the_whole_adjustment_ignoring_the_other_values():
     g = world(associates_undistributed=[0, 800], associates_share=[0, 999], associates_dividends=[0, 1])
     out = associates(g, 2023)
     assert out.value == D(-800) and Flag.JUDGEMENT not in out.flags
@@ -55,11 +56,72 @@ def test_rule_5_a_tagged_zero_result_without_dividends_is_not_judged():
     assert out.value == D(0) and Flag.JUDGEMENT not in out.flags
 
 
-def test_a_line_that_is_a_gap_other_than_not_tagged_is_a_gap_of_the_term():
-    for cells in ({"associates_undistributed": [0, C(None, reason="conflict")]},
-                  {"associates_share": [0, C(None, reason="conflict")], "associates_dividends": [0, 5]},
-                  {"associates_share": [0, 5], "associates_dividends": [0, C(None, reason="conflict")]}):
-        assert associates(world(**cells), 2023).value is None
+def test_a_gap_in_the_undistributed_result_is_a_gap_of_the_term():
+    out = associates(world(associates_undistributed=[0, C(None, reason="conflict")]), 2023)
+    assert out.value is None
+
+
+def test_a_conflict_gap_in_the_share_names_the_term_and_says_why():
+    gap = C(None, reason="conflict")
+    out = associates(world(associates_share=[0, gap], associates_dividends=[0, 5]), 2023)
+    assert out.value is None
+    assert out.name == "associates_adjustment@2023"
+    assert out.reason == "missing_input:associates_share@2023(conflict)"
+
+
+@pytest.mark.parametrize("reason", ["conflict", "no_mapping", "not_read_in_pdf", "label_collision"])
+def test_a_share_that_is_a_gap_of_any_reason_is_a_gap_of_the_term(reason):
+    out = associates(world(associates_share=[0, C(None, reason=reason)], associates_dividends=[0, 5]), 2023)
+    assert out.value is None
+
+
+@pytest.mark.parametrize("reason", ["conflict", "no_mapping", "not_read_in_pdf", "label_collision"])
+def test_dividends_that_are_a_gap_of_any_reason_are_a_gap_of_the_term(reason):
+    out = associates(world(associates_share=[0, 5], associates_dividends=[0, C(None, reason=reason)]), 2023)
+    assert out.value is None
+
+
+def test_rule_1_does_not_read_the_other_two_even_when_they_are_gaps():
+    gap = C(None, reason="conflict")
+    out = associates(world(associates_undistributed=[0, 800], associates_share=[0, gap],
+                           associates_dividends=[0, gap]), 2023)
+    assert out.value == D(-800)
+
+
+def test_rule_1_undistributed_alone_with_the_others_untagged():
+    out = associates(world(associates_undistributed=[0, 500]), 2023)
+    assert out.value == D(-500) and Flag.JUDGEMENT not in out.flags
+
+
+def test_rule_1_a_loss_of_the_associates_is_added_back():
+    assert associates(world(associates_undistributed=[0, -80]), 2023).value == D(80)
+
+
+def test_rule_3_a_loss_without_dividends_is_added_back_judged():
+    out = associates(world(associates_share=[0, -300]), 2023)
+    assert out.value == D(300) and Flag.JUDGEMENT in out.flags
+
+
+def test_rule_2_a_loss_with_a_dividend_adds_both():
+    out = associates(world(associates_share=[0, -100], associates_dividends=[0, 20]), 2023)
+    assert out.value == D(120)
+
+
+def test_rule_2_a_tagged_zero_dividend_is_a_dividend_not_a_missing_one():
+    out = associates(world(associates_share=[0, 300], associates_dividends=[0, 0]), 2023)
+    assert out.value == D(-300) and Flag.JUDGEMENT not in out.flags
+
+
+def test_a_tagged_zero_undistributed_result_is_rule_1_and_adds_nothing():
+    out = associates(world(associates_undistributed=[0, 0], associates_share=[0, 300],
+                           associates_dividends=[0, 120]), 2023)
+    assert out.value == D(0)
+
+
+def test_the_term_is_named_by_year_and_has_a_spanish_name():
+    out = associates(world(associates_share=[0, 300], associates_dividends=[0, 120]), 2023)
+    assert out.name == "associates_adjustment@2023"
+    assert name_es(out.name) == "Ajuste por participadas"
 
 
 def test_a_tagged_zero_dividend_without_a_result_is_a_plain_zero():
