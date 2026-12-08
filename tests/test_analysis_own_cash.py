@@ -24,7 +24,9 @@ D = Decimal
 # Task 9 moved it again (was b8eed6d5...): `market.yields` gained 19 keys (the five yields of the last year,
 # the two simple ones of the year and the twelve ends of the six ranges); a key-by-key diff of the two
 # outputs showed nothing else added, removed or changed.
-APPLE_DIGEST = "3930fb19926cee27193fe1966fdb0b495618071bdd5a46d8f6b6117452ae9bbe"
+# Task 10 moved it again (was 3930fb19...): the output gained the top-level block `fcf_contrast`; a
+# key-by-key diff of the two outputs showed no other key added, removed or changed.
+APPLE_DIGEST = "bf3828bad80b718d253cf510de80834e4d06170e4a9cf883b71d329f3eaa78fb"
 
 
 def test_without_own_cash_the_analysis_is_what_it_was(capsys, tmp_path):

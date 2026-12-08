@@ -363,6 +363,7 @@ DERIVED_NAMES_ES = {
     "lease_principal_charged": "Principal de arrendamientos restado",
     "lease_principal_not_charged": "Principal de arrendamientos no restado",
     "capex_charged": "Capex restado",
+    "fcf_contrast_ratio": "Cociente del FCF de caja y el normalizado",
     "own_cash": "Caja propia",
     # the figures of the averages, of the twelve months and of the prior period (latest.py, returns.py)
     "average_capital_employed": "Capital empleado medio",

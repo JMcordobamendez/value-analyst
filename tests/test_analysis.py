@@ -432,7 +432,7 @@ def test_the_top_level_shape_and_the_company_fields_are_exact():
     out = run_rich(years=5)
     assert set(out) == {"company", "ticker", "currency", "fetched_on", "fiscal_years", "history",
                         "latest_balance", "series", "counts", "stability", "averages",
-                        "fcf_cash_means", "market", "xbrl_lag", "warnings", "cost_of_capital",
+                        "fcf_cash_means", "fcf_contrast", "market", "xbrl_lag", "warnings", "cost_of_capital",
                         "window_minimum_years"}
     assert (out["company"], out["ticker"], out["currency"], out["fetched_on"]) == (
         "Synth", "SYN", "USD", "2026-10-21")

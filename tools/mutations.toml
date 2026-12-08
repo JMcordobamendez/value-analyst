@@ -29976,3 +29976,159 @@ new = '''    "fcf_normalised_total_capex_yield_conservative":
         "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado"}'''
 tests = ["tests/test_yield_labels.py"]
 note = "the conservative yield with all the capex is labelled adjusted"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''RATIO_LOW = Decimal("0.80")'''
+new = '''RATIO_LOW = Decimal("0.70")'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the low limit of the band is 0,70"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''RATIO_HIGH = Decimal("1.25")'''
+new = '''RATIO_HIGH = Decimal("1.35")'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the high limit of the band is 1,35"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''PAIR_MIN = 3'''
+new = '''PAIR_MIN = 2'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "a pair with two years is compared"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''LAST3_MIN = 2'''
+new = '''LAST3_MIN = 1'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the short window is given with one year"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    apart = ratio.value is None or not RATIO_LOW <= ratio.value <= RATIO_HIGH'''
+new = '''    apart = ratio.value is None or not RATIO_LOW <= ratio.value < RATIO_HIGH'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "1,25 exactly is apart"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    apart = ratio.value is None or not RATIO_LOW <= ratio.value <= RATIO_HIGH'''
+new = '''    apart = ratio.value is None or not RATIO_LOW < ratio.value <= RATIO_HIGH'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "0,80 exactly is apart"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    apart = ratio.value is None or not RATIO_LOW <= ratio.value <= RATIO_HIGH'''
+new = '''    apart = ratio.value is not None and not RATIO_LOW <= ratio.value <= RATIO_HIGH'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "a ratio that is not meaningful is not apart"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    only_short = last3 is not None and last3["apart"] and not last5["apart"]'''
+new = '''    only_short = False'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the short window is never the one shown"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    only_short = last3 is not None and last3["apart"] and not last5["apart"]'''
+new = '''    only_short = last3 is not None and last3["apart"]'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the short window is shown whenever it is apart, even if the long one is too"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''            "apart": last5["apart"] or bool(last3 and last3["apart"]),'''
+new = '''            "apart": last5["apart"],'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the block is apart by the long window only"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    return [y for y in stored[-size:] if _has(cash.get(y)) and _has(normalised.get(y))]'''
+new = '''    return [y for y in stored[-size:] if _has(cash.get(y)) or _has(normalised.get(y))]'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "a year with only one of the two figures counts"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    chosen = next((p for p in pairs if len(_years(stored, p[1], p[2], 5)) >= PAIR_MIN), None)'''
+new = '''    chosen = next((p for p in reversed(pairs) if len(_years(stored, p[1], p[2], 5)) >= PAIR_MIN), None)'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the last qualifying pair is chosen instead of the first"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    ratio = calc("fcf_contrast_ratio", lambda c, n: div(c, n, "fcf_normalised"),'''
+new = '''    ratio = calc("fcf_contrast_ratio", lambda c, n: c / n if n else div(c, n, "fcf_normalised"),'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "a negative normalised sum gives a ratio instead of not meaningful"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    ratio = calc("fcf_contrast_ratio", lambda c, n: div(c, n, "fcf_normalised"),
+                 cash_sum, normalised_sum)'''
+new = '''    ratio = calc("fcf_contrast_ratio", lambda c, n: div(n, c, "fcf_normalised"),
+                 cash_sum, normalised_sum)'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the ratio is normalised over cash"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/metrics/contrast.py"
+old = '''    short = _years(stored, cash, normalised, 3)'''
+new = '''    short = _years(stored, cash, normalised, 4)'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the short window looks at four years"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/analysis.py"
+old = '''        ("cash_vs_normalised", per_year(capex.fcf), per_year(figures.fcf_normalised)),'''
+new = '''        ("cash_vs_normalised", per_year(capex.fcf), per_year(figures.fcf_normalised_before_leases)),'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the contrast compares the cash figure with the figure before leases"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/analysis.py"
+old = '''        ("simple_vs_total_capex", per_year(capex.fcf_simple_flow),
+         per_year(figures.fcf_normalised_total_capex))])'''
+new = '''        ("simple_vs_total_capex", per_year(capex.fcf_simple_flow),
+         per_year(figures.fcf_normalised))])'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the second pair compares with the figure that charges the maintenance capex"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/analysis.py"
+old = '''        "fcf_contrast": cash_contrast,'''
+new = '''        "fcf_contrast": None,'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the analysis never gives the contrast"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/reasons.py"
+old = '''    "fcf_contrast_ratio": "Cociente del FCF de caja y el normalizado",'''
+new = '''    "fcf_contrast_ratio": "Cociente del FCF de caja y del normalizado",'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the Spanish name of the ratio is reworded"

@@ -15,7 +15,7 @@ from typing import Any
 from valor import discontinued
 from valor.calc import Grid, Val
 from valor.fx import FxBook
-from valor.metrics import blocks, capex, growth, ratios, returns
+from valor.metrics import blocks, capex, contrast, growth, ratios, returns
 from valor.metrics import market as mk
 from valor.metrics import normalised as figures
 from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
@@ -228,6 +228,10 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     norm = {"fcf": normalised("fcf", per_year(capex.fcf), judgement=fcf_window),
             "fcf_before_leases": normalised("fcf_before_leases", per_year(capex.fcf_before_leases),
                                             judgement=fcf_window)}
+    cash_contrast = contrast.fcf_contrast(stored, [
+        ("cash_vs_normalised", per_year(capex.fcf), per_year(figures.fcf_normalised)),
+        ("simple_vs_total_capex", per_year(capex.fcf_simple_flow),
+         per_year(figures.fcf_normalised_total_capex))])
     averages = {}
     for name, fn in (("roce", returns.roce), ("roic", returns.roic)):
         pairs = sorted(per_year(fn).items())
@@ -281,6 +285,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
         "fcf_cash_means": {
             **{name: {k: _d(v) for k, v in windows.items()} for name, windows in norm.items()},
             "judgement": ({"window": fcf_window, "lynch": lynch} if fcf_window else None)},
+        "fcf_contrast": cash_contrast,
         "market": {
             "quote": _quote_block(quote), "price": _d(m.price), "shares": _d(m.shares),
             "market_cap": _d(m.cap), "per_share_guard": m.guard,
