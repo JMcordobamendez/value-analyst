@@ -555,6 +555,23 @@ def test_a_refusal_stops_the_document_requests_and_records_the_rest_as_unavailab
     assert any("refused" in n for n in report.notes)
 
 
+def test_a_company_extension_of_a_sec_filing_reaches_the_scan_of_possible_adjustments(
+        capsys, env, tmp_path):
+    fact = (b'<ix:nonFraction name="acme:ImpairmentOfOwnThing" contextRef="FY" unitRef="usd" '
+            b'scale="6">5</ix:nonFraction>')
+    reseed_document(tmp_path, 2021, acme_html(2021).replace(b"</p>", fact + b"</p>"))
+    assert run(capsys, env, "fetch", "ACME", "--years", "5")[0] == 0
+    from valor.store import Store
+
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    try:
+        detail = store.company("ACME").detail
+    finally:
+        store.close()
+    assert detail["possible_adjustments"] == {
+        "2021": [{"concept": "ImpairmentOfOwnThing", "term": "impairment"}]}
+
+
 def test_an_inline_document_that_cannot_be_read_is_unscannable_never_no_inline_xbrl(
         capsys, env, tmp_path):
     reseed_document(tmp_path, 2021, acme_html(2021)[:-20])  # cut off: not well-formed XML

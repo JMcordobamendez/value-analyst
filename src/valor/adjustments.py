@@ -1,7 +1,7 @@
 """Facts a filing tags with a concept (standard or the company's own) that no chart line reads and whose
-name says they may be
-an adjustment of the normalised FCF (Plan 9, A1): an impairment, a disposal result or a discontinued
-operation the engine does not subtract. A hint by name, never a measure: it only judges a figure."""
+name says they may be an adjustment of the normalised FCF (Plan 9, A1): an impairment, a disposal result
+or a discontinued operation the engine does not subtract. A hint by name, never a measure: it only
+judges a figure."""
 
 from __future__ import annotations
 
@@ -32,13 +32,15 @@ NEVER_WORDS = ("Inventory", "Inventories", "Receivable", "CreditLoss", "Financia
                "Proceeds", "TaxEffect", "TaxRateEffect", "TaxExpense", "AttributableTo",
                "ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
                "NonControllingInterests", "TaxPaid")
-LOCAL_NAME = re.compile(r"[A-Za-z0-9_]+")
+LOCAL_NAME = re.compile(r"[A-Za-z0-9_]{1,200}")  # a longer name is a third party's text echoed in the notes
 INVESTMENT_WORDS = ("Investment", "Business", "Securities", "Subsidiar")
 
 
 def term_of(name: str) -> str | None:
     """The term of the sum a concept name may belong to, or ``None`` when it is not a hint."""
-    if name in NEVER_NAMES or any(word in name for word in NEVER_WORDS):
+    # a total «including the portion attributable to…» is not a share of the result
+    words_of = name.replace("IncludingPortionAttributableTo", "")
+    if name in NEVER_NAMES or any(word in words_of for word in NEVER_WORDS):
         return None
     if "Impairment" in name:
         return "impairment"

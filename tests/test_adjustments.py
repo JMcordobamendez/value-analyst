@@ -225,10 +225,25 @@ def test_a_name_with_no_hint_has_no_term(name):
     ("CashCashEquivalentsDisposalOfThing", "ThingsDisposalOfThing"),
     ("IncreaseDecreaseThroughDisposalOfSubsidiary", "ThroughDisposalOfSubsidiary"),
     ("AcquisitionsDisposalsOfNonControllingInterests", "AcquisitionsDisposalsOfControllingInterests"),
-    ("IncomeTaxPaidFromDiscontinuedOperation", "IncomeTaxFromDiscontinuedOperation")])
+    ("IncomeTaxPaidFromDiscontinuedOperation", "IncomeTaxFromDiscontinuedOperation"),
+    ("IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToNoncontrollingInterest",
+     "IncomeLossFromDiscontinuedOperationsNetOfTaxToNoncontrollingInterest")])
 def test_a_name_that_is_not_a_result_of_the_year_is_never_a_candidate(never, plain):
     assert term_of(never) is None
     assert term_of(plain) is not None
+
+
+def test_a_total_that_includes_the_portion_attributable_to_the_minorities_is_a_candidate():
+    name = "IncomeLossFromDiscontinuedOperationsNetOfTaxIncludingPortionAttributableToNoncontrollingInterest"
+    assert term_of(name) == "discontinued"
+    assert term_of(name.replace("IncludingPortion", "")) is None  # the share itself is not
+
+
+def test_a_local_name_of_200_characters_is_scanned_and_one_of_201_is_skipped():
+    edge = "ImpairmentOf" + "X" * 188  # 200 characters
+    assert len(edge) == 200
+    raw = [flow(edge, 2021, 8, prefix="co"), flow(edge + "X", 2021, 8, prefix="co")]
+    assert scan(raw) == {"2021": [{"concept": edge, "term": "impairment"}]}
 
 
 # ---- the investment property is not an investment

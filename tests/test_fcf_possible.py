@@ -183,10 +183,14 @@ def test_an_impairment_is_flagged_where_the_da_is_the_plain_one():
     assert possible_untagged(g, 2023) == ["possible_untagged_adjustment:ImpairmentOfOtherAssets"]
 
 
-def test_a_disposal_is_still_flagged_where_the_da_holds_the_impairments():
+@pytest.mark.parametrize("term", ["discontinued", "disposal_assets", "disposal_investments"])
+def test_a_term_that_is_not_an_impairment_is_still_flagged_where_the_da_holds_the_impairments(term):
+    concept = {"discontinued": "IncomeLossFromDiscontinuedOperationsOther",
+               "disposal_assets": "GainLossOnDisposalOfEquipment",
+               "disposal_investments": "GainLossOnSaleOfBusinessUnit"}[term]
     g = grid({**BASE_DA, "da_total": [C(48), C(50, concept=INSIDE)]}, years=Y,
-             possible={"2023": [IMP, BUSINESS]})
-    assert possible_untagged(g, 2023) == ["possible_untagged_adjustment:GainLossOnSaleOfBusinessUnit"]
+             possible={"2023": [IMP, {"concept": concept, "term": term}]})
+    assert possible_untagged(g, 2023) == [f"possible_untagged_adjustment:{concept}"]
 
 
 # ---- the hint never moves a figure

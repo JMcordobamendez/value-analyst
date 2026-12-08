@@ -29669,3 +29669,91 @@ new = '''"ComprehensiveIncome", "CashCashEquivalents",
                "NonControllingInterests", "TaxPaid")'''
 tests = ["tests/test_adjustments.py"]
 note = "the word IncreaseDecreaseThrough no longer keeps a name out (replaces the row the new words moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''    if name in NEVER_NAMES or any(word in words_of for word in NEVER_WORDS):'''
+new = '''    if name in NEVER_NAMES:'''
+tests = ["tests/test_adjustments.py"]
+note = "an inventory write-down is a hint (replaces the row the including-portion rule moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]{1,200}")'''
+new = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9]{1,200}")'''
+tests = ["tests/test_adjustments.py"]
+note = "an underscore in a local name is refused (replaces the row the length cap moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]{1,200}")'''
+new = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,200}")'''
+tests = ["tests/test_adjustments.py"]
+note = "a dot or a hyphen in a local name is accepted (replaces the row the length cap moved)"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]{1,200}")'''
+new = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]{1,201}")'''
+tests = ["tests/test_adjustments.py"]
+note = "a local name of 201 characters is scanned"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]{1,200}")'''
+new = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]{1,199}")'''
+tests = ["tests/test_adjustments.py"]
+note = "a local name of 200 characters is skipped"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]{1,200}")'''
+new = '''LOCAL_NAME = re.compile(r"[A-Za-z0-9_]+")'''
+tests = ["tests/test_adjustments.py"]
+note = "a local name has no length cap"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/adjustments.py"
+old = '''    words_of = name.replace("IncludingPortionAttributableTo", "")'''
+new = '''    words_of = name'''
+tests = ["tests/test_adjustments.py"]
+note = "a total including the portion attributable to the minorities is silenced like a share"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/pipeline.py"
+old = '''            "possible_adjustments": possible_adjustments(raw_all, chart, mapping, result.labels),'''
+new = '''            "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),'''
+tests = ["tests/test_pipeline_cli.py"]
+note = "a SEC fetch scans the facts without the company extensions"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''        if term == "impairment" and inside:'''
+new = '''        if term in ("impairment", "discontinued") and inside:'''
+tests = ["tests/test_fcf_possible.py"]
+note = "a discontinued result is not flagged where the D&A already holds the impairments"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''        if term == "impairment" and inside:'''
+new = '''        if term in ("impairment", "disposal_assets") and inside:'''
+tests = ["tests/test_fcf_possible.py"]
+note = "a disposal of assets is not flagged where the D&A already holds the impairments"
+
+[[mutation]]
+task = "p9-7"
+file = "src/valor/metrics/normalised.py"
+old = '''        if term == "impairment" and inside:'''
+new = '''        if term in ("impairment", "disposal_investments") and inside:'''
+tests = ["tests/test_fcf_possible.py"]
+note = "a disposal of investments is not flagged where the D&A already holds the impairments"
