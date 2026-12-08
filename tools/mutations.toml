@@ -28971,3 +28971,53 @@ old = '''_note("floor_includes_rou",'''
 new = '''_gap("floor_includes_rou",'''
 tests = ["tests/test_fcf_normalised_bar.py"]
 note = "the note becomes a gap family"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    last = bool(g.years) and y == g.years[-1]  # the note speaks of the last stored year only'''
+new = '''    last = y == g.years[-1]  # the note speaks of the last stored year only'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the empty-grid guard is dropped and the last stored year is read from nothing"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(f"capex_charged@{y}", _negate, total_capex(g, y))'''
+new = '''        return calc(f"capex_charged@{y}", lambda x: -abs(x), total_capex(g, y))'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a refund of total capex is charged instead of added"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(f"lease_principal_charged@{y}", _negate, lease_principal(g, y))'''
+new = '''    return calc(f"lease_principal_charged@{y}", lambda x: -abs(x), lease_principal(g, y))'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "a negative lease principal is charged instead of added"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''                  if _figure(g, y, name, whole_capex=whole, charge_lease=charge).value is not None),'''
+new = '''                  if _figure(g, y, name, whole_capex=whole, charge_lease=charge).value),'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the bridge skips a variant whose figure is exactly zero"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(f"lease_principal_not_charged@{y}", _zero)'''
+new = '''        return calc(f"lease_principal_not_charged@{y}", _zero,
+                    flags=[Flag.JUDGEMENT] if leases_inside_debt(g, y) else [])'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the before-leases variants carry the judgement in a year whose debt holds the leases"
+
+[[mutation]]
+task = "p9-5"
+file = "src/valor/metrics/normalised.py"
+old = '''    terms = rows(g, y, whole_capex=whole_capex, charge_lease=charge_lease)'''
+new = '''    terms = {**rows(g, y, whole_capex=whole_capex, charge_lease=charge_lease),
+             **({"lease_principal": calc("x", _zero)} if whole_capex and leases_inside_debt(g, y) else {})}'''
+tests = ["tests/test_fcf_normalised.py"]
+note = "the total-capex variants lose the judgement and the note in a year whose debt holds the leases"

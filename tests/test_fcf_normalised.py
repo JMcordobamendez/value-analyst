@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from metric_support import C, grid
 
+from valor.calc import Grid
 from valor.metrics.normalised import (
     BRIDGE_ROWS,
     VARIANTS,
@@ -159,6 +160,7 @@ def test_impairments_in_three_of_the_last_five_years_put_the_note_on_the_figures
     for fn in FOUR:
         out = fn(g, 2023)
         assert out.value is not None and "impairments_recur" in out.notes, fn.__name__
+        assert fn(g, 2022).value is not None, fn.__name__  # so «not on the previous year» is not vacuous
         assert "impairments_recur" not in fn(g, 2022).notes, fn.__name__  # only the last stored year
     assert "impairments_recur" in bridge(g, 2023)["result"].notes
 
@@ -373,3 +375,35 @@ def test_the_recurrence_note_is_not_on_a_year_before_the_last_stored_one_nor_on_
 
 def test_a_reversal_is_not_an_impairment_year_for_the_recurrence_note():
     assert "impairments_recur" not in fcf_normalised(world_n([-10, -10, -10, 10, 10]), 2023).notes
+
+
+# ---- review of task 5: twins in a year with leases in the debt, zeros, signs, no grid ----
+
+def test_the_before_leases_twin_has_no_judgement_and_the_total_capex_twin_has_both_in_such_a_year():
+    g = world(**INSIDE)
+    assert Flag.JUDGEMENT not in fcf_normalised_before_leases(g, 2023).flags
+    whole = fcf_normalised_total_capex(g, 2023)
+    assert Flag.JUDGEMENT in whole.flags and "leases_inside_debt" in whole.notes
+
+
+def test_a_figure_of_exactly_zero_is_still_the_figure_of_the_bridge():
+    g = world(net_profit=[90, -9])  # -9 + 50 - 12 - 29 = 0
+    assert fcf_normalised(g, 2023).value == D(0)
+    rows = bridge(g, 2023)
+    assert rows["result"].detail["which"] == "fcf_normalised" and rows["result"].value == D(0)
+
+
+def test_a_refund_of_capex_is_added_whole_and_a_refund_of_principal_is_added():
+    g = world(capex_ppe=[-90, 5])  # total capex -5 comes back: 150 - 12 + 5 and 150 + 5
+    assert four(g) == [None, None, D(143), D(155)]
+    rows = bridge(g, 2023)
+    assert rows["result"].detail["which"] == "fcf_normalised_total_capex" and rows["capex"].value == D(5)
+    assert fcf_normalised(world(lease_principal_paid=[-10, 3]), 2023).value == D(124)  # 150 + 3 - 29
+
+
+def test_a_grid_with_no_year_has_a_gap_and_not_an_error():
+    try:
+        out = fcf_normalised(Grid([]), 2023)
+    except IndexError:
+        assert False, "an empty grid must give a gap, not an IndexError"  # noqa: B011
+    assert out.value is None
