@@ -30645,3 +30645,19 @@ old = '''    zeros = list(dict.fromkeys(name_es(line) for line in lines))'''
 new = '''    zeros = [name_es(line) for line in lines]'''
 tests = ["tests/test_report_reasons.py"]
 note = "two ids that name one line are named once in the assumed zero"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/analysis.py"
+old = '''        ("simple_vs_total_capex", per_year(capex.fcf_simple_flow),'''
+new = '''        ("simple_vs_total_capex", per_year(capex.fcf_simple),'''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the second pair charges no lease principal in a year whose debt holds the leases"
+
+[[mutation]]
+task = "p9-10"
+file = "src/valor/analysis.py"
+old = '''    cash_contrast = contrast.fcf_contrast(stored, ['''
+new = '''    cash_contrast = contrast.fcf_contrast(shown, ['''
+tests = ["tests/test_fcf_contrast.py"]
+note = "the contrast is over the stored years, not the years shown"

@@ -4,7 +4,7 @@ import json
 from datetime import date
 from decimal import Decimal
 
-from metric_support import facts_of
+from metric_support import C, facts_of
 from test_analysis import company, quote
 
 from valor.analysis import analyse
@@ -218,12 +218,17 @@ def test_with_fewer_than_five_stored_years_the_windows_are_what_there_is():
 YEARS = list(range(2014, 2024))
 
 
-def run(*, drop=()):
+def run(*, drop=(), years=None, inside_from=None):
     lines = {"revenue": [1000] * 10, "ppe_net": [360] * 10, "capex_ppe": [-30] * 10, "dep_ppe": [40] * 10,
              "net_profit": [100 + 10 * k for k in range(10)], "da_total": [50] * 10,
              "lease_principal_paid": [-12] * 10, "cfo": [200] * 10}
+    if inside_from is not None:  # the debt of these years holds the leases
+        inside = C(70, concept="us-gaap:LongTermDebtAndCapitalLeaseObligations")
+        lines |= {"lease_current": [5] * 10,
+                  "lt_debt": {y: (inside if y >= inside_from else 70) for y in YEARS}}
     facts = facts_of({k: v for k, v in lines.items() if k not in drop}, years=YEARS)
-    return analyse(company(), facts, quote(), FxBook({}), today=date(2024, 4, 5))
+    extra = {} if years is None else {"years": years}
+    return analyse(company(), facts, quote(), FxBook({}), today=date(2024, 4, 5), **extra)
 
 
 def test_on_a_world_written_by_hand_the_block_is_the_sums_of_the_last_five_and_three_years():
@@ -243,6 +248,20 @@ def test_without_a_maintenance_capex_the_pair_is_the_simple_flow_and_the_figure_
     assert block["pair"] == "simple_vs_total_capex"
     assert D(block["last5"]["cash"]["value"]) == 790  # 200 - 30 - 12 a year
     assert D(block["last5"]["normalised"]["value"]) == 890  # the whole capex is 30 as well
+
+
+def test_second_pair_charges_no_principal_in_a_year_whose_debt_holds_the_leases():
+    block = run(drop=("ppe_net",), inside_from=2021)["fcf_contrast"]
+    assert block["pair"] == "simple_vs_total_capex"
+    assert D(block["last5"]["cash"]["value"]) == 2 * 158 + 3 * 170  # 2019-20 with principal, 2021-23 without
+    assert D(block["last3"]["cash"]["value"]) == 3 * 170
+    assert D(block["last3"]["normalised"]["value"]) == 600
+
+
+def test_the_years_shown_do_not_trim_the_contrast():
+    block = run(years=2)["fcf_contrast"]
+    assert block is not None
+    assert block["last5"]["years"] == [2019, 2020, 2021, 2022, 2023]
 
 
 def test_the_block_through_analyse_has_exactly_the_keys_and_is_json_clean():
