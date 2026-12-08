@@ -107,7 +107,8 @@ def test_a_judged_window_widens_the_range_and_marks_it():
     low = yields["fcf_normalised_yield_adjusted_range_low"]
     near(low, D(138) / D(1050))  # 2017 is the first of the last seven years
     assert low["detail"]["fiscal_year"] == 2017 and low["detail"].get("window") == 7
-    assert "J" in low["mark"]
+    # Q: the EV is of the market; E: the maintenance capex is an estimate; J: the window is a judgement
+    assert low["mark"] == "QEJ"
     near(yields["fcf_normalised_yield_adjusted"], D(198) / D(1050))  # the headline did not move
 
 
@@ -224,6 +225,9 @@ def test_the_first_stored_year_has_no_flow_so_four_stored_years_make_a_range_of_
     near(low, D(178) / D(1050))  # 2021: 2020 is the first stored year and has no flow
     near(yields["fcf_normalised_yield_adjusted_range_high"], D(198) / D(1050))
     assert low["detail"]["years_used"] == [2021, 2022, 2023] and low["detail"]["fiscal_year"] == 2021
+    # the whole capex of 2020 is a figure (it needs no year before), so its range keeps that year
+    total = yields["fcf_normalised_total_capex_yield_adjusted_range_low"]
+    assert total["detail"]["years_used"] == [2020, 2021, 2022, 2023]
 
 
 def test_only_two_stored_years_leave_the_range_without_a_figure_and_the_yield_with_one():
@@ -298,3 +302,50 @@ def test_an_ev_that_is_a_gap_is_the_reason_of_every_yield_and_of_both_ends_of_th
         assert yields["fcf_normalised_yield_adjusted" + suffix]["value"] is None
         assert yields["fcf_normalised_yield_adjusted" + suffix]["reason"] == reason
     assert reason == yields["fcf_yield_adjusted_last5"]["reason"]
+
+
+GROWING = {"revenue": [1000 + 100 * k for k in range(10)]}
+# Revenue grows 100 a year, so the growth capex of 2019..2023 is 100 x the mean of 360/revenue over the two
+# years (24.86, 22.7, 21.6, 20.5 and 19.47 in round figures): the capex of 30 less that is below the floor
+# of 20 (half the 40 of depreciation), so the maintenance capex is 20 and the whole capex 30 in every year.
+# The flow of a year is its profit (100 + 10k) + 50 of D&A - 12 of lease principal - the capex charged:
+# 2023 (profit 190): 190 + 50 - 12 - 20 = 208 normalised; 190 + 50 - 12 - 30 = 198 with the whole capex;
+# 220 and 210 before the lease principal. The EVs do not depend on revenue: 1050, 1250 and 1060.
+
+
+def test_the_maintenance_capex_and_the_whole_capex_each_have_their_own_flow_in_every_yield():
+    yields = run(lines=GROWING)["market"]["yields"]
+    near(yields["fcf_normalised_yield_adjusted"], D(208) / D(1050))
+    near(yields["fcf_normalised_yield_adjusted_with_leases"], D(220) / D(1060))
+    near(yields["fcf_normalised_yield_conservative"], D(220) / D(1250))
+    near(yields["fcf_normalised_total_capex_yield_adjusted"], D(198) / D(1050))
+    near(yields["fcf_normalised_total_capex_yield_conservative"], D(210) / D(1250))
+
+
+def test_the_ends_of_the_ranges_each_read_their_own_flow_when_the_two_capex_differ():
+    yields = run(lines=GROWING)["market"]["yields"]
+    # 2019 (profit 150) to 2023 (profit 190)
+    near(yields["fcf_normalised_yield_adjusted_range_low"], D(168) / D(1050))
+    near(yields["fcf_normalised_yield_adjusted_range_high"], D(208) / D(1050))
+    near(yields["fcf_normalised_yield_conservative_range_low"], D(180) / D(1250))
+    near(yields["fcf_normalised_yield_conservative_range_high"], D(220) / D(1250))
+    near(yields["fcf_normalised_total_capex_yield_adjusted_range_low"], D(158) / D(1050))
+    near(yields["fcf_normalised_total_capex_yield_adjusted_range_high"], D(198) / D(1050))
+    near(yields["fcf_normalised_total_capex_yield_conservative_range_low"], D(170) / D(1250))
+    near(yields["fcf_normalised_total_capex_yield_conservative_range_high"], D(210) / D(1250))
+
+
+def test_the_first_stored_year_enters_the_ranges_of_the_whole_capex_and_the_simple_flow_only():
+    yields = run(fcf_window=12, lynch="cyclical")["market"]["yields"]
+    # 2014 has no maintenance capex (it needs the revenue of 2013) but its whole capex is a figure
+    for key in ("fcf_normalised_yield_adjusted", "fcf_normalised_yield_conservative"):
+        for side in ("low", "high"):
+            assert yields[f"{key}_range_{side}"]["detail"]["years_used"] == list(range(2015, 2024)), key
+    low = yields["fcf_normalised_total_capex_yield_adjusted_range_low"]
+    near(low, D(108) / D(1050))  # 2014: profit 100 + 50 - 12 - 30
+    assert low["detail"]["fiscal_year"] == 2014
+    near(yields["fcf_normalised_total_capex_yield_conservative_range_low"], D(120) / D(1250))
+    for key in ("fcf_normalised_total_capex_yield_adjusted", "fcf_normalised_total_capex_yield_conservative",
+                "fcf_simple_yield_adjusted_year", "fcf_simple_yield_conservative_year"):
+        for side in ("low", "high"):
+            assert yields[f"{key}_range_{side}"]["detail"]["years_used"] == list(range(2014, 2024)), key

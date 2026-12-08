@@ -934,7 +934,7 @@ def _yield_label(key: str, cell: dict[str, Any] | None, last: int | str | None =
     have the label of their row: the caller adds the basis)."""
     for suffix, side in RANGE_SIDES.items():
         if key.endswith(suffix):
-            return f"{_yield_label(key.removesuffix(suffix), None, last)}: {side}"
+            return f"{_yield_label(key.removesuffix(suffix), cell, last)}: {side}"
     if key.startswith("fcf_normalised_"):
         year = ((cell or {}).get("detail") or {}).get("fiscal_year") or last or "último ejercicio"
         return f"{NORMALISED_YIELD_ES[key.removesuffix('_own_cash')]} ({year})"

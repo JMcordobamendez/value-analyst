@@ -30132,3 +30132,56 @@ old = '''    "fcf_contrast_ratio": "Cociente del FCF de caja y el normalizado",'
 new = '''    "fcf_contrast_ratio": "Cociente del FCF de caja y del normalizado",'''
 tests = ["tests/test_fcf_contrast.py"]
 note = "the Spanish name of the ratio is reworded"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''    ("fcf_normalised_total_capex_yield_adjusted", figures.fcf_normalised_total_capex, "adjusted", True),'''
+new = '''    ("fcf_normalised_total_capex_yield_adjusted", figures.fcf_normalised, "adjusted", True),'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "the yield of the whole capex over the adjusted EV reads the flow of the maintenance capex"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''    ("fcf_normalised_total_capex_yield_conservative",
+     figures.fcf_normalised_total_capex_before_leases, "conservative", True),'''
+new = '''    ("fcf_normalised_total_capex_yield_conservative",
+     figures.fcf_normalised_before_leases, "conservative", True),'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "the conservative yield of the whole capex reads the flow of the maintenance capex"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''    ("fcf_normalised_yield_conservative", figures.fcf_normalised_before_leases, "conservative", True),'''
+new = '''    ("fcf_normalised_yield_conservative", figures.fcf_normalised_total_capex_before_leases,
+     "conservative", True),'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "the conservative yield of the maintenance capex reads the flow of the whole capex"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''    ("fcf_normalised_yield_adjusted_with_leases", figures.fcf_normalised_before_leases,
+     "with_leases", False),'''
+new = '''    ("fcf_normalised_yield_adjusted_with_leases", figures.fcf_normalised_total_capex_before_leases,
+     "with_leases", False),'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "the yield with leases reads the flow of the whole capex"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''        flags = cell.flags | {Flag.JUDGEMENT} if judged else cell.flags'''
+new = '''        flags = {Flag.JUDGEMENT} if judged else cell.flags'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "a judged end keeps only the judgement flag and loses the others of its cell"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/report.py"
+old = '''            return f"{_yield_label(key.removesuffix(suffix), cell, last)}: {side}"'''
+new = '''            return f"{_yield_label(key.removesuffix(suffix), None, last)}: {side}"'''
+tests = ["tests/test_yield_labels.py"]
+note = "the label of an end of a range ignores the year of its own cell"

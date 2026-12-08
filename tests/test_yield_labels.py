@@ -94,10 +94,14 @@ def test_the_ends_of_a_range_say_their_side_after_the_label_of_their_yield():
                 f"{text} (último ejercicio): extremo alto del rango"), twin
 
 
-def test_the_year_of_an_end_comes_from_its_own_cell_only_when_the_label_is_given_that_cell():
+def test_the_year_of_an_end_is_the_year_of_its_own_cell_and_else_the_last_year_given():
     cell = {"detail": {"fiscal_year": 2019}}
     assert _yield_label("fcf_normalised_yield_conservative_range_low", cell, 2023) == (
+        "Rentabilidad FCF normalizado sobre VE conservador (2019): extremo bajo del rango")
+    assert _yield_label("fcf_normalised_yield_conservative_range_low", None, 2023) == (
         "Rentabilidad FCF normalizado sobre VE conservador (2023): extremo bajo del rango")
+    assert _yield_label("fcf_normalised_yield_conservative_range_high", None) == (
+        "Rentabilidad FCF normalizado sobre VE conservador (último ejercicio): extremo alto del rango")
 
 
 def test_the_old_labels_do_not_change():
