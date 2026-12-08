@@ -357,3 +357,16 @@ def test_a_line_a_pdf_year_did_not_give_has_its_own_gap_text_and_is_a_plain_abse
     assert "not_read_in_pdf" in PLAIN_ABSENCE  # the line itself is no news; the metric that needs it says so
     assert "no se toma como cero" in _explained("not_read_in_pdf", GAP_TEXT)
     assert _explained("missing_input:st_debt@2018(not_read_in_pdf)", GAP_TEXT)  # the metric's reason
+
+
+def test_report_tables_still_renders_for_a_company_with_a_stored_quote_and_names_the_normalised_yield(
+        capsys, env):
+    fetched(capsys, env)
+    run(capsys, env, "quote", "ACME", "--price", "10", "--date", "2026-10-20", "--currency", "USD",
+        "--source", "Google Finance")
+    code, out = run(capsys, env, "report-tables", "ACME")
+    assert code == 0 and "error" not in out
+    _, metrics = run(capsys, env, "metrics", "ACME")
+    assert "fcf_normalised_yield_adjusted" in metrics["market"]["yields"]
+    unknowns = "\n".join(v for k, v in out["tables"].items() if k.startswith("unknowns"))
+    assert "Rentabilidad FCF normalizado sobre VE ajustado" in unknowns

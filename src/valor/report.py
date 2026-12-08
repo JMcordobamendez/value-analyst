@@ -913,10 +913,31 @@ PRICE_NOTES_ES = {
 SIMPLE_YIELD_KIND_ES = {"adjusted": "ajustado", "conservative": "conservador"}
 
 
-def _yield_label(key: str, cell: dict[str, Any] | None) -> str:
+NORMALISED_YIELDS = ("fcf_normalised_yield_adjusted", "fcf_normalised_yield_adjusted_with_leases",
+                     "fcf_normalised_yield_conservative", "fcf_normalised_total_capex_yield_adjusted",
+                     "fcf_normalised_total_capex_yield_conservative")
+NORMALISED_YIELD_ES = {
+    "fcf_normalised_yield_adjusted": "Rentabilidad FCF normalizado sobre VE ajustado",
+    "fcf_normalised_yield_adjusted_with_leases":
+        "Rentabilidad FCF normalizado sobre VE ajustado con arrendamientos",
+    "fcf_normalised_yield_conservative": "Rentabilidad FCF normalizado sobre VE conservador",
+    "fcf_normalised_total_capex_yield_adjusted":
+        "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado",
+    "fcf_normalised_total_capex_yield_conservative":
+        "Rentabilidad FCF normalizado con todo el capex sobre VE conservador"}
+RANGE_SIDES = {"_range_low": "extremo bajo del rango", "_range_high": "extremo alto del rango"}
+
+
+def _yield_label(key: str, cell: dict[str, Any] | None, last: int | str | None = None) -> str:
     """The row label of any yield the engine writes: ``fcf_yield_<kind>_<window>``, the simple
     ``fcf_simple_yield_<kind>_<window>`` and the own-cash twins of both (``<kind>_own_cash``, which
     have the label of their row: the caller adds the basis)."""
+    for suffix, side in RANGE_SIDES.items():
+        if key.endswith(suffix):
+            return f"{_yield_label(key.removesuffix(suffix), None, last)}: {side}"
+    if key.startswith("fcf_normalised_"):
+        year = ((cell or {}).get("detail") or {}).get("fiscal_year") or last or "último ejercicio"
+        return f"{NORMALISED_YIELD_ES[key.removesuffix('_own_cash')]} ({year})"
     simple = key.startswith("fcf_simple_yield_")
     kind, window = key.removeprefix("fcf_simple_yield_" if simple else "fcf_yield_").rsplit("_", 1)
     kind = kind.removesuffix("_own_cash")
@@ -939,6 +960,7 @@ def drawn_simple(yields: dict[str, Any]) -> set[str]:
     the market table, the list of unknowns and the references (via ``note_yields``)."""
     return {key for key, cell in yields.items()
             if key.startswith("fcf_simple_yield_") and has_value(cell)
+            and key.endswith("_last5")
             and not has_value(yields.get(key.replace("fcf_simple_yield_", "fcf_yield_", 1)))}
 
 

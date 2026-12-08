@@ -205,7 +205,9 @@ def test_the_message_of_an_ambiguous_name_lists_the_ids_and_that_of_a_gap_gives_
 # ---- the references are the cells of the tables (round 1, I1) ---------------------------------
 
 UNITS = (" M USD", " M acc.", " USD")
-NOT_IN_A_TABLE = ("graham.",)  # counts the tables write as a sentence, not as a cell
+# counts the tables write as a sentence, not as a cell; and (Plan 9, Task 9 to 11) the yields of the
+# normalised FCF, which the references quote from Task 9 on but the market table prints only from Task 11
+NOT_IN_A_TABLE = ("graham.", "market.fcf_normalised_")
 
 
 def _cells(tables: dict) -> set[str]:

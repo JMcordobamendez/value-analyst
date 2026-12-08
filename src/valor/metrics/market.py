@@ -17,7 +17,7 @@ from typing import Any
 from valor.calc import MARKET, Grid, NotMeaningful, Val, calc, div, missing
 from valor.fx import FxBook, convert
 from valor.metrics.blocks import financial_debt, leases, liquid, own_cash
-from valor.model import Flag, Status
+from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 from valor.store import Company, QuoteRow
 
 STALE_SHARE_DAYS = 183  # six months
@@ -245,6 +245,46 @@ def fcf_yield(name: str, normalised: Val, ev: Val) -> Val:
     if out.value is None:  # a null used no year, whatever the flow's window was
         return replace(out, detail={"years_used": []})
     return replace(out, detail={**normalised.detail, **ev.detail})
+
+
+RANGE_YEARS = 5  # the stored fiscal years the range of a yield looks at, unless a window was judged
+RANGE_MIN = 3  # the years with a figure a range needs
+
+
+def year_yield(name: str, flow: Val, year: int, ev: Val) -> Val:
+    """The yield of the flow of fiscal year ``year`` over today's EV; the cell says which year it is."""
+    out = fcf_yield(name, flow, ev)
+    if out.value is None:
+        return out
+    return replace(out, detail={**out.detail, "fiscal_year": year, "years_used": [year]})
+
+
+def yield_range(low: str, high: str, flows: Mapping[int, Val], ev: Val, *, size: int = RANGE_YEARS,
+                judged: bool = False) -> tuple[Val, Val]:
+    """The lowest and the highest yield of the last ``size`` stored fiscal years (each year's flow over
+    today's EV), each naming its year. A range, not a mean: it shows how much one year can mislead. A
+    year without a figure is left out; with fewer than ``RANGE_MIN`` there is no range, and when the EV
+    is the reason (a gap, or not positive) the range says that one."""
+    years = sorted(flows)[-size:]
+    each = {y: fcf_yield(low, flows[y], ev) for y in years}
+    kept = {y: v for y, v in each.items() if v.value is not None}
+    if len(kept) < RANGE_MIN:
+        ev_is_the_reason = ev.value is None or ev.value <= 0
+        gap = each[years[-1]] if ev_is_the_reason else missing(
+            low, f"{INSUFFICIENT_HISTORY}:needs_{RANGE_MIN}_meaningful_years")
+        return (replace(gap, name=low, detail={"years_used": []}),
+                replace(gap, name=high, detail={"years_used": []}))
+
+    def end(name: str, year: int) -> Val:
+        cell = kept[year]
+        detail = {**cell.detail, "fiscal_year": year, "years_used": sorted(kept),
+                  **({"window": size} if judged else {})}
+        flags = cell.flags | {Flag.JUDGEMENT} if judged else cell.flags
+        return replace(cell, name=name, flags=flags, detail=detail)
+
+    lowest = min(kept, key=lambda y: kept[y].value)
+    highest = max(kept, key=lambda y: kept[y].value)
+    return end(low, lowest), end(high, highest)
 
 
 def per(g: Grid, y: int, m: Market) -> Val:

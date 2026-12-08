@@ -10,6 +10,7 @@ import pytest
 from golden_support import fetch_and_read, golden_cache, stored_company, stored_facts
 from metric_support import facts_of
 from test_analysis import YEARS, company, facts, quote
+from test_analysis_fcf_yields import NEW_OWN_KEYS
 from test_pluxee_golden import FLOAT, OFFICIAL, QUOTE, M, Pluxee
 
 from valor.analysis import analyse
@@ -20,7 +21,10 @@ D = Decimal
 # The digest of Apple's whole analysis (no own cash). Plan 9, Task 8 moved it: the output gained the four
 # normalised figures of `series.cash`, the group `series.fcf_bridge` and the growth keys of the normalised
 # figure, and lost `fcf_yoy`, `fcf_cagr*` and the old name of the mean; no figure of a key that stays moved.
-APPLE_DIGEST = "b8eed6d508464c1dbc280244e3c697e0efe6f8e0f53e431e34da482e365f9845"
+# Task 9 moved it again (was b8eed6d5...): `market.yields` gained 19 keys (the five yields of the last year,
+# the two simple ones of the year and the twelve ends of the six ranges); a key-by-key diff of the two
+# outputs showed nothing else added, removed or changed.
+APPLE_DIGEST = "3930fb19926cee27193fe1966fdb0b495618071bdd5a46d8f6b6117452ae9bbe"
 
 
 def test_without_own_cash_the_analysis_is_what_it_was(capsys, tmp_path):
@@ -86,7 +90,7 @@ def test_the_market_block_on_own_cash_is_the_last_year_and_has_its_four_yields()
     assert D(adjusted["value"]) == 1070  # 1,000 of market cap + 100 of debt - 30 (the first basis: 1,050)
     assert adjusted["mark"].startswith("Q") and "own_cash" in adjusted["notes"]
     close(D(block["ratios"]["ev_ebit"]["value"]) * 1050, D(market["ratios"]["ev_ebit"]["value"]) * 1070)
-    assert set(block["yields"]) == YIELDS
+    assert set(block["yields"]) == YIELDS | NEW_OWN_KEYS
     close(D(block["yields"]["fcf_yield_adjusted_own_cash_last5"]["value"]) * 1070,
           D(market["yields"]["fcf_yield_adjusted_last5"]["value"]) * 1050)
     assert D(market["ev"]["adjusted"]["value"]) == 1050  # the first basis is still there, unchanged

@@ -117,9 +117,49 @@ def _quote_block(quote: QuoteRow | None) -> dict[str, Any] | None:
             "sources": sources}
 
 
+# The yields of the last fiscal year: (key, the flow of each year, the EV it is over, whether it has a range)
+YEAR_YIELDS: tuple[tuple[str, Yearly, str, bool], ...] = (
+    ("fcf_normalised_yield_adjusted", figures.fcf_normalised, "adjusted", True),
+    ("fcf_normalised_yield_adjusted_with_leases", figures.fcf_normalised_before_leases,
+     "with_leases", False),
+    ("fcf_normalised_yield_conservative", figures.fcf_normalised_before_leases, "conservative", True),
+    ("fcf_normalised_total_capex_yield_adjusted", figures.fcf_normalised_total_capex, "adjusted", True),
+    ("fcf_normalised_total_capex_yield_conservative",
+     figures.fcf_normalised_total_capex_before_leases, "conservative", True),
+    ("fcf_simple_yield_adjusted_year", capex.fcf_simple_flow, "adjusted", True),
+    ("fcf_simple_yield_conservative_year", capex.fcf_simple_before_leases, "conservative", True))
+
+
+def _own_key(key: str) -> str:
+    """``fcf_normalised_yield_adjusted`` -> ``..._own_cash``; ``fcf_simple_yield_adjusted_year`` ->
+    ``fcf_simple_yield_adjusted_own_cash_year``."""
+    if key.endswith("_year"):
+        return f"{key.removesuffix('_year')}_own_cash_year"
+    return f"{key}_own_cash"
+
+
+def _year_yields(g: Grid, stored: list[int], last: int, evs: Mapping[str, Val], window: int | None,
+                 *, own: bool = False) -> dict[str, Val]:
+    """The yields of ``YEAR_YIELDS`` over the EVs in ``evs`` (the ones a second basis lacks are skipped), and
+    the ranges of those that have one, over the last five stored years or the ``window`` judged."""
+    size, out = window or mk.RANGE_YEARS, {}
+    for base, flow, which, ranged in YEAR_YIELDS:
+        if which not in evs:
+            continue
+        key = _own_key(base) if own else base
+        flows = {y: flow(g, y) for y in stored}
+        out[key] = mk.year_yield(key, flows[last], last, evs[which])
+        if ranged:
+            out[f"{key}_range_low"], out[f"{key}_range_high"] = mk.yield_range(
+                f"{key}_range_low", f"{key}_range_high", flows, evs[which], size=size,
+                judged=window is not None)
+    return out
+
+
 def _own_cash_market(g: Grid, last: int, m: mk.Market, own: Mapping[str, Mapping[str, Any]],
                      norm: dict[str, dict[str, Val]],
-                     simple: dict[str, dict[str, Val]]) -> dict[str, Any] | None:
+                     simple: dict[str, dict[str, Val]], stored: list[int],
+                     window: int | None) -> dict[str, Any] | None:
     """The market block on the second basis (the company's own cash instead of all its cash), for the last
     year only: the EV is of today's balance sheet. None when that year has no record."""
     entry = own.get(str(last))
@@ -136,6 +176,8 @@ def _own_cash_market(g: Grid, last: int, m: mk.Market, own: Mapping[str, Mapping
             "fcf_simple_yield_adjusted_own_cash_last5", simple["flow"]["last5"], adjusted),
         "fcf_simple_yield_conservative_own_cash_last5": mk.fcf_yield(
             "fcf_simple_yield_conservative_own_cash_last5", simple["before_leases"]["last5"], conservative)}
+    yields |= _year_yields(g, stored, last, {"adjusted": adjusted, "conservative": conservative}, window,
+                           own=True)
     return {"fiscal_year": last, "entry": dict(entry), "cash": _d(blocks.own_cash(own, last)),
             "ev": {"adjusted": _d(adjusted), "conservative": _d(conservative)},
             "ratios": {"ev_ebit": _d(mk.ev_ebit(g, last, adjusted))},
@@ -214,7 +256,8 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     yields["fcf_simple_yield_conservative_last5"] = mk.fcf_yield(
         "fcf_simple_yield_conservative_last5", simple["before_leases"]["last5"],
         evs["conservative"])
-    own_market = _own_cash_market(g, last, m, own, norm, simple)
+    yields |= _year_yields(g, stored, last, evs, fcf_window)
+    own_market = _own_cash_market(g, last, m, own, norm, simple, stored, fcf_window)
 
     return {
         "company": company.name, "ticker": company.ticker, "currency": company.currency,

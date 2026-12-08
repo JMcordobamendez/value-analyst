@@ -29757,3 +29757,222 @@ old = '''        if term == "impairment" and inside:'''
 new = '''        if term in ("impairment", "disposal_investments") and inside:'''
 tests = ["tests/test_fcf_possible.py"]
 note = "a disposal of investments is not flagged where the D&A already holds the impairments"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''    lowest = min(kept, key=lambda y: kept[y].value)'''
+new = '''    lowest = max(kept, key=lambda y: kept[y].value)'''
+tests = ["tests/test_market_range.py", "tests/test_analysis_fcf_yields.py"]
+note = "the low end of the range is the highest yield"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''RANGE_MIN = 3'''
+new = '''RANGE_MIN = 2'''
+tests = ["tests/test_market_range.py"]
+note = "two years are enough for a range"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''        ev_is_the_reason = ev.value is None or ev.value <= 0'''
+new = '''        ev_is_the_reason = False'''
+tests = ["tests/test_market_range.py"]
+note = "an EV that is not usable is reported as a lack of history"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''    size, out = window or mk.RANGE_YEARS, {}'''
+new = '''    size, out = mk.RANGE_YEARS, {}'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "a judged window does not widen the range"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''        out[key] = mk.year_yield(key, flows[last], last, evs[which])'''
+new = '''        out[key] = mk.year_yield(key, flows[stored[-2]], stored[-2], evs[which])'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "the yield of the year is the one of the year before"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/report.py"
+old = '''            and key.endswith("_last5")'''
+new = '''            and True'''
+tests = ["tests/test_yield_labels.py"]
+note = "a simple yield of the year is drawn as a stand-in of the cash yield"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/report.py"
+old = '''        return f"{NORMALISED_YIELD_ES[key.removesuffix('_own_cash')]} ({year})"'''
+new = '''        return f"{NORMALISED_YIELD_ES[key.removesuffix('_own_cash')]}"'''
+tests = ["tests/test_yield_labels.py"]
+note = "the label of a normalised yield does not say its year"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''                judged=window is not None)'''
+new = '''                judged=False)'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "a judged range is not marked"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''    own_market = _own_cash_market(g, last, m, own, norm, simple, stored, fcf_window)'''
+new = '''    own_market = _own_cash_market(g, last, m, (company.detail or {}).get("own_cash") or {}, norm, simple,
+                                  stored, fcf_window)'''
+tests = ["tests/test_analysis_own_cash.py"]
+note = "the own-cash market block is built from the unfiltered records"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''RANGE_YEARS = 5'''
+new = '''RANGE_YEARS = 4'''
+tests = ["tests/test_market_range.py", "tests/test_analysis_fcf_yields.py"]
+note = "the range looks at four years"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''    years = sorted(flows)[-size:]'''
+new = '''    years = sorted(flows)[-RANGE_YEARS:]'''
+tests = ["tests/test_market_range.py"]
+note = "the size of the window is ignored by the range"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''    if len(kept) < RANGE_MIN:'''
+new = '''    if len(kept) <= RANGE_MIN:'''
+tests = ["tests/test_market_range.py"]
+note = "exactly three years are not enough for a range"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''    highest = max(kept, key=lambda y: kept[y].value)'''
+new = '''    highest = min(kept, key=lambda y: kept[y].value)'''
+tests = ["tests/test_market_range.py"]
+note = "the high end of the range is the lowest yield"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''"years_used": sorted(kept),'''
+new = '''"years_used": sorted(each),'''
+tests = ["tests/test_market_range.py"]
+note = "the years used count the years left out"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''**({"window": size} if judged else {})}'''
+new = '''"window": size}'''
+tests = ["tests/test_market_range.py"]
+note = "a plain range says a window"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''        flags = cell.flags | {Flag.JUDGEMENT} if judged else cell.flags'''
+new = '''        flags = cell.flags | {Flag.JUDGEMENT}'''
+tests = ["tests/test_market_range.py"]
+note = "a plain range is marked as judged"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''    return replace(out, detail={**out.detail, "fiscal_year": year, "years_used": [year]})'''
+new = '''    return replace(out, detail={**out.detail, "fiscal_year": year, "years_used": []})'''
+tests = ["tests/test_market_range.py"]
+note = "the yield of a year uses no year"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/metrics/market.py"
+old = '''    if out.value is None:
+        return out
+    return replace(out, detail={**out.detail, "fiscal_year"'''
+new = '''    if False:
+        return out
+    return replace(out, detail={**out.detail, "fiscal_year"'''
+tests = ["tests/test_market_range.py"]
+note = "the yield of a flow without figure names a year"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''        if ranged:
+'''
+new = '''        if True:
+'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "the yield with leases has a range"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''    if key.endswith("_year"):
+        return f"{key.removesuffix('_year')}_own_cash_year"'''
+new = '''    if False:
+        return f"{key.removesuffix('_year')}_own_cash_year"'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "the own-cash twin of a simple yield of the year ends in _own_cash"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''    yields |= _year_yields(g, stored, last, evs, fcf_window)'''
+new = '''    yields |= _year_yields(g, stored, last, evs, None)'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "the main yields of the year do not get the judged window"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/analysis.py"
+old = '''    yields |= _year_yields(g, stored, last, {"adjusted": adjusted, "conservative": conservative}, window,'''
+new = '''    yields |= _year_yields(g, stored, last, {"adjusted": adjusted, "conservative": conservative}, None,'''
+tests = ["tests/test_analysis_fcf_yields.py"]
+note = "the own-cash ranges do not get the judged window"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/report.py"
+old = '''        year = ((cell or {}).get("detail") or {}).get("fiscal_year") or last or "último ejercicio"'''
+new = '''        year = ((cell or {}).get("detail") or {}).get("fiscal_year") or "último ejercicio"'''
+tests = ["tests/test_yield_labels.py"]
+note = "a normalised label without a cell year ignores the year of the last ejercicio"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/report.py"
+old = '''        year = ((cell or {}).get("detail") or {}).get("fiscal_year") or last or "último ejercicio"'''
+new = '''        year = last or ((cell or {}).get("detail") or {}).get("fiscal_year") or "último ejercicio"'''
+tests = ["tests/test_yield_labels.py"]
+note = "the year of the label is the last one before the one of the cell"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/report.py"
+old = '''"_range_low": "extremo bajo del rango"'''
+new = '''"_range_low": "extremo alto del rango"'''
+tests = ["tests/test_yield_labels.py"]
+note = "the low end of a range is labelled as the high one"
+
+[[mutation]]
+task = "p9-9"
+file = "src/valor/report.py"
+old = '''    "fcf_normalised_total_capex_yield_conservative":
+        "Rentabilidad FCF normalizado con todo el capex sobre VE conservador"}'''
+new = '''    "fcf_normalised_total_capex_yield_conservative":
+        "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado"}'''
+tests = ["tests/test_yield_labels.py"]
+note = "the conservative yield with all the capex is labelled adjusted"

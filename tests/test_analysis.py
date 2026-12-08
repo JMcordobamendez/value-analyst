@@ -442,10 +442,12 @@ def test_the_top_level_shape_and_the_company_fields_are_exact():
     assert set(out["fcf_cash_means"]["fcf"]) == {"last5", "full"}
     assert set(out["market"]) == {"quote", "price", "shares", "market_cap", "per_share_guard",
                                   "ev", "yields", "ratios"}
+    from test_analysis_fcf_yields import NEW_KEYS  # here, not on top: that module imports this one
+
     assert set(out["market"]["yields"]) == {
         f"fcf_yield_{kind}_{window}" for kind in ("adjusted", "adjusted_with_leases", "conservative")
         for window in ("last5", "full")} | {"fcf_simple_yield_adjusted_last5",
-                                            "fcf_simple_yield_conservative_last5"}
+                                            "fcf_simple_yield_conservative_last5"} | NEW_KEYS
 
 
 def test_the_simple_yields_are_the_window_mean_of_the_simple_flow_over_each_ev(rich_default):
