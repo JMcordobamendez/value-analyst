@@ -103,8 +103,9 @@ def test_the_market_table_draws_the_five_new_yields_first_with_the_year_and_the_
     first = names.index("Rentabilidad FCF normalizado sobre VE ajustado (2023)")
     assert names[first + 1].startswith("Rango en 5 ejercicios")
     assert names.index("Rentabilidad FCF de caja sobre VE ajustado (5 años)") > first
-    assert "Rentabilidad FCF normalizado sobre VE ajustado con arrendamientos (2023)" in names
-    with_leases = names.index("Rentabilidad FCF normalizado sobre VE ajustado con arrendamientos (2023)")
+    leases_label = "Rentabilidad FCF normalizado antes de arrendamientos sobre VE + arrendamientos (2023)"
+    assert leases_label in names
+    with_leases = names.index(leases_label)
     assert not names[with_leases + 1].startswith("Rango")  # that one has no range
     assert last_cell(table, "Rentabilidad FCF normalizado sobre VE ajustado (2023)").startswith("18,9 %")
     assert last_cell(table, "Rentabilidad FCF normalizado sobre VE conservador (2023)").startswith("16,8 %")
@@ -197,7 +198,7 @@ def test_the_market_table_has_these_rows_in_this_order():
     assert labels(market_table(run())) == [
         *OLD_MARKET_ROWS,
         "Rentabilidad FCF normalizado sobre VE ajustado (2023)", "Rango en 5 ejercicios",
-        "Rentabilidad FCF normalizado sobre VE ajustado con arrendamientos (2023)",
+        "Rentabilidad FCF normalizado antes de arrendamientos sobre VE + arrendamientos (2023)",
         "Rentabilidad FCF normalizado sobre VE conservador (2023)", "Rango en 5 ejercicios",
         "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)", "Rango en 5 ejercicios",
         "Rentabilidad FCF normalizado con todo el capex sobre VE conservador (2023)", "Rango en 5 ejercicios",
@@ -211,7 +212,7 @@ def test_the_own_cash_twins_and_their_ranges_sit_right_below_their_rows():
         "Rentabilidad FCF normalizado sobre VE ajustado (2023)", "Rango en 5 ejercicios",
         "Rentabilidad FCF normalizado sobre VE ajustado (2023) (solo caja propia)",
         "Rango en 5 ejercicios (solo caja propia)",
-        "Rentabilidad FCF normalizado sobre VE ajustado con arrendamientos (2023)",
+        "Rentabilidad FCF normalizado antes de arrendamientos sobre VE + arrendamientos (2023)",
         "Rentabilidad FCF normalizado sobre VE conservador (2023)", "Rango en 5 ejercicios",
         "Rentabilidad FCF normalizado sobre VE conservador (2023) (solo caja propia)",
         "Rango en 5 ejercicios (solo caja propia)",
@@ -237,7 +238,8 @@ def test_with_the_whole_cash_every_new_row_and_every_range_says_so():
     names = labels(market_table(analysis))
     assert "Rentabilidad FCF normalizado sobre VE ajustado (2023) (toda la caja)" in names
     assert "Rango en 5 ejercicios (toda la caja)" in names
-    assert "Rentabilidad FCF normalizado sobre VE ajustado con arrendamientos (2023) (toda la caja)" in names
+    assert ("Rentabilidad FCF normalizado antes de arrendamientos sobre VE + arrendamientos (2023) "
+            "(toda la caja)") in names
     assert "Rentabilidad FCF de caja sobre VE ajustado (5 años) (toda la caja)" in names
     assert [n for n in names if n.startswith(("Rango", "Rentabilidad")) and "caja)" not in n] == []
 

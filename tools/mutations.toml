@@ -32156,3 +32156,11 @@ old = '''            if key == "capex" and value is not None and i < len(whole_c
 new = '''            if key == "capex" and value is not None and i < len(whole_capex):'''
 tests = ["tests/test_report_bridge.py"]
 note = "the capex of every year says it is the whole capex, whichever figure the year prints"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''        "Rentabilidad FCF normalizado antes de arrendamientos sobre VE + arrendamientos",'''
+new = '''        "Rentabilidad FCF normalizado sobre VE ajustado con arrendamientos",'''
+tests = ["tests/test_report_fcf.py"]
+note = "the with-leases normalised yield has two labels again: the report's and the comparison's"

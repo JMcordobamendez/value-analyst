@@ -1011,7 +1011,7 @@ NORMALISED_YIELDS = ("fcf_normalised_yield_adjusted", "fcf_normalised_yield_adju
 NORMALISED_YIELD_ES = {
     "fcf_normalised_yield_adjusted": "Rentabilidad FCF normalizado sobre VE ajustado",
     "fcf_normalised_yield_adjusted_with_leases":
-        "Rentabilidad FCF normalizado sobre VE ajustado con arrendamientos",
+        "Rentabilidad FCF normalizado antes de arrendamientos sobre VE + arrendamientos",
     "fcf_normalised_yield_conservative": "Rentabilidad FCF normalizado sobre VE conservador",
     "fcf_normalised_total_capex_yield_adjusted":
         "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado",
