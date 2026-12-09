@@ -15,9 +15,9 @@ from valor import report
 from valor.cli import main
 from valor.report import BLOCK_BUDGET, MARKET_BUDGET, block_lines, market_table, market_tables, table_base
 
-# sha256 of ``market_table(run())`` as it was printed before the table was paged: a table that fits is
-# still that text, byte for byte.
-UNPAGED_SHA256 = "ee3ccdfe3beb7aa1cf8b29c8714f722e30442546551762ebe35fcb03293c6554"
+# sha256 of ``market_table(run())`` as it was printed before the table was paged, but for the one label
+# the final review unified (the with-leases normalised yield): a table that fits is still that text.
+UNPAGED_SHA256 = "5d346021de1d7e761b4e5298acf40287eba9be8813884b058722bed7e0102cd4"
 OWN_CASH_TWIN = "(solo caja propia)"
 
 
