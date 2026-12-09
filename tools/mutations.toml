@@ -31740,3 +31740,92 @@ old = '''it no longer chooses the figure the yield'''
 new = '''it no longer chooses the figure (Coca-Cola) the yield'''
 tests = ["tests/test_skill_fcf.py"]
 note = "replaces the p9-16 row «the skill uses Coca-Cola as the example of the figure» after the definition was rewrapped"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''not US operating leases, and not in a year'''
+new = '''not US operating leases, and in a year'''
+tests = ["tests/test_skill_fcf.py"]
+note = "p9-16 round 2: the skill charges the lease principal in a year noted leases_inside_debt (round 2)"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''any mean «media del FCF de caja».'''
+new = '''any mean «media del FCF de caja». The FCF normalizado is the media de
+     cinco años.'''
+tests = ["tests/test_skill_fcf.py"]
+note = "a regression wrapped over a line break, calling the normalised FCF a five-year mean, passes the guard (round 2)"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''(`fcf_contrast.last5.years` or'''
+new = '''(`fcf_contrast.last5.years` and'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the skill says both windows are read at once, not the one `shown` names (round 2)"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''(the engine estimates the latter)'''
+new = '''which the engine estimates'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the skill reads as if the lease principal were estimated (round 2)"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''`simple_vs_total_capex`, the simple FCF'''
+new = '''`cash_vs_normalised`, the simple FCF'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the skill gives the wrong pair when the pair is simple_vs_total_capex (round 2)"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''"fcf_contrast.pair",'''
+new = ''''''
+tests = ["tests/test_skill_fcf.py"]
+note = "the contract drops fcf_contrast.pair from the metrics reads (round 2)"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''version = "2026.8"'''
+new = '''version = "2026.8" # owner-earnings'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the contract names owner-earnings (round 2)"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''principal and the maintenance capex (the'''
+new = '''principal and the lease capex (the'''
+tests = ["tests/test_skill_fcf.py"]
+note = "replaces the p9-16 row «the definition forgets the lease principal» after the round 2 rewrite"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''"fcf_contrast.last5.years", "fcf_contrast.last3.years"]'''
+new = '''"fcf_contrast.last5.years"]'''
+tests = ["tests/test_skill_fcf.py"]
+note = "replaces the p9-16 row «the contract does not read the years of the three-year window of the contrast» after the round 2 rewrite"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''"fcf_contrast.shown", "fcf_contrast.pair",'''
+new = '''"fcf_contrast.pair",'''
+tests = ["tests/test_skill_fcf.py"]
+note = "replaces the p9-16 row «the contract does not read the window the contrast shows» after the round 2 rewrite"
+
+[[mutation]]
+task = "p9-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''The cash FCF stays in the tables as the contrast'''
+new = '''The cash FCF stays in the tables as the contrast (owner earnings)'''
+tests = ["tests/test_skill_fcf.py"]
+note = "replaces the p9-16 row «the plugin says owner earnings» after the round 2 rewrite"

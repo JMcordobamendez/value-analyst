@@ -205,17 +205,21 @@ Each step names the command it runs; the fields and codes written after a comman
      adds back the depreciation and amortisation and the impairments of non-current assets; takes out the
      gains on disposals (a loss is added back), the result of discontinued operations and the
      equity-method result of associates (the dividends they paid come in); and takes off the lease
-     principal and the maintenance capex, which the engine estimates. It does not undo share-based pay,
+     principal and the maintenance capex (the engine estimates the latter). It does not undo share-based pay,
      the change in working capital, deferred taxes, provisions, fair-value changes or restructuring: they
      stay as the profit holds them. It is never a mean: call «FCF normalizado» only that figure and call
-     any mean «media del FCF de caja». The cash FCF stays in the tables as the contrast. When
+     any mean «media del FCF de caja». The cash FCF stays in the tables as the contrast
+     (`fcf_contrast.pair` says which pair is compared; when it is `simple_vs_total_capex`, the simple FCF
+     against the normalised FCF with the whole capex). When
      `fcf_contrast.apart` is true, a note that leans on the normalised FCF says in the same paragraph, in
-     words and with the years of `fcf_contrast.shown`, what the contrast line says (it has no figure id:
-     never type its sums; `fcf_contrast` is null when there is no contrast).
-     The lease principal is taken off only where the added-back depreciation holds the lease (IFRS 16, US
-     finance leases); where the maintenance capex cannot be estimated the first page shows «FCF
-     normalizado con todo el capex» or, failing that, the simple FCF of the year, with the qualifier of
-     its label.
+     words and with the years of the window `fcf_contrast.shown` names (`fcf_contrast.last5.years` or
+     `fcf_contrast.last3.years`), what the contrast line says (it has no figure id: never type its sums;
+     `fcf_contrast` is null when there is no contrast).
+     The lease principal is taken off only where the added-back depreciation holds the lease and the debt
+     does not already hold it: IFRS 16 and US finance leases, not US operating leases, and not in a year
+     noted `leases_inside_debt`, where it is not charged again and the figure carries J. Where the
+     maintenance capex cannot be estimated the first page shows «FCF normalizado con todo el capex» or,
+     failing that, the simple FCF of the year, with the qualifier of its label.
 5. **The figures.** `valor quote <TICKER>` stores the close Alpha Vantage gives. Read `quote.status` and act
    on each value:
    - `agreed`: go on.

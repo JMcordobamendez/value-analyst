@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import re
 
-from test_skill_contract import CONTRACT, SKILL
+import pytest
+from test_skill_contract import CONTRACT, PLUGIN, SKILL
 
 SKILL_MD = " ".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split())
 
@@ -21,24 +22,36 @@ def test_the_definition_says_what_the_figure_undoes_and_what_it_leaves_as_the_pr
     assert ("It starts from the consolidated net profit; adds back the depreciation and amortisation and the "
             "impairments of non-current assets; takes out the gains on disposals (a loss is added back), the "
             "result of discontinued operations and the equity-method result of associates (the dividends "
-            "they paid come in); and takes off the lease principal and the maintenance capex, which the "
-            "engine estimates.") in SKILL_MD
+            "they paid come in); and takes off the lease principal and the maintenance capex (the engine "
+            "estimates the latter).") in SKILL_MD
     assert ("It does not undo share-based pay, the change in working capital, deferred taxes, provisions, "
             "fair-value changes or restructuring: they stay as the profit holds them.") in SKILL_MD
     assert "adds back what the accounts mark as not cash" not in SKILL_MD
 
 
 def test_the_skill_says_when_the_lease_principal_comes_off_and_what_the_first_page_shows_without_it():
-    assert ("The lease principal is taken off only where the added-back depreciation holds the lease (IFRS "
-            "16, US finance leases); where the maintenance capex cannot be estimated the first page shows "
-            "«FCF normalizado con todo el capex» or, failing that, the simple FCF of the year, with the "
-            "qualifier of its label.") in SKILL_MD
+    assert ("The lease principal is taken off only where the added-back depreciation holds the lease and the "
+            "debt does not already hold it: IFRS 16 and US finance leases, not US operating leases, and not "
+            "in a year noted `leases_inside_debt`, where it is not charged again and the figure carries J. "
+            "Where the maintenance capex cannot be estimated the first page shows «FCF normalizado con todo "
+            "el capex» or, failing that, the simple FCF of the year, with the qualifier of its "
+            "label.") in SKILL_MD
+    assert "(IFRS 16, US finance leases)" not in SKILL_MD
+
+
+def test_the_cash_fcf_contrast_names_its_pair_because_it_is_not_always_the_cash_fcf():
+    assert ("The cash FCF stays in the tables as the contrast (`fcf_contrast.pair` says which pair is "
+            "compared; when it is `simple_vs_total_capex`, the simple FCF against the normalised FCF with "
+            "the whole capex).") in SKILL_MD
+    reads = CONTRACT["commands"]["metrics"]["reads"]
+    assert {"fcf_contrast.pair", "fcf_contrast.last5.years", "fcf_contrast.last3.years"} <= set(reads)
 
 
 def test_the_contrast_has_no_figure_id_so_the_note_cites_it_in_words_with_the_years_shown():
-    assert ("says in the same paragraph, in words and with the years of `fcf_contrast.shown`, what the "
-            "contrast line says (it has no figure id: never type its sums; `fcf_contrast` is null when "
-            "there is no contrast).") in SKILL_MD
+    assert ("says in the same paragraph, in words and with the years of the window `fcf_contrast.shown` "
+            "names (`fcf_contrast.last5.years` or `fcf_contrast.last3.years`), what the contrast line says "
+            "(it has no figure id: never type its sums; `fcf_contrast` is null when there is no "
+            "contrast).") in SKILL_MD
     assert "fcf_contrast.shown" in CONTRACT["commands"]["metrics"]["reads"]
 
 
@@ -49,30 +62,61 @@ def test_writing_names_the_total_capex_fallback_and_a_dash_reason_that_is_true()
     assert "la historia es corta" not in text
 
 
-FIVE_YEAR_MEANS = ("media de cinco años", "media de 5 años", "five-year mean", "five-year average",
-                   "mean of five years", "average of five years", "media a cinco años")
+MEAN_OF_FIVE = re.compile(
+    r"(?:media|promedio|mean|average|averag\w*)\W+(?:\w+\W+){0,5}?(?:cinco|five|5)\b"
+    r"|(?:cinco|five|5)[- ](?:\w+[- ]){0,3}?(?:media|promedio|mean|average)\b|quinquenal")
+OWNER_PHRASES = ("beneficio del propietario", "owner earnings", "owner-earnings", "owner's earnings",
+                 "beneficio del dueño")
 
 
 def plugin_text_files():
-    from test_skill_contract import PLUGIN
     return sorted(p for p in PLUGIN.rglob("*") if p.is_file() and p.suffix in (".md", ".json", ".toml"))
+
+
+def forbidden_in(text: str) -> list[str]:
+    """The owner phrases found and every whole sentence (paragraphs flattened, so a line break does not
+    cut it) that calls the normalised FCF a mean of five years."""
+    low = text.lower()
+    found = [phrase for phrase in OWNER_PHRASES if phrase in low]
+    for paragraph in re.split(r"\n\s*\n", text):
+        flat = " ".join(paragraph.split())
+        for sentence in re.split(r"(?<=[.;!?])\s+", flat):
+            norm = sentence.lower()
+            if ("fcf normalizado" in norm or "normalised fcf" in norm) and MEAN_OF_FIVE.search(norm):
+                found.append(sentence)
+    return found
 
 
 def test_no_text_of_the_plugin_speaks_of_owner_earnings_or_calls_a_five_year_mean_the_normalised_fcf():
     for path in plugin_text_files():
-        text = path.read_text(encoding="utf-8")
-        low = text.lower()
-        assert "beneficio del propietario" not in low and "owner earnings" not in low, path.name
-        for sentence in re.split(r"(?<=[.;:!?])\s+|\n+", text):
-            norm = " ".join(sentence.lower().split())
-            if "fcf normalizado" in norm or "normalised fcf" in norm:
-                assert not any(m in norm for m in FIVE_YEAR_MEANS), (path.name, sentence)
+        assert forbidden_in(path.read_text(encoding="utf-8")) == [], path.name
 
 
-def test_the_guard_reads_the_contract_too_and_finds_the_phrases_it_forbids():
-    assert "contract.toml" in [p.name for p in plugin_text_files()]
-    tomls = [p for p in plugin_text_files() if p.suffix == ".toml"]
-    assert [p.name for p in tomls if "coca" in p.read_text(encoding="utf-8").lower()] == []
+@pytest.mark.parametrize("text", [
+    "El FCF normalizado es la media de\n  cinco años.",
+    "El FCF normalizado es la media de los últimos cinco años.",
+    "The normalised FCF is a 5-year mean.",
+    "El FCF normalizado es el promedio quinquenal.",
+    "Es el FCF normalizado.\n\nPero el cálculo de owner-earnings lo cambia.",
+    "Owner-earnings of the year",
+    "The owner's earnings",
+    "el beneficio del dueño",
+])
+def test_the_guard_catches_a_wrapped_or_reworded_mean_and_the_owner_phrasings(text):
+    assert forbidden_in(text) != []
+
+
+def test_the_guard_lets_the_sentence_that_forbids_the_mean_through():
+    ok = ("It is never a mean: call «FCF normalizado» only that figure and call any mean «media del FCF "
+          "de caja».")
+    assert forbidden_in(ok) == []
+    assert forbidden_in(SKILL_MD) == []
+
+
+def test_the_guard_reads_the_contract_and_the_references_too():
+    names = [p.name for p in plugin_text_files()]
+    assert "contract.toml" in names and "writing.md" in names and "SKILL.md" in names
+    assert [p.name for p in plugin_text_files() if "coca" in p.read_text(encoding="utf-8").lower()] == []
 
 
 def test_a_note_that_leans_on_the_figure_says_what_the_contrast_line_says_when_the_flows_are_apart():

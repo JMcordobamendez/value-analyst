@@ -72,7 +72,8 @@ errors = ["fx_failed", "usage"]
 
 [commands.metrics]
 reads = ["series", "averages", "stability", "counts", "market", "market.shares", "fcf_cash_means",
-         "fcf_contrast", "fcf_contrast.apart", "fcf_contrast.shown"]
+         "fcf_contrast", "fcf_contrast.apart", "fcf_contrast.shown", "fcf_contrast.pair",
+         "fcf_contrast.last5.years", "fcf_contrast.last3.years"]
 errors = ["not_fetched", "stale_data", "ambiguous", "usage"]
 
 [commands.latest]
@@ -229,6 +230,9 @@ candidates = ["company.name", "company.isin", "company.standard", "company.curre
 
 # Added by Task 11 of Plan 7: the lines and the note the guide of ESEF and the share count names.
 esef = ["client_funds_assets", "client_funds_obligations", "stale_share_count", "official_count_older_than_annual"]
+
+# Added by Task 16 of Plan 9: the note of a year whose debt holds the leases and the second pair of the contrast.
+fcf = ["leases_inside_debt", "simple_vs_total_capex"]
 
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
 interrogation = ["auditors.model", "change", "reason", "verdict", "seen"]
