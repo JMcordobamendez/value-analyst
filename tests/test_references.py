@@ -367,3 +367,45 @@ def test_the_text_of_each_range_end_is_inside_its_printed_range_row_with_own_cas
         found = [row for row in ranges if low in row and high in row]
         assert found, (low_id, low, high)
         assert all(row.index(low) < row.index(high) for row in found)
+
+
+def test_the_references_of_the_simple_yield_of_the_year_read_as_the_cells_the_market_table_prints():
+    """The third rung of the first page: the simple FCF of the year stands in for a normalised yield that
+    has no figure. The ids and their text are the printed cells of the row and of its range row."""
+    from test_analysis import company
+    from test_analysis_fcf_yields import ENTRY
+    from test_analysis_fcf_yields import run as yields_run
+    from test_report_fcf import third_link
+
+    from valor.report import market_tables
+
+    analysis = third_link(yields_run(company=company(own_cash={"2023": ENTRY})))
+    _, accounts, graham, latest = stubs()
+    refs = build_references(analysis, accounts, graham, latest)
+    printed = [line for text in market_tables(analysis).values() for line in text.splitlines()]
+    expected = {  # id -> (label of its row, the range row that goes with it, the figure, low, high)
+        "fcf_simple_yield_adjusted_year":
+            ("Rentabilidad FCF simple sobre VE ajustado (2023) |", "Rango en 5 ejercicios |",
+             "7,3 % Q", "6,4 % Q", "8,0 % Q"),
+        "fcf_simple_yield_conservative_year":
+            ("Rentabilidad FCF simple sobre VE conservador (2023) |", "Rango en 5 ejercicios |",
+             "6,1 % Q", "5,0 % Q", "6,9 % Q"),
+        "fcf_simple_yield_adjusted_own_cash_year":
+            ("Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia) |",
+             "Rango en 5 ejercicios (solo caja propia) |", "8,3 % Q", "7,0 % Q", "9,1 % Q"),
+        "fcf_simple_yield_conservative_own_cash_year":
+            ("Rentabilidad FCF simple sobre VE conservador (2023) (solo caja propia) |",
+             "Rango en 5 ejercicios (solo caja propia) |", "6,8 % Q", "5,6 % Q", "7,4 % Q")}
+    for key, (label, _range_label, figure_text, low_text, high_text) in expected.items():
+        assert refs[f"market.{key}"]["values"][CURRENT]["text"] == figure_text, key
+        assert refs[f"market.{key}_range_low"]["values"][CURRENT]["text"] == low_text, key
+        assert refs[f"market.{key}_range_high"]["values"][CURRENT]["text"] == high_text, key
+        row = next(line for line in printed if f"| {label}" in line)
+        assert row.split("|")[2].strip().startswith(figure_text), row
+    simple_ids = [i for i in refs if i.startswith("market.fcf_simple_yield_") and "_year" in i]
+    assert len(simple_ids) == 12  # four rows of the year and the two ends of each range
+    ends = [line for line in printed if line.startswith("| Rango en ")]
+    for key, (_, range_label, _, low_text, high_text) in expected.items():
+        found = [line for line in ends if line.startswith(f"| {range_label}") and low_text in line]
+        assert found and all(high_text in line and line.index(low_text) < line.index(high_text)
+                             for line in found), key

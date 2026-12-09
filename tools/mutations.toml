@@ -32173,3 +32173,11 @@ old = '''            if twin is None or twin not in drawn_simple(own_yields):
 new = '''            close()'''
 tests = ["tests/test_report_fcf.py"]
 note = "the whole-cash simple yield of the year closes its group: its own-cash twin can open an annex part alone"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''            drawn |= {f"{key}_range_low", f"{key}_range_high"}'''
+new = '''            drawn |= {f"{key}_range_low"}'''
+tests = ["tests/test_references.py"]
+note = "the high end of the range of the simple yield of the year is not quotable though the table prints it (third rung)"
