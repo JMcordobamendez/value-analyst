@@ -32257,3 +32257,35 @@ old = '''fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_
 new = '''fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagged", "a_word_no_source_has"]'''
 tests = ["tests/test_skill_contract.py"]
 note = "replaces the row above (the group gained a word): a word of the fcf group of the vocabulary that the engine's source never writes"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''    us_gaap = (analysis.get("basis") or {}).get("standard") == "us-gaap"  # no default: absent is not US'''
+new = '''    us_gaap = (analysis.get("basis") or {}).get("standard") != "ifrs-fullx"  # no default: absent is not US'''
+tests = ["tests/test_report_bridge.py"]
+note = "the US operating-lease footnote goes to a filer whose standard is not US GAAP (IFRS or absent)"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''    us_gaap = (analysis.get("basis") or {}).get("standard") == "us-gaap"  # no default: absent is not US'''
+new = '''    us_gaap = (analysis.get("basis") or {"standard": "us-gaap"}).get("standard", "us-gaap") == "us-gaap"'''
+tests = ["tests/test_report_bridge.py"]
+note = "an analysis without a basis (or a standard) is taken for US GAAP"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''                elif key == "lease_principal" and us_gaap:'''
+new = '''                if key == "lease_principal" and us_gaap:'''
+tests = ["tests/test_report_bridge.py"]
+note = "the US operating-lease footnote is also put on a cell that carries the finance-lease warning"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''                elif key == "lease_principal" and us_gaap:'''
+new = '''                elif us_gaap:'''
+tests = ["tests/test_report_bridge.py", "tests/test_report_golden.py"]
+note = "the US operating-lease footnote goes to any assumed-zero row (capex, associates...), not the lease principal"

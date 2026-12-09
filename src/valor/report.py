@@ -1587,6 +1587,8 @@ BRIDGE_LABELS = (
     ("lease_principal", "Principal de arrendamientos"), ("capex", "Capex de mantenimiento"),
     ("result", "FCF normalizado"))
 NOT_TAGGED_TEXT = "no etiquetado"
+OPERATING_LEASES_TEXT = ("arrendamientos operativos (US GAAP): su coste ya resta en el beneficio y no hay "
+                         "principal que quitar")
 WHOLE_CAPEX_TEXT = "este año, todo el capex"  # the capex row of a year whose figure is a whole-capex twin
 WHOLE_CAPEX_WHICH = ("fcf_normalised_total_capex", "fcf_normalised_total_capex_before_leases")
 WHICH_TEXT = "este año la cifra es «{name}»: las anteriores de la lista no tienen cifra"
@@ -1606,7 +1608,7 @@ BRIDGE_NOTES = ("impairments_inside_da", "leases_inside_debt")  # the engine's o
 
 
 def _bridge_row(label: str, key: str, cells: Sequence[dict[str, Any] | None],
-                whole_capex: Sequence[bool] = ()) -> Row:
+                whole_capex: Sequence[bool] = (), us_gaap: bool = False) -> Row:
     def row(notes: Notes) -> list[str]:
         texts = []
         for i, cell in enumerate(cells):
@@ -1617,6 +1619,8 @@ def _bridge_row(label: str, key: str, cells: Sequence[dict[str, Any] | None],
                 text = NOT_TAGGED_TEXT  # the filer tags nothing of it: a zero put in, not a zero found
                 if NO_PRINCIPAL in cell_notes:
                     text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
+                elif key == "lease_principal" and us_gaap:  # operating leases only: nothing to take out
+                    text += f" [{notes.ref(OPERATING_LEASES_TEXT)}]"
                 texts.append(text)
                 continue
             shown = cell
@@ -1646,7 +1650,8 @@ def bridge_tables(analysis: dict[str, Any]) -> dict[str, str]:
     years = [str(y) for y in analysis["fiscal_years"]]
     whole = [((group["result"].get(y) or {}).get("detail") or {}).get("which") in WHOLE_CAPEX_WHICH
              for y in years]  # the capex of the figure the year prints is the whole capex
-    rows = [_bridge_row(label, key, [group[key].get(y) for y in years], whole)
+    us_gaap = (analysis.get("basis") or {}).get("standard") == "us-gaap"  # no default: absent is not US
+    rows = [_bridge_row(label, key, [group[key].get(y) for y in years], whole, us_gaap)
             for key, label in BRIDGE_LABELS]
     unit = f"millones de {analysis['currency']}"
     return paged("fcf_bridge", f"Del beneficio al FCF normalizado ({unit})", ["Término", *years], rows,

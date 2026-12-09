@@ -15,6 +15,7 @@ from valor.report import (
     BRIDGE_TEXT,
     BRIDGE_ZEROS_NOTE,
     NOT_TAGGED_TEXT,
+    OPERATING_LEASES_TEXT,
     TABLE_ORDER,
     block_lines,
     bridge_tables,
@@ -353,3 +354,59 @@ def test_the_rows_of_every_year_add_up_to_the_result_on_the_production_run(aapl_
 def test_every_row_says_it_enters_the_sum_with_the_sign_it_shows():
     assert BRIDGE_TEXT.endswith(" Cada fila lleva el signo con el que entra en la suma: una plusvalía "
                                 "resta y una pérdida por una venta suma.")
+
+
+# ---- the US operating-lease filer: its «no etiquetado» is not a missing tag (Plan 9, M3) -------------------
+
+US_LEASES_SENTENCE = ("arrendamientos operativos (US GAAP): su coste ya resta en el beneficio y no hay "
+                      "principal que quitar")
+ZERO_PRINCIPAL = ["assumed_zero:lease_principal_paid@2023"]
+
+
+def lease_cell_of(standard, notes=ZERO_PRINCIPAL, basis=True):
+    data = by_hand(lease_principal=cell(0, notes=notes))
+    if basis:
+        data["basis"] = {"standard": standard} if standard is not None else {}
+    table = bridge_tables(data)["fcf_bridge"]
+    return row(table, "Principal de arrendamientos")[-1], table
+
+
+def test_the_sentence_of_the_us_operating_leases_is_the_one_of_the_brief_word_for_word():
+    assert OPERATING_LEASES_TEXT == US_LEASES_SENTENCE
+
+
+def test_a_us_gaap_filer_with_an_assumed_zero_principal_and_no_finance_lease_note_says_why_it_is_zero():
+    shown, table = lease_cell_of("us-gaap")
+    assert shown == "no etiquetado [1]"
+    assert f"- [1] {US_LEASES_SENTENCE}" in table
+
+
+def test_a_us_gaap_filer_whose_cell_says_the_finance_leases_are_untagged_keeps_that_warning_alone():
+    shown, table = lease_cell_of("us-gaap", notes=[*ZERO_PRINCIPAL, "lease_principal_not_tagged"])
+    assert shown == "no etiquetado [1]"
+    assert "- [1] principal de arrendamientos financieros sin etiquetar" in table
+    assert US_LEASES_SENTENCE not in table
+
+
+def test_an_ifrs_filer_with_an_assumed_zero_principal_gets_no_us_operating_lease_sentence():
+    shown, table = lease_cell_of("ifrs-full")
+    assert shown == "no etiquetado"
+    assert US_LEASES_SENTENCE not in table
+
+
+def test_an_analysis_without_basis_gets_no_us_operating_lease_sentence():
+    shown, table = lease_cell_of(None, basis=False)
+    assert shown == "no etiquetado" and US_LEASES_SENTENCE not in table
+
+
+def test_an_analysis_whose_basis_names_no_standard_gets_no_us_operating_lease_sentence():
+    shown, table = lease_cell_of(None)
+    assert shown == "no etiquetado" and US_LEASES_SENTENCE not in table
+
+
+def test_the_us_operating_lease_sentence_is_for_the_lease_principal_row_alone():
+    data = by_hand(associates=cell(0, notes=["assumed_zero:associates_share@2023"]))
+    data["basis"] = {"standard": "us-gaap"}
+    table = bridge_tables(data)["fcf_bridge"]
+    assert row(table, "Asociadas")[-1] == "no etiquetado"
+    assert US_LEASES_SENTENCE not in table

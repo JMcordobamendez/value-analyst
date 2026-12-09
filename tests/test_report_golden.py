@@ -371,6 +371,40 @@ def test_the_bridge_of_every_frozen_company_is_one_table_that_fits_a_page(report
         assert block_lines(answer["tables"]["fcf_bridge"]) <= 40, name
 
 
+def lease_cells(report, name):
+    table = report[0][name]["tables"]["fcf_bridge"]
+    line = next(x for x in table.splitlines() if x.startswith("| Principal de arrendamientos |"))
+    return table, [c.strip() for c in line.split("|")[2:-1]]
+
+
+SAYS_US_LEASES = ("arrendamientos operativos (US GAAP): su coste ya resta en el beneficio y no hay "
+                  "principal que quitar")
+FINANCE_WARNING = "principal de arrendamientos financieros"
+
+
+def test_coca_cola_says_in_every_year_why_its_lease_principal_is_zero(report):
+    table, cells = lease_cells(report, "KO")
+    assert cells and all(c.startswith("no etiquetado [") for c in cells), cells
+    assert f"] {SAYS_US_LEASES}" in table
+
+
+def test_apple_says_it_only_in_the_years_it_has_no_finance_lease_warning(report):
+    table, cells = lease_cells(report, "AAPL")
+    head = next(x for x in table.splitlines() if x.startswith("| Término |"))
+    years = [c.strip() for c in head.split("|")[2:-1]]
+    ref_of = {}
+    for line in table.splitlines():
+        if line.startswith("- ["):
+            ref_of[line.split("]")[0][3:]] = line.split("] ", 1)[1]
+    said = {y: (ref_of.get(c.split("[")[1].rstrip("]")) if "[" in c else None)
+            for y, c in zip(years, cells, strict=True)}
+    with_us = [y for y, t in said.items() if t == SAYS_US_LEASES]
+    with_finance = [y for y, t in said.items() if t and t.startswith(FINANCE_WARNING)]
+    assert with_us and with_finance, said
+    assert all(2017 <= int(y) <= 2019 for y in with_us), said
+    assert all(int(y) >= 2020 for y in with_finance), said
+
+
 @pytest.fixture(scope="module")
 def diageo_20f(tmp_path_factory):
     """Diageo's 20-F from the frozen cache, offline: the longest bridge of the frozen companies."""
