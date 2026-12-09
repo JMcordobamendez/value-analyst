@@ -63,8 +63,8 @@ def test_writing_names_the_total_capex_fallback_and_a_dash_reason_that_is_true()
 
 
 MEAN_OF_FIVE = re.compile(
-    r"(?:media|promedio|mean|average|averag\w*)\W+(?:\w+\W+){0,5}?(?:cinco|five|5)\b"
-    r"|(?:cinco|five|5)[- ](?:\w+[- ]){0,3}?(?:media|promedio|mean|average)\b|quinquenal")
+    r"(?:media|medio|promedio|mean|average|averag\w*)\W+(?:\w+\W+){0,5}?(?:cinco|five|5)\b"
+    r"|(?:cinco|five|5)[- ](?:\w+[- ]){0,3}?(?:media|medio|promedio|mean|average)\b|quinquenal")
 OWNER_PHRASES = ("beneficio del propietario", "owner earnings", "owner-earnings", "owner's earnings",
                  "beneficio del dueño")
 
@@ -76,13 +76,14 @@ def plugin_text_files():
 def forbidden_in(text: str) -> list[str]:
     """The owner phrases found and every whole sentence (paragraphs flattened, so a line break does not
     cut it) that calls the normalised FCF a mean of five years."""
-    low = text.lower()
+    low = " ".join(text.lower().split())  # a line break inside the phrase does not hide it
     found = [phrase for phrase in OWNER_PHRASES if phrase in low]
     for paragraph in re.split(r"\n\s*\n", text):
         flat = " ".join(paragraph.split())
         for sentence in re.split(r"(?<=[.;!?])\s+", flat):
             norm = sentence.lower()
-            if ("fcf normalizado" in norm or "normalised fcf" in norm) and MEAN_OF_FIVE.search(norm):
+            if (any(name in norm for name in ("fcf normalizado", "normalised fcf", "normalized fcf"))
+                    and MEAN_OF_FIVE.search(norm)):
                 found.append(sentence)
     return found
 
@@ -101,6 +102,11 @@ def test_no_text_of_the_plugin_speaks_of_owner_earnings_or_calls_a_five_year_mea
     "Owner-earnings of the year",
     "The owner's earnings",
     "el beneficio del dueño",
+    "the Owner\nearnings of the year",
+    "el beneficio\ndel propietario",
+    "El FCF normalizado es el FCF medio de cinco años.",
+    "The normalized FCF is a five-year mean.",
+    "El FCF normalizado es la media de 5 años.",
 ])
 def test_the_guard_catches_a_wrapped_or_reworded_mean_and_the_owner_phrasings(text):
     assert forbidden_in(text) != []

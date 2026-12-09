@@ -32190,3 +32190,35 @@ new = '''                  for line in chart.lines if line.statement in statemen
                   and line.id not in ("impairment_goodwill", "impairment_intangibles", "disposal_gains_assets")]'''
 tests = ["tests/test_pdf_import_golden.py"]
 note = "three of the seven new lines of Plan 9 are no gap in a PDF-only year with an unread row: they read as assumed zeros (the 7-line loop)"
+
+[[mutation]]
+task = "p9-final"
+file = "tests/test_skill_fcf.py"
+old = '''    low = " ".join(text.lower().split())  # a line break inside the phrase does not hide it'''
+new = '''    low = text.lower()'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the owner phrases are searched in the unflattened text: a wrapped phrase passes the guard"
+
+[[mutation]]
+task = "p9-final"
+file = "tests/test_skill_fcf.py"
+old = '''    r"(?:media|medio|promedio|mean|average|averag\w*)\W+(?:\w+\W+){0,5}?(?:cinco|five|5)\b"'''
+new = '''    r"(?:media|promedio|mean|average|averag\w*)\W+(?:\w+\W+){0,5}?(?:cinco|five|5)\b"'''
+tests = ["tests/test_skill_fcf.py"]
+note = "«medio» is not a word of the mean in the guard: «FCF medio de cinco años» passes"
+
+[[mutation]]
+task = "p9-final"
+file = "tests/test_skill_fcf.py"
+old = '''("fcf normalizado", "normalised fcf", "normalized fcf")'''
+new = '''("fcf normalizado", "normalised fcf")'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the US spelling «normalized FCF» is not a name of the figure in the guard"
+
+[[mutation]]
+task = "p9-final"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''fcf = ["leases_inside_debt", "simple_vs_total_capex"]'''
+new = '''fcf = ["leases_inside_debt", "simple_vs_total_capex", "a_word_no_source_has"]'''
+tests = ["tests/test_skill_contract.py"]
+note = "a word of the fcf group of the vocabulary that the engine's source never writes"

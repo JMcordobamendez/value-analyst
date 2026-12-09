@@ -533,6 +533,13 @@ def test_the_words_of_the_engine_in_the_vocabulary_are_in_its_source():
     assert len(CONTRACT["vocabulary"]["engine"]) > 4 and not missing, missing
 
 
+def test_the_words_of_the_fcf_group_of_the_vocabulary_are_in_the_source():
+    """The note of a year whose debt holds the leases and the pair of the contrast the skill names are
+    values the engine writes (Plan 9)."""
+    missing = [w for w in CONTRACT["vocabulary"]["fcf"] if w not in SOURCE]
+    assert len(CONTRACT["vocabulary"]["fcf"]) >= 2 and not missing, missing
+
+
 def test_the_judgement_markers_the_skill_writes_use_keys_and_values_of_the_engine():
     from valor.judgements import KEYS
 
