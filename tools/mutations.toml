@@ -32231,3 +32231,21 @@ old = '''the engine charges zero, judged (J, note
 new = '''the engine charges zero.'''
 tests = ["tests/test_skill_fcf.py"]
 note = "the skill no longer says that an untagged finance-lease principal makes a figure not net of it"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/analysis.py"
+old = '''"judgement": ({"window": fcf_window, "lynch": lynch} if fcf_window else None)},'''
+new = '''"judgement": ({"window": fcf_window, "lynch": None} if fcf_window else None)},'''
+tests = ["tests/test_fcf_keys_unchanged.py"]
+note = "the means do not say the Lynch category that justifies the window by judgement"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/metrics/windows.py"
+old = '''    chosen = _window(label, per_year, years[-size:])
+    if chosen.value is None:'''
+new = '''    chosen = _window(label, per_year, years[-size - 1:-1])
+    if chosen.value is None:'''
+tests = ["tests/test_fcf_keys_unchanged.py"]
+note = "the window by judgement ends a year before the last: its mean is not that of the last seven cash FCF"

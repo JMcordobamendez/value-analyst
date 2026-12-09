@@ -65,7 +65,7 @@ def run_cli(env: dict, *argv: str) -> dict:
 
 
 def metrics_of(root: Path, cache: Path, ticker: str, *fetch: str, quote: QuoteRow,
-               official: dict | None = None, usd: bool = False) -> dict:
+               official: dict | None = None, usd: bool = False, extra: tuple[str, ...] = ()) -> dict:
     env = {"VALOR_DATA_DIR": str(root / "data"), "VALOR_OFFLINE": "1"}
     shutil.copytree(cache, root / "data" / "cache")
     run_cli(env, "fetch", *fetch, "--years", "12")
@@ -79,7 +79,7 @@ def metrics_of(root: Path, cache: Path, ticker: str, *fetch: str, quote: QuoteRo
     store.close()
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(market, "now", lambda: NOW)
-        return run_cli(env, "metrics", ticker, "--years", "12")
+        return run_cli(env, "metrics", ticker, "--years", "12", *extra)
 
 
 def shown(cell: dict) -> str | None:
@@ -157,6 +157,38 @@ def apple(tmp_path_factory):
 def pluxee(tmp_path_factory):
     return metrics_of(tmp_path_factory.mktemp("pluxee"), pluxee_cache(), "PLX", *PLUXEE_FETCH,
                       quote=PLUXEE_QUOTE, official=PLUXEE_OFFICIAL)
+
+
+@pytest.fixture(scope="module")
+def apple_judged(tmp_path_factory):
+    return metrics_of(tmp_path_factory.mktemp("apple-judged"), golden_cache("AAPL"), "AAPL", "AAPL",
+                      quote=APPLE_QUOTE, usd=True, extra=("--fcf-window", "7", "--lynch", "cyclical"))
+
+
+def test_the_means_say_the_judgement_of_the_window_and_its_mean_is_that_of_the_cash_fcf_of_those_years(
+        apple, apple_judged):
+    assert apple["fcf_cash_means"]["judgement"] is None
+    assert "judgement" not in apple["fcf_cash_means"]["fcf"]  # no window by judgement, no such mean
+    assert apple_judged["fcf_cash_means"]["judgement"] == {"window": 7, "lynch": "cyclical"}
+    cash = apple_judged["series"]["cash"]["fcf"]
+    last7 = sorted(cash)[-7:]
+    mean = sum(D(cash[y]["value"]) for y in last7) / 7
+    got = D(apple_judged["fcf_cash_means"]["fcf"]["judgement"]["value"])
+    assert abs(got - mean) <= D("0.001") and len(last7) == 7, (got, mean)
+    # the means of the windows that keep their key are the ones of before, with or without the judgement
+    for name in ("last5", "full"):
+        assert (apple_judged["fcf_cash_means"]["fcf"][name]["value"]
+                == apple["fcf_cash_means"]["fcf"][name]["value"]), name
+
+
+def test_the_simple_yields_of_pluxee_have_their_figure_and_the_cash_yields_their_reason(pluxee):
+    yields = pluxee["market"]["yields"]
+    assert abs(D(yields["fcf_simple_yield_adjusted_last5"]["value"]) - D("0.130439")) < D("1e-6")
+    assert abs(D(yields["fcf_simple_yield_conservative_last5"]["value"]) - D("0.047716")) < D("1e-6")
+    for key in OLD_YIELDS:
+        if not key.startswith("fcf_simple_yield_"):
+            assert yields[key]["value"] is None and yields[key]["reason"] == (
+                "missing_input:dep_ppe@2024(note_only)"), key
 
 
 def test_the_cash_fcf_of_apple_and_the_simple_fcf_of_pluxee_are_the_figures_of_before(apple, pluxee):
