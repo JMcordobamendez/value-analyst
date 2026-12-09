@@ -32181,3 +32181,12 @@ old = '''            drawn |= {f"{key}_range_low", f"{key}_range_high"}'''
 new = '''            drawn |= {f"{key}_range_low"}'''
 tests = ["tests/test_references.py"]
 note = "the high end of the range of the simple yield of the year is not quotable though the table prints it (third rung)"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/pdf/merge.py"
+old = '''                  for line in chart.lines if line.statement in statements and (line.id, year) not in have]'''
+new = '''                  for line in chart.lines if line.statement in statements and (line.id, year) not in have
+                  and line.id not in ("impairment_goodwill", "impairment_intangibles", "disposal_gains_assets")]'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "three of the seven new lines of Plan 9 are no gap in a PDF-only year with an unread row: they read as assumed zeros (the 7-line loop)"

@@ -259,16 +259,27 @@ def test_the_five_normalised_yields_are_quotable_and_are_cells_of_the_market_tab
         assert text is not None and text.replace(" USD", "") in cells, (key, text)
 
 
-def test_the_exemption_of_the_range_ends_is_exactly_the_ends():
-    assert is_range_end("market.fcf_normalised_yield_adjusted_range_low")
-    assert is_range_end("market.fcf_normalised_total_capex_yield_conservative_own_cash_range_high")
-    assert is_range_end("market.fcf_simple_yield_adjusted_year_range_low")
-    assert is_range_end("market.fcf_simple_yield_conservative_own_cash_year_range_high")
-    assert not is_range_end("market.fcf_simple_yield_adjusted_year")
-    assert not is_range_end("market.fcf_normalised_yield_adjusted")
-    assert not is_range_end("market.fcf_normalised_yield_conservative_own_cash")
-    assert not is_range_end("market.fcf_yield_adjusted_last5")
-    assert NOT_IN_A_TABLE == ("graham.",)
+def test_nothing_the_tables_do_not_print_as_a_cell_escapes_the_cell_test_but_the_exempt(aapl_world):
+    """What is not a cell of a table is only the counts of Graham, the full-window averages and the two ends
+    of a range (printed together in one cell): the exemption of
+    ``test_every_quotable_text_is_a_cell_of_the_printed_tables``. An end may equal a cell by chance (the
+    high end of the last year is the headline), so the exemption can be wider than the figures, never
+    narrower, and it only names those ends."""
+    run = aapl_world.run
+    cells = _cells(run["tables"])
+    not_a_cell = set()
+    for ref_id, entry in run["references"].items():
+        for value in entry["values"].values():
+            text = value["text"]
+            for unit in UNITS:
+                text = (text or "").replace(unit, "")
+            if value["text"] is not None and text not in cells:
+                not_a_cell.add(ref_id)
+    exempt = {i for i in run["references"] if i.startswith(NOT_IN_A_TABLE) or is_range_end(i)
+              or (i.startswith("avg.") and i.endswith(".full"))}
+    assert not_a_cell and not_a_cell <= exempt
+    ends = {i for i in run["references"] if is_range_end(i)}
+    assert ends and all(i.endswith(("_range_low", "_range_high")) for i in ends)
 
 
 def test_the_text_of_each_range_end_is_inside_its_printed_range_row(aapl_world):
