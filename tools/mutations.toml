@@ -31829,3 +31829,67 @@ old = '''The cash FCF stays in the tables as the contrast'''
 new = '''The cash FCF stays in the tables as the contrast (owner earnings)'''
 tests = ["tests/test_skill_fcf.py"]
 note = "replaces the p9-16 row «the plugin says owner earnings» after the round 2 rewrite"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/ratios.py"
+old = '''    return _ratio("sbc_revenue", y, g.v("sbc", y), g.v("revenue", y), "revenue")'''
+new = '''    return _ratio("sbc_revenue", y, g.v("sbc", y), g.v("ebit", y), "revenue")'''
+tests = ["tests/test_fcf_keys_unchanged.py"]
+note = "a key that keeps its name changes its figure"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/normalised.py"
+old = '''    return calc(f"capex_charged@{y}", _negate, maintenance_capex(g, y))'''
+new = '''    return calc(f"capex_charged@{y}", _negate, total_capex(g, y))'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "the figure charges the whole capex where it should charge the maintenance one"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/normalised.py"
+old = '''    if leases_inside_debt(g, y):'''
+new = '''    if False:'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "a year with the leases inside the debt charges the principal a second time"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/normalised.py"
+old = '''lambda a, i: Decimal(0) - a - i'''
+new = '''lambda a, i: a + i'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "a loss on a disposal is taken out instead of added back"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/normalised.py"
+old = '''    if g.concept("da_total", y) == DA_WITH_IMPAIRMENTS:  # the D&A already holds them'''
+new = '''    if False:  # the D&A already holds them'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "the impairments inside the D&A are not recognised and the note disappears"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/normalised.py"
+old = '''        return calc(name, lambda result: Decimal(0) - result, undistributed)  # rule 1'''
+new = '''        return calc(name, lambda result: result, undistributed)  # rule 1'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "the equity result net of dividends is added instead of taken out"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/contrast.py"
+old = '''RATIO_LOW = Decimal("0.80")'''
+new = '''RATIO_LOW = Decimal("0.60")'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "the lower bound of the contrast is so low that Coca-Cola is not apart by its last three years"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/normalised.py"
+old = '''RECUR_YEARS, RECUR_MIN = 5, 3  # impairments in three of the last five stored years recur'''
+new = '''RECUR_YEARS, RECUR_MIN = 5, 6  # impairments in three of the last five stored years recur'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "the habitual impairments of Coca-Cola, Micron and Inditex carry no note"
