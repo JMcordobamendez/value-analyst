@@ -32249,3 +32249,11 @@ new = '''    chosen = _window(label, per_year, years[-size - 1:-1])
     if chosen.value is None:'''
 tests = ["tests/test_fcf_keys_unchanged.py"]
 note = "the window by judgement ends a year before the last: its mean is not that of the last seven cash FCF"
+
+[[mutation]]
+task = "p9-final"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagged"]'''
+new = '''fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagged", "a_word_no_source_has"]'''
+tests = ["tests/test_skill_contract.py"]
+note = "replaces the row above (the group gained a word): a word of the fcf group of the vocabulary that the engine's source never writes"
