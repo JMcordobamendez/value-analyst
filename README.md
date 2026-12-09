@@ -38,6 +38,8 @@ Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA
     valor check-pdf notes/AAPL.pdf notes/AAPL.json      # tables whole, summary on pages 1-2; writes AAPL.pdfcheck.json
 
     valor basis-reading AAPL asc606 --first-year 2018 --method modified_retrospective --document <accession> --section "<section>" --quote "<text>" --reason "<text>"   # a cited reading of ASC 606 (the check is lexical)
+    valor own-cash ACME --fiscal-year 2025 --amount 310 --scale millions --pdf annual-report.pdf --page 4 --quote "<the company's own words>" --reason "<where it says so>"   # the cash a client-funds company says is its own; only with client funds that year
+    valor own-cash ACME remove <id>                                         # takes it back (it is a judgement of the run and a mandatory question of the interrogation)
     valor audit-copy notes/AAPL.md notes/AAPL.json --out <scratch dir>      # the copy the auditors read, outside the analysis folder
     valor interrogation notes/AAPL.md notes/AAPL.json                       # validates AAPL.interrogation.json, writes section 11 into the run
     valor pdf-pages notes/AAPL.pdf --out <pages dir>                        # one PNG per page and a contact sheet, for the visual review
@@ -61,6 +63,17 @@ first live `valor quote` settles it. The data is for personal use only and nothi
 published. Any ticker that is not one to five capital letters (Spanish, French, Dutch, British or
 German listings, `BRK-B`) has no quote (`quote: null`; with a key the reason is
 `symbol_not_mapped`): market ratios say `missing_input:price`, they are never filled in.
+
+Own cash (plan 8). `valor own-cash` stores the part of a client-funds company's cash that the company itself says
+is its own, cited to a page of a stored PDF and checked literally (the page has a text layer, each quotation is on
+the page, the amount is printed in a quotation), like `valor share-count` does for the share count of an ESEF
+company. It is only accepted for a company that has client funds in that fiscal year, one per company and year
+(`remove` first to replace it), and it is a judgement of the note: the tables show the net debt, the EV and the FCF
+yields in both bases, «(toda la caja)» (the engine's, first) and «(solo caja propia)». It adds the table `own_cash`:
+**the store is schema version 7, and a `valor` from before plan 8 refuses it** («schema version 7 but this valor
+only knows 6»), so every program that reads the same data folder (the skill, `valor-mcp`) has to be the same
+version; a dated copy of the data folder before the first write by the new engine is the way back. The read-only MCP
+server does not expose `own-cash`, as it does not expose `share-count`.
 
 The report. A note is Markdown with the engine's figures written as `{{valor:<line_or_metric>:<FY>}}`
 (or `{{valor:<id>}}` for a figure of today) and its tables as `{{valor-table:<name>}}`; `render-note`
@@ -219,16 +232,31 @@ primary source, the `note_only` lines, carve-out years and EU interim reports, w
 `docs/decisions/0011-pdf-import.md`. Plan 7 is done (2026-12-05) and closes phase 1: the read-only MCP server (`docs/decisions/0012-mcp-server.md`),
 the share count of an ESEF company from its annual report (`valor share-count`) and Pluxee as the final test,
 delivered and frozen (`docs/decisions/0013-pluxee-final-test.md`). The blind comparison with Josemi's own
-analysis was not made. Next is plan 8, the improvements of the note.
+analysis was not made. The first tranche of plan 8 is done (2026-12-09): the key figures fall back to the next best
+measure instead of «—», a company that holds client money can have its own cash recorded (`valor own-cash`) and gets
+its net debt and EV in both bases, every footnote and every cell reads in plain Spanish (no raw engine code),
+identical footnotes are grouped, rows that a short history can never fill leave their table, the note has a technical
+annex (template version 2, the legend lists only the marks used), and the summary has its «Dos lecturas»; see
+`docs/decisions/0014-readable-note.md`. On the paid Pluxee note of 2026-12-09, 9 of 11 key figures are still «—» for
+want of data (no price, the short-term debt override withdrawn, a short history), so the «at most 3» criterion is
+not met there. Plan 9 is done too (2026-12-09): the headline cash figure of every table,
+key figure, yield and comparison is now the «FCF normalizado» (`fcf_normalised`), a figure per year built from the
+consolidated net profit (`docs/decisions/0015-normalised-fcf.md`); the mean of five years is no longer called
+normalised and is `fcf_cash_means`, and the former cash figure stays beside it as «FCF de caja». A company stored
+before it needs `valor fetch` again (and `valor pdf-recheck` where it has PDF figures): the chart is at version
+2026.4, so a stored company answers `stale_data` until then. Next is the second tranche of plan 8
+(`docs/PENDIENTES.md`, section 5, items 4 to 9).
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 What is left, in order, and the parked limits: `docs/PENDIENTES.md` (in Spanish).
 
 Known limits of plan 7 (decision 0013): no person has compared a delivered note with an analysis of their own,
-so «passes its gates and five blind reviews by models» is all the record supports; the engine subtracts all
-cash and equivalents, so for a float issuer (Pluxee) the net cash, the EV and their ratios include float cash
-that is not the shareholders', and the note says so in prose only; a line given only in the notes (`note_only`)
-still empties the FCF, the cash conversion and the interest cover, and the summary table shows «—» instead of
-a marked fallback; the prospectus years of Pluxee (2021, 2022) did not pass the PDF import (labels not in
+so «passes its gates and five blind reviews by models» is all the record supports; the engine's first basis
+still subtracts all cash and equivalents, so for a float issuer (Pluxee) the net cash, the EV and their ratios
+include float cash that is not the shareholders' (since plan 8 every such label says «(toda la caja)», and the
+company's own split can be recorded with `valor own-cash`, which adds a second basis beside it); a line given only
+in the notes (`note_only`) still empties the FCF, the cash conversion and the interest cover, but the summary table
+now shows a marked fallback (the simple FCF yields, the interest cover on interest paid) where the engine has one;
+the prospectus years of Pluxee (2021, 2022) did not pass the PDF import (labels not in
 `labels_pdf.toml`); European quotes are given by hand, and a hand price is not checked against a control
 source; peers are compared without stored prices; the MCP server is not deployed, and a `valor` command reads
 whatever path it is given (phase 2).
@@ -258,7 +286,7 @@ identities that have a derived total as an input, which stay `not_checked` becau
 never counts as passing a check (`pipeline.py`); the cash roll of the first year (2017) is also
 `not_checked`, for lack of an opening balance.
 
-Known limits of plan 2: the chart has 89 lines (`tests/test_chart_closure.py` says who reads each
+Known limits of plan 2: the chart has 96 lines (89 until plan 9; `tests/test_chart_closure.py` says who reads each
 one) and four of them had no US GAAP candidate (plan 5 gave IFRS candidates to two, `amort_other` and
 `provisions`; `other_finance_costs` has none in either standard, and `client_funds_obligations` is an
 extension in both: an override, plan 7); the interest cover falls back to

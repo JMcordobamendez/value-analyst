@@ -164,6 +164,12 @@ together with `Sale`, or `Discontinued`, leaving out the concepts of Part B's «
 there is one and the matching term of A1 is an assumed zero, the figure of that year carries the flag J and
 the note `possible_untagged_adjustment:<concept>`, sentence: «La empresa etiqueta {concept} con un concepto
 que el motor no lee: el FCF normalizado de {year} puede incluir una plusvalía o un deterioro sin corregir.»
+The sentence with the concept and the year is built by `reasons.judgement_sentence`; the note the figure
+carries has no parameter, as every note head, and the registry holds its static form («la empresa etiqueta un
+concepto que el motor no lee y que puede ser una plusvalía o un deterioro: el FCF normalizado de ese año puede
+incluirlo sin corregir»). Extension concepts are scanned too (the case the acceptance names); a local name is
+read only if it is made of letters, digits and `_` and is at most 200 characters long (a longer one is a third
+party's text echoed in every note), and a fact whose unit is a ratio or a count is skipped. (amended 2026-12-09, decision 0015)
 The plan confirms that the stored facts are reachable where the figure is built (`valor override` already
 reads them by concept); if they are not without a new reading of the store, this rule is cut by a ruling,
 the bridge label and the A6 sentence stay, and the rule goes to `docs/PENDIENTES.md`.
@@ -197,9 +203,10 @@ of 50) give 60 + 20 + 50 + 40 = 170 by the table above, against 100. The engine 
 so in a year whose `discontinued_ops` is not zero:
 
 - `disposal_gains_investments` is not read (the sale of the business is inside the discontinued result);
-- the four figures of A2 carry the flag J and the note `discontinued_ops_year`, sentence: «En {year} hay
-  operaciones interrumpidas: su resultado sale del FCF normalizado, pero las amortizaciones, los deterioros
-  y el capex del año pueden incluirlas; la cifra de ese año no es fiable sin leer la nota.»;
+- the four figures of A2 carry the flag J and the note `discontinued_ops_year`, sentence: «hay operaciones
+  interrumpidas en el año: su resultado sale del FCF normalizado, pero las amortizaciones, los deterioros y
+  el capex del año pueden incluirlas; la cifra de ese año no es fiable sin leer la nota» (a note has no
+  parameter; the year is the year of the figure that carries it); (amended 2026-12-09, decision 0015)
 - the year stays in the range of C3, with its note.
 
 The US mapping reads `discontinued_ops` from a consolidated concept first and from one attributable to the
@@ -261,9 +268,11 @@ The amount added back in year `y`:
    - none: zero;
    - one: that amount (it can be negative: a net reversal, Inditex 2020, lowers the figure);
    - several, all positive: **the largest**, flag J, note `impairments_largest_of_several`;
-   - several, one of them negative: the wide line `impairments` alone, flag J, note
-     `impairments_mixed_signs`; if the wide line is not among them, a gap with the reason
-     `impairments_mixed_signs` (a reversal and a charge in two narrow lines cannot be netted offline).
+   - several, one of them negative (a reversal): the wide line `impairments` alone, flag J, note
+     `impairments_wide_line_only`; if the wide line is not among them, a gap with the reason
+     `impairments_mixed_signs` (a reversal and a charge in two narrow lines cannot be offset offline). The
+     wide line alone is also taken when every amount is negative (impairments −223 and intangibles −100
+     give −223). (amended 2026-12-09, decision 0015)
 
 Filers tag these concepts side by side and nothing in the data says whether one holds another (Coca-Cola
 2024: 63, 886 and 6). The sum would count a charge twice wherever they are nested; the largest never does,
@@ -271,9 +280,10 @@ and what it leaves out stays in the profit as a cost. With positive amounts it e
 with a reversal among them «the largest» would drop the reversal and err upwards, hence the third case.
 
 **The note when they recur.** If the amount of this section is above zero in three or more of the last five
-stored years, the figure of the last year carries the note `impairments_recur` with this sentence: «Hay
-deterioros en {n} de los últimos 5 ejercicios: sumarlos de vuelta, como hace el FCF normalizado, favorece a
-una empresa que compra caro de forma habitual.»
+stored years, the figure of the last year carries the note `impairments_recur` with this sentence: «hay
+deterioros en tres o más de los últimos 5 ejercicios: sumarlos de vuelta, como hace el FCF normalizado,
+favorece a una empresa que compra caro de forma habitual» (a note has no parameter, so the sentence does not
+carry the count). (amended 2026-12-09, decision 0015)
 
 This note is what is left of the condition «only if they do not recur every year» of the conversation: the
 engine does not keep a recurring impairment inside the figure, it adds it back and says so. Under rule 1 the
@@ -357,11 +367,14 @@ and equipment; where `dep_ppe` is not tagged it is half of `da_total` less the a
 right-of-use depreciation among them. When `dep_rou` is not tagged either (an assumed zero) in a year in
 which the company has leases on its balance sheet or reports under IFRS from 2019 on, that floor holds half
 of the right-of-use depreciation, and where the floor binds the rent is charged again (Unilever's 20-F:
-`assumed_zero:dep_rou` and `floor_from_da_total` in 2020–2025, `floor_binds` in 2021 and 2022). The estimate
+`assumed_zero:dep_rou` and `floor_from_da_total` in 2019–2025, `floor_binds` in 2021 and 2022). The estimate
 is not changed and no figure of today moves; the floor of such a year gains the note `floor_includes_rou`,
-beside the J it already has, sentence: «El suelo del capex de mantenimiento se calcula sobre una
+beside the J it already has, sentence: «el suelo del capex de mantenimiento se calcula sobre una
 amortización que incluye la de los derechos de uso: puede cargar parte del alquiler dos veces y dejar la
-cifra más baja.» It errs towards the lower figure, and it is the one stated exception to the title of this
+cifra más baja». The note also arrives in a year where the floor does not bind and on the before-leases
+variants, where the rent cannot be charged twice (Unilever's 20-F 2019, 2020 and 2023–2025 and Walmart
+2018–2019): the sentence says «puede», and narrowing the note to `binding == "floor"` would be a design
+change. (amended 2026-12-09, decision 0015) It errs towards the lower figure, and it is the one stated exception to the title of this
 section.
 
 **Acceptance test of this section (the bar).** One business written twice, over eleven years (a year 0 and
@@ -421,7 +434,15 @@ not restrict it to non-current non-financial assets, enters with `judgement = tr
 - a write-down of inventories (`InventoryWriteDown`, Micron 2023), a credit loss on receivables or contract
   assets, and a fair-value or impairment loss on financial instruments: losses of the business (A3, «Scope»);
 - `GainLossOnSaleOfAccountsReceivable`: the cost of factoring, not a disposal;
-- the concepts for all dividends received (A4).
+- the concepts for all dividends received (A4);
+- for the name scan of A1 only, whatever is not a result of the year, by the words `Proceeds`, `TaxEffect`,
+  `TaxRateEffect`, `TaxExpense`, `AttributableTo` (except `IncludingPortionAttributableTo`, a total),
+  `ComprehensiveIncome`, `CashCashEquivalents`, `IncreaseDecreaseThrough`, `NonControllingInterests` (a
+  transaction with the minorities is equity), `TaxPaid` (a cash payment, not a result) and, for the fair value
+  and the realised result of the financial instruments, `Derivative`, `OtherThanTemporaryImpairment`,
+  `AvailableForSale`, `DebtSecurities` and `MarketableSecurities`. Diageo's recycled exchange differences on
+  disposals (`ExchangeGainLossRecycled…InRespectOfDisposals`) stay flagged: they are part of the disposal
+  result. `GainLossOnSaleOfSecuritiesNet` also stays a hint. (amended 2026-12-09, decision 0015)
 
 Rules for the plan:
 
@@ -553,7 +574,9 @@ On the probe's figures: Coca-Cola is apart by `last3` only (92 % and 72 %), Walm
 | «Conversión en caja» | unchanged |
 
 `reasons.DERIVED_NAMES_ES` follows, and the fixed texts of Plan 8 that say «el FCF del motor» say «el FCF
-normalizado».
+de caja» where they stand in for the cash figure (the notes of the simple yields of the market table,
+`SIMPLE_FCF_NOTE`) and «el FCF normalizado» where they stand in for the normalised one (the third link of D1,
+`SIMPLE_YEAR_NOTE`). (amended 2026-12-09, decision 0015)
 
 ### D1. Key figures (first page)
 
@@ -561,7 +584,9 @@ Each of the two yield rows of `keyfigures.key_rows` becomes a chain; Plan 8's `c
 that has a figure and prints the fixed footnote of a fallback. Plan 8's rule 3 stands: a first link that is
 *not meaningful* because of the yield's own denominator (an EV that is not positive) shows «—» with its
 reason and no fallback. One case is added: a first link that is not meaningful only because the maintenance
-capex is (`input_not_meaningful:maintenance_capex…`: a depreciation that is not positive, a negative capex)
+capex is (an `input_not_meaningful` reason whose first culprit is one of `maintenance_capex`, `capex_floor`,
+`growth_capex` or `growth_capex_intangibles`, the closed list `MAINTENANCE_CHAIN`: a depreciation that is not
+positive, a negative capex) (amended 2026-12-09, decision 0015)
 is treated as a gap, and the chain goes on to link 2 with its footnote. Today only a *gap* of the
 maintenance capex (Pluxee's `note_only`) would reach the twin; without this case a company with no
 depreciation of its own would show «—» although the twin has a figure.
@@ -573,15 +598,20 @@ Row over the adjusted EV:
    `fcf_normalised_total_capex_yield_adjusted`, footnote: «FCF normalizado con todo el capex = el mismo
    cálculo restando todo el capex en lugar del de mantenimiento, que no se puede estimar ({why}): es una
    cifra más baja que el FCF normalizado.»;
-3. «Rentabilidad FCF simple sobre VE ajustado ({year})» — `fcf_simple_yield_adjusted_year` (C3), with Plan
-   8's footnote for the simple FCF. It is the simple FCF of the last fiscal year, not Plan 8's five-year
-   mean: no mean reaches the first page. The means stay in the market table (D3).
+3. «Rentabilidad FCF simple sobre VE ajustado ({year})» — `fcf_simple_yield_adjusted_year` (C3), with the
+   footnote of the simple FCF that says it is shown because the FCF normalizado is not available ({why})
+   (`SIMPLE_YEAR_NOTE`; Plan 8's note says «el FCF de caja» and stays in the market table). It is the simple
+   FCF of the last fiscal year, not Plan 8's five-year mean: no mean reaches the first page. The means stay in
+   the market table (D3). (amended 2026-12-09, decision 0015)
 
 Row over the conservative EV: `fcf_normalised_yield_conservative`, then
 `fcf_normalised_total_capex_yield_conservative` with the same footnote, then
 `fcf_simple_yield_conservative_year`.
 
-When the range of the link shown exists, the cell carries it: «6,1 % (entre 3,9 % y 7,2 % en 2020–2024)».
+When the range of the link shown exists, the cell carries it: «6,1 % (entre 3,9 % y 7,2 % en 2020-2024)».
+The years are written with a hyphen, as in every other report, and each end of the range is printed bare,
+without marks or footnote references (the figure before them keeps its own, and the market table holds both
+ends in full). (amended 2026-12-09, decision 0015)
 For a company analysed with `--fcf-window`, the row also carries the fixed footnote «Empresa analizada como
 cíclica: la rentabilidad es la de un solo ejercicio y el rango cubre los {n} últimos.» `{n}` is the number
 of years of the range shown on that row (its `years_used`), not the window asked for: a history shorter than
@@ -606,7 +636,11 @@ float (`CFO_CLIENT_FUNDS_NOTE`).
 
 ### D2. The cash table (`metrics_cash`) and the growth table
 
-The four rows of A2 go first, then the cash family with its new labels. Under the table, always, the
+The four rows of A2 go first, then the cash family with its new labels. On these four rows the assumed zeros
+that are terms of the bridge are not listed by name: they collapse into one fixed footnote that points to the
+bridge (`BRIDGE_ZEROS_NOTE`, built from `normalised.ADJUSTMENT_LINES`); the zeros that are not terms of the
+bridge (the lease principal, the intangibles, `dep_rou`, the amortisations) stay listed by name. The market
+table and the comparison list the untagged terms by name. (amended 2026-12-09, decision 0015) Under the table, always, the
 contrast in one line, on the window `fcf_contrast.shown`: «En {years} el FCF de caja suma {cash} y el FCF normalizado {normalised}
 ({ratio} %).» (the names of the second pair when that is the one compared; without the percentage when it is
 not meaningful; no line when there is no contrast).
@@ -617,11 +651,22 @@ First the new yields (C3) with the fiscal year in the label and the range row un
 conservative ones («Rango en 5 ejercicios: 3,9 % (2020) – 7,2 % (2023)»); then today's cash yields with
 their new labels, all of them, as today.
 
+The table is paged with the engine's `paged` at a portrait budget of 56 lines (`MARKET_BUDGET`): its heading
+and a table of that height do not fit one page, so keeping them together cannot be honoured. When it fits one
+block it is called `market`; when it does not, `market_1`, `market_2`…, and the template's
+`{{valor-table:market}}` expands to the parts. (amended 2026-12-09, decision 0015)
+
 ### D4. The bridge, in the technical annex
 
 One table, «Del beneficio al FCF normalizado», years in columns and the rows of `series.fcf_bridge` in the
 order of the formula, with the marks and footnotes of any other table. A term that is an assumed zero (the
-filer tags no such line) prints «no etiquetado», not «0». Under the table, the fixed text of A6.
+filer tags no such line) prints «no etiquetado», not «0». The capex row is labelled «Capex de mantenimiento»
+(not «Capex»: the cash table's «Capex» is the whole capex), and in a year whose figure is one of the two
+`_total_capex` twins its cell carries the footnote «este año, todo el capex». The lease principal row of a
+filer under US GAAP whose principal is an assumed zero carries the footnote «arrendamientos operativos (US
+GAAP): su coste ya resta en el beneficio y no hay principal que quitar», unless the figure already carries
+`lease_principal_not_tagged` (finance leases whose principal is not tagged). The result row does not list the
+`assumed_zero:` notes of the term rows. Under the table, the fixed text of A6. (amended 2026-12-09, decision 0015)
 
 ### D5. The comparison between companies (`compare`)
 
@@ -664,7 +709,7 @@ row holds the same figure for every company, so a company without it (Pluxee) sh
 No new command and no new error of the command line. New note and reason heads, each with its family and its
 Spanish sentence pinned in the reasons registry tests: `impairments_inside_da`,
 `impairments_largest_of_several`, `impairments_recur`, `associates_dividends_not_tagged`,
-`associates_share_not_tagged`, `impairments_mixed_signs` (a note and a gap reason),
+`associates_share_not_tagged`, `impairments_wide_line_only` (a note), `impairments_mixed_signs` (a gap reason), (amended 2026-12-09, decision 0015)
 `possible_untagged_adjustment`, `discontinued_ops_year`, `floor_includes_rou`, and the lease reason
 `not_tagged_ifrs_filer`. The seven new
 lines and the new figure names have Spanish names, so no raw id reaches a page (Plan 8, C1).

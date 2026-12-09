@@ -20,7 +20,9 @@ The two delivered notes pass every gate and are hard to use. Measured on the fro
 - the tables carry 156 empty cells and 109 footnote lines, of which 83 are raw engine codes
   (`missing_input:dep_ppe@2024(note_only)`, `not_tagged`), mostly one per year for the same cause, and 21
   more name raw line ids («tratada como 0: liquid_investments, …»); raw codes also sit in the «Motivo» column
-  of the Graham table and in closing lines;
+  of the Graham table and in closing lines (amended 2026-12-09, decision 0014: the counter of `tools/count_note.py`
+  gives 137 footnote lines and 89 raw codes on the frozen note, and 109 and 83 were a hand count; the counter's
+  figures stand);
 - the engine has figures it does not show where they are needed: the «FCF simple» of three of the four years,
   while the FCF, both FCF yields and the cash conversion are empty; the interest paid, while the interest
   cover is empty.
@@ -151,7 +153,7 @@ as a judgement, asked about in the interrogation.**
   fiscal year Y, in the reporting currency of that year. The quote must be the company's own statement of
   that figure; the skill never derives the split.
 - **Only for a company with client funds** in that year (a client-funds line with a value, mapped or by
-  override). Otherwise it is refused (`no_client_funds`): this is not a general haircut on cash.
+  override). Otherwise it is refused (`no_client_funds` (amended 2026-12-09, decision 0014: the code is `own_cash_no_client_funds`, with the module prefix)): this is not a general haircut on cash.
 - **The amount** is given exactly as printed, decimals included (`--amount 1.2 --scale billions`), with a dot
   as the decimal separator on the command line. It is not negative.
 - **Checks, all literal, as `share-count` does them:** the page has a text layer; each quote occurs on the page
@@ -348,7 +350,7 @@ section.
   year; an unknown id on `remove`.
 - A reason code with no translation never raises in a report: it prints with its code (C1).
 - A run file with an unknown template version is refused by `check-note`, `check-delivery`, `render-pdf` and
-  `check-pdf` with its own code.
+  `check-pdf` with its own code (amended 2026-12-09, decision 0014: `template_version_unknown`).
 
 ## Testing
 
@@ -398,13 +400,16 @@ recorded only in that copy. Counted by a script in `tools/` with a fixed rule (f
 that are raw codes by the pattern of C1; footnotes naming raw line ids; empty cells), and recorded in decision
 0014.
 
-1. Pluxee's key-figures table: rows «—» fall from 6 of 8 to at most 3, and every remaining one says why in
+1. Pluxee's key-figures table: rows «—» fall from 6 of 8 to at most 3 (amended 2026-12-09, decision 0014: measured 3 of 11 on 2026-12-07, with a
+   price and own cash recorded; the paid note of 2026-12-09 has 9 of 11, for data reasons, and the criterion is
+   not met there), and every remaining one says why in
    Spanish. No cell computed with all the cash lacks «(toda la caja)», no fallback carries the mark C, and
    the debt and both yields show both bases.
 2. Pluxee's tables: no raw code by the test of C1; the counts are reported against the frozen note's 109
-   footnote lines, 83 raw codes, 21 raw line ids and 156 empty cells.
+   footnote lines, 83 raw codes, 21 raw line ids and 156 empty cells (amended 2026-12-09, decision 0014: the counter gives 137, 89, 21 and 156
+   on the frozen note, and its figures are the ones reported).
 3. Golar LNG, measured the same way. No gain is expected in its key figures (its simple FCF lacks the same
-   capex; they stay at 4 of 8): the gain is the Spanish reasons and the grouped footnotes.
+   capex; they stay at 4 of 8 (amended 2026-12-09, decision 0014: measured 4 → 3, the ROIC of the 2025 fiscal year as fallback)): the gain is the Spanish reasons and the grouped footnotes.
 4. After deployment, a new, paid Pluxee note, written by the skill with the new template and delivered in a
    **folder of its own** (the folder `evidence/` of a delivery has no stem: two deliveries in one folder
    would overwrite each other), passing `check-delivery`. After it, `check-delivery` on the frozen Pluxee
