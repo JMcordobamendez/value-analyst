@@ -219,7 +219,9 @@ Each step names the command it runs; the fields and codes written after a comman
      does not already hold it: IFRS 16 and US finance leases, not US operating leases, and not in a year
      noted `leases_inside_debt`, where it is not charged again and the figure carries J. Where the
      maintenance capex cannot be estimated the first page shows «FCF normalizado con todo el capex» or,
-     failing that, the simple FCF of the year, with the qualifier of its label.
+     failing that, the simple FCF of the year, with the qualifier of its label. Where a US filer with
+     finance leases does not tag their principal, the engine charges zero, judged (J, note
+     `lease_principal_not_tagged`): the figure is then not net of that principal and the note must say so.
 5. **The figures.** `valor quote <TICKER>` stores the close Alpha Vantage gives. Read `quote.status` and act
    on each value:
    - `agreed`: go on.

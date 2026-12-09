@@ -39,6 +39,12 @@ def test_the_skill_says_when_the_lease_principal_comes_off_and_what_the_first_pa
     assert "(IFRS 16, US finance leases)" not in SKILL_MD
 
 
+def test_the_skill_says_that_an_untagged_finance_lease_principal_is_a_judged_zero_the_note_must_say():
+    assert ("Where a US filer with finance leases does not tag their principal, the engine charges zero, "
+            "judged (J, note `lease_principal_not_tagged`): the figure is then not net of that principal "
+            "and the note must say so.") in SKILL_MD
+
+
 def test_the_cash_fcf_contrast_names_its_pair_because_it_is_not_always_the_cash_fcf():
     assert ("The cash FCF stays in the tables as the contrast (`fcf_contrast.pair` says which pair is "
             "compared; when it is `simple_vs_total_capex`, the simple FCF against the normalised FCF with "

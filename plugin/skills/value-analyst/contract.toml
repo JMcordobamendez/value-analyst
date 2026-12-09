@@ -232,7 +232,7 @@ candidates = ["company.name", "company.isin", "company.standard", "company.curre
 esef = ["client_funds_assets", "client_funds_obligations", "stale_share_count", "official_count_older_than_annual"]
 
 # Added by Task 16 of Plan 9: the note of a year whose debt holds the leases and the second pair of the contrast.
-fcf = ["leases_inside_debt", "simple_vs_total_capex"]
+fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagged"]
 
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
 interrogation = ["auditors.model", "change", "reason", "verdict", "seen"]

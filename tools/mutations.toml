@@ -32222,3 +32222,12 @@ old = '''fcf = ["leases_inside_debt", "simple_vs_total_capex"]'''
 new = '''fcf = ["leases_inside_debt", "simple_vs_total_capex", "a_word_no_source_has"]'''
 tests = ["tests/test_skill_contract.py"]
 note = "a word of the fcf group of the vocabulary that the engine's source never writes"
+
+[[mutation]]
+task = "p9-final"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''the engine charges zero, judged (J, note
+     `lease_principal_not_tagged`): the figure is then not net of that principal and the note must say so.'''
+new = '''the engine charges zero.'''
+tests = ["tests/test_skill_fcf.py"]
+note = "the skill no longer says that an untagged finance-lease principal makes a figure not net of it"
