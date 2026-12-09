@@ -1219,10 +1219,12 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
         return [lambda: (add(window_label(label, "last5", cell) + suffix, cell, "pct", ev=True,
                              footnotes=refs), close())]
 
-    def simple_year(yields: dict[str, Any], key: str, template: str, suffix: str) -> list[Callable[[], None]]:
+    def simple_year(yields: dict[str, Any], key: str, template: str, suffix: str,
+                    twin: str | None = None) -> list[Callable[[], None]]:
         """The row of a simple yield of the year, drawn when the first page shows it as the third link of its
         row, with its range row when both ends have a figure. Its footnotes are taken first, like the
-        others'."""
+        others'. ``twin`` is the key of its own-cash twin: when the table draws that one too, the group
+        stays open so that the twin never opens a part alone."""
         if key not in drawn_simple(yields):
             return []
         cell = yields[key]
@@ -1242,7 +1244,8 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
             low, high = yields.get(f"{key}_range_low"), yields.get(f"{key}_range_high")
             if has_value(low) and has_value(high):
                 add_range(key, yields, suffix)
-            close()
+            if twin is None or twin not in drawn_simple(own_yields):
+                close()
 
         return [draw]
 
@@ -1251,7 +1254,8 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
         drawn += simple(market["yields"], twin, key, label, template, whole)
         drawn += simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY)
     for tag, template in (("adjusted", SIMPLE_YEAR_NOTE), ("conservative", SIMPLE_YEAR_BEFORE_LEASES_NOTE)):
-        drawn += simple_year(market["yields"], f"fcf_simple_yield_{tag}_year", template, whole)
+        drawn += simple_year(market["yields"], f"fcf_simple_yield_{tag}_year", template, whole,
+                             twin=f"fcf_simple_yield_{tag}_own_cash_year")
         drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, OWN_CASH_ONLY)
 
     add("Precio", market["price"], "plain")

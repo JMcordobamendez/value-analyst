@@ -32164,3 +32164,12 @@ old = '''        "Rentabilidad FCF normalizado antes de arrendamientos sobre VE 
 new = '''        "Rentabilidad FCF normalizado sobre VE ajustado con arrendamientos",'''
 tests = ["tests/test_report_fcf.py"]
 note = "the with-leases normalised yield has two labels again: the report's and the comparison's"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''            if twin is None or twin not in drawn_simple(own_yields):
+                close()'''
+new = '''            close()'''
+tests = ["tests/test_report_fcf.py"]
+note = "the whole-cash simple yield of the year closes its group: its own-cash twin can open an annex part alone"

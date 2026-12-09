@@ -852,6 +852,19 @@ def test_no_part_of_a_market_with_the_third_rung_starts_with_a_range_row(
     assert [x for part in tables.values() for x in labels(part)] == labels(market_table(analysis))
 
 
+@pytest.mark.parametrize("budget", [40, 48, 49, 50, 56, 57, 58, 59, 61])
+def test_no_part_of_a_market_with_the_third_rung_starts_with_an_own_cash_twin(monkeypatch, budget):
+    from valor import report
+
+    monkeypatch.setattr(report, "MARKET_BUDGET", budget)
+    analysis = third_link(yields_run(company=company(own_cash={"2023": ENTRY})))
+    tables = report.market_tables(analysis)
+    assert len(tables) > 1
+    for part in tables.values():
+        assert not labels(part)[0].endswith("(solo caja propia)"), (budget, labels(part)[0])
+    assert [x for part in tables.values() for x in labels(part)] == labels(market_table(analysis))
+
+
 def test_a_range_with_one_end_a_gap_is_not_written_on_the_first_page():
     from valor.report import range_suffix
 
