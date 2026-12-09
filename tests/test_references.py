@@ -214,7 +214,8 @@ def is_range_end(ref_id: str) -> bool:
     """An end of the range of a yield of the normalised FCF (Plan 9). The market table prints the two ends
     of a range in ONE cell («15,0 % QE (2019) – 18,9 % QE (2023)»), so an end alone is never a cell: it is
     checked as part of its range row (``test_the_text_of_each_range_end_is_inside_its_printed_range_row``)."""
-    return ref_id.startswith("market.fcf_normalised_") and "_range_" in ref_id
+    return (ref_id.startswith(("market.fcf_normalised_", "market.fcf_simple_yield_"))
+            and "_range_" in ref_id)
 
 
 def _cells(tables: dict) -> set[str]:
@@ -261,6 +262,9 @@ def test_the_five_normalised_yields_are_quotable_and_are_cells_of_the_market_tab
 def test_the_exemption_of_the_range_ends_is_exactly_the_ends():
     assert is_range_end("market.fcf_normalised_yield_adjusted_range_low")
     assert is_range_end("market.fcf_normalised_total_capex_yield_conservative_own_cash_range_high")
+    assert is_range_end("market.fcf_simple_yield_adjusted_year_range_low")
+    assert is_range_end("market.fcf_simple_yield_conservative_own_cash_year_range_high")
+    assert not is_range_end("market.fcf_simple_yield_adjusted_year")
     assert not is_range_end("market.fcf_normalised_yield_adjusted")
     assert not is_range_end("market.fcf_normalised_yield_conservative_own_cash")
     assert not is_range_end("market.fcf_yield_adjusted_last5")

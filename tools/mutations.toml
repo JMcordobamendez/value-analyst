@@ -31941,3 +31941,101 @@ old = '''    return {"net_profit": g.v("net_profit", y), "da": g.v("da_total", y
 new = '''    return {"net_profit": g.v("net_profit", y), "da": g.opt("da_total", y),'''
 tests = ["tests/test_fcf_normalised_golden.py"]
 note = "an untagged combined D&A is read as a zero instead of a gap: Diageo (ESEF) loses its reason da_total not_tagged and the figure is built without it"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    return f" (entre {_bare_pct(low)} y {_bare_pct(high)} en {years})"'''
+new = '''    return f" (entre {_bare_pct(high)} y {_bare_pct(low)} en {years})"'''
+tests = ["tests/test_report.py", "tests/test_summary_fcf.py"]
+note = "replaces the p9-13 row «the range is written from the high end to the low end» after the ends were written bare"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/keyfigures.py"
+old = '''            choice = replace(choice, footnotes=(*choice.footnotes, (CYCLICAL_NOTE.format(n=years_used), ())))'''
+new = '''            choice = replace(choice, footnotes=((CYCLICAL_NOTE.format(n=years_used), ()), *choice.footnotes))'''
+tests = ["tests/test_keyfigures.py"]
+note = "replaces the p9-13 row «the cyclical note comes before the note of the link that fell through» after the note counted the years of the range shown"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            and not (has_value(second) and "C" not in split_mark(str((second or {}).get("mark") or "")))'''
+new = '''            and not has_value(second) is False'''
+tests = ["tests/test_report_fcf.py"]
+note = "replaces the p9-13 row «the simple yield is drawn although the second link has a figure» after the third link's own mark was checked on the next line"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            and not (has_value(second) and "C" not in split_mark(str((second or {}).get("mark") or "")))'''
+new = '''            and not has_value(second)'''
+tests = ["tests/test_report_fcf.py"]
+note = "replaces the p9-13 row «a second link refused for its combined accounts hides the third from the table» after the third link's own mark was checked on the next line"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            and "C" not in split_mark(str(yields[key].get("mark") or "")))  # as the first page refuses it'''
+new = '''            )'''
+tests = ["tests/test_report_fcf.py"]
+note = "the third link with combined accounts (mark C) is drawn in the market table although the first page refuses it"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            drawn |= {f"{key}_range_low", f"{key}_range_high"}'''
+new = '''            pass'''
+tests = ["tests/test_report_fcf.py"]
+note = "the range ends of the simple yield of the year are not quotable"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''        if has_value(yields.get(f"{key}_range_low")) and has_value(yields.get(f"{key}_range_high")):
+            drawn |='''
+new = '''        if has_value(yields.get(f"{key}_range_low")) or has_value(yields.get(f"{key}_range_high")):
+            drawn |='''
+tests = ["tests/test_report_fcf.py"]
+note = "the range ends of the simple yield of the year are quotable with only one end that has a figure"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    second = yields.get(f"fcf_normalised_total_capex_yield_{tag}{own}")'''
+new = '''    second = yields.get(f"fcf_normalised_total_capex_yield_{tag}")'''
+tests = ["tests/test_report_fcf.py"]
+note = "the second link of an own-cash twin is read from the whole-cash key"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            add(_yield_label(key, cell, last) + suffix, cell, "pct", ev=True, footnotes=refs)'''
+new = '''            add(_yield_label(key, cell, last) + suffix, cell, "pct", ev=False, footnotes=refs)'''
+tests = ["tests/test_report_fcf.py"]
+note = "the third-rung row is not one of the rows of the balance line"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''            if has_value(low) and has_value(high):
+                add_range(key, yields, suffix)
+            close()'''
+new = '''            close()
+            if has_value(low) and has_value(high):
+                add_range(key, yields, suffix)'''
+tests = ["tests/test_report_fcf.py"]
+note = "a page may be cut between the simple yield of the year and its range row"
+
+[[mutation]]
+task = "p9-13"
+file = "src/valor/report.py"
+old = '''    if not (has_value(low) and has_value(high)):
+        return ""
+    years = year_ranges((low.get("detail")'''
+new = '''    if not (has_value(low) or has_value(high)):
+        return ""
+    years = year_ranges((low.get("detail")'''
+tests = ["tests/test_report_fcf.py"]
+note = "replaces the p9-13 row «a range with one end is written»: the test asserts the output, the old one died by a crash"

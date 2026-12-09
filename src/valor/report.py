@@ -1081,7 +1081,8 @@ def _third_link(yields: dict[str, Any], key: str) -> bool:
     first = yields.get(f"fcf_normalised_yield_{tag}{own}")
     second = yields.get(f"fcf_normalised_total_capex_yield_{tag}{own}")
     return (first is not None and not has_value(first) and not is_rule(first)  # an old analysis has none
-            and not (has_value(second) and "C" not in split_mark(str((second or {}).get("mark") or ""))))
+            and not (has_value(second) and "C" not in split_mark(str((second or {}).get("mark") or "")))
+            and "C" not in split_mark(str(yields[key].get("mark") or "")))  # as the first page refuses it
 
 
 def drawn_simple(yields: dict[str, Any]) -> set[str]:
@@ -1099,8 +1100,13 @@ def drawn_simple(yields: dict[str, Any]) -> set[str]:
 def note_yields(yields: dict[str, Any]) -> dict[str, Any]:
     """The yields of ``market.yields`` (or of ``market.own_cash.yields``) that are part of the note: the
     table, the list of unknowns and the references read this one helper, so what the note can quote is
-    what a table prints. A simple yield is part of it only when ``drawn_simple`` says a table draws it."""
+    what a table prints. A simple yield is part of it only when ``drawn_simple`` says a table draws it,
+    and the two ends of the range of a simple yield of the year only when both have a figure (the row the
+    table draws under it)."""
     drawn = drawn_simple(yields)
+    for key in [k for k in drawn if YEAR_SIMPLE.fullmatch(k)]:
+        if has_value(yields.get(f"{key}_range_low")) and has_value(yields.get(f"{key}_range_high")):
+            drawn |= {f"{key}_range_low", f"{key}_range_high"}
     return {key: cell for key, cell in yields.items()
             if not key.startswith("fcf_simple_yield_") or key in drawn}
 

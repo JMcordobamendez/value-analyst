@@ -749,14 +749,38 @@ def test_the_simple_yield_of_the_year_is_not_drawn_while_the_first_page_shows_an
     assert drawn_simple(rule["market"]["yields"]) == {"fcf_simple_yield_adjusted_year"}
 
 
-def test_the_simple_yield_of_the_year_is_quotable_and_its_range_ends_are_not():
+def test_the_simple_yield_of_the_year_is_quotable_and_its_range_ends_are_quotable_too():
     from valor.report import note_yields
 
     analysis = third_link(run())
     kept = note_yields(analysis["market"]["yields"])
-    assert "fcf_simple_yield_adjusted_year" in kept and "fcf_simple_yield_conservative_year" in kept
-    assert not [k for k in kept if k.startswith("fcf_simple_yield") and "_range_" in k]
+    for tag in ("adjusted", "conservative"):
+        for suffix in ("", "_range_low", "_range_high"):
+            assert f"fcf_simple_yield_{tag}_year{suffix}" in kept
     assert "fcf_simple_yield_adjusted_year" not in note_yields(run()["market"]["yields"])
+    assert not [k for k in note_yields(run()["market"]["yields"]) if k.startswith("fcf_simple_yield_")
+                and k.endswith(("_range_low", "_range_high"))]
+
+
+def test_the_range_ends_of_the_simple_yield_of_the_year_are_quotable_only_as_a_pair_and_with_their_year():
+    from valor.report import note_yields
+
+    analysis = third_link(run())
+    yields = analysis["market"]["yields"]
+    yields["fcf_simple_yield_adjusted_year_range_high"] = {
+        "value": None, "mark": "—", "status": "missing",
+        "reason": "insufficient_history:needs_3_meaningful_years"}
+    kept = note_yields(yields)
+    assert "fcf_simple_yield_adjusted_year" in kept
+    assert "fcf_simple_yield_adjusted_year_range_low" not in kept
+    assert "fcf_simple_yield_adjusted_year_range_high" not in kept
+    assert "fcf_simple_yield_conservative_year_range_low" in kept
+    stale = third_link(run())["market"]["yields"]  # the ends of a simple yield that is not drawn
+    stale["fcf_normalised_yield_adjusted"] = run()["market"]["yields"]["fcf_normalised_yield_adjusted"]
+    kept = note_yields(stale)
+    assert "fcf_simple_yield_adjusted_year" not in kept
+    assert "fcf_simple_yield_adjusted_year_range_low" not in kept
+    assert "fcf_simple_yield_adjusted_year_range_high" not in kept
 
 
 def test_a_second_link_refused_for_its_combined_accounts_leaves_the_third_in_the_table():
@@ -769,6 +793,73 @@ def test_a_second_link_refused_for_its_combined_accounts_leaves_the_third_in_the
     clean["market"]["yields"]["fcf_normalised_total_capex_yield_adjusted"] = {
         "value": D("0.0555"), "mark": "Q", "status": "official", "detail": {"fiscal_year": 2023}}
     assert "Rentabilidad FCF simple sobre VE ajustado (2023)" not in labels(market_table(clean))
+
+
+def test_a_third_link_marked_c_is_refused_in_the_market_table_and_the_references_like_on_the_first_page():
+    from test_references import stubs
+
+    from valor.references import build_references
+
+    marked = third_link(run())
+    without = third_link(run())
+    for tag in ("adjusted", "conservative"):
+        key = f"fcf_simple_yield_{tag}_year"
+        marked["market"]["yields"][key]["mark"] = "QC"
+        for suffix in ("", "_range_low", "_range_high"):
+            del without["market"]["yields"][key + suffix]
+    assert "Rentabilidad FCF simple" not in market_table(marked)
+    assert market_table(marked) == market_table(without)
+    _, accounts, graham, latest = stubs()
+    refs = build_references(marked, accounts, graham, latest)
+    assert not [i for i in refs if "fcf_simple_yield" in i]
+
+
+def test_an_own_cash_twin_whose_second_link_has_a_figure_does_not_draw_its_third_rung():
+    analysis = third_link(yields_run(company=company(own_cash={"2023": ENTRY})))
+    own = analysis["market"]["own_cash"]["yields"]
+    own["fcf_normalised_total_capex_yield_adjusted_own_cash"] = {
+        "value": D("0.0555"), "mark": "Q", "status": "official", "detail": {"fiscal_year": 2023}}
+    names = labels(market_table(analysis))
+    assert "Rentabilidad FCF simple sobre VE ajustado (2023)" in names  # the whole cash has gaps
+    assert "Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)" not in names
+    assert "Rentabilidad FCF simple sobre VE conservador (2023) (solo caja propia)" in names
+
+
+def test_the_third_rung_is_one_of_the_rows_of_the_balance_line():
+    analysis = third_link(run())
+    for tag in ("adjusted", "conservative"):
+        analysis["market"]["yields"][f"fcf_simple_yield_{tag}_year"]["detail"].update(
+            {"balance_sheet_date": "2023-12-31", "lag_months": "3.0"})
+    line = next(x for x in market_table(analysis).splitlines() if x.startswith("- Balance del 2023-12-31"))
+    assert "Rentabilidad FCF simple sobre VE ajustado (2023)" in line
+    assert "Rentabilidad FCF simple sobre VE conservador (2023)" in line
+
+
+@pytest.mark.parametrize("budget", [36, 40, 44, 48, 52, 56])
+def test_no_part_of_a_market_with_the_third_rung_starts_with_a_range_row(
+        monkeypatch, budget):
+    from valor import report
+
+    monkeypatch.setattr(report, "MARKET_BUDGET", budget)
+    analysis = third_link(yields_run(company=company(own_cash={"2023": ENTRY})))
+    tables = report.market_tables(analysis)
+    assert len(tables) > 1
+    for part in tables.values():
+        first = labels(part)[0]
+        assert not first.startswith("Rango"), first
+    assert [x for part in tables.values() for x in labels(part)] == labels(market_table(analysis))
+
+
+def test_a_range_with_one_end_a_gap_is_not_written_on_the_first_page():
+    from valor.report import range_suffix
+
+    gap = {"value": None, "reason": "missing_input:capex_ppe@2020", "notes": [], "flags": [], "inputs": [],
+           "detail": {}, "mark": "—"}
+    low = {"value": D("0.05"), "mark": "✓", "notes": [], "flags": [], "inputs": [],
+           "detail": {"fiscal_year": 2021, "years_used": [2019, 2020, 2021]}}
+    for ends in ((gap, low), (low, gap), (gap, gap), None):
+        assert outcome(lambda ends=ends: range_suffix(ends, Notes(2014))) == ""
+    assert outcome(lambda: range_suffix((low, low), Notes(2014))) == " (entre 5,0 % y 5,0 % en 2019-2021)"
 
 
 def test_the_simple_yield_of_the_year_has_no_range_row_when_the_page_prints_no_range():
