@@ -250,7 +250,6 @@ def test_a_gap_left_by_a_removed_override_is_not_a_figure_carrying_it(env):
     live = new(s, chart)
     gone = remove_override(s, new(s, chart, key="acme:Gone").id)
     gap = fact(gone.id, removed=True, concept="acme:Gone")
-    assert override_effects([gone], [gap])[gone.id] == override_effects([gone], [])[gone.id]
     assert override_effects([replace(gone, removed_at=None)], [gap])[gone.id]["figures"] == 0
     assert override_effects([live], [fact(live.id, removed=True)])[live.id]["figures"] == 0
     still = override_effects([replace(gone, removed_at=None)], [fact(gone.id), gap])

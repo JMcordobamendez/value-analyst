@@ -1780,3 +1780,34 @@ def test_an_extension_concept_an_override_maps_is_no_bridge_in_the_sec_fetch(cap
         "2020-10-01", "--to", "2021-09-30", "--reason", "seeded: mapped by the skill")
     code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
     assert code == 0 and 2021 in rep["inconsistent_years"]
+
+
+def test_a_removed_override_is_listed_until_the_next_fetch_leaves_only_gaps(capsys, env):
+    """The real round trip of a paid run: remove, fetch again, and the gaps are not a carried figure."""
+    from valor.cli import RETIRED_WHY, _overrides_in_force, build_context
+    from valor.config import load_config
+
+    def in_force():
+        ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
+        try:
+            company = ctx.store.company("ACME")
+            facts = ctx.store.facts(company.company_id)
+            return _overrides_in_force(ctx, company, facts), facts
+        finally:
+            ctx.store.close()
+
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, created = run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
+    assert ebit_2021(capsys, env)["value"] == "33000000"
+    [row], _ = in_force()
+    assert (row["id"], row["effect"]) == (created["id"], "applied") and row["figures"] > 0
+
+    run(capsys, env, "override", "remove", str(created["id"]))
+    [row], _ = in_force()  # removed, not fetched again: the figures still carry it
+    assert (row["effect"], row["why"]) == ("removed", RETIRED_WHY) and row["figures"] > 0
+
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    rows, facts = in_force()
+    gaps = [f for f in facts if f.detail and f.detail.get("override_id") == created["id"]]
+    assert gaps and all(f.detail["removed"] is True and f.value is None for f in gaps)
+    assert rows == []  # nothing carries it any more: the report does not list it
