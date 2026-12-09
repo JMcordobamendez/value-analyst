@@ -1,11 +1,13 @@
 """«FCF normalizado» on the frozen data (Plan 9, Task 17).
 
-Every figure below is the one computed by hand from the printed statements of each company (the spec's table
-of «Measured on the frozen data», recomputed with the rules of Part A), in millions of the reporting
-currency. The engine's figure must agree to the thousandth where the hand figure is written to the thousandth
-(the maintenance capex is an estimate with fractions) and to the unit where it is written as a whole number
-because the statements are in whole millions. Micron 2021 (24 of gain on disposal, never read in print) is
-not pinned.
+Every figure below is the one computed by hand from the filed figures of each company (the spec's table of
+«Measured on the frozen data», recomputed with the rules of Part A), in millions of the reporting currency.
+The one input that is not a filed figure is the maintenance capex: it is the engine's Greenwald estimate on
+its own ``revenue`` line (for Walmart, its net sales), reproduced by hand from the same filed figures; the
+rest is added up by hand. The engine's figure must agree to the thousandth where the hand figure is written
+to the thousandth (the estimate has fractions) and to the unit where it is written as a whole number because
+the statements are in whole millions. Micron 2021 (24 of gain on disposal, never read in print) is not
+pinned.
 """
 
 from __future__ import annotations
@@ -28,7 +30,6 @@ from valor.metrics.normalised import BRIDGE_ROWS
 D = Decimal
 M = 10**6
 THOUSANDTH = D("0.0006")  # a figure written to the thousandth, as the probe printed it
-UNIT = D("0.5")           # a figure the statements print in whole millions
 INDITEX = "lei:549300TTCXZOGZM2EY83"
 UNILEVER = "lei:549300MKFYEKVRWML317"
 
@@ -38,9 +39,21 @@ US = {
     "WMT": {2022: "13470.119", 2023: "11159.481", 2024: "12687.243", 2025: "14026.768", 2026: "14845.299"},
     "MU": {2022: "7497.144", 2023: "-5708", 2024: "4660", 2025: "12751", 2026: "89703"},
 }
-# cash FCF over normalised, as the percent the spec prints: the last five years and the last three
-CONTRAST = {"AAPL": (102, 101, False, "last5"), "KO": (92, 72, True, "last3"),
-            "WMT": (133, 139, True, "last5"), "MU": (95, 96, False, "last5")}
+# The cash FCF (cash from operations less the lease principal less the maintenance capex), by hand from the
+# filed figures: KO 2021 is 12,625 - 631 (half of the 1,262 of depreciation: the floor binds) = 11,994 and
+# 2022 is 11,018 - 562.5 = 10,455.5; the other years add the estimate's fraction (growth capex over the
+# average of PP&E to revenue times the rise of revenue). Walmart: 24,181 - 538 (finance lease principal)
+# - 11,022.881 = 12,620.119 in the year to January 2022, and so on.
+CASH = {
+    "KO": {2021: "11994", 2022: "10455.5", 2023: "10339.214", 2024: "5015.987", 2025: "5480.556"},
+    "WMT": {2022: "12620.119", 2023: "17763.481", 2024: "20290.243", 2025: "17339.768", 2026: "19937.299"},
+}
+# cash FCF over normalised, as the percent the spec prints to the unit (102, 92, 133, 95 ...), here to a
+# tenth: the last five years, the last three, whether they are apart and the window shown. The ratio must be
+# within 0.05 of it (Walmart's last three years are 138.518 %: 0.018 from a step of the rounded figure).
+CONTRAST = {"AAPL": ("102.4", "100.9", False, "last5"), "KO": ("92.1", "72.1", True, "last3"),
+            "WMT": ("132.9", "138.5", True, "last5"), "MU": ("95.3", "96.2", False, "last5")}
+PERCENT_BAND = D("0.05")
 
 
 class Folder:
@@ -96,6 +109,11 @@ def by_ticker(tmp_path_factory):
 def test_the_figure_of_every_year_is_the_one_computed_by_hand_from_the_statements(by_ticker):
     for ticker, expected in US.items():
         assert_figures(by_ticker[ticker], "fcf_normalised", expected)
+
+
+def test_the_cash_fcf_of_coca_cola_and_walmart_is_the_figure_of_the_spec_table_year_by_year(by_ticker):
+    for ticker, expected in CASH.items():
+        assert_figures(by_ticker[ticker], "fcf", expected)
 
 
 def test_the_rows_of_the_bridge_add_up_to_the_figure_in_every_pinned_year(by_ticker):
@@ -163,8 +181,9 @@ def test_the_contrast_of_each_company_is_the_one_of_the_spec_table(by_ticker):
     for ticker, (five, three, apart, shown) in CONTRAST.items():
         block = by_ticker[ticker]["fcf_contrast"]
         assert block["pair"] == "cash_vs_normalised", ticker
-        assert (round(D(block["last5"]["ratio"]["value"]) * 100),
-                round(D(block["last3"]["ratio"]["value"]) * 100)) == (five, three), ticker
+        for window, want in (("last5", five), ("last3", three)):
+            percent = D(block[window]["ratio"]["value"]) * 100
+            assert abs(percent - D(want)) < PERCENT_BAND, (ticker, window, percent)
         assert (block["apart"], block["shown"]) == (apart, shown), ticker
     ko = by_ticker["KO"]["fcf_contrast"]
     assert (ko["last5"]["apart"], ko["last3"]["apart"]) == (False, True)  # apart only by the last three years
@@ -222,7 +241,7 @@ def inditex(tmp_path_factory):
 
 def test_inditex_has_the_figure_only_with_the_whole_capex_and_before_leases(inditex):
     assert_figures(inditex, "fcf_normalised_total_capex_before_leases",
-                   {2021: "5018", 2022: "5606", 2023: "6516", 2024: "6319", 2025: "6689"}, UNIT)
+                   {2021: "5018", 2022: "5606", 2023: "6516", 2024: "6319", 2025: "6689"}, D(0))
     for year in range(2021, 2026):
         for name in ("fcf_normalised", "fcf_normalised_before_leases"):  # no maintenance capex to estimate
             assert cell(inditex, "cash", name, year)["value"] is None, (name, year)
@@ -274,6 +293,16 @@ def test_unilever_and_diageo_20f_have_the_figure_of_2020_and_a_gap_after_it(tmp_
             assert cell(out, "cash", "fcf_normalised", year)["value"] is None, (ticker, year)
 
 
+def test_diageo_esef_has_no_figure_in_any_year_because_it_does_not_tag_its_da_total(tmp_path):
+    folder = Folder(tmp_path, esef_cache("DIAGEO"), "213800ZVIELEA55JMJ32", "--isin", "GB0002374006")
+    out = folder.metrics("lei:213800ZVIELEA55JMJ32")
+    for year in range(2022, 2027):  # the only D&A it tags is a combined one the mapping does not read
+        for name in ("fcf_normalised", "fcf_normalised_total_capex"):
+            gap = cell(out, "cash", name, year)
+            assert gap["value"] is None, (name, year)
+            assert gap["reason"] == f"missing_input:da_total@{year}(not_tagged)", (name, year)
+
+
 def test_an_ifrs_filer_that_tags_its_principal_only_with_an_extension_has_a_gap_until_an_override(tmp_path):
     folder = Folder(tmp_path, esef_cache("UNILEVER"), "549300MKFYEKVRWML317", "--isin", "GB00BVZK7T90")
     before = folder.metrics(UNILEVER)
@@ -293,4 +322,7 @@ def test_an_ifrs_filer_that_tags_its_principal_only_with_an_extension_has_a_gap_
         assert cell(after, "cash", "fcf_simple", year)["value"] is not None, year
     code, accounts = folder.run("accounts", UNILEVER, "--years", "12")
     principal = {line["line_item"]: line["values"] for line in accounts["lines"]}["lease_principal_paid"]
-    assert abs(D(principal["2021"]["value"])) == 464 * M  # the extension's 464 millions of 2021
+    # the extension's 464 millions of 2021, paid out: stored negative, as every payment of the chart
+    assert principal["2021"]["value"] == str(-464 * M)
+    # 2021 by hand: 7,972 of cash from operations - 1,108 of PP&E - 232 of intangibles - 464 of principal
+    assert D(cell(after, "cash", "fcf_simple", 2021)["value"]) == 6168 * M

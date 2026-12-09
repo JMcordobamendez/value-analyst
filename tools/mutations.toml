@@ -31893,3 +31893,51 @@ old = '''RECUR_YEARS, RECUR_MIN = 5, 3  # impairments in three of the last five 
 new = '''RECUR_YEARS, RECUR_MIN = 5, 6  # impairments in three of the last five stored years recur'''
 tests = ["tests/test_fcf_normalised_golden.py"]
 note = "the habitual impairments of Coca-Cola, Micron and Inditex carry no note"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/analysis.py"
+old = '''            f"fcf_yield_adjusted_{key}", norm["fcf"][key], evs["adjusted"])'''
+new = '''            f"fcf_yield_adjusted_{key}", norm["fcf"][key], evs["conservative"])'''
+tests = ["tests/test_fcf_keys_unchanged.py"]
+note = "the cash yield over the adjusted EV is taken over the conservative one: the yields that keep their key are pinned by digest"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/analysis.py"
+old = '''    norm = {"fcf": normalised("fcf", per_year(capex.fcf), judgement=fcf_window),'''
+new = '''    norm = {"fcf": normalised("fcf", per_year(capex.fcf_simple), judgement=fcf_window),'''
+tests = ["tests/test_fcf_keys_unchanged.py"]
+note = "the cash means (fcf_cash_means) are taken over the simple FCF instead of the cash one"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/overrides.py"
+old = '''        sign = concept_sign(line_item) if concept_sign and key_kind_of(key) == "concept" else 1'''
+new = '''        sign = -concept_sign(line_item) if concept_sign and key_kind_of(key) == "concept" else 1'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "the sign of a stored override principal flips: the payment is stored positive (the old abs() let it pass)"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/capex.py"
+old = '''    return calc(f"fcf@{y}", lambda cfo, lease, maintenance: cfo - lease - maintenance,'''
+new = '''    return calc(f"fcf@{y}", lambda cfo, lease, maintenance: cfo + lease - maintenance,'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "the lease principal is added to the cash FCF instead of charged: Walmart's cash column moves and nothing of the normalised figure does"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/capex.py"
+old = '''    if g.v("dep_ppe", y).reason == NOT_TAGGED:'''
+new = '''    if False:'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "the floor never falls back on the combined D&A: Walmart's maintenance capex and cash FCF move (Walmart tags no depreciation of its own)"
+
+[[mutation]]
+task = "p9-17"
+file = "src/valor/metrics/normalised.py"
+old = '''    return {"net_profit": g.v("net_profit", y), "da": g.v("da_total", y),'''
+new = '''    return {"net_profit": g.v("net_profit", y), "da": g.opt("da_total", y),'''
+tests = ["tests/test_fcf_normalised_golden.py"]
+note = "an untagged combined D&A is read as a zero instead of a gap: Diageo (ESEF) loses its reason da_total not_tagged and the figure is built without it"

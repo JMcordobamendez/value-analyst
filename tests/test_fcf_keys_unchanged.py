@@ -15,15 +15,22 @@ import io
 import json
 import shutil
 from contextlib import redirect_stdout
+from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from golden_support import golden_cache
+from golden_support import GOLDEN, golden_cache
 from test_pluxee_golden import FETCH as PLUXEE_FETCH
-from test_pluxee_golden import GOLDEN as PLUXEE_GOLDEN
+from test_pluxee_golden import OFFICIAL as PLUXEE_OFFICIAL
+from test_pluxee_golden import QUOTE as PLUXEE_QUOTE
+from test_pluxee_golden import _cache as pluxee_cache
 
+import valor.quote as market
 from valor import cli
+from valor.fx import parse_ecb
+from valor.store import QuoteRow, Store
 
 D = Decimal
 M = 10**6
@@ -33,18 +40,46 @@ NEW_OR_GONE = {"growth": {"fcf_yoy", "fcf_cagr3", "fcf_cagr5", "fcf_cagr10", "fc
                "cash": {"fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
                         "fcf_normalised_total_capex_before_leases"}}
 GROUPS = ("returns", "cash", "solidity", "growth", "per_share")
+# The yields of the base whose key is still there: the cash ones (the means over the cash FCF) and the ones
+# of the simple FCF. The ``fcf_normalised_*_yield_*`` keys of this plan are not among them.
+OLD_YIELDS = ("fcf_simple_yield_adjusted_last5", "fcf_simple_yield_conservative_last5",
+              "fcf_yield_adjusted_full", "fcf_yield_adjusted_last5", "fcf_yield_adjusted_with_leases_full",
+              "fcf_yield_adjusted_with_leases_last5", "fcf_yield_conservative_full",
+              "fcf_yield_conservative_last5")
+# The stores of the two fixtures hold no quote, and without one every yield is the reason «no quote»: one is
+# stored by hand so that the yields have a value (Apple) or the reason of a missing input that is not the
+# quote (Pluxee, which also gets the count of shares that its annual report would give, the one the Pluxee
+# golden tests use). The clock is fixed so that the age of the quote and of the count is not today's.
+NOW = datetime(2026, 11, 19, 10, 0, tzinfo=UTC)
+APPLE_QUOTE = QuoteRow("sec:0000320193", "2026-10-22T09:00:00", "agreed", Decimal("250"), "USD", "2026-10-20",
+                       None, {"reason": None})
 
 
-def metrics_of(root: Path, cache: Path, ticker: str, *fetch: str) -> dict:
+def run_cli(env: dict, *argv: str) -> dict:
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = cli.main(list(argv), env=env)
+    out = json.loads(buf.getvalue())
+    assert code == 0, out
+    return out
+
+
+def metrics_of(root: Path, cache: Path, ticker: str, *fetch: str, quote: QuoteRow,
+               official: dict | None = None, usd: bool = False) -> dict:
     env = {"VALOR_DATA_DIR": str(root / "data"), "VALOR_OFFLINE": "1"}
     shutil.copytree(cache, root / "data" / "cache")
-    for argv in (("fetch", *fetch, "--years", "12"), ("metrics", ticker, "--years", "12")):
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            code = cli.main(list(argv), env=env)
-        out = json.loads(buf.getvalue())
-        assert code == 0, out
-    return out
+    run_cli(env, "fetch", *fetch, "--years", "12")
+    store = Store(root / "data" / "valor.sqlite")
+    if usd:
+        store.replace_fx("USD", parse_ecb((GOLDEN / "quotes" / "USD-ecb.csv").read_bytes()), "2026-10-22")
+    if official:
+        company = store.company(quote.company_id)
+        store.upsert_company(replace(company, detail={**(company.detail or {}), "official_count": official}))
+    store.add_quote(quote)
+    store.close()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(market, "now", lambda: NOW)
+        return run_cli(env, "metrics", ticker, "--years", "12")
 
 
 def shown(cell: dict) -> str | None:
@@ -59,6 +94,13 @@ def condensed(out: dict) -> dict[str, dict]:
         result[group] = {key: {year: shown(cell) for year, cell in cells.items()}
                          for key, cells in out["series"][group].items()
                          if key not in NEW_OR_GONE.get(group, ())}
+    # the yields that kept their key, and the means of the cash FCF (``normalised_fcf`` before this plan: the
+    # same content under another name, with the judgement of the window beside it)
+    yields = out["market"]["yields"]
+    result["yields"] = {key: shown(yields[key]) for key in OLD_YIELDS}
+    means = out["fcf_cash_means"]
+    result["fcf_cash_means"] = {name: {window: shown(cell) for window, cell in means[name].items()}
+                                for name in ("fcf", "fcf_before_leases")} | {"judgement": means["judgement"]}
     for block in ("averages", "stability"):
         result[block] = {key: {name: shown(cell) for name, cell in cells.items()}
                          for key, cells in out[block].items()}
@@ -73,6 +115,8 @@ def cash_millions(out: dict, key: str, years) -> dict[int, Decimal]:
     return {y: D(out["series"]["cash"][key][str(y)]["value"]) / M for y in years}
 
 
+# The «yields» and «fcf_cash_means» groups were read on the base too (``ec17b50``, where the means are called
+# ``normalised_fcf``), with the quote of the fixtures above, and are the same on this branch.
 # SHA-256 of each condensed group, read on the base of the Plan 9 branch (the commit before its Task 1; the
 # fixtures of 2026-10-21 and 2026-11-18, ``valor metrics --years 12``). The values below were read on the
 # tree of the Plan 8 before its final fix (``0acb74c``): at execution time they are recomputed on the base
@@ -84,6 +128,8 @@ DIGESTS = {
         "solidity": "7af4a31725ea4810cb67d6eb93b18ee2dde7015038b150446e802448ae2fd608",
         "growth": "70f06498442e94534be19f983faf40299e68985ceb9c7d2142f8edc572e4c128",
         "per_share": "a1a5b0c4d580622dbde25cf40fcf550a1f80e599c1f41d4cdd4dc231a294565c",
+        "yields": "a6f6e542095445cfacecadc8b371bb1d844147141d481f222ef3fdd493a0be6b",
+        "fcf_cash_means": "4afd67a2c611d5cab65aa2b9014e3efc2c663817b51c55d5275e7bcedf0a3839",
         "averages": "71795470ffaf1f616d47de2a8f8b398c1732fe7c4c1e494701e56f174b8dc703",
         "stability": "733bd67eb49ea5bd895489e4b13e6eda8203c28f5b9bc78fb0bb6f39f55e9bde",
     },
@@ -93,6 +139,8 @@ DIGESTS = {
         "solidity": "0a9e6d7cab299503308ad927ac99ad2ab4595654e8d29acb82041d811837cfb7",
         "growth": "cd73b85cfb489cf3ff7f864a4b2d800e2cd959eee85d442885c588165b641423",
         "per_share": "1f96b58b559eaf09e4e9a505dd934e127fc99ed11bf0f6d75918b5fd9ed2cd5c",
+        "yields": "fd62755bffab2631d2bb7fa57ed6e1914bda149fa08eeaa5c6b19af2bd3df986",
+        "fcf_cash_means": "532f235181484823703fe9e2eef04752a4fb931655767a0e48631ce579d703da",
         "averages": "e942ed0a3576fe02a7c70387d15645ede204811b7f75e56c27f00d8d6d761042",
         "stability": "08e5480252ee24f11d96435527dbd05f13a0b695bf6c43de520285295f40a9fd",
     },
@@ -101,12 +149,14 @@ DIGESTS = {
 
 @pytest.fixture(scope="module")
 def apple(tmp_path_factory):
-    return metrics_of(tmp_path_factory.mktemp("apple"), golden_cache("AAPL"), "AAPL", "AAPL")
+    return metrics_of(tmp_path_factory.mktemp("apple"), golden_cache("AAPL"), "AAPL", "AAPL",
+                      quote=APPLE_QUOTE, usd=True)
 
 
 @pytest.fixture(scope="module")
 def pluxee(tmp_path_factory):
-    return metrics_of(tmp_path_factory.mktemp("pluxee"), PLUXEE_GOLDEN / "cache", "PLX", *PLUXEE_FETCH)
+    return metrics_of(tmp_path_factory.mktemp("pluxee"), pluxee_cache(), "PLX", *PLUXEE_FETCH,
+                      quote=PLUXEE_QUOTE, official=PLUXEE_OFFICIAL)
 
 
 def test_the_cash_fcf_of_apple_and_the_simple_fcf_of_pluxee_are_the_figures_of_before(apple, pluxee):
