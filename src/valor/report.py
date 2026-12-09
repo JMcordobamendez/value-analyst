@@ -1580,9 +1580,11 @@ BRIDGE_LABELS = (
     ("net_profit", "Beneficio neto consolidado"), ("da", "Amortizaciones y depreciaciones"),
     ("impairments", "Deterioros"), ("disposal_gains", "Plusvalías por ventas"),
     ("discontinued_ops", "Operaciones interrumpidas"), ("associates", "Asociadas"),
-    ("lease_principal", "Principal de arrendamientos"), ("capex", "Capex"),
+    ("lease_principal", "Principal de arrendamientos"), ("capex", "Capex de mantenimiento"),
     ("result", "FCF normalizado"))
 NOT_TAGGED_TEXT = "no etiquetado"
+WHOLE_CAPEX_TEXT = "este año, todo el capex"  # the capex row of a year whose figure is a whole-capex twin
+WHOLE_CAPEX_WHICH = ("fcf_normalised_total_capex", "fcf_normalised_total_capex_before_leases")
 WHICH_TEXT = "este año la cifra es «{name}»: las anteriores de la lista no tienen cifra"
 BRIDGE_TEXT = (
     "El FCF normalizado parte del beneficio contable y se fía de él: no corrige provisiones, cambios de"
@@ -1599,10 +1601,11 @@ BRIDGE_TEXT = (
 BRIDGE_NOTES = ("impairments_inside_da", "leases_inside_debt")  # the engine's own zeros: said under the table
 
 
-def _bridge_row(label: str, key: str, cells: Sequence[dict[str, Any] | None]) -> Row:
+def _bridge_row(label: str, key: str, cells: Sequence[dict[str, Any] | None],
+                whole_capex: Sequence[bool] = ()) -> Row:
     def row(notes: Notes) -> list[str]:
         texts = []
-        for cell in cells:
+        for i, cell in enumerate(cells):
             value = None if cell is None else cell.get("value")
             cell_notes = [] if cell is None else cell.get("notes", ())
             if key != "result" and value is not None and Decimal(str(value)) == 0 and any(
@@ -1619,6 +1622,8 @@ def _bridge_row(label: str, key: str, cells: Sequence[dict[str, Any] | None]) ->
             for code in BRIDGE_NOTES:
                 if code in cell_notes:
                     text += f" [{notes.reason(code)}]"
+            if key == "capex" and value is not None and i < len(whole_capex) and whole_capex[i]:
+                text += f" [{notes.ref(WHOLE_CAPEX_TEXT)}]"
             which = ((cell or {}).get("detail") or {}).get("which")
             if key == "result" and value is not None and which and which != "fcf_normalised":
                 text += f" [{notes.ref(WHICH_TEXT.format(name=name_es(which)))}]"
@@ -1635,7 +1640,10 @@ def bridge_tables(analysis: dict[str, Any]) -> dict[str, str]:
     if not group:
         return {}
     years = [str(y) for y in analysis["fiscal_years"]]
-    rows = [_bridge_row(label, key, [group[key].get(y) for y in years]) for key, label in BRIDGE_LABELS]
+    whole = [((group["result"].get(y) or {}).get("detail") or {}).get("which") in WHOLE_CAPEX_WHICH
+             for y in years]  # the capex of the figure the year prints is the whole capex
+    rows = [_bridge_row(label, key, [group[key].get(y) for y in years], whole)
+            for key, label in BRIDGE_LABELS]
     unit = f"millones de {analysis['currency']}"
     return paged("fcf_bridge", f"Del beneficio al FCF normalizado ({unit})", ["Término", *years], rows,
                  [BRIDGE_TEXT], first_year=first_stored_year(analysis))

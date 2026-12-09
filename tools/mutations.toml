@@ -32124,3 +32124,35 @@ old = '''"DebtSecurities",
 new = '''"DebtSecurities")'''
 tests = ["tests/test_adjustments.py"]
 note = "«MarketableSecurities» leaves the NEVER_WORDS: a name of the financial-instrument families is a hint again"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''("capex", "Capex de mantenimiento"),'''
+new = '''("capex", "Capex"),'''
+tests = ["tests/test_report_bridge.py"]
+note = "the bridge row of the maintenance capex is labelled like the cash table's whole «Capex»"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''WHOLE_CAPEX_WHICH = ("fcf_normalised_total_capex", "fcf_normalised_total_capex_before_leases")'''
+new = '''WHOLE_CAPEX_WHICH = ("fcf_normalised_total_capex",)'''
+tests = ["tests/test_report_bridge.py"]
+note = "the whole-capex twin before leases is not told as whole capex in the bridge"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''            if key == "capex" and value is not None and i < len(whole_capex) and whole_capex[i]:'''
+new = '''            if key != "result" and value is not None and i < len(whole_capex) and whole_capex[i]:'''
+tests = ["tests/test_report_bridge.py"]
+note = "every row of a whole-capex year, not only the capex one, says «este año, todo el capex»"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/report.py"
+old = '''            if key == "capex" and value is not None and i < len(whole_capex) and whole_capex[i]:'''
+new = '''            if key == "capex" and value is not None and i < len(whole_capex):'''
+tests = ["tests/test_report_bridge.py"]
+note = "the capex of every year says it is the whole capex, whichever figure the year prints"

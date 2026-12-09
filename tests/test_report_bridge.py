@@ -64,11 +64,11 @@ def test_the_table_follows_the_figure_from_the_profit_in_the_order_of_the_formul
     labels = [x.split("|")[1].strip() for x in table.splitlines() if x.startswith("| ")][1:]
     assert labels == ["Beneficio neto consolidado", "Amortizaciones y depreciaciones", "Deterioros",
                       "Plusvalías por ventas", "Operaciones interrumpidas", "Asociadas",
-                      "Principal de arrendamientos", "Capex", "FCF normalizado"]
+                      "Principal de arrendamientos", "Capex de mantenimiento", "FCF normalizado"]
     assert row(table, "Beneficio neto consolidado")[-1].startswith("190,0")
     assert row(table, "Amortizaciones y depreciaciones")[-1].startswith("50,0")
     assert row(table, "Principal de arrendamientos")[-1].startswith("-12,0")
-    assert row(table, "Capex")[-1].startswith("-30,0")
+    assert row(table, "Capex de mantenimiento")[-1].startswith("-30,0")
     assert row(table, "FCF normalizado")[-1].startswith("198,0")
 
 
@@ -93,8 +93,8 @@ def test_the_result_says_which_of_the_four_figures_it_is_when_it_is_not_the_firs
     other = bridge_tables(by_hand(result=cell(100, which="fcf_normalised_total_capex")))["fcf_bridge"]
     assert "FCF normalizado con todo el capex" not in first
     assert "«FCF normalizado con todo el capex»" in other
-    assert row(other, "FCF normalizado")[-1].endswith("[1]")
-    assert ("- [1] este año la cifra es «FCF normalizado con todo el capex»: "
+    assert row(other, "FCF normalizado")[-1].endswith("[2]")  # the capex of that year is [1]
+    assert ("- [2] este año la cifra es «FCF normalizado con todo el capex»: "
             "las anteriores de la lista no tienen cifra") in other
 
 
@@ -154,7 +154,8 @@ def test_a_negative_figure_keeps_its_sign_in_every_row():
     data = by_hand(net_profit=cell(-40), capex=cell(-30), lease_principal=cell(-12), result=cell(-7))
     table = bridge_tables(data)["fcf_bridge"]
     assert [row(table, label)[-1].split()[0] for label in
-            ("Beneficio neto consolidado", "Capex", "Principal de arrendamientos", "FCF normalizado")] == [
+            ("Beneficio neto consolidado", "Capex de mantenimiento", "Principal de arrendamientos",
+             "FCF normalizado")] == [
         "-40,0", "-30,0", "-12,0", "-7,0"]
 
 
@@ -179,7 +180,7 @@ def test_a_figure_with_an_assumed_zero_among_its_parts_says_so_in_a_footnote():
 def test_marks_and_footnotes_are_those_of_any_other_table():
     data = by_hand(capex=cell(-30, mark="✓E"), da=cell(50, mark="Q"))
     table = bridge_tables(data)["fcf_bridge"]
-    assert row(table, "Capex")[-1] == "-30,0 ✓E"
+    assert row(table, "Capex de mantenimiento")[-1] == "-30,0 ✓E"
     assert row(table, "Amortizaciones y depreciaciones")[-1] == "50,0 Q"
     assert table_base("fcf_bridge_1") == "fcf_bridge"
 
@@ -285,8 +286,26 @@ def test_a_zero_the_engine_computed_is_a_figure_that_says_the_note_it_carries():
      "FCF normalizado con todo el capex, antes de arrendamientos")])
 def test_the_result_names_each_of_the_other_three_figures(which, name):
     table = bridge_tables(by_hand(result=cell(100, which=which)))["fcf_bridge"]
-    assert row(table, "FCF normalizado")[-1] == "100,0 ✓ [1]"
-    assert f"- [1] este año la cifra es «{name}»: las anteriores de la lista no tienen cifra" in table
+    n = 2 if "total_capex" in which else 1  # the capex of a whole-capex year carries the first note
+    assert row(table, "FCF normalizado")[-1] == f"100,0 ✓ [{n}]"
+    assert f"- [{n}] este año la cifra es «{name}»: las anteriores de la lista no tienen cifra" in table
+
+
+@pytest.mark.parametrize("which", ["fcf_normalised_total_capex", "fcf_normalised_total_capex_before_leases"])
+def test_the_capex_of_a_year_whose_figure_has_the_whole_capex_says_it_is_all_of_it(which):
+    data = by_hand(capex=cell(-30, mark="✓"), result=cell(100, which=which))
+    table = bridge_tables(data)["fcf_bridge"]
+    assert row(table, "Capex de mantenimiento")[-1] == "-30,0 ✓ [1]"
+    assert "- [1] este año, todo el capex" in table
+    assert row(table, "Principal de arrendamientos")[-1] == "0,0 ✓"  # only the capex row says it
+
+
+@pytest.mark.parametrize("which", [None, "fcf_normalised", "fcf_normalised_before_leases"])
+def test_the_capex_of_a_year_with_the_maintenance_estimate_carries_no_such_note(which):
+    data = by_hand(capex=cell(-30, mark="✓E"), result=cell(100, which=which))
+    table = bridge_tables(data)["fcf_bridge"]
+    assert row(table, "Capex de mantenimiento")[-1] == "-30,0 ✓E"
+    assert "este año, todo el capex" not in table
 
 
 def test_the_bridge_in_a_euro_company_says_euros():
@@ -322,7 +341,7 @@ def test_the_rows_of_every_year_add_up_to_the_result_on_the_production_run(aapl_
     table = aapl_world.run["tables"]["fcf_bridge"]
     labels = ["Beneficio neto consolidado", "Amortizaciones y depreciaciones", "Deterioros",
               "Plusvalías por ventas", "Operaciones interrumpidas", "Asociadas",
-              "Principal de arrendamientos", "Capex"]
+              "Principal de arrendamientos", "Capex de mantenimiento"]
     checked = 0
     for *terms, result in zip(*[row(table, x) for x in labels], row(table, "FCF normalizado"), strict=True):
         if not result.startswith("—"):
