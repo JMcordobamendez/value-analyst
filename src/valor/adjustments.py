@@ -31,7 +31,10 @@ NEVER_WORDS = ("Inventory", "Inventories", "Receivable", "CreditLoss", "Financia
                # a cash tax payment
                "Proceeds", "TaxEffect", "TaxRateEffect", "TaxExpense", "AttributableTo",
                "ComprehensiveIncome", "CashCashEquivalents", "IncreaseDecreaseThrough",
-               "NonControllingInterests", "TaxPaid")
+               "NonControllingInterests", "TaxPaid",
+               # the fair value and the realised result of the financial instruments (Part B)
+               "Derivative", "OtherThanTemporaryImpairment", "AvailableForSale", "DebtSecurities",
+               "MarketableSecurities")
 LOCAL_NAME = re.compile(r"[A-Za-z0-9_]{1,200}")  # a longer name is a third party's text echoed in the notes
 INVESTMENT_WORDS = ("Investment", "Business", "Securities", "Subsidiar")
 

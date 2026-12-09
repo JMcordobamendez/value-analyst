@@ -188,6 +188,24 @@ def test_a_word_that_makes_a_name_never_a_candidate(name):
     assert term_of(name) is None
 
 
+@pytest.mark.parametrize("name", [
+    # the families of financial instruments (Part B): the fair value and the realised result of a
+    # derivative, of a security available for sale, of the debt or marketable securities
+    "GainLossOnSaleOfDerivatives",
+    "OtherThanTemporaryImpairmentLossesInvestmentsPortionRecognizedInEarningsNet",
+    "AvailableForSaleSecuritiesGrossRealizedGainLossExcludingOtherThanTemporaryImpairments",
+    "DebtSecuritiesAvailableForSaleRealizedGainLoss",
+    "ImpairmentOfDerivativeThing", "ImpairmentOfOtherThanTemporaryImpairmentThing",
+    "ImpairmentOfAvailableForSaleThing", "GainLossOnSaleOfDebtSecuritiesThing",
+    "GainLossOnSaleOfMarketableSecuritiesThing"])
+def test_the_families_of_financial_instruments_are_never_a_candidate(name):
+    assert term_of(name) is None
+
+
+def test_the_disposal_of_investments_of_an_ifrs_filer_is_still_a_hint():
+    assert term_of("GainsLossesOnDisposalsOfInvestments") == "disposal_investments"
+
+
 @pytest.mark.parametrize(("name", "term"), [
     ("ImpairmentOfThing", "impairment"),
     ("IncomeLossFromDiscontinuedOperationsThing", "discontinued"),

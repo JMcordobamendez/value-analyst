@@ -32082,3 +32082,45 @@ new = '''                  for line in chart.lines if line.statement in statemen
                   and (line.id, year) not in have]'''
 tests = ["tests/test_pdf_import_golden.py"]
 note = "the cash flow lines of a PDF year with an unread row are no gap: the new lines of Nestlé and Inditex read as assumed zeros"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/adjustments.py"
+old = '''"Derivative", "OtherThanTemporaryImpairment"'''
+new = '''"OtherThanTemporaryImpairment"'''
+tests = ["tests/test_adjustments.py"]
+note = "«Derivative» leaves the NEVER_WORDS: a name of the financial-instrument families is a hint again"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/adjustments.py"
+old = '''"OtherThanTemporaryImpairment", "AvailableForSale"'''
+new = '''"AvailableForSale"'''
+tests = ["tests/test_adjustments.py"]
+note = "«OtherThanTemporaryImpairment» leaves the NEVER_WORDS: a name of the financial-instrument families is a hint again"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/adjustments.py"
+old = '''"AvailableForSale", "DebtSecurities"'''
+new = '''"DebtSecurities"'''
+tests = ["tests/test_adjustments.py"]
+note = "«AvailableForSale» leaves the NEVER_WORDS: a name of the financial-instrument families is a hint again"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/adjustments.py"
+old = '''"DebtSecurities",
+               "MarketableSecurities")'''
+new = '''"MarketableSecurities")'''
+tests = ["tests/test_adjustments.py"]
+note = "«DebtSecurities» leaves the NEVER_WORDS: a name of the financial-instrument families is a hint again"
+
+[[mutation]]
+task = "p9-final"
+file = "src/valor/adjustments.py"
+old = '''"DebtSecurities",
+               "MarketableSecurities")'''
+new = '''"DebtSecurities")'''
+tests = ["tests/test_adjustments.py"]
+note = "«MarketableSecurities» leaves the NEVER_WORDS: a name of the financial-instrument families is a hint again"
