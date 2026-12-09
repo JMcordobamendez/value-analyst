@@ -692,3 +692,9 @@ def test_inditex_prints_its_equity_method_result_in_two_statements_with_two_line
     assert lookup(table, "Results from companies consolidated by equity method", company=INDITEX,
                   statement="cash_flow") == Mapped("associates_undistributed", -1, "company")
     assert lookup(table, EQUITY_METHOD, company="c:1", statement="cash_flow") is None
+
+
+def test_inditex_provisions_for_impairment_is_no_line_of_its_cash_flow_statement(table):
+    # the row mixes the provisions on inventories and receivables, which the normalised FCF never adds back
+    # (spec A3), with the impairments of the assets: no entry maps it, so it is read as no line at all
+    assert lookup(table, "Provisions for impairment", company=INDITEX, statement="cash_flow") is None

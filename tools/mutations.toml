@@ -32039,3 +32039,46 @@ new = '''    if not (has_value(low) or has_value(high)):
     years = year_ranges((low.get("detail")'''
 tests = ["tests/test_report_fcf.py"]
 note = "replaces the p9-13 row «a range with one end is written»: the test asserts the output, the old one died by a crash"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
+new = '''# (mutant) Inditex's «Provisions for impairment» read as an impairment
+[[label]]
+label = "Provisions for impairment"
+language = "en"
+line = "impairments"
+sign = 1
+statement = "cash_flow"
+company = "lei:549300TTCXZOGZM2EY83"
+
+# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
+tests = ["tests/test_pdf_labels.py"]
+note = "Inditex's «Provisions for impairment» is read as an impairment: the provisions of inventories and receivables would be added back (label table)"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
+new = '''# (mutant) Inditex's «Provisions for impairment» read as an impairment
+[[label]]
+label = "Provisions for impairment"
+language = "en"
+line = "impairments"
+sign = 1
+statement = "cash_flow"
+company = "lei:549300TTCXZOGZM2EY83"
+
+# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "Inditex's «Provisions for impairment» is read as an impairment: the line of 2018 is no longer not_read_in_pdf (golden)"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/pdf/merge.py"
+old = '''                  for line in chart.lines if line.statement in statements and (line.id, year) not in have]'''
+new = '''                  for line in chart.lines if line.statement in statements and line.statement != "cf"
+                  and (line.id, year) not in have]'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "the cash flow lines of a PDF year with an unread row are no gap: the new lines of Nestlé and Inditex read as assumed zeros"

@@ -406,18 +406,40 @@ def test_nestle_impairments_and_disposals_are_read_and_quarantined_never_a_silen
         assert not unread & {"Impairment", "Net result on disposal of businesses"}, report
     # the dividends of the associates carry the interest too: no label, so the row stays unread
     assert w.merged[("associates_dividends", 2024)].reason == "not_read_in_pdf"
+    _no_assumed_zero_in_a_pdf_year(g, range(2021, 2025))
+
+
+NEW_LINES = ("impairments", "impairment_goodwill", "impairment_intangibles", "disposal_gains_assets",
+             "disposal_gains_investments", "associates_dividends", "associates_undistributed")
+
+
+def _no_assumed_zero_in_a_pdf_year(g, years):
+    """None of the seven lines of Plan 9 is the assumed zero of a line nobody tags in a year the PDF alone
+    reads: each is a gap (the statement keeps a row nobody read, so every absent line is a gap)."""
+    for year in years:
+        for line in NEW_LINES:
+            cell = g.opt(line, year)
+            assert cell.value is None, (line, year)
+            assert "assumed_zero" not in str(cell.notes), (line, year)
 
 
 def test_inditex_equity_method_adjustment_is_read_as_its_own_line_and_the_income_row_is_unchanged(worlds):
     w = worlds("INDITEX")
-    for year, text in {2017: "(42)", 2018: "(54)", 2023: "(72)", 2024: "(99)", 2025: "(102)"}.items():
-        fact = w.pdf.get(("associates_undistributed", year))
-        if fact is not None:  # the years of the reports that print it in their cash flow statement
-            assert fact.detail["printed"] == text, year
-    printing = {2017, 2018, 2019, 2023, 2024, 2025}  # the years of the four reports and their comparatives
-    assert {y for line, y in w.pdf if line == "associates_undistributed"} == printing
+    printed = {2017: "(42)", 2018: "(54)", 2019: "(61)", 2023: "(72)", 2024: "(99)", 2025: "(102)"}
+    for year, text in printed.items():
+        assert w.pdf[("associates_undistributed", year)].detail["printed"] == text, year
+    assert {y for line, y in w.pdf if line == "associates_undistributed"} == set(printed)  # the four reports
     # the income statement row is the line it was
-    assert {y for line, y in w.pdf if line == "associates_share"} == printing
+    assert {y for line, y in w.pdf if line == "associates_share"} == set(printed)
+    # the PDF-only years: no check of check 1 covers the cash flow statement, so the figure is quarantined
+    for year in (2017, 2018):
+        fact = w.merged[("associates_undistributed", year)]
+        assert (fact.value, fact.status) == (None, Status.UNVERIFIED), year
+        assert fact.reason == "pdf_check_failed:no_check", year
+    # the line the label table leaves out on purpose: its row holds provisions of inventories and receivables
+    assert w.merged[("impairments", 2018)].reason == "not_read_in_pdf"
+    g = Grid(w.facts, w.company.detail.get("basis_events", ()))
+    _no_assumed_zero_in_a_pdf_year(g, (2017, 2018))
 
 
 # ---- the measure of decision 0010, again with the PDF ------------------------------------------------------
