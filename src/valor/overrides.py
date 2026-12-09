@@ -188,13 +188,14 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
     An override that changes nothing must say so (a typo in the concept, a range with no report,
     a printed-label key no PDF figure reads): "applied" is never claimed without a figure.
     A figure left in ``conflict:concepts`` by two colliding overrides lists both in
-    ``detail.override_ids`` and counts for each: they did change it.
+    ``detail.override_ids`` and counts for each: they did change it. A gap a removed override left
+    (``detail.removed``) is not a figure carrying it.
     """
     used: Counter[int] = Counter()
     for f in facts:
         if not f.detail:
             continue
-        if "override_id" in f.detail:
+        if "override_id" in f.detail and not f.detail.get("removed"):  # a removal's gap carries nothing
             used[f.detail["override_id"]] += 1
         for oid in f.detail.get("override_ids", ()):  # figures in conflict between overrides
             used[oid] += 1

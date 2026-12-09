@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -242,3 +243,37 @@ def test_a_label_override_of_a_continuing_only_profit_to_the_profit_for_the_year
     # the same label to another line, and a concept that says continuing, are the judgement's own
     assert new(s, chart, key=label, line_item="ebit").active
     assert new(s, chart, key="acme:ProfitFromContinuingOperations", line_item=line).active
+
+
+def test_a_gap_left_by_a_removed_override_is_not_a_figure_carrying_it(env):
+    s, chart = env
+    live = new(s, chart)
+    gone = remove_override(s, new(s, chart, key="acme:Gone").id)
+    gap = fact(gone.id, removed=True, concept="acme:Gone")
+    assert override_effects([gone], [gap])[gone.id] == override_effects([gone], [])[gone.id]
+    assert override_effects([replace(gone, removed_at=None)], [gap])[gone.id]["figures"] == 0
+    assert override_effects([live], [fact(live.id, removed=True)])[live.id]["figures"] == 0
+    still = override_effects([replace(gone, removed_at=None)], [fact(gone.id), gap])
+    assert still[gone.id]["figures"] == 1  # a figure that still carries it counts; the gap does not
+
+
+class _Ctx:
+    def __init__(self, store, chart):
+        self.store, self.chart = store, chart
+
+
+def _rows(s, chart, facts):
+    from valor.cli import _overrides_in_force
+    return _overrides_in_force(_Ctx(s, chart), s.company("sec:1"), facts)
+
+
+def test_a_removed_override_is_listed_until_the_fetch_and_not_after_it(env):
+    s, chart = env
+    o = remove_override(s, new(s, chart).id)
+    carried = [fact(o.id), fact(o.id)]  # removed, not fetched again: the figures keep its value
+    [row] = _rows(s, chart, carried)
+    assert (row["id"], row["effect"], row["figures"]) == (o.id, "removed", 2)
+    from valor.cli import RETIRED_WHY
+    assert row["why"] == RETIRED_WHY
+    gaps = [fact(o.id, removed=True, concept=o.key)] * 2  # fetched again: the figures are gaps
+    assert _rows(s, chart, gaps) == []

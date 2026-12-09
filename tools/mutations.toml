@@ -32289,3 +32289,19 @@ old = '''                elif key == "lease_principal" and us_gaap:'''
 new = '''                elif us_gaap:'''
 tests = ["tests/test_report_bridge.py", "tests/test_report_golden.py"]
 note = "the US operating-lease footnote goes to any assumed-zero row (capex, associates...), not the lease principal"
+
+[[mutation]]
+task = "fix-removed"
+file = "src/valor/overrides.py"
+old = '''        if "override_id" in f.detail and not f.detail.get("removed"):  # a removal's gap carries nothing'''
+new = '''        if "override_id" in f.detail:  # a removal's gap carries nothing'''
+tests = ["tests/test_overrides.py", "tests/test_interrogation_cli.py"]
+note = "a gap left by a removed override is counted as a figure that still carries it"
+
+[[mutation]]
+task = "fix-removed"
+file = "src/valor/overrides.py"
+old = '''        if "override_id" in f.detail and not f.detail.get("removed"):  # a removal's gap carries nothing'''
+new = '''        if "override_id" in f.detail and f.detail.get("removed"):  # a removal's gap carries nothing'''
+tests = ["tests/test_overrides.py", "tests/test_interrogation_cli.py"]
+note = "the guard is inverted: only the gaps count, the figures that really carry the override do not"

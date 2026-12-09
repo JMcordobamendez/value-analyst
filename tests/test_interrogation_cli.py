@@ -143,6 +143,37 @@ def test_an_override_the_interrogation_did_not_support_must_be_removed_first(aap
     assert interrogate(note, run, capsys)[0] == 0
 
 
+def test_a_removed_override_fetched_again_does_not_stay_unremoved_for_the_interrogation(
+        aapl_world, tmp_path, capsys):
+    """The loop of a real run: the gaps a removal leaves are not figures carrying the override."""
+    from test_overrides import _rows, fact, new
+
+    from valor.chart import load_chart
+    from valor.overrides import remove_override
+    from valor.store import Company, Store
+
+    s, chart = Store(":memory:"), load_chart()
+    s.upsert_company(Company("sec:1", "Acme"))
+    o = remove_override(s, new(s, chart).id)
+    gaps = [fact(o.id, removed=True, concept=o.key)] * 4
+    no = backed("sostenida", "no_respaldada", reason="El concepto no es esa línea.")
+    asked = [question("o1", ["A"], mandatory={"kind": "override", "id": o.id}, rounds=[no, no],
+                      withdrawn="La línea que daba el override.")]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=asked,
+                         note_text=NOTE.replace("no la sé.", "no la sé. La línea que daba el override."))
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        "Apple tiene un foso amplio por su marca.", "Apple tiene una marca conocida."), encoding="utf-8")
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["judgements"]["overrides"] = _rows(s, chart, [fact(o.id)] * 4)  # removed, not fetched
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["override_not_removed"]
+    saved["judgements"]["overrides"] = _rows(s, chart, gaps)  # removed and fetched again
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    assert interrogate(note, run, capsys)[0] == 0
+    s.close()
+
+
 def test_a_new_run_of_report_tables_drops_section_eleven(aapl_world, tmp_path, capsys):
     from run_support import report_tables
 
