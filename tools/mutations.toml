@@ -34065,3 +34065,77 @@ new = '''pass
     if (cell.get("detail")'''
 tests = ["tests/test_untagged_debt.py"]
 note = "the judgements of the debt are printed"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''        text = _footer_text(footer)
+'''
+new = '''        text = " ".join(line.text for line in sorted(footer, key=lambda line: line.x0))
+'''
+tests = ["tests/test_pdfcheck.py"]
+note = "the lines of a wrapped footer are mixed across boxes"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''if not boxes or line.x0 >= edge:'''
+new = '''if not boxes:'''
+tests = ["tests/test_pdfcheck.py"]
+note = "the whole footer is read as one box"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''"\\1\n?"'''
+new = '''"\\1"'''
+tests = ["tests/test_pdfcheck.py"]
+note = "a name that breaks at a hyphen is not found"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''if not all(_says(text, piece) for piece in wanted):'''
+new = '''if not any(_says(text, piece) for piece in wanted):'''
+tests = ["tests/test_pdfcheck.py"]
+note = "one right piece of the footer is enough"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''for word in piece.split())'''
+new = '''for word in piece.split()[:-2])'''
+tests = ["tests/test_pdfcheck.py"]
+note = "the last words of the company are not asked"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfreport.py"
+old = '''old = next(filter(None, map(_PRICE_ROW.search, run.get("tables", {}).values())), None)'''
+new = '''old = OLD_PRICE.search(text)'''
+tests = ["tests/test_price_age.py"]
+note = "the prose sets the price date of the footer"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfreport.py"
+old = '''re.compile(r"^- Precio: .*?" + OLD_PRICE.pattern, re.M)'''
+new = '''re.compile(OLD_PRICE.pattern, re.M)'''
+tests = ["tests/test_price_age.py"]
+note = "a typed reason inside a table sets the price date of the footer"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''(\\-|[/‐–—])'''
+new = '''(\\-|[‐–—])'''
+tests = ["tests/test_pdfcheck.py"]
+note = "a name that breaks after a slash is refused"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''{pattern}(?!\d)'''
+new = '''{pattern}'''
+tests = ["tests/test_pdfcheck.py"]
+note = "pág. 1 de 30 passes as pág. 1 de 3 (the row of p3-15 no longer applies)"

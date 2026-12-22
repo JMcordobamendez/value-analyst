@@ -417,7 +417,7 @@ def _summary_funds_notes(analysis: dict[str, Any]) -> list[str]:
     return [*client_funds_notes(analysis), *([unread] if unread else [])]
 
 
-# What follows the date of a price with sessions after it; the PDF footer reads it back from the note
+# What follows the date of a price with sessions after it; the PDF footer reads it back from the run's tables
 OLD_PRICE_ES = "cotización del {date} (de hace {days} {unit}; ha habido sesiones después)"
 OLD_PRICE = re.compile(r"cotización del (\d{4}-\d{2}-\d{2}) "
                        r"\(de hace -?\d+ días?; ha habido sesiones después\)")

@@ -187,6 +187,28 @@ def _is_footer(line: Line, height: float) -> bool:
     return abs(line.size - FOOTER_PT) < 0.05 and line.y0 >= height - MARGIN_MM[2] * MM
 
 
+def _footer_text(lines: list[Line]) -> str:
+    """The footer as it is read: one margin box after another, from the left, each from its first line to
+    its last (a long name wraps a box). The boxes sit side by side, so the lines whose widths overlap are
+    those of one box."""
+    boxes: list[list[Line]] = []
+    edge = 0.0
+    for line in sorted(lines, key=lambda line: line.x0):
+        if not boxes or line.x0 >= edge:
+            boxes.append([])
+        boxes[-1].append(line)
+        edge = max(edge, line.x1)
+    return "\n".join(line.text for box in boxes for line in sorted(box, key=lambda line: (line.y0, line.x0)))
+
+
+def _says(text: str, piece: str) -> bool:
+    """Whether ``text`` holds ``piece`` whole (no digit before or after it), however its lines break: at a
+    space, or inside a word after a hyphen or a slash."""
+    words = (re.sub(r"(\\-|[/‐–—])", "\\1\n?", re.escape(word)) for word in piece.split())
+    pattern = r"\s+".join(words)
+    return re.search(rf"(?<!\d){pattern}(?!\d)", text) is not None
+
+
 def _page_findings(pages: PageMap, lines: list[Line], sizes: list[tuple[float, float]],
                    run: dict[str, Any]) -> list[PdfFinding]:
     top, right, bottom, left = (m * MM for m in MARGIN_MM)
@@ -203,11 +225,11 @@ def _page_findings(pages: PageMap, lines: list[Line], sizes: list[tuple[float, f
             if last.bold and last.size >= HEADING_PT:
                 out.append(PdfFinding("heading_ends_page", f"page {number} ends with the heading "
                                       f"«{last.text[:60]}», away from what it introduces", page=number))
-        text = " ".join(line.text for line in sorted(footer, key=lambda line: line.x0))
+        text = _footer_text(footer)
         wanted = [run["company"], f"datos a {run['as_of']}", f"pág. {number} de {pages.pages}"]
-        if not all(re.search(rf"(?<!\d){re.escape(piece)}(?!\d)", text) for piece in wanted):
+        if not all(_says(text, piece) for piece in wanted):
             out.append(PdfFinding("footer_wrong", f"the footer of page {number} should say "
-                                  f"{' / '.join(wanted)}; it says «{text}»", page=number))
+                                  f"{' / '.join(wanted)}; it says «{' '.join(text.split())}»", page=number))
     return out
 
 

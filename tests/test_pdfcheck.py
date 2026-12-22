@@ -415,6 +415,54 @@ def test_the_page_number_of_the_footer_must_be_the_page_and_the_total():
     assert "footer_wrong" in codes_of(synthetic([[BODY, *footer(11, 2)], [BODY, *footer(12, 2)]]))
 
 
+IBM = "INTERNATIONAL BUSINESS MACHINES CORPORATION"
+LONG_NAME = "THE VERY LONG AND EXTRAORDINARILY DIVERSIFIED INTERNATIONAL HOLDINGS COMPANY OF AMERICA INC"
+HYPHENATED = "CONSOLIDATED TRANSCONTINENTAL-PHARMACEUTICAL-BIOTECHNOLOGICAL-MANUFACTURING CORPORATION"
+AGED = "- Precio: 12,32 EUR, cotización del 2024-03-29 (de hace 7 días; ha habido sesiones después)"
+SLASHED = "THE CONSOLIDATED TRANSCONTINENTAL/PHARMACEUTICAL/BIOTECHNOLOGICAL/MANUFACTURING CORP"
+SMALL = note(block("a", 3), block("w", 3, columns=10))  # a portrait page and a landscape one
+
+
+def footer_findings(printed_as, judged_as):
+    """The pages whose footer ``check-pdf`` refuses, of a report printed for one run and judged by another."""
+    result = judge(render_pdf(SMALL, printed_as), passed(SMALL), judged_as)
+    assert result.landscape_pages and result.pages >= 3
+    return [f.page for f in result.findings if f.code == "footer_wrong"], result.pages
+
+
+@pytest.mark.parametrize("tables", [{}, {"market": AGED}], ids=["one_date", "price_date_too"])
+@pytest.mark.parametrize("company", ["Acme Corp", IBM, LONG_NAME, HYPHENATED, SLASHED],
+                         ids=["fits", "ibm", "long", "hyphenated", "slashed"])
+def test_a_footer_whose_boxes_wrap_is_read_box_by_box(company, tables):
+    run = {**RUN, "company": company, "tables": tables}
+    assert footer_findings(run, run)[0] == []
+
+
+@pytest.mark.parametrize("wrong", [
+    {"company": LONG_NAME.removesuffix(" OF AMERICA INC")}, {"company": LONG_NAME.removesuffix(" INC")},
+    {"company": LONG_NAME.replace("DIVERSIFIED", "CONCENTRATED")}, {"company": IBM},
+    {"as_of": "2026-10-21"}], ids=["last_words", "last_word", "another_word", "another_company", "date"])
+def test_a_wrapped_footer_that_says_something_else_is_still_found_on_every_page(wrong):
+    run = {**RUN, "company": LONG_NAME, "tables": {"market": AGED}}
+    bad, pages = footer_findings({**run, **wrong}, run)
+    assert bad == list(range(1, pages + 1))
+
+
+def test_the_page_number_is_still_checked_under_a_name_that_wraps():
+    def page(number, shown):
+        return [BODY, ("Acme Holdings of the", 7.5, False, 50, 812), ("Americas (ACM)", 7.5, False, 50, 821),
+                ("datos a", 7.5, False, 270, 812), ("2026-10-22", 7.5, False, 262, 821),
+                (f"pág. {shown} de 2", 7.5, False, 500, 816)]
+    run = {**RUN, "company": "Acme Holdings of the Americas"}
+
+    def pages_refused(*shown):
+        pdf = synthetic([page(i, n) for i, n in enumerate(shown, start=1)])
+        return [f.page for f in judge(pdf, passed("x"), run).findings if f.code == "footer_wrong"]
+
+    assert pages_refused(1, 2) == []
+    assert pages_refused(1, 1) == [2]
+
+
 def test_the_legend_of_the_marks_must_be_on_the_summary_pages(monkeypatch):
     monkeypatch.setattr(pdfreport, "legend_html", lambda: "")
     assert "legend_missing" in verdict(GOOD)[0]
