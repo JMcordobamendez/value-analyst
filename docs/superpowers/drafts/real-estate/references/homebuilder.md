@@ -1,87 +1,61 @@
-> DRAFT: not usable until Task 13 of the real-estate plan. See `README.md` of the drafts.
+> DRAFT: not usable until Task 8 of the real-estate plan. See `README.md` of the drafts.
 
-# A company that builds homes to sell them
+# A company that also builds homes to sell them
 
-For `developer`. It is a cyclical manufacturer whose raw material is land bought years before the sale. One year says
-almost nothing: judge the whole cycle, the price of the land and what came back to the shareholder.
+For a company with `developer` in `kind.kind` or `kind.also`. It is a cyclical manufacturer whose raw material is land bought
+years before the sale. Judge the cycle, the land and the cash, and keep this business apart from the rented one: a rent and a
+delivery are worth different multiples.
 
 ## What not to use here
 
-- **PER at a good moment.** It is lowest at the top of the cycle, when margins are highest.
-- **FCF normalizado and maintenance capex**: they do not see land, which goes through inventories. The engine
-  refuses them for this kind.
+- **Any ratio of the whole group over one business's assets**: the operating result over the inventories, or over the
+  investment property. The engine refuses them (`mixed_company`). Each business is measured with its own printed segment.
+- **PER at a good moment.** It is lowest at the top of the cycle.
 - **The year's operating cash flow alone**: negative when the company buys land and positive when it stops.
-  A great year of cash may be a company that is not replacing its land.
-- **Interest expense as proof of no debt**: builders charge their interest to the homes. Look at the interest incurred.
+- **Consolidated revenue as the size of the business**: homes built in joint ventures are not in it, and building *for* those joint
+  ventures is, at almost no margin.
 
 ## Measures to record
 
 | | |
 |---|---|
-| Always | `homes_closed`, `backlog_value`, `backlog_homes`, `lots_owned`, `lots_controlled` |
-| Debt | `average_debt_cost`, `average_debt_maturity`, `debt_due_3y`, `land_creditors`, `jv_net_debt_share`, `interest_incurred` and `interest_in_cost_of_sales` when not tagged |
-| If printed | `net_orders`, `cancellation_rate`, `land_inventory`, `wip_inventory`, `finished_inventory`, `land_commitments`, `customer_deposits`, `restricted_customer_cash`, `inventory_impairment`, `appraised_inventory_value` |
+| Always | those of `property-owner.md`, and `rent_result`, `development_result`, `development_inventory` (two years), `jv_net_debt_share`, `land_creditors` |
+| If printed | `development_margin`, `order_book` |
 
-US builders print them in Items 1 and 7 and in the inventory and debt notes. In the UK, land creditors are in the note
-of trade payables and in the financial review. In Spain, look in the notes of inventories, of advances from
-customers and of commitments; plots, orders and deliveries are in the management report.
-Record `land_creditors` even when it is awkward to find: without it the engine cannot show the real debt.
+They are in the segment note and in the management report. **One perimeter**: if the segments are proportional, the inventories
+have to be proportional too; the definition you quote says which.
 
 ## What the engine gives
 
-Tables `metrics_development` and `printed_measures`. The figures that carry the argument:
-
-- `return_on_inventory`: profit before interest over the stock. It joins margin and speed; a high margin on land held
-  ten years can return less than a thin one on land held two.
-- `gross_margin_before_interest` and `margin_vs_cycle`: margin without the noise of capitalised interest, against the
-  company's own median.
-- `cycle_cash_conversion` and `cycle_payout`: of every euro of profit of the whole window, how much became cash and how
-  much reached the shareholder.
-- `book_compounding_*`: tangible book per share plus dividends. For a builder it is the closest thing to a record.
-- `net_debt_land_creditors_equity` and `interest_cover_incurred`.
-- `write_down_inventory`, with its worst year.
-
-If the stored years hold no downturn, say it in the first paragraph of section 4: every mean is then a mean of good years.
+- `development_return`: the segment's result over its inventories. It joins margin and speed.
+- `rent_yield`: the rental segment over the mean investment property. Look at what is inside that is not let yet.
+- `net_debt_land_creditors_equity`.
+- Gross margin and inventory turn are often gaps in Spain: accounts by nature have no cost of sales. The margin is the
+  segment's.
 
 ## How to read it
 
-**The cycle.** Prices, sales per site, incentives, mortgage rates, starts: official statistics first. Then this
-company in the last bust: written-down land, shares issued, debt renegotiated. If the bust is outside the stored
-years, take it from the reports of the time as cited prose.
+**The joint ventures first.** How many, with whom, at what share, and who manages them. The balance shows one line; look for
+four things behind it: loans and receivables from the group, the bank debt at 100 % and at its share, guarantees, and
+the homes and orders that are theirs. The money lent can exceed the stake. Say in the first paragraph of section 4 how
+much of the business is there.
 
-**The land.** Years of deliveries owned and controlled; the years in which it was bought; how much of the sale price
-is land; what it sells against what it buys. Owned land bought dear is a loss that has not been written yet: IFRS and
-US GAAP write land down, never up, so old cheap land hides value and recent dear land hides a loss.
+**The cycle.** Where prices, rates and starts are, from official statistics. Margin today against the company's other
+years; what happened to it in the last bust: written-down land, shares issued, debt renegotiated. If the bust is outside the
+stored years, take it from the reports of the time, quoted.
 
-**Options and deposits.** An option limits the loss to the deposit and the work done, if the company walks away. Quote
-the deposits, the rest of the price and what was lost on options dropped this year. When land was sold to a «bank» of
-lots that the company will buy from, look for the commitment and who guarantees it.
+**The land.** Years of deliveries it covers; when it was bought; what is still owed for it and what is only optional, with
+the premiums paid. IAS 2 writes land down below cost and lets it come back up **to cost, never above**: old cheap land hides
+value and recent dear land may hide a loss.
 
-**The margin.** By year of delivery, not of sale: the order book carries the margin of the last prices. Ask what was
-given away (mortgage points, extras), and how much of the cost is interest and overheads capitalised earlier. After an
-acquisition, homes taken at fair value have no margin left in them: the group's margin falls and says nothing of its trade.
+**The margin.** By year of delivery, not of sale. Which part of the segment is work for third parties. After an
+acquisition, homes taken at fair value have little margin left in them, and a gain from buying below book value is a
+one-off item to record: the engine takes out only what you recorded.
 
-**Cash that is not free.** Buyers' advances: how much, where they are held and against what guarantee. Creditors for land:
-when they fall due. Cash at year end is the best of the year in many builders: quote the average or the peak debt if printed.
+**Cash that is not free.** Buyers' advances: how much, where they are held and against what guarantee; money in escrow for a
+bond. If the company subtracts them to give its net debt, show both figures and say why they differ.
 
-**The mortgage arm.** Its loans turn in weeks and its credit line is inside the group's debt. Give its size; do not subtract
-it. Look for the loans the company must buy back.
+**Why the debt fell.** Homes delivered, land not replaced, or a building sold? Loans tied to inventories are current
+even when they fall due in years: read the table of maturities, not the current liabilities.
 
-**What came back.** Dividends and buybacks over the window, less shares issued, and at what multiple of tangible book
-the company bought its own shares. Buying at the top and issuing in the bust undoes a decade.
-
-## Where the money hides
-
-- A profit from buying a company below its book value: the engine takes it out and says so; the note says who valued it
-  and whether it is still provisional.
-- Joint ventures: profit in one line, debt and guarantees off the balance sheet.
-- Finished homes that nobody bought, inside «work in progress».
-- Land «sold» with a right or a duty to buy it back.
-- Provisions for defects and fire safety that grow every year as «exceptional».
-- An appraisal of the land bank by the residual method: it moves several times what house prices move. Quote the
-  sensitivity the company prints.
-
-## Comparables
-
-Same country and same part of the cycle. Companies that own their land and companies that option it have different margins,
-turns and risk: compare `return_on_inventory` and the cycle, not the margin.
+**What came back.** Dividends and buybacks over the stored years, less shares issued.

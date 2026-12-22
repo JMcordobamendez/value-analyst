@@ -1,80 +1,72 @@
-> DRAFT: not usable until Task 13 of the real-estate plan. See `README.md` of the drafts.
+> DRAFT: not usable until Task 8 of the real-estate plan. See `README.md` of the drafts.
 
 # A company that lives from rents
 
-For `property_owner`: REITs, SOCIMIs and European property companies. You are judging four things: what the
-buildings are worth and who says so, what the debt will cost when it falls due, what it costs to keep the rent,
-and whether each share has more than before.
+You are judging four things: what the buildings are worth and who says so, what the debt will cost when it falls due, what
+is left for the shareholder after keeping the rent, and whether each share has more than before.
 
 ## What not to use here
 
-- **PER and margins** when the buildings are at fair value: the profit holds changes of value that nobody has paid.
-- **FCF normalizado, maintenance capex, ROCE, ROIC**: the engine refuses them for this kind and says why.
-- **Price to book of a US company**: its buildings are at depreciated cost, which is nobody's idea of their worth.
-- **The dividend yield as proof of anything**: a REIT must distribute; the question is with whose money.
+- **PER and margins**: the profit holds changes of value that nobody has paid.
+- **FCF normalizado, maintenance capex, ROCE, ROIC, EV/EBIT**: the engine refuses them for this kind and says why.
+- **The dividend yield as proof of anything**: a SOCIMI must distribute; the question is with whose money.
+- **An FFO of your own**: subtracting a revaluation from the profit is wrong when there is deferred tax or minorities. Without a
+  printed EPRA Earnings, say that it is not known.
 
 ## Measures to record
 
-| | IFRS (EPRA) | United States |
-|---|---|---|
-| Always | `epra_nta_ps`, `portfolio_value`, `epra_earnings`, `epra_eps`, `epra_ltv`, `epra_vacancy`, `epra_cost_ratio` | `ffo`, `ffo_ps`, `affo`, `affo_ps`, `occupancy` |
-| Debt | `average_debt_cost`, `average_debt_maturity`, `fixed_rate_share`, `debt_due_3y` | the same |
-| If printed | `epra_nrv_ps`, `epra_ndv_ps`, `epra_niy`, `wault`, `lfl_rent_growth`, `recurring_capex`, `property_capex_existing`, `capitalised_overheads`, `jv_net_debt_share`, the company's own `ffo` and `affo` | `wault`, `lfl_rent_growth`, `recurring_capex`, `capitalised_overheads`, `jv_net_debt_share` |
+| | |
+|---|---|
+| Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `one_off_gains`, `debt_due_3y` |
+| If printed | `nav` (the total: EPRA NTA when there is one), `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share` |
+| When `distributions` is a gap | `shareholder_distributions`: part of the payment was a return of share premium |
 
-EPRA puts its measures in one table with their pages; the bridges behind it are what you read. A US company has the
-reconciliation of FFO in Item 7 and the debt by year in the debt note. It publishes no appraisal: there is no NAV
-to record, and you do not make one, nor take an analyst's.
+EPRA puts its measures in one table with their pages; the bridges behind it are what you read.
 
 ## What the engine gives
 
-Tables `metrics_property`, `printed_measures` and, in the annex, `ffo_bridge`. The figures that carry the argument:
+Tables `metrics_real_estate` and `printed_measures`. The figures that carry the argument:
 
-- `operating_yield` against `debt_cost`: the result after overheads over the whole price, against the price of the
-  money. A yield below the cost of debt means growth with debt takes value away until rents rise.
-- `ffo_ps` and `shares_diluted` side by side, never `ffo` alone.
-- `cash_after_improvements` against dividends: what was left after works and leasing.
-- `net_debt_operating_result` and `net_debt_property`. The second says on what base: appraisal or cost.
-- `ffo_vs_printed`: the engine's FFO follows Nareit on tagged lines. A gap of a few points is joint ventures or
-  minor items; more than that is a definition you have to quote.
+- `recurring_operating_result`: the operating result plus depreciation, without revaluation, sales or joint ventures. It is
+  **after overheads**: `operating_yield` is not a cap rate, and it will be below the yield the appraiser quotes.
+- `operating_yield` against the cost of money. The average cost is the past: against it a new building may look
+  profitable and lose money. Compare with **what the company would pay today**, from its last issue or loan, quoted.
+- `net_debt_operating_result`, `interest_cover_property` and `debt_due_3y_share`.
+- `fair_value_share`: how much of the profit is appraisal.
+- `payout_epra`: what was paid out of what was earned with rents.
 
 ## How to read it
 
 **The value.** NRV, NTA and NDV are the same equity with different taxes and debt: NRV is the cost of rebuilding,
 NTA assumes some sales, NDV marks the debt and takes all the deferred tax. Say which one the company leads with and
-what the other two are. EPRA itself warns that NDV is not a liquidation value. Then the appraisal: who signs it, how
-often, who pays, which yields it uses, what the company says half a point does, and what the sales of the year
-closed at against their last appraisal. That last one is the only test with somebody else's money.
+what the other two are. Then the appraisal: who signs it, how often, who pays, which yields it uses, what the company says
+half a point does, and what the sales of the year closed at against their last appraisal. That last one is the only test
+with somebody else's money.
 
-**The debt.** Average cost is the past. What matters is the debt that falls due in three years, its coupon, and what
-the same company paid for its last issue: quote both and leave the subtraction to words. Then hedges and their end,
-covenants, floating debt, secured debt, and the debt of joint ventures with the guarantees given to them: it is
-outside the balance sheet and the company's LTV may leave it out.
+**The debt.** What falls due in three years, its coupon, and what the last issue cost: quote both. Then hedges and their
+end, covenants, floating debt, secured debt, and the debt of joint ventures with the guarantees given to them. Whether the
+parent answers for each loan is often not said: look for it and, if it is not there, say so.
 
 **The rent.** Like-for-like only counts buildings held in both years: ask how much of it is indexation, how much
-occupancy, and how much came from works charged as capex. Occupancy by surface, by number of buildings and by rental
-value are three figures: name the base. A WAULT to first break and one to expiry are two.
+occupancy, and how much came from works. Occupancy by surface, by number of buildings and by rental value are three figures:
+name the base.
 
-**Capex.** «Recurring capex» is the company's opinion. Put beside it, with their passages, the leasing costs, the
-works on buildings already held and the depreciation; if the company capitalises overheads or interest, how much.
-A net lease moves the works to the tenant: true until the tenant leaves.
+**Keeping the rent.** Works on buildings already held, leasing costs, rent-free months, overheads capitalised: the company
+decides what it calls recurring. Put its figure beside the others, with their passages.
 
-**Dilution.** Issuing shares below NTA to buy buildings gives value away; above it, may create it. Compare the growth
-of the total with that of each share (`ffo_growth_diluted_away`) and quote the price of the year's issues.
+**Dilution.** Issuing shares below net asset value to buy buildings gives value away; above it, may create it. Quote the
+shares and the price of each issue of the decade, and what the earnings of each share did afterwards.
 
-**Who runs it.** An external manager paid on assets is paid to buy. Quote the contract: base, minimum, incentive,
-cost of ending it. Look for buildings bought from the manager or a shareholder.
+**Who runs it.** An external manager paid on assets is paid to buy. Quote the contract. Look for buildings bought from the
+manager or a shareholder.
 
 ## Where the money hides
 
-- The year's profit is mostly revaluation, or the sale of a building in the US: the engine's sentence under the first
-  table says it; section 9 explains it.
-- FFO «adjusted» for costs that come back every year (incentives, refinancing, restructuring).
+- Buildings moved from inventories to investment property: from then on they rise by appraisal, and inventories fall without
+  a sale.
+- A change from cost to fair value: equity jumps in one year and nothing happened. The tables say from which year the balances
+  are restated; do not write a growth figure across it.
 - Hybrids and preferred shares that LTV leaves out and that are paid before you.
-- Land and works at cost: no yield yet, no rent, and interest capitalised meanwhile.
-- A buyer who bought with the seller's money: seller loans, guaranteed rent, repurchase agreements.
-- Tax status: the conditions of the SOCIMI or REIT regime, and what is due if they are lost.
-
-## Comparables
-
-Compare with owners of the same type of building and the same accounting. A European company at appraisal and a US one
-at cost share no balance ratio. A higher yield is first a question about the rent, not a bargain.
+- Land and works at cost: no rent yet, and interest capitalised meanwhile.
+- Seller loans, guaranteed rent and repurchase agreements behind a good sale.
+- The conditions of the tax regime, and what is due if they are lost.
