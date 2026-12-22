@@ -16,7 +16,14 @@ from typing import Any
 from valor.calc import Grid, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
-from valor.model import INSUFFICIENT_HISTORY, NOT_IN_RESTATED, NOT_TAGGED, RESTATED_BASIS, Status
+from valor.model import (
+    INSUFFICIENT_HISTORY,
+    NOT_IN_RESTATED,
+    NOT_TAGGED,
+    PROPERTY_NOT_REPEATED,
+    RESTATED_BASIS,
+    Status,
+)
 from valor.printed import cross_checks
 from valor.realestate import INVESTMENT_PROPERTY
 
@@ -59,6 +66,8 @@ def _investment_property(g: Grid, y: int) -> Val:
     name = f"investment_property@{y}"
     figures = g.raw.get(y, {})
     value = figures.get(INVESTMENT_PROPERTY)
+    if value == PROPERTY_NOT_REPEATED:
+        return missing(name, PROPERTY_NOT_REPEATED)
     if value is None:  # stored as null: published on the old basis of a restatement, so not used
         return missing(name, NOT_IN_RESTATED if INVESTMENT_PROPERTY in figures else NOT_TAGGED)
     return Val(name, Decimal(value), Status.OFFICIAL, inputs=(name,))

@@ -4,27 +4,34 @@ synthetic (two reports, the newer one restating the balance of the older) and th
 
 from __future__ import annotations
 
-from datetime import date
+import json
+import shutil
+from dataclasses import replace
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 from esef_support import LEI, fact, filing_item, page, statements, xbrl_json, year
 from metric_support import grid as grid_of
 from realestate_support import MIXED, OWNER, entry, of_kind
-from test_realestate import INSUR_LEI, IP, _frozen, detail, fetch
+from test_realestate import INSUR_LEI, IP, _cache, _frozen, detail, fetch
 
 from valor.analysis import analyse
 from valor.calc import Grid
+from valor.chart import load_chart
+from valor.esef import restated
 from valor.esef.client import BASE as REGISTER
 from valor.esef.client import URL_FILINGS
+from valor.esef.report import EsefReport
 from valor.fx import FxBook
 from valor.http import CachedFetcher, seed_cache
-from valor.metrics import blocks, growth, returns
+from valor.metrics import blocks, growth, ratios, returns
 from valor.metrics import graham as graham_
 from valor.metrics import market as mk
 from valor.metrics import real_estate as re_
-from valor.model import Status
+from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
 from valor.realestate import kind_in
+from valor.sec.facts import RawFact
 
 D = Decimal
 M = 10**6
@@ -41,7 +48,7 @@ def _older() -> list[dict]:
     return body
 
 
-def _newer(*, noncurrent: int = 200, restates: bool = True) -> list[dict]:
+def _newer(*, noncurrent: int = 200, restates: bool = True, extra: list = ()) -> list[dict]:
     """The report of 2025: the flows of 2024 restated and the balance of 2024 under the axis, which gives no
     inventories."""
     start, end = year(2025)
@@ -55,14 +62,15 @@ def _newer(*, noncurrent: int = 200, restates: bool = True) -> list[dict]:
     if restates:
         body += [fact(f"ifrs-full:{name}", value * M, close, **{AXIS: POLICY})
                  for name, value in column.items()]
-    return body
+    return [*body, *extra]
 
 
-def company(tmp_path, *, noncurrent: int = 200, restates: bool = True, store=None, **kw):
+def company(tmp_path, *, noncurrent: int = 200, restates: bool = True, extra=(), store=None, **kw):
     cache = tmp_path / "cache"
     items = [filing_item(CLOSE), filing_item(date(2025, 12, 31))]
     seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
-    for item, body in zip(items, (_older(), _newer(noncurrent=noncurrent, restates=restates)), strict=True):
+    bodies = (_older(), _newer(noncurrent=noncurrent, restates=restates, extra=extra))
+    for item, body in zip(items, bodies, strict=True):
         seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(body), "2026-10-31")
     fetcher = CachedFetcher(cache, offline=True)
     store, _ = fetch(fetcher, tmp_path, store, **kw)
@@ -127,7 +135,9 @@ def test_an_ordinary_company_reads_as_it_did_whatever_the_file_holds(tmp_path):
 def test_a_restatement_that_cannot_be_proved_leaves_no_mean_of_the_property_across_it(tmp_path):
     store = company(tmp_path, noncurrent=150)
     g = grid(store)
-    assert value(g, "total_assets", 2024) == 800  # as published, the only balance there is
+    found = g.v("total_assets", 2024)  # never the published 800
+    assert (found.value, found.reason) == (None, "not_in_restated_balance")
+    assert value(g, "total_assets", 2023) == 750  # no column at that date
     assert detail(store)["real_estate"]["2024"][IP] is None
     for y in (2024, 2025):
         mean = g.average(f"p@{y}", y, lambda year_: re_._investment_property(g, year_), (IP,))
@@ -138,9 +148,78 @@ def test_the_property_the_newest_report_of_a_year_does_not_repeat_is_not_used(tm
     # flows of 2024 and no property at its close, restated balance or not: which basis it is on, nobody says
     store = company(tmp_path, restates=False)
     signs = detail(store)["real_estate"]
-    assert signs["2024"][IP] is None
+    assert signs["2024"][IP] == "property_not_repeated"  # nobody restates: the reason says only that
     assert signs["2023"][IP] == str(480 * M)  # the newest report has no flows of 2023
     assert signs["2025"][IP] == str(650 * M)
+    found = re_._investment_property(grid(store), 2024)
+    assert (found.value, found.reason) == (None, "property_not_repeated")
+
+
+def test_an_unproved_column_leaves_a_gap_at_a_date_with_no_flows_and_no_property_in_it(tmp_path):
+    opening = date(2023, 12, 31)
+    extra = [fact(f"ifrs-full:{name}", 1 * M, opening, **{AXIS: POLICY})
+             for name in ("Equity", "CurrentLiabilities")]
+    store = company(tmp_path, restates=False, extra=extra)
+    assert detail(store)["real_estate"]["2023"][IP] is None
+    assert grid(store).v("total_assets", 2023).reason == "not_in_restated_balance"
+
+
+def _trace(opening=date(2023, 12, 31)) -> list[dict]:
+    """A column that brings nothing but the equity: the adjustment line of the statement of changes."""
+    return [fact("ifrs-full:Equity", 1 * M, opening, **{AXIS: POLICY})]
+
+
+def test_a_column_of_equity_alone_leaves_its_date_alone_and_the_flows_are_still_compared(tmp_path):
+    store = company(tmp_path, noncurrent=150, restates=False, extra=_trace())
+    g = grid(store)
+    assert value(g, "total_assets", 2023) == 750
+    assert detail(store)["real_estate"]["2023"][IP] == str(480 * M)
+    found = growth.yoy(g, 2024, growth.revenue, "revenue")
+    assert (found.value, found.reason) == (None, "restated_basis:2024")
+
+
+def test_a_column_of_equity_alone_is_no_trace_beside_a_proved_balance(tmp_path):
+    g = grid(company(tmp_path, extra=_trace()))
+    assert g.v("total_assets", 2023).reason == "not_in_restated_balance"
+
+
+def test_the_shares_of_an_older_report_are_not_replaced_by_a_restated_balance():
+    report = EsefReport("x", LEI, date(2025, 12, 31), 2025, "consolidated", [], restated={CLOSE: ()})
+    shares, money = (RawFact(concept="ifrs-full:X", unit=unit, start=None, end=CLOSE, value=D(1),
+                             accession="old", form="annual", filed=CLOSE, fy=2024, fp="FY")
+                     for unit in ("shares", "EUR"))
+    assert restated._without_replaced([shares, money], report) == [shares]
+
+
+def _figure(line, day, value=None) -> Fact:
+    return Fact("c", line, day.year, day.isoformat(), Source.ESEF_XBRL,
+                Status.MISSING if value is None else Status.OFFICIAL,
+                value=value, reason=NOT_TAGGED if value is None else None, document="older")
+
+
+def test_only_a_balance_line_of_a_date_given_again_is_a_gap_of_the_restated_balance():
+    older = RawFact(concept="ifrs-full:Assets", unit="EUR", start=None, end=CLOSE, value=D(1),
+                    accession="old", form="annual", filed=CLOSE, fy=2024, fp="FY")
+    reports = [EsefReport("old", LEI, CLOSE, 2024, "consolidated", [older]),
+               EsefReport("new", LEI, date(2025, 12, 31), 2025, "consolidated", [], restated={CLOSE: ()})]
+    before = date(2023, 12, 31)
+    keys = [("total_assets", CLOSE), ("total_assets", before), ("revenue", CLOSE)]
+    facts, _ = restated.apply(load_chart(), reports, [_figure(line, day) for line, day in keys], "EUR",
+                              lambda raw: [_figure(line, day, D(5)) for line, day in keys])
+    assert [f.reason for f in facts] == ["not_in_restated_balance", NOT_TAGGED, NOT_TAGGED]
+
+
+def test_a_figure_already_marked_keeps_its_own_history():
+    old = _figure("total_assets", CLOSE, D(5))
+    found = replace(_figure("total_assets", CLOSE, D(7)), flags=(Flag.RESTATED,), detail={"history": []})
+    report = EsefReport("new", LEI, date(2025, 12, 31), 2025, "consolidated", [])
+    assert restated._marked(found, old, report) is found
+
+
+def test_the_flows_of_a_change_that_no_balance_proves_are_still_not_compared(tmp_path):
+    g = grid(company(tmp_path, noncurrent=150))
+    found = growth.yoy(g, 2024, growth.revenue, "revenue")  # 90 as published against 110 restated
+    assert (found.value, found.reason) == (None, "restated_basis:2024")
 
 
 # ---------------------------------------------------------------- Insur, frozen
@@ -266,3 +345,105 @@ def test_the_mean_and_growth_of_eps_that_graham_reads_do_not_cross_the_change():
     assert graham_._sum3("eps_sum", g, 2023).value == 3
     found = graham_.eps_growth(g, 2025)
     assert (found["verdict"], found["why"]) == ("unknown", "restated_basis:2024")
+
+
+# ---------------------------------------------------------------- Insur with balances that cannot be proved
+
+
+def _perturbed(tmp_path, *days: str):
+    """Insur with its 2025 report adding two units to the restated non-current liabilities at ``days``."""
+    shutil.copytree(_cache("INSUR"), tmp_path / "cache")
+    body = tmp_path / "cache" / "1024bc5fd4797dd0d0078378fe8c4af89f57bcbd.body"
+    data = json.loads(body.read_bytes())
+    changed = 0
+    for item in data["facts"].values():
+        dims = item["dimensions"]
+        if (dims.get("concept") == "ifrs-full:NoncurrentLiabilities" and AXIS in dims
+                and any(dims["period"].startswith(_next(day)) for day in days)):
+            item["value"] = str(D(item["value"]) + 2000)
+            changed += 1
+    assert changed == len(days)
+    body.write_text(json.dumps(data))
+    store, _ = fetch(CachedFetcher(tmp_path / "cache", offline=True), tmp_path, lei=INSUR_LEI)
+    return store
+
+
+def _next(day: str) -> str:
+    return (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+
+
+def test_a_date_that_cannot_be_proved_among_proved_ones_is_a_gap(tmp_path):
+    g = grid(_perturbed(tmp_path, "2024-12-31"), INSUR_LEI)
+    for line in ("equity_attrib", "total_assets", "total_liabilities"):
+        assert g.v(line, 2024).value is None, line
+    for y in (2024, 2025):
+        assert returns.roe(g, y).value is None, returns.roe(g, y)
+
+
+def test_with_no_balance_proved_the_ebit_of_insur_still_does_not_grow_69_percent(tmp_path):
+    g = grid(_perturbed(tmp_path, "2023-12-31", "2024-12-31", "2025-12-31"), INSUR_LEI)
+    found = growth.yoy(g, 2024, growth.ebit, "ebit")
+    assert (found.value, found.reason) == (None, "restated_basis:2024")
+    for y in (2024, 2025):
+        assert growth.cagr(g, y, 3, growth.ebit, "ebit").reason == "restated_basis:2024"
+
+
+def test_the_figures_of_insur_that_changed_are_marked_as_restated(insur):
+    facts = {(f.line_item, f.fiscal_year): f for f in insur[0].facts(f"lei:{INSUR_LEI}")}
+    for year_, before, after in ((2023, 145, 235_728), (2024, 158_281, 252_356)):
+        found = facts["total_equity", year_]
+        assert Flag.RESTATED in found.flags and found.value == after * 1000, found
+        original = D(found.detail["original_value"])
+        assert original // (1000 if before > 1000 else 10**6) == before
+        assert found.detail["original_document"] != found.detail["restated_in"]
+        assert [h["value"] for h in found.detail["history"]] == [str(original), str(found.value)]
+    for line in ("total_liabilities", "trade_receivables", "trade_payables"):
+        assert Flag.RESTATED in facts[line, 2023].flags, line
+    found = facts["trade_payables", 2023]  # restated in 2024 already: the first figure stays the original
+    assert (D(found.detail["original_value"]), found.value) == (50_951_000, 35_092_000), found.detail
+    assert Flag.RESTATED not in facts["total_assets", 2022].flags
+    assert Flag.RESTATED not in facts["cash", 2023].flags  # the same in both reports
+
+
+def test_a_change_of_sign_of_the_interest_paid_is_not_a_restatement_event(insur):
+    lines = {line for found in events(insur[0], INSUR_LEI).values() for line in found}
+    assert "interest_paid" not in lines and "ebit" in lines
+
+
+def test_insur_is_fetched_when_its_older_reports_disagree_on_a_figure_of_a_derived_one(tmp_path):
+    shutil.copytree(_cache("INSUR"), tmp_path / "cache")
+    body = next((tmp_path / "cache").glob("32ae11f5*.body"))
+    data = json.loads(body.read_bytes())
+    found = [item for item in data["facts"].values()
+             if item["dimensions"].get("concept") == "ifrs-full:Equity" and len(item["dimensions"]) == 4
+             and item["dimensions"]["period"].startswith("2024-01-01")]
+    assert found
+    for item in found:
+        item["value"] = str(D(item["value"]) + 1000)
+    body.write_text(json.dumps(data))
+    store, _ = fetch(CachedFetcher(tmp_path / "cache", offline=True), tmp_path, lei=INSUR_LEI,
+                     kind="developer", also="property_owner", kind_reason="for the test")
+    assert grid(store, INSUR_LEI).v("total_liabilities", 2023).value is not None
+
+
+def test_the_original_document_is_the_first_report_that_has_the_figure(insur):
+    facts = {(f.line_item, f.fiscal_year): f for f in insur[0].facts(f"lei:{INSUR_LEI}")}
+    for line in ("total_assets", "total_equity", "equity_attrib", "minorities_bs",
+                 "total_liabilities_and_equity"):
+        detail_ = facts[line, 2023].detail
+        assert "2023-12-31" in detail_["original_document"], (line, detail_)
+        assert detail_["history"][0]["document"] == detail_["original_document"], line
+
+
+def test_the_paid_interest_of_insur_tagged_as_a_receipt_is_a_gap_or_the_outflow_first_reported(insur):
+    g = grid(insur[0], INSUR_LEI)
+    assert value(g, "interest_paid", 2024) == D("-16.731")
+    facts = {(f.line_item, f.fiscal_year): f for f in insur[0].facts(f"lei:{INSUR_LEI}")}
+    assert value(g, "interest_paid", 2020) == D("-6.435")  # the older report is the one with the receipt
+    for y in (2020, 2024):
+        assert Flag.RESTATED not in facts["interest_paid", y].flags, y
+    for y in (2019, 2025):
+        assert (g.v("interest_paid", y).value, g.v("interest_paid", y).reason) == (
+            None, "paid_tagged_as_receipt"), y
+        assert ratios.interest_cover_paid(g, y).reason == (
+            f"missing_input:interest_paid@{y}(paid_tagged_as_receipt)"), y

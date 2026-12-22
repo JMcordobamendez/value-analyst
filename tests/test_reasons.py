@@ -96,6 +96,7 @@ def test_two_lines_joined_by_a_plus_are_both_named():
     ("share_count_check:jump", "puede haber una partición"),
     ("share_count_check:not_available", "no hay recuento de acciones en la portada"),
     ("input_not_meaningful:roic@2020(denominator<=0:invested_capital)", "no significativa"),
+    ("missing_input:interest_paid@2025(paid_tagged_as_receipt)", "como dinero cobrado"),
 ])
 def test_each_family_has_a_sentence_a_reader_can_use(code, words):
     assert words in cell_sentence(code), cell_sentence(code)

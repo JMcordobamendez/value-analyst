@@ -65,7 +65,7 @@ from valor.metrics.blocks import (
     unread_concepts,
 )
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
-from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Source
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, RESTATED_BASIS, Fact, Flag, Source
 from valor.normalise import NormaliseError
 from valor.notecheck import CHECK_FORMAT, check_note, note_hash
 from valor.notes import RenderError, render_note
@@ -554,9 +554,10 @@ def _analysable(ctx: Context, ref: str) -> Company:
             company = replace(company, currency=other.currency or company.currency)
         first: dict[str, dict[str, Any]] = {}
         for event in events:
-            known = first.get(event["id"])
+            key = (event["id"], event["first_fiscal_year"] if event["id"] == RESTATED_BASIS else None)
+            known = first.get(key)
             if known is None or event["first_fiscal_year"] < known["first_fiscal_year"]:
-                first[event["id"]] = event  # the adoption is the first year either source shows it
+                first[key] = event  # the adoption is the first year either source shows it
         company = replace(company, detail={**detail, "basis_events": list(first.values())})
     company = with_readings(company, readings_for(ctx.store, company.company_id))
     count = active_share_count(ctx.store, company.company_id)

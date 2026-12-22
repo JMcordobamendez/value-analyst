@@ -25,6 +25,7 @@ from valor.model import (
     NOT_TAGGED,
     NOTE_ONLY,
     OTHER_CURRENCY,
+    PAID_AS_RECEIPT,
     SPLIT_ADJUSTMENT_UNKNOWN,
     Fact,
     Flag,
@@ -440,6 +441,31 @@ def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate,
 MEMO_LINES = frozenset({"other_current_financial_assets"})
 
 
+# The payment an ESEF filer is known to tag with the wrong sign: it is never read as money received.
+PAID_INTEREST = "interest_paid"
+
+
+def _without_sign_flips(
+    per_candidate: list[tuple[Candidate, list[Obs]]],
+) -> tuple[list[tuple[Candidate, list[Obs]]], list[dict[str, str]]]:
+    """The observations less each receipt whose exact negation another report, older or newer, gives as an
+    outflow of the same concept: the outflow stands, and nothing was restated. Returns them and their trace.
+    """
+    out: list[tuple[Candidate, list[Obs]]] = []
+    left_out: list[dict[str, str]] = []
+    for cand, obs in per_candidate:
+        outflows = [o for o in obs if o.value < 0]
+        kept: list[Obs] = []
+        for o in obs:
+            if any(o.value == -paid.value and o.accession != paid.accession for paid in outflows):
+                left_out.append({"concept": o.concept, "value": str(o.value), "document": o.accession,
+                                 "why": PAID_AS_RECEIPT})
+            else:
+                kept.append(o)
+        out.append((cand, kept))
+    return out, left_out
+
+
 def _figure(
     company_id: str, source: Source, line: ChartLine, label: int, end: date, unit: str,
     currency: str, labels: YearLabels, index: dict[tuple[str, date], list[RawFact]],
@@ -457,9 +483,14 @@ def _figure(
         c for c in mapping.for_line(line.id) if c.concept not in override_for]
     if line.id in MEMO_LINES:
         candidates = [c for c in candidates if c.concept not in claimed - override_for.keys()]
-    usable, left_out = split_gated(
-        [(c, _observations(index, c, end, line, unit)) for c in candidates],
-        _tagged_in(index, end, instant_gates))
+    observed = [(c, _observations(index, c, end, line, unit)) for c in candidates]
+    # the sign of a payment is proven only where ESEF filers are concerned: an SEC figure reads as it did
+    payment = source == Source.ESEF_XBRL and line.id == PAID_INTEREST
+    flipped: list[dict[str, str]] = []
+    if payment:
+        observed, flipped = _without_sign_flips(observed)
+    usable, left_out = split_gated(observed, _tagged_in(index, end, instant_gates))
+    left_out += flipped
     selection = select_value(usable)
 
     base: dict[str, Any] = dict(
@@ -496,6 +527,11 @@ def _figure(
     if selection.chosen is None or selection.candidate is None:
         raise NormaliseError(f"{line.id} {end}: a selection without a chosen value")
     chosen, cand = selection.chosen, selection.candidate
+    if payment and chosen.value > 0:  # which sign is the true one nobody has proved: it is not flipped
+        receipt = {"concept": cand.concept, "value": str(chosen.value), "document": chosen.accession,
+                   "why": PAID_AS_RECEIPT}
+        return Fact(**base, status=Status.MISSING, reason=PAID_AS_RECEIPT,
+                    detail={"shadowed": [receipt, *selection.shadowed, *left_out]})
     flags: list[Flag] = []
     detail: dict[str, Any] = {}
     value = chosen.value

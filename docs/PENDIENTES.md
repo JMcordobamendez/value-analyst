@@ -378,6 +378,8 @@ Aparcado de la revisión de la primera página (2026-12-22):
 - La frase del balance reexpresado a medias puede callarse: compara con la reexpresión de flujos más antigua, sin emparejar balance y flujos por el informe que reexpresa.
 - Una pérdida en ventas de suelo o de locales completos se quita de la rentabilidad de la promoción sin decirlo.
 - La Ficha de una inmobiliaria leída de PDF podría listar nombres (sin cifras) de líneas de deuda: visto en el código, no reproducido.
+- **Signo dudoso sin comprobar:** `acquisitions` de Pluxee en 2024 sale como +62 M EUR (un cobro); no se ha cotejado con el informe.
+- Intereses pagados con tres versiones (16, 12 y otra vez 16 con el signo contrario): se quedaría la de 12. No se da en ninguna empresa congelada.
 
 ## Pruebas con empresas reales
 

@@ -37,7 +37,6 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from valor.numbers import unit_of
 from valor.periods import ESEF_FORM
 from valor.sec.facts import STANDARD_NAMESPACE_ROOTS, STANDARD_PREFIXES, RawFact
 
@@ -51,7 +50,6 @@ RESTATEMENT_AXIS = "ifrs-full:RetrospectiveApplicationAndRetrospectiveRestatemen
 STATED_MEMBER = "ifrs-full:PreviouslyStatedMember"  # the old figures, never a restated balance
 ASSETS, EQUITY = "ifrs-full:Assets", "ifrs-full:Equity"
 LIABILITIES = ("ifrs-full:CurrentLiabilities", "ifrs-full:NoncurrentLiabilities")
-PROPERTY = "ifrs-full:InvestmentProperty"
 ANNUAL_FLOOR_DAYS = 300  # decision 0002: drops the 1-day dividend contexts Unilever ends on the API date
 ANNUAL_CEIL_DAYS = 400  # a year of 52 or 53 weeks, or a long one after a change of year end; never more
 CONSOLIDATED, PARENT_ONLY, UNTAGGED = "consolidated", "parent_only", "untagged"
@@ -80,8 +78,10 @@ class EsefReport:
     prefixes: dict[str, str] = field(default_factory=dict)  # extension prefix -> namespace
     # balance date -> the facts of its proved restated balance that are not also reported plain
     restated: dict[date, tuple[RawFact, ...]] = field(default_factory=dict)
-    # balance dates whose property a restatement gives again with no balance that can be proved
+    # balance dates a restatement column is given for with no balance that can be proved
     unproven: frozenset[date] = frozenset()
+    # dates whose column brings only the equity, in a report that proves no balance: a mere trace
+    traced: frozenset[date] = frozenset()
 
 
 def fiscal_year_label(end: date) -> int:
@@ -143,32 +143,45 @@ def _entity(text: str, namespaces: dict[str, str]) -> str | None:
     return ident if namespaces.get(prefix) == LEI_SCHEME and ident else None
 
 
-Column = dict[str, set[Decimal]]  # concept -> the values of one member (or the plain ones) at a date
+# concept -> value -> the size of its last reported digit, of one member (or the plain ones) at a date
+Column = dict[str, dict[Decimal, Decimal]]
 
 
-def _agree(a: Decimal, b: Decimal) -> bool:
-    """The same figure within one unit of the last one printed."""
-    return abs(a - b) <= min(unit_of(a), unit_of(b))
+def _step(decimals: object) -> Decimal:
+    """The size of the last digit ``decimals`` says is right; nothing, or ``INF``, is an exact figure."""
+    if isinstance(decimals, bool) or not isinstance(decimals, int) or abs(decimals) > 100:
+        return Decimal(0)
+    return Decimal(1).scaleb(-decimals)
+
+
+def _keep(column: dict, key: object, value: Decimal, decimals: object) -> None:
+    """One value into ``column``; said twice, the finer of its two steps counts."""
+    found = column.setdefault(key, {})
+    found[value] = min(_step(decimals), found.get(value, _step(decimals)))
 
 
 def _whole_balance(column: Column, plain: Column) -> bool:
-    """Is the column a balance sheet? Its two liabilities and the equity make the total assets (the two
-    totals may be the plain ones), everything also reported plain agrees, and one total is among that."""
+    """Is the column a balance sheet? Its two liabilities and the equity make exactly the total assets (the
+    two totals may be the plain ones), everything also reported plain agrees within one unit, and one total
+    is among that."""
     both = set(column) & set(plain)
-    repeated = all(_agree(a, b) for c in both for a in column[c] for b in plain[c])
+    repeated = all(abs(a - b) <= min(column[c][a], plain[c][b])
+                   for c in both for a in column[c] for b in plain[c])
     if not {ASSETS, EQUITY} & both or not repeated:
         return False
     terms = [column.get(c) for c in LIABILITIES] + [column.get(c) or plain.get(c) for c in (EQUITY, ASSETS)]
     if not all(values is not None and len(values) == 1 for values in terms):
         return False
     current, noncurrent, equity, assets = (next(iter(values)) for values in terms)
-    return _agree(current + noncurrent + equity, assets)
+    return current + noncurrent + equity == assets
 
 
 def _restated(columns: dict[tuple[date, str, str], Column], plain: dict, *, fiscal_end: date,
-              filing_id: str) -> tuple[dict[date, tuple[RawFact, ...]], frozenset[date]]:
-    """(date -> the restated facts the plain ones do not give, the dates left unproved). A date for which
-    two members pass is left unproved: which of them is the balance, nobody says."""
+              filing_id: str) -> tuple[dict[date, tuple[RawFact, ...]], frozenset[date], frozenset[date]]:
+    """(date -> the restated facts the plain ones do not give, the dates left unproved, the dates merely
+    traced). A date for which two members pass is left unproved: which of them is the balance, nobody says.
+    A column of nothing but equity, where the report proves no balance at all, is a trace: its date is
+    left alone."""
     reported: dict[tuple[date, str], Column] = {}
     for (concept, start, end, unit), values in plain.items():
         if start is None:
@@ -186,15 +199,17 @@ def _restated(columns: dict[tuple[date, str, str], Column], plain: dict, *, fisc
                         form=ESEF_FORM, filed=fiscal_end, fy=fiscal_year_label(fiscal_end), fp="FY")
                 for concept, values in sorted(column.items()) for value in sorted(values)
                 if concept not in reported.get((end, unit), {}))
-    unproven = frozenset(end for (end, member, _), column in columns.items()
-                         if member != STATED_MEMBER and end not in out and any(column.get(PROPERTY, ())))
-    return out, unproven
+    failed = [(end, set(column)) for (end, member, _), column in columns.items()
+              if member != STATED_MEMBER and end not in out]
+    unproven = frozenset(end for end, concepts in failed if out or concepts - {EQUITY})
+    return out, unproven, frozenset(end for end, _ in failed) - unproven
 
 
-def _add_restated(columns: dict, dims: dict, member: str, value: object, names: dict[str, str],
+def _add_restated(columns: dict, dims: dict, member: str, item: dict, names: dict[str, str],
                   namespaces: dict[str, str]) -> None:
     """One balance fact of a member of the restatement axis; what cannot be read proves nothing."""
     concept, found = _concept(str(dims.get("concept", "")), names), _concept(member, names)
+    value = item.get("value")
     try:
         start, end = _period(str(dims["period"]))
         number = Decimal(str(value))
@@ -203,7 +218,7 @@ def _add_restated(columns: dict, dims: dict, member: str, value: object, names: 
     if concept is None or found is None or start is not None or value is None or not number.is_finite():
         return
     unit = _unit(str(dims["unit"]), namespaces)
-    columns.setdefault((end, found, unit), {}).setdefault(concept, set()).add(number)
+    _keep(columns.setdefault((end, found, unit), {}), concept, number, item.get("decimals"))
 
 
 def read_report(body: bytes, *, filing_id: str) -> EsefReport:
@@ -227,7 +242,7 @@ def read_report(body: bytes, *, filing_id: str) -> EsefReport:
         raise ReportError("no_lei", f"{filing_id}: no fact is reported for an entity identified by LEI")
     lei = entities.most_common(1)[0][0]
 
-    plain: dict[tuple[str, date | None, date, str], set[Decimal]] = {}
+    plain: Column = {}  # keyed by (concept, start, end, unit)
     nulls = dimensional = separate = 0
     columns: dict[tuple[date, str, str], Column] = {}  # (date, member, unit) under the restatement axis
     unreadable: list[str] = []
@@ -256,7 +271,7 @@ def read_report(body: bytes, *, filing_id: str) -> EsefReport:
                 separate += 1
             extra = set(dims) - PLAIN_DIMENSIONS
             if len(extra) == 1 and _concept(min(extra), names) == RESTATEMENT_AXIS:
-                _add_restated(columns, dims, str(dims[min(extra)]), item.get("value"), names, namespaces)
+                _add_restated(columns, dims, str(dims[min(extra)]), item, names, namespaces)
             continue
         if item.get("value") is None:
             nulls += 1
@@ -272,7 +287,8 @@ def read_report(body: bytes, *, filing_id: str) -> EsefReport:
         except (ValueError, KeyError, InvalidOperation, OverflowError) as exc:
             unreadable.append(f"{qname}: {type(exc).__name__}: {exc}"[:200])
             continue
-        plain.setdefault((concept, start, end, _unit(str(dims["unit"]), namespaces)), set()).add(value)
+        _keep(plain, (concept, start, end, _unit(str(dims["unit"]), namespaces)), value,
+              item.get("decimals"))
 
     if not durations:
         raise ReportError("no_annual_period", f"{filing_id}: no period of {ANNUAL_FLOOR_DAYS} to "
@@ -286,9 +302,9 @@ def read_report(body: bytes, *, filing_id: str) -> EsefReport:
                      accession=filing_id, form=ESEF_FORM, filed=fiscal_end, fy=label, fp="FY")
              for (concept, start, end, unit), values in sorted(plain.items(), key=lambda kv: str(kv[0]))
              for value in sorted(values)]
-    restated, unproven = _restated(columns, plain, fiscal_end=fiscal_end, filing_id=filing_id)
+    restated, unproven, traced = _restated(columns, plain, fiscal_end=fiscal_end, filing_id=filing_id)
     return EsefReport(filing_id=filing_id, lei=lei, fiscal_end=fiscal_end, fiscal_year=label, kind=kind,
                       facts=facts, null_facts=nulls,
                       conflicting=sum(1 for values in plain.values() if len(values) > 1),
                       dimensional=dimensional, unreadable=unreadable, prefixes=extensions,
-                      restated=restated, unproven=unproven)
+                      restated=restated, unproven=unproven, traced=traced)

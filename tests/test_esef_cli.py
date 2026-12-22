@@ -525,3 +525,21 @@ def test_chosen_by_is_said_once_however_often_the_20f_is_fetched_again(capsys, e
     seen = [run(capsys, env, "fetch", LEI, "--sec", "EJM")[1]["cross_check"]["chosen_by"]
             for _ in range(3)]
     assert seen[0] == "kept from the earlier fetch (the option --primary)" and len(set(seen)) == 1
+
+
+def test_both_events_of_a_restated_basis_survive_beside_the_20f(capsys, env, tmp_path):
+    from dataclasses import replace
+
+    from valor.store import Store
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    company = store.company(f"lei:{LEI}")
+    events = [{"id": "restated_basis", "first_fiscal_year": year_, "lines": ["revenue"], "evidence": "x"}
+              for year_ in (2023, 2024)]
+    store.upsert_company(replace(company, detail={**company.detail, "basis_events": events}))
+    store.close()
+    code, out = run(capsys, env, "metrics", LEI, "--years", "6")
+    assert code == 0
+    yoy = out["series"]["growth"]["revenue_yoy"]
+    assert [yoy[y].get("reason") for y in ("2023", "2024")] == ["restated_basis:2023", "restated_basis:2024"]

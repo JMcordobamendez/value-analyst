@@ -35511,3 +35511,227 @@ old = 'if property_company and item["line_item"] in TAGGED_DEBT:'
 new = 'if False:'
 tests = ["tests/test_report_real_estate.py"]
 note = "M2: an override on the tagged debt is said to be unused"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "return set(report.restated) | report.unproven"
+new = "return set(report.restated)"
+tests = ["tests/test_restated.py"]
+note = "a date with an unproved column keeps the older balance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "    first: dict[tuple[int, str], list[str]] = {}\n    for line, years in changed.items():\n        first.setdefault(min(years), []).append(line)"
+new = "    first: dict[tuple[int, str], list[str]] = {}\n    for line, years in changed.items():\n        first.setdefault(min(min(y) for y in changed.values()), []).append(line)"
+tests = ["tests/test_restated.py"]
+note = "every line is cut at the first year of any line"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "for report in (r for r in reports if _given_again(r) or r.traced):"
+new = "for report in (r for r in reports if r.restated):"
+tests = ["tests/test_restated.py"]
+note = "no event when no balance is proved"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "    before = old.detail if Flag.RESTATED in old.flags"
+new = "    return f\n    before = old.detail if Flag.RESTATED in old.flags"
+tests = ["tests/test_restated.py"]
+note = "a restated balance is not marked"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/normalise.py"
+old = "        observed, flipped = _without_sign_flips(observed)\n"
+new = "        pass\n"
+tests = ["tests/test_restated.py"]
+note = "a sign convention is taken as a restatement"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "None if year in again else PROPERTY_NOT_REPEATED"
+new = "None"
+tests = ["tests/test_restated.py"]
+note = "a silent report is said to have restated"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/cli.py"
+old = "event[\"first_fiscal_year\"] if event[\"id\"] == RESTATED_BASIS else None"
+new = "None"
+tests = ["tests/test_esef_cli.py"]
+note = "the events of a restated basis are merged into one"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/report.py"
+old = "return current + noncurrent + equity == assets"
+new = "return abs(current + noncurrent + equity - assets) <= Decimal(10**6)"
+tests = ["tests/test_esef_report.py"]
+note = "the sum of a restated balance has a tolerance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/report.py"
+old = "return Decimal(1).scaleb(-decimals)"
+new = "return Decimal(10**6)"
+tests = ["tests/test_esef_report.py"]
+note = "the unit of a figure ignores its decimals"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/analysis.py"
+old = "simple = {name: _across(g, windows, spans, CASH_LINES) for name, windows in simple.items()}"
+new = "simple = dict(simple)"
+tests = ["tests/test_analysis.py"]
+note = "a window of the simple FCF crosses the change"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = " and \"history\" in old.detail else None"
+new = " else None"
+tests = ["tests/test_restated.py"]
+note = "a derived figure with the mark is read as a restatement with history"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "return min(found, key=lambda f: f.filed).accession if found else old.document"
+new = "return old.document"
+tests = ["tests/test_restated.py"]
+note = "the original document is a later report"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/report.py"
+old = "if out or concepts - {EQUITY})"
+new = "if True)"
+tests = ["tests/test_restated.py", "tests/test_esef_report.py"]
+note = "a trace of equity is an unproved balance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/report.py"
+old = "if out or concepts - {EQUITY})"
+new = "if concepts - {EQUITY})"
+tests = ["tests/test_restated.py"]
+note = "a trace beside a proved balance is left alone"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "for report in (r for r in reports if _given_again(r) or r.traced):"
+new = "for report in (r for r in reports if _given_again(r)):"
+tests = ["tests/test_restated.py"]
+note = "the flows beside a trace are not compared"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = " and f.unit != \"shares\")]"
+new = ")]"
+tests = ["tests/test_restated.py"]
+note = "the shares of older reports are replaced"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "and f.period_end in days\n"
+new = "and True\n"
+tests = ["tests/test_restated.py"]
+note = "a date nobody gives again is a gap of the restated balance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "and f.line_item in balance and"
+new = "and"
+tests = ["tests/test_restated.py"]
+note = "a flow is a gap of the restated balance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = " or Flag.RESTATED in f.flags:"
+new = ":"
+tests = ["tests/test_restated.py"]
+note = "a figure already marked is marked again"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "if payment and chosen.value > 0:"
+new = "if False:"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a paid interest tagged as a receipt is read as it comes"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "payment = source == Source.ESEF_XBRL and line.id"
+new = "payment = line.id"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the rule reaches the companies of the SEC"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "        observed, flipped = _without_sign_flips(observed)\n"
+new = "        pass\n"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a newer sign flip replaces the outflow"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "    left_out += flipped\n"
+new = ""
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a receipt set aside leaves no trace"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "o.value == -paid.value and"
+new = "o.value > 0 and"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "any receipt is taken for a sign flip"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = " and o.accession != paid.accession"
+new = " "
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a report that gives both signs is read as the outflow"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "o.accession != paid.accession"
+new = "o.filed > paid.filed"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "only a newer receipt is set aside"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "o.accession != paid.accession"
+new = "o.filed < paid.filed"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "only an older receipt is set aside"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "outflows = [o for o in obs if o.value < 0]"
+new = "outflows = obs"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an outflow with a flipped twin is set aside too"
