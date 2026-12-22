@@ -35099,7 +35099,7 @@ note = "every line is cut at the first year of any line"
 [[mutation]]
 task = "re-5"
 file = "src/valor/esef/restated.py"
-old = "for report in (r for r in reports if _given_again(r)):"
+old = "for report in (r for r in reports if _given_again(r) or r.traced):"
 new = "for report in (r for r in reports if r.restated):"
 tests = ["tests/test_restated.py"]
 note = "no event when no balance is proved"
@@ -35107,8 +35107,8 @@ note = "no event when no balance is proved"
 [[mutation]]
 task = "re-5"
 file = "src/valor/esef/restated.py"
-old = "    before = old.detail if Flag.RESTATED in old.flags else None"
-new = "    return f\n    before = old.detail if Flag.RESTATED in old.flags else None"
+old = "    before = old.detail if Flag.RESTATED in old.flags"
+new = "    return f\n    before = old.detail if Flag.RESTATED in old.flags"
 tests = ["tests/test_restated.py"]
 note = "a restated balance is not marked"
 
@@ -35159,3 +35159,75 @@ old = "simple = {name: _across(g, windows, spans, CASH_LINES) for name, windows 
 new = "simple = dict(simple)"
 tests = ["tests/test_analysis.py"]
 note = "a window of the simple FCF crosses the change"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = " and \"history\" in old.detail else None"
+new = " else None"
+tests = ["tests/test_restated.py"]
+note = "a derived figure with the mark is read as a restatement with history"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "return min(found, key=lambda f: f.filed).accession if found else old.document"
+new = "return old.document"
+tests = ["tests/test_restated.py"]
+note = "the original document is a later report"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/report.py"
+old = "if out or concepts - {EQUITY})"
+new = "if True)"
+tests = ["tests/test_restated.py", "tests/test_esef_report.py"]
+note = "a trace of equity is an unproved balance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/report.py"
+old = "if out or concepts - {EQUITY})"
+new = "if concepts - {EQUITY})"
+tests = ["tests/test_restated.py"]
+note = "a trace beside a proved balance is left alone"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "for report in (r for r in reports if _given_again(r) or r.traced):"
+new = "for report in (r for r in reports if _given_again(r)):"
+tests = ["tests/test_restated.py"]
+note = "the flows beside a trace are not compared"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = " and f.unit != \"shares\")]"
+new = ")]"
+tests = ["tests/test_restated.py"]
+note = "the shares of older reports are replaced"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "and f.period_end in days\n"
+new = "and True\n"
+tests = ["tests/test_restated.py"]
+note = "a date nobody gives again is a gap of the restated balance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "and f.line_item in balance and"
+new = "and"
+tests = ["tests/test_restated.py"]
+note = "a flow is a gap of the restated balance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = " or Flag.RESTATED in f.flags:"
+new = ":"
+tests = ["tests/test_restated.py"]
+note = "a figure already marked is marked again"

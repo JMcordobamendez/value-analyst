@@ -80,6 +80,8 @@ class EsefReport:
     restated: dict[date, tuple[RawFact, ...]] = field(default_factory=dict)
     # balance dates a restatement column is given for with no balance that can be proved
     unproven: frozenset[date] = frozenset()
+    # dates whose column brings only the equity, in a report that proves no balance: a mere trace
+    traced: frozenset[date] = frozenset()
 
 
 def fiscal_year_label(end: date) -> int:
@@ -175,9 +177,11 @@ def _whole_balance(column: Column, plain: Column) -> bool:
 
 
 def _restated(columns: dict[tuple[date, str, str], Column], plain: dict, *, fiscal_end: date,
-              filing_id: str) -> tuple[dict[date, tuple[RawFact, ...]], frozenset[date]]:
-    """(date -> the restated facts the plain ones do not give, the dates left unproved). A date for which
-    two members pass is left unproved: which of them is the balance, nobody says."""
+              filing_id: str) -> tuple[dict[date, tuple[RawFact, ...]], frozenset[date], frozenset[date]]:
+    """(date -> the restated facts the plain ones do not give, the dates left unproved, the dates merely
+    traced). A date for which two members pass is left unproved: which of them is the balance, nobody says.
+    A column of nothing but equity, where the report proves no balance at all, is a trace: its date is
+    left alone."""
     reported: dict[tuple[date, str], Column] = {}
     for (concept, start, end, unit), values in plain.items():
         if start is None:
@@ -195,8 +199,10 @@ def _restated(columns: dict[tuple[date, str, str], Column], plain: dict, *, fisc
                         form=ESEF_FORM, filed=fiscal_end, fy=fiscal_year_label(fiscal_end), fp="FY")
                 for concept, values in sorted(column.items()) for value in sorted(values)
                 if concept not in reported.get((end, unit), {}))
-    unproven = frozenset(end for end, member, _ in columns if member != STATED_MEMBER and end not in out)
-    return out, unproven
+    failed = [(end, set(column)) for (end, member, _), column in columns.items()
+              if member != STATED_MEMBER and end not in out]
+    unproven = frozenset(end for end, concepts in failed if out or concepts - {EQUITY})
+    return out, unproven, frozenset(end for end, _ in failed) - unproven
 
 
 def _add_restated(columns: dict, dims: dict, member: str, item: dict, names: dict[str, str],
@@ -296,9 +302,9 @@ def read_report(body: bytes, *, filing_id: str) -> EsefReport:
                      accession=filing_id, form=ESEF_FORM, filed=fiscal_end, fy=label, fp="FY")
              for (concept, start, end, unit), values in sorted(plain.items(), key=lambda kv: str(kv[0]))
              for value in sorted(values)]
-    restated, unproven = _restated(columns, plain, fiscal_end=fiscal_end, filing_id=filing_id)
+    restated, unproven, traced = _restated(columns, plain, fiscal_end=fiscal_end, filing_id=filing_id)
     return EsefReport(filing_id=filing_id, lei=lei, fiscal_end=fiscal_end, fiscal_year=label, kind=kind,
                       facts=facts, null_facts=nulls,
                       conflicting=sum(1 for values in plain.values() if len(values) > 1),
                       dimensional=dimensional, unreadable=unreadable, prefixes=extensions,
-                      restated=restated, unproven=unproven)
+                      restated=restated, unproven=unproven, traced=traced)

@@ -28,6 +28,7 @@ from valor.model import (
     Fact,
     Flag,
 )
+from valor.numbers import same_value
 from valor.periods import is_annual_duration
 from valor.sec.facts import RawFact
 
@@ -121,7 +122,8 @@ def _marked(f: Fact, old: Fact | None, report: EsefReport) -> Fact:
     ``normalise`` could not see them. ``old`` is the published figure, which may be a restatement already."""
     if old is None or f.value is None or Flag.RESTATED in f.flags:
         return f
-    before = old.detail if Flag.RESTATED in old.flags else None
+    # a derived figure takes the mark of its components and no history: it is not a restatement of its own
+    before = old.detail if Flag.RESTATED in old.flags and "history" in old.detail else None
     if f.value == old.value:
         if before is None:
             return f
@@ -135,6 +137,13 @@ def _marked(f: Fact, old: Fact | None, report: EsefReport) -> Fact:
     return replace(f, flags=(*f.flags, Flag.RESTATED), detail={**f.detail, **found})
 
 
+def _first_document(old: Fact, older: list[RawFact]) -> str | None:
+    """The earliest of the older reports that has the figure of ``old``; a derived one keeps its own."""
+    found = [f for f in older if f.concept == old.concept and f.end.isoformat() == old.period_end
+             and same_value(f.value, old.value)]
+    return min(found, key=lambda f: f.filed).accession if found else old.document
+
+
 def apply(chart: Chart, reports: list[EsefReport], facts: list[Fact], currency: str,
           normalised: Callable[[list[RawFact]], list[Fact]]) -> tuple[list[Fact], list[dict[str, Any]]]:
     """(the figures with their new gaps named and their changes marked, the events of the basis register).
@@ -142,11 +151,12 @@ def apply(chart: Chart, reports: list[EsefReport], facts: list[Fact], currency: 
     been published."""
     events: list[dict[str, Any]] = []
     balance = {line.id for line in chart.lines if line.kind != "flow"}
-    for report in (r for r in reports if _given_again(r)):
+    for report in (r for r in reports if _given_again(r) or r.traced):
         older = [f for r in reports for f in r.facts if f.filed < report.fiscal_end]
         if not older:
             continue
-        published = {(f.line_item, f.fiscal_year): f for f in normalised(older) if f.value is not None}
+        published = {(f.line_item, f.fiscal_year): replace(f, document=_first_document(f, older))
+                     for f in normalised(older) if f.value is not None}
         days = {day.isoformat() for day in _given_again(report)}
         facts = [replace(f, reason=NOT_IN_RESTATED)
                  if f.value is None and f.reason in (NOT_TAGGED, NO_FILING_FOR_YEAR) and f.period_end in days

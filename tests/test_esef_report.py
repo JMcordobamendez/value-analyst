@@ -315,6 +315,11 @@ def test_the_date_of_a_change_that_is_not_proved_is_said():
     assert not _restated_report({**WHOLE, "NoncurrentLiabilities": 60}, member=STATED).unproven
 
 
+def test_a_column_of_equity_alone_is_a_trace_and_not_an_unproved_balance():
+    report = _restated_report({"Equity": 3}, plain={})
+    assert (report.unproven, report.traced) == (frozenset(), frozenset({CLOSE}))
+
+
 def test_the_sum_of_a_restated_balance_is_exact():
     assert _restated_report({**WHOLE, "NoncurrentLiabilities": 51}).restated == {}
 
