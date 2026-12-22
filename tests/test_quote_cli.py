@@ -155,17 +155,6 @@ def test_a_premium_refusal_still_gives_a_single_source_and_the_hint_says_which_c
     assert "148" not in out["hint"] and "999" not in json.dumps(out["quote"]["detail"])
 
 
-def test_a_failed_refresh_does_not_fall_back_to_the_previous_price(capsys, online, monkeypatch):
-    run(capsys, online, "fetch", "ACME", "--years", "3")
-    run(capsys, online, "quote", "ACME", "--price", "12.5", *HAND)
-    assert stored(online).price is not None
-    limit = json.dumps({"Information": "Our standard API rate limit is 25 requests per day."})
-    answer(monkeypatch, TIME_SERIES_DAILY=limit.encode())
-    code, out = run_json(capsys, online, "quote", "ACME")
-    assert code == 0 and out["quote"]["status"] == "unavailable"
-    assert stored(online).price is None and "alphavantage" in stored(online).detail["errors"]
-
-
 def test_offline_and_without_a_key_the_command_asks_nothing_and_says_why(capsys, env, online):
     run(capsys, env, "fetch", "ACME", "--years", "3")
     code, out = run_json(capsys, env, "quote", "ACME")  # offline: the autouse guard would fail
@@ -540,12 +529,144 @@ def test_a_fetch_with_no_price_does_not_hide_a_price_josemi_gave_for_that_sessio
     assert stored(online) == before  # nothing was stored over it
 
 
-def test_a_fetch_that_sees_a_newer_session_than_the_hand_price_does_supersede_it(
+# ---- a fetch with no price never hides Josemi's -------------------------------------------------
+
+LIMIT = json.dumps({"Information": "Our standard API rate limit is 25 requests per day."}).encode()
+NEWER = (*BARS, ("2026-10-26", "14.75"))
+
+
+def on(monkeypatch, day, hour=10):
+    """The clock of the next commands (``hour`` is UTC: 10 is 06:00 in New York)."""
+    ticks = iter(range(1, 100))
+    monkeypatch.setattr(market, "now",
+                        lambda: datetime(2026, 10, day, hour, 0, next(ticks), tzinfo=UTC))
+
+
+def rows(env):
+    db = sqlite3.connect(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    try:
+        return db.execute("SELECT COUNT(*) FROM quote").fetchone()[0]
+    finally:
+        db.close()
+
+
+def given(capsys, env, *extra, price="12.52"):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    return run_json(capsys, env, "quote", "ACME", "--price", price, *HAND, *extra)
+
+
+def test_days_later_a_source_that_answers_nothing_returns_the_hand_price_and_says_its_age(
         capsys, online, monkeypatch):
+    given(capsys, online)
+    before = stored(online)
+    on(monkeypatch, 30)
+    answer(monkeypatch, TIME_SERIES_DAILY=LIMIT)
+    code, out = run_json(capsys, online, "quote", "ACME")
+    assert code == 0 and (out["quote"]["status"], out["quote"]["price"]) == ("manual", "12.52")
+    kept = out["kept"]
+    assert (kept["price_date"], kept["days_old"], kept["later_sessions"]) == ("2026-10-20", 10, True)
+    assert kept["fetch_status"] == "unavailable" and "rate limit" in kept["errors"]["alphavantage"]
+    hint = out["hint"]
+    assert "kept" in hint and "price of 2026-10-20" in hint and "later sessions exist" in hint
+    assert "Ask Josemi for a newer close" in hint and "--price <close Josemi gives>" in hint
+    assert "--date <its date>" in hint and "not checked against Alpha Vantage" in hint
+    assert stored(online) == before and rows(online) == 1
+
+
+def test_offline_keeps_the_hand_price_and_the_tables_print_its_date(capsys, env, monkeypatch):
+    given(capsys, env)
+    on(monkeypatch, 30)
+    code, out = run_json(capsys, env, "quote", "ACME")
+    assert out["quote"]["status"] == "manual" and out["kept"]["later_sessions"] is True
+    assert stored(env).price is not None and rows(env) == 1
+    code, text = run(capsys, env, "report-tables", "ACME")
+    assert code == 0 and "cotización del 2026-10-20" in text
+
+
+@pytest.mark.parametrize(("day", "hour", "later"), [(23, 22, False), (25, 22, False), (26, 10, False),
+                                                    (26, 22, True)],
+                         ids=["same_evening", "sunday", "monday_morning", "monday_close"])
+def test_a_later_session_is_a_weekday_that_has_closed_since(capsys, env, monkeypatch, day, hour, later):
+    on(monkeypatch, 24)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    run(capsys, env, "quote", "ACME", "--price", "12", "--date", "2026-10-23", "--currency", "USD",
+        "--source", "Broker")  # a Friday
+    on(monkeypatch, day, hour)
+    out = run_json(capsys, env, "quote", "ACME")[1]
+    assert out["kept"]["later_sessions"] is later
+    assert ("later sessions exist" in out["hint"]) is later
+
+
+def test_a_newer_close_with_nothing_to_compare_keeps_the_hand_price_and_stores_the_figure_for_the_next_step(
+        capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)
+    run(capsys, online, "quote", "ACME", "--price", "12.52", *HAND)
+    on(monkeypatch, 27)
+    answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*NEWER, symbol="ACME"))
+    out = run_json(capsys, online, "quote", "ACME")[1]
+    assert (out["quote"]["status"], out["quote"]["price"]) == ("manual", "12.52")
+    assert out["quote"]["price_date"] == "2026-10-20" and out["kept"]["fetch_status"] == "single_source"
+    assert out["kept"]["later_sessions"] is True and "--date 2026-10-26" in out["hint"]
+    assert "14.75" not in out["hint"]
+    row = stored(online)
+    assert str(row.price) == "12.52" and row.price_date == "2026-10-20"
+    assert row.detail["sources"]["alphavantage"]["price"] == "12.5"  # what the price was checked against
+    assert row.detail["later_sources"]["alphavantage"]["price"] == "14.75"
+    count = rows(online)
+    run(capsys, online, "quote", "ACME")  # the same figure again: nothing to add
+    assert rows(online) == count
+    out = run_json(capsys, online, "quote", "ACME", "--price", "14.75", "--date", "2026-10-26",
+                   "--currency", "USD", "--source", "Google Finance")[1]
+    check = out["quote"]["detail"]["confirmation"]
+    assert (check["checked_against"], check["alphavantage_price"]) == ("alphavantage", "14.75")
+    assert "later_sources" not in out["quote"]["detail"]
+
+
+def test_a_newer_session_is_said_even_if_the_calendar_shows_none(capsys, online, monkeypatch):
     fetched_and_asked(capsys, online, monkeypatch)
     run(capsys, online, "quote", "ACME", "--price", "12.10", "--date", "2026-10-19", "--currency", "USD",
         "--source", "Google Finance")
-    assert stored(online).status == "manual"
+    on(monkeypatch, 19, 23)  # a clock behind the source
+    answer(monkeypatch, TIME_SERIES_DAILY=PREMIUM,
+           GLOBAL_QUOTE=av_quote(latest="2026-10-22", symbol="ACME"))
+    out = run_json(capsys, online, "quote", "ACME")[1]
+    assert out["quote"]["status"] == "manual" and out["kept"]["later_sessions"] is True
+    assert "inferred" in out["hint"].lower()
+
+
+def test_the_figure_of_the_same_session_is_kept_for_a_price_given_before_any_fetch(
+        capsys, online, monkeypatch):
+    given(capsys, online)  # nothing to compare with
     answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*BARS, symbol="ACME"))
     out = run_json(capsys, online, "quote", "ACME")[1]
-    assert out["quote"]["status"] == "single_source" and stored(online).price is None
+    assert out["quote"]["status"] == "manual" and out["kept"]["later_sessions"] is False
+    out = run_json(capsys, online, "quote", "ACME", "--price", "12.52", *HAND)[1]
+    assert out["quote"]["detail"]["confirmation"]["checked_against"] == "alphavantage"
+
+
+def test_an_older_figure_never_replaces_the_one_already_seen(capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)
+    run(capsys, online, "quote", "ACME", "--price", "12.52", *HAND)
+    before = stored(online)
+    answer(monkeypatch, TIME_SERIES_DAILY=av_daily(("2026-10-19", "12.10"), symbol="ACME"))
+    out = run_json(capsys, online, "quote", "ACME")[1]
+    assert out["quote"]["status"] == "manual" and stored(online) == before
+
+
+def test_a_fetch_with_another_ads_ratio_is_stored_so_the_ratio_can_be_changed(
+        capsys, online, monkeypatch):
+    given(capsys, online, "--adr-ratio", "2")
+    answer(monkeypatch, TIME_SERIES_DAILY=LIMIT)
+    out = run_json(capsys, online, "quote", "ACME", "--adr-ratio", "2")[1]
+    assert out["quote"]["status"] == "manual" and rows(online) == 1
+    out = run_json(capsys, online, "quote", "ACME", "--adr-ratio", "3")[1]
+    assert out["quote"]["status"] == "unavailable" and out["quote"]["adr_ratio"] == "3"
+
+
+def test_a_fetch_whose_sources_disagree_is_stored_as_before(capsys, online, monkeypatch):
+    given(capsys, online)
+    monkeypatch.setattr(market, "fetch_quote", lambda *a, **kw: (
+        market.Decision("disagree", None, None, None, ("a", "b"), "price_mismatch:a=1,b=2"),
+        {"sources": {}, "errors": {}, "notes": [], "reason": "price_mismatch:a=1,b=2"}))
+    out = run_json(capsys, online, "quote", "ACME")[1]
+    assert out["quote"]["status"] == "disagree" and stored(online).price is None

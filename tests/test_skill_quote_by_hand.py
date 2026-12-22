@@ -27,3 +27,10 @@ def test_without_a_price_from_josemi_the_quote_stays_null_and_the_price_is_no_lo
 def test_a_price_josemi_gives_is_stored_with_the_source_he_read_it_on():
     step = _step_five()
     assert "only the close Josemi gives" in step and '--source "<where he read it>"' in step
+
+
+def test_a_price_kept_over_a_fetch_is_dated_in_the_note_and_a_newer_one_is_asked_for():
+    step = _step_five()
+    assert "A fetch that brings no price never hides one Josemi gave" in step
+    assert ("When `kept.later_sessions` is true, the note says that the valuations are at the price of "
+            "`kept.price_date`, and the session asks Josemi for a newer close and its date") in step

@@ -819,10 +819,12 @@ def with_float(analysis: dict[str, Any], group: str,
 
 
 def _obligations_missing(analysis: dict[str, Any]) -> bool:
-    """The net float has no figure in any year, and in some year it is the obligations that are missing."""
+    """The net float has no figure in any year, and in some year it is the obligations that are missing
+    (two figures that disagree are not missing)."""
     cells = _float_cells(analysis)
+    reasons_ = [str(c.get("reason") or "") for c in cells]
     return all(c.get("value") is None for c in cells) and any(
-        str(c.get("reason") or "").startswith("missing_input:client_funds_obligations") for c in cells)
+        r.startswith("missing_input:client_funds_obligations") and "(conflict:" not in r for r in reasons_)
 
 
 OWN_CASH_HINT = ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, la orden "

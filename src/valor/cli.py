@@ -15,7 +15,7 @@ import traceback
 from collections.abc import Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -1130,18 +1130,57 @@ def _inferred_note(inference: str) -> str:
             "holiday is possible) before trusting it, and use the date of the close you read.")
 
 
+def _seen_by_alphavantage(detail: dict[str, Any]) -> dict[str, Any] | None:
+    """The last figure Alpha Vantage gave for this stored quote: a later fetch that did not replace the price
+    wins over the one the price was compared with."""
+    return {**(detail.get("sources") or {}), **(detail.get("later_sources") or {})}.get("alphavantage")
+
+
 def _hand_price_to_keep(ctx: Context, company: Company, decision: market.Decision,
-                        detail: dict[str, Any]) -> QuoteRow | None:
-    """The stored price Josemi gave, when a fetch that gives no price would hide it: a manual price whose
-    session is the one the fetch saw or a later one. A fetch that sees a newer session (or none at all, as
-    when no source answers) is stored, as before."""
+                        adr: Decimal | None) -> QuoteRow | None:
+    """The stored price Josemi gave, when a fetch that gives no price would hide it. A disagreement is stored,
+    and so is a fetch run with another ADS ratio: the price per ordinary share was made with the old one."""
     previous = ctx.store.latest_quote(company.company_id)
-    seen = (detail.get("sources") or {}).get("alphavantage") or {}
-    if (decision.price is None and previous is not None and previous.status == "manual"
-            and previous.price is not None and previous.price_date and seen.get("price_date")
-            and previous.price_date >= seen["price_date"]):
+    if (decision.price is None and decision.status in ("single_source", "unavailable")
+            and previous is not None and previous.status == "manual" and previous.price is not None
+            and previous.price_date and (adr is None or adr == previous.adr_ratio)):
         return previous
     return None
+
+
+def _keep_hand_price(ctx: Context, company: Company, kept: QuoteRow, decision: market.Decision,
+                     detail: dict[str, Any], stamp: datetime) -> dict[str, Any]:
+    """The answer of a fetch that leaves Josemi's price in place: his quote, since which date it is, and what
+    to do. A new figure of Alpha Vantage is stored beside his price, so that the next --price is compared with
+    it."""
+    seen, known = detail["sources"].get("alphavantage"), _seen_by_alphavantage(kept.detail)
+    if seen and seen != known and (known is None or seen["price_date"] >= known["price_date"]):
+        kept = replace(kept, fetched_at=stamp.isoformat(timespec="microseconds"),
+                       detail={**kept.detail, "later_sources": detail["sources"]})
+        ctx.store.add_quote(kept)
+    when = date.fromisoformat(kept.price_date)
+    newer = seen["price_date"] if seen and seen["price_date"] > kept.price_date else None
+    later = newer is not None or market.later_sessions(when, stamp)
+    if later:
+        hint = (f"kept: Josemi's price of {kept.price_date} stays, as this fetch gave none; later sessions "
+                f"exist, so every valuation is at the price of {kept.price_date}, not at today's. Ask Josemi "
+                "for a newer close and its date: "
+                f"valor quote {company.ticker} --price <close Josemi gives> --date {newer or '<its date>'} "
+                "--currency <its currency> --source \"<where he read it>\""
+                + (f" --adr-ratio {kept.adr_ratio:f}" if kept.adr_ratio else ""))
+        if newer and seen.get("date_inferred"):
+            hint += _inferred_note(seen["date_inference"])
+    else:
+        hint = (f"kept: Josemi's price of {kept.price_date} is stored and this fetch gave no price for a "
+                "later session, so it is not stored over it")
+    if not (kept.detail.get("confirmation") or {}).get("checked_against"):
+        hint += " (it is his own reading, not checked against Alpha Vantage)"
+    return {"company": company.name, "reporting_currency": company.currency, "quote": asdict(kept),
+            "kept": {"price_date": kept.price_date,
+                     "days_old": (stamp.astimezone(market.EXCHANGE_TZ).date() - when).days,
+                     "later_sessions": later, "fetch_status": decision.status, "errors": detail["errors"],
+                     "notes": detail["notes"]},
+            "hint": hint}
 
 
 def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, Any],
@@ -1240,9 +1279,9 @@ def cmd_fx(ctx: Context, args: argparse.Namespace) -> None:
 
 def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
     """Write command. Without --price: ask Alpha Vantage for the close of the last completed session
-    and store it UNCHECKED (one source is not a quote). With --price: Josemi's own reading of that
-    close on an independent source, compared with the stored Alpha Vantage figure; if they agree it
-    is the quote. The read commands only read the latest stored quote."""
+    and store it UNCHECKED (one source is not a quote), never over a price Josemi gave. With --price:
+    Josemi's own reading of that close on an independent source, compared with the stored Alpha Vantage
+    figure; if they agree it is the quote. The read commands only read the latest stored quote."""
     company = _resolve_stored(ctx, args.company)
     adr = _decimal_arg(args.adr_ratio, "--adr-ratio") if args.adr_ratio is not None else None
     stamp = market.now()
@@ -1273,10 +1312,12 @@ def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
                                         f"{previous.adr_ratio:f}: repeat it here (the close you read "
                                         "is per ADS, and the price must be per ordinary share); "
                                         "to change the ratio, run the first step again with it")
+            seen = _seen_by_alphavantage(previous.detail) if previous else None
             sources = dict(previous.detail.get("sources") or {}) if previous else {}
+            if seen:
+                sources["alphavantage"] = seen
             decision, check = market.confirm_by_hand(
-                _decimal_arg(args.price, "--price"), when, args.currency, args.source,
-                sources.get("alphavantage"), adr)
+                _decimal_arg(args.price, "--price"), when, args.currency, args.source, seen, adr)
             detail: dict[str, Any] = {"reason": decision.reason, "errors": {}, "notes": [],
                                       "sources": sources, "given_by": "Josemi",
                                       "confirmation": check}
@@ -1288,11 +1329,8 @@ def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
                 offline=ctx.config.offline, at=stamp)
     except market.QuoteError as exc:
         raise CliError("usage", str(exc)) from exc
-    if args.price is None and (kept := _hand_price_to_keep(ctx, company, decision, detail)) is not None:
-        _emit({"company": company.name, "reporting_currency": company.currency, "quote": asdict(kept),
-               "hint": "kept: Josemi's price for that session is stored and this fetch gave no price for a "
-                       "later one, so it is not stored over it (a manual price is replaced by a fetch only "
-                       "when the fetch sees a newer session or gives a price)"})
+    if args.price is None and (kept := _hand_price_to_keep(ctx, company, decision, adr)) is not None:
+        _emit(_keep_hand_price(ctx, company, kept, decision, detail, stamp))
         return
     # microseconds: two runs within one second must not collide on the (company, fetched_at) key
     row = QuoteRow(

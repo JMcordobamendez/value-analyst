@@ -130,6 +130,14 @@ def session_is_complete(day: date, at: datetime) -> bool:
     return day == local.date() and local.time() >= SESSION_COMPLETE_FROM
 
 
+def later_sessions(after: date, at: datetime) -> bool:
+    """Whether a weekday session has ended since that of ``after``. Holidays are not known, and the hours are
+    those of a US exchange for every company: enough to say that a price is no longer the latest."""
+    days = (at.astimezone(EXCHANGE_TZ).date() - after).days
+    since = (after + timedelta(days=n) for n in range(1, days + 1))
+    return any(day.weekday() < 5 and session_is_complete(day, at) for day in since)
+
+
 def _check_symbol(returned: Any, asked: str | None) -> None:
     if asked is not None and returned is None:
         raise QuoteError("alphavantage: the answer carries no symbol to check against the one asked")

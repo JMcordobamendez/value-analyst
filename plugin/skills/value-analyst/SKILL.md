@@ -160,7 +160,7 @@ Each step names the command it runs; the fields and codes written after a comman
      clients or restricted is `client_funds_assets`, never cash (`references/esef.md`). One concept per line
      and year: if `client_funds_assets` already has a figure in those years, do not override this one onto it;
      leave it and say so in «Lo que no sé». Override the concept
-     (`valor override ... --semantic`) only when the report shows that the whole line is the company's own
+     onto a cash line (`valor override ... --semantic`) only when the report shows that the whole line is the company's own
      deposits, bills, short-term government bonds or money-market funds; an override replaces the figure of its
      line, it does not add to it: onto `liquid_investments` when that line has no figure in those years,
      onto `marketable_current` when it has one; if both have one, leave it and say so in «Lo que no sé».
@@ -240,7 +240,10 @@ Each step names the command it runs; the fields and codes written after a comman
 5. **The figures.** `valor quote <TICKER>` stores the close Alpha Vantage gives. Read `quote.status` and act
    on each value:
    - `agreed`: go on.
-   (If Josemi's own price for that session is already stored, `valor quote` keeps it and its hint says «kept».)
+   (A fetch that brings no price never hides one Josemi gave: the answer is then his quote, with `kept` and a
+   hint that says «kept». When `kept.later_sessions` is true, the note says that the valuations are at the price
+   of `kept.price_date`, and the session asks Josemi for a newer close and its date; with none, or no one to
+   ask, it goes on with the kept one.)
    - `manual`: go on, but read `hint`: if it says the price was not checked, or was checked against an
      inferred date, the note says it is Josemi's own reading.
    - `single_source`: there is no quote yet. The session never types a price it read itself: it asks Josemi
