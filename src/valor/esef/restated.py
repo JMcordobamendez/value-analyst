@@ -12,12 +12,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import date
 from typing import Any
 
 from valor import realestate
 from valor.chart import Chart
 from valor.esef.report import EsefReport, fiscal_year_label
 from valor.model import NO_FILING_FOR_YEAR, NOT_IN_RESTATED, NOT_TAGGED, RESTATED_BASIS, Fact
+from valor.periods import is_annual_duration
 from valor.sec.facts import RawFact
 
 
@@ -37,21 +39,33 @@ def merged(reports: list[EsefReport]) -> list[RawFact]:
     return facts
 
 
+def _not_repeated(reports: list[EsefReport]) -> set[date]:
+    """The closes whose property the newest report with the flows of that year does not tag plain, plus those
+    of a restatement that cannot be proved and that no plain figure of that report covers: the basis of what
+    older reports printed there, nobody says."""
+    newest: dict[date, EsefReport] = {}
+    for report in reports:  # oldest first
+        newest.update({f.end: report for f in report.facts
+                       if f.start is not None and is_annual_duration(f.start, f.end)})
+    newest.update({day: report for report in reports for day in report.unproven})
+    restated = {day for report in reports for day in report.restated}
+    return {day for day, report in newest.items() if day not in restated and not any(
+        f.concept == realestate.INVESTMENT_PROPERTY and f.start is None and f.end == day
+        for f in report.facts)}
+
+
 def signs(reports: list[EsefReport], currency: str) -> dict[str, dict[str, str | None]]:
     """``realestate.raw_signs`` on the restated basis. The property of a year that was published and is not
-    on that basis (the restated balance does not bring it, or the restatement cannot be proved) is ``None``:
-    a gap with that reason, never the old figure."""
+    on that basis (the restated balance does not bring it, or nobody says which basis it is on:
+    ``_not_repeated``) is ``None``: a gap with that reason, never the old figure."""
     property_ = realestate.INVESTMENT_PROPERTY
-    facts = merged(reports)
-    for report in reports:
-        given = {f.end for f in report.facts if f.concept == property_}
-        doubted = report.unproven - given
-        facts = [f for f in facts if not (f.concept == property_ and f.end in doubted
-                                          and f.filed < report.fiscal_end)]
+    doubted = _not_repeated(reports)
+    facts = [f for f in merged(reports) if not (f.concept == property_ and f.end in doubted)]
     out: dict[str, dict[str, str | None]] = dict(realestate.raw_signs(facts, currency))
     published = realestate.raw_signs((f for r in reports for f in r.facts), currency)
-    # the years a restatement touches: elsewhere a property not given is what it was
-    touched = {str(fiscal_year_label(day)) for r in reports for day in (*r.restated, *r.unproven)}
+    # the years a restatement or a doubt touches: elsewhere a property not given is what it was
+    touched = {str(fiscal_year_label(day))
+               for day in (*doubted, *(day for r in reports for day in r.restated))}
     for year, figures in published.items():
         if year in touched and property_ in figures and property_ not in out.get(year, {}):
             out.setdefault(year, {})[property_] = None

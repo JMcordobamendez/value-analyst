@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 from esef_support import LEI, fact, filing_item, page, statements, xbrl_json, year
 from metric_support import grid as grid_of
-from realestate_support import MIXED, entry, of_kind
+from realestate_support import MIXED, OWNER, entry, of_kind
 from test_realestate import INSUR_LEI, IP, _frozen, detail, fetch
 
 from valor.analysis import analyse
@@ -21,7 +21,9 @@ from valor.fx import FxBook
 from valor.http import CachedFetcher, seed_cache
 from valor.metrics import blocks, growth, returns
 from valor.metrics import graham as graham_
+from valor.metrics import market as mk
 from valor.metrics import real_estate as re_
+from valor.model import Status
 from valor.realestate import kind_in
 
 D = Decimal
@@ -39,7 +41,7 @@ def _older() -> list[dict]:
     return body
 
 
-def _newer(*, noncurrent: int = 200) -> list[dict]:
+def _newer(*, noncurrent: int = 200, restates: bool = True) -> list[dict]:
     """The report of 2025: the flows of 2024 restated and the balance of 2024 under the axis, which gives no
     inventories."""
     start, end = year(2025)
@@ -50,15 +52,17 @@ def _newer(*, noncurrent: int = 200) -> list[dict]:
              fact("ifrs-full:Equity", 500 * M, close)]
     column = {"CurrentLiabilities": 200, "NoncurrentLiabilities": noncurrent, "Equity": 500, "Assets": 900,
               "InvestmentProperty": 600}
-    body += [fact(f"ifrs-full:{name}", value * M, close, **{AXIS: POLICY}) for name, value in column.items()]
+    if restates:
+        body += [fact(f"ifrs-full:{name}", value * M, close, **{AXIS: POLICY})
+                 for name, value in column.items()]
     return body
 
 
-def company(tmp_path, *, noncurrent: int = 200, store=None, **kw):
+def company(tmp_path, *, noncurrent: int = 200, restates: bool = True, store=None, **kw):
     cache = tmp_path / "cache"
     items = [filing_item(CLOSE), filing_item(date(2025, 12, 31))]
     seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
-    for item, body in zip(items, (_older(), _newer(noncurrent=noncurrent)), strict=True):
+    for item, body in zip(items, (_older(), _newer(noncurrent=noncurrent, restates=restates)), strict=True):
         seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(body), "2026-10-31")
     fetcher = CachedFetcher(cache, offline=True)
     store, _ = fetch(fetcher, tmp_path, store, **kw)
@@ -130,6 +134,15 @@ def test_a_restatement_that_cannot_be_proved_leaves_no_mean_of_the_property_acro
         assert mean.value is None and "not_in_restated_balance" in mean.reason, mean
 
 
+def test_the_property_the_newest_report_of_a_year_does_not_repeat_is_not_used(tmp_path):
+    # flows of 2024 and no property at its close, restated balance or not: which basis it is on, nobody says
+    store = company(tmp_path, restates=False)
+    signs = detail(store)["real_estate"]
+    assert signs["2024"][IP] is None
+    assert signs["2023"][IP] == str(480 * M)  # the newest report has no flows of 2023
+    assert signs["2025"][IP] == str(650 * M)
+
+
 # ---------------------------------------------------------------- Insur, frozen
 
 @pytest.fixture(scope="module")
@@ -186,6 +199,48 @@ def test_no_growth_and_no_mean_of_insur_crosses_the_change(insur):
     assert returns.roe(g, 2023).reason.endswith("restated_basis:2023)"), returns.roe(g, 2023)
     assert returns.roe(g, 2025).value is not None
     assert "restated_basis:2023" in re_.rent_yield(grid_with_rent(insur[0]), 2023).reason
+
+
+def test_the_property_of_insur_with_no_balance_proved_is_a_gap_in_2023_and_2024(tmp_path, monkeypatch):
+    monkeypatch.setattr("valor.esef.report._whole_balance", lambda column, plain: False)
+    store, _, _ = _frozen("INSUR", INSUR_LEI, tmp_path)
+    signs = detail(store, INSUR_LEI)["real_estate"]
+    assert [year for year in map(str, range(2019, 2026)) if signs[year][IP] is None] == ["2023", "2024"]
+
+
+def _owner_with_entries(store) -> Grid:
+    entries = [entry("fair_value_change", 2025, 14_322, effect="raises"),
+               entry("jv_result_in_operating_result", 2025, 8_003, effect="raises"),
+               entry("disposal_and_bargain_gains", 2025, 96, effect="raises"),
+               entry("fair_value_change", 2024, 8_587, effect="raises"),
+               entry("jv_result_in_operating_result", 2024, 3_167, effect="raises"),
+               entry("disposal_and_bargain_gains", 2024, 406, effect="lowers"),
+               entry("total_debt", 2025, 235_110)]
+    stored = of_kind(store.company(f"lei:{INSUR_LEI}"), OWNER, entries)
+    return Grid(store.facts(f"lei:{INSUR_LEI}"), stored.detail["basis_events"], kind=OWNER,
+                printed=stored.detail["printed_measures"], raw=stored.detail["real_estate"])
+
+
+@pytest.mark.parametrize(("y", "result", "opening", "closing", "percent"), [
+    (2025, 34_058, "320000", "371170", "9.86"),  # at cost, 194,567 at the opening: 12.04
+    (2024, 27_406, "325510", "320000", "8.49"),  # at cost, 205,511 and 194,567: 13.70
+])
+def test_the_result_on_property_of_insur_as_an_owner_is_at_fair_value(insur, y, result, opening, closing,
+                                                                      percent):
+    g = _owner_with_entries(insur[0])
+    signs = detail(insur[0], INSUR_LEI)["real_estate"]
+    assert (D(signs[str(y - 1)][IP]), D(signs[str(y)][IP])) == (D(opening) * 1000, D(closing) * 1000)
+    assert re_.property_operating_result(g, y).value == result * 1000
+    found = re_.result_on_property(g, y)
+    assert found.value is not None, found
+    assert (found.value * 100).quantize(D("0.01")) == D(percent)
+
+
+def test_the_operating_yield_of_insur_counts_the_restated_minorities(insur):
+    cap = mk.Val("market_cap", D(100_000_000), Status.OFFICIAL)
+    found = re_.operating_yield(_owner_with_entries(insur[0]), 2025, mk.Market(cap, cap, cap, None, None))
+    # 100,000 + 235,110 debt + 3,723 minorities - 83,795 cash - 27,970 joint ventures, thousands
+    assert found.value == D(34_058_000) / D(227_068_000), found
 
 
 def grid_with_rent(store) -> Grid:
