@@ -33001,7 +33001,7 @@ note = "the associates go back to the plural that never matches"
 [[mutation]]
 task = "ifrs-1"
 file = "src/valor/data/mapping_ifrs.toml"
-old = ''', { concept = "InventoriesTotal" }'''
+old = ''', { concept = "InventoriesTotal", judgement = true }'''
 new = ''''''
 tests = ["tests/test_normalise_ifrs.py"]
 note = "a filer that tags only the inventories total has none"
@@ -33009,8 +33009,8 @@ note = "a filer that tags only the inventories total has none"
 [[mutation]]
 task = "ifrs-1"
 file = "src/valor/data/mapping_ifrs.toml"
-old = '''candidates = [{ concept = "Inventories" }, { concept = "InventoriesTotal" }]'''
-new = '''candidates = [{ concept = "InventoriesTotal" }, { concept = "Inventories" }]'''
+old = '''candidates = [{ concept = "Inventories" }, { concept = "InventoriesTotal", judgement = true }]'''
+new = '''candidates = [{ concept = "InventoriesTotal", judgement = true }, { concept = "Inventories" }]'''
 tests = ["tests/test_normalise_ifrs.py"]
 note = "the total outranks the plain element"
 
@@ -33025,8 +33025,8 @@ note = "cfo: the continuing flow passes as the total without a mark"
 [[mutation]]
 task = "ifrs-1"
 file = "src/valor/data/mapping_ifrs.toml"
-old = ''', unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations"]'''
-new = ''''''
+old = '''unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations", '''
+new = '''unless_tagged = ['''
 tests = ["tests/test_normalise_ifrs.py"]
 note = "cfo: the continuing flow passes as the total beside a discontinued one"
 
@@ -33041,8 +33041,8 @@ note = "cfi: the continuing flow passes as the total without a mark"
 [[mutation]]
 task = "ifrs-1"
 file = "src/valor/data/mapping_ifrs.toml"
-old = ''', unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations"]'''
-new = ''''''
+old = '''unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations", '''
+new = '''unless_tagged = ['''
 tests = ["tests/test_normalise_ifrs.py"]
 note = "cfi: the continuing flow passes as the total beside a discontinued one"
 
@@ -33057,8 +33057,8 @@ note = "cff: the continuing flow passes as the total without a mark"
 [[mutation]]
 task = "ifrs-1"
 file = "src/valor/data/mapping_ifrs.toml"
-old = ''', unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations"]'''
-new = ''''''
+old = '''unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations", '''
+new = '''unless_tagged = ['''
 tests = ["tests/test_normalise_ifrs.py"]
 note = "cff: the continuing flow passes as the total beside a discontinued one"
 
@@ -33069,3 +33069,115 @@ old = '''concept = "CurrentTradeReceivables"'''
 new = '''concept = "CurrentTradeReceivable"'''
 tests = ["tests/test_mapping_concepts.py"]
 note = "a misspelt concept name goes unseen"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"]'''
+new = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations"]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfo: a discontinued result no longer closes the continuing flow"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''"CashFlowsFromUsedInOperatingActivitiesContinuingOperations", judgement = true, part = true'''
+new = '''"CashFlowsFromUsedInOperatingActivitiesContinuingOperations", judgement = true'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfo: the continuing flow is a concept like any other"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"]'''
+new = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations"]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfi: a discontinued result no longer closes the continuing flow"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''"CashFlowsFromUsedInInvestingActivitiesContinuingOperations", judgement = true, part = true'''
+new = '''"CashFlowsFromUsedInInvestingActivitiesContinuingOperations", judgement = true'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfi: the continuing flow is a concept like any other"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"]'''
+new = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations"]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cff: a discontinued result no longer closes the continuing flow"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''"CashFlowsFromUsedInFinancingActivitiesContinuingOperations", judgement = true, part = true'''
+new = '''"CashFlowsFromUsedInFinancingActivitiesContinuingOperations", judgement = true'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cff: the continuing flow is a concept like any other"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/select.py"
+old = '''if gate is None and not whole:'''
+new = '''if gate is None:'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a part displaces an older total"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/select.py"
+old = '''c.rank < cand.rank for o in found] if cand.part else []'''
+new = '''c.rank < cand.rank for o in found]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "every lower-ranked concept is dropped, not only a part"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/select.py"
+old = '''asked = {"nonzero": True} if cand.part else {}'''
+new = '''asked = {}'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a zero discontinued flow closes the continuing one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/select.py"
+old = '''asked = {"nonzero": True} if cand.part else {}'''
+new = '''asked = {"nonzero": True}'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "every gate ignores a zero"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''facts = _close_untied_parts(facts, mapping)'''
+new = '''pass'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "flows that do not tie with the net change stand"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''terms.append(fx.value)'''
+new = '''pass'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the tie forgets the exchange effect"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''(fx.reason != NOT_TAGGED or fx.detail.get("unmapped_fx_concepts"))'''
+new = '''fx.reason != NOT_TAGGED'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an unmapped exchange effect is read as zero"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''if f is not None and f.value is not None and f.concept in parts[f.line_item]]'''
+new = '''if f is not None and f.value is not None]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a total that does not tie is dropped too"

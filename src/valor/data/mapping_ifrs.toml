@@ -138,8 +138,9 @@ candidates = [{ concept = "OtherCurrentFinancialAssets" }]
 candidates = [{ concept = "CurrentTradeReceivables" },
               { concept = "TradeAndOtherCurrentReceivables", judgement = true }]
 [line.inventories]
-# Some filers tag only the total element (Inditex).
-candidates = [{ concept = "Inventories" }, { concept = "InventoriesTotal" }]
+# Some filers tag only the total element (Inditex). Nothing the engine reads says it holds no
+# non-current inventories: a judgement (J).
+candidates = [{ concept = "Inventories" }, { concept = "InventoriesTotal", judgement = true }]
 [line.other_current_assets]
 candidates = [{ concept = "OtherCurrentAssets" }]
 [line.total_current_assets]
@@ -224,11 +225,12 @@ candidates = [{ concept = "NumberOfSharesIssued" }]
 candidates = []
 
 # The three cash-flow totals. Some filers tag only the continuing-operations element: it stands for the
-# total as a judgement (J), and never where the report tags the discontinued flow of the same activity,
-# which makes it a part of the total.
+# total as a judgement (J). It is a part of the total (``part``): never where any report tags the total,
+# where the report tags a discontinued flow of the same activity or a discontinued result other than zero,
+# or where the three flows do not tie with the net change in cash.
 [line.cfo]
 candidates = [{ concept = "CashFlowsFromUsedInOperatingActivities" },
-              { concept = "CashFlowsFromUsedInOperatingActivitiesContinuingOperations", judgement = true, unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations"] }]
+              { concept = "CashFlowsFromUsedInOperatingActivitiesContinuingOperations", judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"] }]
 [line.cfo_before_wc]
 # Many filers print this subtotal before the tax and the interest paid: ``capex.wc_change`` uses the change
 # only when the two cash flows prove it.
@@ -280,7 +282,7 @@ candidates = [{ concept = "ProceedsFromSalesOfPropertyPlantAndEquipmentClassifie
 candidates = [{ concept = "OtherInflowsOutflowsOfCashClassifiedAsInvestingActivities" }]
 [line.cfi]
 candidates = [{ concept = "CashFlowsFromUsedInInvestingActivities" },
-              { concept = "CashFlowsFromUsedInInvestingActivitiesContinuingOperations", judgement = true, unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations"] }]
+              { concept = "CashFlowsFromUsedInInvestingActivitiesContinuingOperations", judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"] }]
 [line.dividends_paid]
 # Those paid to the parent's shareholders alone leave out the minorities' dividends: the fallback,
 # a judgement (J).
@@ -310,7 +312,7 @@ candidates = [{ concept = "InterestPaidClassifiedAsOperatingActivities", sign = 
               { concept = "InterestPaidClassifiedAsFinancingActivities", sign = -1 }]
 [line.cff]
 candidates = [{ concept = "CashFlowsFromUsedInFinancingActivities" },
-              { concept = "CashFlowsFromUsedInFinancingActivitiesContinuingOperations", judgement = true, unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations"] }]
+              { concept = "CashFlowsFromUsedInFinancingActivitiesContinuingOperations", judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"] }]
 [line.fx_effect]
 candidates = [{ concept = "EffectOfExchangeRateChangesOnCashAndCashEquivalents" }]
 [line.net_change_cash]

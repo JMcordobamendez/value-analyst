@@ -445,4 +445,4 @@ def test_the_balances_read_under_their_right_names_are_the_printed_ones(world):
     for year, millions in by_year.items():
         f = world.facts[(line, year)]
         assert (f.status, f.value) == (Status.OFFICIAL, Decimal(millions) * M), (year, f)
-        assert Flag.JUDGEMENT not in f.flags
+        assert (Flag.JUDGEMENT in f.flags) == (line == "inventories")  # the total element is judged

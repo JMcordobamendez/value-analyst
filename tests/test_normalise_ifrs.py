@@ -1,6 +1,7 @@
 """Normalising IFRS facts: ESEF reports are annual reports, a line the report gives only in a note is
 `note_only` (never a zero), and a year presented in another currency says so."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -180,7 +181,7 @@ def test_the_associates_are_read_from_the_taxonomys_singular_name():
 def test_the_inventories_total_is_read_and_the_plain_element_is_preferred():
     alone = one_year(fact("InventoriesTotal", "40", Y25[1]))["inventories"]
     assert (alone.value, alone.concept) == (Decimal("40"), "ifrs-full:InventoriesTotal")
-    assert Flag.JUDGEMENT not in alone.flags
+    assert Flag.JUDGEMENT in alone.flags  # nothing says it holds no non-current inventories
     both = one_year(fact("InventoriesTotal", "41", Y25[1]),
                     fact("Inventories", "40", Y25[1]))["inventories"]
     assert (both.value, both.concept) == (Decimal("40"), "ifrs-full:Inventories")
@@ -207,3 +208,121 @@ def test_the_continuing_flow_is_not_the_total_beside_a_discontinued_flow(line, a
                  flow(f"{name}DiscontinuedOperations", "85", Y25))[line]
     assert (f.status, f.value, f.reason) == (Status.MISSING, None, NOT_TAGGED)
     assert [e["why"] for e in f.detail["shadowed"]] == [f"gate:ifrs-full:{name}DiscontinuedOperations"]
+
+
+def parts(cfo="415", cfi="-100", cff="-200"):
+    return [flow(f"CashFlowsFromUsedIn{a}ActivitiesContinuingOperations", v, Y25)
+            for (_, a), v in zip(FLOWS, (cfo, cfi, cff), strict=True)]
+
+
+def net_change(value):
+    return flow("IncreaseDecreaseInCashAndCashEquivalents", value, Y25)
+
+
+def flows_of(figures):
+    return [figures[line].value for line, _ in FLOWS]
+
+
+STAND = [Decimal("415"), Decimal("-100"), Decimal("-200")]
+CLOSED = [None, None, None]
+
+
+@pytest.mark.parametrize("earlier,later", [("", "ContinuingOperations"), ("ContinuingOperations", "")])
+@pytest.mark.parametrize("line,activity", FLOWS)
+def test_the_continuing_flow_never_displaces_a_total_some_report_tags(line, activity, earlier, later):
+    name = f"CashFlowsFromUsedIn{activity}Activities"
+    values = {"": "500", "ContinuingOperations": "415"}
+    facts = [flow("Revenue", "900", Y24, report="R2024", fy=2024),
+             flow(name + earlier, values[earlier], Y24, report="R2024", fy=2024),
+             flow("Revenue", "1000", Y25), flow("Revenue", "900", Y24),
+             flow(name + later, values[later], Y24)]
+    result = normalise("lei:X", facts, CHART, MAPPING, years=2, source=Source.ESEF_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    f = by_line(result, 2024)[line]
+    assert (f.value, f.concept, f.flags) == (Decimal("500"), f"ifrs-full:{name}", ())
+    assert [(e["value"], e["why"]) for e in f.detail["shadowed"]] == [("415", "part_of_total")]
+
+
+@pytest.mark.parametrize("line,activity", FLOWS)
+def test_the_continuing_flow_is_not_the_total_with_a_discontinued_result(line, activity):
+    name = f"CashFlowsFromUsedIn{activity}ActivitiesContinuingOperations"
+    f = one_year(flow(name, "415", Y25), flow("ProfitLossFromDiscontinuedOperations", "-7", Y25))[line]
+    assert (f.status, f.value, f.reason) == (Status.MISSING, None, NOT_TAGGED)
+    assert [e["why"] for e in f.detail["shadowed"]] == ["gate:ifrs-full:ProfitLossFromDiscontinuedOperations"]
+
+
+@pytest.mark.parametrize("line,activity", FLOWS)
+def test_a_discontinued_flow_or_result_of_zero_lets_the_continuing_flow_stand(line, activity):
+    name = f"CashFlowsFromUsedIn{activity}Activities"
+    f = one_year(flow(f"{name}ContinuingOperations", "415", Y25),
+                 flow(f"{name}DiscontinuedOperations", "0", Y25),
+                 flow("ProfitLossFromDiscontinuedOperations", "0", Y25))[line]
+    assert (f.value, Flag.JUDGEMENT in f.flags) == (Decimal("415"), True)
+
+
+def test_a_gate_of_a_whole_concept_still_counts_a_zero():
+    [total, continuing] = MAPPING.for_line("cfo")
+    strict = replace(MAPPING, candidates={**MAPPING.candidates,
+                                          "cfo": (total, replace(continuing, part=False))})
+    name = "CashFlowsFromUsedInOperatingActivities"
+    facts = [flow("Revenue", "1000", Y25), flow(f"{name}ContinuingOperations", "415", Y25),
+             flow(f"{name}DiscontinuedOperations", "0", Y25)]
+    result = normalise("lei:X", facts, CHART, strict, years=1, source=Source.ESEF_XBRL)
+    assert by_line(result, 2025)["cfo"].value is None
+
+
+@pytest.mark.parametrize("extra", [
+    [net_change("115")],
+    [net_change("125"), flow("EffectOfExchangeRateChangesOnCashAndCashEquivalents", "10", Y25)],
+    [],  # nothing to check against
+])
+def test_the_continuing_flows_stand_when_they_tie_or_cannot_be_checked(extra):
+    figures = one_year(*parts(), *extra)
+    assert flows_of(figures) == STAND
+    assert all(Flag.JUDGEMENT in figures[line].flags for line, _ in FLOWS)
+
+
+@pytest.mark.parametrize("extra", [
+    [net_change("195")],  # no exchange effect tagged: the gap is the discontinued operations
+    [net_change("115"), flow("EffectOfExchangeRateChangesOnCashAndCashEquivalents", "10", Y25)],
+])
+def test_the_continuing_flows_are_not_the_totals_when_the_net_change_does_not_tie(extra):
+    figures = one_year(*parts(), *extra)
+    assert flows_of(figures) == CLOSED
+    for line, _ in FLOWS:
+        f = figures[line]
+        assert (f.status, f.reason, f.flags) == (Status.MISSING, NOT_TAGGED, ())
+        [entry] = f.detail["shadowed"]
+        assert (entry["why"], entry["value"]) == ("net_change_does_not_tie", str(STAND[FLOWS.index(
+            (line, entry["concept"].split("UsedIn")[1].split("Activities")[0]))]))
+
+
+def test_only_the_continuing_flows_are_closed_by_the_net_change_and_a_total_stays():
+    figures = one_year(*parts(), flow("CashFlowsFromUsedInFinancingActivities", "-200", Y25),
+                       net_change("195"))
+    assert flows_of(figures) == [None, None, Decimal("-200")]
+
+
+def test_totals_that_do_not_tie_keep_their_figures():
+    totals = [flow(f"CashFlowsFromUsedIn{a}Activities", v, Y25)
+              for (_, a), v in zip(FLOWS, ("415", "-100", "-200"), strict=True)]
+    assert flows_of(one_year(*totals, net_change("195"))) == STAND
+
+
+def test_an_exchange_effect_nobody_maps_or_a_missing_flow_leaves_the_net_change_unchecked():
+    hidden = flow("EffectOfExchangeRateChangesInDisguise", "80", Y25)
+    hidden = replace(hidden, concept="acme:ExchangeRateEffectOnCash")
+    assert flows_of(one_year(*parts(), net_change("195"), hidden)) == STAND
+    assert flows_of(one_year(*parts()[:2], net_change("195")))[:2] == STAND[:2]
+
+
+def test_a_lower_ranked_concept_that_is_no_part_still_replaces_an_older_figure():
+    # only a part keeps off the whole: any other fallback a later report tags is the restated figure
+    facts = [flow("Revenue", "900", Y24, report="R2024", fy=2024),
+             fact("Inventories", "40", Y24[1], report="R2024", fy=2024),
+             flow("Revenue", "1000", Y25), flow("Revenue", "900", Y24),
+             fact("InventoriesTotal", "41", Y24[1])]
+    result = normalise("lei:X", facts, CHART, MAPPING, years=2, source=Source.ESEF_XBRL)
+    f = by_line(result, 2024)["inventories"]
+    assert (f.value, f.concept) == (Decimal("41"), "ifrs-full:InventoriesTotal")
+    assert Flag.RESTATED in f.flags
