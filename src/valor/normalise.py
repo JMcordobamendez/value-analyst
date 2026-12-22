@@ -384,6 +384,7 @@ def _close_untied_parts(facts: list[Fact], mapping: Mapping) -> list[Fact]:
     three flows, plus the exchange-rate effect the net change holds, do not tie with the net change in
     cash of the year: what is left over is what the part left out. A year that cannot be checked (a figure
     missing or disputed, an exchange-rate effect tagged under a name nobody maps) keeps its figures, marked J.
+    A figure an override sets is never dropped.
     """
     parts = {line: {c.concept for c in mapping.for_line(line) if c.part} for line in CASH_FLOWS}
     by_key = {(f.line_item, f.fiscal_year): f for f in facts}
@@ -391,7 +392,8 @@ def _close_untied_parts(facts: list[Fact], mapping: Mapping) -> list[Fact]:
     for year in sorted({f.fiscal_year for f in facts}):
         flows = [by_key.get((line, year)) for line in CASH_FLOWS]
         taken = [f for f in flows
-                 if f is not None and f.value is not None and f.concept in parts[f.line_item]]
+                 if f is not None and f.value is not None and f.concept in parts[f.line_item]
+                 and "override_id" not in f.detail]  # an override always sets its figure
         net = by_key.get(("net_change_cash", year))
         if not taken or net is None or net.value is None or any(f is None or f.value is None for f in flows):
             continue

@@ -33177,7 +33177,33 @@ note = "an unmapped exchange effect is read as zero"
 [[mutation]]
 task = "ifrs-1"
 file = "src/valor/normalise.py"
-old = '''if f is not None and f.value is not None and f.concept in parts[f.line_item]]'''
-new = '''if f is not None and f.value is not None]'''
+old = '''and f.concept in parts[f.line_item]
+'''
+new = '''
+'''
 tests = ["tests/test_normalise_ifrs.py"]
 note = "a total that does not tie is dropped too"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/interim.py"
+old = '''        return any(f.accession == accession and (f.value != 0 or not nonzero)'''
+new = '''        return any(f.accession == accession'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an interim discontinued flow of zero closes the continuing one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/interim.py"
+old = '''def tagged(gate: str, accession: str, *, nonzero: bool = False) -> bool:'''
+new = '''def tagged(gate: str, accession: str) -> bool:'''
+tests = ["tests/test_sec_ifrs.py"]
+note = "an IFRS filer with a 10-Q cannot be fetched"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''and "override_id" not in f.detail]'''
+new = '''and f.detail is not None]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the net-change tie drops a figure an override sets"

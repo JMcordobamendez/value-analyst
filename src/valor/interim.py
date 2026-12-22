@@ -154,10 +154,11 @@ def _tagged_in(index: dict[tuple[str, date | None, date], list[RawFact]], start:
     """Is a gate concept tagged for the period? A duration gate is judged against the newest 10-Q
     reporting the period; a balance gate (``MinorityInterest``) against any 10-Q reporting that
     balance at the period end (the newest one may only carry its own quarter-end balance)."""
-    def tagged(gate: str, accession: str) -> bool:
+    def tagged(gate: str, accession: str, *, nonzero: bool = False) -> bool:
         if gate in instant_gates:
-            return bool(index.get((gate, None, end)))
-        return any(f.accession == accession for f in index.get((gate, start, end), []))
+            return any(f.value != 0 or not nonzero for f in index.get((gate, None, end), []))
+        return any(f.accession == accession and (f.value != 0 or not nonzero)
+                   for f in index.get((gate, start, end), []))
     return tagged
 
 

@@ -10,6 +10,7 @@ import pytest
 from valor.chart import load_ifrs, note_only_lines
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, NOTE_ONLY, Flag, Source, Status
 from valor.normalise import normalise
+from valor.overrides import Override, override_effects
 from valor.periods import ESEF_FORM, build_year_labels, is_annual_form
 from valor.sec.facts import RawFact
 
@@ -326,3 +327,70 @@ def test_a_lower_ranked_concept_that_is_no_part_still_replaces_an_older_figure()
     f = by_line(result, 2024)["inventories"]
     assert (f.value, f.concept) == (Decimal("41"), "ifrs-full:InventoriesTotal")
     assert Flag.RESTATED in f.flags
+
+
+def override(activity, line, ident=7):
+    concept = f"ifrs-full:CashFlowsFromUsedIn{activity}ActivitiesContinuingOperations"
+    return Override(ident, "lei:X", "concept", concept, line, date(2024, 1, 1), date(2025, 12, 31),
+                    "the filer's total", "2026-01-01")
+
+
+def overridden(*facts):
+    overrides = [override(activity, line, i) for i, (line, activity) in enumerate(FLOWS, start=1)]
+    result = normalise("lei:X", [flow("Revenue", "1000", Y25), *facts], CHART, MAPPING, years=1,
+                       source=Source.ESEF_XBRL, overrides=overrides, note_only=NOTE_ONLY_LINES)
+    return by_line(result, 2025), override_effects(overrides, result.facts)
+
+
+@pytest.mark.parametrize("extra", [
+    [net_change("195")],  # does not tie
+    [flow("ProfitLossFromDiscontinuedOperations", "-7", Y25)],  # the gate
+    [flow(f"CashFlowsFromUsedIn{a}ActivitiesDiscontinuedOperations", "80", Y25) for _, a in FLOWS],
+    [flow(f"CashFlowsFromUsedIn{a}Activities", "500", Y25) for _, a in FLOWS],  # a tagged total
+])
+def test_an_override_of_a_continuing_flow_always_sets_the_figure(extra):
+    figures, effects = overridden(*parts(), *extra)
+    assert flows_of(figures) == STAND
+    assert [figures[line].detail["override_id"] for line, _ in FLOWS] == [1, 2, 3]
+    assert [(e["effect"], e["figures"]) for e in effects.values()] == [("applied", 1)] * 3
+
+
+def test_an_override_of_one_flow_leaves_the_tie_to_the_other_continuing_flows():
+    result = normalise("lei:X", [flow("Revenue", "1000", Y25), *parts(), net_change("195")], CHART, MAPPING,
+                       years=1, source=Source.ESEF_XBRL, overrides=[override("Operating", "cfo")],
+                       note_only=NOTE_ONLY_LINES)
+    assert flows_of(by_line(result, 2025)) == [Decimal("415"), None, None]
+
+
+H1_25, H1_26 = (date(2025, 1, 1), date(2025, 6, 30)), (date(2026, 1, 1), date(2026, 6, 30))
+
+
+def interim_flow(name, value):
+    return replace(flow(name, value, H1_26, report="Q2-26", fy=2026, filed=date(2026, 8, 1)), form="10-Q")
+
+
+def interim_cfo(*facts):
+    annual = [replace(f, form="20-F") for f in (
+        flow("Revenue", "1000", Y25), flow("CashFlowsFromUsedInOperatingActivities", "415", Y25))]
+    result = normalise("lei:X", [*annual, *facts], CHART, MAPPING, years=1, source=Source.SEC_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    [f] = [f for f in result.interim if f.line_item == "cfo"]
+    return f
+
+
+CFO = "CashFlowsFromUsedInOperatingActivities"
+
+
+@pytest.mark.parametrize("facts,value", [
+    ([interim_flow(CFO, "150")], Decimal("150")),
+    ([interim_flow(f"{CFO}ContinuingOperations", "140")], Decimal("140")),
+    ([interim_flow(f"{CFO}ContinuingOperations", "140"),
+      interim_flow(f"{CFO}DiscontinuedOperations", "0"),
+      interim_flow("ProfitLossFromDiscontinuedOperations", "0")], Decimal("140")),
+    ([interim_flow(f"{CFO}ContinuingOperations", "140"),
+      interim_flow(f"{CFO}DiscontinuedOperations", "9")], None),
+    ([interim_flow(f"{CFO}ContinuingOperations", "140"),
+      interim_flow("ProfitLossFromDiscontinuedOperations", "-9")], None),
+])
+def test_the_interim_flows_of_an_ifrs_filer_take_the_same_gates(facts, value):
+    assert interim_cfo(*facts).value == value
