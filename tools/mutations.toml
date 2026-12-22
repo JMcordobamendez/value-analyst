@@ -12540,9 +12540,9 @@ note = "a sample in non-ASCII digits is read as a number"
 task = 14
 file = "src/valor/cli.py"
 old = '''analysis["fiscal_years"]))
-    readings'''
+    # a property company'''
 new = '''[f["fiscal_year"] for f in []]))
-    readings'''
+    # a property company'''
 tests = ["tests/test_report_cli.py"]
 note = "the accounts are not cut to the years of the metrics"
 
@@ -16611,7 +16611,7 @@ note = "the Ficha's table falls to the end of the run, off its place in the temp
 [[mutation]]
 task = "p5-16"
 file = "src/valor/cli.py"
-old = '''    made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))
+old = '''    made.update(identity_tables(without_tagged_identity(identity, kind), kind))
 '''
 new = ''
 tests = ["tests/test_identity_table.py"]

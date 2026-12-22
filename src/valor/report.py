@@ -2246,7 +2246,19 @@ def _cash_rows(identity: dict[str, Any]) -> list[list[str]]:
     return rows
 
 
-def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
+def _kind_rows(kind: Kind | None) -> list[list[str]]:
+    """The kind of the company, when it is not an ordinary one or a person answered it; a judgement (J) in
+    the second case (spec of real estate, B3)."""
+    if kind is None or (kind.kind == GENERAL and not kind.set_by_hand):
+        return []
+    names = [reasons.KIND_NAMES_ES[found] for found in (kind.kind, kind.also) if found]
+    said = " y ".join(names)
+    if kind.set_by_hand:
+        said += f" J (respondido a mano: {cell_text(kind.set_by_hand['reason'])})"
+    return [["Tipo de empresa", said]]
+
+
+def identity_tables(identity: dict[str, Any], kind: Kind | None = None) -> dict[str, str]:
     """The identifiers of the company (decision 0008 left ISIN and LEI to Plan 5) and the source of
     every year: the primary one, the cross-check and what their comparison gave. Digits here are the
     engine's, in a table ``check-note`` compares byte for byte, never typed in the prose."""
@@ -2257,6 +2269,7 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     by_source = "; ".join(f"{SOURCE_NAME.get(source, source)}: {year_ranges(found)}"
                           for source, found in sorted(years.items()) if found) or NO_VALUE
     rows = [["Norma contable", STANDARD_NAME.get(identity.get("standard") or "", NO_VALUE)],
+            *_kind_rows(kind),
             ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("cik")],
             ["Código de sector", code("sector_code")], ["Datos descargados", code("fetched_on")],
             ["Fuente principal", SOURCE_NAME.get(identity.get("source") or "", NO_VALUE)]]

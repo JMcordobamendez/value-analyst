@@ -100,6 +100,7 @@ from valor.printed import (
 )
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.realestate import KindError, kind_in
+from valor.reasons import kind_candidate_sentence
 from valor.redact import redact
 from valor.references import build_references
 from valor.report import (
@@ -1580,6 +1581,9 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     company = _analysable(ctx, args.company)
     minimum = _min_revenue(args)
     main_entry = _entry(ctx, company)
+    kind = kind_in(company)
+    if kind.candidate:  # nothing is written until a person has said what the company is
+        raise CliError("kind_undecided", kind_candidate_sentence(kind.evidence))
     kept_params = _kept_params(args, company)
     interim = _facts(ctx, company, interim=True)
     peers, not_covered = _peers(ctx, company, args.peers)
@@ -1597,7 +1601,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
     accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))
-    kind = kind_in(company)  # a property company's tagged debt is in no table, reference or restatement
+    # a property company's tagged debt is in no table, reference or restatement
     accounts = without_tagged_debt(accounts, kind, (company.detail or {}).get("printed_measures", {}))
     readings = [r.as_entry() for r in readings_for(ctx.store, company.company_id)]
     asc606 = next((r for r in readings if r["event"] == "asc606"), None)
@@ -1620,7 +1624,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     documents = _with_count_pdfs(document_entries(_documents(ctx, company)), [*counts, *owns])
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     identity = _identity(ctx, company, analysis["fiscal_years"])
-    made.update(identity_tables(without_tagged_identity(identity, kind)))
+    made.update(identity_tables(without_tagged_identity(identity, kind), kind))
     tables = with_sources(made, documents, [])  # without a run there are no snapshots to list
     run_path = None
     if args.run:

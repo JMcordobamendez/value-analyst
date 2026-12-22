@@ -7,6 +7,7 @@ import io
 import json
 import shutil
 from contextlib import redirect_stdout
+from datetime import date
 
 import pytest
 import test_keyfigures_real_estate as first_page
@@ -18,6 +19,7 @@ from realestate_support import (
     MIXED,
     OWNER,
     entry,
+    of_kind,
     with_entry,
 )
 from test_printed import page
@@ -25,11 +27,15 @@ from test_real_estate_metrics import MERLIN_RAW
 from test_realestate import INSUR_LEI, _cache
 
 from valor import reasons
+from valor.analysis import AnalysisError
 from valor.cli import main
+from valor.compare import Entry, compare
+from valor.fx import FxBook
 from valor.labels import label_es
 from valor.printed import catalogue
 from valor.references import build_references
 from valor.report import (
+    identity_tables,
     metrics_tables,
     printed_tables,
     restatements_tables,
@@ -37,6 +43,7 @@ from valor.report import (
     without_tagged_debt,
 )
 from valor.runfile import restated_figures
+from valor.store import Company
 
 insur, insur_analysis = first_page.insur, first_page.insur_analysis
 merlin_analysis = first_page.merlin_analysis
@@ -254,3 +261,37 @@ def test_the_unknowns_name_the_gaps_of_the_block(insur):
     analysis = insur_analysis(insur)
     text = block(unknowns_tables(analysis, {"lines": []}), "unknowns")
     assert "Coste de la deuda, calculado" in text and "Precio / valor neto de los activos" in text
+
+
+# ---- refusals and the identity table (B3, B4, E4) -------------------------------------------------
+
+def test_an_unanswered_candidate_stops_the_report_before_it_writes(tmp_path):
+    insur_store(tmp_path)
+    code, out = run(tmp_path, "report-tables", INSUR_LEI, "--run", str(tmp_path / "insur.json"))
+    assert code != 0 and out["error"] == "kind_undecided"
+    assert "58,8 %" in out["message"] and "--kind-reason" in out["message"]
+    assert not (tmp_path / "insur.json").exists()
+
+
+def test_the_identity_table_marks_a_kind_answered_by_hand(mixed_run, general_run):
+    said = "| Tipo de empresa | promotora y patrimonialista J (respondido a mano: it builds too) |"
+    assert said in mixed_run["tables"]["identity"]
+    assert "| Tipo de empresa | general J (respondido a mano: control) |" in general_run["tables"]["identity"]
+
+
+def test_the_identity_table_of_a_kind_by_rule_has_no_mark_and_a_general_one_no_row():
+    owner = identity_tables({}, OWNER)["identity"]
+    assert "| Tipo de empresa | patrimonialista |" in owner
+    assert "Tipo de empresa" not in identity_tables({}, GENERAL)["identity"]
+    assert identity_tables({}) == identity_tables({}, GENERAL)
+
+
+def test_compare_refuses_a_property_company_as_studied_or_as_peer(mixed):
+    code, out = run(mixed, "compare", INSUR_LEI, INSUR_LEI)
+    assert code != 0 and out["error"] == "kind_not_comparable"
+    studied = Entry(Company("g", "General", ticker=None), [], None, FxBook({}))
+    peer = Entry(of_kind(Company("o", "Owner", ticker=None), OWNER), [], None, FxBook({}))
+    for entries in ([peer, studied], [studied, peer]):
+        with pytest.raises(AnalysisError) as error:
+            compare(entries, [], today=date(2026, 12, 22))
+        assert error.value.code == "kind_not_comparable" and "Owner" in str(error.value)
