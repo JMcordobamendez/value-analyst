@@ -103,7 +103,7 @@ About 7,400 lines, 13 implementer tasks and two of the controller.
 **Done when** `tests/test_golden_sources.py` passes and the spec's concept table has no unchecked row that a
 frozen company needs.
 
-### Task 1: a debt that is not read is never zero (C5 to C7)
+### Task 1: a debt that is not read is never zero (C6 to C8)
 
 **Files:** `data/chart.toml`, `data/mapping_us_gaap.toml`, `data/mapping_ifrs.toml`, `data/labels_es.toml`,
 `src/valor/debtsigns.py` (new), `derive.py`, `calc.py`, `metrics/blocks.py`, `metrics/graham.py`, `latest.py`,
@@ -145,7 +145,7 @@ borrowings. It is never a total plus parts. `financial_debt` reads it only when 
 **Mutations:** drop the guard; add the total to the parts; read `debt_unclassified` when `lt_debt` is tagged; ignore
 interest incurred.
 
-### Task 2: the chart lines (C table, C1 to C4, C8)
+### Task 2: the chart lines (C table, C1 to C5, C9)
 
 **Files:** the four data files, `chart.py` (`ChartLine.kinds: tuple[str, ...] = ()`), `report.py`
 (`accounts_tables` only), `cli.py` (`accounts`, `unknowns` through the same filter). Tests:
@@ -261,8 +261,8 @@ of `pagequote` with the prefix.
 - [ ] Range and cross-checks of E4, each with a case on both sides. `epra_nta_ps` recorded with a scale of millions is
       refused by `_scale`.
 - [ ] Migration from a store of V7 with rows in every table; a read-only command on an old store still works.
-- [ ] Every id of the catalogue is read by a metric, a table or a first-page row: a test closes the list, marked
-      `xfail(strict=True)` until Task 10.
+- [ ] Every entry of the catalogue says its reader (`read_by`: a metric, a first-page row or a judgement key of G1). A
+      test closes the list against the code, marked `xfail(strict=True)` until Task 10.
 
 ### Task 6: owner metrics (D, first table)
 
@@ -328,7 +328,8 @@ Tests: `tests/test_analysis_real_estate.py`.
 `tests/test_references.py`, `tests/test_no_raw_codes.py`.
 
 - [ ] `metrics_property`, `metrics_development`, `printed_measures`, `ffo_bridge` in `TABLE_ORDER` and
-      `METRIC_GROUPS`; ids for every cell in `references.py`.
+      `METRIC_GROUPS`; ids for every cell in `references.py`: `metric.<id>:<year>` and
+      `market.<id>` as today, and the new namespace `printed.<measure>:<year>`.
 - [ ] No table in the run of a general company: the digests of the frozen reports do not move.
 - [ ] `printed_measures` prints the definition; a test fails if a row has none where D asks for it.
 - [ ] Labels say «a valor de tasación» or «a coste» wherever the spec asks.
@@ -354,7 +355,8 @@ Tests: `tests/test_interrogation_real_estate.py`, `tests/test_check_delivery.py`
 - [ ] `_judgement_page` of a group accepts any page of the measures in it; the audit copy writes
       `sources/printed-measure-<id>.txt` for each PDF page and rewrites the paths of the copied store.
 - [ ] A verdict `no_respaldada` on a group names the measures that fall (`falls: [ids]`, at least one); with one of
-      them still active, `printed_measure_not_removed`. Both kinds in `NO_FETCH` except `company_kind`.
+      them still active, `printed_measure_not_removed`; a kind that falls and stays, `company_kind_not_removed`. Only the measures go in
+      `NO_FETCH`.
 - [ ] The judgement keys of G1: required by kind, refused in a note of a general company.
 
 ### Task 13: the skill and the documents

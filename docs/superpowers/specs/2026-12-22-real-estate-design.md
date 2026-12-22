@@ -133,13 +133,16 @@ New lines, all `currency`. Every one is a gap when untagged, never a zero, excep
    and `OperatingCostsAndExpenses`. An engine NOI built on those tags would be wrong without a warning. The
    engine uses the operating result after overheads instead (section D), which every filer's face allows and
    which is the more prudent figure: overheads are paid with rent.
-4. `RealEstateInventoryCapitalizedInterestCosts` is never read: it is a balance at KB Home and Tri Pointe
+4. Outflows are stored negative, as the chart does today (sign -1 for every `Payments...` and `Purchase...`):
+   the formulas of section D rely on it. `dividends_paid` must not hold the preferred dividends that
+   `preferred_dividends` already takes away: where the filer tags them together, the cover is a gap.
+5. `RealEstateInventoryCapitalizedInterestCosts` is never read: it is a balance at KB Home and Tri Pointe
    and the interest capitalised in the year at Agree (2,027 thousand USD).
 
 **Debt (all kinds; can ship alone and first). [J4]** Recommendation: do it before anything else here, because
 it corrects companies that are already in scope.
 
-5. Component lines, bs: `debt_total_reported` (`DebtAndCapitalLeaseObligations` T, `LongTermDebt` F Kite,
+6. Component lines, bs: `debt_total_reported` (`DebtAndCapitalLeaseObligations` T, `LongTermDebt` F Kite,
    `NotesAndLoansPayable` F KB Home, `NotesPayable` T, both notes concepts J), `senior_notes`
    (`SeniorNotes` F Agree, Tri Pointe), `secured_debt` (`SecuredDebt` F Agree), `unsecured_debt`
    (`UnsecuredDebt` F Agree), `loans_payable` (`LoansPayable` F Tri Pointe), `credit_line` (`LineOfCredit` T);
@@ -147,11 +150,11 @@ it corrects companies that are already in scope.
    (`NoncurrentPortionOfNoncurrentBondsIssued`, `NoncurrentPortionOfNoncurrentLoansReceived`,
    `CurrentBondsIssuedAndCurrentPortionOfNoncurrentBondsIssued`,
    `CurrentLoansReceivedAndCurrentPortionOfNoncurrentLoansReceived`, all F Merlin).
-6. `derive.py` builds, only where the classified line is `not_tagged`: IFRS `st_debt` and `lt_debt` as the sum
+7. `derive.py` builds, only where the classified line is `not_tagged`: IFRS `st_debt` and `lt_debt` as the sum
    of their bonds and loans; US `debt_unclassified` as the reported total, else the sum of the components with
    the short-term borrowings. A total and its parts are never added. `financial_debt` reads
    `st_debt + lt_debt` when `lt_debt` is there and `debt_unclassified` otherwise.
-7. **No assumed zero next to a sign of debt.** `fetch` keeps in `company.detail.debt_signs` the standard debt
+8. **No assumed zero next to a sign of debt.** `fetch` keeps in `company.detail.debt_signs` the standard debt
    concepts with a value other than zero that no line used, by year, and the extensions of the balance sheet
    whose name holds `Debt`, `Deuda`, `Borrow`, `Notes`, `Loan`, `Credit`, `Credito` or `Bond`. They count only in a
    year whose `lt_debt` is `not_tagged` (Apple tags the total beside the line that is read, and nothing is
@@ -159,7 +162,7 @@ it corrects companies that are already in scope.
    with a J and the note `debt_may_miss:<concept>` when something was. Agree is the case: 320.5 M USD of its
    revolver and commercial paper are in `adc_LineOfCreditAndCommercialPaperNotes`, which an override adds.
    An interest capitalised or incurred above zero counts as reported interest too.
-8. A chart line gains an optional `kinds` list. A line with it is stored for every company that tags it, but
+9. A chart line gains an optional `kinds` list. A line with it is stored for every company that tags it, but
    `valor accounts`, the tables of section 3 and `unknowns` show it only for a company of those kinds:
    without it, the row «Sin dato en ningún año» of every ordinary company would grow by twenty names. The
    debt components are shown to every kind when they have a value, and never named when they do not.
@@ -248,8 +251,8 @@ tables of section 4 do not lead with them; where a cell would stand, the reason 
    mandatory for the measures marked D: two companies that print «FFO» rarely print the same thing. Merlin's
    own FFO of 2025 is 326.7 M EUR and its EPRA Earnings 297.2 M.
 3. A closed catalogue, `src/valor/data/printed_measures.toml` (id, Spanish label, unit, group, D, kinds). A
-   measure enters only if a metric, a table or a first-page row reads it; anything else is a quotation in the
-   prose. **There is no us-gaap concept for FFO** (none in the 2024 taxonomy) and EPRA publishes no taxonomy
+   measure enters only if a metric or a first-page row reads it or a question of section G1 needs it; anything
+   else is a quotation in the prose. **There is no us-gaap concept for FFO** (none in the 2024 taxonomy) and EPRA publishes no taxonomy
    the engine could read.
 
    | Group | Owner | Developer | Both |
