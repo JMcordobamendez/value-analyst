@@ -32538,18 +32538,16 @@ note = "a line of exactly a tenth of the liquid assets is left unsaid"
 [[mutation]]
 task = "p10-a"
 file = "src/valor/report.py"
-old = '''    if not own_today and (unread := unread_assets_note(analysis)):'''
-new = '''    if unread := unread_assets_note(analysis):'''
+old = '''        return [OWN_CASH_HEADLINE_NOTE, *_own_cash_line(analysis)]'''
+new = '''        return [OWN_CASH_HEADLINE_NOTE, *_own_cash_line(analysis), *filter(None, [unread_assets_note(analysis)])]'''
 tests = ["tests/test_unread_assets.py"]
 note = "the key figures on own cash carry the sentence about the whole cash"
 
 [[mutation]]
 task = "p10-a"
 file = "src/valor/report.py"
-old = '''    if not own_today and (unread := unread_assets_note(analysis)):
-        extra.append(unread)'''
-new = '''    if not own_today and (unread := unread_assets_note(analysis)):
-        pass'''
+old = '''    return [*client_funds_notes(analysis), *([unread] if unread else [])]'''
+new = '''    return client_funds_notes(analysis)'''
 tests = ["tests/test_unread_assets.py"]
 note = "the key figures never say the line is there"
 
