@@ -52,7 +52,8 @@ def test_report_tables_gives_every_table_in_order_and_the_same_bytes_twice(capsy
     # only if one is in force (none here)
     bases = list(dict.fromkeys(table_base(n) for n in first["order"]))  # `unknowns` may come in parts
     assert [n for n in bases if n not in ("restatements", "sources", "identity")] == [
-        n for n in TABLE_ORDER if n not in ("compare", "restatements", "overrides")]
+        n for n in TABLE_ORDER
+        if n not in ("compare", "restatements", "overrides", "metrics_real_estate", "printed_measures")]
     assert bases[1] == "identity"  # the Ficha's table (Plan 5): after the summary and the overrides
     assert first["order"][-1] == "sources"  # the filing it stored, which a note may cite
     assert first["company"] == "Acme Corp"

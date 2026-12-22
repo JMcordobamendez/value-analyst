@@ -11,7 +11,7 @@ there (``—``), with the reason.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any
 
@@ -19,6 +19,7 @@ from valor import reasons
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.chart import load_chart
 from valor.keyfigures import (  # noqa: F401  (re-exported)
+    BASIS_NAMES,
     CFO_CLIENT_FUNDS_NOTE,
     INTEREST_PAID_BASE,
     OWN_CASH_HEADLINE_NOTE,
@@ -43,6 +44,7 @@ from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
+from valor.printed import MeasureDef, catalogue
 from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
@@ -62,6 +64,7 @@ NO_VALUE = "—"
 TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
+    "metrics_real_estate", "printed_measures",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
 # The tables of the run file that ``report_tables`` does not make: who the company is and where its
@@ -483,6 +486,81 @@ def _restated_years(events: Iterable[Mapping[str, Any]]) -> tuple[list[int], lis
         elif restating:
             years.update(range(event["first_fiscal_year"], int(restating.group(1))))
     return sorted(years), sorted(y for y in years if flows and y < min(flows))
+
+
+# The table of the recorded figures (spec of real estate, E3)
+SCALE_NAMES = {"units": "", "thousands": " miles", "millions": " millones", "billions": " miles de millones"}
+HOLDERS_NAMES = {"parent": "parte de los accionistas de la dominante",
+                 "all": "con la parte de los socios minoritarios"}
+NOTE_MEASURES = ("occupancy", "order_book")  # of a mixed company: prose of section 4, not the first page
+SECTION_4_NOTE = "se comenta en la sección 4 de la nota"
+LATER_NOTE = "después del cierre, {amount} pasa a vencer en {until} (p. {page})"
+ABSENT = "no hay"
+PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
+# unit of the catalogue -> (kind that formats it, unit of a reference)
+PRINTED_KINDS = {"money": ("millions", "currency"), "fraction": ("pct", ""), "shares": ("millions", "shares"),
+                 "per_share": ("plain", "per_share")}
+
+
+def _typed(figure: str) -> str:
+    """A figure as it was typed, with the separators of Spanish."""
+    value = Decimal(figure)
+    return spanish(value, max(0, -value.as_tuple().exponent))
+
+
+def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
+                 cell: Mapping[str, Any]) -> Row:
+    entry, currency = cell["entry"], analysis["currency"]
+    kind, unit = PRINTED_KINDS[definition.unit]
+    scale, places, suffix = KINDS[kind]
+    if entry["effect"] == "absent":
+        value = f"{ABSENT} {cell['mark']}"
+    else:
+        value = f"{spanish(Decimal(cell['value']) / scale, places)}{suffix}"
+        value += f" {currency}" if unit == "per_share" else " M acc." if unit == "shares" else ""
+        value += f" {cell['mark']}"
+    parts = entry["printed"]
+    typed = " + ".join(f"{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
+                       for p in parts if p["figure"] is not None) or NO_VALUE
+    pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE
+    definition_said = entry["definition"]
+    said = f"«{clean(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
+
+    footnotes = []
+    if later := entry.get("later"):
+        footnotes.append(LATER_NOTE.format(amount=_million_text(Decimal(later["amount"]), currency),
+                                           until=later["until"], page=later["page"]))
+    basis = [f"base {BASIS_NAMES[entry['basis']]}" if entry["basis"] else "",
+             f"tasador {clean(entry['appraiser'])}" if entry["appraiser"] else "",
+             HOLDERS_NAMES.get(entry["holders"] or "", "")]
+    if any(basis):
+        footnotes.append(", ".join(x for x in basis if x))
+    footnotes += [reasons.cell_sentence(code) for code in cell["checks"]]
+    block = analysis.get(REAL_ESTATE)
+    if block and block["mixed"] and definition.id in NOTE_MEASURES:
+        footnotes.append(SECTION_4_NOTE)
+
+    def row(notes: Notes) -> list[str]:
+        marked = value + "".join(f" [{notes.ref(text)}]" for text in footnotes)
+        return [definition.label_es, year, marked, typed, said, pages]
+
+    return row
+
+
+def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    """Every recorded figure of a property company with what the page prints, in the order of the
+    catalogue. A general company has no such table."""
+    if not analysis.get(REAL_ESTATE):
+        return {}
+    recorded = analysis.get("recorded") or {}
+    rows = [_printed_row(analysis, definition, year, cell) for measure, definition in catalogue().items()
+            for year, cell in sorted((recorded.get(measure) or {}).items())]
+    if not rows:
+        return {}
+    return paged("printed_measures",
+                 f"Cifras tomadas del informe anual (importes en millones de {analysis['currency']})",
+                 ["Cifra", "Año", "Valor", "En el informe", "Definición", "Página"], rows,
+                 text_columns=(3, 4, 5), wrap=PRINTED_WRAP)
 
 
 def summary_figures(analysis: dict[str, Any]) -> str:
@@ -915,6 +993,12 @@ def overrides_tables(overrides: Sequence[dict[str, Any]]) -> dict[str, str]:
 
 
 # (id in the answer of ``analyse``, label, how it is shown)
+REAL_ESTATE = "real_estate"
+OWNER_RETURNS = ("result_on_property",)
+MIXED_RETURNS = ("rent_yield", "development_return")
+# the two figures of the block at today's price
+PROPERTY_MARKET_ROWS = (("price_nav", "Precio / valor neto de los activos", "times"),
+                        ("operating_yield", "Rentabilidad operativa sobre VE (tras gastos generales)", "pct"))
 METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
     "metrics_returns": ("Rentabilidad", "returns", [
         ("roe", "ROE", "pct"), ("roce", "ROCE", "pct"), ("roic", "ROIC", "pct"),
@@ -959,6 +1043,21 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
         ("eps_diluted", "BPA diluido", "plain"), ("shares_diluted", "Acciones diluidas (M)", "millions"),
         ("shares_change", "Variación de acciones", "pct"), ("dps", "Dividendo por acción", "plain"),
         ("payout", "Payout", "pct"), ("dps_over_eps", "Dividendo / BPA", "pct")]),
+    "metrics_real_estate": ("Inmuebles y su deuda", "real_estate", [
+        ("property_operating_result",
+         "Resultado operativo sin tasaciones, negocios conjuntos ni ventas de inmovilizado", "millions"),
+        ("net_debt_operating_result", "Deuda neta / ese resultado operativo", "net_times"),
+        ("interest_cover_property", "Cobertura de intereses, con ese resultado", "times"),
+        ("debt_cost", "Coste de la deuda, calculado", "pct"),
+        ("debt_due_3y_share", "Deuda que vence en tres años, sobre la deuda total", "pct"),
+        ("fair_value_share", "Cambios de valor de los inmuebles sobre el beneficio antes de impuestos",
+         "pct"),
+        ("diluted_shares_growth", "Acciones diluidas, variación anual media", "pct"),
+        ("distributions", "Repartido a los accionistas", "millions"),
+        ("payout_epra", "Repartido / EPRA Earnings", "pct"),
+        ("result_on_property", "Resultado operativo / inmuebles", "pct"),
+        ("rent_yield", "Rentabilidad de los inmuebles alquilados", "pct"),
+        ("development_return", "Rentabilidad de la promoción sobre sus existencias", "pct")]),
 }
 # The rows of the working capital: they are part of the report only when some year has a figure (few filers
 # tag the lines they are read from).
@@ -1153,15 +1252,27 @@ def contrast_line(analysis: dict[str, Any]) -> list[str]:
         normalised=_million_text(window["normalised"]["value"], currency), ratio=percent)]
 
 
+def metric_groups(analysis: Mapping[str, Any]
+                  ) -> Iterator[tuple[str, str, str, list[tuple[str, str, str]], Mapping[str, Any]]]:
+    """``(name, title, group, rows, series)`` of the metric tables this company has. The table of the
+    ``real_estate`` block is a property company's only, with the returns of its kind."""
+    for name, (title, group, rows) in METRIC_GROUPS.items():
+        if group != REAL_ESTATE:
+            yield name, title, group, rows, (analysis.get("series") or {}).get(group, {})
+        elif block := analysis.get(REAL_ESTATE):
+            not_its = OWNER_RETURNS if block["mixed"] else MIXED_RETURNS
+            yield name, title, group, [row for row in rows if row[0] not in not_its], block["series"]
+
+
 def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
     years = [str(y) for y in analysis["fiscal_years"]]
     unit = f"millones de {analysis['currency']}, salvo ratios y por acción"
     guard = (analysis.get("market") or {}).get("per_share_guard")
     out = {}
-    for name, (title, group, rows_def) in METRIC_GROUPS.items():
+    for name, title, group, rows_def, series in metric_groups(analysis):
         rows_def = with_basis(analysis, group, rows_def)  # the spec's variant and the basis, labelled
         rows_def = with_backup(analysis, name, group, years, rows_def)
-        entries = [(label, [analysis["series"][group][key].get(y) for y in years], kind)
+        entries = [(label, [series[key].get(y) for y in years], kind)
                    for key, label, kind in rows_def]
         entries, closing = _without_short_rows(entries, analysis)
         normalised = {label for key, label, _ in rows_def
@@ -1885,6 +1996,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     """Every table of the report by name, in report order."""
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
+                             **printed_tables(analysis),
                              **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
                              **market_tables(analysis), **latest_tables(latest),
                              **latest_market_tables(latest, analysis),
@@ -2283,11 +2395,13 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
     for line in accounts.get("lines", []):
         for year in sorted(line["values"], key=int):
             read(line["label"], year, line["values"][year])
-    for name, (_, group, rows) in METRIC_GROUPS.items():
+    for name, _, group, rows, series in metric_groups(analysis):
         shown = [str(y) for y in analysis.get("fiscal_years", ())]
         for key, label, _ in with_backup(analysis, name, group, shown, with_basis(analysis, group, rows)):
-            for year, cell in sorted((analysis.get("series", {}).get(group, {}).get(key) or {}).items()):
+            for year, cell in sorted((series.get(key) or {}).items()):
                 read(label, year, cell)
+    for key, label, _ in PROPERTY_MARKET_ROWS if analysis.get(REAL_ESTATE) else ():
+        read(label, None, analysis[REAL_ESTATE]["market"][key])
     for name, windows in analysis.get("averages", {}).items():
         for window, cell in windows.items():
             read(f"{name.upper()} medio ({WINDOW_NOMINAL.get(window, window)})", None, cell)

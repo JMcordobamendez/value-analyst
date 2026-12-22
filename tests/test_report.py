@@ -9,6 +9,7 @@ import pytest
 from golden_support import golden_cache
 
 from valor.cli import main
+from valor.metrics import real_estate
 from valor.report import (
     ASC606_NOTE,
     METRIC_GROUPS,
@@ -971,6 +972,21 @@ PINNED_METRICS = {
         ("shares_diluted", "Acciones diluidas (M)", "millions"),
         ("shares_change", "Variación de acciones", "pct"), ("dps", "Dividendo por acción", "plain"),
         ("payout", "Payout", "pct"), ("dps_over_eps", "Dividendo / BPA", "pct")]),
+    "metrics_real_estate": ("Inmuebles y su deuda", "real_estate", [
+        ("property_operating_result",
+         "Resultado operativo sin tasaciones, negocios conjuntos ni ventas de inmovilizado", "millions"),
+        ("net_debt_operating_result", "Deuda neta / ese resultado operativo", "net_times"),
+        ("interest_cover_property", "Cobertura de intereses, con ese resultado", "times"),
+        ("debt_cost", "Coste de la deuda, calculado", "pct"),
+        ("debt_due_3y_share", "Deuda que vence en tres años, sobre la deuda total", "pct"),
+        ("fair_value_share", "Cambios de valor de los inmuebles sobre el beneficio antes de impuestos",
+         "pct"),
+        ("diluted_shares_growth", "Acciones diluidas, variación anual media", "pct"),
+        ("distributions", "Repartido a los accionistas", "millions"),
+        ("payout_epra", "Repartido / EPRA Earnings", "pct"),
+        ("result_on_property", "Resultado operativo / inmuebles", "pct"),
+        ("rent_yield", "Rentabilidad de los inmuebles alquilados", "pct"),
+        ("development_return", "Rentabilidad de la promoción sobre sus existencias", "pct")]),
 }
 
 
@@ -982,7 +998,8 @@ def test_every_metric_id_of_the_tables_is_a_series_of_the_engine():
     from valor.analysis import YEARLY
 
     for _, group, rows in METRIC_GROUPS.values():
-        assert {key for key, _, _ in rows} <= set(YEARLY[group]), group
+        series = real_estate.SERIES if group == "real_estate" else YEARLY[group]
+        assert {key for key, _, _ in rows} <= set(series), group
 
 
 def test_an_ev_ratio_with_no_lag_computed_says_so():
@@ -1547,14 +1564,18 @@ def full_analysis():
     return {**analysis_stub(), "series": series, "market": market, "stability": stability_stub()}
 
 
+PROPERTY_TABLES = ("metrics_real_estate", "printed_measures")  # a property company's only
+
+
 def test_the_tables_come_in_report_order_and_are_the_same_every_time():
     args = (full_analysis(), accounts_stub(), graham_stub(), latest_stub(), compare_stub())
     first, second = report_tables(*args), report_tables(*args)
     assert first == second
     # none is restated here and no override is in force; the stubs leave things unknown (Graham, market)
-    assert list(first) == [n for n in TABLE_ORDER if n not in ("restatements", "overrides")]
+    general = [n for n in TABLE_ORDER if n not in PROPERTY_TABLES]
+    assert list(first) == [n for n in general if n not in ("restatements", "overrides")]
     assert list(report_tables(*args[:4], None)) == [
-        n for n in TABLE_ORDER if n not in ("compare", "restatements", "overrides")]
+        n for n in general if n not in ("compare", "restatements", "overrides")]
     no_interim = report_tables(args[0], args[1], args[2], {"available": False, "note": "x"}, None)
     assert not any(n.startswith("latest_") for n in no_interim)
 
@@ -1562,7 +1583,7 @@ def test_the_tables_come_in_report_order_and_are_the_same_every_time():
 def test_the_restatements_come_right_after_the_accounts_when_there_are_any():
     args = (full_analysis(), restated_accounts_stub(), graham_stub(), latest_stub(), compare_stub())
     order = list(report_tables(*args))
-    assert order == [n for n in TABLE_ORDER if n not in ("overrides",)]
+    assert order == [n for n in TABLE_ORDER if n not in ("overrides", *PROPERTY_TABLES)]
     assert order[order.index("accounts_cf") + 1] == "restatements"
 
 

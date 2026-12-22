@@ -159,10 +159,10 @@ def test_the_catalogue_is_the_21_measures_of_the_spec():
     assert all(d.id == m and d.label_es and d.read_by for m, d in found.items())
 
 
-@pytest.mark.xfail(strict=True, reason="the readers of the measures arrive with Tasks 4 and 6")
 def test_every_measure_of_the_catalogue_is_read_by_the_code():
     src = Path(printed.__file__).parent
-    readers = [src / "metrics" / "real_estate.py", src / "metrics" / "blocks.py", src / "report.py"]
+    readers = [src / "metrics" / "real_estate.py", src / "metrics" / "blocks.py", src / "report.py",
+               src / "keyfigures.py"]
     code = "".join(p.read_text(encoding="utf-8") for p in readers if p.is_file())
     assert [m for m in catalogue() if f'"{m}"' not in code] == []
 

@@ -52,18 +52,19 @@ def insur_analysis(insur, entries=INSUR_PRINTED, kind=MIXED, without=(), events=
     return analyse(company, facts, None, FxBook({}), today=TODAY)
 
 
-def merlin_company(entries, kind=OWNER):
+def merlin_company(entries, kind=OWNER, raw=MERLIN_RAW):
     detail = {"cover_count": {"status": "ok", "shares": "562702000", "as_of": "2026-12-15"},
-              "share_count_check": "ok", "real_estate": MERLIN_RAW}
+              "share_count_check": "ok", "real_estate": raw}
     company = Company("m", "Merlin", ticker="MRL", currency="EUR", fetched_on="2026-12-22", detail=detail)
     return of_kind(company, kind, entries)
 
 
-def merlin_analysis(entries=MERLIN_PRINTED, without=(), lines=None):
+def merlin_analysis(entries=MERLIN_PRINTED, without=(), lines=None, raw=MERLIN_RAW):
     kept = [e for e in entries if (e["measure"], e["fiscal_year"]) not in without]
     price = QuoteRow("m", "2026-12-21T10:00:00", "agreed", Decimal("12"), "EUR",
                      "2026-12-21", None, {"reason": None})
-    return analyse(merlin_company(kept), facts_of(lines or MERLIN_LINES), price, FxBook({}), today=TODAY)
+    facts = facts_of(lines or MERLIN_LINES)
+    return analyse(merlin_company(kept, raw=raw), facts, price, FxBook({}), today=TODAY)
 
 
 def rows(block):

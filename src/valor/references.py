@@ -7,8 +7,8 @@ engine gave for that line and that year. Pure: it only reads the answers of ``an
 ``graham``, ``latest`` and the accounts, the same ones ``report_tables`` reads.
 
 Ids have a namespace (``line.revenue``, ``metric.roce``, ``avg.roce.last5``, ``stability.roic.stdev``,
-``market.per``, ``graham.passed``, ``latest.quarter.revenue.current``). The spec writes the id
-without it; a name that is unique without its namespace (``{{valor:revenue:2023}}``) also works.
+``market.per``, ``printed.total_debt``, ``graham.passed``, ``latest.quarter.revenue.current``). The spec
+writes the id without it; a name that is unique without its namespace (``{{valor:revenue:2023}}``) also works.
 """
 
 from __future__ import annotations
@@ -16,17 +16,20 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from valor.printed import catalogue
 from valor.report import (
     BALANCE_ROWS,
     KINDS,
     LATEST_MARKET_ROWS,
     LATEST_ROWS,
-    METRIC_GROUPS,
     NET_CASH,
+    PRINTED_KINDS,
+    PROPERTY_MARKET_ROWS,
     STABILITY_ROWS,
     UNIT_KIND,
     Notes,
     figure,
+    metric_groups,
     note_yields,
     own_cash_rows,
     spanish,
@@ -118,7 +121,7 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
             line["label"], UNIT_KIND[line["unit"]], line["unit"], currency,
             {y: line["values"].get(y) for y in years}, series=True)
     metric_years = [str(y) for y in analysis["fiscal_years"]]
-    for name, (_, group, rows) in METRIC_GROUPS.items():
+    for name, _, group, rows, series in metric_groups(analysis):
         for key, label, kind in with_backup(analysis, name, group, metric_years,
                                             with_basis(analysis, group, rows)):
             # a share count is the one "millions" row of the metrics that is not money
@@ -126,7 +129,12 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
                     else "per_share" if kind == "plain" else "currency")
             refs[f"metric.{key}"] = _entry(
                 label, kind, unit, analysis["currency"],
-                {y: analysis["series"][group][key].get(y) for y in metric_years}, series=True)
+                {y: series[key].get(y) for y in metric_years}, series=True)
+    for measure, definition in catalogue().items():  # what was read on a page, by the years recorded
+        if cells := (analysis.get("recorded") or {}).get(measure):
+            kind, unit = PRINTED_KINDS[definition.unit]
+            refs[f"printed.{measure}"] = _entry(definition.label_es, kind, unit, analysis["currency"],
+                                                cells, series=True)
     for name, windows in analysis["averages"].items():
         for window, cell in windows.items():
             refs[f"avg.{name}.{window}"] = _entry(
@@ -144,6 +152,8 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
     own = market.get("own_cash") or {}
     if own:  # the second basis, quotable by its own ids
         market_rows += own_cash_rows(own)
+    for key, label, kind in PROPERTY_MARKET_ROWS if analysis.get("real_estate") else ():
+        market_rows.append((key, label, kind, "", analysis["real_estate"]["market"][key]))
     for key, label, kind, unit, cell in market_rows:
         refs[f"market.{key}"] = _entry(label, kind, unit, analysis["currency"], {CURRENT: cell},
                                        series=False)

@@ -9,15 +9,37 @@ import shutil
 from contextlib import redirect_stdout
 
 import pytest
+import test_keyfigures_real_estate as first_page
 from pdf_support import make_pdf
-from realestate_support import GENERAL, MIXED, OWNER
+from realestate_support import (
+    GENERAL,
+    INSUR_PRINTED,
+    MERLIN_PRINTED,
+    MIXED,
+    OWNER,
+    entry,
+    with_entry,
+)
 from test_printed import page
+from test_real_estate_metrics import MERLIN_RAW
 from test_realestate import INSUR_LEI, _cache
 
+from valor import reasons
 from valor.cli import main
 from valor.labels import label_es
-from valor.report import restatements_tables, without_tagged_debt
+from valor.printed import catalogue
+from valor.references import build_references
+from valor.report import (
+    metrics_tables,
+    printed_tables,
+    restatements_tables,
+    unknowns_tables,
+    without_tagged_debt,
+)
 from valor.runfile import restated_figures
+
+insur, insur_analysis = first_page.insur, first_page.insur_analysis
+merlin_analysis = first_page.merlin_analysis
 
 TAGGED = ("st_debt", "lt_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other",
           "commercial_paper")
@@ -139,3 +161,96 @@ def test_a_restated_debt_line_is_left_out_of_the_restatements_too():
     for kind in (OWNER, MIXED):
         left = without_tagged_debt(hand_made_accounts(), kind, {})
         assert restated_figures(left) == [] and restatements_tables(left) == {}
+
+
+# ---- the tables of the block and of the recorded figures, and their references (E3) ----------------
+
+def references_of(analysis):
+    return build_references(analysis, {"currency": "EUR", "fiscal_years": [], "lines": []},
+                            {k: 0 for k in ("passed", "covered", "failed", "unknown", "of")}, {})
+
+
+def rows_of(text):
+    return [[c.strip() for c in line.strip("|").split(" | ")] for line in text.splitlines()
+            if line.startswith("| ")][1:]
+
+
+def labels_of(text):
+    return [row[0].split(" [")[0] for row in rows_of(text)]
+
+
+RETURNS = ["Resultado operativo / inmuebles", "Rentabilidad de los inmuebles alquilados",
+           "Rentabilidad de la promoción sobre sus existencias"]
+
+
+def test_the_block_has_its_table_with_the_returns_of_each_kind(insur):
+    mixed = block(metrics_tables(insur_analysis(insur)), "metrics_real_estate")
+    owner = block(metrics_tables(merlin_analysis()), "metrics_real_estate")
+    assert [x for x in RETURNS if x in labels_of(mixed)] == RETURNS[1:]
+    assert [x for x in RETURNS if x in labels_of(owner)] == RETURNS[:1]
+    first = dict(zip(["label", "2019", "2020", "2021", "2022", "2023", "2024", "2025"],
+                     rows_of(mixed)[0], strict=False))
+    assert first["label"].startswith("Resultado operativo sin tasaciones")
+    assert first["2025"].startswith("34,1") and first["2024"].startswith("27,4")
+
+
+def test_a_general_company_has_neither_table_nor_reference(insur):
+    analysis = insur_analysis(insur, kind=GENERAL, entries=[])
+    assert not [n for n in metrics_tables(analysis) if n.startswith("metrics_real_estate")]
+    assert printed_tables(analysis) == {}
+    assert "printed" not in {i.split(".")[0] for i in references_of(analysis)}
+
+
+def test_the_recorded_figures_have_their_table(insur):
+    text = block(printed_tables(insur_analysis(insur)), "printed_measures")
+    rows = {(r[0].split(" [")[0], r[1]): r for r in rows_of(text)}
+    due = rows["Deuda que vence en tres años", "2025"]
+    assert due[2].startswith("123,1 P½J")
+    assert due[3] == "94.172 miles + 16.958 miles + 11.947 miles" and due[5] == "91, 95"
+    assert rows["Deuda neta / valor de los inmuebles, según la empresa", "2025"][2].startswith("31,5 %")
+    assert rows[catalogue()["development_one_off_sales"].label_es, "2024"][2].startswith("no hay")
+    assert "después del cierre, 28,3 M EUR pasa a vencer en 2030 (p. 91)" in text
+    assert "base activos menos deuda, tasador CBRE, parte de los accionistas de la dominante" in text
+    assert "con la parte de los socios minoritarios" in text
+
+
+def test_what_a_recorded_figure_says_against_the_tags_is_said_under_it():
+    wrong = [e for e in MERLIN_PRINTED if e["measure"] != "fair_value_change"]
+    wrong.append(entry("fair_value_change", 2025, 493_846, effect="lowers"))
+    raw = {year: {**figures, "ifrs-full:GainsLossesOnFairValueAdjustmentInvestmentProperty": "493846000"}
+           for year, figures in MERLIN_RAW.items()}
+    analysis = merlin_analysis(entries=wrong, raw=raw)
+    said = reasons.cell_sentence("tag_sign_differs")
+    assert said in block(printed_tables(analysis), "printed_measures")
+    assert said not in block(printed_tables(merlin_analysis(raw=raw)), "printed_measures")
+
+
+def test_the_prose_measures_of_a_mixed_company_point_to_the_note(insur):
+    extra = with_entry(entry("occupancy", 2025, value="0.9"), definition="Area")
+    said = "se comenta en la sección 4 de la nota"
+    assert said in block(printed_tables(insur_analysis(insur, entries=[*INSUR_PRINTED, extra])),
+                         "printed_measures")
+    assert said not in block(printed_tables(merlin_analysis()), "printed_measures")
+
+
+def test_the_references_of_a_property_company(insur):
+    refs = references_of(insur_analysis(insur))
+    assert refs["printed.total_debt"]["values"]["2025"]["text"] == "235,1 M EUR P½J"
+    assert refs["printed.ltv"]["values"]["2025"]["text"] == "31,5 % P½J"
+    assert refs["printed.diluted_shares"]["values"]["2025"]["text"] == "18,3 M acc. P½J"
+    assert refs["metric.property_operating_result"]["values"]["2025"]["value"] == "34058000.0"
+    assert refs["market.price_nav"]["values"]["current"]["value"] is None
+    assert refs["market.operating_yield"]["values"]["current"]["reason"] == "mixed_company"
+    assert "metric.result_on_property" not in refs and "metric.rent_yield" in refs
+
+
+def test_a_recorded_total_debt_is_all_a_general_company_refers_to(insur):
+    refs = references_of(insur_analysis(insur, kind=GENERAL))
+    assert [i for i in refs if i.startswith("printed.")] == ["printed.total_debt"]
+    assert "market.price_nav" not in refs
+
+
+def test_the_unknowns_name_the_gaps_of_the_block(insur):
+    analysis = insur_analysis(insur)
+    text = block(unknowns_tables(analysis, {"lines": []}), "unknowns")
+    assert "Coste de la deuda, calculado" in text and "Precio / valor neto de los activos" in text
