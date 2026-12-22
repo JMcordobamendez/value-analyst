@@ -17,6 +17,7 @@ from typing import Any
 
 from valor import reasons
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
+from valor.chart import load_chart
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     CFO_CLIENT_FUNDS_NOTE,
     INTEREST_PAID_BASE,
@@ -42,7 +43,7 @@ from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
-from valor.realestate import GENERAL, Kind
+from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
     JUDGEMENT_TEXT,
@@ -391,9 +392,102 @@ def unread_assets_note(analysis: dict[str, Any]) -> str | None:
     return UNREAD_ASSETS_NOTE.format(amount=amount)
 
 
+# The fixed sentences of the first page of a property company (spec of real estate, E2), each only when true
+CASH_SENTENCE = ("De {pretax} de beneficio antes de impuestos, {fv} son cambios de valor de los inmuebles: "
+                 "no han entrado en caja")
+VENTURES_SENTENCE = "{jv} del resultado de explotación son de negocios conjuntos"
+MIXED_SENTENCE = ("La empresa es promotora y patrimonialista: los inmuebles en alquiler son el {share} de su "
+                  "activo")
+RESTATED_SENTENCE = "Los balances de {years} están reexpresados; los anteriores, como se publicaron"
+HALF_WAY_SENTENCE = ("En {years} el balance está en el criterio nuevo, pero los resultados y los flujos de "
+                     "caja siguen en el anterior")
+ONE_OFF_SENTENCE = ("El resultado de promoción incluye {x} de ventas de suelo y de locales completos, que "
+                    "no se repiten todos los años: no están en su rentabilidad, y las que son del grupo sí "
+                    "están en el resultado operativo")
+EXTENDED_SENTENCE = ("Después del cierre se ha alargado hasta {year} el vencimiento de {later}: sin esa "
+                     "deuda, lo que vence en tres años es el {share}")
+NET_DEBT_SENTENCE = ("La empresa da una deuda neta de {theirs}; estas tablas usan {ours}, que resta solo la "
+                     "caja")
+COMPANY_ROW_SENTENCE = ". La fila 2 es la de la empresa"
+
+
+def _amount(cell: Mapping[str, Any], currency: str) -> str:
+    """An amount inside a sentence, with its mark; a negative net debt is net cash."""
+    value = Decimal(str(cell["value"]))
+    prefix = f"{NET_CASH} " if value < 0 else ""
+    return f"{prefix}{_million_text(abs(value), currency)} {cell['mark']}"
+
+
+def _percent_text(share: Decimal) -> str:
+    return f"{spanish(share * 100, 1)} %"
+
+
+def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
+    block = analysis.get("real_estate")
+    if not block:
+        return []
+    last, currency = str(analysis["latest_balance"]["fiscal_year"]), analysis["currency"]
+    mixed = block["mixed"]
+
+    def recorded(measure: str) -> dict[str, Any] | None:
+        return ((analysis.get("recorded") or {}).get(measure) or {}).get(last)
+
+    def positive(measure: str) -> dict[str, Any] | None:
+        cell = recorded(measure)
+        return cell if cell and Decimal(cell["value"]) > 0 else None
+
+    said = []
+    fv, pretax = positive("fair_value_change"), block["pretax_profit"]
+    if fv and pretax.get("value") is not None and Decimal(fv["value"]) <= Decimal(pretax["value"]):
+        said.append(CASH_SENTENCE.format(pretax=_amount(pretax, currency), fv=_amount(fv, currency)))
+    if ventures := positive("jv_result_in_operating_result"):
+        said.append(VENTURES_SENTENCE.format(jv=_amount(ventures, currency)))
+    owned = block["owned"]
+    if mixed and owned is not None:
+        said.append(MIXED_SENTENCE.format(share=_percent_text(Decimal(owned))))
+    years, half_way = _restated_years(block["restated"])
+    if years:
+        said.append(RESTATED_SENTENCE.format(years=year_ranges(years)))
+    if half_way:
+        said.append(HALF_WAY_SENTENCE.format(years=year_ranges(half_way)))
+    if mixed and (sales := positive("development_one_off_sales")):
+        said.append(ONE_OFF_SENTENCE.format(x=_amount(sales, currency)))
+    due, total = recorded("debt_due_3y"), recorded("total_debt")
+    if due and total and Decimal(total["value"]) > 0 and (later := due["entry"].get("later")):
+        amount = Decimal(later["amount"])
+        share = (Decimal(due["value"]) - amount) / Decimal(total["value"])
+        said.append(EXTENDED_SENTENCE.format(
+            year=later["until"], later=f"{_million_text(amount, currency)} {due['mark']}",
+            share=f"{_percent_text(share)} {due['mark']}"))
+    theirs = recorded("company_net_debt")
+    ours = ((analysis["series"].get("solidity") or {}).get("net_debt") or {}).get(last)
+    if theirs and ours and ours.get("value") is not None:
+        theirs_text, ours_text = _amount(theirs, currency), _amount(ours, currency)
+        if theirs_text.rsplit(" ", 1)[0] != ours_text.rsplit(" ", 1)[0]:  # the marks apart
+            sentence = NET_DEBT_SENTENCE.format(theirs=theirs_text, ours=ours_text)
+            said.append(sentence + (COMPANY_ROW_SENTENCE if recorded("ltv") else ""))
+    return said
+
+
+def _restated_years(events: Iterable[Mapping[str, Any]]) -> tuple[list[int], list[int]]:
+    """The years whose balances stand on a restated basis, from the first one of the event to the one before
+    the report that restated them; and those of them whose results and flows were not restated: the ones
+    before the first year of the event of the flows. An event of the flows alone restated no balance."""
+    balance = {line.id for line in load_chart().lines if line.statement == "bs"} | {INVESTMENT_PROPERTY}
+    years: set[int] = set()
+    flows: list[int] = []
+    for event in events:
+        restating = re.search(r"-(\d{4})-\d{2}-\d{2}-", event["evidence"])
+        if not balance & set(event["lines"]):
+            flows.append(event["first_fiscal_year"])
+        elif restating:
+            years.update(range(event["first_fiscal_year"], int(restating.group(1))))
+    return sorted(years), sorted(y for y in years if flows and y < min(flows))
+
+
 def summary_figures(analysis: dict[str, Any]) -> str:
     last = str(analysis["latest_balance"]["fiscal_year"])
-    choices = key_rows(analysis)
+    choices = key_rows(analysis, lambda cell: _amount(cell, analysis["currency"]))
     notes = Notes(first_stored_year(analysis))
     rows = []
     for choice in choices:
@@ -405,7 +499,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))
     extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis),
-             *_summary_funds_notes(analysis)]
+             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 

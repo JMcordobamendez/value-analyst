@@ -8,7 +8,7 @@ raw figures it reads, and a fiscal year.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any
@@ -16,7 +16,8 @@ from typing import Any
 from valor.calc import Grid, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
-from valor.model import INSUFFICIENT_HISTORY, NOT_IN_RESTATED, NOT_TAGGED, Status
+from valor.model import INSUFFICIENT_HISTORY, NOT_IN_RESTATED, NOT_TAGGED, RESTATED_BASIS, Status
+from valor.printed import cross_checks
 from valor.realestate import INVESTMENT_PROPERTY
 
 ITEMS = ("fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains")
@@ -206,11 +207,30 @@ SERIES: dict[str, Callable[[Grid, int], Val]] = {f.__name__: f for f in (
 
 def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
     """The ``real_estate`` block of ``valor metrics``: the yearly series and, for the last year, what needs
-    today's price."""
+    today's price, the kind, the restated balances and the profit that the fixed sentences of the report
+    name."""
     last = shown[-1]
-    return {"series": {name: {str(y): fn(g, y).as_dict() for y in shown} for name, fn in SERIES.items()},
+    return {"mixed": g.kind.also is not None,  # not which of the two is first: no figure depends on it
+            "owned": g.kind.evidence.get("owned"),
+            "restated": [dict(e) for e in g.events if e["id"] == RESTATED_BASIS],
+            "pretax_profit": g.v("pretax_profit", last).as_dict(),
+            "series": {name: {str(y): fn(g, y).as_dict() for y in shown} for name, fn in SERIES.items()},
             "market": {"price_nav": price_nav(g, last, m).as_dict(),
                        "operating_yield": operating_yield(g, last, m).as_dict()}}
+
+
+def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
+                     shown: list[int]) -> dict[str, dict[str, Any]]:
+    """The recorded figures of the shown years as cells, by measure and year, each with its entry and what
+    it says against the tags. A general company has only a total debt here: nothing else of it is read."""
+    found: dict[str, dict[str, Any]] = {}
+    for y in shown:
+        for measure, entry in printed.get(str(y), {}).items():
+            if g.real_estate or measure == blocks.TOTAL_DEBT:
+                found.setdefault(measure, {})[str(y)] = {
+                    **blocks.recorded(g, measure, y, "").as_dict(), "entry": entry,
+                    "checks": cross_checks(entry, g)}
+    return found
 
 
 def _ruled(cells: dict[str, Any], key: str) -> None:

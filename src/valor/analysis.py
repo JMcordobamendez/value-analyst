@@ -333,4 +333,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     if g.real_estate:
         real_estate.rule_out(out)
         out["real_estate"] = real_estate.block(g, shown, m)
+    printed = (company.detail or {}).get("printed_measures") or {}
+    if recorded := real_estate.recorded_figures(g, printed, shown):
+        out["recorded"] = recorded
     return out

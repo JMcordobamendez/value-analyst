@@ -10,11 +10,12 @@ used. Pure: it reads the analysis dict and imports nothing of the report."""
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
 from valor import reasons
+from valor.calc import missing
 from valor.marks import split_mark
 from valor.model import Status
 from valor.reasons import year_ranges
@@ -229,8 +230,106 @@ def first_stored_year(analysis: dict[str, Any]) -> int | None:
     return (analysis.get("history") or {}).get("first_year")
 
 
-def key_rows(analysis: dict[str, Any]) -> list[Choice]:
-    """The rows of the key-figures table, in order, each one chosen from its measures."""
+# The first page of a property owner or a mixed company (spec of real estate, E1)
+BASIS_NAMES = {"nta": "NTA", "nrv": "NRV", "ndv": "NDV", "assets_less_debt": "activos menos deuda"}
+MINORITIES_NOTE = "incluye la parte de los socios minoritarios"
+DUE_NOTE = ("{due} de una deuda financiera total de {total}: la parte que vence en los tres años siguientes "
+            "al cierre")
+DEBT_COST_NOTE = ("calculado: gastos financieros entre la media de la deuda financiera total; el informe de "
+                  "la empresa no tiene anotado su coste medio")
+COMPANY_COST_NOTE = "según la empresa"
+OCCUPANCY_NOTE = "base, según la empresa: «{definition}»"
+MILLIONS_NOTE = "en millones de {currency}"
+PER_SHARE_NOTE = "en {currency} por acción"
+
+
+def _recorded(analysis: dict[str, Any], measure: str, year: str) -> dict[str, Any] | None:
+    return ((analysis.get("recorded") or {}).get(measure) or {}).get(year)
+
+
+def _said(label: str, kind: str, cell: dict[str, Any] | None, *footnotes: str) -> Choice:
+    """A row with its footnotes; they are said only beside a figure, a gap says its own reason."""
+    notes = footnotes if has_value(cell) else ()
+    return Choice(label, kind, cell, tuple((note, ()) for note in notes))
+
+
+def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str]) -> list[Choice]:
+    """The first page of a property company: what it records and what the engine computes on it, every
+    row there whatever is missing, but the net asset value per share. ``money`` writes an amount."""
+    last = str(analysis["latest_balance"]["fiscal_year"])
+    block, currency = analysis["real_estate"], analysis["currency"]
+    series, market = block["series"], block["market"]
+    mixed = block["mixed"]
+
+    def printed(measure: str) -> dict[str, Any]:
+        return _recorded(analysis, measure, last) or missing(
+            f"{measure}@{last}", f"measure_not_recorded:{measure}").as_dict()
+
+    def computed(name: str) -> dict[str, Any]:
+        return series[name][last]
+
+    nav = (_recorded(analysis, "nav", last) or {}).get("entry")
+    label = "Precio / valor neto de los activos, según la empresa"
+    if nav:
+        label += f" ({', '.join(x for x in (BASIS_NAMES[nav['basis']], nav.get('appraiser')) if x)})"
+    all_holders = nav is not None and nav["holders"] == "all"
+
+    cost = _recorded(analysis, "average_debt_cost", last)
+    due = _recorded(analysis, "debt_due_3y", last)
+    total = _recorded(analysis, "total_debt", last)
+    due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if due and total else []
+    rows = [
+        _said(label, "times", market["price_nav"], *([MINORITIES_NOTE] if all_holders else [])),
+        _said("Deuda neta / valor de los inmuebles, según la empresa", "pct", printed("ltv")),
+        _said("Deuda neta / resultado operativo sin tasaciones, negocios conjuntos ni ventas de "
+              "inmovilizado", "net_times", computed("net_debt_operating_result")),
+        _said("Cobertura de intereses, con ese resultado", "times", computed("interest_cover_property")),
+        _said("Deuda que vence en tres años", "pct", computed("debt_due_3y_share"), *due_note),
+        _said("Coste medio de la deuda", "pct", cost or computed("debt_cost"),
+              COMPANY_COST_NOTE if cost else DEBT_COST_NOTE),
+    ]
+    if mixed:
+        rows += [
+            _said("Rentabilidad de los inmuebles alquilados", "pct", computed("rent_yield")),
+            _said("Resultado de promoción, sin ventas de suelo ni locales / existencias de promoción", "pct",
+                  computed("development_return")),
+            _said("Margen de promoción, según la empresa", "pct", printed("development_margin")),
+            _said("Deuda de los negocios conjuntos, parte de la empresa", "millions",
+                  printed("jv_net_debt_share"), MILLIONS_NOTE.format(currency=currency)),
+        ]
+    else:
+        occupancy = printed("occupancy")
+        definition = (occupancy.get("entry") or {}).get("definition")
+        rows += [
+            _said("Rentabilidad operativa sobre VE (tras gastos generales)", "pct",
+                  market["operating_yield"]),
+            _said("Resultado operativo / inmuebles", "pct", computed("result_on_property")),
+            _said("Repartido / EPRA Earnings", "pct", computed("payout_epra")),
+            _said("Ocupación, con su base", "pct", occupancy,
+                  *([OCCUPANCY_NOTE.format(definition=definition)] if definition else [])),
+        ]
+    growth = computed("diluted_shares_growth")
+    span = (growth.get("detail") or {}) if has_value(growth) else {}
+    years = f" ({span['first_year']}-{span['last_year']})" if span else ""
+    rows.append(_said(f"Acciones diluidas, variación anual media{years}", "pct", growth))
+    if per_share := _recorded(analysis, "nav_per_share", last):
+        entry = per_share["entry"]
+        parts = [PER_SHARE_NOTE.format(currency=currency)]
+        if entry.get("basis"):
+            parts.append(f"base {BASIS_NAMES[entry['basis']]}")
+        if entry.get("appraiser"):
+            parts.append(f"tasador {entry['appraiser']}")
+        rows.append(_said("Valor neto de los activos por acción, según la empresa", "plain", per_share,
+                          ", ".join(parts)))
+    return rows
+
+
+def key_rows(analysis: dict[str, Any],
+             money: Callable[[dict[str, Any]], str] | None = None) -> list[Choice]:
+    """The rows of the key-figures table, in order, each one chosen from its measures. A property company
+    has a first page of its own, whose footnotes need ``money``."""
+    if analysis.get("real_estate"):
+        return real_estate_rows(analysis, money or (lambda cell: str(cell["value"])))
     last = str(analysis["latest_balance"]["fiscal_year"])
     series, avg = analysis.get("series") or {}, analysis.get("averages") or {}
     yields = (analysis.get("market") or {}).get("yields") or {}
