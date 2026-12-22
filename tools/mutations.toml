@@ -32396,3 +32396,109 @@ of the summary use own cash.'''
 new = '''and own cash is a second basis.'''
 tests = ["tests/test_skill_plan10.py"]
 note = "D5: the reference makes own cash a second basis again"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''opens with what it concludes'''
+new = '''opens with the evidence'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: a paragraph no longer opens with what it concludes"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''quién paga y por qué vuelve;'''
+new = ''''''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: the business forgets who pays"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''(o «no sé la causa»)'''
+new = '''(o la más probable)'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: a cause is guessed"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''Al menos uno que la empresa no destaque.'''
+new = '''Los que destaque la empresa.'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: the risks are the company's own list"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''el nivel y la estabilidad del ROIC'''
+new = '''el coste de capital, el nivel del ROIC'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: the moat hole asks for a cost of capital the note has no figure for"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''Store each with `valor
+snapshot <its address>'''
+new = '''Cite each by accession'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: a filing of a peer is cited without a snapshot"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''las de un competidor no tienen referencia'''
+new = '''las de un competidor, con referencias'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: a peer figure is asked for as a reference"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''not for the company's praise of itself'''
+new = '''and for what the company says'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: tier A vouches for self-praise"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''go together in one, with
+all their markers'''
+new = '''have one each'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: each unanswered Fisher point takes a paragraph"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = '''does not answer an omission'''
+new = '''answers an omission'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: an omission is closed in the record alone"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = '''ordered by weight:'''
+new = '''in any order:'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: an auditor asks in any order"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/agents/value-auditor-opus.md"
+old = '''written in Spanish'''
+new = '''written in English'''
+tests = ["tests/test_skill_rules.py"]
+note = "rules: an auditor writes in English"
+
+[[mutation]]
+task = "p10-d"
+file = "src/valor/judgements.py"
+old = '''and found.value != UNKNOWN:'''
+new = ''':'''
+tests = ["tests/test_skill_template.py"]
+note = "rules: a no_lo_se Fisher point is held to a paragraph of its own"

@@ -8,7 +8,9 @@
 
 Clasificación de Lynch: <<categoría, en una frase con su razón>>. Graham: cumple {{valor:graham.passed}} de 7 criterios. Foso: <<conclusión y confianza, en una frase>>.
 
-Dos lecturas. A favor: <<la lectura favorable, en una o dos frases y solo con referencias del motor; se escribe ahora, antes de la copia de auditoría, para que los auditores la interroguen; sin punto final>>. En contra: <<tras el interrogatorio: una frase por auditor, con su tesis contraria y el dato que la resolvería; sin punto final>>.
+De qué depende: <<en una o dos frases, lo que tiene que seguir siendo verdad para que la empresa gane lo que gana y el dato que avisaría primero>>.
+
+Dos lecturas. A favor: <<la lectura favorable, en una o dos frases, con la razón de negocio que más pesa, probada en el cuerpo de la nota, y las cifras del motor que la respaldan; se escribe ahora, antes de la copia de auditoría, para que los auditores la interroguen; sin punto final>>. En contra: <<tras el interrogatorio: una frase por auditor, con su tesis contraria y el dato que la resolvería; sin punto final>>.
 
 Último periodo: <<dos o tres líneas con referencias {{valor:latest...}} a la variación de las ventas y del EBIT y a cualquier cambio de previsiones citado; si la corrida trae latest_note, dilo en una línea>>.
 
@@ -17,6 +19,8 @@ Lo que no sé, lo más importante: <<los tres puntos de la sección 10 que más 
 Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ## 1. Ficha
+
+<<El negocio, en tres a seis párrafos y antes de la tabla: qué vende y qué problema resuelve; quién paga y por qué vuelve; de qué segmentos y países sale el beneficio, y no solo las ventas; qué mueve los ingresos (volumen, precio, mezcla) y qué mueve los costes; en qué momento del ciclo está y qué regulación puede cambiarlo. Con pasajes citados del último informe anual: las cifras de segmentos, solo dentro de la cita. Lo que el informe no dice, se dice.>>
 
 {{valor-table:identity}}
 
@@ -58,6 +62,8 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 {{valor-table:market}}
 
+<<Lo que cuentan las tablas de las secciones 3 y 4: de tres a cinco hechos de la década que cambian lo que se piensa de la empresa, el que más pesa primero y cada uno en su párrafo: el hecho con sus referencias, su causa con el pasaje citado del informe (o «no sé la causa») y qué tendría que pasar para que se repita. Entre ellos, la rentabilidad del capital, el destino de la caja y la deuda con sus vencimientos. No repite la tabla en prosa.>>
+
 ### Último periodo
 
 {{valor-table:latest_quarter}}
@@ -80,7 +86,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ## 6. Fosos (Dorsey)
 
-<<Intangibles: evidencia cuantitativa (rentabilidad sobre el coste de capital del motor) y cualitativa citada.>> [juicio: foso.intangibles=<<presente|ausente|no_lo_se>>; fuentes: <<ids>>]
+<<Primero, en un párrafo, lo que un foso tendría que haber dejado en las cuentas: el nivel y la estabilidad del ROIC y del margen en la década, y frente a los competidores. Después cada fuente. Intangibles: qué haría un cliente si el precio subiera, y la prueba citada.>> [juicio: foso.intangibles=<<presente|ausente|no_lo_se>>; fuentes: <<ids>>]
 
 <<Costes de cambio.>> [juicio: foso.costes_de_cambio=<<presente|ausente|no_lo_se>>; fuentes: <<ids>>]
 
@@ -90,7 +96,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 <<Escala eficiente.>> [juicio: foso.escala_eficiente=<<presente|ausente|no_lo_se>>; fuentes: <<ids>>]
 
-<<Conclusión, confianza y amenazas.>> [juicio: foso=<<ninguno|estrecho|amplio|no_lo_se>>; fuentes: <<ids>>] [juicio: foso.confianza=<<alta|media|baja>>]
+<<Conclusión, confianza, si el foso se ensancha o se estrecha y quién lo está atacando.>> [juicio: foso=<<ninguno|estrecho|amplio|no_lo_se>>; fuentes: <<ids>>] [juicio: foso.confianza=<<alta|media|baja>>]
 
 ## 7. Calidad (Buffett, Munger, Fisher)
 
@@ -110,13 +116,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 <<Tipo de propietario, operaciones vinculadas, clases de acciones.>> [juicio: propiedad=<<fundador|familiar|estado|financiero|dispersa|no_lo_se>>; fuentes: <<ids>>]
 
-<<Sabiduría.>> [juicio: virtud.sabiduria=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
-
-<<Justicia.>> [juicio: virtud.justicia=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
-
-<<Valor.>> [juicio: virtud.valor=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
-
-<<Templanza.>> [juicio: virtud.templanza=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
+<<Las cuatro virtudes en un solo párrafo, una frase cada una: qué dice de la dirección lo que ya se ha contado arriba, sin contarlo otra vez. Solo una prueba nueva se cuenta entera.>> <<Sabiduría.>> [juicio: virtud.sabiduria=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>] <<Justicia.>> [juicio: virtud.justicia=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>] <<Valor.>> [juicio: virtud.valor=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>] <<Templanza.>> [juicio: virtud.templanza=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
 
 <<Señales de alarma buscadas y lo que salió.>>
 
@@ -126,37 +126,37 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ### Los quince puntos de Fisher
 
-<<Cada punto es un párrafo propio. Con si o no, el párrafo cita el pasaje en que se apoya, entre comillas y con su [cita: id, lugar]; una cifra del motor no es un pasaje. Sin pasaje citado, el punto es no_lo_se.>>
+<<Primero los puntos con respuesta, cada uno en su párrafo con su pregunta delante; al final, en un solo párrafo, los que quedan en no_lo_se, sin la pregunta en negrita: qué se buscó, qué haría falta para saberlos y todos sus marcadores. Con si o no, el párrafo cita el pasaje en que se apoya, entre comillas y con su [cita: id, lugar]; una cifra del motor no es un pasaje. Sin pasaje citado, el punto es no_lo_se.>>
 
-<<Punto uno.>> [juicio: fisher.p01=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Hay mercado para que las ventas crezcan varios años?** <<Punto uno.>> [juicio: fisher.p01=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto dos.>> [juicio: fisher.p02=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Buscará la dirección nuevos productos cuando se agoten los de hoy?** <<Punto dos.>> [juicio: fisher.p02=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto tres.>> [juicio: fisher.p03=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Rinde la investigación para el tamaño de la empresa?** <<Punto tres.>> [juicio: fisher.p03=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto cuatro.>> [juicio: fisher.p04=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Es buena la organización de ventas?** <<Punto cuatro.>> [juicio: fisher.p04=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto cinco.>> [juicio: fisher.p05=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Tiene un margen que merezca la pena?** <<Punto cinco.>> [juicio: fisher.p05=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto seis.>> [juicio: fisher.p06=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Qué hace para mantener o mejorar el margen?** <<Punto seis.>> [juicio: fisher.p06=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto siete.>> [juicio: fisher.p07=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Son buenas las relaciones con los empleados?** <<Punto siete.>> [juicio: fisher.p07=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto ocho.>> [juicio: fisher.p08=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Son buenas las relaciones entre los directivos?** <<Punto ocho.>> [juicio: fisher.p08=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto nueve.>> [juicio: fisher.p09=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Hay directivos de fondo detrás del primero?** <<Punto nueve.>> [juicio: fisher.p09=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto diez.>> [juicio: fisher.p10=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Son buenos el control de costes y la contabilidad?** <<Punto diez.>> [juicio: fisher.p10=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto once.>> [juicio: fisher.p11=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Qué detalles del sector la distinguen de sus competidores?** <<Punto once.>> [juicio: fisher.p11=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto doce.>> [juicio: fisher.p12=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Mira el beneficio a largo plazo?** <<Punto doce.>> [juicio: fisher.p12=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto trece.>> [juicio: fisher.p13=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Necesitará ampliar capital y diluir al accionista?** <<Punto trece.>> [juicio: fisher.p13=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto catorce.>> [juicio: fisher.p14=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Habla claro la dirección cuando las cosas van mal?** <<Punto catorce.>> [juicio: fisher.p14=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
-<<Punto quince.>> [juicio: fisher.p15=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+**¿Es íntegra la dirección, sin duda alguna?** <<Punto quince.>> [juicio: fisher.p15=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 
 ## 8. Competencia
 
@@ -164,7 +164,9 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 {{valor-table:compare}}
 
-<<El análisis de posicionamiento, cifra contra cifra, con referencias.>>
+<<El posicionamiento: en qué gana la empresa a cada competidor y en qué pierde, y sobre todo por qué (precio, coste, mezcla, escala, contabilidad), con un pasaje citado del informe del competidor cuando lo haya. Las cifras de la empresa, con referencias; las de un competidor no tienen referencia: se nombra la fila de la tabla en palabras («en la tabla, el margen EBIT de X está por encima»), sin teclear la cifra.>>
+
+<<Qué puede romper este negocio: de dos a cuatro riesgos, el que más pesa primero y cada uno en su párrafo: el mecanismo, la prueba citada de que puede pasar (no la lista genérica de riesgos del informe), qué línea de las cuentas golpearía y qué dato lo enseñaría primero. Al menos uno que la empresa no destaque.>>
 
 ## 9. Señales de alerta contables
 

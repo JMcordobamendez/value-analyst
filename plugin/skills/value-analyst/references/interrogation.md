@@ -26,11 +26,11 @@ lists every problem by `code`.
 
 ## 2. Ask
 
-Dispatch the three auditor agents **in parallel and blind**: `value-auditor-sonnet` with `audit-A`,
-`value-auditor-opus` with `audit-B`, `value-auditor-fable` with `audit-C`. Give each only the path of its
-folder (`$A/audit`, `$B/audit`, `$C/audit`) and, when it is its turn, its mandatory questions. Never give an auditor your reasoning, another
-auditor's questions, the working folder or anything from the vault. Each saves its JSON object (its
-contrary thesis and its questions) with `valor audit-return --copy <its folder>`, which checks it against the
+Dispatch the three auditor agents **in parallel and blind**: `value-auditor-sonnet` as A, `value-auditor-opus`
+as B, `value-auditor-fable` as C. Give each only the path of its folder (`$A/audit`, `$B/audit`, `$C/audit`)
+and, when it is its turn, its mandatory questions. Never give an auditor your reasoning, another auditor's
+questions, the working folder or anything from the vault. Each saves its JSON object (its contrary thesis and
+its questions) with `valor audit-return --copy <its folder>`, which checks it against the
 rules of the record and writes it as `returned.json` in its copy (a long object goes in several short
 commands: the first with the thesis, the rest with `--append`, which adds questions and checks the whole
 return again), and returns the same object. You never
@@ -137,6 +137,12 @@ that source, is not wrong because a stronger source could exist: the level alrea
 it weighs. When the claim holds and the question only brings context, answer `sostenida` with the
 evidence and give the context in the answer; if the note should carry it, add it in a sentence of its
 own and leave the anchored text as it was.
+
+**An `omision` is answered in the note, not only in the record.** Section 11 is where a reader looks last.
+If what it asks about could change what a buyer thinks, add the sentence next to the anchor, with its
+evidence, and copy it in the answer (its figures in words of line and period). If it could not, the answer
+says why, with evidence. If you looked and could not find out, it goes to section 10. «The anchored
+sentence is true» does not answer an omission.
 
 Before you answer `corregida` or `no_lo_se`, name what in the anchored text (its words or its marker's
 value) the evidence does not support; if you cannot, the answer is `sostenida`, or `disputada` if the

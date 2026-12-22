@@ -84,6 +84,11 @@ replaces the earlier return; use `--append` again only for the commands after th
 Rules of the questions:
 
 - at most 10 questions, and at most 2 of type `dato` (the engine already checks the figures);
+- ordered by weight: first the one whose answer would most change what a buyer of the shares believes. Ask
+  none whose answer could change only the wording of a sentence. Ten is a cap, not a target;
+- before you write them, read the filings in `sources/` for what the note does not tell, and make at least
+  one an `omision`, if you find something that matters;
+- your thesis and your questions are written in Spanish: they are printed in the note as you write them;
 - each anchored to one sentence, figure or table cell, copied exactly from the note;
 - the four types:
   - `dato`: a figure or a comparison of the note. Where does it come from, and is it what the sentence

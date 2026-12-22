@@ -277,6 +277,11 @@ Each step names the command it runs; the fields and codes written after a comman
    `templates/note.md` following `references/writing.md`. The note has thirteen sections: the last,
    «Anexo técnico», holds engine tables only and you write nothing in it. The summary opens on the
    business, and its paragraph «Dos lecturas» starts with a favourable reading: both are written now.
+   Read both guides whole before the first search. Write in this order: the business (section 1), what the
+   tables tell (section 4), competitors, moats, management, risks, and the summary last, because each of
+   its sentences must already be proved in the body. When something is not known, try once more to find it
+   before you write «no lo sé»: in section 10, say apart what cannot be known from public sources and what
+   you did not find or did not try.
    - **Captive finance arm.** Read the segment note of the latest annual report (the text of the filing is
      `documents[].text_path` in the run file, `documents[].kind` and `documents[].filed` say which it is). If
      a financing business is a material part of the company (a captive finance arm), tell Josemi and keep

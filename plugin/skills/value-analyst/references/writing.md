@@ -4,6 +4,26 @@ The note is in Spanish, has no length limit and must not be kept short: only the
 two pages. Depth, sources and the reasoning behind each judgement come before brevity; what is cut is
 padding and repetition, never evidence, counter-arguments or gaps.
 
+## How a section reads
+
+The reader is one person who decides with their own money and wants to understand the business, not to
+audit your work. These rules are for the prose; no check enforces them.
+
+- A paragraph opens with what it concludes, then gives the evidence, then says what it means for an owner.
+  One idea in each paragraph.
+- A figure never stands alone: beside it goes what to compare it with (its own past, a competitor, what
+  the claim needs) and what it means.
+- A technical term is explained in half a sentence the first time («el ROIC, lo que el negocio gana con el
+  capital invertido en él»), and never again.
+- Each piece of evidence is told once, in full, in the section where it weighs most; any other section
+  points to it in half a sentence («por la pérdida de clientes que cuenta la sección de fosos»).
+- An `ausente` or a `no_lo_se` is one sentence: what was looked for, where, and what would settle it.
+- The note talks about the company, not about the engine or how the note was made (it points to a table row
+  only to back a claim), unless a limit of a figure changes its reading: then half a sentence beside the
+  figure.
+- Before step 8, read the note from beginning to end as that reader. Delete each sentence that leaves them
+  knowing the same about the company, and never a counter-argument, a gap or a citation.
+
 ## Figures
 
 - An engine figure is a reference: `{{valor:line.revenue:2023}}`, `{{valor:metric.roic:2023}}`,
@@ -78,12 +98,13 @@ have: quote the whole clause, negations included.
 
 ## The summary (section «Resumen», at most two pages)
 
-In this order: two or three sentences on what the company is and how it earns money, with no figure
-typed by hand; the key-figures table (8 rows), which carries the short price line; the Lynch category, the
-Graham criteria passed out of seven and the moat conclusion with its confidence, in one line; the paragraph
-«Dos lecturas»; the latest period in two or three lines; the three most important items of «Lo que no sé»; and the line «Sin precio objetivo ni
-veredicto: la decisión es tuya». The engine's unknowns are not in the summary: they are in the annex.
-If it does not fit in two pages, shorten the summary, never the font.
+In this order: two or three sentences on what the company is and how it earns money, with no figure typed by
+hand; the key-figures table (8 rows), which carries the short price line; the Lynch category, the Graham
+criteria passed out of seven and the moat conclusion with its confidence, in one line; what the business
+depends on, in one or two sentences; the paragraph «Dos lecturas»; the latest period in two or three lines;
+the three most important items of «Lo que no sé»; and the line «Sin precio objetivo ni veredicto: la decisión
+es tuya». The engine's unknowns are not in the summary: they are in the annex. If it does not fit in two
+pages, shorten the summary, never the font.
 
 «Dos lecturas» is a reading, not a verdict. It opens with the favourable reading in one or two
 sentences, written before the audit copies are made, so that the auditors question it like the rest.

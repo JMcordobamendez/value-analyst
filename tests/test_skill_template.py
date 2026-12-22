@@ -102,6 +102,32 @@ def test_the_template_filled_passes_check_note_and_the_template_check(aapl_world
     assert [f["code"] for f in result.findings] == ["interrogation_not_written"]  # the one step left
 
 
+def test_the_fisher_points_at_no_lo_se_pass_in_one_paragraph_and_an_answered_one_does_not_join_them(
+        aapl_world, tmp_path, capsys):
+    """What the research guide asks of the points left unanswered, and why the answered ones stay apart."""
+    saved = json.loads(aapl_world.copy_to(tmp_path / "run").read_text(encoding="utf-8"))
+    points = [p for p in fill(TEMPLATE, saved).split("\n\n") if "[juicio: fisher." in p]
+    assert len(points) == 15
+    grouped = " ".join(p[p.index("Texto"):] for p in points)
+    for name, paragraph, expected in (
+            ("unanswered", grouped, []),
+            ("answered", grouped.replace("p01=no_lo_se", "p01=si"), ["fisher_uncited"])):
+        world = tmp_path / name
+        run = aapl_world.copy_to(world)
+        saved = json.loads(run.read_text(encoding="utf-8"))
+        saved["judgements"]["restatements"] = []
+        run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+        note = run.with_suffix(".md")
+        note.write_text(fill(TEMPLATE, saved).replace("\n\n".join(points), paragraph), encoding="utf-8")
+        assert main(["render-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 0
+        capsys.readouterr()
+        main(["check-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"})
+        codes = {f["code"] for f in json.loads(capsys.readouterr().out)["findings"]}
+        assert [c for c in sorted(codes) if c == "fisher_uncited"] == expected, name
+        if not expected:
+            assert not codes, codes
+
+
 def test_an_unfilled_template_is_not_deliverable(aapl_world):
     result = Delivery()
     check_template(TEMPLATE, aapl_world.run, result)

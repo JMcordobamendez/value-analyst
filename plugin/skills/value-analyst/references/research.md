@@ -20,11 +20,15 @@ Unternehmensregister), the notifications of managers' transactions (Market Abuse
 CNMV «operaciones de directivos», AMF BDIF, FCA RNS) and of major holdings, all tier A from the mechanism (B on the company's own site), once stored with
 `valor snapshot`. A 20-F at the SEC, when the company files one, is a filing too.
 
-Business description (Item 1), risk factors (Item 1A), management's discussion (Item 7), the segment
-note, the auditor's report, the proxy statement DEF 14A (pay, ownership, related parties) and the competitors'
-own 10-Ks (often the best evidence about a rival's position). They are stored by `valor fetch`; cite
-them by accession and section: `«...» [cita: 0000320193-23-000106, Item 1A]`. For capital allocation
-read the cash-flow lines of `valor accounts <TICKER> --years 10 --table` (acquisitions, buybacks,
+Business description (Item 1), risk factors (Item 1A), management's discussion (Item 7), the segment note, the
+auditor's report, the proxy statement DEF 14A (pay, ownership, related parties) and the competitors' own 10-Ks
+(often the best evidence about a rival's position). `valor fetch` stores the company's own annual filings, and
+the run lists them in `documents`; cite them by accession and section: `«...» [cita: 0000320193-23-000106,
+Item 1A]`. The run lists neither the proxy statement, nor Forms 4, nor any filing of a competitor, even after
+its own `valor fetch`: `valor check-note` refuses a citation of them by accession. Store each with `valor
+snapshot <its address> --run "<run file>" --tier A --published <date filed>` and cite the id that answers; if
+it is refused, say that the filing could not be read where it matters (a rival's, in section 8). For capital
+allocation read the cash-flow lines of `valor accounts <TICKER> --years 10 --table` (acquisitions, buybacks,
 dividends paid, share issuance, stock-based compensation): those figures go in the note as
 `{{valor:line.<id>:<FY>}}`, never typed.
 
@@ -56,11 +60,16 @@ Never quote from memory and never paraphrase a quotation.
 | D | voice of customers and employees: reviews, app stores, forums, Glassdoor-type sites | opinion, never fact, never alone |
 | excluded | AI summaries, content farms, anything stating facts without an author or a date | never a source |
 
-A stored filing is tier A by itself; a snapshot has the tier you give it. Independence is by
-registrable domain: www.reuters.com and news.reuters.com are one source, so two pages of one site
-never make "two independent sources". A web source without a stated date (no `--published`) counts for
-nothing in the rule below: it is weak, and so is any judgement that rests on it. A source older than
-three years that supports a current claim is flagged.
+A stored filing is tier A by itself; a snapshot has the tier you give it. Tier A vouches for the facts of a
+filing (its accounts, contracts, risks, litigation, pay), not for the company's praise of itself. «We are the
+leader», «our brand is strong», a strategy or a letter to shareholders are the company speaking wherever they
+are printed: a judgement that rests only on them carries «según la empresa», and a moat source is not
+`presente` on them alone: it also needs a fact that shows it (prices held, customers kept, returns above the
+competitors' over the years) or an outside source. Independence is by
+registrable domain: www.reuters.com and news.reuters.com are one source, so two pages of one site never make
+"two independent sources". A web source without a stated date (no `--published`) counts for nothing in the
+rule below: it is weak, and so is any judgement that rests on it. A source older than three years that
+supports a current claim is flagged.
 
 Excluded, never stored and never quoted: AI-generated summaries and answers (assistants, "AI mode"
 pages, AI encyclopaedias), content farms, and anything that states facts with no author or date that
@@ -96,14 +105,15 @@ The rule, in one line: **A alone; or two independent dated sources of tier B or 
 never alone** (D supports or contradicts, for instance whether customers see the product as better or
 would switch). Not enough evidence means `no_lo_se` or «evidencia débil».
 
-A judgement that states something (a moat source `presente`, a moat, a Fisher point answered, an
-assessment of the management or of the owner) needs **an A source, or two independent B/C sources one
-of them C**; a Fisher point answered also quotes a passage with its `[cita: …]` in its own paragraph
-(check-note refuses it otherwise); each Fisher point is its own paragraph. Otherwise write `no_lo_se`, or
-keep the judgement with the qualifier «evidencia débil»; one that rests only on the company (B) carries «según la empresa». A D source can support or
-contradict but never stands alone. A source older than three years that supports a current claim
-carries «fuente antigua» (the table «Fuentes» shows the age of each). When in doubt, `no_lo_se`: with it, `fuentes:` may list the sources that were looked at or be left
-empty (`[juicio: foso=no_lo_se; fuentes: ]`).
+A judgement that states something (a moat source `presente`, a moat, a Fisher point answered, an assessment of
+the management or of the owner) needs **an A source, or two independent B/C sources one of them C**; a Fisher
+point answered also quotes a passage with its `[cita: …]` in its own paragraph (check-note refuses it
+otherwise); each point answered is its own paragraph, and those left at `no_lo_se` go together in one, with
+all their markers. Otherwise write `no_lo_se`, or keep the judgement with the qualifier «evidencia débil»; one
+that rests only on the company (B) carries «según la empresa». A D source can support or contradict but never
+stands alone. A source older than three years that supports a current claim carries «fuente antigua» (the
+table «Fuentes» shows the age of each). When in doubt, `no_lo_se`: with it, `fuentes:` may list the sources
+that were looked at or be left empty (`[juicio: foso=no_lo_se; fuentes: ]`).
 
 ## 5. Management and ownership (mandatory)
 
