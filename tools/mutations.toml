@@ -32821,3 +32821,21 @@ old = '''                             opens=key in drawn_simple(market["yields"]
 new = '''                             opens="fcf_simple_yield_adjusted_year" in drawn_simple(market["yields"]))'''
 tests = ["tests/test_report_market_pages.py"]
 note = "the conservative simple yields of the year are kept together only when the adjusted one is drawn"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''        return [CLIENT_FUNDS_NOTE, *_own_cash_line(analysis)]'''
+new = '''        return [CLIENT_FUNDS_NOTE, *_own_cash_line(analysis)] if has_client_funds(analysis) else []'''
+tests = ["tests/test_basis_labels.py"]
+note = "an own cash whose funds sit on restricted cash has no source under the tables"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''    if ((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"):
+        return [CLIENT_FUNDS_NOTE]'''
+new = '''    if ((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"):
+        return []'''
+tests = ["tests/test_basis_labels.py"]
+note = "an own cash of an earlier year leaves the two bases without their caveat"

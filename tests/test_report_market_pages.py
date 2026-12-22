@@ -63,8 +63,8 @@ def test_a_market_over_the_budget_is_parts_that_each_fit_it():
     assert all(table_base(name) == "market" for name in tables)
 
 
-# below ~40 lines one group (a yield, its range, its twin) alone does not fit: paged then cuts by rows
-@pytest.mark.parametrize("budget", [40, 48, 56])
+# below ~44 lines one group (a yield, its range, its twin) alone does not fit: paged then cuts by rows
+@pytest.mark.parametrize("budget", [44, 48, 56, 62])
 def test_no_part_starts_with_a_range_or_splits_a_row_from_its_own_cash_one(
         monkeypatch, budget):
     monkeypatch.setattr(report, "MARKET_BUDGET", budget)

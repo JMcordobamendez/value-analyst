@@ -21,8 +21,10 @@ from valor import keyfigures as kf
 from valor.keyfigures import OWN_CASH_ONLY, WHOLE_CASH, key_rows
 from valor.references import CURRENT, build_references
 from valor.report import (
+    CLIENT_FUNDS_NOTE,
     METRIC_GROUPS,
     OWN_CASH_HINT,
+    client_funds_notes,
     compare_tables,
     identity_tables,
     latest_market_tables,
@@ -189,6 +191,18 @@ def test_the_solidity_rows_say_the_whole_cash_when_there_is_an_own_cash_series_o
         assert label + WHOLE_CASH in names and label not in names, label
     assert not [label for _, label, _ in with_basis({"series": {}}, "solidity", rows)
                 if label.endswith(WHOLE_CASH)]
+
+
+def test_an_own_cash_has_its_source_in_the_tables_even_if_no_client_funds_line_is_read():
+    analysis = market_world()
+    analysis["market"]["own_cash"] = own_block()
+    assert not kf.has_client_funds(analysis)
+    text = market_table(analysis)
+    assert "\n- Deuda neta y VE: los fondos de clientes" in text and f"\n- {SOURCE_LINE}" in text
+    assert OWN_CASH_HINT not in text
+    earlier = {"series": {"solidity": {"net_debt_own_cash": {"2021": cell(-1, "P½J")}}}}
+    assert client_funds_notes(earlier) == [CLIENT_FUNDS_NOTE]  # the caveat explains the two bases
+    assert client_funds_notes({"series": {}}) == []
 
 
 def solidity_stub(*, own):

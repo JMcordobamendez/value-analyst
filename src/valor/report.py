@@ -868,14 +868,14 @@ def _own_cash_line(analysis: dict[str, Any]) -> list[str]:
 
 
 def client_funds_notes(analysis: dict[str, Any]) -> list[str]:
-    """The caveat on client funds, as today, and after it the second basis: its source when one is
-    recorded for the latest year, what to do when none is recorded for any year."""
-    if not has_client_funds(analysis):
-        return []
+    """The caveat on client funds and after it the second basis: its source when an own cash is recorded
+    for the latest year, what to do when none is recorded for any year. An own cash is enough for the
+    caveat: its record needs client funds, on whichever line they were read."""
     if (analysis.get("market") or {}).get("own_cash"):
         return [CLIENT_FUNDS_NOTE, *_own_cash_line(analysis)]
-    recorded = (((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"))
-    return [CLIENT_FUNDS_NOTE] if recorded else [CLIENT_FUNDS_NOTE, OWN_CASH_HINT]
+    if ((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"):
+        return [CLIENT_FUNDS_NOTE]
+    return [CLIENT_FUNDS_NOTE, OWN_CASH_HINT] if has_client_funds(analysis) else []
 
 
 def _own_key(key: str) -> str:
