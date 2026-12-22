@@ -1,468 +1,395 @@
-# Real estate: property owners and residential developers
+# Real estate: property owners and mixed property companies
 
-Draft of 2026-12-22 for review by Josemi. Nothing here is approved yet: the choices that are his are marked
-**[J1]** to **[J10]**, each with a recommendation, and are listed together at the end. The parent spec left
-REITs out for «their own chart, own spec»: this is that spec, and it adds the homebuilders, which the engine
-accepts today and measures badly.
+Second version, 2026-12-22, after an independent review and after reading Grupo Insur. The first version
+(commit 95935b6 and its tree) designed four kinds of filer at once; this one designs what **Merlin** (an owner) and
+**Grupo Insur** (a developer that also owns rented property) need, and leaves the rest as later phases that say what is
+already known. Josemi left the choices J1 to J10 to us: they are decided here and listed at the end.
 
 ## Why
 
-**Owners are refused.** `is_financial_sic` refuses SIC 6000-6799 whole and `financial_kind` refuses an ESEF
-filer whose investment property is half its assets. Lifting the refusal alone would be worse than keeping
-it: depreciation of a building that gains value, revaluations inside EBIT, no maintenance capex anywhere in
-the statements and debt tagged with concepts no line reads would fill the ordinary tables with figures that
-look right.
+**Merlin is refused** by `esef/scope.py::financial_kind`: its investment property is 84 % of its assets.
 
-**Homebuilders are accepted and come out wrong.** Four things were checked for this spec:
+**Grupo Insur is accepted or refused depending on the year, and comes out wrong when accepted.** Its accounts
+were run offline through the engine of this branch (`read_report`, `normalise`, `derive`, `blocks`):
 
-1. **The debt can be zero when it is not.** US builders capitalise their interest into the houses, so they
-   tag no interest expense (KB Home) or tag a zero (Tri Pointe), and their unclassified balance sheets tag
-   the debt with `NotesAndLoansPayable`, `SeniorNotes` or `LoansPayable`, which no line reads.
-   `blocks.financial_debt` takes an untagged debt as an assumed zero unless interest is reported. Feeding it
-   by hand the lines today's mapping would read (a check on `Grid`, not a full `fetch`): KB Home, 0 against
-   1,893.3 M USD on its balance sheet; Tri Pointe, 90.6 M (its mortgage warehouse line) against 1,194.6 M.
-   The figure carries a J and `assumed_zero`; net debt, EV, invested capital, ROIC and every yield inherit it.
-2. **Inventories are a gap.** `inventories` reads `InventoryNet`; builders tag `InventoryRealEstate`
-   (Tri Pointe) or `InventoryOperativeBuilders` (KB Home).
-3. **ROCE, the current ratio and Graham's liquidity criterion are gaps**, because the balance sheet has no
-   current and non-current split; interest cover is a gap or not meaningful for the reason in 1.
-4. **The operating cash flow measures the land bank, not the business.** Persimmon 2025: 29.5 M GBP after
-   investing 590.1 M in inventories. KB Home, first quarter of 2025: -334.3 M USD after 416.4 M. The FCF
-   normalizado errs the other way: it starts from profit, so the land purchase never appears.
+| Insur, thousand EUR | Engine today | Printed |
+|---|---|---|
+| Scope, FY2020 to FY2024 | accepted as an ordinary company (38 % of assets are investment property in FY2024, at cost) | |
+| Scope, FY2025 | refused, `real_estate` (59 %, now at fair value) | |
+| Financial debt FY2024 | **61,059**, with a J and no gap | **255,305** |
+| Net debt FY2024 | **5,669** | 199,915 from those two lines; the company's own definition, 185,846 |
+| Financial debt FY2025 | a gap | 235,110 |
 
-**A profit that is not one.** Merlin 2025: 786.1 M EUR of profit, 493.8 M of them revaluation. Neinor 2025:
-operating profit of 164.6 M EUR, 93.7 M of them the provisional bargain purchase of AEDAS.
+Lifting the refusal alone would publish those figures.
 
-## Verified, and how
+## Taken as given
 
-Definitions come from the documents of «Sources». A concept marked **F** was seen in a filing of a named
-company; **T** was found in the 2024 taxonomy file and in no filing read here; no concept is quoted from
-memory. The SIC codes other than 6500 (FRP Holdings, `pruebas/`) are from memory and the SEC was not
-contacted: the plan checks each one when it freezes the test companies.
+The debt defect of ordinary companies is fixed first, alone, on another branch: a closed list of debt and interest
+signs read from the raw facts, and a gap instead of a partial figure when the long-term debt is untagged and there
+is a sign of it; no new lines, no sums. **That guard does not catch Insur.** Its trigger is an untagged `lt_debt`, and Insur
+does tag `LongtermBorrowings` and `CurrentPortionOfLongtermBorrowings`, with only part of the debt in them; the rest is
+in `Borrowings` (141,535), `NotesAndDebenturesIssued` (42,402) and `OtherNoncurrentLiabilities` (10,309). The five add
+up to 255,305 exactly, but no rule could know that from the names. Section C is how these companies get their debt.
 
-## What changes
+## What Merlin and Insur teach
 
-### A. One skill, extended
+Every rule below exists because of one of these. Figures in thousand EUR; «p.» is the page of the PDF in «Sources».
 
-1. `value-analyst` keeps the workflow, the rules, the interrogation, the contract and the delivery. The
-   engine says what kind of company it is; from there the skill reads **one** extra reference:
-   `references/property-owner.md` or `references/homebuilder.md`, plus `references/printed-measures.md`,
-   which both share. **[J1]** Recommendation: yes.
-2. Rejected: *two new skills* (ten steps, the contract, the interrogation and the auditors would exist three
-   times and drift); *one new real-estate skill* (the same duplication once, and a mixed company or a peer
-   comparison would need both); *no kind, only prose advice* (the engine writes the first page, so a skill
-   cannot stop it from leading with a FCF yield that means nothing here).
-3. The note keeps its thirteen sections and template version 2. The real-estate content goes under fixed
-   level-three headings inside sections 1, 3, 4, 7 and 9, so `check-delivery`, the PDF and the interrogation
-   need no new section list.
-4. The rules «no price target, no verdict» stay whole. In particular the engine never values the portfolio
-   at a yield of its choice: that is a price target in disguise. **[J2]** Recommendation: keep it out; the
-   note may quote the sensitivity the company prints.
+1. **A tag may carry the wrong sign.** Merlin tags `GainsLossesOnFairValueAdjustmentInvestmentProperty` as -493,846 in
+   2025, a gain, and +1,067 in 2024, a loss (results report p. 25 prints both the right way round). Subtracting the
+   tag would give an operating result of 1,387,164 instead of 399,472. The cash-flow twin does not settle it: it has
+   the sign of the gain at Merlin and the opposite at Insur.
+2. **A tag may carry the wrong thing.** Insur puts the 2025 revaluation (14,322) under
+   `GainsLossesOnDisposalsOfInvestmentProperties`, where its earlier reports put real disposals.
+3. **The result of joint ventures may be inside EBIT** (Insur: 8,003 of 56,167, p. 13) or outside it (Merlin: 28,036).
+   Nothing in the tags says which.
+4. **Dividends may be in two concepts.** Merlin: `DividendsPaidClassifiedAsFinancingActivities` 123,316, and 113,065 of
+   returned share premium in `PaymentsOfOtherEquityInstruments`. A payout from the first is half of the truth.
+5. **«Total debt» may not be the debt.** Merlin prints «Total debt 5,159,695» with 186,619 of legal deposits in it, over
+   «Financial debt 4,967,543» (results report p. 29).
+6. **A year may be half restated.** Insur moved to fair value on 28 March 2025. The FY2025 report carries
+   restated balances for the end of 2023 and 2024; the FY2024 report has them at cost. Today the engine shows, for 2024, equity
+   of 252,356 (restated) beside assets of 507,793 (at cost).
+7. **A complete file may look empty.** In the FY2025 file all liabilities, the equity of the parent and the comparatives
+   are under `RetrospectiveApplicationAndRetrospectiveRestatementAxis`, and `esef/report.py` reads no dimensional fact. The
+   member used means «increase (decrease) due to changes in accounting policy», but the figures are whole balances.
+   **Reading them without section C makes things worse**: tried here, FY2025 net debt goes from a gap to a net cash of
+   25,023, against 151,315 of net debt.
+8. **Dividing the group's result by one business's assets means nothing** in a mixed company. Insur's EBIT over its
+   investment property is 15 %; its recurring result over its inventories, 39 %. Neither is a return.
 
-### B. The kind of company
+## A. One skill, extended [J1]
 
-1. `kind` is `general`, `property_owner` or `developer`, decided at `fetch` from the latest balance sheet and
-   stored in `company.detail.kind` with its evidence (concept, share of assets, date, SIC). Every company
-   stored today stays `general` until it is fetched again; one with no real-estate lines stays so after it.
-2. Shares used, all over total assets at the same date:
-   - *owned*: `investment_property` (section C);
-   - *for sale*: `inventories` when its concept is one only builders use (`InventoryRealEstate`,
-     `InventoryOperativeBuilders`).
-3. SEC registrants:
+`value-analyst` keeps its workflow, rules, contract, thirteen sections and template version 2. The engine says the kind; the
+skill then reads `references/property-owner.md`, `references/homebuilder.md` or both, and
+`references/printed-measures.md`. «No price target, no verdict» stays whole: the engine never values a portfolio at a
+yield of its choice **[J2]**, computes no NOI and no profit at a mid-cycle margin **[J5]**.
 
-   | SIC | Rule |
+## B. The kind of company
+
+1. `company.detail.kind` is `{kind, also, candidate, evidence, set_by_hand}`. `kind` is `general`, `property_owner` or
+   `developer`; `also` is the second business or null. A company stored without the key is `general`.
+2. ESEF rules, on the latest annual balance, over total assets. *Owned* is `InvestmentProperty`; *development* is
+   `Inventories` or `InventoriesTotal` plus `InvestmentAccountedForUsingEquityMethod` (Insur builds most of its homes in
+   joint ventures, so its inventories alone, 7.9 %, would hide the business):
+
+   | Case | Result |
    |---|---|
-   | 6798 | owned >= 0.5: `property_owner`. Mortgage or loan assets >= 0.5: refused, `mortgage_reit`, no way round. Neither: `kind_undecided` (towers, timber and data centres carry their assets as PP&E) |
-   | 6500, 6510, 6512, 6513, 6519, 6552 | the larger of owned and for sale, when the two add up to 0.5; else `kind_undecided` |
-   | 6531, 6532 and the rest of 6000-6799 | refused as today: agencies, brokers, banks, insurers, funds |
-   | 1531 | `developer` |
-   | any other | `developer` when for sale >= 0.5; else `general` |
+   | bank or insurer | refused, as today |
+   | owned >= 0.50 | `property_owner` |
+   | that, and development >= 0.10 | `property_owner` with `candidate: {"also": "developer"}` |
+   | owned >= 0.10 and owned + development >= 0.50 | `general` with `candidate: {"kind": "property_owner", "also": "developer"}` |
+   | otherwise | `general`, as today |
 
-4. ESEF filers: a bank or an insurer is refused first, as today. Owned >= 0.5: `property_owner` (the rule that
-   refuses today). IFRS has no builder inventory concept in use (Persimmon, Neinor and Merlin all tag plain
-   `Inventories` or `InventoriesTotal`), and half the assets in stock is also a whisky maker: `fetch` stores
-   `general` with `kind.candidate = "developer"` and the share, and the skill has to resolve it.
-5. `valor fetch <company> --kind <kind> --kind-reason "<text>"` sets the kind when the engine says
-   `kind_undecided`, gives a candidate or is wrong. It is a judgement: J on the identity table, a mandatory
-   question (section G), kept by later fetches until `--kind auto`. It never lifts `mortgage_reit`, a bank,
-   an insurer or a refused SIC code. **[J3]** Recommendation: the session decides and the auditors contest
-   it; the alternative is to ask Josemi each time.
-6. **Mixed companies** (owner and developer at once). The kind is that of the larger share; when the smaller
-   one is at least 0.10 of assets, `kind.also` names it. The first page is that of the kind; section 4 shows
-   the metric tables of **both**; the note splits profit, assets and debt by segment with quoted passages.
-   No blended figure is computed: a rent and a delivery are worth different multiples. Neinor's rental homes
-   (56.3 M EUR) stay under the threshold. A company like FRP Holdings, whose development sits inside its
-   investment property and joint ventures, is an owner: its projects are a question, not a second kind.
-7. `valor find` answers `in_scope: true` for 6798 and the 65xx operators and adds `kind_hint`
-   (`property`, `builder` or null): the balance sheet decides at `fetch`.
+   Merlin: owned 84.0 %, development 4.1 %: an owner, no candidate. Insur FY2025: 58.8 % and 12.3 %: an owner with a
+   candidate. Insur FY2024 as first published, at cost: 38.3 % and 28.1 %: a candidate instead of silence.
+3. `valor fetch <company> --kind <kind> [--also <kind>|none] --kind-reason "<text>"` answers a candidate or corrects the engine;
+   `--kind auto` goes back. It is a judgement: J on the identity table, one mandatory question, kept by later fetches **[J3]**. It
+   never lifts a bank or an insurer. While a candidate is unanswered, `report-tables` stops with `kind_undecided`.
+4. In this phase `developer` is accepted only with `--also property_owner`; alone it answers `kind_not_ready` and the
+   company stays as it is today.
+5. **Merlin** is a `property_owner` by rule. **Insur** is fetched with `--kind developer --also property_owner`, as Josemi
+   asked. The rule alone says owner, in both accounting bases, and the note has to say so: by assets it is an owner (58.8 %);
+   by revenue, 47.7 % is homes, premises and land, 38.5 % is building for its own joint ventures at almost no margin,
+   9.3 % is rent and 4.5 % fees (p. 13 and note 20). The order of `kind` and `also` changes names and the order of
+   the prose, **not one figure**: a mixed company has a first page of its own (section E).
+6. The engine keeps by year, in `company.detail.real_estate`, the raw figures the rules and signs need: `investment_property`,
+   the non-zero tags of a closed list (revaluation, disposal of property, bargain purchase, other distributions). They are
+   not chart lines: Inditex tags `InvestmentProperty`, and a new line would put a row in its report.
 
-### C. Chart lines
+## C. Figures recorded from the page
 
-New lines, all `currency`. Every one is a gap when untagged, never a zero, except where a formula says so.
+1. `valor printed-measure <company> --measure <id> --fiscal-year <Y> --value <N> --scale <...>
+   --pdf <path> --page <N> --quote "<text>" [...] --reason "<text>" [--definition "<text>" --definition-page <N>]`, and
+   `valor printed-measure <company> remove <id>`. Rules of `valor own-cash`: a text layer, one to three literal passages of
+   three words or more, every figure whole in one of them, one active entry per company, measure and year, status
+   `pdf_checked_partial` with a J.
+2. **A figure may have parts**: `--part "<N>@<page>"`, two to eight, in place of `--value` and `--page`, all in the same
+   document and each printed in a passage of its page; the engine adds them and keeps them. A calendar of maturities is
+   printed by year, so without this `debt_due_3y` could hardly ever be recorded, and the parts may be on different pages
+   (Insur: 94,172 on p. 91; 16,958 and 11,947 on p. 95). The review's objection to sums (overlapping tags) does not
+   reach here: a reader picks the rows and an auditor is asked whether any is counted twice.
+3. **Units are fixed by the catalogue, not by whoever records.** Money is stored in units of the company's reporting currency, and a
+   figure in another currency is refused; percentages are typed as printed (2.69) and stored as fractions (0.0269); there is
+   no measure per share, so no pence. Comparisons between a printed and a computed ratio are fraction to fraction.
+4. The three *items of the operating result* take `--effect raises|lowers|absent`. `absent` needs a passage too (the
+   line that shows the joint ventures below the operating result, for instance). The engine takes the sign from
+   `--effect` and never from the tag.
+5. **Closed catalogue of 18 measures**, `data/printed_measures.toml` (id, label, unit, group, D, reader). Each is read by a
+   metric or a row of section E; a test closes the list. D: the definition is compulsory, a literal passage too.
 
-| Line | Statement | us-gaap | ifrs-full |
+   | Group | Measures |
+   |---|---|
+   | debt | `total_debt`, `debt_due_3y`, `average_debt_cost` D, `ltv` D, `jv_net_debt_share` D, `land_creditors` |
+   | result | `fair_value_change`*, `jv_result_in_operating_result`*, `one_off_gains`* (property sold, bargain purchase), `epra_earnings`, `shareholder_distributions`, `rent_result` D, `development_result` D, `development_margin` D |
+   | value | `nav` D (total, not per share), `occupancy` D, `development_inventory` D, `order_book` D |
+
+   \* with `--effect`. Anything else the company prints is a quotation in the prose.
+6. **`total_debt` is the only debt of these kinds.** `blocks.financial_debt`, and so net debt, EV and cover, read the recorded
+   figure and ignore `st_debt` and `lt_debt` even when tagged; with none recorded, the gap `total_debt_not_recorded`. Graham's
+   long-term debt and the net debt of an interim balance (`latest.py`) are gaps too. An override is not the way: it
+   replaces a line, it cannot add one, and it would leave the partial figure in place of the rest.
+7. Cross-checks, shown and never blocking except the last: `total_debt` below the tagged debt lines;
+   `fair_value_change` against the raw tag (`tag_sign_differs`, `tag_amount_differs`); `rent_result + development_result`
+   against EBIT. A year that is not stored, or a D measure without its definition, is refused.
+8. **When the same report prints two values** the entry keeps the chosen one and `--reason` says the other and its page. It
+   happens: Insur prints a portfolio value of 429,940 (p. 117) and 436,280 (pp. 140, 176).
+9. Schema V8, one table. The page and quotation checks of `owncash.py` move to a module that both share.
+
+## D. Metrics, block `real_estate`
+
+`X̄` is the mean of opening and closing. A gap in any term is a gap: **no term is assumed zero in this block.**
+
+| Id | Formula | Kinds |
+|---|---|---|
+| `recurring_operating_result` | `ebit + da_total - fair_value_change - jv_result_in_operating_result - one_off_gains`, the three recorded or `absent` | all |
+| `net_debt_operating_result` | `net_debt / recurring_operating_result` | all |
+| `interest_cover_property` | `recurring_operating_result / interest_expense_debt` (finance costs; says if part is capitalised) | all |
+| `debt_cost` | `interest_expense_debt / mean total_debt`, only when `average_debt_cost` is not printed | all |
+| `debt_due_3y_share` | `debt_due_3y / total_debt` | all |
+| `fair_value_share` | `fair_value_change / pretax_profit` | all |
+| `price_nav` | market value / `nav` | all |
+| `distributions` | `shareholder_distributions`, else `dividends_paid` when no other distribution is tagged | all |
+| `payout_epra` | `distributions / epra_earnings` | all |
+| `operating_yield` | `recurring_operating_result / (adjusted_ev - associates_investments)` | owner |
+| `result_on_property` | `recurring_operating_result / mean investment_property` | owner |
+| `rent_yield` | `rent_result / mean investment_property` | mixed |
+| `development_return` | `development_result / mean development_inventory` | mixed |
+| `net_debt_land_creditors_equity` | `(net_debt + land_creditors) / total_equity` | mixed |
+
+1. `recurring_operating_result` is after overheads, so `operating_yield` is **not** a cap rate nor an EPRA net initial yield, and
+   its label says so.
+2. **No FFO of the engine's own.** Subtracting a gross revaluation from a profit that is already net of deferred tax and
+   minorities is wrong outside a tax-exempt vehicle (the review's case: 100 of recurring profit comes out as 0), and Insur
+   has both. `epra_earnings` is used when printed (Merlin); Insur prints no EPRA figure and no FFO, so that row is
+   «no lo sé» and the note says why.
+3. In a mixed company, a ratio of one business uses only figures the company prints for that business, with one perimeter:
+   Insur's segments are proportional, so `development_inventory` has to be the proportional one. `operating_yield` and
+   `result_on_property` are not meaningful there, with the reason `mixed_company`. Ratios of the whole group (debt, cover, NAV) stand.
+4. **Fair value or cost.** A `fair_value_change` recorded for a year is the proof of fair value. `result_on_property` and
+   `rent_yield` need it in that year; otherwise the gap is `valuation_basis_not_shown`. Owners at cost are a later phase.
+5. **Not shown for these kinds** (a rule, not a gap): FCF normalizado and its yields, maintenance capex, ROCE, ROIC, EV/EBIT.
+   PER stays with the sentence of `fair_value_share`. Graham's seven criteria stay as they are **[J6]**.
+
+### The restated balance
+
+`esef/report.py` reads the facts of the restatement axis as plain ones, for one balance date, only when the arithmetic proves
+they are whole balances: under that single member, current plus non-current liabilities plus equity equal total
+assets, and every concept also reported plain agrees within one unit of the last figure printed. The plain fact wins. Insur
+passes on its three dates (631,705; 633,226; 603,384); 135 facts are recovered. A member that holds real adjustments fails
+the sum and stays unread, as today. The event `restated_basis` enters the basis register: means and growth that cross
+from a balance as published to a restated one (2022 to 2023 for Insur) or from 2023 to 2024 in the income
+statement are gaps. It ships **after** C6, never before (lesson 7).
+
+## E. The report
+
+1. First page, same table `summary_figures`. A figure the company did not print is a dash with its reason.
+
+   | | Owner | Mixed |
+   |---|---|---|
+   | 1 | Precio / valor neto de los activos, según la empresa | the same |
+   | 2 | Deuda neta / valor de los inmuebles, según la empresa | the same |
+   | 3 | Deuda neta / resultado operativo recurrente | the same |
+   | 4 | Cobertura de intereses | the same |
+   | 5 | Deuda que vence en tres años | the same |
+   | 6 | Coste medio de la deuda | the same |
+   | 7 | Rentabilidad operativa sobre VE (tras gastos generales) | Rentabilidad de los inmuebles alquilados |
+   | 8 | Resultado operativo / inmuebles | Resultado de promoción / existencias de promoción |
+   | 9 | Repartido / EPRA Earnings | Margen de promoción, según la empresa |
+   | 10 | Ocupación, con su base | Deuda de los negocios conjuntos, parte de la empresa |
+
+   Ocupación, cartera de pedidos and suelo aplazado of a mixed company are in its section 4 table.
+2. Fixed sentences, only when true: «De {pretax} de beneficio antes de impuestos, {fv} son cambios de valor de los inmuebles: no han
+   entrado en caja»; «{jv} del resultado de explotación son de negocios conjuntos»; «La empresa es promotora y
+   patrimonialista: los inmuebles en alquiler son el {share} de su activo»; «Los balances de {years} están
+   reexpresados; los anteriores, como se publicaron».
+3. Tables `metrics_real_estate` and `printed_measures` (measure, year, value and parts, definition, page). Nothing of this appears
+   for a `general` company.
+4. `valor compare` answers `kind_not_comparable` when either company is of these kinds.
+
+## F. The note and the auditors
+
+1. Judgement keys (favorable, desfavorable, mixta, no_lo_se), compulsory only when the run says the kind: owner,
+   `inmuebles.valoracion`, `inmuebles.deuda`, `inmuebles.reparto`; developer, `promotora.ciclo`, `promotora.suelo`,
+   `promotora.caja`; mixed, the six.
+2. Mandatory questions: `company_kind` when set by hand, and `printed_measures` by group, three at most **[J9]**: is the page of
+   this company, consolidated and of this year; does it print this figure; is the definition the one that applies; are the
+   parts all of it and none counted twice; is there another value elsewhere in the report. A measure that falls is
+   removed on its own, without a fetch.
+3. The questions of the note and the contrary theses are in the drafts, `docs/superpowers/drafts/real-estate/`.
+
+## Grupo Insur under this design
+
+Inmobiliaria del Sur, S.A.; consolidated accounts 2025 and 2024, auditor KPMG. Thousand EUR.
+
+**Files.** Its site has the ESEF packages of 2020 and 2022 to 2025, and the register holds all six years with their JSON. The 2025
+JSON has the same 447 numeric facts as the package. **No PDF import and no import of a local package are needed**: only
+the reading rule of section D. The PDFs are the source of the recorded measures. The file `CCAA2025.pdf` is the parent alone.
+
+**What comes out** (records are figures of the page; results are arithmetic made here, not by code that exists):
+
+| | 2025 | 2024 restated | From |
 |---|---|---|---|
-| `investment_property` | bs | `RealEstateInvestmentPropertyNet` F Agree, Kite | `InvestmentProperty` F Merlin, Neinor |
-| `investment_property_depreciation` | bs | `RealEstateInvestmentPropertyAccumulatedDepreciation` F Agree, Kite | none |
-| `development_property` | bs | `DevelopmentInProcess` F Agree | `InvestmentPropertyUnderConstructionOrDevelopment` T |
-| `preferred_equity` | bs | `PreferredStockValue` F Agree | none (hybrids: printed) |
-| `customer_deposits` | bs | `ContractWithCustomerLiabilityCurrent` F Tri Pointe (J), `CustomerDepositsCurrent` T | `CurrentContractLiabilities` T, `ContractLiabilities` T, `CurrentAdvances` T (J) |
-| `fair_value_gains` | is | none: cost model | `GainsLossesOnFairValueAdjustmentInvestmentProperty` F Merlin |
-| `property_disposal_gains` | is | `GainsLossesOnSalesOfInvestmentRealEstate` F Kite, `GainLossOnSaleOfProperties` F Kite, `GainsLossesOnSalesOfAssets` F Agree (J) | `GainsLossesOnDisposalsOfInvestmentProperties` F Merlin, Neinor |
-| `property_impairments` | is | `ImpairmentOfRealEstate` F Agree, Tri Pointe, KB Home; `ProductionRelatedImpairmentsOrCharges` F Tri Pointe (J); `InventoryWriteDown` T (J) | `InventoryWritedown2011` T (J) |
-| `bargain_purchase_gain` | is | `BusinessCombinationBargainPurchaseGainRecognizedAmount` T | `GainRecognisedInBargainPurchaseTransaction` T (Neinor uses an extension) |
-| `net_profit_common` | is | `NetIncomeLossAvailableToCommonStockholdersBasic` F Agree, Kite | none: `net_profit_attrib` |
-| `preferred_dividends` | is | `PreferredStockDividendsIncomeStatementImpact` F Agree | none |
-| `interest_incurred` | is, note | `RealEstateInventoryCapitalizedInterestCostsIncurred` F KB Home, Tri Pointe; `InterestCostsIncurred` F Tri Pointe | none |
-| `interest_capitalised` | is, note | `InterestCostsCapitalized` T, `InterestCostsCapitalizedAdjustment` F Tri Pointe | `BorrowingCostsCapitalised` T |
-| `interest_in_cost_of_sales` | is, note | `RealEstateInventoryCapitalizedInterestCostsCostOfSales1` F KB Home, Tri Pointe | none |
-| `inventory_change_cash` | cf | `IncreaseDecreaseInInventories`, sign -1, F KB Home, Tri Pointe | `AdjustmentsForDecreaseIncreaseInInventories` F Persimmon, Merlin |
-| `property_acquisitions` | cf | `PaymentsToAcquireRealEstate` F Agree, `PaymentsToAcquireRealEstateHeldForInvestment` F Kite | `PurchaseOfInvestmentProperty` F Merlin (J: holds the capex too) |
-| `property_improvements` | cf | `PaymentsForCapitalImprovements` F Kite | none: inside the line above |
-| `leasing_costs_paid` | cf | `PaymentsForLeasingCosts` F Agree | none |
-| `property_disposals` | cf | `ProceedsFromSaleOfRealEstateHeldforinvestment` F Kite, `ProceedsFromSaleOfProductiveAssets` F Agree (J) | `ProceedsFromSalesOfInvestmentProperty` F Merlin |
+| EBIT (tagged) | 56,167 | 38,351 | p. 13 |
+| `fair_value_change` | 14,322 raises | 8,587 raises | p. 13 |
+| `jv_result_in_operating_result` | 8,003 raises | 3,167 raises | p. 13 |
+| `one_off_gains` | 96 raises | 406 lowers | p. 13 |
+| **`recurring_operating_result`** | **34,058** | **27,406** | D |
+| `total_debt` | 235,110 | 255,305 | note 18, pp. 91-95 |
+| net debt | 151,315 | 199,915 | less cash 83,795 / 55,390 |
+| `net_debt_operating_result` | 4.4 | 7.3 | |
+| `interest_cover_property` | 2.6 | 1.7 | finance costs 13,136 / 15,966 |
+| `debt_cost` | 5.4 % | gap (no 2023 record) | no average cost printed |
+| `debt_due_3y` | 123,077, 52 % | | 94,172 (p. 91) + 16,958 + 11,947 (p. 95) |
+| `ltv`, own | 31.5 % | 40.3 % | on 436,280 / 460,703 |
+| `fair_value_share` | 28.7 % | 27.1 % | |
+| `nav`, attributable | 425,399 | 421,206 | p. 141, 158 |
+| `rent_yield` | 4.5 % | | 15,651 (p. 161) / mean of 371,170 and 320,000 |
+| `development_return` | 19.8 % | | 38,648 (p. 160) / mean of 160,842 and 229,101 (p. 165) |
+| `development_margin`, net | 19.7 % | | p. 160 |
+| `epra_earnings`, FFO | «no lo sé» | «no lo sé» | not printed |
 
-1. `inventories` gains `InventoryRealEstate` and `InventoryOperativeBuilders` after `InventoryNet`, and
-   `InventoriesTotal` (F Merlin) after `Inventories`. `associates_investments` gains
-   `InvestmentsInAffiliatesSubsidiariesAssociatesAndJointVentures` (F KB Home, Tri Pointe).
-   `dividends_paid`, `ebit` and the rest keep their candidates.
-2. The split of inventories (land, work in progress, finished) is not a line: «Land under development» holds
-   the houses at KB Home and only land elsewhere. It is a printed measure (section E).
-3. Rental income and property costs are not lines either. Agree tags its rent as contract revenue and its
-   property costs as `OperatingLeaseInitialDirectCostExpenseOverTerm`; Kite uses `OperatingLeaseLeaseIncome`
-   and `OperatingCostsAndExpenses`. An engine NOI built on those tags would be wrong without a warning. The
-   engine uses the operating result after overheads instead (section D), which every filer's face allows and
-   which is the more prudent figure: overheads are paid with rent.
-4. Outflows are stored negative, as the chart does today (sign -1 for every `Payments...` and `Purchase...`):
-   the formulas of section D rely on it. `dividends_paid` must not hold the preferred dividends that
-   `preferred_dividends` already takes away: where the filer tags them together, the cover is a gap.
-5. `RealEstateInventoryCapitalizedInterestCosts` is never read: it is a balance at KB Home and Tri Pointe
-   and the interest capitalised in the year at Agree (2,027 thousand USD).
+- **The company's net debt is lower than ours.** It prints 137,347 because it also subtracts 12,419 held in escrow for a
+  bond and 1,549 of deposits. The note gives both and says why.
+- **What the joint ventures hide.** Nineteen companies at 35 to 75 %, managed whole by the group and none consolidated. On the
+  balance, 27,970. Behind it: loans and receivables that take the exposure to 47,730 (p. 77), **more than the stake itself**; at
+  its share, 20,020 of net debt and 146,486 of assets at market value; 386 of the 670 homes delivered and 273,116 of an
+  order book of 313,236 (at 100 %). Revenue is 208,276 in the accounts and 238,605 in proportional terms. The first page has
+  row 10 for this, and no engine figure mixes both perimeters.
+- **The rented property** is 371,170 at fair value (CBRE and RICS). At cost it was 194,567 at the end of 2024 and restated,
+  320,000. Of the rise of 2025, 38,683 is an unfinished office building **moved from inventories** on 30 December, and only
+  14,322 is revaluation. So inventories fell from 123,568 to 49,721 partly without a sale, and `rent_yield` has in its base
+  a building with no tenant (without it at the close, 4.8 %).
+- **Recourse.** No note splits the debt into recourse and non-recourse. What is printed: 116,568 of mortgages on property,
+  20,058 on developments, 911 on land; the bond guaranteed by the parent; covenants on the syndicated loan and the bond only. It
+  is prose with citations, and «no lo sé» for the split.
+- **Land with deferred payment** is small: 828. Purchase options of 23,785 are off the balance, with 2,747 paid.
+- **Customer deposits**: 4,579, of which 3,872 is held in restricted cash. A sentence of the note, not a measure.
+- **Short debt that is not short.** 19,980 of current liabilities falls due in the long term (loans tied to inventories);
+  the maturity table, not the current liabilities, is the source of `debt_due_3y`.
+- **What stays a gap**: gross margin and inventory turn (accounts by nature, no cost of sales); every ratio on property before 2024;
+  anything of EPRA.
 
-**Debt (all kinds; can ship alone and first). [J4]** Recommendation: do it before anything else here, because
-it corrects companies that are already in scope.
+**What did not survive the reading** of the first version: ratios of each business on consolidated lines; the threshold of a second
+business on inventories alone; `fair_value_gains`, `property_disposal_gains` and `bargain_purchase_gain` as chart lines with an assumed zero; the
+detection of the cost model by an untagged revaluation; the engine's FFO; debt built from tagged components.
 
-6. Component lines, bs: `debt_total_reported` (`DebtAndCapitalLeaseObligations` T, `LongTermDebt` F Kite,
-   `NotesAndLoansPayable` F KB Home, `NotesPayable` T, both notes concepts J), `senior_notes`
-   (`SeniorNotes` F Agree, Tri Pointe), `secured_debt` (`SecuredDebt` F Agree), `unsecured_debt`
-   (`UnsecuredDebt` F Agree), `loans_payable` (`LoansPayable` F Tri Pointe), `credit_line` (`LineOfCredit` T);
-   IFRS `bonds_noncurrent` / `loans_noncurrent` / `bonds_current` / `loans_current`
-   (`NoncurrentPortionOfNoncurrentBondsIssued`, `NoncurrentPortionOfNoncurrentLoansReceived`,
-   `CurrentBondsIssuedAndCurrentPortionOfNoncurrentBondsIssued`,
-   `CurrentLoansReceivedAndCurrentPortionOfNoncurrentLoansReceived`, all F Merlin).
-7. `derive.py` builds, only where the classified line is `not_tagged`: IFRS `st_debt` and `lt_debt` as the sum
-   of their bonds and loans; US `debt_unclassified` as the reported total, else the sum of the components with
-   the short-term borrowings. A total and its parts are never added. `financial_debt` reads
-   `st_debt + lt_debt` when `lt_debt` is there and `debt_unclassified` otherwise.
-8. **No assumed zero next to a sign of debt.** `fetch` keeps in `company.detail.debt_signs` the standard debt
-   concepts with a value other than zero that no line used, by year, and the extensions of the balance sheet
-   whose name holds `Debt`, `Deuda`, `Borrow`, `Notes`, `Loan`, `Credit`, `Credito` or `Bond`. They count only in a
-   year whose `lt_debt` is `not_tagged` (Apple tags the total beside the line that is read, and nothing is
-   missing there). With one of them, `financial_debt` is a gap `debt_concept_unread:<concept>` when nothing else was read, and keeps its figure
-   with a J and the note `debt_may_miss:<concept>` when something was. Agree is the case: 320.5 M USD of its
-   revolver and commercial paper are in `adc_LineOfCreditAndCommercialPaperNotes`, which an override adds.
-   An interest capitalised or incurred above zero counts as reported interest too.
-9. A chart line gains an optional `kinds` list. A line with it is stored for every company that tags it, but
-   `valor accounts`, the tables of section 3 and `unknowns` show it only for a company of those kinds:
-   without it, the row «Sin dato en ningún año» of every ordinary company would grow by twenty names. The
-   debt components are shown to every kind when they have a value, and never named when they do not.
+## Acceptance of phase 1
 
-### D. Metrics the engine computes
+Tolerance 0.5 % unless said. A figure the frozen files contradict is reported, never adjusted.
 
-Two new groups. `X̄` is the mean of the opening and closing balances; `opt` is a term that counts as zero when
-untagged, with a J and a note. A gap in any other term is a gap. All ratios need a positive denominator
-(`NOT_MEANINGFUL` otherwise).
+1. **Merlin FY2025**, thousand EUR: `property_owner`, no candidate. With `total_debt` 4,967,543 (results report p. 29,
+   «Financial debt», not «Total debt»): net debt 3,752,598; the four tagged concepts add 4,972,361, within the tolerance.
+   Recurring operating result 399,472 against the «Accounting EBITDA» of 399,395 (p. 25), with `tag_sign_differs` on the
+   revaluation. Net debt over it, 9.4; cover 2.8; `result_on_property` 3.5 %; `fair_value_share` 60.7 %; `average_debt_cost`
+   2.69 %; `ltv` 28.9 %; `nav` 8,660 million (p. 31); distributions 236 million (p. 31), 79 % of an EPRA Earnings of 297.2.
+   With `shareholder_distributions` missing, a gap and not 123,316. Operating cash flow 415,600, no longer a gap.
+2. **Insur FY2025**: the table above, each figure; candidate before `--kind`, `kind_undecided` from `report-tables` until it is
+   answered; swapping `kind` and `also` moves no figure.
+3. Insur FY2020 to FY2024 with no `total_debt`: the gap `total_debt_not_recorded` each year; 61,059 appears nowhere.
+4. Insur's 2023, 2024 and 2025 balances add up; the means across 2022 and 2023 are gaps with `restated_basis`. A synthetic
+   report whose member holds real adjustments is not read.
+5. An item of the result neither recorded nor `absent` makes the recurring result a gap that names it.
+6. The whole reports of the frozen general companies are identical byte for byte to a baseline **captured before the first
+   task**, except version stamps and the three corrections of «Defects found on the way».
+7. A bank and an insurer are refused with and without `--kind`; `--kind developer` alone is `kind_not_ready`.
+8. No first page of these kinds shows a FCF yield, ROCE or an FFO of the engine's.
+9. One paid note of Merlin and one of Insur pass `check-delivery` and are read whole by Josemi **[J10]**.
 
-**`property`** (kind or `also` = `property_owner`)
+## Defects found on the way, in companies already in scope
 
-| Id | Formula | Gap or limit |
+Seen in the frozen files; small, and independent of the rest. They change three general companies, so each is listed in the baseline.
+
+- `associates_investments` maps `InvestmentsAccountedForUsingEquityMethod`. The taxonomy has it in the **singular**
+  (`InvestmentAccountedForUsingEquityMethod`): the candidate can never match. Diageo (5,334 million in FY2026) and Pluxee
+  (6 million) have a gap today.
+- `inventories` does not map `InventoriesTotal`: Inditex tags only that one (3,321 million in FY2025).
+- `cfo`, `cfi` and `cff` do not map the `...ContinuingOperations` concepts, the only ones Merlin tags. As later candidates with a
+  J they do not touch Unilever, which tags the total too.
+
+## What was cut, and why it can be
+
+| Piece of the first version | Merlin or Insur need it? | Now |
 |---|---|---|
-| `recurring_operating_result` | `ebit + da_total + opt property_impairments (else impairments) - opt property_disposal_gains - opt fair_value_gains - opt bargain_purchase_gain`. No `ebit` tagged (Kite, Realty Income): `net_profit + income_tax + interest_expense_debt - opt finance_income - opt associates_share` in its place, J | after overheads, before joint ventures. Neither path: gap |
-| `ffo` | `net_profit_common (else net_profit_attrib - opt preferred_dividends) + da_total + opt property_impairments (else impairments) - opt property_disposal_gains - opt fair_value_gains`. `da_total` is added only when `fair_value_gains` is not tagged in any year (cost model) | Nareit's formula on tagged lines: joint ventures' own adjustments are missing |
-| `ffo_ps` | `ffo / shares_diluted` | per-share guard of splits applies |
-| `ffo_vs_printed` | `ffo / printed ffo (else epra_earnings) - 1` | printed measure needed |
-| `cash_after_improvements` | `cfo + opt property_improvements + opt leasing_costs_paid - opt preferred_dividends` | gap under IFRS unless `property_capex_existing` is printed, which is then subtracted |
-| `dividend_cover` | `cash_after_improvements / -dividends_paid` | |
-| `ffo_payout` | `-dividends_paid / ffo` | |
-| `debt_cost` | `(interest_expense_debt + opt interest_capitalised) / mean financial_debt` | the notes cost is before hedges and fees: the printed one is shown beside it |
-| `interest_cover_property` | `recurring_operating_result / (interest_expense_debt + opt interest_capitalised)` | |
-| `net_debt_operating_result` | `(net_debt + opt preferred_equity) / recurring_operating_result` | |
-| `net_debt_property` | `net_debt / (investment_property + opt associates_investments)`; cost model: `investment_property + investment_property_depreciation` as the base | label says «a valor de tasación» or «a coste»: never compared across |
-| `result_on_property` | `recurring_operating_result / mean investment_property` (same base rule) | the same label rule |
-| `fair_value_share` | `fair_value_gains / pretax_profit` | |
-| `equity_raised_share` | five-year sum of `share_issuance + buybacks` over that of `-property_acquisitions` | how much of the growth new shares paid for |
-| growth | CAGR 10/5/3 of `ffo_ps`, `shares_diluted`, `dps`; `ffo_growth_diluted_away` = CAGR of `ffo` minus that of `ffo_ps` | |
+| Catalogue of about 40 measures | 18 of them | 18; the rest, prose |
+| `development_property`, `property_disposals`, `customer_deposits` | no | cut |
+| The other new chart lines and the `kinds` filter | no: recorded figures replace them, and are right where the tags are not | later, for US filers |
+| Debt lines and sums | no: one recorded figure | cut |
+| `valor compare` for these kinds | no | later |
+| Both blocks for a mixed company | **yes, Insur is one**: the review's «only FRP» does not hold | kept, as one block with segment figures |
+| Mortgage REIT by concepts | no | later: `kind_undecided` for a 6798 that owns no property |
+| Engine FFO and its bridge | no, and wrong under IFRS | later, US only |
+| Import of a package from the company's site | no: the register has the six years of both | cut |
 
-Market: `property_ev = adjusted_ev + opt preferred_equity - opt associates_investments` (the operating result
-excludes the joint ventures, so the EV does too; at book, J);
-`operating_yield = recurring_operating_result / property_ev`; `yield_over_debt_cost = operating_yield -
-debt_cost` in points; `ffo_yield = ffo / market cap`; `affo_yield = printed affo_ps / price`; `price_nta =
-price / printed epra_nta_ps`; `ev_portfolio = (property_ev + opt associates_investments) / printed
-portfolio_value`.
+## Later phases
 
-**`development`** (kind or `also` = `developer`)
+Each needs its own review before a plan. What is known is kept so that nobody researches it twice.
 
-| Id | Formula | Gap or limit |
-|---|---|---|
-| `pre_interest_profit` | `ebit + interest_in_cost_of_sales - opt bargain_purchase_gain`. No `ebit`: `pretax_profit + opt interest_expense_debt - opt associates_share - opt finance_income` in its place, J | an untagged interest in cost of sales counts as zero with a J, except when `interest_incurred` or `interest_capitalised` is known: then a gap |
-| `gross_margin_before_interest` | `(gross_profit + interest_in_cost_of_sales) / revenue` | the same rule |
-| `margin_vs_cycle` | that margin minus its median over the stored years, in points | at least 5 years |
-| `inventory_turn` | `cost_of_sales / mean inventories` | |
-| `return_on_inventory` | `pre_interest_profit / mean inventories` | |
-| `cfo_before_inventory` | `cfo - inventory_change_cash` | the land bought on credit is still in payables |
-| `cycle_cash_conversion` | sum of `cfo` / sum of `net_profit_attrib`, all the stored years | at least 5 years; label says the years |
-| `cycle_payout` | sum of `-(dividends_paid + buybacks + share_issuance)` / sum of `net_profit_attrib` | the same |
-| `net_debt_land_creditors` | `net_debt + land_creditors` (printed) | without it, a gap: the plain net debt is shown |
-| `net_debt_land_creditors_equity` | that over `total_equity` | |
-| `net_debt_inventory` | `net_debt / inventories` | |
-| `interest_cover_incurred` | `pre_interest_profit / interest_incurred` | printed `interest_incurred` when untagged |
-| `tangible_book_ps` | `(equity_attrib - opt goodwill - opt other_intangibles - opt preferred_equity) / (shares_issued - opt treasury_shares)`, else over `shares_diluted`, J | |
-| `book_compounding_{10,5,3}` | `((tangible_book_ps_end + sum of dps) / tangible_book_ps_start)^(1/n) - 1` | dividends not reinvested; split guard |
-| `write_down_inventory` | `property_impairments / mean inventories`; the maximum of the stored years beside it | |
-| `backlog_cover` | printed `backlog_value` / `revenue` | |
-| `land_years_owned`, `land_years_total` | printed `lots_owned` (`+ lots_controlled`) / printed `homes_closed` | |
-| `revenue_vs_peak` | `revenue / max revenue of the stored years` | |
-
-Market: `price_tangible_book`; the ordinary `per`. No profit «at a mid-cycle margin» is computed: it is an
-estimate. The margin against its own cycle says the same without inventing a figure. **[J5]** Recommendation:
-as written.
-
-**What stops being shown.** For both kinds the series stay in `valor metrics`, but the first page and the
-tables of section 4 do not lead with them; where a cell would stand, the reason is a rule and not a gap:
-
-| Figure | Owner | Developer |
-|---|---|---|
-| FCF normalizado, its yields, maintenance capex | not meaningful: buying buildings is not maintenance, and the statements do not say what is | not meaningful: the land bank is invested through inventories, which it does not see |
-| ROCE, ROIC and their means | not meaningful: the assets are at market value or at depreciated cost | shown when the balance sheet allows; `return_on_inventory` leads |
-| EV/EBIT | not meaningful with `fair_value_gains`; replaced by `operating_yield` | kept |
-| PER | kept with the sentence of `fair_value_share` | kept with the sentence of `bargain_purchase_gain` |
-| Interest cover | `interest_cover_property` | `interest_cover_incurred` |
-| Graham | computed as today; liquidity `unknown` when the balance sheet is unclassified, and P/B says «a valor de tasación» or «a coste» **[J6]** (recommendation: keep the seven, never adapt Graham) | the same |
-
-### E. Measures that exist only in print
-
-1. `valor printed-measure <company> --measure <id> --fiscal-year <Y> --value <N> --scale <units|thousands|
-   millions|billions|none> --quote "<text>" [--quote ...] --definition "<text>" --reason "<text>"` with
-   `--pdf <path> --page <N> [--url --published]` or `--accession <id>` for a stored filing (US companies
-   print FFO in the 10-K, which is HTML), and `valor printed-measure <company> remove <id>`. Rules of
-   `valor own-cash`: a text layer, one to three literal passages of three words or more, the figure whole in
-   one of them, one active entry per company, measure and year, status `pdf_checked_partial` with a J.
-2. `--definition` is a literal passage too, checked on `--definition-page` (default: the same page), and is
-   mandatory for the measures marked D: two companies that print «FFO» rarely print the same thing. Merlin's
-   own FFO of 2025 is 326.7 M EUR and its EPRA Earnings 297.2 M.
-3. A closed catalogue, `src/valor/data/printed_measures.toml` (id, Spanish label, unit, group, D, kinds). A
-   measure enters only if a metric or a first-page row reads it or a question of section G1 needs it; anything
-   else is a quotation in the prose. **There is no us-gaap concept for FFO** (none in the 2024 taxonomy) and EPRA publishes no taxonomy
-   the engine could read.
-
-   | Group | Owner | Developer | Both |
-   |---|---|---|---|
-   | value | `epra_nrv_ps`, `epra_nta_ps`, `epra_ndv_ps`, `portfolio_value`, `epra_niy`, `epra_ltv` | `appraised_inventory_value` | |
-   | earnings and cost | `ffo` D, `ffo_ps` D, `affo` D, `affo_ps` D, `epra_earnings`, `epra_eps`, `epra_cost_ratio`, `recurring_capex` D, `property_capex_existing`, `capitalised_overheads` | `interest_incurred`, `interest_in_cost_of_sales`, `inventory_impairment` | `average_debt_cost` D, `average_debt_maturity`, `fixed_rate_share`, `debt_due_3y` |
-   | portfolio | `epra_vacancy`, `occupancy` D, `wault` D, `lfl_rent_growth` D | `homes_closed`, `net_orders`, `cancellation_rate` D, `backlog_homes`, `backlog_value` D, `lots_owned`, `lots_controlled` D, `land_inventory`, `wip_inventory`, `finished_inventory`, `land_creditors`, `land_commitments`, `customer_deposits`, `restricted_customer_cash` | `jv_net_debt_share` |
-
-4. Cross-checks when recorded, stored in the entry and shown, never blocking except where said:
-   `ffo` against the engine's (`ffo_vs_printed`); `epra_nta_ps` against `equity_attrib / shares`, within a
-   factor of two (outside: refused, `printed_measure_scale`); `portfolio_value` against
-   `investment_property`; the three inventories against `inventories`, 1 %; percentages between -100 and 100
-   (years 0 to 100). A tagged figure always wins over a printed one of the same name.
-5. `valor own-cash` and `valor share-count` stay as they are. Folding them in would migrate stored judgements
-   for no gain to the reader. The page and quotation checks of `owncash.py` move to a module the three share.
-6. Schema V8, table `printed_measure`.
-
-### F. What the report shows
-
-1. First page. Same table `summary_figures`, other rows; each row a chain as today, with its fallback named.
-
-   **Owner**
-   1. «Rentabilidad operativa sobre VE» `operating_yield`
-   2. «Coste medio de la deuda» printed `average_debt_cost`, else `debt_cost`; a footnote gives
-      `yield_over_debt_cost`
-   3. «Rentabilidad AFFO» `affo_yield` («AFFO según la empresa»), else «Rentabilidad FFO» `ffo_yield`
-   4. «Precio / EPRA NTA» `price_nta`; IFRS without it: «Precio / valor contable (a valor de tasación)»; a
-      cost-model company: «—» with «la empresa no publica el valor de sus inmuebles y su balance los lleva a
-      coste» **[J7]** (recommendation: a dash; a price to depreciated cost on the first page reads as dear or
-      cheap and is neither)
-   5. «FFO por acción, CAGR n años»
-   6. «Acciones, CAGR n años»
-   7. «Deuda neta / resultado operativo recurrente»
-   8. «Cobertura de intereses (con los capitalizados)»
-   9. «Deuda que vence en tres años» printed `debt_due_3y` / `financial_debt`
-   10. «Dividendos cubiertos por la caja tras mejoras» `dividend_cover`; else `ffo_payout`
-
-   **Developer**
-   1. «Beneficio antes de intereses / existencias, media de 5 años»
-   2. «Margen bruto antes de intereses» with the range of the stored years beside it
-   3. «Precio / valor contable tangible»
-   4. «Valor contable tangible por acción más dividendos, CAGR n años»
-   5. «Deuda neta con suelo aplazado / patrimonio neto»; else «Deuda neta / patrimonio neto (sin el suelo
-      aplazado)»
-   6. «Cobertura de los intereses devengados»
-   7. «Caja de las operaciones / beneficio, N años»
-   8. «Devuelto al accionista / beneficio, N años»
-   9. «Suelo en propiedad, en años de entregas»
-   10. «Cartera de pedidos / ventas»
-2. Fixed sentences under the table, only when true: «De {pretax} de beneficio antes de impuestos, {fv} son
-   cambios de valor de los inmuebles: no han entrado en caja»; «El resultado incluye {bp} por comprar una
-   empresa por debajo de su valor contable: no se repite»; «La empresa capitaliza sus intereses: {incurred}
-   devengados en el ejercicio, que la cuenta de resultados no muestra como gasto financiero»; «La empresa es
-   también {promotora|patrimonialista}: {share} de su activo».
-3. New tables: `metrics_property`, `metrics_development`, `printed_measures` (measure, year, value, the
-   company's definition, document and page) and, in the annex, `ffo_bridge` (profit to the engine's FFO, line
-   by line, and the printed FFO and AFFO at the foot with the difference). A company of kind `general` gets
-   none of them and its report does not change by a byte.
-4. `valor compare` uses the rows of the main company's kind. A peer of another kind is not covered, reason
-   `other_kind`. Per-share printed measures compare only as yields.
-
-### G. What the note and the auditors ask
-
-1. Judgement keys, values favorable / desfavorable / mixta / no_lo_se, required by `check-delivery` only when
-   the run says the kind: `inmuebles.valoracion`, `inmuebles.deuda`, `inmuebles.capex`,
-   `inmuebles.dilucion`; `promotora.ciclo`, `promotora.suelo`, `promotora.margen`, `promotora.caja`. A mixed
-   company needs both sets.
-2. **Owner, questions of the note**
-   - Value. Who appraised it, who pays them and how; the yields used and what half a point more does to
-     equity; what is outside the appraisal (land, works at cost, joint ventures); did disposals close above or
-     below the last appraisal? Which of NRV, NTA and NDV does the company lead with, and how much of the
-     difference is deferred tax?
-   - Debt. What falls due in three years, at what coupon, and what it would cost today; hedges and when they
-     end; the tightest covenant; debt inside joint ventures and guarantees given to them; yield against cost.
-   - Rent. Like-for-like, and how much is indexation, occupancy or a changed perimeter; first tenant and top
-     ten; leases that expire in three years against market rent; incentives (rent-free months, works).
-   - Capex. What the company calls recurring against depreciation and against what similar owners spend;
-     leasing costs; overheads and interest capitalised.
-   - Dilution. Shares issued, at what price against NTA, and whether FFO per share rose afterwards.
-   - Governance. External manager and its fee base, related parties, incentive plans outside «FFO».
-3. **Developer, questions of the note**
-   - Cycle. Where prices, rates and starts are; margin today against its own range; what happened in the last
-     bust: write-downs, issues of shares, debt.
-   - Land. How many years, at what price and in which year it was bought; what is paid later (creditors) and
-     what is only optional (deposits at risk); who carries the land that left the balance sheet.
-   - Margin. By delivery year; incentives and rate buy-downs inside price; interest and overheads
-     capitalised; acquisitions at fair value that raise or sink the margin of homes already built.
-   - Cash. Operating cash over the whole window; advances of buyers and where they are held; finished unsold
-     homes; joint-venture debt and guarantees.
-   - Return. Distributions over the cycle, bought back at what multiple of tangible book.
-   - Captive mortgage arm: its warehouse debt and the loans it answers for. The engine's debt includes it; the
-     note quotes its size and nothing is subtracted **[J8]** (recommendation: as written).
-4. **Mandatory questions of the interrogation.** The kind set by hand is one (`company_kind`). The printed
-   measures are asked by group, not one by one: at most three questions (`printed_measures`, id 1 value,
-   2 earnings and cost, 3 portfolio), one per auditor, each going through every measure of the group: is the
-   page of this company and year, does it print the figure, is the definition the one quoted, and does the
-   note use it for what it means? One per measure would be up to thirty questions, each with its judge.
-   **[J9]** Recommendation: groups. A measure that falls is removed on its own
-   (`printed_measure_not_removed`), without a fetch.
-5. **Contrary theses the auditors have to try.** Owner: «the appraisal lags the market»; «per share, this
-   company has not grown»; «recurring capex is not what it costs to keep the rent»; «the refinancing eats the
-   dividend». Developer: «this margin is the top of the cycle»; «the land was bought dear»; «profits never
-   became cash for the shareholder»; «the debt is in the creditors, the joint ventures or the options».
+- **Phase 2, US owners** (Realty Income, Agree, Kite; FRP as mixed). SIC rules (6798; 6500, 6510, 6512, 6513, 6519, 6552);
+  depreciated cost, so FFO on tagged lines makes sense; preferred equity; maturities are tagged
+  (`LongTermDebtMaturitiesRepaymentsOfPrincipal...`); `cash_after_improvements` is a gap without a tagged capex. The
+  concept table of the first version is the start. An owner at cost with no NAV shows a dash **[J7]**.
+- **Phase 3, pure developers** (KB Home and Tri Pointe as US test cases; Persimmon and Neinor in Europe). Interest capitalised into
+  cost of sales; no assumed zero; `dps` and treasury shares are note-only under IFRS, so per-share compounding uses total dividends; more than the
+  twelve years `fetch` brings by default, or the last bust is missing; mortgage arm inside the debt, with its size said **[J8]**; Neinor's
+  93.7 million bargain purchase is in an extension, and `one_off_gains` already serves it.
+- **Phase 4, comparison** between companies of one kind and one valuation basis.
 
 ## The traps, with a case each
 
-- **A SOCIMI has two sets of accounts.** The «CCAA» PDF of Merlin is the parent's, in Spanish GAAP at cost
-  (investment property 4,523.3 M EUR); the group's is 11,983.7 M.
-- **FFO is not cash and is not one number.** Nareit: it is not a measure of cash nor of the capacity to pay
-  dividends. Merlin adds its incentive plan (13.6 M) back into its own FFO. Nareit defines no AFFO.
-- **Growth that the share count ate.** Realty Income 2025: AFFO +7.3 %, AFFO per share +2.1 %.
-- **«Recurring» capex.** Realty Income's AFFO subtracts 0.3 M USD of recurring capex in a year with 2,524.2 M
-  of depreciation. Net leases explain part of it (the tenant pays); the note has to say how much and quote it.
-- **Occupancy has several bases.** Realty Income counts properties (98.9 %); EPRA weighs rental value.
-- **LTV has as many.** Merlin: 28.9 % its own, 32.3 % EPRA.
-- **NTA adds back a tax.** Merlin's NTA adds 544.6 of 574.5 M EUR of deferred tax: right for a SOCIMI that
-  holds, not on a sale outside the regime.
-- **No interest expense is not no debt.** D.R. Horton 2025: 241.7 M USD incurred, 158.1 M in cost of sales,
-  no line for it on the income statement, and 5,965.5 M of notes payable.
-- **Land creditors are debt.** Persimmon 2025: no borrowings, 117.0 M GBP of cash and 623.4 M of land
-  creditors inside trade and other payables (423.2 M a year before).
-- **Advances of buyers are not free cash.** Neinor 2025: 316.8 M EUR of advances, 85.0 M held in restricted
-  accounts.
-- **Options look like prudence and are commitments.** D.R. Horton controls 444,900 lots it does not own.
-- **An acquisition breaks the series.** Neinor's inventories go from 935.7 to 2,470.9 M EUR in 2025: every
-  mean, turn and margin of that year mixes two companies.
-
-## Acceptance
-
-Figures read from the documents of «Sources» (page of the PDF). Tolerance 0.5 % unless said.
-
-1. **Agree Realty** (US, owner, FY2025). Fetched as `property_owner`. FFO 442.7 M USD and operating result
-   586.2 M from the tagged lines (computed by hand here from its statements); financial debt with the note
-   `debt_may_miss` until the override adds 320.5 M; preferred 175.0 M in the EV.
-2. **Realty Income** (US, owner, FY2025). Engine FFO within 2 % of the printed 3,860.3 M USD (p. 51: by hand
-   3,876.5 M; the rest is impairments that are not of real estate, joint ventures and furniture). Printed `affo_ps` 4.28 recorded with its
-   definition; `ffo_growth_diluted_away` positive.
-3. **Merlin** (Spain, owner, ESEF, FY2025). No longer refused. Operating result 399.5 M EUR against the
-   «Accounting EBITDA» of 399.4 M (results report, p. 25); financial debt 4,972.4 M and net debt 3,757.4 M
-   from the four bond and loan concepts, the company's own being 3,743 M; engine FFO 283.0 M, within 6 % of
-   EPRA Earnings 297.2 M and labelled as different; `fair_value_share` 60.7 %; `epra_nta_ps` 15.36 (p. 31).
-4. **D.R. Horton** (US, developer, FY2025). Financial debt 5,965.5 M USD or a named gap, **never zero**;
-   inventories 25,287.3 M (p. 70); interest incurred 241.7 M and in cost of sales 158.1 M (p. 94), tagged or
-   printed; `lots_owned` 147,000 and `lots_controlled` 444,900 (p. 37).
-5. **Tri Pointe or KB Home** (US, developer). Tri Pointe FY2025: debt 1,194.6 M USD; pre-interest profit
-   408.4 M; return on inventory 12.9 %; interest cover on incurred 5.0 times.
-6. **Neinor** (Spain, developer, ESEF, FY2024 and FY2025). `fetch` gives the candidate and `--kind developer`
-   is a mandatory question. FY2024 debt is a gap that names `neinor:DeudasConEntidadesDeCredito`, never a
-   zero. FY2025 pre-interest profit excludes the 93.7 M bargain purchase.
-7. **Persimmon** (UK, developer, ESEF, FY2025): `cfo_before_inventory` 619.6 M GBP; with `land_creditors`
-   recorded (p. 26), net debt with land creditors 506.4 M against a net cash of 117.0 M without.
-8. **FRP Holdings** (US, mixed, SIC 6500): `property_owner` or `kind_undecided`, and its note reproduces the
-   questions `pruebas/frp-holdings.md` answered by hand (joint-venture debt, guarantees, land at cost).
-9. A mortgage REIT, a real-estate agency and a bank are still refused, each with its own reason, with and
-   without `--kind`.
-10. The reports of every company frozen today are identical byte for byte, except the version stamps and any
-    company whose debt the part C guard turns into a gap, listed one by one.
-11. No first page of either kind shows a FCF normalizado yield, and no table gives a printed measure without
-    its definition, document and page.
-12. One paid note of each kind passes `check-delivery` and is read whole by Josemi.
-
-Companies 1 to 3 and 4 to 7 cover both continents twice. **[J10]** Recommendation for the first two paid
-notes: Merlin and D.R. Horton, the best documented here.
+- **A SOCIMI has two sets of accounts**, and so has Insur: the parent's, in Spanish GAAP, hold a third of Merlin's property (4,523.3 of
+  11,983.7 million).
+- **FFO is not one number.** Merlin's own is 326.7 million and its EPRA Earnings 297.2; it adds back its incentive plan
+  (13.6 million). Nareit: FFO is not a measure of cash.
+- **LTV has several.** Merlin, 28.9 % with transfer costs; 32.3 % by EPRA. Insur, 31.5 % alone and 27.0 % with its joint ventures.
+- **Growth that the share count ate.** Realty Income 2025: AFFO +7.3 %, per share +2.1 %.
+- **No interest expense is not no debt.** D.R. Horton 2025: no such line, 241.7 million USD incurred, 5,965.5 million of notes.
+- **Land creditors are debt.** Persimmon 2025: 117.0 million GBP of cash and 623.4 million owed for land.
 
 ## Out of scope
 
-Mortgage REITs, agencies, funds of property, hotel and care operators; towers, timber and data centres
-beyond `--kind`; a NAV or a yield of the engine's own; proportional consolidation of joint ventures (their
-debt is a printed measure); commercial developers with no home deliveries; reading land banks by site.
+Mortgage REITs, agencies, funds, hotel and care operators; a NAV or yield of the engine's own; proportional
+consolidation by the engine; land banks by site.
 
-## Choices for Josemi
+## Choices, decided
 
-| | Choice | Recommendation |
-|---|---|---|
-| J1 | One skill extended, or new skills | extend `value-analyst` |
-| J2 | A portfolio value at a yield of the engine's | no |
-| J3 | Who confirms a developer under IFRS | the session, contested by the auditors |
-| J4 | Fix the debt first and alone | yes, at once |
-| J5 | A mid-cycle profit for developers | no: margin against its own range |
-| J6 | Graham adapted to real estate | no: seven criteria, gaps said |
-| J7 | First page of an owner at cost with no NAV | a dash with its reason |
-| J8 | Take the mortgage arm out of a builder's debt | no: say its size |
-| J9 | Printed measures questioned one by one or by group | by group, three at most |
-| J10 | Companies of the first paid notes | Merlin and D.R. Horton |
+| | Decision |
+|---|---|
+| J1 | extend `value-analyst` |
+| J2 | no portfolio value at a yield of the engine's |
+| J3 | the session answers a candidate, contested by the auditors |
+| J4 | debt of ordinary companies first and alone, on another branch |
+| J5 | no mid-cycle profit |
+| J6 | Graham's seven criteria, gaps said |
+| J7 | owner at cost with no NAV: a dash with its reason (phase 2) |
+| J8 | mortgage arm: say its size, subtract nothing (phase 3) |
+| J9 | printed measures questioned by group, three at most |
+| J10 | Merlin and Grupo Insur, the latter as a developer at Josemi's request; it replaces D.R. Horton |
+
+## Verified, and not
+
+Read in the documents: every figure above with a page. Run on this branch's code, offline: the «engine today» figures, the
+scope of each year, the recovered 135 facts and Merlin's gaps. Arithmetic made here by hand: the derived rows. **Not verified**:
+Insur's own 2021 package link; the pages of Merlin's debt due in three years (the chart of p. 30 has the amounts without a
+reliable order in the text layer); any FY2020 to FY2024 file of Merlin; whether Insur's lender documents hold recourse terms
+that the accounts do not print.
 
 ## Sources
 
-- EPRA Best Practices Recommendations Guidelines, September 2024, v1.3: earnings pp. 8-12, NAV pp. 12-18, NIY
-  pp. 18-20, vacancy p. 21, cost ratios pp. 21-25, LTV pp. 26-30, like-for-like p. 31, capex p. 32. It
-  defines neither WAULT nor maintenance capex.
-  <https://www.epra.com/application/files/9017/2777/0993/2024-08_-_EPRA_-_BPR_Guidelines_-_v1.3_BSAF.pdf>
-- Nareit, Funds From Operations White Paper, 2018 restatement: excludes real-estate depreciation and
-  amortisation, gains and losses on sale of certain real estate and on change of control, and write-downs of
-  depreciable real estate. <https://www.reit.com/sites/default/files/2018-FFO-white-paper-(11-27-18).pdf>
-- US GAAP taxonomy 2024 <https://xbrl.fasb.org/us-gaap/2024/elts/us-gaap-2024.xsd>; IFRS taxonomy 2024
-  <https://xbrl.ifrs.org/taxonomy/2024-03-27/full_ifrs/full_ifrs-cor_2024-03-27.xsd>
-- Realty Income, 10-K 2025
-  <https://www.realtyincome.com/sites/realty-income/files/2026-02/q4-realty-income-12-31-25-10k.pdf>
-- Merlin, results report FY2025
-  <https://ir.merlinproperties.com/wp-content/uploads/2026/07/Results-report-FY25.pdf>, tagged accounts 2025
-  <https://ir.merlinproperties.com/ccaa/2025-en/ixbrl-viewer.htm>, parent accounts 2025
+- Merlin, results report FY2025 <https://ir.merlinproperties.com/wp-content/uploads/2026/07/Results-report-FY25.pdf>;
+  tagged accounts 2025 <https://ir.merlinproperties.com/ccaa/2025-en/ixbrl-viewer.htm>; parent accounts 2025
   <https://ir.merlinproperties.com/wp-content/uploads/2026/02/CCAA-Merlin-Properties-2025-EN.pdf>
-- Neinor, consolidated accounts 2025 (inventories p. 76, appraisal p. 78, advances p. 80)
-  <https://www.neinorhomes.com/uploads/documentos_contenidos/1787/documento/Conso-ACC-ENGL.pdf>, ESEF package
-  2024 <https://www.neinorhomes.com/uploads/informes_financieros/337/en/959800FW4JL65YWSQ217-2024-12-31-es-copia.zip>
-- D.R. Horton, annual report 2025
-  <https://investor.drhorton.com/~/media/Files/D/D-R-Horton-IR/documents/quarterly-reports/2025-dhi-annual-report.pdf>
-- Persimmon, annual report 2025
-  <https://www.persimmonhomes.com/corporate/media/t2ejxi3y/persimmon-plc-annual-report-2025.pdf> and its
-  tagged version
-  <https://www.persimmonhomes.com/corporate/media/sxebaizg/213800xi72y57uwn6f31-2025-12-31-t01_preview.xhtml>
-- Agree Realty, Kite Realty and Tri Pointe 10-K 2025, and a KB Home 10-Q of February 2026 (it prints the
-  balance of November 2025): the tagged pages on their investor-relations sites.
+- Grupo Insur, consolidated accounts 2025
+  <https://grupoinsur.com/storage/Accionistas/InformacionEconmicaFRA/CCAA2025Consolidadas.pdf> and 2024 (`CCAA_consolidadas_2024.pdf` in
+  the same folder); ESEF packages <https://grupoinsur.com/accionistas-inversores/informe-auditoria>
+- The register, LEI 959800WGUAJ7RBWZRY77 (Insur) and Merlin's: <https://filings.xbrl.org/>
+- EPRA Best Practices Recommendations Guidelines, September 2024, v1.3
+  <https://www.epra.com/application/files/9017/2777/0993/2024-08_-_EPRA_-_BPR_Guidelines_-_v1.3_BSAF.pdf>
+- Nareit, FFO White Paper, 2018 restatement
+  <https://www.reit.com/sites/default/files/2018-FFO-white-paper-(11-27-18).pdf>
+- IFRS taxonomy 2024 <https://xbrl.ifrs.org/taxonomy/2024-03-27/full_ifrs/full_ifrs-cor_2024-03-27.xsd>
+- Realty Income 10-K 2025
+  <https://www.realtyincome.com/sites/realty-income/files/2026-02/q4-realty-income-12-31-25-10k.pdf>; D.R. Horton annual report 2025
+  <https://investor.drhorton.com/~/media/Files/D/D-R-Horton-IR/documents/quarterly-reports/2025-dhi-annual-report.pdf>; Persimmon annual report
+  2025 <https://www.persimmonhomes.com/corporate/media/t2ejxi3y/persimmon-plc-annual-report-2025.pdf>. Neinor, Agree, Kite, Tri Pointe and
+  KB Home: links in the first version.
