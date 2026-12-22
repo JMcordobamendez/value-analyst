@@ -171,7 +171,7 @@ def says_its_basis(label):
 def test_with_an_own_cash_the_whole_cash_is_named_even_if_no_client_funds_line_is_read():
     analysis = market_world()  # the funds sit on restricted cash: there is no float series
     analysis["market"]["own_cash"] = own_block()
-    assert not kf.has_client_funds(analysis)
+    assert kf.has_client_funds(analysis)  # the own cash says so
     names = labels(market_table(analysis))
     assert [name for name in names if not says_its_basis(name)] == []
     assert "VE ajustado (M)" + WHOLE_CASH in names and "VE / EBIT (2023)" + WHOLE_CASH in names
@@ -196,7 +196,7 @@ def test_the_solidity_rows_say_the_whole_cash_when_there_is_an_own_cash_series_o
 def test_an_own_cash_has_its_source_in_the_tables_even_if_no_client_funds_line_is_read():
     analysis = market_world()
     analysis["market"]["own_cash"] = own_block()
-    assert not kf.has_client_funds(analysis)
+    assert kf.has_client_funds(analysis)  # the own cash says so
     text = market_table(analysis)
     assert "\n- Deuda neta y VE: los fondos de clientes" in text and f"\n- {SOURCE_LINE}" in text
     assert OWN_CASH_HINT not in text

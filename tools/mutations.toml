@@ -32773,32 +32773,32 @@ note = "the hint does not say that only the record of the last fiscal year leads
 [[mutation]]
 task = "p10-b"
 file = "src/valor/keyfigures.py"
-old = '''whole = WHOLE_CASH if funds or own else ""'''
-new = '''whole = WHOLE_CASH if funds else ""'''
+old = '''whole = WHOLE_CASH if funds else ""'''
+new = '''whole = WHOLE_CASH if funds and not own else ""'''
 tests = ["tests/test_basis_labels.py"]
 note = "the ROIC of the first page loses its basis when only an own cash says there are two"
 
 [[mutation]]
 task = "p10-b"
 file = "src/valor/report.py"
-old = '''whole = WHOLE_CASH if has_client_funds(analysis) or own else ""'''
-new = '''whole = WHOLE_CASH if has_client_funds(analysis) else ""'''
+old = '''whole = WHOLE_CASH if has_client_funds(analysis) else ""'''
+new = '''whole = WHOLE_CASH if has_client_funds(analysis) and not own else ""'''
 tests = ["tests/test_basis_labels.py"]
 note = "the whole-cash rows of the market table lose their basis beside the own-cash ones"
 
 [[mutation]]
 task = "p10-b"
 file = "src/valor/report.py"
-old = '''whole = WHOLE_CASH if funds or (market or {}).get("own_cash") else ""'''
-new = '''whole = WHOLE_CASH if funds else ""'''
+old = '''whole = WHOLE_CASH if funds else ""  # as the market table'''
+new = '''whole = WHOLE_CASH if funds and not (market or {}).get("own_cash") else ""'''
 tests = ["tests/test_basis_labels.py"]
 note = "the list of unknowns names a market row otherwise than the table does"
 
 [[mutation]]
 task = "p10-b"
 file = "src/valor/report.py"
-old = '''named = has_client_funds(analysis) or any('''
-new = '''named = has_client_funds(analysis) and any('''
+old = '''named = has_client_funds(analysis)'''
+new = '''named = has_client_funds({**analysis, "series": {}})'''
 tests = ["tests/test_basis_labels.py"]
 note = "the solidity rows lose their basis when only an own-cash series says there are two"
 
@@ -32885,3 +32885,99 @@ old = '''return " y ".join(UNPRINTED_LINES.get(part) or '''
 new = '''return " y ".join('''
 tests = ["tests/test_wc_change.py"]
 note = "an unknown names the line the report never prints"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/metrics/blocks.py"
+old = '''return any(c.value is not None or str(c.reason or "").startswith("conflict:") for c in cells)'''
+new = '''return any(c.value is not None for c in cells)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "a conflict on a client funds line no longer says there are client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/metrics/blocks.py"
+old = '''_CLIENT_MONEY_LINES = ("client_funds_assets", "client_funds_obligations")'''
+new = '''_CLIENT_MONEY_LINES = ("client_funds_assets", "client_funds_obligations", "restricted_cash")'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "restricted cash alone makes a company hold client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/metrics/blocks.py"
+old = '''_CLIENT_MONEY_LINES = ("client_funds_assets", "client_funds_obligations")'''
+new = '''_CLIENT_MONEY_LINES = ("client_funds_assets",)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "the obligations alone no longer say there are client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/analysis.py"
+old = '''**({"client_funds_years": funded} if funded else {}),'''
+new = ''''''
+tests = ["tests/test_client_funds_rule.py"]
+note = "analyse does not write the years with client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/analysis.py"
+old = '''**({"client_funds_years": funded} if funded else {}),'''
+new = '''"client_funds_years": funded,'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "a company without client funds gains a key"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/keyfigures.py"
+old = '''if _holds_own_cash(analysis, year) or any('''
+new = '''if any('''
+tests = ["tests/test_client_funds_rule.py"]
+note = "an own cash does not say there are client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/keyfigures.py"
+old = '''return bool(own) and str(own.get("fiscal_year")) == str(year)'''
+new = '''return bool(own)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "an own cash of the latest year speaks for every year"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/keyfigures.py"
+old = '''return bool(own) or "net_debt_own_cash" in ((analysis.get("series") or {}).get("solidity") or {})'''
+new = '''return bool(own)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "an own cash of an older year does not name the whole cash"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/keyfigures.py"
+old = '''year is None or str(y) == str(year) for y in analysis.get("client_funds_years", ())):'''
+new = '''year is None for y in analysis.get("client_funds_years", ())):'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "the list of years is not asked for one year"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/report.py"
+old = '''whole = WHOLE_CASH if has_client_funds(analysis) else ""'''
+new = '''whole = WHOLE_CASH if own else ""'''
+tests = ["tests/test_basis_labels.py"]
+note = "the market table names the basis only with an own cash of the latest year"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/report.py"
+old = '''return all(c.get("value") is None for c in cells) and any('''
+new = '''return all(c.get("value") is None for c in cells) or any('''
+tests = ["tests/test_client_funds_rule.py"]
+note = "the obligations are said to be missing when the assets are"
+
+[[mutation]]
+task = "p10-f"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''do not override this one onto it;'''
+new = '''override this one onto it;'''
+tests = ["tests/test_skill_plan10.py"]
+note = "the skill puts a second concept on the client funds assets"
