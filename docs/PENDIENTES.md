@@ -368,9 +368,15 @@ Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abier
 - **Punto de millares tecleado como decimal:** `235.11` sobre «235.110» graba mil veces menos; solo pasa si quien
   teclea recorta el cero. Arreglo: en dinero y acciones, no casar `N.NNN` con menos de tres decimales tecleados.
 
-## 8. REIT y promotoras residenciales (diseño cerrado, sin construir)
+## 8. REIT y promotoras residenciales: fase 1 construida (empresas europeas)
 
-Diseño y plan en la rama `feat/real-estate`. Pruebas previstas: Merlin y Grupo Insur.
+Patrimonialistas y promotoras con activos en alquiler que presentan ESEF (decisión 0017). Queda la nota de pago de
+Merlin y la de Grupo Insur, leídas enteras por Josemi. Fases posteriores, cada una con su propia revisión antes de un
+plan:
+
+- Fase 2: propietarios de EE. UU. (REIT): FFO sobre líneas etiquetadas, preferentes y vencimientos.
+- Fase 3: promotoras puras (EE. UU. y Europa): interés capitalizado, ciclo de más de doce años y filial hipotecaria.
+- Fase 4: comparación entre empresas del mismo tipo y la misma base de valoración.
 
 Aparcado de la revisión de la primera página (2026-12-22):
 
