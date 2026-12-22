@@ -387,7 +387,8 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         own = blocks.unread_debt(alone, SYNTHETIC_YEAR) if silent else None
         verdict = blocks.unread_debt(Grid(_rekeyed(list(last_year.values())), chart=chart), SYNTHETIC_YEAR)
         why = None
-        if own is None and "override_id" in (lt_last.detail or {}):  # an annual override says nothing here
+        detail = lt_last.detail or {}
+        if own is None and "override_id" in detail and not detail.get("removed"):  # says nothing here
             if silent or lt_now is not None and lt_now.concept != lt_last.concept:
                 why = f"missing_input:lt_debt@{SYNTHETIC_YEAR}(debt_override_not_covering_date)"
         elif own is None and verdict is not None and (silent or lt_last.value is not None):

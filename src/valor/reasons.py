@@ -80,8 +80,6 @@ DEBT_GAPS = (
      "la empresa paga o capitaliza intereses y no etiqueta ninguna deuda que el motor lea; si ningún "
      "concepto del informe la recoge, no se puede corregir"),
     ("debt_total_above_debt_read:", f"el total de deuda etiquetado supera la deuda leída; {_DEBT_WAY_OUT}"),
-    ("override_total_without_current_debt",
-     "el override apunta a un total con la parte a corto plazo y falta esa cifra para restarla"),
     ("override_total_below_current_debt",
      "el override apunta a un total menor que la deuda a corto plazo: no vale como total"),
     ("debt_override_not_covering_date",
@@ -250,6 +248,14 @@ FAMILIES: tuple[Family, ...] = (
     _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
     _note("total_less_current_debt",
           "la deuda a largo plazo es un total del informe menos la parte a corto plazo"),
+    _note("total_without_current_debt",
+          "la deuda a largo plazo es un total del informe tomado entero: no hay parte a corto plazo "
+          "etiquetada que restarle"),
+    _note("debt_total_slightly_above",
+          "el informe etiqueta un total de deuda algo mayor que la deuda leída: puede faltar una parte"),
+    _note("debt_other_concepts_unread",
+          "la empresa etiqueta otra deuda que no se lee además de la del override: la deuda real puede ser "
+          "mayor (`valor gaps` la lista)"),
     _note("debt_total_explained_by_leases",
           "el total de deuda solo cuadra contando los arrendamientos: puede faltar deuda"),
     _note("discontinued_ops_year", "hay operaciones interrumpidas en el año: su resultado sale del FCF "

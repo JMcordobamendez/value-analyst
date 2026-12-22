@@ -22,9 +22,12 @@ from valor.debtsigns import (
     DISCOUNTS_KEY,
     INTEREST,
     INTEREST_PAID,
+    NOTE_KEY,
+    OTHER_DEBT_NOTE,
     PRINCIPAL,
     TOTAL,
     TOTALS_KEY,
+    discount_allowance,
 )
 from valor.model import NOT_TAGGED, Flag, Status
 from valor.numbers import unit_of
@@ -68,33 +71,36 @@ def debt_interest_reported(g: Grid, y: int) -> bool:
 TOTAL_TOLERANCE = Decimal("0.02")
 
 
-def _excess_over_read(g: Grid, y: int) -> tuple[list[str], bool]:
+def _excess_over_read(g: Grid, y: int) -> tuple[list[str], bool, bool]:
     """Of the totals of debt the filing tags, those the lines read do not reach (the long-term debt is
-    partial), and whether some total is only reached counting the leases (it may hold them, or hide a part).
-    An excess under 2 % of a total, or explained by the discount and issue costs of the date, is the
-    difference between a principal and its carrying amount. Nothing is said while a line of the debt is a
-    gap for a reason of its own."""
+    partial), whether some total is only reached counting the leases (it may hold them, or hide a part), and
+    whether some total is slightly above the debt read. An excess explained by the discount and issue costs of
+    the date, or by rounding, is the difference between a principal and its carrying amount; above that but
+    under 2 % of the total it does not make a gap, only a judgement. Nothing is said while a line of the debt
+    is a gap for a reason of its own."""
     lines = [g.v(line, y) for line in ("st_debt", "lt_debt")]
     if any(x.value is None and x.reason != NOT_TAGGED for x in lines):
-        return [], False
+        return [], False, False
     detail = g.detail("lt_debt", y)
     debt = [v for line in ("st_debt", "lt_debt") if (v := g.v(line, y).value) is not None]
     held = [] if leases_inside_debt(g, y) else [v for line in _LEASE_LINES
                                                 if (v := g.v(line, y).value) is not None]
-    discount = sum((abs(Decimal(d["value"])) for d in detail.get(DISCOUNTS_KEY, ())), Decimal(0))
-    above, by_leases = [], False
+    discount = discount_allowance(detail.get(DISCOUNTS_KEY, ()))
+    above, by_leases, slight = [], False, False
     for total in detail.get(TOTALS_KEY, ()):
         value = Decimal(total["value"])
 
-        def short_of(read: list[Decimal], value: Decimal = value) -> bool:
-            excess, rounding = value - sum(read), sum(unit_of(x) / 2 for x in (value, *read))
-            return excess >= value * TOTAL_TOLERANCE and excess > rounding + discount
+        def excess(read: list[Decimal], value: Decimal = value) -> Decimal:
+            """What the total has above ``read`` that rounding and discount do not explain, or 0."""
+            over, rounding = value - sum(read), sum(unit_of(x) / 2 for x in (value, *read))
+            return over if over > rounding + discount else Decimal(0)
 
-        if short_of([*debt, *held]):
+        if excess([*debt, *held]) >= value * TOTAL_TOLERANCE:
             above.append(total["concept"])
-        elif short_of(debt):
-            by_leases = True
-    return above, by_leases
+        else:
+            slight = slight or excess([*debt, *held]) > 0
+            by_leases = by_leases or excess(debt) >= value * TOTAL_TOLERANCE
+    return above, by_leases, slight
 
 
 def _no_short_debt(g: Grid, y: int) -> bool:
@@ -108,7 +114,7 @@ def unread_concepts(g: Grid, y: int) -> list[dict[str, str]]:
     Interest and principal explain nothing only while no short-term debt is read: with some, they are that
     debt's. Interest paid says nothing either without a borrowing flow in the year: fees and leases are paid
     too."""
-    above, _ = _excess_over_read(g, y)
+    above = _excess_over_read(g, y)[0]
     if above:
         return [t for t in g.detail("lt_debt", y)[TOTALS_KEY] if t["concept"] in above]
     if g.v("lt_debt", y).reason != NOT_TAGGED:
@@ -159,10 +165,17 @@ def financial_debt(g: Grid, y: int) -> Val:
     if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED and debt_interest_reported(g, y):
         return missing(name, f"missing_input:st_debt+lt_debt@{y}"
                              "(not_tagged_but_interest_expense_reported)")
-    by_leases = _excess_over_read(g, y)[1]
+    _, by_leases, slight = _excess_over_read(g, y)
+    notes = [note for note, said in (("debt_total_explained_by_leases", by_leases),
+                                     ("debt_total_slightly_above", slight)) if said]
     return calc(name, lambda a, b: a + b, _judged(g.opt("st_debt", y)),
-                _judged(g.opt("lt_debt", y)), flags=[Flag.JUDGEMENT] if by_leases else (),
-                notes=["debt_total_explained_by_leases"] if by_leases else ())
+                _judged(g.opt("lt_debt", y)), flags=[Flag.JUDGEMENT] if notes else (), notes=notes)
+
+
+def other_debt_concepts(g: Grid, y: int) -> list[dict[str, str]]:
+    """The concepts left unread beside an override of a part of the long-term debt (debtsigns.py)."""
+    detail = g.detail("lt_debt", y)
+    return detail[DETAIL_KEY] if detail.get(NOTE_KEY) == OTHER_DEBT_NOTE else []
 
 
 def _liquid_lines() -> tuple[str, ...]:

@@ -6,21 +6,36 @@
 # and only with a borrowing flow (``debt_issued`` or ``debt_repaid``) in the year, for a company with no debt
 # pays fees and lease interest too. ``principal``: a balance that is principal, not carrying amount; only
 # with no short-term debt read. ``totals``: a whole (or a large part), with its current portion, that the
-# lines read for the debt must reach; above them, a tagged long-term debt is partial. ``discounts``: what
-# separates a principal from its carrying amount.
+# lines read for the debt must reach; above them, a tagged long-term debt is partial. ``discounts_*``: what
+# separates a principal from its carrying amount (price: discount and premium; costs: of issue; combined: a
+# concept that holds both, never added to them). ``netted_*``: used only when an override puts the concept on
+# the long-term debt, to take off the current debt it holds: all of the short-term debt (whole), or the
+# current maturities of the long-term one (current).
 # Every concept says where it was seen: a filing frozen in tests/golden, or the verification of the
 # real-estate spec (2026-12-22: F seen in a filing, T in the 2024 taxonomy).
 
 [us-gaap]
 totals = ["LongTermDebt"]                                            # golden AAPL, KO, MU, WMT: never above
 principal = ["DebtInstrumentCarryingAmount"]                         # golden AAPL, MU
-discounts = [                                                        # not seen in a golden
-  "DebtInstrumentUnamortizedDiscount",
-  "DebtInstrumentUnamortizedDiscountPremiumNet",
-  "DebtInstrumentUnamortizedDiscountPremiumAndDebtIssuanceCostsNet",
+netted_whole = [                                                     # golden WMT, MU
+  "DebtLongtermAndShorttermCombinedAmount",
+  "DebtAndCapitalLeaseObligations",
+]
+netted_current = [                                                   # golden AAPL, KO, MU, WMT
+  "LongTermDebt",
+  "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
+]
+discounts_price = [
+  "DebtInstrumentUnamortizedDiscount",                               # golden AAPL, MU
+  "DebtInstrumentUnamortizedDiscountPremiumNet",                     # not seen in a golden
+]
+discounts_costs = [                                                  # not seen in a golden
   "UnamortizedDebtIssuanceExpense",
   "DeferredFinanceCostsNet",
   "DeferredFinanceCostsNoncurrentNet",
+]
+discounts_combined = [
+  "DebtInstrumentUnamortizedDiscountPremiumAndDebtIssuanceCostsNet", # golden AAPL, MU
 ]
 balance = [
   "LongTermDebt",                                                    # golden AAPL, KO, MU, WMT
@@ -76,6 +91,8 @@ interest_paid = [
 [ifrs-full]
 # NotesAndDebenturesIssued: in no golden and not checked against the taxonomy (named in review).
 totals = ["Borrowings", "NotesAndDebenturesIssued"]                  # Borrowings: golden DEO, UL
+netted_whole = ["Borrowings"]
+netted_current = ["NotesAndDebenturesIssued"]
 balance = [
   "NotesAndDebenturesIssued",                                                # not verified (above)
   "Borrowings",                                                              # golden DEO, UL

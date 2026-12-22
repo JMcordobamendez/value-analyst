@@ -33172,42 +33172,40 @@ note = "leases already inside the debt are added again"
 [[mutation]]
 task = "debt-1"
 file = "src/valor/metrics/blocks.py"
-old = '''        if short_of([*debt, *held]):'''
-new = '''        if short_of(debt):'''
+old = '''if excess([*debt, *held]) >= value * TOTAL_TOLERANCE:'''
+new = '''if excess(debt) >= value * TOTAL_TOLERANCE:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "the leases inside a total make the debt look partial"
 
 [[mutation]]
 task = "debt-1"
 file = "src/valor/metrics/blocks.py"
-old = '''        elif short_of(debt):
-            by_leases = True'''
-new = '''        elif False:
-            by_leases = True'''
+old = '''by_leases = by_leases or excess(debt) >= value * TOTAL_TOLERANCE'''
+new = '''by_leases = False'''
 tests = ["tests/test_untagged_debt.py"]
 note = "a total explained only by leases leaves no judgement"
 
 [[mutation]]
 task = "debt-1"
 file = "src/valor/metrics/blocks.py"
-old = '''notes=["debt_total_explained_by_leases"] if by_leases else ())'''
-new = '''notes=())'''
+old = '''("debt_total_explained_by_leases", by_leases),'''
+new = '''("debt_total_explained_by_leases", False),'''
 tests = ["tests/test_untagged_debt.py"]
 note = "the judgement of the leases is not said"
 
 [[mutation]]
 task = "debt-1"
 file = "src/valor/metrics/blocks.py"
-old = '''return excess >= value * TOTAL_TOLERANCE and'''
-new = '''return excess >= 0 and'''
+old = '''if excess([*debt, *held]) >= value * TOTAL_TOLERANCE:'''
+new = '''if excess([*debt, *held]) > 0:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "a principal slightly above the carrying amount makes a gap"
 
 [[mutation]]
 task = "debt-1"
 file = "src/valor/metrics/blocks.py"
-old = '''excess > rounding + discount'''
-new = '''excess > rounding'''
+old = '''if over > rounding + discount else Decimal(0)'''
+new = '''if over > rounding else Decimal(0)'''
 tests = ["tests/test_untagged_debt.py"]
 note = "discount and issue costs do not explain a principal total"
 
@@ -33271,16 +33269,16 @@ note = "a component of the short-term debt counts as unread debt"
 [[mutation]]
 task = "debt-1"
 file = "src/valor/debtsigns.py"
-old = '''    if "override_id" not in fact.detail or fact.value is None or fact.concept not in load_totals():'''
-new = '''    if True:'''
+old = '''if kind is None or fact.value is None:'''
+new = '''if True:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "an overridden total counts the current debt twice"
 
 [[mutation]]
 task = "debt-1"
 file = "src/valor/debtsigns.py"
-old = '''    if fact.concept.startswith("us-gaap:"):'''
-new = '''    if False:'''
+old = '''if kind == "netted_current":'''
+new = '''if False:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "the US total takes off the short-term borrowings it does not hold"
 
@@ -33295,15 +33293,15 @@ note = "the US total is netted of borrowings alone"
 [[mutation]]
 task = "debt-1"
 file = "src/valor/debtsigns.py"
-old = '''    if current is None or current > fact.value:'''
-new = '''    if current is None:'''
+old = '''if current is not None and current > fact.value:'''
+new = '''if False:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "an overridden total below the current debt goes negative"
 
 [[mutation]]
 task = "debt-1"
 file = "src/valor/debtsigns.py"
-old = '''detail={**fact.detail, NOTE_KEY: NETTED_NOTE,'''
+old = '''detail={**fact.detail, NOTE_KEY: note,'''
 new = '''detail={**fact.detail,'''
 tests = ["tests/test_untagged_debt.py"]
 note = "the netted total is not said"
@@ -33335,8 +33333,8 @@ note = "the total of the interim is not evidence of its own"
 [[mutation]]
 task = "debt-1"
 file = "src/valor/latest.py"
-old = '''        if own is None and "override_id" in (lt_last.detail or {}):'''
-new = '''        if False:'''
+old = '''if own is None and "override_id" in detail and not detail.get("removed"):'''
+new = '''if False:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "an annual override clears the interim"
 
@@ -33919,3 +33917,151 @@ old = '''the session asks him to check it'''
 new = '''the session goes on'''
 tests = ["tests/test_skill_quote_by_hand.py"]
 note = "the skill says nothing of a contradicted price"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''current = current or Decimal(0)'''
+new = '''current = current or fact.value'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a total with no current part is taken whole"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''note = NO_CURRENT_NOTE if current is None else NETTED_NOTE'''
+new = '''note = NETTED_NOTE'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a total taken whole says so"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''if kind == "netted_current":'''
+new = '''if fact.concept == "us-gaap:LongTermDebt":'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the current-only totals are all of the list"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/data/debt_signs.toml"
+old = '''  "DebtAndCapitalLeaseObligations",
+]'''
+new = ''']'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a combined total is netted"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/data/debt_signs.toml"
+old = '''netted_current = ["NotesAndDebenturesIssued"]'''
+new = '''netted_whole = ["Borrowings", "NotesAndDebenturesIssued"]
+netted_current = []'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the notes total is netted of the current maturities only"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''if other := [s for s in found.get(f.period_end, ()) if _is_other_debt(s)]:'''
+new = '''if other := []:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "an override of a part says other debt is unread"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''concept not in load_totals() and not concept.startswith(_SCHEDULE)'''
+new = '''concept not in load_totals()'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the repayment schedule is not other debt"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''concept not in load_totals() and not concept.startswith(_SCHEDULE)'''
+new = '''not concept.startswith(_SCHEDULE)'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a total is not other debt"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/metrics/blocks.py"
+old = '''return detail[DETAIL_KEY] if detail.get(NOTE_KEY) == OTHER_DEBT_NOTE else []'''
+new = '''return []'''
+tests = ["tests/test_untagged_debt.py"]
+note = "gaps lists the debt left unread by an override"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/cli.py"
+old = '''tuple(x for x in f.flags if x != Flag.INTERIM)) for f in rows]'''
+new = '''f.flags) for f in rows]'''
+tests = ["tests/test_untagged_debt.py"]
+note = "gaps reads the interim balance sheet"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/metrics/blocks.py"
+old = '''slight = slight or excess([*debt, *held]) > 0'''
+new = '''slight = False'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a total slightly above is a judgement"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''parts = largest.get("discounts_price", Decimal(0)) + largest.get("discounts_costs", Decimal(0))'''
+new = '''parts = largest.get("discounts_price", Decimal(0))'''
+tests = ["tests/test_untagged_debt.py"]
+note = "discount and issue costs add up"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''return max(parts, largest.get("discounts_combined", Decimal(0)))'''
+new = '''return parts + largest.get("discounts_combined", Decimal(0))'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the combined concept is not added to its parts"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''largest[kind] = max(largest.get(kind, Decimal(0)), Decimal(entry["value"]))'''
+new = '''largest[kind] = largest.get(kind, Decimal(0)) + abs(Decimal(entry["value"]))'''
+tests = ["tests/test_untagged_debt.py"]
+note = "discounts are positive and counted once"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/overrides.py"
+old = '''if f.value is None and str(f.reason).startswith("override_total_"):  # debtsigns.py'''
+new = '''if False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a refused override is not applied"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/overrides.py"
+old = '''elif o.id in refused:'''
+new = '''elif False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a refused override says why"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/latest.py"
+old = '''and not detail.get("removed"):'''
+new = ''':'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a removed override misses no date"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/report.py"
+old = '''text += f" [{notes.reason(code)}]"
+    if (cell.get("detail")'''
+new = '''pass
+    if (cell.get("detail")'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the judgements of the debt are printed"

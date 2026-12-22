@@ -60,6 +60,7 @@ from valor.metrics.blocks import (
     ev_cash_lines,
     ev_cash_val,
     has_client_funds_in,
+    other_debt_concepts,
     unread_concepts,
 )
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
@@ -857,9 +858,14 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
     balances = [[f for f in facts if f.fiscal_year == year] for year in years]
     balances += [[f for f in interim if f.period_start is None and f.period_end == end] for end in ends]
     unread = []
-    for rows in balances:  # only where they make the debt a gap
+    for rows in balances:  # where they make the debt a gap, or an override leaves debt unread
         lt = next((f for f in rows if f.line_item == "lt_debt"), None)
-        if lt is not None and (found := unread_concepts(Grid(rows, chart=ctx.chart), lt.fiscal_year)):
+        if lt is None:
+            continue
+        # A grid drops interim figures: here they are what is being asked about.
+        grid = Grid([replace(f, flags=tuple(x for x in f.flags if x != Flag.INTERIM)) for f in rows],
+                    chart=ctx.chart)
+        if found := unread_concepts(grid, lt.fiscal_year) or other_debt_concepts(grid, lt.fiscal_year):
             unread.append({"fiscal_year": lt.fiscal_year, "period_end": lt.period_end, "concepts": found})
     unread.sort(key=lambda u: u["period_end"])
     _emit({

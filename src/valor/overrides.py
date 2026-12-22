@@ -182,6 +182,10 @@ _NO_EFFECT = {
 }
 
 
+_REFUSED_TOTAL = ("refused: the concept is below the current debt of its date, so it is not a total that "
+                  "holds it")
+
+
 def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> dict[int, dict[str, Any]]:
     """What each override did to the stored figures: how many carry it, or why none does.
 
@@ -192,10 +196,13 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
     (``detail.removed``) is not a figure carrying it.
     """
     used: Counter[int] = Counter()
+    refused: set[int] = set()
     for f in facts:
         if not f.detail:
             continue
-        if "override_id" in f.detail and not f.detail.get("removed"):  # a removal's gap carries nothing
+        if f.value is None and str(f.reason).startswith("override_total_"):  # debtsigns.py
+            refused.add(f.detail["override_id"])
+        elif "override_id" in f.detail and not f.detail.get("removed"):  # a removal's gap carries nothing
             used[f.detail["override_id"]] += 1
         for oid in f.detail.get("override_ids", ()):  # figures in conflict between overrides
             used[oid] += 1
@@ -208,6 +215,8 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
                                 "missing:no_mapping if no mapped concept is reported"}
         elif figures:
             out[o.id] = {"figures": figures, "effect": "applied", "why": None}
+        elif o.id in refused:
+            out[o.id] = {"figures": 0, "effect": "no_effect", "why": _REFUSED_TOTAL}
         else:
             out[o.id] = {"figures": 0, "effect": "no_effect", "why": _NO_EFFECT[o.key_kind]}
     return out
