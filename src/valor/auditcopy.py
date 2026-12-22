@@ -25,6 +25,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from valor.interrogation import cited_pages, page_source_text
 from valor.notecheck import check_note, note_hash
 from valor.pdf import text as pdf_text
 from valor.runfile import check_path, load_run, sha256_file, write_json
@@ -57,7 +58,8 @@ def _checked_id(entry: dict[str, Any], seen: set[str]) -> str:
 
 # The judgements that cite a page of a PDF, by their key in ``judgements``: the prefix of the page in the copy
 # (``sources/<prefix>-<id>.txt``) and what the messages call one.
-PAGE_JUDGEMENTS = {"share_counts": ("share-count", "share count"), "own_cash": ("own-cash", "own cash")}
+PAGE_JUDGEMENTS = {"share_counts": ("share-count", "share count"), "own_cash": ("own-cash", "own cash"),
+                   "printed_measures": ("printed-measure", "printed measure")}
 
 
 def _cited(run: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -102,23 +104,24 @@ def _count_name(entry: dict[str, Any], key: str = "share_counts") -> str:
 
 
 def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str], key: str) -> str:
-    """The text of the page a share count or an own cash cites, copied as a source: the auditor and the judge
-    can only read the copy, and the judgement stands on that page. A PDF that is gone, unreadable or no longer
-    the one the run recorded is no copy."""
+    """The text of the pages a share count, an own cash or a printed measure cites, copied as a source: the
+    auditor and the judge can only read the copy, and the judgement stands on those pages. A PDF that is gone,
+    unreadable or no longer the one the run recorded is no copy."""
     name = _count_name(entry, key)
     if name in seen:
         raise AuditCopyError("audit_copy_bad_id", f"{name!r}: a source id appears once in the run")
     seen.add(name)
-    pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
+    pdf, pages = Path(str(entry.get("pdf_path") or "")), cited_pages(entry)
     label = f"{PAGE_JUDGEMENTS[key][1]} {entry.get('id')}"
-    if type(page) is not int:
-        raise AuditCopyError("audit_copy_bad_id", f"{label}: the cited page is a whole number, not {page!r}")
+    if not pages or any(type(page) is not int for page in pages):
+        raise AuditCopyError("audit_copy_bad_id", f"{label}: the cited page is a whole number, not "
+                             f"{', '.join(map(repr, pages)) or 'none'}")
     try:
         found = sha256_file(pdf)
         if found != entry.get("pdf_sha256"):  # before the page is read: other bytes may have fewer pages
             raise AuditCopyError("audit_copy_source_changed", f"{label}: the PDF is not the one the run "
                                  "recorded (its hash differs)")
-        text = pdf_text.page_text(pdf, page)
+        text = page_source_text(pdf, entry)
     except (OSError, pdf_text.TextError) as exc:
         raise AuditCopyError("audit_copy_source_missing", f"{label}: the cited page cannot be read "
                              f"({getattr(exc, 'strerror', None) or exc}): the PDF is gone "
@@ -129,8 +132,8 @@ def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str], key: s
 
 
 def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> dict[str, Any]:
-    """The run with every stored text read from ``folder/sources``, and every share count and own cash reading
-    the text of its page there (its ``pdf_path`` is a path of the analyst's machine and does not travel)."""
+    """The run with every stored text read from ``folder/sources``, and every judgement that cites a page
+    reading its text there (its ``pdf_path`` is a path of the analyst's machine and does not travel)."""
     def point(entry: dict[str, Any]) -> dict[str, Any]:
         return {**entry, "text_path": str(folder / "sources" / f"{entry['id']}.txt")}
 
@@ -144,7 +147,8 @@ def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> d
     return {**run, "documents": kept,
             "snapshots": [point(s) for s in run.get("snapshots", [])],
             "judgements": {**judgements, **{key: [point_page(key, c) for c in judgements.get(key, [])]
-                                            for key in PAGE_JUDGEMENTS}}}
+                                            for key in PAGE_JUDGEMENTS
+                                            if key in judgements or key != "printed_measures"}}}
 
 
 def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
@@ -163,6 +167,9 @@ def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
         db.execute("UPDATE share_count SET pdf_path = 'sources/share-count-' || id || '.txt'")
         if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'own_cash'").fetchone():
             db.execute("UPDATE own_cash SET pdf_path = 'sources/own-cash-' || id || '.txt'")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'printed_measure'"
+                      ).fetchone():
+            db.execute("UPDATE printed_measure SET pdf_path = 'sources/printed-measure-' || id || '.txt'")
         db.execute("COMMIT")
         db.execute("VACUUM")
     finally:

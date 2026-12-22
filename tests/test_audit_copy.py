@@ -15,17 +15,19 @@ from valor.runfile import sha256_file
 SECRET = "Josemi secret@example.com"
 
 
-def checked_note(world: World, tmp_path, capsys, text, counts=(), documents=(), own=()):
+def checked_note(world: World, tmp_path, capsys, text, counts=(), documents=(), own=(), printed=()):
     """A run with one snapshot (and the share counts and the own cash given), and a note quoting it that
     passed check-note."""
     url = "https://example.com/r"
     data = tmp_path / "data"
     seed_cache(data / "cache", url, PAGE.encode(), "2026-10-22")
     run = world.copy_to(tmp_path / "notes")
-    if counts or documents or own:
+    if counts or documents or own or printed:
         saved = json.loads(run.read_text(encoding="utf-8"))
         saved["judgements"]["share_counts"] = list(counts)
         saved["judgements"]["own_cash"] = list(own)
+        if printed:
+            saved["judgements"]["printed_measures"] = list(printed)
         saved["documents"] = [*saved["documents"], *documents]
         run.write_text(json.dumps(saved), encoding="utf-8")
     environ = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
@@ -649,3 +651,81 @@ def test_forgetting_the_paths_of_a_store_without_the_own_cash_table_does_not_fai
     assert failed is None
     with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("SELECT pdf_path FROM share_count").fetchall() == [("sources/share-count-1.txt",)]
+
+
+def _printed(pdf, ident=1):
+    """A record of two parts on two pages of ``pdf``, as report-tables lists it."""
+    return {"id": ident, "group": "debt", "measure": "debt_due_3y", "fiscal_year": 2025, "value": "842462",
+            "printed": [{"figure": "42462", "page": 1, "scale": "thousands"},
+                        {"figure": "800", "page": 2, "scale": "millions"}],
+            "later": None, "definition_page": None, "quotes": ["a b c"], "reason": "r",
+            "pdf_sha256": sha256_file(pdf), "pdf_path": str(pdf)}
+
+
+def _printed_pdf(tmp_path):
+    from pdf_support import make_pdf
+    from test_printed import PAGES
+
+    (tmp_path / "private-analyst-folder").mkdir()
+    return make_pdf(tmp_path / "private-analyst-folder" / "annual.pdf", PAGES)
+
+
+def test_the_copy_holds_every_page_a_record_cites_and_the_entry_points_at_them(
+        aapl_world, tmp_path, capsys):
+    pdf = _printed_pdf(tmp_path)
+    entry = _printed(pdf)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", printed=[entry],
+                                documents=[_own_listed(entry)])
+    out = tmp_path / "copy"
+    code, made = copy(note, run, out, capsys)
+    assert code == 0 and "sources/printed-measure-1.txt" in made["files"], made
+    copied = json.loads((out / run.name).read_text(encoding="utf-8"))
+    (found,) = copied["judgements"]["printed_measures"]
+    page = out / "sources" / "printed-measure-1.txt"
+    assert found["text_path"] == str(page) and "pdf_path" not in found
+    assert found["text_sha256"] == sha256_file(page)
+    text = page.read_text(encoding="utf-8")
+    assert "[PDF p. 1]" in text and "42,462" in text and "[PDF p. 2]" in text and "800" in text
+    assert "[PDF p. 3]" not in text
+    assert entry["pdf_sha256"] not in [d["id"] for d in copied["documents"]]
+    assert "private-analyst-folder" not in (out / run.name).read_text(encoding="utf-8")
+
+
+def test_the_copy_of_a_run_without_records_does_not_gain_the_key(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys)[0] == 0
+    assert "printed_measures" not in json.loads((out / run.name).read_text(encoding="utf-8"))["judgements"]
+
+
+@pytest.mark.parametrize("change", [{"printed": []}, {"printed": [{"page": "1"}]}, {"id": "1"}])
+def test_a_record_with_an_odd_id_or_page_is_a_bad_id(aapl_world, tmp_path, capsys, change):
+    pdf = _printed_pdf(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n",
+                                printed=[_printed(pdf) | change])
+    assert copy(note, run, tmp_path / "copy", capsys)[1]["error"] == "audit_copy_bad_id"
+
+
+def test_a_copy_with_its_store_carries_no_path_of_a_printed_measure(aapl_world, tmp_path, capsys):
+    from valor.cli import main as run_main
+
+    mine = tmp_path / "data-of-mine" / "valor.sqlite"
+    mine.parent.mkdir()
+    shutil.copy(aapl_world.data_dir / "valor.sqlite", mine)
+    pdf = _printed_pdf(tmp_path)
+    env = {"VALOR_DATA_DIR": str(mine.parent), "VALOR_OFFLINE": "1"}
+    assert run_main(["printed-measure", "AAPL", "--measure", "total_debt", "--fiscal-year", "2023",
+                     "--value", "4,967,543", "--scale", "thousands", "--pdf", str(pdf), "--page", "1",
+                     "--quote", "Total financial debt of the group 4,967,543", "--reason", "r"],
+                    env=env) == 0, capsys.readouterr().out
+    capsys.readouterr()
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys, "--store", str(mine))[0] == 0
+    copied = {"VALOR_DATA_DIR": str(out / "data"), "VALOR_OFFLINE": "1"}
+    assert run_main(["gaps", "AAPL"], env=copied) == 0
+    (listed,) = json.loads(capsys.readouterr().out)["printed_measures"]
+    assert listed["pdf_path"] == f"sources/printed-measure-{listed['id']}.txt"
+    for path in out.rglob("*"):
+        if path.is_file():
+            assert b"private-analyst-folder" not in path.read_bytes(), path

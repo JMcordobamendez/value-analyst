@@ -28,7 +28,8 @@ PLUGIN = Path(__file__).parent.parent / "plugin"
 
 
 def test_the_own_cash_is_a_mandatory_kind_dealt_first_to_the_second_auditor():
-    assert MANDATORY_KINDS["own_cash"] == "own_cash" and list(MANDATORY_KINDS)[-1] == "own_cash"
+    assert MANDATORY_KINDS["own_cash"] == "own_cash"
+    assert list(MANDATORY_KINDS)[3] == "own_cash"  # the later kinds are asked after it
     assert SHOWN_KIND["own_cash"] == "caja propia"
     assert REMOVE_COMMAND["own_cash"] == "valor own-cash <company> remove"
     assert NOT_REMOVED["own_cash"] == "own_cash_not_removed"

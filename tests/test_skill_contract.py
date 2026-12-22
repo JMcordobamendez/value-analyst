@@ -429,9 +429,10 @@ def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
     # a table for people, the ECB (network), and the PDF commands, which need a PDF: test_skill_pdf runs them
     # on a made-up report (``pdf-fetch`` needs a server: test_pdf_cli_pages runs it): the source instead;
     # ``share-count`` needs a PDF page and a count that cross-checks: test_share_count_cli runs it;
-    # ``own-cash`` needs a PDF and a company with client funds: test_own_cash_cli runs it
+    # ``own-cash`` needs a PDF and a company with client funds: test_own_cash_cli runs it;
+    # ``printed-measure`` needs a PDF page and a property company: test_printed_cli runs it
     untested = {"accounts", "fx", "pdf-fetch", "pdf-locate", "pdf-rasterise", "pdf-import", "pdf-recheck",
-                "share-count", "own-cash"}
+                "share-count", "own-cash", "printed-measure"}
     for name, entry in CONTRACT["commands"].items():
         if name in untested:
             assert all(f'"{field.split(".")[0]}"' in SOURCE for field in entry["reads"]), name
@@ -610,3 +611,13 @@ def test_the_errors_of_own_cash_are_the_codes_the_command_can_give():
     raised = set(re.findall(r'OwnCashError\(\s*"([a-z_]+)"', module_text("owncash.py")))
     given = raised | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
     assert set(CONTRACT["commands"]["own-cash"]["errors"]) == given
+
+
+def test_the_errors_of_printed_measure_are_the_codes_the_command_can_give():
+    """What the module raises, what it translates from the helpers it shares and what a stored company can
+    give."""
+    from valor.printed import TRANSLATED
+
+    raised = set(re.findall(r'PrintedMeasureError\(\s*"([a-z_]+)"', module_text("printed.py")))
+    given = raised | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
+    assert set(CONTRACT["commands"]["printed-measure"]["errors"]) == given

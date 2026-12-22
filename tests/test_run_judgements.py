@@ -21,9 +21,9 @@ from valor.runfile import (
 
 def test_a_run_of_apple_lists_its_restated_figures_with_both_reports(aapl_world):
     judgements = judgements_of(aapl_world.run)
-    assert list(judgements) == ["overrides", "restatements", "basis_readings", "share_counts", "own_cash"]
-    assert list(JUDGEMENT_KINDS) == ["overrides", "restatements", "basis_readings", "share_counts",
-                                     "own_cash"]
+    every = ["overrides", "restatements", "basis_readings", "share_counts", "own_cash", "company_kind",
+             "printed_measures"]
+    assert list(judgements) == every and list(JUDGEMENT_KINDS) == every
     assert judgements["overrides"] == []
     restated = judgements["restatements"]
     assert {"cfo", "other_investing"} <= {r["line_item"] for r in restated}  # FY2017, by later 10-Ks

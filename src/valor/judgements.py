@@ -45,6 +45,10 @@ UNKNOWN = "no_lo_se"
 MOAT_SOURCES = ("intangibles", "costes_de_cambio", "efecto_red", "ventaja_en_costes", "escala_eficiente")
 FISHER_POINTS = ("p01", "p02", "p03", "p04", "p05", "p06", "p07", "p08", "p09", "p10", "p11", "p12", "p13",
                  "p14", "p15")  # Fisher's fifteen points, in his order
+# A property company's note marks its own judgements (spec of real estate, F1): those of each business its
+# kind names, compulsory there and refused in any other note.
+BUSINESS_KEYS = {"property_owner": ("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto"),
+                 "developer": ("promotora.ciclo", "promotora.suelo", "promotora.caja")}
 VIRTUES = ("sabiduria", "justicia", "valor", "templanza")
 MANAGEMENT = ("historial", "dichos_y_hechos", "vision", "alineamiento", "capital")
 
@@ -57,6 +61,7 @@ KEYS: dict[str, tuple[str, ...]] = {
     "lynch": (*LYNCH_CATEGORIES, UNKNOWN),
     **{f"fisher.{p}": ("si", "no", UNKNOWN) for p in FISHER_POINTS},
     **{f"direccion.{m}": ASSESSMENT for m in MANAGEMENT},
+    **{key: ASSESSMENT for keys in BUSINESS_KEYS.values() for key in keys},
     "propiedad": ("fundador", "familiar", "estado", "financiero", "dispersa", UNKNOWN),
     **{f"virtud.{v}": ASSESSMENT for v in VIRTUES},
     "promesa": ("cumplida", "incumplida", "parcial", "pendiente"),
@@ -109,6 +114,14 @@ def _host(url: str | None) -> str:
     labels = host.split(".")
     keep = 3 if len(labels) >= 3 and labels[-2] in SECOND_LEVEL and len(labels[-1]) == 2 else 2
     return ".".join(labels[-keep:])
+
+
+def keys_of(run: dict[str, Any]) -> tuple[str, ...]:
+    """The judgements of the businesses the run says the company has; none for a general one, or for a run
+    written before it said the kind."""
+    kind = run.get("kind") or {}
+    return tuple(key for business, keys in BUSINESS_KEYS.items()
+                 if business in (kind.get("kind"), kind.get("also")) for key in keys)
 
 
 def tiers_of(run: dict[str, Any]) -> dict[str, tuple[str, str, bool | None]]:
@@ -167,6 +180,8 @@ def check(text: str, run: dict[str, Any], visible) -> tuple[list[Marker], list[P
     and every quotation of a D source that is not in a paragraph of the voice of customers or
     employees (opinion stated as fact)."""
     known = tiers_of(run)
+    theirs = keys_of(run)
+    of_a_business = {key for keys in BUSINESS_KEYS.values() for key in keys}
     markers: list[Marker] = []
     problems: list[Problem] = []
     for m in MARKER.finditer(text):
@@ -177,6 +192,10 @@ def check(text: str, run: dict[str, Any], visible) -> tuple[list[Marker], list[P
             problems.append(Problem("judgement_malformed", m.start(), m[0][:80], found))
             continue
         markers.append(found)
+        if found.key in of_a_business and found.key not in theirs:
+            problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
+                                    f"{found.key} is a judgement of a property company: the run does not "
+                                    "say this company has that business"))
         problems += _problems(found, m[0], text, known)
         if found.key.startswith("fisher.") and found.value in KEYS.get(found.key, ()) \
                 and found.value != UNKNOWN:

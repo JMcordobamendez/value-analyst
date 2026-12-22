@@ -57,6 +57,7 @@ from valor.citations import Source, sources_of, verify
 from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
 from valor.judgements import parse as parse_marker
 from valor.pdf import text as pdf_text
+from valor.reasons import KIND_NAMES_ES
 from valor.references import RefError, resolve
 from valor.runfile import judgements_of, sha256_file
 from valor.tablesyntax import table_blocks
@@ -74,11 +75,16 @@ TYPES = ("dato", "cita", "juicio", "omision")
 OUTCOMES = ("sostenida", "corregida", "disputada", "no_lo_se")
 VERDICTS = ("respaldada", "no_respaldada", "disputada")
 MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings",
-                   "share_count": "share_counts", "own_cash": "own_cash"}
+                   "share_count": "share_counts", "own_cash": "own_cash", "company_kind": "company_kind",
+                   "printed_measures": "printed_measures"}
+# The printed measures are asked by group, not one by one: the id of the question is the group's place here,
+# so that removing a figure never moves a turn.
+GROUPS = ("debt", "result", "value")
 # The turn of a mandatory question is fixed by the judgement itself, never by its place in a list: removing
 # one override (as the interrogation may ask) must not move the turn of the others. The three offsets are
-# taken: the own cash shares the reading's, and the turn rotates with the id all the same.
-TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 1}
+# taken: the later kinds share them, and the turn rotates with the id all the same.
+TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 1, "company_kind": 2,
+               "printed_measures": 0}
 # The commands whose saved output may back an answer: they only read the store.
 READ_ONLY = ("find", "accounts", "gaps", "metrics", "graham", "latest", "compare", "report-tables", "status")
 # Abbreviations whose full stops end no sentence.
@@ -156,10 +162,12 @@ def squash(text: str) -> str:
 
 def mandatory_items(run: dict[str, Any]) -> list[tuple[str, int]]:
     """The judgements of the run that each need their question, in the order they are dealt to the
-    auditors: the overrides, the readings, the share counts and the own cash, each by id."""
+    auditors: the overrides, the readings, the share counts, the own cash and the kind of company, each by id,
+    then the groups that hold a printed measure."""
     found = judgements_of(run)
-    return [(kind, item["id"]) for kind, key in MANDATORY_KINDS.items()
-            for item in sorted(found[key], key=lambda i: i["id"])]
+    return [(kind, ident) for kind, key in MANDATORY_KINDS.items() for ident in sorted(
+        {GROUPS.index(item["group"]) + 1 for item in found[key]} if kind == "printed_measures"
+        else (item["id"] for item in found[key]))]
 
 
 def turn_of(kind: str, ident: Any) -> int:
@@ -251,11 +259,21 @@ def check_shape(record: Any) -> list[Problem]:
             if positions is not None and not (isinstance(positions, dict)
                                               and all(_text_ok(v) for v in positions.values())):
                 no(f"{rw}.positions", "positions is {\"nota\": text, \"contraria\": text}")
+            falls = r.get("falls")
+            if falls is not None and not (isinstance(falls, list) and all(type(i) is int for i in falls)):
+                no(f"{rw}.falls", "falls is a list of the ids of printed measures")
             evidence = r.get("evidence")
             if evidence is not None and not (isinstance(evidence, list)
                                              and all(isinstance(e, dict) for e in evidence)):
                 no(f"{rw}.evidence", "evidence is a list of objects")
     return bad
+
+
+def _falls(question: dict[str, Any]) -> set[int]:
+    """The printed measures the judge said do not stand, in any round of the question: a later round does not
+    bring one back."""
+    return {i for r in question.get("rounds", []) if r.get("verdict") == "no_respaldada"
+            for i in r.get("falls") or []}
 
 
 def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | None) -> list[Problem]:
@@ -346,7 +364,8 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
             # judgement was removed, and the analyst cannot drop the question to fit the cap).
             # The shape was checked above, so ``final_outcome`` reads rounds of the right type (a question
             # with no rounds has no outcome, and counts).
-            if (item["kind"], item.get("id")) not in present and final_outcome(q)[0] != "no_lo_se":
+            if (item["kind"], item.get("id")) not in present and final_outcome(q)[0] != "no_lo_se" \
+                    and not _falls(q):  # a group emptied by what fell keeps its question, outside the cap
                 for a in askers:
                     asked[(a, "all")] += 1
                     asked[(a, q.get("type"))] += 1
@@ -381,14 +400,35 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
 # ---- the answers: evidence, rounds and the outcome (Task 8) ------------------------------------------
 
 
+def cited_pages(entry: dict[str, Any]) -> list[Any]:
+    """The pages of the PDF a judgement of the run stands on: the one of a share count or an own cash, and
+    every one of a printed measure (its figure or parts, what happened after the close and the definition)."""
+    if not isinstance(entry.get("printed"), list):  # a count or an own cash keeps its figure there
+        return [entry.get("pdf_page")]
+    later = entry.get("later") or {}
+    pages = [*(part.get("page") for part in entry["printed"]), later.get("page"), later.get("quote_page"),
+             entry.get("definition_page")]
+    found = [page for page in pages if page is not None]
+    return sorted(set(found)) if all(type(page) is int for page in found) else found
+
+
+def page_source_text(pdf: Path, entry: dict[str, Any]) -> str:
+    """The text a judgement's source holds: its page, or each page of a printed measure under its number."""
+    if not isinstance(entry.get("printed"), list):  # a count or an own cash keeps its figure there
+        return pdf_text.page_text(pdf, entry.get("pdf_page"))
+    return "\n".join(f"[PDF p. {page}]\n{pdf_text.page_text(pdf, page)}" for page in cited_pages(entry))
+
+
 # The pages a judgement cites, as sources an answer may quote: the name of the source is the prefix and the id
-# (``share-count-1``, ``own-cash-1``), and the value is where the run lists those judgements.
-PAGE_SOURCES = {"share-count": "share_counts", "own-cash": "own_cash"}
+# (``share-count-1``, ``own-cash-1``, ``printed-measure-1``), and the value is where the run lists those
+# judgements.
+PAGE_SOURCES = {"share-count": "share_counts", "own-cash": "own_cash",
+                "printed-measure": "printed_measures"}
 
 
 def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | None:
-    """The page a share count or an own cash of the run cites, as a source an answer may quote:
-    ``share-count-<id>`` or ``own-cash-<id>``. In the audit copy the entry has the text of the page
+    """The pages a judgement of the run cites, as a source an answer may quote: ``share-count-<id>``,
+    ``own-cash-<id>`` or ``printed-measure-<id>``. In the audit copy the entry has the text of the page
     (``text_path``); in the analyst's run it has the PDF, whose page is read here, once, into a file of the
     folder the cache keeps. ``None`` if the run has no such judgement. A page that cannot be read gives a
     source with no text, which verify refuses by its code."""
@@ -402,7 +442,7 @@ def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | No
 
     key = ("judgement-page", ident)
     if key not in cache:
-        pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
+        pdf = Path(str(entry.get("pdf_path") or ""))
         # a PDF that is gone or is not the recorded one is the source itself: verify then says «changed» or
         # «cannot be read», as it does of a document, and not that the run has no text
         cache[key] = Source(ident, "web", str(pdf) if entry.get("pdf_path") else None,
@@ -411,7 +451,7 @@ def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | No
             if sha256_file(pdf) == entry.get("pdf_sha256"):
                 path = Path(cache["_scratch"]) / f"{ident}.txt"
                 try:
-                    path.write_text(pdf_text.page_text(pdf, page), encoding="utf-8")
+                    path.write_text(page_source_text(pdf, entry), encoding="utf-8")
                 except pdf_text.TextError:  # a page the PDF does not have holds no quotation
                     path.write_text("", encoding="utf-8")
                 cache[key] = Source(ident, "web", str(path), sha256_file(path))
@@ -511,6 +551,7 @@ def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, ca
                 out.append(Problem("verdict_missing", where, f"the judge rules {', '.join(VERDICTS)}"))
             if verdict == "no_respaldada" and not (r.get("reason") or "").strip():
                 out.append(Problem("reason_missing", where, "«no respaldada» says why"))
+            out.extend(_fallen_problems(q.get("mandatory"), r, run, where))
             if n < len(rounds) and verdict != "no_respaldada":
                 out.append(Problem("second_round_not_allowed", where,
                                    "a round follows only a «no respaldada»"))
@@ -519,6 +560,23 @@ def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, ca
             out.append(Problem("second_round_missing", f"questions[{q.get('id')}]",
                                "a «no respaldada» answer gets one more round"))
     return out
+
+
+def _fallen_problems(item: Any, r: dict[str, Any], run: dict[str, Any], where: str) -> list[Problem]:
+    """A «no respaldada» on a group of printed measures names those that fall, by the id of each; no other
+    round does. Each is a record of that group, in force or already removed."""
+    falls = r.get("falls")
+    of_group = isinstance(item, dict) and item.get("kind") == "printed_measures"
+    if not (of_group and r.get("verdict") == "no_respaldada"):
+        return [] if falls is None else [Problem(
+            "falls_not_allowed", where, "only a «no respaldada» on a group of printed measures has falls")]
+    if not falls:
+        return [Problem("falls_missing", where, "«no respaldada» on a group of printed measures lists the "
+                                                "ids of those that fail (falls)")]
+    records = [*judgements_of(run)["printed_measures"], *run.get("removed_measures", [])]
+    ids = {e["id"] for e in records if GROUPS.index(e["group"]) + 1 == item.get("id")}
+    return [Problem("fallen_measure_unknown", where, f"{i} is no printed measure of this group, in force or "
+                                                     "removed") for i in falls if i not in ids]
 
 
 def final_outcome(question: dict[str, Any]) -> tuple[str | None, str | None]:
@@ -557,7 +615,7 @@ def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str,
                                                            f"{MIN_WITHDRAWN_WORDS} words at least)"))
         item = q.get("mandatory")
         key = (item.get("kind"), item.get("id")) if item else None
-        if item and key not in present and finals[q.get("id")][0] != "no_lo_se":
+        if item and key not in present and finals[q.get("id")][0] != "no_lo_se" and not _falls(q):
             out.append(Problem("mandatory_question_stale", where,
                                f"the {key[0]} {key[1]} is not in the run, and the question did not end "
                                "«no lo sé»"))
@@ -573,13 +631,19 @@ SHOWN_VERDICT = {"respaldada": "respaldada", "no_respaldada": "no respaldada", "
                  None: "— (sin juez: retirada)"}
 SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "omisión"}
 SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base",
-              "share_count": "recuento de acciones", "own_cash": "caja propia"}
+              "share_count": "recuento de acciones", "own_cash": "caja propia",
+              "company_kind": "tipo de empresa", "printed_measures": "cifras del informe"}
+SHOWN_GROUP = {"debt": "deuda", "result": "resultado", "value": "valor"}
 REMOVE_COMMAND = {"override": "valor override remove", "basis_reading": "valor basis-reading remove",
-                  "share_count": "valor share-count remove", "own_cash": "valor own-cash <company> remove"}
+                  "share_count": "valor share-count remove", "own_cash": "valor own-cash <company> remove",
+                  "company_kind": "valor fetch <company> --kind auto",
+                  "printed_measures": "valor printed-measure <company> remove"}
 NOT_REMOVED = {"override": "override_not_removed", "basis_reading": "basis_reading_not_removed",
-               "share_count": "share_count_not_removed", "own_cash": "own_cash_not_removed"}
+               "share_count": "share_count_not_removed", "own_cash": "own_cash_not_removed",
+               "company_kind": "company_kind_not_removed",
+               "printed_measures": "printed_measure_not_removed"}
 # The kinds whose removal changes what the next run calculates, not the facts a fetch stores.
-NO_FETCH = ("share_count", "own_cash")
+NO_FETCH = ("share_count", "own_cash", "printed_measures")
 # The characters of a cell per printed line, for the lines of the table (``report.row_lines``). The table
 # is printed on portrait pages at 8 pt, where the question column holds 62 to 73 characters a line
 # (measured on the five pages of the Golar LNG interrogation: 559 characters in 9 lines, 493 in 7, 1173
@@ -620,8 +684,11 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
     for n, q in enumerate(record["questions"], start=1):
         outcome, verdict = finals[q["id"]]
         text = q["text"]
-        if q.get("mandatory"):
-            text += f" (obligatoria: {SHOWN_KIND[q['mandatory']['kind']]} {q['mandatory']['id']})"
+        if item := q.get("mandatory"):
+            which = f" {item['id']}"
+            if item["kind"] == "printed_measures":  # its id is a group, not a record
+                which = f", {SHOWN_GROUP[GROUPS[item['id'] - 1]]}"
+            text += f" (obligatoria: {SHOWN_KIND[item['kind']]}{which})"
         ruled = SHOWN_VERDICT[verdict] + (" (segunda ronda)" if len(q["rounds"]) == 2 else "")
         askers = ", ".join(f"{a} ({models[a]})" for a in q["askers"])
         cells = [str(n), cell_text(text), SHOWN_TYPE[q["type"]], cell_text(askers), SHOWN_OUTCOME[outcome],
@@ -701,10 +768,20 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
     judged = judgements_of(run)
     for q in record["questions"]:
         item = q.get("mandatory")
+        if item and item["kind"] == "printed_measures":
+            problems.extend(_still_recorded(q, finals[q["id"]][0], judged["printed_measures"]))
+            continue
         if not item or finals[q["id"]][0] != "no_lo_se":
             continue
         listed = [i for i in judged[MANDATORY_KINDS[item["kind"]]] if i["id"] == item["id"]]
-        if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry
+        if item["kind"] == "company_kind":
+            if listed and _kind_stands(run, audited or ""):
+                problems.append(Problem(NOT_REMOVED[item["kind"]], f"questions[{q['id']}]",
+                                        "the interrogation did not support the kind of company: run "
+                                        f"`{REMOVE_COMMAND[item['kind']]}`, or `--kind` with the right one "
+                                        "(`--also`, `--kind-reason`), and `report-tables --run` again, then "
+                                        "render-note, check-note and this command"))
+        elif listed:  # in force, or removed but its figures still carry it: until fetch drops the entry
             command = REMOVE_COMMAND[item["kind"]]
             # an override or a reading changes the figures a fetch stores; a share count or an own cash
             # only the next run
@@ -716,6 +793,32 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
                                     f"`{command} {item['id']}`, {again} "
                                     "again, then render-note, check-note and this command"))
     return finals, problems
+
+
+def _still_recorded(q: dict[str, Any], outcome: str, records: list[dict[str, Any]]) -> list[Problem]:
+    """The measures of a group question that fell and are still in force: those the judge named; all of the
+    group when the question ends «no lo sé» and none was named."""
+    item = q["mandatory"]
+    fallen = _falls(q)
+    out = []
+    for entry in records:
+        of_group = GROUPS.index(entry["group"]) + 1 == item["id"]
+        if of_group and (entry["id"] in fallen or (not fallen and outcome == "no_lo_se")):
+            out.append(Problem(NOT_REMOVED[item["kind"]], f"questions[{q['id']}]",
+                               f"the interrogation did not support printed measure {entry['id']}: run "
+                               f"`{REMOVE_COMMAND[item['kind']]} {entry['id']}`, `report-tables --run` "
+                               "again, then render-note, check-note and this command"))
+    return out
+
+
+def _kind_stands(run: dict[str, Any], audited: str) -> bool:
+    """Whether the run still says the kind the auditors read. The judgement of the kind has one id and
+    ``--kind auto`` may leave a candidate that has to be answered, so the answer itself is compared, by the
+    words of the identity table: another kind is a removal too. A note without that row cannot tell."""
+    kind = run.get("kind") or {}
+    said = " y ".join(KIND_NAMES_ES[found] for found in (kind.get("kind"), kind.get("also")) if found)
+    mark = " J (respondido a mano:"
+    return mark not in audited or f"| {said}{mark}" in audited
 
 
 def anchor_regex(anchor: str) -> re.Pattern[str]:

@@ -644,3 +644,27 @@ def test_a_version_1_run_ignores_an_annex_the_note_carries(old_analysis):
     text = old_analysis.note.read_text(encoding="utf-8")
     assert "template_version" not in run
     assert template_codes(text + "\n## 12. Anexo técnico\n\nTablas.\n", run) == []
+
+
+@pytest.mark.parametrize("kind, wanted", [
+    (None, []),
+    ({"kind": "general", "also": None}, []),
+    ({"kind": "property_owner", "also": None},
+     ["inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto"]),
+    ({"kind": "developer", "also": "property_owner"},
+     ["inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto", "promotora.ciclo", "promotora.suelo",
+      "promotora.caja"]),
+])
+def test_the_judgements_of_its_kind_are_asked_of_a_note_that_says_its_kind(analysis, kind, wanted):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    if kind is not None:  # a note delivered before has no kind in its run
+        run["kind"] = kind
+    result = Delivery()
+    check_template(text, run, result)
+    missing = [f["message"].split("judgement ")[1].split(" ")[0] for f in result.findings
+               if f["code"] == "judgement_missing"]
+    assert missing == wanted
+    marked = text.replace("## 6. Fosos (Dorsey)\n", "## 6. Fosos (Dorsey)\n\n" + "".join(
+        f"[juicio: {key}=no_lo_se]\n\n" for key in wanted))
+    assert template_codes(marked, run) == []

@@ -72,6 +72,26 @@ company: the company's own or a competitor's, whose count gives its shares in th
 (an entry written by an older run has no company, and is the company's). The mandatory question about a
 competitor's count names the competitor, so that a reader of section 11 knows whose shares it asks about.
 
+A kind set by hand (`judgements.company_kind`) is one question, `"mandatory": {"kind": "company_kind",
+"id": 1}`, asked by auditor C: do the assets, the revenue and the profit by segment of the latest report show
+what the note says this company is?
+
+The printed measures are asked by group. `judgements.printed_measures` gives each entry its `group`; the
+question is `"mandatory": {"kind": "printed_measures", "id": <group>}`: 1 debt, 2 result, 3 value, for the
+groups that hold a measure, asked by auditor A, B and C in that order. Its auditor goes through **every**
+measure of the group and names the ids that fail: is the page of this company, consolidated, and of this
+year? does it print this figure under this name, in this unit? is the definition quoted the one that
+applies? if it has parts, are they all of it, and is none counted twice? does the same report print another
+value for it, and does the note say so? For the three items of the operating result: did it raise the result
+or lower it, and is an «absent» really outside it? For the net asset value: is the basis the one the page
+describes, and is the appraiser the one that signed? does the report print the parent's figure when the note
+uses the one with minorities? For a debt extended after the close: does the passage say which debt and until
+when, and was it inside the three-year figure? For a figure in parts: is each part in the unit of its own
+table? For a development result: does it hold sales of land or of whole premises that nobody recorded?
+Every round with the verdict `no_respaldada` lists in `falls` the ids that fail, and each is removed. The
+pages of an entry are in each copy as `sources/printed-measure-<id>.txt`, and an answer quotes them with
+`"source": "printed-measure-<id>"`.
+
 **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
 question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor
 snapshot`) and cite that id. A new snapshot changes the run: run `valor check-note` again, and before
@@ -217,10 +237,12 @@ A question you were told to record carries `"imposed": true`. In a round, `brief
 
 1. `valor interrogation "<note>" "<run file>"`. Fix every `problems[].code` and run it again. If it answers
    `override_not_removed` (or `basis_reading_not_removed`, `share_count_not_removed` or
-   `own_cash_not_removed`), the interrogation
+   `own_cash_not_removed`, `company_kind_not_removed` or `printed_measure_not_removed`), the interrogation
    did not support that judgement: `valor override remove <id>` (or `valor basis-reading remove <id>`,
-   `valor share-count remove <id>` or `valor own-cash <company> remove <id>`), `valor fetch <TICKER>
-   --years 12` (not after a share count or an own cash),
+   `valor share-count remove <id>`, `valor own-cash <company> remove <id>` or `valor printed-measure
+   <company> remove <id>`; for the kind of company, `valor fetch <company> --kind auto`, or `--kind` with the
+   right one), `valor fetch <TICKER>
+   --years 12` (not after a share count or an own cash), nor after a printed measure,
    `valor report-tables <TICKER> --run "<run file>"` again (it drops section 11; it keeps the peers, the
    window and the category of the run, and lists them in `kept_from_run`), fix the note where its figures
    now say `missing:no_mapping` (after a share count, where the market capitalisation is now

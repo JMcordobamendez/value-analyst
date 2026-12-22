@@ -54,7 +54,7 @@ start with `valor`, and anything else is refused. Read, Grep and Glob are for lo
      "questions": [{"type": "dato|cita|juicio|omision",
                     "anchor": "<the exact sentence, figure or table cell of the note>",
                     "text": "<the question>", "sources": ["<ids you stored, if any>"],
-                    "mandatory": {"kind": "override|basis_reading|share_count|own_cash", "id": <the id you were given>}}]}
+                    "mandatory": {"kind": "override|basis_reading|share_count|own_cash|company_kind|printed_measures", "id": <the id you were given>}}]}
 
 `mandatory` is on each mandatory question you were given, and only on those.
 

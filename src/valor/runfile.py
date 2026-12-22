@@ -33,7 +33,11 @@ CHECK_SUFFIX = ".check.json"
 # word (the mapping overrides, the readings of an accounting-basis change) and the figures a later
 # filing restated. The interrogation asks one mandatory question for each judgement (Plan 4).
 # The own cash of a company that keeps its clients' money is the fifth (Plan 8).
-JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings", "share_counts", "own_cash")
+# A property company adds its kind, answered by hand, and the figures recorded from its report (spec of real
+# estate, F). A run lists these two only when it has any: the run of any other company is as before.
+OPTIONAL_JUDGEMENT_KINDS = ("company_kind", "printed_measures")
+JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings", "share_counts", "own_cash",
+                   *OPTIONAL_JUDGEMENT_KINDS)
 
 
 class RunFileError(Exception):
@@ -86,7 +90,12 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
               params: dict[str, Any], order: list[str], tables: dict[str, str],
               references: dict[str, dict[str, Any]], documents: list[dict[str, Any]],
               snapshots: list[dict[str, Any]], engine: str,
-              judgements: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+              judgements: dict[str, list[dict[str, Any]]] | None = None,
+              kind: dict[str, Any] | None = None,
+              removed_measures: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """``kind``: that of a company that is not ordinary by rule. ``removed_measures``: the id and group of the
+    recorded figures that were removed, which a verdict of the interrogation may still name."""
+    listed = {name: list((judgements or {}).get(name, ())) for name in JUDGEMENT_KINDS}
     return {"format": RUN_FORMAT,
             "template_version": TEMPLATE_VERSION,
             "engine": engine, "company": company, "ticker": ticker,
@@ -95,7 +104,10 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
             "tables": tables, "legend": legend_entries(tables.values()), "references": references,
             "documents": documents,
             "snapshots": snapshots,
-            "judgements": {kind: list((judgements or {}).get(kind, ())) for kind in JUDGEMENT_KINDS}}
+            "judgements": {name: found for name, found in listed.items()
+                           if found or name not in OPTIONAL_JUDGEMENT_KINDS},
+            **({"kind": kind} if kind else {}),
+            **({"removed_measures": removed_measures} if removed_measures else {})}
 
 
 def judgements_of(run: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
@@ -198,6 +210,9 @@ def load_run(path: Path) -> dict[str, Any]:
         _checked_legend(run["legend"], path)
     elif run.get("template_version") == 2:
         raise RunFileError(f"{path}: a version-2 run lacks its 'legend': run "
+                           f"`valor report-tables ... --run {path}` again")
+    if "kind" in run and not (isinstance(run["kind"], dict) and isinstance(run["kind"].get("kind"), str)):
+        raise RunFileError(f"{path}: 'kind' must be the kind of company: run "
                            f"`valor report-tables ... --run {path}` again")
     judgements_of(run)  # a damaged list is this error, not an internal one at the first read
     return run

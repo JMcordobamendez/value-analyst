@@ -56,6 +56,7 @@ from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, legend_entries, mark
 from valor.metrics.blocks import (
+    TOTAL_DEBT,
     client_funds_lines,
     ev_cash_lines,
     ev_cash_val,
@@ -90,6 +91,7 @@ from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.precedence import merge, relabel_events
 from valor.printed import (
+    PrintedMeasure,
     PrintedMeasureError,
     add_printed_measure,
     catalogue,
@@ -99,7 +101,7 @@ from valor.printed import (
     with_printed,
 )
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
-from valor.realestate import KindError, kind_in
+from valor.realestate import GENERAL, Kind, KindError, kind_in
 from valor.reasons import kind_candidate_sentence
 from valor.redact import redact
 from valor.references import build_references
@@ -1575,6 +1577,28 @@ def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
 
 
+def _quotable_measures(ctx: Context, company: Company, kind: Kind) -> list[PrintedMeasure]:
+    """The records of the company its note can quote, those removed too: every one of a property company,
+    only the total debt of any other."""
+    found = printed_measures_for(ctx.store, company.company_id, include_removed=True)
+    return [r for r in found if kind.kind != GENERAL or r.measure == TOTAL_DEBT]
+
+
+def _kind_judgement(kind: Kind) -> list[dict[str, Any]]:
+    """The kind a person answered, as the judgement of the run (spec of real estate, B3): its id is 1."""
+    if not kind.set_by_hand:
+        return []
+    return [{"id": 1, "kind": kind.kind, "also": kind.also, **kind.set_by_hand, "evidence": kind.evidence}]
+
+
+def _measure_judgement(record: PrintedMeasure) -> dict[str, Any]:
+    """A record as the auditors read it in the run: with the group it is asked by, what it is called and,
+    where the name could be read two ways, what it holds."""
+    definition = catalogue()[record.measure]
+    return {**record.as_entry(), "group": definition.group, "label_es": definition.label_es,
+            **({"scope": definition.scope} if definition.scope else {})}
+
+
 def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: every table of the report as Markdown, from the same calls as ``metrics``,
     ``graham``, ``latest`` and ``compare``, so that the note can be checked against it."""
@@ -1621,7 +1645,9 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
          *(c for peer in peers for c in share_counts_for(ctx.store, peer.company.company_id))],
         key=lambda c: c.id)
     owns = own_cash_for(ctx.store, company.company_id)  # the main company's, not a peer's
-    documents = _with_count_pdfs(document_entries(_documents(ctx, company)), [*counts, *owns])
+    records = _quotable_measures(ctx, company, kind)
+    printed = [r for r in records if r.active]
+    documents = _with_count_pdfs(document_entries(_documents(ctx, company)), [*counts, *owns, *printed])
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     identity = _identity(ctx, company, analysis["fiscal_years"])
     made.update(identity_tables(without_tagged_identity(identity, kind), kind))
@@ -1647,7 +1673,12 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 judgements={"overrides": in_force, "restatements": restated_figures(accounts),
                             "basis_readings": readings,
                             "share_counts": [c.as_entry() for c in counts],
-                            "own_cash": [o.as_entry() for o in owns]}))
+                            "own_cash": [o.as_entry() for o in owns],
+                            "company_kind": _kind_judgement(kind),
+                            "printed_measures": [_measure_judgement(r) for r in printed]},
+                kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,
+                removed_measures=[{"id": r.id, "group": catalogue()[r.measure].group}
+                                  for r in records if not r.active]))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values()),
                            "legend": legend_entries(tables.values())}

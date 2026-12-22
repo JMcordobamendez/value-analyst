@@ -20,7 +20,15 @@ from typing import Any
 
 from valor.citations import CITA, split_cita
 from valor.interrogation import RecordError, audited_path, check_record, load_record, record_path
-from valor.judgements import FISHER_POINTS, MANAGEMENT, MARKER, MOAT_SOURCES, VIRTUES, parse
+from valor.judgements import (
+    FISHER_POINTS,
+    MANAGEMENT,
+    MARKER,
+    MOAT_SOURCES,
+    VIRTUES,
+    keys_of,
+    parse,
+)
 from valor.notecheck import note_hash
 from valor.pdfpages import check_review, read_review
 from valor.report import table_base
@@ -127,7 +135,7 @@ def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
     prose = _outside_tables(text)
     keys = {m.key for m in (parse(x[1], x.start(), x.end()) for x in MARKER.finditer(prose))
             if not isinstance(m, str)}
-    for key in REQUIRED_JUDGEMENTS:
+    for key in (*REQUIRED_JUDGEMENTS, *keys_of(run)):
         if key not in keys:
             result.add("judgement_missing", f"the template asks for the judgement {key} "
                                             f"([juicio: {key}=...], «no_lo_se» when there is no evidence)")

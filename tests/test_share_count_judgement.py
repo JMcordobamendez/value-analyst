@@ -22,7 +22,9 @@ def test_the_share_count_is_a_mandatory_kind_dealt_first_to_the_third_auditor():
     assert REMOVE_COMMAND == {"override": "valor override remove",
                               "basis_reading": "valor basis-reading remove",
                               "share_count": "valor share-count remove",
-                              "own_cash": "valor own-cash <company> remove"}
+                              "own_cash": "valor own-cash <company> remove",
+                              "company_kind": "valor fetch <company> --kind auto",
+                              "printed_measures": "valor printed-measure <company> remove"}
 
 
 def test_every_map_of_the_kinds_has_the_same_keys():
@@ -41,7 +43,8 @@ def test_the_guides_and_the_auditor_schema_name_every_kind_and_every_removal_cod
     guide = " ".join((plugin / "skills/value-analyst/references/interrogation.md").read_text(
         encoding="utf-8").split())
     for kind, code in NOT_REMOVED.items():
-        assert f'"{kind}"' in guide and f"`{code}`" in guide and f"`{REMOVE_COMMAND[kind]} <id>`" in guide
+        ident = "" if kind == "company_kind" else " <id>"  # the kind is removed by answering it again
+        assert f'"{kind}"' in guide and f"`{code}`" in guide and f"`{REMOVE_COMMAND[kind]}{ident}`" in guide
     schema = "|".join(MANDATORY_KINDS)
     for name in ("fable", "opus", "sonnet"):
         agent = (plugin / f"agents/value-auditor-{name}.md").read_text(encoding="utf-8")
