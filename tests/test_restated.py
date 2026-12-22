@@ -439,7 +439,9 @@ def test_the_paid_interest_of_insur_tagged_as_a_receipt_is_a_gap_or_the_outflow_
     g = grid(insur[0], INSUR_LEI)
     assert value(g, "interest_paid", 2024) == D("-16.731")
     facts = {(f.line_item, f.fiscal_year): f for f in insur[0].facts(f"lei:{INSUR_LEI}")}
-    assert Flag.RESTATED not in facts["interest_paid", 2024].flags
+    assert value(g, "interest_paid", 2020) == D("-6.435")  # the older report is the one with the receipt
+    for y in (2020, 2024):
+        assert Flag.RESTATED not in facts["interest_paid", y].flags, y
     for y in (2019, 2025):
         assert (g.v("interest_paid", y).value, g.v("interest_paid", y).reason) == (
             None, "paid_tagged_as_receipt"), y

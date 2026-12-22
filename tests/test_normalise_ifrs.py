@@ -429,10 +429,35 @@ def test_a_newer_report_with_the_exact_negation_of_an_outflow_restates_nothing()
     assert paid("16", "-16", "-16").value == Decimal("-16")  # the wrong sign repeated is as wrong
 
 
-@pytest.mark.parametrize("values", [("16", "-17"), ("16", "12", "-16")])
-def test_a_receipt_that_is_not_the_negation_of_the_figure_before_it_is_a_gap(values):
+@pytest.mark.parametrize("values", [("16", "-17"), ("-17", "-16")])
+def test_a_receipt_whose_negation_no_report_gives_is_a_gap(values):
     found = paid(*values)
     assert (found.value, found.reason) == (None, "paid_tagged_as_receipt")
+
+
+def test_a_report_that_gives_both_signs_proves_neither():
+    raw = two_reports() + [flow(PAID, v, Y24) for v in ("16", "-16")]
+    found = by_line(normalise("lei:X", raw, CHART, MAPPING, years=2, source=Source.ESEF_XBRL), 2024)
+    assert (found["interest_paid"].value, found["interest_paid"].status) == (None, Status.CONFLICT)
+
+
+def test_a_receipt_with_another_figure_between_it_and_its_negation_is_set_aside():
+    found = paid("16", "12", "-16")
+    assert found.value == Decimal("-12") and Flag.RESTATED in found.flags
+
+
+@pytest.mark.parametrize("values", [("-6", "6", "7"), ("6", "-6", "7")])
+def test_a_restated_amount_keeps_its_mark_and_history_when_the_first_one_also_came_as_a_receipt(values):
+    found = paid(*values)
+    assert found.value == Decimal("-7") and Flag.RESTATED in found.flags
+    assert found.detail["original_value"] == "-6"
+    assert [h["value"] for h in found.detail["history"]] == ["-6", "-7"]
+
+
+def test_an_amount_restated_after_a_receipt_nobody_gives_as_an_outflow_keeps_its_history():
+    found = paid("-6", "7")
+    assert found.value == Decimal("-7") and Flag.RESTATED in found.flags
+    assert [h["value"] for h in found.detail["history"]] == ["6", "-7"]
 
 
 def test_an_outflow_a_newer_report_changed_is_still_restated():
@@ -440,8 +465,12 @@ def test_an_outflow_a_newer_report_changed_is_still_restated():
     assert found.value == Decimal("-12") and Flag.RESTATED in found.flags
 
 
-def test_an_outflow_after_an_older_receipt_stands():
-    assert paid("-16", "16").value == Decimal("-16")
+def test_an_outflow_after_an_older_receipt_restates_nothing():
+    found = paid("-16", "16")
+    assert (found.value, found.document) == (Decimal("-16"), "R2025")
+    assert Flag.RESTATED not in found.flags
+    assert [(e["document"], e["why"]) for e in found.detail.get("shadowed", [])] == [
+        ("R2024", "paid_tagged_as_receipt")]
 
 
 def test_a_company_of_the_sec_reads_its_paid_interest_as_it_did():

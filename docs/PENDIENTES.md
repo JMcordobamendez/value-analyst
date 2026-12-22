@@ -372,6 +372,8 @@ Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abier
 
 Diseño y plan en la rama `feat/real-estate`. Pruebas previstas: Merlin y Grupo Insur.
 
+- **Signo dudoso sin comprobar:** `acquisitions` de Pluxee en 2024 sale como +62 M EUR (un cobro); no se ha cotejado con el informe.
+
 ## Pruebas con empresas reales
 
 Casos pedidos para contrastar con análisis de terceros, en `pruebas/`. El primero es FRP Holdings

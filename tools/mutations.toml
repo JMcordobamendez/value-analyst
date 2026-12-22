@@ -35259,31 +35259,47 @@ note = "a newer sign flip replaces the outflow"
 [[mutation]]
 task = "re-9"
 file = "src/valor/normalise.py"
-old = "kept[-1].value < 0 and o.value == -kept[-1].value"
-new = "kept[-1].value < 0 and o.value > 0"
-tests = ["tests/test_normalise_ifrs.py"]
-note = "any later receipt is taken for a sign flip"
-
-[[mutation]]
-task = "re-9"
-file = "src/valor/normalise.py"
-old = "kept[-1].value < 0 and o.value == -kept[-1].value"
-new = "o.value == -kept[-1].value"
-tests = ["tests/test_normalise_ifrs.py"]
-note = "an older receipt stands against the newer outflow"
-
-[[mutation]]
-task = "re-9"
-file = "src/valor/normalise.py"
-old = "for o in sorted(obs, key=lambda o: o.filed):"
-new = "for o in sorted(obs, key=lambda o: o.filed, reverse=True):"
-tests = ["tests/test_normalise_ifrs.py"]
-note = "the newest report stands instead of the older"
-
-[[mutation]]
-task = "re-9"
-file = "src/valor/normalise.py"
 old = "    left_out += flipped\n"
 new = ""
 tests = ["tests/test_normalise_ifrs.py"]
 note = "a receipt set aside leaves no trace"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "o.value == -paid.value and"
+new = "o.value > 0 and"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "any receipt is taken for a sign flip"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = " and o.accession != paid.accession"
+new = " "
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a report that gives both signs is read as the outflow"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "o.accession != paid.accession"
+new = "o.filed > paid.filed"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "only a newer receipt is set aside"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "o.accession != paid.accession"
+new = "o.filed < paid.filed"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "only an older receipt is set aside"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "outflows = [o for o in obs if o.value < 0]"
+new = "outflows = obs"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an outflow with a flipped twin is set aside too"

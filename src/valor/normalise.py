@@ -448,14 +448,16 @@ PAID_INTEREST = "interest_paid"
 def _without_sign_flips(
     per_candidate: list[tuple[Candidate, list[Obs]]],
 ) -> tuple[list[tuple[Candidate, list[Obs]]], list[dict[str, str]]]:
-    """The observations less each receipt that is exactly the negation of the outflow an older report gave
-    for the same concept: the older one stands, and nothing was restated. Returns them and their trace."""
+    """The observations less each receipt whose exact negation another report, older or newer, gives as an
+    outflow of the same concept: the outflow stands, and nothing was restated. Returns them and their trace.
+    """
     out: list[tuple[Candidate, list[Obs]]] = []
     left_out: list[dict[str, str]] = []
     for cand, obs in per_candidate:
+        outflows = [o for o in obs if o.value < 0]
         kept: list[Obs] = []
-        for o in sorted(obs, key=lambda o: o.filed):
-            if kept and kept[-1].filed < o.filed and kept[-1].value < 0 and o.value == -kept[-1].value:
+        for o in obs:
+            if any(o.value == -paid.value and o.accession != paid.accession for paid in outflows):
                 left_out.append({"concept": o.concept, "value": str(o.value), "document": o.accession,
                                  "why": PAID_AS_RECEIPT})
             else:
