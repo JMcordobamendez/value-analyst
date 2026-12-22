@@ -163,7 +163,9 @@ Each step names the command it runs; the fields and codes written after a comman
    - `other_current_financial_assets` is not subtracted as cash. When `valor accounts <TICKER> --years 10` gives it
      a figure, the `concept` of its cell (`lines[].values`) says which fed it (the mapping reads
      `ifrs-full:OtherCurrentFinancialAssets`); read the note of the report that describes it. Money held for
-     clients or restricted is `client_funds_assets`, never cash (`references/esef.md`). Override the concept
+     clients or restricted is `client_funds_assets`, never cash (`references/esef.md`). One concept per line
+     and year: if `client_funds_assets` already has a figure in those years, do not override this one onto it;
+     leave it and say so in «Lo que no sé». Override the concept
      (`valor override ... --semantic`) only when the report shows that the whole line is the company's own
      deposits, bills, short-term government bonds or money-market funds; an override replaces the figure of its
      line, it does not add to it: onto `liquid_investments` when that line has no figure in those years,

@@ -92,10 +92,23 @@ def _float_cells(analysis: dict[str, Any]) -> list[dict[str, Any]]:
     return [c or {} for c in cells.values()]
 
 
+def _holds_own_cash(analysis: dict[str, Any], year: int | str | None) -> bool:
+    """An own cash says that there were client funds in its year, and nothing of another. With no ``year``,
+    that of any year does (the series of the second basis is there only when there is a record)."""
+    own = (analysis.get("market") or {}).get("own_cash")
+    if year is not None:
+        return bool(own) and str(own.get("fiscal_year")) == str(year)
+    return bool(own) or "net_debt_own_cash" in ((analysis.get("series") or {}).get("solidity") or {})
+
+
 def has_client_funds(analysis: dict[str, Any], year: int | str | None = None) -> bool:
-    """Whether the company has a client-funds asset line: the float variant has a figure in some year
-    (in ``year`` when given), or it lacks only the obligations (the calculation names the first missing
-    line, the assets)."""
+    """The one rule of the report for «this company has client funds» (in ``year`` when given): it has an
+    own cash, or the year has money on a client funds line (``client_funds_years`` of the analysis). An
+    analysis without that list is read by its float variant: a figure, or only the obligations missing
+    (the calculation names the first missing line, the assets)."""
+    if _holds_own_cash(analysis, year) or any(
+            year is None or str(y) == str(year) for y in analysis.get("client_funds_years", ())):
+        return True
     cells = ((analysis.get("series") or {}).get("solidity") or {}).get("client_float") or {}
     return any(c.get("value") is not None
                or str(c.get("reason") or "").startswith("missing_input:client_funds_obligations")
@@ -226,7 +239,7 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
 
     simple = (CFO_CLIENT_FUNDS_NOTE,) if funds else ()
     own = (analysis.get("market") or {}).get("own_cash") or {}
-    whole = WHOLE_CASH if funds or own else ""  # an own cash makes the other basis one that must be named
+    whole = WHOLE_CASH if funds else ""
     own_yields = own.get("yields") or {}
 
     def year(group: str, key: str) -> dict[str, Any] | None:
@@ -243,8 +256,7 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
         low, high = source.get(f"{key}_range_low"), source.get(f"{key}_range_high")
         return Measure(f"{base} ({fiscal or last})", cell, "pct", ends=(low, high), **more)
 
-    def chain(source: dict[str, Any], tag: str, ev: str, suffix: str = "",
-              extra: tuple[str, ...] = simple) -> list[Measure]:
+    def chain(source: dict[str, Any], tag: str, ev: str, suffix: str = "") -> list[Measure]:
         """The three links of a yield row: the normalised FCF, the same with the whole capex, the simple
         FCF of the year. ``tag`` is the EV in the key, ``ev`` its name in the label."""
         simple_note = SIMPLE_YEAR_NOTE if tag == "adjusted" else SIMPLE_YEAR_BEFORE_LEASES_NOTE
@@ -254,7 +266,7 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
                        f"Rentabilidad FCF normalizado con todo el capex sobre VE {ev}", source,
                        note=TOTAL_CAPEX_NOTE),
                 yield_(f"fcf_simple_yield_{tag}{suffix}_year", f"Rentabilidad FCF simple sobre VE {ev}",
-                       source, note=simple_note, extra=extra)]
+                       source, note=simple_note, extra=simple)]
 
     def growth(name: str, base: str) -> list[Measure]:
         return [Measure(f"{base}, CAGR {n} años", year("growth", f"{name}_cagr{n}"), "pct",
@@ -276,10 +288,9 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
         (growth("eps_diluted", "BPA diluido"), ""),
     ]
     if own:  # own cash leads: it takes the place of the rows that depend on the cash, figure or no figure
-        owned = (CFO_CLIENT_FUNDS_NOTE,)
         plan[2:5] = [
-            (chain(own_yields, "adjusted", "ajustado", "_own_cash", owned), OWN_CASH_ONLY),
-            (chain(own_yields, "conservative", "conservador", "_own_cash", owned), OWN_CASH_ONLY),
+            (chain(own_yields, "adjusted", "ajustado", "_own_cash"), OWN_CASH_ONLY),
+            (chain(own_yields, "conservative", "conservador", "_own_cash"), OWN_CASH_ONLY),
             ([Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_own_cash_ebit"),
                       "net_times")], OWN_CASH_ONLY)]
     first_year = first_stored_year(analysis)

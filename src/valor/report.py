@@ -818,6 +818,13 @@ def with_float(analysis: dict[str, Any], group: str,
     return [*rows, FLOAT_VARIANT] if group == "solidity" and has_client_funds(analysis) else rows
 
 
+def _obligations_missing(analysis: dict[str, Any]) -> bool:
+    """The net float has no figure in any year, and in some year it is the obligations that are missing."""
+    cells = _float_cells(analysis)
+    return all(c.get("value") is None for c in cells) and any(
+        str(c.get("reason") or "").startswith("missing_input:client_funds_obligations") for c in cells)
+
+
 OWN_CASH_HINT = ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, la orden "
                  "`valor own-cash` la registra: con la del último ejercicio, la primera página usa solo la "
                  "caja propia, y las tablas enseñan las dos bases («toda la caja» y «solo caja propia»)")
@@ -836,7 +843,7 @@ OWN_CASH_TWINS = (
 def with_basis(analysis: dict[str, Any], group: str,
                rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
     """The rows of a metrics group with the net float variant (``with_float``), and, in the solidity
-    group, the basis said in the label (a company with client funds or an own cash) and the own-cash
+    group, the basis said in the label (a company with client funds) and the own-cash
     twins right above their rows (only when the analysis holds their series). In the cash group, the rows
     of the working capital are dropped when no year has a figure for either."""
     rows = with_float(analysis, group, rows)
@@ -848,8 +855,7 @@ def with_basis(analysis: dict[str, Any], group: str,
     if group != "solidity":
         return rows
     solidity = (analysis.get("series") or {}).get("solidity") or {}
-    # an own cash of any year has its twin series
-    named = has_client_funds(analysis) or any(twin[0] in solidity for _, twin in OWN_CASH_TWINS)
+    named = has_client_funds(analysis)
     out: list[tuple[str, str, str]] = []
     for key, label, kind in rows:
         out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]
@@ -997,8 +1003,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
         extra = [*backup_notes,
                  *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]
-        if (name == "metrics_solidity" and has_client_funds(analysis)
-                and all(c.get("value") is None for c in _float_cells(analysis))):
+        if name == "metrics_solidity" and _obligations_missing(analysis):
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
@@ -1208,7 +1213,7 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
     market, first_year = analysis["market"], first_stored_year(analysis)
     last = analysis["latest_balance"]["fiscal_year"]
     own = market.get("own_cash") or {}
-    whole = WHOLE_CASH if has_client_funds(analysis) or own else ""
+    whole = WHOLE_CASH if has_client_funds(analysis) else ""
     own_yields = own.get("yields") or {}
     rows: list[Row] = []
     ends: list[int] = []  # the rows after which a group closes: the parts are cut only there
@@ -2124,7 +2129,7 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
     last = (analysis.get("latest_balance") or {}).get("fiscal_year")
     market = analysis.get("market")
     funds = has_client_funds(analysis)
-    whole = WHOLE_CASH if funds or (market or {}).get("own_cash") else ""  # as the market table
+    whole = WHOLE_CASH if funds else ""  # as the market table
     if market:
         read("Precio", None, market.get("price"))
         read("Capitalización", None, market.get("market_cap"))

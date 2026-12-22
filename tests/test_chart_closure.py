@@ -160,8 +160,11 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # and no metric reads it.
 # keyfigures.py (Plan 8, Task 5) picks among growth figures analysis.py already computed, by the id of
 # the line they are about (``growth("revenue", …)``): it names lines and computes nothing from them.
+# reasons.py (Plan 10, part C) names the tagged change of working capital in UNPRINTED_LINES, to hide its
+# row from the report and to word the gap that names it: it computes nothing.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
-              "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py")
+              "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
+              "reasons.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {
