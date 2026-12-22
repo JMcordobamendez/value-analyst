@@ -11,12 +11,12 @@ there (``—``), with the reason.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any
 
 from valor import reasons
-from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
+from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     CFO_CLIENT_FUNDS_NOTE,
     INTEREST_PAID_BASE,
@@ -39,8 +39,10 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
 )
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
+from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
-from valor.model import INSUFFICIENT_HISTORY, Status
+from valor.model import INSUFFICIENT_HISTORY, Flag, Status
+from valor.realestate import GENERAL, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
     JUDGEMENT_TEXT,
@@ -593,6 +595,45 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
                                   for line in lines]}
 
 
+# The lines of the debt the tags give, which a property owner or a mixed company may tag in part only: left
+# out of every table, restatement and reference of its report (spec of real estate, C7).
+TAGGED_DEBT = ("st_debt", "lt_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other",
+               "commercial_paper")
+TAGGED_DEBT_NOTE = ("Las líneas de deuda etiquetadas no se muestran: en una empresa inmobiliaria pueden "
+                    "recoger solo una parte. Deuda financiera total, tomada del informe: {totals}")
+NOT_RECORDED = "sin anotar"
+
+
+def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
+                        printed: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> dict[str, Any]:
+    """The accounts of a property owner or a mixed company without the tagged lines of its debt, and with
+    the note that the balance sheet carries in their place: the recorded total of each year
+    (``detail.printed_measures``). A general company's come back as they are."""
+    if kind.kind == GENERAL:
+        return accounts
+    years: dict[str, list[int]] = {}
+    for year in accounts["fiscal_years"]:
+        entry = printed.get(str(year), {}).get(TOTAL_DEBT)
+        said = NOT_RECORDED
+        if entry is not None:
+            value = signed(entry)
+            said = (f"{spanish(value / MILLION, 1)} "
+                    f"{mark_of(value, Status.PDF_CHECKED_PARTIAL, (Flag.JUDGEMENT,))}")
+        years.setdefault(said, []).append(int(year))
+    totals = "; ".join(f"{said} ({year_ranges(found)})" for said, found in years.items())
+    return {**accounts, "lines": [line for line in accounts["lines"] if line["line_item"] not in TAGGED_DEBT],
+            "tagged_debt_note": TAGGED_DEBT_NOTE.format(totals=totals)}
+
+
+def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
+    """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
+    other measures of them, which carry figures."""
+    if kind.kind == GENERAL:
+        return identity
+    return {**identity, **{key: {line: v for line, v in identity[key].items() if line not in TAGGED_DEBT}
+                           for key in ("concept_changes", "also_reported") if key in identity}}
+
+
 def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:
     """The line named in the note of omitted lines; when the engine gave a reason other than a plain
     absence (an ambiguous concept, say) the reason goes with it, so the gap is not silent."""
@@ -641,6 +682,8 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
                 extra.append(SPLIT_WARNING_ES.format(
                     why=clean(reasons.cell_sentence(f"share_count_check:{check}"))))
             extra += basis_extra((int(y) for y in years), accounts)
+        if statement == "bs" and accounts.get("tagged_debt_note"):
+            extra.append(accounts["tagged_debt_note"])
         out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
                      ends)
     return out

@@ -99,10 +99,19 @@ from valor.printed import (
     with_printed,
 )
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
-from valor.realestate import KindError
+from valor.realestate import KindError, kind_in
 from valor.redact import redact
 from valor.references import build_references
-from valor.report import identity_tables, in_spanish, label_es, report_tables, restrict_years, with_sources
+from valor.report import (
+    identity_tables,
+    in_spanish,
+    label_es,
+    report_tables,
+    restrict_years,
+    with_sources,
+    without_tagged_debt,
+    without_tagged_identity,
+)
 from valor.runfile import (
     RUN_FORMAT,
     RunFileError,
@@ -1588,6 +1597,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
     accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))
+    kind = kind_in(company)  # a property company's tagged debt is in no table, reference or restatement
+    accounts = without_tagged_debt(accounts, kind, (company.detail or {}).get("printed_measures", {}))
     readings = [r.as_entry() for r in readings_for(ctx.store, company.company_id)]
     asc606 = next((r for r in readings if r["event"] == "asc606"), None)
     if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
@@ -1608,7 +1619,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     owns = own_cash_for(ctx.store, company.company_id)  # the main company's, not a peer's
     documents = _with_count_pdfs(document_entries(_documents(ctx, company)), [*counts, *owns])
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
-    made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))
+    identity = _identity(ctx, company, analysis["fiscal_years"])
+    made.update(identity_tables(without_tagged_identity(identity, kind)))
     tables = with_sources(made, documents, [])  # without a run there are no snapshots to list
     run_path = None
     if args.run:
