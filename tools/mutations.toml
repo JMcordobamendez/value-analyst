@@ -15990,8 +15990,8 @@ note = "the evidence is not the latest concept at the latest date"
 [[mutation]]
 task = "p5-7"
 file = "src/valor/realestate.py"
-old = "    if len(totals) > 1:\n        candidate = "
-new = "    if False:\n        candidate = "
+old = "    if len(totals) > 1:\n        if kind == "
+new = "    if False:\n        if kind == "
 tests = ["tests/test_realestate.py"]
 note = "two different total assets at one date still decide the property share"
 
@@ -34243,10 +34243,10 @@ note = "two totals of assets still give a kind"
 [[mutation]]
 task = "re-3"
 file = "src/valor/realestate.py"
-old = "else candidate or {\"kind\": GENERAL})"
-new = "else candidate)"
+old = "        if kind == PROPERTY_OWNER:\n            candidate = "
+new = "        candidate = candidate or {\"kind\": GENERAL}\n        if kind == PROPERTY_OWNER:\n            candidate = "
 tests = ["tests/test_realestate.py"]
-note = "two totals of assets are a silent general"
+note = "two totals of assets stop a company that reaches no edge"
 
 [[mutation]]
 task = "re-3"
@@ -34295,3 +34295,11 @@ old = "key=lambda f: (f.filed, f.end)):"
 new = "key=lambda f: f.filed):"
 tests = ["tests/test_realestate.py"]
 note = "an interim balance passes for the close of the year"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = "f.concept in RAW_SIGNS and f.unit == currency"
+new = "f.concept in RAW_SIGNS"
+tests = ["tests/test_realestate.py"]
+note = "a figure in another currency passes for one of the report"

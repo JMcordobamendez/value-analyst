@@ -103,14 +103,21 @@ def test_no_total_of_assets_proves_nothing():
 @pytest.mark.parametrize(("owned", "inventories", "candidate"), [
     ("9000", "0", {"kind": "property_owner"}),  # over either total: the rule would say owner
     ("9000", "2000", MIXED),
-    ("3000", "3000", MIXED),
-    ("0", "0", {"kind": "general"})])  # two totals are never a silent general
-def test_two_different_totals_of_assets_give_a_candidate_and_never_a_kind(owned, inventories, candidate):
-    two = [f("ifrs-full:Assets", "10001"), *balance(owned=owned, inventories=inventories)]
+    ("6000", "0", {"kind": "property_owner"}),  # reaches its edge only over the smaller total
+    ("3000", "3000", MIXED)])
+def test_two_totals_of_assets_give_a_candidate_when_the_smaller_one_reaches_an_edge(owned, inventories,
+                                                                                    candidate):
+    two = [f("ifrs-full:Assets", "17000"), *balance(owned=owned, inventories=inventories)]
     found = kind_of(two)
     assert told(found) == ("general", None, candidate)
-    assert found.evidence["two_totals_of_assets"] == ["10000", "10001"]
+    assert found.evidence["two_totals_of_assets"] == ["10000", "17000"]
     assert found.evidence["concepts"]["ifrs-full:Assets"] == "10000"  # the smaller: the larger shares
+
+
+@pytest.mark.parametrize("owned", ["0", "900"])  # no property, or some that reaches no edge over either
+def test_two_totals_of_assets_alone_stop_nobody(owned):
+    two = [f("ifrs-full:Assets", "17000"), *balance(owned=owned)]
+    assert told(kind_of(two)) == ("general", None, None)
 
 
 def test_the_same_total_given_twice_is_one_total():
@@ -161,22 +168,32 @@ def test_raw_signs_keep_by_year_the_property_and_the_listed_tags_that_are_not_ze
              f(OTHER_DISTRIBUTIONS, "0", start=this[0], end=this[1]),
              f("ifrs-full:Revenue", "100", start=this[0], end=this[1]),
              f(DISPOSALS, "1", start=date(2025, 1, 1), end=date(2025, 6, 30))]  # half a year: no
-    assert raw_signs(facts) == {
+    assert raw_signs(facts, "EUR") == {
         "2024": {IP: "800", "ifrs-full:GainsOnDisposalsOfInvestmentProperties": "4", BARGAIN: "7"},
         "2025": {IP: "900", REVALUATION: "-50", DISPOSALS: "3"}}
+
+
+@pytest.mark.parametrize("euros_first", [True, False])
+def test_raw_signs_keep_only_the_currency_of_the_report(euros_first):
+    start, end = year(2025)
+    euros = [f(IP, "900"), f(DISPOSALS, "3", start=start, end=end)]
+    forints = [f(IP, "360000", unit="HUF"), f(DISPOSALS, "1200", start=start, end=end, unit="HUF"),
+               f(BARGAIN, "5", start=start, end=end, unit="HUF")]
+    facts = [*euros, *forints] if euros_first else [*forints, *euros]
+    assert raw_signs(facts, "EUR") == {"2025": {IP: "900", DISPOSALS: "3"}}
 
 
 @pytest.mark.parametrize("close_first", [True, False])
 def test_the_property_of_a_year_is_that_of_its_close_not_of_an_interim_balance(close_first):
     both = [f(IP, "900"), f(IP, "100", end=date(2025, 6, 30))]
-    assert raw_signs(both if close_first else both[::-1]) == {"2025": {IP: "900"}}
+    assert raw_signs(both if close_first else both[::-1], "EUR") == {"2025": {IP: "900"}}
 
 
 def test_the_newest_report_gives_the_raw_figure_of_a_year_even_when_it_is_zero():
     start, end = year(2024)
     older = [f(DISPOSALS, "6", start=start, end=end, filed=end), f(IP, "800", end=end, filed=end)]
     newer = [f(DISPOSALS, "0", start=start, end=end, filed=END), f(IP, "850", end=end, filed=END)]
-    assert raw_signs([*newer, *older]) == {"2024": {IP: "850"}}
+    assert raw_signs([*newer, *older], "EUR") == {"2024": {IP: "850"}}
 
 
 # ---------------------------------------------------------------- the answer by hand (B3, B4)
@@ -329,6 +346,14 @@ def test_a_kind_that_the_rule_changes_is_said_in_the_answer_of_the_fetch(tmp_pat
     assert kind_in(store.company(f"lei:{LEI}")).kind == ("property_owner" if then >= 50 else "general")
     _, report = fetch(fetcher, tmp_path, store)
     assert not [n for n in report.notes if "antes" in n]  # said once: now it is the stored one
+
+
+@pytest.mark.parametrize("owned", [0, 5])
+def test_two_totals_of_assets_and_no_edge_reached_leave_no_new_key(tmp_path, owned):
+    second = fact("ifrs-full:Assets", 1001 * 10**6, END)
+    store, report = fetch(property_company(tmp_path, owned=owned, extra=[second]), tmp_path)
+    assert "kind" not in detail(store) and "real_estate" not in detail(store)
+    assert report.kind is None and not [n for n in report.notes if "--kind" in n]
 
 
 def test_the_note_of_a_candidate_is_a_sentence_with_the_shares_and_the_answers(tmp_path):

@@ -118,7 +118,8 @@ def _balance(facts: list[RawFact]) -> tuple[Any, dict[str, Decimal], list[Decima
 
 def kind_of(facts: Iterable[RawFact]) -> Kind:
     """The kind the rule gives, from the facts of the latest annual report. With two totals of assets it gives
-    none: what it would say is a candidate, ``general`` included."""
+    none: what it would say over the smaller one is a candidate, and a company that reaches no edge even there
+    is ``general`` like any other."""
     latest, balance, totals = _balance(list(facts))
     assets = balance.get(ASSETS, 0)
     if assets <= 0:
@@ -136,8 +137,8 @@ def kind_of(facts: Iterable[RawFact]) -> Kind:
     elif owned >= SECOND_SHARE and owned + development >= MIXED_SHARE:
         candidate = {"kind": PROPERTY_OWNER, "also": DEVELOPER}
     if len(totals) > 1:
-        candidate = ({"kind": PROPERTY_OWNER, **(candidate or {})} if kind == PROPERTY_OWNER
-                     else candidate or {"kind": GENERAL})
+        if kind == PROPERTY_OWNER:
+            candidate = {"kind": PROPERTY_OWNER, **(candidate or {})}
         kind = GENERAL
     # cut, never rounded up: the evidence must not show a threshold that was not reached
     shares = {name: str(share.quantize(Decimal("0.0001"), rounding=ROUND_DOWN))
@@ -163,13 +164,15 @@ def resolve(found: Kind, choice: Choice | None, stored: Kind | None, at: str) ->
                    set_by_hand={"reason": choice.reason, "at": at})
 
 
-def raw_signs(facts: Iterable[RawFact]) -> dict[str, dict[str, str]]:
+def raw_signs(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str, str]]:
     """Fiscal year -> {concept: value} of the closed list, zeros left out: the property at the close of the
-    year and the flows of the whole year. The newest report that gives a figure wins."""
+    year and the flows of the whole year, in the currency of the report. The newest report that gives a figure
+    wins."""
     figures: dict[tuple[str, str], Decimal] = {}
     for f in sorted(facts, key=lambda f: (f.filed, f.end)):
         instant = f.concept == INVESTMENT_PROPERTY
-        if f.concept in RAW_SIGNS and (f.start is None if instant else is_annual_duration(f.start, f.end)):
+        if (f.concept in RAW_SIGNS and f.unit == currency
+                and (f.start is None if instant else is_annual_duration(f.start, f.end))):
             figures[str(fiscal_year_label(f.end)), f.concept] = f.value
     out: dict[str, dict[str, str]] = {}
     for (year, concept), value in sorted(figures.items()):

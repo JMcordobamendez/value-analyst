@@ -331,7 +331,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                        "financial": False},
             **({"sources": kept} if kept else {}),
             **({"kind": kind.as_dict()} if said else {}),
-            **({"real_estate": realestate.raw_signs(raw)} if signs else {}),
+            **({"real_estate": realestate.raw_signs(raw, result.currency)} if signs else {}),
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)
