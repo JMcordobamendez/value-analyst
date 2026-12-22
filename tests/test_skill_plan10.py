@@ -24,6 +24,7 @@ def test_step_three_reads_the_note_of_the_unread_financial_assets_before_any_ove
         "`ifrs-full:OtherCurrentFinancialAssets`",
         "read the note of the report that describes it",
         "Money held for clients or restricted is `client_funds_assets`, never cash",
+        "Override the concept onto a cash line (`valor override ... --semantic`) only when",
         "only when the report shows that the whole line is the company's own deposits, bills, short-term "
         "government bonds or money-market funds",
         "an override replaces the figure of its line, it does not add to it",

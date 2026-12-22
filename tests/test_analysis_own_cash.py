@@ -28,7 +28,9 @@ D = Decimal
 # key-by-key diff of the two outputs showed no other key added, removed or changed.
 # Plan 10, part C moved it (was bf3828ba...): `series.cash` gained `wc_change` and `fcf_simple_ex_wc`;
 # without those two keys the digest was the old one.
-APPLE_DIGEST = "367a85b54992bbaa18dbc1350a6616842a4c404bc60d8116ae6a4db4294f8920"
+# The review of the kept price moved it (was 367a85b5...): `market.price.detail` gained `days_old` and
+# `later_sessions`; without those two keys the digest was the old one.
+APPLE_DIGEST = "481c06e4b132605fe96c204635f5e4ee8ef4c1bcb2592f0002fad1c2c1cf5a3d"
 
 
 def test_without_own_cash_the_analysis_is_what_it_was(capsys, tmp_path):

@@ -1,0 +1,81 @@
+"""A price with sessions after it never passes as today's: the analysis says its age, the printed lines and
+titles say it, and so does the footer of the PDF. With the price of the last session nothing changes."""
+
+from dataclasses import replace
+from datetime import date
+
+import pytest
+import test_latest as tl
+from test_analysis import company, facts, quote
+from test_pdfreport import RUN, block, note
+
+from valor.analysis import analyse
+from valor.fx import FxBook
+from valor.latest import latest
+from valor.metrics.graham import graham
+from valor.pdfreport import build_html
+from valor.report import graham_table, latest_market_tables, market_table, summary_figures
+
+FRIDAY = replace(quote(), price_date="2024-03-29")
+AGE = "cotización del 2024-03-29 (de hace 7 días; ha habido sesiones después)"
+
+
+def analysed(today, stored=FRIDAY):
+    return analyse(company(), facts(), stored, FxBook({}), today=today)
+
+
+@pytest.mark.parametrize(("today", "days", "later"), [
+    (date(2024, 3, 29), 0, False), (date(2024, 3, 31), 2, False), (date(2024, 4, 1), 3, False),
+    (date(2024, 4, 2), 4, True), (date(2024, 4, 5), 7, True)],
+    ids=["same_day", "sunday", "monday", "tuesday", "a_week"])
+def test_the_analysis_says_the_age_of_the_price_and_whether_a_weekday_has_passed(today, days, later):
+    detail = analysed(today)["market"]["price"]["detail"]
+    assert (detail.get("days_old"), detail.get("later_sessions")) == (days, later)
+
+
+def test_a_newer_figure_of_the_source_is_a_later_session_whatever_the_calendar_says():
+    seen = {"price": "11", "currency": "USD", "price_date": "2024-04-01"}
+    stored = replace(FRIDAY, detail={"figures": {"2024-04-01": seen}})
+    assert analysed(date(2024, 4, 1), stored)["market"]["price"]["detail"]["later_sessions"] is True
+
+
+def test_a_row_stored_again_for_a_new_figure_keeps_the_day_the_price_was_given():
+    stored = replace(FRIDAY, fetched_at="2024-05-01T10:00:00",
+                     detail={"given_at": "2024-04-01T10:00:00"})
+    assert analysed(date(2024, 5, 2), stored)["market"]["quote"]["fetched_at"] == "2024-04-01T10:00:00"
+
+
+def test_an_old_price_is_dated_in_every_line_and_title_and_never_called_todays():
+    out = analysed(date(2024, 4, 5))
+    market = market_table(out)
+    assert "**Ratios al precio del 2024-03-29 (USD)**" in market and AGE in market
+    assert "precio de hoy" not in market
+    assert AGE in summary_figures(out)
+    assert AGE in graham_table(graham(company(), facts(), FRIDAY, FxBook({}), today=date(2024, 4, 5),
+                                      min_revenue_eur=1))
+
+
+def test_a_price_of_the_last_session_reads_as_before():
+    out = analysed(date(2024, 4, 1))
+    market = market_table(out)
+    assert "**Ratios a precio de hoy (USD)**" in market and "sesiones" not in market
+    assert "sesiones" not in summary_figures(out)
+
+
+def test_the_latest_period_dates_an_old_price_too():
+    stored = tl.quote()  # 2022-10-20, a Thursday
+    recent = latest(tl.company(), tl.annual(), tl.interim(), stored, FxBook({}), tl.CHART, tl.MAPPING,
+                    today=date(2022, 10, 27))
+    assert recent["market"].get("price", {}).get("detail", {}).get("later_sessions") is True
+    analysis = analyse(tl.company(), tl.annual(), stored, FxBook({}), today=date(2022, 10, 27))
+    table = latest_market_tables(recent, analysis)["latest_market"]
+    assert "**Ratios al precio del 2022-10-20 sobre los últimos doce meses (USD)**" in table
+    assert "(de hace 7 días; ha habido sesiones después)" in table and "precio de hoy" not in table
+
+
+def test_the_footer_of_the_pdf_gives_the_date_of_an_old_price():
+    line = f"Precio: 10,00 USD, {AGE}; precio dado a mano"
+    html = build_html(note(block("t", 3), line), RUN)
+    assert f"datos a {RUN['as_of']}, precio del 2024-03-29" in html
+    fresh = build_html(note(block("t", 3), "Precio: 10,00 USD, cotización del 2024-03-29"), RUN)
+    assert f"datos a {RUN['as_of']}" in fresh and "precio del 2024" not in fresh

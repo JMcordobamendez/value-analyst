@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 from metric_support import C, facts_of
 from test_analysis import YEARS, company, facts, quote
+from test_analysis_own_cash import ENTRY
 from test_basis_labels import labels
 from test_pluxee_golden import FLOAT, OFFICIAL, QUOTE, Pluxee
 from test_pluxee_note import PLX_OWN, ST_DEBT
@@ -81,6 +82,37 @@ def test_the_missing_obligations_are_only_said_when_it_is_them_that_are_missing(
         "2023": cell(None, reason="missing_input:client_funds_assets@2023")}
     solidity = metrics_tables(stub)["metrics_solidity"]
     assert "| Float neto (fondos de clientes − obligaciones) | — [1] |" in solidity
+    assert "las obligaciones con clientes no constan" not in solidity
+
+
+def test_an_own_cash_is_still_read_when_the_only_client_funds_line_is_in_conflict():
+    """Else the recorded figure drops out and the hint asks for `valor own-cash`, which refuses it."""
+    firm = company(own_cash={"2023": ENTRY})
+    out = analyse(firm, [*facts(), *facts_of({"client_funds_assets": {2023: CONFLICT}}, years=YEARS)],
+                  quote(), FxBook({}), today=date(2024, 4, 5))
+    assert out["market"].get("own_cash", {}).get("fiscal_year") == 2023
+    assert "net_debt_own_cash" in out["series"]["solidity"]
+
+
+def test_client_funds_tagged_zero_still_allow_an_own_cash():
+    out = analyse(company(own_cash={"2023": ENTRY}),
+                  [*facts(), *facts_of({"restricted_cash": {2023: 0}}, years=YEARS)], quote(), FxBook({}),
+                  today=date(2024, 4, 5))
+    assert "net_debt_own_cash" in out["series"]["solidity"]
+
+
+def test_an_own_cash_of_an_older_year_counts_the_later_restricted_cash_as_client_funds():
+    facts_ = [*facts(), *facts_of({"restricted_cash": {2021: 20, 2023: 20}}, years=YEARS)]
+    out = analyse(company(own_cash={"2021": ENTRY}), facts_, quote(), FxBook({}), today=date(2024, 4, 5))
+    assert out.get("client_funds_years") == [2021, 2023]
+    assert has_client_funds(out, 2023)
+
+
+def test_obligations_that_disagree_are_not_said_to_be_absent():
+    out = analysed(client_funds_assets={y: 20 for y in (2021, 2022, 2023)},
+                   client_funds_obligations={y: CONFLICT for y in YEARS})
+    solidity = metrics_tables(out)["metrics_solidity"]
+    assert "| Float neto (fondos de clientes − obligaciones) |" in solidity
     assert "las obligaciones con clientes no constan" not in solidity
 
 

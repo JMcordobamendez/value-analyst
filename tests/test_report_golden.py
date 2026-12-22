@@ -186,8 +186,9 @@ def test_graham_shows_the_figures_of_the_engine_in_spanish_format_with_their_mar
 
 def test_a_hand_price_that_nothing_confirmed_is_said_under_the_graham_table(report):
     text = report[4]["tables"]["graham"]
-    assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra "
-            "fuente; fuente indicada al darlo: Google Finance") in text
+    # the run is of 2026-10-22: the session of the 21st came after the price
+    assert ("- Precio: cotización del 2026-10-20 (de hace 2 días; ha habido sesiones después); precio dado a "
+            "mano; sin contrastar con otra fuente; fuente indicada al darlo: Google Finance") in text
     assert "precio dado a mano" in report[4]["tables"]["market"]
 
 

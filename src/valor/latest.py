@@ -434,7 +434,8 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
         "ev_ebit_ltm": _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev),
         "ev_with_leases": ev_leases,
         "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases)}
-    return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(),
+    price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
+    return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(), **price,
                      **{k: v.as_dict() for k, v in out.items()}})
 
 
