@@ -51,7 +51,8 @@ with value-investing criteria». The rest stays.
 - `[commands.fetch]`: reads `kind`, `kind.kind`, `kind.also`, `kind.candidate`, `kind.evidence`; errors
   `kind_not_ready`; options `--kind`, `--also`, `--kind-reason`.
 - `[commands.printed-measure]`: reads `id`, `next`, `measure`, `label`, `value`, `parts`, `definition`, `quotes`,
-  `cross_check`; the options `--basis`, `--appraiser`, `--later`, `--later-quote`, `--later-page`; the errors of Task 2.
+  `cross_check`; the options `--basis`, `--appraiser`, `--holders`, `--later`, `--later-quote`, `--later-page`,
+  `--later-until`; the errors of Task 2.
 - `[commands.metrics]`, `[commands.report-tables]`: the block `real_estate` and the two tables of Task 6; error
   `kind_undecided`.
 - `[commands.compare]`: error `kind_not_comparable`.

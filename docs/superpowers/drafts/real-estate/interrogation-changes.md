@@ -14,8 +14,9 @@
 > is the definition quoted the one that applies? if it has parts, are they all of it, and is none counted twice?
 > does the same report print another value for it, and does the note say so?
 > For the three items of the operating result: did it raise the result or lower it, and is an «absent» really outside it?
-> For the net asset value: is the basis the one the page describes, and is the appraiser the one that signed? For a debt extended
-> after the close: does the passage say which debt, and until when?
+> For the net asset value: is the basis the one the page describes, and is the appraiser the one that signed? does the report print the
+> parent's figure when the note uses the one with minorities? For a debt extended after the close: does the passage say which debt and until when, and was it inside
+> the three-year figure? For a figure in parts: is each part in the unit of its own table?
 > For a development result: does it hold sales of land or of whole premises that nobody recorded?
 > A verdict `no_respaldada` lists them in `falls`; each is removed (`printed_measure_not_removed`).
 > The pages of an entry are in each copy as `sources/printed-measure-<id>.txt`, and an answer quotes them with

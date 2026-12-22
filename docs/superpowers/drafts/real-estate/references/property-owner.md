@@ -18,7 +18,7 @@ is left for the shareholder after keeping the rent, and whether each share has m
 | | |
 |---|---|
 | Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains`, `debt_due_3y`, `diluted_shares` (the latest year and the oldest report you have) |
-| If printed | `nav` (the total: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share` |
+| If printed | `nav` (the total, the parent's: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share` |
 | When `distributions` is a gap | `shareholder_distributions`: part of the payment was a return of share premium |
 
 EPRA puts its measures in one table with their pages; the bridges behind it are what you read.

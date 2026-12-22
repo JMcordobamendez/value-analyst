@@ -17,9 +17,10 @@ and marks them as printed.
 - `--part "<figure>@<page>"`, two to eight times, in place of `--value` and `--page`, for a figure printed in pieces: the
   debt due in the next three years, for one. A passage for each. The engine adds; you do not. If the tables use different
   units, each part says its own: `"726,500@70:thousands"`, `"800@72:millions"`.
-- `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`, for `nav` and `nav_per_share`.
-- `--later "<figure>@<page>"`, `--later-quote` and `--later-page`, for `debt_due_3y`: the debt whose maturity was extended after the
-  close. Look for it in the note of subsequent events and in the note of the debt.
+- `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`, for `nav` and `nav_per_share`; `--holders parent|all`, for `nav`. The
+  price buys the parent's part: record the figure attributable to the parent when it is printed, often in a footnote.
+- `--later "<figure>@<page>"`, `--later-quote`, `--later-page` and `--later-until <year>`, for `debt_due_3y`: a debt that is inside the
+  figure and whose maturity was extended after the close beyond the three years. If the new date is still within them, there is nothing to say. Look for it in the note of subsequent events and in the note of the debt.
 - `--url` and `--published` when the PDF came from the web.
 - The rules of a passage are those of a share count. A refusal says what to fix; never trim a passage to pass.
 - To take one back: `valor printed-measure <company> remove <id>`, then `valor report-tables` again.
