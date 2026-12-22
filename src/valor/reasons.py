@@ -10,8 +10,10 @@ Spanish labels and nothing of the report."""
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
 
 from valor.labels import labels_es
 from valor.marks import NO_VALUE
@@ -441,6 +443,44 @@ def explain(code: str) -> str | None:
 
 POSSIBLE_SENTENCE = ("La empresa etiqueta {concept} con un concepto que el motor no lee: el FCF normalizado "
                      "de {year} puede incluir una plusvalía o un deterioro sin corregir.")
+
+
+# The notes of `valor fetch` about the kind of a company (``realestate``).
+KIND_NAMES_ES = {"general": "general", "property_owner": "patrimonialista", "developer": "promotora"}
+KIND_CHANGED = ("El tipo de empresa que dan las cifras ha cambiado: antes {before} ({before_shares}), ahora "
+                "{now} ({now_shares}). Se toma el del informe nuevo.")
+KIND_CANDIDATE = ('El tipo de esta empresa está sin decidir: los inmuebles en alquiler son el {owned} del '
+                  'activo y la promoción (existencias y negocios conjuntos), el {development}. Responde con '
+                  '--kind-reason "…" y una de estas opciones: --kind property_owner --also none (solo '
+                  'patrimonialista), --kind property_owner --also developer o --kind developer --also '
+                  'property_owner (las dos actividades) o --kind general (empresa corriente).')
+KIND_TWO_TOTALS = (" El informe da dos totales de activo distintos ({totals}): las proporciones se calculan "
+                   "con el menor.")
+
+
+def _percent(share: str) -> str:
+    return f"{Decimal(share) * 100:.1f} %".replace(".", ",")
+
+
+def _kind_shares(evidence: Mapping[str, Any]) -> str:
+    if "owned" not in evidence:
+        return "proporciones no guardadas"
+    return f"alquiler {_percent(evidence['owned'])}, promoción {_percent(evidence['development'])}"
+
+
+def kind_changed_sentence(before: str, before_evidence: Mapping[str, Any], now: str,
+                          now_evidence: Mapping[str, Any]) -> str:
+    return KIND_CHANGED.format(before=KIND_NAMES_ES[before], before_shares=_kind_shares(before_evidence),
+                               now=KIND_NAMES_ES[now], now_shares=_kind_shares(now_evidence))
+
+
+def kind_candidate_sentence(evidence: Mapping[str, Any]) -> str:
+    out = KIND_CANDIDATE.format(owned=_percent(evidence["owned"]),
+                                development=_percent(evidence["development"]))
+    if totals := evidence.get("two_totals_of_assets"):
+        out += KIND_TWO_TOTALS.format(
+            totals=" y ".join(f"{Decimal(t):,.0f}".replace(",", ".") for t in totals))
+    return out
 
 
 def judgement_sentence(code: str, year: int | None = None) -> str | None:

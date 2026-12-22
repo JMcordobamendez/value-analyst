@@ -47,6 +47,7 @@ from valor.model import Fact, Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import active_concepts, override_effects, overrides_for
 from valor.pipeline import NoAnnualReports, OutOfScope, _passed, _remove_created
+from valor.reasons import kind_candidate_sentence, kind_changed_sentence
 from valor.store import Company, Store
 
 TWIN_CONFLICT = "conflict:twins"
@@ -198,9 +199,12 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
     company_id = f"lei:{lei}"
     before = store.company(company_id)
     kept = before.detail.get("sources") if before is not None and before.detail else None
-    found = realestate.resolve(realestate.kind_of(latest), choice,
-                               realestate.kind_in(before) if before is not None else None,
+    stored = realestate.kind_in(before) if before is not None else None
+    found = realestate.resolve(realestate.kind_of(latest), choice, stored,
                                (fetched_on or date.today()).isoformat())
+    # The kind the rule gave before and gives no more: asked by nobody, so it has to be said.
+    moved = (stored if stored is not None and choice is None and stored.set_by_hand is None
+             and stored.kind != found.kind else None)
     if before is not None:  # what this fetch is not told, the last one was
         name = name or (before.name if before.name != lei else None)
         ticker = ticker or before.ticker
@@ -213,7 +217,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
                                          accounting_standard="ifrs-full"))
             return _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan,
                               company_id, name or lei, isin, ticker, lei, years, created,
-                              fetched_on or date.today(), found, kept, after_store)
+                              fetched_on or date.today(), found, moved, kept, after_store)
     except BaseException:
         if not store.committed:
             _remove_created(created)
@@ -221,7 +225,8 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
 
 
 def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan, company_id,
-               name, isin, ticker, lei, years, created, fetched_on, kind, kept=None, after_store=None
+               name, isin, ticker, lei, years, created, fetched_on, kind, moved=None, kept=None,
+               after_store=None
                ) -> EsefFetchReport:
     raw = [f for end in window for f in chosen[end].report.facts]
     evidence: dict[str, dict[str, Any]] = {}
@@ -293,9 +298,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     # A general company with nothing to say keeps the detail it had before there were kinds.
     said = kind.kind != realestate.GENERAL or kind.candidate is not None or kind.set_by_hand is not None
     signs = kind.kind != realestate.GENERAL or kind.candidate is not None
+    if moved is not None:
+        notes.append(kind_changed_sentence(moved.kind, moved.evidence, kind.kind, kind.evidence))
     if kind.candidate is not None:
-        notes.append(f"the kind of this company is not settled (candidate: {kind.candidate}): answer with "
-                     "--kind and --kind-reason (--kind general if it is an ordinary company)")
+        notes.append(kind_candidate_sentence(kind.evidence))
     reports = {str(chosen[end].report.fiscal_year): {
         "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
         "country": chosen[end].row.country, "twins": chosen[end].twins,

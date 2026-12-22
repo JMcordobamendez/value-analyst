@@ -15990,8 +15990,8 @@ note = "the evidence is not the latest concept at the latest date"
 [[mutation]]
 task = "p5-7"
 file = "src/valor/realestate.py"
-old = '    if len(values.get(ASSETS, ())) != 1:'
-new = '    if False:'
+old = "    if len(totals) > 1:\n        candidate = "
+new = "    if False:\n        candidate = "
 tests = ["tests/test_realestate.py"]
 note = "two different total assets at one date still decide the property share"
 
@@ -34223,3 +34223,75 @@ new = """    if financial is not None and kind is None:
 """
 tests = ["tests/test_realestate.py"]
 note = "--kind lifts a bank or an insurer"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = "values = units[max(sorted(u for u in units if ASSETS in units[u]), key=lambda u: len(units[u]))]"
+new = "values = {c: {v for found in units.values() for v in found.get(c, ())} for u in units for c in units[u]}"
+tests = ["tests/test_realestate.py"]
+note = "the currencies are mixed in the shares"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = "        kind = GENERAL\n    # cut"
+new = "    # cut"
+tests = ["tests/test_realestate.py"]
+note = "two totals of assets still give a kind"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = "else candidate or {\"kind\": GENERAL})"
+new = "else candidate)"
+tests = ["tests/test_realestate.py"]
+note = "two totals of assets are a silent general"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = "    if moved is not None:\n"
+new = "    if False:\n"
+tests = ["tests/test_realestate.py"]
+note = "a kind the rule changes is not said"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = "choice is None and stored.set_by_hand is None"
+new = "choice is None and stored.set_by_hand is not None"
+tests = ["tests/test_realestate.py"]
+note = "the change of an answered kind is said and that of the rule is not"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = "        return replace(found, kind=stored.kind, also=stored.also, candidate=None,\n                       set_by_hand=stored.set_by_hand)"
+new = "        return stored"
+tests = ["tests/test_realestate.py"]
+note = "a kept answer keeps the old figures"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = "balance = {concept: max(found) for"
+new = "balance = {concept: min(found) for"
+tests = ["tests/test_realestate.py"]
+note = "a concept with two values counts with the smallest"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = "inventories = max(given, key=balance.__getitem__) if given else None"
+new = "inventories = given[0] if given else None"
+tests = ["tests/test_realestate.py"]
+note = "the inventories line hides a larger total"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = "key=lambda f: (f.filed, f.end)):"
+new = "key=lambda f: f.filed):"
+tests = ["tests/test_realestate.py"]
+note = "an interim balance passes for the close of the year"

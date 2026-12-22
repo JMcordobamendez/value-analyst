@@ -32,7 +32,7 @@ MIXED_SHARE = Decimal("0.50")  # owned plus development of a mixed candidate
 
 ASSETS = "ifrs-full:Assets"
 INVESTMENT_PROPERTY = "ifrs-full:InvestmentProperty"
-INVENTORIES = ("ifrs-full:Inventories", "ifrs-full:InventoriesTotal")  # one of them, never both
+INVENTORIES = ("ifrs-full:Inventories", "ifrs-full:InventoriesTotal")  # the larger one, never their sum
 JOINT_VENTURES = "ifrs-full:InvestmentAccountedForUsingEquityMethod"
 # The closed list of B6: the property, its revaluation, its disposals, a bargain purchase and the
 # distributions that are not dividends.
@@ -96,29 +96,35 @@ def choose(kind: str | None, also: str | None, reason: str | None) -> Choice | N
     return Choice(kind, also, reason)
 
 
-def _balance(facts: list[RawFact]) -> tuple[Any, dict[str, Decimal]]:
-    """The day of the latest balance sheet and its figures. A concept given two values there counts with
-    the largest (a candidate too many, never one too few); two totals of assets prove nothing."""
-    if not facts:
-        return None, {}
+def _balance(facts: list[RawFact]) -> tuple[Any, dict[str, Decimal], list[Decimal]]:
+    """The day of the latest balance sheet, its figures in the currency of the report and its totals of
+    assets. The currency is that of the total (with totals in two, the one with more figures there): no share
+    divides one currency by another. A concept given two values counts with the largest and the total with the
+    smallest (a candidate too many, never one too few)."""
     dates = [f.end for f in facts if f.concept == ASSETS and f.start is None]
-    latest = max(dates or [f.end for f in facts])
-    values: dict[str, set[Decimal]] = {}
+    if not dates:
+        return None, {}, []
+    latest = max(dates)
+    units: dict[str, dict[str, set[Decimal]]] = {}
     for f in facts:
         if f.start is None and f.end == latest:
-            values.setdefault(f.concept, set()).add(f.value)
-    if len(values.get(ASSETS, ())) != 1:
-        values.pop(ASSETS, None)
-    return latest, {concept: max(found) for concept, found in values.items()}
+            units.setdefault(f.unit, {}).setdefault(f.concept, set()).add(f.value)
+    values = units[max(sorted(u for u in units if ASSETS in units[u]), key=lambda u: len(units[u]))]
+    totals = sorted(v for v in values[ASSETS] if v > 0)
+    balance = {concept: max(found) for concept, found in values.items()}
+    balance[ASSETS] = totals[0] if totals else Decimal(0)
+    return latest, balance, totals
 
 
 def kind_of(facts: Iterable[RawFact]) -> Kind:
-    """The kind the rule gives, from the facts of the latest annual report."""
-    latest, balance = _balance(list(facts))
+    """The kind the rule gives, from the facts of the latest annual report. With two totals of assets it gives
+    none: what it would say is a candidate, ``general`` included."""
+    latest, balance, totals = _balance(list(facts))
     assets = balance.get(ASSETS, 0)
     if assets <= 0:
         return Kind(GENERAL, None, None, {}, None)
-    inventories = next((c for c in INVENTORIES if c in balance), None)
+    given = [c for c in INVENTORIES if c in balance]
+    inventories = max(given, key=balance.__getitem__) if given else None
     used = [c for c in (INVESTMENT_PROPERTY, inventories, JOINT_VENTURES) if c in balance]
     owned = balance.get(INVESTMENT_PROPERTY, 0) / assets
     development = (balance.get(inventories, 0) + balance.get(JOINT_VENTURES, 0)) / assets
@@ -129,11 +135,17 @@ def kind_of(facts: Iterable[RawFact]) -> Kind:
             candidate = {"also": DEVELOPER}
     elif owned >= SECOND_SHARE and owned + development >= MIXED_SHARE:
         candidate = {"kind": PROPERTY_OWNER, "also": DEVELOPER}
+    if len(totals) > 1:
+        candidate = ({"kind": PROPERTY_OWNER, **(candidate or {})} if kind == PROPERTY_OWNER
+                     else candidate or {"kind": GENERAL})
+        kind = GENERAL
     # cut, never rounded up: the evidence must not show a threshold that was not reached
     shares = {name: str(share.quantize(Decimal("0.0001"), rounding=ROUND_DOWN))
               for name, share in (("owned", owned), ("development", development))}
     evidence = {"date": latest.isoformat(), **shares,
                 "concepts": {c: str(balance[c]) for c in (ASSETS, *used)}}
+    if len(totals) > 1:
+        evidence["two_totals_of_assets"] = [str(t) for t in totals]
     return Kind(kind, None, candidate, evidence, None)
 
 
@@ -155,7 +167,7 @@ def raw_signs(facts: Iterable[RawFact]) -> dict[str, dict[str, str]]:
     """Fiscal year -> {concept: value} of the closed list, zeros left out: the property at the close of the
     year and the flows of the whole year. The newest report that gives a figure wins."""
     figures: dict[tuple[str, str], Decimal] = {}
-    for f in sorted(facts, key=lambda f: f.filed):
+    for f in sorted(facts, key=lambda f: (f.filed, f.end)):
         instant = f.concept == INVESTMENT_PROPERTY
         if f.concept in RAW_SIGNS and (f.start is None if instant else is_annual_duration(f.start, f.end)):
             figures[str(fiscal_year_label(f.end)), f.concept] = f.value

@@ -39,8 +39,8 @@ BARGAIN = "ifrs-full:GainRecognisedInBargainPurchaseTransaction"
 OTHER_DISTRIBUTIONS = "ifrs-full:PaymentsOfOtherEquityInstruments"
 
 
-def f(concept, value, *, start=None, end=END, filed=END):
-    return RawFact(concept, "EUR", start, end, Decimal(value), "r", ESEF_FORM, filed, 2025, "FY")
+def f(concept, value, *, start=None, end=END, filed=END, unit="EUR"):
+    return RawFact(concept, unit, start, end, Decimal(value), "r", ESEF_FORM, filed, 2025, "FY")
 
 
 def balance(*, assets="10000", owned="0", inventories="0", jv="0", end=END):
@@ -95,11 +95,58 @@ def test_only_the_latest_balance_sheet_counts():
     assert told(kind_of([*old, *balance(owned="100")])) == ("general", None, None)
 
 
-def test_two_different_totals_of_assets_or_none_prove_nothing():
-    two = [f("ifrs-full:Assets", "100"), *balance(owned="900")]
-    assert told(kind_of(two)) == ("general", None, None) and kind_of(two).evidence == {}
+def test_no_total_of_assets_proves_nothing():
     assert told(kind_of([f(IP, "900")])) == ("general", None, None)
     assert told(kind_of([])) == ("general", None, None)
+
+
+@pytest.mark.parametrize(("owned", "inventories", "candidate"), [
+    ("9000", "0", {"kind": "property_owner"}),  # over either total: the rule would say owner
+    ("9000", "2000", MIXED),
+    ("3000", "3000", MIXED),
+    ("0", "0", {"kind": "general"})])  # two totals are never a silent general
+def test_two_different_totals_of_assets_give_a_candidate_and_never_a_kind(owned, inventories, candidate):
+    two = [f("ifrs-full:Assets", "10001"), *balance(owned=owned, inventories=inventories)]
+    found = kind_of(two)
+    assert told(found) == ("general", None, candidate)
+    assert found.evidence["two_totals_of_assets"] == ["10000", "10001"]
+    assert found.evidence["concepts"]["ifrs-full:Assets"] == "10000"  # the smaller: the larger shares
+
+
+def test_the_same_total_given_twice_is_one_total():
+    two = [f("ifrs-full:Assets", "10000"), *balance(owned="9000")]
+    assert told(kind_of(two)) == ("property_owner", None, None)
+    assert "two_totals_of_assets" not in kind_of(two).evidence
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_only_the_currency_of_the_report_counts_for_the_shares(first):
+    dollars = [f("ifrs-full:Assets", "11000", unit="USD")]
+    forints = [f(IP, "160000", unit="HUF"), f("ifrs-full:Inventories", "90000", unit="HUF")]
+    euros = balance(owned="400", jv="10")
+    facts = [*dollars, *forints, *euros] if first else [*euros, *forints, *dollars]
+    found = kind_of(facts)
+    assert told(found) == ("general", None, None)
+    assert (found.evidence["owned"], found.evidence["development"]) == ("0.0400", "0.0010")
+    assert "two_totals_of_assets" not in found.evidence
+
+
+def test_a_concept_given_two_values_counts_with_the_largest():
+    for values in (("100", "6000"), ("6000", "100")):
+        facts = [*balance(), *(f(IP, v) for v in values)]
+        assert told(kind_of(facts)) == ("property_owner", None, None)
+
+
+@pytest.mark.parametrize(("inventories", "total"), [("200", "4000"), ("4000", "200")])
+def test_the_larger_of_the_two_inventories_counts(inventories, total):
+    facts = [*balance(owned="6000", inventories=inventories), f("ifrs-full:InventoriesTotal", total)]
+    found = kind_of(facts)
+    assert found.candidate == DEVELOPER_TOO and found.evidence["development"] == "0.4000"
+
+
+def test_an_inventories_line_of_zero_does_not_hide_the_total():
+    facts = [*balance(owned="1500"), f("ifrs-full:Inventories", "0"), f("ifrs-full:InventoriesTotal", "4000")]
+    assert told(kind_of(facts)) == ("general", None, MIXED)
 
 
 # ---------------------------------------------------------------- the raw figures (B6)
@@ -117,6 +164,12 @@ def test_raw_signs_keep_by_year_the_property_and_the_listed_tags_that_are_not_ze
     assert raw_signs(facts) == {
         "2024": {IP: "800", "ifrs-full:GainsOnDisposalsOfInvestmentProperties": "4", BARGAIN: "7"},
         "2025": {IP: "900", REVALUATION: "-50", DISPOSALS: "3"}}
+
+
+@pytest.mark.parametrize("close_first", [True, False])
+def test_the_property_of_a_year_is_that_of_its_close_not_of_an_interim_balance(close_first):
+    both = [f(IP, "900"), f(IP, "100", end=date(2025, 6, 30))]
+    assert raw_signs(both if close_first else both[::-1]) == {"2025": {IP: "900"}}
 
 
 def test_the_newest_report_gives_the_raw_figure_of_a_year_even_when_it_is_zero():
@@ -168,20 +221,20 @@ def test_a_company_without_the_key_is_general():
 
 # ---------------------------------------------------------------- through the fetch
 
-def register(tmp_path, facts):
-    cache = tmp_path / "cache"
+def register(tmp_path, facts, name="cache"):
+    cache = tmp_path / name
     item = filing_item(END)
     seed_cache(cache, URL_FILINGS.format(lei=LEI), page([item]), "2026-10-31")
     seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(facts), "2026-10-31")
     return CachedFetcher(cache, offline=True)
 
 
-def property_company(tmp_path, *, owned=60, inventories=20, extra=()):
+def property_company(tmp_path, *, owned=60, inventories=20, extra=(), name="cache"):
     """A synthetic company of 1000 million of assets, ``owned`` and ``inventories`` in per cent of it."""
     start, end = year(2025)
     lines = [fact(IP, owned * 10**7, end), fact("ifrs-full:Inventories", inventories * 10**7, end),
              fact(REVALUATION, -5 * 10**6, end, start=start)]
-    return register(tmp_path, statements(2025, revenue=100, assets=1000, extra=[*lines, *extra]))
+    return register(tmp_path, statements(2025, revenue=100, assets=1000, extra=[*lines, *extra]), name)
 
 
 def fetch(fetcher, tmp_path, store=None, lei=LEI, **kw):
@@ -247,6 +300,52 @@ def test_an_answer_clears_the_candidate_and_is_kept_by_the_next_fetch(tmp_path, 
         assert kind["evidence"]["development"] == "0.2000"  # the figures are read again
         assert report.kind == kind
     assert ("real_estate" in detail(store)) == (given != "general")
+
+
+def test_the_figures_of_a_kept_answer_are_those_of_the_new_report(tmp_path):
+    store, _ = fetch(property_company(tmp_path), tmp_path, kind="property_owner", kind_reason="r")
+    _, report = fetch(property_company(tmp_path, owned=5, inventories=30, name="next"), tmp_path, store)
+    kind = detail(store)["kind"]
+    assert kind["kind"] == "property_owner"  # an answer by hand does not move
+    assert (kind["evidence"]["owned"], kind["evidence"]["development"]) == ("0.0500", "0.3000")
+    assert detail(store)["real_estate"]["2025"][IP] == "50000000"
+    assert not [n for n in report.notes if "antes" in n]
+
+
+@pytest.mark.parametrize(("first", "then", "expected"), [
+    (60, 49, ["antes patrimonialista (alquiler 60,0 %, promoción 4,0 %)",
+              "ahora general (alquiler 49,0 %, promoción 4,0 %)"]),
+    (60, 0, ["antes patrimonialista (alquiler 60,0 %, promoción 4,0 %)",
+             "ahora general (alquiler 0,0 %, promoción 4,0 %)"]),
+    (5, 60, ["antes general (proporciones no guardadas)",
+             "ahora patrimonialista (alquiler 60,0 %, promoción 4,0 %)"])])
+def test_a_kind_that_the_rule_changes_is_said_in_the_answer_of_the_fetch(tmp_path, first, then, expected):
+    store, report = fetch(property_company(tmp_path, owned=first, inventories=4), tmp_path)
+    assert not [n for n in report.notes if "antes" in n]  # a first fetch has nothing to compare with
+    fetcher = property_company(tmp_path, owned=then, inventories=4, name="next")
+    _, report = fetch(fetcher, tmp_path, store)
+    notes = [n for n in report.notes if "antes" in n]
+    assert len(notes) == 1 and all(part in notes[0] for part in expected), report.notes
+    assert kind_in(store.company(f"lei:{LEI}")).kind == ("property_owner" if then >= 50 else "general")
+    _, report = fetch(fetcher, tmp_path, store)
+    assert not [n for n in report.notes if "antes" in n]  # said once: now it is the stored one
+
+
+def test_the_note_of_a_candidate_is_a_sentence_with_the_shares_and_the_answers(tmp_path):
+    _, report = fetch(property_company(tmp_path), tmp_path)
+    (note,) = [n for n in report.notes if "--kind" in n]
+    assert "60,0 %" in note and "20,0 %" in note and "{" not in note and "--kind-reason" in note
+    for options in ("--kind property_owner --also none", "--kind property_owner --also developer",
+                    "--kind developer --also property_owner", "--kind general"):
+        assert options in note
+    assert "dos totales" not in note
+
+
+def test_the_note_of_two_totals_of_assets_says_both(tmp_path):
+    second = fact("ifrs-full:Assets", 1001 * 10**6, END)
+    _, report = fetch(property_company(tmp_path, extra=[second]), tmp_path)
+    (note,) = [n for n in report.notes if "--kind" in n]
+    assert "dos totales de activo distintos (1.000.000.000 y 1.001.000.000)" in note
 
 
 def test_kind_auto_goes_back_to_the_rule(tmp_path):
