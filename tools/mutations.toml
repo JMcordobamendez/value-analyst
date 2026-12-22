@@ -33332,7 +33332,31 @@ note = "the last words of the company are not asked"
 [[mutation]]
 task = "footer-1"
 file = "src/valor/pdfreport.py"
-old = '''old = next(filter(None, map(OLD_PRICE.search, run.get("tables", {}).values())), None)'''
+old = '''old = next(filter(None, map(_PRICE_ROW.search, run.get("tables", {}).values())), None)'''
 new = '''old = OLD_PRICE.search(text)'''
 tests = ["tests/test_price_age.py"]
 note = "the prose sets the price date of the footer"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfreport.py"
+old = '''re.compile(r"^- Precio: .*?" + OLD_PRICE.pattern, re.M)'''
+new = '''re.compile(OLD_PRICE.pattern, re.M)'''
+tests = ["tests/test_price_age.py"]
+note = "a typed reason inside a table sets the price date of the footer"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''(\\-|[/‐–—])'''
+new = '''(\\-|[‐–—])'''
+tests = ["tests/test_pdfcheck.py"]
+note = "a name that breaks after a slash is refused"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''{pattern}(?!\d)'''
+new = '''{pattern}'''
+tests = ["tests/test_pdfcheck.py"]
+note = "pág. 1 de 30 passes as pág. 1 de 3 (the row of p3-15 no longer applies)"

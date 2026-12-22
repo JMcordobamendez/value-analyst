@@ -418,7 +418,8 @@ def test_the_page_number_of_the_footer_must_be_the_page_and_the_total():
 IBM = "INTERNATIONAL BUSINESS MACHINES CORPORATION"
 LONG_NAME = "THE VERY LONG AND EXTRAORDINARILY DIVERSIFIED INTERNATIONAL HOLDINGS COMPANY OF AMERICA INC"
 HYPHENATED = "CONSOLIDATED TRANSCONTINENTAL-PHARMACEUTICAL-BIOTECHNOLOGICAL-MANUFACTURING CORPORATION"
-AGED = "cotización del 2024-03-29 (de hace 7 días; ha habido sesiones después)"
+AGED = "- Precio: 12,32 EUR, cotización del 2024-03-29 (de hace 7 días; ha habido sesiones después)"
+SLASHED = "THE CONSOLIDATED TRANSCONTINENTAL/PHARMACEUTICAL/BIOTECHNOLOGICAL/MANUFACTURING CORP"
 SMALL = note(block("a", 3), block("w", 3, columns=10))  # a portrait page and a landscape one
 
 
@@ -430,8 +431,8 @@ def footer_findings(printed_as, judged_as):
 
 
 @pytest.mark.parametrize("tables", [{}, {"market": AGED}], ids=["one_date", "price_date_too"])
-@pytest.mark.parametrize("company", ["Acme Corp", IBM, LONG_NAME, HYPHENATED],
-                         ids=["fits", "ibm", "long", "hyphenated"])
+@pytest.mark.parametrize("company", ["Acme Corp", IBM, LONG_NAME, HYPHENATED, SLASHED],
+                         ids=["fits", "ibm", "long", "hyphenated", "slashed"])
 def test_a_footer_whose_boxes_wrap_is_read_box_by_box(company, tables):
     run = {**RUN, "company": company, "tables": tables}
     assert footer_findings(run, run)[0] == []

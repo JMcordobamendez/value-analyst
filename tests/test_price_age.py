@@ -88,3 +88,22 @@ def test_the_footer_takes_the_price_date_from_the_tables_of_the_run_never_from_t
     assert f"datos a {RUN['as_of']}, precio del 2024-03-29" in footer_of(old, prose)
     for tables in ({}, {"market": market_table(analysed(date(2024, 4, 1)))}):  # no price; the last one
         assert f'content: "datos a {RUN["as_of"]}";' in footer_of(tables, prose)
+
+
+def test_a_reason_typed_into_a_table_of_the_run_does_not_date_the_price_of_the_footer():
+    reason = "- Ajuste: con la cotización del 2020-01-02 (de hace 5 días; ha habido sesiones después)"
+    fresh = market_table(analysed(date(2024, 4, 1)))
+    assert f'content: "datos a {RUN["as_of"]}";' in footer_of({"overrides": reason, "market": fresh})
+
+
+def test_every_table_with_the_price_row_dates_the_footer():
+    out = analysed(date(2024, 4, 5))
+    recent = latest(tl.company(), tl.annual(), tl.interim(), tl.quote(), FxBook({}), tl.CHART, tl.MAPPING,
+                    today=date(2022, 10, 27))
+    trailing = latest_market_tables(recent, analyse(tl.company(), tl.annual(), tl.quote(), FxBook({}),
+                                                    today=date(2022, 10, 27)))["latest_market"]
+    by_graham = graham(company(), facts(), FRIDAY, FxBook({}), today=date(2024, 4, 5),
+                       min_revenue_eur=1)
+    for table, day in ((summary_figures(out), "2024-03-29"), (market_table(out), "2024-03-29"),
+                       (graham_table(by_graham), "2024-03-29"), (trailing, "2022-10-20")):
+        assert f"precio del {day}" in footer_of({"one": table})
