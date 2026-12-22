@@ -2304,8 +2304,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("rest", nargs="+")
     s.add_argument("--fiscal-year", type=int, help="the fiscal year the figure is of")
     s.add_argument("--amount", help="the amount in the scale (548, 1.2): digits and at most a decimal point, "
-                                    "no marks of thousands; a figure the page splits with a plain "
-                                    "space (1 548) cannot be quoted: quote a sentence that writes it whole")
+                                    "no marks of thousands; a figure the page groups with spaces (1 548) "
+                                    "is quoted with a no-break space (U+00A0) between its groups")
     s.add_argument("--scale", help="units, thousands, millions or billions")
     s.add_argument("--pdf", help="the annual report, a PDF with a text layer")
     s.add_argument("--page", type=int, help="the page of the PDF that prints the figure")

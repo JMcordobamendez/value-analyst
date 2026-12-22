@@ -344,3 +344,11 @@ def test_a_pdf_cited_by_a_count_and_by_an_own_cash_is_listed_once():
     listed = _with_count_pdfs([], [same, other, same])
     assert listed == [{"id": digest, "kind": "pdf_report", "url": f"pdf:{digest}", "filed": None,
                        "text_path": None, "text_sha256": None} for digest in ("a" * 64, "b" * 64)]
+
+
+def test_the_help_of_the_amount_says_how_a_grouped_figure_is_quoted(capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "1000")  # argparse would break «no-break» at its hyphen
+    with pytest.raises(SystemExit):
+        main(["own-cash", "--help"])
+    said = " ".join(capsys.readouterr().out.split())
+    assert "no-break space (U+00A0)" in said and "cannot be quoted" not in said

@@ -363,6 +363,10 @@ Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abier
 - **Nota de «otra deuda sin leer» en un override:** se calla si el total es menor que la parte más la deuda a corto (800 +
   250 de un total frente a un override de 600), y sale de más si el concepto elegido incluye arrendamientos y el total no,
   o si el trimestral etiqueta a 0 la otra deuda. Son combinaciones forzadas; la cifra no cambia.
+- **Cifra agrupada con un hueco ancho** (`own-cash` y `printed-measure`): si la página separa los millares con 0,45 em
+  o más (texto justificado), no se marca como grupo y ya no se puede anotar ni con espacio duro ni con normal.
+- **Punto de millares tecleado como decimal:** `235.11` sobre «235.110» graba mil veces menos; solo pasa si quien
+  teclea recorta el cero. Arreglo: en dinero y acciones, no casar `N.NNN` con menos de tres decimales tecleados.
 
 ## 8. REIT y promotoras residenciales (diseño cerrado, sin construir)
 

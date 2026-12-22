@@ -26549,8 +26549,8 @@ note = "no word is marked as joined"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/pagequote.py"
-old = '''.replace("\\ ", f"[ {JOINED}]")'''
-new = '''.replace("\\ ", " ")'''
+old = '''(" " if column else f"[ {JOINED}]")'''
+new = '''" "'''
 tests = ["tests/test_owncash.py"]
 note = "a space of the quotation matches only a plain space"
 
@@ -26817,8 +26817,8 @@ note = "files are deleted whatever the commit"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/pagequote.py"
-old = '''re.escape(typed).replace'''
-new = '''(typed).replace'''
+old = '''+ re.escape(right)'''
+new = '''+ right'''
 tests = ["tests/test_owncash.py"]
 note = "the quotation is a regex"
 
@@ -34315,24 +34315,24 @@ note = "the pair is checked again under the write lock"
 [[mutation]]
 task = "re-2"
 file = "src/valor/pagequote.py"
-old = '''HEAD_GROUP = re.compile(rf"\d{{1,3}}'''
-new = '''HEAD_GROUP = re.compile(rf"\d{{1,4}}'''
+old = '''HEAD_GROUP = re.compile(r"\d{1,3}")'''
+new = '''HEAD_GROUP = re.compile(r"\d{1,4}")'''
 tests = ["tests/test_pagequote.py"]
 note = "the head of a group has at most three digits"
 
 [[mutation]]
 task = "re-2"
 file = "src/valor/pagequote.py"
-old = '''TAIL_GROUP = re.compile(rf"\d{{3}}'''
-new = '''TAIL_GROUP = re.compile(rf"\d{{3}}\d*'''
+old = '''TAIL_GROUP = re.compile(r"\d{3}(?:[.,]\d+)?")'''
+new = '''TAIL_GROUP = re.compile(r"\d{3}\d*(?:[.,]\d+)?")'''
 tests = ["tests/test_pagequote.py"]
 note = "a group of thousands has exactly three digits"
 
 [[mutation]]
 task = "re-2"
 file = "src/valor/pagequote.py"
-old = '''\d{{3}})*(?:[.,]\d+)?")'''
-new = '''\d{{3}})*")'''
+old = '''TAIL_GROUP = re.compile(r"\d{3}(?:[.,]\d+)?")'''
+new = '''TAIL_GROUP = re.compile(r"\d{3}")'''
 tests = ["tests/test_pagequote.py"]
 note = "the last group may carry a decimal part"
 
@@ -34419,26 +34419,10 @@ note = "parts of mixed signs are not added"
 [[mutation]]
 task = "re-2"
 file = "src/valor/pagequote.py"
-old = '''typed = normalise_for_match(GROUP_SPACES.sub(JOINED, quote))'''
-new = '''typed = normalise_for_match(quote)'''
+old = '''typed = normalise_for_match(GROUP_SPACES.sub(JOINED, fold(quote)))'''
+new = '''typed = normalise_for_match(fold(quote))'''
 tests = ["tests/test_pagequote.py"]
 note = "a typed group space does not fuse two columns"
-
-[[mutation]]
-task = "re-2"
-file = "src/valor/pagequote.py"
-old = '''HEAD_GROUP = re.compile(rf"\d{{1,3}}(?:[{GROUP_SPACE_CHARS}]\d{{3}})*")'''
-new = '''HEAD_GROUP = re.compile(r"\d{1,3}")'''
-tests = ["tests/test_pagequote.py"]
-note = "a head may hold a group space"
-
-[[mutation]]
-task = "re-2"
-file = "src/valor/pagequote.py"
-old = '''TAIL_GROUP = re.compile(rf"\d{{3}}(?:[{GROUP_SPACE_CHARS}]\d{{3}})*(?:[.,]\d+)?")'''
-new = '''TAIL_GROUP = re.compile(r"\d{3}(?:[.,]\d+)?")'''
-tests = ["tests/test_pagequote.py"]
-note = "a tail may hold a group space"
 
 [[mutation]]
 task = "re-2"
@@ -34611,3 +34595,19 @@ old = '''return repaid > part * (1 + TOTAL_TOLERANCE)'''
 new = '''return repaid > part * 3'''
 tests = ["tests/test_untagged_debt.py"]
 note = "a schedule of twice the debt shown goes without a note"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/pagequote.py"
+old = '''column = JOINED in typed and left[-1:].isdigit() and right[:1].isdigit()'''
+new = '''column = False'''
+tests = ["tests/test_pagequote.py"]
+note = "two columns grouped with spaces are two figures"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/pagequote.py"
+old = '''GROUP_SPACES.sub(JOINED, fold(quote)))'''
+new = '''GROUP_SPACES.sub(JOINED, quote))'''
+tests = ["tests/test_pagequote.py"]
+note = "an invisible mark does not hide a typed group space"

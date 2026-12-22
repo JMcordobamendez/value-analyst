@@ -30,9 +30,8 @@ RUN = re.compile(rf"\d+(?:[{_SEP}]\d+)*")
 GLUED = re.compile(rf"(?<![\w\-{_SEP}])\d")
 # A plain space between two runs may be a mark of thousands only between a head group (1 to 3 digits, no
 # separator of its own) and a tail that is a group of three, with at most one decimal part
-# either side may itself be grouped with group spaces, as a quotation that mixes both kinds of space is
-HEAD_GROUP = re.compile(rf"\d{{1,3}}(?:[{GROUP_SPACE_CHARS}]\d{{3}})*")
-TAIL_GROUP = re.compile(rf"\d{{3}}(?:[{GROUP_SPACE_CHARS}]\d{{3}})*(?:[.,]\d+)?")
+HEAD_GROUP = re.compile(r"\d{1,3}")
+TAIL_GROUP = re.compile(r"\d{3}(?:[.,]\d+)?")
 WORD_TAIL = re.compile(r"[^\W\d_]-$")  # «nov-26»: the digits end a word and head no figure
 # The match folds the spaces of the groups of a figure into plain spaces, which also separate two columns, so
 # they are marked before it (those that survive inside a word; the others are marked by their geometry).
@@ -144,8 +143,13 @@ def _whole_figures(quote: str, marked: str) -> bool:
     one of ``occurs`` (it does not start or end inside a word or a number), and the mark of a group is
     neither a space nor an opening or closing mark, so a quotation cannot start right after ``<digit>``
     plus the mark nor end right before the mark plus ``<digit>``: the two boundaries come from that."""
-    typed = normalise_for_match(GROUP_SPACES.sub(JOINED, quote))  # a typed group space is a group only
-    tolerant = re.escape(typed).replace("\\ ", f"[ {JOINED}]")
+    typed = normalise_for_match(GROUP_SPACES.sub(JOINED, fold(quote)))  # a typed group space is a group only
+    words = typed.split(" ")
+    tolerant = re.escape(words[0])
+    for left, right in pairwise(words):
+        # in a quotation that types its groups, a plain space between two digits is between two columns
+        column = JOINED in typed and left[-1:].isdigit() and right[:1].isdigit()
+        tolerant += (" " if column else f"[ {JOINED}]") + re.escape(right)
     pattern = re.compile(
         r"(?<![^\s(\[\"])" + tolerant + r"(?=$|[\s)\]\"]|[.,;:!?](?!\w))")
     return pattern.search(marked) is not None
@@ -182,6 +186,12 @@ def check_on_page(pdf: Path, page: int, quotes: Sequence[str], backs: str) -> No
                                  f"{pdf.name}: quote the words as the page "
                                  "prints them")
         if not _whole_figures(quote, marked):
+            plain = GROUP_SPACES.sub(" ", fold(quote))
+            if plain != fold(quote) and _whole_figures(plain, marked):
+                raise PageQuoteError("page_figure_not_quoted",
+                                     f"{quote!r} types a no-break space (U+00A0) where page {page} of "
+                                     f"{pdf.name} does not group figures: type a plain space between "
+                                     "separate columns")
             raise PageQuoteError("page_figure_not_quoted", f"{quote!r} starts or ends inside a figure the "
                                  "page prints in groups: quote the whole figure")
 
