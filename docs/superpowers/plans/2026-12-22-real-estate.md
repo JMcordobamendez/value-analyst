@@ -81,7 +81,7 @@ Lines are estimates for code and tests together.
 | 14 acceptance | none (tests) | 350 | sonnet |
 | 15 two paid notes | none | - | controller |
 
-About 7,400 lines, 13 implementer tasks and two of the controller.
+About 7,400 lines, 14 implementer tasks and two of the controller.
 
 ---
 
