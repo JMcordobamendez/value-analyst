@@ -29181,16 +29181,16 @@ note = "the investments term reads the assets line"
 [[mutation]]
 task = "p9-7"
 file = "src/valor/analysis.py"
-old = '''             possible_adjustments=(company.detail or {}).get("possible_adjustments"))'''
-new = '''             possible_adjustments=None)'''
+old = '''             possible_adjustments=(company.detail or {}).get("possible_adjustments"),'''
+new = '''             possible_adjustments=None,'''
 tests = ["tests/test_fcf_possible.py"]
 note = "analyse drops the stored scan"
 
 [[mutation]]
 task = "p9-7"
 file = "src/valor/compare.py"
-old = '''                 possible_adjustments=(entry.company.detail or {}).get("possible_adjustments"))'''
-new = '''                 possible_adjustments=None)'''
+old = '''                 possible_adjustments=(entry.company.detail or {}).get("possible_adjustments"),'''
+new = '''                 possible_adjustments=None,'''
 tests = ["tests/test_fcf_possible.py"]
 note = "compare drops the stored scan"
 
@@ -34074,7 +34074,7 @@ note = "a part's own scale wins over --scale"
 
 [[mutation]]
 task = "re-2"
-file = "src/valor/printed.py"
+file = "src/valor/calc.py"
 old = '''return -value if entry["effect"] == "lowers" else value'''
 new = '''return value'''
 tests = ["tests/test_printed.py"]
@@ -34863,3 +34863,91 @@ old = ", \"kind_refused\", \"kind_not_ready\"]"
 new = "]"
 tests = ["tests/test_skill_contract.py"]
 note = "the contract does not list the refusals of the kind"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/blocks.py"
+old = "if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:"
+new = "if g.real_estate and g.v(\"lt_debt\", y).value is None:"
+tests = ["tests/test_recorded_debt.py"]
+note = "the tagged debt is read when a record exists"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/blocks.py"
+old = "    name = f\"financial_debt@{y}\"\n    if g.real_estate or"
+new = "    name = f\"financial_debt@{y}\"\n    if (early := unread_debt(g, y)) is not None:\n        return replace(early, name=name)\n    if g.real_estate or"
+tests = ["tests/test_recorded_debt.py"]
+note = "the guard of the tagged lines is asked before the kind"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/calc.py"
+old = "return -value if entry[\"effect\"] == \"lowers\" else value"
+new = "return value"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "an item that lowers is subtracted as one that raises"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/real_estate.py"
+old = "lambda ebit, da, value, ventures, gains: ebit + da - value - ventures - gains"
+new = "lambda ebit, da, value, ventures, gains: ebit - value - ventures - gains"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "depreciation is left out of the operating result"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/real_estate.py"
+old = "if OTHER_DISTRIBUTIONS in g.raw.get(y, {}):"
+new = "if False:"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the dividends paid stand for all the distributions"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/real_estate.py"
+old = "return entry is None or entry[\"effect\"] == \"absent\""
+new = "return False"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a property carried at cost has a yield"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/real_estate.py"
+old = "if g.kind.also is not None else None"
+new = "if g.kind.kind != \"property_owner\" else None"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a mixed company with kind and also swapped is an owner"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/real_estate.py"
+old = "    out[\"fcf_contrast\"] = None"
+new = "    pass"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the contrast of the ruled out FCF is shown"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/graham.py"
+old = "    if g.real_estate:\n"
+new = "    if False:\n"
+tests = ["tests/test_recorded_debt.py"]
+note = "Graham reads the tagged long-term debt of a property company"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/printed.py"
+old = "CHECK_TOLERANCE = Decimal(\"0.005\")"
+new = "CHECK_TOLERANCE = Decimal(\"0.05\")"
+tests = ["tests/test_printed_checks.py"]
+note = "the tolerance of the cross-checks is ten times wider"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/printed.py"
+old = "        if tag * value < 0:"
+new = "        if tag * value > 0:"
+tests = ["tests/test_printed_checks.py"]
+note = "the opposite sign is the one said to agree"

@@ -371,6 +371,13 @@ def test_what_is_not_shown_for_these_kinds_is_a_rule_and_not_a_gap(insur, kind):
     assert out["market"]["ratios"]["per"].get("reason") != "kind_rule"
 
 
+def test_a_contrast_of_the_ruled_out_flows_is_taken_out(insur):
+    out = analysed(insur, GENERAL)
+    out["fcf_contrast"] = {"pair": "cash_vs_normalised"}  # Insur has too few years for one
+    re_.rule_out(out)
+    assert out["fcf_contrast"] is None
+
+
 def test_the_twelve_months_have_no_ev_ebit_for_these_kinds():
     out = run(comp=of_kind(company(), OWNER), yearly=annual())["market"]
     assert (out["ev_ebit_ltm"]["value"], out["ev_ebit_ltm"]["reason"]) == (None, "kind_rule")
