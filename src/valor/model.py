@@ -48,6 +48,7 @@ class Flag(StrEnum):
 RESTATED_BASIS = "restated_basis"
 NOT_IN_RESTATED = "not_in_restated_balance"
 PROPERTY_NOT_REPEATED = "property_not_repeated"  # the newest report of the year is silent, no restatement
+PAID_AS_RECEIPT = "paid_tagged_as_receipt"  # an ESEF payment with the sign of a receipt (normalise.py)
 NOT_TAGGED = "not_tagged"  # the filer reports the year but does not tag the line
 NO_FILING_FOR_YEAR = "no_filing_for_year"  # before the first report we have: a short history
 # The same absence BETWEEN two years that have a report: not a short history, a report that is

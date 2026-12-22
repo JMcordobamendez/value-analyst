@@ -25,7 +25,7 @@ from valor.esef.client import URL_FILINGS
 from valor.esef.report import EsefReport
 from valor.fx import FxBook
 from valor.http import CachedFetcher, seed_cache
-from valor.metrics import blocks, growth, returns
+from valor.metrics import blocks, growth, ratios, returns
 from valor.metrics import graham as graham_
 from valor.metrics import market as mk
 from valor.metrics import real_estate as re_
@@ -433,3 +433,15 @@ def test_the_original_document_is_the_first_report_that_has_the_figure(insur):
         detail_ = facts[line, 2023].detail
         assert "2023-12-31" in detail_["original_document"], (line, detail_)
         assert detail_["history"][0]["document"] == detail_["original_document"], line
+
+
+def test_the_paid_interest_of_insur_tagged_as_a_receipt_is_a_gap_or_the_outflow_first_reported(insur):
+    g = grid(insur[0], INSUR_LEI)
+    assert value(g, "interest_paid", 2024) == D("-16.731")
+    facts = {(f.line_item, f.fiscal_year): f for f in insur[0].facts(f"lei:{INSUR_LEI}")}
+    assert Flag.RESTATED not in facts["interest_paid", 2024].flags
+    for y in (2019, 2025):
+        assert (g.v("interest_paid", y).value, g.v("interest_paid", y).reason) == (
+            None, "paid_tagged_as_receipt"), y
+        assert ratios.interest_cover_paid(g, y).reason == (
+            f"missing_input:interest_paid@{y}(paid_tagged_as_receipt)"), y

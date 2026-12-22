@@ -35114,9 +35114,9 @@ note = "a restated balance is not marked"
 
 [[mutation]]
 task = "re-5"
-file = "src/valor/esef/restated.py"
-old = "if f.line_item in SIGN_ONLY_LINES and f.value == -old.value:"
-new = "if False:"
+file = "src/valor/normalise.py"
+old = "        observed, flipped = _without_sign_flips(observed)\n"
+new = "        pass\n"
 tests = ["tests/test_restated.py"]
 note = "a sign convention is taken as a restatement"
 
@@ -35231,3 +35231,59 @@ old = " or Flag.RESTATED in f.flags:"
 new = ":"
 tests = ["tests/test_restated.py"]
 note = "a figure already marked is marked again"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "if payment and chosen.value > 0:"
+new = "if False:"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a paid interest tagged as a receipt is read as it comes"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "payment = source == Source.ESEF_XBRL and line.id"
+new = "payment = line.id"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the rule reaches the companies of the SEC"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "        observed, flipped = _without_sign_flips(observed)\n"
+new = "        pass\n"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a newer sign flip replaces the outflow"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "kept[-1].value < 0 and o.value == -kept[-1].value"
+new = "kept[-1].value < 0 and o.value > 0"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "any later receipt is taken for a sign flip"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "kept[-1].value < 0 and o.value == -kept[-1].value"
+new = "o.value == -kept[-1].value"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an older receipt stands against the newer outflow"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "for o in sorted(obs, key=lambda o: o.filed):"
+new = "for o in sorted(obs, key=lambda o: o.filed, reverse=True):"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the newest report stands instead of the older"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "    left_out += flipped\n"
+new = ""
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a receipt set aside leaves no trace"

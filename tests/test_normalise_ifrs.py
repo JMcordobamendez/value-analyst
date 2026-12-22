@@ -394,3 +394,62 @@ CFO = "CashFlowsFromUsedInOperatingActivities"
 ])
 def test_the_interim_flows_of_an_ifrs_filer_take_the_same_gates(facts, value):
     assert interim_cfo(*facts).value == value
+
+
+# ---- a paid interest tagged with the wrong sign ----------------------------------------------------
+
+PAID = "InterestPaidClassifiedAsOperatingActivities"  # mapped with sign -1: positive as tagged is an outflow
+
+
+def paid(*values, source=Source.ESEF_XBRL, **kw):
+    """The interest paid of 2024 as tagged by one to three reports, oldest first: the last one is of 2025,
+    the first the report of 2024, the middle one that year's report filed again."""
+    reports = [("R2024", 2024, date(2024, 12, 31)), ("R2024b", 2024, date(2025, 6, 30)),
+               ("R2025", 2025, date(2025, 12, 31))]
+    used = reports[-1:] if len(values) == 1 else reports[:len(values) - 1] + reports[-1:]
+    raw = two_reports() + [flow(PAID, v, Y24, report=name, fy=fy, filed=filed)
+                           for v, (name, fy, filed) in zip(values, used, strict=True)]
+    result = normalise("lei:X", raw, CHART, MAPPING, years=2, source=source, **kw)
+    return by_line(result, 2024)["interest_paid"]
+
+
+def test_a_paid_interest_that_comes_out_as_a_receipt_is_a_gap_and_its_sign_is_never_flipped():
+    found = paid("-16")
+    assert (found.value, found.status, found.reason) == (None, Status.MISSING, "paid_tagged_as_receipt")
+    assert found.detail["shadowed"] == [
+        {"concept": f"ifrs-full:{PAID}", "value": "16", "document": "R2025", "why": "paid_tagged_as_receipt"}]
+
+
+def test_a_newer_report_with_the_exact_negation_of_an_outflow_restates_nothing():
+    found = paid("16", "-16")
+    assert (found.value, found.document) == (Decimal("-16"), "R2024")
+    assert Flag.RESTATED not in found.flags
+    assert [(e["document"], e["why"]) for e in found.detail.get("shadowed", [])] == [
+        ("R2025", "paid_tagged_as_receipt")]
+    assert paid("16", "-16", "-16").value == Decimal("-16")  # the wrong sign repeated is as wrong
+
+
+@pytest.mark.parametrize("values", [("16", "-17"), ("16", "12", "-16")])
+def test_a_receipt_that_is_not_the_negation_of_the_figure_before_it_is_a_gap(values):
+    found = paid(*values)
+    assert (found.value, found.reason) == (None, "paid_tagged_as_receipt")
+
+
+def test_an_outflow_a_newer_report_changed_is_still_restated():
+    found = paid("16", "12")
+    assert found.value == Decimal("-12") and Flag.RESTATED in found.flags
+
+
+def test_an_outflow_after_an_older_receipt_stands():
+    assert paid("-16", "16").value == Decimal("-16")
+
+
+def test_a_company_of_the_sec_reads_its_paid_interest_as_it_did():
+    found = paid("16", "-16", source=Source.SEC_XBRL)
+    assert found.value == Decimal("16") and Flag.RESTATED in found.flags
+
+
+def test_an_override_with_the_right_sign_is_the_way_out_of_the_gap():
+    override = Override(1, "lei:X", "concept", f"ifrs-full:{PAID}", "interest_paid", Y24[0], Y24[1],
+                        "read in the printed statement", "2026-01-01", sign=1)
+    assert paid("-16", overrides=[override]).value == Decimal("-16")

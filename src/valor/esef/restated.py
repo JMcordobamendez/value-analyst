@@ -32,8 +32,6 @@ from valor.numbers import same_value
 from valor.periods import is_annual_duration
 from valor.sec.facts import RawFact
 
-# Payments whose sign is the tag's own convention: the same figure with the other sign restates nothing.
-SIGN_ONLY_LINES = ("interest_paid",)
 RESTATEMENT_DETAIL = ("original_value", "original_document", "restated_in", "history")
 
 
@@ -96,8 +94,6 @@ def _events(report: EsefReport, published: dict, facts: list[Fact], old_signs: d
     for f in facts:
         old = published.get((f.line_item, f.fiscal_year))
         if old is None or f.value is None or f.value == old.value:
-            continue
-        if f.line_item in SIGN_ONLY_LINES and f.value == -old.value:
             continue
         changed.setdefault(f.line_item, set()).add((f.fiscal_year, f.period_end))
     property_ = realestate.INVESTMENT_PROPERTY
