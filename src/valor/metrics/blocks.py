@@ -81,6 +81,17 @@ def has_client_funds_in(g: Grid, year: int) -> bool:
     return any(g.v(line, year).value is not None for line in client_funds_lines())
 
 
+_CLIENT_MONEY_LINES = ("client_funds_assets", "client_funds_obligations")
+
+
+def client_money_in(g: Grid, year: int) -> bool:
+    """Whether ``year`` has a figure, or two that disagree, for the money held for clients or what is owed
+    to them: what makes the report speak of client funds. ``restricted_cash`` alone does not count: filers
+    with no client money tag it too."""
+    cells = (g.v(line, year) for line in _CLIENT_MONEY_LINES)
+    return any(c.value is not None or str(c.reason or "").startswith("conflict:") for c in cells)
+
+
 CASH = "cash"  # the one line of the cash the EV subtracts that must be tagged; the rest are the liquid ones
 
 

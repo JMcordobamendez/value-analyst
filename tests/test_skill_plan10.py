@@ -29,6 +29,8 @@ def test_step_three_reads_the_note_of_the_unread_financial_assets_before_any_ove
         "an override replaces the figure of its line, it does not add to it",
         "onto `liquid_investments` when that line has no figure in those years, onto `marketable_current` "
         "when it has one; if both have one, leave it",
+        "One concept per line and year: if `client_funds_assets` already has a figure in those years, do "
+        "not override this one onto it; leave it and say so in «Lo que no sé».",
         "`ifrs-full:CurrentFinancialAssets` is never moved: that total usually includes the cash.",
         "Otherwise leave it and say in «Lo que no sé» what it is.",
         "stays in the whole-cash basis: that is what that basis means, and own cash is the figure that sets "

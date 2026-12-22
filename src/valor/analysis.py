@@ -264,6 +264,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     yields |= _year_yields(g, stored, last, evs, fcf_window)
     own_market = _own_cash_market(g, last, m, own, norm, simple, stored, fcf_window)
     unread = blocks.material_unread_assets(g, last)
+    funded = [y for y in shown if blocks.client_money_in(g, y)]
 
     return {
         "company": company.name, "ticker": company.ticker, "currency": company.currency,
@@ -272,6 +273,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
         "latest_balance": {"fiscal_year": last, "period_end": g.period_end(last)},
         "series": series,
         **({"unread_financial_assets": _d(unread)} if unread else {}),
+        **({"client_funds_years": funded} if funded else {}),
         "counts": {
             "falling_revenue_years": _d(growth.falling_years(
                 g, stored, growth.revenue, "falling_revenue_years")),
