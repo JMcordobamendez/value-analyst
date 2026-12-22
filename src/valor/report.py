@@ -368,6 +368,21 @@ def range_suffix(ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | Non
     return f" (entre {_bare_pct(low)} y {_bare_pct(high)} en {years})"
 
 
+UNREAD_ASSETS_NOTE = ("El balance tiene {amount} de otros activos financieros corrientes que no se restan "
+                      "como caja: la deuda neta y el VE con toda la caja salen más altos de lo que saldrían "
+                      "con ellos")
+
+
+def unread_assets_note(analysis: dict[str, Any]) -> str | None:
+    """The sentence on the other current financial assets the engine does not subtract, with its figure and
+    mark, when the analysis says they are material; None otherwise."""
+    cell = analysis.get("unread_financial_assets")
+    if not cell:
+        return None
+    amount = f"{_million_text(cell['value'], analysis['currency'])} {cell['mark']}"
+    return UNREAD_ASSETS_NOTE.format(amount=amount)
+
+
 def summary_figures(analysis: dict[str, Any]) -> str:
     last = str(analysis["latest_balance"]["fiscal_year"])
     choices = key_rows(analysis)
@@ -383,6 +398,9 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis),
              *client_funds_notes(analysis)]
+    own_today = (analysis.get("market") or {}).get("own_cash")  # an own cash is not affected by it
+    if not own_today and (unread := unread_assets_note(analysis)):
+        extra.append(unread)
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 
@@ -1302,6 +1320,8 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
     years = set().union(*(cell_years(c) for c in cells))
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
              *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis)]
+    if unread := unread_assets_note(analysis):
+        extra.append(unread)
     return paged("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"], rows,
                  extra, ends, budget=MARKET_BUDGET if budget is None else budget,
                  first_year=first_year, prepare=prepare)

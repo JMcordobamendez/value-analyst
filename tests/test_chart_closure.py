@@ -65,6 +65,7 @@ ROLES = {
     "liquid_investments": ("metric", ()),
     "marketable_current": ("metric", ()),
     "marketable_noncurrent": ("metric", ()),
+    "other_current_financial_assets": ("metric", ()),
     "restricted_cash": ("display", ()),
     "client_funds_assets": ("metric", ()),
     "trade_receivables": ("support", ()),  # the IFRS 9 event of readings.py names it
@@ -138,6 +139,7 @@ NO_US_CANDIDATE = {
     "amort_other": "ifrs: AmortisationExpense (J), mapping_ifrs.toml",
     "other_finance_costs": "no element in either standard",
     "provisions": "ifrs: Provisions, mapping_ifrs.toml",
+    "other_current_financial_assets": "ifrs: OtherCurrentFinancialAssets, mapping_ifrs.toml",
     "client_funds_obligations": "an extension in both standards: an override (plan 7)",
 }
 
@@ -204,9 +206,9 @@ def line_prefixes(path: Path, ids) -> list[tuple[str, int]]:
     return found
 
 
-def test_the_table_names_exactly_the_96_lines_of_the_chart():
+def test_the_table_names_exactly_the_97_lines_of_the_chart():
     chart, _ = load_us_gaap()
-    assert len(chart.lines) == 96
+    assert len(chart.lines) == 97
     assert set(ROLES) == {line.id for line in chart.lines}
 
 
@@ -256,7 +258,7 @@ def test_the_dynamic_reads_are_lines_of_the_chart_and_the_liquid_flag_is_listed_
     assert set(_liquid_lines()) == liquid  # and the code reads exactly the flagged lines
 
 
-def test_the_lines_without_a_us_gaap_candidate_are_four_and_each_has_an_owner():
+def test_the_lines_without_a_us_gaap_candidate_are_five_and_each_has_an_owner():
     chart, mapping = load_us_gaap()
     empty = {line.id for line in chart.lines if not mapping.for_line(line.id)}
     assert empty == set(NO_US_CANDIDATE)

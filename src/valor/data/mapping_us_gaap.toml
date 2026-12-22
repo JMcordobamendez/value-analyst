@@ -19,7 +19,7 @@
 # they are never a figure. A year whose own annual filing tags one and no candidate (and no override
 # claims it) is a gap with the reason ambiguous_concept:<concept>, never a zero; an override maps it.
 
-version = "2026.4"
+version = "2026.5"
 taxonomy = "us-gaap"
 net_change_cash_includes_fx = true
 
@@ -134,6 +134,10 @@ ambiguous = ["MarketableSecurities"]
 [line.marketable_noncurrent]
 candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }]
 ambiguous = ["MarketableSecurities"]
+[line.other_current_financial_assets]
+# US GAAP has no element for "the other current financial assets": its securities and short-term
+# investments have their own concepts, read by the lines above.
+candidates = []
 [line.trade_receivables]
 candidates = [{ concept = "AccountsReceivableNetCurrent" }]
 [line.inventories]

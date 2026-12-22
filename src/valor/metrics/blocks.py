@@ -102,6 +102,18 @@ def liquid(g: Grid, y: int) -> Val:
                 *(ev_cash_val(g, line, y) for line in ev_cash_lines()))
 
 
+UNREAD_ASSETS_SHARE = Decimal("0.1")  # of ``liquid``: from here on the report says the line is there
+
+
+def material_unread_assets(g: Grid, y: int) -> Val | None:
+    """The other current financial assets of ``y`` when they are at least a tenth of the liquid assets: no
+    EV or net debt subtracts them, so the report has to say they are there. None otherwise."""
+    unread, cash = g.v("other_current_financial_assets", y), liquid(g, y)
+    if unread.value is None or cash.value is None or unread.value <= 0:
+        return None
+    return unread if unread.value >= UNREAD_ASSETS_SHARE * cash.value else None
+
+
 def net_debt(g: Grid, y: int) -> Val:
     return calc(f"net_debt@{y}", lambda debt, cash: debt - cash, financial_debt(g, y), liquid(g, y))
 

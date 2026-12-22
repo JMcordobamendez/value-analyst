@@ -110,8 +110,8 @@ def test_the_only_condition_left_gates_net_income_for_the_profit():
 def test_the_chart_has_the_mezzanine_line_and_maps_it_total_first():
     chart, mapping = load_us_gaap()
     # 84 + commercial paper, two short-term borrowings, current LTD + the cash of a disposal group,
-    # plus the seven lines of the normalised FCF
-    assert len(chart.lines) == 96
+    # plus the seven lines of the normalised FCF, plus the other current financial assets
+    assert len(chart.lines) == 97
     te = chart.line("temporary_equity")
     assert (te.statement, te.kind, te.unit) == ("bs", "instant", "currency")
     assert [c.concept for c in mapping.for_line("temporary_equity")] == [
@@ -330,9 +330,9 @@ def test_a_chart_line_the_mapping_omits_has_no_candidates_and_an_unknown_id_is_a
         m.for_line("zzz")
 
 
-def test_the_chart_is_closed_for_the_metrics_at_version_2026_4():
+def test_the_chart_is_closed_for_the_metrics_at_version_2026_5():
     chart, mapping = load_us_gaap()
-    assert chart.version == mapping.version == "2026.4"
+    assert chart.version == mapping.version == "2026.5"
     for line in ("commercial_paper", "st_borrowings_total", "st_borrowings_other",
                  "lt_debt_current", "temporary_equity"):
         assert chart.line(line).kind == "instant" and mapping.for_line(line), line

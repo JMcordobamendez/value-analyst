@@ -3,7 +3,7 @@
 # liquid = true marks the lines counted as "highly liquid investments" in the EV.
 # Cash-flow outflows are stored negative (the sign lives in the mapping tables).
 
-version = "2026.4"
+version = "2026.5"
 
 lines = [
   { id = "revenue", statement = "is", kind = "flow", unit = "currency", label = "Revenue" },
@@ -38,6 +38,7 @@ lines = [
   { id = "liquid_investments", statement = "bs", kind = "instant", unit = "currency", label = "Deposits, bills, money-market funds", liquid = true },
   { id = "marketable_current", statement = "bs", kind = "instant", unit = "currency", label = "Marketable securities, current", liquid = true },
   { id = "marketable_noncurrent", statement = "bs", kind = "instant", unit = "currency", label = "Marketable securities, non-current" },
+  { id = "other_current_financial_assets", statement = "bs", kind = "instant", unit = "currency", label = "Other current financial assets (not subtracted as cash)" },
   { id = "restricted_cash", statement = "bs", kind = "instant", unit = "currency", label = "Restricted cash (not cash)", client_funds = true },
   { id = "client_funds_assets", statement = "bs", kind = "instant", unit = "currency", label = "Cash and investments held for clients (not cash)", client_funds = true },
   { id = "trade_receivables", statement = "bs", kind = "instant", unit = "currency", label = "Trade receivables" },

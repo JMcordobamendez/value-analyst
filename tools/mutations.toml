@@ -32305,3 +32305,89 @@ old = '''        if "override_id" in f.detail and not f.detail.get("removed"):  
 new = '''        if "override_id" in f.detail and f.detail.get("removed"):  # a removal's gap carries nothing'''
 tests = ["tests/test_overrides.py", "tests/test_interrogation_cli.py"]
 note = "the guard is inverted: only the gaps count, the figures that really carry the override do not"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/data/chart.toml"
+old = '''label = "Other current financial assets (not subtracted as cash)" },'''
+new = '''label = "Other current financial assets (not subtracted as cash)", liquid = true },'''
+tests = ["tests/test_unread_assets.py"]
+note = "the memo line is subtracted from the EV as cash"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''              { concept = "CurrentFinancialAssets", judgement = true }]'''
+new = '''              { concept = "CurrentFinancialAssets" }]'''
+tests = ["tests/test_unread_assets.py"]
+note = "the wide total of the current financial assets is read as if it were the narrow figure"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/blocks.py"
+old = '''UNREAD_ASSETS_SHARE = Decimal("0.1")'''
+new = '''UNREAD_ASSETS_SHARE = Decimal("0.01")'''
+tests = ["tests/test_unread_assets.py"]
+note = "the sentence is said for an immaterial line"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/blocks.py"
+old = '''    return unread if unread.value >= UNREAD_ASSETS_SHARE * cash.value else None'''
+new = '''    return unread if unread.value > UNREAD_ASSETS_SHARE * cash.value else None'''
+tests = ["tests/test_unread_assets.py"]
+note = "a line of exactly a tenth of the liquid assets is left unsaid"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''    if not own_today and (unread := unread_assets_note(analysis)):'''
+new = '''    if unread := unread_assets_note(analysis):'''
+tests = ["tests/test_unread_assets.py"]
+note = "the key figures on own cash carry the sentence about the whole cash"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''    if not own_today and (unread := unread_assets_note(analysis)):
+        extra.append(unread)'''
+new = '''    if not own_today and (unread := unread_assets_note(analysis)):
+        pass'''
+tests = ["tests/test_unread_assets.py"]
+note = "the key figures never say the line is there"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''    if unread := unread_assets_note(analysis):
+        extra.append(unread)
+    return paged("market"'''
+new = '''    if unread := unread_assets_note(analysis):
+        pass
+    return paged("market"'''
+tests = ["tests/test_unread_assets.py"]
+note = "the market table never says the line is there"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''    amount = f"{_million_text(cell['value'], analysis['currency'])} {cell['mark']}"'''
+new = '''    amount = _million_text(cell['value'], analysis['currency'])'''
+tests = ["tests/test_unread_assets.py"]
+note = "the figure of the sentence loses its mark"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/normalise.py"
+old = '''    if line.id in MEMO_LINES and any('''
+new = '''    if line.id not in MEMO_LINES and any('''
+tests = ["tests/test_unread_assets.py"]
+note = "a concept an override moved is still told in the memo line"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/normalise.py"
+old = '''        candidates = [c for c in candidates if c.concept in override_for]'''
+new = '''        candidates = [c for c in candidates if c.concept not in claimed]'''
+tests = ["tests/test_unread_assets.py"]
+note = "the wide total stands in for the narrow figure an override moved"

@@ -2,7 +2,7 @@
 # Presentation only: the chart (chart.toml), its ids and its English labels stay as they are, and so
 # does `valor accounts`. One entry per line of the chart, no more and no fewer (tests/test_labels.py).
 
-version = "2026.1"
+version = "2026.2"
 
 [labels]
 revenue = "Ingresos"
@@ -37,6 +37,7 @@ cash = "Efectivo y equivalentes"
 liquid_investments = "Depósitos, letras y fondos monetarios"
 marketable_current = "Valores negociables, corrientes"
 marketable_noncurrent = "Valores negociables, no corrientes"
+other_current_financial_assets = "Otros activos financieros corrientes (no restados como caja)"
 restricted_cash = "Efectivo restringido (no es caja)"
 client_funds_assets = "Efectivo e inversiones de clientes (no es caja)"
 trade_receivables = "Deudores comerciales"
