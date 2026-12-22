@@ -144,6 +144,16 @@ def unread_debt(g: Grid, y: int) -> Val | None:
     return missing(f"lt_debt@{y}", f"missing_input:lt_debt@{y}({why}:{concepts})")
 
 
+def tagged_debt(g: Grid, y: int) -> Decimal | None:
+    """The most debt the filing tags for a year: the debt lines together, or the ``Borrowings`` it tags beside
+    them; None without either. Only to check a recorded total against (``printed.cross_checks``)."""
+    found = [v for line in DEBT_LINES if (v := g.v(line, y).value) is not None]
+    detail = g.detail("lt_debt", y)
+    whole = [Decimal(s["value"]) for key in (TOTALS_KEY, DETAIL_KEY) for s in detail.get(key, ())
+             if s["concept"] == "ifrs-full:Borrowings"]
+    return max([sum(found, Decimal(0)), *whole]) if found or whole else None
+
+
 def _no_balance_sheet(g: Grid, y: int) -> bool:
     """The year has its balance sheet rows and not one of them has a figure."""
     rows = [line.id for line in load_chart().lines if line.statement == "bs" and g.has_row(line.id, y)]

@@ -25,6 +25,7 @@ from typing import Any
 from valor.calc import Grid
 from valor.calc import signed as signed  # its callers import it from here
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
+from valor.metrics.blocks import tagged_debt
 from valor.model import Fact
 from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
@@ -145,6 +146,27 @@ class PrintedMeasure:
                 "definition_page": self.definition_page, "basis": self.basis, "appraiser": self.appraiser,
                 "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
                 "pdf_path": self.pdf_path, "reason": self.reason}
+
+
+CHECK_TOLERANCE = Decimal("0.005")
+FAIR_VALUE_TAG = "ifrs-full:GainsLossesOnFairValueAdjustmentInvestmentProperty"
+
+
+def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
+    """What a recorded measure says against what the filing tags (spec of real estate, C8), as codes; none
+    blocks. Silent where the filing tags nothing to compare with."""
+    year, found = entry["fiscal_year"], []
+    if entry["measure"] == "total_debt":
+        tagged = tagged_debt(g, year)
+        if tagged is not None and signed(entry) < tagged * (1 - CHECK_TOLERANCE):
+            found.append("total_debt_below_tags")
+    if entry["measure"] == "fair_value_change" and (raw := g.raw.get(year, {}).get(FAIR_VALUE_TAG)):
+        tag, value = Decimal(raw), signed(entry)
+        if tag * value < 0:
+            found.append("tag_sign_differs")
+        if abs(abs(value) - abs(tag)) > abs(tag) * CHECK_TOLERANCE:
+            found.append("tag_amount_differs")
+    return found
 
 
 def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:

@@ -336,6 +336,10 @@ FAMILIES: tuple[Family, ...] = (
          "estén a valor razonable"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
     _note("printed_measure", "cifra anotada a mano de la página impresa"),
+    _note("total_debt_below_tags", "la deuda total anotada es menor que la que etiqueta el informe",
+          shown=False),
+    _note("tag_sign_differs", "el signo de la etiqueta es el contrario al de la cifra anotada", shown=False),
+    _note("tag_amount_differs", "la cifra etiquetada no coincide con la anotada", shown=False),
     _note("nav_includes_minorities", "el valor neto de los activos impreso incluye los minoritarios"),
     # ---- the restatements table
     _gap("original_basis_unknown", "no se sabe en qué base estaba la cifra original"),

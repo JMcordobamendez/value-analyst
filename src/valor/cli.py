@@ -92,6 +92,7 @@ from valor.precedence import merge, relabel_events
 from valor.printed import (
     PrintedMeasureError,
     add_printed_measure,
+    cross_checks,
     printed_measures_for,
     remove_printed_measure,
     with_printed,
@@ -1179,7 +1180,9 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     except PrintedMeasureError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
-    _emit({**created.as_entry(), **report,
+    checks = cross_checks(created.as_entry(),
+                          Grid(_facts(ctx, company), raw=detail.get("real_estate")))
+    _emit({**created.as_entry(), **report, **({"checks": checks} if checks else {}),
            "next": "recorded; it takes effect at the next `valor metrics` or `valor report-tables`; undo "
                    f"with `valor printed-measure {name} remove {created.id}`"})
 

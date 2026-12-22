@@ -2,6 +2,8 @@ import io
 import json
 from contextlib import redirect_stdout
 from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from pdf_support import make_pdf
@@ -10,7 +12,7 @@ from test_printed import CALENDAR, DEFINITION, LEI, PAGES, TOTAL, facts
 from valor.chart import load_ifrs, load_us_gaap
 from valor.cli import READ_ONLY_COMMANDS, _analysable, build_context, main
 from valor.config import load_config
-from valor.model import Source
+from valor.model import Fact, Source, Status
 from valor.store import Company, Store
 
 
@@ -158,3 +160,18 @@ def test_a_company_in_two_sources_reports_in_the_currency_of_the_primary(world):
         ctx.store.close()
     code, out = run(env, *total(pdf))
     assert code == 0 and out["currency"] == "EUR", out
+
+
+def test_the_answer_says_which_cross_check_fires(world):
+    env, pdf = world
+    out = run(env, *total(pdf))[1]
+    assert "checks" not in out
+    assert run(env, "printed-measure", "MRL", "remove", str(out["id"]))[0] == 0
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    debt = Fact(LEI, "lt_debt", 2025, "2025-12-31", Source.ESEF_XBRL, Status.OFFICIAL,
+                value=Decimal(6_000_000_000))
+    store.replace_facts(LEI, Source.ESEF_XBRL, [*facts(), debt])
+    store.close()
+    code, out = run(env, *total(pdf))
+    assert code == 0, out
+    assert out["checks"] == ["total_debt_below_tags"]
