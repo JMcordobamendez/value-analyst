@@ -235,10 +235,13 @@ BASIS_NAMES = {"nta": "NTA", "nrv": "NRV", "ndv": "NDV", "assets_less_debt": "ac
 MINORITIES_NOTE = "incluye la parte de los socios minoritarios"
 DUE_NOTE = ("{due} de una deuda financiera total de {total}: la parte que vence en los tres años siguientes "
             "al cierre")
-DEBT_COST_NOTE = ("calculado: gastos financieros entre la media de la deuda financiera total; el informe de "
-                  "la empresa no tiene anotado su coste medio")
+DEBT_COST_NOTE = ("calculado: gastos financieros entre la deuda financiera media; no se ha copiado del "
+                  "informe un coste medio")
 COMPANY_COST_NOTE = "según la empresa"
-OCCUPANCY_NOTE = "base, según la empresa: «{definition}»"
+OCCUPANCY_NOTE = "así la mide la empresa: «{definition}»"
+DEVELOPMENT_LABEL = "Rentabilidad de la promoción, sin ventas de suelo ni locales"
+DEVELOPMENT_NOTE = ("el resultado de la promoción entre sus existencias, media del cierre y del cierre "
+                    "anterior")
 MILLIONS_NOTE = "en millones de {currency}"
 PER_SHARE_NOTE = "en {currency} por acción"
 
@@ -271,7 +274,8 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     nav = (_recorded(analysis, "nav", last) or {}).get("entry")
     label = "Precio / valor neto de los activos, según la empresa"
     if nav:
-        label += f" ({', '.join(x for x in (BASIS_NAMES[nav['basis']], nav.get('appraiser')) if x)})"
+        appraised = f"; tasación de {nav['appraiser']}" if nav.get("appraiser") else ""
+        label += f" ({BASIS_NAMES[nav['basis']]}{appraised})"
     all_holders = nav is not None and nav["holders"] == "all"
 
     cost = _recorded(analysis, "average_debt_cost", last)
@@ -291,8 +295,7 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     if mixed:
         rows += [
             _said("Rentabilidad de los inmuebles alquilados", "pct", computed("rent_yield")),
-            _said("Resultado de promoción, sin ventas de suelo ni locales / existencias de promoción", "pct",
-                  computed("development_return")),
+            _said(DEVELOPMENT_LABEL, "pct", computed("development_return"), DEVELOPMENT_NOTE),
             _said("Margen de promoción, según la empresa", "pct", printed("development_margin")),
             _said("Deuda de los negocios conjuntos, parte de la empresa", "millions",
                   printed("jv_net_debt_share"), MILLIONS_NOTE.format(currency=currency)),
@@ -304,8 +307,8 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
             _said("Rentabilidad operativa sobre VE (tras gastos generales)", "pct",
                   market["operating_yield"]),
             _said("Resultado operativo / inmuebles", "pct", computed("result_on_property")),
-            _said("Repartido / EPRA Earnings", "pct", computed("payout_epra")),
-            _said("Ocupación, con su base", "pct", occupancy,
+            _said("Reparto / beneficio EPRA", "pct", computed("payout_epra")),
+            _said("Ocupación", "pct", occupancy,
                   *([OCCUPANCY_NOTE.format(definition=definition)] if definition else [])),
         ]
     growth = computed("diluted_shares_growth")

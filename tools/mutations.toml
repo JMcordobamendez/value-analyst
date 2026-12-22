@@ -35179,8 +35179,8 @@ note = "a net asset value with the minorities inside is not said"
 [[mutation]]
 task = "re-6"
 file = "src/valor/report.py"
-old = "Decimal(fv[\"value\"]) <= Decimal(pretax[\"value\"]):"
-new = "True:"
+old = "if left >= 0:"
+new = "if True:"
 tests = ["tests/test_keyfigures_real_estate.py"]
 note = "a revaluation above the profit is said to be part of it"
 
@@ -35271,3 +35271,83 @@ old = "        said += f\" J (respondido a mano: "
 new = "        said += f\" (respondido a mano: "
 tests = ["tests/test_report_real_estate.py"]
 note = "a kind answered by hand is not marked a judgement"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = 'word = "caja" if Decimal(str(cell["value"])) < 0 else "deuda"'
+new = 'word = "deuda"'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "I1: a net cash is not said to be a net debt"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = 'liquid=AND_LIQUID if block["liquid_investments"] else ""'
+new = 'liquid=""'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "I2: the liquid investments taken off are named"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = 'if ventures and ebit is not None and Decimal(ventures["value"]) <= Decimal(ebit):'
+new = 'if ventures:'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "I3: the ventures are not a part larger than the whole"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/metrics/real_estate.py"
+old = 'if INVESTMENT_PROPERTY in evidence.get("concepts", {}) else None'
+new = 'if True else None'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "I4: an untagged investment property is no share of the assets"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = '    if mixed and (sales := positive("development_one_off_sales")):'
+new = '    if sales := positive("development_one_off_sales"):'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "M3: an owner is told nothing of one-off sales"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = 'ventures = positive("jv_result_in_operating_result")'
+new = 'ventures = recorded("jv_result_in_operating_result")'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "M3: a loss of the ventures is not said"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = 'return_=ONE_OFF_RETURN if shown else ""'
+new = 'return_=ONE_OFF_RETURN'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a return that is a gap is not named"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = 'if Decimal(pretax["value"]) < 0:'
+new = 'if False:'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a loss before tax is written as a loss"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = 'if entry["effect"] == "lowers" and typed != NO_VALUE:'
+new = 'if False:'
+tests = ["tests/test_report_real_estate.py"]
+note = "M1: a figure that takes away says so"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = 'if property_company and item["line_item"] in TAGGED_DEBT:'
+new = 'if False:'
+tests = ["tests/test_report_real_estate.py"]
+note = "M2: an override on the tagged debt is said to be unused"

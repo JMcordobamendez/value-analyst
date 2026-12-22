@@ -983,10 +983,10 @@ PINNED_METRICS = {
          "pct"),
         ("diluted_shares_growth", "Acciones diluidas, variación anual media", "pct"),
         ("distributions", "Repartido a los accionistas", "millions"),
-        ("payout_epra", "Repartido / EPRA Earnings", "pct"),
+        ("payout_epra", "Reparto / beneficio EPRA", "pct"),
         ("result_on_property", "Resultado operativo / inmuebles", "pct"),
         ("rent_yield", "Rentabilidad de los inmuebles alquilados", "pct"),
-        ("development_return", "Rentabilidad de la promoción sobre sus existencias", "pct")]),
+        ("development_return", "Rentabilidad de la promoción, sin ventas de suelo ni locales", "pct")]),
 }
 
 

@@ -23,6 +23,7 @@ from realestate_support import (
 from test_real_estate_metrics import MERLIN_LINES, MERLIN_RAW
 from test_realestate import INSUR_LEI, _frozen
 
+from valor import reasons
 from valor.analysis import analyse
 from valor.fx import FxBook
 from valor.keyfigures import key_rows
@@ -30,6 +31,7 @@ from valor.report import summary_figures
 from valor.store import Company, QuoteRow
 
 TODAY = date(2026, 12, 22)
+NTA = "Precio / valor neto de los activos, según la empresa (NTA; tasación de CBRE)"
 OPERATING = "Deuda neta / resultado operativo sin tasaciones, negocios conjuntos ni ventas de inmovilizado"
 SHARED = ["Deuda neta / valor de los inmuebles, según la empresa", OPERATING,
           "Cobertura de intereses, con ese resultado", "Deuda que vence en tres años",
@@ -96,9 +98,10 @@ def figures(block):
 def test_the_first_page_of_a_mixed_company(insur):
     page = summary_figures(insur_analysis(insur))
     assert list(rows(page)) == [
-        "Precio / valor neto de los activos, según la empresa (activos menos deuda, CBRE)", *SHARED,
+        "Precio / valor neto de los activos, según la empresa (activos menos deuda; tasación de CBRE)",
+        *SHARED,
         "Rentabilidad de los inmuebles alquilados",
-        "Resultado de promoción, sin ventas de suelo ni locales / existencias de promoción",
+        PROMOTION,
         "Margen de promoción, según la empresa",
         "Deuda de los negocios conjuntos, parte de la empresa",
         "Acciones diluidas, variación anual media (2023-2025)"]
@@ -112,23 +115,23 @@ def test_the_first_page_of_a_mixed_company(insur):
 def test_the_first_page_of_an_owner():
     page = summary_figures(merlin_analysis())
     assert list(rows(page)) == [
-        "Precio / valor neto de los activos, según la empresa (NTA, CBRE)", *SHARED,
+        NTA, *SHARED,
         "Rentabilidad operativa sobre VE (tras gastos generales)", "Resultado operativo / inmuebles",
-        "Repartido / EPRA Earnings", "Ocupación, con su base",
+        "Reparto / beneficio EPRA", "Ocupación",
         "Acciones diluidas, variación anual media (2024-2025)",
         "Valor neto de los activos por acción, según la empresa"]
     shown = figures(page)
-    assert shown["Precio / valor neto de los activos, según la empresa (NTA, CBRE)"].startswith("0,8x")
+    assert shown[NTA].startswith("0,8x")
     assert shown[OPERATING].startswith("9,4x")
     assert shown["Deuda que vence en tres años"].startswith("41,7 %")
     assert shown["Coste medio de la deuda"].startswith("2,7 %")
     assert shown["Resultado operativo / inmuebles"].startswith("3,5 %")
-    assert shown["Repartido / EPRA Earnings"].startswith("79,4 %")
-    assert shown["Ocupación, con su base"].startswith("95,6 %")
+    assert shown["Reparto / beneficio EPRA"].startswith("79,4 %")
+    assert shown["Ocupación"].startswith("95,6 %")
     assert shown["Acciones diluidas, variación anual media (2024-2025)"].startswith("10,4 %")
     assert shown["Valor neto de los activos por acción, según la empresa"].startswith("15,36")
-    assert footnote(page, "Ocupación, con su base") == [
-        "base, según la empresa: «Leased area over lettable area»"]
+    assert footnote(page, "Ocupación") == [
+        "así la mide la empresa: «Leased area over lettable area»"]
 
 
 def test_every_row_is_there_without_a_single_record_and_the_twelfth_is_not():
@@ -150,7 +153,7 @@ def test_a_recorded_debt_gives_a_general_company_no_first_page_of_its_own(insur)
 
 
 def test_the_nav_of_all_the_holders_says_that_minorities_are_inside():
-    label = "Precio / valor neto de los activos, según la empresa (NTA, CBRE)"
+    label = NTA
     said = "incluye la parte de los socios minoritarios"
     assert said not in summary_figures(merlin_analysis())
     all_ = [with_entry(e, holders="all") if e["measure"] == "nav" else e for e in MERLIN_PRINTED]
@@ -173,19 +176,20 @@ def test_the_debt_due_says_of_what_total(insur):
 
 PRETAX = ("De 49,9 M EUR ✓ de beneficio antes de impuestos, 14,3 M EUR P½J son cambios de valor de los "
           "inmuebles: no han entrado en caja")
-VENTURES = "8,0 M EUR P½J del resultado de explotación son de negocios conjuntos"
+VENTURES = "8,0 M EUR P½J del resultado operativo son de negocios conjuntos"
 BOTH = ("La empresa es promotora y patrimonialista: los inmuebles en alquiler son el 58,8 % de su activo")
 RESTATED = "Los balances de 2023-2024 están reexpresados; los anteriores, como se publicaron"
-HALF_WAY = ("En 2023 el balance está en el criterio nuevo, pero los resultados y los flujos de caja siguen "
-            "en el anterior")
-ONE_OFF = ("El resultado de promoción incluye 10,0 M EUR P½J de ventas de suelo y de locales completos, que "
-           "no se repiten todos los años: no están en su rentabilidad, y las que son del grupo sí están en "
-           "el resultado operativo")
+HALF_WAY = "En 2023 solo el balance está reexpresado: resultados y flujos de caja, como se publicaron"
+ONE_OFF_HEAD = ("El resultado de promoción incluye 10,0 M EUR P½J ganados vendiendo suelo y locales "
+                "completos, que no se repiten cada año")
+ONE_OFF = (f"{ONE_OFF_HEAD}: la rentabilidad de la promoción los quita; el resultado operativo conserva los "
+           "del grupo")
 EXTENDED = ("Después del cierre se ha alargado hasta 2030 el vencimiento de 28,3 M EUR P½J: sin esa deuda, "
             "lo que vence en tres años es el 40,3 % P½J")
-TWO_DEBTS = ("La empresa da una deuda neta de 137,3 M EUR P½J; estas tablas usan 151,3 M EUR P½J, que resta "
-             "solo la caja")
-ROW_2 = ". La fila 2 es la de la empresa"
+TWO_DEBTS = ("La empresa da una deuda neta de 137,3 M EUR P½J; estas tablas usan una deuda neta de 151,3 "
+             "M EUR P½J (deuda menos caja)")
+ROW_2 = ". La segunda cifra usa la suya"
+PROMOTION = "Rentabilidad de la promoción, sin ventas de suelo ni locales"
 
 
 def test_the_sentences_of_insur(insur):
@@ -215,9 +219,99 @@ def test_a_change_of_value_that_is_no_gain_says_nothing_of_cash(effect):
     assert "no han entrado en caja" not in summary_figures(merlin_analysis(entries=changed))
 
 
-def test_a_change_of_value_above_the_profit_is_not_said_to_be_part_of_it():
-    lines = {**MERLIN_LINES, "pretax_profit": {2024: 1, 2025: 400_000_000}}
-    assert "no han entrado en caja" not in summary_figures(merlin_analysis(lines=lines))
+def merlin_with(*changed, **lines):
+    """Merlin's notes with the entries of ``changed`` in place of its own, and those ``lines`` in 2025."""
+    measures = {e["measure"] for e in changed}
+    entries = [e for e in MERLIN_PRINTED if e["measure"] not in measures] + list(changed)
+    given = {line: {**MERLIN_LINES.get(line, {}), 2025: value} for line, value in lines.items()}
+    return notes(summary_figures(merlin_analysis(entries=entries, lines={**MERLIN_LINES, **given})))
+
+
+@pytest.mark.parametrize(("pretax", "said"), [
+    (10_000_000, "el resultado antes de impuestos de 10,0 M EUR ✓ sería una pérdida de 4,3 M EUR P½J"),
+    (-5_000_000, "el resultado antes de impuestos, una pérdida de 5,0 M EUR ✓, sería una pérdida de 19,3 M "
+                 "EUR P½J")])
+def test_a_change_of_value_above_the_profit_says_what_is_left_without_it(pretax, said):
+    found = merlin_with(entry("fair_value_change", 2025, 14_322, effect="raises"), pretax_profit=pretax)
+    assert [n for n in found if "no han entrado en caja" in n] == [
+        "Sin los 14,3 M EUR P½J de cambios de valor de los inmuebles, que no han entrado en caja, " + said]
+
+
+def test_a_company_in_net_cash_is_not_said_to_give_a_net_debt():
+    ours = "estas tablas usan una deuda neta de 3.752,6 M EUR P½J (deuda menos caja). La segunda"
+    found = merlin_with(entry("company_net_debt", 2025, -5_000))
+    assert [n for n in found if n.startswith(f"La empresa da una caja neta de 5,0 M EUR P½J; {ours}")]
+    found = merlin_with(entry("company_net_debt", 2025, -300_000), entry("total_debt", 2025, 1_000_000))
+    assert [n for n in found if n.startswith(
+        "La empresa da una caja neta de 300,0 M EUR P½J; estas tablas usan una caja neta de 214,9 M EUR P½J "
+        "(deuda menos caja)")]
+
+
+def test_the_net_debt_of_the_tables_says_that_liquid_investments_are_taken_off():
+    found = merlin_with(liquid_investments=400_000_000)
+    said = next(n for n in found if n.startswith("La empresa da"))
+    assert "3.352,6 M EUR P½J (deuda menos caja e inversiones líquidas)" in said
+
+
+@pytest.mark.parametrize(("ebit", "said"), [(5_000_000, False), (-40_000_000, False), (40_000_000, True)])
+def test_ventures_are_part_of_the_operating_result_only_when_they_fit_in_it(ebit, said):
+    found = merlin_with(entry("jv_result_in_operating_result", 2025, 28_036, effect="raises"), ebit=ebit)
+    assert bool([n for n in found if "son de negocios conjuntos" in n]) is said
+
+
+def test_a_loss_of_the_ventures_says_nothing_of_them():
+    found = merlin_with(entry("jv_result_in_operating_result", 2025, 28_036, effect="lowers"))
+    assert not [n for n in found if "son de negocios conjuntos" in n]
+
+
+def test_without_a_tagged_investment_property_no_share_of_the_assets_is_said(insur):
+    company, facts = insur
+    kind = company.detail["kind"]
+    concepts = {c: v for c, v in kind["evidence"]["concepts"].items() if c != "ifrs-full:InvestmentProperty"}
+    evidence = {**kind["evidence"], "owned": "0.0000", "concepts": concepts}
+    company = replace(company, detail={**company.detail, "kind": {**kind, "evidence": evidence}})
+    page = summary_figures(insur_analysis((company, facts)))
+    assert not [n for n in notes(page) if n.startswith("La empresa es promotora")]
+
+
+def test_an_owner_is_told_nothing_of_one_off_sales(insur):
+    said = notes(summary_figures(insur_analysis(insur, kind=OWNER)))
+    assert not [n for n in said if n.startswith(ONE_OFF_HEAD[:25])]
+
+
+def test_the_one_off_sales_do_not_name_a_return_that_is_a_gap(insur):
+    page = summary_figures(insur_analysis(insur, without=[("development_inventory", 2024)]))
+    assert figures(page)[PROMOTION] == "—"
+    assert f"{ONE_OFF_HEAD}; el resultado operativo conserva los del grupo" in notes(page)
+
+
+def test_the_return_of_the_development_says_what_it_divides_by(insur):
+    assert footnote(summary_figures(insur_analysis(insur)), PROMOTION) == [
+        "el resultado de la promoción entre sus existencias, media del cierre y del cierre anterior"]
+
+
+@pytest.mark.parametrize(("code", "said"), [
+    ("measure_not_recorded:ltv", "no copiada del informe anual (`valor printed-measure`)"),
+    ("item_not_recorded:rent_result",
+     "partida no copiada del informe anual, ni como cifra ni como ausente (`valor printed-measure`)"),
+    ("total_debt_not_recorded", "sin la deuda financiera total copiada del informe para esa fecha o "
+                                "ejercicio (`valor printed-measure`)"),
+    ("only_total_debt_recorded",
+     "solo está copiada del informe la deuda total, que no separa la de largo plazo"),
+    ("valuation_basis_not_shown", "sin cambio de valor copiado del informe en el año, no consta que los "
+                                  "inmuebles estén a valor razonable"),
+    ("printed_measure", "cifra copiada del informe anual"),
+    ("total_debt_below_tags", "la deuda total copiada del informe es menor que la que etiqueta el informe"),
+    ("tag_sign_differs", "el signo de la etiqueta es el contrario al de la cifra copiada del informe"),
+    ("tag_amount_differs", "la cifra etiquetada no coincide con la copiada del informe")])
+def test_a_recorded_figure_is_always_one_copied_from_the_report(code, said):
+    assert reasons.cell_sentence(code) == said
+
+
+def test_the_cost_of_the_debt_computed_says_that_none_was_copied(insur):
+    assert footnote(summary_figures(insur_analysis(insur)), "Coste medio de la deuda") == [
+        "calculado: gastos financieros entre la deuda financiera media; no se ha copiado del informe un "
+        "coste medio"]
 
 
 def test_without_the_value_of_the_property_the_second_row_is_not_called_the_company_s(insur):

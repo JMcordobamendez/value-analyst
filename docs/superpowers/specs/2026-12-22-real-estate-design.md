@@ -156,8 +156,10 @@ yield of its choice **[J2]**, computes no NOI and no profit at a mid-cycle margi
    `st_borrowings_other` and `commercial_paper` are left out of the accounts tables, of the table of restated figures, of the restatements of the run and of
    the references a note can quote: one filter on the accounts `report-tables` prepares, before the four are built. Otherwise the
    report would print «38,8» and «20,0» (million) as Insur's debt lines beside a total of «235,1». Under the balance sheet:
-   «Las líneas de deuda etiquetadas no se muestran: en una empresa inmobiliaria pueden recoger solo una parte. Deuda financiera total, tomada
-   del informe: {total} ({year})», or «sin anotar» for a year without one. `valor accounts` still lists them, as it lists every line stored.
+   «No se muestran las líneas de deuda de las cuentas: en una inmobiliaria pueden recoger solo una parte. La deuda financiera total se copia
+   del informe: {total} ({year}), …; sin copiar: {years}», the newest year first; with no year copied, «… se copia del informe y no está
+   copiada: {years}». An override on one of these lines is shown in the overrides table with «no se usa en una inmobiliaria».
+   `valor accounts` still lists them, as it lists every line stored.
 8. **Three cross-checks**, shown in the answer and in `printed_measures`; none blocks:
    `total_debt_below_tags` (the record is more than 0.5 % below the debt lines or the `Borrowings` sign),
    `tag_sign_differs` and `tag_amount_differs` (`fair_value_change` against the raw tag). A year that is not stored, or a D
@@ -238,28 +240,36 @@ and `yoy` and `cagr` ask nobody: Insur's EBIT would grow 69 % in 2024 (22,757 at
 
    | | Owner | Mixed |
    |---|---|---|
-   | 1 | Precio / valor neto de los activos, según la empresa ({base}, {tasador}) | the same |
+   | 1 | Precio / valor neto de los activos, según la empresa ({base}; tasación de {tasador}) | the same |
    | 2 | Deuda neta / valor de los inmuebles, según la empresa | the same |
    | 3 | Deuda neta / resultado operativo sin tasaciones, negocios conjuntos ni ventas de inmovilizado | the same |
    | 4 | Cobertura de intereses, con ese resultado | the same |
    | 5 | Deuda que vence en tres años | the same |
    | 6 | Coste medio de la deuda | the same |
    | 7 | Rentabilidad operativa sobre VE (tras gastos generales) | Rentabilidad de los inmuebles alquilados |
-   | 8 | Resultado operativo / inmuebles | Resultado de promoción, sin ventas de suelo ni locales / existencias de promoción |
-   | 9 | Repartido / EPRA Earnings | Margen de promoción, según la empresa |
-   | 10 | Ocupación, con su base | Deuda de los negocios conjuntos, parte de la empresa |
+   | 8 | Resultado operativo / inmuebles | Rentabilidad de la promoción, sin ventas de suelo ni locales |
+   | 9 | Reparto / beneficio EPRA | Margen de promoción, según la empresa |
+   | 10 | Ocupación | Deuda de los negocios conjuntos, parte de la empresa |
    | 11 | Acciones diluidas, variación anual media ({years}) | the same |
    | 12 | Valor neto de los activos por acción, según la empresa: only when recorded | the same |
 
    Ocupación, cartera de pedidos and suelo aplazado (prose) of a mixed company are in its section 4.
+   Footnotes: of row 8 of a mixed company, «el resultado de la promoción entre sus existencias, media del cierre y del cierre anterior»; of
+   row 10 of an owner, «así la mide la empresa: «{definition}»»; of a computed cost of debt, «calculado: gastos financieros entre la deuda
+   financiera media; no se ha copiado del informe un coste medio».
 2. Fixed sentences, only when true: «De {pretax} de beneficio antes de impuestos, {fv} son cambios de valor de los inmuebles: no han
-   entrado en caja»; «{jv} del resultado de explotación son de negocios conjuntos»; «La empresa es promotora y
-   patrimonialista: los inmuebles en alquiler son el {share} de su activo»; «Los balances de {years} están
-   reexpresados; los anteriores, como se publicaron»; «El resultado de promoción incluye {x} de ventas de suelo y de locales
-   completos, que no se repiten todos los años: no están en su rentabilidad, y las que son del grupo sí están en el resultado operativo»;
-   «Después del cierre se ha alargado hasta {year} el vencimiento de {later}: sin esa deuda, lo que vence en tres años es el {share}»;
-   «La empresa da una deuda neta de {theirs}; estas tablas usan {ours}, que resta solo la caja», when the two differ, and only with an `ltv` recorded for
-   that year, «La fila 2 es la de la empresa».
+   entrado en caja», when the changes fit in the profit; when they exceed it, «Sin los {fv} de cambios de valor de los inmuebles, que no
+   han entrado en caja, el resultado antes de impuestos de {pretax} sería una pérdida de {left}», and after a loss «…, el resultado antes de
+   impuestos, una pérdida de {pretax}, sería una pérdida de {left}»; «{jv} del resultado operativo son de negocios conjuntos», when the
+   result of the ventures is above zero and not above the EBIT; «La empresa es promotora y patrimonialista: los inmuebles en alquiler son el
+   {share} de su activo», only when the investment property is tagged; «Los balances de {years} están reexpresados; los anteriores, como se
+   publicaron»; «En {years} solo el balance está reexpresado: resultados y flujos de caja, como se publicaron»; «El resultado de promoción
+   incluye {x} ganados vendiendo suelo y locales completos, que no se repiten cada año: la rentabilidad de la promoción los quita; el
+   resultado operativo conserva los del grupo» (without «la rentabilidad de la promoción los quita» when that return is a gap); «Después del
+   cierre se ha alargado hasta {year} el vencimiento de {later}: sin esa deuda, lo que vence en tres años es el {share}»; «La empresa da una
+   deuda neta de {theirs}; estas tablas usan una deuda neta de {ours} (deuda menos caja)», when the two differ; either figure below zero is
+   «una caja neta», and the parenthesis reads «deuda menos caja e inversiones líquidas» when the engine takes some off. Only with an `ltv`
+   recorded for that year, «La segunda cifra usa la suya».
 3. Tables `metrics_real_estate` and `printed_measures` (measure, year, value and parts, definition, page). Nothing of this appears
    for a `general` company.
 4. `valor compare` answers `kind_not_comparable` when either company is of these kinds.

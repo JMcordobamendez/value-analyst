@@ -21,6 +21,7 @@ from valor.chart import load_chart
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     BASIS_NAMES,
     CFO_CLIENT_FUNDS_NOTE,
+    DEVELOPMENT_LABEL,
     INTEREST_PAID_BASE,
     OWN_CASH_HEADLINE_NOTE,
     OWN_CASH_ONLY,
@@ -43,7 +44,7 @@ from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
-from valor.model import INSUFFICIENT_HISTORY, Flag, Status
+from valor.model import INSUFFICIENT_HISTORY, Status
 from valor.printed import MeasureDef, catalogue
 from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
@@ -398,27 +399,33 @@ def unread_assets_note(analysis: dict[str, Any]) -> str | None:
 # The fixed sentences of the first page of a property company (spec of real estate, E2), each only when true
 CASH_SENTENCE = ("De {pretax} de beneficio antes de impuestos, {fv} son cambios de valor de los inmuebles: "
                  "no han entrado en caja")
-VENTURES_SENTENCE = "{jv} del resultado de explotación son de negocios conjuntos"
+WITHOUT_CHANGES_SENTENCE = ("Sin los {fv} de cambios de valor de los inmuebles, que no han entrado en caja, "
+                            "el resultado antes de impuestos{pretax} sería una pérdida de {left}")
+VENTURES_SENTENCE = "{jv} del resultado operativo son de negocios conjuntos"
 MIXED_SENTENCE = ("La empresa es promotora y patrimonialista: los inmuebles en alquiler son el {share} de su "
                   "activo")
 RESTATED_SENTENCE = "Los balances de {years} están reexpresados; los anteriores, como se publicaron"
-HALF_WAY_SENTENCE = ("En {years} el balance está en el criterio nuevo, pero los resultados y los flujos de "
-                     "caja siguen en el anterior")
-ONE_OFF_SENTENCE = ("El resultado de promoción incluye {x} de ventas de suelo y de locales completos, que "
-                    "no se repiten todos los años: no están en su rentabilidad, y las que son del grupo sí "
-                    "están en el resultado operativo")
+HALF_WAY_SENTENCE = ("En {years} solo el balance está reexpresado: resultados y flujos de caja, como se "
+                     "publicaron")
+ONE_OFF_SENTENCE = ("El resultado de promoción incluye {x} ganados vendiendo suelo y locales completos, que "
+                    "no se repiten cada año{return_}; el resultado operativo conserva los del grupo")
+ONE_OFF_RETURN = ": la rentabilidad de la promoción los quita"  # only when there is one
 EXTENDED_SENTENCE = ("Después del cierre se ha alargado hasta {year} el vencimiento de {later}: sin esa "
                      "deuda, lo que vence en tres años es el {share}")
-NET_DEBT_SENTENCE = ("La empresa da una deuda neta de {theirs}; estas tablas usan {ours}, que resta solo la "
-                     "caja")
-COMPANY_ROW_SENTENCE = ". La fila 2 es la de la empresa"
+NET_DEBT_SENTENCE = "La empresa da {theirs}; estas tablas usan {ours} (deuda menos caja{liquid})"
+AND_LIQUID = " e inversiones líquidas"
+COMPANY_ROW_SENTENCE = ". La segunda cifra usa la suya"
 
 
 def _amount(cell: Mapping[str, Any], currency: str) -> str:
-    """An amount inside a sentence, with its mark; a negative net debt is net cash."""
-    value = Decimal(str(cell["value"]))
-    prefix = f"{NET_CASH} " if value < 0 else ""
-    return f"{prefix}{_million_text(abs(value), currency)} {cell['mark']}"
+    """An amount inside a sentence, with its mark and without its sign, which the sentence says."""
+    return f"{_million_text(abs(Decimal(str(cell['value']))), currency)} {cell['mark']}"
+
+
+def _net_amount(cell: Mapping[str, Any], currency: str) -> str:
+    """A net debt inside a sentence; a negative one is net cash."""
+    word = "caja" if Decimal(str(cell["value"])) < 0 else "deuda"
+    return f"una {word} neta de {_amount(cell, currency)}"
 
 
 def _percent_text(share: Decimal) -> str:
@@ -441,9 +448,20 @@ def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
 
     said = []
     fv, pretax = positive("fair_value_change"), block["pretax_profit"]
-    if fv and pretax.get("value") is not None and Decimal(fv["value"]) <= Decimal(pretax["value"]):
-        said.append(CASH_SENTENCE.format(pretax=_amount(pretax, currency), fv=_amount(fv, currency)))
-    if ventures := positive("jv_result_in_operating_result"):
+    if fv and pretax.get("value") is not None:
+        left = Decimal(pretax["value"]) - Decimal(fv["value"])
+        if left >= 0:
+            said.append(CASH_SENTENCE.format(pretax=_amount(pretax, currency), fv=_amount(fv, currency)))
+        else:  # there would be a loss without them: the case the sentence matters most
+            of = f" de {_amount(pretax, currency)}"
+            if Decimal(pretax["value"]) < 0:
+                of = f", una pérdida de {_amount(pretax, currency)},"
+            said.append(WITHOUT_CHANGES_SENTENCE.format(
+                fv=_amount(fv, currency), pretax=of,
+                left=f"{_million_text(-left, currency)} {fv['mark']}"))
+    ebit = block["ebit"].get("value")
+    ventures = positive("jv_result_in_operating_result")
+    if ventures and ebit is not None and Decimal(ventures["value"]) <= Decimal(ebit):
         said.append(VENTURES_SENTENCE.format(jv=_amount(ventures, currency)))
     owned = block["owned"]
     if mixed and owned is not None:
@@ -454,7 +472,9 @@ def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
     if half_way:
         said.append(HALF_WAY_SENTENCE.format(years=year_ranges(half_way)))
     if mixed and (sales := positive("development_one_off_sales")):
-        said.append(ONE_OFF_SENTENCE.format(x=_amount(sales, currency)))
+        shown = block["series"]["development_return"][last]["value"] is not None
+        said.append(ONE_OFF_SENTENCE.format(x=_amount(sales, currency),
+                                            return_=ONE_OFF_RETURN if shown else ""))
     due, total = recorded("debt_due_3y"), recorded("total_debt")
     if due and total and Decimal(total["value"]) > 0 and (later := due["entry"].get("later")):
         amount = Decimal(later["amount"])
@@ -465,9 +485,10 @@ def _real_estate_sentences(analysis: dict[str, Any]) -> list[str]:
     theirs = recorded("company_net_debt")
     ours = ((analysis["series"].get("solidity") or {}).get("net_debt") or {}).get(last)
     if theirs and ours and ours.get("value") is not None:
-        theirs_text, ours_text = _amount(theirs, currency), _amount(ours, currency)
+        theirs_text, ours_text = _net_amount(theirs, currency), _net_amount(ours, currency)
         if theirs_text.rsplit(" ", 1)[0] != ours_text.rsplit(" ", 1)[0]:  # the marks apart
-            sentence = NET_DEBT_SENTENCE.format(theirs=theirs_text, ours=ours_text)
+            sentence = NET_DEBT_SENTENCE.format(theirs=theirs_text, ours=ours_text,
+                                                liquid=AND_LIQUID if block["liquid_investments"] else "")
             said.append(sentence + (COMPANY_ROW_SENTENCE if recorded("ltv") else ""))
     return said
 
@@ -522,6 +543,8 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     parts = entry["printed"]
     typed = " + ".join(f"{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
                        for p in parts if p["figure"] is not None) or NO_VALUE
+    if entry["effect"] == "lowers" and typed != NO_VALUE:  # the page prints no sign
+        typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE
     definition_said = entry["definition"]
     said = f"«{clean(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
@@ -558,7 +581,7 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
     if not rows:
         return {}
     return paged("printed_measures",
-                 f"Cifras tomadas del informe anual (importes en millones de {analysis['currency']})",
+                 f"Cifras copiadas del informe anual (importes en millones de {analysis['currency']})",
                  ["Cifra", "Año", "Valor", "En el informe", "Definición", "Página"], rows,
                  text_columns=(3, 4, 5), wrap=PRINTED_WRAP)
 
@@ -771,9 +794,8 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
 # out of every table, restatement and reference of its report (spec of real estate, C7).
 TAGGED_DEBT = ("st_debt", "lt_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other",
                "commercial_paper")
-TAGGED_DEBT_NOTE = ("Las líneas de deuda etiquetadas no se muestran: en una empresa inmobiliaria pueden "
-                    "recoger solo una parte. Deuda financiera total, tomada del informe: {totals}")
-NOT_RECORDED = "sin anotar"
+TAGGED_DEBT_NOTE = ("No se muestran las líneas de deuda de las cuentas: en una inmobiliaria pueden recoger "
+                    "solo una parte. La deuda financiera total {totals}")
 
 
 def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
@@ -783,16 +805,18 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
     (``detail.printed_measures``). A general company's come back as they are."""
     if kind.kind == GENERAL:
         return accounts
-    years: dict[str, list[int]] = {}
-    for year in accounts["fiscal_years"]:
-        entry = printed.get(str(year), {}).get(TOTAL_DEBT)
-        said = NOT_RECORDED
-        if entry is not None:
-            value = signed(entry)
-            said = (f"{spanish(value / MILLION, 1)} "
-                    f"{mark_of(value, Status.PDF_CHECKED_PARTIAL, (Flag.JUDGEMENT,))}")
-        years.setdefault(said, []).append(int(year))
-    totals = "; ".join(f"{said} ({year_ranges(found)})" for said, found in years.items())
+    copied, lacking = [], []
+    for year in sorted(accounts["fiscal_years"], key=int, reverse=True):
+        if (entry := printed.get(str(year), {}).get(TOTAL_DEBT)) is None:
+            lacking.append(int(year))
+        else:
+            copied.append(f"{spanish(signed(entry) / MILLION, 1)} ({year})")
+    if copied:
+        totals = f"se copia del informe: {', '.join(copied)}"
+        if lacking:
+            totals += f"; sin copiar: {year_ranges(sorted(lacking))}"
+    else:
+        totals = f"se copia del informe y no está copiada: {year_ranges(sorted(lacking))}"
     return {**accounts, "lines": [line for line in accounts["lines"] if line["line_item"] not in TAGGED_DEBT],
             "tagged_debt_note": TAGGED_DEBT_NOTE.format(totals=totals)}
 
@@ -953,7 +977,7 @@ def cell_text(text: str) -> str:
     return clean(text).replace("|", "\\|")
 
 
-def _override_row(item: dict[str, Any], whose: bool = False) -> Row:
+def _override_row(item: dict[str, Any], whose: bool = False, property_company: bool = False) -> Row:
     def row(notes: Notes) -> list[str]:
         effect = EFFECT_TEXT.get(item["effect"], cell_text(item["effect"]))
         count = f"{item['figures']} {'cifra' if item['figures'] == 1 else 'cifras'}"
@@ -964,6 +988,8 @@ def _override_row(item: dict[str, Any], whose: bool = False) -> Row:
             effect = f"{effect}: {count} {carry} aún [{notes.ref(override_why(item['why']))}]"
         elif item.get("why"):
             effect = f"{effect} [{notes.ref(override_why(item['why']))}]"
+        if property_company and item["line_item"] in TAGGED_DEBT:
+            effect = f"{effect}; {UNUSED_OVERRIDE}"
         cells = [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
                  f"{item['from']} a {item['to']}", "sí" if item["semantic"] else "no", effect,
                  cell_text(item["reason"])]
@@ -973,7 +999,8 @@ def _override_row(item: dict[str, Any], whose: bool = False) -> Row:
     return row
 
 
-def overrides_tables(overrides: Sequence[dict[str, Any]]) -> dict[str, str]:
+def overrides_tables(overrides: Sequence[dict[str, Any]],
+                     property_company: bool = False) -> dict[str, str]:
     """The mapping overrides in force (a judgement, J), one row each with its key, line, range of
     periods, whether it changes what the figure means, what it did to the stored figures and the
     justification the person gave; and a retired one while the stored figures still carry it (it
@@ -988,8 +1015,12 @@ def overrides_tables(overrides: Sequence[dict[str, Any]]) -> dict[str, str]:
     if whose:
         heads.insert(1, "Empresa")
     return paged("overrides", "Overrides de mapeo (J)", heads,
-                 [_override_row(item, whose) for item in overrides], extra,
+                 [_override_row(item, whose, property_company) for item in overrides], extra,
                  text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)
+
+
+# said of an override on a tagged line of the debt, in the report of a company that does not read them
+UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
 
 
 # (id in the answer of ``analyse``, label, how it is shown)
@@ -1054,10 +1085,10 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
          "pct"),
         ("diluted_shares_growth", "Acciones diluidas, variación anual media", "pct"),
         ("distributions", "Repartido a los accionistas", "millions"),
-        ("payout_epra", "Repartido / EPRA Earnings", "pct"),
+        ("payout_epra", "Reparto / beneficio EPRA", "pct"),
         ("result_on_property", "Resultado operativo / inmuebles", "pct"),
         ("rent_yield", "Rentabilidad de los inmuebles alquilados", "pct"),
-        ("development_return", "Rentabilidad de la promoción sobre sus existencias", "pct")]),
+        ("development_return", DEVELOPMENT_LABEL, "pct")]),
 }
 # The rows of the working capital: they are part of the report only when some year has a figure (few filers
 # tag the lines they are read from).
@@ -2002,7 +2033,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
                              **latest_market_tables(latest, analysis),
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))
-    built.update(overrides_tables(overrides))
+    built.update(overrides_tables(overrides, property_company=bool(analysis.get(REAL_ESTATE))))
     built.update(unknowns_tables(analysis, accounts, graham, latest))
     if comparison is not None:
         built.update(compare_tables(comparison))

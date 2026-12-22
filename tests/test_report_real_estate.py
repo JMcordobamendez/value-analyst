@@ -25,6 +25,7 @@ from realestate_support import (
 from test_printed import page
 from test_real_estate_metrics import MERLIN_RAW
 from test_realestate import INSUR_LEI, _cache
+from test_report import accounts_stub, graham_stub
 
 from valor import reasons
 from valor.analysis import AnalysisError
@@ -38,6 +39,7 @@ from valor.report import (
     identity_tables,
     metrics_tables,
     printed_tables,
+    report_tables,
     restatements_tables,
     unknowns_tables,
     without_tagged_debt,
@@ -52,8 +54,8 @@ merlin_analysis = first_page.merlin_analysis
 TAGGED = ("st_debt", "lt_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other",
           "commercial_paper")
 HAS_ROWS = ("st_debt", "lt_debt_current", "lt_debt")  # of the six, those Insur has figures of
-NOTE = ("Las líneas de deuda etiquetadas no se muestran: en una empresa inmobiliaria pueden recoger solo "
-        "una parte. Deuda financiera total, tomada del informe: ")
+NOTE = ("No se muestran las líneas de deuda de las cuentas: en una inmobiliaria pueden recoger solo "
+        "una parte. La deuda financiera total ")
 TOTALS = {year: f"Total financial debt at the close {figure}"
           for year, figure in ((2024, "255,305"), (2025, "235,110"))}
 PAGES = [page("Debt in thousands of the year 2024", ("Total financial debt at the close", "255,305")),
@@ -148,8 +150,38 @@ def test_the_control_the_same_company_as_general_has_them(general_run):
 def test_the_balance_sheet_says_why_and_gives_the_recorded_total(mixed_run):
     balance = block(mixed_run["tables"], "accounts_bs")
     line = next(line for line in balance.splitlines() if NOTE in line)
-    assert "255,3 P½J (2024)" in line and "235,1 P½J (2025)" in line
-    assert "sin anotar (2019-2023)" in line
+    assert line.endswith(f"{NOTE}se copia del informe: 235,1 (2025), 255,3 (2024); sin copiar: 2019-2023")
+
+
+def test_without_a_single_copied_total_the_balance_sheet_says_so():
+    left = without_tagged_debt(hand_made_accounts(), OWNER, {})
+    assert left["tagged_debt_note"] == f"{NOTE}se copia del informe y no está copiada: 2024"
+
+
+def test_the_printed_table_says_that_an_amount_takes_away(insur):
+    parts = {2024: "406", 2025: "96"}
+    disposals = [with_entry(entry("disposal_and_bargain_gains", year, int(figure), effect=effect),
+                            printed=[{"figure": figure, "page": 91, "scale": "thousands"}])
+                 for (year, figure), effect in zip(parts.items(), ("lowers", "raises"), strict=True)]
+    entries = [e for e in INSUR_PRINTED if e["measure"] != "disposal_and_bargain_gains"] + disposals
+    found = "".join(printed_tables(insur_analysis(insur, entries=entries)).values())
+    assert "406 miles (resta)" in found and "96 miles (resta)" not in found
+    assert "Cifras copiadas del informe anual" in found
+
+
+def override(line_item):
+    return {"id": 1, "company": "c", "key": "x:y", "line_item": line_item, "line": line_item, "from": "2024",
+            "to": "2025", "semantic": True, "reason": "r", "effect": "applied", "figures": 2}
+
+
+def test_an_override_on_a_tagged_debt_line_is_said_to_be_unused_by_a_property_company(insur):
+    said = "no se usa en una inmobiliaria"
+    for kind, line_item, expected in ((MIXED, "st_debt", True), (MIXED, "revenue", False),
+                                      (GENERAL, "st_debt", False)):
+        analysis = insur_analysis(insur, kind=kind)
+        tables = report_tables(analysis, accounts_stub(), graham_stub(), {"available": False, "note": "x"},
+                               None, [override(line_item)])
+        assert (said in tables["overrides"]) is expected, (kind.kind, line_item)
 
 
 def hand_made_accounts():
@@ -197,7 +229,7 @@ def labels_of(text):
 
 
 RETURNS = ["Resultado operativo / inmuebles", "Rentabilidad de los inmuebles alquilados",
-           "Rentabilidad de la promoción sobre sus existencias"]
+           "Rentabilidad de la promoción, sin ventas de suelo ni locales"]
 
 
 def test_the_block_has_its_table_with_the_returns_of_each_kind(insur):
