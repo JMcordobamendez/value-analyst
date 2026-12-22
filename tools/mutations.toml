@@ -32333,12 +32333,10 @@ note = "D1: the override replaces a figure the line already has"
 [[mutation]]
 task = "p10-d"
 file = "plugin/skills/value-analyst/SKILL.md"
-old = '''lines: only onto
-       `liquid_investments`, and only when `marketable_current` has no figure in those years.'''
-new = '''lines: onto
-       either.'''
+old = '''is never moved: that total usually includes the cash.'''
+new = '''is moved onto `liquid_investments`.'''
 tests = ["tests/test_skill_plan10.py"]
-note = "D1: the wide total may be moved beside a figure it already holds"
+note = "D1: the wide total, which holds the cash, is moved onto a liquid line"
 
 [[mutation]]
 task = "p10-d"
@@ -32514,10 +32512,10 @@ note = "the memo line is subtracted from the EV as cash"
 [[mutation]]
 task = "p10-a"
 file = "src/valor/data/mapping_ifrs.toml"
-old = '''              { concept = "CurrentFinancialAssets", judgement = true }]'''
-new = '''              { concept = "CurrentFinancialAssets" }]'''
+old = '''candidates = [{ concept = "OtherCurrentFinancialAssets" }]'''
+new = '''candidates = [{ concept = "OtherCurrentFinancialAssets" }, { concept = "CurrentFinancialAssets" }]'''
 tests = ["tests/test_unread_assets.py"]
-note = "the wide total of the current financial assets is read as if it were the narrow figure"
+note = "the wide total, which holds the cash, is told as not subtracted"
 
 [[mutation]]
 task = "p10-a"
@@ -32574,18 +32572,18 @@ note = "the figure of the sentence loses its mark"
 [[mutation]]
 task = "p10-a"
 file = "src/valor/normalise.py"
-old = '''    if line.id in MEMO_LINES and any('''
-new = '''    if line.id not in MEMO_LINES and any('''
+old = '''    if line.id in MEMO_LINES:'''
+new = '''    if line.id not in MEMO_LINES:'''
 tests = ["tests/test_unread_assets.py"]
 note = "a concept an override moved is still told in the memo line"
 
 [[mutation]]
 task = "p10-a"
 file = "src/valor/normalise.py"
-old = '''        candidates = [c for c in candidates if c.concept in override_for]'''
-new = '''        candidates = [c for c in candidates if c.concept not in claimed]'''
+old = '''c.concept not in claimed - override_for.keys()]'''
+new = '''not claimed - override_for.keys()]'''
 tests = ["tests/test_unread_assets.py"]
-note = "the wide total stands in for the narrow figure an override moved"
+note = "any override of the year empties the memo line"
 
 [[mutation]]
 task = "p10-a"
@@ -32771,3 +32769,51 @@ old = '''la primera página usa entonces solo la caja propia y las "'''
 new = '''la orden la usa en las "'''
 tests = ["tests/test_basis_labels.py"]
 note = "the hint does not say that the first page takes the own cash only"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/blocks.py"
+old = '''unread, cash = g.v("other_current_financial_assets", y), liquid(g, y)'''
+new = '''unread, cash = g.v("other_current_financial_assets", y), g.v("cash", y)'''
+tests = ["tests/test_unread_assets.py"]
+note = "the tenth is of the cash alone, not of the liquid assets"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/blocks.py"
+old = '''cash.value is None or unread.value <= 0:'''
+new = '''cash.value is None:'''
+tests = ["tests/test_unread_assets.py"]
+note = "a line of zero is said when there are no liquid assets"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''found = (cell for key in WORKING_CAPITAL_ROWS for cell in (cash.get(key) or {}).values())'''
+new = '''found = (cell for cell in (cash.get("fcf_simple_ex_wc") or {}).values())'''
+tests = ["tests/test_wc_change.py"]
+note = "a known change of working capital is hidden when the simple FCF is not known"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''lines = [line for line in accounts["lines"] if line["line_item"] not in reasons.UNPRINTED_LINES]'''
+new = '''lines = accounts["lines"]'''
+tests = ["tests/test_wc_change.py"]
+note = "the tagged change, whose sign is not proven, is printed and counted"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/data/chart.toml"
+old = '''version = "2026.6"'''
+new = '''version = "2026.5"'''
+tests = ["tests/test_chart.py", "tests/test_fcf_chart.py"]
+note = "the chart goes back to the old version"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/reasons.py"
+old = '''return " y ".join(UNPRINTED_LINES.get(part) or '''
+new = '''return " y ".join('''
+tests = ["tests/test_wc_change.py"]
+note = "an unknown names the line the report never prints"
