@@ -4,6 +4,8 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from valor.chart import load_ifrs, note_only_lines
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, NOTE_ONLY, Flag, Source, Status
 from valor.normalise import normalise
@@ -161,3 +163,47 @@ def test_the_cash_roll_closes_on_the_statements_closing_cash_and_still_fails_on_
 
     assert roll("-114") == [PASS]  # 1415 - 114 = 1301; the balance sheet's 1500 would not
     assert roll("-100") == [FAIL]
+
+
+def one_year(*facts):
+    base = [flow("Revenue", "1000", Y25), fact("Assets", "5000", Y25[1])]
+    return by_line(normalise("lei:X", [*base, *facts], CHART, MAPPING, years=1, source=Source.ESEF_XBRL,
+                             note_only=NOTE_ONLY_LINES), 2025)
+
+
+def test_the_associates_are_read_from_the_taxonomys_singular_name():
+    f = one_year(fact("InvestmentAccountedForUsingEquityMethod", "70", Y25[1]))["associates_investments"]
+    assert (f.value, f.concept) == (Decimal("70"), "ifrs-full:InvestmentAccountedForUsingEquityMethod")
+    assert Flag.JUDGEMENT not in f.flags
+
+
+def test_the_inventories_total_is_read_and_the_plain_element_is_preferred():
+    alone = one_year(fact("InventoriesTotal", "40", Y25[1]))["inventories"]
+    assert (alone.value, alone.concept) == (Decimal("40"), "ifrs-full:InventoriesTotal")
+    assert Flag.JUDGEMENT not in alone.flags
+    both = one_year(fact("InventoriesTotal", "41", Y25[1]),
+                    fact("Inventories", "40", Y25[1]))["inventories"]
+    assert (both.value, both.concept) == (Decimal("40"), "ifrs-full:Inventories")
+
+
+FLOWS = [("cfo", "Operating"), ("cfi", "Investing"), ("cff", "Financing")]
+
+
+@pytest.mark.parametrize("line,activity", FLOWS)
+def test_the_continuing_flow_stands_for_the_total_only_as_a_judgement(line, activity):
+    name = f"CashFlowsFromUsedIn{activity}Activities"
+    alone = one_year(flow(f"{name}ContinuingOperations", "415", Y25))[line]
+    assert (alone.value, alone.concept) == (Decimal("415"), f"ifrs-full:{name}ContinuingOperations")
+    assert Flag.JUDGEMENT in alone.flags
+    total = one_year(flow(f"{name}ContinuingOperations", "415", Y25), flow(name, "500", Y25))[line]
+    assert (total.value, total.concept) == (Decimal("500"), f"ifrs-full:{name}")
+    assert Flag.JUDGEMENT not in total.flags
+
+
+@pytest.mark.parametrize("line,activity", FLOWS)
+def test_the_continuing_flow_is_not_the_total_beside_a_discontinued_flow(line, activity):
+    name = f"CashFlowsFromUsedIn{activity}Activities"
+    f = one_year(flow(f"{name}ContinuingOperations", "415", Y25),
+                 flow(f"{name}DiscontinuedOperations", "85", Y25))[line]
+    assert (f.status, f.value, f.reason) == (Status.MISSING, None, NOT_TAGGED)
+    assert [e["why"] for e in f.detail["shadowed"]] == [f"gate:ifrs-full:{name}DiscontinuedOperations"]

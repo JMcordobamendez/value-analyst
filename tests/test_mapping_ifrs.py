@@ -16,7 +16,7 @@ def _raw():
 
 def test_the_ifrs_table_maps_onto_the_same_chart_with_qualified_concepts():
     chart, mapping = load_ifrs()
-    assert mapping.taxonomy == "ifrs-full" and mapping.version == "2026.10"
+    assert mapping.taxonomy == "ifrs-full" and mapping.version == "2026.11"
     assert set(mapping.candidates) == set(chart.ids())
     assert mapping.for_line("revenue")[0].concept == "ifrs-full:Revenue"
     assert mapping.for_line("ebit")[0].concept == "ifrs-full:ProfitLossFromOperatingActivities"

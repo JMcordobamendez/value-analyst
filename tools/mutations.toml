@@ -32885,3 +32885,91 @@ old = '''return " y ".join(UNPRINTED_LINES.get(part) or '''
 new = '''return " y ".join('''
 tests = ["tests/test_wc_change.py"]
 note = "an unknown names the line the report never prints"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''version = "2026.11"'''
+new = '''version = "2026.10"'''
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the mapping keeps its old version and stored companies are not fetched again"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "InvestmentAccountedForUsingEquityMethod"'''
+new = '''concept = "InvestmentsAccountedForUsingEquityMethod"'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the associates go back to the plural that never matches"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = ''', { concept = "InventoriesTotal" }'''
+new = ''''''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a filer that tags only the inventories total has none"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''candidates = [{ concept = "Inventories" }, { concept = "InventoriesTotal" }]'''
+new = '''candidates = [{ concept = "InventoriesTotal" }, { concept = "Inventories" }]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the total outranks the plain element"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "CashFlowsFromUsedInOperatingActivitiesContinuingOperations", judgement = true'''
+new = '''concept = "CashFlowsFromUsedInOperatingActivitiesContinuingOperations"'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfo: the continuing flow passes as the total without a mark"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = ''', unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations"]'''
+new = ''''''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfo: the continuing flow passes as the total beside a discontinued one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "CashFlowsFromUsedInInvestingActivitiesContinuingOperations", judgement = true'''
+new = '''concept = "CashFlowsFromUsedInInvestingActivitiesContinuingOperations"'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfi: the continuing flow passes as the total without a mark"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = ''', unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations"]'''
+new = ''''''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfi: the continuing flow passes as the total beside a discontinued one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "CashFlowsFromUsedInFinancingActivitiesContinuingOperations", judgement = true'''
+new = '''concept = "CashFlowsFromUsedInFinancingActivitiesContinuingOperations"'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cff: the continuing flow passes as the total without a mark"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = ''', unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations"]'''
+new = ''''''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cff: the continuing flow passes as the total beside a discontinued one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "CurrentTradeReceivables"'''
+new = '''concept = "CurrentTradeReceivable"'''
+tests = ["tests/test_mapping_concepts.py"]
+note = "a misspelt concept name goes unseen"

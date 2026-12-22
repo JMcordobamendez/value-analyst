@@ -426,3 +426,23 @@ def test_the_scan_of_each_frozen_company_is_the_one_measured(world):
     name = next(k for k, v in COMPANIES.items() if v["lei"] == world.spec["lei"])
     stored = scan_of(world)
     assert {y: [(e["term"], e["concept"]) for e in entries] for y, entries in stored.items()} == SCANNED[name]
+
+
+# The lines a misspelt or missing concept name left empty (plan 10, ifrs-1), in millions, each read in the
+# printed balance sheet: the Inditex 2025 accounts, note 6 of Diageo's 2026 report, Pluxee's 2026 report.
+PRINTED_BALANCES = {
+    "INDITEX": ("inventories", {2024: "3321", 2025: "3249"}),
+    "DIAGEO": ("associates_investments", {2025: "5334", 2026: "5284"}),
+    "PLUXEE": ("associates_investments", {2025: "6", 2026: "6"}),
+}
+
+
+def test_the_balances_read_under_their_right_names_are_the_printed_ones(world):
+    name = next(n for n, spec in COMPANIES.items() if spec is world.spec)
+    if name not in PRINTED_BALANCES:
+        pytest.skip("no line of this company was empty for its concept name")
+    line, by_year = PRINTED_BALANCES[name]
+    for year, millions in by_year.items():
+        f = world.facts[(line, year)]
+        assert (f.status, f.value) == (Status.OFFICIAL, Decimal(millions) * M), (year, f)
+        assert Flag.JUDGEMENT not in f.flags
