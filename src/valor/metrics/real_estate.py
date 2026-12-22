@@ -207,13 +207,18 @@ SERIES: dict[str, Callable[[Grid, int], Val]] = {f.__name__: f for f in (
 
 def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
     """The ``real_estate`` block of ``valor metrics``: the yearly series and, for the last year, what needs
-    today's price, the kind, the restated balances and the profit that the fixed sentences of the report
-    name."""
+    today's price, the kind, the restated balances and the results and cash that the fixed sentences of the
+    report name."""
     last = shown[-1]
+    evidence, cash, liquid = g.kind.evidence, g.v(blocks.CASH, last), blocks.liquid(g, last)
     return {"mixed": g.kind.also is not None,  # not which of the two is first: no figure depends on it
-            "owned": g.kind.evidence.get("owned"),
+            # an untagged investment property is "0.0000" in the evidence: not a share of the assets
+            "owned": evidence.get("owned") if INVESTMENT_PROPERTY in evidence.get("concepts", {}) else None,
             "restated": [dict(e) for e in g.events if e["id"] == RESTATED_BASIS],
             "pretax_profit": g.v("pretax_profit", last).as_dict(),
+            "ebit": g.v("ebit", last).as_dict(),
+            # the net debt takes off more than cash
+            "liquid_investments": liquid.value is not None and liquid.value != cash.value,
             "series": {name: {str(y): fn(g, y).as_dict() for y in shown} for name, fn in SERIES.items()},
             "market": {"price_nav": price_nav(g, last, m).as_dict(),
                        "operating_yield": operating_yield(g, last, m).as_dict()}}

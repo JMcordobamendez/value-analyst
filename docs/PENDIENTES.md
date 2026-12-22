@@ -372,6 +372,13 @@ Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abier
 
 Diseño y plan en la rama `feat/real-estate`. Pruebas previstas: Merlin y Grupo Insur.
 
+Aparcado de la revisión de la primera página (2026-12-22):
+
+- Un `run.json` de una empresa general con una inmobiliaria entre los `peers` hace que `report-tables --run` falle siempre, y el mensaje habla de `valor compare` sin decir que `--peers` sin valores los quita.
+- La frase del balance reexpresado a medias puede callarse: compara con la reexpresión de flujos más antigua, sin emparejar balance y flujos por el informe que reexpresa.
+- Una pérdida en ventas de suelo o de locales completos se quita de la rentabilidad de la promoción sin decirlo.
+- La Ficha de una inmobiliaria leída de PDF podría listar nombres (sin cifras) de líneas de deuda: visto en el código, no reproducido.
+
 ## Pruebas con empresas reales
 
 Casos pedidos para contrastar con análisis de terceros, en `pruebas/`. El primero es FRP Holdings

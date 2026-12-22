@@ -324,26 +324,28 @@ FAMILIES: tuple[Family, ...] = (
     _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
     _note("assumed_zero:", "tratada como 0", shown=False),
     # ---- property owners and mixed companies (realestate.py, metrics/real_estate.py, printed.py)
-    _gap("total_debt_not_recorded", "sin deuda financiera total anotada para esa fecha o ejercicio "
+    _gap("total_debt_not_recorded", "sin la deuda financiera total copiada del informe para esa fecha o "
+         "ejercicio (`valor printed-measure`)"),
+    _gap("only_total_debt_recorded",
+         "solo está copiada del informe la deuda total, que no separa la de largo plazo"),
+    _gap("item_not_recorded:", "partida no copiada del informe anual, ni como cifra ni como ausente "
          "(`valor printed-measure`)"),
-    _gap("only_total_debt_recorded", "solo hay anotada la deuda total, que no separa la de largo plazo"),
-    _gap("item_not_recorded:", "partida sin anotar de la página impresa, ni como cifra ni como ausente "
-         "(`valor printed-measure`)"),
-    _gap("measure_not_recorded:", "cifra sin anotar de la página impresa (`valor printed-measure`)"),
+    _gap("measure_not_recorded:", "no copiada del informe anual (`valor printed-measure`)"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
-         "cifra anotada, los dividendos pagados se quedarían cortos"),
+         "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
     _gap("average_debt_cost_printed", "la empresa imprime su coste medio de la deuda: se usa ese"),
     _gap("not_mixed_company", "solo se calcula en una empresa que alquila y además promueve"),
     _gap("mixed_company", "en una empresa que además promueve, el resultado del conjunto no se compara con "
          "los inmuebles"),
-    _gap("valuation_basis_not_shown", "sin cambio de valor anotado en el año, no consta que los inmuebles "
-         "estén a valor razonable"),
+    _gap("valuation_basis_not_shown", "sin cambio de valor copiado del informe en el año, no consta que "
+         "los inmuebles estén a valor razonable"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
-    _note("printed_measure", "cifra anotada a mano de la página impresa"),
-    _note("total_debt_below_tags", "la deuda total anotada es menor que la que etiqueta el informe",
+    _note("printed_measure", "cifra copiada del informe anual"),
+    _note("total_debt_below_tags",
+          "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
+    _note("tag_sign_differs", "el signo de la etiqueta es el contrario al de la cifra copiada del informe",
           shown=False),
-    _note("tag_sign_differs", "el signo de la etiqueta es el contrario al de la cifra anotada", shown=False),
-    _note("tag_amount_differs", "la cifra etiquetada no coincide con la anotada", shown=False),
+    _note("tag_amount_differs", "la cifra etiquetada no coincide con la copiada del informe", shown=False),
     _note("nav_includes_minorities", "el valor neto de los activos impreso incluye los minoritarios"),
     # ---- the restatements table
     _gap("original_basis_unknown", "no se sabe en qué base estaba la cifra original"),
