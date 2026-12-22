@@ -672,3 +672,13 @@ def test_an_interrupt_after_the_commit_deletes_nothing(store, pdf, docs, monkeyp
         add(store, pdf, url="https://example.com/r.pdf", folder=docs)
     assert store.conn.execute("SELECT count(*) FROM own_cash").fetchone()[0] == 1
     assert len(_files(docs)) == 2
+
+
+@pytest.mark.parametrize("amount, ways", [("1.548", ("1548", "1.5480")), ("1.234.567", ("1234567",))])
+def test_a_typed_point_that_may_be_of_thousands_is_refused_and_the_stored_own_cash_stays(store, pdf,
+                                                                                         amount, ways):
+    row = add(store, pdf)
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, amount=amount, fiscal_year=2024)
+    assert caught.value.code == "usage" and all(way in str(caught.value) for way in ways)
+    assert own_cash_for(store, LEI) == [row]

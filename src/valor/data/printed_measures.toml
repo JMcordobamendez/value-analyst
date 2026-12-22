@@ -1,0 +1,198 @@
+# The figures a company prints that `valor printed-measure` records (spec of real estate, C5): a closed list.
+# unit: money | fraction | shares | per_share; needs_definition: the definition is quoted too;
+# effect: recorded with --effect raises|lowers|absent; negative: can be below zero, with --negative;
+# read_by: the metric, row or sentence that reads it.
+
+[[measure]]
+id = "total_debt"
+label_es = "Deuda financiera total"
+unit = "money"
+group = "debt"
+needs_definition = false
+effect = false
+read_by = "financial debt (blocks.financial_debt), net debt, EV and cover"
+
+[[measure]]
+id = "company_net_debt"
+label_es = "Deuda neta según la empresa"
+unit = "money"
+group = "debt"
+needs_definition = true
+effect = false
+negative = true
+read_by = "sentence: the company's net debt beside ours"
+
+[[measure]]
+id = "debt_due_3y"
+label_es = "Deuda que vence en tres años"
+unit = "money"
+group = "debt"
+needs_definition = false
+effect = false
+read_by = "metric debt_due_3y_share; first page row 5"
+
+[[measure]]
+id = "average_debt_cost"
+label_es = "Coste medio de la deuda"
+unit = "fraction"
+group = "debt"
+needs_definition = true
+effect = false
+read_by = "first page row 6"
+
+[[measure]]
+id = "ltv"
+label_es = "Deuda neta / valor de los inmuebles, según la empresa"
+unit = "fraction"
+group = "debt"
+needs_definition = true
+effect = false
+read_by = "first page row 2"
+
+[[measure]]
+id = "jv_net_debt_share"
+label_es = "Deuda de los negocios conjuntos, parte de la empresa"
+unit = "money"
+group = "debt"
+needs_definition = true
+effect = false
+read_by = "first page row 10"
+
+[[measure]]
+id = "fair_value_change"
+label_es = "Cambios de valor de los inmuebles"
+unit = "money"
+group = "result"
+needs_definition = false
+effect = true
+read_by = "metrics property_operating_result and fair_value_share"
+
+[[measure]]
+id = "jv_result_in_operating_result"
+label_es = "Negocios conjuntos dentro del resultado de explotación"
+unit = "money"
+group = "result"
+needs_definition = false
+effect = true
+read_by = "metric property_operating_result; a fixed sentence"
+
+[[measure]]
+id = "disposal_and_bargain_gains"
+label_es = "Ventas de inmovilizado y compras ventajosas"
+unit = "money"
+group = "result"
+needs_definition = false
+effect = true
+read_by = "metric property_operating_result"
+
+[[measure]]
+id = "epra_earnings"
+label_es = "EPRA Earnings"
+unit = "money"
+group = "result"
+needs_definition = false
+effect = false
+negative = true
+read_by = "metric payout_epra"
+
+[[measure]]
+id = "shareholder_distributions"
+label_es = "Repartido a los accionistas"
+unit = "money"
+group = "result"
+needs_definition = false
+effect = false
+read_by = "metric distributions"
+
+[[measure]]
+id = "rent_result"
+label_es = "Resultado de los alquileres"
+unit = "money"
+group = "result"
+needs_definition = true
+effect = false
+negative = true
+read_by = "metric rent_yield"
+
+[[measure]]
+id = "development_result"
+label_es = "Resultado de promoción"
+unit = "money"
+group = "result"
+needs_definition = true
+effect = false
+negative = true
+read_by = "metric development_return"
+
+[[measure]]
+id = "development_one_off_sales"
+label_es = "Ventas de suelo y de locales completos dentro del resultado de promoción"
+unit = "money"
+group = "result"
+needs_definition = true
+effect = true
+read_by = "metric development_return; a fixed sentence"
+
+[[measure]]
+id = "development_margin"
+label_es = "Margen de promoción"
+unit = "fraction"
+group = "result"
+needs_definition = true
+effect = false
+negative = true
+read_by = "first page row 9"
+
+[[measure]]
+id = "nav"
+label_es = "Valor neto de los activos"
+unit = "money"
+group = "value"
+needs_definition = true
+effect = false
+read_by = "metric price_nav; first page row 1"
+
+[[measure]]
+id = "nav_per_share"
+label_es = "Valor neto de los activos por acción"
+unit = "per_share"
+group = "value"
+needs_definition = true
+effect = false
+read_by = "first page row 12"
+
+[[measure]]
+id = "diluted_shares"
+label_es = "Acciones diluidas medias"
+unit = "shares"
+group = "value"
+needs_definition = false
+effect = false
+read_by = "metric diluted_shares_growth"
+
+[[measure]]
+id = "occupancy"
+label_es = "Ocupación"
+unit = "fraction"
+group = "value"
+needs_definition = true
+effect = false
+read_by = "first page row 10; section 4 of a mixed company"
+
+[[measure]]
+id = "development_inventory"
+label_es = "Existencias de promoción"
+unit = "money"
+group = "value"
+needs_definition = true
+effect = false
+read_by = "metric development_return"
+
+[[measure]]
+id = "order_book"
+label_es = "Cartera de pedidos"
+unit = "money"
+group = "value"
+needs_definition = true
+effect = false
+read_by = "section 4 of a mixed company"

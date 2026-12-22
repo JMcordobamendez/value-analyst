@@ -89,6 +89,13 @@ from valor.pdfpages import PAGE_DPI, PagesError, render_pages
 from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.precedence import merge, relabel_events
+from valor.printed import (
+    PrintedMeasureError,
+    add_printed_measure,
+    printed_measures_for,
+    remove_printed_measure,
+    with_printed,
+)
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.redact import redact
 from valor.references import build_references
@@ -541,6 +548,7 @@ def _analysable(ctx: Context, ref: str) -> Company:
     if count is not None:
         latest = latest_year(_facts(ctx, company))
         company = with_share_count(company, count, latest[1] if latest else None)
+    company = with_printed(company, printed_measures_for(ctx.store, company.company_id))
     company = with_own_cash(company, own_cash_for(ctx.store, company.company_id))
     return company
 
@@ -868,6 +876,8 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         if found := unread_concepts(grid, lt.fiscal_year) or other_debt_concepts(grid, lt.fiscal_year):
             unread.append({"fiscal_year": lt.fiscal_year, "period_end": lt.period_end, "concepts": found})
     unread.sort(key=lambda u: u["period_end"])
+    printed = [m.as_entry() | {"removed_at": m.removed_at} for m in printed_measures_for(
+        ctx.store, company.company_id, include_removed=True)]
     _emit({
         "company": company.name,
         "unavailable_or_disputed": problems,
@@ -897,6 +907,7 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
             ctx.store, company.company_id, include_removed=True)],
         "own_cash": [c.as_entry() | {"removed_at": c.removed_at} for c in own_cash_for(
             ctx.store, company.company_id, include_removed=True)],
+        **({"printed_measures": printed} if printed else {}),
         "source": _source_of(company).value,
         "cross_check": (company.detail or {}).get("sources"),
         # with the SEC as primary the analysis reads the 20-F: its gaps and overrides are asked there
@@ -1110,6 +1121,64 @@ def cmd_own_cash(ctx: Context, args: argparse.Namespace) -> None:
     _emit({**created.as_entry(), **report,
            "next": "recorded; it takes effect at the next `valor metrics` or `valor report-tables`; undo "
                    f"with `valor own-cash {ref} remove {created.id}`"})
+
+
+PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal-year <Y> '
+                 '(--value <N> --page <N> | --part "<N>@<page>[:<scale>]" ... | --effect absent --page <N>) '
+                 '[--scale {units,thousands,millions,billions}] [--effect raises|lowers] [--negative] '
+                 '--pdf <path> '
+                 '--quote "<text>" [...] --reason "<text>" [--definition "<text>" --definition-page <N>] '
+                 '[--basis nta|nrv|ndv|assets_less_debt --appraiser "<name>"] [--holders parent|all] '
+                 '[--later "<N>@<page>" --later-quote "<text>" --later-page <N> --later-until <year>] '
+                 '[--currency <code>] [--url <address> [--published YYYY-MM-DD]]; '
+                 'or: valor printed-measure <company> remove <id>')
+# the options of the command that are arguments of ``add_printed_measure`` under the same name
+PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "scale", "page", "effect", "currency", "reason",
+                   "definition", "definition_page", "basis", "appraiser", "holders", "later", "later_quote",
+                   "later_page", "later_until", "negative")
+
+
+def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command: record a figure a company prints and no tag gives, read on a page of a filed document
+    (every figure and quotation is checked against the PDF), or remove one."""
+    rest = args.rest
+    given = {name: getattr(args, name) for name in PRINTED_OPTIONS}
+    try:
+        removing = len(rest) == 3 and rest[1] == "remove"
+        if removing:
+            others = (args.pdf, args.part, args.quote, args.url, args.published, *given.values())
+            if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18) or any(
+                    v is not None for v in others):
+                raise CliError("usage", PRINTED_USAGE)
+            company = _resolve_stored(ctx, rest[0])
+            removed = remove_printed_measure(ctx.store, company.company_id, int(rest[2]))
+            _emit({**removed.as_entry(), "removed_at": removed.removed_at,
+                   "next": "removed; the next `valor metrics` or `valor report-tables` no longer uses it"})
+            return
+        needed = (args.measure, args.fiscal_year, args.pdf, args.quote, args.reason)
+        if len(rest) != 1 or any(v is None for v in needed):
+            raise CliError("usage", PRINTED_USAGE)
+        company = _resolve_stored(ctx, rest[0])
+        today = market.now().astimezone(market.EXCHANGE_TZ).date()
+        url, published = _count_pdf_origin(args.url, args.published, today)
+        other = _linked(ctx, company)
+        currency = company.currency
+        detail = company.detail or {}
+        if other is not None and detail["sources"]["primary"] != _source_of(company).value:
+            currency = other.currency or currency  # the analysis reads the other source: its currency
+        report: dict[str, str] = {}
+        created = add_printed_measure(
+            ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
+            parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
+            basis_events=detail.get("basis_events", ()), url=url, published=published,
+            own_companies=[other.company_id] if other is not None else [],
+            folder=ctx.config.docs_dir / "pdf", report=report, **given)
+    except PrintedMeasureError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    name = company.ticker or company.company_id
+    _emit({**created.as_entry(), **report,
+           "next": "recorded; it takes effect at the next `valor metrics` or `valor report-tables`; undo "
+                   f"with `valor printed-measure {name} remove {created.id}`"})
 
 
 def _override_row(o: Override, effect: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -2234,8 +2303,8 @@ def build_parser() -> argparse.ArgumentParser:
                                         "or `own-cash <company> remove <id>`")
     s.add_argument("rest", nargs="+")
     s.add_argument("--fiscal-year", type=int, help="the fiscal year the figure is of")
-    s.add_argument("--amount", help="the amount as the report prints it, in the scale (548, 1.2): digits "
-                                    "and at most a decimal point; a figure the page splits with a plain "
+    s.add_argument("--amount", help="the amount in the scale (548, 1.2): digits and at most a decimal point, "
+                                    "no marks of thousands; a figure the page splits with a plain "
                                     "space (1 548) cannot be quoted: quote a sentence that writes it whole")
     s.add_argument("--scale", help="units, thousands, millions or billions")
     s.add_argument("--pdf", help="the annual report, a PDF with a text layer")
@@ -2246,6 +2315,37 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--url", help="the address the PDF came from (http or https): stored with its text")
     s.add_argument("--published", help="the date the report was published, YYYY-MM-DD (with --url)")
     s.set_defaults(func=cmd_own_cash)
+    s = sub.add_parser("printed-measure", help="record a figure a company prints and no tag gives, read "
+                                                "on a page of a filed document, or `printed-measure "
+                                                "<company> remove <id>`")
+    s.add_argument("rest", nargs="+")
+    s.add_argument("--measure", help="an id of the closed catalogue")
+    s.add_argument("--fiscal-year", type=int, help="the fiscal year the figure is of")
+    s.add_argument("--value", help="the figure in the scale, without marks of thousands (235110, not "
+                                   "235.110); a percentage in per cent (2.69); never a sign")
+    s.add_argument("--scale", help="units, thousands, millions or billions (money and shares)")
+    s.add_argument("--part", action="append", help="<N>@<page>[:<scale>], 2 to 8, added up, in place of "
+                                                   "--value and --page")
+    s.add_argument("--effect", help="raises, lowers or absent: what the item did to the result")
+    s.add_argument("--negative", action="store_const", const=True,
+                   help="the figure is a loss or a net cash (only the measures that can be below zero)")
+    s.add_argument("--currency", help="the currency the figure is printed in (default: the reporting one)")
+    s.add_argument("--pdf", help="the filed document, a PDF with a text layer")
+    s.add_argument("--page", type=int, help="the page of the PDF that prints the figure")
+    s.add_argument("--quote", action="append", help="a passage that prints a figure; repeat for each")
+    s.add_argument("--reason", help="why this figure; if the report prints another, say it and its page")
+    s.add_argument("--definition", help="the passage where the company defines the measure")
+    s.add_argument("--definition-page", type=int, help="the page of that passage")
+    s.add_argument("--basis", help="nta, nrv, ndv or assets_less_debt (nav and nav_per_share)")
+    s.add_argument("--appraiser", help="who valued the assets (nav and nav_per_share)")
+    s.add_argument("--holders", help="parent or all (nav)")
+    s.add_argument("--later", help="<N>@<page>: the debt of debt_due_3y extended after the close")
+    s.add_argument("--later-quote", help="the passage of that event")
+    s.add_argument("--later-page", type=int, help="its page")
+    s.add_argument("--later-until", type=int, help="the year it now falls due")
+    s.add_argument("--url", help="the address the PDF came from (http or https): stored with its text")
+    s.add_argument("--published", help="the date the report was published, YYYY-MM-DD (with --url)")
+    s.set_defaults(func=cmd_printed_measure)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")

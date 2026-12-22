@@ -23,44 +23,26 @@ from pathlib import Path
 from typing import Any
 
 from valor.calc import Grid
-from valor.citations import ELLIPSIS, occurs
-from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.metrics.blocks import has_client_funds_in, liquid
 from valor.model import Fact
-from valor.pdf import text as pdf_text
-from valor.pdf.text import Row
+from valor.pagequote import (
+    PageQuoteError,
+    _marked_page,  # noqa: F401  (its tests reach it here)
+    _whole_figures,  # noqa: F401
+    check_on_page,
+    check_quoted,
+    check_quotes,
+    check_typed,
+    printed_values,  # noqa: F401  (part of this module's surface)
+)
+from valor.pdf import text as pdf_text  # noqa: F401  (its tests patch it here)
 from valor.runfile import sha256_file
 from valor.sharecount import ShareCountError, _document, _stored_document
 from valor.store import Company, Store
 
 SCALES = {"units": 1, "thousands": 1_000, "millions": 1_000_000, "billions": 1_000_000_000}
-MAX_QUOTES = 3
-MIN_QUOTE_WORDS = 3
 AMOUNT = re.compile(r"\d+(?:\.\d+)?")
-# the spaces a page may print between the groups of a figure: every Unicode space that is not a line or
-# paragraph break (no-break, the en/em/figure/thin/hair spaces, narrow no-break, medium mathematical,
-# ideographic)
-GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
-                     "\u202f\u205f\u3000")
-SEPARATORS = ".,'" + GROUP_SPACE_CHARS
-_SEP = re.escape(SEPARATORS)
-# a run of digit groups joined by single separators, glued to nothing before it (a letter, a digit, a hyphen,
-# a separator, or a digit and a plain space) nor followed by a digit group after a plain space
-RUN = re.compile(rf"(?<![\w\-{_SEP}])(?<!\d )\d+(?:[{_SEP}]\d+)*(?![\d])(?! \d)(?![{_SEP}]\d)")
-# The match folds the spaces of the groups of a figure into plain spaces, which also separate two columns, so
-# they are marked before it (those that survive inside a word; the others are marked by their geometry).
-GROUP_SPACES = re.compile(rf"(?<=\d)[{GROUP_SPACE_CHARS}](?=\d)")
-# what the reader sees as one character, as ``normalise_for_match`` reads it: any white space that is not a
-# space of a figure is one plain space, the zero-width space and the soft hyphen are nothing, and the
-# typographic apostrophes and dashes are the ASCII ones
-OTHER_SPACES = re.compile(rf"[^\S{GROUP_SPACE_CHARS}]+")
-INVISIBLE = str.maketrans("", "", "\u200b\u00ad")
-FOLD = str.maketrans({**dict.fromkeys("\u2019\u2018\u02bc\u2032\u00b4", "'"),
-                      **dict.fromkeys([*map(chr, range(0x2010, 0x2016)), "\u2212"], "-")})
-LAST_GROUP = re.compile(r"(?<!\d)\d{1,3}$")
-FIRST_GROUP = re.compile(r"^\d{3}(?!\d)")
-JOINED = "\u2063"  # an invisible separator the normalisation leaves alone
 
 
 class OwnCashError(ValueError):
@@ -100,50 +82,25 @@ class OwnCash:
                 "reason": self.reason, "cross_check": self.reference}
 
 
-def _is_thousands(parts: list[str]) -> bool:
-    return (len(parts[0]) <= 3 and not parts[0].startswith("0")
-            and all(len(p) == 3 for p in parts[1:]))
-
-
-def _run_values(run: str) -> set[Decimal]:
-    """Every number a run of digit groups can be: all its separators thousands marks (one kind, groups of
-    three), or its last separator the decimal mark and the others thousands marks of another kind."""
-    seps = re.findall(f"[{_SEP}]", run)
-    parts = re.split(f"[{_SEP}]", run)
-    if not seps:
-        return {Decimal(run)}
-    out: set[Decimal] = set()
-    if len(set(seps)) == 1 and _is_thousands(parts):
-        out.add(Decimal("".join(parts)))
-    head = parts[:-1]
-    if seps[-1] not in seps[:-1] and len(set(seps[:-1])) <= 1 and (len(head) == 1 or _is_thousands(head)):
-        out.add(Decimal("".join(head) + "." + parts[-1]))
-    return out
-
-
-def printed_values(text: str) -> set[Decimal]:
-    """The numbers a quotation prints, as whole tokens: ``1,548`` is 1548 or 1.548 and is not 548 nor 1;
-    ``548.3`` is 548.3 and is not 548; ``1 548`` (a plain space between digits) is none."""
-    folded = OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)
-    return {value for run in RUN.finditer(folded) for value in _run_values(run.group())}
-
-
-# The codes of the share-count helpers this module reuses, under its own prefix. Spelled out: the contract
-# of the skill checks that each code it lists is written in the module that gives it.
+# The codes of the helpers this module reuses (share count, page and quotations), under its own prefix.
+# Spelled out: the skill contract checks that each code it lists is written in the module that gives it.
 TRANSLATED = {"share_count_no_folder": "own_cash_no_folder",
               "share_count_pdf_of_another_company": "own_cash_pdf_of_another_company",
               "share_count_document_conflict": "own_cash_document_conflict",
-              "share_count_pdf_unreadable": "own_cash_pdf_unreadable"}
+              "share_count_pdf_unreadable": "own_cash_pdf_unreadable",
+              "page_unreadable": "own_cash_pdf_unreadable", "page_no_text_layer": "own_cash_no_text_layer",
+              "page_quote_not_on_page": "own_cash_quote_not_on_page",
+              "page_figure_not_quoted": "own_cash_amount_not_quoted"}
 
 
 @contextmanager
 def _as_own_cash() -> Iterator[None]:
-    """The errors of the share-count helpers this module reuses, under this module's codes."""
+    """The errors of the helpers this module reuses, under this module's codes."""
     from valor.pdf.importer import PdfImportError
 
     try:
         yield
-    except ShareCountError as exc:
+    except (ShareCountError, PageQuoteError) as exc:
         raise OwnCashError(TRANSLATED.get(exc.code, exc.code), str(exc)) from exc  # none else is expected
     except PdfImportError as exc:  # the copy changed while it was made: a PDF that cannot be stored as read
         raise OwnCashError("own_cash_pdf_unreadable", str(exc)) from exc
@@ -152,6 +109,8 @@ def _as_own_cash() -> Iterator[None]:
 def _amount_units(amount: str, scale: str) -> Decimal:
     if scale not in SCALES:
         raise OwnCashError("usage", f"--scale is one of {', '.join(SCALES)}, not {scale!r}")
+    with _as_own_cash():
+        check_typed(amount, "--amount")
     if not (amount.isascii() and AMOUNT.fullmatch(amount)):
         raise OwnCashError("usage", f"--amount {amount!r} is digits with at most a decimal point "
                                     "(548, 1.2): the separators of thousands are the quotation's business")
@@ -165,78 +124,18 @@ def _amount_units(amount: str, scale: str) -> Decimal:
 
 
 def _check_form(fiscal_year: int, page: int, quotes: Sequence[str], reason: str) -> None:
-    if not 1 <= len(quotes) <= MAX_QUOTES:
-        raise OwnCashError("usage", f"give from 1 to {MAX_QUOTES} quotations (--quote), not {len(quotes)}")
-    for quote in quotes:
-        if ELLIPSIS.search(quote):
-            raise OwnCashError("usage", "a quotation of own cash is whole: no ellipsis")
-        if sum(1 for w in quote.split() if re.search(r"[^\W\d_]", w)) < MIN_QUOTE_WORDS:
-            raise OwnCashError("usage", f"each quotation needs at least {MIN_QUOTE_WORDS} words, not only "
-                                        f"numbers: {quote!r}")
+    with _as_own_cash():
+        check_quotes(quotes, "own cash")
     if page < 1 or fiscal_year < 1900:
         raise OwnCashError("usage", "the page is 1 or more and the fiscal year a year")
     if not reason.strip():
         raise OwnCashError("usage", "an own cash needs a justification (--reason)")
 
 
-def _marked_page(rows: Sequence[Row]) -> str:
-    """The text of the page as its rows read, with ``JOINED`` between two words of a row a space of
-    thousands apart (the geometry ``pdf_text.figures`` uses: a gap under ``JOIN_GAP_EM`` times the height of
-    the row) when the left one ends in 1 to 3 digits and the right one starts with exactly 3: PyMuPDF splits
-    a figure printed ``548`` + no-break space + ``123`` into two words, and the page text rejoins them with
-    a plain space, the one that also separates two columns."""
-    out = []
-    for row in rows:
-        text = ""
-        for n, word in enumerate(row.words):
-            if n:
-                gap = word.x0 - row.words[n - 1].x1
-                grouped = (0 <= gap < pdf_text.JOIN_GAP_EM * row.height
-                           and LAST_GROUP.search(row.words[n - 1].text) and FIRST_GROUP.match(word.text))
-                text += JOINED if grouped else " "
-            text += word.text
-        out.append(text)
-    return " ".join(out)
-
-
-def _whole_figures(quote: str, marked: str) -> bool:
-    """The quotation is on the page (``marked``: ``_marked_page`` after the normalisation) without starting
-    or ending inside a figure the page prints in groups: a quotation that ends in ``548`` of ``548 123`` is a
-    cut figure. Each space of the quotation matches a plain space or a mark of a group; the match is the
-    one of ``occurs`` (it does not start or end inside a word or a number), and the mark of a group is
-    neither a space nor an opening or closing mark, so a quotation cannot start right after ``<digit>``
-    plus the mark nor end right before the mark plus ``<digit>``: the two boundaries come from that."""
-    tolerant = re.escape(normalise_for_match(quote)).replace("\\ ", f"[ {JOINED}]")
-    pattern = re.compile(
-        r"(?<![^\s(\[\"])" + tolerant + r"(?=$|[\s)\]\"]|[.,;:!?](?!\w))")
-    return pattern.search(marked) is not None
-
-
 def _check_page(pdf: Path, page: int, quotes: Sequence[str], printed: str) -> None:
-    try:
-        has_text = pdf_text.has_text_layer(pdf, page)
-        text = pdf_text.page_text(pdf, page) if has_text else ""
-    except (pdf_text.TextError, IndexError, ValueError) as exc:
-        raise OwnCashError("own_cash_pdf_unreadable",
-                           f"page {page} of {pdf.name} cannot be read: {exc}") from exc
-    if not has_text:
-        raise OwnCashError("own_cash_no_text_layer", f"page {page} of {pdf.name} has no text layer: a "
-                                                     "scanned page cannot back an own cash")
-    haystack = normalise_for_match(text)
-    marked = normalise_for_match(GROUP_SPACES.sub(JOINED, _marked_page(pdf_text.rows(pdf, page))))
-    for quote in quotes:
-        if not occurs([normalise_for_match(quote)], haystack):
-            raise OwnCashError("own_cash_quote_not_on_page", f"{quote!r} is not on page {page} of "
-                                                              f"{pdf.name}: quote the words as the page "
-                                                              "prints them")
-        if not _whole_figures(quote, marked):
-            raise OwnCashError("own_cash_amount_not_quoted", f"{quote!r} starts or ends inside a figure the "
-                                                             "page prints in groups: quote the whole figure")
-    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)}:
-        raise OwnCashError("own_cash_amount_not_quoted",
-                           f"{printed} is not printed in any quotation as a whole figure ({printed} inside "
-                           "1,548 or 548.3 does not count, nor a figure split by a plain space): quote the "
-                           "sentence or the row of the page that gives it")
+    with _as_own_cash():
+        check_on_page(pdf, page, quotes, "an own cash")
+        check_quoted(printed, quotes)
 
 
 def _cross_check(facts: Sequence[Fact], basis_events: Sequence[Any], year: int,

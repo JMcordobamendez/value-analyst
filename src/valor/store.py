@@ -239,7 +239,37 @@ CREATE UNIQUE INDEX IF NOT EXISTS own_cash_active ON own_cash (company_id, fisca
     WHERE removed_at IS NULL;
 """
 
-MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7]
+# Real estate: a figure the company prints and no tag gives, read by the skill on a page of a filed document
+# (``valor printed-measure``). One in force per company, measure and fiscal year.
+SCHEMA_V8 = """
+CREATE TABLE IF NOT EXISTS printed_measure (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    measure TEXT NOT NULL,
+    fiscal_year INTEGER NOT NULL,
+    value TEXT,
+    effect TEXT CHECK (effect IN ('raises', 'lowers', 'absent')),
+    currency TEXT,
+    printed TEXT NOT NULL,
+    quotes TEXT NOT NULL,
+    definition TEXT,
+    definition_page INTEGER,
+    basis TEXT,
+    appraiser TEXT,
+    holders TEXT,
+    later TEXT,
+    pdf_sha256 TEXT NOT NULL,
+    pdf_path TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    removed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS printed_measure_active ON printed_measure (company_id, measure, fiscal_year)
+    WHERE removed_at IS NULL;
+"""
+
+MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
+                         SCHEMA_V8]
 
 
 def _code(value: str | None) -> str | None:
