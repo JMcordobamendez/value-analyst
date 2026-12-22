@@ -33,6 +33,7 @@ from valor.pagequote import (
     check_on_page,
     check_quoted,
     check_quotes,
+    check_typed,
     printed_values,  # noqa: F401  (part of this module's surface)
 )
 from valor.pdf import text as pdf_text  # noqa: F401  (its tests patch it here)
@@ -108,6 +109,8 @@ def _as_own_cash() -> Iterator[None]:
 def _amount_units(amount: str, scale: str) -> Decimal:
     if scale not in SCALES:
         raise OwnCashError("usage", f"--scale is one of {', '.join(SCALES)}, not {scale!r}")
+    with _as_own_cash():
+        check_typed(amount, "--amount")
     if not (amount.isascii() and AMOUNT.fullmatch(amount)):
         raise OwnCashError("usage", f"--amount {amount!r} is digits with at most a decimal point "
                                     "(548, 1.2): the separators of thousands are the quotation's business")

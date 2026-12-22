@@ -30,8 +30,9 @@ RUN = re.compile(rf"\d+(?:[{_SEP}]\d+)*")
 GLUED = re.compile(rf"(?<![\w\-{_SEP}])\d")
 # A plain space between two runs may be a mark of thousands only between a head group (1 to 3 digits, no
 # separator of its own) and a tail that is a group of three, with at most one decimal part
-HEAD_GROUP = re.compile(r"\d{1,3}")
-TAIL_GROUP = re.compile(r"\d{3}(?:[.,]\d+)?")
+# either side may itself be grouped with group spaces, as a quotation that mixes both kinds of space is
+HEAD_GROUP = re.compile(rf"\d{{1,3}}(?:[{GROUP_SPACE_CHARS}]\d{{3}})*")
+TAIL_GROUP = re.compile(rf"\d{{3}}(?:[{GROUP_SPACE_CHARS}]\d{{3}})*(?:[.,]\d+)?")
 WORD_TAIL = re.compile(r"[^\W\d_]-$")  # «nov-26»: the digits end a word and head no figure
 # The match folds the spaces of the groups of a figure into plain spaces, which also separate two columns, so
 # they are marked before it (those that survive inside a word; the others are marked by their geometry).
@@ -46,6 +47,8 @@ FOLD = str.maketrans({**dict.fromkeys("\u2019\u2018\u02bc\u2032\u00b4", "'"),
 LAST_GROUP = re.compile(r"(?<!\d)\d{1,3}$")
 FIRST_GROUP = re.compile(r"^\d{3}(?!\d)")
 JOINED = "\u2063"  # an invisible separator the normalisation leaves alone
+# a typed figure with a mark that may be of thousands or of decimals: 42.462, 42,462, 4.967.543
+GUESSED = re.compile(r"[1-9][0-9]{0,2}(?:(?:\.[0-9]{3})+|,[0-9]{3})")
 
 
 class PageQuoteError(ValueError):
@@ -54,6 +57,16 @@ class PageQuoteError(ValueError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
+
+
+def check_typed(figure: str, what: str) -> None:
+    """A figure typed on the command line is never guessed: a mark that may be of thousands is refused."""
+    if not GUESSED.fullmatch(figure):
+        return
+    ways = f"type {figure.replace('.', '').replace(',', '')} if it marks thousands"
+    if figure.count(".") + figure.count(",") == 1:
+        ways += f", or {figure.replace(',', '.')}0 if it is a decimal"
+    raise PageQuoteError("usage", f"{what} {figure} may be read two ways: {ways}")
 
 
 def _is_thousands(parts: list[str]) -> bool:
@@ -131,7 +144,8 @@ def _whole_figures(quote: str, marked: str) -> bool:
     one of ``occurs`` (it does not start or end inside a word or a number), and the mark of a group is
     neither a space nor an opening or closing mark, so a quotation cannot start right after ``<digit>``
     plus the mark nor end right before the mark plus ``<digit>``: the two boundaries come from that."""
-    tolerant = re.escape(normalise_for_match(quote)).replace("\\ ", f"[ {JOINED}]")
+    typed = normalise_for_match(GROUP_SPACES.sub(JOINED, quote))  # a typed group space is a group only
+    tolerant = re.escape(typed).replace("\\ ", f"[ {JOINED}]")
     pattern = re.compile(
         r"(?<![^\s(\[\"])" + tolerant + r"(?=$|[\s)\]\"]|[.,;:!?](?!\w))")
     return pattern.search(marked) is not None
@@ -172,10 +186,12 @@ def check_on_page(pdf: Path, page: int, quotes: Sequence[str], backs: str) -> No
                                  "page prints in groups: quote the whole figure")
 
 
-def check_quoted(printed: str, quotes: Sequence[str]) -> None:
+def check_quoted(printed: str, quotes: Sequence[str], page: int | None = None) -> None:
     """The figure is printed in one of the quotations, as a whole number."""
     if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)}:
+        where = "" if page is None else f" of page {page}"
         raise PageQuoteError("page_figure_not_quoted",
-                             f"{printed} is not printed in any quotation as a whole figure ({printed} inside "
-                             "1,548 or 548.3 does not count, nor part of a figure grouped with a plain "
-                             "space): quote the sentence or the row of the page that gives it")
+                             f"{printed} is not printed in any quotation{where} as a whole figure ({printed} "
+                             "inside 1,548 or 548.3 does not count, nor part of a figure grouped with a "
+                             "plain space): quote the sentence or the row of the page that gives it, and "
+                             "type a no-break space (U+00A0) where the page groups a figure with spaces")

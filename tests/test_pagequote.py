@@ -57,6 +57,16 @@ def test_a_plain_space_between_two_figures_separates_them(text, read):
 
 @pytest.mark.parametrize("text", [
     "Own cash 1 548", "Own cash 548 123", "Own cash 123 456", "Own cash 1 234 567,89", "Own cash 5 182,156",
-    "Own cash 1 000.5", "Own cash -26 800", "Own cash 1 548m"])
+    "Own cash 1 000.5", "Own cash -26 800", "Own cash 1 548m",
+    "Own cash 1 548\u00a0123", "Own cash 1\u00a0548 123"])  # a no-break space inside a side
 def test_a_plain_space_that_may_mark_thousands_leaves_both_unread(text):
     assert printed_values(text) == set()
+
+
+def test_a_typed_no_break_space_is_only_a_group_of_the_page(tmp_path):
+    pdf = make_pdf(tmp_path / "a.pdf", [Page(title="Leases", rows=(("Lease liabilities at the end", "75",
+                                                                    "116"),))])
+    quote = "Lease liabilities at the end 75 116"
+    check_on_page(pdf, 1, [quote], "a figure")
+    joined = ["Lease liabilities at the end 75\u00a0116"]
+    assert code_of(check_on_page, pdf, 1, joined, "a figure") == "page_figure_not_quoted"

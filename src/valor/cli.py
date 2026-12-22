@@ -2303,8 +2303,8 @@ def build_parser() -> argparse.ArgumentParser:
                                         "or `own-cash <company> remove <id>`")
     s.add_argument("rest", nargs="+")
     s.add_argument("--fiscal-year", type=int, help="the fiscal year the figure is of")
-    s.add_argument("--amount", help="the amount as the report prints it, in the scale (548, 1.2): digits "
-                                    "and at most a decimal point; a figure the page splits with a plain "
+    s.add_argument("--amount", help="the amount in the scale (548, 1.2): digits and at most a decimal point, "
+                                    "no marks of thousands; a figure the page splits with a plain "
                                     "space (1 548) cannot be quoted: quote a sentence that writes it whole")
     s.add_argument("--scale", help="units, thousands, millions or billions")
     s.add_argument("--pdf", help="the annual report, a PDF with a text layer")
@@ -2321,8 +2321,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("rest", nargs="+")
     s.add_argument("--measure", help="an id of the closed catalogue")
     s.add_argument("--fiscal-year", type=int, help="the fiscal year the figure is of")
-    s.add_argument("--value", help="the figure as printed: digits and a decimal point; a percentage as "
-                                   "printed (2.69); never a sign")
+    s.add_argument("--value", help="the figure in the scale, without marks of thousands (235110, not "
+                                   "235.110); a percentage in per cent (2.69); never a sign")
     s.add_argument("--scale", help="units, thousands, millions or billions (money and shares)")
     s.add_argument("--part", action="append", help="<N>@<page>[:<scale>], 2 to 8, added up, in place of "
                                                    "--value and --page")

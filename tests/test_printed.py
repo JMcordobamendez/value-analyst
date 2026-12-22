@@ -350,7 +350,7 @@ def test_parts_are_added_and_kept(store, pdf):
 
 
 def test_a_part_carries_its_own_scale_and_its_own_page(store, pdf):
-    parts = ["42,462@1:thousands", "1,313@1:thousands", "726,500@1:thousands", "800@2:millions",
+    parts = ["42462@1:thousands", "1313@1:thousands", "726500@1:thousands", "800@2:millions",
              "500@2:millions"]
     row = add(store, pdf, "debt_due_3y", parts=parts, quotes=LOANS + BONDS)
     assert row.value == Decimal("2070275000")
@@ -430,7 +430,7 @@ def total(value):
 
 
 def maturities():
-    return dict(parts=["42,462@1", "1,313@1", "726,500@1", "800@2:millions", "500@2:millions"],
+    return dict(parts=["42462@1", "1313@1", "726500@1", "800@2:millions", "500@2:millions"],
                 scale="thousands", quotes=LOANS + BONDS)
 
 
@@ -606,3 +606,112 @@ def test_a_measure_that_cannot_be_negative_takes_a_figure_in_parentheses(store, 
 def test_a_negative_percentage_keeps_its_range(store, pdf):
     refused(store, pdf, "printed_measure_out_of_range", "development_margin", negative=True,
             **margin(value="269", quotes=["A rate below nothing -269%"]))
+
+
+# ---- a typed mark that may be of thousands is never guessed ------------------------------------------
+
+
+@pytest.mark.parametrize("measure, form, ways", [
+    ("total_debt", dict(value="4.967.543"), ("4967543",)),
+    ("total_debt", dict(value="42.462", quotes=LOANS[:1]), ("42462", "42.4620")),
+    ("total_debt", dict(value="42,462", quotes=LOANS[:1]), ("42462", "42.4620")),
+    ("average_debt_cost", cost(value="2.690"), ("2690", "2.6900")),
+    ("debt_due_3y", dict(parts=["42.462@1", "1313@1"], scale="thousands", quotes=LOANS[:2]),
+     ("42462", "42.4620")),
+    ("debt_due_3y", dict(value="42462", scale="thousands", page=1, quotes=LOANS[:1], later="42.462@1",
+                         later_quote=EVENT, later_page=5, later_until=2030), ("42462", "42.4620"))])
+def test_a_typed_mark_that_may_be_of_thousands_is_refused(store, pdf, measure, form, ways):
+    with pytest.raises(PrintedMeasureError) as caught:
+        add(store, pdf, measure, **form)
+    assert caught.value.code == "usage" and all(way in str(caught.value) for way in ways)
+    assert printed_measures_for(store, LEI) == []
+
+
+@pytest.mark.parametrize("value, stored", [("4,967,543", "4967543000"), ("42462.0", "42462000")])
+def test_what_is_unambiguous_is_typed_as_before(store, pdf, value, stored):
+    quotes = [TOTAL] if "," in value else LOANS[:1]
+    assert str(accepted(store, pdf, value=value, quotes=quotes).value) == stored
+
+
+# ---- parts of mixed signs ----------------------------------------------------------------------------
+
+SIGNS = [page("Parts of both signs", ("Borrowings from the banks of the group", "500"),
+              ("Cash at the banks of the group", "(120)"), ("Costs of arranging the loans", "(12)"),
+              ("Other cash of the group", "(15)"))]
+BANKS, CASH = "Borrowings from the banks of the group 500", "Cash at the banks of the group (120)"
+
+
+@pytest.mark.parametrize("measure, changes", [
+    ("company_net_debt", dict(definition=DEFINITION, definition_page=2)),
+    ("company_net_debt", dict(definition=DEFINITION, definition_page=2, negative=True)),
+    ("total_debt", dict(value=None, page=None)),
+    ("fair_value_change", dict(effect="lowers"))])
+def test_parts_of_mixed_signs_are_refused(store, tmp_path, measure, changes):
+    pdf = make_pdf(tmp_path / "signs.pdf", [*SIGNS, PAGES[4]])
+    with pytest.raises(PrintedMeasureError) as caught:
+        add(store, pdf, measure, parts=["500@1", "120@1"], scale="thousands", quotes=[BANKS, CASH], **changes)
+    assert caught.value.code == "printed_measure_negative"
+    assert "total the document prints" in str(caught.value) and "leave it out" in str(caught.value)
+    assert printed_measures_for(store, LEI) == []
+
+
+# ---- the sign of a figure whose quotation cuts its bracket -------------------------------------------
+
+
+@pytest.mark.parametrize("quote", [
+    "Change in value of the properties (406",
+    "406) Revaluation of the investment property"])
+def test_a_quotation_that_cuts_the_bracket_still_asks_for_negative(store, pdf, quote):
+    refused(store, pdf, "printed_measure_negative", "epra_earnings", **loss(quotes=[quote]))
+
+
+# ---- messages ----------------------------------------------------------------------------------------
+
+
+def message_of(store, pdf, measure="total_debt", **changes):
+    with pytest.raises(PrintedMeasureError) as caught:
+        add(store, pdf, measure, **changes)
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("value", ["-406", "(406)"])
+def test_a_typed_sign_names_the_flag_the_measure_takes(store, pdf, value):
+    said = message_of(store, pdf, "epra_earnings", **loss(value=value))
+    assert "--negative" in said and "--effect" not in said
+    said = message_of(store, pdf, "fair_value_change", effect="lowers", **loss(value=value))
+    assert "--effect" in said and "--negative" not in said
+    said = message_of(store, pdf, **loss(value=value))
+    assert "--effect" not in said and "--negative" not in said
+
+
+def test_a_passage_on_no_page_of_the_parts_names_them_all(store, pdf):
+    said = message_of(store, pdf, "debt_due_3y", parts=["42462@1", "800@2"], scale="thousands",
+                      quotes=["Loans falling due in the frist year 42,462", BONDS[0]])
+    assert "pages 1, 2" in said and "frist" in said
+
+
+def test_a_figure_not_quoted_says_the_page_and_how_to_type_a_group(store, pdf):
+    said = message_of(store, pdf, "debt_due_3y", parts=["42462@1", "800@1"], scale="thousands",
+                      quotes=LOANS[:2])
+    assert "page 1" in said and "U+00A0" in said
+
+
+def test_a_company_without_currency_is_told_to_fetch(store, pdf):
+    said = message_of(store, pdf, reporting_currency=None)
+    assert "no reporting currency" in said and "None" not in said
+
+
+# ---- refusals that had no test -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("measure, changes", [
+    ("average_debt_cost", cost(currency="EUR")),
+    ("diluted_shares", dict(value="18335482", scale="units", page=4, currency="EUR",
+                            quotes=["Weighted average diluted shares 18.335.482"])),
+    ("average_debt_cost", cost(value="0"))])
+def test_no_currency_on_a_ratio_and_no_zero_percentage(store, pdf, measure, changes):
+    refused(store, pdf, "usage", measure, **changes)
+
+
+def test_no_more_quotations_than_three_or_the_figures(store, pdf):
+    refused(store, pdf, "usage", quotes=[TOTAL, *LOANS])

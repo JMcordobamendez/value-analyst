@@ -32,6 +32,7 @@ from valor.pagequote import (
     check_on_page,
     check_quoted,
     check_quotes,
+    check_typed,
     figure_runs,
     fold,
     printed_values,
@@ -195,10 +196,21 @@ def _usage(message: str) -> PrintedMeasureError:
     return PrintedMeasureError("usage", message)
 
 
-def _number(figure: str) -> Decimal:
+def _sign_hint(definition: MeasureDef) -> str:
+    """What says the sign of a figure of this measure, for a typed one that carries it."""
+    if definition.effect:
+        return "; a minus or parentheses are not the sign: --effect is"
+    if definition.negative:
+        return "; a minus or parentheses are not typed: --negative says it is below zero"
+    return ""
+
+
+def _number(figure: str, definition: MeasureDef) -> Decimal:
+    with _as_printed():
+        check_typed(figure, "the figure")
     if not (figure.isascii() and FIGURE.fullmatch(figure)):
-        raise _usage(f"{figure!r} is digits with at most a decimal point (548, 1.2); a minus or parentheses "
-                     "are not the sign: --effect is")
+        raise _usage(f"{figure!r} is digits with at most a decimal point (548, 1.2)"
+                     f"{_sign_hint(definition)}")
     return Decimal(figure.replace(",", ""))
 
 
@@ -216,10 +228,10 @@ def _placed(text: str, scale: str | None, option: str) -> tuple[Part, str]:
     return Part(figure, int(page), chosen), chosen
 
 
-def _units(figure: str, scale: str) -> Decimal:
+def _units(figure: str, scale: str, definition: MeasureDef) -> Decimal:
     """A figure of money or shares in whole units, exactly and more than 0."""
     with localcontext(Context(prec=len(figure) + 20)):
-        units = _number(figure) * SCALES[scale]
+        units = _number(figure, definition) * SCALES[scale]
     if units <= 0:
         raise _usage("a figure is more than 0; what is not there is --effect absent")
     if units != units.to_integral_value():
@@ -229,10 +241,10 @@ def _units(figure: str, scale: str) -> Decimal:
 
 def _value(definition: MeasureDef, parts: Sequence[Part]) -> Decimal:
     if definition.unit in ("money", "shares"):
-        amounts = [_units(p.figure, p.scale) for p in parts]
+        amounts = [_units(p.figure, p.scale, definition) for p in parts]
         with localcontext(Context(prec=max(len(format(a, "f")) for a in amounts) + 5)):
             return sum(amounts, Decimal(0))
-    typed = _number(parts[0].figure)
+    typed = _number(parts[0].figure, definition)
     if typed <= 0:
         raise _usage("a figure is more than 0")
     if definition.unit == "per_share":
@@ -249,7 +261,7 @@ def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[i
     """The quotations each page holds. Every quotation is on one of the pages of the figures."""
     held: dict[int, list[str]] = {page: [] for page in pages}
     for quote in quotes:
-        refusal = None
+        refusals: list[PageQuoteError] = []
         found = False
         for page in held:
             try:
@@ -257,17 +269,23 @@ def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[i
             except PageQuoteError as exc:
                 if exc.code not in ("page_quote_not_on_page", "page_figure_not_quoted"):
                     raise
-                refusal = exc
+                refusals.append(exc)
             else:
                 held[page].append(quote)
                 found = True
-        if not found and refusal is not None:
-            raise refusal
+        if not found and refusals:
+            # a page that holds the words but cuts a figure says more than the pages that do not
+            cut = [r for r in refusals if r.code == "page_figure_not_quoted"]
+            if cut or len(held) == 1:
+                raise (cut or refusals)[0]
+            raise PageQuoteError("page_quote_not_on_page",
+                                 f"{quote!r} is on none of the pages {', '.join(map(str, held))} of "
+                                 f"{pdf.name}: quote the words as the page prints them")
     return held
 
 
 def _check_figure(part: Part, held: Mapping[int, Sequence[str]]) -> None:
-    check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]])
+    check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]], part.page)
 
 
 def _only_negative(figure: str, quotes: Sequence[str]) -> bool:
@@ -279,8 +297,11 @@ def _only_negative(figure: str, quotes: Sequence[str]) -> bool:
         for start, end, values in figure_runs(MINUS.sub("(", folded)):  # as long as the folded one
             if wanted in values:
                 before = folded[:start]
-                printings.append(bool(SIGNED.search(before)
-                                      or (OPENED.search(before) and CLOSED.match(folded, end))))
+                opened, closed = OPENED.search(before), CLOSED.match(folded, end)
+                # a quotation that starts or ends between a figure and its bracket does not hide it
+                starts, ends = not before.strip(" €$£"), not folded[end:].strip(" %")
+                printings.append(bool(SIGNED.search(before) or (opened and (closed or ends))
+                                      or (closed and starts)))
     return bool(printings) and all(printings)
 
 
@@ -357,7 +378,11 @@ def add_printed_measure(
         if found.unit == "per_share" and (stored_currency != "EUR" or reporting_currency != "EUR"):
             raise PrintedMeasureError("per_share_currency_later",
                                       "a figure per share is accepted in euros only in this phase")
-        if reporting_currency is None or stored_currency != reporting_currency:
+        if reporting_currency is None:
+            raise PrintedMeasureError("printed_measure_currency",
+                                      "the company has no reporting currency stored: fetch it again "
+                                      "(valor fetch)")
+        if stored_currency != reporting_currency:
             raise PrintedMeasureError("printed_measure_currency",
                                       f"the company reports in {reporting_currency}, not {stored_currency}: "
                                       "record the figure in the reporting currency")
@@ -367,7 +392,7 @@ def add_printed_measure(
     after = None
     if later is not None:
         part, chosen = _placed(later, scale, "--later")
-        amount = _units(part.figure, chosen)
+        amount = _units(part.figure, chosen, found)
         if amount > total:
             raise PrintedMeasureError("printed_measure_later_exceeds",
                                       "--later is part of the debt due: it cannot be larger")
@@ -393,9 +418,17 @@ def add_printed_measure(
         if effect != "absent":
             for part in placed:
                 _check_figure(part, held)
-                if found.negative and not negative and _only_negative(part.figure, held[part.page]):
+            signs = [_only_negative(f.figure, held[f.page]) for f in figures]
+            if parts and any(signs) and not all(signs):
+                raise PrintedMeasureError("printed_measure_negative",
+                                          "some parts are printed with a minus or in parentheses and others "
+                                          "are not: they cannot be added; record the total the document "
+                                          "prints (--value), or leave it out")
+            if found.negative and not negative:
+                lone = [f for f, below in zip(figures, signs, strict=True) if below]
+                if lone:
                     raise PrintedMeasureError("printed_measure_negative",
-                                              f"{part.figure} is printed only with a minus or in "
+                                              f"{lone[0].figure} is printed only with a minus or in "
                                               "parentheses: if it is a loss or a net cash, add --negative; "
                                               "if not, quote where it is printed without")
         if after is not None:

@@ -1,6 +1,7 @@
 import io
 import json
 from contextlib import redirect_stdout
+from dataclasses import replace
 
 import pytest
 from pdf_support import make_pdf
@@ -70,6 +71,11 @@ def test_every_option_reaches_the_engine(world):
     code, out = run(env, *argv)
     assert code == 0, out
     assert out["value"] == "123077000" and out["later"]["until"] == 2030 and out["document"] == "stored"
+    ctx = build_context(load_config(env))
+    try:
+        assert ctx.store.conn.execute("SELECT filed FROM document").fetchone()[0] == "2026-02-28"
+    finally:
+        ctx.store.close()
     argv = ["printed-measure", "MRL", "--measure", "nav", "--fiscal-year", "2025", "--value", "8660",
             "--scale", "millions", "--pdf", str(pdf), "--page", "4", "--quote",
             "Net tangible assets of the shareholders 8,660", "--reason", "nta", "--definition", DEFINITION,
@@ -129,3 +135,26 @@ def test_a_loss_is_recorded_with_the_flag(world):
     code, out = run(env, *argv, "--negative")
     assert code == 0 and out["value"] == "-406000", out
     assert run(env, "printed-measure", "MRL", "remove", str(out["id"]), "--negative")[1]["error"] == "usage"
+
+
+def test_a_currency_that_is_not_the_reporting_one_reaches_the_engine(world):
+    env, pdf = world
+    assert run(env, *total(pdf, "--currency", "GBP"))[1].get("error") == "printed_measure_currency"
+
+
+def test_a_company_in_two_sources_reports_in_the_currency_of_the_primary(world):
+    env, pdf = world
+    ctx = build_context(load_config(env))
+    try:
+        company = ctx.store.company(LEI)
+        link = {"primary": Source.SEC_XBRL.value, "cross_check": {"company_id": "sec:1"}}
+        ctx.store.upsert_company(replace(company, currency="GBP",
+                                         detail={**company.detail, "sources": link}))
+        ctx.store.upsert_company(Company("sec:1", "Merlin ADR", cik="1", currency="EUR",
+                                         detail=company.detail | {"source": Source.SEC_XBRL.value}))
+        ctx.store.replace_facts("sec:1", Source.SEC_XBRL, [
+            replace(f, company_id="sec:1", source=Source.SEC_XBRL) for f in facts()])
+    finally:
+        ctx.store.close()
+    code, out = run(env, *total(pdf))
+    assert code == 0 and out["currency"] == "EUR", out
