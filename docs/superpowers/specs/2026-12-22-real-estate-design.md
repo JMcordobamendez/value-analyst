@@ -30,7 +30,7 @@ Two fixes of the engine run on their own branches and are merged before the firs
 - **The IFRS concept names**: equity-method investments, `InventoriesTotal`, and the cash flows of continuing operations as a
   judgement. Merlin's operating cash flow stops being a gap there, not here.
 - **The debt guard**: a closed list of debt and interest signs read from the raw facts, and a gap in place of a partial
-  figure, when the long-term debt is untagged or when `ifrs-full:Borrowings` is larger than the debt the lines read.
+  figure, when the long-term debt is untagged or when a total such as `ifrs-full:Borrowings` is larger than the debt the lines read.
 
 The second condition catches Insur (`Borrowings` 141,535 against 61,059 in FY2024), so an ordinary fetch no longer publishes a
 false debt. It gives a gap, not the debt: that is in five concepts (`LongtermBorrowings`, `CurrentPortionOfLongtermBorrowings`,
@@ -135,10 +135,15 @@ yield of its choice **[J2]**, computes no NOI and no profit at a mid-cycle margi
 
    \* with `--effect`. Anything else the company prints is a quotation in the prose.
    - **`nav` says what it is.** `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"` are compulsory for it and for
-     `nav_per_share`, and row 1 prints both. Insur's «NAV» is the gross value of the assets less the net debt and nothing else: it takes off
+     `nav_per_share`, and row 1 prints both. `--holders parent|all` is compulsory for `nav`: the market value is the parent's, so the figure to record is the
+     one attributable to the parent when the report prints it; with `all`, row 1 adds «incluye la parte de los socios minoritarios». Insur's «NAV» is the gross value of the assets less the net debt and nothing else: it takes off
      neither deferred tax nor the other liabilities, so it is not an EPRA figure and is higher than one would be.
    - **`debt_due_3y` may say what happened after the close**: `--later "<N>@<page>"` with its passage, and `--later-quote "<text>"
-     --later-page <N>` with the event. It does not change the figure; it is the data of the sentence of row 5.
+     --later-page <N> --later-until <year>` with the event, all compulsory with `--later`. The year is printed in the passage of the event and is
+     after the fiscal year + 3: a bond moved from 2026 to 2028 is still due in the three years, and the sentence would be false. It does not
+     change the figure; it is the data of the sentence of row 5.
+   - **`debt_due_3y` larger than `total_debt` of the same year is refused** (`due_exceeds_total`), whichever of the two is recorded last. It does not catch one
+     part with the wrong scale (800 in thousands gives Merlin 25.6 % and not 41.7 %): the table prints the parts, and the auditor is asked.
    - **`development_one_off_sales`** is what the sales of land and of whole premises put into `development_result`, same perimeter.
      Neither recorded nor `absent`, `development_return` is a gap.
 6. **`total_debt` is the only debt of these kinds, and the rule of the kind goes first.** `blocks.financial_debt`, and so net debt, EV
@@ -150,7 +155,7 @@ yield of its choice **[J2]**, computes no NOI and no profit at a mid-cycle margi
 7. **The tagged debt is not printed either.** For these kinds `st_debt`, `lt_debt`, `lt_debt_current`, `st_borrowings_total`,
    `st_borrowings_other` and `commercial_paper` are left out of the accounts tables, of the table of restated figures, of the restatements of the run and of
    the references a note can quote: one filter on the accounts `report-tables` prepares, before the four are built. Otherwise the
-   report would print 38,792 and 19,980 as Insur's debt lines beside a first page that says 235,110. Under the balance sheet:
+   report would print «38,8» and «20,0» (million) as Insur's debt lines beside a total of «235,1». Under the balance sheet:
    «Las líneas de deuda etiquetadas no se muestran: en una empresa inmobiliaria pueden recoger solo una parte. Deuda financiera total, tomada
    del informe: {total} ({year})», or «sin anotar» for a year without one. `valor accounts` still lists them, as it lists every line stored.
 8. **Three cross-checks**, shown in the answer and in `printed_measures`; none blocks:
@@ -173,7 +178,7 @@ yield of its choice **[J2]**, computes no NOI and no profit at a mid-cycle margi
 | `debt_cost` | `interest_expense_debt / mean total_debt`, only when `average_debt_cost` is not printed | all |
 | `debt_due_3y_share` | `debt_due_3y / total_debt` | all |
 | `fair_value_share` | `fair_value_change / pretax_profit` | all |
-| `price_nav` | market value / `nav` | all |
+| `price_nav` | market value / `nav`, the parent's when printed; otherwise the label says that minorities are inside | all |
 | `diluted_shares_growth` | mean yearly change between the first and the last recorded `diluted_shares`; two years at least, and the label says which | all |
 | `distributions` | `shareholder_distributions`, else `dividends_paid` when no other distribution is tagged | all |
 | `payout_epra` | `distributions / epra_earnings` | all |
@@ -210,7 +215,8 @@ the pipeline uses it after the kind is known. An ordinary company reads as today
 
 For one balance date, the facts of one member of the axis are taken as plain ones when **all** of this is true:
 
-- current plus non-current liabilities plus equity equal total assets under that member;
+- current plus non-current liabilities plus equity equal total assets. The two liabilities come from the member; `Equity` and `Assets`, from the
+  member or, when it does not bring them, from the plain facts (Insur's member has no `Assets` at the end of 2025);
 - at least one of `Equity` and `Assets` is **also reported plain** at that date, and agrees within one unit of the last figure
   printed; and so does every other concept reported both ways;
 - the member is not `PreviouslyStatedMember`, and no second member passes for that date.
@@ -251,8 +257,9 @@ and `yoy` and `cagr` ask nobody: Insur's EBIT would grow 69 % in 2024 (22,757 at
    patrimonialista: los inmuebles en alquiler son el {share} de su activo»; «Los balances de {years} están
    reexpresados; los anteriores, como se publicaron»; «El resultado de promoción incluye {x} de ventas de suelo y de locales
    completos, que no se repiten todos los años: no están en su rentabilidad, y las que son del grupo sí están en el resultado operativo»;
-   «Después del cierre se ha alargado el vencimiento de {later}: sin esa deuda, lo que vence en tres años es el {share}»;
-   «La empresa da una deuda neta de {theirs}, y la fila 2 la usa; las demás usan {ours}, que resta solo la caja», when the two differ.
+   «Después del cierre se ha alargado hasta {year} el vencimiento de {later}: sin esa deuda, lo que vence en tres años es el {share}»;
+   «La empresa da una deuda neta de {theirs}; estas tablas usan {ours}, que resta solo la caja», when the two differ, and only with an `ltv` recorded for
+   that year, «La fila 2 es la de la empresa».
 3. Tables `metrics_real_estate` and `printed_measures` (measure, year, value and parts, definition, page). Nothing of this appears
    for a `general` company.
 4. `valor compare` answers `kind_not_comparable` when either company is of these kinds.
@@ -295,7 +302,7 @@ the reading rule of section D. The PDFs are the source of the recorded measures.
 | `company_net_debt` | 137,347 | 185,846 | p. 139 |
 | `ltv`, own | 31.5 % | 40.3 % | on 436,280 / 460,703 |
 | `fair_value_share` | 28.7 % | 27.1 % | |
-| `nav`, `assets_less_debt`, CBRE, proportional | 425,399 | 399,969 | p. 141; after minorities, 421,206 in 2025 only |
+| `nav`, `assets_less_debt`, CBRE, proportional | 421,206 `parent` | 399,969 `all` | p. 141; with minorities, 425,399 in 2025; the parent's of 2024 is not printed |
 | `nav_per_share` | no row | no row | not printed |
 | `diluted_shares` | 18,335,482 | 18,420,963 | p. 53; 2023: 18,484,456 (2024 accounts, p. 51); diluted equals basic |
 | `diluted_shares_growth` | -0.4 % a year | | 2023 to 2025 |
@@ -341,14 +348,15 @@ Tolerance 0.5 % unless said. A figure the frozen files contradict is reported, n
    «Financial debt», not «Total debt»): net debt 3,752,598; the four tagged concepts add 4,972,361, within the tolerance.
    `property_operating_result` 399,472 against the «Accounting EBITDA» of 399,395 (p. 25), with `tag_sign_differs` on the
    revaluation. Net debt over it, 9.4; cover 2.8; `result_on_property` 3.5 %; `fair_value_share` 60.7 %; `average_debt_cost`
-   2.69 %; `ltv` 28.9 %; `nav` 8,660 million (p. 31); distributions 236 million (p. 31), 79 % of an EPRA Earnings of 297.2.
+   2.69 %; `ltv` 28.9 %; `nav` 8,660 million, `nta`, `parent` (p. 31; EPRA starts from the equity of the shareholders); distributions 236 million (p. 31), 79 % of an EPRA Earnings of 297.2.
    With `shareholder_distributions` missing, a gap and not 123,316. `debt_due_3y` 2,070,275, 41.7 %: loans 42,462 + 1,313 +
    726,500 (thousands, p. 70 of the consolidated accounts) and bonds 800 + 500 (millions, p. 72). `diluted_shares` 562,702 and 509,857
    thousand (p. 64), +10.4 %: the issue was in 2024 and the mean carries it into 2025. `nav_per_share` 15.36 (p. 31 of the results report).
 2. **Insur FY2025**: the table above, each figure; candidate before `--kind`, `kind_undecided` from `report-tables` until it is
    answered; swapping `kind` and `also` moves no figure.
-3. Insur with no `total_debt`: the gap `total_debt_not_recorded` each year and no reason of the debt guard beside it. With it recorded, the whole output of
-   `report-tables` and the references of its run hold none of 61,059, 38,792, 19,980, 35,070 and 25,989.
+3. Insur with no `total_debt`: the gap `total_debt_not_recorded` each year and no reason of the debt guard beside it. With it recorded, in the
+   output of `report-tables --run` none of the six ids of C7 is a `line.<id>` of the references, a row of a table or a `line_item` of the
+   restatements. The same company fetched as `general` has them: without that control the test proves nothing.
 4. Insur's 2023, 2024 and 2025 balances add up; the means across 2022 and 2023 and the growth of EBIT in 2024 are gaps with
    `restated_basis`. A synthetic report whose member holds adjustments **that balance** is not read, and the same Insur file stored as `general` recovers nothing.
 5. An item of the result neither recorded nor `absent` makes `property_operating_result` a gap that names it.
