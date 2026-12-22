@@ -62,9 +62,16 @@ def figure(run, name, year="2021"):
     return run("metrics", "DEBT")["series"]["solidity"][name][year]
 
 
+REPAID = {"RepaymentsOfLongTermDebt": 400}  # a borrowing flow, without which interest paid says nothing
+
+
 def assert_unread(cell, *concepts):
+    """Balance concepts are one reason; interest alone is another."""
     assert cell["value"] is None, cell
-    assert "not_tagged_but_debt_concept_unread:" in cell["reason"], cell
+    assert "_unread:" in cell["reason"], cell
+    interest = all("Interest" in c for c in concepts)
+    head = "not_tagged_but_debt_interest_unread:" if interest else "not_tagged_but_debt_concept_unread:"
+    assert head in cell["reason"], cell
     assert set(cell["reason"].split("unread:")[1].rstrip(")").split("+")) == set(concepts), cell
 
 
@@ -96,20 +103,96 @@ def test_an_ifrs_filer_with_its_debt_as_total_borrowings_is_a_gap(capsys, tmp_pa
     assert_unread(figure(run, "financial_debt"), "ifrs-full:Borrowings")
 
 
-@pytest.mark.parametrize("flow", ["InterestCostsIncurred", "InterestCostsCapitalized", "InterestPaidNet"])
+@pytest.mark.parametrize("flow", ["InterestCostsIncurred", "InterestCostsCapitalized"])
 def test_interest_alone_beside_no_debt_line_is_a_gap_even_if_the_debt_was_repaid(capsys, tmp_path, flow):
     run = fetch(capsys, tmp_path, company(flows={flow: 30}))
     assert_unread(figure(run, "financial_debt"), f"us-gaap:{flow}")
 
 
+@pytest.mark.parametrize("borrowing", ["RepaymentsOfLongTermDebt", "ProceedsFromIssuanceOfLongTermDebt"])
+def test_interest_paid_is_a_sign_beside_a_borrowing_flow(capsys, tmp_path, borrowing):
+    run = fetch(capsys, tmp_path, company(flows={"InterestPaidNet": 30, borrowing: 400}))
+    assert_unread(figure(run, "financial_debt"), "us-gaap:InterestPaidNet")
+
+
+@pytest.mark.parametrize("flows", [{"InterestPaidNet": 1}, {"InterestPaidNet": 1, **{k: 0 for k in REPAID}}])
+def test_interest_paid_with_no_borrowing_flow_leaves_a_debt_free_company_at_zero(capsys, tmp_path, flows):
+    run = fetch(capsys, tmp_path, company(flows=flows))
+    assert figure(run, "financial_debt")["value"] == "0"
+
+
+def test_an_ifrs_company_with_only_leases_stays_at_zero(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"NoncurrentLeaseLiabilities": 120},
+                                          {"InterestPaidClassifiedAsFinancingActivities": 5},
+                                          taxonomy="ifrs-full"))
+    assert figure(run, "financial_debt")["value"] == "0"
+
+
 def test_interest_is_explained_by_the_short_term_debt_that_is_read(capsys, tmp_path):
-    run = fetch(capsys, tmp_path, company({"DebtCurrent": 90}, {"InterestPaidNet": 5}))
+    run = fetch(capsys, tmp_path, company({"DebtCurrent": 90}, {"InterestPaidNet": 5, **REPAID}))
     assert figure(run, "financial_debt")["value"] == str(90 * M)
+    assert "debt_concepts_unread" not in run("gaps", "DEBT")
+
+
+def test_interest_incurred_is_explained_by_the_short_term_debt_that_is_read(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"DebtCurrent": 90}, {"InterestCostsIncurred": 5}))
+    assert figure(run, "financial_debt")["value"] == str(90 * M)
+
+
+def test_a_short_term_debt_tagged_zero_explains_no_interest(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"DebtCurrent": 0}, {"InterestCostsIncurred": 30}))
+    assert_unread(figure(run, "financial_debt"), "us-gaap:InterestCostsIncurred")
 
 
 def test_interest_paid_equal_to_the_lease_interest_is_explained(capsys, tmp_path):
     run = fetch(capsys, tmp_path, company(flows={"InterestPaidNet": 7,
-                                                 "FinanceLeaseInterestExpense": 7}))
+                                                 "FinanceLeaseInterestExpense": 7, **REPAID}))
+    assert figure(run, "financial_debt")["value"] == "0"
+
+
+@pytest.mark.parametrize("concept", [
+    "LongTermLineOfCredit", "ConvertibleDebtNoncurrent", "ConvertibleLongTermNotesPayable",
+    "LongTermNotesPayable", "LongTermNotesAndLoans", "UnsecuredLongTermDebt",
+    "OtherLongTermDebtNoncurrent"])
+def test_a_long_term_concept_beside_a_current_part_is_a_gap(capsys, tmp_path, concept):
+    run = fetch(capsys, tmp_path, company({"LongTermDebtCurrent": 100, concept: 5000},
+                                          {"InterestExpense": 300}))
+    assert_unread(figure(run, "financial_debt"), f"us-gaap:{concept}")
+
+
+def test_the_principal_of_the_instruments_says_nothing_beside_a_short_term_debt(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"DebtCurrent": 498, "DebtInstrumentCarryingAmount": 500}))
+    assert figure(run, "financial_debt")["value"] == str(498 * M)
+
+
+def test_the_principal_of_the_instruments_alone_is_a_sign(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"DebtInstrumentCarryingAmount": 500}))
+    assert_unread(figure(run, "financial_debt"), "us-gaap:DebtInstrumentCarryingAmount")
+
+
+def test_a_balance_sign_equal_to_a_component_of_the_short_term_debt_is_that_line(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"CommercialPaper": 300, "LongTermDebtCurrent": 90,
+                                           "NotesPayable": 300}))
+    assert figure(run, "financial_debt")["value"] == str(390 * M)
+
+
+def test_a_sign_in_another_currency_is_not_read(capsys, tmp_path):
+    other = [{**row("SeniorNotes", 400, year), "unit": "EUR"} for year in YEARS]
+    run = fetch(capsys, tmp_path, company(extra=other))
+    assert figure(run, "financial_debt")["value"] == "0"
+
+
+def test_a_later_quarterly_comparative_does_not_replace_the_annual_sign(capsys, tmp_path):
+    later = {**row("SeniorNotes", 0, 2022, form="10-Q", end="2021-12-31"), "filed": "2022-05-01"}
+    run = fetch(capsys, tmp_path, company(extra=[row("SeniorNotes", 400, 2021), later]))
+    assert_unread(figure(run, "financial_debt"), "us-gaap:SeniorNotes")
+
+
+def test_a_year_with_no_balance_figure_at_all_is_a_gap(capsys, tmp_path):
+    flows_only = [row(c, v, 2019, flow=True) for c, v in FLOWS["us-gaap"].items()]
+    run = fetch(capsys, tmp_path, company(extra=flows_only))
+    cell = figure(run, "financial_debt", "2019")
+    assert cell["value"] is None and "no_balance_sheet_figures" in cell["reason"], cell
     assert figure(run, "financial_debt")["value"] == "0"
 
 
@@ -199,16 +282,6 @@ def test_data_stored_before_the_signs_is_stale(capsys, tmp_path, taxonomy, befor
         run("metrics", "DEBT")
 
 
-def test_the_reason_is_said_in_spanish_with_the_concepts():
-    from valor.reasons import cell_sentence
-
-    said = cell_sentence("missing_input:lt_debt@2021(not_tagged_but_debt_concept_unread:"
-                         "us-gaap:SeniorNotes+us-gaap:LoansPayable)")
-    assert said == ("falta «Deuda financiera a largo plazo» de 2021: la empresa muestra deuda en conceptos "
-                    "que el motor no lee (us-gaap:SeniorNotes, us-gaap:LoansPayable) y no etiqueta la deuda "
-                    "a largo plazo: ni cero ni una cifra parcial")
-
-
 def assert_partial(cell, *concepts):
     assert cell["value"] is None, cell
     assert "debt_total_above_debt_read:" in cell["reason"], cell
@@ -236,15 +309,43 @@ def test_the_us_total_of_long_term_debt_above_what_is_read_is_a_gap_too(capsys, 
 
 @pytest.mark.parametrize("balance,debt", [
     ({"LongtermBorrowings": 100, "ShorttermBorrowings": 41, "Borrowings": 141}, 141),
-    ({"LongtermBorrowings": 100, "ShorttermBorrowings": 40, "Borrowings": 141}, 140),  # rounding
-    # the total holds the leases, which have their own lines
-    ({"LongtermBorrowings": 100, "Borrowings": 150, "NoncurrentLeaseLiabilities": 40,
-      "CurrentLeaseLiabilities": 10}, 100),
+    ({"LongtermBorrowings": 100, "Borrowings": 101}, 100),  # under 2 %: principal or rounding
     ({"LongtermBorrowings": 100, "Borrowings": 90}, 100),
 ])
 def test_a_total_the_read_lines_explain_keeps_the_figure(capsys, tmp_path, balance, debt):
     run = fetch(capsys, tmp_path, ifrs(balance))
     assert figure(run, "financial_debt")["value"] == str(debt * M)
+
+
+def test_a_total_under_two_per_cent_above_is_no_gap_beyond_rounding(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({"LongtermBorrowings": 1003, "Borrowings": 1013}))
+    assert figure(run, "financial_debt")["value"] == str(1003 * M)
+
+
+def test_a_total_two_per_cent_above_is_a_gap(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({"LongtermBorrowings": 98, "Borrowings": 100}))
+    assert_partial(figure(run, "financial_debt"), "ifrs-full:Borrowings")
+
+
+@pytest.mark.parametrize("concept", ["DebtInstrumentUnamortizedDiscount", "DeferredFinanceCostsNet"])
+def test_a_principal_total_explained_by_discount_or_issue_costs_keeps_the_figure(capsys, tmp_path, concept):
+    run = fetch(capsys, tmp_path, company({"LongTermDebtNoncurrent": 1000, "LongTermDebt": 1100,
+                                           concept: 100}))
+    assert figure(run, "financial_debt")["value"] == str(1000 * M)
+
+
+def test_leases_that_explain_the_excess_keep_the_figure_as_a_judgement(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({"LongtermBorrowings": 100, "Borrowings": 150,
+                                        "NoncurrentLeaseLiabilities": 40, "CurrentLeaseLiabilities": 10}))
+    cell = figure(run, "financial_debt")
+    assert cell["value"] == str(100 * M)
+    assert "judgement" in cell["flags"] and "debt_total_explained_by_leases" in cell["notes"], cell
+
+
+def test_leases_already_inside_the_debt_are_not_added_again(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"LongTermDebtAndCapitalLeaseObligations": 2000,
+                                           "LongTermDebt": 2900, "FinanceLeaseLiabilityNoncurrent": 1000}))
+    assert_partial(figure(run, "financial_debt"), "us-gaap:LongTermDebt")
 
 
 def test_finance_costs_and_financing_flows_do_not_make_a_tagged_debt_partial(capsys, tmp_path):
@@ -260,20 +361,106 @@ def test_a_short_term_debt_that_is_already_a_gap_keeps_its_reason(capsys, tmp_pa
     assert "st_debt@2021(component_unusable" in figure(run, "financial_debt")["reason"]
 
 
-@pytest.mark.parametrize("concept,value,debt", [("Borrowings", 141, 171),
-                                                ("NoncurrentPortionOfNoncurrentBondsIssued", 70, 100)])
-def test_an_override_of_the_long_term_line_closes_the_partial_gap(capsys, tmp_path, concept, value, debt):
-    balance = {"LongtermBorrowings": 61, "ShorttermBorrowings": 30, "Borrowings": 141, concept: value}
-    run = fetch(capsys, tmp_path, ifrs(balance))
+def override(run, concept, line="lt_debt", to="2021-12-31", since="2020-12-31"):
+    run("override", "DEBT", concept, line, "--from", since, "--to", to, "--reason", "as printed")
+    run("fetch", "DEBT")
+
+
+def test_an_override_of_a_total_takes_off_the_current_debt_it_holds(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({"LongtermBorrowings": 61, "ShorttermBorrowings": 30,
+                                        "Borrowings": 141}))
     assert_partial(figure(run, "financial_debt"), "ifrs-full:Borrowings")
     assert run("gaps", "DEBT").get("debt_concepts_unread", [None])[-1] == {
         "fiscal_year": 2021, "period_end": "2021-12-31",
         "concepts": [{"concept": "ifrs-full:Borrowings", "value": str(141 * M), "kind": "total"}]}
-    run("override", "DEBT", f"ifrs-full:{concept}", "lt_debt", "--from", "2020-12-31", "--to",
-        "2021-12-31", "--reason", "all the long-term debt as printed")
-    run("fetch", "DEBT")
-    assert figure(run, "financial_debt")["value"] == str(debt * M)
+    override(run, "ifrs-full:Borrowings")
+    cell = figure(run, "financial_debt")
+    assert cell["value"] == str(141 * M)
+    assert "judgement" in cell["flags"] and "total_less_current_debt" in cell["notes"], cell
     assert "debt_concepts_unread" not in run("gaps", "DEBT")
+
+
+@pytest.mark.parametrize("paper,debt", [({}, 5000), ({"CommercialPaper": 300}, 5300)])
+def test_an_override_of_the_us_total_takes_off_its_current_maturities(capsys, tmp_path, paper, debt):
+    run = fetch(capsys, tmp_path, company({"LongTermDebt": 5000, "LongTermDebtCurrent": 500, **paper}))
+    override(run, "us-gaap:LongTermDebt")
+    assert figure(run, "financial_debt")["value"] == str(debt * M)
+
+
+@pytest.mark.parametrize("balance,why", [
+    ({"Borrowings": 141}, "override_total_without_current_debt"),
+    ({"Borrowings": 20, "ShorttermBorrowings": 30}, "override_total_below_current_debt"),
+])
+def test_an_override_of_a_total_that_cannot_be_netted_is_refused(capsys, tmp_path, balance, why):
+    run = fetch(capsys, tmp_path, ifrs(balance))
+    override(run, "ifrs-full:Borrowings")
+    cell = figure(run, "financial_debt")
+    assert cell["value"] is None and why in cell["reason"], cell
+
+
+def test_the_us_total_is_not_netted_of_short_term_borrowings_alone(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"LongTermDebt": 5000, "CommercialPaper": 300}))
+    override(run, "us-gaap:LongTermDebt")
+    cell = figure(run, "financial_debt")
+    assert cell["value"] is None and "override_total_without_current_debt" in cell["reason"], cell
+
+
+def test_an_override_of_an_interim_date_is_evidence_of_its_own(capsys, tmp_path):
+    later = q1_balance(SeniorNotes=150, DebtCurrent=20)
+    run = fetch(capsys, tmp_path, company({"UnsecuredDebt": 141}, extra=later))
+    override(run, "us-gaap:UnsecuredDebt")
+    override(run, "us-gaap:SeniorNotes", since="2022-01-01", to="2022-03-31")
+    assert run("latest", "DEBT")["balance_sheet"]["financial_debt"]["value"] == str(170 * M)
+
+
+def test_an_override_of_a_part_does_not_close_the_partial_gap(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({"LongtermBorrowings": 61, "ShorttermBorrowings": 30,
+                                        "Borrowings": 141,
+                                        "NoncurrentPortionOfNoncurrentBondsIssued": 70}))
+    override(run, "ifrs-full:NoncurrentPortionOfNoncurrentBondsIssued")
+    assert_partial(figure(run, "financial_debt"), "ifrs-full:Borrowings")
+
+
+ANNUAL_OVERRIDE = {"LongTermDebtNoncurrent": 60, "UnsecuredDebt": 141, "LongTermDebt": 141}
+
+
+@pytest.mark.parametrize("to,debt", [("2021-12-31", None), ("2022-03-31", 162)])
+def test_an_annual_override_does_not_clear_the_interim_balance_sheet(capsys, tmp_path, to, debt):
+    q1 = [quarter("Revenues", 200, flow=True), quarter("Assets", 5200),
+          quarter("CashAndCashEquivalentsAtCarryingValue", 80), quarter("LongTermDebtNoncurrent", 62),
+          quarter("UnsecuredDebt", 142), quarter("DebtCurrent", 20)]
+    run = fetch(capsys, tmp_path, company(ANNUAL_OVERRIDE, extra=q1))
+    override(run, "us-gaap:UnsecuredDebt", to=to)
+    cell = run("latest", "DEBT")["balance_sheet"]["financial_debt"]
+    if debt is None:
+        assert cell["value"] is None and "debt_override_not_covering_date" in cell["reason"], cell
+    else:
+        assert cell["value"] == str(debt * M), cell
+
+
+def q1_balance(**lines):
+    return [quarter("Revenues", 200, flow=True), quarter("Assets", 5200),
+            quarter("CashAndCashEquivalentsAtCarryingValue", 80),
+            *(quarter(concept, value) for concept, value in lines.items())]
+
+
+def test_an_interest_gap_of_the_annual_report_carries_to_the_interim_balance_sheet(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company(flows={"InterestPaidNet": 30, **REPAID}, extra=q1_balance()))
+    assert_unread(run("latest", "DEBT")["balance_sheet"]["financial_debt"], "us-gaap:InterestPaidNet")
+
+
+def test_an_annual_override_does_not_clear_a_silent_interim_balance_sheet(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"UnsecuredDebt": 141}, extra=q1_balance()))
+    override(run, "us-gaap:UnsecuredDebt")
+    cell = run("latest", "DEBT")["balance_sheet"]["financial_debt"]
+    assert cell["value"] is None and "debt_override_not_covering_date" in cell["reason"], cell
+
+
+def test_the_quarterly_signs_are_the_ones_the_interim_names(capsys, tmp_path):
+    q1 = [quarter("Revenues", 200, flow=True), quarter("Assets", 5200),
+          quarter("CashAndCashEquivalentsAtCarryingValue", 80), quarter("LoansPayable", 70)]
+    run = fetch(capsys, tmp_path, company({"SeniorNotes": 5000}, extra=q1))
+    assert_unread(run("latest", "DEBT")["balance_sheet"]["financial_debt"], "us-gaap:LoansPayable")
 
 
 @pytest.mark.parametrize("quarterly_total", [True, False])
@@ -293,17 +480,32 @@ def test_a_quarterly_total_that_is_explained_shows_the_interim_debt(capsys, tmp_
     assert run("latest", "DEBT")["balance_sheet"]["financial_debt"]["value"] == str(140 * M)
 
 
-def test_the_partial_reason_is_said_in_spanish_with_the_total():
+GAP = "falta «Deuda financiera a largo plazo» de 2021: "
+SENTENCES = {
+    "not_tagged_but_debt_concept_unread:us-gaap:SeniorNotes+us-gaap:LoansPayable":
+        "hay deuda que el motor no lee y no se toma como cero; un override solo la corrige si un concepto "
+        "contiene toda la deuda a largo plazo (`valor gaps`)",
+    "not_tagged_but_debt_interest_unread:us-gaap:InterestCostsIncurred":
+        "la empresa paga o capitaliza intereses y no etiqueta ninguna deuda que el motor lea; si ningún "
+        "concepto del informe la recoge, no se puede corregir",
+    "debt_total_above_debt_read:ifrs-full:Borrowings":
+        "el total de deuda etiquetado supera la deuda leída; un override solo la corrige si un concepto "
+        "contiene toda la deuda a largo plazo (`valor gaps`)",
+}
+
+
+@pytest.mark.parametrize("code", SENTENCES)
+def test_the_reason_is_plain_spanish_with_no_xbrl_name(code):
     from valor.reasons import cell_sentence
 
-    said = cell_sentence("missing_input:lt_debt@2021(debt_total_above_debt_read:ifrs-full:Borrowings)")
-    assert said == ("falta «Deuda financiera a largo plazo» de 2021: el total de deuda que etiqueta la "
-                    "empresa (ifrs-full:Borrowings) supera la deuda que el motor lee: la cifra sería parcial")
+    said = cell_sentence(f"missing_input:lt_debt@2021({code})")
+    assert said == GAP + SENTENCES[code]
+    assert "gaap" not in said and "ifrs" not in said
 
 
 def test_the_list_is_closed_and_holds_no_capacity_or_asset_concept():
     from valor.debtsigns import load_signs
 
     signs = load_signs()
-    assert set(signs.values()) == {"balance", "interest"}
+    assert set(signs.values()) == {"balance", "principal", "interest", "interest_paid"}
     assert not [c for c in signs if "Capacity" in c or "DebtSecurities" in c or "CreditCarryforward" in c]

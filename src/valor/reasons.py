@@ -69,6 +69,27 @@ def _gap(prefix: str, family: str, cell: str | None = None, nested: str | None =
     return Family(prefix, family, cell or family, nested=nested)
 
 
+# The gaps of the debt (debtsigns.py, blocks.unread_debt): printed under a figure, so short and with no name
+# of XBRL (`valor gaps` lists the concepts). Each says what can be done.
+_DEBT_WAY_OUT = ("un override solo la corrige si un concepto contiene toda la deuda a largo plazo "
+                 "(`valor gaps`)")
+DEBT_GAPS = (
+    ("not_tagged_but_debt_concept_unread:",
+     f"hay deuda que el motor no lee y no se toma como cero; {_DEBT_WAY_OUT}"),
+    ("not_tagged_but_debt_interest_unread:",
+     "la empresa paga o capitaliza intereses y no etiqueta ninguna deuda que el motor lea; si ningún "
+     "concepto del informe la recoge, no se puede corregir"),
+    ("debt_total_above_debt_read:", f"el total de deuda etiquetado supera la deuda leída; {_DEBT_WAY_OUT}"),
+    ("override_total_without_current_debt",
+     "el override apunta a un total con la parte a corto plazo y falta esa cifra para restarla"),
+    ("override_total_below_current_debt",
+     "el override apunta a un total menor que la deuda a corto plazo: no vale como total"),
+    ("debt_override_not_covering_date",
+     "el override que completa la deuda no llega a la fecha del balance intermedio"),
+    ("no_balance_sheet_figures", "el informe de ese año no trae ninguna cifra de balance"),
+)
+
+
 def _note(prefix: str, text: str, *, shown: bool = True, cell: str | None = None) -> Family:
     return Family(prefix, text, cell or text, note=True, shown=shown)
 
@@ -97,14 +118,7 @@ FAMILIES: tuple[Family, ...] = (
          "la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos: "
          "no se supone cero. Si lo etiqueta con un concepto propio, `valor override` lo asigna a la "
          "partida; si no lo etiqueta de ninguna forma, el hueco se queda"),
-    _gap("not_tagged_but_debt_concept_unread:",
-         "la empresa muestra deuda en conceptos que el motor no lee y no etiqueta la deuda a largo plazo",
-         "la empresa muestra deuda en conceptos que el motor no lee y no etiqueta la deuda a largo plazo: "
-         "ni cero ni una cifra parcial"),
-    _gap("debt_total_above_debt_read:",
-         "el total de deuda que etiqueta la empresa supera la deuda que el motor lee",
-         "el total de deuda que etiqueta la empresa supera la deuda que el motor lee: la cifra sería "
-         "parcial"),
+    *(_gap(why, text, text) for why, text in DEBT_GAPS),
     _gap("not_tagged_but_interest_expense_reported",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo: no se toma como cero"),
@@ -234,6 +248,10 @@ FAMILIES: tuple[Family, ...] = (
                                           "ser una plusvalía o un deterioro: el FCF normalizado de ese año "
                                           "puede incluirlo sin corregir"),
     _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
+    _note("total_less_current_debt",
+          "la deuda a largo plazo es un total del informe menos la parte a corto plazo"),
+    _note("debt_total_explained_by_leases",
+          "el total de deuda solo cuadra contando los arrendamientos: puede faltar deuda"),
     _note("discontinued_ops_year", "hay operaciones interrumpidas en el año: su resultado sale del FCF "
                                    "normalizado, pero las amortizaciones, los deterioros y el capex del "
                                    "año pueden incluirlas; la cifra de ese año no es fiable sin leer la "
@@ -428,12 +446,6 @@ def judgement_sentence(code: str, year: int | None = None) -> str | None:
     return None
 
 
-_UNREAD_DEBT = "not_tagged_but_debt_concept_unread:"
-UNREAD_DEBT_SENTENCE = ("la empresa muestra deuda en conceptos que el motor no lee ({concepts}) y no "
-                        "etiqueta la deuda a largo plazo: ni cero ni una cifra parcial")
-_ABOVE_READ = "debt_total_above_debt_read:"
-ABOVE_READ_SENTENCE = ("el total de deuda que etiqueta la empresa ({concepts}) supera la deuda que el motor "
-                       "lee: la cifra sería parcial")
 _MISSING = re.compile(r"^(missing_input|input_not_meaningful):([^@(]+?)(?:@(\d{4}|interim))?(?:\((.*)\))?$",
                       re.S)
 _HISTORY = (
@@ -509,12 +521,6 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         if dated:
             return "falta el informe de ese año en mitad de la serie", ()
         return "falta el informe de {years} en mitad de la serie", (int(found[1]),)
-    if code.startswith(_UNREAD_DEBT):  # the concepts, so that the override can be written
-        concepts = code.removeprefix(_UNREAD_DEBT).replace("+", ", ")
-        return UNREAD_DEBT_SENTENCE.format(concepts=concepts), ()
-    if code.startswith(_ABOVE_READ):
-        concepts = code.removeprefix(_ABOVE_READ).replace("+", ", ")
-        return ABOVE_READ_SENTENCE.format(concepts=concepts), ()
     family = _family(code)
     if family is None:
         return UNTRANSLATED.format(code=code), ()

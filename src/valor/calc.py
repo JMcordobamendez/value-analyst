@@ -112,6 +112,9 @@ def from_fact(fact: Fact, name: str | None = None) -> Val:
                    detail={LABEL_COLLISION: fact.detail[LABEL_COLLISION]})
     how = (fact.detail or {}).get("derived")
     derived = (derived_note(str(how)),) if how and fact.value is not None else ()
+    netted = (fact.detail or {}).get("debt_note")  # debtsigns: an overridden total less its current debt
+    if netted and fact.value is not None:
+        derived = (*derived, str(netted))
     return Val(name, fact.value, fact.status, fact.reason, caveats(fact), notes=derived,
                inputs=(f"{fact.line_item}@{fact.fiscal_year}",) if fact.value is not None else ())
 
@@ -222,6 +225,10 @@ class Grid:
     def _absent(self, line: str, year: int) -> Val:
         outside = self.first_year is None or not self.years[0] <= year <= self.years[-1]
         return missing(f"{line}@{year}", NO_FILING_FOR_YEAR if outside else NOT_TAGGED)
+
+    def has_row(self, line: str, year: int) -> bool:
+        """A figure or a gap is stored for this line and year."""
+        return (line, year) in self._facts
 
     def v(self, line: str, year: int) -> Val:
         if self._chart is None:

@@ -34,7 +34,6 @@ from valor.chart import Mapping as ChartMapping
 from valor.citations import sources_of
 from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
-from valor.debtsigns import DETAIL_KEY, TOTALS_KEY
 from valor.delivery import FORMAT as DELIVERY_FORMAT
 from valor.delivery import check_delivery
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
@@ -61,7 +60,7 @@ from valor.metrics.blocks import (
     ev_cash_lines,
     ev_cash_val,
     has_client_funds_in,
-    totals_above_read,
+    unread_concepts,
 )
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Source
@@ -853,14 +852,15 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
     effects = override_effects(overrides_for(ctx.store, company.company_id, include_removed=True),
                                [*facts, *interim, *pdf_facts])
     # Debt the filing shows in concepts no line reads: why the debt is a gap, and what an override needs.
-    unread = [{"fiscal_year": f.fiscal_year, "period_end": f.period_end, "concepts": f.detail[DETAIL_KEY]}
-              for f in [*facts, *interim] if f.value is None and DETAIL_KEY in (f.detail or {})]
-    grid = Grid(facts, chart=ctx.chart)
-    for year in grid.years:  # and the totals above what is read
-        if above := totals_above_read(grid, year):
-            row = next(f for f in facts if f.line_item == "lt_debt" and f.fiscal_year == year)
-            unread.append({"fiscal_year": year, "period_end": row.period_end,
-                           "concepts": [t for t in row.detail[TOTALS_KEY] if t["concept"] in above]})
+    ends = sorted({f.period_end for f in interim if f.period_start is None})
+    years = sorted({f.fiscal_year for f in facts})
+    balances = [[f for f in facts if f.fiscal_year == year] for year in years]
+    balances += [[f for f in interim if f.period_start is None and f.period_end == end] for end in ends]
+    unread = []
+    for rows in balances:  # only where they make the debt a gap
+        lt = next((f for f in rows if f.line_item == "lt_debt"), None)
+        if lt is not None and (found := unread_concepts(Grid(rows, chart=ctx.chart), lt.fiscal_year)):
+            unread.append({"fiscal_year": lt.fiscal_year, "period_end": lt.period_end, "concepts": found})
     unread.sort(key=lambda u: u["period_end"])
     _emit({
         "company": company.name,
