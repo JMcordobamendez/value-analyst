@@ -155,16 +155,14 @@ Each step names the command it runs; the fields and codes written after a comman
      `valor fetch <TICKER>` again (an ESEF filer: its LEI or that ticker). If the evidence is not enough,
      leave the gap: it is «no lo sé».
    - `other_current_financial_assets` is not subtracted as cash. When `valor accounts <TICKER> --years 10` gives it
-     a figure, the `concept` of its cell (`lines[].values`) says which fed it:
-     `ifrs-full:OtherCurrentFinancialAssets` or the wider `ifrs-full:CurrentFinancialAssets`; read the note of
-     the report that describes it. Money held for clients or restricted is `client_funds_assets`, never cash
-     (`references/esef.md`). Override the concept (`valor override ... --semantic`) only when the report shows
-     that the whole line is the company's own deposits, bills, short-term government bonds or money-market
-     funds; an override replaces the figure of its line, it does not add to it:
-     - `ifrs-full:OtherCurrentFinancialAssets`: onto `liquid_investments` when that line has no figure in those
-       years, onto `marketable_current` when it has one; if both have one, leave it and say so in «Lo que no sé».
-     - `ifrs-full:CurrentFinancialAssets`, which may hold a figure already in one of those two lines: only onto
-       `liquid_investments`, and only when `marketable_current` has no figure in those years.
+     a figure, the `concept` of its cell (`lines[].values`) says which fed it (the mapping reads
+     `ifrs-full:OtherCurrentFinancialAssets`); read the note of the report that describes it. Money held for
+     clients or restricted is `client_funds_assets`, never cash (`references/esef.md`). Override the concept
+     (`valor override ... --semantic`) only when the report shows that the whole line is the company's own
+     deposits, bills, short-term government bonds or money-market funds; an override replaces the figure of its
+     line, it does not add to it: onto `liquid_investments` when that line has no figure in those years,
+     onto `marketable_current` when it has one; if both have one, leave it and say so in «Lo que no sé».
+     `ifrs-full:CurrentFinancialAssets` is never moved: that total usually includes the cash.
 
      Otherwise leave it and say in «Lo que no sé» what it is. An asset that a company with client funds holds in
      its own name but funds with the float stays in the whole-cash basis: that is what that basis means, and

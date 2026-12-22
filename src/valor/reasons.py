@@ -435,8 +435,14 @@ _COMPONENT_UNUSABLE = re.compile(r"^component_unusable:(\w+)$")
 _FILING_MISSING = re.compile(r"^filing_missing:[^@]+@(\d{4})$")
 
 
+# The lines of the accounts the report never prints, quotes or counts (``valor accounts`` keeps them), each
+# with what is said when a figure needs it and it is missing. The tagged change in working capital has no
+# proven sign, and would read against the figure of the metrics.
+UNPRINTED_LINES = {"wc_change_tagged": "la cifra con la que se comprueba la variación del circulante"}
+
+
 def _lines(raw: str) -> str:
-    return " y ".join(f"«{name_es(part)}»" for part in raw.split("+"))
+    return " y ".join(UNPRINTED_LINES.get(part) or f"«{name_es(part)}»" for part in raw.split("+"))
 
 
 def cell_text(code: str, *, nested: bool = False, dated: bool = False,

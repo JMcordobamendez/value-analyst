@@ -393,9 +393,8 @@ def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate,
             for f in index.get((cand.concept, end), []) if _matches(f, line, unit)]
 
 
-# The lines no sum reads, there so that the report can say what is left out: once an override moves one of
-# their concepts to another line, none of their concepts stands in for it (a wider total would hold the
-# moved amount, and it would be told twice).
+# The lines no sum reads, there so that the report can say what is left out: a concept an override moves to
+# another line leaves them (an override only replaces the concept on its own line), or it would be told twice.
 MEMO_LINES = frozenset({"other_current_financial_assets"})
 
 
@@ -414,10 +413,8 @@ def _figure(
     # its concept is reported, and the values it outranks are listed in detail.shadowed.
     candidates = [Candidate(o.key, o.sign, judgement=True, rank=-1) for o in active] + [
         c for c in mapping.for_line(line.id) if c.concept not in override_for]
-    if line.id in MEMO_LINES and any(
-            c.concept in claimed - override_for.keys() and _observations(index, c, end, line, unit)
-            for c in mapping.for_line(line.id)):
-        candidates = [c for c in candidates if c.concept in override_for]
+    if line.id in MEMO_LINES:
+        candidates = [c for c in candidates if c.concept not in claimed - override_for.keys()]
     usable, left_out = split_gated(
         [(c, _observations(index, c, end, line, unit)) for c in candidates],
         _tagged_in(index, end, instant_gates))

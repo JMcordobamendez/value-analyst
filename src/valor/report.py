@@ -558,10 +558,12 @@ SPLIT_WARNING = ("Per-share lines: split check {check} (the cover-page share cou
 
 
 def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
-    """The accounts with the Spanish label of each line, as the report prints them (``report-tables``
-    calls it; the tables themselves print whatever label a line has)."""
+    """The accounts as the report prints them: the Spanish label of each line, and without the
+    ``reasons.UNPRINTED_LINES`` (``report-tables`` calls it, so its tables, references and restatements
+    never see them; the tables themselves print whatever a line holds)."""
+    lines = [line for line in accounts["lines"] if line["line_item"] not in reasons.UNPRINTED_LINES]
     return {**accounts, "lines": [{**line, "label": label_es(line["line_item"], line["label"])}
-                                  for line in accounts["lines"]]}
+                                  for line in lines]}
 
 
 def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:

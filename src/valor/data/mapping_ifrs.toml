@@ -16,7 +16,7 @@
 # is missing with the reason note_only, never "not tagged" (which some metrics read as zero): it is
 # in the report, as text. Only for the source esef_xbrl; a 20-F at the SEC tags its notes in detail.
 
-version = "2026.9"
+version = "2026.10"
 taxonomy = "ifrs-full"
 net_change_cash_includes_fx = true
 note_only = ["dep_ppe", "dep_rou", "amort_other", "ppe_gross", "rnd", "sbc", "interest_expense_debt",
@@ -131,9 +131,8 @@ candidates = []
 [line.other_current_financial_assets]
 # Not liquid: no EV or net debt subtracts it. Read so that the report can say it is there; an override
 # onto liquid_investments or marketable_current moves it when the filer's note says what it holds. The
-# wide total may hold other lines of this statement: a judgement (J).
-candidates = [{ concept = "OtherCurrentFinancialAssets" },
-              { concept = "CurrentFinancialAssets", judgement = true }]
+# wide total, CurrentFinancialAssets, is not a candidate: it normally holds the cash, which is subtracted.
+candidates = [{ concept = "OtherCurrentFinancialAssets" }]
 [line.trade_receivables]
 # Trade and other receivables is wider than the trade receivables: a judgement (J).
 candidates = [{ concept = "CurrentTradeReceivables" },

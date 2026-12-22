@@ -45,7 +45,7 @@ def test_the_chart_has_99_lines_at_version_2026_6():
     _, ifrs = load_ifrs()
     assert len(chart.lines) == 99
     assert chart.version == us.version == "2026.6"
-    assert ifrs.version == "2026.9"
+    assert ifrs.version == "2026.10"
 
 
 @pytest.mark.parametrize("line", NEW)

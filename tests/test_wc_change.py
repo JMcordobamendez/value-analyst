@@ -15,7 +15,14 @@ from valor.labels import label_es
 from valor.metrics import capex
 from valor.reasons import cell_sentence
 from valor.references import build_references
-from valor.report import metrics_tables, unknowns_tables
+from valor.report import (
+    accounts_tables,
+    in_spanish,
+    metrics_tables,
+    restatements_tables,
+    unknowns_tables,
+)
+from valor.runfile import restated_figures
 
 D = Decimal
 ROWS = ("Variación del circulante (entrada de caja +)", "FCF simple sin la variación del circulante")
@@ -123,6 +130,74 @@ def test_with_no_figure_in_any_year_the_rows_are_nowhere(out):
     assert not {"metric.wc_change", "metric.fcf_simple_ex_wc"} & set(refs(out))
     text = unknowns(out)
     assert "circulante" not in text
+
+
+def test_the_rows_stay_when_the_change_is_known_and_the_simple_fcf_is_not():
+    out = analysed([2023])
+    cash = out["series"]["cash"]
+    gap = {"value": None, "status": "missing", "reason": "missing_input:capex_ppe@2023(not_tagged)",
+           "mark": "—", "flags": []}
+    cash["fcf_simple_ex_wc"] = {year: gap for year in cash["fcf_simple_ex_wc"]}
+    assert set(ROWS) <= set(labels_of(metrics_tables(out)))
+
+
+def hand_accounts(tagged):
+    """Accounts with the two lines of the working capital, ``tagged`` as the cells of the tagged change."""
+    def line(item, values):
+        return {"line_item": item, "label": item, "statement": "cf", "unit": "currency", "values": values}
+
+    before = {"value": "70000000", "mark": "✓", "status": "official", "flags": [], "reason": None}
+    return {"company": "Synth", "currency": "USD", "fiscal_years": [2022, 2023], "lines": [
+        line("cfo_before_wc", {"2023": before}), line("wc_change_tagged", tagged)]}
+
+
+RESTATED = {"value": "-72000000", "mark": "✓", "status": "official", "flags": ["restated"], "reason": None,
+            "detail": {"restated_in": "doc-2", "original_document": "doc-1", "original_value": "-70000000"}}
+UNTAGGED = {"value": None, "mark": "—", "status": "missing", "flags": [], "reason": "not_tagged"}
+
+
+@pytest.mark.parametrize("tagged", [RESTATED, UNTAGGED], ids=["restated", "untagged"])
+def test_the_report_never_prints_counts_or_names_the_tagged_change_whose_sign_is_not_proven(tagged):
+    raw = hand_accounts({"2023": tagged})
+    printed = in_spanish(raw)
+    assert [line["line_item"] for line in printed["lines"]] == ["cfo_before_wc"]
+    assert [line["line_item"] for line in raw["lines"]] == ["cfo_before_wc", "wc_change_tagged"]
+    text = "".join([*accounts_tables(printed).values(), *restatements_tables(printed).values(),
+                    *unknowns_tables(analysed(), printed).values()])
+    assert "Flujo de explotación antes del circulante" in text
+    assert "como la etiqueta la empresa" not in text
+    assert restated_figures(printed) == []
+
+
+def test_a_year_without_the_tag_is_an_unknown_that_does_not_name_the_line_the_report_never_prints():
+    extra = facts_of({"cfo_before_wc": {2022: 1, 2023: 1}, "wc_change_tagged": {2023: "999"}}, years=YEARS)
+    base = facts()
+    cfo = next(f.value for f in base if (f.line_item, f.fiscal_year) == ("cfo", 2023))
+    proven = facts_of({"cfo_before_wc": {2022: 1, 2023: cfo - 5}, "wc_change_tagged": {2023: -5}},
+                      years=YEARS)
+    for added in (extra, proven):
+        out = analyse(company(), [*base, *added], quote(), FxBook({}), today=date(2024, 4, 5))
+        assert "como la etiqueta la empresa" not in unknowns(out)
+    assert set(ROWS) <= set(labels_of(metrics_tables(out)))  # proven in 2023, untagged in 2022
+    assert cell_sentence("missing_input:wc_change_tagged@2022(not_tagged)") == (
+        "falta la cifra con la que se comprueba la variación del circulante de 2022: el informe no trae "
+        "esta línea")
+
+
+def test_the_report_tables_of_pluxee_leave_the_tagged_change_out_and_the_raw_accounts_keep_it(
+        tmp_path_factory, tmp_path):
+    firm = Pluxee(tmp_path_factory.mktemp("wc-report"), FLOAT)
+    path = tmp_path / "run.json"
+    code, out = run(firm.env, "report-tables", "PLX", "--run", str(path))
+    assert code == 0, out
+    assert "Flujo de explotación antes del circulante" in out["markdown"]
+    assert "como la etiqueta la empresa" not in out["markdown"]
+    kept = path.read_text(encoding="utf-8")
+    assert "line.cfo_before_wc" in kept and "wc_change_tagged\"" not in kept
+    assert "line.wc_change_tagged" not in kept
+    code, raw = run(firm.env, "accounts", "PLX")
+    assert code == 0, raw
+    assert {"cfo_before_wc", "wc_change_tagged"} <= {line["line_item"] for line in raw["lines"]}
 
 
 def test_pluxee_gives_the_four_figures_of_the_spec(tmp_path_factory):
