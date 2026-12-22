@@ -17,9 +17,10 @@ chart line.** No new dependency.
 ## Before the first task
 
 - Two engine fixes are **merged into `main`** and this branch is rebased on them: the IFRS concept names (`fix/ifrs-names`, which was Task 1 here)
-  and the debt guard (`fix/untagged-debt`, with the gap when `ifrs-full:Borrowings` is larger than the debt read). Tasks 3, 4 and 5 touch files
+  and the debt guard (`fix/untagged-debt`, with the gap when a total such as `ifrs-full:Borrowings` is larger than the debt read). Tasks 3, 4 and 5 touch files
   they touch: `blocks.py`, `graham.py`, `latest.py`, `calc.py`, `esef/pipeline.py`. Check that both are in before Task 0, by name:
-  `src/valor/debtsigns.py` exists and `mapping_ifrs.toml` has `InvestmentAccountedForUsingEquityMethod`.
+  `mapping_ifrs.toml` has `InvestmentAccountedForUsingEquityMethod`, and `tests/test_untagged_debt.py` has, green, the test of the `Borrowings`
+  condition (`test_a_tagged_long_term_line_that_holds_only_a_part_is_a_gap` on 2026-12-22). `debtsigns.py` alone does not prove it: it existed before.
 - Task numbers did not move when Task 1 left, so that reviews and drafts keep pointing at the right one.
 - J1 to J10 are decided in the spec. Nothing waits for Josemi before Task 9.
 
@@ -115,7 +116,8 @@ class PrintedMeasure:
     effect: str | None           # "raises" | "lowers" | "absent"
     currency: str | None; printed: tuple[Part, ...]; quotes: tuple[str, ...]; definition: str | None
     basis: str | None; appraiser: str | None     # nav and nav_per_share only
-    later: Later | None                          # debt_due_3y only: amount, page, event passage and its page
+    holders: str | None                          # nav only: "parent" | "all"
+    later: Later | None                          # debt_due_3y only: amount, page, event passage, its page and the new year
     def as_entry(self) -> dict[str, Any]    # the contract Task 4 reads: keys pinned by a test
 def signed(entry: Mapping[str, Any]) -> Decimal      # + raises, - lowers, 0 absent
 def with_printed(company, rows) -> Company            # detail["printed_measures"][str(year)][measure] = entry
@@ -130,9 +132,11 @@ def with_printed(company, rows) -> Company            # detail["printed_measures
       page has no passage that prints it is refused and nothing is written; nine parts are refused; `--part` with `--value` is a usage error.
 - [ ] Parts with their own scale: `42,462@70:thousands`, `1,313@70:thousands`, `726,500@70:thousands`, `800@72:millions`, `500@72:millions` give
       2,070,275 thousand. `debt_due_3y` of a year that has no `total_debt` is stored; its share is the gap.
-- [ ] `--later 28310@91` with its passage, and the passage of p. 93 as the event: stored beside the figure, which does not change. Refused on another
-      measure, without the event, and when it is larger than the figure.
-- [ ] `nav` without `--basis` or `--appraiser` is refused, and both are refused on any other measure but `nav_per_share`. `nav_per_share` in a currency
+- [ ] `--later 28310@91` with its passage, the passage of p. 93 as the event and `--later-until 2030`: stored beside the figure, which does not change.
+      Refused on another measure, without the event or the year, when it is larger than the figure, when the passage of the event does not print the
+      year, and when the year is not after the fiscal year + 3: for FY2025, 2028 is refused and 2029 is not.
+- [ ] `debt_due_3y` above `total_debt` of the year: `due_exceeds_total` in both orders of recording, and nothing is written. Equal is accepted.
+- [ ] `nav` without `--holders` is refused, and `--holders` on any other measure. `nav` without `--basis` or `--appraiser` is refused, and both are refused on any other measure but `nav_per_share`. `nav_per_share` in a currency
       other than the euro: `per_share_currency_later`. `diluted_shares` 18.335.482 is read whole; with a fraction it is refused.
 - [ ] `absent` without a passage is refused; with an amount, a usage error.
 - [ ] Refused: unknown measure, year not stored, second active entry, D without definition. Removed and recorded again: works.
@@ -140,7 +144,7 @@ def with_printed(company, rows) -> Company            # detail["printed_measures
 - [ ] The catalogue has the 21 measures of C5 and each names its reader. The test that closes the list against the code is
       `xfail(strict=True)` until Task 6.
 
-**Mutations:** the scale of a part; the sign of `lowers`; percentages stored without dividing.
+**Mutations:** the scale of a part; the sign of `lowers`; percentages stored without dividing; `>` to `>=` on the year of `--later-until`.
 
 ### Task 3: the kind of company (B)
 
@@ -215,7 +219,7 @@ Report.restated: dict[date, tuple[RawFact, ...]]            # only the dates tha
 def crossed(self, start: int, end: int, lines: Sequence[str]) -> str | None    # the restated_basis event in between, or None
 ```
 
-- [ ] Failing test on Insur FY2025: 135 facts recovered on three dates; `equity_attrib` 275,306, current liabilities 181,806.
+- [ ] Failing test on Insur FY2025: 135 facts recovered on three dates (at the end of 2025 the member has no `Assets`: the plain one closes the sum); `equity_attrib` 275,306, current liabilities 181,806.
 - [ ] Not read, one synthetic file each: a member of adjustments **that balance** (assets +100, liabilities +25, equity +75), with a plain `Equity` that differs;
       a date with neither `Equity` nor `Assets` plain; two members that pass; `PreviouslyStatedMember`; no total of assets; a second dimension on the
       fact; a sum that fails; any other concept reported both ways that disagrees. Start from a file that is read and change one thing, so that each test can fail.
@@ -237,13 +241,21 @@ def crossed(self, start: int, end: int, lines: Sequence[str]) -> str | None    #
 `tests/test_report_real_estate.py`.
 
 - [ ] **The tagged debt is left out** (C7): `without_tagged_debt(accounts, kind, printed)` in `report.py`, called in `cmd_report_tables` right after the accounts are prepared, so that
-      `accounts_tables`, `restatements_tables`, `restated_figures` and `build_references` get the filtered ones. Failing test on the
-      output of `report-tables --run` for Insur: 38,792, 19,980, 35,070, 25,989 and 61,059 are in no table, in no reference and in no restatement of the run; the
-      sentence is there with 235,110 and 255,305, and with «sin anotar» when a year has no record. Merlin: the same six lines are out. A `general` company keeps its lines.
+      `accounts_tables`, `restatements_tables`, `restated_figures` and `build_references` get the filtered ones. **Assert on ids, never on the absence of a figure**: the
+      tables print millions with one decimal, the references keep `"35070000"` and the restatements have no figure, so «35,070 is not there» passes with no filter.
+      Failing test on `report-tables --run` for Insur, for each of `st_debt`, `lt_debt`, `lt_debt_current`, `st_borrowings_total`, `st_borrowings_other`,
+      `commercial_paper`: no `line.<id>` in the references; no row of a table, and no name in «Sin dato en ningún año», with its Spanish label (`label_es`); no such
+      `line_item` in `judgements.restatements`. Merlin, the same.
+- [ ] **The control, in the same test**: Insur with `--kind general` has the six `line.<id>`, the three rows with a value and, in 2024, `"35070000"`
+      («35,1») and `"25989000"` («26,0»). It has **no** restated debt line, frozen or not (checked on 2026-12-22), so the restatements need their own control:
+      accounts made by hand with `lt_debt` flagged `restated` give one entry and one row as `general`, and none for the other kinds.
+- [ ] The sentence is there with «235,1» and «255,3», and with «sin anotar» when a year has no record.
 - [ ] The two plans of eleven rows with their exact labels, each row present and as a dash with its reason, and the twelfth only when `nav_per_share` is
       recorded. Row 1 prints the basis and the appraiser. The general plan does not move.
-- [ ] The seven fixed sentences, present and absent: the one of the later event with Insur (28,310 and 40 %), the one of the two net debts with Insur (137,347 and
-      151,315) and with Merlin (3,742,566 and 3,752,598).
+- [ ] The seven fixed sentences, present and absent, written with the figures as the engine prints them: the one of the later event with Insur
+      («28,3», «2030» and «40,3 %»), the one of the two net debts with Insur («137,3» and «151,3») and with Merlin («3.742,6» and «3.752,6»). Its second
+      part, on row 2, is absent when that year has no `ltv`.
+- [ ] Row 1 with `--holders all` says that minorities are inside; with `parent` it does not.
 - [ ] `metrics_real_estate` and `printed_measures` in `TABLE_ORDER` and `METRIC_GROUPS`; ids for every cell; the new namespace
       `printed.<measure>:<year>`. The parts and the definition are printed.
 - [ ] `kind_undecided` stops `report-tables` while there is a candidate; `kind_not_comparable` in `compare`.
