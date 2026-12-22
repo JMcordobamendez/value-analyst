@@ -33286,3 +33286,53 @@ old = '''the session asks him to check it'''
 new = '''the session goes on'''
 tests = ["tests/test_skill_quote_by_hand.py"]
 note = "the skill says nothing of a contradicted price"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''        text = _footer_text(footer)
+'''
+new = '''        text = " ".join(line.text for line in sorted(footer, key=lambda line: line.x0))
+'''
+tests = ["tests/test_pdfcheck.py"]
+note = "the lines of a wrapped footer are mixed across boxes"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''if not boxes or line.x0 >= edge:'''
+new = '''if not boxes:'''
+tests = ["tests/test_pdfcheck.py"]
+note = "the whole footer is read as one box"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''"\\1\n?"'''
+new = '''"\\1"'''
+tests = ["tests/test_pdfcheck.py"]
+note = "a name that breaks at a hyphen is not found"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''if not all(_says(text, piece) for piece in wanted):'''
+new = '''if not any(_says(text, piece) for piece in wanted):'''
+tests = ["tests/test_pdfcheck.py"]
+note = "one right piece of the footer is enough"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfcheck.py"
+old = '''for word in piece.split())'''
+new = '''for word in piece.split()[:-2])'''
+tests = ["tests/test_pdfcheck.py"]
+note = "the last words of the company are not asked"
+
+[[mutation]]
+task = "footer-1"
+file = "src/valor/pdfreport.py"
+old = '''old = next(filter(None, map(OLD_PRICE.search, run.get("tables", {}).values())), None)'''
+new = '''old = OLD_PRICE.search(text)'''
+tests = ["tests/test_price_age.py"]
+note = "the prose sets the price date of the footer"

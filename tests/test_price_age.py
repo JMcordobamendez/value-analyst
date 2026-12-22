@@ -73,9 +73,18 @@ def test_the_latest_period_dates_an_old_price_too():
     assert "(de hace 7 días; ha habido sesiones después)" in table and "precio de hoy" not in table
 
 
+def footer_of(tables, *prose):
+    return build_html(note(block("t", 3), *prose), {**RUN, "tables": tables})
+
+
 def test_the_footer_of_the_pdf_gives_the_date_of_an_old_price():
-    line = f"Precio: 10,00 USD, {AGE}; precio dado a mano"
-    html = build_html(note(block("t", 3), line), RUN)
+    html = footer_of({"market": market_table(analysed(date(2024, 4, 5)))})
     assert f"datos a {RUN['as_of']}, precio del 2024-03-29" in html
-    fresh = build_html(note(block("t", 3), "Precio: 10,00 USD, cotización del 2024-03-29"), RUN)
-    assert f"datos a {RUN['as_of']}" in fresh and "precio del 2024" not in fresh
+
+
+def test_the_footer_takes_the_price_date_from_the_tables_of_the_run_never_from_the_prose():
+    prose = "Hace un año, la cotización del 2020-01-02 (de hace 5 días; ha habido sesiones después)."
+    old = {"market": market_table(analysed(date(2024, 4, 5)))}
+    assert f"datos a {RUN['as_of']}, precio del 2024-03-29" in footer_of(old, prose)
+    for tables in ({}, {"market": market_table(analysed(date(2024, 4, 1)))}):  # no price; the last one
+        assert f'content: "datos a {RUN["as_of"]}";' in footer_of(tables, prose)

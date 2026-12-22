@@ -403,7 +403,8 @@ def build_html(text: str, run: dict[str, Any]) -> str:
                        "PDF keeps for its own marks")
     title = f"{run['company']} ({run['ticker']}) {run['as_of']}" if run.get("ticker") else \
         f"{run['company']} {run['as_of']}"
-    old = OLD_PRICE.search(text)  # the data are of the run's day; an older price says its own
+    # the data are of the run's day; an older price says its own, as the run's tables print it, not the prose
+    old = next(filter(None, map(OLD_PRICE.search, run.get("tables", {}).values())), None)
     css = stylesheet(run, f"datos a {run['as_of']}" + (f", precio del {old[1]}" if old else ""))
     return (f'<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
             f'<meta name="keywords" content="{HASH_KEY}{note_hash(text)}">'
