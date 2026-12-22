@@ -1,9 +1,12 @@
 from decimal import Decimal
+from functools import partial
 
 import pytest
 from metric_support import C, grid, q
 
+from valor.analysis import GROWTH_SERIES, YEARLY
 from valor.calc import Val, missing
+from valor.chart import load_chart
 from valor.metrics.growth import (
     cagr,
     ebit,
@@ -251,3 +254,27 @@ def test_a_year_with_no_report_voids_the_count_instead_of_comparing_across_it():
     out = falling_years(g, [2017, 2019, 2020], revenue, "falling_revenue_years")
     assert (out.value, out.reason) == (None, "filing_missing:revenue@2018")
     assert out.detail == {"years_used": []}
+
+
+RESTATED_EVENT = [{"id": "restated_basis", "first_fiscal_year": 2022, "lines": ["ebit"]}]
+
+
+def test_growth_across_a_restated_basis_is_a_gap_for_its_lines_only():
+    g = grid({"ebit": [10, 20, 34, 40], "revenue": [100, 90, 80, 70]},
+             years=range(2020, 2024), events=RESTATED_EVENT)
+    for found in (yoy(g, 2022, ebit, "ebit"), cagr(g, 2023, 3, ebit, "ebit"),
+                  falling_years(g, [2021, 2022, 2023], ebit, "falling_ebit_years")):
+        assert (found.value, found.reason) == (None, "restated_basis:2022"), found
+    assert yoy(g, 2023, ebit, "ebit").value is not None  # both restated
+    assert yoy(g, 2021, ebit, "ebit").value == 1  # both as published
+    assert cagr(g, 2023, 3, revenue, "revenue").value is not None
+    assert falling_years(g, [2021, 2022, 2023], revenue, "falling_revenue_years").value == 3
+
+
+def test_every_growth_series_of_the_analysis_declares_its_lines():
+    used = [*GROWTH_SERIES.values(),
+            *(fn.keywords["series"] for group in YEARLY.values() for fn in group.values()
+              if isinstance(fn, partial) and "series" in fn.keywords)]
+    chart = set(load_chart().ids())
+    for series in used:
+        assert series.lines and set(series.lines) <= chart, series.__name__

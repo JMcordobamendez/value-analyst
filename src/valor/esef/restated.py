@@ -17,11 +17,8 @@ from typing import Any
 from valor import realestate
 from valor.chart import Chart
 from valor.esef.report import EsefReport, fiscal_year_label
-from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact
+from valor.model import NO_FILING_FOR_YEAR, NOT_IN_RESTATED, NOT_TAGGED, RESTATED_BASIS, Fact
 from valor.sec.facts import RawFact
-
-EVENT = "restated_basis"
-NOT_IN_RESTATED = "not_in_restated_balance"
 
 
 def _without_replaced(facts: list[RawFact], report: EsefReport) -> list[RawFact]:
@@ -80,7 +77,7 @@ def _events(chart: Chart, report: EsefReport, published: dict, facts: list[Fact]
     for lines in (changed[False], changed[True]):
         if lines:
             year, end = min(found for years in lines.values() for found in years)
-            events.append({"id": EVENT, "first_fiscal_year": year, "period_end": end,
+            events.append({"id": RESTATED_BASIS, "first_fiscal_year": year, "period_end": end,
                            "lines": sorted(lines), "evidence": f"restated in {report.filing_id}"})
     return events
 

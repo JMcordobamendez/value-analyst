@@ -284,6 +284,10 @@ FAMILIES: tuple[Family, ...] = (
     _note("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
     _note("left_out:", "un año no significativo queda fuera de la media"),
     _note("basis_break:", "media a caballo de un cambio de base contable"),
+    _gap("restated_basis", "a caballo de un cambio de criterio contable: la cifra anterior está como se "
+         "publicó y la posterior, reexpresada"),
+    _gap("not_in_restated_balance", "el balance reexpresado no la trae y no se usa la publicada con el "
+         "criterio anterior"),
     _note("stale_share_count", "recuento de acciones de más de seis meses"),
     _note("split_check_by_official_count", "PER con la comprobación de partición hecha por el recuento "
                                            "oficial (valor share-count)"),

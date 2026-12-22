@@ -22,6 +22,7 @@ from valor.model import (
     INSUFFICIENT_HISTORY,
     NO_FILING_FOR_YEAR,
     NOT_TAGGED,
+    RESTATED_BASIS,
     Fact,
     Flag,
     Source,
@@ -318,11 +319,22 @@ class Grid:
             return assumed_zero(found.name, f"{line}@{year}", self._pdf_years.get(year, Status.OFFICIAL))
         return found
 
+    def crossed(self, start: int, end: int, lines: Sequence[str]) -> str | None:
+        """``restated_basis:<year>`` when a change that restated ``lines`` leaves the figure of ``start`` as
+        it was published and that of ``end`` restated: no mean or growth is computed between the two."""
+        for e in self.events:
+            if (e["id"] == RESTATED_BASIS and start < e["first_fiscal_year"] <= end
+                    and set(lines) & set(e["lines"])):
+                return f"{RESTATED_BASIS}:{e['first_fiscal_year']}"
+        return None
+
     def average(self, name: str, year: int, series: Callable[[int], Val],
                 lines: Sequence[str]) -> Val:
         """Mean of the closing balances of ``year - 1`` and ``year``. Flagged ``basis_break``
         when an accounting-basis event that touches ``lines`` starts in ``year``: the opening
-        balance is then on the old basis."""
+        balance is then on the old basis. Across a restated basis there is no mean: a gap."""
+        if reason := self.crossed(year - 1, year, lines):
+            return missing(name, reason)
         crossed = [e for e in self.events
                    if e["first_fiscal_year"] == year and set(lines) & set(e["lines"])]
         return calc(name, lambda a, b: (a + b) / 2, series(year - 1), series(year),

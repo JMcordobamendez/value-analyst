@@ -43,6 +43,10 @@ class Flag(StrEnum):
 
 # Why a value is null. These are plain strings (some carry a suffix, e.g. ``conflict:concepts``);
 # the ones written by more than one module are named here so that they cannot drift apart.
+# the basis register's event of a change that restated past balances, and the gap of what such a balance
+# does not bring (esef/restated.py)
+RESTATED_BASIS = "restated_basis"
+NOT_IN_RESTATED = "not_in_restated_balance"
 NOT_TAGGED = "not_tagged"  # the filer reports the year but does not tag the line
 NO_FILING_FOR_YEAR = "no_filing_for_year"  # before the first report we have: a short history
 # The same absence BETWEEN two years that have a report: not a short history, a report that is

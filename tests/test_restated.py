@@ -9,13 +9,18 @@ from decimal import Decimal
 
 import pytest
 from esef_support import LEI, fact, filing_item, page, statements, xbrl_json, year
+from metric_support import grid as grid_of
+from realestate_support import MIXED, entry, of_kind
 from test_realestate import INSUR_LEI, IP, _frozen, detail, fetch
 
+from valor.analysis import analyse
 from valor.calc import Grid
 from valor.esef.client import BASE as REGISTER
 from valor.esef.client import URL_FILINGS
+from valor.fx import FxBook
 from valor.http import CachedFetcher, seed_cache
-from valor.metrics import blocks
+from valor.metrics import blocks, growth, returns
+from valor.metrics import graham as graham_
 from valor.metrics import real_estate as re_
 from valor.realestate import kind_in
 
@@ -170,3 +175,39 @@ def test_insur_as_an_ordinary_company_recovers_nothing_until_it_is_answered(tmp_
 def test_without_a_recorded_total_the_net_debt_of_2025_is_still_a_gap(insur):
     found = blocks.net_debt(grid(insur[0], INSUR_LEI), 2025)
     assert found.value is None and "total_debt_not_recorded" in found.reason, found
+
+
+def test_no_growth_and_no_mean_of_insur_crosses_the_change(insur):
+    g = grid(insur[0], INSUR_LEI)
+    ebit = growth.yoy(g, 2024, growth.ebit, "ebit")
+    assert (ebit.value, ebit.reason) == (None, "restated_basis:2024")  # not +69 %: at cost it grew 45 %
+    assert growth.yoy(g, 2025, growth.ebit, "ebit").value is not None
+    assert growth.yoy(g, 2024, growth.revenue, "revenue").value is not None  # revenue did not change
+    assert returns.roe(g, 2023).reason.endswith("restated_basis:2023)"), returns.roe(g, 2023)
+    assert returns.roe(g, 2025).value is not None
+    assert "restated_basis:2023" in re_.rent_yield(grid_with_rent(insur[0]), 2023).reason
+
+
+def grid_with_rent(store) -> Grid:
+    stored = of_kind(store.company(f"lei:{INSUR_LEI}"), MIXED,
+                     [entry("rent_result", 2023, 1), entry("fair_value_change", 2023, 1, effect="raises")])
+    return Grid(store.facts(f"lei:{INSUR_LEI}"), stored.detail["basis_events"], kind=MIXED,
+                printed=stored.detail["printed_measures"], raw=stored.detail["real_estate"])
+
+
+def test_the_analysis_of_insur_leaves_the_figures_across_the_change_as_gaps(insur):
+    store = insur[0]
+    stored = store.company(f"lei:{INSUR_LEI}")
+    out = analyse(stored, store.facts(f"lei:{INSUR_LEI}"), None, FxBook({}), today=date(2026, 12, 22))
+    assert out["series"]["growth"]["ebit_yoy"]["2024"]["reason"] == "restated_basis:2024"
+    assert out["series"]["growth"]["ebit_cagr3"]["2025"]["reason"] == "restated_basis:2024"
+    assert {v["reason"] for v in out["stability"]["ebit_margin"].values()} == {"restated_basis:2024"}
+
+
+def test_the_mean_and_growth_of_eps_that_graham_reads_do_not_cross_the_change():
+    event = [{"id": "restated_basis", "first_fiscal_year": 2024, "lines": ["eps_diluted"]}]
+    g = grid_of({"eps_diluted": [1] * 12}, years=range(2014, 2026), events=event)
+    assert graham_._sum3("eps_sum", g, 2025).reason == "restated_basis:2024"
+    assert graham_._sum3("eps_sum", g, 2023).value == 3
+    found = graham_.eps_growth(g, 2025)
+    assert (found["verdict"], found["why"]) == ("unknown", "restated_basis:2024")

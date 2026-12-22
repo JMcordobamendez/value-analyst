@@ -387,3 +387,37 @@ def test_a_grid_with_no_covered_year_reads_every_year_as_a_short_history():
     g = Grid(facts_of({"revenue": {2019: nf, 2020: nf}}, years=[2019, 2020]))
     assert g.years == []
     assert g.v("revenue", 2020).reason == NO_FILING_FOR_YEAR
+
+
+RESTATED_EVENT = [{"id": "restated_basis", "first_fiscal_year": 2024, "lines": ["ebit", "total_assets"]}]
+
+
+@pytest.mark.parametrize(("start", "end", "lines", "crossed"), [
+    (2023, 2024, ["ebit"], True),
+    (2021, 2025, ["revenue", "total_assets"], True),
+    (2024, 2025, ["ebit"], False),  # both restated
+    (2022, 2023, ["ebit"], False),  # both as published
+    (2023, 2024, ["revenue"], False),  # a line that did not change
+])
+def test_the_restated_basis_is_crossed_only_from_a_published_figure_to_a_restated_one(start, end, lines,
+                                                                                       crossed):
+    g = grid({"ebit": {2023: 1, 2024: 2}}, events=RESTATED_EVENT)
+    assert g.crossed(start, end, lines) == ("restated_basis:2024" if crossed else None)
+
+
+def test_another_event_marks_and_stops_nothing():
+    g = grid({"total_assets": {2023: 1, 2024: 3}},
+             events=[{"id": "ifrs16", "first_fiscal_year": 2024, "lines": ["total_assets"]}])
+    assert g.crossed(2023, 2024, ["total_assets"]) is None
+    mean = g.average("m", 2024, lambda y: g.v("total_assets", y), ["total_assets"])
+    assert mean.value == 2 and Flag.BASIS_BREAK in mean.flags
+
+
+def test_a_mean_across_a_restated_basis_is_a_gap_and_not_a_marked_figure():
+    g = grid({"total_assets": {2023: 1, 2024: 3, 2025: 5}}, events=RESTATED_EVENT)
+
+    def mean(y):
+        return g.average("m", y, lambda year: g.v("total_assets", year), ["total_assets"])
+
+    assert (mean(2024).value, mean(2024).reason) == (None, "restated_basis:2024")
+    assert mean(2025).value == 4

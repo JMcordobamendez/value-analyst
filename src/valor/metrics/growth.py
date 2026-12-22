@@ -30,7 +30,14 @@ def shares_diluted(g: Grid, y: int) -> Val:
     return g.v("shares_diluted", y)
 
 
+# The chart lines of each series: a growth across a basis that restated one of them is a gap.
+revenue.lines, ebit.lines = ("revenue",), ("ebit",)
+eps_diluted.lines, shares_diluted.lines = ("eps_diluted",), ("shares_diluted",)
+
+
 def yoy(g: Grid, y: int, series: Series, name: str) -> Val:
+    if reason := g.crossed(y - 1, y, series.lines):
+        return missing(f"{name}_yoy@{y}", reason)
     return calc(f"{name}_yoy@{y}", lambda prior, current: div(current - prior, prior, f"{name}_prior"),
                 series(g, y - 1), series(g, y))
 
@@ -47,6 +54,8 @@ def cagr(g: Grid, y: int, years: int, series: Series, name: str) -> Val:
             raise NotMeaningful("cagr_end_not_positive")
         return ((end / start).ln() / years).exp() - 1
 
+    if reason := g.crossed(y - years, y, series.lines):
+        return missing(f"{name}_cagr{years}@{y}", reason)
     return calc(f"{name}_cagr{years}@{y}", rate, series(g, y - years), series(g, y))
 
 
@@ -60,6 +69,8 @@ def falling_years(g: Grid, years: Sequence[int], series: Series, name: str) -> V
     if len(pairs) < 2:
         return _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:{name}"))
     used = [y for y, _ in pairs[1:]]
+    if reason := g.crossed(pairs[0][0], used[-1], series.lines):
+        return _no_years(missing(name, reason))
 
     def count(*values: Decimal) -> Decimal:
         return Decimal(sum(later < earlier for earlier, later in zip(values, values[1:], strict=False)))
