@@ -44,7 +44,7 @@ from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
-from valor.model import INSUFFICIENT_HISTORY, Status
+from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 from valor.printed import MeasureDef, catalogue
 from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
@@ -810,7 +810,9 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
         if (entry := printed.get(str(year), {}).get(TOTAL_DEBT)) is None:
             lacking.append(int(year))
         else:
-            copied.append(f"{spanish(signed(entry) / MILLION, 1)} ({year})")
+            value = signed(entry)
+            copied.append(f"{spanish(value / MILLION, 1)} "
+                          f"{mark_of(value, Status.PDF_CHECKED_PARTIAL, (Flag.JUDGEMENT,))} ({year})")
     if copied:
         totals = f"se copia del informe: {', '.join(copied)}"
         if lacking:

@@ -157,7 +157,7 @@ yield of its choice **[J2]**, computes no NOI and no profit at a mid-cycle margi
    the references a note can quote: one filter on the accounts `report-tables` prepares, before the four are built. Otherwise the
    report would print «38,8» and «20,0» (million) as Insur's debt lines beside a total of «235,1». Under the balance sheet:
    «No se muestran las líneas de deuda de las cuentas: en una inmobiliaria pueden recoger solo una parte. La deuda financiera total se copia
-   del informe: {total} ({year}), …; sin copiar: {years}», the newest year first; with no year copied, «… se copia del informe y no está
+   del informe: {total} {mark} ({year}), …; sin copiar: {years}», the newest year first; with no year copied, «… se copia del informe y no está
    copiada: {years}». An override on one of these lines is shown in the overrides table with «no se usa en una inmobiliaria».
    `valor accounts` still lists them, as it lists every line stored.
 8. **Three cross-checks**, shown in the answer and in `printed_measures`; none blocks:

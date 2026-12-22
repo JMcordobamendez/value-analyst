@@ -150,7 +150,7 @@ def test_the_control_the_same_company_as_general_has_them(general_run):
 def test_the_balance_sheet_says_why_and_gives_the_recorded_total(mixed_run):
     balance = block(mixed_run["tables"], "accounts_bs")
     line = next(line for line in balance.splitlines() if NOTE in line)
-    assert line.endswith(f"{NOTE}se copia del informe: 235,1 (2025), 255,3 (2024); sin copiar: 2019-2023")
+    assert line.endswith(f"{NOTE}se copia del informe: 235,1 P½J (2025), 255,3 P½J (2024); sin copiar: 2019-2023")
 
 
 def test_without_a_single_copied_total_the_balance_sheet_says_so():
