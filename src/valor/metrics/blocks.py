@@ -75,10 +75,10 @@ def client_funds_lines() -> tuple[str, ...]:
 
 
 def has_client_funds_in(g: Grid, year: int) -> bool:
-    """Whether the company has a value on some client funds line in ``year``: the one rule of whether an own
-    cash can exist for that year (the record is refused without it, and a record of a year without it is
-    not read)."""
-    return any(g.v(line, year).value is not None for line in client_funds_lines())
+    """Whether the company has a value on some client funds line in ``year``, or a conflict on the client
+    money (``client_money_in``): the one rule of whether an own cash can exist for that year (the record is
+    refused without it, and a record of a year without it is not read)."""
+    return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())
 
 
 _CLIENT_MONEY_LINES = ("client_funds_assets", "client_funds_obligations")

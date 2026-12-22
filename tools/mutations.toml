@@ -33207,3 +33207,308 @@ old = '''and "override_id" not in f.detail]'''
 new = '''and f.detail is not None]'''
 tests = ["tests/test_normalise_ifrs.py"]
 note = "the net-change tie drops a figure an override sets"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''decision.status in ("single_source", "unavailable")'''
+new = '''decision.status in ("unavailable",)'''
+tests = ["tests/test_quote_cli.py"]
+note = "a newer close alone hides the hand price"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''decision.status in ("single_source", "unavailable")'''
+new = '''decision.status in ("single_source", "unavailable", "disagree")'''
+tests = ["tests/test_quote_cli.py"]
+note = "a disagreement of sources is swallowed"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''previous.status == "manual" and previous.price is not None'''
+new = '''previous.status == "agreed" and previous.price is not None'''
+tests = ["tests/test_quote_cli.py"]
+note = "a failed fetch hides the hand price"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''(adr is None or adr == previous.adr_ratio)'''
+new = '''True'''
+tests = ["tests/test_quote_cli.py"]
+note = "the ads ratio cannot be changed"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''hint += " (it is his own reading, not checked against Alpha Vantage)"'''
+new = '''pass'''
+tests = ["tests/test_quote_cli.py"]
+note = "an unchecked price kept reads as checked"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/blocks.py"
+old = '''return client_money_in(g, year) or any('''
+new = '''return any('''
+tests = ["tests/test_client_funds_rule.py"]
+note = "a conflict drops the recorded own cash"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/analysis.py"
+old = '''or (own and blocks.has_client_funds_in(g, y))]'''
+new = ''']'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "restricted cash beside an older own cash is not client money"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/report.py"
+old = ''' and "(conflict:" not in r for r in reasons_)'''
+new = ''' for r in reasons_)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "obligations in conflict are said to be absent"
+
+[[mutation]]
+task = "p10-g"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''onto a cash line (`valor override'''
+new = '''(`valor override'''
+tests = ["tests/test_skill_plan10.py"]
+note = "the skill forbids moving restricted money to the client funds"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/blocks.py"
+old = '''return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''return client_money_in(g, year) or all(g.v(line, year).value is not None for line in client_funds_lines())'''
+tests = ["tests/test_analysis_own_cash.py", "tests/test_own_cash_cli.py", "tests/test_owncash.py"]
+note = "client funds in some line becomes client funds in every line (replaces the p8-final row)"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/blocks.py"
+old = '''return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''return client_money_in(g, year) or any(g.v(line, year).value for line in client_funds_lines())'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "a client funds line tagged zero counts as no client funds (replaces the p8-final row)"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''seen = figures.get(when.isoformat()) or ('''
+new = '''seen = ('''
+tests = ["tests/test_quote_cli.py"]
+note = "an earlier day typed again is compared with another session"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''                sources["alphavantage"] = seen
+'''
+new = '''                pass
+'''
+tests = ["tests/test_quote_cli.py"]
+note = "the row does not keep the figure it was compared with"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''if seen and figures.get(seen["price_date"]) != seen:'''
+new = '''if seen:'''
+tests = ["tests/test_quote_cli.py"]
+note = "the same figure is stored again and again"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''        ctx.store.add_quote(row)  # quotes'''
+new = '''        pass  # quotes'''
+tests = ["tests/test_quote_cli.py"]
+note = "the newer figure is lost"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''        figures |= market.figures_by_session(detail)
+'''
+new = '''        figures = market.figures_by_session(detail)
+'''
+tests = ["tests/test_quote_cli.py"]
+note = "a later fetch drops the figures of earlier days"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''later = newer is not None or market.later_sessions(when, today)'''
+new = '''later = market.later_sessions(when, today)'''
+tests = ["tests/test_quote_cli.py"]
+note = "a newer session of the source is not said"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''later = newer is not None or market.later_sessions(when, today)'''
+new = '''later = newer is not None'''
+tests = ["tests/test_quote_cli.py"]
+note = "an old price passes as current without a source"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''"days_old": (today - when).days,'''
+new = '''"days_old": 0,'''
+tests = ["tests/test_quote_cli.py"]
+note = "the age is not in the answer of quote"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''return f"{Decimal(check['gap']) * 100:.1f}" if decision.status == "disagree" else None'''
+new = '''return None'''
+tests = ["tests/test_quote_cli.py"]
+note = "a price its own day contradicts is not warned"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''(f" --adr-ratio {kept.adr_ratio:f}" if kept.adr_ratio else ""))
+        if newer'''
+new = '''(""))
+        if newer'''
+tests = ["tests/test_quote_cli.py"]
+note = "the hint of a kept ADS price loses its ratio"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''"notes": detail["notes"]},'''
+new = '''"notes": []},'''
+tests = ["tests/test_quote_cli.py"]
+note = "the notes of the fetch are lost"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''--date {newer or '<its date>'}'''
+new = '''--date <its date>'''
+tests = ["tests/test_quote_cli.py"]
+note = "the day already seen is not named"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''        given_at = kept.detail.get("given_at") or kept.fetched_at
+'''
+new = '''        given_at = kept.fetched_at
+'''
+tests = ["tests/test_quote_cli.py"]
+note = "the second copy moves the day the price was given"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/analysis.py"
+old = '''quote.detail.get("given_at") or quote.fetched_at'''
+new = '''quote.fetched_at'''
+tests = ["tests/test_quote_cli.py"]
+note = "the analysis dates the price at the day it was copied"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/quote.py"
+old = '''(after + timedelta(days=n)).weekday() < 5 for'''
+new = '''True for'''
+tests = ["tests/test_price_age.py"]
+note = "a weekend counts as a session"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/quote.py"
+old = '''for n in range(1, (today - after).days))'''
+new = '''for n in range(1, (today - after).days + 1))'''
+tests = ["tests/test_price_age.py"]
+note = "the day of today counts as passed"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/market.py"
+old = '''later = later_sessions(when, today) or any('''
+new = '''later = any('''
+tests = ["tests/test_price_age.py"]
+note = "an old price is not told apart in the analysis"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/market.py"
+old = '''later = later_sessions(when, today) or any(
+        day > quote.price_date for day in figures_by_session(quote.detail))'''
+new = '''later = later_sessions(when, today)'''
+tests = ["tests/test_price_age.py"]
+note = "a newer figure of the source does not age the price"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/market.py"
+old = '''"days_old": (today - when).days,'''
+new = '''"days_old": 0,'''
+tests = ["tests/test_price_age.py"]
+note = "the age is not in the analysis"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/latest.py"
+old = '''"price": m.price.as_dict()}'''
+new = '''}'''
+tests = ["tests/test_price_age.py"]
+note = "latest does not give the age of the price"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/report.py"
+old = '''if not detail.get("later_sessions"):'''
+new = '''if True:'''
+tests = ["tests/test_price_age.py"]
+note = "the price line does not say the age"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/report.py"
+old = '''at = f"al precio del {detail['price_date']}" if detail.get("later_sessions") else "a precio de hoy"'''
+new = '''at = "a precio de hoy"'''
+tests = ["tests/test_price_age.py"]
+note = "an old price is called today's in the titles"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/report.py"
+old = '''title = _ratios_title(analysis["market"], " sobre los últimos doce meses")'''
+new = '''title = "Ratios a precio de hoy sobre los últimos doce meses"'''
+tests = ["tests/test_price_age.py"]
+note = "the latest period calls an old price today's"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/pdfreport.py"
+old = '''(f", precio del {old[1]}" if old else "")'''
+new = '''""'''
+tests = ["tests/test_price_age.py"]
+note = "the footer of the pdf does not date an old price"
+
+[[mutation]]
+task = "p10-g"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''for a newer close and its date; with none'''
+new = '''; with none'''
+tests = ["tests/test_skill_quote_by_hand.py"]
+note = "the skill asks no newer close"
+
+[[mutation]]
+task = "p10-g"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''the session asks him to check it'''
+new = '''the session goes on'''
+tests = ["tests/test_skill_quote_by_hand.py"]
+note = "the skill says nothing of a contradicted price"

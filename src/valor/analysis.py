@@ -111,7 +111,8 @@ def _quote_block(quote: QuoteRow | None) -> dict[str, Any] | None:
         sources = {name: {k: v for k, v in found.items() if k != "price"}
                    for name, found in sources.items()}
     return {"status": quote.status, "price": quote.price, "currency": quote.currency,
-            "price_date": quote.price_date, "fetched_at": quote.fetched_at,
+            # a row stored again for a new figure of the source keeps the day the price was given
+            "price_date": quote.price_date, "fetched_at": quote.detail.get("given_at") or quote.fetched_at,
             "adr_ratio": quote.adr_ratio,
             "reason": mk.shown_reason(quote.status, quote.detail.get("reason")),
             "errors": quote.detail.get("errors") or {}, "notes": quote.detail.get("notes") or [],
@@ -264,7 +265,9 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     yields |= _year_yields(g, stored, last, evs, fcf_window)
     own_market = _own_cash_market(g, last, m, own, norm, simple, stored, fcf_window)
     unread = blocks.material_unread_assets(g, last)
-    funded = [y for y in shown if blocks.client_money_in(g, y)]
+    # with an own cash of any year the company has client funds, so restricted cash counts too
+    funded = [y for y in shown
+              if blocks.client_money_in(g, y) or (own and blocks.has_client_funds_in(g, y))]
 
     return {
         "company": company.name, "ticker": company.ticker, "currency": company.currency,

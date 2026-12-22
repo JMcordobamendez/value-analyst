@@ -64,6 +64,7 @@ modules = ["owncash.py"]
 
 [commands.quote]
 reads = ["quote.status", "quote.detail.reason", "hint"]
+optional_reads = ["kept.price_date", "kept.later_sessions", "kept.disagrees_with_source"]
 errors = ["usage", "no_ticker", "ambiguous", "not_fetched"]
 
 [commands.fx]

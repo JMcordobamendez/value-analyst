@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 from valor import __version__
 from valor.marks import LEGEND_ES
 from valor.notecheck import comment_spans, note_hash
+from valor.report import OLD_PRICE
 from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN, table_blocks
 from valor.template import template_version
 from valor.tokens import BLANKS
@@ -402,7 +403,8 @@ def build_html(text: str, run: dict[str, Any]) -> str:
                        "PDF keeps for its own marks")
     title = f"{run['company']} ({run['ticker']}) {run['as_of']}" if run.get("ticker") else \
         f"{run['company']} {run['as_of']}"
-    css = stylesheet(run, f"datos a {run['as_of']}")
+    old = OLD_PRICE.search(text)  # the data are of the run's day; an older price says its own
+    css = stylesheet(run, f"datos a {run['as_of']}" + (f", precio del {old[1]}" if old else ""))
     return (f'<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
             f'<meta name="keywords" content="{HASH_KEY}{note_hash(text)}">'
             f'<meta name="generator" content="valor {__version__}"><style>{css}</style></head><body>'
