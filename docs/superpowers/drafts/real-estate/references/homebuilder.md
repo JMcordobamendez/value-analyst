@@ -19,17 +19,18 @@ delivery are worth different multiples.
 
 | | |
 |---|---|
-| Always | those of `property-owner.md`, and `rent_result`, `development_result`, `development_inventory` (two years), `jv_net_debt_share`, `land_creditors` |
+| Always | those of `property-owner.md`, and `rent_result`, `development_result`, `development_one_off_sales`, `development_inventory` (two years), `jv_net_debt_share` |
 | If printed | `development_margin`, `order_book` |
 
-They are in the segment note and in the management report. **One perimeter**: if the segments are proportional, the inventories
+They are in the segment note and in the management report. **`development_one_off_sales`** is what land and whole premises
+added to the segment's result: look for their own lines in its table; if there are none, `--effect absent` with the passage
+that shows it. If they were sold and what they earned is not printed, record nothing: the return is a gap. **One perimeter**: if the segments are proportional, the inventories
 have to be proportional too; the definition you quote says which.
 
 ## What the engine gives
 
-- `development_return`: the segment's result over its inventories. It joins margin and speed.
+- `development_return`: the segment's result, without those sales, over its inventories. It joins margin and speed.
 - `rent_yield`: the rental segment over the mean investment property. Look at what is inside that is not let yet.
-- `net_debt_land_creditors_equity`.
 - Gross margin and inventory turn are often gaps in Spain: accounts by nature have no cost of sales. The margin is the
   segment's.
 
@@ -45,17 +46,21 @@ years; what happened to it in the last bust: written-down land, shares issued, d
 stored years, take it from the reports of the time, quoted.
 
 **The land.** Years of deliveries it covers; when it was bought; what is still owed for it and what is only optional, with
-the premiums paid. IAS 2 writes land down below cost and lets it come back up **to cost, never above**: old cheap land hides
+the premiums paid. The engine has no figure for it: quote it. IAS 2 writes land down below cost and lets it come back up **to cost, never above**: old cheap land hides
 value and recent dear land may hide a loss.
 
 **The margin.** By year of delivery, not of sale. Which part of the segment is work for third parties. After an
 acquisition, homes taken at fair value have little margin left in them, and a gain from buying below book value is a
 one-off item to record: the engine takes out only what you recorded.
 
+**What is sold once.** Land and whole premises are ordinary revenue and lift the year: they stay in
+`property_operating_result` and are out of `development_return`. Give their amount beside any multiple of the first.
+
 **Cash that is not free.** Buyers' advances: how much, where they are held and against what guarantee; money in escrow for a
-bond. If the company subtracts them to give its net debt, show both figures and say why they differ.
+bond. If the company subtracts them to give its net debt, say why its figure and the engine's differ.
 
 **Why the debt fell.** Homes delivered, land not replaced, or a building sold? Loans tied to inventories are current
-even when they fall due in years: read the table of maturities, not the current liabilities.
+even when they fall due in years: read the table of maturities, not the current liabilities. And read what happened after the close: a bond extended in
+February still counts as due in December's table.
 
 **What came back.** Dividends and buybacks over the stored years, less shares issued.

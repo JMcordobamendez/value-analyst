@@ -14,6 +14,9 @@
 > is the definition quoted the one that applies? if it has parts, are they all of it, and is none counted twice?
 > does the same report print another value for it, and does the note say so?
 > For the three items of the operating result: did it raise the result or lower it, and is an «absent» really outside it?
+> For the net asset value: is the basis the one the page describes, and is the appraiser the one that signed? For a debt extended
+> after the close: does the passage say which debt, and until when?
+> For a development result: does it hold sales of land or of whole premises that nobody recorded?
 > A verdict `no_respaldada` lists them in `falls`; each is removed (`printed_measure_not_removed`).
 > The pages of an entry are in each copy as `sources/printed-measure-<id>.txt`, and an answer quotes them with
 > `"source": "printed-measure-<id>"`.
@@ -39,4 +42,4 @@ And asks, where the note is silent: who pays the appraiser; what base the occupa
 guarantees it; how much of the debt the parent answers for; whose are the buyers' advances; which years of the series are on
 another accounting basis.
 
-Both: is any figure at appraisal compared with one at cost? Is a ratio built from a consolidated figure and a proportional one?
+Both: are there more shares than two years ago, and does the note say when they were issued? Is any figure at appraisal compared with one at cost? Is a ratio built from a consolidated figure and a proportional one?

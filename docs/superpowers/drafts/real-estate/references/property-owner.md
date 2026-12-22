@@ -17,8 +17,8 @@ is left for the shareholder after keeping the rent, and whether each share has m
 
 | | |
 |---|---|
-| Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `one_off_gains`, `debt_due_3y` |
-| If printed | `nav` (the total: EPRA NTA when there is one), `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share` |
+| Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains`, `debt_due_3y`, `diluted_shares` (the latest year and the oldest report you have) |
+| If printed | `nav` (the total: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share` |
 | When `distributions` is a gap | `shareholder_distributions`: part of the payment was a return of share premium |
 
 EPRA puts its measures in one table with their pages; the bridges behind it are what you read.
@@ -27,18 +27,20 @@ EPRA puts its measures in one table with their pages; the bridges behind it are 
 
 Tables `metrics_real_estate` and `printed_measures`. The figures that carry the argument:
 
-- `recurring_operating_result`: the operating result plus depreciation, without revaluation, sales or joint ventures. It is
-  **after overheads**: `operating_yield` is not a cap rate, and it will be below the yield the appraiser quotes.
+- `property_operating_result`: the operating result plus depreciation, without revaluation, sales of fixed assets or joint
+  ventures. Do not call it recurring: other one-off sales may be inside. It is **after overheads**: `operating_yield` is not a cap rate, and it will be below the yield the appraiser quotes.
 - `operating_yield` against the cost of money. The average cost is the past: against it a new building may look
   profitable and lose money. Compare with **what the company would pay today**, from its last issue or loan, quoted.
 - `net_debt_operating_result`, `interest_cover_property` and `debt_due_3y_share`.
 - `fair_value_share`: how much of the profit is appraisal.
 - `payout_epra`: what was paid out of what was earned with rents.
+- `diluted_shares_growth`, on the first page. The count is the mean of the year: an issue of last July still moves this year's.
 
 ## How to read it
 
 **The value.** NRV, NTA and NDV are the same equity with different taxes and debt: NRV is the cost of rebuilding,
-NTA assumes some sales, NDV marks the debt and takes all the deferred tax. Say which one the company leads with and
+NTA assumes some sales, NDV marks the debt and takes all the deferred tax. Some companies print a fourth thing under the same name,
+assets less net debt, which takes off neither taxes nor the other liabilities (`--basis assets_less_debt`): say that it is higher. Say which one the company leads with and
 what the other two are. Then the appraisal: who signs it, how often, who pays, which yields it uses, what the company says
 half a point does, and what the sales of the year closed at against their last appraisal. That last one is the only test
 with somebody else's money.
