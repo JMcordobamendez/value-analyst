@@ -222,7 +222,7 @@ def test_at_step_seven_the_favourable_half_is_written_and_the_contrary_half_stil
 
 def test_the_writing_guide_describes_the_summary_of_version_two():
     flat = " ".join(WRITING.split())
-    for point in ("two or three sentences on what the company is", "8 rows, up to 11", "short price line",
+    for point in ("two or three sentences on what the company is", "(8 rows)", "short price line",
                   "«Dos lecturas» is a reading, not a verdict", "written before the audit copies are made",
                   "one sentence for each auditor", "the fact that would settle it",
                   "Never cite a fallback figure without the qualifier of its label",
@@ -261,7 +261,7 @@ def test_the_workflow_and_the_guides_say_whole_sentences_that_a_reversal_would_b
     assert ("`valor check-delivery` reads it with the same list of verdict phrases as the rest of the "
             "note.") in flat
     assert ("shows a named fallback («FCF normalizado con todo el capex», «FCF simple», «sobre intereses "
-            "pagados») or a second basis («solo caja propia») in the place of the one asked for") in flat
+            "pagados») in the place of the one asked for") in flat
     assert "one line for each auditor" not in flat + INTERROGATION + SKILL_MD
 
 

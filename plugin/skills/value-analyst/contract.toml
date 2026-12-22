@@ -231,6 +231,9 @@ candidates = ["company.name", "company.isin", "company.standard", "company.curre
 # Added by Task 11 of Plan 7: the lines and the note the guide of ESEF and the share count names.
 esef = ["client_funds_assets", "client_funds_obligations", "stale_share_count", "official_count_older_than_annual"]
 
+# The chart lines the guide of the gaps names (Plan 10).
+chart = ["other_current_financial_assets", "liquid_investments"]
+
 # Added by Task 16 of Plan 9: the note of a year whose debt holds the leases and the second pair of the contrast.
 fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagged"]
 

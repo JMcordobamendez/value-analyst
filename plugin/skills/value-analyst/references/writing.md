@@ -32,6 +32,12 @@ padding and repetition, never evidence, counter-arguments or gaps.
 - Tables are the engine's: `{{valor-table:<name>}}`, alone on its line. A table the engine cut into
   parts is named by its base (`accounts_bs`). Never a table typed by hand, not even without figures.
 
+- An outflow prints with its minus sign, so the prose names the line as an outflow and never writes it as
+  the thing itself: never «recompras de {{valor:line.buybacks:2025}}» (it prints «recompras de -99,0 M EUR»),
+  but «salida de caja por recompras: {{valor:line.buybacks:2025}}».
+- «Último periodo» carries the company's own current guidance, when it has published one, quoted verbatim in
+  «...» with its citation, never recomputed, added or divided, and with no multiple on it.
+
 ## No recommendation, no price target
 
 The note never recommends buying, selling or holding and never gives a target price, in the summary or
@@ -72,10 +78,9 @@ have: quote the whole clause, negations included.
 ## The summary (section «Resumen», at most two pages)
 
 In this order: two or three sentences on what the company is and how it earns money, with no figure
-typed by hand; the key-figures table (8 rows, up to 11 when the engine has an own-cash figure), which
-carries the short price line; the Lynch category, the Graham criteria passed out of seven and the moat
-conclusion with its confidence, in one line; the paragraph «Dos lecturas»; the latest period in two or
-three lines; the three most important items of «Lo que no sé»; and the line «Sin precio objetivo ni
+typed by hand; the key-figures table (8 rows), which carries the short price line; the Lynch category, the
+Graham criteria passed out of seven and the moat conclusion with its confidence, in one line; the paragraph
+«Dos lecturas»; the latest period in two or three lines; the three most important items of «Lo que no sé»; and the line «Sin precio objetivo ni
 veredicto: la decisión es tuya». The engine's unknowns are not in the summary: they are in the annex.
 If it does not fit in two pages, shorten the summary, never the font.
 
@@ -85,12 +90,14 @@ After the interrogation it gains one sentence for each auditor: its contrary the
 fact that would settle it. `valor check-delivery` reads it with the same list of verdict phrases as
 the rest of the note.
 
-Two rules for the prose of the summary:
+Three rules for the prose of the summary:
 
 - Never cite a fallback figure without the qualifier of its label. When a row of the key-figures table
   shows a named fallback («FCF normalizado con todo el capex», «FCF simple», «sobre intereses pagados»)
-  or a second basis («solo caja propia») in the place of the one asked for, the prose names that measure
-  and carries its qualifier; it never writes the figure as if it were the usual one.
+  in the place of the one asked for, the prose names that measure and carries its qualifier; it never writes
+  the figure as if it were the usual one.
+- A company with own cash: the summary argues from own cash and never from the whole-cash rows. The figures
+  are named «solo caja propia»; a row with no own-cash basis (the ROIC) is named «toda la caja».
 - Say plainly which key figures are «—», and why in a phrase («el FCF normalizado no se puede calcular:
   la empresa no etiqueta el principal de arrendamientos»). A reader who finds a dash in the table must
   find its reason in the text.

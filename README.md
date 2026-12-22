@@ -69,7 +69,8 @@ is its own, cited to a page of a stored PDF and checked literally (the page has 
 the page, the amount is printed in a quotation), like `valor share-count` does for the share count of an ESEF
 company. It is only accepted for a company that has client funds in that fiscal year, one per company and year
 (`remove` first to replace it), and it is a judgement of the note: the tables show the net debt, the EV and the FCF
-yields in both bases, «(toda la caja)» (the engine's, first) and «(solo caja propia)». It adds the table `own_cash`:
+yields in both bases, «(solo caja propia)» and «(toda la caja)» (the engine's); the key figures of the first page and
+the prose of the summary use own cash only. It adds the table `own_cash`:
 **the store is schema version 7, and a `valor` from before plan 8 refuses it** («schema version 7 but this valor
 only knows 6»), so every program that reads the same data folder (the skill, `valor-mcp`) has to be the same
 version; a dated copy of the data folder before the first write by the new engine is the way back. The read-only MCP
@@ -253,7 +254,7 @@ Known limits of plan 7 (decision 0013): no person has compared a delivered note 
 so «passes its gates and five blind reviews by models» is all the record supports; the engine's first basis
 still subtracts all cash and equivalents, so for a float issuer (Pluxee) the net cash, the EV and their ratios
 include float cash that is not the shareholders' (since plan 8 every such label says «(toda la caja)», and the
-company's own split can be recorded with `valor own-cash`, which adds a second basis beside it); a line given only
+company's own split can be recorded with `valor own-cash`, and then the first page and the summary use it); a line given only
 in the notes (`note_only`) still empties the FCF, the cash conversion and the interest cover, but the summary table
 now shows a marked fallback (the simple FCF yields, the interest cover on interest paid) where the engine has one;
 the prospectus years of Pluxee (2021, 2022) did not pass the PDF import (labels not in

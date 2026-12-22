@@ -154,6 +154,11 @@ Each step names the command it runs; the fields and codes written after a comman
      `--semantic` when it changes what the figure means, `--sign -1` for an outflow tagged positive), then
      `valor fetch <TICKER>` again (an ESEF filer: its LEI or that ticker). If the evidence is not enough,
      leave the gap: it is «no lo sé».
+   - If `valor accounts <TICKER>` gives a figure for `other_current_financial_assets` (the line of
+     `ifrs-full:OtherCurrentFinancialAssets` or of the wider current financial assets; the engine does not
+     subtract it as cash), read the note of the report that describes it. If the report says it is deposits,
+     bills or money-market funds, override that concept onto `liquid_investments` (`valor override ...
+     --semantic`); else leave it and say in «Lo que no sé» what it is.
    - Read the accounting policy of the year the tables cross ASC 606 and record it: `valor basis-reading
      <TICKER> asc606 --first-year <FY> --method full_retrospective|modified_retrospective|not_material
      --document <accession> --section "<section>" --quote "<passage as printed>" --reason "<why>"`. The
@@ -179,8 +184,8 @@ Each step names the command it runs; the fields and codes written after a comman
      with `valor own-cash <TICKER> --fiscal-year <year> --amount <figure as printed> --scale <units|thousands|
      millions|billions> --pdf <path> --page <N> --quote "<line as printed>" --reason "<why>"` (the same
      rules as a share count: the digits as printed, every quotation on that page, `--url` and `--published`
-     when the PDF came from the web). It is a second basis of the net debt and the enterprise value, never a
-     replacement of the first: the tables show both. If the report does not state it, record nothing: say
+     when the PDF came from the web). With it recorded, the tables show both bases, and the first page and the
+     prose of the summary use own cash. If the report does not state it, record nothing: say
      so in «Lo que no sé» and warn in the summary that the single basis overstates the cash.
    - Every override, every reading, every share count and every own cash will be a mandatory question of the
      interrogation. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,

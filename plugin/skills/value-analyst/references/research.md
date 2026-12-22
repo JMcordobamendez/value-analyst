@@ -30,7 +30,8 @@ dividends paid, share issuance, stock-based compensation): those figures go in t
 
 ## 2. Then the web
 
-Earnings-call transcripts and investor presentations; regulators and competition authorities (FTC,
+Earnings-call transcripts and investor presentations (among them the company's own current guidance, for
+«Último periodo»); regulators and competition authorities (FTC,
 DOJ, European Commission, patent offices); industry bodies and official statistics; reputable press and
 trade press; customer and supplier evidence (price changes, contract wins and losses, switching,
 churn); management track record (past roles, earlier promises against results, insider transactions

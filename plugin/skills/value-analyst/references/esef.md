@@ -21,13 +21,18 @@ never cash or highly liquid investments, and the matching liabilities are never 
 - A company with only a PDF report has no concept to map: its printed label gets a label override, which
   takes effect with `valor pdf-recheck`, as `references/pdf.md` says.
 
+- The paragraph on leverage and EV quotes, when the report gives them, the income from the clients' money,
+  the gross borrowing cost and the income from its own cash, each quoted verbatim in «...» with its citation,
+  never recomputed, added or divided.
+
 ## Own cash
 
 A company that holds client funds sometimes states, in a published annual report, how much of its cash is
 its own and how much it holds for its clients. The engine subtracts all the cash and liquid lines from the
-debt; the own cash is a second basis beside that one, never a replacement of the first: once one is
-recorded, the net-debt table shows both for the recorded year, and the enterprise value and the yields
-show both only when the recorded year is the latest, each with its basis in its label.
+debt («toda la caja»); with own cash recorded, the tables show both bases, and the first page and the prose
+of the summary use own cash. In detail: once one is recorded, the net-debt table shows both for the recorded
+year, and the enterprise value and the yields show both only when the recorded year is the latest, each with
+its basis in its label. The first page changes only for the latest year's figure.
 
 - Record it from the annual report only: one figure, that of the latest fiscal year (an earlier year only
   when the note argues from it), with one command. The page's own words go in each quotation (one to three, each of at least three words, not only

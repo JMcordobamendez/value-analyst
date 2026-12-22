@@ -45,7 +45,7 @@ def test_the_reference_has_its_own_cash_section_before_the_share_count():
 def test_the_section_says_what_the_own_cash_is_and_how_it_is_recorded():
     text = _section()
     assert "when you run `valor own-cash`, say in its `--reason` which table or note it is." in text
-    for words in ("second basis", "never a replacement of the first", "each with its basis in its label",
+    for words in ("each with its basis in its label",
                   "the latest fiscal year", "the digits are as printed", "always pass `--url` and "
                   "`--published`", "does not state it", "overstates the cash",
                   "a plain space cannot be quoted as it stands", "own_cash_quote_not_on_page",
