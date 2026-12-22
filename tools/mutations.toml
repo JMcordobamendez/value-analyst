@@ -32305,3 +32305,94 @@ old = '''        if "override_id" in f.detail and not f.detail.get("removed"):  
 new = '''        if "override_id" in f.detail and f.detail.get("removed"):  # a removal's gap carries nothing'''
 tests = ["tests/test_overrides.py", "tests/test_interrogation_cli.py"]
 note = "the guard is inverted: only the gaps count, the figures that really carry the override do not"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''is `client_funds_assets`, never cash'''
+new = '''is `liquid_investments`'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D1: money held for clients is moved into cash"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''it does not add to it:'''
+new = '''it adds to it:'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D1: the override is said to add to its line"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''onto `marketable_current` when it has one'''
+new = '''onto `liquid_investments` when it has one'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D1: the override replaces a figure the line already has"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''lines: only onto
+       `liquid_investments`.'''
+new = '''lines: onto
+       either.'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D1: the wide total may be moved beside a figure it already holds"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = '''never recomputed, added or divided.'''
+new = '''recomputed where needed.'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D2: the figures of the float may be recomputed"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''multiple on it.'''
+new = '''multiple on it unless it helps.'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D3: a multiple on the guidance is allowed"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''las previsiones vigentes que la empresa haya publicado, citadas, y '''
+new = ''''''
+tests = ["tests/test_skill_plan10.py"]
+note = "D3: the template asks only for changes of guidance"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''never «recompras de'''
+new = '''write «recompras de'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D4: the wrong form of an outflow is given as the right one"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''never from the whole-cash rows'''
+new = '''or from the whole-cash rows'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D5: the summary may argue from the whole-cash rows"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''prose of the summary use own cash.'''
+new = '''prose of the summary use all the cash.'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D5: the workflow puts the whole cash on the first page"
+
+[[mutation]]
+task = "p10-d"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = '''and the first page and the prose
+of the summary use own cash.'''
+new = '''and own cash is a second basis.'''
+tests = ["tests/test_skill_plan10.py"]
+note = "D5: the reference makes own cash a second basis again"

@@ -70,7 +70,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 {{valor-table:latest_market}}
 
-<<Qué cambió en el último periodo y cualquier cambio de previsiones, citado. Sin informe intermedio: borra los marcadores latest_* y dilo en una línea.>>
+<<Qué cambió en el último periodo; las previsiones vigentes que la empresa haya publicado, citadas, y cualquier cambio en ellas. Sin informe intermedio: borra los marcadores latest_* y dilo en una línea.>>
 
 ## 5. Graham
 

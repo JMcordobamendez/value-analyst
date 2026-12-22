@@ -35,8 +35,9 @@ padding and repetition, never evidence, counter-arguments or gaps.
 - An outflow prints with its minus sign, so the prose names the line as an outflow and never writes it as
   the thing itself: never «recompras de {{valor:line.buybacks:2025}}» (it prints «recompras de -99,0 M EUR»),
   but «salida de caja por recompras: {{valor:line.buybacks:2025}}».
-- «Último periodo» carries the company's own current guidance, when it has published one, quoted verbatim in
-  «...» with its citation, never recomputed, added or divided, and with no multiple on it.
+- The subsection «Último periodo» of section 4 carries the company's own current guidance, when it has
+  published one, quoted verbatim in «...» with its citation, never recomputed, added or divided, and with no
+  multiple on it.
 
 ## No recommendation, no price target
 
@@ -96,7 +97,7 @@ Three rules for the prose of the summary:
   shows a named fallback («FCF normalizado con todo el capex», «FCF simple», «sobre intereses pagados»)
   in the place of the one asked for, the prose names that measure and carries its qualifier; it never writes
   the figure as if it were the usual one.
-- A company with own cash: the summary argues from own cash and never from the whole-cash rows. The figures
+- A company with own cash for its latest fiscal year: the summary argues from own cash and never from the whole-cash rows. The figures
   are named «solo caja propia»; a row with no own-cash basis (the ROIC) is named «toda la caja».
 - Say plainly which key figures are «—», and why in a phrase («el FCF normalizado no se puede calcular:
   la empresa no etiqueta el principal de arrendamientos»). A reader who finds a dash in the table must

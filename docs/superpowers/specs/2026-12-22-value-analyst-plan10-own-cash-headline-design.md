@@ -64,9 +64,14 @@ something for such a company is its own cash.
 
 ### D. The skill
 
-1. Step 3: when `other_current_financial_assets` has a figure, read the note that describes it; if the report
-   says it is deposits, bills or money-market funds, override it onto `liquid_investments` (`--semantic`), else
-   say in «Lo que no sé» what it is.
+1. Step 3: when `other_current_financial_assets` has a figure, read the note that describes it; the cell's
+   `concept` says which of the two concepts fed it. Money held for clients or restricted is
+   `client_funds_assets`, never cash. Only if the whole line is the company's deposits, bills, short-term
+   government bonds or money-market funds: override (`--semantic`) `OtherCurrentFinancialAssets` onto
+   `liquid_investments`, or onto `marketable_current` when the first already has a figure (an override
+   replaces, it does not add; both taken: leave it); the wide `CurrentFinancialAssets` only onto
+   `liquid_investments`. Else say in «Lo que no sé» what it is. An asset held in the company's name but funded
+   with the float stays in the whole-cash basis: own cash is what sets it apart.
 2. A company that holds client funds: the paragraph on leverage and EV quotes, when the report gives them, the
    income from the clients' money, the gross borrowing cost and the income from its own cash.
 3. «Último periodo» quotes the company's own current guidance, when published, with no multiple on it.

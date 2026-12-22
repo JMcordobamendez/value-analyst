@@ -20,7 +20,6 @@ never cash or highly liquid investments, and the matching liabilities are never 
   to the float, the note quotes that split beside the net cash.
 - A company with only a PDF report has no concept to map: its printed label gets a label override, which
   takes effect with `valor pdf-recheck`, as `references/pdf.md` says.
-
 - The paragraph on leverage and EV quotes, when the report gives them, the income from the clients' money,
   the gross borrowing cost and the income from its own cash, each quoted verbatim in «...» with its citation,
   never recomputed, added or divided.

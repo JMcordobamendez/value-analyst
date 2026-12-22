@@ -19,17 +19,24 @@ def flat(path: Path, start: str = "", end: str = "") -> str:
 
 def test_step_three_reads_the_note_of_the_unread_financial_assets_before_any_override():
     step = flat(SKILL / "SKILL.md", "3. **Resolve the gaps.**", "4. **Classify")
-    for words in ("`other_current_financial_assets`", "`ifrs-full:OtherCurrentFinancialAssets`",
-                  "read the note of the report that describes it",
-                  "If the report says it is deposits, bills or money-market funds, override that concept "
-                  "onto "
-                  "`liquid_investments` (`valor override ... --semantic`); else leave it and say in «Lo que "
-                  "no sé» what it is."):
+    for words in (
+        "`other_current_financial_assets`", "the `concept` of its cell",
+        "`ifrs-full:OtherCurrentFinancialAssets`", "`ifrs-full:CurrentFinancialAssets`",
+        "read the note of the report that describes it",
+        "Money held for clients or restricted is `client_funds_assets`, never cash",
+        "only when the report shows that the whole line is the company's own deposits, bills, short-term "
+        "government bonds or money-market funds",
+        "an override replaces the figure of its line, it does not add to it",
+        "onto `liquid_investments` when that line has no figure in those years, onto `marketable_current` "
+        "when it has one; if both have one, leave it",
+        "which may hold a figure already in one of those two lines: only onto `liquid_investments`.",
+        "Otherwise leave it and say in «Lo que no sé» what it is.",
+        "stays in the whole-cash basis: that is what that basis means, and own cash is the figure that sets "
+        "it apart.",
+    ):
         assert words in step, words
     contract = tomllib.loads((SKILL / "contract.toml").read_text(encoding="utf-8"))
-    chart = tomllib.loads((ROOT / "src" / "valor" / "data" / "chart.toml").read_text(encoding="utf-8"))
-    lines = {line["id"] for line in chart["lines"]}
-    assert set(contract["vocabulary"]["chart"]) <= lines
+    assert "lines.values.concept" in contract["commands"]["accounts"]["reads"]
 
 
 def test_a_company_with_client_funds_is_quoted_on_the_three_figures_of_its_float_and_cash():
@@ -41,8 +48,10 @@ def test_a_company_with_client_funds_is_quoted_on_the_three_figures_of_its_float
 
 def test_the_latest_period_quotes_the_current_guidance_with_no_multiple_on_it():
     writing = flat(SKILL / "references" / "writing.md")
-    assert ("«Último periodo» carries the company's own current guidance, when it has published one, "
-            + VERBATIM + ", and with no multiple on it.") in writing
+    assert ("The subsection «Último periodo» of section 4 carries the company's own current guidance, when "
+            "it has published one, " + VERBATIM + ", and with no multiple on it.") in writing
+    hole = flat(SKILL / "templates" / "note.md", "### Último periodo", "## 5. Graham")
+    assert "las previsiones vigentes que la empresa haya publicado, citadas, y cualquier cambio" in hole
     research = flat(SKILL / "references" / "research.md")
     assert "the company's own current guidance" in research
 
@@ -58,8 +67,8 @@ def test_the_summary_argues_from_own_cash_and_no_text_calls_it_a_second_basis():
     summary = flat(SKILL / "references" / "writing.md", "## The summary", "«Dos lecturas» is a reading")
     assert "the key-figures table (8 rows)" in summary
     writing = flat(SKILL / "references" / "writing.md")
-    assert ("A company with own cash: the summary argues from own cash and never from the whole-cash rows"
-            in writing)
+    assert ("A company with own cash for its latest fiscal year: the summary argues from own cash and never "
+            "from the whole-cash rows" in writing)
     both = "the tables show both bases, and the first page and the prose of the summary use own cash"
     assert both in flat(SKILL / "SKILL.md")
     assert both in flat(SKILL / "references" / "esef.md", "## Own cash", "## The share count")
