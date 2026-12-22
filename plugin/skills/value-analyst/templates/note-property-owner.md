@@ -1,5 +1,3 @@
-> DRAFT: not usable until Task 8 of the real-estate plan. See `README.md` of the drafts.
-
 Pieces that `note.md` takes for a property company. Each goes at the end of the section it names, under its own
 heading, except the first. The text in English stays out of the note.
 

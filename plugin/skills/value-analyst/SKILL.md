@@ -1,6 +1,6 @@
 ---
 name: value-analyst
-description: Analyse a listed non-financial company with value-investing criteria (Lynch, Graham, Dorsey, Buffett/Munger/Fisher, competition) on top of the deterministic `valor` engine, and deliver a checked Spanish note and PDF with no price target and no verdict. Use when Josemi asks to analyse a company, to interrogate an existing note, or to review the PDF of a report.
+description: Analyse a listed company that is not a bank, an insurer or a fund, European property companies (SOCIMIs, owners, developers with rented property) included, with value-investing criteria (Lynch, Graham, Dorsey, Buffett/Munger/Fisher, competition) on top of the deterministic `valor` engine, and deliver a checked Spanish note and PDF with no price target and no verdict. Use when Josemi asks to analyse a company, to interrogate an existing note, or to review the PDF of a report.
 ---
 
 # value-analyst
@@ -81,8 +81,9 @@ Each step names the command it runs; the fields and codes written after a comman
      with the same name. (`fetch` of an ambiguous name answers the error `ambiguous` (exit code 2).)
    - Once Josemi has chosen an SEC registrant, run `valor find <TICKER>` of the chosen one: with three
      candidates or fewer, `candidates[].in_scope` comes. If it is false, or `fetch` answers
-     `out_of_scope` (exit code 3), stop and say why: financial companies are out of phase 1 (for an ESEF
-     filer `fetch` says it from the bank, insurer or property elements of its own statements).
+     `out_of_scope` (exit code 3), stop and say why: banks, insurers, funds and US property companies are
+     out of scope, and `--kind` does not bring them in (for an ESEF filer `fetch` says it from the bank or
+     insurer elements of its own statements).
 2. **Fetch twelve years.** `valor fetch <TICKER> --years 12` for an SEC registrant. For an ESEF filer
    `valor fetch <LEI> --years 12 --ticker <exchange ticker>` the first time (by its LEI or by one of its
    ISINs; `--ticker` names the company in the report, `--isin` records the ISIN of the share and GLEIF
@@ -132,6 +133,18 @@ Each step names the command it runs; the fields and codes written after a comman
    Ficha shows a bare «—» for an identifier the company lacks, and a linked ESEF company shows the CIK
    of its 20-F (only the CIK crosses, never an LEI or an ISIN). It shows the main source and the result
    of the comparison, not why that source is the main one: copy the table as it is.
+
+   **The kind of a European company.** The answer of an ESEF `fetch` has `kind`. A `kind.candidate` that is not
+   empty means the rule cannot tell: read revenue and profit by segment in the latest annual report and answer
+   `valor fetch <LEI> --kind <main> --also <second> --kind-reason "<passage and place>"`, the main business
+   being the one with more revenue and profit (the order changes no figure). The values are `property_owner`
+   and `developer`; `--also none` says there is one business only, and `--kind general` an ordinary company.
+   The same options correct a kind the rule got wrong, `valor fetch <LEI> --kind auto` hands it back to the
+   rule, and `kind_refused` says the pair makes no kind. `kind_not_ready` is a developer that lets no property:
+   tell Josemi before going on with it as an ordinary company. Until a candidate is answered,
+   `valor report-tables` stops with `kind_undecided`. When `kind.kind` or `kind.also` is `property_owner`, read `references/property-owner.md` now; when
+   it is `developer`, `references/homebuilder.md` too; for either, `references/printed-measures.md`. Step 2 is
+   done when the kind is answered and those files are read.
 3. **Resolve the gaps.** `valor gaps <TICKER>`. If the primary source in `cross_check.primary` is the
    SEC one, the analysis reads the 20-F: `primary_gaps` of that answer names its company (`sec:<CIK>`), and
    the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name; an
@@ -161,7 +174,9 @@ Each step names the command it runs; the fields and codes written after a comman
      component as the whole debt is an error: `valor override` onto the long-term debt line only a concept
      that the report shows to be all of the long-term debt (a total that also holds the current part is netted
      of it; with no current part tagged it is taken whole). Debt split among several concepts cannot be closed
-     with an override: leave the gap and say so in «Lo que no sé». If one is overridden all the same, or the
+     with an override: leave the gap and say so in «Lo que no sé», unless the report prints their total. Then
+     record it, in an ordinary company as well: `valor printed-measure <TICKER> --measure total_debt`, as
+     `references/printed-measures.md` says. It is financial debt without lease liabilities. If one is overridden all the same, or the
      company tags further debt, the figure carries a note that other debt is not read (`valor gaps <TICKER>`
      lists it in `debt_concepts_unread`): say it in «Lo que no sé».
    - `other_current_financial_assets` is not subtracted as cash. When `valor accounts <TICKER> --years 10` gives it
@@ -201,16 +216,23 @@ Each step names the command it runs; the fields and codes written after a comman
    - A company that holds client funds and whose annual report states how much of its cash is its own:
      record the figure of the latest fiscal year (one figure; the figure of an earlier year only when the
      note argues from it),
-     with `valor own-cash <TICKER> --fiscal-year <year> --amount <figure as printed> --scale <units|thousands|
-     millions|billions> --pdf <path> --page <N> --quote "<line as printed>" --reason "<why>"` (the same
-     rules as a share count: the digits as printed, every quotation on that page, `--url` and `--published`
+     with `valor own-cash <TICKER> --fiscal-year <year> --amount <figure> --scale <units|thousands|
+     millions|billions> --pdf <path> --page <N> --quote "<line as printed>" --reason "<why>"` (the
+     amount is typed without marks of thousands, 42462 for «42,462», since a figure that reads two ways is
+     refused; a part of `valor printed-measure` is `42462@70` for the same reason; every quotation on that page, `--url` and `--published`
      when the PDF came from the web). With it recorded, the tables show both bases, and the first page and the
      prose of the summary use own cash. If the report does not state it, record nothing: say
      so in «Lo que no sé» and warn in the summary that the single basis overstates the cash.
-   - Every override, every reading, every share count and every own cash will be a mandatory question of the
+   - **A property company, before `valor report-tables`.** Record with `valor printed-measure` as
+     `references/printed-measures.md` says: `total_debt` first, then `fair_value_change`,
+     `jv_result_in_operating_result` and `disposal_and_bargain_gains`, each with its effect or as `absent`, then
+     the rest of the list of your reference. It is done when `valor metrics <TICKER>` shows no gap for a reason
+     that a page of the report could close.
+   - Every override, every reading, every share count, every own cash, every group of printed figures and a
+     kind set by hand will be a mandatory question of the
      interrogation. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
-     `valor share-count remove <id>` or `valor own-cash <TICKER> remove <id>`; after an override or a
-     reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
+     `valor share-count remove <id>`, `valor own-cash <TICKER> remove <id>` or
+     `valor printed-measure <TICKER> remove <id>`; after an override or a reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
      that ticker), and after any of them `valor report-tables` again.
    - PDF years: the answer of `valor gaps` has a `pdf` part with what the PDF import quarantined
      (`pdf.quarantine`, each with its `check` and `why`), what stays `pdf.unverified`, the years only one report
@@ -303,7 +325,9 @@ Each step names the command it runs; the fields and codes written after a comman
      3. State it in the paragraph that discusses leverage and EV with `[juicio:
      limite.financiera_cautiva=material; fuentes: <accession of the filing>]` and in «Lo que no sé». If the
      segment note shows none, `no_material`; if you cannot tell, `no_lo_se`.
-7. **Assemble and render.** Copy `templates/note.md` to the note and fill every `<<...>>` except the ones
+7. **Assemble and render.** Copy `templates/note.md` to the note. For a property company add the pieces of
+   `templates/note-property-owner.md`, and with a developer those of `templates/note-homebuilder.md` too, each
+   where its heading says and each table once. Fill every `<<...>>` except the ones
    that start «tras el interrogatorio»: those wait for step 9. The favourable reading of «Dos lecturas» is
    not one of them: it is written now, so that the audit copies carry it and the auditors question it like
    the rest. Then `valor render-note "<note>" "<run
@@ -321,8 +345,10 @@ Each step names the command it runs; the fields and codes written after a comman
    note for every `problems[].code` (`problems[].where` says which entry): `record_shape` is a field of the
    wrong type, `audited_note_missing` and `section_10_missing` are files or sections that must exist before
    the record is checked, `override_not_removed`, `basis_reading_not_removed`,
-   `share_count_not_removed` and `own_cash_not_removed` need the removal (`valor share-count remove <id>`
-   needs no `valor fetch`, and neither does `valor own-cash <TICKER> remove <id>`; the
+   `share_count_not_removed`, `own_cash_not_removed`, `printed_measure_not_removed` and
+   `company_kind_not_removed` need the removal (`valor share-count remove <id>`
+   needs no `valor fetch`, and neither does `valor own-cash <TICKER> remove <id>` or `valor printed-measure
+   <TICKER> remove <id>`; for the kind, `references/interrogation.md` says which `valor fetch`; the
    others need `valor fetch <TICKER>`) and then a new `valor report-tables <TICKER> --run "<run
    file>"`: over the same run file it keeps the `--peers`, `--fcf-window` and `--lynch` of step 5 and says which in `kept_from_run`
    (check them; give one again only to change it). Then fill the holes

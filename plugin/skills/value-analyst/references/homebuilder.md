@@ -1,5 +1,3 @@
-> DRAFT: not usable until Task 8 of the real-estate plan. See `README.md` of the drafts.
-
 # A company that also builds homes to sell them
 
 For a company with `developer` in `kind.kind` or `kind.also`. It is a cyclical manufacturer whose raw material is land bought

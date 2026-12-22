@@ -35,11 +35,12 @@ its basis in its label. The first page changes only for the latest year's figure
 
 - Record it from the annual report only: one figure, that of the latest fiscal year (an earlier year only
   when the note argues from it), with one command. The page's own words go in each quotation (one to three, each of at least three words, not only
-  numbers) and the digits are as printed:
+  numbers) and the digits are typed without marks of thousands:
   `valor own-cash ACME --fiscal-year 2025 --amount 310 --scale millions --pdf /path/to/annual-report.pdf --page 4 --quote "Own cash excluding cash held for clients 310" --reason "note on cash and cash equivalents: the company states its own cash apart from the cash held for its clients" --url "https://example.com/annual-report.pdf" --published 2026-01-31`
   When the PDF came from the web, always pass `--url` and `--published`, as for a share count.
-- `--amount` is the figure as the page prints it, in the scale you give (310 with `--scale millions` is 310
-  million): digits and at most one decimal point. A figure the page splits with a plain space cannot be
+- `--amount` is in the scale you give (310 with `--scale millions` is 310 million): digits and at most one
+  decimal point, without marks of thousands. A page that prints «42,462» is typed 42462, because a figure that
+  reads two ways is refused (the same figure as a part of a printed measure is `42462@70`). A figure the page splits with a plain space cannot be
   quoted as it stands: quote a sentence of the text that writes it whole. The engine refuses a quotation
   that is not on the page (`own_cash_quote_not_on_page`) and an amount that no quotation prints
   (`own_cash_amount_not_quoted`).

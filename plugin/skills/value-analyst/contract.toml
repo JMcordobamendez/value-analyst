@@ -9,7 +9,7 @@
 # codes of that entry: a code is looked for in them and nowhere else, so to add a code the engine gains
 # later it is one word in `errors` (or in `codes` below).
 
-version = "2026.8"
+version = "2026.9"
 
 # A global option, given before the command (`valor --copy <audit copy> <command> ...`): the auditors' way to the
 # read-only commands, because the permission rule of a headless session only covers commands that start with
@@ -65,6 +65,7 @@ modules = ["owncash.py"]
 
 [commands.printed-measure]
 reads = ["id", "next"]
+optional_reads = ["checks"]  # only when the page and the tagged accounts disagree
 errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
 modules = ["printed.py"]
 
@@ -245,6 +246,10 @@ chart = ["other_current_financial_assets", "liquid_investments", "marketable_cur
 
 # Added by Task 16 of Plan 9: the note of a year whose debt holds the leases and the second pair of the contrast.
 fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagged"]
+
+# The guides of the property companies: the kind of `fetch` and the run, the printed measures, the figures of the
+# block and why one of them is a gap, the effect of an item and the cross-checks of a recorded figure.
+real_estate = ["kind.kind", "kind.also", "kind.candidate", "property_owner", "developer", "total_debt", "company_net_debt", "debt_due_3y", "average_debt_cost", "ltv", "jv_net_debt_share", "fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains", "epra_earnings", "shareholder_distributions", "rent_result", "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share", "diluted_shares", "occupancy", "development_inventory", "order_book", "property_operating_result", "operating_yield", "result_on_property", "net_debt_operating_result", "interest_cover_property", "debt_due_3y_share", "fair_value_share", "payout_epra", "diluted_shares_growth", "distributions", "shares_diluted", "rent_yield", "development_return", "mixed_company", "absent", "lowers", "total_debt_below_tags", "tag_sign_differs", "tag_amount_differs"]
 
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
 interrogation = ["auditors.model", "change", "reason", "verdict", "seen", "falls", "group"]

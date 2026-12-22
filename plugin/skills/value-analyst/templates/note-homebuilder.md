@@ -1,5 +1,3 @@
-> DRAFT: not usable until Task 8 of the real-estate plan. See `README.md` of the drafts.
-
 Pieces for a company with `developer` in `kind.kind` or `kind.also`, added to those of `note-property-owner.md`. Each
 goes at the end of the section it names, under its own heading. The text in English stays out of the note.
 
