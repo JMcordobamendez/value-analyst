@@ -262,6 +262,12 @@ class Grid:
         fact = self._facts.get((line, year))
         return None if fact is None else fact.concept
 
+    def detail(self, line: str, year: int) -> Mapping[str, Any]:
+        """The stored detail of a figure (empty when there is no fact)."""
+        self.v(line, year)  # a typo must fail loudly
+        fact = self._facts.get((line, year))
+        return {} if fact is None else fact.detail or {}
+
     def possible(self, y: int, term: str) -> list[str]:
         """The concepts of year ``y`` that no line reads and whose name says they may be of ``term``."""
         return [e["concept"] for e in self._possible.get(y, ()) if e["term"] == term]

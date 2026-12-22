@@ -1,0 +1,61 @@
+# The concepts that show a filer has debt the chart may not be reading (debtsigns.py). A CLOSED list: never
+# a match by name (LineOfCreditFacilityRemainingBorrowingCapacity, DebtSecurities and
+# TaxCreditCarryforwardAmount are no debt). Nothing here feeds a figure: it only turns an assumed zero, or a
+# partial sum, into a gap. ``balance``: borrowings at the balance sheet date. ``interest``: interest incurred,
+# capitalised or paid in the year; it counts only when no short-term debt is read either. ``totals``: a whole
+# (or a large part) that the lines read for the debt must reach; above them, a tagged long-term debt is partial.
+# Every concept says where it was seen: a filing frozen in tests/golden, or the verification of the
+# real-estate spec (2026-12-22: F seen in a filing, T in the 2024 taxonomy).
+
+[us-gaap]
+totals = ["LongTermDebt"]                                            # golden AAPL, KO, MU, WMT: never above
+balance = [
+  "LongTermDebt",                                                    # golden AAPL, KO, MU, WMT
+  "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", # golden KO
+  "DebtAndCapitalLeaseObligations",                                  # golden MU
+  "DebtLongtermAndShorttermCombinedAmount",                          # golden WMT
+  "DebtInstrumentCarryingAmount",                                    # golden AAPL, MU
+  "LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo",            # golden AAPL, KO, MU, WMT
+  "LongTermDebtMaturitiesRepaymentsOfPrincipalInYearThree",          # golden AAPL, KO, MU, WMT
+  "LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFour",           # golden AAPL, KO, MU, WMT
+  "LongTermDebtMaturitiesRepaymentsOfPrincipalInYearFive",           # golden AAPL, KO, MU, WMT
+  "LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive",        # golden AAPL, MU, WMT
+  "NotesAndLoansPayable",                                            # golden KO; spec F (KB Home)
+  "NotesPayable",                                                    # spec T
+  "SeniorNotes",                                                     # spec F (Agree, Tri Pointe)
+  "SecuredDebt",                                                     # spec F (Agree)
+  "SecuredLongTermDebt",                                             # golden WMT
+  "UnsecuredDebt",                                                   # golden WMT; spec F (Agree)
+  "LoansPayable",                                                    # spec F (Tri Pointe)
+  "LineOfCredit",                                                    # spec T
+]
+interest = [
+  "InterestCostsIncurred",                                           # golden AAPL; spec F (Tri Pointe)
+  "InterestCostsCapitalized",                                        # golden MU
+  "InterestCostsCapitalizedAdjustment",                              # spec F (Tri Pointe)
+  "RealEstateInventoryCapitalizedInterestCostsIncurred",             # spec F (KB Home, Tri Pointe)
+  "InterestPaid",                                                    # golden AAPL, KO, WMT
+  "InterestPaidNet",                                                 # golden AAPL, MU, WMT
+]
+
+[ifrs-full]
+# NotesAndDebenturesIssued: in no golden and not checked against the taxonomy (named in review).
+totals = ["Borrowings", "NotesAndDebenturesIssued"]                  # Borrowings: golden DEO, UL
+balance = [
+  "NotesAndDebenturesIssued",                                                # not verified (above)
+  "Borrowings",                                                              # golden DEO, UL
+  "BondsIssued",                                                             # golden UL
+  "LoansReceived",                                                           # golden UL
+  "CommercialPapersIssued",                                                  # golden DEO
+  "NoncurrentPortionOfNoncurrentBondsIssued",                                # golden UL
+  "NoncurrentPortionOfNoncurrentLoansReceived",                              # golden DEO, UL
+  "CurrentBondsIssuedAndCurrentPortionOfNoncurrentBondsIssued",              # golden UL
+  "CurrentLoansReceivedAndCurrentPortionOfNoncurrentLoansReceived",          # golden DEO, UL
+]
+interest = [
+  "BorrowingCostsCapitalised",                                               # golden DEO
+  "InterestExpenseOnBonds",                                                  # golden DEO
+  "InterestExpenseOnBankLoansAndOverdrafts",                                 # golden DEO, UL
+  "InterestPaidClassifiedAsOperatingActivities",                             # golden DEO, ESEF
+  "InterestPaidClassifiedAsFinancingActivities",                             # golden UL, ESEF
+]

@@ -315,3 +315,19 @@ def test_an_extension_concept_an_override_maps_is_no_bridge(tmp_path):
     again = fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI,
                        name="EJEMPLO INDUSTRIAL, S.A.", fetched_on=date(2026, 10, 31))
     assert 2025 in again.inconsistent_years
+
+
+def test_an_esef_report_with_bonds_no_line_reads_names_them_on_its_long_term_debt(tmp_path):
+    cache = tmp_path / "cache"
+    ids = seed_esef_world(cache)
+    facts = statements(2025, revenue=1000, assets=5000, extra=[
+        fact("ifrs-full:NoncurrentPortionOfNoncurrentBondsIssued", 800 * 10**6, year(2025)[1])])
+    row = filing_item(date(2025, 12, 31), variant=1)["attributes"]
+    assert row["fxo_id"] == ids[(2025, 1)]
+    seed_cache(cache, BASE + row["json_url"], xbrl_json(facts), "2026-10-31")
+    fetcher = CachedFetcher(cache, offline=True)
+    store = Store(tmp_path / "valor.sqlite")
+    fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI)
+    debt = cells(store)[("lt_debt", 2025)]
+    assert debt.value is None and [s["concept"] for s in debt.detail.get("debt_signs", [])] == [
+        "ifrs-full:NoncurrentPortionOfNoncurrentBondsIssued"]

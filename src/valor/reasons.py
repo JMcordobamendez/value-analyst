@@ -97,6 +97,14 @@ FAMILIES: tuple[Family, ...] = (
          "la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos: "
          "no se supone cero. Si lo etiqueta con un concepto propio, `valor override` lo asigna a la "
          "partida; si no lo etiqueta de ninguna forma, el hueco se queda"),
+    _gap("not_tagged_but_debt_concept_unread:",
+         "la empresa muestra deuda en conceptos que el motor no lee y no etiqueta la deuda a largo plazo",
+         "la empresa muestra deuda en conceptos que el motor no lee y no etiqueta la deuda a largo plazo: "
+         "ni cero ni una cifra parcial"),
+    _gap("debt_total_above_debt_read:",
+         "el total de deuda que etiqueta la empresa supera la deuda que el motor lee",
+         "el total de deuda que etiqueta la empresa supera la deuda que el motor lee: la cifra sería "
+         "parcial"),
     _gap("not_tagged_but_interest_expense_reported",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo: no se toma como cero"),
@@ -420,6 +428,12 @@ def judgement_sentence(code: str, year: int | None = None) -> str | None:
     return None
 
 
+_UNREAD_DEBT = "not_tagged_but_debt_concept_unread:"
+UNREAD_DEBT_SENTENCE = ("la empresa muestra deuda en conceptos que el motor no lee ({concepts}) y no "
+                        "etiqueta la deuda a largo plazo: ni cero ni una cifra parcial")
+_ABOVE_READ = "debt_total_above_debt_read:"
+ABOVE_READ_SENTENCE = ("el total de deuda que etiqueta la empresa ({concepts}) supera la deuda que el motor "
+                       "lee: la cifra sería parcial")
 _MISSING = re.compile(r"^(missing_input|input_not_meaningful):([^@(]+?)(?:@(\d{4}|interim))?(?:\((.*)\))?$",
                       re.S)
 _HISTORY = (
@@ -495,6 +509,12 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         if dated:
             return "falta el informe de ese año en mitad de la serie", ()
         return "falta el informe de {years} en mitad de la serie", (int(found[1]),)
+    if code.startswith(_UNREAD_DEBT):  # the concepts, so that the override can be written
+        concepts = code.removeprefix(_UNREAD_DEBT).replace("+", ", ")
+        return UNREAD_DEBT_SENTENCE.format(concepts=concepts), ()
+    if code.startswith(_ABOVE_READ):
+        concepts = code.removeprefix(_ABOVE_READ).replace("+", ", ")
+        return ABOVE_READ_SENTENCE.format(concepts=concepts), ()
     family = _family(code)
     if family is None:
         return UNTRANSLATED.format(code=code), ()

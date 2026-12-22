@@ -34,6 +34,7 @@ from valor.chart import Mapping as ChartMapping
 from valor.citations import sources_of
 from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
+from valor.debtsigns import DETAIL_KEY, TOTALS_KEY
 from valor.delivery import FORMAT as DELIVERY_FORMAT
 from valor.delivery import check_delivery
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
@@ -55,7 +56,13 @@ from valor.interrogation import (
 from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, legend_entries, mark
-from valor.metrics.blocks import client_funds_lines, ev_cash_lines, ev_cash_val, has_client_funds_in
+from valor.metrics.blocks import (
+    client_funds_lines,
+    ev_cash_lines,
+    ev_cash_val,
+    has_client_funds_in,
+    totals_above_read,
+)
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Source
 from valor.normalise import NormaliseError
@@ -845,6 +852,16 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
                  if _source_of(company) != Source.PDF else [])
     effects = override_effects(overrides_for(ctx.store, company.company_id, include_removed=True),
                                [*facts, *interim, *pdf_facts])
+    # Debt the filing shows in concepts no line reads: why the debt is a gap, and what an override needs.
+    unread = [{"fiscal_year": f.fiscal_year, "period_end": f.period_end, "concepts": f.detail[DETAIL_KEY]}
+              for f in [*facts, *interim] if f.value is None and DETAIL_KEY in (f.detail or {})]
+    grid = Grid(facts, chart=ctx.chart)
+    for year in grid.years:  # and the totals above what is read
+        if above := totals_above_read(grid, year):
+            row = next(f for f in facts if f.line_item == "lt_debt" and f.fiscal_year == year)
+            unread.append({"fiscal_year": year, "period_end": row.period_end,
+                           "concepts": [t for t in row.detail[TOTALS_KEY] if t["concept"] in above]})
+    unread.sort(key=lambda u: u["period_end"])
     _emit({
         "company": company.name,
         "unavailable_or_disputed": problems,
@@ -855,6 +872,7 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "also_reported_not_used": shadowed,
         "not_in_latest_presentation": not_in_latest,
         "not_tagged_by_line": not_tagged,
+        **({"debt_concepts_unread": unread} if unread else {}),
         "unmapped_extensions": ctx.store.gaps(company.company_id),
         "official_inconsistent": [{"fiscal_year": y, "failed_identities": list(i)}
                                   for y, i in inconsistent],

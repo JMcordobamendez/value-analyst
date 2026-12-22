@@ -44,8 +44,8 @@ def test_the_chart_has_99_lines_at_version_2026_6():
     chart, us = load_us_gaap()
     _, ifrs = load_ifrs()
     assert len(chart.lines) == 99
-    assert chart.version == us.version == "2026.6"
-    assert ifrs.version == "2026.10"
+    assert chart.version == "2026.6" and us.version == "2026.7"
+    assert ifrs.version == "2026.11"
 
 
 @pytest.mark.parametrize("line", NEW)

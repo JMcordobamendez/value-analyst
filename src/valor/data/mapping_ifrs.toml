@@ -16,7 +16,7 @@
 # is missing with the reason note_only, never "not tagged" (which some metrics read as zero): it is
 # in the report, as text. Only for the source esef_xbrl; a 20-F at the SEC tags its notes in detail.
 
-version = "2026.10"
+version = "2026.11"
 taxonomy = "ifrs-full"
 net_change_cash_includes_fx = true
 note_only = ["dep_ppe", "dep_rou", "amort_other", "ppe_gross", "rnd", "sbc", "interest_expense_debt",

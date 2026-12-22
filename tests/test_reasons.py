@@ -304,6 +304,12 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'not_tagged_ifrs_filer': (
         'la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos'
     ),
+    'not_tagged_but_debt_concept_unread:': (
+        'la empresa muestra deuda en conceptos que el motor no lee y no etiqueta la deuda a largo plazo'
+    ),
+    'debt_total_above_debt_read:': (
+        'el total de deuda que etiqueta la empresa supera la deuda que el motor lee'
+    ),
     'not_tagged_but_interest_expense_reported': (
         'la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo'
     ),

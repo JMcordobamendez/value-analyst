@@ -15,7 +15,9 @@ from typing import Any
 
 from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing
 from valor.chart import load_chart
+from valor.debtsigns import CARRIED_KEY, DETAIL_KEY, INTEREST, TOTALS_KEY
 from valor.model import NOT_TAGGED, Flag, Status
+from valor.numbers import unit_of
 
 _LEASE_LINES = ("lease_current", "lease_noncurrent")
 # Debt concepts that already contain the finance leases (see ``leases``).
@@ -52,10 +54,54 @@ def debt_interest_reported(g: Grid, y: int) -> bool:
         interest.value is None and interest.reason != NOT_TAGGED)
 
 
+def totals_above_read(g: Grid, y: int) -> list[str]:
+    """The totals of debt the filing tags that the lines read do not reach: the long-term debt is partial.
+    The lease lines count as read, for a total may hold them. Nothing is said once an override wrote the
+    long-term line, or while the debt is a gap for a reason of its own."""
+    detail = g.detail("lt_debt", y)
+    if "override_id" in detail or any(g.v(line, y).value is None and g.v(line, y).reason != NOT_TAGGED
+                                      for line in ("st_debt", "lt_debt")):
+        return []
+    if CARRIED_KEY in detail:
+        return list(detail[CARRIED_KEY])
+    lines = ("st_debt", "lt_debt", "lease_current", "lease_noncurrent")
+    read = [v for line in lines if (v := g.v(line, y).value) is not None]
+    found = []
+    for total in detail.get(TOTALS_KEY, ()):
+        value = Decimal(total["value"])
+        if value - sum(read) > sum(unit_of(x) / 2 for x in (value, *read)):
+            found.append(total["concept"])
+    return found
+
+
+def unread_debt(g: Grid, y: int) -> Val | None:
+    """The gap of a year whose filing shows debt the lines do not hold, or None: a long-term debt that is not
+    tagged beside debt in concepts no line reads (``detail.debt_signs``, set at ingestion), or one that is
+    below a total the filing tags (``totals_above_read``). Interest explains nothing only while no
+    short-term debt is read; with some, it is that debt's. A debt repaid during the year, with its interest
+    and no debt line at all, is a gap too: from here it cannot be told from a debt that is not read."""
+    if above := totals_above_read(g, y):
+        return missing(f"lt_debt@{y}",
+                       f"missing_input:lt_debt@{y}(debt_total_above_debt_read:{'+'.join(above)})")
+    if g.v("lt_debt", y).reason != NOT_TAGGED:
+        return None
+    short = g.v("st_debt", y)
+    no_short = short.value == 0 or short.reason == NOT_TAGGED
+    concepts = [s["concept"] for s in g.detail("lt_debt", y).get(DETAIL_KEY, ())
+                if s["kind"] != INTEREST or no_short]
+    if not concepts:
+        return None
+    return missing(f"lt_debt@{y}", f"missing_input:lt_debt@{y}"
+                                   f"(not_tagged_but_debt_concept_unread:{'+'.join(concepts)})")
+
+
 def financial_debt(g: Grid, y: int) -> Val:
     """A component the filer does not tag is taken as 0 with a judgement flag and a note; with
-    no component tagged at all and interest expense on debt reported, it is a gap, not a zero."""
+    no component tagged at all and interest expense on debt reported, it is a gap, not a zero; so it is,
+    whatever else is read, when the long-term debt shows in a concept no line reads (``unread_debt``)."""
     name = f"financial_debt@{y}"
+    if (unread := unread_debt(g, y)) is not None:
+        return missing(name, unread.reason)
     short, long_ = g.v("st_debt", y), g.v("lt_debt", y)
     if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED and debt_interest_reported(g, y):
         return missing(name, f"missing_input:st_debt+lt_debt@{y}"

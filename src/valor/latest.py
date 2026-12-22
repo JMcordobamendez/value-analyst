@@ -19,6 +19,7 @@ from typing import Any
 from valor.analysis import AnalysisError, xbrl_lag_warnings
 from valor.calc import Grid, NotMeaningful, Val, assumed_zero, calc, div, from_fact, missing
 from valor.chart import Chart, Mapping
+from valor.debtsigns import CARRIED_KEY, DETAIL_KEY, TOTALS_KEY
 from valor.fx import FxBook
 from valor.integrity import check_integrity
 from valor.metrics import blocks, ratios
@@ -372,6 +373,26 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         extra += [Fact(at[0].company_id, line, at[0].fiscal_year, end.isoformat(), Source.SEC_XBRL,
                        Status.MISSING, reason=DEBT_UNTAGGED)
                   for line in DEBT_LINES if line not in present]
+    # A quarterly report silent on the debt the annual one showed in an unread concept: still not a zero.
+    lt_last = last_year.get("lt_debt")
+    signs = (lt_last.detail or {}).get(DETAIL_KEY) if lt_last is not None else None
+    lt_now = next((f for f in [*at, *extra] if f.line_item == "lt_debt"), None)
+    if signs and (lt_now is None or lt_now.value is None and DETAIL_KEY not in lt_now.detail):
+        gap = lt_now or Fact(at[0].company_id, "lt_debt", at[0].fiscal_year, end.isoformat(), Source.SEC_XBRL,
+                             Status.MISSING, reason=NOT_TAGGED)
+        at = [f for f in at if f is not gap]
+        extra = [f for f in extra if f is not gap]
+        extra.append(replace(gap, detail={**(gap.detail or {}), DETAIL_KEY: signs}))
+    # The same for a debt that was below its total: a quarterly report without the total does not clear it.
+    annual = Grid(_rekeyed(list(last_year.values())), chart=chart)
+    above = blocks.totals_above_read(annual, SYNTHETIC_YEAR)
+    lt_now = next((f for f in [*at, *extra] if f.line_item == "lt_debt"), None)
+    if above and (lt_now is None or not {TOTALS_KEY, "override_id"} & set(lt_now.detail or {})):
+        row = lt_now or Fact(at[0].company_id, "lt_debt", at[0].fiscal_year, end.isoformat(), Source.SEC_XBRL,
+                             Status.MISSING, reason=NOT_TAGGED)
+        at = [f for f in at if f is not row]
+        extra = [f for f in extra if f is not row]
+        extra.append(replace(row, detail={**(row.detail or {}), CARRIED_KEY: above}))
     return Grid(_rekeyed([*at, *extra]), chart=chart)
 
 

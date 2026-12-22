@@ -31,6 +31,7 @@ from typing import Any
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
+from valor.debtsigns import mark_debt_signs
 from valor.derive import derive
 from valor.documents import DocumentTooLarge, store_document
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, absolute, choose_reports
@@ -253,7 +254,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     unreadable = sorted(k for k, v in scan.items() if ":" not in k and v != "ok")  # filings, not their files
     facts, carve_out_years, carve_notes = _carve_out(facts, combined, chosen, unreadable)
     facts, identity_results = check_integrity(facts, chart, mapping, raw, active_concepts(overrides))
-    facts = derive(facts)
+    facts = mark_debt_signs(derive(facts), raw, result.currency, overrides)
     gaps = [{**g, "detail": evidence.get(g["concept"], {"label": None, "definition": None,
                                                         "anchors": []})}
             for g in extension_gaps(raw, overrides)]
