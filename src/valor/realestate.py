@@ -166,10 +166,10 @@ def resolve(found: Kind, choice: Choice | None, stored: Kind | None, at: str) ->
 
 def raw_signs(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str, str]]:
     """Fiscal year -> {concept: value} of the closed list, zeros left out: the property at the close of the
-    year and the flows of the whole year, in the currency of the report. The newest report that gives a figure
-    wins."""
+    year and the flows of the whole year, in the currency of the report. The latest close of the year wins,
+    and at the same date the newest report."""
     figures: dict[tuple[str, str], Decimal] = {}
-    for f in sorted(facts, key=lambda f: (f.filed, f.end)):
+    for f in sorted(facts, key=lambda f: (f.end, f.filed)):
         instant = f.concept == INVESTMENT_PROPERTY
         if (f.concept in RAW_SIGNS and f.unit == currency
                 and (f.start is None if instant else is_annual_duration(f.start, f.end))):

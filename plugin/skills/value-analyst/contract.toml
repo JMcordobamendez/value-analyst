@@ -27,8 +27,9 @@ modules = ["gleif.py", "esef/client.py", "sec/client.py"]
 
 [commands.fetch]
 reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes", "reports", "ignored", "cross_check", "cross_check.summary.conflicts", "cross_check.summary.cross_check_years", "cross_check.summary.not_compared", "cross_check.chosen_by"]
-errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url", "unsupported_query", "pdf_company_exists"]
-modules = ["gleif.py", "esef/client.py", "sec/client.py"]
+errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url", "unsupported_query", "pdf_company_exists", "kind_refused", "kind_not_ready"]
+modules = ["gleif.py", "esef/client.py", "sec/client.py", "realestate.py"]
+optional_reads = ["kind"]
 
 [commands.status]
 reads = ["companies"]

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 from valor.labels import labels_es
@@ -448,38 +448,50 @@ POSSIBLE_SENTENCE = ("La empresa etiqueta {concept} con un concepto que el motor
 # The notes of `valor fetch` about the kind of a company (``realestate``).
 KIND_NAMES_ES = {"general": "general", "property_owner": "patrimonialista", "developer": "promotora"}
 KIND_CHANGED = ("El tipo de empresa que dan las cifras ha cambiado: antes {before} ({before_shares}), ahora "
-                "{now} ({now_shares}). Se toma el del informe nuevo.")
+                "{now} ({now_shares}).")
+KIND_TAKEN = " Se toma el del informe nuevo."
+KIND_UNDECIDED = "sin decidir"
 KIND_CANDIDATE = ('El tipo de esta empresa está sin decidir: los inmuebles en alquiler son el {owned} del '
                   'activo y la promoción (existencias y negocios conjuntos), el {development}. Responde con '
                   '--kind-reason "…" y una de estas opciones: --kind property_owner --also none (solo '
-                  'patrimonialista), --kind property_owner --also developer o --kind developer --also '
-                  'property_owner (las dos actividades) o --kind general (empresa corriente).')
-KIND_TWO_TOTALS = (" El informe da dos totales de activo distintos ({totals}): las proporciones se calculan "
-                   "con el menor.")
+                  'patrimonialista); --kind property_owner --also developer, o --kind developer --also '
+                  'property_owner (las dos actividades); --kind general (empresa corriente).')
+KIND_TOTALS = (" El informe da {how_many} totales de activo distintos ({totals}): las proporciones se "
+               "calculan con el menor.")
+KIND_EDGES = (Decimal(10), Decimal(50))  # the shares, in per cent, from which the rule says something
 
 
 def _percent(share: str) -> str:
-    return f"{Decimal(share) * 100:.1f} %".replace(".", ",")
+    percent = Decimal(share) * 100
+    shown = percent.quantize(Decimal("0.1"))
+    if shown in KIND_EDGES and percent < shown:  # never up to an edge that was not reached
+        shown = percent.quantize(Decimal("0.1"), rounding=ROUND_DOWN)
+    return f"{shown} %".replace(".", ",")
 
 
 def _kind_shares(evidence: Mapping[str, Any]) -> str:
     if "owned" not in evidence:
-        return "proporciones no guardadas"
-    return f"alquiler {_percent(evidence['owned'])}, promoción {_percent(evidence['development'])}"
+        return "sin cifras guardadas"
+    owned, development = _percent(evidence["owned"]), _percent(evidence["development"])
+    return f"alquiler {owned} y promoción {development} del activo"
 
 
-def kind_changed_sentence(before: str, before_evidence: Mapping[str, Any], now: str,
+def kind_changed_sentence(before: str | None, before_evidence: Mapping[str, Any], now: str | None,
                           now_evidence: Mapping[str, Any]) -> str:
-    return KIND_CHANGED.format(before=KIND_NAMES_ES[before], before_shares=_kind_shares(before_evidence),
-                               now=KIND_NAMES_ES[now], now_shares=_kind_shares(now_evidence))
+    """``None`` is a kind still to be answered: its note says how, and nothing is taken yet."""
+    names = {None: KIND_UNDECIDED, **KIND_NAMES_ES}
+    out = KIND_CHANGED.format(before=names[before], before_shares=_kind_shares(before_evidence),
+                              now=names[now], now_shares=_kind_shares(now_evidence))
+    return out if now is None else out + KIND_TAKEN
 
 
 def kind_candidate_sentence(evidence: Mapping[str, Any]) -> str:
     out = KIND_CANDIDATE.format(owned=_percent(evidence["owned"]),
                                 development=_percent(evidence["development"]))
     if totals := evidence.get("two_totals_of_assets"):
-        out += KIND_TWO_TOTALS.format(
-            totals=" y ".join(f"{Decimal(t):,.0f}".replace(",", ".") for t in totals))
+        figures = [f"{Decimal(t):,.0f}".replace(",", ".") for t in totals]
+        out += KIND_TOTALS.format(how_many="dos" if len(figures) == 2 else "varios",
+                                  totals=f"{', '.join(figures[:-1])} y {figures[-1]}")
     return out
 
 

@@ -202,9 +202,10 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
     stored = realestate.kind_in(before) if before is not None else None
     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
                                (fetched_on or date.today()).isoformat())
-    # The kind the rule gave before and gives no more: asked by nobody, so it has to be said.
+    # The kind the rule gave before and gives no more, or a candidate that went without an answer: asked by
+    # nobody, so it has to be said.
     moved = (stored if stored is not None and choice is None and stored.set_by_hand is None
-             and stored.kind != found.kind else None)
+             and (stored.kind != found.kind or (stored.candidate and not found.candidate)) else None)
     if before is not None:  # what this fetch is not told, the last one was
         name = name or (before.name if before.name != lei else None)
         ticker = ticker or before.ticker
@@ -299,7 +300,9 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     said = kind.kind != realestate.GENERAL or kind.candidate is not None or kind.set_by_hand is not None
     signs = kind.kind != realestate.GENERAL or kind.candidate is not None
     if moved is not None:
-        notes.append(kind_changed_sentence(moved.kind, moved.evidence, kind.kind, kind.evidence))
+        lost = moved.candidate and not kind.candidate
+        notes.append(kind_changed_sentence(None if lost else moved.kind, moved.evidence,
+                                           None if kind.candidate else kind.kind, kind.evidence))
     if kind.candidate is not None:
         notes.append(kind_candidate_sentence(kind.evidence))
     reports = {str(chosen[end].report.fiscal_year): {

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from esef_support import LEI, fact, filing_item, page, statements, xbrl_json, year
 
-from valor import realestate
+from valor import realestate, reasons
 from valor.chart import load_ifrs
 from valor.esef.client import BASE as REGISTER
 from valor.esef.client import URL_FILINGS, EsefClient
@@ -189,6 +189,12 @@ def test_the_property_of_a_year_is_that_of_its_close_not_of_an_interim_balance(c
     assert raw_signs(both if close_first else both[::-1], "EUR") == {"2025": {IP: "900"}}
 
 
+def test_an_interim_balance_of_a_newer_report_does_not_replace_the_close_of_an_older_one():
+    close = f(IP, "800", end=date(2024, 12, 31), filed=date(2024, 12, 31))
+    interim = f(IP, "100", end=date(2024, 6, 30))
+    assert raw_signs([close, interim], "EUR") == {"2024": {IP: "800"}}
+
+
 def test_the_newest_report_gives_the_raw_figure_of_a_year_even_when_it_is_zero():
     start, end = year(2024)
     older = [f(DISPOSALS, "6", start=start, end=end, filed=end), f(IP, "800", end=end, filed=end)]
@@ -330,12 +336,12 @@ def test_the_figures_of_a_kept_answer_are_those_of_the_new_report(tmp_path):
 
 
 @pytest.mark.parametrize(("first", "then", "expected"), [
-    (60, 49, ["antes patrimonialista (alquiler 60,0 %, promoción 4,0 %)",
-              "ahora general (alquiler 49,0 %, promoción 4,0 %)"]),
-    (60, 0, ["antes patrimonialista (alquiler 60,0 %, promoción 4,0 %)",
-             "ahora general (alquiler 0,0 %, promoción 4,0 %)"]),
-    (5, 60, ["antes general (proporciones no guardadas)",
-             "ahora patrimonialista (alquiler 60,0 %, promoción 4,0 %)"])])
+    (60, 49, ["antes patrimonialista (alquiler 60,0 % y promoción 4,0 % del activo)",
+              "ahora sin decidir (alquiler 49,0 % y promoción 4,0 % del activo)"]),
+    (60, 0, ["antes patrimonialista (alquiler 60,0 % y promoción 4,0 % del activo)",
+             "ahora general (alquiler 0,0 % y promoción 4,0 % del activo)"]),
+    (5, 60, ["antes general (sin cifras guardadas)",
+             "ahora patrimonialista (alquiler 60,0 % y promoción 4,0 % del activo)"])])
 def test_a_kind_that_the_rule_changes_is_said_in_the_answer_of_the_fetch(tmp_path, first, then, expected):
     store, report = fetch(property_company(tmp_path, owned=first, inventories=4), tmp_path)
     assert not [n for n in report.notes if "antes" in n]  # a first fetch has nothing to compare with
@@ -354,6 +360,50 @@ def test_two_totals_of_assets_and_no_edge_reached_leave_no_new_key(tmp_path, own
     store, report = fetch(property_company(tmp_path, owned=owned, extra=[second]), tmp_path)
     assert "kind" not in detail(store) and "real_estate" not in detail(store)
     assert report.kind is None and not [n for n in report.notes if "--kind" in n]
+
+
+@pytest.mark.parametrize(("first", "then", "before", "now"), [
+    ((30, 30), (0, 30), "antes sin decidir", "ahora general"),
+    ((60, 20), (60, 0), "antes sin decidir", "ahora patrimonialista"),
+    ((60, 20), (5, 0), "antes sin decidir", "ahora general")])
+def test_a_candidate_that_nobody_answered_does_not_go_away_in_silence(tmp_path, first, then, before, now):
+    store, _ = fetch(property_company(tmp_path, owned=first[0], inventories=first[1]), tmp_path)
+    fetcher = property_company(tmp_path, owned=then[0], inventories=then[1], name="next")
+    _, report = fetch(fetcher, tmp_path, store)
+    notes = [n for n in report.notes if "antes" in n]
+    assert len(notes) == 1 and before in notes[0] and now in notes[0], report.notes
+    _, report = fetch(fetcher, tmp_path, store)
+    assert not [n for n in report.notes if "antes" in n]
+
+
+def test_a_candidate_that_is_still_there_is_not_a_change(tmp_path):
+    fetcher = property_company(tmp_path, owned=30)
+    store, _ = fetch(fetcher, tmp_path)
+    _, report = fetch(fetcher, tmp_path, store)
+    assert not [n for n in report.notes if "antes" in n]
+
+
+def test_a_kind_that_becomes_a_candidate_is_said_as_not_settled(tmp_path):
+    store, _ = fetch(property_company(tmp_path, inventories=4), tmp_path)
+    second = fact("ifrs-full:Assets", 1001 * 10**6, END)
+    fetcher = property_company(tmp_path, inventories=4, extra=[second], name="next")
+    _, report = fetch(fetcher, tmp_path, store)
+    (change,) = [n for n in report.notes if n.startswith("El tipo de empresa")]
+    assert "ahora sin decidir" in change and "Se toma" not in change
+
+
+@pytest.mark.parametrize(("share", "said"), [
+    ("0.4999", "49,9 %"), ("0.0999", "9,9 %"), ("0.5000", "50,0 %"), ("0.1000", "10,0 %"),
+    ("0.5875", "58,8 %"), ("0.1229", "12,3 %")])
+def test_a_share_is_never_rounded_up_to_an_edge_it_did_not_reach(share, said):
+    note = reasons.kind_candidate_sentence({"owned": share, "development": share})
+    assert note.count(said) == 2, note
+
+
+def test_the_note_of_more_than_two_totals_of_assets_does_not_say_two():
+    evidence = {"owned": "0.6", "development": "0.2", "two_totals_of_assets": ["1000", "1001", "1002"]}
+    note = reasons.kind_candidate_sentence(evidence)
+    assert "varios totales de activo distintos (1.000, 1.001 y 1.002)" in note and "dos totales" not in note
 
 
 def test_the_note_of_a_candidate_is_a_sentence_with_the_shares_and_the_answers(tmp_path):

@@ -16451,9 +16451,9 @@ note = "the SEC contact address is sent to filings.xbrl.org and GLEIF"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+old = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:].replace("-", "_")) is not None]
     if given:'''
-new = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+new = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:].replace("-", "_")) is not None]
     if False:'''
 tests = ["tests/test_esef_cli.py"]
 note = "--sec on a SEC company is silently ignored"
@@ -34291,7 +34291,7 @@ note = "the inventories line hides a larger total"
 [[mutation]]
 task = "re-3"
 file = "src/valor/realestate.py"
-old = "key=lambda f: (f.filed, f.end)):"
+old = "key=lambda f: (f.end, f.filed)):"
 new = "key=lambda f: f.filed):"
 tests = ["tests/test_realestate.py"]
 note = "an interim balance passes for the close of the year"
@@ -34709,3 +34709,91 @@ old = '''check_quotes(quotes, BACKS, max(MAX_QUOTES, len(placed)))'''
 new = '''check_quotes(quotes, BACKS, 8)'''
 tests = ["tests/test_printed.py"]
 note = "as many quotations as figures, or three"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/cli.py"
+old = "kind=args.kind, also=args.also,"
+new = "also=args.also,"
+tests = ["tests/test_kind_cli.py"]
+note = "--kind does not reach the fetch"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/cli.py"
+old = "    realestate.choose(args.kind, args.also, args.kind_reason)  # a bad answer"
+new = "    pass  # a bad answer"
+tests = ["tests/test_kind_cli.py"]
+note = "a bad answer is judged after the network is asked"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/cli.py"
+old = "\"--kind\", \"--also\", \"--kind-reason\")"
+new = ")"
+tests = ["tests/test_kind_cli.py"]
+note = "the kind is silently ignored for a SEC company"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/cli.py"
+old = "(ClientError, GleifError, KindError) as exc"
+new = "(ClientError, GleifError) as exc"
+tests = ["tests/test_kind_cli.py"]
+note = "a refused kind has no code of its own"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = "(stored.kind != found.kind or (stored.candidate and not found.candidate))"
+new = "stored.kind != found.kind"
+tests = ["tests/test_realestate.py"]
+note = "a candidate nobody answered goes in silence"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = "key=lambda f: (f.end, f.filed)):"
+new = "key=lambda f: (f.filed, f.end)):"
+tests = ["tests/test_realestate.py"]
+note = "an interim balance of a newer report replaces an older close"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/reasons.py"
+old = "    if shown in KIND_EDGES and percent < shown:"
+new = "    if False:"
+tests = ["tests/test_realestate.py"]
+note = "a share is rounded up to an edge it did not reach"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/reasons.py"
+old = "    return out if now is None else out + KIND_TAKEN"
+new = "    return out + KIND_TAKEN"
+tests = ["tests/test_realestate.py"]
+note = "an undecided kind is said to be taken"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/reasons.py"
+old = "names = {None: KIND_UNDECIDED, **KIND_NAMES_ES}"
+new = "names = {None: KIND_NAMES_ES[\"general\"], **KIND_NAMES_ES}"
+tests = ["tests/test_realestate.py"]
+note = "an undecided kind is named general"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/reasons.py"
+old = "how_many=\"dos\" if len(figures) == 2 else \"varios\""
+new = "how_many=\"dos\""
+tests = ["tests/test_realestate.py"]
+note = "three totals are said to be two"
+
+[[mutation]]
+task = "re-3"
+file = "plugin/skills/value-analyst/contract.toml"
+old = ", \"kind_refused\", \"kind_not_ready\"]"
+new = "]"
+tests = ["tests/test_skill_contract.py"]
+note = "the contract does not list the refusals of the kind"
