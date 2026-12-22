@@ -164,7 +164,7 @@ Each step names the command it runs; the fields and codes written after a comman
      - `ifrs-full:OtherCurrentFinancialAssets`: onto `liquid_investments` when that line has no figure in those
        years, onto `marketable_current` when it has one; if both have one, leave it and say so in «Lo que no sé».
      - `ifrs-full:CurrentFinancialAssets`, which may hold a figure already in one of those two lines: only onto
-       `liquid_investments`.
+       `liquid_investments`, and only when `marketable_current` has no figure in those years.
 
      Otherwise leave it and say in «Lo que no sé» what it is. An asset that a company with client funds holds in
      its own name but funds with the float stays in the whole-cash basis: that is what that basis means, and

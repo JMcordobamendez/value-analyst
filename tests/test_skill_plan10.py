@@ -29,7 +29,8 @@ def test_step_three_reads_the_note_of_the_unread_financial_assets_before_any_ove
         "an override replaces the figure of its line, it does not add to it",
         "onto `liquid_investments` when that line has no figure in those years, onto `marketable_current` "
         "when it has one; if both have one, leave it",
-        "which may hold a figure already in one of those two lines: only onto `liquid_investments`.",
+        "which may hold a figure already in one of those two lines: only onto `liquid_investments`, and only "
+        "when `marketable_current` has no figure in those years.",
         "Otherwise leave it and say in «Lo que no sé» what it is.",
         "stays in the whole-cash basis: that is what that basis means, and own cash is the figure that sets "
         "it apart.",

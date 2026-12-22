@@ -32334,7 +32334,7 @@ note = "D1: the override replaces a figure the line already has"
 task = "p10-d"
 file = "plugin/skills/value-analyst/SKILL.md"
 old = '''lines: only onto
-       `liquid_investments`.'''
+       `liquid_investments`, and only when `marketable_current` has no figure in those years.'''
 new = '''lines: onto
        either.'''
 tests = ["tests/test_skill_plan10.py"]

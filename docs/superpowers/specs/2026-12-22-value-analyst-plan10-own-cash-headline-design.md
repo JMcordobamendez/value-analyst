@@ -70,7 +70,7 @@ something for such a company is its own cash.
    government bonds or money-market funds: override (`--semantic`) `OtherCurrentFinancialAssets` onto
    `liquid_investments`, or onto `marketable_current` when the first already has a figure (an override
    replaces, it does not add; both taken: leave it); the wide `CurrentFinancialAssets` only onto
-   `liquid_investments`. Else say in «Lo que no sé» what it is. An asset held in the company's name but funded
+   `liquid_investments`, and only when `marketable_current` is empty. Else say in «Lo que no sé» what it is. An asset held in the company's name but funded
    with the float stays in the whole-cash basis: own cash is what sets it apart.
 2. A company that holds client funds: the paragraph on leverage and EV quotes, when the report gives them, the
    income from the clients' money, the gross borrowing cost and the income from its own cash.
