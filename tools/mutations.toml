@@ -32554,10 +32554,10 @@ task = "p10-a"
 file = "src/valor/report.py"
 old = '''    if unread := unread_assets_note(analysis):
         extra.append(unread)
-    return paged("market"'''
+    title = f"{_ratios_title(market)} ({analysis['currency']})"'''
 new = '''    if unread := unread_assets_note(analysis):
         pass
-    return paged("market"'''
+    title = f"{_ratios_title(market)} ({analysis['currency']})"'''
 tests = ["tests/test_unread_assets.py"]
 note = "the market table never says the line is there"
 
