@@ -1,0 +1,120 @@
+import io
+import json
+from contextlib import redirect_stdout
+
+import pytest
+from pdf_support import make_pdf
+from test_printed import CALENDAR, DEFINITION, LEI, PAGES, TOTAL, facts
+
+from valor.chart import load_ifrs, load_us_gaap
+from valor.cli import READ_ONLY_COMMANDS, _analysable, build_context, main
+from valor.config import load_config
+from valor.model import Source
+from valor.store import Company, Store
+
+
+@pytest.fixture
+def world(tmp_path):
+    data = tmp_path / "data"
+    s = Store(data / "valor.sqlite")
+    chart = load_us_gaap()[0]  # versions of the mapping that reads an ESEF company
+    s.upsert_company(Company(company_id=LEI, name="Merlin", ticker="MRL", currency="EUR",
+                             accounting_standard="ifrs-full",
+                             detail={"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
+                                     "mapping_version": load_ifrs(chart)[1].version}))
+    s.replace_facts(LEI, Source.ESEF_XBRL, facts())
+    s.close()
+    return {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}, make_pdf(tmp_path / "annual.pdf", PAGES)
+
+
+def run(env, *argv):
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = main(list(argv), env=env)
+    return code, json.loads(out.getvalue())
+
+
+def total(pdf, *extra):
+    return ["printed-measure", "MRL", "--measure", "total_debt", "--fiscal-year", "2025", "--value",
+            "4967543", "--scale", "thousands", "--pdf", str(pdf), "--page", "1", "--quote", TOTAL,
+            "--reason", "the financial debt, not the total debt", *extra]
+
+
+def test_a_measure_is_recorded_listed_and_removed(world):
+    env, pdf = world
+    assert "printed_measures" not in run(env, "gaps", "MRL")[1]  # nothing recorded, nothing listed
+    code, out = run(env, *total(pdf))
+    assert code == 0, out
+    assert out["value"] == "4967543000" and out["measure"] == "total_debt"
+    assert f"valor printed-measure MRL remove {out['id']}" in out["next"]
+    listed = run(env, "gaps", "MRL")[1]["printed_measures"]
+    assert [(e["id"], e["removed_at"]) for e in listed] == [(out["id"], None)]
+    code, gone = run(env, "printed-measure", "MRL", "remove", str(out["id"]))
+    assert code == 0 and gone["removed_at"] and "no longer uses it" in gone["next"]
+    assert run(env, "printed-measure", "MRL", "remove", str(out["id"]))[1]["error"] == (
+        "printed_measure_not_found")
+    assert run(env, *total(pdf))[0] == 0
+
+
+def test_every_option_reaches_the_engine(world):
+    env, pdf = world
+    argv = ["printed-measure", "MRL", "--measure", "debt_due_3y", "--fiscal-year", "2025", "--scale",
+            "thousands", "--pdf", str(pdf), "--reason", "the calendar", "--currency", "EUR",
+            "--later", "28310@3", "--later-quote", "On 4 February the bond was extended to December 2030",
+            "--later-page", "5", "--later-until", "2030", "--url", "https://example.com/r.pdf",
+            "--published", "2026-02-28"]
+    for part in ("94172@3", "16958@3", "11947@3"):
+        argv += ["--part", part]
+    for quote in [*CALENDAR, "Bond extended after the close 28,310"]:
+        argv += ["--quote", quote]
+    code, out = run(env, *argv)
+    assert code == 0, out
+    assert out["value"] == "123077000" and out["later"]["until"] == 2030 and out["document"] == "stored"
+    argv = ["printed-measure", "MRL", "--measure", "nav", "--fiscal-year", "2025", "--value", "8660",
+            "--scale", "millions", "--pdf", str(pdf), "--page", "4", "--quote",
+            "Net tangible assets of the shareholders 8,660", "--reason", "nta", "--definition", DEFINITION,
+            "--definition-page", "5", "--basis", "nta", "--appraiser", "CBRE", "--holders", "parent"]
+    code, out = run(env, *argv)
+    assert code == 0, out
+    assert (out["basis"], out["appraiser"], out["holders"], out["definition_page"]) == (
+        "nta", "CBRE", "parent", 5)
+    code, out = run(env, "printed-measure", "MRL", "--measure", "jv_result_in_operating_result",
+                    "--fiscal-year", "2025", "--effect", "absent", "--pdf", str(pdf), "--page", "5",
+                    "--quote", "Joint ventures are shown below the operating result", "--reason", "below")
+    assert code == 0 and out["effect"] == "absent" and out["value"] is None
+
+
+def test_the_company_the_metrics_read_carries_the_entries(world):
+    env, pdf = world
+    run(env, *total(pdf))
+    ctx = build_context(load_config(env))
+    try:
+        company = _analysable(ctx, "MRL")
+    finally:
+        ctx.store.close()
+    entries = (company.detail or {}).get("printed_measures", {}).get("2025", {})
+    assert entries.get("total_debt", {}).get("value") == "4967543000"
+
+
+@pytest.mark.parametrize("argv", [
+    ["printed-measure", "MRL"],
+    ["printed-measure", "MRL", "remove", "x"],
+    ["printed-measure", "MRL", "remove", "1", "--reason", "r"],
+    ["printed-measure", "MRL", "--measure", "total_debt", "--fiscal-year", "2025", "--reason", "r"]])
+def test_an_incomplete_command_prints_the_form(world, argv):
+    env, _ = world
+    code, out = run(env, *argv)
+    assert code == 1 and out["error"] == "usage" and "valor printed-measure <company>" in out["message"]
+
+
+def test_the_errors_are_the_codes_of_the_module(world):
+    env, pdf = world
+    argv = total(pdf)
+    argv[argv.index("--value") + 1] = "967543"
+    assert run(env, *argv)[1]["error"] == "printed_measure_figure_not_quoted"
+    assert run(env, *total(pdf, "--published", "2026-01-01"))[1]["error"] == "usage"
+    assert "printed_measures" not in run(env, "gaps", "MRL")[1]
+
+
+def test_it_is_not_a_read_command():
+    assert "printed-measure" not in READ_ONLY_COMMANDS

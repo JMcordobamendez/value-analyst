@@ -1,0 +1,501 @@
+"""A figure a company prints and no tag gives, read by the skill on a page of a filed document and recorded
+with ``valor printed-measure``. The catalogue of what can be recorded is closed
+(``data/printed_measures.toml``) and it, not whoever records, fixes the unit.
+
+The engine checks what it can, all of it literal, as for an own cash: the year is stored, the page has a text
+layer, the quotations are whole passages of it and each figure is printed in one as a whole number. A figure
+may be the sum of parts, each with its page. That the figure is of this company, this year and this measure is
+a judgement."""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import tomllib
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, replace
+from datetime import date, datetime
+from decimal import Context, Decimal, localcontext
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from valor.calc import Grid
+from valor.http import BENIGN_PARAMETERS, redact_url_secrets
+from valor.model import Fact
+from valor.owncash import SCALES, _pointed_at
+from valor.pagequote import (
+    MAX_QUOTES,
+    PageQuoteError,
+    check_on_page,
+    check_quoted,
+    check_quotes,
+    printed_values,
+)
+from valor.runfile import sha256_file
+from valor.sharecount import ShareCountError, _document, _stored_document
+from valor.store import Company, Store
+
+CATALOGUE = Path(__file__).parent / "data" / "printed_measures.toml"
+EFFECTS = ("raises", "lowers", "absent")
+BASES = ("nta", "nrv", "ndv", "assets_less_debt")
+HOLDERS = ("parent", "all")
+NAV = ("nav", "nav_per_share")
+MIN_PARTS, MAX_PARTS = 2, 8
+BACKS = "a printed figure"
+# digits, or groups of three marked by commas as ``--part 42,462@70`` writes them; a decimal point
+NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+FIGURE = re.compile(NUMBER)
+PLACED = re.compile(rf"({NUMBER})@(\d{{1,6}})(?::([a-z]+))?")
+# the minus of a figure: a dash glued before a digit that follows nothing, a space or an opening bracket
+MINUS = re.compile(r"(?<![^\s(\[])[-\u2010-\u2015\u2212](?=\d)")
+
+
+@dataclass(frozen=True)
+class MeasureDef:
+    id: str
+    label_es: str
+    unit: str  # "money" | "fraction" | "shares" | "per_share"
+    group: str  # "debt" | "result" | "value"
+    needs_definition: bool
+    effect: bool
+    read_by: str
+
+
+@lru_cache(maxsize=1)
+def catalogue() -> dict[str, MeasureDef]:
+    """The measures that can be recorded, in the order of the file."""
+    data = tomllib.loads(CATALOGUE.read_text(encoding="utf-8"))
+    return {row["id"]: MeasureDef(**row) for row in data["measure"]}
+
+
+class PrintedMeasureError(ValueError):
+    """A printed measure that cannot be recorded or removed; ``code`` is the vocabulary of the JSON error."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Part:
+    figure: str | None  # as the command was given, in the scale; None when the effect is "absent"
+    page: int
+    scale: str | None  # None for a percentage, a figure per share and "absent"
+
+
+@dataclass(frozen=True)
+class Later:
+    """What happened to some of the debt due after the close: how much, and the event that moved it."""
+
+    amount: Decimal  # in currency units
+    figure: str
+    page: int
+    scale: str
+    quote: str  # the passage of the event
+    quote_page: int
+    until: int  # the year the debt now falls due
+
+
+@dataclass(frozen=True)
+class PrintedMeasure:
+    id: int
+    company_id: str
+    measure: str
+    fiscal_year: int
+    value: Decimal | None  # in units of the currency, a fraction or whole shares; None when "absent"
+    effect: str | None
+    currency: str | None
+    printed: tuple[Part, ...]
+    quotes: tuple[str, ...]
+    definition: str | None
+    definition_page: int | None
+    basis: str | None
+    appraiser: str | None
+    holders: str | None
+    later: Later | None
+    pdf_sha256: str
+    pdf_path: str
+    reason: str
+    created_at: str
+    removed_at: str | None = None
+
+    @property
+    def active(self) -> bool:
+        return self.removed_at is None
+
+    def as_entry(self) -> dict[str, Any]:
+        later = None
+        if self.later is not None:
+            later = {**asdict(self.later), "amount": format(self.later.amount, "f")}
+        return {"id": self.id, "measure": self.measure, "fiscal_year": self.fiscal_year,
+                "value": None if self.value is None else format(self.value, "f"), "effect": self.effect,
+                "currency": self.currency, "printed": [asdict(p) for p in self.printed],
+                "quotes": list(self.quotes), "definition": self.definition,
+                "definition_page": self.definition_page, "basis": self.basis, "appraiser": self.appraiser,
+                "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
+                "pdf_path": self.pdf_path, "reason": self.reason}
+
+
+def signed(entry: Mapping[str, Any]) -> Decimal:
+    """The figure with the sign ``--effect`` gave it (never the one of a tag or of the page): + raises,
+    - lowers, 0 absent. A figure with no effect is itself."""
+    if entry["effect"] == "absent":
+        return Decimal(0)
+    value = Decimal(entry["value"])
+    return -value if entry["effect"] == "lowers" else value
+
+
+def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:
+    """The company with its printed measures in ``detail.printed_measures[year][measure]`` (nothing when
+    there is none). The path of the PDF on this machine stays out."""
+    if not rows:
+        return company
+    years: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        entry = row.as_entry()
+        del entry["pdf_path"]
+        years.setdefault(str(row.fiscal_year), {})[row.measure] = entry
+    return replace(company, detail={**(company.detail or {}), "printed_measures": years})
+
+
+# The codes of the helpers this module reuses (share count, page and quotations), under its own prefix.
+TRANSLATED = {"share_count_no_folder": "printed_measure_no_folder",
+              "share_count_pdf_of_another_company": "printed_measure_pdf_of_another_company",
+              "share_count_document_conflict": "printed_measure_document_conflict",
+              "share_count_pdf_unreadable": "printed_measure_pdf_unreadable",
+              "page_unreadable": "printed_measure_pdf_unreadable",
+              "page_no_text_layer": "printed_measure_no_text_layer",
+              "page_quote_not_on_page": "printed_measure_quote_not_on_page",
+              "page_figure_not_quoted": "printed_measure_figure_not_quoted"}
+
+
+@contextmanager
+def _as_printed() -> Iterator[None]:
+    """The errors of the helpers this module reuses, under this module's codes."""
+    from valor.pdf.importer import PdfImportError
+
+    try:
+        yield
+    except (ShareCountError, PageQuoteError) as exc:
+        raise PrintedMeasureError(TRANSLATED.get(exc.code, exc.code), str(exc)) from exc
+    except PdfImportError as exc:  # the copy changed while it was made
+        raise PrintedMeasureError("printed_measure_pdf_unreadable", str(exc)) from exc
+
+
+def _usage(message: str) -> PrintedMeasureError:
+    return PrintedMeasureError("usage", message)
+
+
+def _number(figure: str) -> Decimal:
+    if not (figure.isascii() and FIGURE.fullmatch(figure)):
+        raise _usage(f"{figure!r} is digits with at most a decimal point (548, 1.2); a minus or parentheses "
+                     "are not the sign: --effect is")
+    return Decimal(figure.replace(",", ""))
+
+
+def _placed(text: str, scale: str | None, option: str) -> tuple[Part, str]:
+    """``<N>@<page>[:<scale>]`` as a part; the scale is the command's when the part has none."""
+    found = PLACED.fullmatch(text) if text.isascii() else None
+    if found is None:
+        raise _usage(f"{option} is <figure>@<page> or <figure>@<page>:<scale>, not {text!r}")
+    figure, page, own = found.groups()
+    chosen = own or scale
+    if chosen not in SCALES:
+        raise _usage(f"{option} {text!r} needs a scale, its own or --scale: one of {', '.join(SCALES)}")
+    if int(page) < 1:
+        raise _usage("the page is 1 or more")
+    return Part(figure, int(page), chosen), chosen
+
+
+def _units(figure: str, scale: str) -> Decimal:
+    """A figure of money or shares in whole units, exactly and more than 0."""
+    with localcontext(Context(prec=len(figure) + 20)):
+        units = _number(figure) * SCALES[scale]
+    if units <= 0:
+        raise _usage("a figure is more than 0; what is not there is --effect absent")
+    if units != units.to_integral_value():
+        raise _usage(f"{figure} {scale} is not a whole number")
+    return units.to_integral_value()
+
+
+def _value(definition: MeasureDef, parts: Sequence[Part]) -> Decimal:
+    if definition.unit in ("money", "shares"):
+        amounts = [_units(p.figure, p.scale) for p in parts]
+        with localcontext(Context(prec=max(len(format(a, "f")) for a in amounts) + 5)):
+            return sum(amounts, Decimal(0))
+    typed = _number(parts[0].figure)
+    if typed <= 0:
+        raise _usage("a figure is more than 0")
+    if definition.unit == "per_share":
+        return typed
+    if typed > 100:
+        raise PrintedMeasureError("printed_measure_out_of_range",
+                                  f"{definition.id} is a percentage typed as printed (2.69 for 2.69 %): "
+                                  f"{parts[0].figure} is over 100")
+    with localcontext(Context(prec=len(parts[0].figure) + 10)):
+        return typed / 100
+
+
+def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[int, list[str]]:
+    """The quotations each page holds. Every quotation is on one of the pages of the figures."""
+    held: dict[int, list[str]] = {page: [] for page in pages}
+    for quote in quotes:
+        refusal = None
+        found = False
+        for page in held:
+            try:
+                check_on_page(pdf, page, [quote], BACKS)
+            except PageQuoteError as exc:
+                if exc.code not in ("page_quote_not_on_page", "page_figure_not_quoted"):
+                    raise
+                refusal = exc
+            else:
+                held[page].append(quote)
+                found = True
+        if not found and refusal is not None:
+            raise refusal
+    return held
+
+
+def _check_figure(part: Part, held: Mapping[int, Sequence[str]]) -> None:
+    check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]])
+
+
+def add_printed_measure(
+        store: Store, *, company_id: str, measure: str, fiscal_year: int, pdf: Path, quotes: Sequence[str],
+        reason: str, facts: Sequence[Fact], today: date, reporting_currency: str | None,
+        value: str | None = None, scale: str | None = None, page: int | None = None,
+        parts: Sequence[str] = (), effect: str | None = None, currency: str | None = None,
+        definition: str | None = None, definition_page: int | None = None, basis: str | None = None,
+        appraiser: str | None = None, holders: str | None = None, later: str | None = None,
+        later_quote: str | None = None, later_page: int | None = None, later_until: int | None = None,
+        basis_events: Sequence[Any] = (), now: datetime | None = None, url: str | None = None,
+        published: str | None = None, folder: Path | None = None, own_companies: Sequence[str] = (),
+        report: dict[str, str] | None = None) -> PrintedMeasure:
+    """Record a measure after every check; nothing is written if one fails (a refused command leaves no
+    row, no document and no file)."""
+    found = catalogue().get(measure)
+    if found is None:
+        raise PrintedMeasureError("printed_measure_unknown", f"unknown measure {measure!r}: one of "
+                                                             f"{', '.join(catalogue())}")
+    if fiscal_year < 1900:
+        raise _usage("the fiscal year is a year")
+    if not reason.strip():
+        raise _usage("a printed measure needs a justification (--reason)")
+
+    # what the measure is, and what it asks for
+    if found.effect != (effect is not None) or effect not in (None, *EFFECTS):
+        raise _usage(f"--effect {'|'.join(EFFECTS)} is compulsory for the measures that have one and for "
+                     f"no other; {measure} {'has' if found.effect else 'has not'} one")
+    if measure in NAV:
+        if basis not in BASES or not (appraiser or "").strip():
+            raise _usage(f"{measure} needs --basis {'|'.join(BASES)} and --appraiser")
+    elif basis is not None or appraiser is not None:
+        raise _usage(f"--basis and --appraiser are of {' and '.join(NAV)} only")
+    if (measure == "nav") != (holders is not None) or holders not in (None, *HOLDERS):
+        raise _usage(f"--holders {'|'.join(HOLDERS)} is compulsory for nav and for nothing else")
+    given_later = (later, later_quote, later_page, later_until)
+    if any(v is not None for v in given_later):
+        if measure != "debt_due_3y" or effect is not None or any(v is None for v in given_later):
+            raise _usage("--later, --later-quote, --later-page and --later-until go together, with "
+                         "debt_due_3y only")
+
+    # the figure and its pages
+    scaled = found.unit in ("money", "shares")
+    if effect == "absent":
+        if value is not None or parts or page is None or scale not in (None, "units"):
+            raise _usage("--effect absent takes --page and a passage, and no figure")
+        figures = [Part(None, page, None)]
+    elif parts:
+        if not scaled or value is not None or page is not None:
+            raise _usage("--part is for money and shares, in place of --value and --page")
+        if not MIN_PARTS <= len(parts) <= MAX_PARTS:
+            raise _usage(f"give from {MIN_PARTS} to {MAX_PARTS} parts, not {len(parts)}")
+        figures = [_placed(p, scale, "--part")[0] for p in parts]
+    else:
+        if value is None or page is None:
+            raise _usage("give --value and --page, or --part")
+        if scaled and scale not in SCALES:
+            raise _usage(f"--scale is one of {', '.join(SCALES)}, not {scale!r}")
+        if not scaled and scale not in (None, "units"):
+            raise _usage(f"{measure} is typed as printed: it takes no --scale")
+        figures = [Part(value, page, scale if scaled else None)]
+    if any(f.page < 1 for f in figures):
+        raise _usage("the page is 1 or more")
+
+    total = None
+    stored_currency = None
+    if currency is not None and found.unit not in ("money", "per_share"):
+        raise _usage("--currency is of money and figures per share")
+    if found.unit in ("money", "per_share") and effect != "absent":
+        stored_currency = currency or reporting_currency
+        if found.unit == "per_share" and (stored_currency != "EUR" or reporting_currency != "EUR"):
+            raise PrintedMeasureError("per_share_currency_later",
+                                      "a figure per share is accepted in euros only in this phase")
+        if reporting_currency is None or stored_currency != reporting_currency:
+            raise PrintedMeasureError("printed_measure_currency",
+                                      f"the company reports in {reporting_currency}, not {stored_currency}: "
+                                      "record the figure in the reporting currency")
+    if effect != "absent":
+        total = _value(found, figures)
+
+    after = None
+    if later is not None:
+        part, chosen = _placed(later, scale, "--later")
+        amount = _units(part.figure, chosen)
+        if amount > total:
+            raise PrintedMeasureError("printed_measure_later_exceeds",
+                                      "--later is part of the debt due: it cannot be larger")
+        if not later_until > fiscal_year + 3:
+            raise PrintedMeasureError("printed_measure_later_too_soon",
+                                      f"debt moved to {later_until} still falls due within the three years "
+                                      f"after {fiscal_year}")
+        after = Later(amount, part.figure, part.page, chosen, " ".join(later_quote.split()), later_page,
+                      later_until)
+
+    if (definition is None) != (definition_page is None):
+        raise _usage("--definition and --definition-page go together")
+    if found.needs_definition and definition is None and effect != "absent":
+        raise PrintedMeasureError("printed_measure_no_definition",
+                                  f"{measure} needs the definition the company prints (--definition, "
+                                  "--definition-page)")
+
+    # the pages: the quotations, each figure, the event and the definition
+    placed = [*figures, *([] if after is None else [Part(after.figure, after.page, after.scale)])]
+    with _as_printed():
+        check_quotes(quotes, BACKS, max(MAX_QUOTES, len(placed)))
+        held = _quoted_on(pdf, quotes, [f.page for f in placed])
+        if effect != "absent":
+            for part in placed:
+                _check_figure(part, held)
+        if after is not None:
+            check_quotes([after.quote], BACKS)
+            check_on_page(pdf, after.quote_page, [after.quote], BACKS)
+            if Decimal(after.until) not in printed_values(MINUS.sub("(", after.quote)):
+                raise PrintedMeasureError("printed_measure_year_not_quoted",
+                                          f"the passage of the event does not print {after.until}")
+        if definition is not None:
+            check_quotes([definition], BACKS)
+            check_on_page(pdf, definition_page, [definition], BACKS)
+
+    if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:
+        raise PrintedMeasureError("printed_measure_unknown_company", f"no company {company_id!r}")
+    years = Grid(list(facts), basis_events).years
+    if fiscal_year not in years:
+        raise PrintedMeasureError("printed_measure_year_not_stored",
+                                  f"fiscal year {fiscal_year} is not stored for this company (stored: "
+                                  f"{', '.join(map(str, years))})")
+
+    row = (company_id, measure, fiscal_year, None if total is None else format(total, "f"), effect,
+           stored_currency, json.dumps([asdict(f) for f in figures]),
+           json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False),
+           None if definition is None else " ".join(definition.split()), definition_page, basis,
+           None if appraiser is None else appraiser.strip(), holders,
+           None if after is None else json.dumps({**asdict(after), "amount": format(after.amount, "f")},
+                                                 ensure_ascii=False))
+    stamp = (now or datetime.now()).isoformat(timespec="seconds")
+    return _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
+                  folder=folder, companies={company_id, *own_companies}, report=report)
+
+
+def _check_store(store: Store, company_id: str, measure: str, fiscal_year: int,
+                 value: str | None) -> None:
+    """Against what is in force: one entry per measure and year, and no more debt due than debt."""
+    held = {r.measure: r for r in printed_measures_for(store, company_id) if r.fiscal_year == fiscal_year}
+    if measure in held:
+        raise PrintedMeasureError("printed_measure_exists",
+                                  f"there is already a {measure} in force for fiscal {fiscal_year}: remove "
+                                  "it first (`valor printed-measure <company> remove <id>`)")
+    pair = {"debt_due_3y": "total_debt", "total_debt": "debt_due_3y"}
+    other = held.get(pair.get(measure, ""))
+    if value is None or other is None or other.value is None:
+        return
+    due, total = (Decimal(value), other.value) if measure == "debt_due_3y" else (other.value, Decimal(value))
+    if due > total:
+        raise PrintedMeasureError("due_exceeds_total",
+                                  f"the debt due in three years ({due}) would exceed the total debt "
+                                  f"({total}) of fiscal {fiscal_year}: check scales and parts")
+
+
+def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today: date, url: str | None,
+           published: str | None, folder: Path | None, companies: set[str],
+           report: dict[str, str] | None) -> PrintedMeasure:
+    """The row and, with ``url``, the PDF as a document; on a refusal no file this call wrote remains."""
+    company_id, measure, fiscal_year, value = row[:4]
+    digest = sha256_file(pdf)
+    address = redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None
+    ours = [] if folder is None else [folder / f"{digest}.pdf", folder / f"{digest}.txt"]
+    before = {path for path in ours if path.exists()}
+    committed = False
+    try:
+        _check_store(store, company_id, measure, fiscal_year, value)  # before any file is written
+        with _as_printed():
+            kept = (_stored_document(store, digest, address, published, companies) if url else None)
+            document = (_document(pdf, digest, company_id, address, published, folder, today)
+                        if address and not kept else None)
+        try:
+            with store.atomic() as db:
+                _check_store(store, company_id, measure, fiscal_year, value)  # under the write lock
+                if document is not None:
+                    store.upsert_document(document)
+                cur = db.execute(
+                    """INSERT INTO printed_measure (company_id, measure, fiscal_year, value, effect,
+                           currency, printed, quotes, definition, definition_page, basis, appraiser,
+                           holders, later, pdf_sha256, pdf_path, reason, created_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (*row, digest, str(pdf.resolve()), *tail))
+        except sqlite3.IntegrityError as exc:
+            raise PrintedMeasureError("printed_measure_exists",
+                                      f"there is already a {measure} in force for {fiscal_year}") from exc
+        committed = True
+        assert cur.lastrowid is not None
+        if report is not None and url:
+            report["document"] = "already stored" if kept else "stored"
+        return _get(store, cur.lastrowid)
+    except BaseException:  # an interrupt too
+        if not committed:
+            for path in ours:
+                if path not in before and not _pointed_at(store, path):
+                    path.unlink(missing_ok=True)
+        raise
+
+
+def _row(row: sqlite3.Row) -> PrintedMeasure:
+    data = dict(row)
+    later = None
+    if data["later"] is not None:
+        later = json.loads(data["later"])
+        later = Later(**{**later, "amount": Decimal(later["amount"])})
+    return PrintedMeasure(**{
+        **data, "value": None if data["value"] is None else Decimal(data["value"]),
+        "printed": tuple(Part(**p) for p in json.loads(data["printed"])),
+        "quotes": tuple(json.loads(data["quotes"])), "later": later})
+
+
+def _get(store: Store, ident: int) -> PrintedMeasure:
+    return _row(store.conn.execute("SELECT * FROM printed_measure WHERE id = ?", (ident,)).fetchone())
+
+
+def remove_printed_measure(store: Store, company_id: str, ident: int, *,
+                           now: datetime | None = None) -> PrintedMeasure:
+    found = store.conn.execute("SELECT removed_at FROM printed_measure WHERE id = ? AND company_id = ?",
+                               (ident, company_id)).fetchone()
+    if found is None or found["removed_at"] is not None:
+        raise PrintedMeasureError("printed_measure_not_found",
+                                  f"no printed measure {ident} in force for this company")
+    stamp = (now or datetime.now()).isoformat(timespec="seconds")
+    with store.transaction() as db:
+        db.execute("UPDATE printed_measure SET removed_at = ? WHERE id = ? AND removed_at IS NULL",
+                   (stamp, ident))
+    return _get(store, ident)
+
+
+def printed_measures_for(store: Store, company_id: str, *,
+                         include_removed: bool = False) -> list[PrintedMeasure]:
+    sql = "SELECT * FROM printed_measure WHERE company_id = ?"
+    if not include_removed:
+        sql += " AND removed_at IS NULL"
+    return [_row(r) for r in store.conn.execute(sql + " ORDER BY fiscal_year, id", (company_id,))]

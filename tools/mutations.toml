@@ -34139,3 +34139,215 @@ old = '''{pattern}(?!\d)'''
 new = '''{pattern}'''
 tests = ["tests/test_pdfcheck.py"]
 note = "pág. 1 de 30 passes as pág. 1 de 3 (the row of p3-15 no longer applies)"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''amounts = [_units(p.figure, p.scale) for p in parts]'''
+new = '''amounts = [_units(p.figure, parts[0].scale) for p in parts]'''
+tests = ["tests/test_printed.py"]
+note = "the scale of a part is its own"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''chosen = own or scale'''
+new = '''chosen = scale or own'''
+tests = ["tests/test_printed.py"]
+note = "a part's own scale wins over --scale"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''return -value if entry["effect"] == "lowers" else value'''
+new = '''return value'''
+tests = ["tests/test_printed.py"]
+note = "the sign of lowers"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''return typed / 100'''
+new = '''return typed'''
+tests = ["tests/test_printed.py"]
+note = "a percentage is stored as a fraction"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if typed > 100:'''
+new = '''if typed > 1000:'''
+tests = ["tests/test_printed.py"]
+note = "269 per cent is out of range"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if not later_until > fiscal_year + 3:'''
+new = '''if not later_until >= fiscal_year + 3:'''
+tests = ["tests/test_printed.py"]
+note = "the new year is after the three years"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if amount > total:'''
+new = '''if amount > total * 1000:'''
+tests = ["tests/test_printed.py"]
+note = "later is not larger than the figure"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if due > total:'''
+new = '''if due >= total:'''
+tests = ["tests/test_printed.py"]
+note = "equal debt due and total is accepted"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''pair = {"debt_due_3y": "total_debt", "total_debt": "debt_due_3y"}'''
+new = '''pair = {"debt_due_3y": "total_debt"}'''
+tests = ["tests/test_printed.py"]
+note = "the total recorded last is checked too"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if r.fiscal_year == fiscal_year}'''
+new = '''}'''
+tests = ["tests/test_printed.py"]
+note = "the pair and the duplicate are of one year"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]])'''
+new = '''check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for p in held for q in held[p]])'''
+tests = ["tests/test_printed.py"]
+note = "a figure is printed in a passage of its own page"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''[MINUS.sub("(", q) for q in held[part.page]]'''
+new = '''list(held[part.page])'''
+tests = ["tests/test_printed.py"]
+note = "the minus is not the sign"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if not MIN_PARTS <= len(parts) <= MAX_PARTS:'''
+new = '''if not parts:'''
+tests = ["tests/test_printed.py"]
+note = "from 2 to 8 parts"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if found.unit == "per_share" and (stored_currency != "EUR" or reporting_currency != "EUR"):'''
+new = '''if found.unit == "per_share" and stored_currency != "EUR":'''
+tests = ["tests/test_printed.py"]
+note = "no conversion of a figure per share"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if reporting_currency is None or stored_currency != reporting_currency:'''
+new = '''if reporting_currency is None:'''
+tests = ["tests/test_printed.py"]
+note = "money in another currency is refused"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if found.needs_definition and definition is None and effect != "absent":'''
+new = '''if found.needs_definition and definition is None and effect == "raises":'''
+tests = ["tests/test_printed.py"]
+note = "a D measure has its definition"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''check_on_page(pdf, definition_page, [definition], BACKS)'''
+new = '''pass'''
+tests = ["tests/test_printed.py"]
+note = "the definition is on its page"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if Decimal(after.until) not in printed_values(MINUS.sub("(", after.quote)):'''
+new = '''if False:'''
+tests = ["tests/test_printed.py"]
+note = "the event prints the new year"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if (measure == "nav") != (holders is not None) or holders not in (None, *HOLDERS):'''
+new = '''if holders not in (None, *HOLDERS):'''
+tests = ["tests/test_printed.py"]
+note = "holders of nav only"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if path not in before and not _pointed_at(store, path):'''
+new = '''if False:'''
+tests = ["tests/test_printed.py"]
+note = "a refusal leaves no file"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''if units != units.to_integral_value():'''
+new = '''if False:'''
+tests = ["tests/test_printed.py"]
+note = "whole shares and units"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''del entry["pdf_path"]'''
+new = '''pass'''
+tests = ["tests/test_printed.py"]
+note = "the path stays out of the company detail"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/cli.py"
+old = '''company = with_printed(company, printed_measures_for(ctx.store, company.company_id))'''
+new = '''company = company'''
+tests = ["tests/test_printed_cli.py"]
+note = "the metrics read the entries"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/cli.py"
+old = '''**({"printed_measures": printed} if printed else {}),'''
+new = '''"printed_measures": printed,'''
+tests = ["tests/test_printed_cli.py"]
+note = "gaps says nothing of a company with none"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/data/printed_measures.toml"
+old = '''id = "diluted_shares"
+label_es = "Acciones diluidas medias"
+unit = "shares"'''
+new = '''id = "diluted_shares"
+label_es = "Acciones diluidas medias"
+unit = "money"'''
+tests = ["tests/test_printed.py"]
+note = "the catalogue fixes the unit"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = '''_check_store(store, company_id, measure, fiscal_year, value)  # under the write lock'''
+new = '''pass  # under the write lock'''
+tests = ["tests/test_printed.py"]
+note = "the pair is checked again under the write lock"

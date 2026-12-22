@@ -33,13 +33,13 @@ def test_a_v6_store_with_rows_migrates_to_v7_and_keeps_every_row(tmp_path, monke
     build_v6(path, monkeypatch)
     monkeypatch.undo()
     new = Store(path)
-    assert new.schema_version == len(store_module.MIGRATIONS) == 7
+    assert new.schema_version == len(store_module.MIGRATIONS) == 8
     assert new.company("PLX").name == "Pluxee N.V."
     assert new.conn.execute("SELECT count(*) FROM fact").fetchone()[0] == 1
     assert new.conn.execute("SELECT ordinary FROM share_count").fetchone()[0] == 141331634
     assert new.conn.execute("SELECT count(*) FROM own_cash").fetchone()[0] == 0
     new.close()
-    assert Store(path).schema_version == 7  # a second open migrates nothing
+    assert Store(path).schema_version == 8  # a second open migrates nothing
 
 
 def test_an_older_engine_refuses_a_v7_store(tmp_path, monkeypatch):

@@ -1,0 +1,533 @@
+import json
+from dataclasses import replace
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from pdf_support import Page, make_pdf
+
+from valor import printed
+from valor.model import Fact, Source, Status
+from valor.printed import (
+    PrintedMeasureError,
+    add_printed_measure,
+    catalogue,
+    printed_measures_for,
+    remove_printed_measure,
+    signed,
+    with_printed,
+)
+from valor.store import Company, Store
+
+LEI = "lei:959800TESTMERLIN0001"
+TODAY = date(2026, 12, 22)
+NOTE = "Amounts as presented in the consolidated annual accounts of the group."
+
+
+def page(title, *rows):
+    return Page(title=title, years=None, note=NOTE, rows=tuple((label, value, None) for label, value in rows))
+
+
+# page 1: loans by year in thousands; 2: bonds in millions; 3: a second calendar; 4: ratios and others;
+# 5: passages of words
+PAGES = [
+    page("Borrowings in thousands",
+         ("Loans falling due in the first year", "42,462"),
+         ("Loans falling due in the second year", "1,313"),
+         ("Loans falling due in the third year", "726,500"),
+         ("Total financial debt of the group", "4,967,543"),
+         ("Total debt equal to the maturities", "2,070,275")),
+    page("Bonds in millions",
+         ("Bonds falling due in the first year", "800"),
+         ("Bonds falling due in the second year", "500")),
+    page("Maturities in thousands",
+         ("Loans maturing within three years", "94,172"),
+         ("Notes falling due shortly after", "16,958"),
+         ("Other debts falling due then", "11,947"),
+         ("Bond extended after the close", "28,310")),
+    page("Key figures",
+         ("Average cost of the debt", "2.69%"),
+         ("Occupancy of the office portfolio", "96,23%"),
+         ("Loan to value of the group", "57,6 %"),
+         ("Weighted average diluted shares", "18.335.482"),
+         ("Change in value of the properties", "(406)"),
+         ("Revaluation of the investment property", "-493,846"),
+         ("Net asset value per share", "15.36"),
+         ("Net tangible assets of the shareholders", "8,660"),
+         ("A cost nobody can pay", "269%")),
+    page("Events and definitions",
+         ("On 4 February the bond was extended to December 2030", None),
+         ("On 4 February the bond was extended to December 2028", None),
+         ("On 4 February the bond was extended to December 2029", None),
+         ("The average cost is interest over mean debt", None),
+         ("Joint ventures are shown below the operating result", None),
+         ("On 4 February the bond was extended for longer", None)),
+]
+LOANS = ["Loans falling due in the first year 42,462", "Loans falling due in the second year 1,313",
+         "Loans falling due in the third year 726,500"]
+BONDS = ["Bonds falling due in the first year 800", "Bonds falling due in the second year 500"]
+CALENDAR = ["Loans maturing within three years 94,172", "Notes falling due shortly after 16,958",
+            "Other debts falling due then 11,947"]
+EXTENDED = "Bond extended after the close 28,310"
+EVENT = "On 4 February the bond was extended to December 2030"
+DEFINITION = "The average cost is interest over mean debt"
+COST = "Average cost of the debt 2.69%"
+TOTAL = "Total financial debt of the group 4,967,543"
+
+
+def facts(years=(2024, 2025)):
+    return [Fact(LEI, "revenue", y, f"{y}-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(1))
+            for y in years]
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = Store(tmp_path / "valor.sqlite")
+    s.upsert_company(Company(company_id=LEI, name="Merlin", ticker="MRL", currency="EUR"))
+    yield s
+    s.close()
+
+
+@pytest.fixture(scope="module")
+def pdf(tmp_path_factory):
+    return make_pdf(tmp_path_factory.mktemp("pdf") / "annual.pdf", PAGES)
+
+
+def add(store, pdf, measure="total_debt", **changes):
+    args = dict(company_id=LEI, measure=measure, fiscal_year=2025, pdf=pdf, facts=facts(), today=TODAY,
+                reporting_currency="EUR", reason="printed in the accounts")
+    if measure == "total_debt":
+        args |= dict(value="4967543", scale="thousands", page=1, quotes=[TOTAL])
+    return add_printed_measure(store, **(args | changes))
+
+
+def accepted(store, pdf, measure="total_debt", **changes):
+    """``add`` where a refusal is the failure of the test."""
+    try:
+        return add(store, pdf, measure, **changes)
+    except PrintedMeasureError as exc:
+        pytest.fail(f"refused: {exc.code}: {exc}")
+
+
+def refused(store, pdf, code, measure="total_debt", **changes):
+    before = printed_measures_for(store, LEI, include_removed=True)
+    with pytest.raises(PrintedMeasureError) as caught:
+        add(store, pdf, measure, **changes)
+    assert caught.value.code == code, str(caught.value)
+    assert printed_measures_for(store, LEI, include_removed=True) == before
+    return str(caught.value)
+
+
+def cost(**changes):
+    return dict(value="2.69", page=4, quotes=[COST], definition=DEFINITION, definition_page=5) | changes
+
+
+# ---- the catalogue -----------------------------------------------------------------------------------
+
+GROUPS = {
+    "debt": ["total_debt", "company_net_debt", "debt_due_3y", "average_debt_cost", "ltv",
+             "jv_net_debt_share"],
+    "result": ["fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains",
+               "epra_earnings", "shareholder_distributions", "rent_result", "development_result",
+               "development_one_off_sales", "development_margin"],
+    "value": ["nav", "nav_per_share", "diluted_shares", "occupancy", "development_inventory", "order_book"]}
+DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
+           "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
+           "occupancy", "development_inventory", "order_book"}
+EFFECTS = {"fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains",
+           "development_one_off_sales"}
+FRACTIONS = {"average_debt_cost", "ltv", "occupancy", "development_margin"}
+
+
+def test_the_catalogue_is_the_21_measures_of_the_spec():
+    found = catalogue()
+    assert len(found) == 21 and list(found) == [m for group in GROUPS.values() for m in group]
+    for group, ids in GROUPS.items():
+        assert [m for m, d in found.items() if d.group == group] == ids
+    assert {m for m, d in found.items() if d.needs_definition} == DEFINED
+    assert {m for m, d in found.items() if d.effect} == EFFECTS
+    assert {m for m, d in found.items() if d.unit == "fraction"} == FRACTIONS
+    assert {m for m, d in found.items() if d.unit == "shares"} == {"diluted_shares"}
+    assert {m for m, d in found.items() if d.unit == "per_share"} == {"nav_per_share"}
+    assert all(d.unit == "money" for m, d in found.items()
+               if m not in FRACTIONS | {"diluted_shares", "nav_per_share"})
+    assert all(d.id == m and d.label_es and d.read_by for m, d in found.items())
+
+
+@pytest.mark.xfail(strict=True, reason="the readers of the measures arrive with Tasks 4 and 6")
+def test_every_measure_of_the_catalogue_is_read_by_the_code():
+    src = Path(printed.__file__).parent
+    readers = [src / "metrics" / "real_estate.py", src / "metrics" / "blocks.py", src / "report.py"]
+    code = "".join(p.read_text(encoding="utf-8") for p in readers if p.is_file())
+    assert [m for m in catalogue() if f'"{m}"' not in code] == []
+
+
+# ---- one figure --------------------------------------------------------------------------------------
+
+def test_money_is_stored_in_units_of_the_reporting_currency(store, pdf):
+    row = add(store, pdf)
+    assert row.value == Decimal("4967543000") and str(row.value) == "4967543000"
+    assert row.currency == "EUR" and row.effect is None and row.active
+    assert row.printed == (printed.Part("4967543", 1, "thousands"),)
+    assert printed_measures_for(store, LEI) == [row]
+
+
+def test_the_entry_has_these_keys(store, pdf):
+    row = add(store, pdf)
+    assert row.as_entry() == {
+        "id": row.id, "measure": "total_debt", "fiscal_year": 2025, "value": "4967543000", "effect": None,
+        "currency": "EUR", "printed": [{"figure": "4967543", "page": 1, "scale": "thousands"}],
+        "quotes": [TOTAL], "definition": None, "definition_page": None, "basis": None, "appraiser": None,
+        "holders": None, "later": None, "pdf_sha256": row.pdf_sha256, "pdf_path": row.pdf_path,
+        "reason": "printed in the accounts"}
+    assert len(row.pdf_sha256) == 64 and row.pdf_path == str(pdf.resolve())
+
+
+def test_with_printed_puts_each_entry_under_its_year_and_measure(store, pdf):
+    company = store.company("MRL")
+    assert with_printed(company, []) is company
+    old = add(store, pdf, fiscal_year=2024)
+    row = add(store, pdf)
+    detail = with_printed(company, printed_measures_for(store, LEI)).detail["printed_measures"]
+    assert set(detail) == {"2024", "2025"} and detail["2024"]["total_debt"]["id"] == old.id
+    entry = detail["2025"]["total_debt"]
+    assert entry["value"] == "4967543000" and "pdf_path" not in entry and entry["id"] == row.id
+
+
+@pytest.mark.parametrize("measure, value, quote, stored", [
+    ("average_debt_cost", "2.69", COST, "0.0269"),
+    ("occupancy", "96.23", "Occupancy of the office portfolio 96,23%", "0.9623"),
+    ("ltv", "57.6", "Loan to value of the group 57,6 %", "0.576")])
+def test_a_percentage_is_typed_as_printed_and_stored_as_a_fraction(store, pdf, measure, value, quote,
+                                                                   stored):
+    row = add(store, pdf, measure, **cost(value=value, quotes=[quote]))
+    assert str(row.value) == stored and row.currency is None
+    assert row.printed == (printed.Part(value, 4, None),)
+
+
+def test_a_percentage_over_100_is_refused(store, pdf):
+    refused(store, pdf, "printed_measure_out_of_range", "average_debt_cost",
+            **cost(value="269", quotes=["A cost nobody can pay 269%"]))
+
+
+def test_a_percentage_takes_no_scale(store, pdf):
+    refused(store, pdf, "usage", "average_debt_cost", **cost(scale="thousands"))
+    assert add(store, pdf, "average_debt_cost", **cost(scale="units")).value == Decimal("0.0269")
+
+
+def test_diluted_shares_are_read_whole_and_are_whole(store, pdf):
+    quote = "Weighted average diluted shares 18.335.482"
+    row = add(store, pdf, "diluted_shares", value="18335482", scale="units", page=4, quotes=[quote])
+    assert row.value == Decimal("18335482") and row.currency is None
+    refused(store, pdf, "usage", "diluted_shares", fiscal_year=2024, value="18335482.5", scale="units",
+            page=4, quotes=[quote])
+
+
+@pytest.mark.parametrize("value, quote", [
+    ("406", "Change in value of the properties (406)"),
+    ("493846", "Revaluation of the investment property -493,846")])
+def test_the_minus_and_the_parentheses_are_not_the_sign_the_effect_is(store, pdf, value, quote):
+    common = dict(value=value, scale="thousands", page=4, quotes=[quote])
+    up = accepted(store, pdf, "fair_value_change", effect="raises", **common)
+    down = accepted(store, pdf, "fair_value_change", effect="lowers", fiscal_year=2024, **common)
+    assert up.value == down.value == Decimal(value) * 1000
+    assert signed(up.as_entry()) == Decimal(value) * 1000
+    assert signed(down.as_entry()) == -Decimal(value) * 1000
+
+
+def test_signed_of_a_figure_without_effect_is_the_figure(store, pdf):
+    assert signed(add(store, pdf).as_entry()) == Decimal("4967543000")
+
+
+def test_absent_has_a_passage_and_no_figure(store, pdf):
+    passage = "Joint ventures are shown below the operating result"
+    refused(store, pdf, "usage", "jv_result_in_operating_result", effect="absent", page=5, quotes=[])
+    refused(store, pdf, "usage", "jv_result_in_operating_result", effect="absent", page=5, quotes=[passage],
+            value="5")
+    refused(store, pdf, "usage", "jv_result_in_operating_result", effect="absent", page=5, quotes=[passage],
+            parts=["1@5", "2@5"])
+    row = add(store, pdf, "jv_result_in_operating_result", effect="absent", page=5, quotes=[passage])
+    assert row.value is None and row.currency is None and row.printed == (printed.Part(None, 5, None),)
+    assert signed(row.as_entry()) == 0
+
+
+def test_an_absent_defined_measure_needs_no_definition(store, pdf):
+    row = add(store, pdf, "development_one_off_sales", effect="absent", page=5,
+              quotes=["Joint ventures are shown below the operating result"])
+    assert row.definition is None
+
+
+@pytest.mark.parametrize("measure, changes", [
+    ("fair_value_change", dict(value="406", scale="thousands")),                     # no --effect
+    ("total_debt", dict(effect="raises")),                                           # an effect nobody asks
+    ("total_debt", dict(basis="nta")), ("total_debt", dict(appraiser="CBRE")),
+    ("total_debt", dict(holders="parent")),
+    ("total_debt", dict(value=None)), ("total_debt", dict(scale=None)), ("total_debt", dict(page=None)),
+    ("total_debt", dict(value="-4967543")), ("total_debt", dict(value="0")),
+    ("total_debt", dict(value="49,67,543")),
+    ("total_debt", dict(value="1.0005", scale="thousands")),
+    ("total_debt", dict(reason=" ")), ("total_debt", dict(fiscal_year=1899)),
+    ("total_debt", dict(quotes=[])), ("total_debt", dict(quotes=["Total 4,967,543"])),
+    ("total_debt", dict(definition="The average cost is interest over mean debt")),
+    ("total_debt", dict(later_until=2030)), ("total_debt", dict(scale="lakhs"))])
+def test_a_wrong_form_is_a_usage_error(store, pdf, measure, changes):
+    if measure == "fair_value_change":
+        changes = dict(page=4, quotes=["Change in value of the properties (406)"]) | changes
+    refused(store, pdf, "usage", measure, **changes)
+
+
+@pytest.mark.parametrize("changes, code", [
+    (dict(quotes=["Total financial debt of the group 4,967,544"]), "printed_measure_quote_not_on_page"),
+    (dict(value="967543"), "printed_measure_figure_not_quoted"),
+    (dict(page=9), "printed_measure_pdf_unreadable"),
+    (dict(fiscal_year=2020), "printed_measure_year_not_stored"),
+    (dict(measure="total_debts"), "printed_measure_unknown"),
+    (dict(currency="GBP"), "printed_measure_currency"),
+    (dict(reporting_currency=None), "printed_measure_currency"),
+    (dict(company_id="lei:nobody"), "printed_measure_unknown_company")])
+def test_a_refused_measure_writes_nothing(store, pdf, tmp_path, changes, code):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    measure = changes.pop("measure", "total_debt")
+    changes = dict(value="4967543", scale="thousands", page=1, quotes=[TOTAL],
+                   url="https://example.com/r.pdf", folder=folder) | changes
+    refused(store, pdf, code, measure, **changes)
+    assert store.conn.execute("SELECT count(*) FROM document").fetchone()[0] == 0
+    assert list(folder.iterdir()) == []
+
+
+def test_the_stated_currency_of_the_company_is_accepted(store, pdf):
+    assert add(store, pdf, currency="EUR").currency == "EUR"
+
+
+def test_a_page_with_no_text_layer_is_refused(store, tmp_path):
+    scan = make_pdf(tmp_path / "scan.pdf", [replace(PAGES[0], text_layer=False)])
+    refused(store, scan, "printed_measure_no_text_layer")
+
+
+def test_a_defined_measure_needs_its_definition_and_the_passage_on_its_page(store, pdf):
+    refused(store, pdf, "printed_measure_no_definition", "average_debt_cost",
+            **cost(definition=None, definition_page=None))
+    refused(store, pdf, "usage", "average_debt_cost", **cost(definition_page=None))
+    refused(store, pdf, "usage", "average_debt_cost", **cost(definition="Cost ... over debt"))
+    refused(store, pdf, "printed_measure_quote_not_on_page", "average_debt_cost",
+            **cost(definition_page=4))
+    row = add(store, pdf, "average_debt_cost", **cost())
+    assert row.definition == DEFINITION and row.definition_page == 5
+
+
+def test_one_active_entry_per_company_measure_and_year(store, pdf):
+    first = add(store, pdf)
+    refused(store, pdf, "printed_measure_exists")
+    removed = remove_printed_measure(store, LEI, first.id)
+    assert removed.removed_at and not removed.active and printed_measures_for(store, LEI) == []
+    second = add(store, pdf)
+    assert second.id != first.id and printed_measures_for(store, LEI) == [second]
+    assert [r.id for r in printed_measures_for(store, LEI, include_removed=True)] == [first.id, second.id]
+    with pytest.raises(PrintedMeasureError) as caught:
+        remove_printed_measure(store, LEI, first.id)
+    assert caught.value.code == "printed_measure_not_found"
+    with pytest.raises(PrintedMeasureError):
+        remove_printed_measure(store, "lei:other", second.id)
+
+
+# ---- parts -------------------------------------------------------------------------------------------
+
+def due(**changes):
+    return dict(parts=["94172@3", "16958@3", "11947@3"], scale="thousands", quotes=CALENDAR) | changes
+
+
+def test_parts_are_added_and_kept(store, pdf):
+    row = add(store, pdf, "debt_due_3y", **due())
+    assert row.value == Decimal("123077000")
+    assert row.printed == (printed.Part("94172", 3, "thousands"), printed.Part("16958", 3, "thousands"),
+                           printed.Part("11947", 3, "thousands"))
+
+
+def test_a_part_carries_its_own_scale_and_its_own_page(store, pdf):
+    parts = ["42,462@1:thousands", "1,313@1:thousands", "726,500@1:thousands", "800@2:millions",
+             "500@2:millions"]
+    row = add(store, pdf, "debt_due_3y", parts=parts, quotes=LOANS + BONDS)
+    assert row.value == Decimal("2070275000")
+    assert [(p.page, p.scale) for p in row.printed] == [(1, "thousands")] * 3 + [(2, "millions")] * 2
+
+
+@pytest.mark.parametrize("changes, code", [
+    # the part of page 2 is printed in no passage of that page
+    (dict(parts=["94172@3", "16958@2"]), "printed_measure_figure_not_quoted"),
+    (dict(parts=["94172@3", "16959@3"]), "printed_measure_figure_not_quoted"),
+    (dict(parts=["94172@3", "16958@3"], quotes=CALENDAR[:2] + ["This is on no page"]),
+     "printed_measure_quote_not_on_page"),
+    (dict(parts=["94172@3"]), "usage"),
+    (dict(parts=["94172@3"] * 9), "usage"),
+    (dict(value="5"), "usage"),
+    (dict(page=3), "usage"),
+    (dict(parts=["94172", "16958@3"]), "usage"),
+    (dict(parts=["94172@3:lakhs", "16958@3"]), "usage"),
+    (dict(scale=None), "usage")])
+def test_parts_that_do_not_hold_are_refused(store, pdf, changes, code):
+    refused(store, pdf, code, "debt_due_3y", **due(**changes))
+
+
+def test_parts_are_not_added_for_a_percentage(store, pdf):
+    refused(store, pdf, "usage", "ltv", **cost(value=None, page=None, parts=["2.69@4", "2.69@4"]))
+
+
+# ---- what happened after the close -------------------------------------------------------------------
+
+def later(**changes):
+    return due(quotes=CALENDAR + [EXTENDED], later="28310@3", later_quote=EVENT, later_page=5,
+               later_until=2030) | changes
+
+
+def test_later_is_kept_beside_the_figure_which_does_not_change(store, pdf):
+    row = add(store, pdf, "debt_due_3y", **later())
+    assert row.value == Decimal("123077000")
+    assert row.as_entry()["later"] == {
+        "amount": "28310000", "figure": "28310", "page": 3, "scale": "thousands", "quote": EVENT,
+        "quote_page": 5, "until": 2030}
+    assert printed_measures_for(store, LEI) == [row]
+
+
+def test_the_new_year_is_after_the_three_years(store, pdf):
+    def event(year):
+        return f"On 4 February the bond was extended to December {year}"
+
+    refused(store, pdf, "printed_measure_later_too_soon", "debt_due_3y",
+            **later(later_until=2028, later_quote=event(2028)))
+    assert add(store, pdf, "debt_due_3y",
+               **later(later_until=2029, later_quote=event(2029))).later.until == 2029
+
+
+@pytest.mark.parametrize("changes, code", [
+    (dict(later_quote=None), "usage"), (dict(later_page=None), "usage"), (dict(later_until=None), "usage"),
+    (dict(later=None), "usage"),
+    (dict(later="94172000@3"), "printed_measure_later_exceeds"),
+    (dict(later="28311@3"), "printed_measure_figure_not_quoted"),
+    (dict(later_quote="On 4 February the bond was extended for longer"), "printed_measure_year_not_quoted"),
+    (dict(later_page=4), "printed_measure_quote_not_on_page")])
+def test_a_later_that_does_not_hold_is_refused(store, pdf, changes, code):
+    if code == "printed_measure_later_exceeds":
+        changes |= dict(parts=None, value="11947", page=3, quotes=CALENDAR + [EXTENDED], later="28310@3")
+    refused(store, pdf, code, "debt_due_3y", **later(**changes))
+
+
+def test_later_is_of_debt_due_only(store, pdf):
+    refused(store, pdf, "usage", later="4967543@1", later_quote=EVENT, later_page=5, later_until=2030)
+
+
+# ---- the maturities against the total ----------------------------------------------------------------
+
+def total(value):
+    quote = {"2070275": "Total debt equal to the maturities 2,070,275", "4967543": TOTAL,
+             "726500": "Loans falling due in the third year 726,500"}[value]
+    return dict(value=value, quotes=[quote])
+
+
+def maturities():
+    return dict(parts=["42,462@1", "1,313@1", "726,500@1", "800@2:millions", "500@2:millions"],
+                scale="thousands", quotes=LOANS + BONDS)
+
+
+def test_the_debt_due_is_not_larger_than_the_total_in_either_order(store, pdf):
+    small = add(store, pdf, **total("726500"))
+    refused(store, pdf, "due_exceeds_total", "debt_due_3y", **maturities())
+    remove_printed_measure(store, LEI, small.id)
+    add(store, pdf, "debt_due_3y", **maturities())
+    refused(store, pdf, "due_exceeds_total", **total("726500"))
+    assert accepted(store, pdf, **total("2070275")).value == Decimal("2070275000")  # equal is accepted
+
+
+def test_the_total_of_another_year_says_nothing(store, pdf):
+    add(store, pdf, fiscal_year=2024, **total("726500"))
+    assert accepted(store, pdf, "debt_due_3y", **maturities()).value == Decimal("2070275000")
+
+
+# ---- nav ---------------------------------------------------------------------------------------------
+
+def nav(**changes):
+    return dict(value="8660", scale="millions", page=4,
+                quotes=["Net tangible assets of the shareholders 8,660"], definition=DEFINITION,
+                definition_page=5, basis="nta", appraiser="CBRE", holders="parent") | changes
+
+
+def test_nav_says_what_it_is(store, pdf):
+    row = add(store, pdf, "nav", **nav())
+    assert (row.basis, row.appraiser, row.holders) == ("nta", "CBRE", "parent")
+    assert row.value == Decimal("8660000000")
+
+
+@pytest.mark.parametrize("changes", [dict(holders=None), dict(basis=None), dict(appraiser=None),
+                                     dict(appraiser=" "), dict(basis="epra"), dict(holders="some")])
+def test_nav_without_what_it_is_is_refused(store, pdf, changes):
+    refused(store, pdf, "usage", "nav", **nav(**changes))
+
+
+def per_share(**changes):
+    return dict(value="15.36", page=4, quotes=["Net asset value per share 15.36"], definition=DEFINITION,
+                definition_page=5, basis="nta", appraiser="CBRE") | changes
+
+
+def test_nav_per_share_is_in_euros_and_has_no_holders(store, pdf):
+    refused(store, pdf, "usage", "nav_per_share", **per_share(holders="parent"))
+    refused(store, pdf, "usage", "nav_per_share", **per_share(basis=None))
+    refused(store, pdf, "per_share_currency_later", "nav_per_share", **per_share(reporting_currency="GBP"))
+    refused(store, pdf, "per_share_currency_later", "nav_per_share", **per_share(currency="GBP"))
+    refused(store, pdf, "per_share_currency_later", "nav_per_share",
+            **per_share(reporting_currency="GBP", currency="EUR"))  # nothing is converted
+    row = add(store, pdf, "nav_per_share", **per_share())
+    assert str(row.value) == "15.36" and row.currency == "EUR"
+
+
+# ---- the document ------------------------------------------------------------------------------------
+
+def test_the_pdf_is_stored_as_a_document_with_its_address(store, pdf, tmp_path):
+    folder, report = tmp_path / "docs", {}
+    folder.mkdir()
+    row = add(store, pdf, url="https://example.com/r.pdf", published="2026-10-29", folder=folder,
+              report=report)
+    assert report == {"document": "stored"}
+    assert store.conn.execute("SELECT url FROM document").fetchone()["url"] == f"pdf:{row.pdf_sha256}"
+    add(store, pdf, fiscal_year=2024, url="https://example.com/r.pdf", folder=folder, report=report)
+    assert report == {"document": "already stored"}
+    refused(store, pdf, "printed_measure_document_conflict", "debt_due_3y",
+            url="https://example.com/other.pdf", folder=folder, **due())
+
+
+def test_a_url_without_a_folder_is_refused(store, pdf):
+    refused(store, pdf, "printed_measure_no_folder", url="https://example.com/r.pdf")
+
+
+def test_a_refusal_after_the_copy_leaves_no_file(store, pdf, tmp_path):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    add(store, pdf)
+    refused(store, pdf, "printed_measure_exists", url="https://example.com/r.pdf", folder=folder)
+    assert list(folder.iterdir()) == []
+    assert store.conn.execute("SELECT count(*) FROM document").fetchone()[0] == 0
+
+
+def test_a_total_recorded_meanwhile_is_seen_under_the_write_lock(store, pdf, tmp_path, monkeypatch):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    real = printed._document
+
+    def racing(*args):  # another command records the total while this one copies its PDF
+        add(store, pdf, **total("726500"))
+        return real(*args)
+
+    monkeypatch.setattr(printed, "_document", racing)
+    with pytest.raises(PrintedMeasureError) as caught:
+        add(store, pdf, "debt_due_3y", url="https://example.com/r.pdf", folder=folder, **maturities())
+    assert caught.value.code == "due_exceeds_total"
+    assert [r.measure for r in printed_measures_for(store, LEI)] == ["total_debt"]
+    assert store.conn.execute("SELECT count(*) FROM document").fetchone()[0] == 0
+    assert list(folder.iterdir()) == []  # the copy this call made is gone
+
+
+def test_the_stored_row_reads_back_whole(store, pdf):
+    row = add(store, pdf, "debt_due_3y", now=datetime(2026, 12, 22, 9, 0), **later())
+    assert row.created_at == "2026-12-22T09:00:00"
+    raw = store.conn.execute("SELECT * FROM printed_measure").fetchone()
+    assert json.loads(raw["quotes"]) == CALENDAR + [EXTENDED] and raw["value"] == "123077000"
