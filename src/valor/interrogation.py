@@ -643,7 +643,7 @@ NOT_REMOVED = {"override": "override_not_removed", "basis_reading": "basis_readi
                "company_kind": "company_kind_not_removed",
                "printed_measures": "printed_measure_not_removed"}
 # The kinds whose removal changes what the next run calculates, not the facts a fetch stores.
-NO_FETCH = ("share_count", "own_cash", "printed_measures")
+NO_FETCH = ("share_count", "own_cash")
 # The characters of a cell per printed line, for the lines of the table (``report.row_lines``). The table
 # is printed on portrait pages at 8 pt, where the question column holds 62 to 73 characters a line
 # (measured on the five pages of the Golar LNG interrogation: 559 characters in 9 lines, 493 in 7, 1173

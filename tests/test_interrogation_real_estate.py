@@ -102,6 +102,7 @@ def mixed(tmp_path_factory):
 
 def test_report_tables_lists_the_kind_the_records_and_their_pdf(mixed):
     run = report_run(mixed)
+    assert "kind" in run and run["judgements"].get("company_kind")
     assert run["kind"]["kind"] == "developer" and run["kind"]["also"] == "property_owner"
     (kind,) = run["judgements"]["company_kind"]
     assert (kind["id"], kind["kind"], kind["also"], kind["reason"]) == (
@@ -139,6 +140,7 @@ def test_a_general_company_lists_only_the_total_debt_it_can_quote(tmp_path):
          "--definition-page", "5")
     run = report_run(tmp_path)
     assert [r["measure"] for r in run["judgements"]["printed_measures"]] == ["total_debt"]
+    assert "kind" in run and run["judgements"].get("company_kind")
     (kind,) = run["judgements"]["company_kind"]  # an ordinary company by hand is a judgement too
     assert kind["kind"] == "general" and run["kind"]["kind"] == "general"
 

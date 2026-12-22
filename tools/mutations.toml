@@ -35271,3 +35271,163 @@ old = "        said += f\" J (respondido a mano: "
 new = "        said += f\" (respondido a mano: "
 tests = ["tests/test_report_real_estate.py"]
 note = "a kind answered by hand is not marked a judgement"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/judgements.py"
+old = "if found.key in of_a_business and found.key not in theirs:"
+new = "if False:"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a key of another business is accepted"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/judgements.py"
+old = "if business in (kind.get(\"kind\"), kind.get(\"also\")) for key in keys)"
+new = "if business == kind.get(\"kind\") for key in keys)"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a mixed company loses the keys of its second business"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/delivery.py"
+old = "for key in (*REQUIRED_JUDGEMENTS, *keys_of(run)):"
+new = "for key in REQUIRED_JUDGEMENTS:"
+tests = ["tests/test_check_delivery.py"]
+note = "the judgements of a property company are not required"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/runfile.py"
+old = "if found or name not in OPTIONAL_JUDGEMENT_KINDS},"
+new = "},"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "the run of a general company gains the new keys"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/runfile.py"
+old = "**({\"kind\": kind} if kind else {}),"
+new = ""
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "the run does not say the kind"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/cli.py"
+old = "if kind.kind != GENERAL or r.measure == TOTAL_DEBT]"
+new = "]"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a general company lists measures it cannot quote"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/cli.py"
+old = "[*counts, *owns, *printed])"
+new = "[*counts, *owns])"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "the pdf of a printed measure is no document of the run"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/cli.py"
+old = "if not kind.set_by_hand:\n        return []"
+new = "return []"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a kind answered by hand is not judged"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "{GROUPS.index(item[\"group\"]) + 1 for item in found[key]} if kind == \"printed_measures\""
+new = "{item[\"id\"] for item in found[key]} if kind == \"printed_measures\""
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "one question per measure, not per group"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "if not falls:\n        return [Problem(\"falls_missing\""
+new = "if not falls:\n        return []\n        return [Problem(\"falls_missing\""
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a verdict against a group names nothing"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "if not (of_group and r.get(\"verdict\") == \"no_respaldada\"):"
+new = "if not of_group:"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "falls on a supported round are read"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "if GROUPS.index(e[\"group\"]) + 1 == item.get(\"id\")}"
+new = "}"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a record of another group may fall"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "and not _falls(q):  # a group emptied"
+new = "and True:  # a group emptied"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a group emptied by its falls counts against the cap"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "finals[q.get(\"id\")][0] != \"no_lo_se\" and not _falls(q):"
+new = "finals[q.get(\"id\")][0] != \"no_lo_se\":"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a group emptied by its falls makes its question stale"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "(entry[\"id\"] in fallen or (not fallen and outcome == \"no_lo_se\"))"
+new = "entry[\"id\"] in fallen"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a group withdrawn without names keeps its measures"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "(entry[\"id\"] in fallen or (not fallen and outcome == \"no_lo_se\"))"
+new = "(entry[\"id\"] in fallen or outcome == \"no_lo_se\")"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "one measure falling takes the whole group"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "return mark not in audited or f\"| {said}{mark}\" in audited"
+new = "return True"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "another answer of the kind is not a removal"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "return sorted(set(found)) if"
+new = "return found[:1] if"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "only the first page of a record is a source"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcopy.py"
+old = "\"printed_measures\": (\"printed-measure\", \"printed measure\")}"
+new = "}"
+tests = ["tests/test_audit_copy.py"]
+note = "the path of a printed measure travels to the auditor"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcopy.py"
+old = "db.execute(\"UPDATE printed_measure SET pdf_path"
+new = "db.execute(\"SELECT '' -- "
+tests = ["tests/test_audit_copy.py"]
+note = "the copied store keeps the path of the user's pdf"
