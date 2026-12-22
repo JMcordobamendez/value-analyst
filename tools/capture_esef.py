@@ -17,6 +17,7 @@ refused: trim more, or capture fewer years, never commit a large fixture by acci
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -47,6 +48,8 @@ def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir
     parser.add_argument("--as-of", required=True, help="keep only what was added on or before this day")
     parser.add_argument("--terms", required=True, help="the terms of use of the sources, as read today")
     parser.add_argument("--max-mb", type=float, default=3.0)
+    parser.add_argument("--work", type=Path, help="keep the downloads in this folder, so that a second run "
+                        "after a cut connection goes on from there; delete it yourself afterwards")
     args = parser.parse_args(argv)
     if not _NAME.fullmatch(args.name) or not is_lei(args.lei):
         print("capture_esef: NAME is capitals and digits, LEI a valid LEI", file=sys.stderr)
@@ -64,7 +67,7 @@ def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir
     bodies: dict[str, bytes] = {}
     where = args.lei
     hashes: list[str] = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with contextlib.nullcontext(args.work) if args.work else tempfile.TemporaryDirectory() as tmp:
         fetcher = CachedFetcher(Path(tmp), user_agent=USER_AGENT, transport=transport,
                                 min_interval=min_interval)
         try:

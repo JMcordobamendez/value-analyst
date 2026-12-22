@@ -25,7 +25,7 @@ from valor.esef.client import BASE, URL_FILINGS, USER_AGENT, EsefClient, absolut
 from valor.esef.fixtures import trim_package, trim_report, trim_xbrl_json
 from valor.esef.pipeline import fetch_esef
 from valor.gleif import URL_ISINS, URL_RECORD
-from valor.http import CachedFetcher
+from valor.http import CachedFetcher, FetchError
 from valor.store import Store
 
 TERMS = "terms read on the day of the capture"
@@ -215,6 +215,26 @@ def test_the_requests_are_spaced_by_the_interval_given(capture, tmp_path, monkey
     assert capture.main(["EJEMPLO", LEI, "--as-of", "2026-10-31", "--terms", TERMS], transport=site(),
                         golden_dir=tmp_path, min_interval=0.37) == 0
     assert seen == [0.37]
+
+
+def test_with_a_work_folder_a_second_run_goes_on_after_a_cut_connection(capture, tmp_path, capsys):
+    inner, cut = site(), []
+    second = BASE + filing_item(date(2025, 12, 31))["attributes"]["package_url"]
+
+    def transport(url, headers):
+        if url == second and not cut:
+            cut.append(url)
+            raise FetchError(url, "the connection was cut")
+        return inner(url, headers)
+    argv = ["EJEMPLO", LEI, "--as-of", "2026-10-31", "--terms", TERMS, "--work", str(tmp_path / "work")]
+    out = tmp_path / "golden"
+    assert capture.main(argv, transport=transport, golden_dir=out, min_interval=0) == 1
+    assert "the connection was cut" in capsys.readouterr().err and not (out / "EJEMPLO").exists()
+    before = [u for u, _ in inner.asked]
+    assert capture.main(argv, transport=transport, golden_dir=out, min_interval=0) == 0
+    again = [u for u, _ in inner.asked[len(before):]]
+    assert second in again and not [u for u in again if u in before]  # nothing downloaded twice
+    assert (out / "EJEMPLO" / "CAPTURED.txt").exists()
 
 
 @pytest.mark.parametrize("status", [403, 429])
