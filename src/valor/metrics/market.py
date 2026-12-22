@@ -18,6 +18,7 @@ from valor.calc import MARKET, Grid, NotMeaningful, Val, calc, div, missing
 from valor.fx import FxBook, convert
 from valor.metrics.blocks import financial_debt, leases, liquid, own_cash
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
+from valor.quote import figures_by_session, later_sessions
 from valor.store import Company, QuoteRow
 
 STALE_SHARE_DAYS = 183  # six months
@@ -160,8 +161,19 @@ def _lagged(val: Val, lag: dict[str, str]) -> Val:
                    detail={**val.detail, "xbrl_lag": lag})
 
 
+def _aged(price: Val, quote: QuoteRow | None, today: date) -> Val:
+    """The price with its age in days and whether there are sessions after it: by the calendar, or because
+    the source has already given a later one."""
+    if price.value is None:
+        return price
+    when = date.fromisoformat(quote.price_date)
+    later = later_sessions(when, today) or any(
+        day > quote.price_date for day in figures_by_session(quote.detail))
+    return replace(price, detail={**price.detail, "days_old": (today - when).days, "later_sessions": later})
+
+
 def build_market(company: Company, quote: QuoteRow | None, fx: FxBook, today: date) -> Market:
-    price = _price(company, quote, fx)
+    price = _aged(_price(company, quote, fx), quote, today)
     when = date.fromisoformat(quote.price_date) if quote and quote.price_date else None
     shares = _shares(company, when or today)
     lag = (company.detail or {}).get("xbrl_lag")

@@ -111,7 +111,8 @@ def _quote_block(quote: QuoteRow | None) -> dict[str, Any] | None:
         sources = {name: {k: v for k, v in found.items() if k != "price"}
                    for name, found in sources.items()}
     return {"status": quote.status, "price": quote.price, "currency": quote.currency,
-            "price_date": quote.price_date, "fetched_at": quote.fetched_at,
+            # a row stored again for a new figure of the source keeps the day the price was given
+            "price_date": quote.price_date, "fetched_at": quote.detail.get("given_at") or quote.fetched_at,
             "adr_ratio": quote.adr_ratio,
             "reason": mk.shown_reason(quote.status, quote.detail.get("reason")),
             "errors": quote.detail.get("errors") or {}, "notes": quote.detail.get("notes") or [],

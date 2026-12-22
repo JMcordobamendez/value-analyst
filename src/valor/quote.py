@@ -130,12 +130,20 @@ def session_is_complete(day: date, at: datetime) -> bool:
     return day == local.date() and local.time() >= SESSION_COMPLETE_FROM
 
 
-def later_sessions(after: date, at: datetime) -> bool:
-    """Whether a weekday session has ended since that of ``after``. Holidays are not known, and the hours are
-    those of a US exchange for every company: enough to say that a price is no longer the latest."""
-    days = (at.astimezone(EXCHANGE_TZ).date() - after).days
-    since = (after + timedelta(days=n) for n in range(1, days + 1))
-    return any(day.weekday() < 5 and session_is_complete(day, at) for day in since)
+def later_sessions(after: date, today: date) -> bool:
+    """Whether a weekday has passed between that of ``after`` and ``today``, neither counted. The day of
+    ``today`` is left out because nothing here knows the hours of the company's exchange, and holidays are
+    not known either: enough to say that a price is no longer the latest."""
+    return any((after + timedelta(days=n)).weekday() < 5 for n in range(1, (today - after).days))
+
+
+def figures_by_session(detail: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every figure of Alpha Vantage a stored quote carries, by its session: ``figures``, and the one of its
+    ``sources``."""
+    found = dict(detail.get("figures") or {})
+    if seen := (detail.get("sources") or {}).get("alphavantage"):
+        found.setdefault(seen["price_date"], seen)
+    return found
 
 
 def _check_symbol(returned: Any, asked: str | None) -> None:

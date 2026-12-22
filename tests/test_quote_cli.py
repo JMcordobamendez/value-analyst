@@ -580,13 +580,14 @@ def test_offline_keeps_the_hand_price_and_the_tables_print_its_date(capsys, env,
     assert out["quote"]["status"] == "manual" and out["kept"]["later_sessions"] is True
     assert stored(env).price is not None and rows(env) == 1
     code, text = run(capsys, env, "report-tables", "ACME")
-    assert code == 0 and "cotización del 2026-10-20" in text
+    assert code == 0 and "cotización del 2026-10-20 (de hace 10 días; ha habido sesiones después)" in text
+    assert "precio de hoy" not in text and "Ratios al precio del 2026-10-20" in text
 
 
 @pytest.mark.parametrize(("day", "hour", "later"), [(23, 22, False), (25, 22, False), (26, 10, False),
-                                                    (26, 22, True)],
-                         ids=["same_evening", "sunday", "monday_morning", "monday_close"])
-def test_a_later_session_is_a_weekday_that_has_closed_since(capsys, env, monkeypatch, day, hour, later):
+                                                    (26, 22, False), (27, 10, True)],
+                         ids=["same_evening", "sunday", "monday_morning", "monday_close", "tuesday"])
+def test_a_later_session_is_a_weekday_that_has_passed_since(capsys, env, monkeypatch, day, hour, later):
     on(monkeypatch, 24)
     run(capsys, env, "fetch", "ACME", "--years", "3")
     run(capsys, env, "quote", "ACME", "--price", "12", "--date", "2026-10-23", "--currency", "USD",
@@ -611,7 +612,7 @@ def test_a_newer_close_with_nothing_to_compare_keeps_the_hand_price_and_stores_t
     row = stored(online)
     assert str(row.price) == "12.52" and row.price_date == "2026-10-20"
     assert row.detail["sources"]["alphavantage"]["price"] == "12.5"  # what the price was checked against
-    assert row.detail["later_sources"]["alphavantage"]["price"] == "14.75"
+    assert row.detail["figures"]["2026-10-26"]["price"] == "14.75"
     count = rows(online)
     run(capsys, online, "quote", "ACME")  # the same figure again: nothing to add
     assert rows(online) == count
@@ -619,7 +620,7 @@ def test_a_newer_close_with_nothing_to_compare_keeps_the_hand_price_and_stores_t
                    "--currency", "USD", "--source", "Google Finance")[1]
     check = out["quote"]["detail"]["confirmation"]
     assert (check["checked_against"], check["alphavantage_price"]) == ("alphavantage", "14.75")
-    assert "later_sources" not in out["quote"]["detail"]
+    assert out["quote"]["detail"]["sources"]["alphavantage"]["price"] == "14.75"  # what it was compared with
 
 
 def test_a_newer_session_is_said_even_if_the_calendar_shows_none(capsys, online, monkeypatch):
@@ -644,13 +645,14 @@ def test_the_figure_of_the_same_session_is_kept_for_a_price_given_before_any_fet
     assert out["quote"]["detail"]["confirmation"]["checked_against"] == "alphavantage"
 
 
-def test_an_older_figure_never_replaces_the_one_already_seen(capsys, online, monkeypatch):
+def test_a_figure_of_an_older_session_is_kept_beside_the_newer_one(capsys, online, monkeypatch):
     fetched_and_asked(capsys, online, monkeypatch)
     run(capsys, online, "quote", "ACME", "--price", "12.52", *HAND)
-    before = stored(online)
     answer(monkeypatch, TIME_SERIES_DAILY=av_daily(("2026-10-19", "12.10"), symbol="ACME"))
     out = run_json(capsys, online, "quote", "ACME")[1]
-    assert out["quote"]["status"] == "manual" and stored(online) == before
+    assert out["quote"]["status"] == "manual" and out["kept"]["later_sessions"] is False
+    assert sorted(stored(online).detail["figures"]) == ["2026-10-19", "2026-10-20"]
+    assert stored(online).detail["sources"]["alphavantage"]["price_date"] == "2026-10-20"
 
 
 def test_a_fetch_with_another_ads_ratio_is_stored_so_the_ratio_can_be_changed(
@@ -670,3 +672,75 @@ def test_a_fetch_whose_sources_disagree_is_stored_as_before(capsys, online, monk
         {"sources": {}, "errors": {}, "notes": [], "reason": "price_mismatch:a=1,b=2"}))
     out = run_json(capsys, online, "quote", "ACME")[1]
     assert out["quote"]["status"] == "disagree" and stored(online).price is None
+
+
+# ---- the review of the kept price ---------------------------------------------------------------
+
+
+def newer_fetch(capsys, env, monkeypatch, day=27, *bars):
+    on(monkeypatch, day)
+    answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*(bars or NEWER), symbol="ACME"))
+    return run_json(capsys, env, "quote", "ACME")[1]
+
+
+def test_an_earlier_day_typed_again_is_still_compared_with_the_figure_of_that_day(
+        capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)
+    run(capsys, online, "quote", "ACME", "--price", "12.52", *HAND)
+    newer_fetch(capsys, online, monkeypatch)
+    out = run_json(capsys, online, "quote", "ACME", "--price", "125.20", *HAND)[1]
+    assert out["quote"]["status"] == "disagree"
+    newer_fetch(capsys, online, monkeypatch, 28)  # a fetch after a disagreement does not drop the figures
+    out = run_json(capsys, online, "quote", "ACME", "--price", "12.52", *HAND)[1]
+    assert out["quote"]["detail"]["confirmation"].get("alphavantage_price") == "12.5"
+    assert out["quote"]["detail"]["sources"]["alphavantage"]["price_date"] == "2026-10-20"
+
+
+def test_a_kept_price_that_the_figure_of_its_own_day_contradicts_is_warned(capsys, online, monkeypatch):
+    given(capsys, online, price="125.20")
+    out = newer_fetch(capsys, online, monkeypatch, 22, *BARS)
+    assert out["quote"]["price"] == "125.20" and out["kept"]["disagrees_with_source"] is True
+    assert "WARNING" in out["hint"] and "differs from Alpha Vantage's close of 2026-10-20" in out["hint"]
+    assert "12.5 " not in out["hint"] and "12.50" not in out["hint"]
+
+
+def test_a_kept_price_that_agrees_or_has_no_figure_of_its_day_is_not_warned(capsys, online, monkeypatch):
+    given(capsys, online, "--adr-ratio", "2", price="12.52")
+    answer(monkeypatch, TIME_SERIES_DAILY=LIMIT)
+    out = run_json(capsys, online, "quote", "ACME", "--adr-ratio", "2")[1]  # no figure
+    assert out["kept"]["disagrees_with_source"] is False and "WARNING" not in out["hint"]
+    on(monkeypatch, 22)
+    answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*BARS, symbol="ACME"))
+    out = run_json(capsys, online, "quote", "ACME")[1]
+    assert out["kept"]["disagrees_with_source"] is False and "WARNING" not in out["hint"]
+
+
+def test_the_first_step_without_a_ratio_keeps_the_price_of_an_ads_and_names_its_ratio(
+        capsys, online, monkeypatch):
+    given(capsys, online, "--adr-ratio", "2")
+    on(monkeypatch, 27)
+    answer(monkeypatch, TIME_SERIES_DAILY=PREMIUM, GLOBAL_QUOTE=av_quote(latest="2026-10-27", symbol="ACME"))
+    out = run_json(capsys, online, "quote", "ACME")[1]
+    assert (out["quote"]["status"], out["quote"]["price"]) == ("manual", "6.26")
+    assert "--adr-ratio 2" in out["hint"]
+    assert any("premium endpoint" in note for note in out["kept"]["notes"])
+
+
+def test_a_failed_fetch_still_names_the_day_already_seen(capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)
+    run(capsys, online, "quote", "ACME", "--price", "12.52", *HAND)
+    newer_fetch(capsys, online, monkeypatch)
+    answer(monkeypatch, TIME_SERIES_DAILY=LIMIT)
+    out = run_json(capsys, online, "quote", "ACME")[1]
+    assert "--date 2026-10-26" in out["hint"] and out["kept"]["later_sessions"] is True
+
+
+def test_the_row_stored_for_a_new_figure_keeps_the_day_the_price_was_given(capsys, online, monkeypatch):
+    given(capsys, online)
+    at = stored(online).fetched_at
+    out = newer_fetch(capsys, online, monkeypatch)
+    assert rows(online) == 2 and out["quote"]["fetched_at"] == at
+    out = newer_fetch(capsys, online, monkeypatch, 29, *NEWER, ("2026-10-28", "15.00"))
+    assert rows(online) == 3 and out["quote"]["fetched_at"] == at
+    metrics = run_json(capsys, online, "metrics", "ACME")[1]
+    assert metrics["market"]["quote"]["fetched_at"] == at

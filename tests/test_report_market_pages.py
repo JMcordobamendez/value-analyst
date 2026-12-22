@@ -17,7 +17,9 @@ from valor.report import BLOCK_BUDGET, MARKET_BUDGET, block_lines, market_table,
 
 # sha256 of ``market_table(run())`` as it was printed before the table was paged, but for the one label
 # the final review unified (the with-leases normalised yield): a table that fits is still that text.
-UNPAGED_SHA256 = "5d346021de1d7e761b4e5298acf40287eba9be8813884b058722bed7e0102cd4"
+# Moved by the review of the kept price (was 5d346021...): the quote of ``run()`` is five days old with
+# sessions after it, so the title gives its date and the price line its age; no other line differs.
+UNPAGED_SHA256 = "1b0219c349ad6363736f134628939abdcd3045d43ca617bb25dfa000b3412f16"
 OWN_CASH_TWIN = "(solo caja propia)"
 
 

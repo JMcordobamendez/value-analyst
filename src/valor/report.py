@@ -412,6 +412,28 @@ def _summary_funds_notes(analysis: dict[str, Any]) -> list[str]:
     return [*client_funds_notes(analysis), *([unread] if unread else [])]
 
 
+# What follows the date of a price with sessions after it; the PDF footer reads it back from the note
+OLD_PRICE_ES = "cotización del {date} (de hace {days} {unit}; ha habido sesiones después)"
+OLD_PRICE = re.compile(r"cotización del (\d{4}-\d{2}-\d{2}) "
+                       r"\(de hace -?\d+ días?; ha habido sesiones después\)")
+
+
+def _quoted_on(price: dict[str, Any], date_: str) -> str:
+    """«cotización del D», with its age when there are sessions after that day."""
+    detail = price.get("detail") or {}
+    if not detail.get("later_sessions"):
+        return f"cotización del {date_}"
+    days = detail["days_old"]
+    return OLD_PRICE_ES.format(date=date_, days=days, unit="día" if days == 1 else "días")
+
+
+def _ratios_title(market: dict[str, Any], tail: str = "") -> str:
+    """«a precio de hoy» only while no session has followed that of the price."""
+    detail = (market.get("price") or {}).get("detail") or {}
+    at = f"al precio del {detail['price_date']}" if detail.get("later_sessions") else "a precio de hoy"
+    return f"Ratios {at}{tail}"
+
+
 def _short_price_line(analysis: dict[str, Any]) -> list[str]:
     """The one price line of the summary: the price, its date and the two doubts worth the words."""
     market = analysis["market"]
@@ -424,7 +446,7 @@ def _short_price_line(analysis: dict[str, Any]) -> list[str]:
     currency = (price.get("detail") or {}).get("currency") or analysis["currency"]  # the engine converts
     line = f"Precio: {spanish(Decimal(str(price['value'])), 2)} {currency}"
     if quote.get("price_date"):
-        line += f", cotización del {quote['price_date']}"
+        line += f", {_quoted_on(price, quote['price_date'])}"
     return [f"{line}; {', '.join(doubts)}" if doubts else line]
 
 
@@ -1170,7 +1192,7 @@ def _price_line(analysis: dict[str, Any], cells: Iterable[dict[str, Any] | None]
     if "price_given_by_hand" in codes and (read_from := (price.get("detail") or {}).get("read_from")):
         parts.append(f"fuente indicada al darlo: {clean(str(read_from))}")  # where he says he read it
     if quote.get("price_date"):
-        parts.insert(0, f"cotización del {quote['price_date']}")
+        parts.insert(0, _quoted_on(price, quote["price_date"]))
     out = [f"Precio: {'; '.join(parts)}"] if parts else []
     lag = analysis.get("xbrl_lag")
     if lag:
@@ -1357,9 +1379,9 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
              *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis)]
     if unread := unread_assets_note(analysis):
         extra.append(unread)
-    return paged("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"], rows,
-                 extra, ends, budget=MARKET_BUDGET if budget is None else budget,
-                 first_year=first_year, prepare=prepare)
+    title = f"{_ratios_title(market)} ({analysis['currency']})"
+    return paged("market", title, ["Ratio", "Valor"], rows, extra, ends,
+                 budget=MARKET_BUDGET if budget is None else budget, first_year=first_year, prepare=prepare)
 
 
 def market_table(analysis: dict[str, Any]) -> str:
@@ -1471,8 +1493,8 @@ def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str
              *(_official_count_line(market) if (market["shares"].get("detail") or {}).get("source")
                else [f"Acciones: recuento de la portada del {clean(count_date)}"] if count_date else []),
              *_balance_lines(ev_based)]
-    return table("latest_market", f"Ratios a precio de hoy sobre los últimos doce meses "
-                                  f"({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)
+    title = _ratios_title(analysis["market"], " sobre los últimos doce meses")
+    return table("latest_market", f"{title} ({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)
 
 
 def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> dict[str, str]:
