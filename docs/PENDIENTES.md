@@ -342,8 +342,6 @@ dejarlo es el de cada línea.
 
 Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abierto, por orden de peso:
 
-- **`check-pdf` contesta `footer_wrong` con un nombre de empresa largo** (`pdfcheck.py`). Coste: esa empresa no se
-  puede entregar (visto con IBM). Arreglar pronto.
 - **Páginas medio vacías.** Las tablas se cortan contando líneas, y las líneas no miden lo mismo (fila 12 pt, línea
   partida 9,6, nota al pie 8,4). Arreglo: estimar la altura en puntos contra la de la página. La rama
   `fix/portrait-pages` queda aparcada: solo ahorraba una página. También vio que las reexpresiones y los estados de
@@ -356,13 +354,16 @@ Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abier
 - **Comparables:** no se sabe si la SEC acepta `valor snapshot` para el informe de un rival.
 - **`wc_change`:** la tolerancia rechaza cifras pequeñas redondeadas, y acepta el signo contrario si impuestos más
   intereses suman el doble de la variación. Coste: un hueco de más, o una casualidad rara.
-- **Fecha del precio:** la del pie se lee de cualquier frase de la nota y no de `run["tables"]`; un festivo cuenta como
-  sesión; el aviso no dice que una fecha es deducida; `compare` no lleva la antigüedad.
+- **Fecha del precio:** un festivo cuenta como sesión; el aviso no dice que una fecha es deducida; `compare` no lleva
+  la antigüedad.
+- **Pie del PDF:** un nombre con una sola palabra de unas 40 mayúsculas, o que parta tras «!», «?» o «|», todavía da
+  `footer_wrong` (falla hacia el lado seguro); `check-pdf` no comprueba la fecha del precio.
+- **Deuda total de un override sin parte corriente:** con `LongTermDebt` 5.000 sin `lt_debt_current` y `DebtCurrent`
+  800 (300 de pagarés y 500 de vencimientos) la deuda sale 5.000 con J, y no 5.300. Solo afecta a overrides.
 
 ## 8. REIT y promotoras residenciales (diseño cerrado, sin construir)
 
-Diseño y plan en la rama `feat/real-estate`. Pruebas previstas: Merlin y Grupo Insur. Antes van dos arreglos del
-motor, la deuda sin etiquetar (`fix/untagged-debt`) y los nombres de conceptos NIIF (`fix/ifrs-names`).
+Diseño y plan en la rama `feat/real-estate`. Pruebas previstas: Merlin y Grupo Insur.
 
 ## Pruebas con empresas reales
 
