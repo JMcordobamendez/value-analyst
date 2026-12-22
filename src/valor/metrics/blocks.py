@@ -158,12 +158,12 @@ def financial_debt(g: Grid, y: int) -> Val:
     name = f"financial_debt@{y}"
     if (unread := unread_debt(g, y)) is not None:
         return missing(name, unread.reason)
-    if _no_balance_sheet(g, y):  # nothing to read the debt from: never a zero
-        return missing(name, "no_balance_sheet_figures")
     short, long_ = g.v("st_debt", y), g.v("lt_debt", y)
     if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED and debt_interest_reported(g, y):
         return missing(name, f"missing_input:st_debt+lt_debt@{y}"
                              "(not_tagged_but_interest_expense_reported)")
+    if _no_balance_sheet(g, y):  # nothing to read the debt from: never a zero
+        return missing(name, "no_balance_sheet_figures")
     _, by_leases, slight = _excess_over_read(g, y)
     notes = [note for note, said in (("debt_total_explained_by_leases", by_leases),
                                      ("debt_total_slightly_above", slight)) if said]
