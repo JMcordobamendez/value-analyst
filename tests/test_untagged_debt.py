@@ -3,10 +3,18 @@ never a partial figure. All through ``fetch`` and the read commands, on syntheti
 
 import json
 from dataclasses import replace
+from datetime import date
+from decimal import Decimal
 
 import pytest
 
+from valor import latest
+from valor.chart import load_us_gaap
 from valor.cli import main
+from valor.debtsigns import DETAIL_KEY, NOTE_KEY, OTHER_DEBT_NOTE
+from valor.metrics.blocks import other_debt_concepts
+from valor.model import Fact, Flag, Source, Status
+from valor.report import override_why
 from valor.store import Store
 
 from factories import ACME_CIK, facts_payload, seed_sec, seed_tickers
@@ -481,6 +489,76 @@ def test_the_judgements_of_the_debt_are_printed_under_the_figure(code):
     assert notes.items == [cell_sentence(code)] and "_" not in notes.items[0]
 
 
+@pytest.mark.parametrize("fixture,concept,debt", [
+    # a total below the part cannot hold it
+    (lambda: company({"LongTermDebt": 800, "LoansPayable": 900}), "us-gaap:LoansPayable", 900),
+    (lambda: ifrs({"NotesAndDebenturesIssued": 800, "LoansReceived": 900}), "ifrs-full:LoansReceived", 900),
+    # a schedule above the long-term debt read is of more debt
+    (lambda: company({"SeniorNotes": 600, "DebtCurrent": 90,
+                      "LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo": 500,
+                      "LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive": 700}),
+     "us-gaap:SeniorNotes", 690),
+    # the notes are a total of the notes only: the loans beside them are other debt
+    (lambda: ifrs({"NotesAndDebenturesIssued": 800, "LoansReceived": 500}),
+     "ifrs-full:NotesAndDebenturesIssued", 800),
+])
+def test_no_unread_debt_larger_than_the_figure_goes_without_a_note(capsys, tmp_path, fixture, concept, debt):
+    run = fetch(capsys, tmp_path, fixture())
+    override(run, concept)
+    assert_figure(figure(run, "financial_debt"), debt, "debt_other_concepts_unread")
+    assert run("gaps", "DEBT").get("debt_concepts_unread"), concept
+
+
+@pytest.mark.parametrize("last", [200, 212])  # principal: up to 2 % above the carrying amount is the same
+def test_a_schedule_that_fits_in_the_long_term_debt_is_not_other_debt(capsys, tmp_path, last):
+    run = fetch(capsys, tmp_path, company({
+        "SeniorNotes": 600, "LongTermDebtMaturitiesRepaymentsOfPrincipalInYearTwo": 400,
+        "LongTermDebtMaturitiesRepaymentsOfPrincipalAfterYearFive": last}))
+    override(run, "us-gaap:SeniorNotes")
+    assert "debt_other_concepts_unread" not in figure(run, "financial_debt").get("notes", [])
+
+
+def test_the_interim_covered_by_the_override_carries_the_note_of_the_annual(capsys, tmp_path):
+    later = q1_balance(SeniorNotes=610, DebtCurrent=90)
+    run = fetch(capsys, tmp_path, company({"SeniorNotes": 600, "LoansPayable": 500, "DebtCurrent": 90},
+                                          extra=later))
+    override(run, "us-gaap:SeniorNotes", to="2022-03-31")
+    cell = run("latest", "DEBT")["balance_sheet"]["financial_debt"]
+    assert_figure(cell, 700, "debt_other_concepts_unread")
+
+
+@pytest.mark.parametrize("own", [{}, {NOTE_KEY: "total_without_current_debt"}])
+def test_the_interim_takes_the_signs_of_the_annual_with_the_note(own):
+    signs = [{"concept": "us-gaap:LoansPayable", "value": "500000000", "kind": "balance"}]
+    end = date(2022, 3, 31)
+
+    def debt(year, day, **kwargs):
+        return Fact("c", "lt_debt", year, day, Source.SEC_XBRL, Status.OFFICIAL, value=Decimal(M),
+                    concept="us-gaap:SeniorNotes", **kwargs)
+
+    annual = debt(2021, "2021-12-31", detail={"override_id": 1, NOTE_KEY: OTHER_DEBT_NOTE, DETAIL_KEY: signs})
+    now = debt(2022, end.isoformat(), detail={"override_id": 1, **own})
+    grid = latest._balance([now], end, load_us_gaap()[0], 3, {"lt_debt": annual})
+    assert other_debt_concepts(grid, latest.SYNTHETIC_YEAR) == signs  # it beats the netting's own note
+    assert Flag.JUDGEMENT in grid.v("lt_debt", latest.SYNTHETIC_YEAR).flags
+
+
+@pytest.mark.parametrize("concept", ["DebtAndCapitalLeaseObligations",
+                                     "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"])
+def test_a_combined_total_that_holds_the_leases_does_not_add_them_again(capsys, tmp_path, concept):
+    run = fetch(capsys, tmp_path, company({concept: 5000, "FinanceLeaseLiabilityNoncurrent": 1000}))
+    override(run, f"us-gaap:{concept}")
+    assert_figure(figure(run, "leases"), 0, "leases_inside_debt")
+
+
+def test_why_a_refused_override_is_printed_in_spanish(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({"Borrowings": 20, "ShorttermBorrowings": 30}))
+    run("override", "DEBT", "ifrs-full:Borrowings", "lt_debt", "--from", "2020-12-31", "--to", "2021-12-31",
+        "--reason", "as printed")
+    [done] = run("fetch", "DEBT")["overrides"]
+    assert override_why(done["why"]).startswith("rechazado"), override_why(done["why"])
+
+
 def test_a_total_that_is_judged_on_its_own_is_not_other_debt(capsys, tmp_path):
     run = fetch(capsys, tmp_path, company({"SeniorNotes": 600, "DebtCurrent": 90, "LongTermDebt": 690}))
     override(run, "us-gaap:SeniorNotes")
@@ -519,13 +597,19 @@ def test_gaps_lists_the_concepts_of_an_interim_date(capsys, tmp_path):
     assert [c["concept"] for c in interim["concepts"]] == ["us-gaap:LoansPayable"], interim
 
 
-def test_a_removed_override_is_not_said_to_miss_the_interim_date(capsys, tmp_path):
-    run = fetch(capsys, tmp_path, company({"UnsecuredDebt": 141}, extra=q1_balance()))
-    override(run, "us-gaap:UnsecuredDebt")
+@pytest.mark.parametrize("balance", [{"UnsecuredDebt": 141}, {"SeniorNotes": 5000, "DebtCurrent": 90}])
+def test_a_removed_override_leaves_a_mute_interim_as_a_gap(capsys, tmp_path, balance):
+    concept = next(iter(balance))
+    run = fetch(capsys, tmp_path, company(balance, extra=q1_balance()))
+    override(run, f"us-gaap:{concept}")
     run("override", "remove", "1")
     run("fetch", "DEBT")
-    cell = run("latest", "DEBT")["balance_sheet"]["financial_debt"]
-    assert "debt_override_not_covering_date" not in str(cell.get("reason")), cell
+    sheet = run("latest", "DEBT")["balance_sheet"]
+    for name in ("financial_debt", "net_debt"):
+        assert sheet[name]["value"] is None, sheet[name]
+        assert "debt_override_not_covering_date" not in sheet[name]["reason"], sheet[name]
+    short = "DebtCurrent" in balance  # a tagged short debt the interim omits is a gap of its own, named first
+    assert ("st_debt" if short else "no_mapping") in sheet["financial_debt"]["reason"], sheet
 
 
 def test_an_override_of_an_interim_date_is_evidence_of_its_own(capsys, tmp_path):

@@ -26,6 +26,7 @@ from valor.debtsigns import (
     OTHER_DEBT_NOTE,
     PRINCIPAL,
     TOTAL,
+    TOTAL_TOLERANCE,
     TOTALS_KEY,
     discount_allowance,
 )
@@ -34,7 +35,9 @@ from valor.numbers import unit_of
 
 _LEASE_LINES = ("lease_current", "lease_noncurrent")
 # Debt concepts that already contain the finance leases (see ``leases``).
-DEBT_WITH_LEASES = frozenset({"us-gaap:LongTermDebtAndCapitalLeaseObligations",
+DEBT_WITH_LEASES = frozenset({"us-gaap:DebtAndCapitalLeaseObligations",
+                              "us-gaap:LongTermDebtAndCapitalLeaseObligations",
+                              "us-gaap:LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
                               "us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent"})
 
 
@@ -65,10 +68,6 @@ def debt_interest_reported(g: Grid, y: int) -> bool:
     interest = g.v("interest_expense_debt", y)
     return (interest.value is not None and interest.value > 0) or (
         interest.value is None and interest.reason != NOT_TAGGED)
-
-
-# A total less than this share above the debt read is principal against carrying amount, or rounding.
-TOTAL_TOLERANCE = Decimal("0.02")
 
 
 def _excess_over_read(g: Grid, y: int) -> tuple[list[str], bool, bool]:
@@ -159,12 +158,12 @@ def financial_debt(g: Grid, y: int) -> Val:
     name = f"financial_debt@{y}"
     if (unread := unread_debt(g, y)) is not None:
         return missing(name, unread.reason)
-    if _no_balance_sheet(g, y):  # nothing to read the debt from: never a zero
-        return missing(name, "no_balance_sheet_figures")
     short, long_ = g.v("st_debt", y), g.v("lt_debt", y)
     if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED and debt_interest_reported(g, y):
         return missing(name, f"missing_input:st_debt+lt_debt@{y}"
                              "(not_tagged_but_interest_expense_reported)")
+    if _no_balance_sheet(g, y):  # nothing to read the debt from: never a zero
+        return missing(name, "no_balance_sheet_figures")
     _, by_leases, slight = _excess_over_read(g, y)
     notes = [note for note, said in (("debt_total_explained_by_leases", by_leases),
                                      ("debt_total_slightly_above", slight)) if said]

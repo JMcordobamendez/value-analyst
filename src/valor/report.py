@@ -713,6 +713,8 @@ OVERRIDE_WHY_ES = (
     ("no figure uses it", "ninguna cifra lo usa: el concepto no figura en el informe para esta línea, "
                           "unidad y rango de años (revisa su ortografía y --from/--to), o la empresa no "
                           "se ha descargado desde entonces"),
+    ("refused: the concept is below", "rechazado: el concepto es menor que la deuda a corto plazo de su "
+                                      "fecha, así que no es un total que la contenga"),
     ("no PDF figure uses this label", "ninguna cifra de PDF usa esta etiqueta: revisa su ortografía, el "
                                       "idioma y el rango --from/--to, o que el informe esté importado"),
 )

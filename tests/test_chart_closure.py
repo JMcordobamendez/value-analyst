@@ -124,8 +124,8 @@ ROLES = {
     "dividends_paid": ("metric", ()),
     "buybacks": ("display", ()),
     "share_issuance": ("display", ()),
-    "debt_issued": ("display", ()),
-    "debt_repaid": ("display", ()),
+    "debt_issued": ("metric", ()),
+    "debt_repaid": ("metric", ()),
     "lease_principal_paid": ("metric", ()),
     "interest_paid": ("metric", ()),
     "cff": ("metric", ("cf_net_change",)),  # the report cuts the cash flow after it
@@ -162,9 +162,11 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # the line they are about (``growth("revenue", …)``): it names lines and computes nothing from them.
 # reasons.py (Plan 10, part C) names the tagged change of working capital in UNPRINTED_LINES, to hide its
 # row from the report and to word the gap that names it: it computes nothing.
+# debtsigns.py looks beside the debt lines, at ingestion, for debt no line reads; cli.py (``gaps``) picks the
+# long-term debt of each balance sheet to list those concepts. Neither computes a figure of the report.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
-              "reasons.py")
+              "reasons.py", "debtsigns.py", "cli.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {
