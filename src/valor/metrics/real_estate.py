@@ -56,14 +56,16 @@ def _mixed_only(g: Grid, name: str) -> Val | None:
 
 def _investment_property(g: Grid, y: int) -> Val:
     name = f"investment_property@{y}"
-    value = g.raw.get(y, {}).get(INVESTMENT_PROPERTY)
-    if value is None:
-        return missing(name, NOT_TAGGED)
+    figures = g.raw.get(y, {})
+    value = figures.get(INVESTMENT_PROPERTY)
+    if value is None:  # stored as null: published on the old basis of a restatement, so not used
+        return missing(name, "not_in_restated_balance" if INVESTMENT_PROPERTY in figures else NOT_TAGGED)
     return Val(name, Decimal(value), Status.OFFICIAL, inputs=(name,))
 
 
 def _average_property(g: Grid, y: int) -> Val:
-    return g.average(f"average_investment_property@{y}", y, lambda year: _investment_property(g, year), ())
+    return g.average(f"average_investment_property@{y}", y, lambda year: _investment_property(g, year),
+                     (INVESTMENT_PROPERTY,))
 
 
 def _basis_not_shown(g: Grid, y: int) -> bool:

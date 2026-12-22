@@ -96,7 +96,8 @@ def test_a_general_company_never_says_total_debt_not_recorded():
 
 
 @pytest.mark.parametrize(("kind", "entries", "value", "reason"), [
-    (MIXED, (entry("total_debt", 2025, 235_110),), D(100 + 151_315_000), None),
+    # 3,723 thousand of minorities, which only the restated balance of 2025 brings
+    (MIXED, (entry("total_debt", 2025, 235_110),), D(100 + 151_315_000 + 3_723_000), None),
     (MIXED, (), None, "missing_input:financial_debt@2025(total_debt_not_recorded)")])
 def test_the_adjusted_ev_reads_the_same_debt(insur, kind, entries, value, reason):
     cap = mk.Val("market_cap", D(100), Status.OFFICIAL)

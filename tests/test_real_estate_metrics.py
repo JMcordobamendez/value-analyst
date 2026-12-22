@@ -314,8 +314,6 @@ def test_rent_yield_needs_the_rent_of_the_segment(insur):
     assert "measure_not_recorded:rent_result" in found.reason
 
 
-@pytest.mark.xfail(strict=True, reason="the opening balance at fair value (320,000) is restated: Task 5. "
-                                       "Read at cost (194,567) it gives 5.5 %")
 def test_the_rent_yield_of_insur(insur):
     percent(re_.rent_yield(insur_grid(insur), 2025), "4.5")
 

@@ -15,6 +15,8 @@ is particular to ESEF:
   attacks it);
 * a financial company is told by its own statements (``scope.py``), not by a sector code, and so is the
   kind of a property company (``realestate.py``), which is stored only when it says something;
+* a property company reads the balances its report gives again, when they prove to be whole
+  (``restated.py``);
 * a second fetch keeps what the first one was told and this one is not (the name, the exchange
   ticker, the ISIN and the link to the 20-F of the cross-check): fetching again after an override never
   loses them.
@@ -26,6 +28,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +39,7 @@ from valor.chart import Chart, Mapping, note_only_lines
 from valor.debtsigns import mark_debt_signs
 from valor.derive import derive
 from valor.documents import DocumentTooLarge, store_document
+from valor.esef import restated
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, absolute, choose_reports
 from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
@@ -229,7 +233,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                name, isin, ticker, lei, years, created, fetched_on, kind, moved=None, kept=None,
                after_store=None
                ) -> EsefFetchReport:
-    raw = [f for end in window for f in chosen[end].report.facts]
+    reports_read = [chosen[end].report for end in window]
+    # decided from the plain facts: only a property company reads the restated balances
+    restates = kind.kind != realestate.GENERAL
+    raw = restated.merged(reports_read) if restates else [f for r in reports_read for f in r.facts]
     evidence: dict[str, dict[str, Any]] = {}
     documents = 0
     combined: dict[str, tuple[set[tuple[str, int]], int]] = {}  # filing -> its combined years, phrases unread
@@ -265,9 +272,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                 scan[f"{row.filing_id}:report"] = f"unscannable:{type(exc).__name__}:{exc}"
 
     overrides = overrides_for(store, company_id, include_removed=True)
+    normalising = partial(normalise, company_id, chart=chart, mapping=mapping, overrides=overrides,
+                          years=years, source=Source.ESEF_XBRL, note_only=note_only_lines(mapping, chart))
     try:
-        result = normalise(company_id, raw, chart, mapping, overrides=overrides, years=years,
-                           source=Source.ESEF_XBRL, note_only=note_only_lines(mapping, chart))
+        result = normalising(raw=raw)
     except ValueError as exc:
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts = _twin_conflicts(result.facts, chosen)
@@ -275,6 +283,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     facts, carve_out_years, carve_notes = _carve_out(facts, combined, chosen, unreadable)
     facts, identity_results = check_integrity(facts, chart, mapping, raw, active_concepts(overrides))
     facts = mark_debt_signs(derive(facts), raw, result.currency, overrides)
+    changes: list[dict[str, Any]] = []
+    if restates:
+        facts, changes = restated.apply(chart, reports_read, facts, result.currency,
+                                        lambda older: derive(normalising(raw=older).facts))
     gaps = [{**g, "detail": evidence.get(g["concept"], {"label": None, "definition": None,
                                                         "anchors": []})}
             for g in extension_gaps(raw, overrides)]
@@ -328,7 +340,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "currency_tie": list(result.currency_tie), "cover_count": {"status": "not_available"},
             "last_annual": {"accession": newest.row.filing_id, "form": "ESEF", "filed": newest.row.day,
                             "period_end": window[-1].isoformat()},
-            "basis_events": detect_basis_events(raw, result.labels, facts, "ifrs-full"),
+            "basis_events": [*detect_basis_events(raw, result.labels, facts, "ifrs-full"), *changes],
             "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
@@ -337,7 +349,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                        "financial": False},
             **({"sources": kept} if kept else {}),
             **({"kind": kind.as_dict()} if said else {}),
-            **({"real_estate": realestate.raw_signs(raw, result.currency)} if signs else {}),
+            **({"real_estate": restated.signs(reports_read, result.currency) if restates
+                else realestate.raw_signs(raw, result.currency)} if signs else {}),
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)

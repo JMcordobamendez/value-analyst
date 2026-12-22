@@ -1,0 +1,172 @@
+"""Restated balances (spec of real estate, D): read for a property company when they prove to be whole, never
+completed with the older figures, and no mean or growth is computed across the change. The companies are
+synthetic (two reports, the newer one restating the balance of the older) and the frozen Grupo Insur."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from esef_support import LEI, fact, filing_item, page, statements, xbrl_json, year
+from test_realestate import INSUR_LEI, IP, _frozen, detail, fetch
+
+from valor.calc import Grid
+from valor.esef.client import BASE as REGISTER
+from valor.esef.client import URL_FILINGS
+from valor.http import CachedFetcher, seed_cache
+from valor.metrics import blocks
+from valor.metrics import real_estate as re_
+from valor.realestate import kind_in
+
+D = Decimal
+M = 10**6
+AXIS = "ifrs-full:RetrospectiveApplicationAndRetrospectiveRestatementAxis"
+POLICY = "ifrs-full:IncreaseDecreaseDueToChangesInAccountingPolicyAndCorrectionsOfPriorPeriodErrorsMember"
+CLOSE = date(2024, 12, 31)
+
+
+def _older() -> list[dict]:
+    """The report of 2024, with the property at cost."""
+    body = statements(2024, revenue=100, assets=800, comparative={"revenue": 90, "assets": 750})
+    for end, owned, stock in ((CLOSE, 500, 100), (date(2023, 12, 31), 480, 90)):
+        body += [fact(IP, owned * M, end), fact("ifrs-full:Inventories", stock * M, end)]
+    return body
+
+
+def _newer(*, noncurrent: int = 200) -> list[dict]:
+    """The report of 2025: the flows of 2024 restated and the balance of 2024 under the axis, which gives no
+    inventories."""
+    start, end = year(2025)
+    before, close = year(2024)
+    body = statements(2025, revenue=120, assets=1000)
+    body += [fact(IP, 650 * M, end), fact("ifrs-full:Inventories", 100 * M, end),
+             fact("ifrs-full:Revenue", 110 * M, close, start=before),
+             fact("ifrs-full:Equity", 500 * M, close)]
+    column = {"CurrentLiabilities": 200, "NoncurrentLiabilities": noncurrent, "Equity": 500, "Assets": 900,
+              "InvestmentProperty": 600}
+    body += [fact(f"ifrs-full:{name}", value * M, close, **{AXIS: POLICY}) for name, value in column.items()]
+    return body
+
+
+def company(tmp_path, *, noncurrent: int = 200, store=None, **kw):
+    cache = tmp_path / "cache"
+    items = [filing_item(CLOSE), filing_item(date(2025, 12, 31))]
+    seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
+    for item, body in zip(items, (_older(), _newer(noncurrent=noncurrent)), strict=True):
+        seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(body), "2026-10-31")
+    fetcher = CachedFetcher(cache, offline=True)
+    store, _ = fetch(fetcher, tmp_path, store, **kw)
+    return store
+
+
+def grid(store, lei=LEI) -> Grid:
+    stored = store.company(f"lei:{lei}")
+    return Grid(store.facts(f"lei:{lei}"), stored.detail.get("basis_events", ()), kind=kind_in(stored),
+                raw=stored.detail.get("real_estate"))
+
+
+def value(g, line, y):
+    found = g.v(line, y)
+    assert found.value is not None, found
+    return found.value / M
+
+
+def events(store, lei=LEI) -> dict[int, list[str]]:
+    out: dict[int, list[str]] = {}
+    for e in detail(store, lei)["basis_events"]:
+        if e["id"] == "restated_basis":
+            out.setdefault(e["first_fiscal_year"], []).extend(e["lines"])
+    return out
+
+
+# ---------------------------------------------------------------- synthetic
+
+def test_a_restated_balance_is_read_in_place_of_the_published_one(tmp_path):
+    store = company(tmp_path)
+    g = grid(store)
+    assert (value(g, "total_assets", 2024), value(g, "total_equity", 2024)) == (900, 500)
+    assert value(g, "total_assets", 2023) == 750  # not restated: as published
+    assert detail(store)["real_estate"]["2024"][IP] == str(600 * M)
+    assert detail(store)["real_estate"]["2023"][IP] == str(480 * M)
+
+
+def test_what_the_restated_balance_does_not_bring_is_a_gap_and_never_the_old_figure(tmp_path):
+    g = grid(company(tmp_path))
+    found = g.v("inventories", 2024)
+    assert (found.value, found.reason) == (None, "not_in_restated_balance")
+    assert g.opt("inventories", 2024).value is None  # never an assumed zero
+    assert value(g, "inventories", 2023) == 90
+
+
+def test_the_change_enters_the_register_with_the_lines_that_changed(tmp_path):
+    found = events(company(tmp_path))
+    assert list(found) == [2024]
+    assert {"revenue", "total_assets", IP} <= set(found[2024])
+    assert "net_profit" not in found[2024]  # the newer report gives no profit of 2024: nothing changed
+
+
+def test_an_ordinary_company_reads_as_it_did_whatever_the_file_holds(tmp_path):
+    store = company(tmp_path, kind="general", kind_reason="it is not one")
+    g = grid(store)
+    assert value(g, "total_assets", 2024) == 800 and value(g, "inventories", 2024) == 100
+    assert not events(store)
+    company(tmp_path / "again", store=store, kind="auto")
+    assert value(grid(store), "total_assets", 2024) == 900
+
+
+def test_a_restatement_that_cannot_be_proved_leaves_no_mean_of_the_property_across_it(tmp_path):
+    store = company(tmp_path, noncurrent=150)
+    g = grid(store)
+    assert value(g, "total_assets", 2024) == 800  # as published, the only balance there is
+    assert detail(store)["real_estate"]["2024"][IP] is None
+    for y in (2024, 2025):
+        mean = g.average(f"p@{y}", y, lambda year_: re_._investment_property(g, year_), (IP,))
+        assert mean.value is None and "not_in_restated_balance" in mean.reason, mean
+
+
+# ---------------------------------------------------------------- Insur, frozen
+
+@pytest.fixture(scope="module")
+def insur(tmp_path_factory):
+    root = tmp_path_factory.mktemp("insur")
+    store, _, fetcher = _frozen("INSUR", INSUR_LEI, root)
+    return store, fetcher, root
+
+
+def test_the_restated_balances_of_insur(insur):
+    g = grid(insur[0], INSUR_LEI)
+    assert value(g, "equity_attrib", 2025) == D("275.306")  # millions
+    assert value(g, "total_current_liabilities", 2025) == D("181.806")
+    assert value(g, "total_equity", 2023) == D("235.728")  # the plain fact, not the column's 235,727
+    assert value(g, "total_assets", 2023) == D("603.384")
+    assert value(g, "total_assets", 2024) == D("633.226")  # at cost it was 507.793
+    assert value(g, "total_equity", 2024) == D("252.356")
+    assert g.v("provisions", 2024).reason == "not_in_restated_balance"
+
+
+def test_the_balances_of_insur_add_up(insur):
+    g = grid(insur[0], INSUR_LEI)
+    for y in (2023, 2024, 2025):
+        assert value(g, "total_assets", y) == value(g, "total_equity", y) + value(g, "total_liabilities", y)
+
+
+def test_the_register_of_insur_has_the_balance_from_2023_and_the_flows_from_2024(insur):
+    found = events(insur[0], INSUR_LEI)
+    assert list(found) == [2023, 2024]
+    assert {"total_assets", "total_equity", "equity_attrib", IP} <= set(found[2023])
+    assert {"ebit", "net_profit", "pretax_profit", "da_total"} <= set(found[2024])
+    assert not {"revenue", "cfo", "cash", "inventories"} & {*found[2023], *found[2024]}
+
+
+def test_insur_as_an_ordinary_company_recovers_nothing_until_it_is_answered(tmp_path):
+    store, _, fetcher = _frozen("INSUR", INSUR_LEI, tmp_path, kind="general", kind_reason="for the test")
+    assert value(grid(store, INSUR_LEI), "total_assets", 2024) == D("507.793")
+    assert not events(store, INSUR_LEI)
+    fetch(fetcher, tmp_path, store, INSUR_LEI, kind="developer", also="property_owner", kind_reason="homes")
+    assert value(grid(store, INSUR_LEI), "total_assets", 2024) == D("633.226")
+
+
+def test_without_a_recorded_total_the_net_debt_of_2025_is_still_a_gap(insur):
+    found = blocks.net_debt(grid(insur[0], INSUR_LEI), 2025)
+    assert found.value is None and "total_debt_not_recorded" in found.reason, found
