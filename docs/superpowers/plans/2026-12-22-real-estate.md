@@ -7,7 +7,7 @@
 **Goal:** `valor` analyses Merlin and Grupo Insur with figures that mean something, and gives a named gap where the
 accounts do not say. Nothing else enters this phase.
 
-**Spec:** `docs/superpowers/specs/2026-12-22-real-estate-design.md`, second version (binding; its letters are used here).
+**Spec:** `docs/superpowers/specs/2026-12-22-real-estate-design.md`, third version (binding; its letters are used here).
 
 **Architecture:** `realestate.py` decides the kind and keeps the raw signs in `company.detail`; `printed.py` records figures
 from a page; `blocks.financial_debt` reads the recorded debt for these kinds; one metric module, `metrics/real_estate.py`;
@@ -16,8 +16,11 @@ chart line.** No new dependency.
 
 ## Before the first task
 
-- The debt fix of ordinary companies (another branch) is merged; rebase on it. Tasks 3 and 4 touch `blocks.py` and
-  `latest.py`, which it touches too.
+- Two engine fixes are **merged into `main`** and this branch is rebased on them: the IFRS concept names (`fix/ifrs-names`, which was Task 1 here)
+  and the debt guard (`fix/untagged-debt`, with the gap when `ifrs-full:Borrowings` is larger than the debt read). Tasks 3, 4 and 5 touch files
+  they touch: `blocks.py`, `graham.py`, `latest.py`, `calc.py`, `esef/pipeline.py`. Check that both are in before Task 0, by name:
+  `src/valor/debtsigns.py` exists and `mapping_ifrs.toml` has `InvestmentAccountedForUsingEquityMethod`.
+- Task numbers did not move when Task 1 left, so that reviews and drafts keep pointing at the right one.
 - J1 to J10 are decided in the spec. Nothing waits for Josemi before Task 9.
 
 ## Global constraints
@@ -27,20 +30,24 @@ chart line.** No new dependency.
   `VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 PYTHONPATH=$PWD/src .venv/bin/python -m pytest -q --basetemp=$HOME/.cache/re-<task>`
 - `tools/mutations.toml` is append-only: each task adds rows under its own name (`re-1`...) and sees each killed by an assertion.
 - Every derived name goes into `DERIVED_NAMES_ES` and every reason or note into `FAMILIES` (`reasons.py`).
-- **A `general` company changes by not one byte** against the baseline of Task 0, except version stamps and what Task 1 lists.
+- **A `general` company changes by not one byte** against the baseline of Task 0, except version stamps.
 - No network and no pip in a subagent's task. No golden file is edited by hand.
 - A figure of the spec that the frozen files contradict: stop and report it.
 
 ## Order
 
 ```
-0 ── 1 ──┬── 2 ──────┬── 4 ── 5 ── 6 ── 7 ── 8 ── 9
-         └── 3 ──────┘
+0 ──┬── 2 ──┬── 4 ── 5 ── 6 ── 7 ── 8 ── 9
+    └── 3 ──┘
 ```
 
+Task 0 can be first: `tools/capture_esef.py` never asks the engine whether the company is in scope (it uses the client, the trimming and
+`read_report`, not `financial_kind`), so Merlin and Insur can be frozen before the engine accepts them. What cannot exist before Task 3 is a
+report of theirs, and the baseline does not ask for one.
+
 Only 2 and 3 can run at once, and only in this split: 2 owns `store.py`, `owncash.py` and `cli.py`; 3 leaves its options of
-`fetch` in `cli.py` until 2 is merged. The rest is a chain because the files are shared: `report.py` (0's test, 6), `reasons.py` (2 to 7),
-`cli.py` (2, 3, 4, 7), `esef/pipeline.py` (3, 5). Task 5 goes after 4 **by rule, not for convenience**: restated balances
+`fetch` in `cli.py` until 2 is merged. The rest is a chain because the files are shared: `report.py` (6), `reasons.py` (2 to 7),
+`cli.py` (2, 3, 6, 7), `calc.py` (4, 5), `esef/pipeline.py` (3, 5). Task 5 goes after 4 **by rule, not for convenience**: restated balances
 without the recorded debt turn a gap into a false net cash.
 
 ## Sizes
@@ -50,17 +57,16 @@ Estimates, code and tests together.
 | Task | Files of `src/` | Lines | Who |
 |---|---|---|---|
 | 0 captures and baseline | none | 200 | controller |
-| 1 three mapping corrections | 1 | 150 | sonnet |
-| 2 recorded measures | 5 | 950 | sonnet |
+| 2 recorded measures | 7 | 1,000 | sonnet |
 | 3 kind | 5 | 500 | sonnet |
-| 4 debt and metrics | 6 | 750 | sonnet |
-| 5 restated balances | 4 | 350 | sonnet |
-| 6 first page and tables | 4 | 650 | sonnet |
+| 4 debt, metrics, cross-checks | 8 | 850 | sonnet |
+| 5 restated balances | 8 | 550 | sonnet |
+| 6 first page, tables, tagged debt left out | 6 | 800 | sonnet |
 | 7 interrogation and delivery | 7 | 500 | sonnet |
 | 8 skill, documents, acceptance | none | 600 | sonnet |
 | 9 two paid notes | none | - | controller |
 
-About 4,650 lines, 8 implementer tasks and two of the controller. The first version had 7,400 and 14.
+About 5,000 lines, 7 implementer tasks and two of the controller. Task 5 grew with the conditions of the second review (it was 350).
 
 ---
 
@@ -69,34 +75,30 @@ About 4,650 lines, 8 implementer tasks and two of the controller. The first vers
 **Files:** `tests/golden/esef/MERLIN/`, `tests/golden/esef/INSUR/`, `tests/golden/esef/SOURCES.md`, `tools/report_baseline.py` (new),
 `tests/golden/report_baseline.json`, `tests/test_report_baseline.py`.
 
-- [ ] `tools/capture_esef.py MERLIN <LEI>` and `INSUR 959800WGUAJ7RBWZRY77`. Both are in the register for FY2020 to FY2025 with their
-      JSON (checked on 2026-12-22), so the tool serves as it is. Merlin has twin filings per year (ES, PT, two languages): note
-      which the pipeline picks, and that FY2022 carries four validation errors.
-- [ ] `report_baseline.py`: for every frozen company, the whole output of `accounts`, `metrics`, `graham`, `report-tables` with a
-      fixed quote and date, without version stamps; one digest per table and company. **Run it on the commit before Task 1.**
-      The digests pinned today cover a few tables only.
+- [ ] Read the terms of use of filings.xbrl.org and of GLEIF that day; the tool refuses to run without them, or with a placeholder.
+- [ ] Both are in the register for FY2020 to FY2025 with their JSON (checked on 2026-12-22). `<day>` is the day of the capture:
+
+      ```
+      .venv/bin/python tools/capture_esef.py MERLIN 959800L8KD863DP30X04 --as-of <day> --terms "<what they say>" --max-mb 6
+      .venv/bin/python tools/capture_esef.py INSUR 959800WGUAJ7RBWZRY77 --as-of <day> --terms "<what they say>" --max-mb 6
+      ```
+
+      The default limit is 3 MB and the largest frozen one weighs 4.1: hence `--max-mb 6`. Over 6, stop. Check first that the LEI of Merlin is the
+      one the register gives. Merlin has twin filings per year (ES, PT, two languages): note which one is picked, and that FY2022 carries four
+      validation errors.
+- [ ] **What the tools lack.** Nothing for the capture: the trimming keeps every fact with a unit, those of the restatement axis included.
+      For the baseline, everything: no tool gives the digest of a whole report, and the digests pinned today cover a few tables.
+- [ ] `tools/report_baseline.py [--write]`: for the frozen companies **the engine accepts today** (the four of the SEC, Diageo and Unilever by both
+      routes, Inditex, Pluxee), a `fetch` from the frozen cache into a temporary store, a fixed quote, ECB rates and date, and the whole output of `accounts`,
+      `metrics`, `graham` and `report-tables` without version stamps; one digest per table and company in
+      `tests/golden/report_baseline.json`. **Written on the rebased commit, before any other change.** Merlin and Insur are not in it: the engine refuses
+      both, and that refusal (`out_of_scope`) is the only thing asserted of them until Task 3.
 - [ ] Check the captured years of Merlin against the spec, which only read FY2025: sign of the revaluation, distributions and
       concepts of each year. Write what differs in `SOURCES.md`.
 
 **Done when** the baseline test is green on the unchanged engine and the fixtures weigh less than 6 MB each.
 
-### Task 1: three mapping corrections (spec, «Defects found on the way»)
-
-**Files:** `data/mapping_ifrs.toml` (and its version). Tests: `tests/test_mapping_ifrs*.py`, the baseline.
-
-- [ ] `associates_investments`: `InvestmentAccountedForUsingEquityMethod`, singular, first; the plural goes, as the
-      taxonomy does not have it. Failing test: Diageo FY2026, 5,334 million.
-- [ ] A test that reads every `ifrs-full` candidate of the mapping and fails when no frozen file and no list of «taxonomy only»
-      has it: this is how the plural went unseen.
-- [ ] `inventories`: `InventoriesTotal` after `Inventories`. Inditex FY2025, 3,321 million.
-- [ ] `cfo`, `cfi`, `cff`: the `...ContinuingOperations` concept, last and with a J. Merlin FY2025 `cfo` 415,600 thousand; Unilever
-      does not move.
-- [ ] The baseline is taken again and every moved figure of Diageo, Inditex and Pluxee is listed in the report of the task. Any
-      other company that moves is a stop.
-
-It can be merged alone, or go to the branch of the debt fix.
-
-### Task 2: `valor printed-measure` (C1 to C5, C7 to C9)
+### Task 2: `valor printed-measure` (C1 to C5, C9, C10)
 
 **Files:** `pagequote.py` (new), `printed.py` (new), `data/printed_measures.toml` (new), `store.py` (`SCHEMA_V8`), `owncash.py`, `cli.py`,
 `reasons.py`. Tests: `tests/test_pagequote.py`, `tests/test_printed.py`, `tests/test_printed_cli.py`, `tests/test_store_v8.py`.
@@ -105,13 +107,15 @@ It can be merged alone, or go to the branch of the debt fix.
 # printed.py
 @dataclass(frozen=True)
 class MeasureDef: id: str; label_es: str; unit: str; group: str; needs_definition: bool; effect: bool; read_by: str
-    # unit: "money" | "fraction"; group: "debt" | "result" | "value"
+    # unit: "money" | "fraction" | "shares" | "per_share"; group: "debt" | "result" | "value"
 @dataclass(frozen=True)
 class PrintedMeasure:
     id: int; measure: str; fiscal_year: int
-    value: Decimal | None        # money in units of the currency, or a fraction; None when effect is "absent"
+    value: Decimal | None        # in units of the currency, a fraction or whole shares; None when effect is "absent"
     effect: str | None           # "raises" | "lowers" | "absent"
-    currency: str | None; printed: tuple[Part, ...]; quotes: tuple[str, ...]; definition: str | None; ...
+    currency: str | None; printed: tuple[Part, ...]; quotes: tuple[str, ...]; definition: str | None
+    basis: str | None; appraiser: str | None     # nav and nav_per_share only
+    later: Later | None                          # debt_due_3y only: amount, page, event passage and its page
     def as_entry(self) -> dict[str, Any]    # the contract Task 4 reads: keys pinned by a test
 def signed(entry: Mapping[str, Any]) -> Decimal      # + raises, - lowers, 0 absent
 def with_printed(company, rows) -> Company            # detail["printed_measures"][str(year)][measure] = entry
@@ -124,10 +128,16 @@ def with_printed(company, rows) -> Company            # detail["printed_measures
       company's reporting currency is refused.
 - [ ] Parts: `--part 94172@91 --part 16958@95 --part 11947@95` with a passage for each gives 123,077 thousand; a part whose
       page has no passage that prints it is refused and nothing is written; nine parts are refused; `--part` with `--value` is a usage error.
+- [ ] Parts with their own scale: `42,462@70:thousands`, `1,313@70:thousands`, `726,500@70:thousands`, `800@72:millions`, `500@72:millions` give
+      2,070,275 thousand. `debt_due_3y` of a year that has no `total_debt` is stored; its share is the gap.
+- [ ] `--later 28310@91` with its passage, and the passage of p. 93 as the event: stored beside the figure, which does not change. Refused on another
+      measure, without the event, and when it is larger than the figure.
+- [ ] `nav` without `--basis` or `--appraiser` is refused, and both are refused on any other measure but `nav_per_share`. `nav_per_share` in a currency
+      other than the euro: `per_share_currency_later`. `diluted_shares` 18.335.482 is read whole; with a fraction it is refused.
 - [ ] `absent` without a passage is refused; with an amount, a usage error.
 - [ ] Refused: unknown measure, year not stored, second active entry, D without definition. Removed and recorded again: works.
 - [ ] Migration from V7 with rows in every table; a read-only command on an old store.
-- [ ] The catalogue has the 18 measures of C5 and each names its reader. The test that closes the list against the code is
+- [ ] The catalogue has the 21 measures of C5 and each names its reader. The test that closes the list against the code is
       `xfail(strict=True)` until Task 6.
 
 **Mutations:** the scale of a part; the sign of `lowers`; percentages stored without dividing.
@@ -155,59 +165,91 @@ def kind_in(company: Company) -> Kind     # general when the key is missing: the
 - [ ] `financial_kind` still refuses banks and insurers, tested before any share, and `--kind` does not lift it.
 - [ ] `--kind developer` alone: `kind_not_ready`, and the stored company does not change. Without `--kind-reason`: a usage error. Kept by the next `fetch`;
       `--kind auto` drops it.
+- [ ] A `general` company with a candidate is answered with `--kind general` as well as with another kind; both clear the candidate.
 - [ ] SEC companies: untouched. `is_financial_sic` stays as it is in this phase.
 
 **Mutations:** `>=` to `>` on each share; joint ventures left out of the second share.
 
-### Task 4: the recorded debt and the block (C6, D)
+### Task 4: the recorded debt, the block and the cross-checks (C6, C8, D)
 
 **Files:** `metrics/blocks.py`, `metrics/real_estate.py` (new), `metrics/graham.py`, `latest.py`, `analysis.py`, `calc.py` (the grid carries kind and
-entries), `reasons.py`. Tests: `tests/test_recorded_debt.py`, `tests/test_real_estate_metrics.py`.
+entries), `printed.py` (the cross-checks), `reasons.py`. Tests: `tests/test_recorded_debt.py`, `tests/test_real_estate_metrics.py`.
 
 ```python
 # calc.Grid gains the keywords  kind: Kind | None = None, printed: Printed | None = None
 Printed = Mapping[int, Mapping[str, Mapping[str, Any]]]      # year -> measure -> entry
-def recurring_operating_result(g: Grid, y: int) -> Val       # one function per id of table D
+def property_operating_result(g: Grid, y: int) -> Val       # one function per id of table D
 ```
 
-- [ ] The guard, in one place (`blocks.financial_debt`), for a company of these kinds: the entry, or `total_debt_not_recorded`. Failing test
-      with Insur's frozen facts: 61,059 is not returned for any year, not even with a J.
-- [ ] Graham's long-term debt, the interim net debt and `adjusted_ev` get the gap, one test each.
-- [ ] A test walks `src/valor` and fails if a module other than `blocks`, `derive`, `graham`, `latest` and `pdf/assemble` (which
-      only builds lines) names `lt_debt` or `st_debt`.
+- [ ] The rule of the kind, in `blocks.financial_debt`, **before** `unread_debt` and the `Borrowings` condition: the entry, or
+      `total_debt_not_recorded`. Failing tests with frozen facts: Insur FY2024 with a record is 255,305 and not the guard's gap; without it,
+      `total_debt_not_recorded` and no name of a concept; Merlin, whose long-term debt has no mapped concept, the same two.
+- [ ] Graham's long-term debt and the interim net debt ask for the kind first too; with `adjusted_ev`, one test each, with and without a record.
+- [ ] A test walks `src/valor` and fails if a module other than `blocks`, `debtsigns`, `derive`, `graham`, `latest`, `report` (the filter of Task 6) and
+      `pdf/assemble` (which only builds lines) names `lt_debt` or `st_debt`.
 - [ ] One failing test per id of table D, one per gap, one per «not meaningful»; then the figures of acceptance 1 and 2 of the spec.
 - [ ] An item neither recorded nor `absent`: `item_not_recorded:<measure>`. Never an assumed zero.
 - [ ] `distributions`: Merlin without the record is the gap `other_distributions_tagged:PaymentsOfOtherEquityInstruments`; Insur is 10,208.
+- [ ] `development_return` is 14.7 % for Insur and a gap with `development_one_off_sales` neither recorded nor `absent`. The two records leave 28,606,
+      the figure the company prints on the same page.
+- [ ] `diluted_shares_growth`: Insur 2023 to 2025, -0.4 % a year; Merlin 2024 to 2025, +10.4 %; one year alone is a gap; a missing year in the middle does
+      not matter, and the label has the first and the last.
+- [ ] Cross-checks, a test each way, and none stops anything: `tag_sign_differs` (Merlin's revaluation), `tag_amount_differs` (a record 2 % off the tag;
+      silent when the tag is absent, as in Insur FY2025), `total_debt_below_tags` (61,000 recorded for Insur FY2024 fires, 255,305 does not;
+      Merlin's 4,967,543 against tags of 4,972,361 does not either: 0.1 %).
 - [ ] Mixed: `operating_yield` and `result_on_property` answer `mixed_company`; `kind` and `also` swapped give the same block.
 - [ ] `RULED_OUT`, one table, for what D5 does not show: `NOT_MEANINGFUL` with `kind_rule`.
 
-**Mutations:** the tagged debt read when a record exists; an item subtracted by the sign of its tag; the depreciation left out.
+**Mutations:** the tagged debt read when a record exists; an item subtracted by the sign of its tag; the depreciation left out; the guard asked before the kind.
 
 ### Task 5: restated balances (D, «The restated balance»)
 
-**Files:** `esef/report.py`, `esef/pipeline.py`, `basis.py`, `reasons.py`. Tests: `tests/test_esef_report.py`, `tests/test_restated.py`.
+**Files:** `esef/report.py`, `esef/pipeline.py`, `normalise.py`, `basis.py`, `calc.py`, `metrics/growth.py`, `analysis.py`, `reasons.py`. Tests:
+`tests/test_esef_report.py`, `tests/test_restated.py`, `tests/test_calc.py`, `tests/test_growth.py`.
+
+```python
+# esef/report.py: found, never mixed with the plain facts there
+Report.restated: dict[date, tuple[RawFact, ...]]            # only the dates that pass every condition of the spec
+# esef/pipeline.py uses it when kind_in(company).kind != "general", after the kind is decided from the plain facts
+# calc.Grid
+def crossed(self, start: int, end: int, lines: Sequence[str]) -> str | None    # the restated_basis event in between, or None
+```
 
 - [ ] Failing test on Insur FY2025: 135 facts recovered on three dates; `equity_attrib` 275,306, current liabilities 181,806.
-- [ ] Not read: a synthetic file whose member holds adjustments; a date with no total of assets; a second dimension on the fact; two
-      members on the axis for the same concept and date with different values (Insur has one, `PreviouslyStatedMember`, for equity:
-      only the member that passes the sum is read).
+- [ ] Not read, one synthetic file each: a member of adjustments **that balance** (assets +100, liabilities +25, equity +75), with a plain `Equity` that differs;
+      a date with neither `Equity` nor `Assets` plain; two members that pass; `PreviouslyStatedMember`; no total of assets; a second dimension on the
+      fact; a sum that fails; any other concept reported both ways that disagrees. Start from a file that is read and change one thing, so that each test can fail.
+- [ ] The same Insur file with the kind `general` recovers nothing, and `fetch --kind` afterwards recovers it.
 - [ ] The plain fact wins (equity of 2023: 235,728 and not 235,727).
-- [ ] `restated_basis` in the basis register: means and growth across 2022 and 2023 are gaps for balance lines, and across 2023 and
-      2024 for the income statement.
+- [ ] On a recovered date, a concept only an older report has is `not_in_restated_balance`, not the older figure.
+- [ ] `restated_basis` in the register, with the lines whose figure of the overlapping year changed. `Grid.average` gives a gap across it for those lines;
+      `yoy` and `cagr` take the lines of their series and ask `Grid.crossed`. Failing test: Insur's EBIT 2024 is a gap and not +69 %; a series whose lines
+      did not change still grows. A test fails if a growth series of `analysis.py` declares no lines.
+- [ ] `ifrs16`, `asc842` and `asc606` keep marking and nothing else: the baseline proves it.
 - [ ] With no `total_debt` recorded, net debt of 2025 is still a gap. This is the test that justifies the order.
-- [ ] The frozen general companies: no fact recovered in any of them.
+- [ ] The frozen general companies: the baseline does not move.
+
+**Mutations:** the plain total not required; the kind not asked; `restated_basis` marking a mean and not stopping it.
 
 ### Task 6: first page and tables (E)
 
-**Files:** `keyfigures.py`, `report.py`, `references.py`, `compare.py` (the refusal), `reasons.py`. Tests: `tests/test_keyfigures_real_estate.py`,
+**Files:** `keyfigures.py`, `report.py`, `references.py`, `cli.py`, `compare.py` (the refusal), `reasons.py`. Tests: `tests/test_keyfigures_real_estate.py`,
 `tests/test_report_real_estate.py`.
 
-- [ ] The two plans of ten rows with their exact labels, each row present and as a dash with its reason. The general plan does not move.
-- [ ] The four fixed sentences, present and absent.
+- [ ] **The tagged debt is left out** (C7): `without_tagged_debt(accounts, kind, printed)` in `report.py`, called in `cmd_report_tables` right after the accounts are prepared, so that
+      `accounts_tables`, `restatements_tables`, `restated_figures` and `build_references` get the filtered ones. Failing test on the
+      output of `report-tables --run` for Insur: 38,792, 19,980, 35,070, 25,989 and 61,059 are in no table, in no reference and in no restatement of the run; the
+      sentence is there with 235,110 and 255,305, and with «sin anotar» when a year has no record. Merlin: the same six lines are out. A `general` company keeps its lines.
+- [ ] The two plans of eleven rows with their exact labels, each row present and as a dash with its reason, and the twelfth only when `nav_per_share` is
+      recorded. Row 1 prints the basis and the appraiser. The general plan does not move.
+- [ ] The seven fixed sentences, present and absent: the one of the later event with Insur (28,310 and 40 %), the one of the two net debts with Insur (137,347 and
+      151,315) and with Merlin (3,742,566 and 3,752,598).
 - [ ] `metrics_real_estate` and `printed_measures` in `TABLE_ORDER` and `METRIC_GROUPS`; ids for every cell; the new namespace
       `printed.<measure>:<year>`. The parts and the definition are printed.
 - [ ] `kind_undecided` stops `report-tables` while there is a candidate; `kind_not_comparable` in `compare`.
 - [ ] The baseline does not move. The `xfail` of Task 2 goes.
+
+**Mutations:** one of the six debt lines left in; the sentence without its year.
 
 ### Task 7: judgements, interrogation, delivery (F)
 
@@ -236,7 +278,7 @@ def recurring_operating_result(g: Grid, y: int) -> Val       # one function per 
 ### Task 9 [controller]: two paid notes
 
 - [ ] Merlin and Grupo Insur (`--kind developer --also property_owner`), whole workflow, `check-delivery` clean, read by Josemi before the
-      description of the installed skill is widened. About 12 records for Merlin and 17 for Insur.
+      description of the installed skill is widened. About 17 records for Merlin and 23 for Insur.
 
 ## Later phases
 
@@ -249,7 +291,7 @@ Not planned here; each starts with its own spec review. What is known is in the 
 ## Review focus
 
 1. A zero that should be a gap, above all in the three items of the operating result.
-2. Any path that still shows a tagged debt of these companies.
+2. Any path that still shows a tagged debt of these companies, or that turns a recorded one into the gap of the debt guard.
 3. A ratio with two perimeters: consolidated over proportional, or one business over the group.
 4. A figure at fair value beside one at cost, or a restated balance beside one as published.
 5. Anything that moves in the report of a general company.
