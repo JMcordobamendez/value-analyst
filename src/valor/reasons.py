@@ -375,6 +375,8 @@ DERIVED_NAMES_ES = {
     "goodwill_equity": "Fondo de comercio / patrimonio", "gross_margin": "Margen bruto",
     "growth_capex": "Capex de crecimiento", "interest_cover": "Cobertura de intereses",
     "interest_cover_paid": "Cobertura de intereses pagados", "invested_capital": "Capital invertido",
+    "invested_capital_with_leases": "Capital invertido con arrendamientos",
+    "financial_debt": "Deuda financiera", "roic_with_leases": "ROIC con arrendamientos",
     "lease_principal": "Principal de arrendamientos", "leases": "Arrendamientos", "liquid": "Liquidez",
     "maintenance_capex": "Capex de mantenimiento", "market_cap": "Capitalización",
     "net_current_assets": "Activo corriente neto", "net_debt": "Deuda financiera neta",

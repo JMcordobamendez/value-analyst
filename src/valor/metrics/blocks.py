@@ -34,7 +34,9 @@ from valor.numbers import unit_of
 
 _LEASE_LINES = ("lease_current", "lease_noncurrent")
 # Debt concepts that already contain the finance leases (see ``leases``).
-DEBT_WITH_LEASES = frozenset({"us-gaap:LongTermDebtAndCapitalLeaseObligations",
+DEBT_WITH_LEASES = frozenset({"us-gaap:DebtAndCapitalLeaseObligations",
+                              "us-gaap:LongTermDebtAndCapitalLeaseObligations",
+                              "us-gaap:LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
                               "us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent"})
 
 

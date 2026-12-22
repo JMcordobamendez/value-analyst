@@ -45,6 +45,7 @@ _SHORT_BORROWINGS = ("st_borrowings_total", "st_borrowings_other", "commercial_p
 # The lines of the debt that are read: a balance concept with the same amount as one of them is that line.
 _READ_DEBT = ("st_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other", "commercial_paper")
 _SCHEDULE = "us-gaap:LongTermDebtMaturitiesRepaymentsOfPrincipal"
+_NOTES = "ifrs-full:NotesAndDebenturesIssued"  # netted as a total, but it holds the notes only
 # Interest paid that is the interest of the leases is no sign of borrowings.
 _READ_INTEREST = ("lease_interest",)
 
@@ -127,11 +128,22 @@ def _instants_at(raw: list[RawFact], concepts, kind: str, end: date, **where) ->
             for c, f in sorted(newest.items()) if f.start is None and f.value != 0]
 
 
-def _is_other_debt(sign: dict[str, str]) -> bool:
-    """Whether a sign beside an overridden part shows debt the figure may not hold. The repayment schedule
-    slices the same debt, and a total is judged on its own (``blocks._excess_over_read``)."""
-    concept = sign["concept"]
-    return sign["kind"] == BALANCE and concept not in load_totals() and not concept.startswith(_SCHEDULE)
+def _other_debt(found: list[dict[str, str]], part: Decimal) -> list[dict[str, str]]:
+    """The signs beside an overridden ``part`` that show debt the figure may not hold: no unread debt larger
+    than what is shown goes without a note. The repayment schedule slices the same debt while it fits in the
+    part; a total is judged on its own (``blocks._excess_over_read``) while it is not below it. The notes are
+    a total of the notes only: they never excuse the rest."""
+    balance = [s for s in found if s["kind"] == BALANCE]
+    repaid = sum(Decimal(s["value"]) for s in balance if s["concept"].startswith(_SCHEDULE))
+
+    def shows(sign: dict[str, str]) -> bool:
+        if sign["concept"].startswith(_SCHEDULE):
+            return repaid > part
+        if sign["concept"] in load_totals() and sign["concept"] != _NOTES:
+            return Decimal(sign["value"]) < part
+        return True
+
+    return [s for s in balance if shows(s)]
 
 
 def _net_total(fact: Fact, lines: dict[str, Fact]) -> Fact:
@@ -191,9 +203,10 @@ def mark_debt_signs(facts: Iterable[Fact], raw: list[RawFact], currency: str,
         discounts[end] = _instants_at(raw, load_discounts(), DISCOUNT, day, **where)
     out = []
     for f in facts:
-        overridden = f.value is not None and "override_id" in f.detail and f.concept not in load_netted()
+        overridden = f.value is not None and "override_id" in f.detail and (
+            f.concept not in load_netted() or f.concept == _NOTES)
         if f.line_item == "lt_debt" and overridden:
-            if other := [s for s in found.get(f.period_end, ()) if _is_other_debt(s)]:
+            if other := _other_debt(found.get(f.period_end, []), f.value):
                 judged = tuple(dict.fromkeys((*f.flags, Flag.JUDGEMENT)))
                 said = {DETAIL_KEY: other, NOTE_KEY: OTHER_DEBT_NOTE}
                 f = replace(f, flags=judged, detail={**f.detail, **said})

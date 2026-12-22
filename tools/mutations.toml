@@ -33333,8 +33333,8 @@ note = "the total of the interim is not evidence of its own"
 [[mutation]]
 task = "debt-1"
 file = "src/valor/latest.py"
-old = '''if own is None and "override_id" in detail and not detail.get("removed"):'''
-new = '''if False:'''
+old = '''elif own is None and "override_id" in detail:'''
+new = '''elif False:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "an annual override clears the interim"
 
@@ -33963,7 +33963,7 @@ note = "the notes total is netted of the current maturities only"
 [[mutation]]
 task = "debt-2"
 file = "src/valor/debtsigns.py"
-old = '''if other := [s for s in found.get(f.period_end, ()) if _is_other_debt(s)]:'''
+old = '''if other := _other_debt(found.get(f.period_end, []), f.value):'''
 new = '''if other := []:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "an override of a part says other debt is unread"
@@ -33971,16 +33971,16 @@ note = "an override of a part says other debt is unread"
 [[mutation]]
 task = "debt-2"
 file = "src/valor/debtsigns.py"
-old = '''concept not in load_totals() and not concept.startswith(_SCHEDULE)'''
-new = '''concept not in load_totals()'''
+old = '''return repaid > part'''
+new = '''return True'''
 tests = ["tests/test_untagged_debt.py"]
 note = "the repayment schedule is not other debt"
 
 [[mutation]]
 task = "debt-2"
 file = "src/valor/debtsigns.py"
-old = '''concept not in load_totals() and not concept.startswith(_SCHEDULE)'''
-new = '''not concept.startswith(_SCHEDULE)'''
+old = '''if sign["concept"] in load_totals() and sign["concept"] != _NOTES:'''
+new = '''if False:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "a total is not other debt"
 
@@ -34051,8 +34051,8 @@ note = "a refused override says why"
 [[mutation]]
 task = "debt-2"
 file = "src/valor/latest.py"
-old = '''and not detail.get("removed"):'''
-new = ''':'''
+old = '''if own is None and detail.get("removed"):'''
+new = '''if own is None and detail.get("removed") and not silent:'''
 tests = ["tests/test_untagged_debt.py"]
 note = "a removed override misses no date"
 
@@ -34065,3 +34065,53 @@ new = '''pass
     if (cell.get("detail")'''
 tests = ["tests/test_untagged_debt.py"]
 note = "the judgements of the debt are printed"
+
+[[mutation]]
+task = "debt-3"
+file = "src/valor/latest.py"
+old = '''if own is None and detail.get("removed"):'''
+new = '''if False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "B1: a mute interim after a removed override is a gap"
+
+[[mutation]]
+task = "debt-3"
+file = "src/valor/debtsigns.py"
+old = '''return Decimal(sign["value"]) < part'''
+new = '''return False'''
+tests = ["tests/test_untagged_debt.py"]
+note = "B2: a total below the part does not excuse it"
+
+[[mutation]]
+task = "debt-3"
+file = "src/valor/latest.py"
+old = '''if (said.get(NOTE_KEY) == OTHER_DEBT_NOTE and'''
+new = '''if (False and'''
+tests = ["tests/test_untagged_debt.py"]
+note = "B3: the covered interim keeps the note"
+
+[[mutation]]
+task = "debt-3"
+file = "src/valor/reasons.py"
+old = '''"financial_debt": "Deuda financiera", '''
+new = ''''''
+tests = ["tests/test_reasons.py"]
+note = "B4: every derived name has a Spanish label"
+
+[[mutation]]
+task = "debt-3"
+file = "src/valor/report.py"
+old = '''("refused: the concept is below",'''
+new = '''("refused: nothing starts so",'''
+tests = ["tests/test_untagged_debt.py"]
+note = "B5: a refused override is explained in Spanish"
+
+[[mutation]]
+task = "debt-3"
+file = "src/valor/metrics/blocks.py"
+old = '''
+"us-gaap:DebtAndCapitalLeaseObligations",
+'''
+new = ''''''
+tests = ["tests/test_untagged_debt.py"]
+note = "B6: a combined total holds the leases"
