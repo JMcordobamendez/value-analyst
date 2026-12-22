@@ -38,7 +38,8 @@ M = 10**6
 NEW_OR_GONE = {"growth": {"fcf_yoy", "fcf_cagr3", "fcf_cagr5", "fcf_cagr10", "fcf_normalised_yoy",
                           "fcf_normalised_cagr3", "fcf_normalised_cagr5", "fcf_normalised_cagr10"},
                "cash": {"fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
-                        "fcf_normalised_total_capex_before_leases"}}
+                        "fcf_normalised_total_capex_before_leases",
+                        "wc_change", "fcf_simple_ex_wc"}}  # the last two are of Plan 10
 GROUPS = ("returns", "cash", "solidity", "growth", "per_share")
 # The yields of the base whose key is still there: the cash ones (the means over the cash FCF) and the ones
 # of the simple FCF. The ``fcf_normalised_*_yield_*`` keys of this plan are not among them.

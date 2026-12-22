@@ -19,7 +19,7 @@
 # they are never a figure. A year whose own annual filing tags one and no candidate (and no override
 # claims it) is a gap with the reason ambiguous_concept:<concept>, never a zero; an override maps it.
 
-version = "2026.4"
+version = "2026.6"
 taxonomy = "us-gaap"
 net_change_cash_includes_fx = true
 
@@ -134,6 +134,10 @@ ambiguous = ["MarketableSecurities"]
 [line.marketable_noncurrent]
 candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }]
 ambiguous = ["MarketableSecurities"]
+[line.other_current_financial_assets]
+# US GAAP has no element for "the other current financial assets": its securities and short-term
+# investments have their own concepts, read by the lines above.
+candidates = []
 [line.trade_receivables]
 candidates = [{ concept = "AccountsReceivableNetCurrent" }]
 [line.inventories]
@@ -233,6 +237,12 @@ candidates = [{ concept = "TreasuryStockCommonShares" }, { concept = "TreasurySt
 
 [line.cfo]
 candidates = [{ concept = "NetCashProvidedByUsedInOperatingActivities" }, { concept = "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations" }]
+[line.cfo_before_wc]
+# US GAAP has no subtotal of the cash from operations before the working capital.
+candidates = []
+[line.wc_change_tagged]
+# Its changes of working capital are one concept per item: no total.
+candidates = []
 [line.sbc]
 # The expense of the remuneration note stands in for the cash-flow add-back when that is not
 # tagged (Walmart): a judgement (J).

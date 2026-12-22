@@ -3,7 +3,7 @@
 # liquid = true marks the lines counted as "highly liquid investments" in the EV.
 # Cash-flow outflows are stored negative (the sign lives in the mapping tables).
 
-version = "2026.4"
+version = "2026.6"
 
 lines = [
   { id = "revenue", statement = "is", kind = "flow", unit = "currency", label = "Revenue" },
@@ -38,6 +38,7 @@ lines = [
   { id = "liquid_investments", statement = "bs", kind = "instant", unit = "currency", label = "Deposits, bills, money-market funds", liquid = true },
   { id = "marketable_current", statement = "bs", kind = "instant", unit = "currency", label = "Marketable securities, current", liquid = true },
   { id = "marketable_noncurrent", statement = "bs", kind = "instant", unit = "currency", label = "Marketable securities, non-current" },
+  { id = "other_current_financial_assets", statement = "bs", kind = "instant", unit = "currency", label = "Other current financial assets (not subtracted as cash)" },
   { id = "restricted_cash", statement = "bs", kind = "instant", unit = "currency", label = "Restricted cash (not cash)", client_funds = true },
   { id = "client_funds_assets", statement = "bs", kind = "instant", unit = "currency", label = "Cash and investments held for clients (not cash)", client_funds = true },
   { id = "trade_receivables", statement = "bs", kind = "instant", unit = "currency", label = "Trade receivables" },
@@ -76,6 +77,8 @@ lines = [
   { id = "shares_issued", statement = "bs", kind = "instant", unit = "shares", label = "Shares issued" },
   { id = "treasury_shares", statement = "bs", kind = "instant", unit = "shares", label = "Treasury shares" },
   { id = "cfo", statement = "cf", kind = "flow", unit = "currency", label = "Cash from operations" },
+  { id = "cfo_before_wc", statement = "cf", kind = "flow", unit = "currency", label = "Cash from operations before working capital changes" },
+  { id = "wc_change_tagged", statement = "cf", kind = "flow", unit = "currency", label = "Change in working capital (as the company tags it)" },
   { id = "sbc", statement = "cf", kind = "flow", unit = "currency", label = "Stock-based compensation" },
   { id = "impairments", statement = "cf", kind = "flow", unit = "currency", label = "Impairments of non-current assets (wide figure)" },
   { id = "impairment_goodwill", statement = "cf", kind = "flow", unit = "currency", label = "Impairment of goodwill" },

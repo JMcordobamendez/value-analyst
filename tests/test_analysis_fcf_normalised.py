@@ -117,7 +117,8 @@ def test_the_old_cash_figures_keep_their_key_and_their_value():
         "capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases", "fcf_simple",
         "fcf_simple_before_leases", "fcf_minus_sbc", "cash_conversion", "accruals", "capex_revenue",
         "sbc_revenue", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
-        "fcf_normalised_total_capex_before_leases"}
+        "fcf_normalised_total_capex_before_leases",
+        "wc_change", "fcf_simple_ex_wc"}
     assert D(cash["capex"]["2023"]["value"]) == D(100)
     assert D(cash["growth_capex"]["2023"]["value"]) == D(35)
     assert D(cash["maintenance_capex"]["2023"]["value"]) == D(65)

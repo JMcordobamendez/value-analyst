@@ -15,6 +15,7 @@ from valor.calc import ASSUMED_ZERO, Grid, NotMeaningful, Val, calc, div, missin
 from valor.capexzero import BROAD_CAPEX
 from valor.metrics.blocks import leases_inside_debt
 from valor.model import NOT_TAGGED, Flag
+from valor.numbers import unit_of
 
 FLOOR_SHARE = Decimal("0.5")  # of the depreciation of PP&E
 CAPEX_DOUBLE_COUNT = "capex_ppe_includes_intangibles"
@@ -212,6 +213,30 @@ def fcf_simple_flow(g: Grid, y: int) -> Val:
                     g.v("cfo", y), total_capex(g, y),
                     flags=[Flag.JUDGEMENT], notes=["leases_inside_debt"])
     return fcf_simple(g, y)
+
+
+WC_NOT_RECONCILED = "wc_change_does_not_reconcile"
+
+
+def wc_change(g: Grid, y: int) -> Val:
+    """The change in working capital, cash in positive: cash from operations less the same before it. Used
+    only when its size is the one the filer tags, within the rounding of the accounting identities (one unit
+    of the last digit of each figure): many subtotals are before tax and interest paid, and the tag comes
+    with either sign, so the sign is never read from it."""
+    cfo, before, tagged = (g.v(line, y) for line in ("cfo", "cfo_before_wc", "wc_change_tagged"))
+    out = calc(f"wc_change@{y}", lambda flow, subtotal, _: flow - subtotal, cfo, before, tagged)
+    if cfo.value is None or before.value is None or tagged.value is None:
+        return out
+    rounding = unit_of(cfo.value) + unit_of(before.value) + unit_of(tagged.value)
+    if abs(abs(cfo.value - before.value) - abs(tagged.value)) > rounding:
+        return missing(out.name, WC_NOT_RECONCILED)
+    return out
+
+
+def fcf_simple_ex_wc(g: Grid, y: int) -> Val:
+    """The simple FCF less the change in working capital."""
+    return calc(f"fcf_simple_ex_wc@{y}", lambda free, change: free - change, fcf_simple(g, y),
+                wc_change(g, y))
 
 
 def fcf_minus_sbc(g: Grid, y: int) -> Val:

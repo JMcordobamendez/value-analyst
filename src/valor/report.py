@@ -368,6 +368,21 @@ def range_suffix(ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | Non
     return f" (entre {_bare_pct(low)} y {_bare_pct(high)} en {years})"
 
 
+UNREAD_ASSETS_NOTE = ("El balance tiene {amount} de otros activos financieros corrientes que no se restan "
+                      "como caja: la deuda neta y el VE con toda la caja salen más altos de lo que saldrían "
+                      "con ellos")
+
+
+def unread_assets_note(analysis: dict[str, Any]) -> str | None:
+    """The sentence on the other current financial assets the engine does not subtract, with its figure and
+    mark, when the analysis says they are material; None otherwise."""
+    cell = analysis.get("unread_financial_assets")
+    if not cell:
+        return None
+    amount = f"{_million_text(cell['value'], analysis['currency'])} {cell['mark']}"
+    return UNREAD_ASSETS_NOTE.format(amount=amount)
+
+
 def summary_figures(analysis: dict[str, Any]) -> str:
     last = str(analysis["latest_balance"]["fiscal_year"])
     choices = key_rows(analysis)
@@ -383,6 +398,9 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis),
              *client_funds_notes(analysis)]
+    own_today = (analysis.get("market") or {}).get("own_cash")  # an own cash is not affected by it
+    if not own_today and (unread := unread_assets_note(analysis)):
+        extra.append(unread)
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 
@@ -739,6 +757,8 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
         ("fcf_before_leases", "FCF de caja antes de arrendamientos", "millions"),
         ("fcf_simple", "FCF simple", "millions"),
         ("fcf_simple_before_leases", "FCF simple antes de arrendamientos", "millions"),
+        ("wc_change", "Variación del circulante (entrada de caja +)", "millions"),
+        ("fcf_simple_ex_wc", "FCF simple sin la variación del circulante", "millions"),
         ("fcf_minus_sbc", "FCF de caja menos SBC", "millions"),
         ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
         ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
@@ -765,6 +785,9 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
         ("shares_change", "Variación de acciones", "pct"), ("dps", "Dividendo por acción", "plain"),
         ("payout", "Payout", "pct"), ("dps_over_eps", "Dividendo / BPA", "pct")]),
 }
+# The rows of the working capital: they are part of the report only when some year has a figure (few filers
+# tag the lines they are read from).
+WORKING_CAPITAL_ROWS = ("wc_change", "fcf_simple_ex_wc")
 # The tables with a row that is revenue (margins, capex or SBC over sales, sales growth): the others
 # measure no revenue, so ASC 606 does not touch them.
 REVENUE_TABLES = ("metrics_returns", "metrics_cash", "metrics_growth")
@@ -804,8 +827,14 @@ def with_basis(analysis: dict[str, Any], group: str,
                rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
     """The rows of a metrics group with the net float variant (``with_float``), and, in the solidity
     group, the basis said in the label (a company with client funds) and the own-cash twins right below
-    their rows (only when the analysis holds their series)."""
+    their rows (only when the analysis holds their series). In the cash group, the rows of the working
+    capital are dropped when no year has a figure for either."""
     rows = with_float(analysis, group, rows)
+    if group == "cash":
+        cash = (analysis.get("series") or {}).get("cash") or {}
+        found = (cell for key in WORKING_CAPITAL_ROWS for cell in (cash.get(key) or {}).values())
+        if not any(map(has_value, found)):
+            return [row for row in rows if row[0] not in WORKING_CAPITAL_ROWS]
     if group != "solidity":
         return rows
     funds = has_client_funds(analysis)
@@ -1302,6 +1331,8 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
     years = set().union(*(cell_years(c) for c in cells))
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
              *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis)]
+    if unread := unread_assets_note(analysis):
+        extra.append(unread)
     return paged("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"], rows,
                  extra, ends, budget=MARKET_BUDGET if budget is None else budget,
                  first_year=first_year, prepare=prepare)

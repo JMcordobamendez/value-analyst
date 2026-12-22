@@ -325,8 +325,8 @@ def test_the_cash_group_gives_the_hand_computed_values_of_each_line(rich_default
     assert maintenance == 4 and growth > 10  # the floor binds: growth capex is not maintenance
     assert set(c) == {"capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases",
                       "fcf_simple", "fcf_simple_before_leases", "fcf_minus_sbc", "cash_conversion",
-                      "accruals", "capex_revenue", "sbc_revenue", "fcf_normalised",
-                      "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+                      "wc_change", "fcf_simple_ex_wc", "accruals", "capex_revenue", "sbc_revenue",
+                      "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
                       "fcf_normalised_total_capex_before_leases"}
     near(c["capex"]["2023"], D(10))
     near(c["growth_capex"]["2023"], growth)
