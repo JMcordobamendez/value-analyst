@@ -82,7 +82,7 @@ def _excess_over_read(g: Grid, y: int) -> tuple[list[str], bool, bool]:
         return [], False, False
     detail = g.detail("lt_debt", y)
     debt = [v for line in ("st_debt", "lt_debt") if (v := g.v(line, y).value) is not None]
-    held = [] if leases_inside_debt(g, y) else [v for line in _LEASE_LINES
+    held = [] if _tags_hold_leases(g, y) else [v for line in _LEASE_LINES
                                                 if (v := g.v(line, y).value) is not None]
     discount = discount_allowance(detail.get(DISCOUNTS_KEY, ()))
     above, by_leases, slight = [], False, False
@@ -180,9 +180,11 @@ def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
 
 
 def financial_debt(g: Grid, y: int) -> Val:
-    """The total debt recorded from the page, when there is one for the year. A property owner or a mixed
-    company has no other: its tagged lines may hold a part only, so without a record it is a gap, and the
-    guard of the tagged lines is not asked.
+    """The total debt recorded from the page, when there is one for the year, is the debt. It wins in any
+    company, also over a figure the tags give and not only over a gap: it is a deliberate, cited reading,
+    marked as one, and ``total_debt_below_tags`` warns when it falls short of the tags. A property owner or a
+    mixed company has no other: its tagged lines may hold a part only, so without a record it is a gap, and
+    the guard of the tagged lines is not asked.
 
     For any other company, the lines. A component the filer does not tag is taken as 0 with a judgement flag
     and a note; with no component tagged at all and interest expense on debt reported, it is a gap, not a
@@ -315,6 +317,12 @@ def _leases_untagged(g: Grid, y: int) -> bool:
 
 
 def leases_inside_debt(g: Grid, y: int) -> bool:
+    """The debt of the year holds the finance leases. Never with a recorded total, which is financial debt
+    without lease liabilities (``printed_measures.toml``); without one, what the tags say."""
+    return g.recorded(TOTAL_DEBT, y) is None and _tags_hold_leases(g, y)
+
+
+def _tags_hold_leases(g: Grid, y: int) -> bool:
     """The year's long-term or current debt is tagged with a concept that holds the finance leases,
     and the filer tags a lease line (so there is something to leave out).
 

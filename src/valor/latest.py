@@ -24,6 +24,7 @@ from valor.fx import FxBook
 from valor.integrity import check_integrity
 from valor.metrics import blocks, ratios
 from valor.metrics import market as mk
+from valor.metrics.blocks import DEBT_LINES
 from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
 from valor.metrics.real_estate import KIND_RULE
 from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
@@ -48,7 +49,6 @@ SYNTHETIC_YEAR = 9999
 INTERIM_LABEL = "interim"
 # Closing cash of the previous year is not among the interim figures: not run, and said so.
 NEVER_CHECKED = "cf_cash_roll"
-DEBT_LINES = ("st_debt", "lt_debt")
 DEBT_UNTAGGED = "debt_untagged_in_interim"
 MIXED_SOURCES = "ltm:mixed_sources"  # a last-twelve-months figure whose pieces come from two sources
 

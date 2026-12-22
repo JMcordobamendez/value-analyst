@@ -1,7 +1,8 @@
 # The figures a company prints that `valor printed-measure` records (spec of real estate, C5): a closed list.
 # unit: money | fraction | shares | per_share; needs_definition: the definition is quoted too;
 # effect: recorded with --effect raises|lowers|absent; negative: can be below zero, with --negative;
-# read_by: the metric, row or sentence that reads it.
+# read_by: the metric, row or sentence that reads it; scope: what the figure holds and leaves out, where it
+# could be read two ways.
 
 [[measure]]
 id = "total_debt"
@@ -11,6 +12,7 @@ group = "debt"
 needs_definition = false
 effect = false
 read_by = "financial debt (blocks.financial_debt), net debt, EV and cover"
+scope = "financial debt without lease liabilities"
 
 [[measure]]
 id = "company_net_debt"

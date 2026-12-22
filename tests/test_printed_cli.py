@@ -175,3 +175,19 @@ def test_the_answer_says_which_cross_check_fires(world):
     code, out = run(env, *total(pdf))
     assert code == 0, out
     assert out["checks"] == ["total_debt_below_tags"]
+
+
+def test_the_answer_reads_the_raw_tags_of_the_company(world):
+    env, pdf = world
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    company = store.company(LEI)
+    tag = "ifrs-full:GainsLossesOnFairValueAdjustmentInvestmentProperty"
+    store.upsert_company(replace(company, detail={**company.detail,
+                                                  "real_estate": {"2025": {tag: "-493846000"}}}))
+    store.close()
+    code, out = run(env, "printed-measure", "MRL", "--measure", "fair_value_change", "--fiscal-year", "2025",
+                    "--value", "493846", "--effect", "raises", "--scale", "thousands", "--pdf", str(pdf),
+                    "--page", "4", "--quote", "Revaluation of the investment property -493,846",
+                    "--reason", "a gain")
+    assert code == 0, out
+    assert out.get("checks") == ["tag_sign_differs"]

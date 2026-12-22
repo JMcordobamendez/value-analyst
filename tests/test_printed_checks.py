@@ -7,7 +7,6 @@ import pytest
 from metric_support import C, facts_of
 from realestate_support import entry
 from test_realestate import INSUR_LEI, _frozen
-from test_recorded_debt import MERLIN_SIGNS
 
 from valor.calc import Grid
 from valor.debtsigns import DETAIL_KEY
@@ -33,10 +32,16 @@ def test_a_total_debt_below_what_the_filing_tags(insur, thousands, codes):
     assert cross_checks(entry("total_debt", 2024, thousands), insur_grid(insur)) == codes
 
 
-def test_the_total_of_merlin_is_within_the_tolerance_of_its_tags():
-    lines = {"lt_debt": {2025: C(None, detail={DETAIL_KEY: MERLIN_SIGNS})}}
-    g = Grid(facts_of(lines))
-    assert cross_checks(entry("total_debt", 2025, 4_967_543), g) == []
+@pytest.mark.parametrize(("thousands", "codes"), [(4_967_543, []), (4_900_000, ["total_debt_below_tags"])])
+def test_the_total_of_merlin_is_within_the_tolerance_of_its_tags(thousands, codes):
+    g = Grid(facts_of({"st_debt": {2025: 200_000_000}, "lt_debt": {2025: 4_772_361_000}}))  # 4,972,361
+    assert cross_checks(entry("total_debt", 2025, thousands), g) == codes
+
+
+def test_the_borrowings_tag_counts_when_no_line_reads_it():
+    signs = [{"concept": "ifrs-full:Borrowings", "value": "1000000", "kind": "balance"}]
+    g = Grid(facts_of({"lt_debt": {2025: C(None, detail={DETAIL_KEY: signs})}}))
+    assert cross_checks(entry("total_debt", 2025, 900), g) == ["total_debt_below_tags"]
 
 
 @pytest.mark.parametrize(("thousands", "codes"), [(994, ["total_debt_below_tags"]), (996, [])])

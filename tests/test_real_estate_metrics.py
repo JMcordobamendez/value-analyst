@@ -4,12 +4,16 @@ figures of the spec."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
 import pytest
 from metric_support import facts_of
 from realestate_support import GENERAL, MIXED, MIXED_SWAPPED, OWNER, entry, of_kind, printed
+from test_analysis import YEARS, quote
+from test_analysis import company as analysis_company
+from test_analysis_own_cash import ENTRY, funded
 from test_latest import annual, company, run
 from test_realestate import INSUR_LEI, IP, MERLIN_LEI, OTHER_DISTRIBUTIONS, _frozen
 
@@ -19,6 +23,7 @@ from valor.fx import FxBook
 from valor.metrics import market as mk
 from valor.metrics import real_estate as re_
 from valor.model import Flag, Status
+from valor.reasons import name_es
 
 D = Decimal
 TODAY = date(2026, 12, 22)
@@ -382,6 +387,47 @@ def test_the_twelve_months_have_no_ev_ebit_for_these_kinds():
     out = run(comp=of_kind(company(), OWNER), yearly=annual())["market"]
     assert (out["ev_ebit_ltm"]["value"], out["ev_ebit_ltm"]["reason"]) == (None, "kind_rule")
     assert run(comp=of_kind(company(), GENERAL))["market"]["ev_ebit_ltm"].get("reason") != "kind_rule"
+
+
+def merlin_analysed(raw, without=(), **detail):
+    entries = [e for e in merlin_entries() if e["measure"] not in without]
+    comp = of_kind(analysis_company(**detail), OWNER, entries)
+    comp = replace(comp, detail={**comp.detail, "real_estate": raw})
+    return analyse(comp, facts_of(MERLIN_LINES), None, FxBook({}), today=TODAY)
+
+
+def test_the_analysis_reads_the_raw_figures_of_the_company():
+    raw = {"2024": MERLIN_RAW["2024"], "2025": {**MERLIN_RAW["2025"], OTHER_DISTRIBUTIONS: "-113065000"}}
+    series = merlin_analysed(raw, without=["shareholder_distributions"])["real_estate"]["series"]
+    assert series["distributions"]["2025"].get("reason") == (
+        "other_distributions_tagged:PaymentsOfOtherEquityInstruments")
+    assert series["result_on_property"]["2025"]["value"] is not None
+
+
+def test_the_block_on_own_cash_has_nothing_ruled_out_shown():
+    owed = [entry("total_debt", 2023, value=100)]
+    stored = of_kind(analysis_company(own_cash={"2023": ENTRY}), OWNER, owed)
+    general = of_kind(stored, GENERAL)
+    shown = analyse(general, funded(YEARS), quote(), FxBook({}), today=date(2024, 4, 5))["market"]["own_cash"]
+    assert shown["ratios"]["ev_ebit"]["value"] is not None  # the control
+    own = analyse(stored, funded(YEARS), quote(), FxBook({}), today=date(2024, 4, 5))["market"]["own_cash"]
+    ruled = [own["ratios"]["ev_ebit"]]
+    ruled += [cell for key, cell in own["yields"].items() if not key.startswith("fcf_simple_")]
+    assert len(ruled) > 3
+    for cell in ruled:
+        assert (cell["value"], cell.get("reason")) == (None, "kind_rule"), cell
+    assert own["yields"]["fcf_simple_yield_adjusted_own_cash_last5"]["value"] is not None
+
+
+def test_the_growth_of_the_shares_is_compound():
+    shares = [entry("diluted_shares", 2023, value=100), entry("diluted_shares", 2025, value=121)]
+    g = Grid(facts_of({"ebit": {2023: 1, 2025: 1}}), kind=OWNER, printed=printed(*shares))
+    percent(re_.diluted_shares_growth(g, 2025), "10.0")  # a mean of the total change would give 10.5
+
+
+def test_the_operating_result_is_called_what_the_spec_calls_it():
+    assert name_es("property_operating_result@2025") == (
+        "Resultado operativo sin tasaciones, negocios conjuntos ni ventas de inmovilizado")
 
 
 def test_merlin_frozen_the_block(tmp_path):

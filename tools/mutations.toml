@@ -33120,7 +33120,7 @@ note = "a long-term debt below the tagged total is shown as the whole"
 [[mutation]]
 task = "debt-1"
 file = "src/valor/metrics/blocks.py"
-old = '''    held = [] if leases_inside_debt(g, y) else ['''
+old = '''    held = [] if _tags_hold_leases(g, y) else ['''
 new = '''    held = [] if False else ['''
 tests = ["tests/test_untagged_debt.py"]
 note = "leases already inside the debt are added again"
@@ -34983,3 +34983,67 @@ old = "stored is not None and choice is None and stored.set_by_hand is None"
 new = "stored is not None and stored.set_by_hand is None"
 tests = ["tests/test_kind_cli.py"]
 note = "an answer is announced as a change of the kind"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/analysis.py"
+old = "raw=(company.detail or {}).get(\"real_estate\"))"
+new = "raw=None)"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "analyse drops the raw figures"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/compare.py"
+old = "                 kind=kind_in(entry.company),\n                 printed=(entry.company.detail or {}).get(\"printed_measures\"))"
+new = "                 )"
+tests = ["tests/test_compare.py"]
+note = "compare drops the kind and the records"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/cli.py"
+old = "Grid(_facts(ctx, company), raw=detail.get(\"real_estate\")))"
+new = "Grid(_facts(ctx, company), raw=None))"
+tests = ["tests/test_printed_cli.py"]
+note = "printed-measure checks without the raw figures"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/real_estate.py"
+old = "for block_ in (market, own) if own else (market,):"
+new = "for block_ in (market,):"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the block on own cash is not ruled out"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/blocks.py"
+old = "for key in (TOTALS_KEY, DETAIL_KEY) for s in detail.get(key, ())"
+new = "for key in (TOTALS_KEY,) for s in detail.get(key, ())"
+tests = ["tests/test_printed_checks.py"]
+note = "the Borrowings sign is not compared"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/real_estate.py"
+old = "return (div(last, start, \"diluted_shares\").ln() / (y - first)).exp() - 1"
+new = "return (div(last, start, \"diluted_shares\") - 1) / (y - first)"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the growth of the shares is a mean of the total change"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/blocks.py"
+old = "return g.recorded(TOTAL_DEBT, y) is None and _tags_hold_leases(g, y)"
+new = "return _tags_hold_leases(g, y)"
+tests = ["tests/test_recorded_debt.py"]
+note = "a recorded debt is said to hold the leases of the tags"
+
+[[mutation]]
+task = "re-4"
+file = "src/valor/metrics/blocks.py"
+old = "if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:"
+new = "if g.real_estate or (g.recorded(TOTAL_DEBT, y) is not None and g.v(\"lt_debt\", y).value is None):"
+tests = ["tests/test_recorded_debt.py"]
+note = "a record of a general company only fills a gap"

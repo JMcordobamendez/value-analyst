@@ -71,6 +71,7 @@ class MeasureDef:
     effect: bool
     read_by: str
     negative: bool = False  # a loss or a net cash can be recorded, with --negative
+    scope: str = ""  # what the figure holds and leaves out, where it could be read two ways
 
 
 @lru_cache(maxsize=1)

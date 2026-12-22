@@ -92,6 +92,7 @@ from valor.precedence import merge, relabel_events
 from valor.printed import (
     PrintedMeasureError,
     add_printed_measure,
+    catalogue,
     cross_checks,
     printed_measures_for,
     remove_printed_measure,
@@ -2330,7 +2331,8 @@ def build_parser() -> argparse.ArgumentParser:
                                                 "on a page of a filed document, or `printed-measure "
                                                 "<company> remove <id>`")
     s.add_argument("rest", nargs="+")
-    s.add_argument("--measure", help="an id of the closed catalogue")
+    s.add_argument("--measure", help="an id of the closed catalogue; total_debt is "
+                                     f"{catalogue()['total_debt'].scope}")
     s.add_argument("--fiscal-year", type=int, help="the fiscal year the figure is of")
     s.add_argument("--value", help="the figure in the scale, without marks of thousands (235110, not "
                                    "235.110); a percentage in per cent (2.69); never a sign")

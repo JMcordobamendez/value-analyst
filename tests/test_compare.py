@@ -471,3 +471,14 @@ def test_a_client_funds_company_is_compared_on_its_whole_cash_even_with_an_own_c
     whole, own = market["yields"][key]["value"], market["own_cash"]["yields"][f"{key}_own_cash"]["value"]
     assert whole != own
     assert next(row for row in out["rows"] if row["id"] == key)["values"][0]["value"] == whole
+
+
+def test_a_general_company_with_a_recorded_total_debt_is_compared_on_it():
+    recorded = entry("AAA", "USD")
+    debt = {"id": 1, "measure": "total_debt", "fiscal_year": 2023, "value": "800", "effect": None}
+    company = replace(recorded.company, detail={**recorded.company.detail,
+                                                "printed_measures": {"2023": {"total_debt": debt}}})
+    out = compare([replace(recorded, company=company), entry("BBB", "EUR")], [], today=TODAY)
+    rows = {row["id"]: row["values"] for row in out["rows"]}
+    assert rows["net_debt"][0]["value"] == D(375)  # (800 recorded - 50) USD / 2, not the 100 of the line
+    assert rows["net_debt"][1]["value"] == D(50)

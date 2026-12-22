@@ -430,7 +430,8 @@ DERIVED_NAMES_ES = {
     "fcf_contrast_ratio": "Cociente del FCF de caja y el normalizado",
     "own_cash": "Caja propia",
     # property owners and mixed companies: the figures of their block and the ones recorded from the page
-    "property_operating_result": "Resultado operativo de los inmuebles",
+    "property_operating_result": "Resultado operativo sin tasaciones, negocios conjuntos ni ventas de "
+                                 "inmovilizado",
     "net_debt_operating_result": "Deuda neta / resultado operativo",
     "interest_cover_property": "Cobertura de intereses con el resultado operativo",
     "debt_cost": "Coste de la deuda", "debt_due_3y_share": "Deuda que vence en tres años sobre el total",

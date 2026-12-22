@@ -18,12 +18,14 @@ from test_realestate import INSUR_LEI, _frozen
 import valor
 from valor.analysis import analyse
 from valor.calc import Grid
+from valor.cli import main
 from valor.debtsigns import DETAIL_KEY
 from valor.fx import FxBook
 from valor.metrics import blocks
 from valor.metrics import market as mk
 from valor.metrics.graham import graham
 from valor.model import Flag, Status
+from valor.printed import catalogue
 from valor.store import Company, QuoteRow
 
 D = Decimal
@@ -103,6 +105,36 @@ def test_the_adjusted_ev_reads_the_same_debt(insur, kind, entries, value, reason
     m = mk.Market(cap, cap, cap, None, None)
     found = mk.adjusted_ev(insur_grid(insur, kind, *entries), 2025, m)
     assert (found.value, found.reason) == (value, reason)
+
+
+@pytest.mark.parametrize("kind", [None, GENERAL])
+def test_a_record_wins_over_a_figure_the_tags_give_and_is_marked_as_read_by_hand(kind):
+    lines = {"st_debt": {2024: 100_000}, "lt_debt": {2024: 900_000}}
+    tagged = blocks.financial_debt(Grid(facts_of(lines), kind=kind), 2024)
+    assert (tagged.value, tagged.mark) == (D(1_000_000), "✓")
+    g = Grid(facts_of(lines), kind=kind, printed=printed(entry("total_debt", 2024, 800)))
+    found = blocks.financial_debt(g, 2024)
+    assert (found.value, found.mark) == (D(800_000), "P½J")
+
+
+@pytest.mark.parametrize(("entries", "leases", "debt"), [
+    ([], 0, 700), ([entry("total_debt", 2024, value=800)], 100, 800)])
+def test_a_recorded_debt_has_no_leases_inside_whatever_the_tags_say(entries, leases, debt):
+    lines = {"lt_debt": {2024: C(700, concept="us-gaap:DebtAndCapitalLeaseObligations")},
+             "lease_current": {2024: 20}, "lease_noncurrent": {2024: 80}, "cash": {2024: 0}}
+    g = Grid(facts_of(lines), printed=printed(*entries) if entries else None)
+    cap = mk.Val("market_cap", D(1000), Status.OFFICIAL)
+    m = mk.Market(cap, cap, cap, None, None)
+    assert blocks.leases(g, 2024).value == leases
+    assert mk.adjusted_ev(g, 2024, m).value == 1000 + debt
+    assert mk.ev_with_leases(g, 2024, m).value == 1000 + debt + leases
+
+
+def test_the_catalogue_and_the_help_say_the_total_debt_is_without_leases(capsys):
+    assert "without lease liabilities" in catalogue()["total_debt"].scope
+    with pytest.raises(SystemExit):
+        main(["printed-measure", "--help"], env={})
+    assert "without lease liabilities" in " ".join(capsys.readouterr().out.split())
 
 
 # ---------------------------------------------------------------- the grid of the commands

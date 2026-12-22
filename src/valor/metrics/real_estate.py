@@ -231,9 +231,9 @@ def rule_out(out: dict[str, Any]) -> None:
     own = market.get("own_cash")
     for block_ in (market, own) if own else (market,):
         _ruled(block_["ratios"], "ev_ebit")
-        groups.append({k: v for k, v in block_["yields"].items() if not k.startswith("fcf_simple_")})
-        for key in groups[-1]:
-            _ruled(block_["yields"], key)
+        for key in block_["yields"]:
+            if not key.startswith("fcf_simple_"):
+                _ruled(block_["yields"], key)
     for cells in groups:
         for key in cells:
             _ruled(cells, key)
