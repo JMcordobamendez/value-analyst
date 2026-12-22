@@ -32305,3 +32305,116 @@ old = '''        if "override_id" in f.detail and not f.detail.get("removed"):  
 new = '''        if "override_id" in f.detail and f.detail.get("removed"):  # a removal's gap carries nothing'''
 tests = ["tests/test_overrides.py", "tests/test_interrogation_cli.py"]
 note = "the guard is inverted: only the gaps count, the figures that really carry the override do not"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/keyfigures.py"
+old = '''        plan[2:5] = [
+'''
+new = '''        plan[5:5] = [
+'''
+tests = ["tests/test_pluxee_note.py", "tests/test_basis_labels.py"]
+note = "with an own cash the whole-cash rows stay on the first page"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/keyfigures.py"
+old = '''    if own:  # own cash leads'''
+new = '''    if own and own_yields:  # own cash leads'''
+tests = ["tests/test_basis_labels.py"]
+note = "an own cash with no figure brings the whole-cash rows back"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''        return [OWN_CASH_HEADLINE_NOTE, *_own_cash_line(analysis)]'''
+new = '''        return [*client_funds_notes(analysis), OWN_CASH_HEADLINE_NOTE]'''
+tests = ["tests/test_pluxee_note.py", "tests/test_basis_labels.py"]
+note = "the caveat on the engine's net debt stays under key figures that show none"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''    if (analysis.get("market") or {}).get("own_cash"):
+        return [OWN_CASH_HEADLINE_NOTE'''
+new = '''    if ((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"):
+        return [OWN_CASH_HEADLINE_NOTE'''
+tests = ["tests/test_pluxee_note.py"]
+note = "an own cash of an older year changes what the first page says"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''        out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]
+        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))'''
+new = '''        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))
+        out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]'''
+tests = ["tests/test_basis_labels.py"]
+note = "the solidity table puts the whole cash before the own cash"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''            add(f"VE {EV_ES[key]} (M){OWN_CASH_ONLY}", own["ev"][key], "millions", ev=True)
+        add(f"VE {EV_ES[key]} (M){whole}", cell, "millions", ev=True)'''
+new = '''            add(f"VE {EV_ES[key]} (M){OWN_CASH_ONLY}", own["ev"][key], "millions", ev=True)
+            close()
+        add(f"VE {EV_ES[key]} (M){whole}", cell, "millions", ev=True)'''
+tests = ["tests/test_report_market_pages.py"]
+note = "a page may be cut between the own-cash EV and the whole one"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''        add(f"VE / EBIT ({last}){OWN_CASH_ONLY}", own["ratios"]["ev_ebit"], "times", ev=True)
+    add('''
+new = '''        add(f"VE / EBIT ({last}){OWN_CASH_ONLY}", own["ratios"]["ev_ebit"], "times", ev=True)
+        close()
+    add('''
+tests = ["tests/test_report_market_pages.py"]
+note = "a page may be cut between the two VE / EBIT"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''            add_range(f"{key}_own_cash", own_yields, OWN_CASH_ONLY)
+        add('''
+new = '''            add_range(f"{key}_own_cash", own_yields, OWN_CASH_ONLY)
+            close()
+        add('''
+tests = ["tests/test_report_market_pages.py"]
+note = "a page may be cut between the normalised yield of the own cash and the whole one"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''        drawn += simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY,
+                        opens=key in drawn_simple(market["yields"]))'''
+new = '''        drawn += simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY)'''
+tests = ["tests/test_report_market_pages.py"]
+note = "a page may be cut between the two simple yields"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''        drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, OWN_CASH_ONLY,
+                             opens=key in drawn_simple(market["yields"]))'''
+new = '''        drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, OWN_CASH_ONLY)'''
+tests = ["tests/test_report_fcf.py"]
+note = "a page may be cut between the two simple yields of the year"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''        drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, OWN_CASH_ONLY,'''
+new = '''        drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, whole,'''
+tests = ["tests/test_report_fcf.py"]
+note = "the own-cash simple yield of the year is labelled as the whole cash"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''la primera página usa entonces solo la caja propia y las "'''
+new = '''la orden la usa en las "'''
+tests = ["tests/test_basis_labels.py"]
+note = "the hint does not say that the first page takes the own cash only"

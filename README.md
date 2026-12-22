@@ -69,7 +69,8 @@ is its own, cited to a page of a stored PDF and checked literally (the page has 
 the page, the amount is printed in a quotation), like `valor share-count` does for the share count of an ESEF
 company. It is only accepted for a company that has client funds in that fiscal year, one per company and year
 (`remove` first to replace it), and it is a judgement of the note: the tables show the net debt, the EV and the FCF
-yields in both bases, «(toda la caja)» (the engine's, first) and «(solo caja propia)». It adds the table `own_cash`:
+yields in both bases, «(solo caja propia)» (first) and «(toda la caja)» (the engine's); the key figures of the
+first page show own cash only. It adds the table `own_cash`:
 **the store is schema version 7, and a `valor` from before plan 8 refuses it** («schema version 7 but this valor
 only knows 6»), so every program that reads the same data folder (the skill, `valor-mcp`) has to be the same
 version; a dated copy of the data folder before the first write by the new engine is the way back. The read-only MCP

@@ -62,6 +62,9 @@ FEWER_YEARS_NOTE = ("Crecimiento anual compuesto sobre {n} años, no sobre 10: {
 
 WHOLE_CASH = " (toda la caja)"      # the label says the basis: the cash the engine subtracts is all of it
 OWN_CASH_ONLY = " (solo caja propia)"  # the second basis, with the company's own cash
+# Under the key figures when own cash leads them: where the rows on all the cash went
+OWN_CASH_HEADLINE_NOTE = ("Las rentabilidades y la deuda neta usan solo la caja propia; con toda la caja, "
+                          "que incluye dinero ligado a los vales o fondos de clientes, están en la sección 4")
 WINDOW_NOMINAL = {"last5": "5 años", "full": "periodo completo", "judgement": "ventana por criterio"}
 
 
@@ -271,14 +274,13 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
         (growth("revenue", "Ventas"), ""),
         (growth("eps_diluted", "BPA diluido"), ""),
     ]
-    if own:  # the second basis: a twin right below each row that depends on the cash
+    if own:  # own cash leads: it takes the place of the rows that depend on the cash, figure or no figure
         owned = (CFO_CLIENT_FUNDS_NOTE,)
-        twin_adjusted = (chain(own_yields, "adjusted", "ajustado", "_own_cash", owned), OWN_CASH_ONLY)
-        twin_conservative = (chain(own_yields, "conservative", "conservador", "_own_cash", owned),
-                             OWN_CASH_ONLY)
-        twin_debt = ([Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_own_cash_ebit"),
-                              "net_times")], OWN_CASH_ONLY)
-        plan = [*plan[:3], twin_adjusted, plan[3], twin_conservative, plan[4], twin_debt, *plan[5:]]
+        plan[2:5] = [
+            (chain(own_yields, "adjusted", "ajustado", "_own_cash", owned), OWN_CASH_ONLY),
+            (chain(own_yields, "conservative", "conservador", "_own_cash", owned), OWN_CASH_ONLY),
+            ([Measure("Deuda financiera neta / EBIT", year("solidity", "net_debt_own_cash_ebit"),
+                      "net_times")], OWN_CASH_ONLY)]
     first_year = first_stored_year(analysis)
     judged = (analysis.get("fcf_cash_means") or {}).get("judgement") or {}
     window = judged.get("window")  # a cyclical: the range runs over the last N years

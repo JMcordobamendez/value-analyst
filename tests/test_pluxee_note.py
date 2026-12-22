@@ -83,13 +83,11 @@ WHOLE_ROWS = [
     ("Ventas, CAGR 3 años", CAGR_REVENUE + " ✓"),
     ("BPA diluido, CAGR 3 años", CAGR_EPS + " ✓"),
 ]
-OWN_ROWS = [
-    WHOLE_ROWS[0], WHOLE_ROWS[1], WHOLE_ROWS[2],
+OWN_ROWS = [  # own cash leads: the rows that depend on the cash show that basis only
+    WHOLE_ROWS[0], WHOLE_ROWS[1],
     ("Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2026)" + OWN, YIELD_ADJUSTED["own"]),
-    WHOLE_ROWS[3],
     ("Rentabilidad FCF normalizado con todo el capex sobre VE conservador (2026)" + OWN,
      YIELD_CONSERVATIVE["own"]),
-    WHOLE_ROWS[4],
     ("Deuda financiera neta / EBIT" + OWN, times(D(DEBT - OWN_CASH) / EBIT)),
     *WHOLE_ROWS[5:],
 ]
@@ -135,18 +133,56 @@ def test_the_summary_of_a_company_with_client_funds_and_no_own_cash(pluxee):
     assert CLIENT_FUNDS_NOTE in notes and OWN_CASH_HINT in notes  # today's caveat stays, and the hint comes
 
 
-def test_the_summary_with_an_own_cash_has_eleven_rows_with_the_twins_below_their_rows(pluxee):
+def test_the_summary_with_an_own_cash_shows_that_basis_only_and_says_where_the_other_is(pluxee):
     text = summary_figures(analysed(pluxee, own_cash=PLX_OWN))
     assert labels(text) == [label for label, _ in OWN_ROWS]
     shown = values(text)
     for label, start in OWN_ROWS:
         assert shown[label].startswith(start), (label, shown[label])
     notes = [note for _, note in note_lines(text)]
-    assert SOURCE_LINE in notes and OWN_CASH_HINT not in notes and CLIENT_FUNDS_NOTE in notes
+    assert SOURCE_LINE in notes and OWN_CASH_HINT not in notes
+    # no row on the engine's basis is left for today's caveat to describe
+    assert kf.OWN_CASH_HEADLINE_NOTE in notes and CLIENT_FUNDS_NOTE not in notes
     # the contrast warning says what the cash from operations holds (C2)
     assert sum(kf.CFO_CLIENT_FUNDS_NOTE in note for note in notes) == 1
     assert any(note.startswith("FCF normalizado con todo el capex = el mismo cálculo restando todo el capex "
                                "en lugar del de mantenimiento, que no se puede estimar (") for note in notes)
+
+
+def test_an_own_cash_of_an_older_year_only_leaves_the_first_page_as_it_is(pluxee):
+    older = summary_figures(analysed(pluxee, own_cash={"2025": PLX_OWN["2026"]}))
+    plain = summary_figures(analysed(pluxee))
+    # as before: the same rows and footnotes, less the hint, since a figure is recorded
+    assert older == plain.replace(f"- {OWN_CASH_HINT}\n", "")
+    assert older != plain and kf.OWN_CASH_HEADLINE_NOTE not in older
+
+
+def test_an_own_cash_row_without_a_price_shows_a_dash_and_the_whole_cash_row_does_not_come_back(pluxee):
+    detail = {**(pluxee.company.detail or {}), "official_count": OFFICIAL, "own_cash": PLX_OWN}
+    company = replace(pluxee.company, detail=detail)
+    text = summary_figures(analyse(company, pluxee.all_facts, None, FxBook({}), today=TODAY))
+    yields = [label for label in labels(text) if label.startswith("Rentabilidad")]
+    assert len(yields) == 2 and all(label.endswith(OWN) for label in yields), yields
+    shown = values(text)
+    numbered = {number: note for number, note in note_lines(text) if number is not None}
+    for label in yields:
+        assert shown[label].startswith("— ["), shown[label]
+        assert "precio" in numbered[refs(shown[label])[0]].lower(), (shown[label], numbered)
+    assert not [label for label in labels(text) if label.endswith(WHOLE) and "ROIC" not in label]
+
+
+def test_the_own_cash_rows_come_before_their_twins_in_the_market_and_solidity_tables(pluxee):
+    world = analysed(pluxee, own_cash=PLX_OWN)
+    market, solidity = market_table(world), metrics_tables(world)["metrics_solidity"]
+    checked = 0
+    for text in (market, solidity):
+        names = labels(text)
+        for index, name in enumerate(names):
+            if name.endswith(OWN) and not name.startswith("Rango"):
+                after = [n for n in names[index + 1:] if not n.startswith("Rango")]
+                assert after and after[0] == name.removesuffix(OWN) + WHOLE, (name, after[:1])
+                checked += 1
+    assert checked >= 9  # two EVs, VE / EBIT, the yields and the two solidity rows
 
 
 def test_the_market_table_names_the_cash_of_every_ev_and_ratio(pluxee):
@@ -216,7 +252,7 @@ def test_the_own_cash_recorded_by_the_command_reaches_the_tables_and_leaves_with
     assert code == 0, out
     shown = values(out["tables"]["summary_figures"])
     assert shown["Deuda financiera neta / EBIT" + OWN].startswith(times(D(DEBT - OWN_CASH) / EBIT))
-    assert shown["Deuda financiera neta / EBIT" + WHOLE].startswith("Caja neta 0,3x")
+    assert "Deuda financiera neta / EBIT" + WHOLE not in shown  # own cash leads the first page
     assert "Deuda financiera neta" + OWN in labels(out["tables"]["metrics_solidity"])
     code, removed = run(world.env, "own-cash", "PLX", "remove", str(recorded["id"]))
     assert code == 0, removed

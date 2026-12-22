@@ -1,3 +1,4 @@
+import hashlib
 from types import SimpleNamespace
 
 from test_identity_table import _grid_facts
@@ -71,6 +72,22 @@ def own_block(*, exceeds=False, engine=True):
                 "fcf_simple_yield_conservative_own_cash_last5": at("0.082", [2022, 2023])}}
 
 
+# sha256 of the tables of a company without client funds, as printed before own cash led
+NO_FUNDS_SHA256 = {
+    "summary": "659da258837cd689eea23acf83dfc64294cecdba35ed78962e82b1f7dae433a2",
+    "summary_market": "0be8ba1a2cf500cda6e4fed64158903c33412485404add4d3b86a2ef9c8b9eee",
+    "market": "302174a0079621f5d7bde41b1ceeed463c4638b862d634e492556365b403f6c2",
+    "solidity": "2c7c3303152db7a5e126bdc5f42c5187fbf4ed2922d892aef57ba888ea913182"}
+
+
+def test_a_company_without_client_funds_prints_the_same_bytes_as_before():
+    tables = {"summary": summary_figures(analysis_stub()), "summary_market": summary_figures(market_world()),
+              "market": market_table(simple_world(adjusted=True, conservative=True)),
+              "solidity": metrics_tables(metrics_stub())["metrics_solidity"]}
+    assert {name: hashlib.sha256(text.encode()).hexdigest()
+            for name, text in tables.items()} == NO_FUNDS_SHA256
+
+
 def test_a_company_without_client_funds_keeps_every_label_of_today():
     assert all(WHOLE_CASH not in label and OWN_CASH_ONLY not in label
                for label in labels(market_table(market_world())))
@@ -87,7 +104,7 @@ def test_with_client_funds_every_ev_row_and_every_multiple_or_yield_over_it_says
         assert label.endswith(WHOLE_CASH) == over_an_ev, label
 
 
-def test_the_own_cash_rows_sit_right_below_their_twins_and_the_source_line_names_the_record():
+def test_the_own_cash_rows_sit_right_above_their_twins_and_the_source_line_names_the_record():
     analysis = with_funds(market_world())
     analysis["market"]["own_cash"] = own_block()
     text = market_table(analysis)
@@ -99,7 +116,7 @@ def test_the_own_cash_rows_sit_right_below_their_twins_and_the_source_line_names
                       ("Rentabilidad FCF de caja sobre VE conservador (1 año)",
                        "Rentabilidad FCF de caja sobre VE conservador (3 años)")):
         assert own + OWN_CASH_ONLY in rows and twin + WHOLE_CASH in rows, own
-        assert rows.index(own + OWN_CASH_ONLY) == rows.index(twin + WHOLE_CASH) + 1, own
+        assert rows.index(own + OWN_CASH_ONLY) + 1 == rows.index(twin + WHOLE_CASH), own
     assert f"\n- {SOURCE_LINE}\n" in text
     assert "supera la caja" not in text and OWN_CASH_HINT not in text
 
@@ -116,8 +133,9 @@ def test_a_company_with_client_funds_and_no_own_cash_keeps_today_s_note_and_adds
     assert "\n- Deuda neta y VE: los fondos de clientes restringidos quedan fuera de la caja" in text
     assert f"\n- {OWN_CASH_HINT}" in text
     assert OWN_CASH_HINT == ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, "
-                             "la orden `valor own-cash` la registra y las tablas enseñan una segunda base "
-                             "(«solo caja propia»)")
+                             "la orden `valor own-cash` la registra: la primera página usa entonces solo la "
+                             "caja propia y las tablas enseñan las dos bases («toda la caja» y «solo caja "
+                             "propia»)")
     assert OWN_CASH_HINT not in market_table(market_world())  # no client funds: nothing to add
 
 
@@ -155,9 +173,9 @@ def solidity_stub(*, own):
 def test_the_solidity_table_says_the_basis_and_adds_the_own_cash_twins_only_when_they_exist():
     rows = labels(metrics_tables(solidity_stub(own=True))["metrics_solidity"])
     assert rows == [
-        "Deuda financiera", "Liquidez (toda la caja)", "Deuda financiera neta (toda la caja)",
-        "Deuda financiera neta (solo caja propia)", "Arrendamientos", "Deuda neta / EBIT (toda la caja)",
-        "Deuda neta / EBIT (solo caja propia)", "(Deuda neta + arrendamientos) / EBIT (toda la caja)",
+        "Deuda financiera", "Liquidez (toda la caja)", "Deuda financiera neta (solo caja propia)",
+        "Deuda financiera neta (toda la caja)", "Arrendamientos", "Deuda neta / EBIT (solo caja propia)",
+        "Deuda neta / EBIT (toda la caja)", "(Deuda neta + arrendamientos) / EBIT (toda la caja)",
         "Cobertura de intereses", "Ratio corriente", "Fondo de comercio / patrimonio",
         "Fondo de comercio / activos", "Float neto (fondos de clientes − obligaciones)"]
     without = labels(metrics_tables(solidity_stub(own=False))["metrics_solidity"])
@@ -177,21 +195,34 @@ def summary_world():
     return stub
 
 
-def test_the_summary_has_up_to_eleven_rows_with_the_twins_right_below_their_rows():
+def test_the_summary_with_an_own_cash_keeps_eight_rows_on_that_basis():
     text = summary_figures(summary_world())
     assert labels(text) == [
         "ROCE medio (5 años)", "ROIC medio (5 años) (toda la caja)",
-        "Rentabilidad FCF normalizado sobre VE ajustado (2023) (toda la caja)",
         "Rentabilidad FCF normalizado sobre VE ajustado (2023) (solo caja propia)",
-        "Rentabilidad FCF normalizado sobre VE conservador (2023) (toda la caja)",
         "Rentabilidad FCF normalizado sobre VE conservador (2023) (solo caja propia)",
-        "Deuda financiera neta / EBIT (toda la caja)", "Deuda financiera neta / EBIT (solo caja propia)",
+        "Deuda financiera neta / EBIT (solo caja propia)",
         "Cobertura de intereses", "Ventas, CAGR 10 años", "BPA diluido, CAGR 10 años"]
-    assert f"\n- {SOURCE_LINE}\n" in text and "\n- Deuda neta y VE:" in text
+    assert f"\n- {kf.OWN_CASH_HEADLINE_NOTE}\n- {SOURCE_LINE}\n" in text
+    assert "\n- Deuda neta y VE:" not in text and OWN_CASH_HINT not in text
+    assert kf.OWN_CASH_HEADLINE_NOTE == (
+        "Las rentabilidades y la deuda neta usan solo la caja propia; con toda la caja, que incluye dinero "
+        "ligado a los vales o fondos de clientes, están en la sección 4")
     plain = summary_world()
     del plain["market"]["own_cash"]
     assert len(labels(summary_figures(plain))) == 8
-    assert f"\n- {OWN_CASH_HINT}" not in summary_figures(summary_world())
+    assert kf.OWN_CASH_HEADLINE_NOTE not in summary_figures(plain)
+    assert "\n- Deuda neta y VE:" in summary_figures(plain)
+
+
+def test_an_own_cash_row_without_a_figure_is_a_dash_and_not_the_whole_cash_one():
+    analysis = summary_world()
+    analysis["market"]["own_cash"]["yields"] = {}
+    del analysis["series"]["solidity"]["net_debt_own_cash_ebit"]
+    rows = key_rows(analysis)
+    assert [row.label.endswith(OWN_CASH_ONLY) for row in rows[2:5]] == [True, True, True]
+    assert all(row.cell is None and row.footnotes for row in rows[2:5])
+    assert len(rows) == 8
 
 
 def test_an_own_yield_falls_through_to_the_simple_one_of_the_year_with_the_cash_flow_note():
@@ -206,11 +237,10 @@ def test_an_own_yield_falls_through_to_the_simple_one_of_the_year_with_the_cash_
             "detail": {"fiscal_year": 2023, "years_used": [2023]}},
         "fcf_normalised_yield_conservative_own_cash": key_cell("0.08", "P½J")}}
     rows = key_rows(analysis)
-    assert len(rows) == 11
-    twin = rows[3]
-    assert twin.label == "Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)"
-    assert kf.CFO_CLIENT_FUNDS_NOTE in [text for text, _ in twin.footnotes]
-    assert rows[2].label == "Rentabilidad FCF normalizado sobre VE ajustado (2023) (toda la caja)"
+    assert len(rows) == 8
+    own = rows[2]
+    assert own.label == "Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)"
+    assert kf.CFO_CLIENT_FUNDS_NOTE in [text for text, _ in own.footnotes]
     assert [r.label for r in key_rows(key_analysis())] == [
         "ROCE medio (5 años)", "ROIC medio (5 años)", "Rentabilidad FCF normalizado sobre VE ajustado (2023)",
         "Rentabilidad FCF normalizado sobre VE conservador (2023)", "Deuda financiera neta / EBIT",

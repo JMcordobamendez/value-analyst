@@ -205,28 +205,29 @@ def test_the_market_table_has_these_rows_in_this_order():
         *OLD_YIELD_ROWS]
 
 
-def test_the_own_cash_twins_and_their_ranges_sit_right_below_their_rows():
+def test_the_own_cash_rows_and_their_ranges_sit_right_above_their_twins():
     analysis = yields_run(company=company(own_cash={"2023": ENTRY}))
     names = labels(market_table(analysis))
-    assert names[names.index("Rentabilidad FCF normalizado sobre VE ajustado (2023)"):] == [
-        "Rentabilidad FCF normalizado sobre VE ajustado (2023)", "Rango en 5 ejercicios",
+    first = "Rentabilidad FCF normalizado sobre VE ajustado (2023) (solo caja propia)"
+    assert names[names.index(first):] == [
         "Rentabilidad FCF normalizado sobre VE ajustado (2023) (solo caja propia)",
         "Rango en 5 ejercicios (solo caja propia)",
+        "Rentabilidad FCF normalizado sobre VE ajustado (2023)", "Rango en 5 ejercicios",
         "Rentabilidad FCF normalizado antes de arrendamientos sobre VE + arrendamientos (2023)",
-        "Rentabilidad FCF normalizado sobre VE conservador (2023)", "Rango en 5 ejercicios",
         "Rentabilidad FCF normalizado sobre VE conservador (2023) (solo caja propia)",
         "Rango en 5 ejercicios (solo caja propia)",
-        "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)", "Rango en 5 ejercicios",
+        "Rentabilidad FCF normalizado sobre VE conservador (2023)", "Rango en 5 ejercicios",
         "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023) (solo caja propia)",
         "Rango en 5 ejercicios (solo caja propia)",
-        "Rentabilidad FCF normalizado con todo el capex sobre VE conservador (2023)", "Rango en 5 ejercicios",
+        "Rentabilidad FCF normalizado con todo el capex sobre VE ajustado (2023)", "Rango en 5 ejercicios",
         "Rentabilidad FCF normalizado con todo el capex sobre VE conservador (2023) (solo caja propia)",
         "Rango en 5 ejercicios (solo caja propia)",
-        "Rentabilidad FCF de caja sobre VE ajustado (5 años)",
+        "Rentabilidad FCF normalizado con todo el capex sobre VE conservador (2023)", "Rango en 5 ejercicios",
         "Rentabilidad FCF de caja sobre VE ajustado (5 años) (solo caja propia)",
+        "Rentabilidad FCF de caja sobre VE ajustado (5 años)",
         "Rentabilidad FCF de caja sobre VE ajustado con arrendamientos (5 años)",
-        "Rentabilidad FCF de caja sobre VE conservador (5 años)",
         "Rentabilidad FCF de caja sobre VE conservador (5 años) (solo caja propia)",
+        "Rentabilidad FCF de caja sobre VE conservador (5 años)",
         *OLD_YIELD_ROWS[3:]]
     line = next(x for x in rows(market_table(analysis)) if x.startswith("| Rango en 5 ejercicios (solo caja"))
     assert re.search(r"14,8 %.* \(2019\) – 18,5 %.* \(2023\)", line), line
@@ -718,13 +719,14 @@ def test_the_market_table_draws_the_simple_yield_of_the_year_when_it_stands_in_o
                and "el FCF normalizado no está disponible" in x for x in table.splitlines())
 
 
-def test_the_own_cash_twin_of_the_simple_yield_of_the_year_is_drawn_with_its_range():
+def test_the_own_cash_twin_of_the_simple_yield_of_the_year_is_drawn_with_its_range_before_it():
     analysis = third_link(yields_run(company=company(own_cash={"2023": ENTRY})))
     table = market_table(analysis)
     names = labels(table)
     assert "Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)" in names
     own = names.index("Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)")
     assert names[own + 1] == "Rango en 5 ejercicios (solo caja propia)"
+    assert names[own + 2] == "Rentabilidad FCF simple sobre VE ajustado (2023)"
     assert last_cell(table, "Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia)").startswith(
         "8,3 % Q")
     assert last_cell(table, "Rango en 5 ejercicios (solo caja propia)").startswith("7,0 % Q (2019) – 9,1 % Q")
@@ -852,17 +854,20 @@ def test_no_part_of_a_market_with_the_third_rung_starts_with_a_range_row(
     assert [x for part in tables.values() for x in labels(part)] == labels(market_table(analysis))
 
 
-@pytest.mark.parametrize("budget", [40, 48, 49, 50, 56, 57, 58, 59, 61])
-def test_no_part_of_a_market_with_the_third_rung_starts_with_an_own_cash_twin(monkeypatch, budget):
+@pytest.mark.parametrize("budget", [36, 40, 44, 48, 49, 50, 56, 57, 58, 59, 61])
+def test_no_part_of_a_market_with_the_third_rung_splits_a_row_from_its_own_cash_one(monkeypatch, budget):
     from valor import report
 
     monkeypatch.setattr(report, "MARKET_BUDGET", budget)
     analysis = third_link(yields_run(company=company(own_cash={"2023": ENTRY})))
     tables = report.market_tables(analysis)
     assert len(tables) > 1
+    names = labels(market_table(analysis))
+    assert [x for part in tables.values() for x in labels(part)] == names
     for part in tables.values():
-        assert not labels(part)[0].endswith("(solo caja propia)"), (budget, labels(part)[0])
-    assert [x for part in tables.values() for x in labels(part)] == labels(market_table(analysis))
+        first = labels(part)[0]
+        before = [n for n in names[:names.index(first)] if not n.startswith("Rango")]
+        assert not before or before[-1] != f"{first} (solo caja propia)", (budget, first)
 
 
 def test_a_range_with_one_end_a_gap_is_not_written_on_the_first_page():
