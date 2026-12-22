@@ -83,6 +83,13 @@ def test_the_guide_names_every_measure_of_the_catalogue_and_the_answer_of_the_ch
     assert "cross_check" not in text  # that is the 20-F of `fetch`, another thing
 
 
+def test_the_guide_says_how_to_quote_a_row_the_engine_refuses_alone():
+    """Found on the real accounts of both companies: a row of figures has no three words, and the number of a
+    note before a figure («7 493,846») reads as one figure grouped with a space."""
+    text = flat(REFERENCES["printed-measures"])
+    assert "fewer than three words" in text and "number of a note" in text
+
+
 def test_shares_across_a_split_are_not_mixed():
     text = flat(REFERENCES["property-owner"])
     assert "split" in text and "comparative" in text and "never mix" in text

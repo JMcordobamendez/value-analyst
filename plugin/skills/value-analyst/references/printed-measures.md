@@ -33,6 +33,10 @@ and marks them as printed.
   debt inside the figure whose maturity was extended after the close beyond the three years (if the new date is
   still within them, there is nothing to say). Look in the note of subsequent events and in that of the debt.
 - The rules of a passage are those of a share count. A refusal says what to fix; never trim a passage to pass.
+- A table row with fewer than three words is refused alone: quote it together with the header or the rows printed
+  just above it, as one passage that runs as the page does.
+- A figure after the number of a note or after a day of the month («Note 7 493,846») reads as one figure grouped
+  with a space and is refused: quote another place that prints it (the cash flow statement, the note itself).
 - To take one back: `valor printed-measure <company> remove <id>`, then `valor report-tables` again.
 
 The other measures are `epra_earnings`, `shareholder_distributions` and `diluted_shares` (in the scale the page
