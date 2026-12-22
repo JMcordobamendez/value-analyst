@@ -198,7 +198,7 @@ def test_no_growth_and_no_mean_of_insur_crosses_the_change(insur):
     assert growth.yoy(g, 2024, growth.revenue, "revenue").value is not None  # revenue did not change
     assert returns.roe(g, 2023).reason.endswith("restated_basis:2023)"), returns.roe(g, 2023)
     assert returns.roe(g, 2025).value is not None
-    assert "restated_basis:2023" in re_.rent_yield(grid_with_rent(insur[0]), 2023).reason
+    assert "restated_basis:2023" in str(re_.rent_yield(grid_with_rent(insur[0]), 2023).reason)
 
 
 def test_the_property_of_insur_with_no_balance_proved_is_a_gap_in_2023_and_2024(tmp_path, monkeypatch):
@@ -256,7 +256,7 @@ def test_the_analysis_of_insur_leaves_the_figures_across_the_change_as_gaps(insu
     out = analyse(stored, store.facts(f"lei:{INSUR_LEI}"), None, FxBook({}), today=date(2026, 12, 22))
     assert out["series"]["growth"]["ebit_yoy"]["2024"]["reason"] == "restated_basis:2024"
     assert out["series"]["growth"]["ebit_cagr3"]["2025"]["reason"] == "restated_basis:2024"
-    assert {v["reason"] for v in out["stability"]["ebit_margin"].values()} == {"restated_basis:2024"}
+    assert {v.get("reason") for v in out["stability"]["ebit_margin"].values()} == {"restated_basis:2024"}
 
 
 def test_the_mean_and_growth_of_eps_that_graham_reads_do_not_cross_the_change():
