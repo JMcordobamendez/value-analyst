@@ -13,7 +13,8 @@ is particular to ESEF:
 * an unmapped extension is a gap with the evidence of the package: its label, its definition and the
   IFRS element it is anchored to (never applied: the skill proposes an override, the interrogation
   attacks it);
-* a financial company is told by its own statements (``scope.py``), not by a sector code;
+* a financial company is told by its own statements (``scope.py``), not by a sector code, and so is the
+  kind of a property company (``realestate.py``), which is stored only when it says something;
 * a second fetch keeps what the first one was told and this one is not (the name, the exchange
   ticker, the ISIN and the link to the 20-F of the cross-check): fetching again after an override never
   loses them.
@@ -28,6 +29,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from valor import realestate
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
@@ -45,6 +47,7 @@ from valor.model import Fact, Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import active_concepts, override_effects, overrides_for
 from valor.pipeline import NoAnnualReports, OutOfScope, _passed, _remove_created
+from valor.reasons import kind_candidate_sentence, kind_changed_sentence
 from valor.store import Company, Store
 
 TWIN_CONFLICT = "conflict:twins"
@@ -75,9 +78,13 @@ class EsefFetchReport:
     source: str = Source.ESEF_XBRL.value
     notes: list[str] = field(default_factory=list)
     pdf: dict[str, Any] | None = None  # the PDF years assembled again (``after_store``), if it has any
+    kind: dict[str, Any] | None = None  # a property company, or a candidate or answer (``realestate``)
 
     def as_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
+        out = self.__dict__.copy()
+        if self.kind is None:  # a general company answers as before
+            del out["kind"]
+        return out
 
 
 def _read_all(client: EsefClient, fetcher: CachedFetcher, lei: str, scan: dict[str, str]):
@@ -169,24 +176,36 @@ def _carve_out(facts: list[Fact], combined: dict[str, tuple[set[tuple[str, int]]
 def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_dir, chart: Chart,
                mapping: Mapping, lei: str, *, name: str | None = None, isin: str | None = None,
                ticker: str | None = None, years: int = 12, fetched_on: date | None = None,
+               kind: str | None = None, also: str | None = None, kind_reason: str | None = None,
                after_store: Callable[[str], tuple[list[Fact], dict[str, Any] | None]] | None = None
                ) -> EsefFetchReport:
     """``after_store(company_id)`` runs in the same transaction once the ESEF figures are stored: it
     assembles the company's PDF years again (check 3 compares them with these figures) and gives their
-    figures, which the label overrides are counted over too, and what it says (``report.pdf``)."""
+    figures, which the label overrides are counted over too, and what it says (``report.pdf``).
+    ``kind``, ``also`` and ``kind_reason`` answer or correct the kind of the company (``realestate.choose``,
+    which raises ``KindError`` before anything is read)."""
+    choice = realestate.choose(kind, also, kind_reason)
     scan: dict[str, str] = {}
     chosen, ignored = choose_reports(_read_all(client, fetcher, lei, scan), lei)
     if not chosen:
         raise NoAnnualReports(f"filings.xbrl.org holds no consolidated report of {lei} that can be "
                               f"read ({', '.join(sorted(set(scan.values()))) or 'none'})")
     window = sorted(chosen)[-years:]
-    kind = financial_kind(chosen[window[-1]].report.facts)
-    if kind is not None:
-        raise OutOfScope(f"{name or lei} is a financial company ({kind[0]}: {kind[1]}): banks, "
-                         "insurers and property companies are out of scope in phase 1")
+    latest = chosen[window[-1]].report.facts
+    financial = financial_kind(latest)
+    if financial is not None:
+        raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
+                         "and insurers are out of scope in phase 1")
     company_id = f"lei:{lei}"
     before = store.company(company_id)
     kept = before.detail.get("sources") if before is not None and before.detail else None
+    stored = realestate.kind_in(before) if before is not None else None
+    found = realestate.resolve(realestate.kind_of(latest), choice, stored,
+                               (fetched_on or date.today()).isoformat())
+    # The kind the rule gave before and gives no more, or a candidate that went without an answer: asked by
+    # nobody, so it has to be said.
+    moved = (stored if stored is not None and choice is None and stored.set_by_hand is None
+             and (stored.kind != found.kind or (stored.candidate and not found.candidate)) else None)
     if before is not None:  # what this fetch is not told, the last one was
         name = name or (before.name if before.name != lei else None)
         ticker = ticker or before.ticker
@@ -199,7 +218,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
                                          accounting_standard="ifrs-full"))
             return _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan,
                               company_id, name or lei, isin, ticker, lei, years, created,
-                              fetched_on or date.today(), kept, after_store)
+                              fetched_on or date.today(), found, moved, kept, after_store)
     except BaseException:
         if not store.committed:
             _remove_created(created)
@@ -207,7 +226,8 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
 
 
 def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan, company_id,
-               name, isin, ticker, lei, years, created, fetched_on, kept=None, after_store=None
+               name, isin, ticker, lei, years, created, fetched_on, kind, moved=None, kept=None,
+               after_store=None
                ) -> EsefFetchReport:
     raw = [f for end in window for f in chosen[end].report.facts]
     evidence: dict[str, dict[str, Any]] = {}
@@ -276,6 +296,15 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     unread = sorted(k for k, v in scan.items() if v != "ok")
     if unread:
         notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")
+    # A general company with nothing to say keeps the detail it had before there were kinds.
+    said = kind.kind != realestate.GENERAL or kind.candidate is not None or kind.set_by_hand is not None
+    signs = kind.kind != realestate.GENERAL or kind.candidate is not None
+    if moved is not None:
+        lost = moved.candidate and not kind.candidate
+        notes.append(kind_changed_sentence(None if lost else moved.kind, moved.evidence,
+                                           None if kind.candidate else kind.kind, kind.evidence))
+    if kind.candidate is not None:
+        notes.append(kind_candidate_sentence(kind.evidence))
     reports = {str(chosen[end].report.fiscal_year): {
         "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
         "country": chosen[end].row.country, "twins": chosen[end].twins,
@@ -304,6 +333,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
                        "financial": False},
             **({"sources": kept} if kept else {}),
+            **({"kind": kind.as_dict()} if said else {}),
+            **({"real_estate": realestate.raw_signs(raw, result.currency)} if signs else {}),
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)
@@ -320,5 +351,5 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
         not_checked=sum(r.outcome == NOT_CHECKED for r in identity_results),
         reports=reports, ignored=ignored, extension_scan=scan, overrides=applied,
         dropped_other_currency=result.dropped_other_currency, fetched_on=fetched_on.isoformat(),
-        documents=documents, notes=notes, pdf=pdf)
+        documents=documents, notes=notes, pdf=pdf, kind=kind.as_dict() if said else None)
 

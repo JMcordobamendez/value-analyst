@@ -160,7 +160,7 @@ FINDING = re.compile(
     r"|\.add\(\s*|\bRenderIssue\([^\"\n)]*?)\"([a-z][a-z0-9_]*)\"")
 RAISED = re.compile(r"\b(?:ReadingError|SnapshotError|AuditCopyError|PagesError|RecordError|PdfCheckError|"
                     r"PdfError|AnalysisError|VerbatimError|CliError|TextError|PdfFetchError|CandidateError|"
-                    r"PdfImportError|PrintedError|LabelError)\(\s*\"([a-z][a-z0-9_]*)\"")
+                    r"PdfImportError|PrintedError|LabelError|KindError)\(\s*\"([a-z][a-z0-9_]*)\"")
 # Codes given in a form the patterns above do not read (a table of rules, a tuple): a regex per group.
 OTHER_FORMS = {
     "check-note": [("notecheck.py", r'"([a-z_]+_not_allowed)"'), ("citations.py", r'"(citation_[a-z_]+)"')],
@@ -228,6 +228,12 @@ def test_the_contract_lists_every_error_code_of_the_commands_it_describes():
         defined |= {c for m in entry.get("modules", []) for c in RAISED.findall(module_text(m))}
         missing = sorted(defined - set(entry["errors"]))
         assert not missing, (name, missing)
+
+
+def test_the_contract_of_fetch_names_the_refusals_of_the_kind_of_company():
+    fetch = CONTRACT["commands"]["fetch"]
+    assert {"kind_refused", "kind_not_ready"} <= set(fetch["errors"])
+    assert "realestate.py" in fetch["modules"] and "kind" in fetch["optional_reads"]
 
 
 def test_the_contract_lists_the_codes_the_program_gives_to_the_exceptions_a_command_raises():

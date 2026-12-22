@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 
 import valor.fx as fx
 import valor.quote as market
-from valor import __version__, discontinued
+from valor import __version__, discontinued, realestate
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
@@ -97,6 +97,7 @@ from valor.printed import (
     with_printed,
 )
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
+from valor.realestate import KindError
 from valor.redact import redact
 from valor.references import build_references
 from valor.report import identity_tables, in_spanish, label_es, report_tables, restrict_years, with_sources
@@ -628,7 +629,7 @@ def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
     _emit({"query": args.query, "ambiguous": total > 1, "candidates": rows, "total": total, **out})
 
 
-ESEF_ONLY = ("--sec", "--primary", "--isin", "--ticker")
+ESEF_ONLY = ("--sec", "--primary", "--isin", "--ticker", "--kind", "--also", "--kind-reason")
 
 
 def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, Any]:
@@ -663,6 +664,7 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
     try:
         report = fetch_esef(ctx.store, EsefClient(fetcher), fetcher, ctx.config.docs_dir, ctx.chart,
                             ctx.ifrs, lei, name=name, isin=isin, ticker=args.ticker, years=args.years,
+                            kind=args.kind, also=args.also, kind_reason=args.kind_reason,
                             after_store=_pdf_after_fetch(ctx))
     except NotIndexed as exc:
         raise CliError("not_indexed", str(exc), reason=NOT_INDEXED) from exc
@@ -741,6 +743,7 @@ def _pdf_after_fetch(ctx: Context):
 
 def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
     code = args.company.strip().upper()
+    realestate.choose(args.kind, args.also, args.kind_reason)  # a bad answer asks nothing of the network
     if is_isin(code) or is_lei(code):
         _emit(_fetch_esef(ctx, args, code))
         return
@@ -755,7 +758,7 @@ def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
     if len(esef) == 1:
         _emit(_fetch_esef(ctx, args, esef[0].lei))
         return
-    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:].replace("-", "_")) is not None]
     if given:
         raise CliError("usage", f"{', '.join(given)} go with an ESEF company: fetch it by its LEI or ISIN "
                                 "(`valor find <name>` lists them)")
@@ -2202,6 +2205,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="ESEF only, with --sec: the source of the primary listing (default esef)")
     s.add_argument("--isin", help="ESEF only, fetched by LEI: the ISIN of its share (checked in GLEIF)")
     s.add_argument("--ticker", help="ESEF only: the exchange ticker of its share, a name for the report")
+    # no choices: the engine judges the three (``realestate.choose``), so that a wrong one has its own code
+    s.add_argument("--kind", help="ESEF only: general, property_owner, developer or auto (back to the rule)")
+    s.add_argument("--also", help="ESEF only, with --kind: the second business (property_owner, developer "
+                                  "or none)")
+    s.add_argument("--kind-reason", help="ESEF only, with --kind: why (a judgement, kept by later fetches)")
     s.set_defaults(func=cmd_fetch)
     s = sub.add_parser("accounts", help="the stored chart of accounts, line items x years")
     s.add_argument("company")
@@ -2541,7 +2549,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets, tokens)
     except NoAnnualReports as exc:
         return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
-    except (ClientError, GleifError) as exc:  # the answer of filings.xbrl.org or GLEIF, by its code
+    except (ClientError, GleifError, KindError) as exc:  # filings.xbrl.org, GLEIF or --kind, by its code
         return _fail(exc.code, str(exc), EXIT_ERROR, secrets, tokens)
     except (*ERROR_CODES, pdf_text.TextError, pdf_fetch.PdfFetchError) as exc:
         return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets, tokens)
