@@ -671,3 +671,11 @@ def test_the_simple_yield_does_not_charge_the_leases_twice_in_a_year_inside_the_
 def test_the_paid_interest_cover_is_ebit_over_the_interest_paid_for_a_year_of_the_series():
     out = _rich_inside_debt()
     near(out["series"]["solidity"]["interest_cover_paid"]["2023"], rich("ebit", 2023) / 5)
+
+
+def test_a_mean_of_the_simple_fcf_across_a_restated_basis_is_a_gap():
+    event = {"id": "restated_basis", "first_fiscal_year": 2022, "lines": ["cfo"]}
+    out = run(company=company(basis_events=[event]))
+    for key in ("fcf_simple_yield_adjusted_last5", "fcf_simple_yield_conservative_last5"):
+        cell = out["market"]["yields"][key]
+        assert cell["value"] is None and "restated_basis:2022" in cell["reason"], cell

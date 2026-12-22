@@ -311,7 +311,18 @@ def test_the_date_of_a_change_that_is_not_proved_is_said():
     report = _restated_report({**WHOLE, "NoncurrentLiabilities": 60})
     assert report.unproven == frozenset({CLOSE})
     without = {k: v for k, v in WHOLE.items() if k != "InvestmentProperty"}
-    assert not _restated_report({**without, "NoncurrentLiabilities": 60}).unproven
+    assert _restated_report({**without, "NoncurrentLiabilities": 60}).unproven == frozenset({CLOSE})
+    assert not _restated_report({**WHOLE, "NoncurrentLiabilities": 60}, member=STATED).unproven
+
+
+def test_the_sum_of_a_restated_balance_is_exact():
+    assert _restated_report({**WHOLE, "NoncurrentLiabilities": 51}).restated == {}
+
+
+def test_the_unit_of_a_figure_is_the_one_its_decimals_say():
+    column = {**WHOLE, "Equity": 101, "Assets": 201}
+    plain = [fact("ifrs-full:Equity", 100 * 10**6, CLOSE, decimals=-3)]  # exact to the thousand
+    assert _restated_report(column, plain={}, extra=plain).restated == {}
 
 
 def test_the_frozen_insur_report_of_2025_gives_three_restated_balances():

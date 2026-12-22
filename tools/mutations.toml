@@ -35079,3 +35079,83 @@ old = "    if reason := g.crossed(years[0], last, (\"eps_diluted\",)):"
 new = "    if reason := None:"
 tests = ["tests/test_restated.py"]
 note = "Graham grows EPS across the change"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "return set(report.restated) | report.unproven"
+new = "return set(report.restated)"
+tests = ["tests/test_restated.py"]
+note = "a date with an unproved column keeps the older balance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "    first: dict[tuple[int, str], list[str]] = {}\n    for line, years in changed.items():\n        first.setdefault(min(years), []).append(line)"
+new = "    first: dict[tuple[int, str], list[str]] = {}\n    for line, years in changed.items():\n        first.setdefault(min(min(y) for y in changed.values()), []).append(line)"
+tests = ["tests/test_restated.py"]
+note = "every line is cut at the first year of any line"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "for report in (r for r in reports if _given_again(r)):"
+new = "for report in (r for r in reports if r.restated):"
+tests = ["tests/test_restated.py"]
+note = "no event when no balance is proved"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "    before = old.detail if Flag.RESTATED in old.flags else None"
+new = "    return f\n    before = old.detail if Flag.RESTATED in old.flags else None"
+tests = ["tests/test_restated.py"]
+note = "a restated balance is not marked"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "if f.line_item in SIGN_ONLY_LINES and f.value == -old.value:"
+new = "if False:"
+tests = ["tests/test_restated.py"]
+note = "a sign convention is taken as a restatement"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "None if year in again else PROPERTY_NOT_REPEATED"
+new = "None"
+tests = ["tests/test_restated.py"]
+note = "a silent report is said to have restated"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/cli.py"
+old = "event[\"first_fiscal_year\"] if event[\"id\"] == RESTATED_BASIS else None"
+new = "None"
+tests = ["tests/test_esef_cli.py"]
+note = "the events of a restated basis are merged into one"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/report.py"
+old = "return current + noncurrent + equity == assets"
+new = "return abs(current + noncurrent + equity - assets) <= Decimal(10**6)"
+tests = ["tests/test_esef_report.py"]
+note = "the sum of a restated balance has a tolerance"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/report.py"
+old = "return Decimal(1).scaleb(-decimals)"
+new = "return Decimal(10**6)"
+tests = ["tests/test_esef_report.py"]
+note = "the unit of a figure ignores its decimals"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/analysis.py"
+old = "simple = {name: _across(g, windows, spans, CASH_LINES) for name, windows in simple.items()}"
+new = "simple = dict(simple)"
+tests = ["tests/test_analysis.py"]
+note = "a window of the simple FCF crosses the change"
