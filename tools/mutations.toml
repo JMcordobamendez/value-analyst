@@ -34797,3 +34797,35 @@ old = ", \"kind_refused\", \"kind_not_ready\"]"
 new = "]"
 tests = ["tests/test_skill_contract.py"]
 note = "the contract does not list the refusals of the kind"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = "open_now = \"kind\" in (kind.candidate or {})"
+new = "open_now = bool(kind.candidate)"
+tests = ["tests/test_realestate.py"]
+note = "a candidate of also alone says the kind is not taken"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = "bool(moved.candidate) and not open_now and (\n            \"kind\" in moved.candidate or (not kind.candidate and moved.kind == kind.kind))"
+new = "bool(moved.candidate) and not open_now and not kind.candidate"
+tests = ["tests/test_realestate.py"]
+note = "a kind that was taken is said to have been undecided"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = "\"kind\" in moved.candidate or ("
+new = "False and ("
+tests = ["tests/test_realestate.py"]
+note = "a kind that was undecided is said to have been taken"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = "stored is not None and choice is None and stored.set_by_hand is None"
+new = "stored is not None and stored.set_by_hand is None"
+tests = ["tests/test_kind_cli.py"]
+note = "an answer is announced as a change of the kind"

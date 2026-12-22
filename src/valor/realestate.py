@@ -78,11 +78,11 @@ class KindError(Exception):
 def choose(kind: str | None, also: str | None, reason: str | None) -> Choice | None:
     """The answer of the options, or ``None`` when there is none. Checked before anything is read or
     written, so that a refused answer changes nothing."""
-    reason = (reason or "").strip()
     if kind is None:
-        if also is not None or reason:
+        if also is not None or reason is not None:
             raise KindError("usage", "--also and --kind-reason go with --kind")
         return None
+    reason = (reason or "").strip()
     also = None if also == "none" else also
     if kind not in (GENERAL, AUTO, *BUSINESSES) or (also is not None and (
             kind not in BUSINESSES or also not in BUSINESSES or also == kind)):

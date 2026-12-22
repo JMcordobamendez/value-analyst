@@ -300,9 +300,12 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     said = kind.kind != realestate.GENERAL or kind.candidate is not None or kind.set_by_hand is not None
     signs = kind.kind != realestate.GENERAL or kind.candidate is not None
     if moved is not None:
-        lost = moved.candidate and not kind.candidate
-        notes.append(kind_changed_sentence(None if lost else moved.kind, moved.evidence,
-                                           None if kind.candidate else kind.kind, kind.evidence))
+        # a candidate of ``also`` alone leaves the kind taken: only the second business is open
+        open_now = "kind" in (kind.candidate or {})
+        open_before = bool(moved.candidate) and not open_now and (
+            "kind" in moved.candidate or (not kind.candidate and moved.kind == kind.kind))
+        notes.append(kind_changed_sentence(None if open_before else moved.kind, moved.evidence,
+                                           None if open_now else kind.kind, kind.evidence))
     if kind.candidate is not None:
         notes.append(kind_candidate_sentence(kind.evidence))
     reports = {str(chosen[end].report.fiscal_year): {
