@@ -95,3 +95,14 @@ The value column of `summary_figures` as the Plan 7 engine printed it on the fro
 2025, Walmart 2026, Micron 2026; no quote stored, so the two yields over an EV are gaps): the pins of
 `tests/test_sec_note_figures.py`. The growth over five years is recalculated there from two stored figures,
 (last year / five years earlier)^(1/5) - 1, for the revenue and the diluted earnings per share.
+
+## Real estate, phase 1
+
+- **INSUR** (Inmobiliaria del Sur, LEI 959800WGUAJ7RBWZRY77), frozen on 2026-12-22: fiscal years 2020 to 2025, one filing per year.
+  Facts of its files, in thousands of euros, that the engine must not read past:
+  - **2025 changes the accounting policy**: investment property goes to fair value (371,170). The 2025 report gives equity at the end of
+    2024 as 252,356 and the 2024 report as 158,281; the profit of 2024 is 24,767 against 20,692. The two series do not join.
+  - **The debt of 2025 carries no plain total**: `Borrowings` is tagged in the reports of 2020 to 2024 (184,929; 191,714; 177,077; 157,086;
+    141,535) and not in the report of 2025.
+- **MERLIN** (LEI 959800L8KD863DP30X04): not frozen yet. The register has twin filings for each year (Spain and Portugal, English and
+  Spanish), with packages of 20 to 50 MB; those of 2022 in English and Portugal carry four validation errors.
