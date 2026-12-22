@@ -43,6 +43,10 @@ class Candidate:
     # different value is a different measure, listed and never a conflict. Only candidates of EQUAL
     # rank (``tied = true`` in the mapping) disagreeing are a conflict. An override ranks -1.
     rank: int = 0
+    # ``part = true``: the concept is only a part of the line (the continuing operations of a total). It is
+    # never used where any filing tags a better-ranked concept for the period, its gates ignore a zero,
+    # and the flows of a year that do not tie with the net change in cash are not used (normalise).
+    part: bool = False
 
 
 @dataclass(frozen=True)
@@ -101,7 +105,7 @@ def _read(name: str) -> dict[str, Any]:
 
 _LINE_KEYS = {"id", "statement", "kind", "unit", "label", "liquid", "client_funds"}
 _LINE_REQUIRED = ("id", "statement", "kind", "unit", "label")
-_CANDIDATE_KEYS = {"concept", "sign", "judgement", "unless_tagged", "tied"}
+_CANDIDATE_KEYS = {"concept", "sign", "judgement", "unless_tagged", "tied", "part"}
 
 
 def _require(data: dict[str, Any], key: str, where: str) -> Any:
@@ -175,6 +179,7 @@ def load_mapping(name: str, chart: Chart) -> Mapping:
                 raise ChartError(f"{concept}: sign must be 1 or -1")
             judgement = _candidate_flag(raw, "judgement", concept)
             tied = _candidate_flag(raw, "tied", concept)
+            part = _candidate_flag(raw, "part", concept)
             names = raw.get("unless_tagged", [])
             if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
                 raise ChartError(f"{concept}: unless_tagged must be a list of strings")
@@ -182,7 +187,7 @@ def load_mapping(name: str, chart: Chart) -> Mapping:
             if tied and not built:
                 raise ChartError(f"{concept}: the first candidate of {line_id} cannot be tied")
             rank = (built[-1].rank if tied else built[-1].rank + 1) if built else 0
-            built.append(Candidate(concept, sign, judgement, gate, rank))
+            built.append(Candidate(concept, sign, judgement, gate, rank, part))
         names = spec.get("ambiguous", [])
         if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
             raise ChartError(f"{line_id}: ambiguous must be a list of strings")

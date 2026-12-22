@@ -68,9 +68,8 @@ def test_fetch_stores_the_versions_of_the_chart_and_the_mapping_it_ran_with(caps
         detail = ctx.store.company("ACME").detail
     finally:
         ctx.store.close()
-    # Both versions are equal today, so swapping chart.version and mapping.version in the
-    # pipeline cannot be detected until they differ.
-    assert detail["chart_version"] == detail["mapping_version"] == load_us_gaap()[0].version
+    assert (detail["chart_version"], detail["mapping_version"]) == (load_us_gaap()[0].version,
+                                                                   load_us_gaap()[1].version)
 
 
 def test_accounts_returns_hand_checked_values_with_marks(capsys, env):

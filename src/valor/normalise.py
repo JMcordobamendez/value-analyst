@@ -31,7 +31,7 @@ from valor.model import (
     Source,
     Status,
 )
-from valor.numbers import same_value
+from valor.numbers import same_value, unit_of
 from valor.overrides import Override, conflict_detail
 from valor.periods import YearLabels, build_year_labels, is_annual_duration, is_annual_form
 from valor.sec.facts import RawFact, is_standard_concept
@@ -226,6 +226,7 @@ def normalise(
                         "displaced_by": label + 1}
                 fact = replace(fact, detail={**fact.detail, "label_collision": note})
             facts.append(fact)
+    facts = _close_untied_parts(facts, mapping)
     interim = interim_figures(
         company_id, raw, chart, mapping, currency=currency, labels=labels, unit_for=unit_for,
         overrides=overrides_list, cover_jump=cover_jump, cover_check=cover_check, source=source)
@@ -366,12 +367,53 @@ def _tagged_in(index: dict[tuple[str, date], list[RawFact]], end: date,
     reports that balance at the period end: a 10-K omits the old balance sheets its income
     statements still cover, so the newest filing of the period would read "untagged" for them.
     """
-    def tagged(gate: str, accession: str) -> bool:
+    def tagged(gate: str, accession: str, *, nonzero: bool = False) -> bool:
         if gate in instant_gates:
             return any(f.start is None for f in index.get((gate, end), []))
         return any(f.accession == accession and (f.start is None or is_annual_duration(f.start, f.end))
-                   for f in index.get((gate, end), []))
+                   and (f.value != 0 or not nonzero) for f in index.get((gate, end), []))
     return tagged
+
+
+CASH_FLOWS = ("cfo", "cfi", "cff")
+UNTIED = "net_change_does_not_tie"
+
+
+def _close_untied_parts(facts: list[Fact], mapping: Mapping) -> list[Fact]:
+    """A cash-flow total filled from a ``part`` candidate (the continuing operations) is not used when the
+    three flows, plus the exchange-rate effect the net change holds, do not tie with the net change in
+    cash of the year: what is left over is what the part left out. A year that cannot be checked (a figure
+    missing or disputed, an exchange-rate effect tagged under a name nobody maps) keeps its figures, marked J.
+    A figure an override sets is never dropped.
+    """
+    parts = {line: {c.concept for c in mapping.for_line(line) if c.part} for line in CASH_FLOWS}
+    by_key = {(f.line_item, f.fiscal_year): f for f in facts}
+    closed: dict[tuple[str, int], Fact] = {}
+    for year in sorted({f.fiscal_year for f in facts}):
+        flows = [by_key.get((line, year)) for line in CASH_FLOWS]
+        taken = [f for f in flows
+                 if f is not None and f.value is not None and f.concept in parts[f.line_item]
+                 and "override_id" not in f.detail]  # an override always sets its figure
+        net = by_key.get(("net_change_cash", year))
+        if not taken or net is None or net.value is None or any(f is None or f.value is None for f in flows):
+            continue
+        terms = [f.value for f in flows if f is not None and f.value is not None]
+        if mapping.options.get("net_change_cash_includes_fx"):
+            fx = by_key.get(("fx_effect", year))
+            if fx is not None and fx.value is not None:
+                terms.append(fx.value)
+            elif fx is not None and (fx.reason != NOT_TAGGED or fx.detail.get("unmapped_fx_concepts")):
+                continue
+        if abs(sum(terms, Decimal(0)) - net.value) <= sum((unit_of(v) for v in [*terms, net.value]),
+                                                          Decimal(0)):
+            continue
+        for f in taken:
+            entry = {"concept": f.concept, "value": str(f.value), "document": f.document, "why": UNTIED}
+            closed[f.line_item, year] = Fact(
+                company_id=f.company_id, line_item=f.line_item, fiscal_year=year, period_end=f.period_end,
+                source=f.source, status=Status.MISSING, reason=NOT_TAGGED,
+                detail={"shadowed": [entry, *f.detail.get("shadowed", [])]})
+    return [closed.get((f.line_item, f.fiscal_year), f) for f in facts]
 
 
 def _other_units(index: dict[tuple[str, date], list[RawFact]], candidates: list[Candidate],

@@ -16,7 +16,7 @@
 # is missing with the reason note_only, never "not tagged" (which some metrics read as zero): it is
 # in the report, as text. Only for the source esef_xbrl; a 20-F at the SEC tags its notes in detail.
 
-version = "2026.10"
+version = "2026.11"
 taxonomy = "ifrs-full"
 net_change_cash_includes_fx = true
 note_only = ["dep_ppe", "dep_rou", "amort_other", "ppe_gross", "rnd", "sbc", "interest_expense_debt",
@@ -138,7 +138,9 @@ candidates = [{ concept = "OtherCurrentFinancialAssets" }]
 candidates = [{ concept = "CurrentTradeReceivables" },
               { concept = "TradeAndOtherCurrentReceivables", judgement = true }]
 [line.inventories]
-candidates = [{ concept = "Inventories" }]
+# Some filers tag only the total element (Inditex). Nothing the engine reads says it holds no
+# non-current inventories: a judgement (J).
+candidates = [{ concept = "Inventories" }, { concept = "InventoriesTotal", judgement = true }]
 [line.other_current_assets]
 candidates = [{ concept = "OtherCurrentAssets" }]
 [line.total_current_assets]
@@ -158,7 +160,7 @@ candidates = [{ concept = "Goodwill" }]
 candidates = [{ concept = "IntangibleAssetsOtherThanGoodwill" }]
 [line.associates_investments]
 # The associates alone leave the joint ventures out: a judgement (J).
-candidates = [{ concept = "InvestmentsAccountedForUsingEquityMethod" },
+candidates = [{ concept = "InvestmentAccountedForUsingEquityMethod" },
               { concept = "InvestmentsInAssociatesAccountedForUsingEquityMethod", judgement = true }]
 [line.other_noncurrent_assets]
 candidates = [{ concept = "OtherNoncurrentAssets" }]
@@ -222,8 +224,13 @@ candidates = [{ concept = "NumberOfSharesIssued" }]
 # The count of treasury shares has no element of its own in ifrs-full (TreasuryShares is an amount).
 candidates = []
 
+# The three cash-flow totals. Some filers tag only the continuing-operations element: it stands for the
+# total as a judgement (J). It is a part of the total (``part``): never where any report tags the total,
+# where the report tags a discontinued flow of the same activity or a discontinued result other than zero,
+# or where the three flows do not tie with the net change in cash.
 [line.cfo]
-candidates = [{ concept = "CashFlowsFromUsedInOperatingActivities" }]
+candidates = [{ concept = "CashFlowsFromUsedInOperatingActivities" },
+              { concept = "CashFlowsFromUsedInOperatingActivitiesContinuingOperations", judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"] }]
 [line.cfo_before_wc]
 # Many filers print this subtotal before the tax and the interest paid: ``capex.wc_change`` uses the change
 # only when the two cash flows prove it.
@@ -274,7 +281,8 @@ candidates = [{ concept = "ProceedsFromSalesOfPropertyPlantAndEquipmentClassifie
 [line.other_investing]
 candidates = [{ concept = "OtherInflowsOutflowsOfCashClassifiedAsInvestingActivities" }]
 [line.cfi]
-candidates = [{ concept = "CashFlowsFromUsedInInvestingActivities" }]
+candidates = [{ concept = "CashFlowsFromUsedInInvestingActivities" },
+              { concept = "CashFlowsFromUsedInInvestingActivitiesContinuingOperations", judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"] }]
 [line.dividends_paid]
 # Those paid to the parent's shareholders alone leave out the minorities' dividends: the fallback,
 # a judgement (J).
@@ -303,7 +311,8 @@ candidates = [{ concept = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivi
 candidates = [{ concept = "InterestPaidClassifiedAsOperatingActivities", sign = -1 },
               { concept = "InterestPaidClassifiedAsFinancingActivities", sign = -1 }]
 [line.cff]
-candidates = [{ concept = "CashFlowsFromUsedInFinancingActivities" }]
+candidates = [{ concept = "CashFlowsFromUsedInFinancingActivities" },
+              { concept = "CashFlowsFromUsedInFinancingActivitiesContinuingOperations", judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"] }]
 [line.fx_effect]
 candidates = [{ concept = "EffectOfExchangeRateChangesOnCashAndCashEquivalents" }]
 [line.net_change_cash]

@@ -360,6 +360,9 @@ Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abier
   `footer_wrong` (falla hacia el lado seguro); `check-pdf` no comprueba la fecha del precio.
 - **Deuda total de un override sin parte corriente:** con `LongTermDebt` 5.000 sin `lt_debt_current` y `DebtCurrent`
   800 (300 de pagarés y 500 de vencimientos) la deuda sale 5.000 con J, y no 5.300. Solo afecta a overrides.
+- **Nota de «otra deuda sin leer» en un override:** se calla si el total es menor que la parte más la deuda a corto (800 +
+  250 de un total frente a un override de 600), y sale de más si el concepto elegido incluye arrendamientos y el total no,
+  o si el trimestral etiqueta a 0 la otra deuda. Son combinaciones forzadas; la cifra no cambia.
 
 ## 8. REIT y promotoras residenciales (diseño cerrado, sin construir)
 

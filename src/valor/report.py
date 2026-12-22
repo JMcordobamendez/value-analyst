@@ -224,6 +224,8 @@ DIFFERENCE = re.compile(r"derived:(\d+)m-(\d+)m")  # a quarter as one year-to-da
 NO_PRINCIPAL = "lease_principal_not_tagged"  # the note of ``capex.lease_principal``
 NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el balance tiene "
                      "arrendamientos financieros y se toma como 0")
+DEBT_NOTES = ("total_less_current_debt", "total_without_current_debt", "debt_total_explained_by_leases",
+              "debt_total_slightly_above", "debt_other_concepts_unread")
 BY_IDENTITY = "calculada por identidad contable"
 BY_SUM = "calculada como suma de filas del balance"
 USES = "usa una cifra "  # a metric that rests on a derived line is not itself derived
@@ -313,6 +315,9 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed
         text += f" [{notes.ref('; '.join(computed))}]"
+    for code in DEBT_NOTES:  # a debt that may not be the whole one, or was netted: said under the figure
+        if code in cell.get("notes", ()):
+            text += f" [{notes.reason(code)}]"
     if (cell.get("detail") or {}).get("not_converted"):  # a PDF net change the engine could not convert
         text += f" [{notes.ref(BEFORE_FX_TEXT)}]"
     return text
@@ -708,6 +713,8 @@ OVERRIDE_WHY_ES = (
     ("no figure uses it", "ninguna cifra lo usa: el concepto no figura en el informe para esta línea, "
                           "unidad y rango de años (revisa su ortografía y --from/--to), o la empresa no "
                           "se ha descargado desde entonces"),
+    ("refused: the concept is below", "rechazado: el concepto es menor que la deuda a corto plazo de su "
+                                      "fecha, así que no es un total que la contenga"),
     ("no PDF figure uses this label", "ninguna cifra de PDF usa esta etiqueta: revisa su ortografía, el "
                                       "idioma y el rango --from/--to, o que el informe esté importado"),
 )

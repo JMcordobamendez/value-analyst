@@ -154,6 +154,16 @@ Each step names the command it runs; the fields and codes written after a comman
      `--semantic` when it changes what the figure means, `--sign -1` for an outflow tagged positive), then
      `valor fetch <TICKER>` again (an ESEF filer: its LEI or that ticker). If the evidence is not enough,
      leave the gap: it is «no lo sé».
+   - A debt gap may name concepts: `valor gaps <TICKER>` lists them, with their amounts, in
+     `debt_concepts_unread`. Either no line reads them (`not_tagged_but_debt_concept_unread`, or
+     `not_tagged_but_debt_interest_unread` when only interest shows) or they are a total above the debt read
+     (`debt_total_above_debt_read`). An override replaces its line and two on one line conflict, so mapping a
+     component as the whole debt is an error: `valor override` onto the long-term debt line only a concept
+     that the report shows to be all of the long-term debt (a total that also holds the current part is netted
+     of it; with no current part tagged it is taken whole). Debt split among several concepts cannot be closed
+     with an override: leave the gap and say so in «Lo que no sé». If one is overridden all the same, or the
+     company tags further debt, the figure carries a note that other debt is not read (`valor gaps <TICKER>`
+     lists it in `debt_concepts_unread`): say it in «Lo que no sé».
    - `other_current_financial_assets` is not subtracted as cash. When `valor accounts <TICKER> --years 10` gives it
      a figure, the `concept` of its cell (`lines[].values`) says which fed it (the mapping reads
      `ifrs-full:OtherCurrentFinancialAssets`); read the note of the report that describes it. Money held for

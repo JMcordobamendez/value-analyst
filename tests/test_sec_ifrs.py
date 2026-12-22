@@ -26,10 +26,10 @@ def rows_for(year, *, rou=None):
     return out
 
 
-def seed(tmp_path):
+def seed(tmp_path, extra=()):
     cache = tmp_path / "data" / "cache"
     seed_tickers(cache, [(ACME_CIK, "FORE", "Foreign Plc")])
-    rows = [*rows_for(2017), *rows_for(2018), *rows_for(2019, rou=40), *rows_for(2020, rou=45)]
+    rows = [*rows_for(2017), *rows_for(2018), *rows_for(2019, rou=40), *rows_for(2020, rou=45), *extra]
     seed_sec(cache, cik=ACME_CIK, name="Foreign Plc", ticker="FORE", sic="2080",
              facts=facts_payload(ACME_CIK, "Foreign Plc", rows), filings=[])
     return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
@@ -48,6 +48,26 @@ def test_an_ifrs_registrant_is_fetched_with_the_ifrs_mapping(capsys, tmp_path):
     assert code == 0  # read against the IFRS table it was stored with: not stale
     revenue = next(line for line in accounts["lines"] if line["line_item"] == "revenue")["values"]
     assert (revenue["2020"]["value"], revenue["2020"]["concept"]) == (str(500 * M), "ifrs-full:Revenue")
+
+
+def half_year():
+    flow = dict(taxonomy="ifrs-full", unit="EUR", start="2021-01-01", end="2021-06-30",
+                accn="0000999999-22-000002", fy=2021, fp="Q2", form="10-Q", filed="2021-08-01")
+    return [dict(flow, concept="Revenue", val=260 * M),
+            dict(flow, concept="CashFlowsFromUsedInOperatingActivities", val=30 * M),
+            dict(flow, concept="CashFlowsFromUsedInInvestingActivitiesContinuingOperations", val=-9 * M),
+            dict(flow, concept="CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations", val=0)]
+
+
+def test_an_ifrs_registrant_with_a_10_q_is_fetched(capsys, tmp_path):
+    from valor.store import Store
+    env = seed(tmp_path, extra=half_year())
+    assert run(capsys, env, "fetch", "FORE", "--years", "4")[0] == 0
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    stored = {f.line_item: f for f in store.facts(store.company("FORE").company_id, interim=True)
+              if f.period_end == "2021-06-30"}
+    store.close()
+    assert (str(stored["cfo"].value), str(stored["cfi"].value)) == (str(30 * M), str(-9 * M))
 
 
 def test_the_standard_and_the_ifrs_16_event_of_a_20_f_filer_are_stored(capsys, tmp_path):

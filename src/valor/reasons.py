@@ -69,6 +69,25 @@ def _gap(prefix: str, family: str, cell: str | None = None, nested: str | None =
     return Family(prefix, family, cell or family, nested=nested)
 
 
+# The gaps of the debt (debtsigns.py, blocks.unread_debt): printed under a figure, so short and with no name
+# of XBRL (`valor gaps` lists the concepts). Each says what can be done.
+_DEBT_WAY_OUT = ("un override solo la corrige si un concepto contiene toda la deuda a largo plazo "
+                 "(`valor gaps`)")
+DEBT_GAPS = (
+    ("not_tagged_but_debt_concept_unread:",
+     f"hay deuda que el motor no lee y no se toma como cero; {_DEBT_WAY_OUT}"),
+    ("not_tagged_but_debt_interest_unread:",
+     "la empresa paga o capitaliza intereses y no etiqueta ninguna deuda que el motor lea; si ningún "
+     "concepto del informe la recoge, no se puede corregir"),
+    ("debt_total_above_debt_read:", f"el total de deuda etiquetado supera la deuda leída; {_DEBT_WAY_OUT}"),
+    ("override_total_below_current_debt",
+     "el override apunta a un total menor que la deuda a corto plazo: no vale como total"),
+    ("debt_override_not_covering_date",
+     "el override que completa la deuda no llega a la fecha del balance intermedio"),
+    ("no_balance_sheet_figures", "el informe de ese año no trae ninguna cifra de balance"),
+)
+
+
 def _note(prefix: str, text: str, *, shown: bool = True, cell: str | None = None) -> Family:
     return Family(prefix, text, cell or text, note=True, shown=shown)
 
@@ -97,6 +116,7 @@ FAMILIES: tuple[Family, ...] = (
          "la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos: "
          "no se supone cero. Si lo etiqueta con un concepto propio, `valor override` lo asigna a la "
          "partida; si no lo etiqueta de ninguna forma, el hueco se queda"),
+    *(_gap(why, text, text) for why, text in DEBT_GAPS),
     _gap("not_tagged_but_interest_expense_reported",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo: no se toma como cero"),
@@ -226,6 +246,18 @@ FAMILIES: tuple[Family, ...] = (
                                           "ser una plusvalía o un deterioro: el FCF normalizado de ese año "
                                           "puede incluirlo sin corregir"),
     _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
+    _note("total_less_current_debt",
+          "la deuda a largo plazo es un total del informe menos la parte a corto plazo"),
+    _note("total_without_current_debt",
+          "la deuda a largo plazo es un total del informe tomado entero: no hay parte a corto plazo "
+          "etiquetada que restarle"),
+    _note("debt_total_slightly_above",
+          "el informe etiqueta un total de deuda algo mayor que la deuda leída: puede faltar una parte"),
+    _note("debt_other_concepts_unread",
+          "la empresa etiqueta otra deuda que no se lee además de la del override: la deuda real puede ser "
+          "mayor (`valor gaps` la lista)"),
+    _note("debt_total_explained_by_leases",
+          "el total de deuda solo cuadra contando los arrendamientos: puede faltar deuda"),
     _note("discontinued_ops_year", "hay operaciones interrumpidas en el año: su resultado sale del FCF "
                                    "normalizado, pero las amortizaciones, los deterioros y el capex del "
                                    "año pueden incluirlas; la cifra de ese año no es fiable sin leer la "
@@ -343,6 +375,8 @@ DERIVED_NAMES_ES = {
     "goodwill_equity": "Fondo de comercio / patrimonio", "gross_margin": "Margen bruto",
     "growth_capex": "Capex de crecimiento", "interest_cover": "Cobertura de intereses",
     "interest_cover_paid": "Cobertura de intereses pagados", "invested_capital": "Capital invertido",
+    "invested_capital_with_leases": "Capital invertido con arrendamientos",
+    "financial_debt": "Deuda financiera", "roic_with_leases": "ROIC con arrendamientos",
     "lease_principal": "Principal de arrendamientos", "leases": "Arrendamientos", "liquid": "Liquidez",
     "maintenance_capex": "Capex de mantenimiento", "market_cap": "Capitalización",
     "net_current_assets": "Activo corriente neto", "net_debt": "Deuda financiera neta",

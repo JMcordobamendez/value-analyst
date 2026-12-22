@@ -112,6 +112,9 @@ def from_fact(fact: Fact, name: str | None = None) -> Val:
                    detail={LABEL_COLLISION: fact.detail[LABEL_COLLISION]})
     how = (fact.detail or {}).get("derived")
     derived = (derived_note(str(how)),) if how and fact.value is not None else ()
+    netted = (fact.detail or {}).get("debt_note")  # debtsigns: an overridden total less its current debt
+    if netted and fact.value is not None:
+        derived = (*derived, str(netted))
     return Val(name, fact.value, fact.status, fact.reason, caveats(fact), notes=derived,
                inputs=(f"{fact.line_item}@{fact.fiscal_year}",) if fact.value is not None else ())
 
@@ -223,6 +226,10 @@ class Grid:
         outside = self.first_year is None or not self.years[0] <= year <= self.years[-1]
         return missing(f"{line}@{year}", NO_FILING_FOR_YEAR if outside else NOT_TAGGED)
 
+    def has_row(self, line: str, year: int) -> bool:
+        """A figure or a gap is stored for this line and year."""
+        return (line, year) in self._facts
+
     def v(self, line: str, year: int) -> Val:
         if self._chart is None:
             self._chart = load_chart()
@@ -261,6 +268,12 @@ class Grid:
         self.v(line, year)  # a typo must fail loudly, never read as "no concept" (see ``v``)
         fact = self._facts.get((line, year))
         return None if fact is None else fact.concept
+
+    def detail(self, line: str, year: int) -> Mapping[str, Any]:
+        """The stored detail of a figure (empty when there is no fact)."""
+        self.v(line, year)  # a typo must fail loudly
+        fact = self._facts.get((line, year))
+        return {} if fact is None else fact.detail or {}
 
     def possible(self, y: int, term: str) -> list[str]:
         """The concepts of year ``y`` that no line reads and whose name says they may be of ``term``."""

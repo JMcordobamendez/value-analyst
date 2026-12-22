@@ -19,6 +19,7 @@ from typing import Any
 from valor.analysis import AnalysisError, xbrl_lag_warnings
 from valor.calc import Grid, NotMeaningful, Val, assumed_zero, calc, div, from_fact, missing
 from valor.chart import Chart, Mapping
+from valor.debtsigns import CARRIED_KEY, DETAIL_KEY, NOTE_KEY, OTHER_DEBT_NOTE, TOTALS_KEY
 from valor.fx import FxBook
 from valor.integrity import check_integrity
 from valor.metrics import blocks, ratios
@@ -372,6 +373,39 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         extra += [Fact(at[0].company_id, line, at[0].fiscal_year, end.isoformat(), Source.SEC_XBRL,
                        Status.MISSING, reason=DEBT_UNTAGGED)
                   for line in DEBT_LINES if line not in present]
+    # The interim never shows a debt the annual verdict would refuse, unless it has its own evidence (a total
+    # of its date, or an override that covers it).
+    lt_last = last_year.get("lt_debt")
+    lt_now = next((f for f in [*at, *extra] if f.line_item == "lt_debt"), None)
+    evidence = {TOTALS_KEY, "override_id"} & set((lt_now.detail or {}) if lt_now is not None else {})
+    said = (lt_last.detail or {}) if lt_last is not None else {}
+    if (said.get(NOTE_KEY) == OTHER_DEBT_NOTE and lt_now is not None and lt_now.value is not None
+            and "override_id" in lt_now.detail and lt_now.concept == lt_last.concept):
+        # the same override of a part: the debt it leaves unread does not vanish with a quarterly report
+        judged = tuple(dict.fromkeys((*lt_now.flags, Flag.JUDGEMENT)))
+        noted = {**lt_now.detail, NOTE_KEY: OTHER_DEBT_NOTE, DETAIL_KEY: said[DETAIL_KEY]}
+        at = [replace(f, flags=judged, detail=noted) if f is lt_now else f for f in at]
+    if lt_last is not None and not evidence:
+        silent = lt_now is None or lt_now.value is None and lt_now.reason == NOT_TAGGED
+        row = lt_now or Fact(at[0].company_id, "lt_debt", at[0].fiscal_year, end.isoformat(), Source.SEC_XBRL,
+                             Status.MISSING, reason=NOT_TAGGED)
+        rest = [f for f in [*at, *extra] if f is not lt_now]
+        alone = Grid(_rekeyed([*rest, row]), chart=chart)
+        own = blocks.unread_debt(alone, SYNTHETIC_YEAR) if silent else None
+        verdict = blocks.unread_debt(Grid(_rekeyed(list(last_year.values())), chart=chart), SYNTHETIC_YEAR)
+        why = None
+        detail = lt_last.detail or {}
+        if own is None and detail.get("removed"):  # the line has no mapping left: mute is a gap, never 0
+            if silent:
+                why = f"missing_input:lt_debt@{SYNTHETIC_YEAR}({lt_last.reason})"
+        elif own is None and "override_id" in detail:  # an annual override says nothing here
+            if silent or lt_now is not None and lt_now.concept != lt_last.concept:
+                why = f"missing_input:lt_debt@{SYNTHETIC_YEAR}(debt_override_not_covering_date)"
+        elif own is None and verdict is not None and (silent or lt_last.value is not None):
+            why = verdict.reason
+        if why:
+            at, extra = rest, []
+            extra.append(replace(row, detail={**(row.detail or {}), CARRIED_KEY: why}))
     return Grid(_rekeyed([*at, *extra]), chart=chart)
 
 

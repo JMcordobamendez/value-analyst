@@ -559,15 +559,31 @@ def engine_names() -> set[str]:
     has no head here: ``name_es`` reads its suffix."""
     names: set[str] = set()
     for path in sorted(SRC.rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not isinstance(node, ast.Call):
-                continue
-            fn = node.func
-            called = fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else None
-            for position in NAMING_CALLS.get(called, ()):
-                if position < len(node.args):
-                    names.update(_head(node.args[position], {}))
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for scope in [tree, *(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef))]:
+            held = _held_names(scope)  # ``name = f"financial_debt@{y}"`` … ``missing(name, …)``
+            for node in ast.walk(scope):
+                if not isinstance(node, ast.Call):
+                    continue
+                fn = node.func
+                called = getattr(fn, "id", None) or getattr(fn, "attr", None)
+                for position in NAMING_CALLS.get(called, ()):
+                    if position < len(node.args):
+                        arg = node.args[position]
+                        found = held.get(arg.id) if isinstance(arg, ast.Name) else None
+                        names.update(found if found else _head(arg, {}))
     return {name for name in names if name and name[0].isalpha()}
+
+
+def _held_names(scope: ast.AST) -> dict[str, list[str]]:
+    """variable -> the figure names it is given in ``scope``, through either branch of a conditional."""
+    held: dict[str, list[str]] = {}
+    for node in ast.walk(scope):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            value = node.value
+            for branch in (value.body, value.orelse) if isinstance(value, ast.IfExp) else (value,):
+                held.setdefault(node.targets[0].id, []).extend(_head(branch, {}))
+    return held
 
 
 def test_every_figure_name_the_engine_writes_has_a_spanish_name():
@@ -575,6 +591,7 @@ def test_every_figure_name_the_engine_writes_has_a_spanish_name():
     assert not untranslated, f"names without a Spanish name in valor.reasons.DERIVED_NAMES_ES: {untranslated}"
     assert len(engine_names()) > 30
     assert {"ebit_ltm", "pretax_profit", "interest_paid"} <= engine_names()  # only ``div(...)`` writes them
+    assert {"financial_debt@", "roic_with_leases@"} <= engine_names()  # only a variable holds them
 
 
 def test_the_runtime_heads_have_a_family_too():
