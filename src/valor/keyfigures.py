@@ -63,8 +63,9 @@ FEWER_YEARS_NOTE = ("Crecimiento anual compuesto sobre {n} años, no sobre 10: {
 WHOLE_CASH = " (toda la caja)"      # the label says the basis: the cash the engine subtracts is all of it
 OWN_CASH_ONLY = " (solo caja propia)"  # the second basis, with the company's own cash
 # Under the key figures when own cash leads them: where the rows on all the cash went
-OWN_CASH_HEADLINE_NOTE = ("Las rentabilidades y la deuda neta usan solo la caja propia; con toda la caja, "
-                          "que incluye dinero ligado a los vales o fondos de clientes, están en la sección 4")
+OWN_CASH_HEADLINE_NOTE = ("Las rentabilidades sobre el VE y la deuda neta usan solo la caja propia; con "
+                          "toda la caja, que incluye dinero ligado a los vales o fondos de clientes, están "
+                          "en la sección 4")
 WINDOW_NOMINAL = {"last5": "5 años", "full": "periodo completo", "judgement": "ventana por criterio"}
 
 
@@ -224,8 +225,8 @@ def key_rows(analysis: dict[str, Any]) -> list[Choice]:
     funds_last = has_client_funds(analysis, last)
 
     simple = (CFO_CLIENT_FUNDS_NOTE,) if funds else ()
-    whole = WHOLE_CASH if funds else ""
     own = (analysis.get("market") or {}).get("own_cash") or {}
+    whole = WHOLE_CASH if funds or own else ""  # an own cash makes the other basis one that must be named
     own_yields = own.get("yields") or {}
 
     def year(group: str, key: str) -> dict[str, Any] | None:

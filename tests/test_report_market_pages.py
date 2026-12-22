@@ -9,7 +9,7 @@ from test_analysis import company
 from test_analysis_fcf_yields import ENTRY
 from test_analysis_fcf_yields import run as yields_run
 from test_render_pdf_cli import SUMMARY, prepare, render
-from test_report_fcf import labels, rows, run
+from test_report_fcf import labels, rows, run, third_link
 
 from valor import report
 from valor.cli import main
@@ -125,18 +125,35 @@ def test_the_cuts_the_table_allows_never_fall_before_a_range_or_the_twin_of_a_ro
     assert any(name.startswith("VE ") and name.endswith(OWN_CASH_TWIN) for name in names)
 
 
-def simple_own_run():
-    """Both bases without the yield of the last five years, so both simple rows are drawn."""
+def simple_own_run(kind):
+    """Both bases without the ``kind`` yield of the last five years, so both simple rows are drawn."""
     analysis = own_cash_run()
     for yields, tag in ((analysis["market"]["yields"], ""),
                         (analysis["market"]["own_cash"]["yields"], "_own_cash")):
-        key, simple = f"fcf_yield_adjusted{tag}_last5", f"fcf_simple_yield_adjusted{tag}_last5"
+        key, simple = f"fcf_yield_{kind}{tag}_last5", f"fcf_simple_yield_{kind}{tag}_last5"
         yields[simple] = {**yields[key]}
         yields[key] = {"value": None, "mark": "—", "reason": "not_computed"}
     return analysis
 
 
-def test_the_simple_rows_of_the_two_bases_are_one_group_own_cash_first(monkeypatch):
+def conservative_third_link_run():
+    """The simple yield of the year is the third link of the conservative rows only, on both bases."""
+    analysis = third_link(own_cash_run())
+    clean = own_cash_run()["market"]
+    for yields, source, tag in ((analysis["market"]["yields"], clean["yields"], ""),
+                                (analysis["market"]["own_cash"]["yields"], clean["own_cash"]["yields"],
+                                 "_own_cash")):
+        yields[f"fcf_normalised_yield_adjusted{tag}"] = source[f"fcf_normalised_yield_adjusted{tag}"]
+    return analysis
+
+
+@pytest.mark.parametrize("make, start", [
+    (lambda: simple_own_run("adjusted"), "Rentabilidad FCF simple sobre VE ajustado"),
+    (lambda: simple_own_run("conservative"), "Rentabilidad FCF simple sobre VE conservador"),
+    (lambda: third_link(own_cash_run()), "Rentabilidad FCF simple sobre VE ajustado (2023)"),
+    (lambda: third_link(own_cash_run()), "Rentabilidad FCF simple sobre VE conservador (2023)"),
+    (conservative_third_link_run, "Rentabilidad FCF simple sobre VE conservador (2023)")])
+def test_the_simple_rows_of_the_two_bases_are_one_group_own_cash_first(monkeypatch, make, start):
     seen = {}
     real = report.paged
 
@@ -145,13 +162,13 @@ def test_the_simple_rows_of_the_two_bases_are_one_group_own_cash_first(monkeypat
         return real(*args, **kwargs)
 
     monkeypatch.setattr(report, "paged", spy)
-    analysis = simple_own_run()
+    analysis = make()
     market_tables(analysis)
     names = labels(market_table(analysis))
-    pair = [n for n in names if n.startswith("Rentabilidad FCF simple sobre VE ajustado")]
-    assert len(pair) == 2 and pair[0].endswith(OWN_CASH_TWIN) and not pair[1].endswith(OWN_CASH_TWIN)
-    assert names.index(pair[1]) == names.index(pair[0]) + 1
-    assert names.index(pair[1]) not in seen["ends"]
+    pair = [i for i, n in enumerate(names) if n.startswith(start)]
+    assert len(pair) == 2 and names[pair[0]].endswith(OWN_CASH_TWIN)
+    assert follows_its_own_cash_row(names[pair[1]], names)
+    assert not set(range(pair[0] + 1, pair[1] + 1)) & set(seen["ends"]), (names[pair[0]:pair[1] + 1])
 
 
 def simple_run():

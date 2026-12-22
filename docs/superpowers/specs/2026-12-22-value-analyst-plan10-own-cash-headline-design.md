@@ -37,9 +37,9 @@ something for such a company is its own cash.
 1. When the company has an own cash recorded for its latest fiscal year, the key figures (`key_rows`) show
    **only** the own-cash basis in the rows that depend on the cash and have an own-cash twin: the two yield
    rows and net debt / EBIT. The whole-cash rows leave the first page and stay in the tables of section 4.
-2. A sentence under the key figures says where they went and why: «Las rentabilidades y la deuda neta usan
-   solo la caja propia; con toda la caja, que incluye dinero ligado a los vales o fondos de clientes, están en
-   la sección 4». The old sentence about the basis of the engine's net debt is dropped there when it no longer
+2. A sentence under the key figures says where they went and why: «Las rentabilidades sobre el VE y la
+   deuda neta usan solo la caja propia; con toda la caja, que incluye dinero ligado a los vales o fondos de
+   clientes, están en la sección 4». The old sentence about the basis of the engine's net debt is dropped there when it no longer
    describes any row shown. The ROIC row keeps «(toda la caja)»: it has no own-cash basis.
 3. No own cash recorded: nothing changes in the rows. A company with client funds and no own cash keeps the
    warning it has.

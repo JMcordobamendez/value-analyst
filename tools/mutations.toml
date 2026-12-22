@@ -32699,8 +32699,8 @@ note = "an own cash of an older year changes what the first page says"
 task = "p10-b"
 file = "src/valor/report.py"
 old = '''        out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]
-        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))'''
-new = '''        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))
+        out.append((key, label + WHOLE_CASH if named and key in WHOLE_CASH_KEYS else label, kind))'''
+new = '''        out.append((key, label + WHOLE_CASH if named and key in WHOLE_CASH_KEYS else label, kind))
         out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]'''
 tests = ["tests/test_basis_labels.py"]
 note = "the solidity table puts the whole cash before the own cash"
@@ -32767,7 +32767,57 @@ note = "the own-cash simple yield of the year is labelled as the whole cash"
 [[mutation]]
 task = "p10-b"
 file = "src/valor/report.py"
-old = '''la primera página usa entonces solo la caja propia y las "'''
-new = '''la orden la usa en las "'''
+old = '''con la del último ejercicio, la primera página usa solo la "'''
+new = '''la orden la usa en la "'''
 tests = ["tests/test_basis_labels.py"]
-note = "the hint does not say that the first page takes the own cash only"
+note = "the hint does not say that only the record of the last fiscal year leads the first page"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/keyfigures.py"
+old = '''whole = WHOLE_CASH if funds or own else ""'''
+new = '''whole = WHOLE_CASH if funds else ""'''
+tests = ["tests/test_basis_labels.py"]
+note = "the ROIC of the first page loses its basis when only an own cash says there are two"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''whole = WHOLE_CASH if has_client_funds(analysis) or own else ""'''
+new = '''whole = WHOLE_CASH if has_client_funds(analysis) else ""'''
+tests = ["tests/test_basis_labels.py"]
+note = "the whole-cash rows of the market table lose their basis beside the own-cash ones"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''whole = WHOLE_CASH if funds or (market or {}).get("own_cash") else ""'''
+new = '''whole = WHOLE_CASH if funds else ""'''
+tests = ["tests/test_basis_labels.py"]
+note = "the list of unknowns names a market row otherwise than the table does"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''named = has_client_funds(analysis) or any('''
+new = '''named = has_client_funds(analysis) and any('''
+tests = ["tests/test_basis_labels.py"]
+note = "the solidity rows lose their basis when only an own-cash series says there are two"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''label, template, OWN_CASH_ONLY,
+                        opens=key in drawn_simple(market["yields"]))'''
+new = '''label, template, OWN_CASH_ONLY,
+                        opens=key in drawn_simple(market["yields"]) and "adjusted" in key)'''
+tests = ["tests/test_report_market_pages.py"]
+note = "a page may be cut between the two conservative simple yields"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''                             opens=key in drawn_simple(market["yields"]))'''
+new = '''                             opens="fcf_simple_yield_adjusted_year" in drawn_simple(market["yields"]))'''
+tests = ["tests/test_report_market_pages.py"]
+note = "the conservative simple yields of the year are kept together only when the adjusted one is drawn"
