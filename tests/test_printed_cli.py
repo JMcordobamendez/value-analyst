@@ -118,3 +118,14 @@ def test_the_errors_are_the_codes_of_the_module(world):
 
 def test_it_is_not_a_read_command():
     assert "printed-measure" not in READ_ONLY_COMMANDS
+
+
+def test_a_loss_is_recorded_with_the_flag(world):
+    env, pdf = world
+    argv = ["printed-measure", "MRL", "--measure", "epra_earnings", "--fiscal-year", "2025", "--value", "406",
+            "--scale", "thousands", "--pdf", str(pdf), "--page", "4", "--quote",
+            "Change in value of the properties (406)", "--reason", "a loss"]
+    assert run(env, *argv)[1]["error"] == "printed_measure_negative"
+    code, out = run(env, *argv, "--negative")
+    assert code == 0 and out["value"] == "-406000", out
+    assert run(env, "printed-measure", "MRL", "remove", str(out["id"]), "--negative")[1]["error"] == "usage"

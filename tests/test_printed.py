@@ -55,7 +55,11 @@ PAGES = [
          ("Revaluation of the investment property", "-493,846"),
          ("Net asset value per share", "15.36"),
          ("Net tangible assets of the shareholders", "8,660"),
-         ("A cost nobody can pay", "269%")),
+         ("A cost nobody can pay", "269%"),
+         ("Development margin of the year", "(2.5%)"),
+         ("The same loss printed without its sign", "406"),
+         ("Result after an empty cell -", "77"),
+         ("A rate below nothing", "-269%")),
     page("Events and definitions",
          ("On 4 February the bond was extended to December 2030", None),
          ("On 4 February the bond was extended to December 2028", None),
@@ -531,3 +535,74 @@ def test_the_stored_row_reads_back_whole(store, pdf):
     assert row.created_at == "2026-12-22T09:00:00"
     raw = store.conn.execute("SELECT * FROM printed_measure").fetchone()
     assert json.loads(raw["quotes"]) == CALENDAR + [EXTENDED] and raw["value"] == "123077000"
+
+
+# ---- a loss or a net cash ----------------------------------------------------------------------------
+
+LOSS = "Change in value of the properties (406)"
+MINUS_LOSS = "Revaluation of the investment property -493,846"
+MARGIN = "Development margin of the year (2.5%)"
+
+
+def loss(**changes):
+    return dict(value="406", scale="thousands", page=4, quotes=[LOSS]) | changes
+
+
+def margin(**changes):
+    return dict(value="2.5", page=4, quotes=[MARGIN], definition=DEFINITION, definition_page=5) | changes
+
+
+def test_the_measures_that_can_be_below_zero():
+    assert {m.id for m in catalogue().values() if m.negative} == {
+        "company_net_debt", "epra_earnings", "rent_result", "development_result", "development_margin"}
+
+
+def test_a_loss_is_recorded_below_zero(store, pdf):
+    row = accepted(store, pdf, "epra_earnings", negative=True, **loss())
+    assert row.value == Decimal("-406000") and row.printed == (printed.Part("406", 4, "thousands"),)
+    assert row.as_entry()["value"] == "-406000" and signed(row.as_entry()) == Decimal("-406000")
+    assert printed_measures_for(store, LEI) == [row]
+
+
+def test_a_negative_margin_is_a_fraction_below_zero(store, pdf):
+    row = accepted(store, pdf, "development_margin", negative=True, **margin())
+    assert str(row.value) == "-0.025"
+
+
+def test_parts_below_zero_are_added_and_negated(store, pdf):
+    row = accepted(store, pdf, "company_net_debt", negative=True, parts=["94172@3", "16958@3"],
+                   scale="thousands", quotes=CALENDAR[:2], definition=DEFINITION, definition_page=5)
+    assert row.value == Decimal("-111130000")
+
+
+@pytest.mark.parametrize("measure, form", [
+    ("epra_earnings", loss()),
+    ("epra_earnings", loss(value="493846", quotes=[MINUS_LOSS])),
+    ("development_margin", margin())])
+def test_a_figure_printed_only_as_negative_asks_for_the_flag(store, pdf, measure, form):
+    with pytest.raises(PrintedMeasureError) as caught:
+        add(store, pdf, measure, **form)
+    assert caught.value.code == "printed_measure_negative" and "--negative" in str(caught.value)
+    assert printed_measures_for(store, LEI) == []
+
+
+@pytest.mark.parametrize("value, quotes", [
+    ("406", [LOSS, "The same loss printed without its sign 406"]),  # one printing has no minus
+    ("77", ["Result after an empty cell - 77"])])                    # a dash on its own is an empty cell
+def test_a_figure_also_printed_without_a_minus_needs_no_flag(store, pdf, value, quotes):
+    assert accepted(store, pdf, "epra_earnings", **loss(value=value, quotes=quotes)).value > 0
+
+
+@pytest.mark.parametrize("measure, form", [
+    ("total_debt", loss()), ("average_debt_cost", cost())])
+def test_negative_is_for_the_measures_that_can_be(store, pdf, measure, form):
+    refused(store, pdf, "usage", measure, negative=True, **form)
+
+
+def test_a_measure_that_cannot_be_negative_takes_a_figure_in_parentheses(store, pdf):
+    assert accepted(store, pdf, **loss()).value == Decimal("406000")
+
+
+def test_a_negative_percentage_keeps_its_range(store, pdf):
+    refused(store, pdf, "printed_measure_out_of_range", "development_margin", negative=True,
+            **margin(value="269", quotes=["A rate below nothing -269%"]))

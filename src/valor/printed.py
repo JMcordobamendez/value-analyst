@@ -32,6 +32,8 @@ from valor.pagequote import (
     check_on_page,
     check_quoted,
     check_quotes,
+    figure_runs,
+    fold,
     printed_values,
 )
 from valor.runfile import sha256_file
@@ -51,6 +53,9 @@ FIGURE = re.compile(NUMBER)
 PLACED = re.compile(rf"({NUMBER})@(\d{{1,6}})(?::([a-z]+))?")
 # the minus of a figure: a dash glued before a digit that follows nothing, a space or an opening bracket
 MINUS = re.compile(r"(?<![^\s(\[])[-\u2010-\u2015\u2212](?=\d)")
+# what a folded quotation prints around a negative figure: a minus glued before it, or its parentheses
+SIGNED = re.compile(r"(?<![^\s(\[])-[€$£]?$")
+OPENED, CLOSED = re.compile(r"\(\s?[€$£]?\s?$"), re.compile(r"\s?%?\s?\)")
 
 
 @dataclass(frozen=True)
@@ -62,6 +67,7 @@ class MeasureDef:
     needs_definition: bool
     effect: bool
     read_by: str
+    negative: bool = False  # a loss or a net cash can be recorded, with --negative
 
 
 @lru_cache(maxsize=1)
@@ -264,6 +270,20 @@ def _check_figure(part: Part, held: Mapping[int, Sequence[str]]) -> None:
     check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]])
 
 
+def _only_negative(figure: str, quotes: Sequence[str]) -> bool:
+    """Every printing of the figure in the quotations has a minus before it or is in parentheses."""
+    wanted = Decimal(figure.replace(",", ""))
+    printings = []
+    for quote in quotes:
+        folded = fold(quote)
+        for start, end, values in figure_runs(MINUS.sub("(", folded)):  # as long as the folded one
+            if wanted in values:
+                before = folded[:start]
+                printings.append(bool(SIGNED.search(before)
+                                      or (OPENED.search(before) and CLOSED.match(folded, end))))
+    return bool(printings) and all(printings)
+
+
 def add_printed_measure(
         store: Store, *, company_id: str, measure: str, fiscal_year: int, pdf: Path, quotes: Sequence[str],
         reason: str, facts: Sequence[Fact], today: date, reporting_currency: str | None,
@@ -274,7 +294,7 @@ def add_printed_measure(
         later_quote: str | None = None, later_page: int | None = None, later_until: int | None = None,
         basis_events: Sequence[Any] = (), now: datetime | None = None, url: str | None = None,
         published: str | None = None, folder: Path | None = None, own_companies: Sequence[str] = (),
-        report: dict[str, str] | None = None) -> PrintedMeasure:
+        negative: bool | None = None, report: dict[str, str] | None = None) -> PrintedMeasure:
     """Record a measure after every check; nothing is written if one fails (a refused command leaves no
     row, no document and no file)."""
     found = catalogue().get(measure)
@@ -297,6 +317,8 @@ def add_printed_measure(
         raise _usage(f"--basis and --appraiser are of {' and '.join(NAV)} only")
     if (measure == "nav") != (holders is not None) or holders not in (None, *HOLDERS):
         raise _usage(f"--holders {'|'.join(HOLDERS)} is compulsory for nav and for nothing else")
+    if negative and not found.negative:
+        raise _usage(f"--negative is of {', '.join(m.id for m in catalogue().values() if m.negative)} only")
     given_later = (later, later_quote, later_page, later_until)
     if any(v is not None for v in given_later):
         if measure != "debt_due_3y" or effect is not None or any(v is None for v in given_later):
@@ -371,6 +393,11 @@ def add_printed_measure(
         if effect != "absent":
             for part in placed:
                 _check_figure(part, held)
+                if found.negative and not negative and _only_negative(part.figure, held[part.page]):
+                    raise PrintedMeasureError("printed_measure_negative",
+                                              f"{part.figure} is printed only with a minus or in "
+                                              "parentheses: if it is a loss or a net cash, add --negative; "
+                                              "if not, quote where it is printed without")
         if after is not None:
             check_quotes([after.quote], BACKS)
             check_on_page(pdf, after.quote_page, [after.quote], BACKS)
@@ -388,6 +415,9 @@ def add_printed_measure(
         raise PrintedMeasureError("printed_measure_year_not_stored",
                                   f"fiscal year {fiscal_year} is not stored for this company (stored: "
                                   f"{', '.join(map(str, years))})")
+
+    if negative and total is not None:
+        total = total.copy_negate()
 
     row = (company_id, measure, fiscal_year, None if total is None else format(total, "f"), effect,
            stored_currency, json.dumps([asdict(f) for f in figures]),

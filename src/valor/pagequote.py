@@ -5,8 +5,9 @@ number. All of it literal: what the figure means is a judgement, and not one of 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
 
 from valor.citations import ELLIPSIS, occurs
@@ -23,9 +24,15 @@ GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u20
                      "\u202f\u205f\u3000")
 SEPARATORS = ".,'" + GROUP_SPACE_CHARS
 _SEP = re.escape(SEPARATORS)
-# a run of digit groups joined by single separators, glued to nothing before it (a letter, a digit, a hyphen,
-# a separator, or a digit and a plain space) nor followed by a digit group after a plain space
-RUN = re.compile(rf"(?<![\w\-{_SEP}])(?<!\d )\d+(?:[{_SEP}]\d+)*(?![\d])(?! \d)(?![{_SEP}]\d)")
+# a run of digit groups joined by single separators (a plain space is not one of them)
+RUN = re.compile(rf"\d+(?:[{_SEP}]\d+)*")
+# glued to nothing before it: a run after a letter, a digit, a hyphen or a separator is not read
+GLUED = re.compile(rf"(?<![\w\-{_SEP}])\d")
+# A plain space between two runs may be a mark of thousands only between a head group (1 to 3 digits, no
+# separator of its own) and a tail that is a group of three, with at most one decimal part
+HEAD_GROUP = re.compile(r"\d{1,3}")
+TAIL_GROUP = re.compile(r"\d{3}(?:[.,]\d+)?")
+WORD_TAIL = re.compile(r"[^\W\d_]-$")  # «nov-26»: the digits end a word and head no figure
 # The match folds the spaces of the groups of a figure into plain spaces, which also separate two columns, so
 # they are marked before it (those that survive inside a word; the others are marked by their geometry).
 GROUP_SPACES = re.compile(rf"(?<=\d)[{GROUP_SPACE_CHARS}](?=\d)")
@@ -70,11 +77,31 @@ def _run_values(run: str) -> set[Decimal]:
     return out
 
 
+def fold(text: str) -> str:
+    """A quotation as its figures are read: the invisible marks gone, one plain space for any white space
+    that is no space of a figure, and the ASCII apostrophe and hyphen."""
+    return OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)
+
+
+def figure_runs(folded: str) -> Iterator[tuple[int, int, set[Decimal]]]:
+    """Where each figure of a folded quotation starts and ends, and the numbers it can be. Runs joined by a
+    plain space that may be a mark of thousands are not read, nor is any run of their chain."""
+    runs = list(RUN.finditer(folded))
+    cut: set[int] = set()
+    for left, right in pairwise(runs):
+        if (folded[left.end():right.start()] == " " and HEAD_GROUP.fullmatch(left.group())
+                and TAIL_GROUP.fullmatch(right.group()) and not WORD_TAIL.search(folded, 0, left.start())):
+            cut |= {left.start(), right.start()}
+    for run in runs:
+        if run.start() not in cut and GLUED.match(folded, run.start()):
+            yield run.start(), run.end(), _run_values(run.group())
+
+
 def printed_values(text: str) -> set[Decimal]:
     """The numbers a quotation prints, as whole tokens: ``1,548`` is 1548 or 1.548 and is not 548 nor 1;
-    ``548.3`` is 548.3 and is not 548; ``1 548`` (a plain space between digits) is none."""
-    folded = OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)
-    return {value for run in RUN.finditer(folded) for value in _run_values(run.group())}
+    ``548.3`` is 548.3 and is not 548; ``1 548`` (a plain space that may mark thousands) is none, while
+    ``2026 42,462`` is two numbers."""
+    return {value for _, _, values in figure_runs(fold(text)) for value in values}
 
 
 def _marked_page(rows: Sequence[Row]) -> str:
@@ -150,5 +177,5 @@ def check_quoted(printed: str, quotes: Sequence[str]) -> None:
     if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)}:
         raise PageQuoteError("page_figure_not_quoted",
                              f"{printed} is not printed in any quotation as a whole figure ({printed} inside "
-                             "1,548 or 548.3 does not count, nor a figure split by a plain space): quote the "
-                             "sentence or the row of the page that gives it")
+                             "1,548 or 548.3 does not count, nor part of a figure grouped with a plain "
+                             "space): quote the sentence or the row of the page that gives it")
