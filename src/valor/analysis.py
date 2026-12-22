@@ -7,13 +7,14 @@ exchange rates, and returns a JSON-ready dict of ``Val`` records. It never touch
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from functools import partial
 from typing import Any
 
 from valor import discontinued
-from valor.calc import Grid, Val
+from valor.calc import Grid, Val, missing
 from valor.fx import FxBook
 from valor.metrics import blocks, capex, contrast, growth, ratios, real_estate, returns
 from valor.metrics import market as mk
@@ -187,6 +188,20 @@ def _own_cash_market(g: Grid, last: int, m: mk.Market, own: Mapping[str, Mapping
             "yields": {k: _d(v) for k, v in yields.items()}}
 
 
+CASH_LINES = ("cfo", "capex_ppe", "capex_intangibles", "lease_principal_paid")  # of the simple FCF
+
+
+def _across(g: Grid, vals: Mapping[str, Val], years: Mapping[str, list[int]],
+            lines: tuple[str, ...]) -> dict[str, Val]:
+    """``vals``, each made a gap when the years it is over cross a restated basis of ``lines``."""
+    out = {}
+    for key, val in vals.items():
+        span = years[key]
+        reason = g.crossed(span[0], span[-1], lines) if span else None
+        out[key] = replace(missing(val.name, reason), detail={"years_used": []}) if reason else val
+    return out
+
+
 def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
             years: int = 10, today: date, fcf_window: int | None = None,
             lynch: str | None = None, cost_of_capital: Decimal = COST_OF_CAPITAL) -> dict[str, Any]:
@@ -260,6 +275,8 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     simple = {"flow": normalised("fcf_simple_flow", per_year(capex.fcf_simple_flow)),
               "before_leases": normalised("fcf_simple_before_leases",
                                           per_year(capex.fcf_simple_before_leases))}
+    spans = {"last5": stored[-5:], "full": stored}
+    simple = {name: _across(g, windows, spans, CASH_LINES) for name, windows in simple.items()}
     yields["fcf_simple_yield_adjusted_last5"] = mk.fcf_yield(
         "fcf_simple_yield_adjusted_last5", simple["flow"]["last5"], evs["adjusted"])
     yields["fcf_simple_yield_conservative_last5"] = mk.fcf_yield(
@@ -288,8 +305,9 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
         "stability": {
             "revenue_growth": {k: _d(v) for k, v in growth.stability("revenue_growth", [
                 (y, growth.yoy(g, y, growth.revenue, "revenue")) for y in stored]).items()},
-            "ebit_margin": {k: _d(v) for k, v in growth.stability("ebit_margin", [
-                (y, returns.ebit_margin(g, y)) for y in stored]).items()},
+            "ebit_margin": {k: _d(v) for k, v in _across(
+                g, growth.stability("ebit_margin", [(y, returns.ebit_margin(g, y)) for y in stored]),
+                dict.fromkeys(("stdev", "min", "max"), stored), ("ebit", "revenue")).items()},
             "roic": {k: _d(v) for k, v in growth.stability("roic", [
                 (y, returns.roic(g, y)) for y in stored]).items()}},
         "averages": averages,

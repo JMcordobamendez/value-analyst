@@ -197,6 +197,13 @@ def fcf_normalised(g: Grid, y: int) -> Val:
     return _figure(g, y, "fcf_normalised", whole_capex=False, charge_lease=True)
 
 
+# The lines its growth is stopped by when a change of basis restated one (``growth.yoy``).
+fcf_normalised.lines = ("net_profit", "da_total", *IMPAIRMENT_LINES, "disposal_gains_assets",
+                        "disposal_gains_investments", "discontinued_ops", "associates_share",
+                        "associates_dividends", "associates_undistributed", "lease_principal_paid",
+                        "capex_ppe", "capex_intangibles", "revenue", "ppe_net", "other_intangibles")
+
+
 def fcf_normalised_before_leases(g: Grid, y: int) -> Val:
     """The same without the lease principal (paired with the EV with leases and the conservative EV)."""
     return _figure(g, y, "fcf_normalised_before_leases", whole_capex=False, charge_lease=False)

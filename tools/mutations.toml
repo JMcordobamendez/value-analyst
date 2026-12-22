@@ -16158,14 +16158,6 @@ note = "twins that disagree leave the winner's figure as official"
 [[mutation]]
 task = "p5-11"
 file = "src/valor/esef/pipeline.py"
-old = '                           source=Source.ESEF_XBRL, note_only=note_only_lines(mapping, chart))'
-new = '                           source=Source.ESEF_XBRL, note_only=frozenset())'
-tests = ["tests/test_esef_pipeline.py"]
-note = "an ESEF line given only in a note is stored as not tagged"
-
-[[mutation]]
-task = "p5-11"
-file = "src/valor/esef/pipeline.py"
 old = '                evidence.update({c: info.evidence(c) for c in'
 new = '                evidence.update({c: {} for c in'
 tests = ["tests/test_esef_pipeline.py"]
@@ -35047,3 +35039,107 @@ old = "if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:"
 new = "if g.real_estate or (g.recorded(TOTAL_DEBT, y) is not None and g.v(\"lt_debt\", y).value is None):"
 tests = ["tests/test_recorded_debt.py"]
 note = "a record of a general company only fills a gap"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = 'source=Source.ESEF_XBRL, note_only=note_only_lines(mapping, chart))'
+new = 'source=Source.ESEF_XBRL, note_only=frozenset())'
+tests = ["tests/test_esef_pipeline.py"]
+note = "an ESEF line given only in a note is stored as not tagged"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/report.py"
+old = "if not {ASSETS, EQUITY} & both or not repeated:"
+new = "if not repeated:"
+tests = ["tests/test_esef_report.py"]
+note = "the plain total is not required"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/pipeline.py"
+old = "restates = kind.kind != realestate.GENERAL"
+new = "restates = True"
+tests = ["tests/test_restated.py"]
+note = "the kind is not asked"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/calc.py"
+old = "            return missing(name, reason)\n        crossed = ["
+new = "            pass\n        crossed = ["
+tests = ["tests/test_calc.py", "tests/test_restated.py"]
+note = "restated_basis marks a mean and does not stop it"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/calc.py"
+old = "start < e[\"first_fiscal_year\"] <= end"
+new = "start <= e[\"first_fiscal_year\"] <= end"
+tests = ["tests/test_calc.py"]
+note = "two restated years are taken as a crossing"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/esef/restated.py"
+old = "if not (f.concept == property_ and f.end in doubted)]"
+new = "if True]"
+tests = ["tests/test_restated.py"]
+note = "the property at cost of a year the newest report does not repeat is used"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/metrics/real_estate.py"
+old = "                     (INVESTMENT_PROPERTY,))"
+new = "                     ())"
+tests = ["tests/test_restated.py"]
+note = "the mean of the property does not stop at a restated basis"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/metrics/growth.py"
+old = "    if reason := g.crossed(y - 1, y, series.lines):"
+new = "    if reason := None:"
+tests = ["tests/test_growth.py"]
+note = "a yearly growth crosses the change"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/metrics/growth.py"
+old = "    if reason := g.crossed(y - years, y, series.lines):"
+new = "    if reason := None:"
+tests = ["tests/test_growth.py"]
+note = "a compound growth crosses the change"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/metrics/growth.py"
+old = "    if reason := g.crossed(pairs[0][0], used[-1], series.lines):"
+new = "    if reason := None:"
+tests = ["tests/test_growth.py"]
+note = "falling years are counted across the change"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/analysis.py"
+old = "reason = g.crossed(span[0], span[-1], lines) if span else None"
+new = "reason = None"
+tests = ["tests/test_restated.py"]
+note = "a window of the analysis crosses the change"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/metrics/graham.py"
+old = "    if reason := g.crossed(last - 2, last, (\"eps_diluted\",)):"
+new = "    if reason := None:"
+tests = ["tests/test_restated.py"]
+note = "Graham averages EPS across the change"
+
+[[mutation]]
+task = "re-5"
+file = "src/valor/metrics/graham.py"
+old = "    if reason := g.crossed(years[0], last, (\"eps_diluted\",)):"
+new = "    if reason := None:"
+tests = ["tests/test_restated.py"]
+note = "Graham grows EPS across the change"

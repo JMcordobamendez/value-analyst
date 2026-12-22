@@ -16,7 +16,7 @@ from typing import Any
 from valor.calc import Grid, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
-from valor.model import INSUFFICIENT_HISTORY, NOT_TAGGED, Status
+from valor.model import INSUFFICIENT_HISTORY, NOT_IN_RESTATED, NOT_TAGGED, Status
 from valor.realestate import INVESTMENT_PROPERTY
 
 ITEMS = ("fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains")
@@ -56,14 +56,16 @@ def _mixed_only(g: Grid, name: str) -> Val | None:
 
 def _investment_property(g: Grid, y: int) -> Val:
     name = f"investment_property@{y}"
-    value = g.raw.get(y, {}).get(INVESTMENT_PROPERTY)
-    if value is None:
-        return missing(name, NOT_TAGGED)
+    figures = g.raw.get(y, {})
+    value = figures.get(INVESTMENT_PROPERTY)
+    if value is None:  # stored as null: published on the old basis of a restatement, so not used
+        return missing(name, NOT_IN_RESTATED if INVESTMENT_PROPERTY in figures else NOT_TAGGED)
     return Val(name, Decimal(value), Status.OFFICIAL, inputs=(name,))
 
 
 def _average_property(g: Grid, y: int) -> Val:
-    return g.average(f"average_investment_property@{y}", y, lambda year: _investment_property(g, year), ())
+    return g.average(f"average_investment_property@{y}", y, lambda year: _investment_property(g, year),
+                     (INVESTMENT_PROPERTY,))
 
 
 def _basis_not_shown(g: Grid, y: int) -> bool:

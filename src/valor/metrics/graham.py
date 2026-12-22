@@ -153,6 +153,8 @@ def _dividends(g: Grid, y: int) -> Val:
 
 def _sum3(name: str, g: Grid, last: int) -> Val:
     """The EPS of three consecutive fiscal years added up (the average is this over 3)."""
+    if reason := g.crossed(last - 2, last, ("eps_diluted",)):
+        return missing(name, reason)
     return calc(name, lambda a, b, c: a + b + c,
                 *(g.v("eps_diluted", y) for y in (last - 2, last - 1, last)))
 
@@ -168,6 +170,8 @@ def eps_growth(g: Grid, last: int) -> dict[str, Any]:
         return _criterion("eps_growth", label, UNKNOWN,
                           f"{INSUFFICIENT_HISTORY}:{len(years)}_of_{GROWTH_YEARS}_years",
                           years=years)
+    if reason := g.crossed(years[0], last, ("eps_diluted",)):
+        return _criterion("eps_growth", label, UNKNOWN, reason, years=years)
     first, ending = _sum3("eps_sum_start", g, years[2]), _sum3("eps_sum_end", g, last)
     figures = {"eps_avg_start": _average(first, "eps_avg_start"),
                "eps_avg_end": _average(ending, "eps_avg_end")}

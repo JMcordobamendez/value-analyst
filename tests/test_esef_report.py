@@ -5,6 +5,7 @@ parent-only or untagged report told apart from the consolidated one."""
 import json
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from esef_support import LEI, NAMESPACES, fact, statements, xbrl_json, year
@@ -226,3 +227,103 @@ def test_the_annual_window_is_300_to_400_days_inclusive(days, annual):
         with pytest.raises(ReportError) as caught:
             read_report(body, filing_id="x")
         assert caught.value.code == "no_annual_period"
+
+
+# ---------------------------------------------------------------- restated balances
+
+INSUR = Path(__file__).parent / "golden" / "esef" / "INSUR" / "cache"
+AXIS = "ifrs-full:RetrospectiveApplicationAndRetrospectiveRestatementAxis"
+POLICY = "ifrs-full:IncreaseDecreaseDueToChangesInAccountingPolicyAndCorrectionsOfPriorPeriodErrorsMember"
+STATED = "ifrs-full:PreviouslyStatedMember"
+CLOSE = date(2024, 12, 31)
+# A whole restated balance (millions): 50 + 50 + 100 = 200.
+WHOLE = {"CurrentLiabilities": 50, "NoncurrentLiabilities": 50, "Equity": 100, "Assets": 200,
+         "InvestmentProperty": 120, "CashAndCashEquivalents": 20}
+
+
+def _restated_report(column=None, *, plain=None, member=POLICY, extra=()):
+    """A 2025 report that gives the balance of 2024 again, under the restatement axis."""
+    column = WHOLE if column is None else column
+    plain = {"Equity": 100, "CashAndCashEquivalents": 20} if plain is None else plain
+    body = statements(2025, revenue=1000, assets=5000)
+    body += [fact(f"ifrs-full:{name}", value * 10**6, CLOSE) for name, value in plain.items()]
+    body += [fact(f"ifrs-full:{name}", value * 10**6, CLOSE, **{AXIS: member})
+             for name, value in column.items()]
+    return read_report(xbrl_json([*body, *extra]), filing_id="x")
+
+
+def _recovered(report) -> dict:
+    return {day: {f.concept.removeprefix("ifrs-full:"): f.value / 10**6 for f in facts}
+            for day, facts in report.restated.items()}
+
+
+def test_a_whole_restated_balance_is_handed_over_apart_from_the_plain_facts():
+    report = _restated_report()
+    # what is also reported plain stays plain: the plain fact wins
+    assert _recovered(report) == {CLOSE: {"CurrentLiabilities": 50, "NoncurrentLiabilities": 50,
+                                          "Assets": 200, "InvestmentProperty": 120}}
+    assert not report.unproven
+    assert all((f.end, f.start, f.filed) == (CLOSE, None, date(2025, 12, 31)) for f in report.restated[CLOSE])
+    assert not any(f.concept == "ifrs-full:CurrentLiabilities" for f in report.facts)
+
+
+def test_the_total_of_assets_may_come_from_the_plain_facts():
+    column = {k: v for k, v in WHOLE.items() if k != "Assets"}
+    report = _restated_report(column, plain={"Equity": 100, "Assets": 200})
+    assert "CurrentLiabilities" in _recovered(report)[CLOSE]
+
+
+def test_a_plain_fact_that_differs_by_one_unit_still_reads_the_column():
+    report = _restated_report(plain={"Equity": 101, "CashAndCashEquivalents": 20})
+    assert "Equity" not in _recovered(report)[CLOSE] and _recovered(report)[CLOSE]["Assets"] == 200
+
+
+@pytest.mark.parametrize("case", [
+    # a column of adjustments that balances, beside the plain whole balance
+    {"column": {"CurrentLiabilities": 10, "NoncurrentLiabilities": 15, "Equity": 75, "Assets": 100,
+                "InvestmentProperty": 100}, "plain": {"Equity": 100}},
+    {"plain": {"CashAndCashEquivalents": 20}},  # neither Equity nor Assets plain
+    {"member": STATED},
+    {"column": {k: v for k, v in WHOLE.items() if k != "Assets"}},  # no total of assets anywhere
+    {"column": {**WHOLE, "NoncurrentLiabilities": 60}},  # the sum fails
+    {"column": {k: v for k, v in WHOLE.items() if k != "CurrentLiabilities"}},
+    {"plain": {"Equity": 100, "CashAndCashEquivalents": 25}},  # another concept both ways disagrees
+], ids=["adjustments", "no_plain_total", "previously_stated", "no_assets", "sum", "no_current",
+        "disagrees"])
+def test_a_column_that_does_not_prove_a_whole_balance_is_not_read(case):
+    assert _restated_report(**case).restated == {}
+
+
+def test_a_second_dimension_on_a_fact_takes_it_out_of_the_column():
+    column = {k: v for k, v in WHOLE.items() if k != "CurrentLiabilities"}
+    other = {AXIS: POLICY, "ifrs-full:SegmentsAxis": "ejm:HomesMember"}
+    extra = [fact("ifrs-full:CurrentLiabilities", 50 * 10**6, CLOSE, **other)]
+    assert _restated_report(column, extra=extra).restated == {}
+
+
+def test_two_members_that_pass_for_a_date_are_neither_read():
+    second = [fact(f"ifrs-full:{name}", value * 10**6, CLOSE, **{AXIS: "ejm:OtherRestatementMember"})
+              for name, value in WHOLE.items()]
+    assert _restated_report(extra=second).restated == {}
+
+
+def test_the_date_of_a_change_that_is_not_proved_is_said():
+    report = _restated_report({**WHOLE, "NoncurrentLiabilities": 60})
+    assert report.unproven == frozenset({CLOSE})
+    without = {k: v for k, v in WHOLE.items() if k != "InvestmentProperty"}
+    assert not _restated_report({**without, "NoncurrentLiabilities": 60}).unproven
+
+
+def test_the_frozen_insur_report_of_2025_gives_three_restated_balances():
+    reports = [read_report(path.read_bytes(), filing_id=path.stem)
+               for path in sorted(INSUR.glob("*.body")) if b'"documentInfo"' in path.read_bytes()]
+    newest = max(reports, key=lambda r: r.fiscal_year)
+    found = _recovered(newest)
+    assert sorted(found) == [date(2023, 12, 31), date(2024, 12, 31), date(2025, 12, 31)]
+    assert sum(len(facts) for facts in newest.restated.values()) == 135
+    assert not newest.unproven
+    close = found[date(2025, 12, 31)]
+    millions = (close["EquityAttributableToOwnersOfParent"], close["CurrentLiabilities"])
+    assert millions == (Decimal("275.306"), Decimal("181.806"))
+    assert "Equity" not in found[date(2023, 12, 31)]  # the plain 235,728 wins over the column's 235,727
+    assert all(not r.restated for r in reports if r is not newest)
