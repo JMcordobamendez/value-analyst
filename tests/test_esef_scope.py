@@ -1,6 +1,6 @@
 """A company outside the SEC is financial when its own consolidated statements say so: a bank's
-deposits, an insurer's contracts, a property company's investment property. Client funds and
-vouchers never make a company financial."""
+deposits or an insurer's contracts. Investment property, client funds and vouchers never make a company
+financial."""
 
 from datetime import date
 from decimal import Decimal
@@ -30,10 +30,9 @@ def test_a_bank_or_an_insurer_is_told_by_the_elements_on_its_face(concept, kind)
     assert found == (kind, f"{concept} tagged at 2025-12-31")
 
 
-def test_a_property_company_is_told_by_the_share_of_its_investment_property():
-    assert financial_kind([*BASE, f("ifrs-full:InvestmentProperty", 500)]) == (
-        "real_estate", "ifrs-full:InvestmentProperty is 50% of total assets at 2025-12-31")
-    assert financial_kind([*BASE, f("ifrs-full:InvestmentProperty", 499)]) is None
+def test_investment_property_is_no_reason_to_refuse_a_company():
+    # a property company is classified (realestate.py), never refused
+    assert financial_kind([*BASE, f("ifrs-full:InvestmentProperty", 900)]) is None
 
 
 def test_a_voucher_issuer_with_client_funds_is_not_a_financial_company():
@@ -61,13 +60,6 @@ def test_the_evidence_names_the_concept_at_the_latest_date():
     found = financial_kind([f("ifrs-full:LoansAndAdvancesToCustomers", 5),
                             f("ifrs-full:DepositsFromCustomers", 5)])
     assert found[1] == "ifrs-full:LoansAndAdvancesToCustomers tagged at 2025-12-31"
-
-
-def test_two_different_assets_at_one_date_rule_out_a_property_company():
-    prop = f("ifrs-full:InvestmentProperty", 900)
-    assert financial_kind([f("ifrs-full:Assets", 100), f("ifrs-full:Assets", 1000), prop]) is None
-    same = financial_kind([f("ifrs-full:Assets", 1000), f("ifrs-full:Assets", 1000), prop])
-    assert same[0] == "real_estate"
 
 
 def test_an_industrial_with_a_captive_finance_arm_stops_as_a_bank_today():

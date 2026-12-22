@@ -1,0 +1,172 @@
+"""The kind of a company outside the SEC: ``general``, ``property_owner`` or ``developer`` (spec of the
+real-estate plan, section B).
+
+The rule reads the latest annual balance over total assets: what the company *owns* and lets
+(``InvestmentProperty``) and what it *develops* (inventories plus the joint ventures, where a developer
+builds too). A case the rule cannot settle is a ``candidate``, never a silent ``general``. A person answers
+it, or corrects the engine, with ``--kind`` and a reason: a judgement, kept by later fetches until
+``--kind auto``. Banks and insurers are refused before any of this (``esef/scope.py``).
+
+The raw figures the later rules and signs need are kept by year in ``detail.real_estate``. They are not chart
+lines: an industrial tags ``InvestmentProperty`` too, and a line would put a row in its report.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, replace
+from decimal import ROUND_DOWN, Decimal
+from typing import Any
+
+from valor.esef.report import fiscal_year_label
+from valor.periods import is_annual_duration
+from valor.sec.facts import RawFact
+from valor.store import Company
+
+GENERAL, PROPERTY_OWNER, DEVELOPER, AUTO = "general", "property_owner", "developer", "auto"
+BUSINESSES = (PROPERTY_OWNER, DEVELOPER)
+
+OWNER_SHARE = Decimal("0.50")  # owned from here: a property owner
+SECOND_SHARE = Decimal("0.10")  # a second business (development), or owned in a mixed candidate
+MIXED_SHARE = Decimal("0.50")  # owned plus development of a mixed candidate
+
+ASSETS = "ifrs-full:Assets"
+INVESTMENT_PROPERTY = "ifrs-full:InvestmentProperty"
+INVENTORIES = ("ifrs-full:Inventories", "ifrs-full:InventoriesTotal")  # one of them, never both
+JOINT_VENTURES = "ifrs-full:InvestmentAccountedForUsingEquityMethod"
+# The closed list of B6: the property, its revaluation, its disposals, a bargain purchase and the
+# distributions that are not dividends.
+RAW_SIGNS = frozenset({
+    INVESTMENT_PROPERTY,
+    "ifrs-full:GainsLossesOnFairValueAdjustmentInvestmentProperty",
+    "ifrs-full:GainsLossesOnDisposalsOfInvestmentProperties",
+    "ifrs-full:GainsOnDisposalsOfInvestmentProperties",
+    "ifrs-full:GainRecognisedInBargainPurchaseTransaction",
+    "ifrs-full:PaymentsOfOtherEquityInstruments",
+})
+
+
+@dataclass(frozen=True)
+class Kind:
+    kind: str
+    also: str | None
+    candidate: dict[str, str] | None  # what the rule cannot settle, until a person answers it
+    evidence: dict[str, Any]  # date, owned, development, and the concepts read
+    set_by_hand: dict[str, str] | None  # {"reason", "at"}; its judgement id is always 1
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class Choice:
+    """A valid answer of ``--kind``, ``--also`` and ``--kind-reason``."""
+
+    kind: str  # general | property_owner | developer | auto
+    also: str | None
+    reason: str
+
+
+class KindError(Exception):
+    """An answer that cannot be taken: ``code`` is ``usage``, ``kind_refused`` or ``kind_not_ready``."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def choose(kind: str | None, also: str | None, reason: str | None) -> Choice | None:
+    """The answer of the options, or ``None`` when there is none. Checked before anything is read or
+    written, so that a refused answer changes nothing."""
+    reason = (reason or "").strip()
+    if kind is None:
+        if also is not None or reason:
+            raise KindError("usage", "--also and --kind-reason go with --kind")
+        return None
+    also = None if also == "none" else also
+    if kind not in (GENERAL, AUTO, *BUSINESSES) or (also is not None and (
+            kind not in BUSINESSES or also not in BUSINESSES or also == kind)):
+        raise KindError("kind_refused", f"--kind {kind} with --also {also or 'none'} is no kind of company: "
+                                        f"--also is the other business of {' or '.join(BUSINESSES)}")
+    if kind != AUTO and not reason:
+        raise KindError("usage", "--kind needs --kind-reason: it is a judgement")
+    if kind == DEVELOPER and also != PROPERTY_OWNER:
+        raise KindError("kind_not_ready", "in this phase a developer is accepted only with --also "
+                                          "property_owner: the company stays as it is")
+    return Choice(kind, also, reason)
+
+
+def _balance(facts: list[RawFact]) -> tuple[Any, dict[str, Decimal]]:
+    """The day of the latest balance sheet and its figures. A concept given two values there counts with
+    the largest (a candidate too many, never one too few); two totals of assets prove nothing."""
+    if not facts:
+        return None, {}
+    dates = [f.end for f in facts if f.concept == ASSETS and f.start is None]
+    latest = max(dates or [f.end for f in facts])
+    values: dict[str, set[Decimal]] = {}
+    for f in facts:
+        if f.start is None and f.end == latest:
+            values.setdefault(f.concept, set()).add(f.value)
+    if len(values.get(ASSETS, ())) != 1:
+        values.pop(ASSETS, None)
+    return latest, {concept: max(found) for concept, found in values.items()}
+
+
+def kind_of(facts: Iterable[RawFact]) -> Kind:
+    """The kind the rule gives, from the facts of the latest annual report."""
+    latest, balance = _balance(list(facts))
+    assets = balance.get(ASSETS, 0)
+    if assets <= 0:
+        return Kind(GENERAL, None, None, {}, None)
+    inventories = next((c for c in INVENTORIES if c in balance), None)
+    used = [c for c in (INVESTMENT_PROPERTY, inventories, JOINT_VENTURES) if c in balance]
+    owned = balance.get(INVESTMENT_PROPERTY, 0) / assets
+    development = (balance.get(inventories, 0) + balance.get(JOINT_VENTURES, 0)) / assets
+    kind, candidate = GENERAL, None
+    if owned >= OWNER_SHARE:
+        kind = PROPERTY_OWNER
+        if development >= SECOND_SHARE:
+            candidate = {"also": DEVELOPER}
+    elif owned >= SECOND_SHARE and owned + development >= MIXED_SHARE:
+        candidate = {"kind": PROPERTY_OWNER, "also": DEVELOPER}
+    # cut, never rounded up: the evidence must not show a threshold that was not reached
+    shares = {name: str(share.quantize(Decimal("0.0001"), rounding=ROUND_DOWN))
+              for name, share in (("owned", owned), ("development", development))}
+    evidence = {"date": latest.isoformat(), **shares,
+                "concepts": {c: str(balance[c]) for c in (ASSETS, *used)}}
+    return Kind(kind, None, candidate, evidence, None)
+
+
+def resolve(found: Kind, choice: Choice | None, stored: Kind | None, at: str) -> Kind:
+    """What the company is: the answer of this fetch, else the one an earlier fetch kept, else the rule.
+    The evidence is always the one read now; ``--kind auto`` drops the answer."""
+    if choice is None:
+        if stored is None or stored.set_by_hand is None:
+            return found
+        return replace(found, kind=stored.kind, also=stored.also, candidate=None,
+                       set_by_hand=stored.set_by_hand)
+    if choice.kind == AUTO:
+        return found
+    return replace(found, kind=choice.kind, also=choice.also, candidate=None,
+                   set_by_hand={"reason": choice.reason, "at": at})
+
+
+def raw_signs(facts: Iterable[RawFact]) -> dict[str, dict[str, str]]:
+    """Fiscal year -> {concept: value} of the closed list, zeros left out: the property at the close of the
+    year and the flows of the whole year. The newest report that gives a figure wins."""
+    figures: dict[tuple[str, str], Decimal] = {}
+    for f in sorted(facts, key=lambda f: f.filed):
+        instant = f.concept == INVESTMENT_PROPERTY
+        if f.concept in RAW_SIGNS and (f.start is None if instant else is_annual_duration(f.start, f.end)):
+            figures[str(fiscal_year_label(f.end)), f.concept] = f.value
+    out: dict[str, dict[str, str]] = {}
+    for (year, concept), value in sorted(figures.items()):
+        if value != 0:
+            out.setdefault(year, {})[concept] = str(value)
+    return out
+
+
+def kind_in(company: Company) -> Kind:
+    """The kind stored with a company; one without the key is ``general``. The one accessor."""
+    stored = (company.detail or {}).get("kind")
+    return Kind(**stored) if stored else Kind(GENERAL, None, None, {}, None)

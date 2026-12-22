@@ -15957,10 +15957,10 @@ note = "a bank line tagged at zero makes an industrial a bank"
 
 [[mutation]]
 task = "p5-7"
-file = "src/valor/esef/scope.py"
-old = '    share = Decimal(rule["min_share_of_assets"])'
-new = '    share = Decimal("0.4")'
-tests = ["tests/test_esef_scope.py"]
+file = "src/valor/realestate.py"
+old = 'OWNER_SHARE = Decimal("0.50")'
+new = 'OWNER_SHARE = Decimal("0.4")'
+tests = ["tests/test_realestate.py"]
 note = "a company with some investment property is taken for a property company"
 
 [[mutation]]
@@ -15989,10 +15989,10 @@ note = "the evidence is not the latest concept at the latest date"
 
 [[mutation]]
 task = "p5-7"
-file = "src/valor/esef/scope.py"
-old = '    assets = {end: next(iter(v)) for end, v in by_date.items() if len(v) == 1}'
-new = '    assets = {end: next(iter(v)) for end, v in by_date.items()}'
-tests = ["tests/test_esef_scope.py"]
+file = "src/valor/realestate.py"
+old = '    if len(values.get(ASSETS, ())) != 1:'
+new = '    if False:'
+tests = ["tests/test_realestate.py"]
 note = "two different total assets at one date still decide the property share"
 
 [[mutation]]
@@ -16182,7 +16182,7 @@ note = "an ESEF line given only in a note is stored as not tagged"
 [[mutation]]
 task = "p5-11"
 file = "src/valor/esef/pipeline.py"
-old = '''    if kind is not None:
+old = '''    if financial is not None:
         raise OutOfScope('''
 new = '''    if False:
         raise OutOfScope('''
@@ -16310,8 +16310,8 @@ note = "the years window is ignored"
 [[mutation]]
 task = "p5-11"
 file = "src/valor/esef/pipeline.py"
-old = '''    kind = financial_kind(chosen[window[-1]].report.facts)'''
-new = '''    kind = financial_kind(chosen[window[0]].report.facts)'''
+old = '''    latest = chosen[window[-1]].report.facts'''
+new = '''    latest = chosen[window[0]].report.facts'''
 tests = ["tests/test_esef_pipeline.py"]
 note = "the financial check reads the oldest report instead of the newest"
 
@@ -34139,3 +34139,87 @@ old = '''{pattern}(?!\d)'''
 new = '''{pattern}'''
 tests = ["tests/test_pdfcheck.py"]
 note = "pág. 1 de 30 passes as pág. 1 de 3 (the row of p3-15 no longer applies)"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = '''if owned >= OWNER_SHARE:'''
+new = '''if owned > OWNER_SHARE:'''
+tests = ["tests/test_realestate.py"]
+note = "exactly half of the assets no longer makes an owner"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = '''if development >= SECOND_SHARE:'''
+new = '''if development > SECOND_SHARE:'''
+tests = ["tests/test_realestate.py"]
+note = "a tenth in development is no longer a candidate"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = '''elif owned >= SECOND_SHARE and'''
+new = '''elif owned > SECOND_SHARE and'''
+tests = ["tests/test_realestate.py"]
+note = "a tenth owned is no longer a mixed candidate"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = '''owned + development >= MIXED_SHARE:'''
+new = '''owned + development > MIXED_SHARE:'''
+tests = ["tests/test_realestate.py"]
+note = "half between both is no longer a mixed candidate"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = '''development = (balance.get(inventories, 0) + balance.get(JOINT_VENTURES, 0)) / assets'''
+new = '''development = balance.get(inventories, 0) / assets'''
+tests = ["tests/test_realestate.py"]
+note = "the joint ventures are left out of the development"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = '''    if kind == DEVELOPER and also != PROPERTY_OWNER:'''
+new = '''    if False:'''
+tests = ["tests/test_realestate.py"]
+note = "a developer alone is accepted"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = '''        if stored is None or stored.set_by_hand is None:'''
+new = '''        if True:'''
+tests = ["tests/test_realestate.py"]
+note = "the answer by hand is dropped by the next fetch"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/realestate.py"
+old = '''        if value != 0:
+'''
+new = '''        if True:
+'''
+tests = ["tests/test_realestate.py"]
+note = "zero tags are kept among the raw figures"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = '''signs = kind.kind != realestate.GENERAL or kind.candidate is not None'''
+new = '''signs = True'''
+tests = ["tests/test_realestate.py"]
+note = "a general company gets the raw real-estate figures"
+
+[[mutation]]
+task = "re-3"
+file = "src/valor/esef/pipeline.py"
+old = """    if financial is not None:
+"""
+new = """    if financial is not None and kind is None:
+"""
+tests = ["tests/test_realestate.py"]
+note = "--kind lifts a bank or an insurer"
