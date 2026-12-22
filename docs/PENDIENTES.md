@@ -1,6 +1,6 @@
 # Tareas pendientes
 
-Lo que queda por hacer después del primer tramo del Plan 8 y del Plan 9 (2026-12-09), en el orden recomendado.
+Lo que queda por hacer después del Plan 10 (2026-12-22), en el orden recomendado.
 
 ## 1. Plan 4, Task 18: hecha (2026-11-06)
 
@@ -337,6 +337,32 @@ dejarlo es el de cada línea.
   falla nunca, así que «JSON limpio» no queda demostrado; `p[1], p[2]` en el `next(...)` es más opaco que el
   `for/else` del encargo; el cambio del conjunto de claves de `tests/test_analysis.py` no se vio en rojo.
   Coste: ninguno.
+
+## 7. Plan 10: la caja propia manda (hecho, 2026-12-22)
+
+Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abierto, por orden de peso:
+
+- **`check-pdf` contesta `footer_wrong` con un nombre de empresa largo** (`pdfcheck.py`). Coste: esa empresa no se
+  puede entregar (visto con IBM). Arreglar pronto.
+- **Páginas medio vacías.** Las tablas se cortan contando líneas, y las líneas no miden lo mismo (fila 12 pt, línea
+  partida 9,6, nota al pie 8,4). Arreglo: estimar la altura en puntos contra la de la página. La rama
+  `fix/portrait-pages` queda aparcada: solo ahorraba una página. También vio que las reexpresiones y los estados de
+  pocos años pueden pasarse de la página con 40 líneas.
+- **Legibilidad.** Las tablas de overrides, al anexo; ids de cita largos en la prosa; marcas `[juicio: …]` como
+  etiquetas cortas; fallos del juez en inglés en la sección 11; palabras internas en las notas al pie.
+- **El juez del interrogatorio** no se ha tocado: cambiarlo pide repetir el banco. El texto de los auditores se midió
+  por última vez con la redacción anterior.
+- **`SKILL.md` es largo:** el detalle de ESEF y PDF puede pasar a `references/`.
+- **Comparables:** no se sabe si la SEC acepta `valor snapshot` para el informe de un rival.
+- **`wc_change`:** la tolerancia rechaza cifras pequeñas redondeadas, y acepta el signo contrario si impuestos más
+  intereses suman el doble de la variación. Coste: un hueco de más, o una casualidad rara.
+- **Fecha del precio:** la del pie se lee de cualquier frase de la nota y no de `run["tables"]`; un festivo cuenta como
+  sesión; el aviso no dice que una fecha es deducida; `compare` no lleva la antigüedad.
+
+## 8. REIT y promotoras residenciales (diseño cerrado, sin construir)
+
+Diseño y plan en la rama `feat/real-estate`. Pruebas previstas: Merlin y Grupo Insur. Antes van dos arreglos del
+motor, la deuda sin etiquetar (`fix/untagged-debt`) y los nombres de conceptos NIIF (`fix/ifrs-names`).
 
 ## Pruebas con empresas reales
 
