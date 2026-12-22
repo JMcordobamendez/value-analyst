@@ -1,5 +1,5 @@
 """The market table, paged: a table that fits a page is one block; a longer one is cut into parts
-that never separate a range row from its yield or an own-cash twin from its row."""
+that never separate a range row from its yield or a row from its own-cash one."""
 
 import hashlib
 import re
@@ -27,6 +27,12 @@ def own_cash_run():
 
 def first_label(part):
     return labels(part)[0]
+
+
+def follows_its_own_cash_row(name, names):
+    """Whether ``name`` is the whole-cash row that comes right after its own-cash one (ranges aside)."""
+    before = [n for n in names[:names.index(name)] if not n.startswith("Rango")]
+    return bool(before) and before[-1] == f"{name.removesuffix(' (toda la caja)')} {OWN_CASH_TWIN}"
 
 
 def test_the_market_budget_is_the_measured_page_less_a_margin_and_above_the_general_one():
@@ -59,16 +65,17 @@ def test_a_market_over_the_budget_is_parts_that_each_fit_it():
 
 # below ~40 lines one group (a yield, its range, its twin) alone does not fit: paged then cuts by rows
 @pytest.mark.parametrize("budget", [40, 48, 56])
-def test_no_part_starts_with_a_range_or_an_own_cash_twin_and_the_rows_keep_their_order(
+def test_no_part_starts_with_a_range_or_splits_a_row_from_its_own_cash_one(
         monkeypatch, budget):
     monkeypatch.setattr(report, "MARKET_BUDGET", budget)
     analysis = own_cash_run()
     tables = market_tables(analysis)
     assert len(tables) > 1
+    names = labels(market_table(analysis))
     for part in tables.values():
         first = first_label(part)
-        assert not first.startswith("Rango") and not first.endswith(OWN_CASH_TWIN), first
-    assert [x for part in tables.values() for x in labels(part)] == labels(market_table(analysis))
+        assert not first.startswith("Rango") and not follows_its_own_cash_row(first, names), first
+    assert [x for part in tables.values() for x in labels(part)] == names
 
 
 def test_each_part_has_its_own_footnotes_numbered_from_one_and_the_lines_that_close_it(monkeypatch):
@@ -99,7 +106,7 @@ def test_the_smallest_note_with_a_heading_before_the_long_market_table_prints_wi
     assert {"market_1", "market_2"} <= set(out["tables"]) and "market" not in out["tables"]
 
 
-def test_the_cuts_the_table_allows_never_fall_before_a_range_or_a_twin(monkeypatch):
+def test_the_cuts_the_table_allows_never_fall_before_a_range_or_the_twin_of_a_row(monkeypatch):
     seen = {}
     real = report.paged
 
@@ -113,8 +120,38 @@ def test_the_cuts_the_table_allows_never_fall_before_a_range_or_a_twin(monkeypat
     names = labels(market_table(analysis))
     assert seen["ends"][-1] == len(names) and len(seen["ends"]) > 10
     for end in seen["ends"][:-1]:  # the row that opens the next group
-        assert not names[end].startswith("Rango") and not names[end].endswith(OWN_CASH_TWIN), names[end]
+        assert not names[end].startswith("Rango"), names[end]
+        assert not follows_its_own_cash_row(names[end], names), names[end]
     assert any(name.startswith("VE ") and name.endswith(OWN_CASH_TWIN) for name in names)
+
+
+def simple_own_run():
+    """Both bases without the yield of the last five years, so both simple rows are drawn."""
+    analysis = own_cash_run()
+    for yields, tag in ((analysis["market"]["yields"], ""),
+                        (analysis["market"]["own_cash"]["yields"], "_own_cash")):
+        key, simple = f"fcf_yield_adjusted{tag}_last5", f"fcf_simple_yield_adjusted{tag}_last5"
+        yields[simple] = {**yields[key]}
+        yields[key] = {"value": None, "mark": "—", "reason": "not_computed"}
+    return analysis
+
+
+def test_the_simple_rows_of_the_two_bases_are_one_group_own_cash_first(monkeypatch):
+    seen = {}
+    real = report.paged
+
+    def spy(*args, **kwargs):
+        seen["ends"] = list(args[5])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(report, "paged", spy)
+    analysis = simple_own_run()
+    market_tables(analysis)
+    names = labels(market_table(analysis))
+    pair = [n for n in names if n.startswith("Rentabilidad FCF simple sobre VE ajustado")]
+    assert len(pair) == 2 and pair[0].endswith(OWN_CASH_TWIN) and not pair[1].endswith(OWN_CASH_TWIN)
+    assert names.index(pair[1]) == names.index(pair[0]) + 1
+    assert names.index(pair[1]) not in seen["ends"]
 
 
 def simple_run():

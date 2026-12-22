@@ -184,7 +184,6 @@ def test_a_row_without_a_range_prints_the_figure_alone():
 
 WHOLE_ADJUSTED = "Rentabilidad FCF normalizado sobre VE ajustado (2023) (toda la caja)"
 OWN_ADJUSTED = "Rentabilidad FCF normalizado sobre VE ajustado (2023) (solo caja propia)"
-WHOLE_CONSERVATIVE = "Rentabilidad FCF normalizado sobre VE conservador (2023) (toda la caja)"
 OWN_CONSERVATIVE = "Rentabilidad FCF normalizado sobre VE conservador (2023) (solo caja propia)"
 YEARS_5 = [2019, 2020, 2021, 2022, 2023]
 
@@ -201,14 +200,13 @@ def own_world(window=None):
     return stub
 
 
-def test_a_twin_of_the_own_cash_prints_its_own_range_and_the_row_of_the_whole_cash_its_own():
+def test_the_row_of_the_own_cash_prints_its_own_range_and_not_the_one_of_the_whole_cash():
     text = summary_figures(own_world())
     assert "9,0 % P½J (entre 6,1 % y 9,3 % en 2019-2023)" in row(text, OWN_ADJUSTED)
-    whole = row(text, WHOLE_ADJUSTED)
-    assert "(entre 3,9 % y 7,3 % en 2019-2023)" in whole and "6,1 %" not in whole
+    assert "3,9 %" not in row(text, OWN_ADJUSTED) and WHOLE_ADJUSTED not in text
 
 
-def test_the_cyclical_note_is_on_every_row_that_shows_a_yield_twins_included_and_said_once():
+def test_the_cyclical_note_is_on_every_row_that_shows_a_yield_own_cash_included_and_said_once():
     stub = own_world(window=7)
     stub["market"]["yields"]["fcf_normalised_yield_conservative"] = year_cell("0.0611")
     widen(stub, range(2017, 2024))
@@ -219,8 +217,8 @@ def test_the_cyclical_note_is_on_every_row_that_shows_a_yield_twins_included_and
     assert text.count(foot) == 1
     carrying = [line.split("|")[1].strip() for line in text.splitlines()
                 if line.startswith("| ") and line.rstrip(" |").endswith(f"[{number}]")]
-    # the conservative twin has no figure (a gap): it carries no note; the others show one
-    assert carrying == [WHOLE_ADJUSTED, OWN_ADJUSTED, WHOLE_CONSERVATIVE]
+    # the conservative own row has no figure (a gap): it carries no note
+    assert carrying == [OWN_ADJUSTED]
     assert row(text, OWN_CONSERVATIVE).endswith("| — [" + str(int(number) + 1) + "] |")
 
 

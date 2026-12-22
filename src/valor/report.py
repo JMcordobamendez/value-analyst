@@ -20,6 +20,7 @@ from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     CFO_CLIENT_FUNDS_NOTE,
     INTEREST_PAID_BASE,
+    OWN_CASH_HEADLINE_NOTE,
     OWN_CASH_ONLY,
     SIMPLE_FCF_BEFORE_LEASES_NOTE,
     SIMPLE_FCF_NOTE,
@@ -397,12 +398,18 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))
     extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis),
-             *client_funds_notes(analysis)]
-    own_today = (analysis.get("market") or {}).get("own_cash")  # an own cash is not affected by it
-    if not own_today and (unread := unread_assets_note(analysis)):
-        extra.append(unread)
+             *_summary_funds_notes(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
+
+
+def _summary_funds_notes(analysis: dict[str, Any]) -> list[str]:
+    """What the key figures say of client funds: with an own cash no row is left on the engine's net debt,
+    so its caveat gives way to where the figures on all the cash are."""
+    if (analysis.get("market") or {}).get("own_cash"):
+        return [OWN_CASH_HEADLINE_NOTE, *_own_cash_line(analysis)]
+    unread = unread_assets_note(analysis)  # own cash is not affected by it
+    return [*client_funds_notes(analysis), *([unread] if unread else [])]
 
 
 def _short_price_line(analysis: dict[str, Any]) -> list[str]:
@@ -810,7 +817,8 @@ def with_float(analysis: dict[str, Any], group: str,
 
 
 OWN_CASH_HINT = ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, la orden "
-                 "`valor own-cash` la registra y las tablas enseñan una segunda base («solo caja propia»)")
+                 "`valor own-cash` la registra: la primera página usa entonces solo la caja propia y las "
+                 "tablas enseñan las dos bases («toda la caja» y «solo caja propia»)")
 OWN_CASH_EXCEEDS_TEXT = "la cifra supera la caja que muestra el balance y se aceptó con la cita del informe"
 COMPARE_FUNDS_LINE = ("Con fondos de clientes: {names}; su caja incluye dinero de clientes, y la deuda neta, "
                       "el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da "
@@ -826,7 +834,7 @@ OWN_CASH_TWINS = (
 def with_basis(analysis: dict[str, Any], group: str,
                rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
     """The rows of a metrics group with the net float variant (``with_float``), and, in the solidity
-    group, the basis said in the label (a company with client funds) and the own-cash twins right below
+    group, the basis said in the label (a company with client funds) and the own-cash twins right above
     their rows (only when the analysis holds their series). In the cash group, the rows of the working
     capital are dropped when no year has a figure for either."""
     rows = with_float(analysis, group, rows)
@@ -841,8 +849,8 @@ def with_basis(analysis: dict[str, Any], group: str,
     solidity = (analysis.get("series") or {}).get("solidity") or {}
     out: list[tuple[str, str, str]] = []
     for key, label, kind in rows:
-        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))
         out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]
+        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))
     return out
 
 
@@ -1191,9 +1199,9 @@ def _official_count_line(market: dict[str, Any]) -> list[str]:
 def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[str, str]:
     """The market table, or its parts when it would not fit a page (``MARKET_BUDGET``). The cuts fall
     between the groups of rows that belong together: a yield with its range and its own-cash twin, a
-    value with its own-cash twin. What closes the table (the price line, the count of shares, the
-    balance dates, the notes of the basis and of the client funds) is ``paged``'s ``extra``: it closes
-    every part, so each reads alone, and names what the whole table draws."""
+    value with its own-cash twin; in each group the own-cash row comes first. What closes the table (the
+    price line, the count of shares, the balance dates, the notes of the basis and of the client funds) is
+    ``paged``'s ``extra``: it closes every part, so each reads alone, and names what the whole table draws."""
     market, first_year = analysis["market"], first_stored_year(analysis)
     last = analysis["latest_balance"]["fiscal_year"]
     whole = WHOLE_CASH if has_client_funds(analysis) else ""
@@ -1228,11 +1236,12 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
     def close() -> None:
         ends.append(len(rows))
 
-    def simple(yields: dict[str, Any], twin: str, key: str, label: str, template: str,
-               suffix: str) -> list[Callable[[], None]]:
+    def simple(yields: dict[str, Any], twin: str, key: str, label: str, template: str, suffix: str,
+               opens: bool = False) -> list[Callable[[], None]]:
         """The row of a simple yield, drawn only when it has a value and the yield it stands in for has
         none. Its footnotes are taken before any other row's, as the table always numbered them; the
-        row itself is added later, after the yields."""
+        row itself is added later, after the yields. ``opens`` leaves the group open: the row of the other
+        basis comes next."""
         if key not in drawn_simple(yields):
             return []
         cell = yields[key]
@@ -1245,15 +1254,18 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
                 found.append(notes.ref(CFO_CLIENT_FUNDS_NOTE))
             return found
 
-        return [lambda: (add(window_label(label, "last5", cell) + suffix, cell, "pct", ev=True,
-                             footnotes=refs), close())]
+        def draw() -> None:
+            add(window_label(label, "last5", cell) + suffix, cell, "pct", ev=True, footnotes=refs)
+            if not opens:
+                close()
+
+        return [draw]
 
     def simple_year(yields: dict[str, Any], key: str, template: str, suffix: str,
-                    twin: str | None = None) -> list[Callable[[], None]]:
+                    opens: bool = False) -> list[Callable[[], None]]:
         """The row of a simple yield of the year, drawn when the first page shows it as the third link of its
         row, with its range row when both ends have a figure. Its footnotes are taken first, like the
-        others'. ``twin`` is the key of its own-cash twin: when the table draws that one too, the group
-        stays open so that the twin never opens a part alone."""
+        others'. ``opens`` leaves the group open, as in ``simple``."""
         if key not in drawn_simple(yields):
             return []
         cell = yields[key]
@@ -1273,34 +1285,36 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
             low, high = yields.get(f"{key}_range_low"), yields.get(f"{key}_range_high")
             if has_value(low) and has_value(high):
                 add_range(key, yields, suffix)
-            if twin is None or twin not in drawn_simple(own_yields):
+            if not opens:
                 close()
 
         return [draw]
 
     drawn: list[Callable[[], None]] = []
     for twin, key, label, template in SIMPLE_YIELDS:
+        drawn += simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY,
+                        opens=key in drawn_simple(market["yields"]))
         drawn += simple(market["yields"], twin, key, label, template, whole)
-        drawn += simple(own_yields, _own_key(twin), _own_key(key), label, template, OWN_CASH_ONLY)
     for tag, template in (("adjusted", SIMPLE_YEAR_NOTE), ("conservative", SIMPLE_YEAR_BEFORE_LEASES_NOTE)):
-        drawn += simple_year(market["yields"], f"fcf_simple_yield_{tag}_year", template, whole,
-                             twin=f"fcf_simple_yield_{tag}_own_cash_year")
-        drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, OWN_CASH_ONLY)
+        key = f"fcf_simple_yield_{tag}_year"
+        drawn += simple_year(own_yields, f"fcf_simple_yield_{tag}_own_cash_year", template, OWN_CASH_ONLY,
+                             opens=key in drawn_simple(market["yields"]))
+        drawn += simple_year(market["yields"], key, template, whole)
 
     add("Precio", market["price"], "plain")
     close()
     add("Capitalización (M)", market["market_cap"], "millions")
     close()
     for key, cell in market["ev"].items():
-        add(f"VE {EV_ES[key]} (M){whole}", cell, "millions", ev=True)
         if key in (own.get("ev") or {}):
             add(f"VE {EV_ES[key]} (M){OWN_CASH_ONLY}", own["ev"][key], "millions", ev=True)
+        add(f"VE {EV_ES[key]} (M){whole}", cell, "millions", ev=True)
         close()
     add(f"PER (BPA {last})", market["ratios"]["per"], "times")
     close()
-    add(f"VE / EBIT ({last}){whole}", market["ratios"]["ev_ebit"], "times", ev=True)
     if "ev_ebit" in (own.get("ratios") or {}):
         add(f"VE / EBIT ({last}){OWN_CASH_ONLY}", own["ratios"]["ev_ebit"], "times", ev=True)
+    add(f"VE / EBIT ({last}){whole}", market["ratios"]["ev_ebit"], "times", ev=True)
     close()
     add(f"Precio / valor contable ({last})", market["ratios"]["price_book"], "times")
     close()
@@ -1308,18 +1322,18 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
         if key not in market["yields"]:  # an analysis that predates the figure has none of these rows
             continue
         cell = market["yields"][key]
-        add(_yield_label(key, cell, last) + whole, cell, "pct", ev=True)
-        add_range(key, market["yields"], whole)
         if (twin := own_yields.get(f"{key}_own_cash")) is not None:
             add(_yield_label(f"{key}_own_cash", twin, last) + OWN_CASH_ONLY, twin, "pct", ev=True)
             add_range(f"{key}_own_cash", own_yields, OWN_CASH_ONLY)
+        add(_yield_label(key, cell, last) + whole, cell, "pct", ev=True)
+        add_range(key, market["yields"], whole)
         close()
     for key, cell in market["yields"].items():
         if not key.startswith("fcf_yield_"):
             continue
-        add(_yield_label(key, cell) + whole, cell, "pct", ev=True)
         if (twin := own_yields.get(_own_key(key))) is not None:
             add(_yield_label(_own_key(key), twin) + OWN_CASH_ONLY, twin, "pct", ev=True)
+        add(_yield_label(key, cell) + whole, cell, "pct", ev=True)
         close()
     for add_simple in drawn:
         add_simple()
