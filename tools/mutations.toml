@@ -26215,7 +26215,7 @@ note = "the stored-history gap says again that the year has no accounts"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''RUN = re.compile(rf"(?<![\w\-{_SEP}])(?<!\d )\d+'''
 new = '''RUN = re.compile(rf"(?<![\w\-{_SEP}])\d+'''
 tests = ["tests/test_owncash.py"]
@@ -26223,7 +26223,7 @@ note = "a plain space between digits no longer hides the figure"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''    return (len(parts[0]) <= 3 and not parts[0].startswith("0")
             and all(len(p) == 3 for p in parts[1:]))'''
 new = '''    return (len(parts[0]) <= 3 and not parts[0].startswith("0")
@@ -26275,7 +26275,7 @@ note = "a removed own cash still blocks the next one"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)}:'''
 new = '''    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)} and False:'''
 tests = ["tests/test_owncash.py"]
@@ -26283,7 +26283,7 @@ note = "the amount is never checked against the quotations"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''        if not _whole_figures(quote, marked):'''
 new = '''        if False:'''
 tests = ["tests/test_owncash.py"]
@@ -26300,7 +26300,7 @@ note = "a refused second own cash writes its document before the index refuses i
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26308,7 +26308,7 @@ note = "the no-break space is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26316,7 +26316,7 @@ note = "the figure space is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26324,7 +26324,7 @@ note = "the thin space is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''                     "\u202f\u205f\u3000")'''
 new = '''                     "\u205f\u3000")'''
 tests = ["tests/test_owncash.py"]
@@ -26332,7 +26332,7 @@ note = "the narrow no-break space is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''SEPARATORS = ".,'" + GROUP_SPACE_CHARS'''
 new = '''SEPARATORS = ",'" + GROUP_SPACE_CHARS'''
 tests = ["tests/test_owncash.py"]
@@ -26340,7 +26340,7 @@ note = "the dot is no separator"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''SEPARATORS = ".,'" + GROUP_SPACE_CHARS'''
 new = '''SEPARATORS = ".'" + GROUP_SPACE_CHARS'''
 tests = ["tests/test_owncash.py"]
@@ -26348,7 +26348,7 @@ note = "the comma is no separator"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''SEPARATORS = ".,'" + GROUP_SPACE_CHARS'''
 new = '''SEPARATORS = ".," + GROUP_SPACE_CHARS'''
 tests = ["tests/test_owncash.py"]
@@ -26356,7 +26356,7 @@ note = "the apostrophe is no separator"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACES = re.compile(rf"(?<=\d)[{GROUP_SPACE_CHARS}](?=\d)")'''
 new = '''GROUP_SPACES = re.compile(r"(?<=\d)[x](?=\d)")'''
 tests = ["tests/test_owncash.py"]
@@ -26364,7 +26364,7 @@ note = "a space that survives in a word is no group"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''(?<![\w\-{_SEP}])(?<!\d )'''
 new = '''(?<![\w\-])(?<!\d )'''
 tests = ["tests/test_owncash.py"]
@@ -26372,7 +26372,7 @@ note = "a separator before a run does not glue it"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''(?![\d])(?! \d)(?![{_SEP}]\d)")'''
 new = '''(?![\d])(?! \d)")'''
 tests = ["tests/test_owncash.py"]
@@ -26380,7 +26380,7 @@ note = "a run followed by a separator and a digit is still a run"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''    if seps[-1] not in seps[:-1] and len(set(seps[:-1])) <= 1'''
 new = '''    if True and len(set(seps[:-1])) <= 1'''
 tests = ["tests/test_owncash.py"]
@@ -26388,7 +26388,7 @@ note = "the decimal mark may repeat a thousands mark"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''    if seps[-1] not in seps[:-1] and len(set(seps[:-1])) <= 1'''
 new = '''    if seps[-1] not in seps[:-1] and True'''
 tests = ["tests/test_owncash.py"]
@@ -26396,7 +26396,7 @@ note = "thousands marks of two kinds before a decimal mark"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''    if len(set(seps)) == 1 and _is_thousands(parts):'''
 new = '''    if _is_thousands(parts):'''
 tests = ["tests/test_owncash.py"]
@@ -26404,7 +26404,7 @@ note = "mixed separators read as thousands"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''(len(head) == 1 or _is_thousands(head))'''
 new = '''True'''
 tests = ["tests/test_owncash.py"]
@@ -26412,7 +26412,7 @@ note = "the head before a decimal mark is any digits"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''    return (len(parts[0]) <= 3 and not parts[0]'''
 new = '''    return (len(parts[0]) <= 4 and not parts[0]'''
 tests = ["tests/test_owncash.py"]
@@ -26420,7 +26420,7 @@ note = "a first group of four digits is thousands"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''and not parts[0].startswith("0")'''
 new = ''''''
 tests = ["tests/test_owncash.py"]
@@ -26436,7 +26436,7 @@ note = "a non-ASCII digit is an amount"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''MIN_QUOTE_WORDS = 3'''
 new = '''MIN_QUOTE_WORDS = 2'''
 tests = ["tests/test_owncash.py"]
@@ -26452,7 +26452,7 @@ note = "any fiscal year is a year"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)'''
 new = '''text.translate(INVISIBLE).translate(FOLD)'''
 tests = ["tests/test_owncash.py"]
@@ -26460,7 +26460,7 @@ note = "white space is not folded"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)'''
 new = '''OTHER_SPACES.sub(" ", text.translate(INVISIBLE))'''
 tests = ["tests/test_owncash.py"]
@@ -26468,7 +26468,7 @@ note = "typographic marks are not folded"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''"\u2019\u2018\u02bc\u2032\u00b4"'''
 new = '''"\u2018\u02bc\u2032\u00b4"'''
 tests = ["tests/test_owncash.py"]
@@ -26476,7 +26476,7 @@ note = "the typographic apostrophe is not folded"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''[*map(chr, range(0x2010, 0x2016)), "\u2212"]'''
 new = '''[*map(chr, range(0x2010, 0x2013)), "\u2212"]'''
 tests = ["tests/test_owncash.py"]
@@ -26484,7 +26484,7 @@ note = "the en dash is not folded"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''[*map(chr, range(0x2010, 0x2016)), "\u2212"]'''
 new = '''[*map(chr, range(0x2010, 0x2016))]'''
 tests = ["tests/test_owncash.py"]
@@ -26492,7 +26492,7 @@ note = "the minus sign is not folded"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''LAST_GROUP = re.compile(r"(?<!\d)\d{1,3}$")'''
 new = '''LAST_GROUP = re.compile(r"(?<!\d)\d+$")'''
 tests = ["tests/test_owncash.py"]
@@ -26500,7 +26500,7 @@ note = "a year before a figure is a group"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''LAST_GROUP = re.compile(r"(?<!\d)\d{1,3}$")'''
 new = '''LAST_GROUP = re.compile(r"\d{1,3}$")'''
 tests = ["tests/test_owncash.py"]
@@ -26508,7 +26508,7 @@ note = "the end of a longer number is a group"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''FIRST_GROUP = re.compile(r"^\d{3}(?!\d)")'''
 new = '''FIRST_GROUP = re.compile(r"^\d{3}")'''
 tests = ["tests/test_owncash.py"]
@@ -26516,7 +26516,7 @@ note = "a number of four digits after a figure is a group"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''FIRST_GROUP = re.compile(r"^\d{3}(?!\d)")'''
 new = '''FIRST_GROUP = re.compile(r"^\d+")'''
 tests = ["tests/test_owncash.py"]
@@ -26524,7 +26524,7 @@ note = "any number after a figure is a group"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''0 <= gap < pdf_text.JOIN_GAP_EM * row.height'''
 new = '''0 <= gap'''
 tests = ["tests/test_owncash.py"]
@@ -26532,7 +26532,7 @@ note = "a column away is a space of thousands"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''0 <= gap < pdf_text.JOIN_GAP_EM * row.height'''
 new = '''gap < pdf_text.JOIN_GAP_EM * row.height'''
 tests = ["tests/test_owncash.py"]
@@ -26540,7 +26540,7 @@ note = "overlapping words are a space of thousands"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''text += JOINED if grouped else " "'''
 new = '''text += " "'''
 tests = ["tests/test_owncash.py"]
@@ -26548,7 +26548,7 @@ note = "no word is marked as joined"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''.replace("\\ ", f"[ {JOINED}]")'''
 new = '''.replace("\\ ", " ")'''
 tests = ["tests/test_owncash.py"]
@@ -26556,7 +26556,7 @@ note = "a space of the quotation matches only a plain space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''marked = normalise_for_match(GROUP_SPACES.sub(JOINED, _marked_page(pdf_text.rows(pdf, page))))'''
 new = '''marked = normalise_for_match(_marked_page(pdf_text.rows(pdf, page)))'''
 tests = ["tests/test_owncash.py"]
@@ -26652,7 +26652,7 @@ note = "with_own_cash hides exceeds_liquid"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26660,7 +26660,7 @@ note = "the space \u2000 is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26668,7 +26668,7 @@ note = "the space \u2001 is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26676,7 +26676,7 @@ note = "the space \u2002 is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26684,7 +26684,7 @@ note = "the space \u2003 is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2005\u2006\u2007\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26692,7 +26692,7 @@ note = "the space \u2004 is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2006\u2007\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26700,7 +26700,7 @@ note = "the space \u2005 is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2007\u2008\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26708,7 +26708,7 @@ note = "the space \u2006 is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2009\u200a"'''
 tests = ["tests/test_owncash.py"]
@@ -26716,7 +26716,7 @@ note = "the space \u2008 is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"'''
 new = '''GROUP_SPACE_CHARS = ("\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009"'''
 tests = ["tests/test_owncash.py"]
@@ -26724,7 +26724,7 @@ note = "the space \u200a is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''                     "\u202f\u205f\u3000")'''
 new = '''                     "\u202f\u3000")'''
 tests = ["tests/test_owncash.py"]
@@ -26732,7 +26732,7 @@ note = "the space \u205f is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''                     "\u202f\u205f\u3000")'''
 new = '''                     "\u202f\u205f")'''
 tests = ["tests/test_owncash.py"]
@@ -26740,7 +26740,7 @@ note = "the space \u3000 is no group space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)'''
 new = '''text.translate(INVISIBLE).translate(FOLD)'''
 tests = ["tests/test_owncash.py"]
@@ -26748,7 +26748,7 @@ note = "other white space is not folded to a plain space"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''OTHER_SPACES = re.compile(rf"[^\S{GROUP_SPACE_CHARS}]+")'''
 new = '''OTHER_SPACES = re.compile(r"[ \t\r\n\f\v]+")'''
 tests = ["tests/test_owncash.py"]
@@ -26756,7 +26756,7 @@ note = "only ASCII white space is folded"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''INVISIBLE = str.maketrans("", "", "\u200b\u00ad")'''
 new = '''INVISIBLE = str.maketrans("", "", "\u00ad")'''
 tests = ["tests/test_owncash.py"]
@@ -26764,7 +26764,7 @@ note = "the zero-width space is not deleted"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''INVISIBLE = str.maketrans("", "", "\u200b\u00ad")'''
 new = '''INVISIBLE = str.maketrans("", "", "\u200b")'''
 tests = ["tests/test_owncash.py"]
@@ -26816,7 +26816,7 @@ note = "files are deleted whatever the commit"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''re.escape(normalise_for_match(quote))'''
 new = '''normalise_for_match(quote)'''
 tests = ["tests/test_owncash.py"]
@@ -26824,7 +26824,7 @@ note = "the quotation is a regex"
 
 [[mutation]]
 task = "p8-7"
-file = "src/valor/owncash.py"
+file = "src/valor/pagequote.py"
 old = '''pdf_text.JOIN_GAP_EM * row.height'''
 new = '''2 * pdf_text.JOIN_GAP_EM * row.height'''
 tests = ["tests/test_owncash.py"]
