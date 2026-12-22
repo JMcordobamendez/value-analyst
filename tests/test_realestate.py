@@ -365,7 +365,9 @@ def test_two_totals_of_assets_and_no_edge_reached_leave_no_new_key(tmp_path, own
 @pytest.mark.parametrize(("first", "then", "before", "now"), [
     ((30, 30), (0, 30), "antes sin decidir", "ahora general"),
     ((60, 20), (60, 0), "antes sin decidir", "ahora patrimonialista"),
-    ((60, 20), (5, 0), "antes sin decidir", "ahora general")])
+    ((60, 20), (5, 0), "antes patrimonialista", "ahora general"),
+    ((5, 0), (60, 20), "antes general", "ahora patrimonialista"),
+    ((30, 30), (60, 20), "antes sin decidir", "ahora patrimonialista")])
 def test_a_candidate_that_nobody_answered_does_not_go_away_in_silence(tmp_path, first, then, before, now):
     store, _ = fetch(property_company(tmp_path, owned=first[0], inventories=first[1]), tmp_path)
     fetcher = property_company(tmp_path, owned=then[0], inventories=then[1], name="next")
