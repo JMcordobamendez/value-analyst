@@ -1,0 +1,214 @@
+"""The signs of a debt the chart does not read, kept with the company at ingestion.
+
+A filer may tag its long-term debt with a concept no line reads (``SeniorNotes``, ``Borrowings``...). An
+untagged ``lt_debt`` is otherwise taken as zero, so the debt came out as zero or as its short-term part. Here
+the raw facts are searched for the concepts of ``data/debt_signs.toml`` and what is found goes into
+``detail.debt_signs`` of the missing ``lt_debt`` figure: ``metrics.blocks.unread_debt`` turns it into a gap
+that names them. A tagged ``lt_debt`` can hold a part of the debt only: the totals the filing also tags go
+into its ``detail.debt_totals``, and a total above what is read is a gap too. No figure is built from them.
+
+An override that puts one of those totals on ``lt_debt`` does change a figure: the total holds the current
+portion, which ``st_debt`` already reads, so it is taken off (none tagged: nothing to take off; a total below
+it: the override is refused). An override of a part of the debt keeps its figure and says that the other debt
+the filing tags is not read.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from collections.abc import Iterable
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+from functools import cache
+from importlib import resources
+
+from valor.model import NOT_TAGGED, Fact, Flag, Status
+from valor.overrides import Override
+from valor.periods import is_annual_duration, is_annual_form
+from valor.sec.facts import RawFact
+
+BALANCE, INTEREST, INTEREST_PAID, PRINCIPAL = "balance", "interest", "interest_paid", "principal"
+TOTAL, DISCOUNT = "total", "discount"
+DETAIL_KEY = "debt_signs"
+TOTALS_KEY = "debt_totals"
+DISCOUNTS_KEY = "debt_discounts"
+NOTE_KEY = "debt_note"
+# An interim balance sheet that cannot judge its debt inherits the reason of the last annual one (latest.py).
+CARRIED_KEY = "debt_gap_carried"
+NETTED_NOTE = "total_less_current_debt"
+NO_CURRENT_NOTE = "total_without_current_debt"
+OTHER_DEBT_NOTE = "debt_other_concepts_unread"
+BELOW_CURRENT = "override_total_below_current_debt"
+# Short-term borrowings that are not inside us-gaap:LongTermDebt.
+_SHORT_BORROWINGS = ("st_borrowings_total", "st_borrowings_other", "commercial_paper")
+# The lines of the debt that are read: a balance concept with the same amount as one of them is that line.
+_READ_DEBT = ("st_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other", "commercial_paper")
+_SCHEDULE = "us-gaap:LongTermDebtMaturitiesRepaymentsOfPrincipal"
+# Interest paid that is the interest of the leases is no sign of borrowings.
+_READ_INTEREST = ("lease_interest",)
+
+
+def _listed() -> list[tuple[str, str]]:
+    data = tomllib.loads(resources.files("valor.data").joinpath("debt_signs.toml").read_text("utf-8"))
+    return [(f"{taxonomy}:{name}", kind) for taxonomy, kinds in data.items()
+            for kind, names in kinds.items() for name in names]
+
+
+@cache
+def load_signs() -> dict[str, str]:
+    """concept (qualified) -> ``balance``, ``principal``, ``interest`` or ``interest_paid``."""
+    return {concept: kind for concept, kind in _listed()
+            if kind != "totals" and not kind.startswith(("netted_", "discounts_"))}
+
+
+@cache
+def load_totals() -> frozenset[str]:
+    return frozenset(concept for concept, kind in _listed() if kind == "totals")
+
+
+@cache
+def load_discounts() -> frozenset[str]:
+    return frozenset(concept for concept, kind in _listed() if kind.startswith("discounts_"))
+
+
+@cache
+def load_netted() -> dict[str, str]:
+    """concept that holds the current debt too -> ``netted_whole`` or ``netted_current``."""
+    return {concept: kind for concept, kind in _listed() if kind.startswith("netted_")}
+
+
+def discount_allowance(entries: Iterable[dict[str, str]]) -> Decimal:
+    """What can lie between a principal and its carrying amount: the discount plus the issue costs, or the one
+    concept that holds both. Positive amounts only (a premium separates them the other way), and the concepts
+    of one kind overlap: the largest of each."""
+    kinds = dict(_listed())
+    largest: dict[str, Decimal] = {}
+    for entry in entries:
+        kind = kinds[entry["concept"]]
+        largest[kind] = max(largest.get(kind, Decimal(0)), Decimal(entry["value"]))
+    parts = largest.get("discounts_price", Decimal(0)) + largest.get("discounts_costs", Decimal(0))
+    return max(parts, largest.get("discounts_combined", Decimal(0)))
+
+
+def _newest_at(raw: list[RawFact], concepts, end: date, *, interim: bool, currency: str,
+               overrides: list[Override]) -> dict[str, RawFact]:
+    """Of each of ``concepts``, the fact of one balance sheet date: an instant at it, or the period that ends
+    on it (a year; any length in an interim report), in the value of the newest filing."""
+    claimed = {o.key for o in overrides if o.active and o.covers(end)}
+    newest: dict[str, RawFact] = {}
+    for f in raw:
+        if (f.concept not in concepts or f.end != end or f.unit != currency or f.concept in claimed
+                or is_annual_form(f.form) == interim
+                or f.start is not None and not (interim or is_annual_duration(f.start, f.end))):
+            continue
+        if f.concept not in newest or (f.filed, f.accession) > (newest[f.concept].filed,
+                                                                newest[f.concept].accession):
+            newest[f.concept] = f
+    return newest
+
+
+def _signs_at(raw: list[RawFact], end: date, *, read: dict[str, set], **where) -> list[dict[str, str]]:
+    """The signs of one balance sheet date: balances are instants, interest is of a period."""
+    known = load_signs()
+    newest = _newest_at(raw, known, end, **where)
+    out = []
+    for c, f in sorted(newest.items()):
+        flow = known[c] in (INTEREST, INTEREST_PAID)
+        lines = read[INTEREST if flow else BALANCE]
+        if (f.start is not None) == flow and f.value != 0 and f.value not in lines:
+            out.append({"concept": c, "value": str(f.value), "kind": known[c]})
+    return out
+
+
+def _instants_at(raw: list[RawFact], concepts, kind: str, end: date, **where) -> list[dict[str, str]]:
+    newest = _newest_at(raw, concepts, end, **where)
+    return [{"concept": c, "value": str(f.value), "kind": kind}
+            for c, f in sorted(newest.items()) if f.start is None and f.value != 0]
+
+
+def _is_other_debt(sign: dict[str, str]) -> bool:
+    """Whether a sign beside an overridden part shows debt the figure may not hold. The repayment schedule
+    slices the same debt, and a total is judged on its own (``blocks._excess_over_read``)."""
+    concept = sign["concept"]
+    return sign["kind"] == BALANCE and concept not in load_totals() and not concept.startswith(_SCHEDULE)
+
+
+def _net_total(fact: Fact, lines: dict[str, Fact]) -> Fact:
+    """An overridden ``lt_debt`` that is a total, less the current debt it holds: all of ``st_debt``
+    (``netted_whole``), or the current maturities only (``netted_current``), since the short-term borrowings
+    of ``st_debt`` are not inside it. With no current part tagged there is nothing to take off."""
+    kind = load_netted().get(fact.concept) if "override_id" in fact.detail else None
+    if kind is None or fact.value is None:
+        return fact
+
+    def amount(line: str) -> Decimal | None:
+        return lines[line].value if line in lines else None
+
+    current = amount("st_debt")
+    if kind == "netted_current":
+        if amount("lt_debt_current") is not None:
+            current = amount("lt_debt_current")
+        elif any(amount(line) for line in _SHORT_BORROWINGS):
+            current = None  # st_debt is short-term borrowings: no current maturities are tagged
+    if current is not None and current > fact.value:
+        return replace(fact, value=None, status=Status.MISSING, reason=BELOW_CURRENT)
+    note = NO_CURRENT_NOTE if current is None else NETTED_NOTE
+    current = current or Decimal(0)
+    judged = tuple(dict.fromkeys((*fact.flags, Flag.JUDGEMENT)))
+    return replace(fact, value=fact.value - current, flags=judged,
+                   detail={**fact.detail, NOTE_KEY: note, "total": str(fact.value),
+                           "current_debt": str(current)})
+
+
+def _with(fact: Fact, key: str, found: list[dict[str, str]]) -> Fact:
+    return replace(fact, detail={**fact.detail, key: found})
+
+
+def mark_debt_signs(facts: Iterable[Fact], raw: list[RawFact], currency: str,
+                    overrides: Iterable[Override] = (), *, interim: bool = False) -> list[Fact]:
+    """``facts`` with the signs on each untagged ``lt_debt`` and the totals on each tagged one, an overridden
+    total netted of its current portion and an overridden part marked when other balance concepts are unread.
+    An interim balance sheet need not have a row for an untagged line: it gets one when its date has a
+    sign."""
+    facts, overrides = list(facts), list(overrides)
+    at: dict[str, list[Fact]] = {}
+    for f in facts:
+        if f.period_start is None or f.line_item in _READ_INTEREST:
+            at.setdefault(f.period_end, []).append(f)
+    lines = {end: {f.line_item: f for f in rows if f.period_start is None} for end, rows in at.items()}
+    facts = [_net_total(f, lines[f.period_end]) if f.line_item == "lt_debt" else f for f in facts]
+    found: dict[str, list[dict[str, str]]] = {}
+    totals: dict[str, list[dict[str, str]]] = {}
+    discounts: dict[str, list[dict[str, str]]] = {}
+    where = dict(interim=interim, currency=currency, overrides=overrides)
+    for end, rows in at.items():
+        read = {kind: {f.value for f in rows if f.line_item in lines and f.value is not None}
+                for kind, lines in ((BALANCE, _READ_DEBT), (INTEREST, _READ_INTEREST))}
+        found[end] = _signs_at(raw, date.fromisoformat(end), read=read, **where)
+        day = date.fromisoformat(end)
+        totals[end] = _instants_at(raw, load_totals(), TOTAL, day, **where)
+        discounts[end] = _instants_at(raw, load_discounts(), DISCOUNT, day, **where)
+    out = []
+    for f in facts:
+        overridden = f.value is not None and "override_id" in f.detail and f.concept not in load_netted()
+        if f.line_item == "lt_debt" and overridden:
+            if other := [s for s in found.get(f.period_end, ()) if _is_other_debt(s)]:
+                judged = tuple(dict.fromkeys((*f.flags, Flag.JUDGEMENT)))
+                said = {DETAIL_KEY: other, NOTE_KEY: OTHER_DEBT_NOTE}
+                f = replace(f, flags=judged, detail={**f.detail, **said})
+        if f.line_item == "lt_debt" and f.value is not None and totals.get(f.period_end):
+            f = _with(f, TOTALS_KEY, totals[f.period_end])
+            if discounts.get(f.period_end):
+                f = _with(f, DISCOUNTS_KEY, discounts[f.period_end])
+        elif f.line_item == "lt_debt" and f.reason == NOT_TAGGED and found.get(f.period_end):
+            f = _with(f, DETAIL_KEY, found[f.period_end])
+        out.append(f)
+    if interim:
+        for end, rows in at.items():
+            balance = [f for f in rows if f.period_start is None]
+            if found[end] and balance and not any(f.line_item == "lt_debt" for f in balance):
+                row = balance[0]
+                out.append(Fact(row.company_id, "lt_debt", row.fiscal_year, end, row.source, Status.MISSING,
+                                reason=NOT_TAGGED, flags=row.flags, detail={DETAIL_KEY: found[end]}))
+    return out

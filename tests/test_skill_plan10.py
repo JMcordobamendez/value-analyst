@@ -21,16 +21,18 @@ def test_step_three_reads_the_note_of_the_unread_financial_assets_before_any_ove
     step = flat(SKILL / "SKILL.md", "3. **Resolve the gaps.**", "4. **Classify")
     for words in (
         "`other_current_financial_assets`", "the `concept` of its cell",
-        "`ifrs-full:OtherCurrentFinancialAssets`", "`ifrs-full:CurrentFinancialAssets`",
+        "`ifrs-full:OtherCurrentFinancialAssets`",
         "read the note of the report that describes it",
         "Money held for clients or restricted is `client_funds_assets`, never cash",
+        "Override the concept onto a cash line (`valor override ... --semantic`) only when",
         "only when the report shows that the whole line is the company's own deposits, bills, short-term "
         "government bonds or money-market funds",
         "an override replaces the figure of its line, it does not add to it",
         "onto `liquid_investments` when that line has no figure in those years, onto `marketable_current` "
         "when it has one; if both have one, leave it",
-        "which may hold a figure already in one of those two lines: only onto `liquid_investments`, and only "
-        "when `marketable_current` has no figure in those years.",
+        "One concept per line and year: if `client_funds_assets` already has a figure in those years, do "
+        "not override this one onto it; leave it and say so in «Lo que no sé».",
+        "`ifrs-full:CurrentFinancialAssets` is never moved: that total usually includes the cash.",
         "Otherwise leave it and say in «Lo que no sé» what it is.",
         "stays in the whole-cash basis: that is what that basis means, and own cash is the figure that sets "
         "it apart.",

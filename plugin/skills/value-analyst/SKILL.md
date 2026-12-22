@@ -154,17 +154,27 @@ Each step names the command it runs; the fields and codes written after a comman
      `--semantic` when it changes what the figure means, `--sign -1` for an outflow tagged positive), then
      `valor fetch <TICKER>` again (an ESEF filer: its LEI or that ticker). If the evidence is not enough,
      leave the gap: it is «no lo sé».
+   - A debt gap may name concepts: `valor gaps <TICKER>` lists them, with their amounts, in
+     `debt_concepts_unread`. Either no line reads them (`not_tagged_but_debt_concept_unread`, or
+     `not_tagged_but_debt_interest_unread` when only interest shows) or they are a total above the debt read
+     (`debt_total_above_debt_read`). An override replaces its line and two on one line conflict, so mapping a
+     component as the whole debt is an error: `valor override` onto the long-term debt line only a concept
+     that the report shows to be all of the long-term debt (a total that also holds the current part is netted
+     of it; with no current part tagged it is taken whole). Debt split among several concepts cannot be closed
+     with an override: leave the gap and say so in «Lo que no sé». If one is overridden all the same, or the
+     company tags further debt, the figure carries a note that other debt is not read (`valor gaps <TICKER>`
+     lists it in `debt_concepts_unread`): say it in «Lo que no sé».
    - `other_current_financial_assets` is not subtracted as cash. When `valor accounts <TICKER> --years 10` gives it
-     a figure, the `concept` of its cell (`lines[].values`) says which fed it:
-     `ifrs-full:OtherCurrentFinancialAssets` or the wider `ifrs-full:CurrentFinancialAssets`; read the note of
-     the report that describes it. Money held for clients or restricted is `client_funds_assets`, never cash
-     (`references/esef.md`). Override the concept (`valor override ... --semantic`) only when the report shows
-     that the whole line is the company's own deposits, bills, short-term government bonds or money-market
-     funds; an override replaces the figure of its line, it does not add to it:
-     - `ifrs-full:OtherCurrentFinancialAssets`: onto `liquid_investments` when that line has no figure in those
-       years, onto `marketable_current` when it has one; if both have one, leave it and say so in «Lo que no sé».
-     - `ifrs-full:CurrentFinancialAssets`, which may hold a figure already in one of those two lines: only onto
-       `liquid_investments`, and only when `marketable_current` has no figure in those years.
+     a figure, the `concept` of its cell (`lines[].values`) says which fed it (the mapping reads
+     `ifrs-full:OtherCurrentFinancialAssets`); read the note of the report that describes it. Money held for
+     clients or restricted is `client_funds_assets`, never cash (`references/esef.md`). One concept per line
+     and year: if `client_funds_assets` already has a figure in those years, do not override this one onto it;
+     leave it and say so in «Lo que no sé».
+     Override the concept onto a cash line (`valor override ... --semantic`) only when the report shows that the whole line is the company's own
+     deposits, bills, short-term government bonds or money-market funds; an override replaces the figure of its
+     line, it does not add to it: onto `liquid_investments` when that line has no figure in those years,
+     onto `marketable_current` when it has one; if both have one, leave it and say so in «Lo que no sé».
+     `ifrs-full:CurrentFinancialAssets` is never moved: that total usually includes the cash.
 
      Otherwise leave it and say in «Lo que no sé» what it is. An asset that a company with client funds holds in
      its own name but funds with the float stays in the whole-cash basis: that is what that basis means, and
@@ -240,9 +250,13 @@ Each step names the command it runs; the fields and codes written after a comman
 5. **The figures.** `valor quote <TICKER>` stores the close Alpha Vantage gives. Read `quote.status` and act
    on each value:
    - `agreed`: go on.
-   (If Josemi's own price for that session is already stored, `valor quote` keeps it and its hint says «kept».)
    - `manual`: go on, but read `hint`: if it says the price was not checked, or was checked against an
-     inferred date, the note says it is Josemi's own reading.
+     inferred date, the note says it is Josemi's own reading. A fetch that brings no price never hides one Josemi
+     gave: the answer is then his quote, with `kept` and a hint that says «kept». When `kept.later_sessions` is
+     true, the note says that the valuations are at the price of `kept.price_date`, and the session asks Josemi
+     for a newer close and its date; with none, or no one to ask, it goes on with the kept one. When
+     `kept.disagrees_with_source` is true, the session asks him to check it and give it again with `--price`;
+     if it cannot, the note says that the price differs from the source's close of that day.
    - `single_source`: there is no quote yet. The session never types a price it read itself: it asks Josemi
      for the close and its date (`hint` says which day and currency). If he gives them, store only the close
      Josemi gives with `valor quote <TICKER> --price <close> --date <date> --currency <ccy> --source "<where he

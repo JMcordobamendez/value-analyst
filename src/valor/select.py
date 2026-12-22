@@ -21,6 +21,7 @@ from valor.numbers import same_value
 
 OK, RESTATED, CONFLICT = "ok", "restated", "conflict"
 LOWER_RANK, OLDER_FILING, OVERRIDDEN = "lower_rank", "older_filing", "overridden"
+PART_OF_TOTAL = "part_of_total"
 
 
 @dataclass(frozen=True)
@@ -99,12 +100,14 @@ def resolve_filings(observations: list[Obs]) -> Resolved:
 
 
 def split_gated(
-    per_candidate: list[tuple[Candidate, list[Obs]]], tagged_in: Callable[[str, str], bool],
+    per_candidate: list[tuple[Candidate, list[Obs]]], tagged_in: Callable[..., bool],
 ) -> tuple[list[tuple[Candidate, list[Obs]]], list[dict[str, str]]]:
     """Apply the candidates' conditions (``unless_tagged``) against the newest filing reporting
     the period. ``tagged_in(gate_concept, accession)`` says whether a concept is tagged for the
-    period in that filing. Returns the usable candidates and a trace of every value a condition
-    left out (so a figure never loses a reported number without saying so)."""
+    period in that filing; for a ``part`` candidate it is asked for a value other than zero
+    (``nonzero``). A ``part`` candidate is also left out where any filing tags a better-ranked
+    concept, however old: a part never displaces the whole. Returns the usable candidates and a
+    trace of every value left out (so a figure never loses a reported number without saying so)."""
     seen = [o for _, obs in per_candidate for o in obs]
     if not seen:
         return per_candidate, []
@@ -112,11 +115,17 @@ def split_gated(
     usable: list[tuple[Candidate, list[Obs]]] = []
     left_out: list[dict[str, str]] = []
     for cand, obs in per_candidate:
-        gate = next((g for g in cand.unless_tagged if tagged_in(g, newest)), None)
-        if gate is None:
+        asked = {"nonzero": True} if cand.part else {}
+        gate = next((g for g in cand.unless_tagged if tagged_in(g, newest, **asked)), None)
+        whole = [o for c, found in per_candidate if c.rank < cand.rank for o in found] if cand.part else []
+        if gate is None and not whole:
             usable.append((cand, obs))
         elif obs:
-            left_out.append(_entry(max(obs, key=_when), f"gate:{gate}"))
+            latest = max(obs, key=_when)
+            if gate is not None:
+                left_out.append(_entry(latest, f"gate:{gate}"))
+            elif not any(same_value(latest.value, o.value) for o in whole):
+                left_out.append(_entry(latest, PART_OF_TOTAL))
     return usable, left_out
 
 

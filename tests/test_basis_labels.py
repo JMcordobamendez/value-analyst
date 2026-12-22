@@ -21,8 +21,10 @@ from valor import keyfigures as kf
 from valor.keyfigures import OWN_CASH_ONLY, WHOLE_CASH, key_rows
 from valor.references import CURRENT, build_references
 from valor.report import (
+    CLIENT_FUNDS_NOTE,
     METRIC_GROUPS,
     OWN_CASH_HINT,
+    client_funds_notes,
     compare_tables,
     identity_tables,
     latest_market_tables,
@@ -133,9 +135,9 @@ def test_a_company_with_client_funds_and_no_own_cash_keeps_today_s_note_and_adds
     assert "\n- Deuda neta y VE: los fondos de clientes restringidos quedan fuera de la caja" in text
     assert f"\n- {OWN_CASH_HINT}" in text
     assert OWN_CASH_HINT == ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, "
-                             "la orden `valor own-cash` la registra: la primera página usa entonces solo la "
-                             "caja propia y las tablas enseñan las dos bases («toda la caja» y «solo caja "
-                             "propia»)")
+                             "la orden `valor own-cash` la registra: con la del último ejercicio, la primera "
+                             "página usa solo la caja propia, y las tablas enseñan las dos bases («toda la "
+                             "caja» y «solo caja propia»)")
     assert OWN_CASH_HINT not in market_table(market_world())  # no client funds: nothing to add
 
 
@@ -159,6 +161,48 @@ def test_the_own_cash_twins_of_the_solidity_rows_need_the_series_of_the_analysis
     analysis["series"]["solidity"]["net_debt_own_cash"] = {}
     twins = [key for key, _, _ in with_basis(analysis, "solidity", rows) if key.endswith("own_cash")]
     assert twins == ["net_debt_own_cash"]  # the other twin has no series: no row
+
+
+def says_its_basis(label):
+    over_the_cash = "VE" in label or label.startswith(("Rentabilidad", "Rango"))
+    return not over_the_cash or label.endswith((WHOLE_CASH, OWN_CASH_ONLY))
+
+
+def test_with_an_own_cash_the_whole_cash_is_named_even_if_no_client_funds_line_is_read():
+    analysis = market_world()  # the funds sit on restricted cash: there is no float series
+    analysis["market"]["own_cash"] = own_block()
+    assert kf.has_client_funds(analysis)  # the own cash says so
+    names = labels(market_table(analysis))
+    assert [name for name in names if not says_its_basis(name)] == []
+    assert "VE ajustado (M)" + WHOLE_CASH in names and "VE / EBIT (2023)" + WHOLE_CASH in names
+    unknown = cell(None, reason="insufficient_history:eps_cagr10")
+    analysis["market"]["ev"]["adjusted"] = unknown
+    assert "VE ajustado (toda la caja)" in all_unknowns(analysis)  # the list reads the row under its label
+    summary = summary_world()
+    del summary["series"]["solidity"]["client_float"]
+    assert key_rows(summary)[1].label == "ROIC medio (5 años) (toda la caja)"
+
+
+def test_the_solidity_rows_say_the_whole_cash_when_there_is_an_own_cash_series_of_any_year():
+    rows = METRIC_GROUPS["metrics_solidity"][2]
+    earlier = {"series": {"solidity": {"net_debt_own_cash": {"2021": cell(-1, "P½J"), "2023": cell(None)}}}}
+    names = [label for _, label, _ in with_basis(earlier, "solidity", rows)]
+    for label in ("Liquidez", "Deuda financiera neta", "Deuda neta / EBIT"):
+        assert label + WHOLE_CASH in names and label not in names, label
+    assert not [label for _, label, _ in with_basis({"series": {}}, "solidity", rows)
+                if label.endswith(WHOLE_CASH)]
+
+
+def test_an_own_cash_has_its_source_in_the_tables_even_if_no_client_funds_line_is_read():
+    analysis = market_world()
+    analysis["market"]["own_cash"] = own_block()
+    assert kf.has_client_funds(analysis)  # the own cash says so
+    text = market_table(analysis)
+    assert "\n- Deuda neta y VE: los fondos de clientes" in text and f"\n- {SOURCE_LINE}" in text
+    assert OWN_CASH_HINT not in text
+    earlier = {"series": {"solidity": {"net_debt_own_cash": {"2021": cell(-1, "P½J")}}}}
+    assert client_funds_notes(earlier) == [CLIENT_FUNDS_NOTE]  # the caveat explains the two bases
+    assert client_funds_notes({"series": {}}) == []
 
 
 def solidity_stub(*, own):
@@ -206,8 +250,8 @@ def test_the_summary_with_an_own_cash_keeps_eight_rows_on_that_basis():
     assert f"\n- {kf.OWN_CASH_HEADLINE_NOTE}\n- {SOURCE_LINE}\n" in text
     assert "\n- Deuda neta y VE:" not in text and OWN_CASH_HINT not in text
     assert kf.OWN_CASH_HEADLINE_NOTE == (
-        "Las rentabilidades y la deuda neta usan solo la caja propia; con toda la caja, que incluye dinero "
-        "ligado a los vales o fondos de clientes, están en la sección 4")
+        "Las rentabilidades sobre el VE y la deuda neta usan solo la caja propia; con toda la caja, que "
+        "incluye dinero ligado a los vales o fondos de clientes, están en la sección 4")
     plain = summary_world()
     del plain["market"]["own_cash"]
     assert len(labels(summary_figures(plain))) == 8

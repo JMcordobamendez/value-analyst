@@ -19,6 +19,7 @@ from typing import Any
 from valor.analysis import AnalysisError, xbrl_lag_warnings
 from valor.calc import Grid, NotMeaningful, Val, assumed_zero, calc, div, from_fact, missing
 from valor.chart import Chart, Mapping
+from valor.debtsigns import CARRIED_KEY, TOTALS_KEY
 from valor.fx import FxBook
 from valor.integrity import check_integrity
 from valor.metrics import blocks, ratios
@@ -372,6 +373,29 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         extra += [Fact(at[0].company_id, line, at[0].fiscal_year, end.isoformat(), Source.SEC_XBRL,
                        Status.MISSING, reason=DEBT_UNTAGGED)
                   for line in DEBT_LINES if line not in present]
+    # The interim never shows a debt the annual verdict would refuse, unless it has its own evidence (a total
+    # of its date, or an override that covers it).
+    lt_last = last_year.get("lt_debt")
+    lt_now = next((f for f in [*at, *extra] if f.line_item == "lt_debt"), None)
+    evidence = {TOTALS_KEY, "override_id"} & set((lt_now.detail or {}) if lt_now is not None else {})
+    if lt_last is not None and not evidence:
+        silent = lt_now is None or lt_now.value is None and lt_now.reason == NOT_TAGGED
+        row = lt_now or Fact(at[0].company_id, "lt_debt", at[0].fiscal_year, end.isoformat(), Source.SEC_XBRL,
+                             Status.MISSING, reason=NOT_TAGGED)
+        rest = [f for f in [*at, *extra] if f is not lt_now]
+        alone = Grid(_rekeyed([*rest, row]), chart=chart)
+        own = blocks.unread_debt(alone, SYNTHETIC_YEAR) if silent else None
+        verdict = blocks.unread_debt(Grid(_rekeyed(list(last_year.values())), chart=chart), SYNTHETIC_YEAR)
+        why = None
+        detail = lt_last.detail or {}
+        if own is None and "override_id" in detail and not detail.get("removed"):  # says nothing here
+            if silent or lt_now is not None and lt_now.concept != lt_last.concept:
+                why = f"missing_input:lt_debt@{SYNTHETIC_YEAR}(debt_override_not_covering_date)"
+        elif own is None and verdict is not None and (silent or lt_last.value is not None):
+            why = verdict.reason
+        if why:
+            at, extra = rest, []
+            extra.append(replace(row, detail={**(row.detail or {}), CARRIED_KEY: why}))
     return Grid(_rekeyed([*at, *extra]), chart=chart)
 
 
@@ -411,7 +435,8 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
         "ev_ebit_ltm": _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev),
         "ev_with_leases": ev_leases,
         "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases)}
-    return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(),
+    price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
+    return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(), **price,
                      **{k: v.as_dict() for k, v in out.items()}})
 
 

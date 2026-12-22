@@ -32333,12 +32333,10 @@ note = "D1: the override replaces a figure the line already has"
 [[mutation]]
 task = "p10-d"
 file = "plugin/skills/value-analyst/SKILL.md"
-old = '''lines: only onto
-       `liquid_investments`, and only when `marketable_current` has no figure in those years.'''
-new = '''lines: onto
-       either.'''
+old = '''is never moved: that total usually includes the cash.'''
+new = '''is moved onto `liquid_investments`.'''
 tests = ["tests/test_skill_plan10.py"]
-note = "D1: the wide total may be moved beside a figure it already holds"
+note = "D1: the wide total, which holds the cash, is moved onto a liquid line"
 
 [[mutation]]
 task = "p10-d"
@@ -32514,10 +32512,10 @@ note = "the memo line is subtracted from the EV as cash"
 [[mutation]]
 task = "p10-a"
 file = "src/valor/data/mapping_ifrs.toml"
-old = '''              { concept = "CurrentFinancialAssets", judgement = true }]'''
-new = '''              { concept = "CurrentFinancialAssets" }]'''
+old = '''candidates = [{ concept = "OtherCurrentFinancialAssets" }]'''
+new = '''candidates = [{ concept = "OtherCurrentFinancialAssets" }, { concept = "CurrentFinancialAssets" }]'''
 tests = ["tests/test_unread_assets.py"]
-note = "the wide total of the current financial assets is read as if it were the narrow figure"
+note = "the wide total, which holds the cash, is told as not subtracted"
 
 [[mutation]]
 task = "p10-a"
@@ -32556,10 +32554,10 @@ task = "p10-a"
 file = "src/valor/report.py"
 old = '''    if unread := unread_assets_note(analysis):
         extra.append(unread)
-    return paged("market"'''
+    title = f"{_ratios_title(market)} ({analysis['currency']})"'''
 new = '''    if unread := unread_assets_note(analysis):
         pass
-    return paged("market"'''
+    title = f"{_ratios_title(market)} ({analysis['currency']})"'''
 tests = ["tests/test_unread_assets.py"]
 note = "the market table never says the line is there"
 
@@ -32574,18 +32572,18 @@ note = "the figure of the sentence loses its mark"
 [[mutation]]
 task = "p10-a"
 file = "src/valor/normalise.py"
-old = '''    if line.id in MEMO_LINES and any('''
-new = '''    if line.id not in MEMO_LINES and any('''
+old = '''    if line.id in MEMO_LINES:'''
+new = '''    if line.id not in MEMO_LINES:'''
 tests = ["tests/test_unread_assets.py"]
 note = "a concept an override moved is still told in the memo line"
 
 [[mutation]]
 task = "p10-a"
 file = "src/valor/normalise.py"
-old = '''        candidates = [c for c in candidates if c.concept in override_for]'''
-new = '''        candidates = [c for c in candidates if c.concept not in claimed]'''
+old = '''c.concept not in claimed - override_for.keys()]'''
+new = '''not claimed - override_for.keys()]'''
 tests = ["tests/test_unread_assets.py"]
-note = "the wide total stands in for the narrow figure an override moved"
+note = "any override of the year empties the memo line"
 
 [[mutation]]
 task = "p10-a"
@@ -32699,8 +32697,8 @@ note = "an own cash of an older year changes what the first page says"
 task = "p10-b"
 file = "src/valor/report.py"
 old = '''        out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]
-        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))'''
-new = '''        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))
+        out.append((key, label + WHOLE_CASH if named and key in WHOLE_CASH_KEYS else label, kind))'''
+new = '''        out.append((key, label + WHOLE_CASH if named and key in WHOLE_CASH_KEYS else label, kind))
         out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]'''
 tests = ["tests/test_basis_labels.py"]
 note = "the solidity table puts the whole cash before the own cash"
@@ -32767,7 +32765,1303 @@ note = "the own-cash simple yield of the year is labelled as the whole cash"
 [[mutation]]
 task = "p10-b"
 file = "src/valor/report.py"
-old = '''la primera página usa entonces solo la caja propia y las "'''
-new = '''la orden la usa en las "'''
+old = '''con la del último ejercicio, la primera página usa solo la "'''
+new = '''la orden la usa en la "'''
 tests = ["tests/test_basis_labels.py"]
-note = "the hint does not say that the first page takes the own cash only"
+note = "the hint does not say that only the record of the last fiscal year leads the first page"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/keyfigures.py"
+old = '''whole = WHOLE_CASH if funds else ""'''
+new = '''whole = WHOLE_CASH if funds and not own else ""'''
+tests = ["tests/test_basis_labels.py"]
+note = "the ROIC of the first page loses its basis when only an own cash says there are two"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''whole = WHOLE_CASH if has_client_funds(analysis) else ""'''
+new = '''whole = WHOLE_CASH if has_client_funds(analysis) and not own else ""'''
+tests = ["tests/test_basis_labels.py"]
+note = "the whole-cash rows of the market table lose their basis beside the own-cash ones"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''whole = WHOLE_CASH if funds else ""  # as the market table'''
+new = '''whole = WHOLE_CASH if funds and not (market or {}).get("own_cash") else ""'''
+tests = ["tests/test_basis_labels.py"]
+note = "the list of unknowns names a market row otherwise than the table does"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''named = has_client_funds(analysis)'''
+new = '''named = has_client_funds({**analysis, "series": {}})'''
+tests = ["tests/test_basis_labels.py"]
+note = "the solidity rows lose their basis when only an own-cash series says there are two"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''label, template, OWN_CASH_ONLY,
+                        opens=key in drawn_simple(market["yields"]))'''
+new = '''label, template, OWN_CASH_ONLY,
+                        opens=key in drawn_simple(market["yields"]) and "adjusted" in key)'''
+tests = ["tests/test_report_market_pages.py"]
+note = "a page may be cut between the two conservative simple yields"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''                             opens=key in drawn_simple(market["yields"]))'''
+new = '''                             opens="fcf_simple_yield_adjusted_year" in drawn_simple(market["yields"]))'''
+tests = ["tests/test_report_market_pages.py"]
+note = "the conservative simple yields of the year are kept together only when the adjusted one is drawn"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''        return [CLIENT_FUNDS_NOTE, *_own_cash_line(analysis)]'''
+new = '''        return [CLIENT_FUNDS_NOTE, *_own_cash_line(analysis)] if has_client_funds(analysis) else []'''
+tests = ["tests/test_basis_labels.py"]
+note = "an own cash whose funds sit on restricted cash has no source under the tables"
+
+[[mutation]]
+task = "p10-b"
+file = "src/valor/report.py"
+old = '''    if ((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"):
+        return [CLIENT_FUNDS_NOTE]'''
+new = '''    if ((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"):
+        return []'''
+tests = ["tests/test_basis_labels.py"]
+note = "an own cash of an earlier year leaves the two bases without their caveat"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/blocks.py"
+old = '''unread, cash = g.v("other_current_financial_assets", y), liquid(g, y)'''
+new = '''unread, cash = g.v("other_current_financial_assets", y), g.v("cash", y)'''
+tests = ["tests/test_unread_assets.py"]
+note = "the tenth is of the cash alone, not of the liquid assets"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/blocks.py"
+old = '''cash.value is None or unread.value <= 0:'''
+new = '''cash.value is None:'''
+tests = ["tests/test_unread_assets.py"]
+note = "a line of zero is said when there are no liquid assets"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''found = (cell for key in WORKING_CAPITAL_ROWS for cell in (cash.get(key) or {}).values())'''
+new = '''found = (cell for cell in (cash.get("fcf_simple_ex_wc") or {}).values())'''
+tests = ["tests/test_wc_change.py"]
+note = "a known change of working capital is hidden when the simple FCF is not known"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''lines = [line for line in accounts["lines"] if line["line_item"] not in reasons.UNPRINTED_LINES]'''
+new = '''lines = accounts["lines"]'''
+tests = ["tests/test_wc_change.py"]
+note = "the tagged change, whose sign is not proven, is printed and counted"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/data/chart.toml"
+old = '''version = "2026.6"'''
+new = '''version = "2026.5"'''
+tests = ["tests/test_chart.py", "tests/test_fcf_chart.py"]
+note = "the chart goes back to the old version"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/reasons.py"
+old = '''return " y ".join(UNPRINTED_LINES.get(part) or '''
+new = '''return " y ".join('''
+tests = ["tests/test_wc_change.py"]
+note = "an unknown names the line the report never prints"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/metrics/blocks.py"
+old = '''return any(c.value is not None or str(c.reason or "").startswith("conflict:") for c in cells)'''
+new = '''return any(c.value is not None for c in cells)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "a conflict on a client funds line no longer says there are client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/metrics/blocks.py"
+old = '''_CLIENT_MONEY_LINES = ("client_funds_assets", "client_funds_obligations")'''
+new = '''_CLIENT_MONEY_LINES = ("client_funds_assets", "client_funds_obligations", "restricted_cash")'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "restricted cash alone makes a company hold client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/metrics/blocks.py"
+old = '''_CLIENT_MONEY_LINES = ("client_funds_assets", "client_funds_obligations")'''
+new = '''_CLIENT_MONEY_LINES = ("client_funds_assets",)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "the obligations alone no longer say there are client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/analysis.py"
+old = '''**({"client_funds_years": funded} if funded else {}),'''
+new = ''''''
+tests = ["tests/test_client_funds_rule.py"]
+note = "analyse does not write the years with client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/analysis.py"
+old = '''**({"client_funds_years": funded} if funded else {}),'''
+new = '''"client_funds_years": funded,'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "a company without client funds gains a key"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/keyfigures.py"
+old = '''if _holds_own_cash(analysis, year) or any('''
+new = '''if any('''
+tests = ["tests/test_client_funds_rule.py"]
+note = "an own cash does not say there are client funds"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/keyfigures.py"
+old = '''return bool(own) and str(own.get("fiscal_year")) == str(year)'''
+new = '''return bool(own)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "an own cash of the latest year speaks for every year"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/keyfigures.py"
+old = '''return bool(own) or "net_debt_own_cash" in ((analysis.get("series") or {}).get("solidity") or {})'''
+new = '''return bool(own)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "an own cash of an older year does not name the whole cash"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/keyfigures.py"
+old = '''year is None or str(y) == str(year) for y in analysis.get("client_funds_years", ())):'''
+new = '''year is None for y in analysis.get("client_funds_years", ())):'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "the list of years is not asked for one year"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/report.py"
+old = '''whole = WHOLE_CASH if has_client_funds(analysis) else ""'''
+new = '''whole = WHOLE_CASH if own else ""'''
+tests = ["tests/test_basis_labels.py"]
+note = "the market table names the basis only with an own cash of the latest year"
+
+[[mutation]]
+task = "p10-f"
+file = "src/valor/report.py"
+old = '''return all(c.get("value") is None for c in cells) and any('''
+new = '''return all(c.get("value") is None for c in cells) or any('''
+tests = ["tests/test_client_funds_rule.py"]
+note = "the obligations are said to be missing when the assets are"
+
+[[mutation]]
+task = "p10-f"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''do not override this one onto it;'''
+new = '''override this one onto it;'''
+tests = ["tests/test_skill_plan10.py"]
+note = "the skill puts a second concept on the client funds assets"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''    if (unread := unread_debt(g, y)) is not None:
+        return missing(name, unread.reason)'''
+new = '''    if (unread := unread_debt(g, y)) is not None and not unread:
+        return missing(name, unread.reason)'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the financial debt takes an unread long-term debt as zero again"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/graham.py"
+old = '''    if (unread := unread_debt(g, y)) is not None:
+        return unread'''
+new = '''    if (unread := unread_debt(g, y)) is not None and not unread:
+        return unread'''
+tests = ["tests/test_untagged_debt.py"]
+note = "Graham takes the unread long-term debt as zero"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''        if (f.concept not in concepts or f.end != end or f.unit != currency or f.concept in claimed'''
+new = '''        if (f.concept not in concepts or f.unit != currency or f.concept in claimed'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a sign of another year counts"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''f.unit != currency or f.concept in claimed'''
+new = '''f.unit != currency'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a concept an override moved to another line is still a sign"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''        if f.concept not in newest or (f.filed, f.accession) > (newest[f.concept].filed,
+                                                                newest[f.concept].accession):'''
+new = '''        if f.concept not in newest:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a withdrawn amount still counts: the oldest filing wins"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/pipeline.py"
+old = '''    interim_facts = mark_debt_signs(interim_facts, raw_all, result.currency, overrides, interim=True)
+'''
+new = ''''''
+tests = ["tests/test_untagged_debt.py"]
+note = "the signs of the quarterly report are not read"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/esef/pipeline.py"
+old = '''    facts = mark_debt_signs(derive(facts), raw, result.currency, overrides)'''
+new = '''    facts = derive(facts)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "an ESEF report's signs are not stored"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/cli.py"
+old = '''        **({"debt_concepts_unread": unread} if unread else {}),
+'''
+new = ''''''
+tests = ["tests/test_untagged_debt.py"]
+note = "valor gaps does not say which concepts were found"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '''version = "2026.7"'''
+new = '''version = "2026.6"'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a US GAAP company stored before the signs is not stale"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''version = "2026.11"'''
+new = '''version = "2026.10"'''
+tests = ["tests/test_untagged_debt.py"]
+note = "an IFRS company stored before the signs is not stale"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''        if f.line_item == "lt_debt" and f.value is not None and totals.get(f.period_end):'''
+new = '''        if False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the totals are not stored"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''    if g.v("lt_debt", y).reason != NOT_TAGGED:
+        return []'''
+new = '''    if g.v("st_debt", y).value or g.v("lt_debt", y).reason != NOT_TAGGED:
+        return []'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a short-term debt that is read hides the unread long-term one"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''PRINCIPAL: alone, INTEREST: alone,'''
+new = '''PRINCIPAL: alone, INTEREST: False,'''
+tests = ["tests/test_untagged_debt.py"]
+note = "interest alone is no sign: a debt repaid or capitalised reads as zero"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''PRINCIPAL: alone, INTEREST: alone,'''
+new = '''PRINCIPAL: alone, INTEREST: True,'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the interest of the short-term debt that is read makes a gap"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''INTEREST_PAID: borrowed}'''
+new = '''INTEREST_PAID: alone}'''
+tests = ["tests/test_untagged_debt.py"]
+note = "interest paid with no borrowing flow makes a gap"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''("debt_issued", "debt_repaid")'''
+new = '''("debt_issued",)'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a debt repaid in the year is not seen"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''    return short.value == 0 or short.reason == NOT_TAGGED'''
+new = '''    return short.reason == NOT_TAGGED'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a short-term debt tagged zero counts as debt that explains interest"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''PRINCIPAL: alone,'''
+new = '''PRINCIPAL: True,'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the principal of the instruments makes a gap beside a read debt"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''PRINCIPAL: alone,'''
+new = '''PRINCIPAL: False,'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the principal of the instruments alone is no sign"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''    elif all(s["kind"] in (INTEREST, INTEREST_PAID) for s in found):'''
+new = '''    elif False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "interest alone is said as debt in unread concepts"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''    if above:
+        return [t for t'''
+new = '''    if False:
+        return [t for t'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a long-term debt below the tagged total is shown as the whole"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''    held = [] if leases_inside_debt(g, y) else ['''
+new = '''    held = [] if False else ['''
+tests = ["tests/test_untagged_debt.py"]
+note = "leases already inside the debt are added again"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''if excess([*debt, *held]) >= value * TOTAL_TOLERANCE:'''
+new = '''if excess(debt) >= value * TOTAL_TOLERANCE:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the leases inside a total make the debt look partial"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''by_leases = by_leases or excess(debt) >= value * TOTAL_TOLERANCE'''
+new = '''by_leases = False'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a total explained only by leases leaves no judgement"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''("debt_total_explained_by_leases", by_leases),'''
+new = '''("debt_total_explained_by_leases", False),'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the judgement of the leases is not said"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''if excess([*debt, *held]) >= value * TOTAL_TOLERANCE:'''
+new = '''if excess([*debt, *held]) > 0:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a principal slightly above the carrying amount makes a gap"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''if over > rounding + discount else Decimal(0)'''
+new = '''if over > rounding else Decimal(0)'''
+tests = ["tests/test_untagged_debt.py"]
+note = "discount and issue costs do not explain a principal total"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''    if any(x.value is None and x.reason != NOT_TAGGED for x in lines):'''
+new = '''    if False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a debt that is a gap for its own reason loses that reason"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/metrics/blocks.py"
+old = '''    if _no_balance_sheet(g, y):'''
+new = '''    if False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a year with no balance figure shows a debt of zero"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''and f.value != 0 and f.value not in lines:'''
+new = '''and f.value not in lines:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a concept tagged zero counts as a sign"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''and f.value != 0 and f.value not in lines:'''
+new = '''and f.value != 0:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the total equal to the short-term part counts as unread debt"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''f.concept not in concepts or f.end != end or f.unit != currency or'''
+new = '''f.concept not in concepts or f.end != end or'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a sign in another currency is read"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''                or is_annual_form(f.form) == interim
+'''
+new = ''''''
+tests = ["tests/test_untagged_debt.py"]
+note = "a quarterly comparative replaces the annual sign"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''_READ_DEBT = ("st_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other", "commercial_paper")'''
+new = '''_READ_DEBT = ("st_debt",)'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a component of the short-term debt counts as unread debt"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''if kind is None or fact.value is None:'''
+new = '''if True:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "an overridden total counts the current debt twice"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''if kind == "netted_current":'''
+new = '''if False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the US total takes off the short-term borrowings it does not hold"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''            current = None  # st_debt is'''
+new = '''            pass  # st_debt is'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the US total is netted of borrowings alone"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''if current is not None and current > fact.value:'''
+new = '''if False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "an overridden total below the current debt goes negative"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''detail={**fact.detail, NOTE_KEY: note,'''
+new = '''detail={**fact.detail,'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the netted total is not said"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/debtsigns.py"
+old = '''                f = _with(f, DISCOUNTS_KEY, discounts[f.period_end])'''
+new = '''                pass'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the discounts are not stored"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/latest.py"
+old = '''evidence = {TOTALS_KEY, "override_id"} & set('''
+new = '''evidence = {TOTALS_KEY} & set('''
+tests = ["tests/test_untagged_debt.py"]
+note = "the override of the interim is not evidence of its own"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/latest.py"
+old = '''evidence = {TOTALS_KEY, "override_id"} & set('''
+new = '''evidence = {"override_id"} & set('''
+tests = ["tests/test_untagged_debt.py"]
+note = "the total of the interim is not evidence of its own"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/latest.py"
+old = '''if own is None and "override_id" in detail and not detail.get("removed"):'''
+new = '''if False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "an annual override clears the interim"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/latest.py"
+old = '''            if silent or lt_now is not None and lt_now.concept != lt_last.concept:'''
+new = '''            if silent:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "an annual override clears an interim debt read from another concept"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/latest.py"
+old = '''        elif own is None and verdict is not None and'''
+new = '''        elif verdict is not None and'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the annual signs replace the quarterly ones"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/latest.py"
+old = '''(silent or lt_last.value is not None):'''
+new = '''silent:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a quarterly report without the total shows the partial debt"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/latest.py"
+old = '''(silent or lt_last.value is not None):'''
+new = '''lt_last.value is not None:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a quarterly report silent on the unread debt turns it into zero"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/reasons.py"
+old = '''    ("debt_total_above_debt_read:", f"el total'''
+new = '''    ("debt_total_above_debt_read:x", f"el total'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the partial reason has no sentence"
+
+[[mutation]]
+task = "debt-1"
+file = "src/valor/data/debt_signs.toml"
+old = '''  "LongTermLineOfCredit",
+'''
+new = ''''''
+tests = ["tests/test_untagged_debt.py"]
+note = "a long-term concept beside a current part is not a sign"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''version = "2026.11"'''
+new = '''version = "2026.10"'''
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the mapping keeps its old version and stored companies are not fetched again"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "InvestmentAccountedForUsingEquityMethod"'''
+new = '''concept = "InvestmentsAccountedForUsingEquityMethod"'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the associates go back to the plural that never matches"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = ''', { concept = "InventoriesTotal", judgement = true }'''
+new = ''''''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a filer that tags only the inventories total has none"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''candidates = [{ concept = "Inventories" }, { concept = "InventoriesTotal", judgement = true }]'''
+new = '''candidates = [{ concept = "InventoriesTotal", judgement = true }, { concept = "Inventories" }]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the total outranks the plain element"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "CashFlowsFromUsedInOperatingActivitiesContinuingOperations", judgement = true'''
+new = '''concept = "CashFlowsFromUsedInOperatingActivitiesContinuingOperations"'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfo: the continuing flow passes as the total without a mark"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations", '''
+new = '''unless_tagged = ['''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfo: the continuing flow passes as the total beside a discontinued one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "CashFlowsFromUsedInInvestingActivitiesContinuingOperations", judgement = true'''
+new = '''concept = "CashFlowsFromUsedInInvestingActivitiesContinuingOperations"'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfi: the continuing flow passes as the total without a mark"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations", '''
+new = '''unless_tagged = ['''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfi: the continuing flow passes as the total beside a discontinued one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "CashFlowsFromUsedInFinancingActivitiesContinuingOperations", judgement = true'''
+new = '''concept = "CashFlowsFromUsedInFinancingActivitiesContinuingOperations"'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cff: the continuing flow passes as the total without a mark"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations", '''
+new = '''unless_tagged = ['''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cff: the continuing flow passes as the total beside a discontinued one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''concept = "CurrentTradeReceivables"'''
+new = '''concept = "CurrentTradeReceivable"'''
+tests = ["tests/test_mapping_concepts.py"]
+note = "a misspelt concept name goes unseen"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"]'''
+new = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInOperatingActivitiesDiscontinuedOperations"]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfo: a discontinued result no longer closes the continuing flow"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''"CashFlowsFromUsedInOperatingActivitiesContinuingOperations", judgement = true, part = true'''
+new = '''"CashFlowsFromUsedInOperatingActivitiesContinuingOperations", judgement = true'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfo: the continuing flow is a concept like any other"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"]'''
+new = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInInvestingActivitiesDiscontinuedOperations"]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfi: a discontinued result no longer closes the continuing flow"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''"CashFlowsFromUsedInInvestingActivitiesContinuingOperations", judgement = true, part = true'''
+new = '''"CashFlowsFromUsedInInvestingActivitiesContinuingOperations", judgement = true'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cfi: the continuing flow is a concept like any other"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations", "ProfitLossFromDiscontinuedOperations"]'''
+new = '''judgement = true, part = true, unless_tagged = ["CashFlowsFromUsedInFinancingActivitiesDiscontinuedOperations"]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cff: a discontinued result no longer closes the continuing flow"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''"CashFlowsFromUsedInFinancingActivitiesContinuingOperations", judgement = true, part = true'''
+new = '''"CashFlowsFromUsedInFinancingActivitiesContinuingOperations", judgement = true'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "cff: the continuing flow is a concept like any other"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/select.py"
+old = '''if gate is None and not whole:'''
+new = '''if gate is None:'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a part displaces an older total"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/select.py"
+old = '''c.rank < cand.rank for o in found] if cand.part else []'''
+new = '''c.rank < cand.rank for o in found]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "every lower-ranked concept is dropped, not only a part"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/select.py"
+old = '''asked = {"nonzero": True} if cand.part else {}'''
+new = '''asked = {}'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a zero discontinued flow closes the continuing one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/select.py"
+old = '''asked = {"nonzero": True} if cand.part else {}'''
+new = '''asked = {"nonzero": True}'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "every gate ignores a zero"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''facts = _close_untied_parts(facts, mapping)'''
+new = '''pass'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "flows that do not tie with the net change stand"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''terms.append(fx.value)'''
+new = '''pass'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the tie forgets the exchange effect"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''(fx.reason != NOT_TAGGED or fx.detail.get("unmapped_fx_concepts"))'''
+new = '''fx.reason != NOT_TAGGED'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an unmapped exchange effect is read as zero"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''and f.concept in parts[f.line_item]
+'''
+new = '''
+'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a total that does not tie is dropped too"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/interim.py"
+old = '''        return any(f.accession == accession and (f.value != 0 or not nonzero)'''
+new = '''        return any(f.accession == accession'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an interim discontinued flow of zero closes the continuing one"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/interim.py"
+old = '''def tagged(gate: str, accession: str, *, nonzero: bool = False) -> bool:'''
+new = '''def tagged(gate: str, accession: str) -> bool:'''
+tests = ["tests/test_sec_ifrs.py"]
+note = "an IFRS filer with a 10-Q cannot be fetched"
+
+[[mutation]]
+task = "ifrs-1"
+file = "src/valor/normalise.py"
+old = '''and "override_id" not in f.detail]'''
+new = '''and f.detail is not None]'''
+tests = ["tests/test_normalise_ifrs.py"]
+note = "the net-change tie drops a figure an override sets"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''decision.status in ("single_source", "unavailable")'''
+new = '''decision.status in ("unavailable",)'''
+tests = ["tests/test_quote_cli.py"]
+note = "a newer close alone hides the hand price"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''decision.status in ("single_source", "unavailable")'''
+new = '''decision.status in ("single_source", "unavailable", "disagree")'''
+tests = ["tests/test_quote_cli.py"]
+note = "a disagreement of sources is swallowed"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''previous.status == "manual" and previous.price is not None'''
+new = '''previous.status == "agreed" and previous.price is not None'''
+tests = ["tests/test_quote_cli.py"]
+note = "a failed fetch hides the hand price"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''(adr is None or adr == previous.adr_ratio)'''
+new = '''True'''
+tests = ["tests/test_quote_cli.py"]
+note = "the ads ratio cannot be changed"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''hint += " (it is his own reading, not checked against Alpha Vantage)"'''
+new = '''pass'''
+tests = ["tests/test_quote_cli.py"]
+note = "an unchecked price kept reads as checked"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/blocks.py"
+old = '''return client_money_in(g, year) or any('''
+new = '''return any('''
+tests = ["tests/test_client_funds_rule.py"]
+note = "a conflict drops the recorded own cash"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/analysis.py"
+old = '''or (own and blocks.has_client_funds_in(g, y))]'''
+new = ''']'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "restricted cash beside an older own cash is not client money"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/report.py"
+old = ''' and "(conflict:" not in r for r in reasons_)'''
+new = ''' for r in reasons_)'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "obligations in conflict are said to be absent"
+
+[[mutation]]
+task = "p10-g"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''onto a cash line (`valor override'''
+new = '''(`valor override'''
+tests = ["tests/test_skill_plan10.py"]
+note = "the skill forbids moving restricted money to the client funds"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/blocks.py"
+old = '''return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''return client_money_in(g, year) or all(g.v(line, year).value is not None for line in client_funds_lines())'''
+tests = ["tests/test_analysis_own_cash.py", "tests/test_own_cash_cli.py", "tests/test_owncash.py"]
+note = "client funds in some line becomes client funds in every line (replaces the p8-final row)"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/blocks.py"
+old = '''return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''return client_money_in(g, year) or any(g.v(line, year).value for line in client_funds_lines())'''
+tests = ["tests/test_client_funds_rule.py"]
+note = "a client funds line tagged zero counts as no client funds (replaces the p8-final row)"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''seen = figures.get(when.isoformat()) or ('''
+new = '''seen = ('''
+tests = ["tests/test_quote_cli.py"]
+note = "an earlier day typed again is compared with another session"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''                sources["alphavantage"] = seen
+'''
+new = '''                pass
+'''
+tests = ["tests/test_quote_cli.py"]
+note = "the row does not keep the figure it was compared with"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''if seen and figures.get(seen["price_date"]) != seen:'''
+new = '''if seen:'''
+tests = ["tests/test_quote_cli.py"]
+note = "the same figure is stored again and again"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''        ctx.store.add_quote(row)  # quotes'''
+new = '''        pass  # quotes'''
+tests = ["tests/test_quote_cli.py"]
+note = "the newer figure is lost"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''        figures |= market.figures_by_session(detail)
+'''
+new = '''        figures = market.figures_by_session(detail)
+'''
+tests = ["tests/test_quote_cli.py"]
+note = "a later fetch drops the figures of earlier days"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''later = newer is not None or market.later_sessions(when, today)'''
+new = '''later = market.later_sessions(when, today)'''
+tests = ["tests/test_quote_cli.py"]
+note = "a newer session of the source is not said"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''later = newer is not None or market.later_sessions(when, today)'''
+new = '''later = newer is not None'''
+tests = ["tests/test_quote_cli.py"]
+note = "an old price passes as current without a source"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''"days_old": (today - when).days,'''
+new = '''"days_old": 0,'''
+tests = ["tests/test_quote_cli.py"]
+note = "the age is not in the answer of quote"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''return f"{Decimal(check['gap']) * 100:.1f}" if decision.status == "disagree" else None'''
+new = '''return None'''
+tests = ["tests/test_quote_cli.py"]
+note = "a price its own day contradicts is not warned"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''(f" --adr-ratio {kept.adr_ratio:f}" if kept.adr_ratio else ""))
+        if newer'''
+new = '''(""))
+        if newer'''
+tests = ["tests/test_quote_cli.py"]
+note = "the hint of a kept ADS price loses its ratio"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''"notes": detail["notes"]},'''
+new = '''"notes": []},'''
+tests = ["tests/test_quote_cli.py"]
+note = "the notes of the fetch are lost"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''--date {newer or '<its date>'}'''
+new = '''--date <its date>'''
+tests = ["tests/test_quote_cli.py"]
+note = "the day already seen is not named"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''        given_at = kept.detail.get("given_at") or kept.fetched_at
+'''
+new = '''        given_at = kept.fetched_at
+'''
+tests = ["tests/test_quote_cli.py"]
+note = "the second copy moves the day the price was given"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/analysis.py"
+old = '''quote.detail.get("given_at") or quote.fetched_at'''
+new = '''quote.fetched_at'''
+tests = ["tests/test_quote_cli.py"]
+note = "the analysis dates the price at the day it was copied"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/quote.py"
+old = '''(after + timedelta(days=n)).weekday() < 5 for'''
+new = '''True for'''
+tests = ["tests/test_price_age.py"]
+note = "a weekend counts as a session"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/quote.py"
+old = '''for n in range(1, (today - after).days))'''
+new = '''for n in range(1, (today - after).days + 1))'''
+tests = ["tests/test_price_age.py"]
+note = "the day of today counts as passed"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/market.py"
+old = '''later = later_sessions(when, today) or any('''
+new = '''later = any('''
+tests = ["tests/test_price_age.py"]
+note = "an old price is not told apart in the analysis"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/market.py"
+old = '''later = later_sessions(when, today) or any(
+        day > quote.price_date for day in figures_by_session(quote.detail))'''
+new = '''later = later_sessions(when, today)'''
+tests = ["tests/test_price_age.py"]
+note = "a newer figure of the source does not age the price"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/metrics/market.py"
+old = '''"days_old": (today - when).days,'''
+new = '''"days_old": 0,'''
+tests = ["tests/test_price_age.py"]
+note = "the age is not in the analysis"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/latest.py"
+old = '''"price": m.price.as_dict()}'''
+new = '''}'''
+tests = ["tests/test_price_age.py"]
+note = "latest does not give the age of the price"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/report.py"
+old = '''if not detail.get("later_sessions"):'''
+new = '''if True:'''
+tests = ["tests/test_price_age.py"]
+note = "the price line does not say the age"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/report.py"
+old = '''at = f"al precio del {detail['price_date']}" if detail.get("later_sessions") else "a precio de hoy"'''
+new = '''at = "a precio de hoy"'''
+tests = ["tests/test_price_age.py"]
+note = "an old price is called today's in the titles"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/report.py"
+old = '''title = _ratios_title(analysis["market"], " sobre los últimos doce meses")'''
+new = '''title = "Ratios a precio de hoy sobre los últimos doce meses"'''
+tests = ["tests/test_price_age.py"]
+note = "the latest period calls an old price today's"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/pdfreport.py"
+old = '''(f", precio del {old[1]}" if old else "")'''
+new = '''""'''
+tests = ["tests/test_price_age.py"]
+note = "the footer of the pdf does not date an old price"
+
+[[mutation]]
+task = "p10-g"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''for a newer close and its date; with none'''
+new = '''; with none'''
+tests = ["tests/test_skill_quote_by_hand.py"]
+note = "the skill asks no newer close"
+
+[[mutation]]
+task = "p10-g"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''the session asks him to check it'''
+new = '''the session goes on'''
+tests = ["tests/test_skill_quote_by_hand.py"]
+note = "the skill says nothing of a contradicted price"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''current = current or Decimal(0)'''
+new = '''current = current or fact.value'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a total with no current part is taken whole"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''note = NO_CURRENT_NOTE if current is None else NETTED_NOTE'''
+new = '''note = NETTED_NOTE'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a total taken whole says so"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''if kind == "netted_current":'''
+new = '''if fact.concept == "us-gaap:LongTermDebt":'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the current-only totals are all of the list"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/data/debt_signs.toml"
+old = '''  "DebtAndCapitalLeaseObligations",
+]'''
+new = ''']'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a combined total is netted"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/data/debt_signs.toml"
+old = '''netted_current = ["NotesAndDebenturesIssued"]'''
+new = '''netted_whole = ["Borrowings", "NotesAndDebenturesIssued"]
+netted_current = []'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the notes total is netted of the current maturities only"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''if other := [s for s in found.get(f.period_end, ()) if _is_other_debt(s)]:'''
+new = '''if other := []:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "an override of a part says other debt is unread"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''concept not in load_totals() and not concept.startswith(_SCHEDULE)'''
+new = '''concept not in load_totals()'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the repayment schedule is not other debt"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''concept not in load_totals() and not concept.startswith(_SCHEDULE)'''
+new = '''not concept.startswith(_SCHEDULE)'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a total is not other debt"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/metrics/blocks.py"
+old = '''return detail[DETAIL_KEY] if detail.get(NOTE_KEY) == OTHER_DEBT_NOTE else []'''
+new = '''return []'''
+tests = ["tests/test_untagged_debt.py"]
+note = "gaps lists the debt left unread by an override"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/cli.py"
+old = '''tuple(x for x in f.flags if x != Flag.INTERIM)) for f in rows]'''
+new = '''f.flags) for f in rows]'''
+tests = ["tests/test_untagged_debt.py"]
+note = "gaps reads the interim balance sheet"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/metrics/blocks.py"
+old = '''slight = slight or excess([*debt, *held]) > 0'''
+new = '''slight = False'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a total slightly above is a judgement"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''parts = largest.get("discounts_price", Decimal(0)) + largest.get("discounts_costs", Decimal(0))'''
+new = '''parts = largest.get("discounts_price", Decimal(0))'''
+tests = ["tests/test_untagged_debt.py"]
+note = "discount and issue costs add up"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''return max(parts, largest.get("discounts_combined", Decimal(0)))'''
+new = '''return parts + largest.get("discounts_combined", Decimal(0))'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the combined concept is not added to its parts"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/debtsigns.py"
+old = '''largest[kind] = max(largest.get(kind, Decimal(0)), Decimal(entry["value"]))'''
+new = '''largest[kind] = largest.get(kind, Decimal(0)) + abs(Decimal(entry["value"]))'''
+tests = ["tests/test_untagged_debt.py"]
+note = "discounts are positive and counted once"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/overrides.py"
+old = '''if f.value is None and str(f.reason).startswith("override_total_"):  # debtsigns.py'''
+new = '''if False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a refused override is not applied"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/overrides.py"
+old = '''elif o.id in refused:'''
+new = '''elif False:'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a refused override says why"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/latest.py"
+old = '''and not detail.get("removed"):'''
+new = ''':'''
+tests = ["tests/test_untagged_debt.py"]
+note = "a removed override misses no date"
+
+[[mutation]]
+task = "debt-2"
+file = "src/valor/report.py"
+old = '''text += f" [{notes.reason(code)}]"
+    if (cell.get("detail")'''
+new = '''pass
+    if (cell.get("detail")'''
+tests = ["tests/test_untagged_debt.py"]
+note = "the judgements of the debt are printed"

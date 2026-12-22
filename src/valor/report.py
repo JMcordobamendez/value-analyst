@@ -224,6 +224,8 @@ DIFFERENCE = re.compile(r"derived:(\d+)m-(\d+)m")  # a quarter as one year-to-da
 NO_PRINCIPAL = "lease_principal_not_tagged"  # the note of ``capex.lease_principal``
 NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el balance tiene "
                      "arrendamientos financieros y se toma como 0")
+DEBT_NOTES = ("total_less_current_debt", "total_without_current_debt", "debt_total_explained_by_leases",
+              "debt_total_slightly_above", "debt_other_concepts_unread")
 BY_IDENTITY = "calculada por identidad contable"
 BY_SUM = "calculada como suma de filas del balance"
 USES = "usa una cifra "  # a metric that rests on a derived line is not itself derived
@@ -313,6 +315,9 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed
         text += f" [{notes.ref('; '.join(computed))}]"
+    for code in DEBT_NOTES:  # a debt that may not be the whole one, or was netted: said under the figure
+        if code in cell.get("notes", ()):
+            text += f" [{notes.reason(code)}]"
     if (cell.get("detail") or {}).get("not_converted"):  # a PDF net change the engine could not convert
         text += f" [{notes.ref(BEFORE_FX_TEXT)}]"
     return text
@@ -412,6 +417,28 @@ def _summary_funds_notes(analysis: dict[str, Any]) -> list[str]:
     return [*client_funds_notes(analysis), *([unread] if unread else [])]
 
 
+# What follows the date of a price with sessions after it; the PDF footer reads it back from the note
+OLD_PRICE_ES = "cotización del {date} (de hace {days} {unit}; ha habido sesiones después)"
+OLD_PRICE = re.compile(r"cotización del (\d{4}-\d{2}-\d{2}) "
+                       r"\(de hace -?\d+ días?; ha habido sesiones después\)")
+
+
+def _quoted_on(price: dict[str, Any], date_: str) -> str:
+    """«cotización del D», with its age when there are sessions after that day."""
+    detail = price.get("detail") or {}
+    if not detail.get("later_sessions"):
+        return f"cotización del {date_}"
+    days = detail["days_old"]
+    return OLD_PRICE_ES.format(date=date_, days=days, unit="día" if days == 1 else "días")
+
+
+def _ratios_title(market: dict[str, Any], tail: str = "") -> str:
+    """«a precio de hoy» only while no session has followed that of the price."""
+    detail = (market.get("price") or {}).get("detail") or {}
+    at = f"al precio del {detail['price_date']}" if detail.get("later_sessions") else "a precio de hoy"
+    return f"Ratios {at}{tail}"
+
+
 def _short_price_line(analysis: dict[str, Any]) -> list[str]:
     """The one price line of the summary: the price, its date and the two doubts worth the words."""
     market = analysis["market"]
@@ -424,7 +451,7 @@ def _short_price_line(analysis: dict[str, Any]) -> list[str]:
     currency = (price.get("detail") or {}).get("currency") or analysis["currency"]  # the engine converts
     line = f"Precio: {spanish(Decimal(str(price['value'])), 2)} {currency}"
     if quote.get("price_date"):
-        line += f", cotización del {quote['price_date']}"
+        line += f", {_quoted_on(price, quote['price_date'])}"
     return [f"{line}; {', '.join(doubts)}" if doubts else line]
 
 
@@ -558,10 +585,12 @@ SPLIT_WARNING = ("Per-share lines: split check {check} (the cover-page share cou
 
 
 def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
-    """The accounts with the Spanish label of each line, as the report prints them (``report-tables``
-    calls it; the tables themselves print whatever label a line has)."""
+    """The accounts as the report prints them: the Spanish label of each line, and without the
+    ``reasons.UNPRINTED_LINES`` (``report-tables`` calls it, so its tables, references and restatements
+    never see them; the tables themselves print whatever a line holds)."""
+    lines = [line for line in accounts["lines"] if line["line_item"] not in reasons.UNPRINTED_LINES]
     return {**accounts, "lines": [{**line, "label": label_es(line["line_item"], line["label"])}
-                                  for line in accounts["lines"]]}
+                                  for line in lines]}
 
 
 def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:
@@ -816,9 +845,18 @@ def with_float(analysis: dict[str, Any], group: str,
     return [*rows, FLOAT_VARIANT] if group == "solidity" and has_client_funds(analysis) else rows
 
 
+def _obligations_missing(analysis: dict[str, Any]) -> bool:
+    """The net float has no figure in any year, and in some year it is the obligations that are missing
+    (two figures that disagree are not missing)."""
+    cells = _float_cells(analysis)
+    reasons_ = [str(c.get("reason") or "") for c in cells]
+    return all(c.get("value") is None for c in cells) and any(
+        r.startswith("missing_input:client_funds_obligations") and "(conflict:" not in r for r in reasons_)
+
+
 OWN_CASH_HINT = ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, la orden "
-                 "`valor own-cash` la registra: la primera página usa entonces solo la caja propia y las "
-                 "tablas enseñan las dos bases («toda la caja» y «solo caja propia»)")
+                 "`valor own-cash` la registra: con la del último ejercicio, la primera página usa solo la "
+                 "caja propia, y las tablas enseñan las dos bases («toda la caja» y «solo caja propia»)")
 OWN_CASH_EXCEEDS_TEXT = "la cifra supera la caja que muestra el balance y se aceptó con la cita del informe"
 COMPARE_FUNDS_LINE = ("Con fondos de clientes: {names}; su caja incluye dinero de clientes, y la deuda neta, "
                       "el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da "
@@ -834,9 +872,9 @@ OWN_CASH_TWINS = (
 def with_basis(analysis: dict[str, Any], group: str,
                rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
     """The rows of a metrics group with the net float variant (``with_float``), and, in the solidity
-    group, the basis said in the label (a company with client funds) and the own-cash twins right above
-    their rows (only when the analysis holds their series). In the cash group, the rows of the working
-    capital are dropped when no year has a figure for either."""
+    group, the basis said in the label (a company with client funds) and the own-cash
+    twins right above their rows (only when the analysis holds their series). In the cash group, the rows
+    of the working capital are dropped when no year has a figure for either."""
     rows = with_float(analysis, group, rows)
     if group == "cash":
         cash = (analysis.get("series") or {}).get("cash") or {}
@@ -845,12 +883,12 @@ def with_basis(analysis: dict[str, Any], group: str,
             return [row for row in rows if row[0] not in WORKING_CAPITAL_ROWS]
     if group != "solidity":
         return rows
-    funds = has_client_funds(analysis)
     solidity = (analysis.get("series") or {}).get("solidity") or {}
+    named = has_client_funds(analysis)
     out: list[tuple[str, str, str]] = []
     for key, label, kind in rows:
         out += [twin for twin_of, twin in OWN_CASH_TWINS if twin_of == key and twin[0] in solidity]
-        out.append((key, label + WHOLE_CASH if funds and key in WHOLE_CASH_KEYS else label, kind))
+        out.append((key, label + WHOLE_CASH if named and key in WHOLE_CASH_KEYS else label, kind))
     return out
 
 
@@ -867,14 +905,14 @@ def _own_cash_line(analysis: dict[str, Any]) -> list[str]:
 
 
 def client_funds_notes(analysis: dict[str, Any]) -> list[str]:
-    """The caveat on client funds, as today, and after it the second basis: its source when one is
-    recorded for the latest year, what to do when none is recorded for any year."""
-    if not has_client_funds(analysis):
-        return []
+    """The caveat on client funds and after it the second basis: its source when an own cash is recorded
+    for the latest year, what to do when none is recorded for any year. An own cash is enough for the
+    caveat: its record needs client funds, on whichever line they were read."""
     if (analysis.get("market") or {}).get("own_cash"):
         return [CLIENT_FUNDS_NOTE, *_own_cash_line(analysis)]
-    recorded = (((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"))
-    return [CLIENT_FUNDS_NOTE] if recorded else [CLIENT_FUNDS_NOTE, OWN_CASH_HINT]
+    if ((analysis.get("series") or {}).get("solidity") or {}).get("net_debt_own_cash"):
+        return [CLIENT_FUNDS_NOTE]
+    return [CLIENT_FUNDS_NOTE, OWN_CASH_HINT] if has_client_funds(analysis) else []
 
 
 def _own_key(key: str) -> str:
@@ -994,8 +1032,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
         extra = [*backup_notes,
                  *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]
-        if (name == "metrics_solidity" and has_client_funds(analysis)
-                and all(c.get("value") is None for c in _float_cells(analysis))):
+        if name == "metrics_solidity" and _obligations_missing(analysis):
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
@@ -1160,7 +1197,7 @@ def _price_line(analysis: dict[str, Any], cells: Iterable[dict[str, Any] | None]
     if "price_given_by_hand" in codes and (read_from := (price.get("detail") or {}).get("read_from")):
         parts.append(f"fuente indicada al darlo: {clean(str(read_from))}")  # where he says he read it
     if quote.get("price_date"):
-        parts.insert(0, f"cotización del {quote['price_date']}")
+        parts.insert(0, _quoted_on(price, quote["price_date"]))
     out = [f"Precio: {'; '.join(parts)}"] if parts else []
     lag = analysis.get("xbrl_lag")
     if lag:
@@ -1204,8 +1241,8 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
     ``paged``'s ``extra``: it closes every part, so each reads alone, and names what the whole table draws."""
     market, first_year = analysis["market"], first_stored_year(analysis)
     last = analysis["latest_balance"]["fiscal_year"]
-    whole = WHOLE_CASH if has_client_funds(analysis) else ""
     own = market.get("own_cash") or {}
+    whole = WHOLE_CASH if has_client_funds(analysis) else ""
     own_yields = own.get("yields") or {}
     rows: list[Row] = []
     ends: list[int] = []  # the rows after which a group closes: the parts are cut only there
@@ -1347,9 +1384,9 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
              *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis)]
     if unread := unread_assets_note(analysis):
         extra.append(unread)
-    return paged("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"], rows,
-                 extra, ends, budget=MARKET_BUDGET if budget is None else budget,
-                 first_year=first_year, prepare=prepare)
+    title = f"{_ratios_title(market)} ({analysis['currency']})"
+    return paged("market", title, ["Ratio", "Valor"], rows, extra, ends,
+                 budget=MARKET_BUDGET if budget is None else budget, first_year=first_year, prepare=prepare)
 
 
 def market_table(analysis: dict[str, Any]) -> str:
@@ -1461,8 +1498,8 @@ def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str
              *(_official_count_line(market) if (market["shares"].get("detail") or {}).get("source")
                else [f"Acciones: recuento de la portada del {clean(count_date)}"] if count_date else []),
              *_balance_lines(ev_based)]
-    return table("latest_market", f"Ratios a precio de hoy sobre los últimos doce meses "
-                                  f"({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)
+    title = _ratios_title(analysis["market"], " sobre los últimos doce meses")
+    return table("latest_market", f"{title} ({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)
 
 
 def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> dict[str, str]:
@@ -2121,7 +2158,7 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
     last = (analysis.get("latest_balance") or {}).get("fiscal_year")
     market = analysis.get("market")
     funds = has_client_funds(analysis)
-    whole = WHOLE_CASH if funds else ""
+    whole = WHOLE_CASH if funds else ""  # as the market table
     if market:
         read("Precio", None, market.get("price"))
         read("Capitalización", None, market.get("market_cap"))

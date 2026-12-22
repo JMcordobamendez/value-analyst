@@ -19,7 +19,7 @@
 # they are never a figure. A year whose own annual filing tags one and no candidate (and no override
 # claims it) is a gap with the reason ambiguous_concept:<concept>, never a zero; an override maps it.
 
-version = "2026.6"
+version = "2026.7"
 taxonomy = "us-gaap"
 net_change_cash_includes_fx = true
 

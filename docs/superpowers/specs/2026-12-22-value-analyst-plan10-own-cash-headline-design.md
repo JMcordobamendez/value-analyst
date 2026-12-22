@@ -19,8 +19,10 @@ something for such a company is its own cash.
 
 1. New chart line `other_current_financial_assets`, balance sheet, instant, currency, **not** `liquid`, right
    after `marketable_noncurrent`. Spanish label: «Otros activos financieros corrientes (no restados como
-   caja)». IFRS candidates: `OtherCurrentFinancialAssets`, then `CurrentFinancialAssets` with
-   `judgement = true` (the wide total may hold other lines). US GAAP: no candidate, with a comment.
+   caja)». IFRS candidate: `OtherCurrentFinancialAssets` only. `CurrentFinancialAssets` is left out (review
+   of 2026-12-22): that total normally holds the cash (UL 2025: 5,062 = 3,941 of cash + 1,121), so it can
+   neither be told as «not subtracted as cash» nor be moved onto a liquid line. US GAAP: no candidate, with a
+   comment.
 2. No EV, net debt or invested capital reads it. An override of that concept onto `liquid_investments` or
    `marketable_current` takes it out of this line (the override outranks the mapping), so it is never counted
    twice.
@@ -37,9 +39,9 @@ something for such a company is its own cash.
 1. When the company has an own cash recorded for its latest fiscal year, the key figures (`key_rows`) show
    **only** the own-cash basis in the rows that depend on the cash and have an own-cash twin: the two yield
    rows and net debt / EBIT. The whole-cash rows leave the first page and stay in the tables of section 4.
-2. A sentence under the key figures says where they went and why: «Las rentabilidades y la deuda neta usan
-   solo la caja propia; con toda la caja, que incluye dinero ligado a los vales o fondos de clientes, están en
-   la sección 4». The old sentence about the basis of the engine's net debt is dropped there when it no longer
+2. A sentence under the key figures says where they went and why: «Las rentabilidades sobre el VE y la
+   deuda neta usan solo la caja propia; con toda la caja, que incluye dinero ligado a los vales o fondos de
+   clientes, están en la sección 4». The old sentence about the basis of the engine's net debt is dropped there when it no longer
    describes any row shown. The ROIC row keeps «(toda la caja)»: it has no own-cash basis.
 3. No own cash recorded: nothing changes in the rows. A company with client funds and no own cash keeps the
    warning it has.
@@ -65,12 +67,12 @@ something for such a company is its own cash.
 ### D. The skill
 
 1. Step 3: when `other_current_financial_assets` has a figure, read the note that describes it; the cell's
-   `concept` says which of the two concepts fed it. Money held for clients or restricted is
-   `client_funds_assets`, never cash. Only if the whole line is the company's deposits, bills, short-term
-   government bonds or money-market funds: override (`--semantic`) `OtherCurrentFinancialAssets` onto
-   `liquid_investments`, or onto `marketable_current` when the first already has a figure (an override
-   replaces, it does not add; both taken: leave it); the wide `CurrentFinancialAssets` only onto
-   `liquid_investments`, and only when `marketable_current` is empty. Else say in «Lo que no sé» what it is. An asset held in the company's name but funded
+   `concept` says which concept fed it. Money held for clients or restricted is `client_funds_assets`, never
+   cash. Only if the whole line is the company's deposits, bills, short-term government bonds or money-market
+   funds: override (`--semantic`) `OtherCurrentFinancialAssets` onto `liquid_investments`, or onto
+   `marketable_current` when the first already has a figure (an override replaces, it does not add; both
+   taken: leave it). `CurrentFinancialAssets` is never moved, because that total usually includes the cash.
+   Else say in «Lo que no sé» what it is. An asset held in the company's name but funded
    with the float stays in the whole-cash basis: own cash is what sets it apart.
 2. A company that holds client funds: the paragraph on leverage and EV quotes, when the report gives them, the
    income from the clients' money, the gross borrowing cost and the income from its own cash.

@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from metric_support import facts_of
+from metric_support import facts_of, grid
 from test_analysis import YEARS, company, facts, quote
 from test_analysis_fcf_yields import ENTRY
 from test_pluxee_golden import FLOAT, M, Pluxee, run
@@ -27,10 +27,13 @@ SENTENCE = ("El balance tiene {} de otros activos financieros corrientes que no 
             "deuda neta y el VE con toda la caja salen más altos de lo que saldrían con ellos")
 
 
-def analysed(amount=None, **detail):
+def analysed(amount=None, deposits=None, **detail):
     """The synthetic company of ``test_analysis`` (50 of cash, the only liquid line) with ``amount`` of other
-    current financial assets in its last year, and restricted cash so that an own cash is read."""
+    current financial assets (and ``deposits`` of liquid investments) in its last year, and restricted cash
+    so that an own cash is read."""
     extra = {"restricted_cash": {y: 20 for y in YEARS}}
+    if deposits is not None:
+        extra["liquid_investments"] = {2023: deposits}
     if amount is not None:
         extra[LINE] = {2023: amount}
     return analyse(company(**detail), [*facts(), *facts_of(extra, years=YEARS)], quote(), FxBook({}),
@@ -49,11 +52,10 @@ def test_the_line_is_a_balance_instant_that_is_neither_liquid_nor_client_funds()
     assert label_es(LINE, line.label) == "Otros activos financieros corrientes (no restados como caja)"
 
 
-def test_the_ifrs_candidates_are_the_narrow_concept_and_then_the_wide_total_as_a_judgement():
-    _, ifrs = load_ifrs()
+def test_the_only_ifrs_candidate_is_the_narrow_concept():
+    _, ifrs = load_ifrs()  # CurrentFinancialAssets is a total that normally holds the cash
     assert [(c.concept, c.sign, c.judgement) for c in ifrs.for_line(LINE)] == [
-        ("ifrs-full:OtherCurrentFinancialAssets", 1, False),
-        ("ifrs-full:CurrentFinancialAssets", 1, True)]
+        ("ifrs-full:OtherCurrentFinancialAssets", 1, False)]
 
 
 def test_no_ev_net_debt_or_invested_capital_reads_the_line():
@@ -68,6 +70,15 @@ def test_the_engine_reports_the_line_only_from_a_tenth_of_the_liquid_assets_of_t
     assert "unread_financial_assets" not in analysed("4.99")
     assert "unread_financial_assets" not in analysed("0")
     assert "unread_financial_assets" not in analysed()
+
+
+def test_the_tenth_is_of_all_the_liquid_assets_not_of_the_cash_alone():
+    assert "unread_financial_assets" not in analysed("50", deposits=950)  # 50 of 1,000
+    assert "unread_financial_assets" in analysed("100", deposits=950)
+
+
+def test_a_line_of_zero_is_not_said_even_with_no_liquid_assets():
+    assert blocks.material_unread_assets(grid({"cash": {2023: 0}, LINE: {2023: 0}}), 2023) is None
 
 
 def test_the_sentence_has_the_figure_of_the_engine_and_its_mark():
@@ -98,28 +109,35 @@ def test_every_part_of_a_cut_market_table_says_it():
     assert all(SENTENCE.format("2,5 M USD ✓") in text for text in parts.values())
 
 
-def normalised(*overridden, target="liquid_investments"):
-    """An IFRS year that tags both the narrow concept (971) and the wide total (1,000), with an override of
-    each concept of ``overridden`` onto ``target``."""
+def normalised(*overrides, concepts=(("OtherCurrentFinancialAssets", 971),), target="liquid_investments"):
+    """An IFRS year, 2025, with ``concepts``, and an override onto ``target`` of each (concept, year) of
+    ``overrides``."""
     end = date(2025, 12, 31)
     raw = [RawFact(f"ifrs-full:{concept}", "EUR", None, end, D(value), "R", "ESEF", date(2026, 3, 1), 2025,
-                   "FY") for concept, value in (("OtherCurrentFinancialAssets", 971),
-                                                ("CurrentFinancialAssets", 1000))]
+                   "FY") for concept, value in concepts]
     raw.append(RawFact("ifrs-full:Revenue", "EUR", date(2025, 1, 1), end, D(1), "R", "ESEF",
                        date(2026, 3, 1), 2025, "FY"))
-    overrides = [Override(i, "lei:X", "concept", f"ifrs-full:{concept}", target, end, end, "r", "now")
-                 for i, concept in enumerate(overridden, 1)]
-    result = normalise("lei:X", raw, *load_ifrs(), overrides=overrides, source=Source.ESEF_XBRL)
+    moves = [Override(i, "lei:X", "concept", f"ifrs-full:{concept}", target, date(year, 12, 31),
+                      date(year, 12, 31), "r", "now") for i, (concept, year) in enumerate(overrides, 1)]
+    result = normalise("lei:X", raw, *load_ifrs(), overrides=moves, source=Source.ESEF_XBRL)
     return {f.line_item: f.value for f in result.facts if f.fiscal_year == 2025}
 
 
+def test_the_wide_total_of_the_current_financial_assets_is_not_read_into_any_line():
+    wide = normalised(concepts=(("CurrentFinancialAssets", 1000),))
+    assert wide[LINE] is None and 1000 not in wide.values()
+
+
 @pytest.mark.parametrize("target", ["liquid_investments", "marketable_current"])
-@pytest.mark.parametrize("concept", ["OtherCurrentFinancialAssets", "CurrentFinancialAssets"])
-def test_a_concept_an_override_moves_empties_the_line_and_no_other_of_its_concepts_stands_in(concept, target):
+def test_a_concept_an_override_moves_empties_the_line(target):
     assert normalised()[LINE] == 971
-    moved = normalised(concept, target=target)
-    assert moved[LINE] is None
-    assert moved[target] == (971 if concept == "OtherCurrentFinancialAssets" else 1000)
+    moved = normalised(("OtherCurrentFinancialAssets", 2025), target=target)
+    assert moved[LINE] is None and moved[target] == 971
+
+
+def test_an_override_of_an_untagged_concept_or_of_another_year_leaves_the_line():
+    assert normalised(("ShorttermDepositsNotClassifiedAsCashEquivalents", 2025))[LINE] == 971
+    assert normalised(("OtherCurrentFinancialAssets", 2024))[LINE] == 971
 
 
 def test_a_removed_override_leaves_the_line_as_it_was():

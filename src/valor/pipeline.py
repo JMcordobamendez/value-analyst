@@ -12,6 +12,7 @@ from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping
 from valor.cover import cover_count, last_annual_report, xbrl_lag
+from valor.debtsigns import mark_debt_signs
 from valor.derive import derive
 from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
 from valor.http import CachedFetcher, FetchError, SourceRefused
@@ -227,6 +228,9 @@ def _store_run(
     # after the checks: a derived total never counts as passing one
     interim_facts = derive(result.interim, elsewhere=facts)
     facts = derive(facts, elsewhere=result.interim)
+    # last: what the read lines hold (a derived short-term debt too) is what a sign is compared with
+    facts = mark_debt_signs(facts, raw_all, result.currency, overrides)
+    interim_facts = mark_debt_signs(interim_facts, raw_all, result.currency, overrides, interim=True)
     gaps = extension_gaps(raw_all, overrides)
 
     fiscal_years = sorted({f.fiscal_year for f in facts})

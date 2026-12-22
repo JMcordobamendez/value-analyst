@@ -396,10 +396,12 @@ def test_the_references_of_the_simple_yield_of_the_year_read_as_the_cells_the_ma
     printed = [line for text in market_tables(analysis).values() for line in text.splitlines()]
     expected = {  # id -> (label of its row, the range row that goes with it, the figure, low, high)
         "fcf_simple_yield_adjusted_year":
-            ("Rentabilidad FCF simple sobre VE ajustado (2023) |", "Rango en 5 ejercicios |",
+            ("Rentabilidad FCF simple sobre VE ajustado (2023) (toda la caja) |",
+             "Rango en 5 ejercicios (toda la caja) |",
              "7,3 % Q", "6,4 % Q", "8,0 % Q"),
         "fcf_simple_yield_conservative_year":
-            ("Rentabilidad FCF simple sobre VE conservador (2023) |", "Rango en 5 ejercicios |",
+            ("Rentabilidad FCF simple sobre VE conservador (2023) (toda la caja) |",
+             "Rango en 5 ejercicios (toda la caja) |",
              "6,1 % Q", "5,0 % Q", "6,9 % Q"),
         "fcf_simple_yield_adjusted_own_cash_year":
             ("Rentabilidad FCF simple sobre VE ajustado (2023) (solo caja propia) |",

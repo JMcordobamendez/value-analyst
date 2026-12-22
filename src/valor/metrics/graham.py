@@ -21,7 +21,7 @@ from valor.calc import Grid, Val, calc, div, missing
 from valor.fx import FxBook
 from valor.metrics import eur
 from valor.metrics import market as mk
-from valor.metrics.blocks import _judged, debt_interest_reported
+from valor.metrics.blocks import _judged, debt_interest_reported, unread_debt
 from valor.metrics.ratios import current_ratio
 from valor.model import INSUFFICIENT_HISTORY, NOT_TAGGED, Fact, Status
 from valor.store import Company, QuoteRow
@@ -74,6 +74,8 @@ def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> 
 def _long_term_debt(g: Grid, y: int) -> Val:
     """The debt of the filer, with the guard ``blocks.debt_interest_reported``: a line that is not tagged is
     taken as 0 (judged) unless the filer reports interest on its debt, which makes it a gap."""
+    if (unread := unread_debt(g, y)) is not None:
+        return unread
     found = g.v("lt_debt", y)
     # Like ``blocks.financial_debt``, but more conservative: that one only fires when both the
     # short and the long-term debt are untagged, this one fires on lt_debt alone.
