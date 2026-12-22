@@ -942,6 +942,8 @@ PINNED_METRICS = {
         ("fcf_before_leases", "FCF de caja antes de arrendamientos", "millions"),
         ("fcf_simple", "FCF simple", "millions"),
         ("fcf_simple_before_leases", "FCF simple antes de arrendamientos", "millions"),
+        ("wc_change", "Variación del circulante (entrada de caja +)", "millions"),
+        ("fcf_simple_ex_wc", "FCF simple sin la variación del circulante", "millions"),
         ("fcf_minus_sbc", "FCF de caja menos SBC", "millions"),
         ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
         ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),

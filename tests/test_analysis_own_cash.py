@@ -26,7 +26,9 @@ D = Decimal
 # outputs showed nothing else added, removed or changed.
 # Task 10 moved it again (was 3930fb19...): the output gained the top-level block `fcf_contrast`; a
 # key-by-key diff of the two outputs showed no other key added, removed or changed.
-APPLE_DIGEST = "bf3828bad80b718d253cf510de80834e4d06170e4a9cf883b71d329f3eaa78fb"
+# Plan 10, part C moved it (was bf3828ba...): `series.cash` gained `wc_change` and `fcf_simple_ex_wc`;
+# without those two keys the digest was the old one.
+APPLE_DIGEST = "367a85b54992bbaa18dbc1350a6616842a4c404bc60d8116ae6a4db4294f8920"
 
 
 def test_without_own_cash_the_analysis_is_what_it_was(capsys, tmp_path):

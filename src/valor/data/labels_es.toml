@@ -2,7 +2,7 @@
 # Presentation only: the chart (chart.toml), its ids and its English labels stay as they are, and so
 # does `valor accounts`. One entry per line of the chart, no more and no fewer (tests/test_labels.py).
 
-version = "2026.2"
+version = "2026.3"
 
 [labels]
 revenue = "Ingresos"
@@ -76,6 +76,8 @@ total_liabilities_and_equity = "Total pasivo y patrimonio neto"
 shares_issued = "Acciones emitidas"
 treasury_shares = "Acciones propias"
 cfo = "Flujo de caja de explotación"
+cfo_before_wc = "Flujo de explotación antes del circulante"
+wc_change_tagged = "Variación del circulante (como la etiqueta la empresa)"
 sbc = "Remuneración en acciones"
 capex_ppe = "Inversión en inmovilizado material"
 capex_intangibles = "Inversión en intangibles"

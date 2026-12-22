@@ -111,7 +111,8 @@ def test_the_chart_has_the_mezzanine_line_and_maps_it_total_first():
     chart, mapping = load_us_gaap()
     # 84 + commercial paper, two short-term borrowings, current LTD + the cash of a disposal group,
     # plus the seven lines of the normalised FCF, plus the other current financial assets
-    assert len(chart.lines) == 97
+    # and the two lines of the working capital
+    assert len(chart.lines) == 99
     te = chart.line("temporary_equity")
     assert (te.statement, te.kind, te.unit) == ("bs", "instant", "currency")
     assert [c.concept for c in mapping.for_line("temporary_equity")] == [
@@ -193,7 +194,7 @@ def test_the_cash_flow_lines_are_exactly_the_ones_pinned_above():
     chart, mapping = load_us_gaap()
     cf = {x.id for x in chart.lines if x.statement == "cf"}
     negative = {x.id for x in chart.lines if any(c.sign == -1 for c in mapping.for_line(x.id))}
-    assert negative == CASH_OUTFLOWS and CASH_OUTFLOWS <= cf and len(cf) == 28
+    assert negative == CASH_OUTFLOWS and CASH_OUTFLOWS <= cf and len(cf) == 30
 
 
 def test_noncurrent_lease_liability_synonyms_are_tied_like_the_current_ones():
@@ -330,9 +331,9 @@ def test_a_chart_line_the_mapping_omits_has_no_candidates_and_an_unknown_id_is_a
         m.for_line("zzz")
 
 
-def test_the_chart_is_closed_for_the_metrics_at_version_2026_5():
+def test_the_chart_is_closed_for_the_metrics_at_version_2026_6():
     chart, mapping = load_us_gaap()
-    assert chart.version == mapping.version == "2026.5"
+    assert chart.version == mapping.version == "2026.6"
     for line in ("commercial_paper", "st_borrowings_total", "st_borrowings_other",
                  "lt_debt_current", "temporary_equity"):
         assert chart.line(line).kind == "instant" and mapping.for_line(line), line

@@ -105,6 +105,8 @@ ROLES = {
     "shares_issued": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "treasury_shares": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "cfo": ("metric", ("cf_net_change",)),
+    "cfo_before_wc": ("metric", ()),
+    "wc_change_tagged": ("metric", ()),
     "sbc": ("metric", ()),
     "impairments": ("metric", ()),
     "impairment_goodwill": ("metric", ()),
@@ -140,6 +142,8 @@ NO_US_CANDIDATE = {
     "other_finance_costs": "no element in either standard",
     "provisions": "ifrs: Provisions, mapping_ifrs.toml",
     "other_current_financial_assets": "ifrs: OtherCurrentFinancialAssets, mapping_ifrs.toml",
+    "cfo_before_wc": "ifrs: CashFlowsFromUsedInOperationsBeforeChangesInWorkingCapital, mapping_ifrs.toml",
+    "wc_change_tagged": "ifrs: IncreaseDecreaseInWorkingCapital, mapping_ifrs.toml",
     "client_funds_obligations": "an extension in both standards: an override (plan 7)",
 }
 
@@ -206,9 +210,9 @@ def line_prefixes(path: Path, ids) -> list[tuple[str, int]]:
     return found
 
 
-def test_the_table_names_exactly_the_97_lines_of_the_chart():
+def test_the_table_names_exactly_the_99_lines_of_the_chart():
     chart, _ = load_us_gaap()
-    assert len(chart.lines) == 97
+    assert len(chart.lines) == 99
     assert set(ROLES) == {line.id for line in chart.lines}
 
 
@@ -258,7 +262,7 @@ def test_the_dynamic_reads_are_lines_of_the_chart_and_the_liquid_flag_is_listed_
     assert set(_liquid_lines()) == liquid  # and the code reads exactly the flagged lines
 
 
-def test_the_lines_without_a_us_gaap_candidate_are_five_and_each_has_an_owner():
+def test_the_lines_without_a_us_gaap_candidate_are_seven_and_each_has_an_owner():
     chart, mapping = load_us_gaap()
     empty = {line.id for line in chart.lines if not mapping.for_line(line.id)}
     assert empty == set(NO_US_CANDIDATE)

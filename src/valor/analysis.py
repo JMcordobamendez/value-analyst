@@ -54,6 +54,7 @@ YEARLY: dict[str, dict[str, Yearly]] = {
         "maintenance_capex": capex.maintenance_capex, "fcf": capex.fcf,
         "fcf_before_leases": capex.fcf_before_leases, "fcf_simple": capex.fcf_simple,
         "fcf_simple_before_leases": capex.fcf_simple_before_leases,
+        "wc_change": capex.wc_change, "fcf_simple_ex_wc": capex.fcf_simple_ex_wc,
         "fcf_minus_sbc": capex.fcf_minus_sbc, "cash_conversion": ratios.cash_conversion,
         "fcf_normalised": figures.fcf_normalised,
         "fcf_normalised_before_leases": figures.fcf_normalised_before_leases,

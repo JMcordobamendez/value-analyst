@@ -32391,3 +32391,75 @@ old = '''        candidates = [c for c in candidates if c.concept in override_fo
 new = '''        candidates = [c for c in candidates if c.concept not in claimed]'''
 tests = ["tests/test_unread_assets.py"]
 note = "the wide total stands in for the narrow figure an override moved"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/capex.py"
+old = '''    out = calc(f"wc_change@{y}", lambda flow, subtotal, _: flow - subtotal, cfo, before, tagged)'''
+new = '''    out = calc(f"wc_change@{y}", lambda flow, subtotal, change: change, cfo, before, tagged)'''
+tests = ["tests/test_wc_change.py"]
+note = "the sign (and the figure) of the change is taken from the tag"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/capex.py"
+old = '''    if abs(abs(cfo.value - before.value) - abs(tagged.value)) > rounding:'''
+new = '''    if abs(cfo.value - before.value - tagged.value) > rounding:'''
+tests = ["tests/test_wc_change.py"]
+note = "a tag with the opposite sign is refused"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/capex.py"
+old = '''    if abs(abs(cfo.value - before.value) - abs(tagged.value)) > rounding:'''
+new = '''    if abs(abs(cfo.value - before.value) - abs(tagged.value)) >= rounding:'''
+tests = ["tests/test_wc_change.py"]
+note = "a difference of exactly the rounding is refused"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/capex.py"
+old = '''        return missing(out.name, WC_NOT_RECONCILED)'''
+new = '''        return out'''
+tests = ["tests/test_wc_change.py"]
+note = "a change the statement does not prove is given as a figure"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/capex.py"
+old = '''    rounding = unit_of(cfo.value) + unit_of(before.value) + unit_of(tagged.value)'''
+new = '''    rounding = 2 * unit_of(tagged.value)'''
+tests = ["tests/test_wc_change.py"]
+note = "another tolerance than the one of the accounting identities"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/metrics/capex.py"
+old = '''    return calc(f"fcf_simple_ex_wc@{y}", lambda free, change: free - change, fcf_simple(g, y),'''
+new = '''    return calc(f"fcf_simple_ex_wc@{y}", lambda free, change: free + change, fcf_simple(g, y),'''
+tests = ["tests/test_wc_change.py"]
+note = "the change is added to the simple FCF instead of taken out"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''            return [row for row in rows if row[0] not in WORKING_CAPITAL_ROWS]'''
+new = '''            return rows'''
+tests = ["tests/test_wc_change.py"]
+note = "the rows with no figure in any year are printed, quoted and listed as unknowns"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/report.py"
+old = '''        if not any(map(has_value, found)):'''
+new = '''        if not all(map(has_value, found)):'''
+tests = ["tests/test_wc_change.py"]
+note = "one year without a figure hides the rows of the years that have one"
+
+[[mutation]]
+task = "p10-a"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '''candidates = [{ concept = "CashFlowsFromUsedInOperationsBeforeChangesInWorkingCapital" }]'''
+new = '''candidates = []'''
+tests = ["tests/test_wc_change.py"]
+note = "the subtotal before the working capital is not read"

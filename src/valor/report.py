@@ -757,6 +757,8 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
         ("fcf_before_leases", "FCF de caja antes de arrendamientos", "millions"),
         ("fcf_simple", "FCF simple", "millions"),
         ("fcf_simple_before_leases", "FCF simple antes de arrendamientos", "millions"),
+        ("wc_change", "Variación del circulante (entrada de caja +)", "millions"),
+        ("fcf_simple_ex_wc", "FCF simple sin la variación del circulante", "millions"),
         ("fcf_minus_sbc", "FCF de caja menos SBC", "millions"),
         ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
         ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
@@ -783,6 +785,9 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
         ("shares_change", "Variación de acciones", "pct"), ("dps", "Dividendo por acción", "plain"),
         ("payout", "Payout", "pct"), ("dps_over_eps", "Dividendo / BPA", "pct")]),
 }
+# The rows of the working capital: they are part of the report only when some year has a figure (few filers
+# tag the lines they are read from).
+WORKING_CAPITAL_ROWS = ("wc_change", "fcf_simple_ex_wc")
 # The tables with a row that is revenue (margins, capex or SBC over sales, sales growth): the others
 # measure no revenue, so ASC 606 does not touch them.
 REVENUE_TABLES = ("metrics_returns", "metrics_cash", "metrics_growth")
@@ -822,8 +827,14 @@ def with_basis(analysis: dict[str, Any], group: str,
                rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
     """The rows of a metrics group with the net float variant (``with_float``), and, in the solidity
     group, the basis said in the label (a company with client funds) and the own-cash twins right below
-    their rows (only when the analysis holds their series)."""
+    their rows (only when the analysis holds their series). In the cash group, the rows of the working
+    capital are dropped when no year has a figure for either."""
     rows = with_float(analysis, group, rows)
+    if group == "cash":
+        cash = (analysis.get("series") or {}).get("cash") or {}
+        found = (cell for key in WORKING_CAPITAL_ROWS for cell in (cash.get(key) or {}).values())
+        if not any(map(has_value, found)):
+            return [row for row in rows if row[0] not in WORKING_CAPITAL_ROWS]
     if group != "solidity":
         return rows
     funds = has_client_funds(analysis)

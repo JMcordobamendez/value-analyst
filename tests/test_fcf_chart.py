@@ -40,12 +40,12 @@ IFRS_UNSEEN = {
 }
 
 
-def test_the_chart_has_97_lines_at_version_2026_5():
+def test_the_chart_has_99_lines_at_version_2026_6():
     chart, us = load_us_gaap()
     _, ifrs = load_ifrs()
-    assert len(chart.lines) == 97
-    assert chart.version == us.version == "2026.5"
-    assert ifrs.version == "2026.8"
+    assert len(chart.lines) == 99
+    assert chart.version == us.version == "2026.6"
+    assert ifrs.version == "2026.9"
 
 
 @pytest.mark.parametrize("line", NEW)
