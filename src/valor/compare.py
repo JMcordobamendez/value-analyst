@@ -20,6 +20,7 @@ from valor.keyfigures import has_client_funds
 from valor.metrics import blocks, eur, normalised
 from valor.metrics import market as mk
 from valor.model import Fact
+from valor.realestate import kind_in
 from valor.store import Company, QuoteRow
 
 # (id, label, path in the answer of ``analyse``, is the last step a fiscal year?)
@@ -122,7 +123,9 @@ def compare(entries: list[Entry], not_covered: list[dict[str, str]], *, today: d
             continue
         g = Grid(entry.facts, (entry.company.detail or {}).get("basis_events", ()),
                  standard=entry.company.accounting_standard,
-                 possible_adjustments=(entry.company.detail or {}).get("possible_adjustments"))
+                 possible_adjustments=(entry.company.detail or {}).get("possible_adjustments"),
+                 kind=kind_in(entry.company),
+                 printed=(entry.company.detail or {}).get("printed_measures"))
         covered.append((entry, analysis, amounts(entry, g, analysis["latest_balance"]["fiscal_year"],
                                                   today)))
     rows: list[dict[str, Any]] = [

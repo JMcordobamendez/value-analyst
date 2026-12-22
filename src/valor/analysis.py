@@ -15,11 +15,12 @@ from typing import Any
 from valor import discontinued
 from valor.calc import Grid, Val
 from valor.fx import FxBook
-from valor.metrics import blocks, capex, contrast, growth, ratios, returns
+from valor.metrics import blocks, capex, contrast, growth, ratios, real_estate, returns
 from valor.metrics import market as mk
 from valor.metrics import normalised as figures
 from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
 from valor.model import Fact
+from valor.realestate import kind_in
 from valor.store import Company, QuoteRow
 
 COST_OF_CAPITAL = Decimal("0.08")  # the fixed rate of the moat evidence; --cost-of-capital changes it
@@ -205,7 +206,9 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
                                      f"not {fcf_window}")
     g = Grid(facts, (company.detail or {}).get("basis_events", ()),
              standard=company.accounting_standard,
-             possible_adjustments=(company.detail or {}).get("possible_adjustments"))
+             possible_adjustments=(company.detail or {}).get("possible_adjustments"),
+             kind=kind_in(company), printed=(company.detail or {}).get("printed_measures"),
+             raw=(company.detail or {}).get("real_estate"))
     stored = g.years  # the windows, means, counts and stability look at all of them
     if not stored:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
@@ -269,7 +272,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     funded = [y for y in shown
               if blocks.client_money_in(g, y) or (own and blocks.has_client_funds_in(g, y))]
 
-    return {
+    out = {
         "company": company.name, "ticker": company.ticker, "currency": company.currency,
         "fetched_on": company.fetched_on, "fiscal_years": shown,
         "history": {"first_year": g.first_year, "years_with_data": len(g.years)},
@@ -309,3 +312,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
         "cost_of_capital": format(cost_of_capital, "f"),
         "window_minimum_years": WINDOW_MIN,
     }
+    if g.real_estate:
+        real_estate.rule_out(out)
+        out["real_estate"] = real_estate.block(g, shown, m)
+    return out

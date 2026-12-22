@@ -1,0 +1,240 @@
+"""The metrics of a company that owns property, alone or beside development (spec of real estate, D).
+
+A gap in any term is a gap: nothing is assumed zero here. An item of the income statement is recorded from
+the page or recorded as absent; a figure of a segment is recorded; the investment property is the tagged
+one, kept raw in ``company.detail["real_estate"]``. Each function takes the grid, whose kind, records and
+raw figures it reads, and a fiscal year.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import replace
+from decimal import Decimal
+from typing import Any
+
+from valor.calc import Grid, Val, calc, div, missing
+from valor.metrics import blocks
+from valor.metrics import market as mk
+from valor.model import INSUFFICIENT_HISTORY, NOT_TAGGED, Status
+from valor.realestate import INVESTMENT_PROPERTY
+
+ITEMS = ("fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains")
+KIND_RULE = "kind_rule"
+OTHER_DISTRIBUTIONS = "ifrs-full:PaymentsOfOtherEquityInstruments"
+# what is not shown for these kinds, by rule and not for lack of data (spec of real estate, D5)
+RULED_OUT = frozenset({
+    "maintenance_capex", "growth_capex", "fcf", "fcf_before_leases", "fcf_minus_sbc", "cash_conversion",
+    "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+    "fcf_normalised_total_capex_before_leases", "roce", "roic", "roic_with_leases", "ev_ebit"})
+
+
+def _item(g: Grid, measure: str, y: int) -> Val:
+    return blocks.recorded(g, measure, y, f"item_not_recorded:{measure}")
+
+
+def _measure(g: Grid, measure: str, y: int) -> Val:
+    return blocks.recorded(g, measure, y, f"measure_not_recorded:{measure}")
+
+
+def _total_debt(g: Grid, y: int) -> Val:
+    return blocks.recorded(g, blocks.TOTAL_DEBT, y, blocks.TOTAL_DEBT_NOT_RECORDED)
+
+
+def _not_meaningful(name: str, reason: str) -> Val:
+    return missing(name, reason, Status.NOT_MEANINGFUL)
+
+
+def _owner_only(g: Grid, name: str) -> Val | None:
+    """The whole's result over the property means nothing where part of the result is development."""
+    return _not_meaningful(name, "mixed_company") if g.kind.also is not None else None
+
+
+def _mixed_only(g: Grid, name: str) -> Val | None:
+    return _not_meaningful(name, "not_mixed_company") if g.kind.also is None else None
+
+
+def _investment_property(g: Grid, y: int) -> Val:
+    name = f"investment_property@{y}"
+    value = g.raw.get(y, {}).get(INVESTMENT_PROPERTY)
+    if value is None:
+        return missing(name, NOT_TAGGED)
+    return Val(name, Decimal(value), Status.OFFICIAL, inputs=(name,))
+
+
+def _average_property(g: Grid, y: int) -> Val:
+    return g.average(f"average_investment_property@{y}", y, lambda year: _investment_property(g, year), ())
+
+
+def _basis_not_shown(g: Grid, y: int) -> bool:
+    """With no change of value recorded in the year, nothing says the property is carried at fair value."""
+    entry = g.recorded("fair_value_change", y)
+    return entry is None or entry["effect"] == "absent"
+
+
+def property_operating_result(g: Grid, y: int) -> Val:
+    """The operating result less what is not the business: the revaluation, the share of the joint ventures
+    in it and the gains of sales and purchases, with depreciation added back."""
+    return calc(f"property_operating_result@{y}",
+                lambda ebit, da, value, ventures, gains: ebit + da - value - ventures - gains,
+                g.v("ebit", y), g.v("da_total", y), *(_item(g, measure, y) for measure in ITEMS))
+
+
+def net_debt_operating_result(g: Grid, y: int) -> Val:
+    return calc(f"net_debt_operating_result@{y}",
+                lambda debt, result: div(debt, result, "property_operating_result"),
+                blocks.net_debt(g, y), property_operating_result(g, y))
+
+
+def interest_cover_property(g: Grid, y: int) -> Val:
+    return calc(f"interest_cover_property@{y}",
+                lambda result, interest: div(result, interest, "interest_expense_debt"),
+                property_operating_result(g, y), g.v("interest_expense_debt", y))
+
+
+def debt_cost(g: Grid, y: int) -> Val:
+    """The interest of the debt over its mean, only where the company does not print its average cost."""
+    name = f"debt_cost@{y}"
+    if g.recorded("average_debt_cost", y) is not None:
+        return _not_meaningful(name, "average_debt_cost_printed")
+    mean = g.average(f"average_total_debt@{y}", y, lambda year: _total_debt(g, year), blocks.DEBT_LINES)
+    return calc(name, lambda interest, debt: div(interest, debt, "average_total_debt"),
+                g.v("interest_expense_debt", y), mean)
+
+
+def debt_due_3y_share(g: Grid, y: int) -> Val:
+    return calc(f"debt_due_3y_share@{y}", lambda due, debt: div(due, debt, "total_debt"),
+                _measure(g, "debt_due_3y", y), _total_debt(g, y))
+
+
+def fair_value_share(g: Grid, y: int) -> Val:
+    return calc(f"fair_value_share@{y}", lambda value, profit: div(value, profit, "pretax_profit"),
+                _item(g, "fair_value_change", y), g.v("pretax_profit", y))
+
+
+def diluted_shares_growth(g: Grid, y: int) -> Val:
+    """The mean yearly change of the recorded diluted shares, from the first recorded year to ``y``."""
+    name = f"diluted_shares_growth@{y}"
+    end = _measure(g, "diluted_shares", y)
+    if end.value is None:
+        return replace(end, name=name)
+    first = min(year for year in range(min(g.years, default=y), y + 1)
+                if g.recorded("diluted_shares", year) is not None or year == y)
+    if first == y:
+        return missing(name, f"{INSUFFICIENT_HISTORY}:needs_2_recorded_years")
+
+    def rate(start: Decimal, last: Decimal) -> Decimal:
+        return (div(last, start, "diluted_shares").ln() / (y - first)).exp() - 1
+
+    return calc(name, rate, _measure(g, "diluted_shares", first), end,
+                detail={"first_year": first, "last_year": y})
+
+
+def distributions(g: Grid, y: int) -> Val:
+    """What the shareholders received: the recorded figure; without it the dividends paid, unless the filer
+    also tags another distribution, which would be left out."""
+    name = f"distributions@{y}"
+    if g.recorded("shareholder_distributions", y) is not None:
+        return replace(_measure(g, "shareholder_distributions", y), name=name)
+    if OTHER_DISTRIBUTIONS in g.raw.get(y, {}):
+        return missing(name, f"other_distributions_tagged:{OTHER_DISTRIBUTIONS.split(':')[-1]}")
+    return calc(name, lambda paid: -paid, g.v("dividends_paid", y))
+
+
+def payout_epra(g: Grid, y: int) -> Val:
+    return calc(f"payout_epra@{y}", lambda paid, earnings: div(paid, earnings, "epra_earnings"),
+                distributions(g, y), _measure(g, "epra_earnings", y))
+
+
+def result_on_property(g: Grid, y: int) -> Val:
+    name = f"result_on_property@{y}"
+    if refused := _owner_only(g, name):
+        return refused
+    if _basis_not_shown(g, y):
+        return missing(name, "valuation_basis_not_shown")
+    return calc(name, lambda result, value: div(result, value, "investment_property"),
+                property_operating_result(g, y), _average_property(g, y))
+
+
+def rent_yield(g: Grid, y: int) -> Val:
+    name = f"rent_yield@{y}"
+    if refused := _mixed_only(g, name):
+        return refused
+    if _basis_not_shown(g, y):
+        return missing(name, "valuation_basis_not_shown")
+    return calc(name, lambda rent, value: div(rent, value, "investment_property"),
+                _measure(g, "rent_result", y), _average_property(g, y))
+
+
+def development_return(g: Grid, y: int) -> Val:
+    """The result of development, without the sales the company calls one-off, over its mean inventory."""
+    name = f"development_return@{y}"
+    if refused := _mixed_only(g, name):
+        return refused
+    mean = g.average(f"average_development_inventory@{y}", y,
+                     lambda year: _measure(g, "development_inventory", year), ())
+    return calc(name, lambda result, one_off, stock: div(result - one_off, stock, "development_inventory"),
+                _measure(g, "development_result", y), _item(g, "development_one_off_sales", y), mean)
+
+
+def price_nav(g: Grid, y: int, m: mk.Market) -> Val:
+    """The market value over the net asset value the company prints; the note says when the value printed
+    has the minorities inside."""
+    entry = g.recorded("nav", y)
+    notes = ("nav_includes_minorities",) if entry and entry["holders"] == "all" else ()
+    detail = {k: entry[k] for k in ("basis", "appraiser", "holders")} if entry else {}
+    return calc(f"price_nav@{y}", lambda cap, nav: div(cap, nav, "nav"), m.cap, _measure(g, "nav", y),
+                notes=notes, detail=detail)
+
+
+def operating_yield(g: Grid, y: int, m: mk.Market) -> Val:
+    """The operating result over the adjusted EV without the joint ventures, whose result it leaves out."""
+    name = f"operating_yield@{y}"
+    if refused := _owner_only(g, name):
+        return refused
+    return calc(name, lambda result, ev, ventures: div(result, ev - ventures, "adjusted_ev_less_associates"),
+                property_operating_result(g, y), mk.adjusted_ev(g, y, m), g.v("associates_investments", y))
+
+
+SERIES: dict[str, Callable[[Grid, int], Val]] = {f.__name__: f for f in (
+    property_operating_result, net_debt_operating_result, interest_cover_property, debt_cost,
+    debt_due_3y_share, fair_value_share, diluted_shares_growth, distributions, payout_epra,
+    result_on_property, rent_yield, development_return)}
+
+
+def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
+    """The ``real_estate`` block of ``valor metrics``: the yearly series and, for the last year, what needs
+    today's price."""
+    last = shown[-1]
+    return {"series": {name: {str(y): fn(g, y).as_dict() for y in shown} for name, fn in SERIES.items()},
+            "market": {"price_nav": price_nav(g, last, m).as_dict(),
+                       "operating_yield": operating_yield(g, last, m).as_dict()}}
+
+
+def _ruled(cells: dict[str, Any], key: str) -> None:
+    cells[key] = _not_meaningful(key, KIND_RULE).as_dict()
+
+
+def rule_out(out: dict[str, Any]) -> None:
+    """Replaces, in the answer of ``analyse``, every figure of ``RULED_OUT`` and whatever is built on one:
+    the bridge and growth of the normalised FCF, their means, the windows of ROCE and ROIC and every yield
+    but the simple one."""
+    series = out["series"]
+    for group in series:
+        for name, by_year in series[group].items():
+            if group == "fcf_bridge" or name in RULED_OUT or name.startswith("fcf_normalised"):
+                for year in by_year:
+                    _ruled(by_year, year)
+    market = out["market"]
+    groups = [*out["averages"].values(), out["stability"]["roic"],
+              *(windows for name, windows in out["fcf_cash_means"].items() if name in RULED_OUT)]
+    own = market.get("own_cash")
+    for block_ in (market, own) if own else (market,):
+        _ruled(block_["ratios"], "ev_ebit")
+        groups.append({k: v for k, v in block_["yields"].items() if not k.startswith("fcf_simple_")})
+        for key in groups[-1]:
+            _ruled(block_["yields"], key)
+    for cells in groups:
+        for key in cells:
+            _ruled(cells, key)
+    out["fcf_contrast"] = None

@@ -1,0 +1,386 @@
+"""The block of metrics of a property owner and of a mixed company (spec of real estate, D), with its gaps,
+and the figures of the acceptance. Merlin is not frozen yet: its cases are synthetic facts that carry the
+figures of the spec."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from metric_support import facts_of
+from realestate_support import GENERAL, MIXED, MIXED_SWAPPED, OWNER, entry, of_kind, printed
+from test_latest import annual, company, run
+from test_realestate import INSUR_LEI, IP, MERLIN_LEI, OTHER_DISTRIBUTIONS, _frozen
+
+from valor.analysis import analyse
+from valor.calc import Grid
+from valor.fx import FxBook
+from valor.metrics import market as mk
+from valor.metrics import real_estate as re_
+from valor.model import Flag, Status
+
+D = Decimal
+TODAY = date(2026, 12, 22)
+
+
+def near(found, expected, places=1):
+    assert found.value is not None, found
+    assert found.value.quantize(D(1).scaleb(-places)) == D(expected), found
+
+
+def percent(found, expected, places=1):
+    assert found.value is not None, found
+    assert (found.value * 100).quantize(D(1).scaleb(-places)) == D(expected), found
+
+
+def thousands(found, expected):
+    """A figure of money against one in thousands, within the 0.5 % of the acceptance."""
+    assert found.value is not None, found
+    assert abs(found.value / 1000 - D(expected)) <= D(expected).copy_abs() * D("0.005"), found
+
+
+def gap(found, reason):
+    assert (found.value, found.reason) == (None, reason), found
+
+
+def market(cap):
+    value = mk.Val("market_cap", D(cap), Status.OFFICIAL)
+    return mk.Market(value, value, value, None, None)
+
+
+# ---------------------------------------------------------------- Merlin, synthetic
+
+MERLIN_LINES = {
+    "ebit": {2024: 700_000_000, 2025: 892_318_000},
+    "da_total": {2024: 2_000_000, 2025: 2_000_000},
+    "pretax_profit": {2024: 500_000_000, 2025: 813_585_000},
+    "interest_expense_debt": {2024: 140_000_000, 2025: 142_669_000},
+    "cash": {2024: 900_000_000, 2025: 1_214_945_000},
+    "associates_investments": {2024: 400_000_000, 2025: 500_000_000},
+    "dividends_paid": {2024: -110_000_000, 2025: -123_316_000},
+}
+MERLIN_RAW = {"2024": {IP: "11100000000"}, "2025": {IP: "11726972000"}}
+
+
+def merlin_entries():
+    return [
+        entry("total_debt", 2025, 4_967_543),
+        entry("total_debt", 2024, 4_800_000),
+        entry("fair_value_change", 2025, 493_846, effect="raises"),
+        entry("jv_result_in_operating_result", 2025, effect="absent"),
+        entry("disposal_and_bargain_gains", 2025, 1_000, effect="raises"),
+        entry("debt_due_3y", 2025, 2_070_275),
+        entry("average_debt_cost", 2025, value="0.0269"),
+        entry("epra_earnings", 2025, 297_200),
+        entry("shareholder_distributions", 2025, 236_000),
+        entry("nav", 2025, 8_660_000, holders="parent"),
+        entry("diluted_shares", 2024, value=509_857_000),
+        entry("diluted_shares", 2025, value=562_702_000),
+    ]
+
+
+def merlin(*, kind=OWNER, without=(), add=(), raw=MERLIN_RAW, lines=()):
+    """The grid of Merlin less the entries ``without`` names as (measure, year) and the lines of ``lines``."""
+    entries = [e for e in merlin_entries() if (e["measure"], e["fiscal_year"]) not in without]
+    facts = facts_of({k: v for k, v in MERLIN_LINES.items() if k not in lines})
+    return Grid(facts, kind=kind, printed=printed(*entries, *add), raw=raw)
+
+
+def test_merlin_the_operating_result_and_what_is_computed_over_it():
+    g = merlin()
+    result = re_.property_operating_result(g, 2025)
+    thousands(result, 399_472)
+    assert result.status == Status.PDF_CHECKED_PARTIAL and Flag.JUDGEMENT in result.flags
+    near(re_.net_debt_operating_result(g, 2025), "9.4")
+    near(re_.interest_cover_property(g, 2025), "2.8")
+    percent(re_.result_on_property(g, 2025), "3.5")
+    percent(re_.fair_value_share(g, 2025), "60.7")
+
+
+def test_an_item_is_subtracted_with_the_sign_of_its_effect():
+    lowers = entry("fair_value_change", 2025, 1_067, effect="lowers")
+    g = merlin(without=[("fair_value_change", 2025)], add=[lowers])
+    assert re_.property_operating_result(g, 2025).value == D(892_318_000 + 2_000_000 + 1_067_000 - 1_000_000)
+
+
+def test_merlin_the_debt_the_value_and_the_distributions():
+    g = merlin()
+    percent(re_.debt_due_3y_share(g, 2025), "41.7")
+    gap(re_.debt_cost(g, 2025), "average_debt_cost_printed")
+    percent(re_.debt_cost(merlin(without=[("average_debt_cost", 2025)]), 2025), "2.9")
+    thousands(re_.distributions(g, 2025), 236_000)
+    percent(re_.payout_epra(g, 2025), "79", 0)
+    percent(re_.diluted_shares_growth(g, 2025), "10.4")
+    price = re_.price_nav(g, 2025, market(6_928_000_000))
+    near(price, "0.80", 2)
+    assert "nav_includes_minorities" not in price.notes
+    assert (price.detail["basis"], price.detail["appraiser"], price.detail["holders"]) == (
+        "nta", "CBRE", "parent")
+
+
+def test_price_nav_of_a_nav_with_the_minorities_says_it():
+    g = merlin(without=[("nav", 2025)], add=[entry("nav", 2025, 8_000_000, holders="all")])
+    assert "nav_includes_minorities" in re_.price_nav(g, 2025, market(1)).notes
+
+
+def test_the_yield_of_an_owner_is_over_the_value_less_the_joint_ventures():
+    found = re_.operating_yield(merlin(), 2025, market(8_000_000_000))
+    # 8,000 + 4,967.543 - 1,214.945 - 500 million
+    percent(found, "3.55", 2)
+
+
+def test_distributions_without_the_record():
+    without = [("shareholder_distributions", 2025)]
+    g = merlin(without=without, raw={"2025": {OTHER_DISTRIBUTIONS: "-113065000"}})
+    gap(re_.distributions(g, 2025), "other_distributions_tagged:PaymentsOfOtherEquityInstruments")
+    assert re_.payout_epra(g, 2025).value is None
+    assert re_.distributions(merlin(without=without), 2025).value == D(123_316_000)
+    found = re_.distributions(merlin(without=without, lines=["dividends_paid"]), 2025)
+    assert found.value is None and "dividends_paid@2025" in found.reason, found
+
+
+# ---------------------------------------------------------------- a gap in any term is a gap
+
+@pytest.mark.parametrize("measure", [
+    "fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains"])
+def test_an_item_neither_recorded_nor_absent_is_a_gap_that_names_it(measure):
+    g = merlin(without=[(measure, 2025)])
+    gap(re_.property_operating_result(g, 2025), f"missing_input:{measure}@2025(item_not_recorded:{measure})")
+    for fn in (re_.net_debt_operating_result, re_.interest_cover_property, re_.result_on_property):
+        assert fn(g, 2025).value is None, fn.__name__
+
+
+@pytest.mark.parametrize(("name", "without", "lines", "culprit"), [
+    ("property_operating_result", [], ["ebit"], "ebit@2025"),
+    ("property_operating_result", [], ["da_total"], "da_total@2025"),
+    ("net_debt_operating_result", [("total_debt", 2025)], [], "total_debt_not_recorded"),
+    ("interest_cover_property", [], ["interest_expense_debt"], "interest_expense_debt@2025"),
+    ("debt_cost", [("average_debt_cost", 2025), ("total_debt", 2024)], [], "total_debt@2024"),
+    ("debt_due_3y_share", [("debt_due_3y", 2025)], [], "measure_not_recorded:debt_due_3y"),
+    ("debt_due_3y_share", [("total_debt", 2025)], [], "total_debt_not_recorded"),
+    ("fair_value_share", [("fair_value_change", 2025)], [], "item_not_recorded:fair_value_change"),
+    ("fair_value_share", [], ["pretax_profit"], "pretax_profit@2025"),
+    ("payout_epra", [("epra_earnings", 2025)], [], "measure_not_recorded:epra_earnings"),
+    ("diluted_shares_growth", [("diluted_shares", 2025)], [], "measure_not_recorded:diluted_shares"),
+])
+def test_each_metric_of_the_years_names_what_it_lacks(name, without, lines, culprit):
+    # a line that is not given at all is a line the filer does not tag
+    found = getattr(re_, name)(merlin(without=without, lines=lines), 2025)
+    assert found.value is None and culprit in found.reason, found
+
+
+def test_the_market_metrics_name_what_they_lack():
+    g = merlin(without=[("nav", 2025)])
+    assert "measure_not_recorded:nav" in re_.price_nav(g, 2025, market(1)).reason
+    g = merlin(lines=["associates_investments"])
+    assert "associates_investments@2025" in re_.operating_yield(g, 2025, market(1)).reason
+
+
+def test_the_investment_property_of_both_ends_is_needed():
+    g = merlin(raw={"2025": {IP: "11726972000"}})
+    assert "investment_property@2024" in re_.result_on_property(g, 2025).reason
+
+
+@pytest.mark.parametrize("effect", [None, "absent"])
+def test_without_a_change_of_value_recorded_the_basis_of_the_property_is_not_shown(effect):
+    add = [] if effect is None else [entry("fair_value_change", 2025, effect=effect)]
+    g = merlin(without=[("fair_value_change", 2025)], add=add)
+    gap(re_.result_on_property(g, 2025), "valuation_basis_not_shown")
+    mixed = merlin(kind=MIXED, without=[("fair_value_change", 2025)],
+                   add=[*add, entry("rent_result", 2025, 1)])
+    gap(re_.rent_yield(mixed, 2025), "valuation_basis_not_shown")
+
+
+def test_a_denominator_at_or_below_zero_is_not_meaningful():
+    loss = [entry("epra_earnings", 2025, -1)]
+    found = re_.payout_epra(merlin(without=[("epra_earnings", 2025)], add=loss), 2025)
+    assert (found.status, found.reason) == (Status.NOT_MEANINGFUL, "denominator<=0:epra_earnings")
+    found = re_.operating_yield(merlin(), 2025, market(-20_000_000_000))
+    assert found.reason == "denominator<=0:adjusted_ev_less_associates"
+
+
+def test_one_recorded_year_of_shares_is_no_growth():
+    gap(re_.diluted_shares_growth(merlin(without=[("diluted_shares", 2024)]), 2025),
+        "insufficient_history:needs_2_recorded_years")
+
+
+@pytest.mark.parametrize("name", ["operating_yield", "result_on_property"])
+def test_a_mixed_company_has_no_ratio_of_the_whole_over_the_property(name):
+    g = merlin(kind=MIXED)
+    args = (g, 2025, market(1)) if name == "operating_yield" else (g, 2025)
+    found = getattr(re_, name)(*args)
+    assert (found.status, found.reason) == (Status.NOT_MEANINGFUL, "mixed_company")
+
+
+@pytest.mark.parametrize("name", ["rent_yield", "development_return"])
+def test_an_owner_has_no_ratio_of_a_segment(name):
+    found = getattr(re_, name)(merlin(), 2025)
+    assert (found.status, found.reason) == (Status.NOT_MEANINGFUL, "not_mixed_company")
+
+
+# ---------------------------------------------------------------- Insur, frozen
+
+@pytest.fixture(scope="module")
+def insur(tmp_path_factory):
+    store, _, _ = _frozen("INSUR", INSUR_LEI, tmp_path_factory.mktemp("insur"))
+    cid = f"lei:{INSUR_LEI}"
+    return store.company(cid), store.facts(cid)
+
+
+INSUR_ENTRIES = [
+    entry("fair_value_change", 2025, 14_322, effect="raises"),
+    entry("fair_value_change", 2024, 8_587, effect="raises"),
+    entry("jv_result_in_operating_result", 2025, 8_003, effect="raises"),
+    entry("jv_result_in_operating_result", 2024, 3_167, effect="raises"),
+    entry("disposal_and_bargain_gains", 2025, 96, effect="raises"),
+    entry("disposal_and_bargain_gains", 2024, 406, effect="lowers"),
+    entry("total_debt", 2025, 235_110),
+    entry("total_debt", 2024, 255_305),
+    entry("debt_due_3y", 2025, 123_077),
+    entry("diluted_shares", 2023, value=18_484_456),
+    entry("diluted_shares", 2024, value=18_420_963),
+    entry("diluted_shares", 2025, value=18_335_482),
+    entry("rent_result", 2025, 15_651),
+    entry("development_result", 2025, 38_648),
+    entry("development_one_off_sales", 2025, 10_042, effect="raises"),
+    entry("development_one_off_sales", 2024, effect="absent"),
+    entry("development_inventory", 2024, 229_101),
+    entry("development_inventory", 2025, 160_842),
+    entry("nav", 2025, 421_206, holders="parent"),
+]
+
+
+def analysed(insur, kind, entries=INSUR_ENTRIES):
+    stored, facts = insur
+    return analyse(of_kind(stored, kind, entries), facts, None, FxBook({}), today=TODAY)
+
+
+def insur_grid(insur, kind=MIXED, without=()):
+    stored, facts = insur
+    entries = [e for e in INSUR_ENTRIES if (e["measure"], e["fiscal_year"]) not in without]
+    return Grid(facts, kind=kind, printed=printed(*entries), raw=stored.detail["real_estate"])
+
+
+@pytest.mark.parametrize(("year", "result", "net", "times", "cover", "share"), [
+    (2025, 34_058, 151_315, "4.4", "2.6", "28.7"),
+    (2024, 27_406, 199_915, "7.3", "1.7", "27.1")])
+def test_the_figures_of_insur(insur, year, result, net, times, cover, share):
+    g = insur_grid(insur)
+    thousands(re_.property_operating_result(g, year), result)
+    thousands(re_.blocks.net_debt(g, year), net)
+    near(re_.net_debt_operating_result(g, year), times)
+    near(re_.interest_cover_property(g, year), cover)
+    percent(re_.fair_value_share(g, year), share)
+
+
+def test_the_figures_of_insur_that_are_of_one_year(insur):
+    g = insur_grid(insur)
+    percent(re_.debt_cost(g, 2025), "5.4")
+    assert "total_debt@2023(total_debt_not_recorded)" in re_.debt_cost(g, 2024).reason
+    percent(re_.debt_due_3y_share(g, 2025), "52", 0)
+    percent(re_.development_return(g, 2025), "14.7")
+    percent(re_.diluted_shares_growth(g, 2025), "-0.4")
+    assert re_.diluted_shares_growth(g, 2025).detail == {"first_year": 2023, "last_year": 2025}
+    thousands(re_.distributions(g, 2025), 10_208)
+
+
+def test_a_missing_year_of_shares_in_the_middle_does_not_matter(insur):
+    found = re_.diluted_shares_growth(insur_grid(insur, without=[("diluted_shares", 2024)]), 2025)
+    percent(found, "-0.4")
+    assert found.detail == {"first_year": 2023, "last_year": 2025}
+
+
+def test_the_two_records_of_development_leave_the_figure_the_company_prints(insur):
+    g = insur_grid(insur)
+    result = re_.blocks.recorded(g, "development_result", 2025, "x").value
+    assert result - re_.blocks.recorded(g, "development_one_off_sales", 2025, "x").value == D(28_606_000)
+
+
+def test_development_return_needs_the_one_off_sales_recorded_or_absent(insur):
+    found = re_.development_return(insur_grid(insur, without=[("development_one_off_sales", 2025)]), 2025)
+    assert "item_not_recorded:development_one_off_sales" in found.reason
+
+
+@pytest.mark.parametrize(("measure", "year"), [
+    ("development_result", 2025), ("development_inventory", 2025), ("development_inventory", 2024)])
+def test_development_return_needs_its_segment(insur, measure, year):
+    found = re_.development_return(insur_grid(insur, without=[(measure, year)]), 2025)
+    assert f"measure_not_recorded:{measure}" in found.reason
+
+
+def test_rent_yield_needs_the_rent_of_the_segment(insur):
+    found = re_.rent_yield(insur_grid(insur, without=[("rent_result", 2025)]), 2025)
+    assert "measure_not_recorded:rent_result" in found.reason
+
+
+@pytest.mark.xfail(strict=True, reason="the opening balance at fair value (320,000) is restated: Task 5. "
+                                       "Read at cost (194,567) it gives 5.5 %")
+def test_the_rent_yield_of_insur(insur):
+    percent(re_.rent_yield(insur_grid(insur), 2025), "4.5")
+
+
+# ---------------------------------------------------------------- the block of the analysis
+
+IDS = ["property_operating_result", "net_debt_operating_result", "interest_cover_property", "debt_cost",
+       "debt_due_3y_share", "fair_value_share", "diluted_shares_growth", "distributions", "payout_epra",
+       "result_on_property", "rent_yield", "development_return"]
+
+
+def test_the_analysis_carries_the_block_of_a_company_of_real_estate(insur):
+    block = analysed(insur, MIXED)["real_estate"]
+    assert list(block["series"]) == IDS
+    assert list(block["market"]) == ["price_nav", "operating_yield"]
+    thousands_of = block["series"]["property_operating_result"]["2025"]["value"] / 1000
+    assert thousands_of == D(34_058)
+    assert block["series"]["distributions"]["2025"]["value"] == D(10_208_000)
+    assert block["market"]["operating_yield"]["reason"] == "mixed_company"
+    assert "quote_not_stored" in block["market"]["price_nav"]["reason"]
+
+
+def test_kind_and_also_swapped_give_the_same_block(insur):
+    assert analysed(insur, MIXED)["real_estate"] == analysed(insur, MIXED_SWAPPED)["real_estate"]
+
+
+def test_a_general_company_has_no_block_and_nothing_ruled_out(insur):
+    out = analysed(insur, GENERAL)
+    assert "real_estate" not in out
+    assert out["series"]["returns"]["roce"]["2025"].get("reason") != "kind_rule"
+
+
+@pytest.mark.parametrize("kind", [MIXED, OWNER])
+def test_what_is_not_shown_for_these_kinds_is_a_rule_and_not_a_gap(insur, kind):
+    out = analysed(insur, kind)
+    ruled = [out["series"]["returns"][n]["2025"] for n in ("roce", "roic", "roic_with_leases")]
+    ruled += [out["series"]["cash"][n]["2025"] for n in (
+        "maintenance_capex", "growth_capex", "fcf", "fcf_before_leases", "fcf_minus_sbc", "cash_conversion",
+        "fcf_normalised", "fcf_normalised_total_capex")]
+    ruled += [out["series"]["fcf_bridge"]["result"]["2025"]]
+    ruled += [out["series"]["growth"][n]["2025"] for n in ("fcf_normalised_yoy", "fcf_normalised_cagr3")]
+    ruled += [out["averages"]["roce"]["last5"], out["averages"]["roic"]["full"]]
+    ruled += [out["stability"]["roic"]["stdev"], out["market"]["ratios"]["ev_ebit"]]
+    ruled += [cell for key, cell in out["market"]["yields"].items()
+              if not key.startswith("fcf_simple_")]
+    ruled += [out["fcf_cash_means"]["fcf"]["last5"]]
+    for cell in ruled:
+        assert (cell["value"], cell["status"], cell["reason"]) == (None, "not_meaningful", "kind_rule"), cell
+    assert out["fcf_contrast"] is None
+    # what stays: nothing estimated, and the ratios of the whole group
+    assert out["series"]["cash"]["fcf_simple"]["2025"].get("reason") != "kind_rule"
+    assert out["series"]["returns"]["roe"]["2024"]["value"] is not None
+    assert out["market"]["ratios"]["per"].get("reason") != "kind_rule"
+
+
+def test_the_twelve_months_have_no_ev_ebit_for_these_kinds():
+    out = run(comp=of_kind(company(), OWNER), yearly=annual())["market"]
+    assert (out["ev_ebit_ltm"]["value"], out["ev_ebit_ltm"]["reason"]) == (None, "kind_rule")
+    assert run(comp=of_kind(company(), GENERAL))["market"]["ev_ebit_ltm"].get("reason") != "kind_rule"
+
+
+def test_merlin_frozen_the_block(tmp_path):
+    store, _, _ = _frozen("MERLIN", MERLIN_LEI, tmp_path)
+    cid = f"lei:{MERLIN_LEI}"
+    stored, facts = store.company(cid), store.facts(cid)
+    g = Grid(facts, kind=OWNER, printed=printed(*merlin_entries()), raw=stored.detail["real_estate"])
+    thousands(re_.property_operating_result(g, 2025), 399_472)
+    thousands(re_.blocks.net_debt(g, 2025), 3_752_598)

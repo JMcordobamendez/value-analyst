@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from valor.calc import Grid
+from valor.calc import signed as signed  # its callers import it from here
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.model import Fact
 from valor.owncash import SCALES, _pointed_at
@@ -144,15 +145,6 @@ class PrintedMeasure:
                 "definition_page": self.definition_page, "basis": self.basis, "appraiser": self.appraiser,
                 "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
                 "pdf_path": self.pdf_path, "reason": self.reason}
-
-
-def signed(entry: Mapping[str, Any]) -> Decimal:
-    """The figure with the sign ``--effect`` gave it (never the one of a tag or of the page): + raises,
-    - lowers, 0 absent. A figure with no effect is itself."""
-    if entry["effect"] == "absent":
-        return Decimal(0)
-    value = Decimal(entry["value"])
-    return -value if entry["effect"] == "lowers" else value
 
 
 def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:

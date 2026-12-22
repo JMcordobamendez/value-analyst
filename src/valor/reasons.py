@@ -319,6 +319,24 @@ FAMILIES: tuple[Family, ...] = (
     _note("xbrl_lag:", "el último informe aún no está en los datos XBRL", shown=False),
     _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
     _note("assumed_zero:", "tratada como 0", shown=False),
+    # ---- property owners and mixed companies (realestate.py, metrics/real_estate.py, printed.py)
+    _gap("total_debt_not_recorded", "sin deuda financiera total anotada para esa fecha o ejercicio "
+         "(`valor printed-measure`)"),
+    _gap("only_total_debt_recorded", "solo hay anotada la deuda total, que no separa la de largo plazo"),
+    _gap("item_not_recorded:", "partida sin anotar de la página impresa, ni como cifra ni como ausente "
+         "(`valor printed-measure`)"),
+    _gap("measure_not_recorded:", "cifra sin anotar de la página impresa (`valor printed-measure`)"),
+    _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
+         "cifra anotada, los dividendos pagados se quedarían cortos"),
+    _gap("average_debt_cost_printed", "la empresa imprime su coste medio de la deuda: se usa ese"),
+    _gap("not_mixed_company", "solo se calcula en una empresa que alquila y además promueve"),
+    _gap("mixed_company", "en una empresa que además promueve, el resultado del conjunto no se compara con "
+         "los inmuebles"),
+    _gap("valuation_basis_not_shown", "sin cambio de valor anotado en el año, no consta que los inmuebles "
+         "estén a valor razonable"),
+    _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
+    _note("printed_measure", "cifra anotada a mano de la página impresa"),
+    _note("nav_includes_minorities", "el valor neto de los activos impreso incluye los minoritarios"),
     # ---- the restatements table
     _gap("original_basis_unknown", "no se sabe en qué base estaba la cifra original"),
     _gap("original_value_not_recorded", "no se guardó la cifra original"),
@@ -407,6 +425,33 @@ DERIVED_NAMES_ES = {
     "capex_charged": "Capex restado",
     "fcf_contrast_ratio": "Cociente del FCF de caja y el normalizado",
     "own_cash": "Caja propia",
+    # property owners and mixed companies: the figures of their block and the ones recorded from the page
+    "property_operating_result": "Resultado operativo de los inmuebles",
+    "net_debt_operating_result": "Deuda neta / resultado operativo",
+    "interest_cover_property": "Cobertura de intereses con el resultado operativo",
+    "debt_cost": "Coste de la deuda", "debt_due_3y_share": "Deuda que vence en tres años sobre el total",
+    "fair_value_share": "Peso del cambio de valor en el resultado antes de impuestos",
+    "diluted_shares_growth": "Crecimiento anual de las acciones diluidas",
+    "distributions": "Reparto a los accionistas", "payout_epra": "Reparto sobre el beneficio EPRA",
+    "result_on_property": "Resultado sobre los inmuebles", "rent_yield": "Rentabilidad de las rentas",
+    "development_return": "Rentabilidad de la promoción",
+    "price_nav": "Precio / valor neto de los activos",
+    "operating_yield": "Rentabilidad operativa sobre el VE",
+    "investment_property": "Inversiones inmobiliarias",
+    "average_investment_property": "Inversiones inmobiliarias medias",
+    "average_total_debt": "Deuda total media",
+    "average_development_inventory": "Existencias de promoción medias",
+    "adjusted_ev_less_associates": "VE ajustado sin las participadas",
+    "total_debt": "Deuda financiera total", "fair_value_change": "Cambio de valor razonable",
+    "jv_result_in_operating_result": "Resultado de participadas dentro del operativo",
+    "disposal_and_bargain_gains": "Plusvalías de ventas y compras",
+    "debt_due_3y": "Deuda que vence en tres años",
+    "average_debt_cost": "Coste medio de la deuda", "epra_earnings": "Beneficio EPRA",
+    "shareholder_distributions": "Reparto a los accionistas", "rent_result": "Resultado del alquiler",
+    "development_result": "Resultado de la promoción",
+    "development_one_off_sales": "Ventas extraordinarias de la promoción",
+    "development_inventory": "Existencias de promoción", "nav": "Valor neto de los activos",
+    "diluted_shares": "Acciones diluidas",
     # the figures of the averages, of the twelve months and of the prior period (latest.py, returns.py)
     "average_capital_employed": "Capital empleado medio",
     "average_equity_attrib": "Patrimonio medio atribuido a la dominante",

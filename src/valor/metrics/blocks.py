@@ -13,7 +13,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
-from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing
+from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing, signed
 from valor.chart import load_chart
 from valor.debtsigns import (
     BALANCE,
@@ -151,11 +151,36 @@ def _no_balance_sheet(g: Grid, y: int) -> bool:
             and all(g.v(line, y).value is None for line in rows))
 
 
+TOTAL_DEBT = "total_debt"
+DEBT_LINES = ("st_debt", "lt_debt")  # the tagged ones
+TOTAL_DEBT_NOT_RECORDED = "total_debt_not_recorded"
+PRINTED_NOTE = "printed_measure"
+
+
+def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
+    """The figure ``valor printed-measure`` recorded for year ``y``, with the sign its effect gave it: read on
+    a page and quoted by hand, so a half-checked figure (P½) and always a judgement (J). Without a record it
+    is a gap with ``reason``."""
+    name = f"{measure}@{y}"
+    entry = g.recorded(measure, y)
+    if entry is None:
+        return missing(name, reason)
+    return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset({Flag.JUDGEMENT}),
+               notes=(PRINTED_NOTE,), inputs=(name,), detail={"printed_measure_id": entry["id"]})
+
+
 def financial_debt(g: Grid, y: int) -> Val:
-    """A component the filer does not tag is taken as 0 with a judgement flag and a note; with
-    no component tagged at all and interest expense on debt reported, it is a gap, not a zero; so it is,
-    whatever else is read, when the long-term debt shows in a concept no line reads (``unread_debt``)."""
+    """The total debt recorded from the page, when there is one for the year. A property owner or a mixed
+    company has no other: its tagged lines may hold a part only, so without a record it is a gap, and the
+    guard of the tagged lines is not asked.
+
+    For any other company, the lines. A component the filer does not tag is taken as 0 with a judgement flag
+    and a note; with no component tagged at all and interest expense on debt reported, it is a gap, not a
+    zero; so it is, whatever else is read, when the long-term debt shows in a concept no line reads
+    (``unread_debt``)."""
     name = f"financial_debt@{y}"
+    if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:
+        return replace(recorded(g, TOTAL_DEBT, y, TOTAL_DEBT_NOT_RECORDED), name=name)
     if (unread := unread_debt(g, y)) is not None:
         return missing(name, unread.reason)
     short, long_ = g.v("st_debt", y), g.v("lt_debt", y)

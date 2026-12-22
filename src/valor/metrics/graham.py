@@ -21,9 +21,16 @@ from valor.calc import Grid, Val, calc, div, missing
 from valor.fx import FxBook
 from valor.metrics import eur
 from valor.metrics import market as mk
-from valor.metrics.blocks import _judged, debt_interest_reported, unread_debt
+from valor.metrics.blocks import (
+    TOTAL_DEBT,
+    TOTAL_DEBT_NOT_RECORDED,
+    _judged,
+    debt_interest_reported,
+    unread_debt,
+)
 from valor.metrics.ratios import current_ratio
 from valor.model import INSUFFICIENT_HISTORY, NOT_TAGGED, Fact, Status
+from valor.realestate import kind_in
 from valor.store import Company, QuoteRow
 
 PASS, FAIL, UNKNOWN, COVERED = "pass", "fail", "unknown", "covered"
@@ -73,7 +80,11 @@ def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> 
 
 def _long_term_debt(g: Grid, y: int) -> Val:
     """The debt of the filer, with the guard ``blocks.debt_interest_reported``: a line that is not tagged is
-    taken as 0 (judged) unless the filer reports interest on its debt, which makes it a gap."""
+    taken as 0 (judged) unless the filer reports interest on its debt, which makes it a gap. For a company of
+    real estate it is a gap always: its tagged lines are not used and a recorded total is not split."""
+    if g.real_estate:
+        why = TOTAL_DEBT_NOT_RECORDED if g.recorded(TOTAL_DEBT, y) is None else "only_total_debt_recorded"
+        return missing(f"lt_debt@{y}", why)
     if (unread := unread_debt(g, y)) is not None:
         return unread
     found = g.v("lt_debt", y)
@@ -210,7 +221,8 @@ def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
 
 def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
            today: date, min_revenue_eur: Decimal = MIN_REVENUE_EUR) -> dict[str, Any]:
-    g = Grid(facts, (company.detail or {}).get("basis_events", ()))
+    g = Grid(facts, (company.detail or {}).get("basis_events", ()), kind=kind_in(company),
+             printed=(company.detail or {}).get("printed_measures"))
     if not g.years:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
     last = g.years[-1]

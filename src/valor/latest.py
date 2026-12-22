@@ -25,7 +25,9 @@ from valor.integrity import check_integrity
 from valor.metrics import blocks, ratios
 from valor.metrics import market as mk
 from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
+from valor.metrics.real_estate import KIND_RULE
 from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
+from valor.realestate import Kind, kind_in
 from valor.store import Company, QuoteRow
 
 NO_INTERIM = "no interim report after the last annual report"
@@ -350,7 +352,7 @@ def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
 
 
 def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
-             last_year: dict[str, Fact]) -> Grid | None:
+             last_year: dict[str, Fact], kind: Kind | None = None) -> Grid | None:
     """The interim balance sheet as a grid of its own. Two things a balance sheet cannot say are
     added so that the debt is judged as in the annual series: the interest expense on debt (the
     year to date, else the last fiscal year's), so that untagged debt with interest paid is a gap;
@@ -406,7 +408,8 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         if why:
             at, extra = rest, []
             extra.append(replace(row, detail={**(row.detail or {}), CARRIED_KEY: why}))
-    return Grid(_rekeyed([*at, *extra]), chart=chart)
+    # no records: the total recorded from the page is of the annual close (spec of real estate, C6)
+    return Grid(_rekeyed([*at, *extra]), chart=chart, kind=kind)
 
 
 def balance_sheet(grid: Grid | None, end: date) -> dict[str, Any]:
@@ -442,7 +445,9 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
         "per_cap_ltm": calc("per_cap_ltm", lambda cap, profit: div(cap, profit, "net_profit_ltm"),
                             m.cap, ltm["net_profit_attrib"]),
         "adjusted_ev": ev,
-        "ev_ebit_ltm": _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev),
+        "ev_ebit_ltm": (missing("ev_ebit_ltm", KIND_RULE, Status.NOT_MEANINGFUL)
+                        if kind_in(company).kind != "general" else
+                        _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev)),
         "ev_with_leases": ev_leases,
         "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases)}
     price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
@@ -549,7 +554,7 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
                                    ltm["cfo"], ltm["capex"],
                                    detail=_sources_of(ltm["cfo"], ltm["capex"]))
     last_year = {line: f for (line, year), f in annual_by.items() if year == last}
-    grid = _balance(interim, end, chart, ytd, last_year)
+    grid = _balance(interim, end, chart, ytd, last_year, kind_in(company))
     market = market_ltm(company, quote, fx, today, grid, ltm)
     return {
         **head, "available": True,

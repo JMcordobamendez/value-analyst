@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from valor.chart import Chart, load_chart
 from valor.marks import MARKET, caveats, mark_of
@@ -28,9 +28,15 @@ from valor.model import (
     Status,
 )
 
+if TYPE_CHECKING:
+    from valor.realestate import Kind
+
 __all__ = ["ASSUMED_ZERO", "DERIVED_IDENTITY", "DERIVED_SUM", "LABEL_COLLISION", "MARKET", "Grid",
            "NotMeaningful", "Val", "assumed_zero", "calc", "derived_note", "div", "from_fact", "missing",
-           "weakest"]
+           "signed", "weakest"]
+
+# year -> measure -> the entry ``printed.PrintedMeasure.as_entry`` gives (``valor printed-measure``)
+Printed = Mapping[int | str, Mapping[str, Mapping[str, Any]]]
 
 # The note of a line the filer does not tag, taken as 0 (``Grid.opt``).
 ASSUMED_ZERO = "assumed_zero:"
@@ -47,6 +53,15 @@ LABEL_COLLISION = "label_collision"
 # From the most to the least trusted among the statuses a figure with a value can have.
 STRENGTH = (Status.OFFICIAL, Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE,
             Status.OFFICIAL_INCONSISTENT)
+
+
+def signed(entry: Mapping[str, Any]) -> Decimal:
+    """The figure of a recorded measure with the sign ``--effect`` gave it (never the one of a tag or of the
+    page): + raises, - lowers, 0 absent. A figure with no effect is itself."""
+    if entry["effect"] == "absent":
+        return Decimal(0)
+    value = Decimal(entry["value"])
+    return -value if entry["effect"] == "lowers" else value
 
 
 def weakest(statuses: Iterable[Status]) -> Status:
@@ -185,7 +200,9 @@ class Grid:
 
     def __init__(self, facts: Iterable[Fact], basis_events: Sequence[Mapping[str, Any]] = (),
                  chart: Chart | None = None, *, standard: str | None = None,
-                 possible_adjustments: Mapping[str, Sequence[Mapping[str, str]]] | None = None):
+                 possible_adjustments: Mapping[str, Sequence[Mapping[str, str]]] | None = None,
+                 kind: Kind | None = None, printed: Printed | None = None,
+                 raw: Mapping[str, Mapping[str, str]] | None = None):
         annual = [f for f in facts if Flag.INTERIM not in f.flags]
         self._facts: dict[tuple[str, int], Fact] = {}
         for f in annual:
@@ -195,6 +212,10 @@ class Grid:
             self._facts[key] = f
         self._chart = chart
         self.standard = standard  # "ifrs-full", "us-gaap" or None: the company's, not a line's
+        self.kind = kind  # ``realestate.kind_in``; None reads as general
+        self._printed = {int(year): entries for year, entries in (printed or {}).items()}
+        # ``company.detail["real_estate"]``: year -> concept -> figure, tags no chart line holds
+        self.raw = {int(year): figures for year, figures in (raw or {}).items()}
         # fiscal year -> the concepts of its filings no line reads whose name may be an adjustment (A1)
         self._possible = {int(year): [dict(e) for e in entries]
                           for year, entries in (possible_adjustments or {}).items()}
@@ -274,6 +295,15 @@ class Grid:
         self.v(line, year)  # a typo must fail loudly
         fact = self._facts.get((line, year))
         return {} if fact is None else fact.detail or {}
+
+    @property
+    def real_estate(self) -> bool:
+        """A property owner or a mixed company: its tagged debt is not read (spec of real estate, C6)."""
+        return self.kind is not None and self.kind.kind != "general"
+
+    def recorded(self, measure: str, year: int) -> Mapping[str, Any] | None:
+        """The entry in force of a printed measure for a year, or None."""
+        return self._printed.get(year, {}).get(measure)
 
     def possible(self, y: int, term: str) -> list[str]:
         """The concepts of year ``y`` that no line reads and whose name says they may be of ``term``."""
