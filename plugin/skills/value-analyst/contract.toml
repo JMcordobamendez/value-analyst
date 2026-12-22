@@ -88,13 +88,15 @@ errors = ["not_fetched", "ambiguous", "stale_data", "usage"]
 
 [commands.compare]
 reads = ["companies", "rows", "not_covered"]
-errors = ["not_fetched", "ambiguous", "stale_data"]
+errors = ["not_fetched", "ambiguous", "stale_data", "kind_not_comparable"]
+modules = ["compare.py"]
 
 [commands.report-tables]
 reads = ["order", "tables", "legend", "run"]
 optional_reads = ["latest_note", "kept_from_run"]  # without an interim report; over an existing run
-errors = ["run_of_another_company", "run_file", "no_data", "not_fetched", "stale_data", "usage", "ambiguous"]
-modules = ["analysis.py"]
+errors = ["run_of_another_company", "run_file", "no_data", "not_fetched", "stale_data", "usage", "ambiguous",
+          "kind_undecided", "kind_not_comparable"]
+modules = ["analysis.py", "compare.py"]
 
 [commands.snapshot]
 reads = ["id", "tier", "stale", "published"]
