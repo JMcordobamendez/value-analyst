@@ -35143,3 +35143,131 @@ old = "    if reason := g.crossed(years[0], last, (\"eps_diluted\",)):"
 new = "    if reason := None:"
 tests = ["tests/test_restated.py"]
 note = "Graham grows EPS across the change"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "    if kind.kind == GENERAL:\n        return accounts\n"
+new = "    if True:\n        return accounts\n"
+tests = ["tests/test_report_real_estate.py"]
+note = "the partial tagged debt is shown for a property company"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "for line, v in identity[key].items() if line not in TAGGED_DEBT}"
+new = "for line, v in identity[key].items()}"
+tests = ["tests/test_report_real_estate.py"]
+note = "the Ficha keeps the figures of the tagged debt"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/keyfigures.py"
+old = "    if analysis.get(\"real_estate\"):\n        return real_estate_rows("
+new = "    if False:\n        return real_estate_rows("
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a property company gets the general first page"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/keyfigures.py"
+old = "all_holders = nav is not None and nav[\"holders\"] == \"all\""
+new = "all_holders = False"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a net asset value with the minorities inside is not said"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "Decimal(fv[\"value\"]) <= Decimal(pretax[\"value\"]):"
+new = "True:"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a revaluation above the profit is said to be part of it"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "return cell if cell and Decimal(cell[\"value\"]) > 0 else None"
+new = "return cell"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a loss of value is said not to have come in as cash"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "share = (Decimal(due[\"value\"]) - amount) / Decimal(total[\"value\"])"
+new = "share = Decimal(due[\"value\"]) / Decimal(total[\"value\"])"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the extended debt is not taken out of what falls due"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "said.append(sentence + (COMPANY_ROW_SENTENCE if recorded(\"ltv\") else \"\"))"
+new = "said.append(sentence + COMPANY_ROW_SENTENCE)"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a row with no figure is called the company's"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "return sorted(years), sorted(y for y in years if flows and y < min(flows))"
+new = "return sorted(years), []"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a year in two criteria is not said"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "not_its = OWNER_RETURNS if block[\"mixed\"] else MIXED_RETURNS"
+new = "not_its = ()"
+tests = ["tests/test_report_real_estate.py"]
+note = "a company is given the returns of the other kind"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "    footnotes += [reasons.cell_sentence(code) for code in cell[\"checks\"]]\n"
+new = ""
+tests = ["tests/test_report_real_estate.py"]
+note = "what a record says against the tags is not said"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/metrics/real_estate.py"
+old = "if g.real_estate or measure == blocks.TOTAL_DEBT:"
+new = "if True:"
+tests = ["tests/test_report_real_estate.py"]
+note = "a general company refers to every record"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/references.py"
+old = "for key, label, kind in PROPERTY_MARKET_ROWS if analysis.get(\"real_estate\") else ():"
+new = "for key, label, kind in ():"
+tests = ["tests/test_report_real_estate.py"]
+note = "the note cannot quote the price over the net asset value"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/cli.py"
+old = "    if kind.candidate:  # nothing is written"
+new = "    if False:  # nothing is written"
+tests = ["tests/test_report_real_estate.py"]
+note = "an undecided company gets a report"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/compare.py"
+old = "if kind_in(e.company).kind != GENERAL]:"
+new = "if False]:"
+tests = ["tests/test_report_real_estate.py"]
+note = "property companies are compared on ratios of another business"
+
+[[mutation]]
+task = "re-6"
+file = "src/valor/report.py"
+old = "        said += f\" J (respondido a mano: "
+new = "        said += f\" (respondido a mano: "
+tests = ["tests/test_report_real_estate.py"]
+note = "a kind answered by hand is not marked a judgement"

@@ -41,6 +41,7 @@ from valor.report import (
     restatements_tables,
     unknowns_tables,
     without_tagged_debt,
+    without_tagged_identity,
 )
 from valor.runfile import restated_figures
 from valor.store import Company
@@ -170,6 +171,15 @@ def test_a_restated_debt_line_is_left_out_of_the_restatements_too():
         assert restated_figures(left) == [] and restatements_tables(left) == {}
 
 
+def test_the_ficha_says_nothing_of_the_tagged_debt():
+    lines = {line: {2024: "x"} for line in (*TAGGED, "inventories")}
+    identity = {"concept_changes": lines, "also_reported": lines}
+    for kind in (OWNER, MIXED):
+        left = without_tagged_identity(identity, kind)
+        assert [list(left[key]) for key in ("concept_changes", "also_reported")] == [["inventories"]] * 2
+    assert without_tagged_identity(identity, GENERAL) == identity
+
+
 # ---- the tables of the block and of the recorded figures, and their references (E3) ----------------
 
 def references_of(analysis):
@@ -246,6 +256,7 @@ def test_the_references_of_a_property_company(insur):
     assert refs["printed.ltv"]["values"]["2025"]["text"] == "31,5 % P½J"
     assert refs["printed.diluted_shares"]["values"]["2025"]["text"] == "18,3 M acc. P½J"
     assert refs["metric.property_operating_result"]["values"]["2025"]["value"] == "34058000.0"
+    assert {"market.price_nav", "market.operating_yield"} <= set(refs)
     assert refs["market.price_nav"]["values"]["current"]["value"] is None
     assert refs["market.operating_yield"]["values"]["current"]["reason"] == "mixed_company"
     assert "metric.result_on_property" not in refs and "metric.rent_yield" in refs
