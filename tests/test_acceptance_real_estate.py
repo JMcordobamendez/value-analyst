@@ -1,8 +1,7 @@
 """The acceptance criteria of the real-estate spec (section «Acceptance»), through the command line.
 
 The records are typed as a person types them, against small PDFs made for the test that hold the passage of
-the original at its page number. Merlin's accounts are not frozen: criterion 1 uses synthetic tagged facts
-that carry the figures of the spec, and a test on the frozen files that is skipped while they are missing.
+the original at its page number. Criterion 1 runs on Merlin's frozen tagged reports (2020 to 2025).
 Criterion 6 (the general companies do not move) is ``tests/test_report_baseline.py``.
 """
 

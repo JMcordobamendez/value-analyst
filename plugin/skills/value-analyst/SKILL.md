@@ -1,6 +1,6 @@
 ---
 name: value-analyst
-description: Analyse a listed company that is not a bank, an insurer or a fund, European property companies (SOCIMIs, owners, developers with rented property) included, with value-investing criteria (Lynch, Graham, Dorsey, Buffett/Munger/Fisher, competition) on top of the deterministic `valor` engine, and deliver a checked Spanish note and PDF with no price target and no verdict. Use when Josemi asks to analyse a company, to interrogate an existing note, or to review the PDF of a report.
+description: Analyse a listed company that is not a bank, an insurer or a fund, European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, with value-investing criteria (Lynch, Graham, Dorsey, Buffett/Munger/Fisher, competition) on top of the deterministic `valor` engine, and deliver a checked Spanish note and PDF with no price target and no verdict. Use when Josemi asks to analyse a company, to interrogate an existing note, or to review the PDF of a report.
 ---
 
 # value-analyst
@@ -75,6 +75,9 @@ Each step names the command it runs; the fields and codes written after a comman
      annual reports are at the national officially appointed mechanism (CNMV, AMF, the FCA's National
      Storage Mechanism, AFM, Consob, the Unternehmensregister), and on the company's own investor-relations
      website: tell Josemi, and with his word import them as PDF as `references/pdf.md` says.
+   - **A property company with no ESEF report is out of scope in this phase: stop and tell Josemi** (a SOCIMI
+     or a developer outside the regulated market, or one `valor find` only knows by name). Its kind and its
+     figures are told from the ESEF report: do not import it as PDF.
    - If `ambiguous` is true, show Josemi the `candidates[].name` with their `candidates[].tickers` or their
      LEI and ask. Never choose. If `more` is true GLEIF has more candidates than the list shows: say the
      list is not whole. A European company with a 20-F is often both: an SEC candidate and an ESEF one
@@ -135,7 +138,8 @@ Each step names the command it runs; the fields and codes written after a comman
    of its 20-F (only the CIK crosses, never an LEI or an ISIN). It shows the main source and the result
    of the comparison, not why that source is the main one: copy the table as it is.
 
-   **The kind of a European company.** The answer of an ESEF `fetch` has `kind`. A `kind.candidate` that is
+   **The kind of a European company.** A European company stored before has no kind: run `valor fetch` on it
+   again before the tables. The answer of an ESEF `fetch` has `kind`. A `kind.candidate` that is
    not empty means the rule cannot tell. Read revenue and profit by segment in the latest annual report and
    answer `valor fetch <LEI> --kind <main> --also <second> --kind-reason "<pasaje y página>"`. The main
    business is the one with more revenue and profit; when they disagree, the one with more profit without

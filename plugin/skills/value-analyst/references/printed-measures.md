@@ -44,9 +44,9 @@ and marks them as printed.
   just above it, as one passage that runs as the page does.
 - A refused quotation: `valor pdf-text "<pdf>" --page <N>` prints the page as it is compared. A page of two
   columns comes interleaved: quote one line.
-- To take one back: `valor printed-measure <company> remove <id>`, then `valor report-tables` again. A
-  `diluted_shares` that a share count was checked against is not removed while the count stands
-  (`printed_measure_backs_share_count`): take the count back first.
+- To take one back: `valor printed-measure <company> remove <id>`. A `diluted_shares` that a share count was
+  checked against is not removed while the count stands (`printed_measure_backs_share_count`): take the count
+  back first. After a removal, `valor report-tables` again.
 
 `epra_earnings`, `shareholder_distributions` and `diluted_shares` need no definition; `diluted_shares` goes in
 the scale the page prints its count in.
