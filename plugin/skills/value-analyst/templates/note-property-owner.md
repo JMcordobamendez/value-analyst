@@ -2,8 +2,9 @@ Pieces that `note.md` takes for a property company. Each goes at the end of the 
 heading, except the first. The text in English stays out of the note.
 
 In section 4, «la rentabilidad del capital» is here the yield on the property against the cost of the debt.
-The rows that the general tables say are left out by rule are not looked for, and the `fcf_bridge` marker is
-deleted.
+The rows that the general tables say are left out by rule are not looked for, and the `fcf_bridge` and `compare`
+markers are deleted. In «Último periodo» of the summary the change of EBIT holds changes of value: give instead
+the change of the rents (and, if it also develops, of the homes delivered), quoted from the interim report.
 
 **Resumen**, in place of the line «De qué depende»:
 

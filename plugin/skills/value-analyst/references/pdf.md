@@ -16,8 +16,9 @@ you never make one pass.
 - A prospectus (`kind` is `prospectus`) only for the years that are not in an annual report. Its header
   says `carve_out` `true` only for the pre-listing combined statements of a spun-off company (see
   `report.carve_out` below); a prospectus of another kind of listing has `carve_out` `false`.
-- Never import a PDF of a company whose XBRL data is already complete, except for the `note_only` gaps and
-  for the years before the XBRL begins.
+- Never import a PDF of a company whose XBRL data is already complete, except for the `note_only` gaps, for the
+  years before the XBRL begins and for an interim report later than the last annual report (with that of the
+  same period of the year before).
 - PDF import is for the companies of the European Union, Norway, Iceland, Liechtenstein, Great Britain and
   Switzerland. An SEC company has no ISIN stored, so `valor pdf-import` refuses its report
   (`report_of_another_company`): its figures come from the SEC alone. Never import a report of an SEC

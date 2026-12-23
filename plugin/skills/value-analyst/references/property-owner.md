@@ -17,7 +17,7 @@ is left for the shareholder after keeping the rent, and whether each share has m
 |---|---|
 | Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains`, `debt_due_3y`, `diluted_shares` (the latest year and the oldest whose report can be opened, five years back or more if possible) |
 | If printed | `nav` (the total, the parent's: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share` |
-| When `distributions` is a gap | `shareholder_distributions`: part of the payment was a return of share premium |
+| When `distributions` is a gap, or the cash flow statement shows money returned to the shareholders besides dividends (share premium, capital) | `shareholder_distributions`: **everything** paid to the shareholders in the year, dividends included; two rows of the statement are two `--part` |
 
 EPRA puts its measures in one table with their pages; the bridges behind it are what you read.
 
@@ -26,7 +26,9 @@ EPRA puts its measures in one table with their pages; the bridges behind it are 
 Tables `metrics_real_estate` and `printed_measures`. The figures that carry the argument:
 
 - `property_operating_result`: the operating result plus depreciation, without revaluation, sales of fixed assets or joint
-  ventures. Do not call it recurring: other one-off sales may be inside. It is **after overheads**: `operating_yield` is not a cap rate, and it will be below the yield the appraiser quotes.
+  ventures. Do not call it recurring: other one-off sales may be inside. It is **after overheads** and its base is the price the market pays
+  (EV): `operating_yield` is not a cap rate nor the appraiser's yield, and at a deep discount to net asset value
+  it can come out above it. Do not compare them as like with like.
 - `operating_yield` (with `result_on_property`, only where the company does not also develop) against the cost
   of money. The property under `result_on_property` holds works and land not let yet. The average cost is the
   past: against it a new building may look profitable and lose money. Compare with **what the company would

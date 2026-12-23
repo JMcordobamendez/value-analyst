@@ -19,7 +19,8 @@ and marks them as printed.
 - `--negative` when the figure is a loss or a net cash (`company_net_debt`, `epra_earnings`, `rent_result`,
   `development_result`, `development_margin`).
 - `--effect raises|lowers|absent` for `fair_value_change`, `jv_result_in_operating_result`,
-  `disposal_and_bargain_gains` and `development_one_off_sales`; `absent` takes `--page` and a passage, no figure.
+  `disposal_and_bargain_gains` and `development_one_off_sales`; `absent` takes `--page` and a passage: no
+  `--value`, no `--scale` and no definition.
 - `--part`, two to eight times, in place of `--value` and `--page`, for a figure printed in pieces (the debt due in
   the next three years, for one), each with its page and passage: `--part "31400@42"`. The engine adds; you do
   not. Where the tables use different units, each part says its own: `"205000@42:thousands"`,
@@ -27,16 +28,17 @@ and marks them as printed.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
   `nav`, `nav_per_share`, `occupancy`, `development_inventory` and `order_book`.
-- `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`, for `nav` and `nav_per_share`;
-  `--holders parent|all`, for `nav`. The price buys the parent's part: record the figure attributable to the
-  parent when it is printed, often in a footnote.
-- `--later "<figure>@<page>"`, `--later-quote`, `--later-page` and `--later-until <year>`, for `debt_due_3y`: a
-  debt inside the figure whose maturity was extended after the close beyond the three years (if the new date is
-  still within them, there is nothing to say). Look in the note of subsequent events and in that of the debt.
-- `--url` (the address the PDF was downloaded from) with `--published`: always, in every record of a PDF that came
-  from the web. It is what stores the text of the report: without it in any record of that PDF, the note cannot
-  quote its pages (`valor check-note` gives `citation_text_missing`). The note cites them as `«…» [cita: <pdf_sha256>, p. <N>]`, with the
-  sha256 as the sources table shows it and N the page of the PDF.
+- `nav` and `nav_per_share` require `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`; `nav`
+  also requires `--holders parent|all`, and no other measure takes it. The price buys the parent's part: record
+  the figure attributable to the parent when it is printed, often in a footnote.
+- `--later "<figure>@<page>"`, `--later-quote`, `--later-page` and `--later-until <year>`, for `debt_due_3y`:
+  a debt inside the figure whose maturity was extended after the close beyond the three years (if the new date
+  is still within them, there is nothing to say). Look in the note of subsequent events and in that of the
+  debt. Its figure has to be in a `--quote` and the new year in `--later-quote`.
+- `--url` (the address the PDF was downloaded from) with `--published`: always, in every record of a PDF that
+  came from the web. It is what stores the text of the report: if no record of that PDF carries it, the note
+  cannot quote its pages (`valor check-note` gives `citation_text_missing`). The note cites them as
+  `«…» [cita: <pdf_sha256>, p. <N>]`, with the sha256 as the sources table shows it and N the page of the PDF.
 - The rules of a passage are those of a share count. A refusal says what to fix; never trim a passage to pass.
 - A table row with fewer than three words is refused alone: quote it together with the header or the rows printed
   just above it, as one passage that runs as the page does.
@@ -44,8 +46,8 @@ and marks them as printed.
   columns comes interleaved: quote one line.
 - To take one back: `valor printed-measure <company> remove <id>`, then `valor report-tables` again.
 
-The other measures are `epra_earnings`, `shareholder_distributions` and `diluted_shares` (in the scale the page
-prints the count in).
+`epra_earnings`, `shareholder_distributions` and `diluted_shares` need no definition; `diluted_shares` goes in
+the scale the page prints its count in.
 
 Two examples, of an invented company:
 
@@ -61,10 +63,14 @@ Two examples, of an invented company:
 
 ## The order
 
+This is the order of a property company. An ordinary company records only `total_debt`, and only where step 3
+of the workflow says.
+
 1. **`total_debt`**, for the latest year and the one before. It is the only debt the engine will use here. Take the
    total of the note of financial liabilities, **without lease liabilities**: bank loans, bonds, notes, credit
    lines and accrued interest, current and not. **Not** trade payables, tenants' deposits or derivatives, even if a line called «Total debt» holds them. Check that it is the sum
-   of its table, and look at the balance sheet for a debt line the note leaves out.
+   of its table, and look at the balance sheet for a debt line the note leaves out. The nominal amount goes in
+   `--reason`.
 2. **The three items of the operating result**, for the two latest years:
    `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains` (property and other fixed assets sold,
    a company bought below its book value). `--effect raises` if it increased the operating result, `lowers` if it reduced it. Read it in the income
@@ -79,15 +85,18 @@ Two examples, of an invented company:
 
 Often more than one page prints something that could be taken.
 
-- `total_debt`: at amortised cost, from the note of the accounts; the nominal amount goes in `--reason`.
-- `debt_due_3y`: principal by year of maturity, from the note of the debt. A table of undiscounted contractual
-  flows includes interest: use it only when there is no other, and say so beside the figure. Look for a second
-  table before taking the first. What falls due in the first year is usually printed elsewhere.
-- With `--later`, its figure has to be in a `--quote` and the new year in `--later-quote`.
+- `total_debt`: at amortised cost, from the note of the accounts.
+- `debt_due_3y`: principal by year of maturity, from the note of the debt. Its table by year often starts in
+  the second year: the first is the current debt that really falls due within twelve months (not loans shown as
+  current that fall due later). A table of undiscounted contractual flows includes interest: use it only when
+  there is no other, and say it in `--reason` and in the note. Look for a second table before taking the first.
 - `ltv`: the company's own, on the consolidated perimeter. Another that it headlines is said in the note, with
   its page.
 - `jv_net_debt_share`: an amount, the company's part of the net debt of its joint ventures.
-- `rent_result`: without changes of value.
+- `development_result`: the operating result of the development segment (before financial result and tax),
+  with its sales of land and whole premises inside; not its net margin, its profit before tax or its net profit.
+- `rent_result`: what the rents leave before financial result and tax, without changes of value and without
+  gains on sales of property: the segment's adjusted EBITDA when the report prints it.
 - `development_margin`: homes only, after selling costs (the net margin), not the gross one.
 - A `--definition` says what is counted and what is not: a sentence of five words or more, never one of the
   `--quote` of the record. Only one goes in: what a second footnote says goes in `--reason`.

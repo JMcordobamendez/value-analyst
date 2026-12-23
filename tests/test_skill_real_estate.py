@@ -142,9 +142,10 @@ def test_the_percentages_of_the_guide_are_the_fractions_of_the_catalogue():
 
 def test_the_guide_says_which_of_the_figures_on_the_pages_to_take():
     text = flat(REFERENCES["printed-measures"], "## Which figure", "## Before recording")
-    for words in ("amortised cost", "nominal", "`--reason`", "by year of maturity", "undiscounted",
+    assert "nominal amount goes in `--reason`" in flat(REFERENCES["printed-measures"])
+    for words in ("amortised cost", "`--reason`", "by year of maturity", "undiscounted",
                   "includes interest", "a second table", "consolidated", "without changes of value",
-                  "after selling costs", "not the gross", "`--later-quote`",
+                  "after selling costs", "not the gross",
                   "what is counted and what is not"):
         assert words in text, words
     assert "`tag_sign_differs`, when the effect you typed is the one the page shows, change nothing" in flat(
@@ -153,7 +154,8 @@ def test_the_guide_says_which_of_the_figures_on_the_pages_to_take():
 
 def test_only_the_two_latest_years_are_closed_and_the_history_is_counted_by_its_data():
     step = flat(SKILL / "SKILL.md", *STEP_THREE)
-    for words in ("the two latest years", "`diluted_shares`", "five years", "earlier gaps are said"):
+    for words in ("the two latest years", "`diluted_shares`", "five years", "as do earlier gaps",
+                  "They are said, not closed"):
         assert words in step, words
     assert "shows no gap for a reason" not in step
     assert "years with data" in flat(SKILL / "SKILL.md", *STEP_TWO)
@@ -169,13 +171,14 @@ def test_step_two_settles_the_main_business_and_the_language_of_the_reason():
 def test_an_interim_report_of_an_esef_company_is_looked_for_and_not_presumed_missing():
     step = flat(SKILL / "SKILL.md", *STEP_TWO)
     for words in ("investors' page", "later than the last annual report", "`references/pdf.md`",
-                  "`latest_note` that only says that none is stored"):
+                  "`latest_note` that, whatever its words, only means that none is stored"):
         assert words in step, words
     assert "no interim report after the last annual one" not in flat(SKILL / "references" / "writing.md")
 
 
 def test_what_does_not_apply_to_a_property_company_is_said_before_it_is_looked_for():
-    assert "pass no `--fcf-window`" in flat(SKILL / "SKILL.md", "4. **Classify", "5. **The figures.**")
+    four = flat(SKILL / "SKILL.md", "4. **Classify", "5. **The figures.**")
+    assert "pass neither `--fcf-window` nor `--lynch`" in four
     head = flat(PIECES["note-property-owner"], end="**Resumen**")
     for words in ("yield on the property against the cost of the debt", "`fcf_bridge`", "left out by rule"):
         assert words in head, words
@@ -191,9 +194,51 @@ def test_the_share_count_on_two_pages_and_the_page_commands_have_their_syntax():
 
 def test_the_summary_of_a_property_company_and_its_untagged_leases():
     summary = flat(SKILL / "references" / "writing.md", "## The summary", "Three rules for the prose")
-    assert "up to eleven rows" in summary and "only with a quote" in summary
+    assert "up to twelve rows" in summary and "only with a quote" in summary
     text = flat(REFERENCES["property-owner"])
     assert "«tratada como 0»" in text and "note of leases" in text
+
+
+def test_a_property_company_is_reported_without_peers_and_section_8_is_still_written():
+    step = flat(SKILL / "SKILL.md", "5. **The figures.**", "6. **The qualitative part.**")
+    for words in ("A property company is not compared yet", "without `--peers`", "no `valor compare`",
+                  "`kind_not_comparable`", "three to five competitors",
+                  "write section 8 from quoted passages", "delete the `compare` marker",
+                  "do not give a property company to `valor report-tables`"):
+        assert words in step, words
+    head = PIECES["note-property-owner"].read_text(encoding="utf-8").split("**Resumen**")[0]
+    assert "`compare` markers are deleted" in " ".join(head.split())
+
+
+def test_step_three_is_done_without_a_third_year():
+    step = flat(SKILL / "SKILL.md", *STEP_THREE)
+    for words in ("no gap in the latest year that a record of this step", "recorded for the two latest years",
+                  "a figure that needs a third year stays a gap", "`debt_cost`", "`development_return`",
+                  "`diluted_shares_growth`"):
+        assert words in step, words
+    assert "shows for those two years no gap" not in step
+
+
+def test_the_recorded_distributions_are_everything_paid_and_not_the_return_alone():
+    text = flat(REFERENCES["property-owner"], "## Measures to record", "## What the engine gives")
+    for words in ("besides dividends", "**everything** paid to the shareholders", "dividends included",
+                  "two `--part`"):
+        assert words in text, words
+
+
+def test_the_guide_says_which_line_of_a_segment_is_each_result():
+    text = flat(REFERENCES["printed-measures"], "## Which figure", "## Before recording")
+    for words in ("`development_result`: the operating result of the development segment",
+                  "not its net margin", "`rent_result`: what the rents leave before financial result and tax",
+                  "adjusted EBITDA"):
+        assert words in text, words
+
+
+def test_the_rent_yield_of_a_segment_and_the_yields_beside_the_appraisers_are_qualified():
+    developer = flat(REFERENCES["homebuilder"], "## What the engine gives", "## How to read it")
+    assert "serves only if they let no property" in developer and "record no `rent_result`" in developer
+    owner = flat(REFERENCES["property-owner"], "## What the engine gives", "## How to read it")
+    assert "it can come out above it" in owner and "it will be below the yield" not in owner
 
 
 def test_shares_across_a_split_are_not_mixed():

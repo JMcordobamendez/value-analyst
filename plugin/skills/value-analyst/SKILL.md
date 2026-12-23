@@ -135,23 +135,25 @@ Each step names the command it runs; the fields and codes written after a comman
    of its 20-F (only the CIK crosses, never an LEI or an ISIN). It shows the main source and the result
    of the comparison, not why that source is the main one: copy the table as it is.
 
-   **The kind of a European company.** The answer of an ESEF `fetch` has `kind`. A `kind.candidate` that is not
-   empty means the rule cannot tell. Read revenue and profit by segment in the latest annual report and answer
-   `valor fetch <LEI> --kind <main> --also <second> --kind-reason "<pasaje y página>"`. The main business is
-   the one with more revenue and profit; when they disagree, the one with more profit without changes of
-   value. The order changes no figure. The reason is printed in the note: write it in Spanish, with its
-   accents. The values are `property_owner` and `developer`; `--also none` says there is one business only,
-   and `--kind general` an ordinary company. The same options correct a kind the rule got wrong,
+   **The kind of a European company.** The answer of an ESEF `fetch` has `kind`. A `kind.candidate` that is
+   not empty means the rule cannot tell. Read revenue and profit by segment in the latest annual report and
+   answer `valor fetch <LEI> --kind <main> --also <second> --kind-reason "<pasaje y página>"`. The main
+   business is the one with more revenue and profit; when they disagree, the one with more profit without
+   changes of value. The order changes no figure. The reason is printed in the note: write it in Spanish, with
+   its accents. The values are `property_owner` and `developer`; `--also none` says there is one business
+   only, and `--kind general` an ordinary company. The same options correct a kind the rule got wrong,
    `valor fetch <LEI> --kind auto` hands it back to the rule, and `kind_refused` says the pair makes no kind.
    `kind_not_ready` is a developer that lets no property: tell Josemi before going on with it as an ordinary
-   company. Until a candidate is answered, `valor report-tables` stops with `kind_undecided`. When `kind.kind`
-   or `kind.also` is `property_owner`, read `references/property-owner.md` now; when it is `developer`,
+   company (to go on: `valor fetch <LEI> --kind general --kind-reason "<pasaje y página>"`). Until a candidate
+   is answered, `valor report-tables` stops with `kind_undecided`. When `kind.kind` or `kind.also` is
+   `property_owner`, read `references/property-owner.md` now; when it is `developer`,
    `references/homebuilder.md` too; for either, `references/printed-measures.md`. Step 2 is done when the kind
    is answered and those files are read.
 
    **A later half-year.** The register of an ESEF company holds annual reports, and `valor report-tables`
-   gives a `latest_note` that only says that none is stored. Look on the investors' page of the company for an
-   interim report later than the last annual report, and import it as `references/pdf.md` says.
+   gives a `latest_note` that, whatever its words, only means that none is stored. Look on the investors' page
+   of the company for an interim report later than the last annual report, and import it as
+   `references/pdf.md` says.
 3. **Resolve the gaps.** `valor gaps <TICKER>`. If the primary source in `cross_check.primary` is the
    SEC one, the analysis reads the 20-F: `primary_gaps` of that answer names its company (`sec:<CIK>`), and
    the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name; an
@@ -174,7 +176,8 @@ Each step names the command it runs; the fields and codes written after a comman
      `--semantic` when it changes what the figure means, `--sign -1` for an outflow tagged positive), then
      `valor fetch <TICKER>` again (an ESEF filer: its LEI or that ticker). If the evidence is not enough,
      leave the gap: it is «no lo sé».
-   - A debt gap may name concepts: `valor gaps <TICKER>` lists them, with their amounts, in
+   - (A property company skips this: its debt is the recorded `total_debt`, and its debt lines are never
+     overridden.) A debt gap may name concepts: `valor gaps <TICKER>` lists them, with their amounts, in
      `debt_concepts_unread`. Either no line reads them (`not_tagged_but_debt_concept_unread`, or
      `not_tagged_but_debt_interest_unread` when only interest shows) or they are a total above the debt read
      (`debt_total_above_debt_read`). An override replaces its line and two on one line conflict, so mapping a
@@ -240,8 +243,11 @@ Each step names the command it runs; the fields and codes written after a comman
      the rest of the list of your reference. Close the two latest years. Go further back only for
      `diluted_shares`, from the oldest report that can be opened (five years back or more if possible), and
      for what the note argues with, such as the margin of the previous cycle. It is done when
-     `valor metrics <TICKER>` shows for those two years no gap that a page of a report could close; earlier
-     gaps are said, not closed.
+     `valor metrics <TICKER>` shows no gap in the latest year that a record of this step (a printed measure, an
+     override, a share count, an own cash) could close, and each item of your reference's list that the report
+     prints is recorded for the two latest years. In the earlier of the two, a figure that needs a third year
+     stays a gap, as do earlier gaps: `debt_cost` and `development_return` (means of two balances) and
+     `diluted_shares_growth`. They are said, not closed.
    - Every override, every reading, every share count, every own cash, every group of printed figures and a
      kind set by hand will be a mandatory question of the
      interrogation. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
@@ -261,7 +267,8 @@ Each step names the command it runs; the fields and codes written after a comman
    in step 5 with `--fcf-window` and `--lynch cyclical`. The window widens the range printed beside the
    yield on the first page, adds to that row a note that says the company was analysed as a cyclical (the
    range cells carry J) and sets the window of `fcf_cash_means`; it no longer chooses the figure the yield
-   is made of. For a property company pass no `--fcf-window`: its free cash flow is not used.
+   is made of. For a property company pass neither `--fcf-window` nor `--lynch` (one is refused without the
+   other): its free cash flow is not used, and the category goes only in the note.
    - The «FCF normalizado» is one figure per fiscal year. It starts from the consolidated net profit;
      adds back the depreciation and amortisation and the impairments of non-current assets; takes out the
      gains on disposals (a loss is added back), the result of discontinued operations and the
@@ -320,6 +327,12 @@ Each step names the command it runs; the fields and codes written after a comman
    look at them first-hand: `valor graham <TICKER>` (`criteria`, `passed` out of `of`; the criteria it
    cannot cover are «no lo sé») and `valor compare <TICKER> <PEER>...` (`rows`; a peer in `not_covered` has no
    data: say so and replace it).
+   A property company is not compared yet: with `property_owner` or `developer` in the kind, run
+   `valor report-tables <TICKER> --run "<run file>"` without `--peers`, and no `valor compare` (both answer
+   `kind_not_comparable`). Still name three to five competitors and why, and write section 8 from quoted
+   passages of their reports, with no figure of theirs from the engine; delete the `compare` marker. For an
+   ordinary company, do not give a property company to `valor report-tables` as one of `--peers`: one is enough
+   for the command to refuse them all.
 6. **The qualitative part.** Follow `references/research.md`: the filings first, then the web, generously;
    store every source you quote with `valor snapshot <url> --run "<run file>" --tier A|B|C|D [--published
    YYYY-MM-DD]` (read `id` and `tier`); never quote what `snapshot` refuses (`snapshot_not_storable`,

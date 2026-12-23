@@ -28,7 +28,10 @@ have to be proportional too; the definition you quote says which.
 ## What the engine gives
 
 - `development_return`: the segment's result, without those sales, over its inventories. It joins margin and speed.
-- `rent_yield`: the rental segment over the mean investment property. Look at what is inside that is not let yet.
+- `rent_yield`: the rental segment over the mean consolidated investment property. A segment that holds the
+  company's share of its joint ventures serves only if they let no property: check it and say it in the
+  `--definition` or `--reason`. If they do let, and no consolidated rental result is printed, record no
+  `rent_result`. Look at what is inside the property that is not let yet.
 - Gross margin and inventory turn are often gaps in Spain: accounts by nature have no cost of sales. The margin is the
   segment's.
 
