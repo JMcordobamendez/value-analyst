@@ -16,6 +16,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from valor.metrics.real_estate import ITEMS
 from valor.printed import catalogue
 from valor.report import (
     BALANCE_ROWS,
@@ -132,6 +133,8 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
                 {y: series[key].get(y) for y in metric_years}, series=True)
     for measure, definition in catalogue().items():  # what was read on a page, by the years recorded
         if cells := (analysis.get("recorded") or {}).get(measure):
+            if measure in ITEMS:  # an item outside the operating result has no figure to quote, not a zero
+                cells = {y: None if c["entry"]["effect"] == "absent" else c for y, c in cells.items()}
             kind, unit = PRINTED_KINDS[definition.unit]
             refs[f"printed.{measure}"] = _entry(definition.label_es, kind, unit, analysis["currency"],
                                                 cells, series=True)

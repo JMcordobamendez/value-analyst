@@ -63,6 +63,10 @@ shares outstanding are the shares issued minus the treasury shares, from the mos
 the latest annual report, read through the PDF path (`valor pdf-fetch`, `valor pdf-locate`,
 `valor pdf-rasterise`), cross-checked against the weighted average shares of the same year.
 
+A property company tags neither that average nor a basic EPS as a rule, and its count is then checked against
+the `diluted_shares` of the year: record `diluted_shares` with `valor printed-measure` first, and `valor
+share-count` after it (`references/printed-measures.md`).
+
 - Record it with one command, the page's own words in each quotation (each of at least three words, not
   only numbers):
   `valor share-count ACME --pdf /path/to/annual-report.pdf --page 4 --ordinary 120000000 --treasury 1500000 --as-of 2025-12-31 --quote "Ordinary shares issued and fully paid 120,000,000" --quote "Treasury shares held by the company 1,500,000" --reason "share capital note, at the close of the year" --url "https://example.com/annual-report.pdf" --published 2026-01-31`

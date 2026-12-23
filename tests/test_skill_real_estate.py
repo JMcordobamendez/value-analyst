@@ -336,3 +336,27 @@ def test_a_note_made_of_the_template_and_its_pieces_passes_the_checks_of_a_mixed
     result = Delivery()
     check_template(note_path.read_text(encoding="utf-8"), run, result)
     assert [f["code"] for f in result.findings] == ["interrogation_not_written"]
+
+
+def test_a_property_company_with_no_esef_report_is_out_of_scope_and_the_skill_stops():
+    step = flat(SKILL / "SKILL.md", "1. **Resolve the company.**", STEP_TWO[0])
+    assert "A property company with no ESEF report is out of scope in this phase" in step
+    assert "out of scope in this phase: stop and tell Josemi" in step
+    assert "out of scope in this phase: stop and tell Josemi" in flat(SKILL / "references" / "pdf.md")
+    for path in (SKILL / "SKILL.md", ROOT / "plugin" / ".claude-plugin" / "plugin.json",
+                 ROOT / ".claude-plugin" / "marketplace.json"):
+        assert "developers with rented property) with an ESEF report" in flat(path), path
+
+
+def test_step_three_records_the_diluted_shares_before_the_share_count_of_a_property_company():
+    step = flat(SKILL / "SKILL.md", *STEP_THREE)
+    assert "A property company records `diluted_shares` of the latest year before `valor share-count`" in step
+    count = flat(SKILL / "references" / "esef.md", "## The share count", "- Record it with one command")
+    assert "record `diluted_shares` with `valor printed-measure` first" in count
+    assert "`valor share-count` after it" in count
+    assert "`printed_measure_backs_share_count`" in flat(REFERENCES["printed-measures"])
+
+
+def test_step_two_fetches_again_a_european_company_stored_before_the_kinds():
+    step = flat(SKILL / "SKILL.md", *STEP_TWO)
+    assert "A European company stored before has no kind: run `valor fetch` on it again" in step

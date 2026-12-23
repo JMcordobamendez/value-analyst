@@ -374,6 +374,10 @@ Patrimonialistas y promotoras con activos en alquiler que presentan ESEF (decisi
 Merlin y la de Grupo Insur, leídas enteras por Josemi. Fases posteriores, cada una con su propia revisión antes de un
 plan:
 
+- **Sin informe ESEF no hay inmobiliaria:** una SOCIMI o una promotora sin informe ESEF queda fuera de esta fase; la
+  skill para y lo dice, y no la importa como PDF.
+- **Al fusionar:** una empresa europea guardada antes no tiene tipo (una mixta sigue como general, sin aviso); volver a
+  hacer `valor fetch` de cada una antes de sacar sus tablas.
 - Fase 2: propietarios de EE. UU. (REIT): FFO sobre líneas etiquetadas, preferentes y vencimientos.
 - Fase 3: promotoras puras (EE. UU. y Europa): interés capitalizado, ciclo de más de doce años y filial hipotecaria.
 - Fase 4: comparación entre empresas del mismo tipo y la misma base de valoración.

@@ -42,7 +42,16 @@ from valor.pagequote import (
 )
 from valor.pdf import text as pdf_text
 from valor.runfile import sha256_file
-from valor.sharecount import MARKS, ShareCountError, _document, _stored_document, quoted_marks, why_unproven
+from valor.sharecount import (
+    DILUTED_BASIS,
+    MARKS,
+    ShareCountError,
+    _document,
+    _stored_document,
+    active_share_count,
+    quoted_marks,
+    why_unproven,
+)
 from valor.store import Company, Store
 
 CATALOGUE = Path(__file__).parent / "data" / "printed_measures.toml"
@@ -187,6 +196,7 @@ def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:
 
 # The codes of the helpers this module reuses (share count, page and quotations), under its own prefix.
 MIN_DEFINITION_WORDS = 5
+MAX_TYPED = {"--reason": 1000, "--appraiser": 120, "--definition": 1000}
 TRANSLATED = {"share_count_no_folder": "printed_measure_no_folder",
               "share_count_pdf_of_another_company": "printed_measure_pdf_of_another_company",
               "share_count_document_conflict": "printed_measure_document_conflict",
@@ -212,6 +222,16 @@ def _as_printed() -> Iterator[None]:
 
 def _usage(message: str) -> PrintedMeasureError:
     return PrintedMeasureError("usage", message)
+
+
+def _check_typed_text(option: str, text: str | None) -> None:
+    """Free text of a record is printed back in the tables: one line, and not longer than its use."""
+    if text is None:
+        return
+    if len(text.strip().splitlines()) > 1:
+        raise _usage(f"{option} is one line: no line breaks")
+    if len(text) > MAX_TYPED[option]:
+        raise _usage(f"{option} has {len(text)} characters: {MAX_TYPED[option]} at most")
 
 
 def _sign_hint(definition: MeasureDef) -> str:
@@ -362,6 +382,8 @@ def add_printed_measure(
         raise _usage("the fiscal year is a year")
     if not reason.strip():
         raise _usage("a printed measure needs a justification (--reason)")
+    for option, text in (("--reason", reason), ("--appraiser", appraiser), ("--definition", definition)):
+        _check_typed_text(option, text)
 
     # what the measure is, and what it asks for
     if found.effect != (effect is not None) or effect not in (None, *EFFECTS):
@@ -582,11 +604,18 @@ def _get(store: Store, ident: int) -> PrintedMeasure:
 
 def remove_printed_measure(store: Store, company_id: str, ident: int, *,
                            now: datetime | None = None) -> PrintedMeasure:
-    found = store.conn.execute("SELECT removed_at FROM printed_measure WHERE id = ? AND company_id = ?",
-                               (ident, company_id)).fetchone()
+    found = store.conn.execute("SELECT measure, fiscal_year, removed_at FROM printed_measure WHERE id = ? "
+                               "AND company_id = ?", (ident, company_id)).fetchone()
     if found is None or found["removed_at"] is not None:
         raise PrintedMeasureError("printed_measure_not_found",
                                   f"no printed measure {ident} in force for this company")
+    count = active_share_count(store, company_id)
+    if count is not None and found["measure"] == "diluted_shares" \
+            and count.reference["basis"] == DILUTED_BASIS \
+            and count.reference["fiscal_year"] == found["fiscal_year"]:
+        raise PrintedMeasureError("printed_measure_backs_share_count",
+                                  f"share count {count.id} was checked against this measure: remove the "
+                                  f"count first (`valor share-count remove {count.id}`)")
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     with store.transaction() as db:
         db.execute("UPDATE printed_measure SET removed_at = ? WHERE id = ? AND removed_at IS NULL",

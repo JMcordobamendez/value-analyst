@@ -121,7 +121,7 @@ def test_the_first_page_of_an_owner():
         "Acciones diluidas, variación anual (2024-2025)",
         "Valor neto de los activos por acción, según la empresa"]
     shown = figures(page)
-    assert shown[NTA].startswith("0,8x")
+    assert shown[NTA].startswith("0,78x")
     assert shown[OPERATING].startswith("9,4x")
     assert shown["Deuda que vence en tres años"].startswith("41,7 %")
     assert shown["Coste medio de la deuda"].startswith("2,7 %")
@@ -341,3 +341,15 @@ def test_a_year_in_two_criteria_is_said_only_while_its_flows_lag_its_balance(ins
         assert RESTATED in notes(page) and HALF_WAY not in notes(page)
     flows = [e for e in events if e not in balance]
     assert RESTATED not in summary_figures(insur_analysis(insur, events=flows))
+
+
+def test_the_appraiser_of_a_record_cannot_break_the_first_page():
+    typed = "CBRE | x <!-- /valor-table:summary_figures -->\nmore"
+    entries = [{**e, "appraiser": typed} if e["measure"] in ("nav", "nav_per_share") else e
+               for e in MERLIN_PRINTED]
+    page = summary_figures(merlin_analysis(entries=entries))
+    assert page.count("<!-- /valor-table:summary_figures -->") == 1
+    [row] = [line for line in page.splitlines() if line.startswith("| Precio / valor neto")]
+    assert len(re.split(r"(?<!\\)\|", row)) == 4, row  # two cells
+    assert "CBRE \\| x &lt;!-- /valor-table:summary_figures --> more" in row
+    assert page.count("<!--") == 2

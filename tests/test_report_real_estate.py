@@ -41,6 +41,7 @@ from valor.report import (
     printed_tables,
     report_tables,
     restatements_tables,
+    summary_figures,
     unknowns_tables,
     without_tagged_debt,
     without_tagged_identity,
@@ -377,3 +378,24 @@ def test_one_year_of_change_is_not_called_a_mean_in_the_gaps_or_the_references()
     assert "variación anual media" not in gaps and "Acciones diluidas, variación anual;" in gaps
     refs = build_references(analysis, accounts_stub(), graham_stub(), {"available": False, "note": "x"})
     assert refs["metric.diluted_shares_growth"]["label"] == "Acciones diluidas, variación anual"
+
+
+def test_a_definition_cannot_add_a_column_to_the_table_of_recorded_figures():
+    extra = with_entry(entry("occupancy", 2025, value="0.9"), definition="Area | gross <!-- x")
+    entries = [e for e in MERLIN_PRINTED if e["measure"] != "occupancy"]
+    table = block(printed_tables(merlin_analysis(entries=[*entries, extra])), "printed_measures")
+    [row] = [line for line in table.splitlines() if "gross" in line]
+    assert "«Area \\| gross &lt;!-- x»" in row
+
+
+def test_an_item_outside_the_operating_result_is_never_shown_or_quoted_as_zero():
+    items = ("fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains")
+    entries = [e for e in MERLIN_PRINTED if e["measure"] not in items]
+    analysis = merlin_analysis(entries=[*entries, *(entry(m, 2025, effect="absent") for m in items)])
+    text = block(printed_tables(analysis), "printed_measures")
+    rows = {r[0].split(" [")[0]: r[2] for r in rows_of(text)}
+    refs = references_of(analysis)
+    for measure in items:
+        assert rows[catalogue()[measure].label_es].startswith("no está en el resultado operativo"), measure
+        assert refs[f"printed.{measure}"]["values"]["2025"]["value"] is None, measure
+    assert "no han entrado en caja" not in summary_figures(analysis)

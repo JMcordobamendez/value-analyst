@@ -9,7 +9,9 @@ Date: 2026-12-23 (phase 1: European property companies). Spec:
    it is told by the balance (property owned, inventories and joint ventures over total assets). What the balance
    does not settle is left as a candidate that the session answers with a reason; no tables come until it does. A
    kind set by hand is a judgement, and the auditors question it. Banks and insurers stay refused.
-2. **A general company does not change by one byte** (`tests/test_report_baseline.py`).
+2. **A general company does not change by one byte** (`tests/test_report_baseline.py`). That holds for the
+   frozen companies; the one change to all ESEF companies is that interest paid tagged as a receipt is now a gap
+   (`paid_tagged_as_receipt`) instead of a positive figure.
 3. **The figures no tag carries are recorded from the page**, with `valor printed-measure`: the figure, its
    quotation and page, and a definition where the company has its own. The engine checks what it can against the
    tags and says the difference; a figure that reads in two ways is refused. A measure not recorded is a gap with

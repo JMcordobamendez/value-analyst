@@ -27,7 +27,8 @@ you never make one pass.
   step 2 of the workflow says: `valor pdf-import` refuses it with `esef_not_fetched` until its ESEF report
   is stored, so that its PDF years hang from that company. If the fetch answers `not_indexed` the company
   has no ESEF report at all: only then import it with
-  `valor pdf-import <company> "<candidates file>" --no-esef`.
+  `valor pdf-import <company> "<candidates file>" --no-esef`. **Not so a property company** (a SOCIMI, an
+  owner or a developer): with no ESEF report it is out of scope in this phase: stop and tell Josemi.
 - The report comes from the investor-relations website of the company or from its country's officially
   appointed mechanism (CNMV, AMF, the FCA's National Storage Mechanism, AFM, Consob, the
   Unternehmensregister), never from a third party. If you find it in neither, ask Josemi: there is no other

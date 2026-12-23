@@ -291,7 +291,7 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     total = _recorded(analysis, "total_debt", last)
     due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if due and total else []
     rows = [
-        _said(label, "times", market["price_nav"], *([MINORITIES_NOTE] if all_holders else [])),
+        _said(label, "times_two", market["price_nav"], *([MINORITIES_NOTE] if all_holders else [])),
         _said("Deuda neta / valor de los inmuebles, según la empresa", "pct", printed("ltv")),
         _said("Deuda neta / resultado operativo sin tasaciones, negocios conjuntos ni ventas de "
               "inmovilizado", "net_times", computed("net_debt_operating_result")),
