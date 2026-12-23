@@ -10,12 +10,10 @@ from __future__ import annotations
 
 import json
 import shutil
-from dataclasses import replace
 from decimal import Decimal
 
 import pytest
 from esef_support import LEI, fact
-from metric_support import facts_of
 from pdf_support import Page, make_pdf
 from test_kind_cli import run as kind_run
 from test_realestate import (
@@ -23,20 +21,14 @@ from test_realestate import (
     INSUR_LEI,
     IP,
     MERLIN_LEI,
-    OTHER_DISTRIBUTIONS,
-    REVALUATION,
     _cache,
     property_company,
 )
 from test_report_real_estate import TAGGED, done, run, shown_labels
 from test_restated import AXIS, CLOSE, POLICY, company, detail, grid, value
 
-from valor.chart import load_ifrs, load_us_gaap
-from valor.model import Source
-from valor.store import Company, Store
-
 D = Decimal
-MERLIN = "lei:959800TESTMERLIN0001"
+MERLIN = f"lei:{MERLIN_LEI}"
 MIXED = ("--kind", "developer", "--also", "property_owner", "--kind-reason",
          "p. 13 and note 20: homes, premises and land are 47.7 % of the revenue")
 SWAPPED = ("--kind", "property_owner", "--also", "developer", "--kind-reason", "by assets an owner")
@@ -92,6 +84,7 @@ FINANCIAL_DEBT = "Total financial debt (b) 4,967,543 4,914,300"
 # as the cash flow statement prints it (p. 12): on p. 9 the number of the note before the figure, «7 493,846»,
 # reads as one figure grouped with a space
 GAIN = "Change in fair value of investment property Note 7 (493,846) 1,067"
+DISPOSALS_MERLIN = "Profit/(Loss) on derecognition and disposal of non-current assets Note 7 (9,313) (5,351)"
 # the header of the table of maturities, then its rows: a row of numbers alone is no passage
 LOAN_ROWS = ["loans and other Loans credit Total loans", "2026 - 42,462 - 42,462", "2027 - 1,313 - 1,313",
              "2028 725,000 1,500 - 726,500"]
@@ -103,37 +96,25 @@ NET_ASSETS = "Net asset value EPRA NTA 31/12/2025 15.36 8,660"
 # the results report (pp. 29 and 31) and, apart, the consolidated accounts
 PAID = "Distributions to the shareholders 236"
 EARNED = "EPRA Earnings of the year 297.2"
-RESULTS = {25: ["Gains on the disposal of property 1,000"],
-           29: [DEBT_POSITION, "Loan to value 28.9%", "Average cost of debt 2.69%"],
+RESULTS = {29: [DEBT_POSITION, "Loan to value 28.9%", "Average cost of debt 2.69%"],
            31: [NET_ASSETS, PAID, EARNED]}
-ACCOUNTS = {12: [GAIN], 10: ["Joint ventures are shown below the operating result"],
+ACCOUNTS = {12: [DISPOSALS_MERLIN, GAIN], 10: ["Joint ventures are shown below the operating result"],
             64: [SHARES], 70: LOAN_ROWS, 72: BONDS}
 
 
-def merlin_store(root):
-    """A property owner with the tagged figures of Merlin's FY2025 that the metrics read."""
-    store = Store(root / "valor.sqlite")
-    chart = load_us_gaap()[0]
-    store.upsert_company(Company(
-        company_id=MERLIN, name="Merlin", ticker="MRL", currency="EUR", accounting_standard="ifrs-full",
-        detail={"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
-                "mapping_version": load_ifrs(chart)[1].version,
-                "kind": {"kind": "property_owner", "also": None, "candidate": None, "set_by_hand": None,
-                         "evidence": {"date": "2025-12-31"}},
-                "real_estate": {"2024": {IP: "11100000000"},
-                                "2025": {IP: "11726972000", REVALUATION: "-493846000",
-                                         OTHER_DISTRIBUTIONS: "-113065000"}}}))
-    lines = {"ebit": {2024: 700_000_000, 2025: 892_318_000}, "da_total": {2024: 2_000_000, 2025: 2_000_000},
-             "pretax_profit": {2024: 500_000_000, 2025: 813_585_000},
-             "interest_expense_debt": {2024: 140_000_000, 2025: 142_669_000},
-             "cash": {2024: 900_000_000, 2025: 1_214_945_000},
-             "associates_investments": {2024: 400_000_000, 2025: 500_000_000},
-             "lt_debt": {2024: 4_000_000_000, 2025: 4_000_000_000},
-             "st_debt": {2024: 900_000_000, 2025: 972_361_000},  # the tagged debt adds 4,972,361
-             "dividends_paid": {2024: -110_000_000, 2025: -123_316_000}}
-    facts = [replace(f, company_id=MERLIN, source=Source.ESEF_XBRL) for f in facts_of(lines)]
-    store.replace_facts(MERLIN, Source.ESEF_XBRL, facts)
-    store.close()
+@pytest.fixture(scope="module")
+def frozen_merlin(tmp_path_factory):
+    """Merlin fetched once from the frozen tagged reports, 2020 to 2025: the store and the fetch answer."""
+    root = tmp_path_factory.mktemp("merlin")
+    shutil.copytree(_cache("MERLIN"), root / "cache")
+    return root, done(root, "fetch", MERLIN_LEI)
+
+
+@pytest.fixture
+def merlin(frozen_merlin, tmp_path):
+    """A copy of that store for one test to record on."""
+    shutil.copytree(frozen_merlin[0], tmp_path, dirs_exist_ok=True)
+    return tmp_path
 
 
 def merlin_records(root, pdfs, without=()):
@@ -143,7 +124,8 @@ def merlin_records(root, pdfs, without=()):
         "total_debt": (one("4967543", 29), [DEBT_POSITION], "report"),
         "fair_value_change": ([*one("493846", 12), "--effect", "raises"], [GAIN], "accounts"),
         "jv_result_in_operating_result": (["--effect", "absent", "--page", "10"], ACCOUNTS[10], "accounts"),
-        "disposal_and_bargain_gains": ([*one("1000", 25), "--effect", "raises"], RESULTS[25], "report"),
+        "disposal_and_bargain_gains": ([*one("9313", 12), "--effect", "raises"], [DISPOSALS_MERLIN],
+                                       "accounts"),
         "debt_due_3y": (["--scale", "thousands", *parts("42462@70", "1313@70", "726500@70",
                                                         "800@72:millions", "500@72:millions")],
                         [*LOANS, *BONDS], "accounts"),
@@ -174,18 +156,21 @@ def pdfs(tmp_path_factory):
             "accounts": document(root / "accounts.pdf", ACCOUNTS)}
 
 
-def test_criterion_1_merlin_fy2025(tmp_path, pdfs):
-    """Merlin Properties, results report FY2025 (pp. 25, 29 «Financial debt», 31) and consolidated annual
-    accounts 2025 (pp. 12, 64, 70, 72)."""
-    merlin_store(tmp_path)
+def test_criterion_1_merlin_fy2025(frozen_merlin, merlin, pdfs):
+    """Merlin Properties: the tagged annual reports, frozen; the results report FY2025 (pp. 29 «Financial
+    debt», 31) and the consolidated annual accounts 2025 (pp. 12, 64, 70, 72) for what no tag carries."""
+    kind = frozen_merlin[1]["kind"]
+    assert (kind["kind"], kind["also"], kind["candidate"]) == ("property_owner", None, None)
+    tmp_path = merlin
     recorded = merlin_records(tmp_path, pdfs)
     assert recorded["fair_value_change"]["checks"] == ["tag_sign_differs"]
-    assert "checks" not in recorded["total_debt"]  # 4,967,543 against the tagged 4,972,361
+    assert "checks" not in recorded["total_debt"]  # 4,967,543 against what the tagged debt lines add
     assert recorded["debt_due_3y"]["value"] == "2070275000"
 
     m = done(tmp_path, "metrics", MERLIN)
     in_thousands(m["series"]["solidity"]["net_debt"]["2025"]["value"], 3_752_598)
     in_thousands(m["real_estate"]["series"]["property_operating_result"]["2025"]["value"], 399_472)
+    assert D(m["real_estate"]["series"]["property_operating_result"]["2025"]["value"]) == D(399_472_000)
     in_thousands(m["real_estate"]["series"]["property_operating_result"]["2025"]["value"], 399_395)  # p. 25
     shows(figure(m, "net_debt_operating_result"), "9.4")
     shows(figure(m, "interest_cover_property"), "2.8")
@@ -204,19 +189,11 @@ def test_criterion_1_merlin_fy2025(tmp_path, pdfs):
     assert (entry["basis"], entry["holders"]) == ("nta", "parent")
 
 
-def test_criterion_1_without_the_distributions_recorded_it_is_a_gap_and_not_the_dividends(tmp_path, pdfs):
+def test_criterion_1_without_the_distributions_recorded_it_is_a_gap_and_not_the_dividends(merlin, pdfs):
     """Merlin's consolidated accounts 2025: 123,316 of dividends and 113,065 of returned share premium."""
-    merlin_store(tmp_path)
-    merlin_records(tmp_path, pdfs, without=("shareholder_distributions",))
-    found = done(tmp_path, "metrics", MERLIN)["real_estate"]["series"]["distributions"]["2025"]
+    merlin_records(merlin, pdfs, without=("shareholder_distributions",))
+    found = done(merlin, "metrics", MERLIN)["real_estate"]["series"]["distributions"]["2025"]
     assert found["value"] is None and found["reason"].startswith("other_distributions_tagged"), found
-
-
-def test_criterion_1_frozen_merlin_is_a_property_owner_with_no_candidate(tmp_path):
-    """The tagged annual report 2025 of Merlin (skipped while it is not frozen)."""
-    shutil.copytree(_cache("MERLIN"), tmp_path / "cache")
-    kind = done(tmp_path, "fetch", MERLIN_LEI)["kind"]
-    assert (kind["kind"], kind["also"], kind["candidate"]) == ("property_owner", None, None)
 
 
 # ---- criterion 2: Grupo Insur FY2025 --------------------------------------------------------------
@@ -467,11 +444,10 @@ def test_criterion_4_insur_stored_as_general_recovers_nothing(tmp_path):
 
 @pytest.mark.parametrize("item", ["fair_value_change", "jv_result_in_operating_result",
                                   "disposal_and_bargain_gains"])
-def test_criterion_5_an_item_neither_recorded_nor_absent_is_a_gap_that_names_it(tmp_path, pdfs, item):
-    """Merlin, results report and accounts FY2025, with one of the three items left out."""
-    merlin_store(tmp_path)
-    merlin_records(tmp_path, pdfs, without=(item,))
-    found = done(tmp_path, "metrics", MERLIN)["real_estate"]["series"]["property_operating_result"]["2025"]
+def test_criterion_5_an_item_neither_recorded_nor_absent_is_a_gap_that_names_it(merlin, pdfs, item):
+    """Merlin, the frozen reports and the accounts FY2025, with one of the three items left out."""
+    merlin_records(merlin, pdfs, without=(item,))
+    found = done(merlin, "metrics", MERLIN)["real_estate"]["series"]["property_operating_result"]["2025"]
     assert found["value"] is None and f"item_not_recorded:{item}" in found["reason"], found
 
 
@@ -501,11 +477,10 @@ def first_page_of(root, company_id):
     return json.loads((root / "run.json").read_text(encoding="utf-8"))["tables"]["summary_figures"]
 
 
-def test_criterion_8_no_first_page_shows_a_fcf_yield_a_roce_or_an_ffo(insur, tmp_path, pdfs):
+def test_criterion_8_no_first_page_shows_a_fcf_yield_a_roce_or_an_ffo(insur, merlin, pdfs):
     """The first pages of Grupo Insur (both businesses) and of Merlin (owner), FY2025."""
-    merlin_store(tmp_path)
-    merlin_records(tmp_path, pdfs)
-    for page in (first_page_of(insur[0], INSUR_LEI), first_page_of(tmp_path, MERLIN)):
+    merlin_records(merlin, pdfs)
+    for page in (first_page_of(insur[0], INSUR_LEI), first_page_of(merlin, MERLIN)):
         assert "Deuda que vence en tres años" in page  # it is the page of a property company
         for word in ("FCF", "ROCE", "FFO", "flujo de caja libre"):
             assert word not in page, word
