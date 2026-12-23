@@ -81,7 +81,9 @@ what was asked (`asked`, and for a group `listed`, a line for each measure): cop
 `evidence/` as it is, or `valor interrogation` answers `mandatory_unasked`. The pages of an entry are in
 each copy as `sources/printed-measure-<id>.txt`, and an answer quotes them with `"source":
 "printed-measure-<id>"`. A round on a group with the verdict `no_respaldada` lists in `falls` the ids its
-judge returned, copied as they are, and each is removed.
+judge returned, copied as
+they are (`[]` if it named none), and each is removed. A question none of whose measures is in force any more
+stays in the record as it is.
 
 **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
 question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor
@@ -192,11 +194,14 @@ question either (`mandatory_missing`). Each needs a question of its own, from th
 2. `F=$(mktemp -d)`, then `valor audit-copy "<note>" "<run file>" --out "$F/audit" --store
    "<data folder>/valor.sqlite" --follow-up`: the note the auditors read, so that anchors stay, with the run
    as it is now (`audit_copy_no_audited` if there is no audited note).
-3. Dispatch that auditor with `$F/audit` and the mandatory question alone. It returns a thesis and it.
+3. Dispatch that auditor with `$F/audit` and the mandatory question alone. It returns a thesis and it: its
+   copy takes no other question.
 4. `valor audit-collect "$F/audit/returned.json" --auditor <A, B or C> --note "<note>"` adds the question to
    its earlier return, keeping only what nobody was asked (`audit_collect_follow_up` if nothing is left or
-   it brings another question, `audit_collect_no_earlier` without an earlier return).
-5. Add the question to the record, answer it and have it judged, with a new judge's copy. A group may so
+   it brings another question, `audit_collect_no_earlier` without an earlier return; any collection answers
+   `audit_collect_turn` for a mandatory question of another auditor's turn, and one of an ordinary
+   copy whose note is not the audited one, `audit_collect_not_audited`).
+5. Add the question to the record, answer it, and give the answer to a judge with a new judge's copy. A group may so
    have more than one question, each on other measures.
 
 ## 4. Judge, separately

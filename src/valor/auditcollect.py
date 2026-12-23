@@ -13,7 +13,7 @@ from valor.evidence import (
     VerbatimError,
     sha256_bytes,
 )
-from valor.interrogation import FROZEN
+from valor.interrogation import FROZEN, audited_path, turn_of
 from valor.runfile import write_bytes
 
 
@@ -47,6 +47,18 @@ def audit_collect(source: Path, auditor: str, note: Path) -> dict[str, str]:
     except ReturnError as exc:
         code = "audit_collect_unreadable" if exc.kind == "unreadable" else "audit_collect_invalid"
         raise VerbatimError(code, str(exc), problems=exc.problems) from None
+    audited = audited_path(note)
+    if not manifest.get("follow_up") and audited.is_file() and audited.read_bytes() != text.encode("utf-8"):
+        raise VerbatimError("audit_collect_not_audited", "the note of this copy is not the one the auditors "
+                                                         "read: its return would replace their panel; what "
+                                                         "was recorded or answered later takes a copy made "
+                                                         "with `audit-copy --follow-up`")
+    for q in ret["questions"]:
+        if item := q.get("mandatory"):
+            whose = "ABC"[turn_of(item["kind"], item["id"])]
+            if auditor != whose:
+                raise VerbatimError("audit_collect_turn", f"the {item['kind']} {item['id']} is the turn of "
+                                                          f"auditor {whose}, not of auditor {auditor}")
     target = working / "evidence" / f"auditor-{auditor}.json"
     for other in sorted(target.parent.glob("auditor-*.json")):
         if other.is_symlink() or not other.is_file():
@@ -63,18 +75,19 @@ def audit_collect(source: Path, auditor: str, note: Path) -> dict[str, str]:
 
 def _added(ret: dict, target: Path) -> bytes:
     """The earlier return of the auditor with the questions of its follow-up after them: only mandatory
-    questions no auditor has asked yet; of a group or of the kind, with what no question asked."""
+    questions it has not asked yet (a judgement has one turn, so no other auditor has); of a group or of the
+    kind, with what no question of its own asked."""
     if not target.is_file():
         raise VerbatimError("audit_collect_no_earlier", f"{target} is not there: a follow-up adds to the "
                                                         "return the auditor gave in the panel")
-    earlier = [json.loads(p.read_bytes()) for p in target.parent.glob("auditor-*.json")]
-    before = [q["mandatory"] for r in earlier for q in r["questions"] if q.get("mandatory")]
+    kept = json.loads(target.read_bytes())
+    before = [q["mandatory"] for q in kept["questions"] if q.get("mandatory")]
+    items = [q.get("mandatory") for q in ret["questions"]]
+    if any(not i or (i["kind"] in FROZEN and not i.get("asked")) for i in items):
+        raise VerbatimError("audit_collect_follow_up", "a follow-up holds only mandatory questions that "
+                                                       "nobody was asked, as `valor audit-return` saved them")
     added = []
-    for q in ret["questions"]:
-        item = q.get("mandatory")
-        if not item:
-            raise VerbatimError("audit_collect_follow_up", "a follow-up holds only mandatory questions that "
-                                                           "nobody was asked")
+    for q, item in zip(ret["questions"], items, strict=True):
         same = [b.get("asked") for b in before if (b["kind"], b["id"]) == (item["kind"], item["id"])]
         if item["kind"] not in FROZEN:
             left = not same
@@ -90,5 +103,4 @@ def _added(ret: dict, target: Path) -> bytes:
             raise VerbatimError("audit_collect_follow_up", f"all of {item['kind']} {item['id']} has its "
                                                            "question already")
         added.append(q)
-    kept = json.loads(target.read_bytes())
     return _canonical({**kept, "questions": [*kept["questions"], *added]})

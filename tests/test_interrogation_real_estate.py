@@ -127,7 +127,7 @@ def test_report_tables_names_the_records_that_were_removed(tmp_path):
     done(tmp_path, "printed-measure", INSUR_LEI, "remove", str(first))
     run = report_run(tmp_path)
     (gone,) = run["removed_measures"]  # its whole entry: an answer already judged may stand on its page
-    assert (gone["id"], gone["group"], gone["value"], "unread" in gone) == (first, "debt", "255305000", False)
+    assert (gone["id"], gone["group"], gone["value"]) == (first, "debt", "255305000")
     assert first not in [r["id"] for r in run["judgements"]["printed_measures"]]
 
 
@@ -244,7 +244,7 @@ def test_a_verdict_against_a_group_names_the_records_that_fall(aapl_world, tmp_p
     run = aapl_world.run | judged("debt", "debt")
     assert codes(of_group(no([5]), backed()), run, tmp_path) == []
     assert codes(of_group(no(), backed()), run, tmp_path) == ["falls_missing"]
-    assert codes(of_group(no([]), backed()), run, tmp_path) == ["falls_missing"]
+    assert codes(of_group(no([]), backed()), run, tmp_path) == []  # badly answered, no measure fails
     assert codes(of_group(backed(falls=[5])), run, tmp_path) == ["falls_not_allowed"]
     other = record(questions=[question("o", ["A"], mandatory={"kind": "override", "id": 1},
                                        rounds=[no([5]), backed()])])
@@ -273,9 +273,7 @@ def test_a_group_emptied_by_what_fell_keeps_its_question_and_counts_against_no_c
     assert [p.code for p in check_structure(rec, run, None) if p.code == "too_many_questions"] == []
     assert [p.code for p in check_finals(rec, run)[1]] == []
     stands = record(questions=[printed_question()])  # nothing fell: why is the group gone?
-    assert [p.code for p in check_finals(stands, run)[1]] == ["mandatory_question_stale"]
-    unread = {**run, "removed_measures": [{"id": 5, "group": "debt", "unread": True}]}
-    assert [p.code for p in check_finals(stands, unread)[1]] == []  # the kind changed: nobody reads it
+    assert [p.code for p in check_finals(stands, run)[1]] == []  # nothing it asked is there: no object
     assert [p.code for p in check_finals(record(questions=[kind_question()]), run)[1]] == []
 
 
@@ -347,6 +345,12 @@ def test_a_group_withdrawn_without_naming_what_falls_falls_whole_and_only_it(aap
     assert again(with_value(), removed_measures=gone)[:2] == (0, [])
 
 
+def test_a_verdict_that_names_no_record_removes_none(aapl_world, tmp_path, capsys):
+    asked = [printed_question(rounds=[no([]), no([])], asked=[5, 6], withdrawn=WITHDRAWN)]
+    again = holding(aapl_world, tmp_path, capsys, asked, debts(5, 6))
+    assert again(debts(5, 6))[:2] == (0, [])
+
+
 def kind_run(kind):
     return {"company_kind": [{"id": 1, "kind": kind[0], "also": kind[1]}]}
 
@@ -377,6 +381,51 @@ def test_the_judge_reads_the_records_that_were_asked():
     rec = record(questions=[printed_question(asked=[5, 6])])
     assert "## Measures asked\n\n- id 5: una medida\n- id 6: una medida" in build_brief(rec, "p1", 1, Path())
     assert "Measures asked" not in build_brief(record(), "q1", 1, Path())
+    brief = build_brief(record(questions=[kind_question()]), "k", 1, Path())
+    assert "## Kind asked\n\ndeveloper, also property_owner" in brief
+    alone = record(questions=[kind_question(("property_owner", None))])
+    assert "## Kind asked\n\nproperty_owner\n" in build_brief(alone, "k", 1, Path())
+
+
+def test_a_second_question_of_a_group_is_of_the_same_auditor():
+    second = printed_question(qid="p2", asked=[6])
+    second["askers"] = ["B"]
+    assert structure([printed_question(asked=[5]), second], judged("debt", "debt")) == ["mandatory_asker"]
+
+
+# ---- what each auditor is told when the run says the kind, and in a follow-up ----------------------
+
+
+def briefs():
+    agents = Path(__file__).parents[1] / "plugin" / "agents"
+    return [(agents / f"value-auditor-{m}.md").read_text(encoding="utf-8") for m in ("sonnet", "opus",
+                                                                                     "fable")]
+
+
+def part(text, title):
+    start = text.index(f"**{title}.**")
+    return text[start:text.index("\n\n**", start + 2)]
+
+
+def test_the_theses_of_a_kind_are_in_the_three_files_and_conditional_on_it():
+    found = {part(text, "When the run says the kind") for text in briefs()}
+    assert len(found) == 1
+    said = " ".join(found.pop().split())
+    assert "Only if the run file has `kind` and its `kind` is `property_owner` or `developer`" in said
+    assert "nothing in it applies" in said
+    for letter, model in (("A", "sonnet"), ("B", "opus"), ("C", "fable")):
+        assert f"{letter} (`value-auditor-{model}`)" in said
+    for thesis in ("appraisal lags the market", "this company has not grown", "top of the cycle",
+                   "not buying land", "who pays the appraiser", "more shares than two years ago"):
+        assert thesis in said, thesis
+
+
+def test_the_three_auditors_are_told_what_a_follow_up_asks_of_them():
+    found = {part(text, "A follow-up") for text in briefs()}
+    assert len(found) == 1
+    said = " ".join(found.pop().split())
+    assert "`MANIFEST.json` has `follow_up`" in said and "only the mandatory question" in said
+    assert "not what the note says" in said
 
 
 # ---- a company whose kind the rule decides, and one with nothing of the kinds (M6) ---------------

@@ -31,9 +31,10 @@ you name its id in the `sources` of your question. A page you cannot store is
 context, never evidence. If the brief of the session tells you the audit is closed-world, do not use
 the web at all.
 
-Every Bash command you run starts with `valor` (or is the `echo '...' | valor audit-return ...` pipe below),
-never with an environment assignment, a cd, ls or cat: the permission rule only covers commands that
-start with `valor`, and anything else is refused. Read, Grep and Glob are for looking at files.
+**A follow-up.** When `MANIFEST.json` has `follow_up`, the panel already happened and this copy is for what
+nobody was asked. Return only the mandatory question you are given, with your thesis as always: none of your
+ten, no omission (`valor audit-return` refuses any other question). The note is the one the auditors read
+then and the run is today's: ask about what `judgements` of the run holds now, not what the note says.
 
 **Confinement. These are rules of your brief, and you keep them whatever you find:**
 
@@ -48,7 +49,36 @@ start with `valor`, and anything else is refused. Read, Grep and Glob are for lo
   them, and your traces are read afterwards to check that you did.
 - The only commands you run are the read-only commands the manifest allows, `valor --copy "<your folder>"
   snapshot` into your own copy and `valor audit-return` (below). You run no other command that writes
-  (`fetch`, `override`, `basis-reading`, `report-tables --run`, and so on).
+  (`fetch`, `override`, `basis-reading`, `report-tables --run`, and so on). Every Bash command you run starts
+  with `valor` (or is the `echo '...' | valor audit-return ...` pipe below), never with an environment
+  assignment, a cd, ls or cat: the permission rule only covers commands that start with `valor`, and anything
+  else is refused. Read, Grep and Glob are for looking at files.
+
+**When the run says the kind.** Only if the run file has `kind` and its `kind` is `property_owner` or
+`developer`; otherwise skip this paragraph and its lists: nothing in it applies. Try one of the theses of the
+list of that `kind` against the note before settling on your contrary thesis, which stays yours: A
+(`value-auditor-sonnet`) the first, B (`value-auditor-opus`) the second, C (`value-auditor-fable`) the
+third; the fourth is for whoever finds it stronger.
+
+For `property_owner`:
+
+1. The appraisal lags the market, and the sales of the year show it.
+2. The debt that falls due will be renewed dearer and will take the dividend.
+3. The dividend is not paid with rents.
+4. Per share, this company has not grown.
+
+For `developer`:
+
+1. The risk is in the joint ventures, and the balance sheet does not show it.
+2. This margin is the top of the cycle.
+3. The profit is appraisal and work for its own joint ventures, not homes sold to third parties.
+4. The debt fell because it is not buying land.
+
+And ask of a developer, where the note is silent: who pays the appraiser; what base the occupancy has; what
+the joint ventures owe and who guarantees it; how much of the debt the parent answers for; whose are the
+buyers' advances; which years of the series are on another accounting basis. Of either kind: are there more
+shares than two years ago, and does the note say when they were issued? Is any figure at appraisal compared
+with one at cost? Is a ratio built from a consolidated figure and a proportional one?
 
 **What you return**, and nothing else: one JSON object.
 
@@ -113,7 +143,8 @@ passage quoted? For a share count: is the cited PDF this company's annual report
 issued minus the treasury shares at that date, as the cited page prints them? For an own cash: is the cited
 PDF this company's annual report, and does the cited page print this amount as cash of the company itself,
 apart from the money it holds for its clients? For the kind of company (`company_kind`): do the assets, the
-revenue and the profit by segment of the latest report show what the note says this company is? A figure a
+revenue and the profit by segment of the latest report show that the company is what
+`judgements.company_kind` says (`kind`, and `also`)? Name that kind in your question. A figure a
 later filing restated is no mandatory question, but you may ask, among your ten, whether the note cites the
 report that restated it and what that report says.
 

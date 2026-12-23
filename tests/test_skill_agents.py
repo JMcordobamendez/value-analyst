@@ -197,7 +197,13 @@ def test_the_mandatory_question_of_an_auditor_fits_each_kind_the_engine_asks_for
                              "cited page prints them?",
               "own_cash": "For an own cash: is the cited PDF this company's annual report, and does the "
                           "cited page print this amount as cash of the company itself, apart from the money "
-                          "it holds for its clients?"}
+                          "it holds for its clients?",
+              "company_kind": "For the kind of company (`company_kind`): do the assets, the revenue and the "
+                              "profit by segment of the latest report show that the company is what "
+                              "`judgements.company_kind` says (`kind`, and `also`)? Name that kind in your "
+                              "question.",
+              "printed_measures": "A group of printed measures (`printed_measures`) is one question for all "
+                                  "the entries"}
     assert set(wanted) == set(MANDATORY_KINDS)
     assert all(sentence in body for sentence in wanted.values()), body
 

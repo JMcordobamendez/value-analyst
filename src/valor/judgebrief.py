@@ -75,6 +75,9 @@ def build_brief(record: dict[str, Any], qid: str, n: int, folder: Path) -> str:
     item = q.get("mandatory")
     if isinstance(item, dict) and isinstance(item.get("listed"), list):  # the judge names those that fall
         parts.insert(3, "## Measures asked\n\n" + "\n".join(f"- {line}" for line in item["listed"]))
+    if isinstance(item, dict) and item.get("kind") == "company_kind" and isinstance(item.get("asked"), dict):
+        kind, also = item["asked"].get("kind"), item["asked"].get("also")
+        parts.insert(3, f"## Kind asked\n\n{kind}" + (f", also {also}" if also else ""))
     if outcome == "corregida":
         parts.append(f"## Change\n\n{r.get('change')}")
     if outcome == "disputada":

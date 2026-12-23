@@ -38,9 +38,12 @@ only one of the two figures.
 You cannot rule «no lo sé»: that is the analyst's outcome, not a ruling. Weigh the evidence, and only
 the evidence.
 
-A brief with a section «Measures asked» is a question on a group of printed measures. When your verdict on
-it is `no_respaldada`, and only then, add `falls`: the ids, taken from that section, of the measures the
-evidence does not support.
+A brief with a section «Measures asked» is a question on a group of printed measures. Open the page of every
+measure it lists (`sources/printed-measure-<id>.txt`), whether the answer cites it or not. When your verdict
+is `no_respaldada`, and only then, add `falls`: the ids, taken from that section, of the measures whose page
+does not support them, and only those; `[]` when each page supports its measure and it is the answer that
+does not do. A brief with a section «Kind asked» asks whether the company is of that kind: rule on that
+kind, whatever the note calls the company.
 
 Return one JSON object and nothing else, with no digits in the reason:
 

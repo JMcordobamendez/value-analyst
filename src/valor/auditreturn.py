@@ -155,6 +155,9 @@ def _saved(data: bytes, note: str, folder: Path,
     """What goes in ``returned.json`` for the return ``data``: its bytes, unless the engine had to write
     what it asks, and then its canonical JSON."""
     ret = parse_return(data, note)
+    if manifest.get("follow_up") and any(not q.get("mandatory") for q in ret["questions"]):
+        why = "this copy is a follow-up: it takes the mandatory question you were given and no other"
+        raise ReturnError("invalid", why, [Problem("follow_up_only", "questions", why).as_dict()])
     if _frozen(ret, folder, manifest):
         data = _canonical(ret)
         ret = parse_return(data, note)

@@ -14,7 +14,8 @@ from pdf_support import make_pdf
 from test_printed import page
 from test_report_real_estate import INSUR_LEI, MIXED_KIND, done, insur_store, run
 
-from valor.auditreturn import audit_return
+from valor.auditreturn import append_return, audit_return
+from valor.evidence import VerbatimError
 from valor.interrogation import audited_path, record_path
 from valor.judgements import keys_of
 from valor.pdfpages import REVIEW_FORMAT, review_path
@@ -127,6 +128,7 @@ class Case:
 
     def interrogate(self):
         code, out = run(self.root, "interrogation", str(self.note), str(self.run))
+        assert code == 0 or "problems" in out, out
         return [] if code == 0 else [p["code"] for p in out["problems"]]
 
     def deliver(self, **kw):
@@ -373,16 +375,120 @@ def test_a_follow_up_also_asks_a_judgement_with_no_question_yet(case):
     assert code == 1 and out["error"] == "audit_collect_follow_up", out
 
 
-def test_a_follow_up_return_holds_only_what_nobody_was_asked(case):
-    copy = case.root / "more"
+def returning(case, questions, *, follow_up=True):
+    """A copy made now and what ``audit-return`` is given in it, the ``questions`` as they are."""
+    case.copies += 1
+    copy = case.root / f"copy-{case.copies}"
     case.cli("audit-copy", str(case.note), str(case.run), "--out", str(copy), "--store",
-             str(case.root / "valor.sqlite"), "--follow-up")
+             str(case.root / "valor.sqlite"), *(["--follow-up"] if follow_up else []))
+    data = json.dumps({"thesis": "Una. Dos.", "questions": questions}).encode("utf-8")
+    return copy, data
+
+
+def collect(case, copy, auditor):
+    return run(case.root, "audit-collect", str(copy / "returned.json"), "--auditor", auditor, "--note",
+               str(case.note))
+
+
+def entry(mandatory=None, anchor=ANCHOR):
     q = asked("x")
-    entry = {"type": q["type"], "anchor": ANCHOR, "text": q["text"], "sources": []}
-    for questions in ([entry], [entry | {"mandatory": DEBT}]):  # not mandatory; nothing left to ask
-        audit_return(copy, json.dumps({"thesis": "Una. Dos.", "questions": questions}).encode("utf-8"))
-        code, out = run(case.root, "audit-collect", str(copy / "returned.json"), "--auditor", "A", "--note",
-                        str(case.note))
-        assert code == 1 and out["error"] == "audit_collect_follow_up", out
+    found = {"type": q["type"], "anchor": anchor, "text": q["text"], "sources": []}
+    return found | ({"mandatory": mandatory} if mandatory else {})
 
 
+def test_a_follow_up_return_holds_only_what_nobody_was_asked(case):
+    copy, data = returning(case, [entry(DEBT)])  # nothing left to ask
+    audit_return(copy, data)
+    code, out = collect(case, copy, "A")
+    assert code == 1 and out["error"] == "audit_collect_follow_up", out
+
+
+def test_a_follow_up_refuses_any_other_question_while_the_auditor_is_still_there(case):
+    copy, data = returning(case, [entry(DEBT), entry()])
+    with pytest.raises(VerbatimError) as refused:
+        audit_return(copy, data)
+    assert [p["code"] for p in refused.value.extra["problems"]] == ["follow_up_only"]
+    assert not (copy / "returned.json").exists()
+    audit_return(copy, returning(case, [entry(DEBT)])[1])
+    with pytest.raises(VerbatimError):
+        append_return(copy, json.dumps({"questions": [entry()]}).encode("utf-8"))
+    (copy / "returned.json").write_bytes(data)  # written by hand: collecting refuses it too
+    code, out = collect(case, copy, "A")
+    assert code == 1 and out["error"] == "audit_collect_follow_up", out
+
+
+@pytest.mark.parametrize("follow_up_copy", [True, False])
+def test_a_mandatory_question_is_collected_only_from_the_auditor_whose_turn_it_is(case, follow_up_copy):
+    assert case.add_debt(2023) == 3
+    case.build()
+    if not follow_up_copy:
+        audited_path(case.note).write_text(case.note.read_text(encoding="utf-8"), encoding="utf-8")
+    copy, data = returning(case, [entry(DEBT)], follow_up=follow_up_copy)
+    audit_return(copy, data)
+    before = {p.name: p.read_bytes() for p in (case.folder / "evidence").glob("auditor-*.json")}
+    code, out = collect(case, copy, "B")
+    assert code == 1 and out["error"] == "audit_collect_turn" and "auditor A" in out["message"], out
+    assert {p.name: p.read_bytes() for p in (case.folder / "evidence").glob("auditor-*.json")} == before
+    assert collect(case, copy, "A")[0] == 0
+
+
+def test_a_copy_that_is_not_a_follow_up_cannot_replace_the_panel_once_the_note_has_moved_on(case):
+    rewrite(case)
+    copy, data = returning(case, [entry()], follow_up=False)
+    audit_return(copy, data)
+    kept = (case.folder / "evidence" / "auditor-A.json").read_bytes()
+    code, out = collect(case, copy, "A")
+    assert code == 1 and out["error"] == "audit_collect_not_audited", out
+    assert (case.folder / "evidence" / "auditor-A.json").read_bytes() == kept
+
+
+def test_what_an_auditor_says_it_was_asked_is_replaced_by_the_engine(case):
+    copy, data = returning(case, [entry(DEBT | {"asked": [1, 2, 99], "listed": ["otra cosa"]})])
+    audit_return(copy, data)
+    (q,) = json.loads((copy / "returned.json").read_text(encoding="utf-8"))["questions"]
+    assert q["mandatory"]["asked"] == [1, 2] and q["mandatory"]["listed"][0].startswith("id 1:")
+
+
+def test_a_kind_already_asked_is_not_asked_again(case):
+    copy, data = returning(case, [entry(KIND)])
+    audit_return(copy, data)
+    code, out = collect(case, copy, "C")
+    assert code == 1 and out["error"] == "audit_collect_follow_up", out
+
+
+def test_a_question_none_of_whose_figures_is_in_force_is_without_object(case):
+    """Removed by the analyst for reasons of its own, and not recorded again."""
+    for ident in ("1", "2"):
+        case.cli("printed-measure", INSUR_LEI, "remove", ident)
+    case.build()
+    assert case.deliver() == []
+
+
+def test_a_group_with_a_figure_removed_and_the_rest_not_read_by_the_new_kind_is_without_object(case):
+    pdf = make_pdf(case.root / "value.pdf", [page("Change in value in thousands of the year",
+                                                  ("Change in value of the property", "14,322"))])
+    for year in ("2024", "2025"):
+        case.cli("printed-measure", INSUR_LEI, "--measure", "fair_value_change", "--fiscal-year", year,
+                 "--value", "14322", "--scale", "thousands", "--effect", "raises", "--pdf", str(pdf),
+                 "--page", "1", "--quote", "Change in value of the property 14,322", "--reason", "r")
+    case.build()
+    assert follow_up(case, "B", {"kind": "printed_measures", "id": 2})["asked"] == [3, 4]
+    case.cli("printed-measure", INSUR_LEI, "remove", "3")
+    not_supported(case)
+    rekind(case, "--kind", "general")
+    follow_up(case, "C", KIND)
+    assert case.deliver(about=False, unknown=(UNKNOWN_KIND,)) == []
+
+
+def test_a_round_that_ends_unknown_may_quote_what_was_removed(case):
+    gone = backed("no_lo_se", None, evidence=[{"kind": "cita", "source": "printed-measure-2", "locator": "",
+                                               "quote": "Total financial debt at the close 235,110"}])
+    withdraw_group(case, [gone])
+    questions = case.questions()
+    questions[1]["withdrawn"] = DROPPED
+    case.write_record(questions)
+    for ident in ("1", "2"):
+        case.cli("printed-measure", INSUR_LEI, "remove", ident)
+    case.rewritten = True
+    case.build(unknown=(DROPPED,))
+    assert case.interrogate() == []

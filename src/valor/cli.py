@@ -1672,7 +1672,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                             "company_kind": _kind_judgement(kind),
                             "printed_measures": [_measure_judgement(r) for r in printed]},
                 kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,
-                removed_measures=[{**_measure_judgement(r), **({"unread": True} if r.active else {})}
+                removed_measures=[_measure_judgement(r)
                                   for r in records if r not in printed]))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values()),

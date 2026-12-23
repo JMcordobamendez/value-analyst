@@ -35339,8 +35339,8 @@ note = "one question per measure, not per group"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "if not falls:\n        return [Problem(\"falls_missing\""
-new = "if not falls:\n        return []\n        return [Problem(\"falls_missing\""
+old = "    if falls is None:  #"
+new = "    if falls is None:\n        return []\n    if falls is None:  #"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a verdict against a group names nothing"
 
@@ -35371,15 +35371,7 @@ note = "a group emptied by its falls counts against the cap"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "return bool(_falls(question)) or set(item.get(\"asked\") or [None]) <= unread"
-new = "return set(item.get(\"asked\") or [None]) <= unread"
-tests = ["tests/test_interrogation_real_estate.py"]
-note = "a group emptied by its falls makes its question stale"
-
-[[mutation]]
-task = "re-7"
-file = "src/valor/interrogation.py"
-old = "(entry[\"id\"] in fallen or (not fallen and outcome == \"no_lo_se\"))"
+old = "(entry[\"id\"] in fallen or (not said and outcome == \"no_lo_se\"))"
 new = "entry[\"id\"] in fallen"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a group withdrawn without names keeps its measures"
@@ -35387,7 +35379,7 @@ note = "a group withdrawn without names keeps its measures"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "(entry[\"id\"] in fallen or (not fallen and outcome == \"no_lo_se\"))"
+old = "(entry[\"id\"] in fallen or (not said and outcome == \"no_lo_se\"))"
 new = "(entry[\"id\"] in fallen or outcome == \"no_lo_se\")"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "one measure falling takes the whole group"
@@ -35795,18 +35787,10 @@ note = "a group withdrawn whole takes down records nobody asked"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "if item.get(\"kind\") == \"company_kind\":\n        return True"
-new = "if item.get(\"kind\") == \"company_kind\":\n        return False"
+old = "return item.get(\"kind\") == \"company_kind\" or "
+new = "return "
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a kind answered again is stale"
-
-[[mutation]]
-task = "re-7"
-file = "src/valor/interrogation.py"
-old = "return bool(_falls(question)) or set(item.get(\"asked\") or [None]) <= unread"
-new = "return bool(_falls(question))"
-tests = ["tests/test_interrogation_real_estate.py"]
-note = "a group the new kind does not read is stale"
 
 [[mutation]]
 task = "re-7"
@@ -35907,14 +35891,6 @@ note = "the path of a removed figure travels"
 [[mutation]]
 task = "re-7"
 file = "src/valor/cli.py"
-old = "**({\"unread\": True} if r.active else {})"
-new = "**{}"
-tests = ["tests/test_delivery_real_estate.py"]
-note = "what the new kind does not read is not marked"
-
-[[mutation]]
-task = "re-7"
-file = "src/valor/cli.py"
 old = "kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,"
 new = "kind=kind.as_dict(),"
 tests = ["tests/test_interrogation_real_estate.py"]
@@ -35935,3 +35911,99 @@ old = "    if not kind.set_by_hand:\n        return []\n"
 new = ""
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a kind decided by rule is a judgement"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcollect.py"
+old = "if auditor != whose:"
+new = "if False:"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a return is collected out of turn"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditreturn.py"
+old = "if manifest.get(\"follow_up\") and any("
+new = "if False and any("
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a follow-up copy takes any question"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcollect.py"
+old = "if any(not i or (i[\"kind\"] in FROZEN and not i.get(\"asked\")) for i in items):"
+new = "if False:"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a follow-up written by hand is taken as it comes"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcollect.py"
+old = "if not manifest.get(\"follow_up\") and audited.is_file()"
+new = "if False and audited.is_file()"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a later ordinary copy replaces the panel"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "and item.get(\"asked\"))"
+new = "and not item.get(\"asked\"))"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a question with nothing left in force is stale"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "if falls is None:  #"
+new = "if not falls:  #"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "an empty falls is refused"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "(not said and outcome"
+new = "(not fallen and outcome"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a verdict that names no record removes all"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/judgebrief.py"
+old = "parts.insert(3, f\"## Kind asked"
+new = "str(3), (f\"## Kind asked"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "the judge is not told the kind asked"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditreturn.py"
+old = "        item.update(found)\n"
+new = "        item.update({**found, **item})\n"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "what the auditor says it was asked is kept"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcollect.py"
+old = "left = item[\"asked\"] not in same"
+new = "left = True"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a kind is asked twice"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "removed = n < len(rounds) or (outcome == \"no_lo_se\""
+new = "removed = n < len(rounds) or (outcome == \"\""
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a withdrawn last round cannot quote what was removed"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "elif any(q.get(\"askers\") != [ids[turn]] for q in found):"
+new = "elif found[0].get(\"askers\") != [ids[turn]]:"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "only the first question of a group has its turn checked"

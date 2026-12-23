@@ -676,9 +676,9 @@ def _fallen_problems(item: Any, r: dict[str, Any], where: str) -> list[Problem]:
     if not (of_group and r.get("verdict") == "no_respaldada"):
         return [] if falls is None else [Problem(
             "falls_not_allowed", where, "only a «no respaldada» on a group of printed measures has falls")]
-    if not falls:
+    if falls is None:  # an empty list says that no measure fails: it is the answer that does not do
         return [Problem("falls_missing", where, "«no respaldada» on a group of printed measures lists the "
-                                                "ids of those that fail (falls)")]
+                                                "ids of those that fail (falls), [] if none does")]
     return [Problem("fallen_measure_unknown", where, f"{i} is no printed measure this question asked")
             for i in falls if i not in (item.get("asked") or [])]
 
@@ -702,15 +702,11 @@ def final_outcome(question: dict[str, Any]) -> tuple[str | None, str | None]:
 
 def _moot(question: dict[str, Any], run: dict[str, Any]) -> bool:
     """Whether a question about a judgement the run no longer has stands however it ended: the kind was
-    answered again (or left to the rule); the group was emptied by what fell, or the new kind does not read
-    it."""
+    answered again (or left to the rule); nothing it asked of a group is in force (a group that is not in the
+    run has none of its records)."""
     item = question["mandatory"]
-    if item.get("kind") == "company_kind":
-        return True
-    if item.get("kind") != "printed_measures":
-        return False
-    unread = {e["id"] for e in run.get("removed_measures", []) if e.get("unread")}
-    return bool(_falls(question)) or set(item.get("asked") or [None]) <= unread
+    return item.get("kind") == "company_kind" or bool(item.get("kind") == "printed_measures"
+                                                      and item.get("asked"))
 
 
 def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str, tuple[str, str | None]],
@@ -917,12 +913,13 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
 
 def _still_recorded(q: dict[str, Any], outcome: str, records: list[dict[str, Any]]) -> list[Problem]:
     """The measures a group question asked that fell and are still in force: those the judge named; all it
-    asked when it ends «no lo sé» and none was named."""
+    asked when it ends «no lo sé» and no judge said which fail."""
     item = q["mandatory"]
     fallen = _falls(q)
+    said = any(r.get("verdict") == "no_respaldada" and r.get("falls") is not None for r in q["rounds"])
     out = []
     for entry in records:
-        if entry["id"] in item["asked"] and (entry["id"] in fallen or (not fallen and outcome == "no_lo_se")):
+        if entry["id"] in item["asked"] and (entry["id"] in fallen or (not said and outcome == "no_lo_se")):
             out.append(Problem(NOT_REMOVED[item["kind"]], f"questions[{q['id']}]",
                                f"the interrogation did not support printed measure {entry['id']}: run "
                                f"`{REMOVE_COMMAND[item['kind']]} {entry['id']}`, `report-tables --run` "
