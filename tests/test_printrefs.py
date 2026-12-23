@@ -149,7 +149,8 @@ def test_a_name_is_short_plain_words(name):
 
 
 @pytest.mark.parametrize("name", ["Cuentas 2025 PGC", "Informe 2025 de J P Morgan", "Cuentas PGC 2025",
-                                  "Resultados 2025, nota de PR", "Cuentas a 31.12.2025 PGC"])
+                                  "Resultados 2025, nota de PR", "Cuentas a 31.12.2025 PGC",
+                                  "Emisión al 3,5 % de J P Morgan"])
 def test_the_initials_of_a_name_are_not_a_mark(name):
     assert name_problem(name, None) is None
 

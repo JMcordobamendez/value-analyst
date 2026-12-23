@@ -422,6 +422,9 @@ páginas sin cambiar ninguna cifra de las tablas.
 - La guía no aclara: perímetro consolidado o proporcional, dos valores de 2024 impresos, el año más antiguo
   de `diluted_shares` con una ampliación liberada, `falls` vacío, `positions` cuando la respuesta es
   «corregida», `published`, el ISIN en los candidatos y los `market.*` sin año.
+- Nombres de fuentes: se admite aún una marca tras un entero sin unidad («45 P»), tras `€` o `acc.`, o seguida
+  de puntuación; y se rechaza por error un año con dos siglas detrás («Cuentas 2025 FCC PGC»).
+- Un juicio que acaba una línea del Markdown con la frase sin terminar, o seguido de «).», aún la parte en dos.
 
 ## Pruebas con empresas reales
 
