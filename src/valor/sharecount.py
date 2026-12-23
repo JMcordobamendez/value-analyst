@@ -17,10 +17,11 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ from valor.citations import ELLIPSIS, _whole_words, occurs
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.model import Fact
+from valor.pagequote import figure_runs, fold, printed_values
 from valor.pdf import text as pdf_text
 from valor.runfile import sha256_file
 from valor.store import Company, Document, Store
@@ -36,6 +38,9 @@ TOLERANCE = Decimal("0.15")  # |outstanding / weighted - 1|: buybacks of a year 
 MAX_QUOTES = 3
 MIN_QUOTE_WORDS = 3
 EPS_PRECISION = Decimal("0.01")  # the printed EPS must bound the implied average shares within this
+MARK_NAMES = {",": "comma", ".": "dot"}  # the marks a page or a document may group thousands with
+MARKS = frozenset(MARK_NAMES)
+TWICE = re.compile(r"\d([.,])\d{3}\1\d{3}")  # what a word holds when its page may prove a mark
 
 
 class ShareCountError(ValueError):
@@ -245,7 +250,75 @@ def page_marks(pdf: Path, page: int) -> set[str]:
     return _proven_marks(_stretches(pdf, page))
 
 
-def _after_a_number(stretch: _Stretch, marks: set[str], lo: int, hi: int) -> Iterator[re.Match[str]]:
+@lru_cache(maxsize=8)
+def _document_marks(path: str, version: tuple[int, int, int]) -> frozenset[str]:
+    """The marks some page of the document proves, read once per version of the file. Only a page with a
+    word that may prove a mark not seen yet is read in full, and none once both are proven."""
+    proven: set[str] = set()
+    for page, words in pdf_text.words_by_page(Path(path)):
+        if {found[1] for word in words for found in TWICE.finditer(word)} - proven:
+            proven |= page_marks(Path(path), page)
+        if proven == MARKS:
+            break
+    return frozenset(proven)
+
+
+def document_marks(pdf: Path) -> frozenset[str]:
+    stat = Path(pdf).stat()
+    return _document_marks(str(pdf), (stat.st_ino, stat.st_mtime_ns, stat.st_size))
+
+
+def marks_for(pdf: Path, page: int, reads: Callable[[Collection[str]], object]) -> Collection[str]:
+    """The marks a page groups thousands with: those it proves, else the one the document proves, if it
+    proves exactly one. ``reads(marks)`` is what the caller reads with those marks: the whole document is
+    read only when the page proves none and what is read depends on it."""
+    own = page_marks(pdf, page)
+    if own or reads(frozenset()) == reads(MARKS):
+        return own
+    document = document_marks(pdf)
+    return document if len(document) == 1 else frozenset()
+
+
+def quoted_marks(pdf: Path, page: int, quotes: Sequence[str]) -> Collection[str]:
+    """``marks_for`` the figures of the quotations of a page (``pagequote.figure_runs``)."""
+    return marks_for(pdf, page, lambda marks: [list(figure_runs(fold(q), marks)) for q in quotes])
+
+
+def _why_unproven(pdf: Path, page: int, found: Callable[[Collection[str]], bool]) -> str:
+    """What to add to a refusal when the figure would be read if a mark that nobody proves here were
+    proven (``found(marks)``): nothing when that is not the reason."""
+    mark = next((m for m in MARK_NAMES if found({m})), None)
+    if mark is None:
+        return ""
+    own = page_marks(pdf, page)
+    if own:
+        return f". Page {page} groups thousands with the {MARK_NAMES[min(own)]}, not with the " \
+               f"{MARK_NAMES[mark]}"
+    document = document_marks(pdf)
+    if not document:
+        return (f". The figure is not read because neither page {page} nor the rest of the document proves "
+                f"that the {MARK_NAMES[mark]} groups thousands (a number that prints it twice, as in "
+                f"1{mark}234{mark}567)")
+    if len(document) > 1:
+        return f". The figure is not read because page {page} proves no mark of thousands and the " \
+               "document prints both"
+    return f". The figure is not read because page {page} proves no mark of thousands and the document " \
+           f"groups thousands with the {MARK_NAMES[min(document)]}"
+
+
+def why_unproven(pdf: Path, page: int, printed: str, quotes: Sequence[str]) -> str:
+    """``_why_unproven`` for a figure read with ``pagequote.printed_values``."""
+    return _why_unproven(pdf, page, lambda marks: any(
+        Decimal(printed) in printed_values(q, marks) for q in quotes))
+
+
+def _why_count_unproven(pdf: Path, page: int, value: int, quotes: Sequence[str]) -> str:
+    """``_why_unproven`` for a share count, read as ``quoted_figures`` reads."""
+    layout = _stretches(pdf, page)
+    return _why_unproven(pdf, page, lambda marks: value in _figures(layout, quotes, marks))
+
+
+def _after_a_number(stretch: _Stretch, marks: Collection[str], lo: int, hi: int) -> Iterator[re.Match[str]]:
     """The figures of the stretch between ``lo`` and ``hi`` that follow the number of a note or of a day by
     one plain space, on a page that proves the figure's mark groups thousands: the space groups nothing."""
     for run in RUN.finditer(stretch.text):
@@ -271,8 +344,12 @@ def quoted_figures(pdf: Path, page: int, quotes: Sequence[str]) -> set[int]:
     another by one plain space (``note 7 691 345``) is one run, and reads as that or as nothing; but a number
     and a figure grouped with a proven comma or dot (``note 7 493,846``) read as the figure."""
     layout = _stretches(pdf, page)
+    marks = marks_for(pdf, page, lambda marks: _figures(layout, quotes, marks))
+    return _figures(layout, quotes, marks)
+
+
+def _figures(layout: list[list[_Stretch]], quotes: Sequence[str], marks: Collection[str]) -> set[int]:
     haystack = " ".join(s.text for row in layout for s in row)
-    marks = _proven_marks(layout)
     found: set[int] = set()
     for quote in quotes:
         for matched in _whole_words(normalise_for_match(quote)).finditer(haystack):
@@ -405,10 +482,11 @@ def _check_page(pdf: Path, page: int, treasury_page: int | None, quotes: Sequenc
     figures = {number: quoted_figures(pdf, number, held[number]) for number in pages}
     for what, value, number in (("ordinary", ordinary, page), ("treasury", treasury, treasury_page)):
         if value not in figures[number]:
+            why = _why_count_unproven(pdf, number, value, held[number])
             raise ShareCountError("share_count_number_not_quoted",
                                   f"the {what} shares ({value}), read on page {number}, are not printed in "
                                   "any quotation as a whole figure that no figure beside, above or below "
-                                  "carries on: quote a sentence of the text that gives them")
+                                  f"carries on: quote a sentence of the text that gives them{why}")
 
 
 def _stored_document(store: Store, digest: str, address: str | None, published: str | None,

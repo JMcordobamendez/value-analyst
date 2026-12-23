@@ -26,7 +26,7 @@ from valor.metrics import blocks, ratios
 from valor.metrics import market as mk
 from valor.metrics.blocks import DEBT_LINES
 from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
-from valor.metrics.real_estate import KIND_RULE, rule_out_lines
+from valor.metrics.real_estate import KIND_RULE, RULED_OUT, rule_out_lines
 from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
 from valor.realestate import Kind, kind_in
 from valor.store import Company, QuoteRow
@@ -451,7 +451,9 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
                         if kind_in(company).kind != "general" else
                         _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev)),
         "ev_with_leases": ev_leases,
-        "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases)}
+        "fcf_yield_ltm": (missing("fcf_yield_ltm", KIND_RULE, Status.NOT_MEANINGFUL)
+                          if kind_in(company).kind != "general" else
+                          mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases))}
     price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
     return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(), **price,
                      **{k: v.as_dict() for k, v in out.items()}})
@@ -556,6 +558,9 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     ltm["fcf_before_split"] = calc("fcf_before_split[ltm]", lambda cfo, spent: cfo - spent,
                                    ltm["cfo"], ltm["capex"],
                                    detail=_sources_of(ltm["cfo"], ltm["capex"]))
+    if kind_in(company).kind != "general":
+        for name in RULED_OUT & ltm.keys():
+            ltm[name] = missing(name, KIND_RULE, Status.NOT_MEANINGFUL)
     last_year = {line: f for (line, year), f in annual_by.items() if year == last}
     grid = _balance(interim, end, chart, ytd, last_year, kind_in(company))
     market = market_ltm(company, quote, fx, today, grid, ltm)

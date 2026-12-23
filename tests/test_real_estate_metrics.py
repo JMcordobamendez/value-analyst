@@ -24,6 +24,7 @@ from valor.metrics import market as mk
 from valor.metrics import real_estate as re_
 from valor.model import Flag, Status
 from valor.reasons import name_es
+from valor.report import latest_market_table, latest_tables
 
 D = Decimal
 TODAY = date(2026, 12, 22)
@@ -466,6 +467,23 @@ def test_no_ratio_on_the_tagged_result_is_shown_beside_the_one_without_appraisal
     assert before_leases
     assert all(yields[key]["reason"] == "kind_rule" for key in before_leases)
     assert yields["fcf_simple_yield_adjusted_last5"].get("reason") != "kind_rule"
+
+
+def test_the_cash_flow_before_leases_of_the_latest_period_follows_the_rule_under_any_name():
+    owner = run(comp=of_kind(company(), OWNER), yearly=annual())
+    general = run(comp=of_kind(company(), GENERAL), yearly=annual())
+    for block in (owner["quarter"], owner["year_to_date"]):
+        assert {c.get("reason") for c in block["lines"]["fcf_before_split"].values()} == {"kind_rule"}
+    assert owner["ltm"]["lines"]["fcf_before_split"].get("reason") == "kind_rule"
+    assert owner["market"]["fcf_yield_ltm"].get("reason") == "kind_rule"
+    assert general["ltm"]["lines"]["fcf_before_split"].get("reason") != "kind_rule"
+    assert general["market"]["fcf_yield_ltm"].get("reason") != "kind_rule"
+    market = latest_market_table(owner, {"market": owner["market"]})
+    tables = {**latest_tables(owner), "latest_market": market}
+    for name in ("latest_quarter", "latest_ytd", "latest_ltm"):
+        assert "| FCF antes de la separación |" not in tables[name], name
+        assert "No se muestran, por regla" in tables[name] and "FCF antes de la separación" in tables[name]
+    assert "| Rentabilidad FCF" not in tables["latest_market"]
 
 
 def test_the_margins_of_the_latest_period_follow_the_same_rule():

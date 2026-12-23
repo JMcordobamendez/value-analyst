@@ -32,6 +32,7 @@ KIND_RULE = "kind_rule"
 OTHER_DISTRIBUTIONS = "ifrs-full:PaymentsOfOtherEquityInstruments"
 # what is not shown for these kinds, by rule and not for lack of data (spec of real estate, D5)
 RULED_OUT = frozenset({
+    "fcf_before_split", "fcf_yield_ltm",  # the cash flow before leases, under the names of the interim one
     "maintenance_capex", "growth_capex", "fcf", "fcf_before_leases", "fcf_minus_sbc", "cash_conversion",
     "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
     "fcf_normalised_total_capex_before_leases", "roce", "roic", "roic_with_leases", "ev_ebit",

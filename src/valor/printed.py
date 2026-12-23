@@ -42,7 +42,7 @@ from valor.pagequote import (
 )
 from valor.pdf import text as pdf_text
 from valor.runfile import sha256_file
-from valor.sharecount import ShareCountError, _document, _stored_document, page_marks
+from valor.sharecount import MARKS, ShareCountError, _document, _stored_document, quoted_marks, why_unproven
 from valor.store import Company, Store
 
 CATALOGUE = Path(__file__).parent / "data" / "printed_measures.toml"
@@ -275,14 +275,17 @@ def _value(definition: MeasureDef, parts: Sequence[Part]) -> Decimal:
         return typed / 100
 
 
-def _check_definition(definition: str, quotes: Sequence[str]) -> None:
+def _check_definition(definition: str, quotes: Sequence[str], figures: Sequence[str]) -> None:
     """A definition is text: a row of figures and the sentence of the figure itself tell nothing of what
     the figure counts."""
     def said(text: str) -> str:
         return re.sub(r"\s+(?=%)", "", normalise_for_match(text)).rstrip(".,;: ")
 
     words = sum(1 for word in definition.split() if re.search(r"[^\W\d_]", word))
-    if words < MIN_DEFINITION_WORDS or said(definition) in {said(quote) for quote in quotes}:
+    # the sentence of the figure cut short is that sentence still: it holds the figure and is part of it
+    holds = {Decimal(f.replace(",", "")) for f in figures} & printed_values(definition, MARKS)
+    cut_short = holds and any(said(definition) in said(quote) for quote in quotes)
+    if words < MIN_DEFINITION_WORDS or cut_short or said(definition) in {said(quote) for quote in quotes}:
         raise PrintedMeasureError("printed_measure_definition_not_text",
                                   "--definition is the passage of the report that tells what is counted and "
                                   f"what is not: {MIN_DEFINITION_WORDS} words or more, and not one of the "
@@ -316,8 +319,9 @@ def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[i
     return held
 
 
-def _check_figure(part: Part, held: Mapping[int, Sequence[str]], marks: Collection[str]) -> None:
-    check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]], part.page, marks)
+def _check_figure(pdf: Path, part: Part, held: Mapping[int, Sequence[str]], marks: Collection[str]) -> None:
+    printed, quotes = part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]]
+    check_quoted(printed, quotes, part.page, marks, lambda: why_unproven(pdf, part.page, printed, quotes))
 
 
 def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
@@ -447,10 +451,10 @@ def add_printed_measure(
     with _as_printed():
         check_quotes(quotes, BACKS, max(MAX_QUOTES, len(placed)))
         held = _quoted_on(pdf, quotes, [f.page for f in placed])
-        marks = {page: page_marks(pdf, page) for page in held}
+        marks = {page: quoted_marks(pdf, page, held[page]) for page in held}
         if effect != "absent":
             for part in placed:
-                _check_figure(part, held, marks[part.page])
+                _check_figure(pdf, part, held, marks[part.page])
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
             if parts and any(signs) and not all(signs):
                 raise PrintedMeasureError("printed_measure_negative",
@@ -472,7 +476,7 @@ def add_printed_measure(
                                           f"the passage of the event does not print {after.until}")
         if definition is not None:
             check_quotes([definition], BACKS)
-            _check_definition(definition, quotes)
+            _check_definition(definition, quotes, [f.figure for f in figures])
             check_on_page(pdf, definition_page, [definition], BACKS)
 
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:

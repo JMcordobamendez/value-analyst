@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 from pdf_support import SPACE, NumberFormat, Page, make_pdf
 
+from valor import sharecount
 from valor.model import NO_FILING_FOR_YEAR, Fact, Source, Status
 from valor.pdf.text import TextError
 from valor.sharecount import (
@@ -1052,3 +1053,71 @@ def test_a_count_quotation_not_on_its_pages_names_the_command_that_shows_them(st
         _add(store, split_pdf, treasury_page=2, quotes=[*GOOD["quotes"], "Not printed on the page"])
     assert f'valor pdf-text "{split_pdf}" --page 1' in str(caught.value)
     assert "--page 2" in str(caught.value)
+
+
+# ---- a page that proves no mark takes the one the document proves (I1, M5) ----------------------------
+
+PROSE_NOTE = ("Amounts as presented in the accounts of the group of companies for the year, all of them "
+              "audited and published in full with the notes that explain them")
+NOTED_LINE = "Change in value of the properties Note 7 493,846"
+BY_COMMA, BY_DOT = "Total assets of the group 4,967,543", "Total assets of the parent 1.234.567"
+
+
+def _paged(tmp_path, *pages):
+    """A PDF with those lines on each page."""
+    return make_pdf(tmp_path / "paged.pdf", [
+        Page(title="Accounts", years=None, note=PROSE_NOTE, rows=tuple((line, None, None) for line in lines))
+        for lines in pages])
+
+
+@pytest.mark.parametrize(("pages", "figures"), [
+    ([[NOTED_LINE], [BY_COMMA]], {493_846}),
+    ([[NOTED_LINE], ["Total assets of the group 4,967"]], set()),    # the document proves none
+    ([[NOTED_LINE], [BY_COMMA], [BY_DOT]], set()),                   # it proves both
+    ([[NOTED_LINE], [BY_DOT]], set()),                               # it proves the other one
+    ([[NOTED_LINE, BY_DOT], [BY_COMMA]], set()),                     # the page's own proof comes first
+    ([[NOTED_LINE, BY_COMMA], [BY_DOT]], {493_846}),
+])
+def test_a_page_that_proves_no_mark_takes_the_only_one_the_document_proves(tmp_path, pages, figures):
+    assert quoted_figures(_paged(tmp_path, *pages), 1, [NOTED_LINE]) == figures
+
+
+@pytest.mark.parametrize(("line", "figures"), [
+    ("The company held 3.691 own shares", set()),  # three decimals, in a document that groups with commas
+    ("The company held 3,691 own shares", {3_691}),
+])
+def test_the_mark_of_the_document_reads_no_other_mark_as_thousands(tmp_path, line, figures):
+    assert quoted_figures(_paged(tmp_path, [line], [BY_COMMA]), 1, [line]) == figures
+
+
+@pytest.mark.parametrize("lines", [[NOTED_LINE, BY_COMMA], ["The company held 911241 own shares"]])
+def test_the_document_is_read_only_when_a_figure_depends_on_it(tmp_path, monkeypatch, lines):
+    reads = []
+    monkeypatch.setattr(sharecount, "document_marks", lambda pdf: reads.append(pdf) or frozenset())
+    assert quoted_figures(_paged(tmp_path, lines, [BY_DOT]), 1, lines[:1])
+    assert reads == []
+
+
+def test_a_treasury_page_that_proves_no_mark_takes_the_one_of_the_report(store, tmp_path):
+    held = "Treasury shares held at the close 911,241"
+    pdf = make_pdf(tmp_path / "m5.pdf", [ISSUED_PAGE, Page(title="Treasury", years=None, note=PROSE_NOTE,
+                                                           rows=((held, None, None),))])
+    try:
+        count = _add(store, pdf, treasury=911_241, treasury_page=2, quotes=[GOOD["quotes"][0], held])
+    except ShareCountError as exc:
+        pytest.fail(f"refused: {exc.code}: {exc}")
+    assert count.outstanding == 141_331_634 - 911_241
+
+
+@pytest.mark.parametrize(("others", "said"), [
+    ([], "neither page 1 nor the rest of the document proves that the comma groups thousands"),
+    ([[BY_COMMA], [BY_DOT]], "page 1 proves no mark of thousands and the document prints both"),
+    ([[BY_DOT]], "the document groups thousands with the dot"),
+])
+def test_a_count_refused_for_a_mark_nobody_proves_says_so(store, tmp_path, others, said):
+    lines = ["Ordinary Shares issued 141331634", "Treasury shares held at the close 911,241"]
+    pdf = _paged(tmp_path, lines, *others)
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, ordinary=141_331_634, treasury=911_241, quotes=lines)
+    assert caught.value.code == "share_count_number_not_quoted"
+    assert said in str(caught.value)

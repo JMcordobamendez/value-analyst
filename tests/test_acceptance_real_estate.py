@@ -84,16 +84,16 @@ def in_thousands(found, expected):
 
 # ---- criterion 1: Merlin FY2025 -------------------------------------------------------------------
 
-FINANCIAL_DEBT = "Total financial debt (b) 4,967,543 4,914,300"
-# as the cash flow statement prints it (p. 12): on p. 9 the number of the note before the figure, «7 493,846»,
-# reads as one figure grouped with a space
-GAIN = "Change in fair value of investment property Note 7 (493,846) 1,067"
+# the income statement (p. 9): the number of the note stands before the figure, «7 493,846», and no number of
+# the page proves that its comma groups thousands; the shares issued, on another page (p. 60), do
+GAIN = "Change in fair value of investment properties Note 7 493,846 (1,067)"
+VENTURES_MERLIN = "Share of results of companies accounted for using the equity Note 9 28,036 14,073"
 DISPOSALS_MERLIN = "Profit/(Loss) on derecognition and disposal of non-current assets Note 7 (9,313) (5,351)"
 # the header of the table of maturities, then its rows: a row of numbers alone is no passage
 LOAN_ROWS = ["loans and other Loans credit Total loans", "2026 - 42,462 - 42,462", "2027 - 1,313 - 1,313",
              "2028 725,000 1,500 - 726,500"]
 LOANS = [" ".join(LOAN_ROWS[:n]) for n in (2, 3, 4)]
-DEBT_POSITION = "Debt position Financial debt 4,967,543"
+DEBT_POSITION = "Long term Short term Total Financial debt 4,125,081 842,462 4,967,543"
 BONDS = ["nov-26 800 1.875 % MS +44 p.b. 2.64 % Luxemburg", "jul-27 500 2.375 % MS +36 p.b. 2.55 % Luxemburg"]
 SHARES = "Weighted average number of shares outstanding 562,702 509,857 (thousands)"
 # definitions: text of its own, from the results report (p. 31) and the accounts (p. 360)
@@ -104,12 +104,13 @@ NTA = "EPRA Net Tangible Assets (NTA): assumes that the companies buy and sell a
 LTV_ROW = "Net debt Section 4 Results Report 3,743 3,347 D= N/C LTV 28.9% 28.3%"
 NAV_ROW = "Real estate transfer tax 328.0 - - NAV 9,022 8,660 8,299"
 PER_SHARE = "NAV per share 16.00 15.36 14.72"
-# the results report (pp. 29 and 31) and, apart, the consolidated accounts
-PAID = "Distributions to the shareholders 236"
-EARNED = "EPRA Earnings of the year 297.2"
-RESULTS = {29: [DEBT_POSITION, "Average cost of debt 2.69%"],
-           31: [COST, PAID, EARNED]}
-ACCOUNTS = {12: [DISPOSALS_MERLIN, GAIN], 10: ["Joint ventures are shown below the operating result"],
+# the results report (pp. 29, 31 and 35) and, apart, the consolidated accounts
+RATE = "Av. Interest rate 2.69% 2.46%"
+PAID = "DPS paid in 2025 0.42 236"
+EARNED = "EPRA Earnings Earnings from core operational activities 297,235"
+RESULTS = {29: [DEBT_POSITION], 31: [COST, RATE, PAID], 35: [EARNED]}
+ACCOUNTS = {9: [GAIN, VENTURES_MERLIN], 12: [DISPOSALS_MERLIN],
+            60: ["represented by 563,724,899 fully subscribed and paid shares of EUR 1 par value each"],
             64: [SHARES], 70: LOAN_ROWS, 72: BONDS,
             360: [LTV_MERLIN, NTA], 363: [LTV_ROW], 364: [NAV_ROW, PER_SHARE]}
 
@@ -134,15 +135,15 @@ def merlin_records(root, pdfs, without=()):
     both = {"report": pdfs["report"], "accounts": pdfs["accounts"]}
     records = {
         "total_debt": (one("4967543", 29), [DEBT_POSITION], "report"),
-        "fair_value_change": ([*one("493846", 12), "--effect", "raises"], [GAIN], "accounts"),
-        "jv_result_in_operating_result": (["--effect", "absent", "--page", "10"], ACCOUNTS[10], "accounts"),
+        "fair_value_change": ([*one("493846", 9), "--effect", "raises"], [GAIN], "accounts"),
+        "jv_result_in_operating_result": (["--effect", "absent", "--page", "9"], [VENTURES_MERLIN],
+                                          "accounts"),
         "disposal_and_bargain_gains": ([*one("9313", 12), "--effect", "raises"], [DISPOSALS_MERLIN],
                                        "accounts"),
         "debt_due_3y": (["--scale", "thousands", *parts("42462@70", "1313@70", "726500@70",
                                                         "800@72:millions", "500@72:millions")],
                         [*LOANS, *BONDS], "accounts"),
-        "average_debt_cost": ([*one("2.69", 29, None), *defined(31, COST)],
-                              ["Average cost of debt 2.69%"], "report"),
+        "average_debt_cost": ([*one("2.69", 31, None), *defined(31, COST)], [RATE], "report"),
         "ltv": ([*one("28.9", 363, None), *defined(360, LTV_MERLIN)], [LTV_ROW], "accounts"),
         "diluted_shares": (one("562702", 64), [SHARES], "accounts"),
         "nav": ([*one("8660", 364, "millions"), "--basis", "nta", "--appraiser", "CBRE", "--holders",
@@ -150,7 +151,7 @@ def merlin_records(root, pdfs, without=()):
         "nav_per_share": ([*one("15.36", 364, None), "--basis", "nta", "--appraiser", "CBRE",
                            *defined(360, NTA)], [PER_SHARE], "accounts"),
         "shareholder_distributions": (one("236", 31, "millions"), [PAID], "report"),
-        "epra_earnings": (one("297.2", 31, "millions"), [EARNED], "report"),
+        "epra_earnings": (one("297235", 35), [EARNED], "report"),
     }
     out = {}
     for measure, (options, quotes, pdf) in records.items():
@@ -169,7 +170,7 @@ def pdfs(tmp_path_factory):
 
 def test_criterion_1_merlin_fy2025(frozen_merlin, merlin, pdfs):
     """Merlin Properties: the tagged annual reports, frozen; the results report FY2025 (pp. 29 «Financial
-    debt», 31) and the consolidated annual accounts 2025 (pp. 12, 64, 70, 72, 360, 363, 364)
+    debt», 31, 35) and the consolidated annual accounts 2025 (pp. 9, 12, 60, 64, 70, 72, 360, 363, 364)
     for what no tag carries."""
     kind = frozen_merlin[1]["kind"]
     assert (kind["kind"], kind["also"], kind["candidate"]) == ("property_owner", None, None)
