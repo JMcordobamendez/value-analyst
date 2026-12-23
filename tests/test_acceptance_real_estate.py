@@ -40,7 +40,8 @@ def document(path, pages):
     note = "Consolidated annual figures of the group and of the companies it controls,"
     footer = "in thousands of euros unless the page says otherwise, as approved by the parent's directors."
     return make_pdf(path, [Page(title=f"Page {n}", years=None, note=note, footer=footer,
-                                rows=tuple((line, None, None) for line in pages.get(n, ())))
+                                rows=tuple(line if isinstance(line, tuple) else (line, None, None)
+                                      for line in pages.get(n, ())))
                            for n in range(1, max(pages) + 1)])
 
 
@@ -96,6 +97,7 @@ LOANS = [" ".join(LOAN_ROWS[:n]) for n in (2, 3, 4)]
 DEBT_POSITION = "Long term Short term Total Financial debt 4,125,081 842,462 4,967,543"
 BONDS = ["nov-26 800 1.875 % MS +44 p.b. 2.64 % Luxemburg", "jul-27 500 2.375 % MS +36 p.b. 2.55 % Luxemburg"]
 SHARES = "Weighted average number of shares outstanding 562,702 509,857 (thousands)"
+TREASURY = "Balance at 31 December 2025 911,241 10,033"
 # definitions: text of its own, from the results report (p. 31) and the accounts (p. 360)
 COST = ("MERLIN’s debt as of 31st December has an average hedged cost of 2.69% "
         "(spot 2.56% plus derivatives cost).")
@@ -111,6 +113,7 @@ EARNED = "EPRA Earnings Earnings from core operational activities 297,235"
 RESULTS = {29: [DEBT_POSITION], 31: [COST, RATE, PAID], 35: [EARNED]}
 ACCOUNTS = {9: [GAIN, VENTURES_MERLIN], 12: [DISPOSALS_MERLIN],
             60: ["represented by 563,724,899 fully subscribed and paid shares of EUR 1 par value each"],
+            63: [("Balance at 31 December 2025", "911,241", "10,033")],
             64: [SHARES], 70: LOAN_ROWS, 72: BONDS,
             360: [LTV_MERLIN, NTA], 363: [LTV_ROW], 364: [NAV_ROW, PER_SHARE]}
 
@@ -252,7 +255,10 @@ DEVELOPMENT = "Resultado de explotación* 29.919 22.529 33% 38.648 23.491 65%"
 INVENTORY = "Las existencias del Grupo presentan un valor neto contable de 160.842 miles de euros (229.101"
 NET_ASSET = "NAV o valor bruto activos netos de deuda* 425.399 399.969 6,4%"
 PARENT = "el NAV atribuible a la sociedad dominante asciende a 421.206 miles de euros"
-INSUR_PAGES = {13: [FAIR_VALUE, VENTURES], 53: [AVERAGE], 91: [*BOND_ROWS, *DEBT_ROWS], 93: EXTENDED,
+ISSUED = "El capital social está compuesto por 18.669.031 acciones de 2 euros de valor nominal"
+OWN_SHARES = "Acciones propias al cierre del ejercicio 2025 379.093"
+INSUR_PAGES = {13: [FAIR_VALUE, VENTURES], 53: [AVERAGE], 85: [ISSUED], 86: [OWN_SHARES],
+               91: [*BOND_ROWS, *DEBT_ROWS], 93: EXTENDED,
                95: MATURITIES, 117: [LTV, LTV_BEFORE],
                138: [NET_MEANS],
                139: [DEBT_BOTH, NET], 141: [NET_ASSET, PARENT, LTV_MEANS, NET_ASSET_MEANS],
@@ -514,3 +520,68 @@ def test_criterion_8_no_first_page_shows_a_fcf_yield_a_roce_or_an_ffo(insur, mer
         assert "Deuda que vence en tres años" in page  # it is the page of a property company
         for word in ("FCF", "ROCE", "FFO", "flujo de caja libre"):
             assert word not in page, word
+
+
+# The share count of a property company (final review, I1): its tagged accounts print neither the weighted
+# average shares nor the basic EPS, so the count is checked against the diluted shares recorded for the year.
+def merlin_count(root, pdfs):
+    return run(root, "share-count", MERLIN, "--pdf", str(pdfs["accounts"]), "--page", "60",
+               "--treasury-page", "63", "--ordinary", "563724899", "--treasury", "911241", "--as-of",
+               "2025-12-31", "--quote", "represented by 563,724,899 fully subscribed and paid shares",
+               "--quote", TREASURY, "--reason", "r")
+
+
+def priced(root, company_id, price):
+    done(root, "quote", company_id, "--price", price, "--date", "2026-12-22", "--currency", "EUR",
+         "--source", "the price the test gives")
+    page = first_page_of(root, company_id)
+    rows = [line for line in page.splitlines() if line.startswith("| Precio / valor neto de los activos")]
+    assert len(rows) == 1, page
+    return rows[0].rsplit(" | ", 1)[1].rstrip(" |")
+
+
+def test_a_merlin_count_is_checked_against_its_recorded_diluted_shares_and_prices_the_nav(merlin, pdfs):
+    records = merlin_records(merlin, pdfs)
+    code, count = merlin_count(merlin, pdfs)
+    assert code == 0, count
+    assert count["outstanding"] == 562_813_658
+    assert count["cross_check"] == {"basis": "printed:diluted_shares", "fiscal_year": 2025,
+                                    "reference": "562702000", "ratio": "1.000", "tolerance": "0.15"}
+    assert priced(merlin, MERLIN, "12").startswith("0,78x")  # 562,813,658 x 12 / 8,660 M
+    quoted = json.loads((merlin / "run.json").read_text(encoding="utf-8"))["references"]
+    assert quoted["market.price_nav"]["values"]["current"]["text"].startswith("0,78x")  # in the prose too
+    # the count rests on that measure: it cannot be taken away from under it
+    ident = str(records["diluted_shares"]["id"])
+    code, refused = run(merlin, "printed-measure", MERLIN, "remove", ident)
+    assert code != 0 and refused["error"] == "printed_measure_backs_share_count", refused
+    assert f"share-count remove {count['id']}" in refused["message"]
+    other = str(records["nav"]["id"])
+    done(merlin, "printed-measure", MERLIN, "remove", other)  # any other measure goes as before
+    done(merlin, "share-count", "remove", str(count["id"]))
+    done(merlin, "printed-measure", MERLIN, "remove", ident)
+
+
+def test_without_the_diluted_shares_of_that_year_the_refusal_says_to_record_them(merlin, pdfs):
+    merlin_records(merlin, pdfs, without=["diluted_shares"])  # those of 2024 are recorded all the same
+    code, refused = merlin_count(merlin, pdfs)
+    assert code != 0 and refused["error"] == "share_count_not_cross_checked", refused
+    assert "record diluted_shares of 2025" in refused["message"]
+
+
+def test_diluted_shares_taken_back_check_no_count(merlin, pdfs):
+    records = merlin_records(merlin, pdfs)
+    done(merlin, "printed-measure", MERLIN, "remove", str(records["diluted_shares"]["id"]))
+    code, refused = merlin_count(merlin, pdfs)
+    assert code != 0 and refused["error"] == "share_count_not_cross_checked", refused
+
+
+def test_an_insur_count_is_checked_against_its_recorded_diluted_shares_and_prices_the_nav(insur, tmp_path):
+    shutil.copytree(insur[0], tmp_path, dirs_exist_ok=True)
+    pdf = document(tmp_path / "count.pdf", INSUR_PAGES)
+    count = done(tmp_path, "share-count", INSUR_LEI, "--pdf", str(pdf), "--page", "85", "--treasury-page",
+                 "86", "--ordinary", "18669031", "--treasury", "379093", "--as-of", "2025-12-31", "--quote",
+                 "está compuesto por 18.669.031 acciones de 2 euros de valor nominal", "--quote",
+                 OWN_SHARES, "--reason", "r")
+    assert count["cross_check"]["basis"] == "printed:diluted_shares"
+    assert count["cross_check"]["ratio"] == "0.998"
+    assert priced(tmp_path, INSUR_LEI, "20").startswith("0,87x")  # 18,289,938 x 20 / 421,206 thousand

@@ -17,6 +17,7 @@ from test_analysis_own_cash import ENTRY, funded
 from test_latest import annual, company, run
 from test_realestate import INSUR_LEI, IP, MERLIN_LEI, OTHER_DISTRIBUTIONS, _frozen
 
+from valor import reasons
 from valor.analysis import analyse
 from valor.calc import Grid
 from valor.fx import FxBook
@@ -496,3 +497,11 @@ def test_the_margins_of_the_latest_period_follow_the_same_rule():
             assert {cell.get("reason") for cell in block["lines"][name].values()} == {"kind_rule"}
         assert block["lines"]["gross_profit_margin"]["current"].get("reason") != "kind_rule"
     assert general["quarter"]["lines"]["ebit_margin"]["current"].get("reason") != "kind_rule"
+
+
+def test_a_change_of_value_outside_the_operating_result_has_no_share_of_the_profit_rather_than_none_of_it():
+    absent = [entry("fair_value_change", 2025, effect="absent")]
+    g = merlin(without=[("fair_value_change", 2025)], add=absent)
+    gap(re_.fair_value_share(g, 2025), "change_not_in_operating_result")
+    assert "no está en el resultado operativo" in reasons.cell_sentence("change_not_in_operating_result")
+    assert re_.property_operating_result(g, 2025).value is not None  # subtracting nothing is right there

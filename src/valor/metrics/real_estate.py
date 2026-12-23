@@ -130,6 +130,9 @@ def debt_due_3y_share(g: Grid, y: int) -> Val:
 
 
 def fair_value_share(g: Grid, y: int) -> Val:
+    entry = g.recorded("fair_value_change", y)
+    if entry and entry["effect"] == "absent":  # not zero: it may be below the operating result
+        return missing(f"fair_value_share@{y}", "change_not_in_operating_result")
     return calc(f"fair_value_share@{y}", lambda value, profit: div(value, profit, "pretax_profit"),
                 _item(g, "fair_value_change", y), g.v("pretax_profit", y))
 

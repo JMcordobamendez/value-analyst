@@ -47,7 +47,7 @@ from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
-from valor.metrics.real_estate import KIND_RULE
+from valor.metrics.real_estate import ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 from valor.printed import MeasureDef, catalogue
 from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
@@ -228,6 +228,8 @@ def cell_years(cell: dict[str, Any] | None) -> set[int]:
 KINDS: dict[str, tuple[Decimal, int, str]] = {
     "millions": (MILLION, 1, ""), "pct": (PERCENT, 1, " %"), "times": (Decimal(1), 1, "x"),
     "plain": (Decimal(1), 2, ""), "int": (Decimal(1), 0, ""),
+    # price over net asset value: one decimal would show a discount of 0,86 as 0,9
+    "times_two": (Decimal(1), 2, "x"),
     # a negative net debt is net cash: shown as such, with its absolute value
     "net_millions": (MILLION, 1, ""), "net_times": (Decimal(1), 1, "x")}
 NET_CASH = "Caja neta"
@@ -522,6 +524,7 @@ NOTE_MEASURES = ("occupancy", "order_book")  # of a mixed company: prose of sect
 SECTION_4_NOTE = "se comenta en la sección 4 de la nota"
 LATER_NOTE = "después del cierre, {amount} pasa a vencer en {until} (p. {page})"
 ABSENT = "no hay"
+ABSENT_ITEM = "no está en el resultado operativo"
 PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
 # unit of the catalogue -> (kind that formats it, unit of a reference)
 PRINTED_KINDS = {"money": ("millions", "currency"), "fraction": ("pct", ""), "shares": ("millions", "shares"),
@@ -539,8 +542,8 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     entry, currency = cell["entry"], analysis["currency"]
     kind, unit = PRINTED_KINDS[definition.unit]
     scale, places, suffix = KINDS[kind]
-    if entry["effect"] == "absent":
-        value = f"{ABSENT} {cell['mark']}"
+    if entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
+        value = f"{ABSENT_ITEM if definition.id in ITEMS else ABSENT} {cell['mark']}"
     else:
         value = f"{spanish(Decimal(cell['value']) / scale, places)}{suffix}"
         value += f" {currency}" if unit == "per_share" else " M acc." if unit == "shares" else ""
@@ -552,7 +555,7 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
         typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE
     definition_said = entry["definition"]
-    said = f"«{clean(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
+    said = f"«{cell_text(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
 
     footnotes = []
     if later := entry.get("later"):
@@ -603,7 +606,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
                 if choice.cell is not None else NO_VALUE)
         text += range_suffix(choice.ends, notes)
         text += "".join(f" [{notes.ref(template, years)}]" for template, years in choice.footnotes)
-        rows.append([choice.label, text])
+        rows.append([cell_text(choice.label), text])  # a label may name the appraiser, typed by hand
     years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))
     extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis),
@@ -1037,7 +1040,7 @@ REAL_ESTATE = "real_estate"
 OWNER_RETURNS = ("result_on_property",)
 MIXED_RETURNS = ("rent_yield", "development_return")
 # the two figures of the block at today's price
-PROPERTY_MARKET_ROWS = (("price_nav", "Precio / valor neto de los activos", "times"),
+PROPERTY_MARKET_ROWS = (("price_nav", "Precio / valor neto de los activos", "times_two"),
                         ("operating_yield", "Rentabilidad operativa sobre VE (tras gastos generales)", "pct"))
 METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
     "metrics_returns": ("Rentabilidad", "returns", [

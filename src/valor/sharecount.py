@@ -386,6 +386,19 @@ def _shown(ratio: Decimal) -> str:
     return format(shown, "f")
 
 
+# The third base of the cross-check, a measure ``valor printed-measure`` recorded
+DILUTED_BASIS = "printed:diluted_shares"
+WAY_OUT = ("; of a property company, record diluted_shares of {year} first (valor printed-measure "
+           "<company> --measure diluted_shares --fiscal-year {year})")
+
+
+def _recorded_diluted(store: Store, company_id: str, fiscal_year: int) -> Decimal | None:
+    row = store.conn.execute(
+        "SELECT value FROM printed_measure WHERE company_id = ? AND measure = 'diluted_shares' "
+        "AND fiscal_year = ? AND removed_at IS NULL", (company_id, fiscal_year)).fetchone()
+    return None if row is None else Decimal(row["value"])
+
+
 def _eps_bounds_the_average(eps: Decimal) -> bool:
     """Whether half a unit of the last printed digit of the EPS is at most ``EPS_PRECISION`` of it: the
     profit over a rounded EPS is only as exact as that."""
@@ -393,22 +406,30 @@ def _eps_bounds_the_average(eps: Decimal) -> bool:
     return half <= abs(eps) * EPS_PRECISION
 
 
-def cross_check(facts: Sequence[Fact], fiscal_year: int, outstanding: int) -> dict[str, Any]:
+def cross_check(facts: Sequence[Fact], fiscal_year: int, outstanding: int,
+                diluted: Decimal | None = None) -> dict[str, Any]:
+    """The count against the average shares of ``fiscal_year``: the tagged ones, the net profit over the
+    basic EPS, and, where the tags give neither, the ``diluted`` shares recorded from the report (a property
+    company tags no average)."""
     got = {f.line_item: f.value for f in facts if f.fiscal_year == fiscal_year and f.value is not None
            and f.line_item in ("shares_basic", "net_profit_attrib", "eps_basic")}
+    profit, eps = got.get("net_profit_attrib"), got.get("eps_basic")
+    short = profit is not None and bool(eps) and not _eps_bounds_the_average(eps)
     if got.get("shares_basic"):
         reference, basis = got["shares_basic"], "shares_basic"
-    elif got.get("net_profit_attrib") is not None and got.get("eps_basic"):
-        if not _eps_bounds_the_average(got["eps_basic"]):
-            raise ShareCountError("share_count_not_cross_checked",
-                                  f"the basic EPS of fiscal {fiscal_year} ({got['eps_basic']}) is printed "
-                                  "with too few digits to give the average shares: the count cannot be "
-                                  "checked")
-        reference, basis = got["net_profit_attrib"] / got["eps_basic"], "net_profit_attrib/eps_basic"
+    elif profit is not None and eps and not short:
+        reference, basis = profit / eps, "net_profit_attrib/eps_basic"
+    elif diluted is not None:
+        reference, basis = diluted, DILUTED_BASIS
+    elif short:
+        raise ShareCountError("share_count_not_cross_checked",
+                              f"the basic EPS of fiscal {fiscal_year} ({eps}) is printed with too few digits "
+                              "to give the average shares: the count cannot be checked"
+                              + WAY_OUT.format(year=fiscal_year))
     else:
         raise ShareCountError("share_count_not_cross_checked",
                               f"fiscal {fiscal_year} has no weighted average shares and no net profit with "
-                              "a basic EPS: the count cannot be checked")
+                              "a basic EPS: the count cannot be checked" + WAY_OUT.format(year=fiscal_year))
     if reference <= 0:
         raise ShareCountError("share_count_not_cross_checked",
                               f"the {basis} of fiscal {fiscal_year} is not positive: the count cannot be "
@@ -563,7 +584,8 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
     _check_page(pdf, page, treasury_page, quotes, ordinary, treasury)
     if latest is None:
         raise ShareCountError("share_count_not_cross_checked", "no fiscal year is stored for this company")
-    reference = cross_check(facts, latest[0], ordinary - treasury)
+    reference = cross_check(facts, latest[0], ordinary - treasury,
+                            _recorded_diluted(store, company_id, latest[0]))
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     digest = sha256_file(pdf)
     address = redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None

@@ -815,3 +815,26 @@ def test_a_definition_that_is_a_quotation_without_the_figure_is_refused(store, t
         (FIGURE_SENTENCE, None, None), (said, None, None)))])
     refused(store, report, "printed_measure_definition_not_text", "average_debt_cost", value="2.69", page=1,
             quotes=[FIGURE_SENTENCE, said], definition=said, definition_page=1)
+
+
+def _nav(**changes):
+    return cost(basis="nta", appraiser="CBRE") | changes
+
+
+@pytest.mark.parametrize("changes, said", [
+    ({"reason": "printed\nin the accounts"}, "--reason is one line"),
+    ({"reason": "r" * 1001}, "--reason has 1001 characters"),
+    ({"appraiser": "CB\rRE"}, "--appraiser is one line"),
+    ({"appraiser": "C" * 121}, "--appraiser has 121 characters"),
+    ({"definition": "what the company\u2028says that it measures"}, "--definition is one line"),
+    ({"definition": "word " * 300}, "--definition has 1500 characters"),
+])
+def test_a_free_text_of_a_record_is_one_line_of_a_sane_length(store, pdf, changes, said):
+    with pytest.raises(PrintedMeasureError, match=said) as caught:
+        add(store, pdf, "nav_per_share", **_nav(**changes))
+    assert caught.value.code == "usage"
+    assert printed_measures_for(store, LEI, include_removed=True) == []
+
+
+def test_a_free_text_as_long_as_the_limit_is_recorded(store, pdf):
+    assert accepted(store, pdf, reason="r" * 1000).reason == "r" * 1000

@@ -226,6 +226,9 @@ Each step names the command it runs; the fields and codes written after a comman
      (`--published`): the report is then stored with them and its text, and the sources table shows them.
      Every quotation must be on one of those pages; a refusal says what to fix, and you never loosen a
      quotation to make it pass.
+     **A property company records `diluted_shares` of the latest year before `valor share-count`**
+     (`valor printed-measure`): its tagged accounts give no average of shares, and the count is checked
+     against that figure.
    - A company that holds client funds and whose annual report states how much of its cash is its own:
      record the figure of the latest fiscal year (one figure; the figure of an earlier year only when the
      note argues from it),

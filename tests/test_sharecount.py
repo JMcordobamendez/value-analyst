@@ -90,6 +90,23 @@ def test_the_cross_check_prefers_the_weighted_shares_and_refuses_a_split_sized_g
     assert caught.value.code == "share_count_cross_check"
 
 
+@pytest.mark.parametrize("values, basis", [
+    ({"shares_basic": Decimal("141090798")}, "shares_basic"),
+    ({}, "net_profit_attrib/eps_basic"),
+    ({"eps_basic": None}, "printed:diluted_shares"),
+    ({"eps_basic": Decimal("0.02")}, "printed:diluted_shares"),  # too few digits to give the average
+])
+def test_the_recorded_diluted_shares_are_the_third_base_after_the_tagged_ones(values, basis):
+    assert cross_check(_facts(**values), 2026, 137_640_289, Decimal("140000000"))["basis"] == basis
+
+
+def test_the_recorded_diluted_shares_have_the_same_tolerance():
+    with pytest.raises(ShareCountError) as caught:
+        cross_check(_facts(eps_basic=None), 2026, 137_640_289, Decimal("110000000"))
+    assert caught.value.code == "share_count_cross_check"
+    assert "printed:diluted_shares" in str(caught.value)
+
+
 def test_without_weighted_shares_nor_eps_there_is_no_count(store, pdf):
     with pytest.raises(ShareCountError) as caught:
         _add(store, pdf, facts=_facts(eps_basic=None))
