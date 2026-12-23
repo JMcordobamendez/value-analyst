@@ -49,10 +49,10 @@ then and the run is today's: ask about what `judgements` of the run holds now, n
   them, and your traces are read afterwards to check that you did.
 - The only commands you run are the read-only commands the manifest allows, `valor --copy "<your folder>"
   snapshot` into your own copy and `valor audit-return` (below). You run no other command that writes
-  (`fetch`, `override`, `basis-reading`, `report-tables --run`, and so on). Every Bash command you run starts
-  with `valor` (or is the `echo '...' | valor audit-return ...` pipe below), never with an environment
-  assignment, a cd, ls or cat: the permission rule only covers commands that start with `valor`, and anything
-  else is refused. Read, Grep and Glob are for looking at files.
+  (`fetch`, `override`, `basis-reading`, `report-tables --run`, and so on).
+  Every Bash command you run starts with `valor` (or is the `echo '...' | valor audit-return ...` pipe below),
+  never with an environment assignment, a cd, ls or cat: the permission rule only covers commands that
+  start with `valor`, and anything else is refused. Read, Grep and Glob are for looking at files.
 
 **When the run says the kind.** Only if the run file has `kind` and its `kind` is `property_owner` or
 `developer`; otherwise skip this paragraph and its lists: nothing in it applies. Try one of the theses of the
