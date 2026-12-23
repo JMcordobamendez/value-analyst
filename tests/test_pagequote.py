@@ -3,6 +3,8 @@ from decimal import Decimal
 import pytest
 from pdf_support import Page, make_pdf
 
+from valor.citations import occurs
+from valor.documents import normalise_for_match
 from valor.pagequote import PageQuoteError, check_on_page, check_quoted, check_quotes, printed_values
 from valor.sharecount import page_marks
 
@@ -126,9 +128,39 @@ def test_a_proven_mark_leaves_the_figure_after_a_note_number(text, marks, read):
 
 
 def test_the_page_that_groups_with_commas_proves_a_figure_after_a_note_number(tmp_path):
-    pdf = make_pdf(tmp_path / "n.pdf", [Page(title="Cash", note="Amounts as presented in the accounts of the group, 141,331,634 in all",
+    note = "Amounts as presented in the accounts of the group, 141,331,634 in all"
+    pdf = make_pdf(tmp_path / "n.pdf", [Page(title="Cash", note=note,
                                              rows=(("Own cash in note 7", "493,846", None),))])
     quote = "Own cash in note 7 493,846"
     check_on_page(pdf, 1, [quote], "a figure")
     check_quoted("493846", [quote], marks=page_marks(pdf, 1))
     assert code_of(check_quoted, "493846", [quote]) == "page_figure_not_quoted"
+
+
+# ---- the space before a percent sign (E3) -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("printed", "typed"), [("1.875 %", "1.875%"), ("1.875%", "1.875 %")])
+def test_a_percent_sign_matches_with_or_without_a_space_before_it(tmp_path, printed, typed):
+    pdf = make_pdf(tmp_path / "p.pdf", [Page(title="Debt", rows=((f"Bond with a coupon of {printed} until",
+                                                                  "800", None),))])
+    check_on_page(pdf, 1, [f"Bond with a coupon of {typed} until 800"], "a figure")
+    check_on_page(pdf, 1, [f"Bond with a coupon of {typed}"], "a figure")
+    assert occurs([normalise_for_match(f"a coupon of {typed}")],
+                  normalise_for_match(f"a coupon of {printed} until"))
+
+
+@pytest.mark.parametrize(("quote", "page"), [
+    ("a coupon of 875%", "a coupon of 1.875 % until"),     # still no piece of a number
+    ("a coupon of 8%", "a coupon of 8.5 % until"),
+    ("the sign % of", "the sign% of"),                     # only between a digit and the sign
+    ("a coupon of 1.875%", "a coupon of 1.875 per cent"),
+])
+def test_the_percent_tolerance_cuts_nothing(quote, page):
+    assert not occurs([normalise_for_match(quote)], normalise_for_match(page))
+
+
+def test_a_long_quotation_of_percentages_still_fits_the_window_of_its_piece():
+    page = "first part here " + " ".join(["9 %"] * 40) + " at last"
+    pieces = ["first part here", " ".join(["9%"] * 40)]
+    assert occurs(pieces, page)

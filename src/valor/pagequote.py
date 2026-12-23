@@ -10,7 +10,7 @@ from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
 
-from valor.citations import ELLIPSIS, occurs
+from valor.citations import ELLIPSIS, occurs, spaced_percent
 from valor.documents import normalise_for_match
 from valor.pdf import text as pdf_text
 from valor.pdf.text import Row
@@ -154,9 +154,10 @@ def _whole_figures(quote: str, marked: str) -> bool:
     for left, right in pairwise(words):
         # in a quotation that types its groups, a plain space between two digits is between two columns
         column = JOINED in typed and left[-1:].isdigit() and right[:1].isdigit()
-        tolerant += (" " if column else f"[ {JOINED}]") + re.escape(right)
+        sign = right.startswith("%") and left[-1:].isdigit()  # a space the page may not show
+        tolerant += (" " if column else f"[ {JOINED}]") + ("?" if sign else "") + re.escape(right)
     pattern = re.compile(
-        r"(?<![^\s(\[\"])" + tolerant + r"(?=$|[\s)\]\"]|[.,;:!?](?!\w))")
+        r"(?<![^\s(\[\"])" + spaced_percent(tolerant) + r"(?=$|[\s)\]\"]|[.,;:!?](?!\w))")
     return pattern.search(marked) is not None
 
 
