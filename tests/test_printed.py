@@ -767,13 +767,13 @@ def test_a_figure_after_a_note_number_takes_the_mark_the_document_proves(store, 
 
 
 def test_a_negative_printing_does_not_hide_the_positive_one_after_a_note_number(store, tmp_path):
-    lines = ("Value change of the properties Note 7 493,846",
-             "Value change in the cash flow statement (493,846)")
+    lines = ["Net debt of the company Note 7 493,846", "Net debt in the cash flow statement (493,846)"]
+    definition = "The net debt is the financial debt less the cash"
     noted = make_pdf(tmp_path / "noted.pdf", [
-        Page(title="Result", years=None, note=NOTE, rows=tuple((line, None, None) for line in lines)),
+        Page(title="Debt", years=None, note=NOTE, rows=tuple((t, None, None) for t in [*lines, definition])),
         TOTALS_PAGE])
-    accepted(store, noted, "fair_value_change", value="493846", scale="thousands", page=1,
-             quotes=list(lines), effect="raises")
+    accepted(store, noted, "company_net_debt", value="493846", scale="thousands", page=1, quotes=lines,
+             definition=definition, definition_page=1)
 
 
 # ---- a definition that is the sentence of the figure cut short (M4) ----------------------------------
@@ -807,3 +807,11 @@ def test_a_printed_figure_refused_for_a_mark_nobody_proves_says_so(store, tmp_pa
     said = refused(store, noted, "printed_measure_figure_not_quoted", "fair_value_change", value="493846",
                    scale="thousands", page=1, quotes=[line], effect="raises")
     assert "neither page 1 nor the rest of the document proves that the comma" in said
+
+
+def test_a_definition_that_is_a_quotation_without_the_figure_is_refused(store, tmp_path):
+    said = "The average cost of the debt of the group"
+    report = make_pdf(tmp_path / "two.pdf", [Page(title="Debt", years=None, note=NOTE, rows=(
+        (FIGURE_SENTENCE, None, None), (said, None, None)))])
+    refused(store, report, "printed_measure_definition_not_text", "average_debt_cost", value="2.69", page=1,
+            quotes=[FIGURE_SENTENCE, said], definition=said, definition_page=1)

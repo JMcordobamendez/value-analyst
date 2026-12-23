@@ -1092,11 +1092,10 @@ def test_the_mark_of_the_document_reads_no_other_mark_as_thousands(tmp_path, lin
 
 @pytest.mark.parametrize("lines", [[NOTED_LINE, BY_COMMA], ["The company held 911241 own shares"]])
 def test_the_document_is_read_only_when_a_figure_depends_on_it(tmp_path, monkeypatch, lines):
-    def read(pdf):
-        raise AssertionError("the document was read")
-
-    monkeypatch.setattr(sharecount, "document_marks", read)
+    reads = []
+    monkeypatch.setattr(sharecount, "document_marks", lambda pdf: reads.append(pdf) or frozenset())
     assert quoted_figures(_paged(tmp_path, lines, [BY_DOT]), 1, lines[:1])
+    assert reads == []
 
 
 def test_a_treasury_page_that_proves_no_mark_takes_the_one_of_the_report(store, tmp_path):
