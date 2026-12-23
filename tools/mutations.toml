@@ -35397,7 +35397,7 @@ task = "re-7"
 file = "src/valor/interrogation.py"
 old = "if any(_pair(i) == item[\"asked\"] for i in listed):"
 new = "if listed:"
-tests = ["tests/test_interrogation_real_estate.py"]
+tests = ["tests/test_delivery_real_estate.py"]
 note = "another answer of the kind is not a removal"
 
 [[mutation]]
