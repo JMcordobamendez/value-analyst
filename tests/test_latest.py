@@ -6,12 +6,13 @@ from decimal import Decimal
 
 import pytest
 from metric_support import C, facts_of
+from realestate_support import OWNER, of_kind
 
 from valor.analysis import AnalysisError
 from valor.chart import load_us_gaap
 from valor.fx import FxBook
 from valor.interim import months_of
-from valor.latest import NO_INTERIM, latest
+from valor.latest import NO_INTERIM, NO_INTERIM_STORED, latest
 from valor.model import Fact, Flag, Source, Status
 from valor.store import Company, QuoteRow
 
@@ -103,6 +104,12 @@ def test_without_interim_figures_the_section_is_one_line():
     only_a_balance = latest(company(), annual(), [instant("cash", 5)], None, FxBook({}), CHART,
                             MAPPING, today=TODAY)
     assert only_a_balance["available"] is False
+
+
+def test_a_property_company_without_interim_figures_is_told_that_none_is_stored():
+    owner = latest(of_kind(company(), OWNER), annual(), [], None, FxBook({}), CHART, MAPPING, today=TODAY)
+    assert owner["note"] == NO_INTERIM_STORED
+    assert "stored" in NO_INTERIM_STORED  # it does not say that the company published none
 
 
 def test_a_company_without_annual_figures_is_an_error():

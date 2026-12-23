@@ -32,6 +32,8 @@ from valor.realestate import Kind, kind_in
 from valor.store import Company, QuoteRow
 
 NO_INTERIM = "no interim report after the last annual report"
+# a property company: its half-year reports are PDFs the store never had, so «none» would be a claim
+NO_INTERIM_STORED = f"{NO_INTERIM} is stored"
 NOT_REPORTED = "not_reported_in_period"
 # a flow that does not say how many months it covers (data stored by an older version): the reason
 # tells the reader the way out
@@ -481,7 +483,8 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     valued = [f for f in interim if f.period_start is not None and f.value is not None
               and "months" in f.detail]  # a figure that does not say its length cannot be placed
     if not valued:
-        return {**head, "available": False, "note": NO_INTERIM,
+        note = NO_INTERIM if kind_in(company).kind == "general" else NO_INTERIM_STORED
+        return {**head, "available": False, "note": note,
                 **({"xbrl_lag": lag, "warnings": _warnings(company, None)} if lag else {})}
     end = max(_day(f.period_end) for f in valued)
     months = {f.detail["months"] for f in valued if _day(f.period_end) == end}
