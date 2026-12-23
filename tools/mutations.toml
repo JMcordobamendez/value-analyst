@@ -27372,8 +27372,10 @@ note = "the cache slot of a page is its judgement id alone"
 [[mutation]]
 task = "p8-11"
 file = "plugin/skills/value-analyst/SKILL.md"
-old = '''`valor share-count remove <id>` or `valor own-cash <TICKER> remove <id>`; after an override or a'''
-new = '''`valor share-count remove <id>` or `valor own-cash remove <id>`; after an override or a'''
+old = '''`valor own-cash <TICKER> remove <id>` or
+     `valor printed-measure'''
+new = '''`valor own-cash remove <id>` or
+     `valor printed-measure'''
 tests = ["tests/test_own_cash_judgement.py"]
 note = "the skill gives the removal of an own cash without its company"
 
@@ -27948,10 +27950,10 @@ note = "step 8 gives a remedy for an unknown template version instead of stoppin
 [[mutation]]
 task = "p8-14"
 file = "plugin/skills/value-analyst/references/esef.md"
-old = '''(`own_cash_quote_not_on_page`) and an amount that no quotation prints
-  (`own_cash_amount_not_quoted`).'''
-new = '''(`own_cash_amount_not_quoted`) and an amount that no quotation prints
-  (`own_cash_quote_not_on_page`).'''
+old = '''(`own_cash_quote_not_on_page`) and an amount that no
+  quotation prints (`own_cash_amount_not_quoted`).'''
+new = '''(`own_cash_amount_not_quoted`) and an amount that no
+  quotation prints (`own_cash_quote_not_on_page`).'''
 tests = ["tests/test_skill_own_cash.py"]
 note = "the reference swaps the two own-cash codes with their clauses"
 
@@ -31412,7 +31414,7 @@ note = "the contract does not name the renamed block"
 [[mutation]]
 task = "p9-16"
 file = "plugin/skills/value-analyst/contract.toml"
-old = '''version = "2026.8"'''
+old = '''version = "2026.9"'''
 new = '''version = "2026.7"'''
 tests = ["tests/test_skill_pdf.py"]
 note = "the contract keeps the version of Plan 8"
@@ -31517,8 +31519,8 @@ note = "a sentence calls a five-year mean the normalised FCF"
 [[mutation]]
 task = "p9-16"
 file = "plugin/skills/value-analyst/contract.toml"
-old = '''version = "2026.8"'''
-new = '''version = "2026.8" # beneficio del propietario'''
+old = '''version = "2026.9"'''
+new = '''version = "2026.9" # beneficio del propietario'''
 tests = ["tests/test_skill_fcf.py"]
 note = "the contract names the owner's profit"
 
@@ -31598,8 +31600,8 @@ note = "the contract drops fcf_contrast.pair from the metrics reads (round 2)"
 [[mutation]]
 task = "p9-16"
 file = "plugin/skills/value-analyst/contract.toml"
-old = '''version = "2026.8"'''
-new = '''version = "2026.8" # owner-earnings'''
+old = '''version = "2026.9"'''
+new = '''version = "2026.9" # owner-earnings'''
 tests = ["tests/test_skill_fcf.py"]
 note = "the contract names owner-earnings (round 2)"
 
@@ -35928,3 +35930,53 @@ old = "unit=f\" M {analysis['currency']}\" if amount else \"\")"
 new = "unit=\"\")"
 tests = ["tests/test_keyfigures_real_estate.py"]
 note = "an amount among percentages has no unit"
+
+[[mutation]]
+task = "re-8"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''without `--peers`, and no `valor compare`'''
+new = '''with the `--peers`, and `valor compare`'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "the workflow sends a property company to a comparison the engine refuses"
+
+[[mutation]]
+task = "re-8"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''a figure that needs a third year
+     stays a gap'''
+new = '''a figure that needs a third year
+     is closed'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "step 3 cannot be finished without a third year"
+
+[[mutation]]
+task = "re-8"
+file = "plugin/skills/value-analyst/references/property-owner.md"
+old = '''**everything** paid to the shareholders in the year, dividends included'''
+new = '''the return of share premium'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "the return alone is recorded as all the distributions"
+
+[[mutation]]
+task = "re-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = '''the operating result of the development segment'''
+new = '''the net margin of the development segment'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "the net margin is taken as the development result"
+
+[[mutation]]
+task = "re-8"
+file = "plugin/skills/value-analyst/references/homebuilder.md"
+old = '''serves only if they let no property'''
+new = '''serves as it is'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "a proportional rent goes over the consolidated property"
+
+[[mutation]]
+task = "re-8"
+file = "plugin/skills/value-analyst/references/property-owner.md"
+old = '''it can come out above it'''
+new = '''it will be below it'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "the operating yield is said to be always under the appraiser's"
