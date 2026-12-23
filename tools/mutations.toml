@@ -3045,14 +3045,14 @@ note = "the no_data error of the company under study changes its code"
 [[mutation]]
 task = 13
 file = "src/valor/cli.py"
-old = '''        raise CliError(exc.code, str(exc)) from exc
+old = '''raise CliError(exc.code, str(exc)) from exc
 
 
-def cmd_report_tables'''
-new = '''        raise CliError("usage", "x") from None
+def _kind_judgement('''
+new = '''raise CliError("usage", "x") from None
 
 
-def cmd_report_tables'''
+def _kind_judgement('''
 tests = ["tests/test_graham_cli.py"]
 note = "the error of valor graham changes its code"
 
@@ -12509,8 +12509,8 @@ note = "the accounts are not cut to the years of the metrics"
 [[mutation]]
 task = "p4-1"
 file = "src/valor/runfile.py"
-old = '"judgements": {kind: list((judgements or {}).get(kind, ())) for kind in JUDGEMENT_KINDS}}'
-new = '"judgements": {kind: [] for kind in JUDGEMENT_KINDS}}'
+old = '{name: list((judgements or {}).get(name, ())) for name in JUDGEMENT_KINDS}'
+new = '{name: [] for name in JUDGEMENT_KINDS}'
 tests = ["tests/test_run_judgements.py"]
 note = "the run forgets what the note must answer for"
 
@@ -12567,8 +12567,8 @@ note = "a merged question counts only for its first asker"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = '        elif found[0].get("askers") != [ids[turn]]:'
-new = '        elif False:'
+old = 'elif any(q.get("askers") != [ids[turn]] for q in found):'
+new = 'elif False:'
 tests = ["tests/test_interrogation_record.py"]
 note = "any auditor may ask a mandatory question"
 
@@ -12856,8 +12856,8 @@ note = "two «no respaldada» leave the claim standing"
 [[mutation]]
 task = "p4-8"
 file = "src/valor/interrogation.py"
-old = '        if item and key not in present and finals[q.get("id")][0] != "no_lo_se":'
-new = '        if False:'
+old = 'if item and key not in present and finals[q.get("id")][0] != "no_lo_se" and not _moot(q, run):'
+new = 'if False:'
 tests = ["tests/test_interrogation_answers.py"]
 note = "a question about a judgement gone from the run stands"
 
@@ -12920,8 +12920,9 @@ note = "two dato questions are too many"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = '''(item["kind"], item.get("id")) not in present and final_outcome(q)[0] != "no_lo_se":'''
-new = '''False:'''
+old = '''if item["kind"] not in FROZEN and (item["kind"], item.get("id")) not in present \
+                    and final_outcome(q)[0] != "no_lo_se":'''
+new = 'if False:'
 tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
 note = "a question about a gone judgement is outside the cap"
 
@@ -12966,8 +12967,8 @@ note = "the reason of the judge may carry figures"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = '        elif found[0].get("askers") != [ids[turn]]:'
-new = '        elif ids[turn] not in (found[0].get("askers") or []):'
+old = 'elif any(q.get("askers") != [ids[turn]] for q in found):'
+new = 'elif any(ids[turn] not in (q.get("askers") or []) for q in found):'
 tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
 note = "a mandatory question may have extra askers"
 
@@ -13122,8 +13123,8 @@ note = "a note may leave section 11 out"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = '        elif squash(q["withdrawn"]) not in squash(unknown.body(note)):'
-new = '        elif False:'
+old = 'elif squash(q.get("withdrawn") or "") not in squash(unknown.body(note)):'
+new = 'elif False:'
 tests = ["tests/test_interrogation_cli.py"]
 note = "a withdrawal that is not in section 10 passes"
 
@@ -13716,16 +13717,16 @@ note = "the text columns of unknowns are right-aligned"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = '        if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry'
-new = '        if False:'
+old = 'elif listed:  # in force, or removed but its figures still carry it: until fetch drops the entry'
+new = 'elif False:'
 tests = ["tests/test_interrogation_cli.py"]
 note = "an override the interrogation did not support stays in the run"
 
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "        if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry"
-new = "        if any(i.get(\"effect\") != \"removed\" for i in listed):"
+old = 'elif listed:  # in force, or removed but its figures still carry it: until fetch drops the entry'
+new = 'elif any(i.get("effect") != "removed" for i in listed):'
 tests = ["tests/test_interrogation_cli.py"]
 note = "a removed override whose figures still carry it passes"
 
@@ -13812,8 +13813,8 @@ note = "the second round is not shown"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "            text += f\" (obligatoria: {SHOWN_KIND[q['mandatory']['kind']]} {q['mandatory']['id']})\""
-new = "            pass"
+old = '''text += f" (obligatoria: {SHOWN_KIND[item['kind']]}{which})"'''
+new = 'pass'
 tests = ["tests/test_interrogation_cli.py"]
 note = "a mandatory question is not marked"
 
@@ -13968,8 +13969,8 @@ note = "the copy reads the original texts"
 [[mutation]]
 task = "p4-10"
 file = "src/valor/auditcopy.py"
-old = "        if not again.ok:"
-new = "        if False:"
+old = 'if not follow_up and not again.ok:'
+new = 'if False:'
 tests = ["tests/test_audit_copy.py"]
 note = "a copy that no longer passes check-note"
 
@@ -17732,32 +17733,34 @@ note = "Task 18 NFE: a conflict gap is not a placeholder to drop"
 [[mutation]]
 task = "t18-stale"
 file = "src/valor/interrogation.py"
-old = 'not in present and final_outcome(q)[0] != "no_lo_se":'
-new = 'not in present:'
+old = '''if item["kind"] not in FROZEN and (item["kind"], item.get("id")) not in present \
+                    and final_outcome(q)[0] != "no_lo_se":'''
+new = 'if item["kind"] not in FROZEN and (item["kind"], item.get("id")) not in present:'
 tests = ["tests/test_interrogation_record.py"]
 note = "Task 18 stale: a withdrawn judgement's mandatory question that ended no lo se counts against the cap"
 
 [[mutation]]
 task = "t18-stale"
 file = "src/valor/interrogation.py"
-old = 'not in present and final_outcome(q)[0] != "no_lo_se":'
-new = 'not in present and False:'
+old = '''if item["kind"] not in FROZEN and (item["kind"], item.get("id")) not in present \
+                    and final_outcome(q)[0] != "no_lo_se":'''
+new = 'if item["kind"] not in FROZEN and (item["kind"], item.get("id")) not in present and False:'
 tests = ["tests/test_interrogation_record.py"]
 note = "Task 18 stale: a stale mandatory question never counts against the cap (a way round it)"
 
 [[mutation]]
 task = "t18-stale"
 file = "src/valor/interrogation.py"
-old = 'not in present and final_outcome(q)[0] != "no_lo_se":'
-new = 'not in present and final_outcome(q)[0] == "no_lo_se":'
+old = 'final_outcome(q)[0] != "no_lo_se":'
+new = 'final_outcome(q)[0] == "no_lo_se":'
 tests = ["tests/test_interrogation_record.py"]
 note = "Task 18 stale: only the stale questions that ended no lo se count"
 
 [[mutation]]
 task = "t18-stale"
 file = "src/valor/interrogation.py"
-old = 'not in present and final_outcome(q)[0] != "no_lo_se":'
-new = 'not in present and final_outcome(q)[0] is None:'
+old = 'final_outcome(q)[0] != "no_lo_se":'
+new = 'final_outcome(q)[0] is None:'
 tests = ["tests/test_interrogation_record.py"]
 note = "Task 18 stale: only a stale question with no outcome counts"
 
@@ -18034,12 +18037,8 @@ note = "a source inside the working folder is collected"
 [[mutation]]
 task = "t18-verbatim"
 file = "src/valor/auditcollect.py"
-old = '''        parse_return(data, text)
-    except ReturnError as exc:
-        code = "audit_collect_unreadable"'''
-new = '''        pass
-    except ReturnError as exc:
-        code = "audit_collect_unreadable"'''
+old = 'ret = parse_return(data, text)'
+new = 'ret = __import__("json").loads(data)'
 tests = ["tests/test_verbatim_commands.py"]
 note = "audit-collect takes a return the record would refuse"
 
@@ -18601,14 +18600,8 @@ note = "a lone surrogate in a text crashes the merged write"
 [[mutation]]
 task = "t18-append"
 file = "src/valor/auditreturn.py"
-old = '''        parse_return(out, note)
-    except ReturnError as exc:
-        raise _refuse(exc) from None
-    write_bytes(target, out)'''
-new = '''        pass
-    except ReturnError as exc:
-        raise _refuse(exc) from None
-    write_bytes(target, out)'''
+old = 'out, merged = _saved(_canonical(merged), note, target.parent, manifest)'
+new = 'out, merged = _canonical(merged), merged'
 tests = ["tests/test_audit_append.py"]
 note = "the merged return is not checked before it is written"
 
@@ -18671,8 +18664,8 @@ note = "two dato questions are refused"
 [[mutation]]
 task = "t18-append"
 file = "src/valor/auditreturn.py"
-old = '''            if (key := (item["kind"], item["id"])) in seen:'''
-new = '''            if (key := (item["kind"], item["id"])) in ():'''
+old = 'if key in seen:'
+new = 'if key in ():'
 tests = ["tests/test_audit_append.py"]
 note = "a mandatory item can be asked twice"
 
@@ -18778,8 +18771,8 @@ note = "a save does not say how many questions it holds"
 task = "t18-append"
 file = "src/valor/auditreturn.py"
 old = '''isinstance(item, dict) and isinstance(item.get("kind"), str)
-                and item["kind"] in MANDATORY_KINDS and set(item)'''
-new = '''isinstance(item, dict) and item.get("kind") in MANDATORY_KINDS and set(item)'''
+                and item["kind"] in MANDATORY_KINDS'''
+new = 'isinstance(item, dict) and item.get("kind") in MANDATORY_KINDS'
 tests = ["tests/test_audit_append.py"]
 note = "an unhashable mandatory kind crashes the check"
 
@@ -23750,8 +23743,8 @@ note = "two share counts of one id are copied over each other"
 [[mutation]]
 task = "p7-8"
 file = "src/valor/auditcopy.py"
-old = '''    if type(page) is not int:'''
-new = '''    if page is None:'''
+old = 'if not pages or any(type(page) is not int for page in pages):'
+new = 'if not pages or any(page is None for page in pages):'
 tests = ["tests/test_audit_copy.py"]
 note = "a boolean page is a page"
 
@@ -23830,8 +23823,8 @@ note = "the id of a share count source has aliases"
 [[mutation]]
 task = "p7-8"
 file = "src/valor/interrogation.py"
-old = '''                    path.write_text(pdf_text.page_text(pdf, page), encoding="utf-8")'''
-new = '''                    path.write_text(pdf_text.page_text(pdf, 1), encoding="utf-8")'''
+old = 'return pdf_text.page_text(pdf, entry.get("pdf_page"))'
+new = 'return pdf_text.page_text(pdf, 1)'
 tests = ["tests/test_interrogation_answers.py"]
 note = "the first page is read, not the cited one"
 
@@ -27192,40 +27185,42 @@ note = "the companies with client funds are listed without a separator"
 [[mutation]]
 task = "p8-11"
 file = "src/valor/runfile.py"
-old = '''JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings", "share_counts", "own_cash")'''
-new = '''JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings", "share_counts")'''
+old = '''"share_counts", "own_cash",
+                   *OPTIONAL'''
+new = '''"share_counts",
+                   *OPTIONAL'''
 tests = ["tests/test_run_judgements.py", "tests/test_own_cash_judgement.py"]
 note = "the run does not list the own cash"
 
 [[mutation]]
 task = "p8-11"
 file = "src/valor/interrogation.py"
-old = '''                   "share_count": "share_counts", "own_cash": "own_cash"}'''
-new = '''                   "share_count": "share_counts"}'''
+old = '"share_count": "share_counts", "own_cash": "own_cash", "company_kind": "company_kind",'
+new = '"share_count": "share_counts", "company_kind": "company_kind",'
 tests = ["tests/test_own_cash_judgement.py", "tests/test_share_count_judgement.py"]
 note = "the own cash is no mandatory question"
 
 [[mutation]]
 task = "p8-11"
 file = "src/valor/interrogation.py"
-old = '''TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 1}'''
-new = '''TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 2}'''
+old = '"basis_reading": 1, "share_count": 2, "own_cash": 1,'
+new = '"basis_reading": 1, "share_count": 2, "own_cash": 2,'
 tests = ["tests/test_own_cash_judgement.py"]
 note = "the own cash goes to another auditor"
 
 [[mutation]]
 task = "p8-11"
 file = "src/valor/interrogation.py"
-old = '''"own_cash": "own_cash_not_removed"}'''
-new = '''"own_cash": "share_count_not_removed"}'''
+old = '"own_cash": "own_cash_not_removed",'
+new = '"own_cash": "share_count_not_removed",'
 tests = ["tests/test_own_cash_judgement.py", "tests/test_share_count_judgement.py"]
 note = "an unsupported own cash is refused with the code of a share count"
 
 [[mutation]]
 task = "p8-11"
 file = "src/valor/interrogation.py"
-old = '''PAGE_SOURCES = {"share-count": "share_counts", "own-cash": "own_cash"}'''
-new = '''PAGE_SOURCES = {"share-count": "share_counts"}'''
+old = 'PAGE_SOURCES = {"share-count": "share_counts", "own-cash": "own_cash",'
+new = 'PAGE_SOURCES = {"share-count": "share_counts",'
 tests = ["tests/test_own_cash_judgement.py"]
 note = "an answer cannot quote the page of an own cash"
 
@@ -27240,16 +27235,17 @@ note = "removing an own cash asks for a fetch"
 [[mutation]]
 task = "p8-11"
 file = "src/valor/interrogation.py"
-old = '''"own_cash": "valor own-cash <company> remove"}'''
-new = '''"own_cash": "valor own-cash remove"}'''
+old = '"own_cash": "valor own-cash <company> remove",'
+new = '"own_cash": "valor own-cash remove",'
 tests = ["tests/test_own_cash_judgement.py", "tests/test_share_count_judgement.py"]
 note = "the removal command of an own cash is not the real one"
 
 [[mutation]]
 task = "p8-11"
 file = "src/valor/auditcopy.py"
-old = '''PAGE_JUDGEMENTS = {"share_counts": ("share-count", "share count"), "own_cash": ("own-cash", "own cash")}'''
-new = '''PAGE_JUDGEMENTS = {"share_counts": ("share-count", "share count")}'''
+old = '''"own_cash": ("own-cash", "own cash"),
+                   "printed_measures"'''
+new = '"printed_measures"'
 tests = ["tests/test_audit_copy.py"]
 note = "the copy holds no page of an own cash"
 
@@ -27272,26 +27268,24 @@ note = "a store copied before the V7 migration breaks the copy"
 [[mutation]]
 task = "p8-11"
 file = "src/valor/cli.py"
-old = '''                            "own_cash": [o.as_entry() for o in owns]}))'''
-new = '''                            "own_cash": []}))'''
+old = '"own_cash": [o.as_entry() for o in owns],'
+new = '"own_cash": [],'
 tests = ["tests/test_own_cash_cli.py"]
 note = "report-tables forgets to list the own cash"
 
 [[mutation]]
 task = "p8-11"
 file = "src/valor/cli.py"
-old = '''document_entries(_documents(ctx, company)), [*counts, *owns])'''
-new = '''document_entries(_documents(ctx, company)), counts)'''
+old = '[*counts, *owns, *printed])'
+new = '[*counts, *printed])'
 tests = ["tests/test_own_cash_cli.py"]
 note = "the PDF of an own cash is not among the documents"
 
 [[mutation]]
 task = "p8-11"
 file = "src/valor/interrogation.py"
-old = '''"basis_reading": "basis_readings",
-                   "share_count": "share_counts", "own_cash": "own_cash"}'''
-new = '''"basis_reading": "basis_readings",
-                   "own_cash": "own_cash"}'''
+old = '"share_count": "share_counts", "own_cash": "own_cash", "company_kind": "company_kind",'
+new = '"own_cash": "own_cash", "company_kind": "company_kind",'
 tests = ["tests/test_share_count_judgement.py", "tests/test_interrogation_record.py"]
 note = "the share count is not a mandatory question"
 
@@ -27330,8 +27324,8 @@ note = "the copy does not hold the page of a share count or of an own cash"
 [[mutation]]
 task = "p8-11"
 file = "src/valor/interrogation.py"
-old = '''TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 1}'''
-new = '''TURN_OFFSET = {"override": 0, "basis_reading": 0, "share_count": 2, "own_cash": 1}'''
+old = '"basis_reading": 1, "share_count": 2, "own_cash": 1,'
+new = '"basis_reading": 0, "share_count": 2, "own_cash": 1,'
 tests = ["tests/test_interrogation_record.py", "tests/test_own_cash_judgement.py"]
 note = "the first reading and the first override fall to one auditor"
 

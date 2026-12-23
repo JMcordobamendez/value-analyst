@@ -216,7 +216,7 @@ def test_an_odd_mandatory_kind_is_a_problem_not_a_crash(tmp_path, monkeypatch, c
     folder = fake_copy(tmp_path / "audit-A")
     bad = raw({**RETURN, "questions": [q(0, mandatory={"kind": kind, "id": 1})]})
     code, out = run_return(monkeypatch, capsys, folder, bad)
-    assert code == 1 and [p["code"] for p in out["problems"]] == ["mandatory_unknown"]
+    assert code == 1 and [p["code"] for p in out.get("problems", [])] == ["mandatory_unknown"]
     first = raw({**RETURN, "questions": [q(0)]})
     run_return(monkeypatch, capsys, folder, first)
     odd = q(1, mandatory={"kind": kind, "id": 1})
