@@ -49,6 +49,10 @@ def record(root, company, pdfs, measure, year, *options, quotes=(), pdf="report"
             str(pdfs[pdf]), "--reason", reason, *options]
     for quote in quotes:
         argv += ["--quote", quote]
+    if "--definition" in options:  # a definition is text of its own, not the line of the figure
+        definition = options[list(options).index("--definition") + 1]
+        words = [word for word in definition.split() if any(c.isalpha() for c in word)]
+        assert definition not in quotes and len(words) >= 5, definition
     return done(root, *argv)
 
 
@@ -92,14 +96,22 @@ LOANS = [" ".join(LOAN_ROWS[:n]) for n in (2, 3, 4)]
 DEBT_POSITION = "Debt position Financial debt 4,967,543"
 BONDS = ["nov-26 800 1.875 % MS +44 p.b. 2.64 % Luxemburg", "jul-27 500 2.375 % MS +36 p.b. 2.55 % Luxemburg"]
 SHARES = "Weighted average number of shares outstanding 562,702 509,857 (thousands)"
-NET_ASSETS = "Net asset value EPRA NTA 31/12/2025 15.36 8,660"
+# definitions: text of its own, from the results report (p. 31) and the accounts (p. 360)
+COST = ("MERLIN’s debt as of 31st December has an average hedged cost of 2.69% "
+        "(spot 2.56% plus derivatives cost).")
+LTV_MERLIN = "Loan to Value is calculated as net debt divided by the fair value of the company's assets"
+NTA = "EPRA Net Tangible Assets (NTA): assumes that the companies buy and sell assets"
+LTV_ROW = "Net debt Section 4 Results Report 3,743 3,347 D= N/C LTV 28.9% 28.3%"
+NAV_ROW = "Real estate transfer tax 328.0 - - NAV 9,022 8,660 8,299"
+PER_SHARE = "NAV per share 16.00 15.36 14.72"
 # the results report (pp. 29 and 31) and, apart, the consolidated accounts
 PAID = "Distributions to the shareholders 236"
 EARNED = "EPRA Earnings of the year 297.2"
-RESULTS = {29: [DEBT_POSITION, "Loan to value 28.9%", "Average cost of debt 2.69%"],
-           31: [NET_ASSETS, PAID, EARNED]}
+RESULTS = {29: [DEBT_POSITION, "Average cost of debt 2.69%"],
+           31: [COST, PAID, EARNED]}
 ACCOUNTS = {12: [DISPOSALS_MERLIN, GAIN], 10: ["Joint ventures are shown below the operating result"],
-            64: [SHARES], 70: LOAN_ROWS, 72: BONDS}
+            64: [SHARES], 70: LOAN_ROWS, 72: BONDS,
+            360: [LTV_MERLIN, NTA], 363: [LTV_ROW], 364: [NAV_ROW, PER_SHARE]}
 
 
 @pytest.fixture(scope="module")
@@ -129,15 +141,14 @@ def merlin_records(root, pdfs, without=()):
         "debt_due_3y": (["--scale", "thousands", *parts("42462@70", "1313@70", "726500@70",
                                                         "800@72:millions", "500@72:millions")],
                         [*LOANS, *BONDS], "accounts"),
-        "average_debt_cost": ([*one("2.69", 29, None), *defined(29, "Average cost of debt 2.69%")],
+        "average_debt_cost": ([*one("2.69", 29, None), *defined(31, COST)],
                               ["Average cost of debt 2.69%"], "report"),
-        "ltv": ([*one("28.9", 29, None), *defined(29, "Loan to value 28.9%")], ["Loan to value 28.9%"],
-                "report"),
+        "ltv": ([*one("28.9", 363, None), *defined(360, LTV_MERLIN)], [LTV_ROW], "accounts"),
         "diluted_shares": (one("562702", 64), [SHARES], "accounts"),
-        "nav": ([*one("8660", 31, "millions"), "--basis", "nta", "--appraiser", "CBRE", "--holders",
-                 "parent", *defined(31, NET_ASSETS)], [NET_ASSETS], "report"),
-        "nav_per_share": ([*one("15.36", 31, None), "--basis", "nta", "--appraiser", "CBRE",
-                           *defined(31, NET_ASSETS)], [NET_ASSETS], "report"),
+        "nav": ([*one("8660", 364, "millions"), "--basis", "nta", "--appraiser", "CBRE", "--holders",
+                 "parent", *defined(360, NTA)], [NAV_ROW], "accounts"),
+        "nav_per_share": ([*one("15.36", 364, None), "--basis", "nta", "--appraiser", "CBRE",
+                           *defined(360, NTA)], [PER_SHARE], "accounts"),
         "shareholder_distributions": (one("236", 31, "millions"), [PAID], "report"),
         "epra_earnings": (one("297.2", 31, "millions"), [EARNED], "report"),
     }
@@ -158,7 +169,8 @@ def pdfs(tmp_path_factory):
 
 def test_criterion_1_merlin_fy2025(frozen_merlin, merlin, pdfs):
     """Merlin Properties: the tagged annual reports, frozen; the results report FY2025 (pp. 29 «Financial
-    debt», 31) and the consolidated annual accounts 2025 (pp. 12, 64, 70, 72) for what no tag carries."""
+    debt», 31) and the consolidated annual accounts 2025 (pp. 12, 64, 70, 72, 360, 363, 364)
+    for what no tag carries."""
     kind = frozen_merlin[1]["kind"]
     assert (kind["kind"], kind["also"], kind["candidate"]) == ("property_owner", None, None)
     tmp_path = merlin
@@ -216,6 +228,17 @@ EXTENDED = ["Con fecha 4 de febrero de 2026 la Comisión aprobó",
 LTV = "El LTV (Loan to Value) o relación entre deuda financiera neta y valor de los activos es del 31,5%"
 LTV_BEFORE = "(40,3% en el ejercicio 2024)"
 AVERAGE = "Número medio ponderado de acciones en circulación 18.335.482 18.420.963"
+# definitions: text of its own (pp. 138, 141, 160-162, 164)
+NET_MEANS = ("Para el cálculo del endeudamiento financiero neto se ha descontado del endeudamiento "
+             "financiero bruto")
+LTV_MEANS = "La ratio entre deuda financiera neta y el valor bruto de los activos, loan to value (LTV)"
+RENT_MEANS = "El Ebitda ajustado no incluye los resultados de la venta de inversiones inmobiliarias"
+DEVELOPMENT_MEANS = ("Para una mejor comprensión de la verdadera dimensión de la actividad de promoción "
+                     "inmobiliaria")
+LAND_MEANS = "Cifra de negocio por venta de suelo"
+INVENTORY_MEANS = "como las desarrolladas a través de sociedades consideradas negocios conjuntos"
+MARGIN_MEANS = "CUENTAS DE RESULTADOS SEGMENTO PROMOCIÓN"
+NET_ASSET_MEANS = "el NAV, o valor bruto de los activos neto de deuda, asciende a 425.399 miles de euros"
 LAND = "Contribución de la venta de suelo 6.194 22,4% 0"
 PREMISES = "Contribución de la venta de local comercial 3.848 58,2%"
 MARGIN_ROWS = ["Margen Bruto 33.933 23,7% 27.182 20,8%",
@@ -230,8 +253,11 @@ NET_ASSET = "NAV o valor bruto activos netos de deuda* 425.399 399.969 6,4%"
 PARENT = "el NAV atribuible a la sociedad dominante asciende a 421.206 miles de euros"
 INSUR_PAGES = {13: [FAIR_VALUE, VENTURES], 53: [AVERAGE], 91: [*BOND_ROWS, *DEBT_ROWS], 93: EXTENDED,
                95: MATURITIES, 117: [LTV, LTV_BEFORE],
-               139: [DEBT_BOTH, NET], 141: [NET_ASSET, PARENT], 160: [*MARGIN_ROWS, LAND, PREMISES],
-               161: [DISPOSALS, *RENT_ROWS, DEVELOPMENT], 165: [INVENTORY]}
+               138: [NET_MEANS],
+               139: [DEBT_BOTH, NET], 141: [NET_ASSET, PARENT, LTV_MEANS, NET_ASSET_MEANS],
+               160: [MARGIN_MEANS, *MARGIN_ROWS, LAND, PREMISES],
+               161: [DISPOSALS, *RENT_ROWS, DEVELOPMENT, RENT_MEANS],
+               162: [DEVELOPMENT_MEANS, INVENTORY_MEANS], 164: [LAND_MEANS], 165: [INVENTORY]}
 INSUR_BEFORE = {51: ["Número medio ponderado de acciones en circulación 18.484.456"]}  # accounts 2024
 
 
@@ -254,22 +280,25 @@ def insur_records(root, pdfs):
         "--later", "28310@91", "--later-quote", EXTENDED[1], "--later-page", "93", "--later-until", "2030",
         quotes=[DEBT, " ".join(MATURITIES[:2]), " ".join(MATURITIES), BOND])
     for year, figure_ in ((2025, "137347"), (2024, "185846")):
-        put("company_net_debt", year, *one(figure_, 139), *defined(139, NET), quotes=[NET])
-    put("ltv", 2025, *one("31.5", 117, None), *defined(117, LTV), quotes=[LTV])
-    put("ltv", 2024, *one("40.3", 117, None), *defined(117, LTV), quotes=[LTV_BEFORE])
+        put("company_net_debt", year, *one(figure_, 139), *defined(138, NET_MEANS), quotes=[NET])
+    put("ltv", 2025, *one("31.5", 117, None), *defined(141, LTV_MEANS), quotes=[LTV])
+    put("ltv", 2024, *one("40.3", 117, None), *defined(141, LTV_MEANS), quotes=[LTV_BEFORE])
     put("diluted_shares", 2023, *one("18484456", 51, "units"), quotes=INSUR_BEFORE[51], pdf="before")
     for year, figure_ in ((2025, "18335482"), (2024, "18420963")):
         put("diluted_shares", year, *one(figure_, 53, "units"), quotes=[AVERAGE])
-    put("rent_result", 2025, *one("15651", 161), *defined(161, RENT), quotes=[RENT])
-    put("development_result", 2025, *one("38648", 161), *defined(161, DEVELOPMENT), quotes=[DEVELOPMENT])
+    put("rent_result", 2025, *one("15651", 161), *defined(161, RENT_MEANS), quotes=[RENT])
+    put("development_result", 2025, *one("38648", 161), *defined(162, DEVELOPMENT_MEANS),
+        quotes=[DEVELOPMENT])
     put("development_one_off_sales", 2025, "--effect", "raises", "--scale", "thousands",
-        *parts("6194@160", "3848@160"), *defined(160, LAND), quotes=[LAND, PREMISES])
+        *parts("6194@160", "3848@160"), *defined(164, LAND_MEANS), quotes=[LAND, PREMISES])
     put("development_one_off_sales", 2024, "--effect", "absent", "--page", "160", quotes=[LAND])
     for year, figure_ in ((2025, "160842"), (2024, "229101")):
-        put("development_inventory", year, *one(figure_, 165), *defined(165, INVENTORY), quotes=[INVENTORY])
+        put("development_inventory", year, *one(figure_, 165), *defined(162, INVENTORY_MEANS),
+            quotes=[INVENTORY])
     for year, figure_ in ((2025, "19.7"), (2024, "16.6")):
-        put("development_margin", year, *one(figure_, 160, None), *defined(160, MARGIN), quotes=[MARGIN])
-    nav = ["--basis", "assets_less_debt", "--appraiser", "CBRE", *defined(141, NET_ASSET)]
+        put("development_margin", year, *one(figure_, 160, None), *defined(160, MARGIN_MEANS),
+            quotes=[MARGIN])
+    nav = ["--basis", "assets_less_debt", "--appraiser", "CBRE", *defined(141, NET_ASSET_MEANS)]
     put("nav", 2025, *one("421206", 141), "--holders", "parent", *nav, quotes=[PARENT])
     put("nav", 2024, *one("399969", 141), "--holders", "all", *nav, quotes=[NET_ASSET])
 
