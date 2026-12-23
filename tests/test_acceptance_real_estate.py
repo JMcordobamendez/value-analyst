@@ -159,7 +159,8 @@ def merlin_records(root, pdfs, without=()):
     for measure, (options, quotes, pdf) in records.items():
         if measure not in without:
             out[measure] = record(root, MERLIN, both, measure, 2025, *options, quotes=quotes, pdf=pdf)
-    record(root, MERLIN, both, "diluted_shares", 2024, *one("509857", 64), quotes=[SHARES], pdf="accounts")
+    out["diluted_shares_2024"] = record(root, MERLIN, both, "diluted_shares", 2024, *one("509857", 64),
+                                        quotes=[SHARES], pdf="accounts")
     return out
 
 
@@ -556,6 +557,7 @@ def test_a_merlin_count_is_checked_against_its_recorded_diluted_shares_and_price
     assert f"share-count remove {count['id']}" in refused["message"]
     other = str(records["nav"]["id"])
     done(merlin, "printed-measure", MERLIN, "remove", other)  # any other measure goes as before
+    done(merlin, "printed-measure", MERLIN, "remove", str(records["diluted_shares_2024"]["id"]))
     done(merlin, "share-count", "remove", str(count["id"]))
     done(merlin, "printed-measure", MERLIN, "remove", ident)
 

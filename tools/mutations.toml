@@ -23048,8 +23048,8 @@ note = "a date in another ISO form is taken"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''if not _eps_bounds_the_average(got["eps_basic"]):'''
-new = '''if False:'''
+old = '''and not _eps_bounds_the_average(eps)'''
+new = '''and False'''
 tests = ["tests/test_sharecount.py"]
 note = "a rounded EPS gives the average"
 
@@ -36456,3 +36456,199 @@ new = '''
 for label, cell, kind in lines]'''
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the ruled lines of the last twelve months are rows of dashes"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''elif diluted is not None:'''
+new = '''elif False:'''
+tests = ["tests/test_sharecount.py"]
+note = "the recorded diluted shares are no base"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''if got.get("shares_basic"):'''
+new = '''if got.get("shares_basic") and diluted is None:'''
+tests = ["tests/test_sharecount.py"]
+note = "the recorded figure goes before the tagged average"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''elif profit is not None and eps and not short:'''
+new = '''elif profit is not None and eps and not short and diluted is None:'''
+tests = ["tests/test_sharecount.py"]
+note = "the recorded figure goes before the profit over the EPS"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''elif profit is not None and eps and not short:'''
+new = '''elif profit is not None and eps:'''
+tests = ["tests/test_sharecount.py"]
+note = "an EPS of too few digits is used with the recorded figure at hand"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''"; of a property company, record diluted_shares of {year} first'''
+new = '''"; {year}'''
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "the refusal names no way out"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''"AND fiscal_year = ? AND removed_at IS NULL", (company_id, fiscal_year)'''
+new = '''"AND fiscal_year <= ? AND removed_at IS NULL", (company_id, fiscal_year)'''
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "the diluted shares of another year check the count"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''"AND fiscal_year = ? AND removed_at IS NULL", (company_id, fiscal_year)'''
+new = '''"AND fiscal_year = ?", (company_id, fiscal_year)'''
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "diluted shares taken back check the count"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''if count is not None and found["measure"] == "diluted_shares" \'''
+new = '''if False and found["measure"] == "diluted_shares" \'''
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "the measure under a count is removed"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''if count is not None and found["measure"] == "diluted_shares" \'''
+new = '''if count is not None \'''
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "a count holds every measure"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''and count.reference["basis"] == DILUTED_BASIS \'''
+new = '''\'''
+tests = ["tests/test_printed.py"]
+note = "a count on a tagged figure holds the diluted shares"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''and count.reference["fiscal_year"] == found["fiscal_year"]:'''
+new = ''':'''
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "a count holds the diluted shares of every year"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/report.py"
+old = '''rows.append([cell_text(choice.label), text])'''
+new = '''rows.append([choice.label, text])'''
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the appraiser is printed unescaped on the first page"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/report.py"
+old = '''said = f"«{cell_text(definition_said)}»'''
+new = '''said = f"«{clean(definition_said)}»'''
+tests = ["tests/test_report_real_estate.py"]
+note = "a pipe of a definition adds a column"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''
+        _check_typed_text(option, text)
+'''
+new = '''
+        pass
+'''
+tests = ["tests/test_printed.py"]
+note = "no free text of a record is checked"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''if len(text.strip().splitlines()) > 1:'''
+new = '''if False:'''
+tests = ["tests/test_printed.py"]
+note = "a record takes a line break"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''if len(text) > MAX_TYPED[option]:'''
+new = '''if False:'''
+tests = ["tests/test_printed.py"]
+note = "a record takes a text of any length"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/keyfigures.py"
+old = '''_said(label, "times_two", market["price_nav"]'''
+new = '''_said(label, "times", market["price_nav"]'''
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "price over net asset value with one decimal on the first page"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/report.py"
+old = '''("price_nav", "Precio / valor neto de los activos", "times_two")'''
+new = '''("price_nav", "Precio / valor neto de los activos", "times")'''
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "price over net asset value with one decimal in the prose"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/metrics/real_estate.py"
+old = '''if entry and entry["effect"] == "absent":  # not zero'''
+new = '''if False:  # not zero'''
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a change outside the operating result is a share of 0 %"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/report.py"
+old = '''ABSENT_ITEM if definition.id in ITEMS else ABSENT'''
+new = '''ABSENT'''
+tests = ["tests/test_report_real_estate.py"]
+note = "an item outside the operating result reads as not there"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/report.py"
+old = '''ABSENT_ITEM if definition.id in ITEMS else ABSENT'''
+new = '''ABSENT_ITEM'''
+tests = ["tests/test_report_real_estate.py"]
+note = "no one-off sales read as an item of the operating result"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/references.py"
+old = '''if measure in ITEMS:'''
+new = '''if False:'''
+tests = ["tests/test_report_real_estate.py"]
+note = "an absent item is quoted as zero in the prose"
+
+[[mutation]]
+task = "re-10"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''**A property company with no ESEF report is out of scope in this phase: stop and tell Josemi**'''
+new = '''**A property company with no ESEF report is imported as PDF**'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "the skill imports a property company with no ESEF report"
+
+[[mutation]]
+task = "re-10"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''**A property company records `diluted_shares` of the latest year before `valor share-count`**'''
+new = '''**A property company records `diluted_shares` of the latest year**'''
+tests = ["tests/test_skill_real_estate.py"]
+note = "the skill does not order the diluted shares and the count"
