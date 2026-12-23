@@ -475,6 +475,6 @@ def test_the_margins_of_the_latest_period_follow_the_same_rule():
         if block is None:
             continue
         for name in ("ebit_margin", "net_profit_attrib_margin"):
-            assert {cell["reason"] for cell in block["lines"][name].values()} == {"kind_rule"}
+            assert {cell.get("reason") for cell in block["lines"][name].values()} == {"kind_rule"}
         assert block["lines"]["gross_profit_margin"]["current"].get("reason") != "kind_rule"
     assert general["quarter"]["lines"]["ebit_margin"]["current"].get("reason") != "kind_rule"

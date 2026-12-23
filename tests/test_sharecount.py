@@ -1008,6 +1008,14 @@ def test_each_figure_is_read_from_a_quote_of_its_own_page(store, tmp_path):
     assert "page 1," in str(caught.value)
 
 
+def test_the_treasury_figure_of_the_ordinary_page_does_not_count_for_the_other(store, tmp_path):
+    # page 1 prints both, page 2 only the ordinary shares: --treasury-page 2 does not print the treasury ones
+    pdf = make_pdf(tmp_path / "other.pdf", [OWNERSHIP, ISSUED_PAGE])
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, treasury_page=2)
+    assert "read on page 2," in str(caught.value)
+
+
 # ---- the number of a note before a figure (E2) --------------------------------------------------
 
 
