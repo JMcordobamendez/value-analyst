@@ -37,6 +37,7 @@ def pdf_numbers(note):
         for page in document:
             text = page.get_text()
             text = re.sub(r"Marcas\..*?⟦S:summary:end⟧", "", text, flags=re.S)
+            text = text.replace("Acme · Datos a 22 de octubre de 2026\n", "")
             text = re.sub(r"Acme\ndatos a 2026-10-22\npág\. \d+ de \d+\n$", "", text)
             counts.update(t.text.lstrip("-−+–—") for t in numeric_tokens(text))
     return dict(sorted(counts.items()))

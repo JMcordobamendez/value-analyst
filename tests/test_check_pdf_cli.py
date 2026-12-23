@@ -92,12 +92,12 @@ def test_a_wide_table_the_run_says_is_wide_must_be_on_a_landscape_page(aapl_worl
     portrait = tmp_path / "portrait.pdf"
     import valor.pdfreport as renderer
 
-    wide = renderer.WIDE_COLUMNS
-    renderer.WIDE_COLUMNS = 99
+    wide = renderer.needs_landscape
+    renderer.needs_landscape = lambda block: False
     try:
         portrait.write_bytes(render_pdf(note.read_text(encoding="utf-8"), aapl_world.run))
     finally:
-        renderer.WIDE_COLUMNS = wide
+        renderer.needs_landscape = wide
     code, out = check(portrait, run, tmp_path, capsys)
     found = {f["table"] for f in out["findings"] if f["code"] == "wide_table_in_portrait"}
     assert code == 1 and {"accounts_is", "accounts_bs", "accounts_cf"} <= found

@@ -10,9 +10,10 @@ wrong. Any finding blocks delivery. The rules, with their codes:
 * the summary: it starts on page 1, ends on page 2 at the latest, and the report starts after it on
   a page of its own (``summary_missing``, ``summary_not_first_page``, ``summary_too_long``,
   ``report_missing``, ``report_not_on_fresh_page``); the marks legend is in it (``legend_missing``);
-* the tables: each begins and ends on the same page (``table_split``, ``table_anchor_missing``), and
-  one of ``WIDE_COLUMNS`` columns or more, by the run's own text of it, is on a landscape page
-  (``wide_table_in_portrait``);
+* the tables: each begins and ends on the same page (``table_split``, ``table_anchor_missing``), but for
+  the parts of a long list (``printlook.FLOWING``), which may run on to the next page between two rows;
+  and one that needs it, by the run's own text of it (``pdfreport.needs_landscape``), is on a landscape
+  page (``wide_table_in_portrait``);
 * the pages: fonts embedded (``fonts_not_embedded``), no text outside the margins
   (``text_outside_margins``), no blank page (``blank_page``), no heading as the last line of a page
   (``heading_ends_page``), and in the footer the company, the date of the data and the page number
@@ -37,6 +38,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -46,11 +48,13 @@ from valor.pdfreport import (
     FOOTER_PT,
     HEADING_PT,
     MARGIN_MM,
-    WIDE_COLUMNS,
     columns_of,
+    engine_text,
     legend_items,
     legend_text,
+    needs_landscape,
 )
+from valor.printlook import FLOWING
 from valor.report import table_base
 from valor.template import template_version
 from valor.tokens import numeric_tokens
@@ -171,14 +175,15 @@ def _table_findings(pages: PageMap, run: dict[str, Any]) -> tuple[dict[str, list
                                   page=start or end, table=name))
         else:
             tables[name] = [start, end]
-            if start != end:
+            if start != end and table_base(name) not in FLOWING:
                 out.append(PdfFinding("table_split", f"table {name} begins on page {start} and ends on "
                                       f"page {end}", page=start, table=name))
             tables_of_run = run.get("tables", {})  # a paged table (compare_1) may be kept as its base
-            columns = columns_of(tables_of_run.get(name, tables_of_run.get(table_base(name), "")))
-            if columns >= WIDE_COLUMNS and start not in pages.landscape:
-                out.append(PdfFinding("wide_table_in_portrait", f"table {name} has {columns} columns and is "
-                                      f"on portrait page {start}: it goes on a landscape page",
+            block = tables_of_run.get(name, tables_of_run.get(table_base(name), ""))
+            if needs_landscape(block) and start not in pages.landscape:
+                out.append(PdfFinding("wide_table_in_portrait",
+                                      f"table {name} has {columns_of(block)} columns "
+                                      f"and is on portrait page {start}: it goes on a landscape page",
                                       page=start, table=name))
     return tables, out
 
@@ -281,13 +286,15 @@ def _legend_lines(lines: list[Line], sizes: list[tuple[float, float]],
 
 
 def _number_findings(lines: list[Line], sizes: list[tuple[float, float]],
-                     printed: dict[str, int], legend: str = LEGEND_LINE) -> list[PdfFinding]:
+                     printed: dict[str, int], legend: str = LEGEND_LINE, own: str = "") -> list[PdfFinding]:
     """The second door. The numbers of the page, read back from the PDF with the tokenizer of
     ``check-note``, against ``printed`` (what ``check-note`` counted among the numbers the printer
     prints, from the note and the run alone, not from the PDF): a number the page prints more often
     than that is a figure no one read. The footer is left out; the digits are compared without their
-    sign, because a sign can come out of the page glued to a word or apart from it."""
-    left, seen, out = dict(printed), set(), []
+    sign, because a sign can come out of the page glued to a word or apart from it. ``own``: the text the
+    engine adds to the page from the run (``pdfreport.engine_text``), whose numbers are its own."""
+    left, seen, out = Counter(printed), set(), []
+    left.update(t.text.lstrip("-−+") for t in numeric_tokens(own))
     legend_at = _legend_lines(lines, sizes, legend)
     for number, (_, height) in enumerate(sizes, start=1):
         page = "\n".join(line.text for i, line in enumerate(lines)
@@ -342,6 +349,6 @@ def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
     result.findings += _page_findings(pages, lines, sizes, run)
     if not note_findings:  # with no valid check there is nothing to compare the page with
         assert check is not None
-        result.findings += _number_findings(lines, sizes, check["printed_numbers"], legend)
+        result.findings += _number_findings(lines, sizes, check["printed_numbers"], legend, engine_text(run))
     result.findings += _image_findings(pages)
     return result

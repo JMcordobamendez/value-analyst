@@ -13,7 +13,9 @@ from test_compare_golden import run_cli
 import valor.quote as market
 from valor.cli import main
 from valor.fx import parse_ecb
-from valor.pdfreport import WIDE_COLUMNS, columns_of
+from valor.pdfreport import needs_landscape
+from valor.printlook import FLOWING
+from valor.report import table_base
 from valor.store import Store
 
 CLOCK = datetime(2026, 10, 22, 10, 0, tzinfo=UTC)
@@ -73,15 +75,15 @@ def test_the_checked_report_of_each_company_passes_check_pdf(printed):
     assert check["ok"] is True and check["findings"] == [] and check["fonts_embedded"] is True
 
 
-def test_every_table_of_the_run_is_in_the_pdf_and_none_is_cut(printed):
+def test_every_table_of_the_run_is_in_the_pdf_and_only_a_long_list_runs_on(printed):
     tables = printed["check"]["tables"]
     assert list(tables) and set(tables) == set(printed["order"])
-    assert all(start == end for start, end in tables.values())
+    assert all(start == end for name, (start, end) in tables.items() if table_base(name) not in FLOWING)
 
 
 def test_the_summary_is_the_first_page_and_every_wide_table_is_on_a_landscape_page(printed):
     check = printed["check"]
     assert check["summary_pages"] == [1, 1] and check["report_start"] == 2
     assert check["landscape_pages"] and check["pages"] <= 60
-    wide = [name for name, block in printed["tables"].items() if columns_of(block) >= WIDE_COLUMNS]
+    wide = [name for name, block in printed["tables"].items() if needs_landscape(block)]
     assert wide and all(check["tables"][name][0] in check["landscape_pages"] for name in wide)

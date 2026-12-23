@@ -849,8 +849,11 @@ with **no table split across pages**.
   liabilities and equity; the cash flow into operating / investing /
   financing), each part a complete table with its own caption, header,
   units and marks.
+  Amended 2026-12-23 (decision 0018): the four long lists (interrogation, unknowns, sources, recorded
+  measures) may run on to the next page between two rows, with their header again; and a table goes on a
+  landscape page only when its figures do not fit upright.
 - **`valor check-pdf <report.pdf> <run.json>`** (deterministic, PyMuPDF):
-  every table, found by an invisible anchor the renderer writes at its
+  every table but the long lists, found by an invisible anchor the renderer writes at its
   start and end, begins and ends on the same page; pages 1–2 hold the whole
   summary and nothing else (the report starts on a fresh page); no text outside the margins; no blank page; no
   heading as the last line of a page; fonts embedded; page count and the

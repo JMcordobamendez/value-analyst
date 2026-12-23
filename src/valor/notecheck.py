@@ -54,6 +54,7 @@ from valor.citations import (
 )
 from valor.judgements import check as check_judgements
 from valor.notes import ANCHOR
+from valor.printrefs import labels_of
 from valor.printview import View, numeric, printed_view
 from valor.references import CURRENT
 from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN
@@ -354,7 +355,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     _scan(view, live, run, result, counts, clauses)
     _number_words(live, result, counts, clauses)
     result.counts = counts
-    result.printed = view.numbers()
+    result.printed = view.numbers(labels_of(run))
     result.findings.sort(key=lambda f: (f.line, f.rule))
     return result
 

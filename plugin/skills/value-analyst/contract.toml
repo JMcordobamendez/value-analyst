@@ -109,6 +109,11 @@ reads = ["id", "tier", "stale", "published"]
 errors = ["snapshot_not_storable", "snapshot_refused", "snapshot_excluded", "snapshot_url", "snapshot_unreadable", "usage", "run_file"]
 modules = ["snapshots.py"]
 
+[commands.name-source]
+reads = ["ok", "name"]
+errors = ["source_unknown", "source_name_invalid", "source_name_taken", "run_file"]
+modules = ["printrefs.py"]
+
 [commands.render-note]
 reads = ["references_rendered", "tables_inserted", "issues", "issues.code", "issues.line", "issues.text"]
 errors = ["render_failed", "io"]

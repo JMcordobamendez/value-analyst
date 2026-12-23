@@ -209,6 +209,8 @@ def load_run(path: Path) -> dict[str, Any]:
                            f"`valor report-tables ... --run {path}` again")
     if "snapshots" in run:
         _checked_snapshots(run["snapshots"], path)
+    if "source_names" in run:
+        _checked_names(run["source_names"], path)
     if "legend" in run:
         _checked_legend(run["legend"], path)
     elif run.get("template_version") == 2:
@@ -245,6 +247,21 @@ def snapshots_of(path: Path) -> list[dict[str, Any]]:
     if not isinstance(run, dict) or run.get("format") != RUN_FORMAT:
         return []
     return list(_checked_snapshots(run.get("snapshots", []), path))
+
+
+def _checked_names(names: Any, path: Path) -> dict[str, str]:
+    if not isinstance(names, dict) or not all(isinstance(n, str) and n.strip() for n in names.values()):
+        raise RunFileError(f"{path}: 'source_names' must be an object of names: use `valor name-source`")
+    return names
+
+
+def source_names_of(path: Path) -> dict[str, str]:
+    """The names given to the sources of the run at ``path`` (``valor name-source``), if there is one: a
+    new ``report-tables --run`` keeps them, as it keeps the snapshots."""
+    run = read_json_file(path)
+    if not isinstance(run, dict) or run.get("format") != RUN_FORMAT:
+        return {}
+    return dict(_checked_names(run.get("source_names", {}), path))
 
 
 def read_json_file(path: Path) -> object:

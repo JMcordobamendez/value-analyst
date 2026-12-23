@@ -19,7 +19,7 @@ everything: "no lo sé" is always better than a figure or a judgement without ev
 3. **Every quotation carries its citation** `«...» [cita: <id>, <place>]`: `<id>` is the accession of
    a stored filing or the id of a stored web snapshot (`valor snapshot`); `<place>` is `p. N` for a
    PDF, the section for a filing (`Item 1A`, the heading text). A source you cannot store cannot be
-   quoted, only linked as context.
+   quoted, only linked as context. The page prints the name of the source, not its id: step 10.
 4. **Every judgement carries its marker** `[juicio: <key>=<value>; fuentes: <ids>]` with the
    qualifiers the evidence asks for («evidencia débil», «según la empresa», «fuente antigua»,
    `muestra=N`). The keys, values and the evidence rule are in `references/research.md`.
@@ -390,7 +390,11 @@ Each step names the command it runs; the fields and codes written after a comman
    contrary lines of «Dos lecturas» in the summary, the verdict of each override in the Ficha, the withdrawals in section 10) and run
    render-note and check-note again: the note is final only when check-note passes on the note as it stands
    after the interrogation.
-10. **PDF.** `valor render-pdf "<note>" "<run file>"` (it refuses `note_not_checked`,
+10. **PDF.** First name the sources: the page prints a name in place of each id. For every id the note cites,
+    `valor name-source "<run file>" <id> "<name>"`, with a short Spanish name that says which document it is
+    («Cuentas 2025», «Informe semestral de 2026»). A number in the name must be in the source
+    (`source_name_invalid`) and a name stands for one source (`source_name_taken`). It changes the run: run
+    check-note again after the last one. Then `valor render-pdf "<note>" "<run file>"` (it refuses `note_not_checked`,
     `note_changed_since_check`, `run_changed_since_check`: run check-note again), then `valor check-pdf
     "<pdf>" "<run file>"` and fix the note or the layout for every `findings[].code`; then the visual review
     of `references/visual-review.md`. Last, `valor check-delivery "<note>" "<run file>"`: the analysis is

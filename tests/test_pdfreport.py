@@ -34,6 +34,11 @@ def note(*parts, summary="Resumen corto de la empresa."):
     return "# Acme Corp (ACM)\n\n## Resumen\n\n" + summary + "\n\n## Informe\n\n" + "\n\n".join(parts) + "\n"
 
 
+def shown(html):
+    """The text of the page, without its tags."""
+    return re.sub(r"<[^>]*>", "", html)
+
+
 def prose(n):
     return "\n\n".join(f"Párrafo {i} del informe con algo de texto que ocupa sitio." for i in range(n))
 
@@ -94,7 +99,7 @@ def test_every_table_is_one_wrapper_with_its_markers_inside():
     html = build_html(note(block("t", 3), block("u", 4)), RUN)
     for name in ("t", "u"):
         start, end = html.index(f"⟦T:{name}:start⟧"), html.index(f"⟦T:{name}:end⟧")
-        opening = html.rindex('<div class="tbl">', 0, start)
+        opening = html.rindex(f'<div class="tbl t-{name}">', 0, start)
         assert opening < start < end < html.index("</div>", end) and "<table>" in html[start:end]
 
 
@@ -150,7 +155,7 @@ def test_render_pdf_goes_through_the_fetcher_that_refuses_the_network(monkeypatc
 def test_anchors_and_comments_of_the_note_are_not_printed_but_their_text_is():
     text = note("Ventas <!--valor:line.revenue@2023-->120,0 M USD ✓<!--/valor--> y <!-- nota -->más.")
     html = build_html(text, RUN)
-    assert "120,0 M USD ✓" in html and "valor:line" not in html and "nota -->" not in html
+    assert "120,0 M USD ✓" in shown(html) and "valor:line" not in html and "nota -->" not in html
 
 
 def test_a_comment_ends_at_its_first_closing_mark_and_what_follows_is_printed():
@@ -158,7 +163,7 @@ def test_a_comment_ends_at_its_first_closing_mark_and_what_follows_is_printed():
     ``-->``, so a comment that holds an anchor leaves its tail on the page."""
     html = build_html(note("<!-- borrador: <!--valor:line.revenue@2023-->120,0 M USD ✓<!--/valor-->; "
                            "ROCE 87,3 % -->"), RUN)
-    assert "120,0 M USD ✓" in html and "87,3 %" in html and "borrador" not in html
+    assert "120,0 M USD ✓" in shown(html) and "87,3 %" in html and "borrador" not in html
 
 
 # ---- the PDF ----------------------------------------------------------------------------------
@@ -271,12 +276,13 @@ def test_the_pdf_carries_its_note_its_fonts_and_the_same_page_map_every_time():
     assert first == second and first.fonts_embedded and first.note_sha256 == note_hash(text)
 
 
-def test_a_figure_with_a_mark_prints_only_in_the_bundled_font():
+def test_a_figure_with_a_mark_prints_only_in_the_bundled_fonts():
     import pymupdf
 
     doc = pymupdf.open(stream=render_pdf(note(block("t", 2)), RUN), filetype="pdf")
     names = {font[3] for page in doc for font in page.get_fonts()}
-    assert all(name.endswith(("ValorSans", "ValorSans-Bold")) for name in names), names
+    families = {name.partition("+")[2].partition("-")[0] for name in names}
+    assert families == {"ValorText", "ValorSerif", "ValorSans"}, names
     assert any(name.endswith("+ValorSans") for name in names), names  # the regular face, not only the bold
     assert "✓" in doc[1].get_text()
 
@@ -395,7 +401,7 @@ def test_a_company_name_cannot_break_out_of_the_stylesheet_or_fetch_a_file(monke
     html = build_html(note("Texto."), run)
     assert "</style><img" not in html and "<img" not in html.split("</style>")[1]
     pdf = render_pdf(note("Texto."), run)
-    assert seen and all(url.rsplit("/", 1)[-1] in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf") for url in seen)
+    assert seen and all(url.rsplit("/", 1)[-1] in {font[0] for font in pdfreport.FONTS} for url in seen)
     import pymupdf
     with pymupdf.open(stream=pdf, filetype="pdf") as doc:
         assert 'A"B\\C</style><img src=file:///etc/hostname>' in doc[0].get_text().replace("\n", "")

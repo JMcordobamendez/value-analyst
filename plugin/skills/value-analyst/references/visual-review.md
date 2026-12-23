@@ -1,6 +1,7 @@
 # The visual review of the PDF
 
-`valor check-pdf` checks what code can see (tables whole, the summary on pages one and two, margins,
+`valor check-pdf` checks what code can see (tables whole, but for the long lists of the interrogation, the
+unknowns, the sources and the recorded measures, which may run on to the next page, the summary on pages one and two, margins,
 fonts, the numbers of the page). You check what it cannot: legibility, crowded or overlapping columns,
 awkward white space, marks and footnotes that can be read. The analysis is delivered only when the review
 passes.

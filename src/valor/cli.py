@@ -19,7 +19,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import valor.fx as fx
 import valor.quote as market
@@ -31,7 +31,7 @@ from valor.auditreturn import append_return, audit_return
 from valor.calc import ASSUMED_ZERO, Grid
 from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
-from valor.citations import sources_of
+from valor.citations import SourceProblem, load_text, sources_of
 from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.delivery import FORMAT as DELIVERY_FORMAT
@@ -101,6 +101,7 @@ from valor.printed import (
     remove_printed_measure,
     with_printed,
 )
+from valor.printrefs import name_problem
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.realestate import GENERAL, Kind, KindError, kind_in
 from valor.reasons import kind_candidate_sentence
@@ -128,6 +129,7 @@ from valor.runfile import (
     restated_figures,
     sha256_file,
     snapshots_of,
+    source_names_of,
     web_address,
     write_bytes,
     write_json,
@@ -1658,7 +1660,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
             _guard_run_path(path, company)
             kept = snapshots_of(path)
             tables = with_sources(made, documents, kept)
-            write_json(path, build_run(
+            made_run = build_run(
                 company=company.name, ticker=company.ticker, company_id=company.company_id,
                 as_of=today.isoformat(),
                 params={"years": args.years, "peers": list(args.peers), "fcf_window": args.fcf_window,
@@ -1680,7 +1682,11 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 removed_share_counts=[
                     {"id": c.id, "cross_check": c.reference}
                     for c in share_counts_for(ctx.store, company.company_id, include_removed=True)
-                    if not c.active and c.reference["basis"] == DILUTED_BASIS]))
+                    if not c.active and c.reference["basis"] == DILUTED_BASIS])
+            ids = {e["id"] for e in (*documents, *kept)}
+            if names := {i: name for i, name in source_names_of(path).items() if i in ids}:
+                made_run["source_names"] = names
+            write_json(path, made_run)
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values()),
                            "legend": legend_entries(tables.values())}
@@ -1841,6 +1847,36 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
         registered = {**registered, "tables": tables, "order": list(tables)}
         write_json(run_path, registered)
     _emit({**next(s for s in registered["snapshots"] if s["id"] == entry["id"]), "run": str(run_path)})
+
+
+def cmd_name_source(config: Config | None, args: argparse.Namespace) -> None:
+    """Give a source of the run the name the PDF prints for it in place of its id. A number in the name has
+    to be in the source (its address, its dates or its stored text): the page would print it as a fact."""
+    run_path = Path(args.run)
+    if not run_path.is_file():
+        load_run(run_path)  # says why, without leaving a lock file behind
+    with locked(run_path):  # a `valor snapshot` at the same time must not lose its entry
+        run = load_run(run_path)
+        entry = next((e for e in (*run.get("documents", ()), *run.get("snapshots", ()))
+                      if e["id"] == args.source), None)
+        if entry is None:
+            raise CliError("source_unknown", f"the run has no source {args.source!r}: give the id of its "
+                           "`documents` or `snapshots`")
+        said = [unquote(str(entry.get(k) or "")) for k in ("address", "url", "filed", "published", "id")]
+        try:
+            said.append(load_text(sources_of(run)[args.source]))
+        except SourceProblem:  # no stored text: only its address and dates vouch for a number
+            pass
+        if problem := name_problem(args.name, "\n".join(said)):
+            raise CliError("source_name_invalid", f"{args.name!r}: {problem}")
+        names = {**(run.get("source_names") or {}), args.source: args.name}
+        others = [i for i, n in names.items() if n == args.name and i != args.source]
+        if others:
+            raise CliError("source_name_taken", f"{args.name!r} already names {others[0]}: a name stands for "
+                           "one source")
+        write_json(run_path, {**run, "source_names": names})
+    _emit({"ok": True, "id": args.source, "name": args.name, "run": str(run_path),
+           "next": "the run changed: check-note, render-pdf and check-pdf again"})
 
 
 def _checked(run_path: Path, text: str) -> None:
@@ -2432,6 +2468,11 @@ def build_parser() -> argparse.ArgumentParser:
                                                   "D voices of customers and employees")
     s.add_argument("--published", help="publication date, YYYY-MM-DD, when the page states it")
     s.set_defaults(func=cmd_snapshot, on_files=True)
+    s = sub.add_parser("name-source", help="the name the PDF prints for a source instead of its id")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.add_argument("source", help="the id of the document or snapshot, as the run has it")
+    s.add_argument("name", help="a short name, in Spanish, that says which document it is")
+    s.set_defaults(func=cmd_name_source, on_files=True, no_config=True)
     s = sub.add_parser("render-pdf", help="print the checked note as the PDF report")
     s.add_argument("note", help="the note, as check-note passed it")
     s.add_argument("run", help="the run file written by `report-tables --run`")

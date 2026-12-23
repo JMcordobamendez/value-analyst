@@ -8706,8 +8706,8 @@ note = "the comments of a bare note are printed"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/printview.py"
-old = "Counter(t.text.lstrip(SIGNS) for t in numeric_tokens(self.text))"
-new = "Counter(t.text for t in numeric_tokens(self.text))"
+old = "Counter(t.text.lstrip(SIGNS) for t in"
+new = "Counter(t.text for t in"
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "the sign of a printed number tells it from the same number unsigned"
 
@@ -9570,8 +9570,8 @@ note = "a ten-year table is printed in portrait"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "div.tbl {{ break-inside: avoid; margin: 0 0 8pt; }}"
-new = "div.tbl {{ margin: 0 0 8pt; }}"
+old = "div.tbl {{ break-inside: avoid; margin:"
+new = "div.tbl {{ margin:"
 tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
 note = "a table may be cut across two pages"
 
@@ -9602,8 +9602,8 @@ note = "raw HTML of the note reaches the page"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "chunks += [(\"port\", rendered[:cut]), (\"wide\", rendered[cut:])]"
-new = "chunks += [(\"port\", rendered)]"
+old = "rendered, held = rendered[:cut], rendered[cut:]"
+new = "held = \"\""
 tests = ["tests/test_pdfreport.py"]
 note = "a heading is left at the foot of a portrait page, away from its landscape table"
 
@@ -9650,8 +9650,8 @@ note = "the legend of the marks is outside the summary"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "(FONT_DIR / 'DejaVuSans.ttf').as_uri()"
-new = "(FONT_DIR / 'Missing.ttf').as_uri()"
+old = 'src: url("{(FONT_DIR / name)'
+new = 'src: url("{(FONT_DIR / "Missing.ttf")'
 tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
 note = "the page falls back to a font of the machine"
 
@@ -11666,7 +11666,7 @@ note = "a PDF with no report start is not reported"
 [[mutation]]
 task = "p3-15"
 file = "src/valor/pdfcheck.py"
-old = "            if start != end:"
+old = "            if start != end and table_base(name) not in FLOWING:"
 new = "            if False:"
 tests = ["tests/test_pdfcheck.py", "tests/test_check_pdf_cli.py"]
 note = "a table cut across two pages passes"
@@ -11674,8 +11674,8 @@ note = "a table cut across two pages passes"
 [[mutation]]
 task = "p3-15"
 file = "src/valor/pdfcheck.py"
-old = "if columns >= WIDE_COLUMNS and start not in pages.landscape:"
-new = "if columns > WIDE_COLUMNS and start not in pages.landscape:"
+old = "if needs_landscape(block) and start"
+new = "if len(block) > 10**9 and start"
 tests = ["tests/test_pdfcheck.py"]
 note = "a table of exactly eight columns may stay in portrait"
 
@@ -12090,8 +12090,8 @@ note = "the ten-year tables of real companies are printed in portrait"
 [[mutation]]
 task = "p3-16"
 file = "src/valor/pdfreport.py"
-old = "div.tbl {{ break-inside: avoid; margin: 0 0 8pt; }}"
-new = "div.tbl {{ margin: 0 0 8pt; }}"
+old = "div.tbl {{ break-inside: avoid; margin:"
+new = "div.tbl {{ margin:"
 tests = ["tests/test_pdf_golden.py"]
 note = "a real table is cut across two pages"
 
@@ -12820,8 +12820,8 @@ note = "a gap between the years is hidden"
 [[mutation]]
 task = "p4-6"
 file = "src/valor/pdfreport.py"
-old = '            if held and not wide:'
-new = '            if False:'
+old = "{held}{made}</div>' if held else made))"
+new = "{made}</div>' if held else made))"
 tests = ["tests/test_unknowns.py"]
 note = "a heading is left behind by the portrait table it introduces"
 
@@ -13773,8 +13773,8 @@ note = "without the kept copy the note is audited against itself"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/cli.py"
-old = "    if not run_path.is_file():"
-new = "    if False:"
+old = "    audited = _read_text(kept, \"the audited note\") if kept.exists() else None\n    if not run_path.is_file():"
+new = "    audited = _read_text(kept, \"the audited note\") if kept.exists() else None\n    if False:"
 tests = ["tests/test_interrogation_cli.py"]
 note = "a missing run leaves a lock file behind"
 
@@ -36706,16 +36706,16 @@ note = "a gone count that stands counts against the cap"
 [[mutation]]
 task = "re-10"
 file = "src/valor/cli.py"
-old = 'if not c.active and c.reference["basis"] == DILUTED_BASIS]))'
-new = 'if False]))'
+old = "if not c.active and c.reference[\"basis\"] == DILUTED_BASIS]"
+new = "if False]"
 tests = ["tests/test_acceptance_real_estate.py"]
 note = "the run does not name the removed count"
 
 [[mutation]]
 task = "re-10"
 file = "src/valor/cli.py"
-old = 'if not c.active and c.reference["basis"] == DILUTED_BASIS]))'
-new = 'if not c.active]))'
+old = "if not c.active and c.reference[\"basis\"] == DILUTED_BASIS]"
+new = "if not c.active]"
 tests = ["tests/test_share_count_cli.py"]
 note = "an ordinary run names its removed counts"
 
@@ -36769,3 +36769,251 @@ old = '''`valor share-count remove <id>`, then `valor
 new = 'the two removals'
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "the order of the two removals is not said"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "f\"#page={page[1]}\" if page else label.url"
+new = "\"\" if page else label.url"
+tests = ["tests/test_printrefs.py"]
+note = "a citation of a PDF opens its first page"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "if texts.count(label.text) == 1"
+new = "if True"
+tests = ["tests/test_printrefs.py"]
+note = "two sources print the same name"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "rf\"(?<!\\d){re.escape(token.text)}(?!\\d)\""
+new = "re.escape(token.text)"
+tests = ["tests/test_printrefs.py"]
+note = "a part of another number vouches for the number of a name"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "        if not re.search("
+new = "        if False and not re.search("
+tests = ["tests/test_printrefs.py"]
+note = "a name says a number its source does not"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "before if found.text else before.rstrip(\" \")"
+new = "before"
+tests = ["tests/test_printrefs.py"]
+note = "a judgement that prints nothing leaves its space"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "names = dict.fromkeys("
+new = "names = list("
+tests = ["tests/test_printrefs.py"]
+note = "a judgement names a source twice"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "names.get(entry[\"id\"]) or _default_name(entry, address)"
+new = "_default_name(entry, address)"
+tests = ["tests/test_printrefs.py"]
+note = "the name the analyst gave is not printed"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "if FORBIDDEN.search(name) or"
+new = "if"
+tests = ["tests/test_printrefs.py"]
+note = "a name can hold brackets and marks"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "-value if m[1] else value, \"R\" in m[5]"
+new = "value, \"R\" in m[5]"
+tests = ["tests/test_printchart.py"]
+note = "a loss is drawn as a profit"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "-value if m[1] else value, \"R\" in m[5]"
+new = "-value if m[1] else value, False"
+tests = ["tests/test_printchart.py"]
+note = "a restated year looks like any other"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "min(max((i + .5) * step - wide / 2, 0.0), width - wide)"
+new = "(i + .5) * step - wide / 2"
+tests = ["tests/test_printchart.py"]
+note = "a figure leaves the margin of the page"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "        if clear and abs("
+new = "        if abs("
+tests = ["tests/test_printchart.py"]
+note = "two figures of a chart are printed one over the other"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "far = max(near, key=abs)"
+new = "far = bar.value"
+tests = ["tests/test_printchart.py"]
+note = "a figure is printed over the bar beside its own"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "<= LINE_PT * 1.5:"
+new = "<= LINE_PT * 99:"
+tests = ["tests/test_printchart.py"]
+note = "a figure floats far from its bar"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "r[0] == label or r[0].startswith(label + \" [\")"
+new = "r[0].startswith(label)"
+tests = ["tests/test_printchart.py"]
+note = "the chart draws another line that begins alike"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "MAX_CHARTS, MIN_YEARS, ALL_YEARS = 4, 3, 7"
+new = "MAX_CHARTS, MIN_YEARS, ALL_YEARS = 4, 1, 7"
+tests = ["tests/test_printchart.py"]
+note = "two years are drawn as a history"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printlook.py"
+old = ">= ROW_NUMBERS:"
+new = ">= 1:"
+tests = ["tests/test_printlook.py"]
+note = "a sentence with a figure is set as the row of a table"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printlook.py"
+old = "if url and not linked:"
+new = "if url:"
+tests = ["tests/test_printlook.py"]
+note = "a link is printed inside another"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printlook.py"
+old = "any(len(row) != 2 for row in rows)"
+new = "False"
+tests = ["tests/test_printlook.py"]
+note = "a table of another shape is broken into cards"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printlook.py"
+old = "        own = [i for i in items if i not in common]"
+new = "        own = []"
+tests = ["tests/test_printlook.py"]
+note = "the footnotes of a part of a list are lost"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printlook.py"
+old = "            elif item not in (*lead, *rest):"
+new = "            elif False:"
+tests = ["tests/test_printlook.py"]
+note = "a note of the interrogation is lost"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printlook.py"
+old = "if all(i in items for items in lists)]"
+new = "if False]"
+tests = ["tests/test_printlook.py"]
+note = "a line that closes every part of a list is printed in each"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/pdfreport.py"
+old = "main > div.port {{ page: port; }}\n"
+new = ""
+tests = ["tests/test_pdfreport.py"]
+note = "the text after a landscape table stays on landscape pages"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/pdfreport.py"
+old = "for w in widths) > PORTRAIT_PT"
+new = "for w in widths) > 0"
+tests = ["tests/test_printlook.py"]
+note = "seven years lie down when they fit upright"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/pdfreport.py"
+old = "base not in FLOWING:\n            out.append(piece)"
+new = "True:\n            out.append(piece)"
+tests = ["tests/test_printlook.py"]
+note = "a long list leaves the rest of its page empty"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/pdfreport.py"
+old = "return f\"{masthead_line(run)}\\n{chart_text(run)}\""
+new = "return masthead_line(run)"
+tests = ["tests/test_printlook.py"]
+note = "the figures of the charts are taken for the note's"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/pdfcheck.py"
+old = "legend, engine_text(run))"
+new = "legend)"
+tests = ["tests/test_printlook.py"]
+note = "the engine's own words are taken for the note's"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/notecheck.py"
+old = "view.numbers(labels_of(run))"
+new = "view.numbers()"
+tests = ["tests/test_printlook.py"]
+note = "the ids are counted where the page prints names"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/runfile.py"
+old = "if \"source_names\" in run:"
+new = "if False:"
+tests = ["tests/test_name_source_cli.py"]
+note = "a run with broken names is read"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/cli.py"
+old = "        if others:\n"
+new = "        if False:\n"
+tests = ["tests/test_name_source_cli.py"]
+note = "a name stands for two sources"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/cli.py"
+old = "            if names := {i: name for i, name"
+new = "            if names := {} and {i: name for i, name"
+tests = ["tests/test_name_source_cli.py"]
+note = "making the tables again loses the names"

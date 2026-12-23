@@ -26,9 +26,10 @@ import bisect
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
+from valor.printrefs import Label, plain
 from valor.tablesyntax import table_blocks
 from valor.tokens import SIGNS, numeric_tokens
 
@@ -60,9 +61,10 @@ class View:
     prose: list[tuple[int, int]] = field(default_factory=list)  # spans of plain text, code and fences
     printed: set[int] = field(default_factory=set)  # the places of the note that the view shows
 
-    def numbers(self) -> dict[str, int]:
-        """The numbers the PDF prints, by their digits, and the numbers of the list items."""
-        counts = Counter(t.text.lstrip(SIGNS) for t in numeric_tokens(self.text))
+    def numbers(self, labels: Mapping[str, Label] | None = None) -> dict[str, int]:
+        """The numbers the PDF prints, by their digits, and the numbers of the list items. ``labels``: the
+        names of the sources of the run, which the page prints in place of their ids (``printrefs``)."""
+        counts = Counter(t.text.lstrip(SIGNS) for t in numeric_tokens(plain(self.text, labels or {})))
         counts.update(str(m.printed) for m in self.markers)
         return dict(sorted(counts.items()))
 
