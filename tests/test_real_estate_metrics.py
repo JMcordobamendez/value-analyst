@@ -432,6 +432,12 @@ def test_merlin_frozen_the_block(tmp_path):
     store, _, _ = _frozen("MERLIN", MERLIN_LEI, tmp_path)
     cid = f"lei:{MERLIN_LEI}"
     stored, facts = store.company(cid), store.facts(cid)
-    g = Grid(facts, kind=OWNER, printed=printed(*merlin_entries()), raw=stored.detail["real_estate"])
-    thousands(re_.property_operating_result(g, 2025), 399_472)
+    # the income statement of 2025 prints 9,313 of gains on disposals; the synthetic Merlin has 1,000
+    gains = entry("disposal_and_bargain_gains", 2025, 9_313, effect="raises")
+    entries = [e for e in merlin_entries() if e["measure"] != gains["measure"]] + [gains]
+    g = Grid(facts, kind=OWNER, printed=printed(*entries), raw=stored.detail["real_estate"])
+    result = re_.property_operating_result(g, 2025)
+    assert result.value == 399_472_000  # 897,594 + 5,037 - 493,846 - 9,313
     thousands(re_.blocks.net_debt(g, 2025), 3_752_598)
+    percent(re_.fair_value_share(g, 2025), "60.7")
+    percent(re_.result_on_property(g, 2025), "3.5")

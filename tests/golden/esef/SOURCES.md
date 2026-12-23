@@ -104,5 +104,9 @@ The value column of `summary_figures` as the Plan 7 engine printed it on the fro
     2024 as 252,356 and the 2024 report as 158,281; the profit of 2024 is 24,767 against 20,692. The two series do not join.
   - **The debt of 2025 carries no plain total**: `Borrowings` is tagged in the reports of 2020 to 2024 (184,929; 191,714; 177,077; 157,086;
     141,535) and not in the report of 2025.
-- **MERLIN** (LEI 959800L8KD863DP30X04): not frozen yet. The register has twin filings for each year (Spain and Portugal, English and
-  Spanish), with packages of 20 to 50 MB; those of 2022 in English and Portugal carry four validation errors.
+- **MERLIN** (LEI 959800L8KD863DP30X04), frozen on 2026-12-23: fiscal years 2020 to 2025, 17 filings. Each year has twins (Spain and
+  Portugal, English and Spanish); those of 2022 with four validation errors have a later twin with none, which the engine takes.
+  Facts of its files, in thousands of euros, checked against the printed accounts of 2025:
+  - EBIT 897,594, finance expenses 140,917, profit before tax 813,251, total assets 14,268,718.
+  - The change in value of the property, a gain of 493,846, is tagged with a minus sign.
+  - The dividends are in two concepts: 123,316 in the one the engine reads, 113,065 in another.
