@@ -362,3 +362,10 @@ def test_a_row_the_rule_refuses_in_every_year_is_named_below_and_not_printed(ins
     assert "| ROIC |" not in tables["metrics_stability"] and "ROIC" in tables["metrics_stability"]
     assert "| VE / EBIT" not in market and "VE / EBIT" in market
     assert "fcf_bridge" not in tables  # every row of it goes: no table, as overrides without overrides
+
+
+def test_one_year_of_change_in_the_shares_is_not_called_a_mean(insur):
+    owner = block(metrics_tables(merlin_analysis()), "metrics_real_estate")
+    assert "| Acciones diluidas, variación anual |" in owner and "variación anual media" not in owner
+    mixed = block(metrics_tables(insur_analysis(insur)), "metrics_real_estate")
+    assert "| Acciones diluidas, variación anual media |" in mixed

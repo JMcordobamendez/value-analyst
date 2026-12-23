@@ -19,12 +19,14 @@ from valor import reasons
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.chart import load_chart
 from valor.keyfigures import (  # noqa: F401  (re-exported)
+    AMOUNT_KIND,
     BASIS_NAMES,
     CFO_CLIENT_FUNDS_NOTE,
     DEVELOPMENT_LABEL,
     INTEREST_PAID_BASE,
     OWN_CASH_HEADLINE_NOTE,
     OWN_CASH_ONLY,
+    SHARES_GROWTH,
     SIMPLE_FCF_BEFORE_LEASES_NOTE,
     SIMPLE_FCF_NOTE,
     SIMPLE_YEAR_BEFORE_LEASES_NOTE,
@@ -37,6 +39,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     has_value,
     is_rule,
     key_rows,
+    shares_growth_label,
     window_label,
     years_text,
 )
@@ -300,7 +303,8 @@ NORMALISED_CASH_ROWS = ("fcf_normalised", "fcf_normalised_before_leases", "fcf_n
                         "fcf_normalised_total_capex_before_leases")
 
 
-def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool = False) -> str:
+def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool = False,
+           unit: str = "") -> str:
     """One cell: the number in Spanish format and its mark, or ``—`` and a footnote. A value the
     engine completed with an assumed zero carries a footnote too (``[n]`` after the mark), and so does
     one the engine computed (a difference of year-to-date figures, an identity, a sum)."""
@@ -310,7 +314,7 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
     value, prefix = Decimal(str(cell["value"])) / scale, ""
     if kind.startswith("net_") and value < 0:
         value, prefix = -value, f"{NET_CASH} "
-    text = f"{prefix}{spanish(value, places)}{suffix} {cell['mark']}"
+    text = f"{prefix}{spanish(value, places)}{suffix}{unit} {cell['mark']}"
     lines = list(dict.fromkeys(note[len(ASSUMED_ZERO):].split("@")[0]
                                for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))
     if bridge and any(line in ADJUSTMENT_LINES for line in lines):  # the terms of the bridge: said once
@@ -415,7 +419,7 @@ EXTENDED_SENTENCE = ("Después del cierre se ha alargado hasta {year} el vencimi
                      "deuda, lo que vence en tres años es el {share}")
 NET_DEBT_SENTENCE = "La empresa da {theirs}; estas tablas usan {ours} (deuda menos caja{liquid})"
 AND_LIQUID = " e inversiones líquidas"
-COMPANY_ROW_SENTENCE = ". La segunda cifra usa la suya"
+COMPANY_ROW_SENTENCE = ". La fila «Deuda neta / valor de los inmuebles, según la empresa» usa la suya"
 
 
 def _amount(cell: Mapping[str, Any], currency: str) -> str:
@@ -593,8 +597,10 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     notes = Notes(first_stored_year(analysis))
     rows = []
     for choice in choices:
-        text = (figure(choice.cell, choice.kind, notes) if choice.cell is not None
-                else NO_VALUE)
+        amount = choice.kind == AMOUNT_KIND
+        text = (figure(choice.cell, "millions" if amount else choice.kind, notes,
+                       unit=f" M {analysis['currency']}" if amount else "")
+                if choice.cell is not None else NO_VALUE)
         text += range_suffix(choice.ends, notes)
         text += "".join(f" [{notes.ref(template, years)}]" for template, years in choice.footnotes)
         rows.append([choice.label, text])
@@ -1322,6 +1328,9 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         rows_def = with_backup(analysis, name, group, years, rows_def)
         entries = [(label, [series[key].get(y) for y in years], kind)
                    for key, label, kind in rows_def]
+        if name == "metrics_real_estate":
+            entries = [(shares_growth_label(cells) if label.startswith(SHARES_GROWTH) else label, cells, kind)
+                       for label, cells, kind in entries]
         refused = [label for label, cells, _ in entries if ruled_row(cells)]
         entries = [e for e in entries if not ruled_row(e[1])]
         if not entries:

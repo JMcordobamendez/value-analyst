@@ -346,8 +346,8 @@ FAMILIES: tuple[Family, ...] = (
     _note("printed_measure", "cifra copiada del informe anual"),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
-    _note("tag_sign_differs", "el signo de la etiqueta es el contrario al de la cifra copiada del informe",
-          shown=False),
+    _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
+          "se usa la que está impresa en el informe anual", shown=False),
     _note("tag_amount_differs", "la cifra etiquetada no coincide con la copiada del informe", shown=False),
     _note("nav_includes_minorities", "el valor neto de los activos impreso incluye los minoritarios"),
     # ---- the restatements table
