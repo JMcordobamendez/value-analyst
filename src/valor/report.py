@@ -1315,7 +1315,10 @@ def metric_groups(analysis: Mapping[str, Any]
             yield name, title, group, rows, (analysis.get("series") or {}).get(group, {})
         elif block := analysis.get(REAL_ESTATE):
             not_its = OWNER_RETURNS if block["mixed"] else MIXED_RETURNS
-            yield name, title, group, [row for row in rows if row[0] not in not_its], block["series"]
+            series = block["series"]
+            yield name, title, group, [
+                (key, shares_growth_label(series.get(key, {}).values()) if label.startswith(SHARES_GROWTH)
+                 else label, kind) for key, label, kind in rows if key not in not_its], series
 
 
 def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
@@ -1328,9 +1331,6 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         rows_def = with_backup(analysis, name, group, years, rows_def)
         entries = [(label, [series[key].get(y) for y in years], kind)
                    for key, label, kind in rows_def]
-        if name == "metrics_real_estate":
-            entries = [(shares_growth_label(cells) if label.startswith(SHARES_GROWTH) else label, cells, kind)
-                       for label, cells, kind in entries]
         refused = [label for label, cells, _ in entries if ruled_row(cells)]
         entries = [e for e in entries if not ruled_row(e[1])]
         if not entries:
@@ -1766,11 +1766,11 @@ def latest_tables(latest: dict[str, Any]) -> dict[str, str]:
         out["latest_ytd"] = _latest_comparison("latest_ytd", "Acumulado", latest["year_to_date"],
                                                report)
     ltm = latest["ltm"]
-    rows = [[label, figure(ltm["lines"][key], kind, notes)]
-            for key, label, kind in LATEST_ROWS[:LTM_ROWS]]
+    lines = [(label, ltm["lines"][key], kind) for key, label, kind in LATEST_ROWS[:LTM_ROWS]]
+    rows = [[label, figure(cell, kind, notes)] for label, cell, kind in lines if not ruled_row([cell])]
     out["latest_ltm"] = table(
         "latest_ltm", f"Últimos doce meses {_span(ltm['period'])} (millones de {latest['currency']})",
-        ["Línea", "LTM"], rows, notes)
+        ["Línea", "LTM"], rows, notes, by_rule([label for label, cell, _ in lines if ruled_row([cell])]))
     return out
 
 

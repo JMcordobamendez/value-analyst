@@ -369,3 +369,11 @@ def test_one_year_of_change_in_the_shares_is_not_called_a_mean(insur):
     assert "| Acciones diluidas, variación anual |" in owner and "variación anual media" not in owner
     mixed = block(metrics_tables(insur_analysis(insur)), "metrics_real_estate")
     assert "| Acciones diluidas, variación anual media |" in mixed
+
+
+def test_one_year_of_change_is_not_called_a_mean_in_the_gaps_or_the_references():
+    analysis = merlin_analysis()
+    gaps = "\n".join(unknowns_tables(analysis, accounts_stub()).values())
+    assert "variación anual media" not in gaps and "Acciones diluidas, variación anual;" in gaps
+    refs = build_references(analysis, accounts_stub(), graham_stub(), {"available": False, "note": "x"})
+    assert refs["metric.diluted_shares_growth"]["label"] == "Acciones diluidas, variación anual"
