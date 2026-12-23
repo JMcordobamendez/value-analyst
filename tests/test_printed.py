@@ -847,4 +847,8 @@ def test_a_count_checked_against_a_tagged_figure_holds_no_diluted_shares(store, 
         db.execute("INSERT INTO share_count (company_id, ordinary, treasury, as_of, pdf_sha256, pdf_path,"
                    " pdf_page, quotes, reason, reference, created_at) VALUES (?,1,0,'2025-12-31','0','x',1,"
                    " '[]','r','{\"basis\": \"shares_basic\", \"fiscal_year\": 2025}','x')", (LEI,))
-    assert remove_printed_measure(store, LEI, row.id).removed_at
+    try:
+        removed = remove_printed_measure(store, LEI, row.id)
+    except PrintedMeasureError as exc:
+        pytest.fail(f"refused: {exc}")
+    assert removed.removed_at
