@@ -101,9 +101,10 @@ def test_the_plugin_texts_pin_the_removal_of_an_own_cash():
     skill = " ".join((PLUGIN / "skills/value-analyst/SKILL.md").read_text(encoding="utf-8").split())
     guide = " ".join((PLUGIN / "skills/value-analyst/references/interrogation.md").read_text(
         encoding="utf-8").split())
-    assert "`valor own-cash <TICKER> remove <id>`; after an override or a reading," in skill
+    assert ("`valor own-cash <TICKER> remove <id>` or `valor printed-measure <TICKER> remove <id>`; "
+            "after an override or a reading,") in skill
     assert ("`valor share-count remove <id>` needs no `valor fetch`, and neither does "
-            "`valor own-cash <TICKER> remove <id>`;") in skill
+            "`valor own-cash <TICKER> remove <id>` or `valor printed-measure <TICKER> remove <id>`;") in skill
     assert "(not after a share count or an own cash)" in guide
     assert ("(after a share count, where the market capitalisation is now missing) or `render-note` gives "
             "`unknown_reference` (after an own cash, where it quotes a «solo caja propia» figure: "

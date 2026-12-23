@@ -36,6 +36,7 @@ from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.delivery import FORMAT as DELIVERY_FORMAT
 from valor.delivery import check_delivery
+from valor.documents import fold_spaces
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
 from valor.esef.client import USER_AGENT as ESEF_USER_AGENT
 from valor.esef.pipeline import NotIndexed, fetch_esef
@@ -1025,7 +1026,8 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
                                        f"--run ...`; undo with `valor basis-reading remove {created.id}`"})
 
 
-SHARE_COUNT_USAGE = ('usage: valor share-count <company> --pdf <path> --page <N> --ordinary <N> '
+SHARE_COUNT_USAGE = ('usage: valor share-count <company> --pdf <path> --page <N> [--treasury-page <N>] '
+                     '--ordinary <N> '
                      '--treasury <N> --as-of YYYY-MM-DD --quote "<text>" [--quote ...] --reason "<text>" '
                      '[--url <address> [--published YYYY-MM-DD]]; '
                      'or: valor share-count remove <id>')
@@ -1087,7 +1089,7 @@ def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
                                   facts=_facts(ctx, company), today=today, url=url, published=published,
                                   folder=ctx.config.docs_dir / "pdf",
                                   own_companies=[other.company_id] if other is not None else [],
-                                  report=report)
+                                  report=report, treasury_page=args.treasury_page)
     except ShareCountError as exc:
         raise CliError(exc.code, str(exc)) from exc
     _emit({**created.as_entry(), **report, "next": "recorded; it takes effect at the next `valor metrics` or "
@@ -2044,6 +2046,15 @@ def cmd_pdf_locate(config: Config, args: argparse.Namespace) -> None:
     _emit({"pdf_pages": found, "text_layer": layer, "pdf_sha256": sha256_file(pdf)})
 
 
+def cmd_pdf_text(config: Config, args: argparse.Namespace) -> None:
+    """The text of one page as a quotation of it is compared (two columns come interleaved); a scanned
+    page has none."""
+    pdf = Path(args.pdf)
+    layer = pdf_text.has_text_layer(pdf, args.page)
+    _emit({"pdf_page": args.page, "text_layer": layer, "pdf_sha256": sha256_file(pdf),
+           "text": fold_spaces(pdf_text.page_text(pdf, args.page)) if layer else ""})
+
+
 def cmd_pdf_import(ctx: Context, args: argparse.Namespace) -> None:
     """A report's candidates (the JSON the skill wrote) into the store, and every PDF figure of its company
     assembled again: check 2 and check 3 cross reports, so the state of report N changes with report N+1."""
@@ -2349,6 +2360,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("rest", nargs="+")
     s.add_argument("--pdf", help="the annual report, a PDF with a text layer")
     s.add_argument("--page", type=int, help="the page of the PDF that prints the count")
+    s.add_argument("--treasury-page", type=int, help="the page that prints the treasury shares, when it "
+                                                     "is not that of --page")
     s.add_argument("--ordinary", type=_whole_number, help="the ordinary shares issued (digits only)")
     s.add_argument("--treasury", type=_whole_number, help="the treasury shares (digits only)")
     s.add_argument("--as-of", help="the date of the count, YYYY-MM-DD")
@@ -2472,6 +2485,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("printed", type=_printed_page_arg,
                    help="the number printed on the page; F-<n> for a financial page of a prospectus")
     s.set_defaults(func=cmd_pdf_locate, on_files=True)
+    s = sub.add_parser("pdf-text", help="the text of a PDF page as quotations are compared with it")
+    s.add_argument("pdf", help="the PDF")
+    s.add_argument("--page", type=int, required=True, help="the PDF page")
+    s.set_defaults(func=cmd_pdf_text, on_files=True)
     s = sub.add_parser("pdf-rasterise", help="pages of a PDF as PNG files, for reading what text cannot give")
     s.add_argument("pdf", help="the PDF")
     s.add_argument("--pages", required=True, help="PDF pages, such as 5-7 or 2,5-6")

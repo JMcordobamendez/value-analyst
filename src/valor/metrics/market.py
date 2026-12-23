@@ -103,7 +103,7 @@ def _official(company: Company, reference: date) -> Val:
                notes=("official_share_count", *(("stale_share_count",) if stale else ())),
                inputs=("official_shares",),
                detail={k: official[k] for k in ("as_of", "source", "pdf_sha256", "pdf_page",
-                                                "share_count_id")})
+                                                "treasury_page", "share_count_id") if k in official})
 
 
 def _shares(company: Company, reference: date) -> Val:

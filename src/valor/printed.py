@@ -13,7 +13,7 @@ import json
 import re
 import sqlite3
 import tomllib
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
@@ -24,6 +24,7 @@ from typing import Any
 
 from valor.calc import Grid
 from valor.calc import signed as signed  # its callers import it from here
+from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.metrics.blocks import tagged_debt
 from valor.model import Fact
@@ -39,8 +40,9 @@ from valor.pagequote import (
     fold,
     printed_values,
 )
+from valor.pdf import text as pdf_text
 from valor.runfile import sha256_file
-from valor.sharecount import ShareCountError, _document, _stored_document
+from valor.sharecount import ShareCountError, _document, _stored_document, page_marks
 from valor.store import Company, Store
 
 CATALOGUE = Path(__file__).parent / "data" / "printed_measures.toml"
@@ -184,6 +186,7 @@ def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:
 
 
 # The codes of the helpers this module reuses (share count, page and quotations), under its own prefix.
+MIN_DEFINITION_WORDS = 5
 TRANSLATED = {"share_count_no_folder": "printed_measure_no_folder",
               "share_count_pdf_of_another_company": "printed_measure_pdf_of_another_company",
               "share_count_document_conflict": "printed_measure_document_conflict",
@@ -272,6 +275,20 @@ def _value(definition: MeasureDef, parts: Sequence[Part]) -> Decimal:
         return typed / 100
 
 
+def _check_definition(definition: str, quotes: Sequence[str]) -> None:
+    """A definition is text: a row of figures and the sentence of the figure itself tell nothing of what
+    the figure counts."""
+    def said(text: str) -> str:
+        return re.sub(r"\s+(?=%)", "", normalise_for_match(text)).rstrip(".,;: ")
+
+    words = sum(1 for word in definition.split() if re.search(r"[^\W\d_]", word))
+    if words < MIN_DEFINITION_WORDS or said(definition) in {said(quote) for quote in quotes}:
+        raise PrintedMeasureError("printed_measure_definition_not_text",
+                                  "--definition is the passage of the report that tells what is counted and "
+                                  f"what is not: {MIN_DEFINITION_WORDS} words or more, and not one of the "
+                                  "--quote of the figure")
+
+
 def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[int, list[str]]:
     """The quotations each page holds. Every quotation is on one of the pages of the figures."""
     held: dict[int, list[str]] = {page: [] for page in pages}
@@ -295,21 +312,21 @@ def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[i
                 raise (cut or refusals)[0]
             raise PageQuoteError("page_quote_not_on_page",
                                  f"{quote!r} is on none of the pages {', '.join(map(str, held))} of "
-                                 f"{pdf.name}: quote the words as the page prints them")
+                                 f"{pdf.name}: {pdf_text.quote_as_printed(pdf, *held)}")
     return held
 
 
-def _check_figure(part: Part, held: Mapping[int, Sequence[str]]) -> None:
-    check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]], part.page)
+def _check_figure(part: Part, held: Mapping[int, Sequence[str]], marks: Collection[str]) -> None:
+    check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]], part.page, marks)
 
 
-def _only_negative(figure: str, quotes: Sequence[str]) -> bool:
+def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
     """Every printing of the figure in the quotations has a minus before it or is in parentheses."""
     wanted = Decimal(figure.replace(",", ""))
     printings = []
     for quote in quotes:
         folded = fold(quote)
-        for start, end, values in figure_runs(MINUS.sub("(", folded)):  # as long as the folded one
+        for start, end, values in figure_runs(MINUS.sub("(", folded), marks):  # as long as the folded one
             if wanted in values:
                 before = folded[:start]
                 opened, closed = OPENED.search(before), CLOSED.match(folded, end)
@@ -430,10 +447,11 @@ def add_printed_measure(
     with _as_printed():
         check_quotes(quotes, BACKS, max(MAX_QUOTES, len(placed)))
         held = _quoted_on(pdf, quotes, [f.page for f in placed])
+        marks = {page: page_marks(pdf, page) for page in held}
         if effect != "absent":
             for part in placed:
-                _check_figure(part, held)
-            signs = [_only_negative(f.figure, held[f.page]) for f in figures]
+                _check_figure(part, held, marks[part.page])
+            signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
             if parts and any(signs) and not all(signs):
                 raise PrintedMeasureError("printed_measure_negative",
                                           "some parts are printed with a minus or in parentheses and others "
@@ -454,6 +472,7 @@ def add_printed_measure(
                                           f"the passage of the event does not print {after.until}")
         if definition is not None:
             check_quotes([definition], BACKS)
+            _check_definition(definition, quotes)
             check_on_page(pdf, definition_page, [definition], BACKS)
 
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:

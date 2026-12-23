@@ -115,8 +115,19 @@ def _text_words(pieces: list[str]) -> int:
     return sum(1 for piece in pieces for word in piece.split() if re.search(r"[^\W\d_]", word))
 
 
+# a percent sign after a digit, in an escaped pattern: the text of a PDF often puts a space before it where
+# the page shows none, and the other way round
+PERCENT_SIGN = re.compile(r"(?<=\d)(?:\\ )?%")
+
+
+def spaced_percent(pattern: str) -> str:
+    """The pattern of an escaped quotation that matches ``1.875%`` and ``1.875 %`` alike."""
+    return PERCENT_SIGN.sub(" ?%", pattern)
+
+
 def _whole_words(piece: str) -> re.Pattern[str]:
-    return re.compile(r"(?<![^\s(\[\"])" + re.escape(piece) + r"(?=$|[\s)\]\"]|[.,;:!?](?!\w))")
+    return re.compile(r"(?<![^\s(\[\"])" + spaced_percent(re.escape(piece))
+                      + r"(?=$|[\s)\]\"]|[.,;:!?](?!\w))")
 
 
 def occurs(pieces: list[str], haystack: str) -> bool:
@@ -149,7 +160,8 @@ def occurs(pieces: list[str], haystack: str) -> bool:
         # tried once: the search costs at most pieces x starts x window, not starts ** pieces
         chosen.append(found)
         # +2: the look ahead of the match at the end of the window reads the two characters after it
-        window = found.end() + GAP_CHARS + len(pieces[level + 1]) + 2
+        # and one for each space a percent sign may take that the piece does not
+        window = found.end() + GAP_CHARS + len(pieces[level + 1]) + pieces[level + 1].count("%") + 2
         readings.append(patterns[level + 1].finditer(haystack, found.end(), window))
         limits.append(found.end() + GAP_CHARS)
     return False

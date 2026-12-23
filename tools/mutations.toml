@@ -3170,14 +3170,6 @@ note = "the same reason gets one footnote per cell"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''text = f"{prefix}{spanish(value, places)}{suffix} {cell['mark']}"'''
-new = '''text = f"{prefix}{spanish(value, places)}{suffix}"'''
-tests = ["tests/test_report.py"]
-note = "the mark is left off the figure"
-
-[[mutation]]
-task = 14
-file = "src/valor/report.py"
 old = 'else "---:" for i in range(len(header))]'
 new = 'else "---" for i in range(len(header))]'
 tests = ["tests/test_report.py"]
@@ -10210,14 +10202,6 @@ note = "a part is an item of the same number"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "(?<![^\\s(\\[\\\"])\" + re.escape(piece)"
-new = "\" + re.escape(piece)"
-tests = ["tests/test_citations.py"]
-note = "a quotation may start in the middle of a word or of a number"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
 old = "(?<![^\\s(\\[\\\"])"
 new = "(?<![^\\s(\\[\\\"/])"
 tests = ["tests/test_citations.py"]
@@ -10534,22 +10518,6 @@ old = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
 new = "\\b(?:\\s*[.:,]\\s*(.*)|\\s+(.+))?$\")"
 tests = ["tests/test_citations.py"]
 note = "a dash does not separate an item from its title"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "+ len(pieces[level + 1]) + 2"
-new = "+ len(pieces[level + 1])"
-tests = ["tests/test_citations.py"]
-note = "the window of a piece cuts off what follows it"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "+ len(pieces[level + 1]) + 2"
-new = "+ len(pieces[level + 1]) + 1"
-tests = ["tests/test_citations.py"]
-note = "the window of a piece cuts off the second character that follows it"
 
 [[mutation]]
 task = "p3-13"
@@ -22973,22 +22941,6 @@ note = "the cross-check does not refuse"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''if not occurs([normalise_for_match(quote)], haystack):'''
-new = '''if False:'''
-tests = ["tests/test_sharecount.py"]
-note = "a quotation is not sought on the page"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''for what, number in (("ordinary", ordinary), ("treasury", treasury)):'''
-new = '''for what, number in (("ordinary", ordinary),):'''
-tests = ["tests/test_sharecount.py"]
-note = "the treasury shares need not be quoted"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
 old = '''if when > today:'''
 new = '''if when >= today:'''
 tests = ["tests/test_sharecount.py"]
@@ -23021,27 +22973,10 @@ note = "more than three quotations"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''if page < 1 or ordinary <= 0 or not 0 <= treasury < ordinary:'''
-new = '''if page < 1:'''
-tests = ["tests/test_sharecount.py"]
-note = "the bounds of the shares are gone"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
 old = '''if not reason.strip():'''
 new = '''if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "no justification is needed"
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''    _check_form(page, ordinary, treasury, quotes, reason)
-'''
-new = ''''''
-tests = ["tests/test_sharecount.py"]
-note = "the form is not checked"
 
 [[mutation]]
 task = "p7-6"
@@ -23165,14 +23100,6 @@ new = '''    if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "a refusal shows a ratio inside the tolerance"
 
-
-[[mutation]]
-task = "p7-6"
-file = "src/valor/sharecount.py"
-old = '''if number not in figures:'''
-new = '''if False:'''
-tests = ["tests/test_sharecount.py"]
-note = "a number is not required among the figures of a quotation"
 
 [[mutation]]
 task = "p7-6"
@@ -25746,14 +25673,6 @@ note = "a cell that is not there counts as short history"
 [[mutation]]
 task = "p8-4"
 file = "src/valor/report.py"
-old = '''    return bool(found) and all('''
-new = '''    return all('''
-tests = ["tests/test_short_history.py"]
-note = "an empty row counts as short history"
-
-[[mutation]]
-task = "p8-4"
-file = "src/valor/report.py"
 old = '''    if not kept or len(kept) == len(entries):'''
 new = '''    if len(kept) == len(entries):'''
 tests = ["tests/test_short_history.py"]
@@ -25776,14 +25695,6 @@ old = '''    return f"{n} ejercicio guardado" if n == 1 else f"{n} ejercicios gu
 new = '''    return f"{n} ejercicios guardados"'''
 tests = ["tests/test_short_history.py"]
 note = "one exercise is said in the plural"
-
-[[mutation]]
-task = "p8-4"
-file = "src/valor/report.py"
-old = '''                 [*closing, STDEV_NOTE, *basis_extra(years, analysis)])'''
-new = '''                 [STDEV_NOTE, *basis_extra(years, analysis)])'''
-tests = ["tests/test_short_history.py"]
-note = "the stability table drops its closing line"
 
 [[mutation]]
 task = "p8-4"
@@ -26164,14 +26075,6 @@ note = "the stored-history gap says again that the year has no accounts"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/pagequote.py"
-old = '''cut |= {left.start(), right.start()}'''
-new = '''cut |= set()'''
-tests = ["tests/test_owncash.py"]
-note = "a plain space between digits no longer hides the figure"
-
-[[mutation]]
-task = "p8-7"
-file = "src/valor/pagequote.py"
 old = '''    return (len(parts[0]) <= 3 and not parts[0].startswith("0")
             and all(len(p) == 3 for p in parts[1:]))'''
 new = '''    return (len(parts[0]) <= 3 and not parts[0].startswith("0")
@@ -26220,14 +26123,6 @@ old = '''CREATE UNIQUE INDEX IF NOT EXISTS own_cash_active ON own_cash (company_
 new = '''CREATE UNIQUE INDEX IF NOT EXISTS own_cash_active ON own_cash (company_id, fiscal_year);'''
 tests = ["tests/test_store_v7.py", "tests/test_owncash.py"]
 note = "a removed own cash still blocks the next one"
-
-[[mutation]]
-task = "p8-7"
-file = "src/valor/pagequote.py"
-old = '''    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)}:'''
-new = '''    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)} and False:'''
-tests = ["tests/test_owncash.py"]
-note = "the amount is never checked against the quotations"
 
 [[mutation]]
 task = "p8-7"
@@ -30269,22 +30164,6 @@ note = "the notes of judgement are not explained"
 [[mutation]]
 task = "p9-11"
 file = "src/valor/report.py"
-old = '''        extra += closing
-        if name == "metrics_cash":
-            extra += contrast_line(analysis)
-        if name in REVENUE_TABLES:
-            extra += basis_extra((int(y) for y in years), analysis)'''
-new = '''        if name == "metrics_cash":
-            extra += contrast_line(analysis)
-        if name in REVENUE_TABLES:
-            extra += basis_extra((int(y) for y in years), analysis)
-        extra += closing'''
-tests = ["tests/test_short_history.py"]
-note = "the closing line goes after the accounting basis lines"
-
-[[mutation]]
-task = "p9-11"
-file = "src/valor/report.py"
 old = '''    return window_label(f"Rentabilidad FCF de caja sobre VE {YIELD_KIND_ES[kind]}", window, cell)'''
 new = '''    return window_label(f"Rentabilidad FCF sobre VE {YIELD_KIND_ES[kind]}", window, cell)'''
 tests = ["tests/test_report_fcf.py", "tests/test_yield_labels.py"]
@@ -30331,18 +30210,6 @@ new = '''    if not has_value(low) and not has_value(high):
         return figure('''
 tests = ["tests/test_report_fcf.py"]
 note = "a range with one end a gap prints the ends as if both were figures"
-
-[[mutation]]
-task = "p9-11"
-file = "src/valor/report.py"
-old = '''        if low is None or high is None:
-            return
-        label = range_label(low) + suffix'''
-new = '''        if False:
-            return
-        label = range_label(low) + suffix'''
-tests = ["tests/test_report_fcf.py"]
-note = "a range with a key missing still draws a row"
 
 [[mutation]]
 task = "p9-11"
@@ -30659,16 +30526,6 @@ old = '''            if key == "result" and value is not None and which and whic
 new = '''            if key == "result" and value is not None and which and which != "fcf_normalised_total_capex":'''
 tests = ["tests/test_report_bridge.py"]
 note = "the first of the four figures is the one that is said"
-
-[[mutation]]
-task = "p9-12"
-file = "src/valor/report.py"
-old = '''    if not group:
-        return {}'''
-new = '''    if not group:
-        return {"fcf_bridge": ""}'''
-tests = ["tests/test_report_bridge.py"]
-note = "an analysis without the bridge group has no bridge table"
 
 [[mutation]]
 task = "p9-12"
@@ -34131,14 +33988,6 @@ note = "the pair and the duplicate are of one year"
 [[mutation]]
 task = "re-2"
 file = "src/valor/printed.py"
-old = '''check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]], part.page)'''
-new = '''check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for p in held for q in held[p]], part.page)'''
-tests = ["tests/test_printed.py"]
-note = "a figure is printed in a passage of its own page"
-
-[[mutation]]
-task = "re-2"
-file = "src/valor/printed.py"
 old = '''[MINUS.sub("(", q) for q in held[part.page]]'''
 new = '''list(held[part.page])'''
 tests = ["tests/test_printed.py"]
@@ -35815,3 +35664,267 @@ old = "if analysis.get(\"real_estate\"):"
 new = "if False:"
 tests = ["tests/test_acceptance_real_estate.py"]
 note = "a property company gets the first page of an ordinary one, with FCF and ROCE"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "text = f\"{prefix}{spanish(value, places)}{suffix}{unit} {cell['mark']}\""
+new = "text = f\"{prefix}{spanish(value, places)}{suffix}{unit}\""
+tests = ["tests/test_report.py"]
+note = "the mark is left off the figure"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![^\\s(\\[\\\"])\" + spaced_percent(re.escape(piece))"
+new = "\" + spaced_percent(re.escape(piece))"
+tests = ["tests/test_citations.py"]
+note = "a quotation may start in the middle of a word or of a number"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "+ pieces[level + 1].count(\"%\") + 2"
+new = "+ pieces[level + 1].count(\"%\")"
+tests = ["tests/test_citations.py"]
+note = "the window of a piece cuts off what follows it"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "+ pieces[level + 1].count(\"%\") + 2"
+new = "+ pieces[level + 1].count(\"%\") + 1"
+tests = ["tests/test_citations.py"]
+note = "the window of a piece cuts off the second character that follows it"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = "found = [n for n, text in haystacks.items() if occurs([normalise_for_match(quote)], text)]"
+new = "found = list(haystacks)"
+tests = ["tests/test_sharecount.py"]
+note = "a quotation is not sought on the page"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = "for what, value, number in ((\"ordinary\", ordinary, page), (\"treasury\", treasury, treasury_page)):"
+new = "for what, value, number in ((\"ordinary\", ordinary, page),):"
+tests = ["tests/test_sharecount.py"]
+note = "the treasury shares need not be quoted"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = "if min(page, page if treasury_page is None else treasury_page) < 1 or ordinary <= 0 \\\n            or not 0 <= treasury < ordinary:"
+new = "if page < 1:"
+tests = ["tests/test_sharecount.py"]
+note = "the bounds of the shares are gone"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = "    _check_form(page, treasury_page, ordinary, treasury, quotes, reason)\n"
+new = ""
+tests = ["tests/test_sharecount.py"]
+note = "the form is not checked"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = "if value not in figures[number]:"
+new = "if False:"
+tests = ["tests/test_sharecount.py"]
+note = "a number is not required among the figures of a quotation"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = "    return bool(found) and all(\n        c is not None and c.get(\"value\") is None"
+new = "    return all(\n        c is not None and c.get(\"value\") is None"
+tests = ["tests/test_short_history.py"]
+note = "an empty row counts as short history"
+
+[[mutation]]
+task = "p8-4"
+file = "src/valor/report.py"
+old = "                 [*by_rule(refused), *closing, STDEV_NOTE, *basis_extra(years, analysis)])"
+new = "                 [*by_rule(refused), STDEV_NOTE, *basis_extra(years, analysis)])"
+tests = ["tests/test_short_history.py"]
+note = "the stability table drops its closing line"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/pagequote.py"
+old = "cut |= {left.start()} if noted else {left.start(), right.start()}"
+new = "cut |= set()"
+tests = ["tests/test_owncash.py"]
+note = "a plain space between digits no longer hides the figure"
+
+[[mutation]]
+task = "p8-7"
+file = "src/valor/pagequote.py"
+old = "    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote, marks)}:"
+new = "    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote, marks)} and False:"
+tests = ["tests/test_owncash.py"]
+note = "the amount is never checked against the quotations"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = "        extra += by_rule(refused) + closing\n        if name == \"metrics_cash\":\n            extra += contrast_line(analysis)\n        if name in REVENUE_TABLES:\n            extra += basis_extra((int(y) for y in years), analysis)"
+new = "        extra += by_rule(refused)\n        if name == \"metrics_cash\":\n            extra += contrast_line(analysis)\n        if name in REVENUE_TABLES:\n            extra += basis_extra((int(y) for y in years), analysis)\n        extra += closing"
+tests = ["tests/test_short_history.py"]
+note = "the closing line goes after the accounting basis lines"
+
+[[mutation]]
+task = "p9-11"
+file = "src/valor/report.py"
+old = "        if low is None or high is None or ruled_row([low, high]):\n            return  # a range the rule refuses goes with its yield, which is named\n        label = range_label(low) + suffix"
+new = "        if False:\n            return  # a range the rule refuses goes with its yield, which is named\n        label = range_label(low) + suffix"
+tests = ["tests/test_report_fcf.py"]
+note = "a range with a key missing still draws a row"
+
+[[mutation]]
+task = "p9-12"
+file = "src/valor/report.py"
+old = "    if not group or all(ruled_row(by_year.values()) for by_year in group.values()):\n        return {}"
+new = "    if not group or all(ruled_row(by_year.values()) for by_year in group.values()):\n        return {\"fcf_bridge\": \"\"}"
+tests = ["tests/test_report_bridge.py"]
+note = "an analysis without the bridge group has no bridge table"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = "check_quoted(part.figure.replace(\",\", \"\"), [MINUS.sub(\"(\", q) for q in held[part.page]], part.page, marks)"
+new = "check_quoted(part.figure.replace(\",\", \"\"), [MINUS.sub(\"(\", q) for p in held for q in held[p]], part.page, marks)"
+tests = ["tests/test_printed.py"]
+note = "a figure is printed in a passage of its own page"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = "(\"treasury\", treasury, treasury_page)):"
+new = "(\"treasury\", treasury, page)):"
+tests = ["tests/test_sharecount.py"]
+note = "the treasury shares are not sought on their own page"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = "digest, str(pdf.resolve()), page, treasury_page,"
+new = "digest, str(pdf.resolve()), page, None,"
+tests = ["tests/test_sharecount.py"]
+note = "the treasury page is not stored"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/interrogation.py"
+old = "treasury = entry.get(\"treasury_page\")"
+new = "treasury = None"
+tests = ["tests/test_sharecount.py", "tests/test_share_count_cli.py"]
+note = "the auditor is not given the page of the treasury shares"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/pagequote.py"
+old = "noted = grouped is not None and grouped[1] in marks and left.start() not in cut"
+new = "noted = grouped is not None and left.start() not in cut"
+tests = ["tests/test_pagequote.py"]
+note = "the number of a note is split off on a page that proves nothing"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = "for run in (*runs, *_after_a_number(stretch, marks, lo, hi)):"
+new = "for run in runs:"
+tests = ["tests/test_sharecount.py"]
+note = "a figure after the number of a note is not read in a share count"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/citations.py"
+old = "return PERCENT_SIGN.sub(\" ?%\", pattern)"
+new = "return pattern"
+tests = ["tests/test_pagequote.py"]
+note = "a space before a percent sign makes a quotation miss"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/pdf/text.py"
+old = "commands = \" and \".join(f'`valor pdf-text \"{pdf}\" --page {page}`' for page in pages)"
+new = "commands = \"the page\""
+tests = ["tests/test_pagequote.py", "tests/test_sharecount.py", "tests/test_printed.py"]
+note = "the refusal does not say where the text of the page is seen"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = "if words < MIN_DEFINITION_WORDS or said(definition)"
+new = "if said(definition)"
+tests = ["tests/test_printed.py"]
+note = "a row of figures is taken as a definition"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = "or said(definition) in {said(quote) for quote in quotes}:"
+new = "or False:"
+tests = ["tests/test_printed.py"]
+note = "the quotation of the figure is taken as its definition"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/metrics/real_estate.py"
+old = "\"net_debt_ebit\", \"net_debt_leases_ebit\","
+new = "\"net_debt_leases_ebit\","
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a property company is shown net debt over an EBIT with appraisals"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/metrics/real_estate.py"
+old = "if not key.startswith(\"fcf_simple_\") or key.startswith(RULED_YIELDS):"
+new = "if not key.startswith(\"fcf_simple_\"):"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the simple yield before leases is shown"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/report.py"
+old = "entries = [e for e in entries if not ruled_row(e[1])]"
+new = "entries = list(entries)"
+tests = ["tests/test_report_real_estate.py"]
+note = "a ruled row is printed as dashes"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/latest.py"
+old = "rule_out_lines(block[\"lines\"])"
+new = "pass"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the margins of the latest quarter are not ruled"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/latest.py"
+old = "note = NO_INTERIM if kind_in(company).kind == \"general\" else NO_INTERIM_STORED"
+new = "note = NO_INTERIM"
+tests = ["tests/test_latest.py"]
+note = "a property company is told there is no interim report when none is stored"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/keyfigures.py"
+old = "if spans and max(spans) == 1 else"
+new = "if False else"
+tests = ["tests/test_keyfigures_real_estate.py", "tests/test_report_real_estate.py"]
+note = "one year of change is called a mean"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/report.py"
+old = "unit=f\" M {analysis['currency']}\" if amount else \"\")"
+new = "unit=\"\")"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "an amount among percentages has no unit"

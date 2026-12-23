@@ -10,7 +10,7 @@ used. Pure: it reads the analysis dict and imports nothing of the report."""
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -242,8 +242,16 @@ OCCUPANCY_NOTE = "así la mide la empresa: «{definition}»"
 DEVELOPMENT_LABEL = "Rentabilidad de la promoción, sin ventas de suelo ni locales"
 DEVELOPMENT_NOTE = ("el resultado de la promoción entre sus existencias, media del cierre y del cierre "
                     "anterior")
-MILLIONS_NOTE = "en millones de {currency}"
 PER_SHARE_NOTE = "en {currency} por acción"
+AMOUNT_KIND = "amount"  # millions, with «M» and the currency in the cell: the table mixes units
+SHARES_GROWTH = "Acciones diluidas, variación anual"
+
+
+def shares_growth_label(cells: Iterable[dict[str, Any] | None]) -> str:
+    """«media» only when some figure covers more than one year of change."""
+    spans = [detail["last_year"] - detail["first_year"]
+             for cell in cells if has_value(cell) and (detail := cell.get("detail"))]
+    return SHARES_GROWTH if spans and max(spans) == 1 else f"{SHARES_GROWTH} media"
 
 
 def _recorded(analysis: dict[str, Any], measure: str, year: str) -> dict[str, Any] | None:
@@ -297,8 +305,8 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
             _said("Rentabilidad de los inmuebles alquilados", "pct", computed("rent_yield")),
             _said(DEVELOPMENT_LABEL, "pct", computed("development_return"), DEVELOPMENT_NOTE),
             _said("Margen de promoción, según la empresa", "pct", printed("development_margin")),
-            _said("Deuda de los negocios conjuntos, parte de la empresa", "millions",
-                  printed("jv_net_debt_share"), MILLIONS_NOTE.format(currency=currency)),
+            _said("Deuda de los negocios conjuntos, parte de la empresa", AMOUNT_KIND,
+                  printed("jv_net_debt_share")),
         ]
     else:
         occupancy = printed("occupancy")
@@ -314,7 +322,7 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     growth = computed("diluted_shares_growth")
     span = (growth.get("detail") or {}) if has_value(growth) else {}
     years = f" ({span['first_year']}-{span['last_year']})" if span else ""
-    rows.append(_said(f"Acciones diluidas, variación anual media{years}", "pct", growth))
+    rows.append(_said(f"{shares_growth_label([growth])}{years}", "pct", growth))
     if per_share := _recorded(analysis, "nav_per_share", last):
         entry = per_share["entry"]
         parts = [PER_SHARE_NOTE.format(currency=currency)]

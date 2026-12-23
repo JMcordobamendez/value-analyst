@@ -15,6 +15,7 @@ from test_pdf_fetch import URL, WORDS, make_pdf, serving
 import valor.cli
 from valor import snapshots
 from valor.cli import main
+from valor.documents import normalise_for_match
 from valor.pdf import text
 
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -292,3 +293,20 @@ def test_pdf_locate_finds_an_f_page_of_a_prospectus_and_not_the_plain_page(tmp_p
     assert (code, out["pdf_pages"]) == (0, [2])
     code, out = run(capsys, tmp_path, "pdf-locate", str(pdf), "12")
     assert (code, out["pdf_pages"]) == (0, [1])
+
+
+def test_pdf_text_prints_the_page_as_quotations_are_compared_with_it(tmp_path, capsys):
+    from pdf_support import make_pdf as draw
+
+    pdf = draw(tmp_path / "t.pdf", [Page("Borrowings", (("Loans  falling due", "42,462", "1,313"),))])
+    code, out = run(capsys, tmp_path, "pdf-text", str(pdf), "--page", "1")
+    assert (code, out["pdf_page"], out["text_layer"]) == (0, 1, True)
+    assert "Loans falling due 42,462 1,313" in out["text"] and "  " not in out["text"]
+    assert normalise_for_match(out["text"]) == normalise_for_match(text.page_text(pdf, 1))
+    code, out = run(capsys, tmp_path, "pdf-text", str(pdf), "--page", "2")
+    assert (code, out["error"]) == (1, "page_out_of_range")
+
+
+def test_pdf_text_of_a_scanned_page_says_there_is_no_text_layer(scan, tmp_path, capsys):
+    code, out = run(capsys, tmp_path, "pdf-text", str(scan), "--page", "1")
+    assert (code, out["text_layer"], out["text"]) == (0, False, "")

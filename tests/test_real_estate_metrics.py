@@ -441,3 +441,40 @@ def test_merlin_frozen_the_block(tmp_path):
     thousands(re_.blocks.net_debt(g, 2025), 3_752_598)
     percent(re_.fair_value_share(g, 2025), "60.7")
     percent(re_.result_on_property(g, 2025), "3.5")
+
+
+ALSO_RULED = {  # ratios whose EBIT holds appraisals, the payout on a profit that holds them, and their like
+    "solidity": ("net_debt_ebit", "net_debt_leases_ebit", "net_debt_ebit_ex_leases", "interest_cover",
+                 "interest_cover_paid"),
+    "returns": ("ebit_margin", "net_margin"), "per_share": ("payout", "dps_over_eps"),
+    "cash": ("fcf_simple_before_leases", "accruals", "capex_revenue")}
+
+
+@pytest.mark.parametrize("kind", [MIXED, OWNER])
+def test_no_ratio_on_the_tagged_result_is_shown_beside_the_one_without_appraisals(insur, kind):
+    out, general = analysed(insur, kind), analysed(insur, GENERAL)
+    for group, names in ALSO_RULED.items():
+        for name in names:
+            for year, cell in out["series"][group][name].items():
+                assert (cell["value"], cell["reason"]) == (None, "kind_rule"), (name, year, cell)
+                assert general["series"][group][name][year].get("reason") != "kind_rule", name
+    for part in ("stdev", "min", "max"):
+        assert out["stability"]["ebit_margin"][part]["reason"] == "kind_rule"
+    assert out["stability"]["revenue_growth"]["stdev"].get("reason") != "kind_rule"
+    yields = out["market"]["yields"]
+    before_leases = [key for key in yields if key.startswith("fcf_simple_yield_conservative")]
+    assert before_leases
+    assert all(yields[key]["reason"] == "kind_rule" for key in before_leases)
+    assert yields["fcf_simple_yield_adjusted_last5"].get("reason") != "kind_rule"
+
+
+def test_the_margins_of_the_latest_period_follow_the_same_rule():
+    owner = run(comp=of_kind(company(), OWNER), yearly=annual())
+    general = run(comp=of_kind(company(), GENERAL), yearly=annual())
+    for block in (owner["quarter"], owner["year_to_date"]):
+        if block is None:
+            continue
+        for name in ("ebit_margin", "net_profit_attrib_margin"):
+            assert {cell.get("reason") for cell in block["lines"][name].values()} == {"kind_rule"}
+        assert block["lines"]["gross_profit_margin"]["current"].get("reason") != "kind_rule"
+    assert general["quarter"]["lines"]["ebit_margin"]["current"].get("reason") != "kind_rule"

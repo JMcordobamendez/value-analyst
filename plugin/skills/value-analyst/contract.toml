@@ -66,7 +66,7 @@ modules = ["owncash.py"]
 [commands.printed-measure]
 reads = ["id", "next"]
 optional_reads = ["checks"]  # only when the page and the tagged accounts disagree
-errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
+errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
 modules = ["printed.py"]
 
 [commands.quote]
@@ -167,6 +167,11 @@ reads = ["pdf_pages", "text_layer", "pdf_sha256"]
 errors = ["pdf_unreadable", "page_out_of_range", "io"]
 modules = ["pdf/text.py"]
 
+[commands.pdf-text]
+reads = ["text", "text_layer", "pdf_page"]
+errors = ["pdf_unreadable", "page_out_of_range", "io"]
+modules = ["pdf/text.py"]
+
 [commands.pdf-rasterise]
 reads = ["pdf_sha256", "pages", "files", "folder"]
 errors = ["pdf_unreadable", "page_out_of_range", "pages_not_empty", "usage", "io"]
@@ -196,11 +201,6 @@ errors = ["not_deliverable", "io", "run_file", "internal", "template_version_unk
 # define them. A code the engine gains later is one word in `codes`.
 
 # the command comes with feat/real-estate-engine: it prints a page as quotations are compared
-[commands.pdf-text]
-reads = []
-errors = ["pdf_unreadable", "page_out_of_range", "usage", "io"]
-modules = ["pdf/text.py"]
-
 [findings.render-note]
 modules = ["notes.py", "references.py"]
 codes = ["reference_without_value", "unknown_reference", "unknown_table", "table_not_alone", "duplicate_table", "malformed_reference", "year_required", "year_not_applicable", "year_not_available", "ambiguous_reference"]

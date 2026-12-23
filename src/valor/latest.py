@@ -26,12 +26,14 @@ from valor.metrics import blocks, ratios
 from valor.metrics import market as mk
 from valor.metrics.blocks import DEBT_LINES
 from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
-from valor.metrics.real_estate import KIND_RULE
+from valor.metrics.real_estate import KIND_RULE, rule_out_lines
 from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
 from valor.realestate import Kind, kind_in
 from valor.store import Company, QuoteRow
 
 NO_INTERIM = "no interim report after the last annual report"
+# a property company: its half-year reports are PDFs the store never had, so «none» would be a claim
+NO_INTERIM_STORED = f"{NO_INTERIM} is stored"
 NOT_REPORTED = "not_reported_in_period"
 # a flow that does not say how many months it covers (data stored by an older version): the reason
 # tells the reader the way out
@@ -481,7 +483,8 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     valued = [f for f in interim if f.period_start is not None and f.value is not None
               and "months" in f.detail]  # a figure that does not say its length cannot be placed
     if not valued:
-        return {**head, "available": False, "note": NO_INTERIM,
+        note = NO_INTERIM if kind_in(company).kind == "general" else NO_INTERIM_STORED
+        return {**head, "available": False, "note": note,
                 **({"xbrl_lag": lag, "warnings": _warnings(company, None)} if lag else {})}
     end = max(_day(f.period_end) for f in valued)
     months = {f.detail["months"] for f in valued if _day(f.period_end) == end}
@@ -556,14 +559,20 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     last_year = {line: f for (line, year), f in annual_by.items() if year == last}
     grid = _balance(interim, end, chart, ytd, last_year, kind_in(company))
     market = market_ltm(company, quote, fx, today, grid, ltm)
+    quarter = comparison(now_q, before_q)
+    year_to_date = comparison(now_y, before_y) if ytd > QUARTER else None
+    if kind_in(company).kind != "general":
+        for block in (quarter, year_to_date):
+            if block is not None:
+                rule_out_lines(block["lines"])
     return {
         **head, "available": True,
         "report": {"period_end": end.isoformat(), "fiscal_year": report.fiscal_year,
                    "months_to_date": ytd, **{k: report.detail.get(k) for k in
                                               ("form", "filing_fp", "filed")},
                    "document": report.document},
-        "quarter": comparison(now_q, before_q),
-        "year_to_date": comparison(now_y, before_y) if ytd > QUARTER else None,
+        "quarter": quarter,
+        "year_to_date": year_to_date,
         "ltm": {"period": _ltm_period(now_y, before_y),
                 "lines": {k: v.as_dict() for k, v in ltm.items()}},
         "balance_sheet": balance_sheet(grid, end),

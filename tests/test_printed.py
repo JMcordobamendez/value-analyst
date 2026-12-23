@@ -715,3 +715,39 @@ def test_no_currency_on_a_ratio_and_no_zero_percentage(store, pdf, measure, chan
 
 def test_no_more_quotations_than_three_or_the_figures(store, pdf):
     refused(store, pdf, "usage", quotes=[TOTAL, *LOANS])
+
+
+@pytest.mark.parametrize(("line", "value", "negative"), [
+    ("Total financial debt Note 7 493,846", "493846", False),
+    ("Value change of the properties Note 7 -493,846", "493846", True),
+])
+def test_a_figure_after_the_number_of_a_note_is_read_where_the_page_groups_with_that_mark(
+        store, tmp_path, line, value, negative):
+    noted = make_pdf(tmp_path / "noted.pdf", [Page(title="Debt", years=None, note=NOTE, rows=(
+        (line, None, None), ("Total of the group in all", "4,967,543", None)))])
+    measure = "fair_value_change" if negative else "total_debt"
+    extra = {"effect": "lowers", "negative": False} if negative else {}
+    accepted(store, noted, measure, value=value, scale="thousands", page=1, quotes=[line], **extra)
+
+
+@pytest.mark.parametrize("parts", [False, True])
+def test_a_quotation_on_no_page_of_the_figures_names_the_command_that_shows_one(store, pdf, parts):
+    extra = {"value": None, "page": None, "parts": ["42462@1", "800@2"]} if parts else {}
+    with pytest.raises(PrintedMeasureError) as caught:
+        add(store, pdf, quotes=["Words that no page prints"], scale="thousands", **extra)
+    assert f'valor pdf-text "{pdf}" --page 1' in str(caught.value)
+
+
+@pytest.mark.parametrize("definition", [
+    COST,                                    # the sentence of the figure itself
+    "average cost of the debt 2.69 %.",     # the same, typed otherwise
+    "Total financial debt 143.334 130.984",  # a row of figures: four words
+])
+def test_a_definition_that_tells_nothing_is_refused(store, pdf, definition):
+    message = refused(store, pdf, "printed_measure_definition_not_text", "average_debt_cost",
+                      **cost(definition=definition))
+    assert "what is counted and what is not" in message
+
+
+def test_a_definition_of_five_words_that_is_no_quotation_is_accepted(store, pdf):
+    assert add(store, pdf, "average_debt_cost", **cost()).definition == DEFINITION

@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
@@ -61,6 +61,7 @@ class ShareCount:
     reference: dict[str, Any]
     created_at: str
     removed_at: str | None = None
+    treasury_page: int | None = None  # None: the page of the ordinary figure
 
     @property
     def active(self) -> bool:
@@ -76,7 +77,12 @@ class ShareCount:
                 "ordinary": self.ordinary, "treasury": self.treasury,
                 "outstanding": self.outstanding, "pdf_sha256": self.pdf_sha256, "pdf_path": self.pdf_path,
                 "pdf_page": self.pdf_page, "quotes": list(self.quotes), "reason": self.reason,
-                "cross_check": self.reference}
+                "cross_check": self.reference, **_second_page(self)}
+
+
+def _second_page(count: ShareCount) -> dict[str, int]:
+    """The page of the treasury figure, said only when it is not the page of the ordinary one."""
+    return {} if count.treasury_page is None else {"treasury_page": count.treasury_page}
 
 
 # digit groups joined by single separators (as normalised), never after a digit and one other character: not
@@ -84,6 +90,9 @@ class ShareCount:
 RUN = re.compile(r"(?<!\d)(?<!\d\D)\d+(?:[ ,.']\d+)*")
 GLUED = re.compile(r"(\D)(\d+)")  # one character and a digit group, after a run
 TWO_GROUPS = re.compile(r"\d{1,3}[.,]\d{3}")  # 3.691: thousands, or three decimals
+# «Note 7 493,846», «at 31 562,702»: a number, one plain space and a figure grouped with a comma or a dot
+NUMBERED = re.compile(r"\d+ (\d{1,3}([.,])\d{3}(?:\2\d{3})*)")
+GROUPED = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
 PROOF = re.compile(rf"(?<![^\W\d_])(?<!-){RUN.pattern}")  # a run with no letter or hyphen glued before it
 
 
@@ -226,6 +235,29 @@ def _piece(run: re.Match[str], layout: list[list[_Stretch]], n: int, k: int) -> 
     return False
 
 
+def _proven_marks(layout: list[list[_Stretch]]) -> set[str]:
+    """The marks (comma, dot) the page groups thousands with: those it prints twice in one whole number."""
+    return {mark for row in layout for s in row for run in PROOF.finditer(s.text) for mark in ",."
+            if run.group().count(mark) >= 2 and _number(run.group())}
+
+
+def page_marks(pdf: Path, page: int) -> set[str]:
+    return _proven_marks(_stretches(pdf, page))
+
+
+def _after_a_number(stretch: _Stretch, marks: set[str], lo: int, hi: int) -> Iterator[re.Match[str]]:
+    """The figures of the stretch between ``lo`` and ``hi`` that follow the number of a note or of a day by
+    one plain space, on a page that proves the figure's mark groups thousands: the space groups nothing."""
+    for run in RUN.finditer(stretch.text):
+        numbered = NUMBERED.fullmatch(run.group())
+        if numbered and numbered[2] in marks:
+            start = run.start() + numbered.start(1)
+            if lo <= start and run.end() <= hi:
+                figure = GROUPED.match(stretch.text, start, run.end())
+                assert figure is not None
+                yield figure
+
+
 def quoted_figures(pdf: Path, page: int, quotes: Sequence[str]) -> set[int]:
     """The whole numbers a quotation prints, as the page prints them: inside the span of the page that a
     quotation matched, the maximal runs of digit groups joined by single separators (a space, a comma, a
@@ -236,11 +268,11 @@ def quoted_figures(pdf: Path, page: int, quotes: Sequence[str]) -> set[int]:
     quotation or the line ends, and a ``345`` that the page prints elsewhere (a page number) is not the
     ``345`` of the quotation. Two groups joined by a comma or a dot (``3.691``) may be three decimals, and
     read only on a page that prints that mark twice in one whole number. A figure that a quotation joins to
-    another by one plain space (``note 7 691 345``) is one run, and reads as that or as nothing."""
+    another by one plain space (``note 7 691 345``) is one run, and reads as that or as nothing; but a number
+    and a figure grouped with a proven comma or dot (``note 7 493,846``) read as the figure."""
     layout = _stretches(pdf, page)
     haystack = " ".join(s.text for row in layout for s in row)
-    marks = {mark for row in layout for s in row for run in PROOF.finditer(s.text) for mark in ",."
-             if run.group().count(mark) >= 2 and _number(run.group())}
+    marks = _proven_marks(layout)
     found: set[int] = set()
     for quote in quotes:
         for matched in _whole_words(normalise_for_match(quote)).finditer(haystack):
@@ -248,7 +280,8 @@ def quoted_figures(pdf: Path, page: int, quotes: Sequence[str]) -> set[int]:
                 for k, stretch in enumerate(row):
                     lo = max(matched.start(), stretch.start) - stretch.start
                     hi = min(matched.end(), stretch.start + len(stretch.text)) - stretch.start
-                    for run in RUN.finditer(stretch.text, lo, hi):  # none when hi <= lo
+                    runs = RUN.finditer(stretch.text, lo, hi)  # none when hi <= lo
+                    for run in (*runs, *_after_a_number(stretch, marks, lo, hi)):
                         digits = _digits(run.group())
                         if digits is None or str(int(digits)) != digits or _piece(run, layout, n, k):
                             continue
@@ -314,7 +347,8 @@ def cross_check(facts: Sequence[Fact], fiscal_year: int, outstanding: int) -> di
     return entry
 
 
-def _check_form(page: int, ordinary: int, treasury: int, quotes: Sequence[str], reason: str) -> None:
+def _check_form(page: int, treasury_page: int | None, ordinary: int, treasury: int, quotes: Sequence[str],
+                reason: str) -> None:
     if not 1 <= len(quotes) <= MAX_QUOTES:
         raise ShareCountError("usage", f"give from 1 to {MAX_QUOTES} quotations (--quote), not {len(quotes)}")
     for quote in quotes:
@@ -323,7 +357,8 @@ def _check_form(page: int, ordinary: int, treasury: int, quotes: Sequence[str], 
         if sum(1 for w in quote.split() if re.search(r"[^\W\d_]", w)) < MIN_QUOTE_WORDS:
             raise ShareCountError("usage", f"each quotation needs at least {MIN_QUOTE_WORDS} words, not only "
                                            f"numbers: {quote!r}")
-    if page < 1 or ordinary <= 0 or not 0 <= treasury < ordinary:
+    if min(page, page if treasury_page is None else treasury_page) < 1 or ordinary <= 0 \
+            or not 0 <= treasury < ordinary:
         raise ShareCountError("usage", "the page is 1 or more, the ordinary shares more than 0 and the "
                                        "treasury shares from 0 to fewer than the ordinary ones")
     if not reason.strip():
@@ -346,22 +381,34 @@ def _check_date(as_of: str, today: date, latest: tuple[int, str] | None) -> None
                               f"({latest[1]}): read the count of that report")
 
 
-def _check_page(pdf: Path, page: int, quotes: Sequence[str], ordinary: int, treasury: int) -> None:
-    if not pdf_text.has_text_layer(pdf, page):
-        raise ShareCountError("share_count_no_text_layer", f"page {page} of {pdf.name} has no text layer: "
-                              "a scanned page cannot back a count")
-    haystack = normalise_for_match(pdf_text.page_text(pdf, page))
+def _check_page(pdf: Path, page: int, treasury_page: int | None, quotes: Sequence[str], ordinary: int,
+                treasury: int) -> None:
+    """Every quotation is on the page of one of the two figures, and each figure is printed by a quotation
+    of its own page."""
+    treasury_page = page if treasury_page is None else treasury_page
+    pages = dict.fromkeys((page, treasury_page))  # the two of them, or the one
+    for number in pages:
+        if not pdf_text.has_text_layer(pdf, number):
+            raise ShareCountError("share_count_no_text_layer", f"page {number} of {pdf.name} has no text "
+                                  "layer: a scanned page cannot back a count")
+    held: dict[int, list[str]] = {number: [] for number in pages}
+    haystacks = {number: normalise_for_match(pdf_text.page_text(pdf, number)) for number in pages}
+    where = " nor ".join(f"page {number}" for number in pages)
     for quote in quotes:
-        if not occurs([normalise_for_match(quote)], haystack):
-            raise ShareCountError("share_count_quote_not_on_page", f"{quote!r} is not on page {page} of "
-                                  f"{pdf.name}: quote the words as the page prints them")
-    figures = quoted_figures(pdf, page, quotes)
-    for what, number in (("ordinary", ordinary), ("treasury", treasury)):
-        if number not in figures:
+        found = [n for n, text in haystacks.items() if occurs([normalise_for_match(quote)], text)]
+        if not found:
+            said = f"on neither {where}" if len(pages) > 1 else f"not on {where}"
+            raise ShareCountError("share_count_quote_not_on_page", f"{quote!r} is {said} of {pdf.name}: "
+                                  f"{pdf_text.quote_as_printed(pdf, *pages)}")
+        for number in found:
+            held[number].append(quote)
+    figures = {number: quoted_figures(pdf, number, held[number]) for number in pages}
+    for what, value, number in (("ordinary", ordinary, page), ("treasury", treasury, treasury_page)):
+        if value not in figures[number]:
             raise ShareCountError("share_count_number_not_quoted",
-                                  f"the {what} shares ({number}) are not printed in any quotation as a whole "
-                                  "figure that no figure beside, above or below carries on: quote a sentence "
-                                  "of the text that gives them")
+                                  f"the {what} shares ({value}), read on page {number}, are not printed in "
+                                  "any quotation as a whole figure that no figure beside, above or below "
+                                  "carries on: quote a sentence of the text that gives them")
 
 
 def _stored_document(store: Store, digest: str, address: str | None, published: str | None,
@@ -420,7 +467,8 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
                     as_of: str, quotes: Sequence[str], reason: str, facts: Sequence[Fact], today: date,
                     now: datetime | None = None, url: str | None = None, published: str | None = None,
                     folder: Path | None = None, own_companies: Sequence[str] = (),
-                    report: dict[str, str] | None = None) -> ShareCount:
+                    report: dict[str, str] | None = None,
+                    treasury_page: int | None = None) -> ShareCount:
     """Record a count after every check above; nothing is written if one fails. With ``url`` (and
     ``folder``, the store's PDF folder) the PDF is also stored as a ``pdf_report`` document with its
     address, its publication date and its text, as ``pdf-import`` stores one (spec: every document cited
@@ -428,12 +476,13 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
     (``report["document"] = "already stored"``) when it is of this company or of ``own_companies`` (its
     cross-check) and agrees with the address and date given; another company's, or one that disagrees, is
     refused."""
-    _check_form(page, ordinary, treasury, quotes, reason)
+    treasury_page = None if treasury_page == page else treasury_page
+    _check_form(page, treasury_page, ordinary, treasury, quotes, reason)
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:
         raise ShareCountError("share_count_unknown_company", f"no company {company_id!r} in the store")
     latest = latest_year(facts)
     _check_date(as_of, today, latest)
-    _check_page(pdf, page, quotes, ordinary, treasury)
+    _check_page(pdf, page, treasury_page, quotes, ordinary, treasury)
     if latest is None:
         raise ShareCountError("share_count_not_cross_checked", "no fiscal year is stored for this company")
     reference = cross_check(facts, latest[0], ordinary - treasury)
@@ -449,8 +498,9 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
                 store.upsert_document(document)
             cur = db.execute(
                 """INSERT INTO share_count (company_id, ordinary, treasury, as_of, pdf_sha256, pdf_path,
-                       pdf_page, quotes, reason, reference, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-                (company_id, ordinary, treasury, as_of, digest, str(pdf.resolve()), page,
+                       pdf_page, treasury_page, quotes, reason, reference, created_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (company_id, ordinary, treasury, as_of, digest, str(pdf.resolve()), page, treasury_page,
                  json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False), reason.strip(),
                  json.dumps(reference, sort_keys=True), stamp))
     except sqlite3.IntegrityError as exc:
@@ -507,5 +557,5 @@ def with_share_count(company: Company, count: ShareCount | None, latest_end: str
     status = "ok" if latest_end is None or count.as_of >= latest_end else "older_than_annual"
     official = {"status": status, "shares": str(count.outstanding), "as_of": count.as_of,
                 "source": "annual_report_pdf", "pdf_sha256": count.pdf_sha256, "pdf_page": count.pdf_page,
-                "share_count_id": count.id, "cross_check": count.reference}
+                "share_count_id": count.id, "cross_check": count.reference, **_second_page(count)}
     return replace(company, detail={**(company.detail or {}), "official_count": official})

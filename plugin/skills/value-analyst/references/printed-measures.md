@@ -33,6 +33,10 @@ and marks them as printed.
 - `--later "<figure>@<page>"`, `--later-quote`, `--later-page` and `--later-until <year>`, for `debt_due_3y`: a
   debt inside the figure whose maturity was extended after the close beyond the three years (if the new date is
   still within them, there is nothing to say). Look in the note of subsequent events and in that of the debt.
+- `--url` (the address the PDF was downloaded from) with `--published`: always, in every record of a PDF that came
+  from the web. It is what stores the text of the report: without it in any record of that PDF, the note cannot
+  quote its pages (`valor check-note` gives `citation_text_missing`). The note cites them as `«…» [cita: <pdf_sha256>, p. <N>]`, with the
+  sha256 as the sources table shows it and N the page of the PDF.
 - The rules of a passage are those of a share count. A refusal says what to fix; never trim a passage to pass.
 - A table row with fewer than three words is refused alone: quote it together with the header or the rows printed
   just above it, as one passage that runs as the page does.
