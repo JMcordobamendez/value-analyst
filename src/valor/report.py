@@ -18,6 +18,7 @@ from typing import Any
 from valor import reasons
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.chart import load_chart
+from valor.debtsigns import TAGGED_DEBT
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     AMOUNT_KIND,
     BASIS_NAMES,
@@ -797,10 +798,6 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
                                   for line in lines]}
 
 
-# The lines of the debt the tags give, which a property owner or a mixed company may tag in part only: left
-# out of every table, restatement and reference of its report (spec of real estate, C7).
-TAGGED_DEBT = ("st_debt", "lt_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other",
-               "commercial_paper")
 TAGGED_DEBT_NOTE = ("No se muestran las líneas de deuda de las cuentas: en una inmobiliaria pueden recoger "
                     "solo una parte. La deuda financiera total {totals}")
 

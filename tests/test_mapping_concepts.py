@@ -21,13 +21,13 @@ GOLDEN = Path(__file__).parent / "golden"
 # as soon as a fixture has it.
 UNCONFIRMED = {
     "mapping_ifrs.toml": {
-        "CurrentInvestments", "CurrentPortionOfLongtermBorrowings",
+        "CurrentInvestments",
         "CurrentRestrictedCashAndCashEquivalents", "DepreciationExpense",
         "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare",
         "ImpairmentLossRecognisedInProfitOrLossIntangibleAssetsOtherThanGoodwill",
         "InterestExpenseOnBorrowings", "InvestmentsInAssociatesAccountedForUsingEquityMethod",
         "NetDefinedBenefitLiability", "NoncurrentPortionOfNoncurrentBorrowings",
-        "OtherInflowsOutflowsOfCashClassifiedAsInvestingActivities", "ProceedsFromNoncurrentBorrowings",
+        "ProceedsFromNoncurrentBorrowings",
         "RestrictedCashAndCashEquivalents"},
     "mapping_us_gaap.toml": {
         "DefinedBenefitPensionPlanLiabilitiesNoncurrent", "EarningsPerShareBasicAndDiluted",

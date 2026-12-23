@@ -44,6 +44,10 @@ BELOW_CURRENT = "override_total_below_current_debt"
 _SHORT_BORROWINGS = ("st_borrowings_total", "st_borrowings_other", "commercial_paper")
 # The lines of the debt that are read: a balance concept with the same amount as one of them is that line.
 _READ_DEBT = ("st_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other", "commercial_paper")
+# The lines of the debt the tags give, which a property owner or a mixed company may tag in part only: left
+# out of every table, restatement and reference of its report (spec of real estate, C7).
+TAGGED_DEBT = ("st_debt", "lt_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other",
+               "commercial_paper")
 # A total less than this share above the debt read is principal against carrying amount, or rounding.
 TOTAL_TOLERANCE = Decimal("0.02")
 _SCHEDULE = "us-gaap:LongTermDebtMaturitiesRepaymentsOfPrincipal"
