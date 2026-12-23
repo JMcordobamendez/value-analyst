@@ -715,3 +715,16 @@ def test_no_currency_on_a_ratio_and_no_zero_percentage(store, pdf, measure, chan
 
 def test_no_more_quotations_than_three_or_the_figures(store, pdf):
     refused(store, pdf, "usage", quotes=[TOTAL, *LOANS])
+
+
+@pytest.mark.parametrize(("line", "value", "negative"), [
+    ("Total financial debt Note 7 493,846", "493846", False),
+    ("Value change of the properties Note 7 -493,846", "493846", True),
+])
+def test_a_figure_after_the_number_of_a_note_is_read_where_the_page_groups_with_that_mark(
+        store, tmp_path, line, value, negative):
+    noted = make_pdf(tmp_path / "noted.pdf", [Page(title="Debt", years=None, note=NOTE, rows=(
+        (line, None, None), ("Total of the group in all", "4,967,543", None)))])
+    measure = "fair_value_change" if negative else "total_debt"
+    extra = {"effect": "lowers", "negative": False} if negative else {}
+    accepted(store, noted, measure, value=value, scale="thousands", page=1, quotes=[line], **extra)

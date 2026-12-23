@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
@@ -90,6 +90,9 @@ def _second_page(count: ShareCount) -> dict[str, int]:
 RUN = re.compile(r"(?<!\d)(?<!\d\D)\d+(?:[ ,.']\d+)*")
 GLUED = re.compile(r"(\D)(\d+)")  # one character and a digit group, after a run
 TWO_GROUPS = re.compile(r"\d{1,3}[.,]\d{3}")  # 3.691: thousands, or three decimals
+# «Note 7 493,846», «at 31 562,702»: a number, one plain space and a figure grouped with a comma or a dot
+NUMBERED = re.compile(r"\d+ (\d{1,3}([.,])\d{3}(?:\2\d{3})*)")
+GROUPED = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
 PROOF = re.compile(rf"(?<![^\W\d_])(?<!-){RUN.pattern}")  # a run with no letter or hyphen glued before it
 
 
@@ -232,6 +235,29 @@ def _piece(run: re.Match[str], layout: list[list[_Stretch]], n: int, k: int) -> 
     return False
 
 
+def _proven_marks(layout: list[list[_Stretch]]) -> set[str]:
+    """The marks (comma, dot) the page groups thousands with: those it prints twice in one whole number."""
+    return {mark for row in layout for s in row for run in PROOF.finditer(s.text) for mark in ",."
+            if run.group().count(mark) >= 2 and _number(run.group())}
+
+
+def page_marks(pdf: Path, page: int) -> set[str]:
+    return _proven_marks(_stretches(pdf, page))
+
+
+def _after_a_number(stretch: _Stretch, marks: set[str], lo: int, hi: int) -> Iterator[re.Match[str]]:
+    """The figures of the stretch between ``lo`` and ``hi`` that follow the number of a note or of a day by
+    one plain space, on a page that proves the figure's mark groups thousands: the space groups nothing."""
+    for run in RUN.finditer(stretch.text):
+        numbered = NUMBERED.fullmatch(run.group())
+        if numbered and numbered[2] in marks:
+            start = run.start() + numbered.start(1)
+            if lo <= start and run.end() <= hi:
+                figure = GROUPED.match(stretch.text, start, run.end())
+                assert figure is not None
+                yield figure
+
+
 def quoted_figures(pdf: Path, page: int, quotes: Sequence[str]) -> set[int]:
     """The whole numbers a quotation prints, as the page prints them: inside the span of the page that a
     quotation matched, the maximal runs of digit groups joined by single separators (a space, a comma, a
@@ -242,11 +268,11 @@ def quoted_figures(pdf: Path, page: int, quotes: Sequence[str]) -> set[int]:
     quotation or the line ends, and a ``345`` that the page prints elsewhere (a page number) is not the
     ``345`` of the quotation. Two groups joined by a comma or a dot (``3.691``) may be three decimals, and
     read only on a page that prints that mark twice in one whole number. A figure that a quotation joins to
-    another by one plain space (``note 7 691 345``) is one run, and reads as that or as nothing."""
+    another by one plain space (``note 7 691 345``) is one run, and reads as that or as nothing; but a number
+    and a figure grouped with a proven comma or dot (``note 7 493,846``) read as the figure."""
     layout = _stretches(pdf, page)
     haystack = " ".join(s.text for row in layout for s in row)
-    marks = {mark for row in layout for s in row for run in PROOF.finditer(s.text) for mark in ",."
-             if run.group().count(mark) >= 2 and _number(run.group())}
+    marks = _proven_marks(layout)
     found: set[int] = set()
     for quote in quotes:
         for matched in _whole_words(normalise_for_match(quote)).finditer(haystack):
@@ -254,7 +280,8 @@ def quoted_figures(pdf: Path, page: int, quotes: Sequence[str]) -> set[int]:
                 for k, stretch in enumerate(row):
                     lo = max(matched.start(), stretch.start) - stretch.start
                     hi = min(matched.end(), stretch.start + len(stretch.text)) - stretch.start
-                    for run in RUN.finditer(stretch.text, lo, hi):  # none when hi <= lo
+                    runs = RUN.finditer(stretch.text, lo, hi)  # none when hi <= lo
+                    for run in (*runs, *_after_a_number(stretch, marks, lo, hi)):
                         digits = _digits(run.group())
                         if digits is None or str(int(digits)) != digits or _piece(run, layout, n, k):
                             continue

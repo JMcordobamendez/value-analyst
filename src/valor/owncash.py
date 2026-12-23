@@ -38,7 +38,7 @@ from valor.pagequote import (
 )
 from valor.pdf import text as pdf_text  # noqa: F401  (its tests patch it here)
 from valor.runfile import sha256_file
-from valor.sharecount import ShareCountError, _document, _stored_document
+from valor.sharecount import ShareCountError, _document, _stored_document, page_marks
 from valor.store import Company, Store
 
 SCALES = {"units": 1, "thousands": 1_000, "millions": 1_000_000, "billions": 1_000_000_000}
@@ -135,7 +135,7 @@ def _check_form(fiscal_year: int, page: int, quotes: Sequence[str], reason: str)
 def _check_page(pdf: Path, page: int, quotes: Sequence[str], printed: str) -> None:
     with _as_own_cash():
         check_on_page(pdf, page, quotes, "an own cash")
-        check_quoted(printed, quotes)
+        check_quoted(printed, quotes, marks=page_marks(pdf, page))
 
 
 def _cross_check(facts: Sequence[Fact], basis_events: Sequence[Any], year: int,

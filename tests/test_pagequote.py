@@ -4,6 +4,7 @@ import pytest
 from pdf_support import Page, make_pdf
 
 from valor.pagequote import PageQuoteError, check_on_page, check_quoted, check_quotes, printed_values
+from valor.sharecount import page_marks
 
 PAGE = Page(title="Cash", rows=(("Own cash of the year", "548", None),))
 
@@ -104,3 +105,30 @@ def test_an_invisible_mark_does_not_let_a_typed_group_space_fuse_two_columns(tmp
     assert caught.value.code == "page_figure_not_quoted"
     # what is too much is the no-break space, and the refusal says so
     assert "U+00A0" in str(caught.value) and "plain space" in str(caught.value)
+
+
+# ---- the number of a note before a figure, on a page that proves the mark (E2) -------------------
+
+
+@pytest.mark.parametrize(("text", "marks", "read"), [
+    ("Note 7 493,846", {","}, {493_846}),
+    ("at 31 562.702", {"."}, {562_702}),
+    ("Note 7 493,846", set(), set()),
+    ("Note 7 493,846", {"."}, set()),
+    ("Own cash 1 548", {","}, set()),            # no mark in the figure: it may be 1548
+    ("Own cash 1 234 562,702", {","}, set()),    # the middle group is not the number of a note
+    ("Own cash 7 493,846.5", {","}, {493_846.5}),
+])
+def test_a_proven_mark_leaves_the_figure_after_a_note_number(text, marks, read):
+    values = printed_values(text, marks)
+    assert {int(v) if v == int(v) else float(v) for v in values} >= read
+    assert bool(values) == bool(read)
+
+
+def test_the_page_that_groups_with_commas_proves_a_figure_after_a_note_number(tmp_path):
+    pdf = make_pdf(tmp_path / "n.pdf", [Page(title="Cash", note="Amounts as presented in the accounts of the group, 141,331,634 in all",
+                                             rows=(("Own cash in note 7", "493,846", None),))])
+    quote = "Own cash in note 7 493,846"
+    check_on_page(pdf, 1, [quote], "a figure")
+    check_quoted("493846", [quote], marks=page_marks(pdf, 1))
+    assert code_of(check_quoted, "493846", [quote]) == "page_figure_not_quoted"

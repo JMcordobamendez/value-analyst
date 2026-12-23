@@ -1006,3 +1006,34 @@ def test_each_figure_is_read_from_a_quote_of_its_own_page(store, tmp_path):
         _add(store, both, treasury_page=2)
     assert caught.value.code == "share_count_number_not_quoted"
     assert "page 1," in str(caught.value)
+
+
+# ---- the number of a note before a figure (E2) --------------------------------------------------
+
+
+@pytest.mark.parametrize(("line", "proof", "quote", "figures"), [
+    ("Treasury shares Note 7 493,846 held", "141,331,634", "Treasury shares Note 7 493,846 held", {493_846}),
+    ("the company held at 31 562,702 own shares", "141,331,634", "held at 31 562,702 own shares", {562_702}),
+    ("the company held at 31 562.702 own shares", "141.331.634", "held at 31 562.702 own shares", {562_702}),
+    ("on 31 December 2025 911,241 own shares", "141,331,634", "31 December 2025 911,241 own shares",
+     {31, 911_241}),
+    ("note 7 1,493,846 own shares", "141,331,634", "note 7 1,493,846 own shares", {1_493_846}),
+    ("the company held at 31 562,702 own shares", "141,331,634", "562,702 own shares", {562_702}),
+    # no proof, or a proof of the other mark: the run stays refused
+    ("Treasury shares Note 7 493,846 held", "141331634", "Treasury shares Note 7 493,846 held", set()),
+    ("Treasury shares Note 7 493,846 held", "141.331.634", "Treasury shares Note 7 493,846 held", set()),
+    # not the shape of a note and a figure
+    ("held 1 234 562,702 own shares", "141,331,634", "held 1 234 562,702 own shares", set()),
+    ("held 7 493,846 12 own shares", "141,331,634", "held 7 493,846 12 own shares", set()),
+    ("held 12.1 493,846 own shares", "141,331,634", "held 12.1 493,846 own shares", set()),
+    # spaces alone read as before: one figure, never a piece of it
+    ("held 3 691 345 own shares", "141,331,634", "held 3 691 345 own shares", {3_691_345}),
+])
+def test_the_number_of_a_note_before_a_figure_is_not_part_of_it(tmp_path, line, proof, quote, figures):
+    pdf = _drawn(tmp_path, [(50, 700, line)], proof)
+    assert quoted_figures(pdf, 1, [quote]) == figures
+
+
+def test_the_figure_after_a_note_number_is_no_piece_of_a_longer_one(tmp_path):
+    pdf = _drawn(tmp_path, [(50, 700, "held at 31 562,702 600 own shares")])
+    assert 562_702 not in quoted_figures(pdf, 1, ["held at 31 562,702"])

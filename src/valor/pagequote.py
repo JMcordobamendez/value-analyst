@@ -5,7 +5,7 @@ number. All of it literal: what the figure means is a judgement, and not one of 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
@@ -32,6 +32,7 @@ GLUED = re.compile(rf"(?<![\w\-{_SEP}])\d")
 # separator of its own) and a tail that is a group of three, with at most one decimal part
 HEAD_GROUP = re.compile(r"\d{1,3}")
 TAIL_GROUP = re.compile(r"\d{3}(?:[.,]\d+)?")
+NOTED = re.compile(r"\d{3}([.,])\d{3}")  # a tail that may be a whole figure after the number of a note
 WORD_TAIL = re.compile(r"[^\W\d_]-$")  # «nov-26»: the digits end a word and head no figure
 # The match folds the spaces of the groups of a figure into plain spaces, which also separate two columns, so
 # they are marked before it (those that survive inside a word; the others are marked by their geometry).
@@ -95,25 +96,29 @@ def fold(text: str) -> str:
     return OTHER_SPACES.sub(" ", text.translate(INVISIBLE)).translate(FOLD)
 
 
-def figure_runs(folded: str) -> Iterator[tuple[int, int, set[Decimal]]]:
+def figure_runs(folded: str, marks: Collection[str] = ()) -> Iterator[tuple[int, int, set[Decimal]]]:
     """Where each figure of a folded quotation starts and ends, and the numbers it can be. Runs joined by a
-    plain space that may be a mark of thousands are not read, nor is any run of their chain."""
+    plain space that may be a mark of thousands are not read, nor is any run of their chain; but of a number
+    and a figure grouped with one of the ``marks`` the page groups thousands with (``note 7 493,846``) the
+    figure is read."""
     runs = list(RUN.finditer(folded))
     cut: set[int] = set()
     for left, right in pairwise(runs):
         if (folded[left.end():right.start()] == " " and HEAD_GROUP.fullmatch(left.group())
                 and TAIL_GROUP.fullmatch(right.group()) and not WORD_TAIL.search(folded, 0, left.start())):
-            cut |= {left.start(), right.start()}
+            grouped = NOTED.fullmatch(right.group())
+            noted = grouped is not None and grouped[1] in marks and left.start() not in cut
+            cut |= {left.start()} if noted else {left.start(), right.start()}
     for run in runs:
         if run.start() not in cut and GLUED.match(folded, run.start()):
             yield run.start(), run.end(), _run_values(run.group())
 
 
-def printed_values(text: str) -> set[Decimal]:
+def printed_values(text: str, marks: Collection[str] = ()) -> set[Decimal]:
     """The numbers a quotation prints, as whole tokens: ``1,548`` is 1548 or 1.548 and is not 548 nor 1;
     ``548.3`` is 548.3 and is not 548; ``1 548`` (a plain space that may mark thousands) is none, while
     ``2026 42,462`` is two numbers."""
-    return {value for _, _, values in figure_runs(fold(text)) for value in values}
+    return {value for _, _, values in figure_runs(fold(text), marks) for value in values}
 
 
 def _marked_page(rows: Sequence[Row]) -> str:
@@ -196,9 +201,10 @@ def check_on_page(pdf: Path, page: int, quotes: Sequence[str], backs: str) -> No
                                  "page prints in groups: quote the whole figure")
 
 
-def check_quoted(printed: str, quotes: Sequence[str], page: int | None = None) -> None:
+def check_quoted(printed: str, quotes: Sequence[str], page: int | None = None,
+                 marks: Collection[str] = ()) -> None:
     """The figure is printed in one of the quotations, as a whole number."""
-    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote)}:
+    if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote, marks)}:
         where = "" if page is None else f" of page {page}"
         raise PageQuoteError("page_figure_not_quoted",
                              f"{printed} is not printed in any quotation{where} as a whole figure ({printed} "

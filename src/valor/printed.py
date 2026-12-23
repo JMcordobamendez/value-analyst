@@ -13,7 +13,7 @@ import json
 import re
 import sqlite3
 import tomllib
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
@@ -40,7 +40,7 @@ from valor.pagequote import (
     printed_values,
 )
 from valor.runfile import sha256_file
-from valor.sharecount import ShareCountError, _document, _stored_document
+from valor.sharecount import ShareCountError, _document, _stored_document, page_marks
 from valor.store import Company, Store
 
 CATALOGUE = Path(__file__).parent / "data" / "printed_measures.toml"
@@ -299,17 +299,17 @@ def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[i
     return held
 
 
-def _check_figure(part: Part, held: Mapping[int, Sequence[str]]) -> None:
-    check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]], part.page)
+def _check_figure(part: Part, held: Mapping[int, Sequence[str]], marks: Collection[str]) -> None:
+    check_quoted(part.figure.replace(",", ""), [MINUS.sub("(", q) for q in held[part.page]], part.page, marks)
 
 
-def _only_negative(figure: str, quotes: Sequence[str]) -> bool:
+def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
     """Every printing of the figure in the quotations has a minus before it or is in parentheses."""
     wanted = Decimal(figure.replace(",", ""))
     printings = []
     for quote in quotes:
         folded = fold(quote)
-        for start, end, values in figure_runs(MINUS.sub("(", folded)):  # as long as the folded one
+        for start, end, values in figure_runs(MINUS.sub("(", folded), marks):  # as long as the folded one
             if wanted in values:
                 before = folded[:start]
                 opened, closed = OPENED.search(before), CLOSED.match(folded, end)
@@ -430,10 +430,11 @@ def add_printed_measure(
     with _as_printed():
         check_quotes(quotes, BACKS, max(MAX_QUOTES, len(placed)))
         held = _quoted_on(pdf, quotes, [f.page for f in placed])
+        marks = {page: page_marks(pdf, page) for page in held}
         if effect != "absent":
             for part in placed:
-                _check_figure(part, held)
-            signs = [_only_negative(f.figure, held[f.page]) for f in figures]
+                _check_figure(part, held, marks[part.page])
+            signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
             if parts and any(signs) and not all(signs):
                 raise PrintedMeasureError("printed_measure_negative",
                                           "some parts are printed with a minus or in parentheses and others "
