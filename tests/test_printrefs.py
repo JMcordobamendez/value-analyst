@@ -57,8 +57,9 @@ def test_a_judgement_is_printed_in_words_with_each_source_once():
 
 def test_a_judgement_with_no_source_is_printed_too_and_never_joins_what_it_parts():
     assert said("Frase. [juicio: foso.confianza=baja]")[-1][1] == "Confianza en el foso: baja"
-    counted = [t.text for t in numeric_tokens(plain("La nota 4[juicio: foso=ninguno]2050 de ventas", LABELS))]
-    assert counted == ["4", "2050"]
+    for tag, inside in (("foso=ninguno", []), ("voz.clientes=mixta; muestra=120", ["120"])):
+        counted = numeric_tokens(plain(f"La nota 4[juicio: {tag}]2050 de ventas", LABELS))
+        assert [t.text for t in counted] == ["4", *inside, "2050"]
 
 
 def test_every_judgement_a_note_may_make_has_words_for_its_subject_and_a_strange_one_stays():
