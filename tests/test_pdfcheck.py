@@ -342,6 +342,20 @@ def test_two_cells_of_a_row_are_not_run_together():
     assert verdict(text)[0] == []
 
 
+@pytest.mark.parametrize("last", ["959800WGUAJ7RBWZRY77-2024-12-31-ESEF-ES-0", "—"])
+def test_a_report_the_run_has_no_name_for_fits_in_its_column(last):
+    """A report whose file could not be stored is not in ``documents``, so the table prints its whole id."""
+    first = "959800WGUAJ7RBWZRY77-2023-12-31-ESEF-ES-0"
+    row = ["Total pasivo y patrimonio neto de la sociedad", "2023", "8.200,0 ✓", "10.157,0 ✓R", first, last]
+    header = ["Línea", "Año", "Original", "Vigente", "Informe original", "Reexpresado en"]
+    text = note(table("restatements", "Cifras", header, [row], Notes()))
+    assert verdict(text)[0] == []
+    page = pymupdf.open(stream=render_pdf(text, RUN))[1]
+    one = max(r.x1 for r in page.search_for("959800WGUAJ7RBWZRY77-2023"))
+    two = min(r.x0 for r in page.search_for("Reexpresado en"))
+    assert one <= two
+
+
 def test_text_outside_the_margins_is_found():
     codes = codes_of(synthetic([[BODY, ("Se sale por la derecha.", 9, False, 540, 200), FOOT]]))
     assert codes.count("text_outside_margins") == 1

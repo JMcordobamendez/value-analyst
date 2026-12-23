@@ -36781,15 +36781,15 @@ note = "a citation of a PDF opens its first page"
 [[mutation]]
 task = "look-1"
 file = "src/valor/printrefs.py"
-old = "if texts.count(label.text) == 1"
-new = "if True"
+old = "if count[label.text] > 1 and key not in given"
+new = "if False"
 tests = ["tests/test_printrefs.py"]
 note = "two sources print the same name"
 
 [[mutation]]
 task = "look-1"
 file = "src/valor/printrefs.py"
-old = "rf\"(?<!\\d){re.escape(token.text)}(?!\\d)\""
+old = "rf\"(?<!\\d)(?<!\\d[.,]){re.escape(token.text)}(?!\\d|[.,]\\d)\""
 new = "re.escape(token.text)"
 tests = ["tests/test_printrefs.py"]
 note = "a part of another number vouches for the number of a name"
@@ -36797,24 +36797,24 @@ note = "a part of another number vouches for the number of a name"
 [[mutation]]
 task = "look-1"
 file = "src/valor/printrefs.py"
-old = "        if not re.search("
-new = "        if False and not re.search("
+old = "(?!\\d|[.,]\\d)\", source_text):"
+new = "(?!\\d|[.,]\\d)\", source_text) and False:"
 tests = ["tests/test_printrefs.py"]
 note = "a name says a number its source does not"
 
 [[mutation]]
 task = "look-1"
 file = "src/valor/printrefs.py"
-old = "before if found.text else before.rstrip(\" \")"
-new = "before"
+old = "f\"\\n{s.text}\\n\" if s.kind == \"judgement\" else s.text"
+new = "s.text"
 tests = ["tests/test_printrefs.py"]
-note = "a judgement that prints nothing leaves its space"
+note = "the digits around a judgement are counted joined to its words"
 
 [[mutation]]
 task = "look-1"
 file = "src/valor/printrefs.py"
-old = "names = dict.fromkeys("
-new = "names = list("
+old = "for i in dict.fromkeys(ids) if i"
+new = "for i in ids if i"
 tests = ["tests/test_printrefs.py"]
 note = "a judgement names a source twice"
 
@@ -36972,19 +36972,19 @@ note = "a long list leaves the rest of its page empty"
 
 [[mutation]]
 task = "look-1"
-file = "src/valor/pdfreport.py"
-old = "return f\"{masthead_line(run)}\\n{chart_text(run)}\""
-new = "return masthead_line(run)"
+file = "src/valor/pdfcheck.py"
+old = "chart_text(run) if drawn else \"\""
+new = "\"\""
 tests = ["tests/test_printlook.py"]
 note = "the figures of the charts are taken for the note's"
 
 [[mutation]]
 task = "look-1"
 file = "src/valor/pdfcheck.py"
-old = "legend, engine_text(run))"
-new = "legend)"
+old = " | _legend_lines(lines, sizes, masthead)"
+new = ""
 tests = ["tests/test_printlook.py"]
-note = "the engine's own words are taken for the note's"
+note = "the line under the title is taken for the note's"
 
 [[mutation]]
 task = "look-1"
@@ -37017,3 +37017,163 @@ old = "            if names := {i: name for i, name"
 new = "            if names := {} and {i: name for i, name"
 tests = ["tests/test_name_source_cli.py"]
 note = "making the tables again loses the names"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "if not value or key not in SUBJECTS:"
+new = "if not value or key not in SUBJECTS or len(parts) == 1:"
+tests = ["tests/test_printrefs.py"]
+note = "a judgement without sources is not printed in words"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "fiscal_year_label(date.fromisoformat(period[1]))"
+new = "date.fromisoformat(period[1]).year"
+tests = ["tests/test_printrefs.py"]
+note = "the accounts are named by the year of their closing date"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "f\", cierre {m[1]}\""
+new = "\"\""
+tests = ["tests/test_printrefs.py"]
+note = "two accounts of the same fiscal year are told apart by an id"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "(?![\\w/-]|[.,:]\\d)"
+new = "(?![\\w-])"
+tests = ["tests/test_printrefs.py"]
+note = "the name of a source runs into the digits after its id"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = " or MARKED.search(name) "
+new = ""
+tests = ["tests/test_printrefs.py"]
+note = "a name ends in a mark of the engine"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "any(unicodedata.category(c)[0] == \"C\" for c in name)"
+new = "False"
+tests = ["tests/test_printrefs.py"]
+note = "a name hides characters"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "if words := figures_in_words(name):"
+new = "if words := []:"
+tests = ["tests/test_printrefs.py"]
+note = "a name states a figure in words"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printrefs.py"
+old = "unicodedata.normalize(\"NFKC\", one).casefold() == unicodedata.normalize(\"NFKC\", other).casefold()"
+new = "one == other"
+tests = ["tests/test_printrefs.py"]
+note = "two names that read the same are two names"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/runfile.py"
+old = "if problem := name_problem(name, None):"
+new = "if problem := None:"
+tests = ["tests/test_name_source_cli.py"]
+note = "a name written by hand in the run is not checked"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/runfile.py"
+old = "if any(same_name(name, other) for other in given[:i]):"
+new = "if False:"
+tests = ["tests/test_name_source_cli.py"]
+note = "a run gives a name to two sources"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/cli.py"
+old = "for k in (\"address\", \"url\", \"filed\", \"published\")]"
+new = "for k in (\"address\", \"url\", \"filed\", \"published\", \"id\")]"
+tests = ["tests/test_name_source_cli.py"]
+note = "the digits of an id vouch for a number of its name"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "size = max(abs(bar.value) * scale, 0.6)"
+new = "size = 20.0"
+tests = ["tests/test_printchart.py"]
+note = "every bar has the same height"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "top = zero - size if bar.value >= 0 else zero"
+new = "top = zero - size"
+tests = ["tests/test_printchart.py"]
+note = "a loss is drawn upwards"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "left:{(i + .16) * step:.2f}%"
+new = "left:{(len(chart.bars) - 1 - i + .16) * step:.2f}%"
+tests = ["tests/test_printchart.py"]
+note = "the bars run against the years"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printchart.py"
+old = "tone = \" old\" if bar.restated else \"\""
+new = "tone = \"\""
+tests = ["tests/test_printchart.py"]
+note = "a restated year is drawn like any other"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/pdfcheck.py"
+old = "left.update(t.text.lstrip(\"-−+\") for t in numeric_tokens(own))"
+new = "left.update({t.text.lstrip(\"-−+\"): 9 for t in numeric_tokens(own)})"
+tests = ["tests/test_printlook.py"]
+note = "a figure of a chart is allowed nine times"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/pdfcheck.py"
+old = "chart_text(run) if drawn else"
+new = "chart_text(run) if True else"
+tests = ["tests/test_printlook.py"]
+note = "the figures of a chart that is not drawn are allowed"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printlook.py"
+old = "(?:(?!</p>|\\bEn contra[,:]).)*"
+new = "(?:(?!</p>).)*"
+tests = ["tests/test_printlook.py"]
+note = "a reading is cut at the first «En contra» of two"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/printlook.py"
+old = "|\\bno hay) ({MARK})"
+new = ") ({MARK})"
+tests = ["tests/test_printlook.py"]
+note = "the mark of an absent item is as large as the text"
+
+[[mutation]]
+task = "look-1"
+file = "src/valor/pdfreport.py"
+old = ".t-restatements table {{ font-size"
+new = ".t-restatements table {{ table-layout: fixed; font-size"
+tests = ["tests/test_pdfcheck.py"]
+note = "the ids of two reports are printed one over the other"

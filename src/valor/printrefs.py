@@ -2,8 +2,8 @@
 
 A note cites a source by its id (a file hash, an accession, ``web-...``) and marks a judgement with a tag
 (``[juicio: foso=ninguno; fuentes: ...]``): exact, checkable and unreadable. The page prints the same
-places in words: ``[Informe anual 2025, p. 58]`` with a link to the source, and the judgement as «Juicio:
-ninguno. Fuentes: ...». Nothing here changes the note.
+places in words: ``[Informe anual 2025, p. 58]`` with a link to the source, and the judgement as «Foso:
+ninguno. Fuentes: ...», on a line of its own. Nothing here changes the note, and no tag is left out.
 
 The name of a source is the one the analyst gave it (``valor name-source``, kept in the run as
 ``source_names``) or, without one, what the run knows: its kind, its site and its date.
@@ -16,19 +16,44 @@ the page among those of the note: an id that is not printed is not counted, and 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass
+import unicodedata
+from collections import Counter
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, replace
+from datetime import date
 from typing import Any
 from urllib.parse import quote, urlsplit
 
 from valor.citations import CITA, PAGE, split_cita
+from valor.esef.report import fiscal_year_label
 from valor.judgements import MARKER
+from valor.report import SOURCE_KIND
 from valor.runfile import web_address
 
 NAME_MIN, NAME_MAX = 3, 60
-FORBIDDEN = re.compile(r"[\[\]«»<>|⟦⟧{}`*_\\\x00-\x1f]")
-ESEF_ID = re.compile(r"[0-9A-Z]{20}-(\d{4})-\d{2}-\d{2}-(?:ESEF|UKSEF)\b")
-VALUES = {"no_lo_se": "no lo sé", "si": "sí", "no_material": "no material"}
+MARK = r"(?:✓!?|Q!?(?:P[½¹]?)?|P[½¹]?)[EJRGSNMC]*(?![\w½¹])"  # the marks the engine puts after a figure
+FORBIDDEN = re.compile(r"[\[\]«»<>|⟦⟧{}`*_\\✓½¹]")
+MARKED = re.compile(rf"\d.* {MARK}(?=\s|$)")  # «45 M EUR P»: a name that would pass for a checked figure
+ESEF_ID = re.compile(r"[0-9A-Z]{20}-(\d{4}-\d{2}-\d{2})-(ESEF|UKSEF)\b")
+# What each judgement is about, in the words of a reader, and its values where the key's own are a code.
+SUBJECTS = {
+    "foso": "Foso", "foso.confianza": "Confianza en el foso", "foso.intangibles": "Intangibles",
+    "foso.costes_de_cambio": "Costes de cambio", "foso.efecto_red": "Efecto red",
+    "foso.ventaja_en_costes": "Ventaja en costes", "foso.escala_eficiente": "Escala eficiente",
+    "lynch": "Categoría de Lynch", **{f"fisher.p{n:02d}": "Respuesta" for n in range(1, 16)},
+    "direccion.historial": "Trayectoria de la dirección", "direccion.dichos_y_hechos": "Dichos y hechos",
+    "direccion.vision": "Visión", "direccion.alineamiento": "Alineamiento con el accionista",
+    "direccion.capital": "Asignación de capital", "inmuebles.valoracion": "Valoración de los inmuebles",
+    "inmuebles.deuda": "Deuda de los inmuebles", "inmuebles.reparto": "Reparto al accionista",
+    "promotora.ciclo": "Ciclo", "promotora.suelo": "Suelo", "promotora.caja": "Caja de la promoción",
+    "propiedad": "Propiedad", "virtud.sabiduria": "Sabiduría", "virtud.justicia": "Justicia",
+    "virtud.valor": "Valor", "virtud.templanza": "Templanza", "promesa": "Promesa",
+    "voz.clientes": "Voz de los clientes", "voz.empleados": "Voz de los empleados",
+    "limite.financiera_cautiva": "Financiera cautiva"}
+VALUES = {"no_lo_se": "no lo sé", "si": "sí", "no_material": "no material",
+          "slow_grower": "crecimiento lento", "stalwart": "crecimiento estable",
+          "fast_grower": "crecimiento rápido", "cyclical": "cíclica",
+          "turnaround": "en recuperación", "asset_play": "activos ocultos"}
 
 
 @dataclass(frozen=True)
@@ -54,29 +79,35 @@ def _host(url: str | None) -> str:
 
 
 def _default_name(entry: Mapping[str, Any], address: str | None) -> str:
-    """What the run alone says of a source: a report by its year, any other by its kind or site and date."""
+    """What the run alone says of a source: a report by its fiscal year, the one of the tables (decision
+    0002), any other by its kind or site and its date."""
     if period := ESEF_ID.match(entry["id"]):
-        return f"Cuentas {period[1]} (ESEF)"
+        return f"Cuentas {fiscal_year_label(date.fromisoformat(period[1]))} ({period[2]})"
     if entry["id"].startswith("web-"):
         return ", ".join(p for p in (_host(address) or "web", entry.get("published") or "sin fecha") if p)
-    if entry.get("kind") == "pdf_report":
-        return ", ".join(p for p in ("Informe PDF", entry.get("filed")) if p)
-    return " de ".join(p for p in (str(entry.get("kind") or "documento"), entry.get("filed")) if p)
+    kind = SOURCE_KIND.get(entry.get("kind"), str(entry.get("kind") or "documento"))
+    return ", ".join(p for p in (kind[:1].upper() + kind[1:], entry.get("filed")) if p)
+
+
+def _apart(found: dict[str, Label], given: Collection[str]) -> dict[str, Label]:
+    """``found`` with no name printed for two sources: the ones the engine made that are repeated say their
+    closing date, and if that is not enough their whole id. A name the analyst gave stays as it is."""
+    for more in (lambda key: (m := ESEF_ID.match(key)) and f", cierre {m[1]}", lambda key: f" ({key})"):
+        count = Counter(label.text for label in found.values())
+        found = {key: replace(label, text=label.text + (more(key) or ""))
+                 if count[label.text] > 1 and key not in given else label for key, label in found.items()}
+    return found
 
 
 def labels_of(run: Mapping[str, Any]) -> dict[str, Label]:
-    """``id -> Label`` for every source of the run. Two sources that would print the same name keep a
-    tail of their ids, so that no name stands for two sources."""
+    """``id -> Label`` for every source of the run, no two with the same name."""
     names = run.get("source_names") or {}
     found: dict[str, Label] = {}
     for entry in (*run.get("documents", ()), *run.get("snapshots", ())):
         address = web_address(entry.get("address") or entry.get("url"))
         pdf = entry.get("kind") in ("pdf", "pdf_report")
         found[entry["id"]] = Label(names.get(entry["id"]) or _default_name(entry, address), address, pdf)
-    texts = [label.text for label in found.values()]
-    return {key: label if texts.count(label.text) == 1
-            else Label(f"{label.text} ({key[-6:]})", label.url, label.pages)
-            for key, label in found.items()}
+    return _apart(found, names)
 
 
 def _address(label: Label, locator: str) -> str | None:
@@ -96,34 +127,32 @@ def _cite(inner: str, labels: Mapping[str, Label]) -> Segment | None:
 
 
 def _judgement(inner: str, labels: Mapping[str, Label]) -> Segment | None:
-    """A judgement in words: its value, its sources and what qualifies them. One with no source and no
-    qualifier says nothing its paragraph does not: it prints nothing."""
+    """A judgement in words: what it is about, its value, its sources and what qualifies them. It is always
+    printed: nobody checks that its paragraph says the same."""
     parts = [p.strip() for p in inner.split(";")]
-    _, _, value = parts[0].partition("=")
-    value = value.strip()
-    if not value:
+    key, _, value = (p.strip() for p in parts[0].partition("="))
+    if not value or key not in SUBJECTS:
         return None
-    said = []
+    said = [f"{SUBJECTS[key]}: {VALUES.get(value, value.replace('_', ' '))}"]
     for part in parts[1:]:
         if part.startswith("fuentes:"):
             ids = [i.strip() for i in part.removeprefix("fuentes:").split(",")]
-            names = dict.fromkeys(labels[i].text if i in labels else i for i in ids if i)
-            said.append("Fuentes: " + "; ".join(names))
+            said.append("Fuentes: " + "; ".join(labels[i].text if i in labels else i
+                                                for i in dict.fromkeys(ids) if i))
         elif part:
-            said.append(part[:1].upper() + part[1:])
-    if not said:
-        return Segment("judgement", "")
-    return Segment("judgement", ". ".join([f"Juicio: {VALUES.get(value, value.replace('_', ' '))}", *said]))
+            said.append((part[:1].upper() + part[1:]).replace("=", ": "))
+    return Segment("judgement", ". ".join(said))
 
 
 def segments(text: str, labels: Mapping[str, Label]) -> list[Segment]:
     """``text`` cut into what the page prints as it is and what it prints in words. A citation or a
-    judgement that cannot be read, or that names no source of the run, stays as it was typed."""
+    judgement that cannot be read, or that names no source of the run, stays as it was typed. So does an id
+    inside an address, or joined to digits that its name could run into."""
     if not labels:
         return [Segment("text", text)]
     ids = "|".join(re.escape(i) for i in sorted(labels, key=len, reverse=True))
     pattern = re.compile(rf"(?P<cite>{CITA.pattern})|(?P<judgement>{MARKER.pattern})"
-                         rf"|(?<![\w-])(?P<source>{ids})(?![\w-])")
+                         rf"|(?<![\w/-])(?<!\d[.,:])(?P<source>{ids})(?![\w/-]|[.,:]\d)")
     out, last = [], 0
     for m in pattern.finditer(text):
         if m["cite"]:
@@ -134,15 +163,15 @@ def segments(text: str, labels: Mapping[str, Label]) -> list[Segment]:
             found = Segment("source", labels[m["source"]].text, labels[m["source"]].url)
         if found is None:
             continue
-        before = text[last:m.start()]
-        out += [Segment("text", before if found.text else before.rstrip(" ")), found]
+        out += [Segment("text", text[last:m.start()]), found]
         last = m.end()
     return [s for s in (*out, Segment("text", text[last:])) if s.text]
 
 
 def plain(text: str, labels: Mapping[str, Label]) -> str:
-    """The text of the page: what ``segments`` prints, as one string."""
-    return "".join(s.text for s in segments(text, labels))
+    """The text of the page: what ``segments`` prints, as one string. A judgement is a line of its own there,
+    so nothing beside it joins it, nor what it parts."""
+    return "".join(f"\n{s.text}\n" if s.kind == "judgement" else s.text for s in segments(text, labels))
 
 
 def safe_href(url: str) -> str:
@@ -150,16 +179,27 @@ def safe_href(url: str) -> str:
     return quote(url, safe=":/?#[]@!$&()*+,;=%-._~")
 
 
-def name_problem(name: str, source_text: str) -> str | None:
-    """Why ``name`` cannot name a source, or ``None``. ``source_text``: its address and its stored text;
-    a number of the name has to be in it, because nobody checks a name against anything else."""
+def same_name(one: str, other: str) -> bool:
+    """Whether two names read the same: compatible letters and capitals do not tell two sources apart."""
+    return unicodedata.normalize("NFKC", one).casefold() == unicodedata.normalize("NFKC", other).casefold()
+
+
+def name_problem(name: str, source_text: str | None) -> str | None:
+    """Why ``name`` cannot name a source, or ``None``. ``source_text``: its address, its dates and its stored
+    text; a number of the name has to be in it, because nobody checks a name against anything else. ``None``
+    when they are not at hand (a run being loaded): the other rules hold."""
+    from valor.notecheck import figures_in_words  # it imports this module
     from valor.tokens import numeric_tokens
 
     if not NAME_MIN <= len(name) <= NAME_MAX:
         return f"a name has {NAME_MIN} to {NAME_MAX} characters, not {len(name)}"
-    if FORBIDDEN.search(name) or name != " ".join(name.split()):
-        return "a name is plain words: no brackets, quotes, Markdown marks, line ends or doubled spaces"
-    for token in numeric_tokens(name):
-        if not re.search(rf"(?<!\d){re.escape(token.text)}(?!\d)", source_text):
+    if FORBIDDEN.search(name) or name != " ".join(name.split()) or MARKED.search(name) \
+            or any(unicodedata.category(c)[0] == "C" for c in name):
+        return ("a name is plain words: no brackets, quotes, Markdown marks, marks of the engine, hidden "
+                "characters, line ends or doubled spaces")
+    if words := figures_in_words(name):
+        return f"{words[0]!r} is a figure written in words: a name states none"
+    for token in numeric_tokens(name) if source_text is not None else ():
+        if not re.search(rf"(?<!\d)(?<!\d[.,]){re.escape(token.text)}(?!\d|[.,]\d)", source_text):
             return f"the source does not say {token.text}, neither in its address nor in its text"
     return None

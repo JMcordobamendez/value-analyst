@@ -250,8 +250,16 @@ def snapshots_of(path: Path) -> list[dict[str, Any]]:
 
 
 def _checked_names(names: Any, path: Path) -> dict[str, str]:
-    if not isinstance(names, dict) or not all(isinstance(n, str) and n.strip() for n in names.values()):
+    from valor.printrefs import name_problem, same_name  # they need this module
+
+    if not isinstance(names, dict) or not all(isinstance(n, str) for n in names.values()):
         raise RunFileError(f"{path}: 'source_names' must be an object of names: use `valor name-source`")
+    given = list(names.values())
+    for i, name in enumerate(given):
+        if problem := name_problem(name, None):
+            raise RunFileError(f"{path}: 'source_names' has {name!r}: {problem}")
+        if any(same_name(name, other) for other in given[:i]):
+            raise RunFileError(f"{path}: 'source_names' gives {name!r} to two sources")
     return names
 
 

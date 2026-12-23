@@ -2,7 +2,19 @@
 
 import pytest
 
-from valor.printrefs import Label, labels_of, name_problem, plain, safe_href, segments
+from valor.judgements import KEYS
+from valor.printrefs import (
+    SUBJECTS,
+    VALUES,
+    Label,
+    labels_of,
+    name_problem,
+    plain,
+    safe_href,
+    same_name,
+    segments,
+)
+from valor.tokens import numeric_tokens
 
 HASH = "75772d9e6be3194730f5aca96ff333bfbbabe59dfb862058ec18cda7c57338b0"
 ESEF = "959800HA3LTSBZZ63N37-2025-12-31-ESEF-ES-0"
@@ -38,11 +50,27 @@ def test_with_no_names_nothing_changes():
 def test_a_judgement_is_printed_in_words_with_each_source_once():
     text = f"Frase. [juicio: foso=no_lo_se; fuentes: {HASH}, {HASH}, web-2900514316a8; fuente antigua]"
     assert said(text)[-1] == (
-        "judgement", "Juicio: no lo sé. Fuentes: Cuentas 2025; example.com, 2026-10-29. Fuente antigua", None)
+        "judgement", "Foso: no lo sé. Fuentes: Cuentas 2025; example.com, 2026-10-29. Fuente antigua", None)
+    voice = said("[juicio: voz.clientes=mixta; muestra=120]")
+    assert voice[0][1] == "Voz de los clientes: mixta. Muestra: 120"
 
 
-def test_a_judgement_with_nothing_to_add_prints_nothing_and_leaves_no_space():
-    assert plain("Frase [juicio: foso=ninguno].", LABELS) == "Frase."
+def test_a_judgement_with_no_source_is_printed_too_and_never_joins_what_it_parts():
+    assert said("Frase. [juicio: foso.confianza=baja]")[-1][1] == "Confianza en el foso: baja"
+    counted = [t.text for t in numeric_tokens(plain("La nota 4[juicio: foso=ninguno]2050 de ventas", LABELS))]
+    assert counted == ["4", "2050"]
+
+
+def test_every_judgement_a_note_may_make_has_words_for_its_subject_and_a_strange_one_stays():
+    assert set(SUBJECTS) == set(KEYS)
+    assert not [v for values in KEYS.values() for v in values if "_" in v and v not in VALUES]
+    assert plain("[juicio: nada=ninguno]", LABELS) == "[juicio: nada=ninguno]"
+
+
+@pytest.mark.parametrize("text", ["3.web-2900514316a8", "web-2900514316a8.2050", "web-2900514316a8/2",
+                                  "https://e.com/web-2900514316a8"])
+def test_an_id_that_its_name_could_join_to_other_digits_or_that_is_part_of_an_address_stays(text):
+    assert plain(text, LABELS) == text
 
 
 def test_an_id_alone_becomes_its_name():
@@ -50,21 +78,47 @@ def test_an_id_alone_becomes_its_name():
 
 
 def test_the_run_names_its_sources_and_the_name_given_wins():
-    run = {"documents": [{"id": ESEF, "kind": "ESEF"}, {"id": "0000320193-23-000106", "kind": "10-K",
-                                                       "filed": "2023-11-03"},
+    run = {"documents": [{"id": ESEF, "kind": "ESEF"}, {"id": "0000320193-23-000106",
+                                                       "kind": "sec_filing", "filed": "2023-11-03"},
+                         {"id": "0000320193-24-000123", "kind": "sec_filing", "filed": "2024-11-01"},
                          {"id": HASH, "kind": "pdf_report", "filed": "2026-02-27"}],
            "snapshots": [{"id": "web-2900514316a8", "url": "https://www.example.com/x", "kind": "html",
                           "published": "2026-10-29"}],
            "source_names": {"0000320193-23-000106": "Informe anual 2023"}}
     assert [label.text for label in labels_of(run).values()] == [
-        "Cuentas 2025 (ESEF)", "Informe anual 2023", "Informe PDF, 2026-02-27", "example.com, 2026-10-29"]
+        "Cuentas 2025 (ESEF)", "Informe anual 2023", "Informe SEC, 2024-11-01", "Informe PDF, 2026-02-27",
+        "example.com, 2026-10-29"]
+
+
+def named(*ids, **more):
+    return [label.text for label in labels_of({"documents": [{"id": i} for i in ids], **more}).values()]
+
+
+def test_the_accounts_are_named_by_the_fiscal_year_of_the_tables():
+    assert named("959800HA3LTSBZZ63N37-2025-01-31-ESEF-ES-0") == ["Cuentas 2024 (ESEF)"]
 
 
 def test_two_sources_never_print_the_same_name():
-    run = {"snapshots": [{"id": f"web-{c * 12}", "url": "https://example.com/" + c, "kind": "html"}
-                         for c in "ab"]}
-    names = [label.text for label in labels_of(run).values()]
-    assert len(set(names)) == 2 and names[0].endswith("(aaaaaa)")
+    lei = "959800HA3LTSBZZ63N37"
+    pages = [{"id": f"web-{c * 12}", "url": "https://example.com/" + c, "kind": "html"} for c in "ab"]
+    assert named(snapshots=pages) == [f"example.com, sin fecha (web-{c * 12})" for c in "ab"]
+    assert named(f"{lei}-2023-12-31-ESEF-GB-0", f"{lei}-2023-12-31-UKSEF-GB-0") == [
+        "Cuentas 2023 (ESEF)", "Cuentas 2023 (UKSEF)"]
+    assert named(f"{lei}-2024-04-01-ESEF-NL-0", f"{lei}-2024-12-31-ESEF-NL-0") == [
+        "Cuentas 2024 (ESEF), cierre 2024-04-01", "Cuentas 2024 (ESEF), cierre 2024-12-31"]
+    twice = named(f"{lei}-2023-12-31-ESEF-NL-0", f"{lei}-2023-12-31-ESEF-NL-1")
+    assert len(set(twice)) == 2 and all(lei in name for name in twice)
+    given = {pages[0]["id"]: "example.com, sin fecha"}  # the name given stays: the other one moves away
+    assert named(snapshots=pages, source_names=given) == [
+        "example.com, sin fecha", f"example.com, sin fecha ({pages[1]['id']})"]
+
+
+def test_a_judgement_on_two_sources_names_the_two():
+    lei = "959800HA3LTSBZZ63N37"
+    ids = [f"{lei}-2024-04-01-ESEF-NL-0", f"{lei}-2024-12-31-ESEF-NL-0"]
+    text = plain(f"[juicio: foso=amplio; fuentes: {', '.join(ids)}]", labels_of({"documents": [
+        {"id": i} for i in ids]}))
+    assert "2024-04-01" in text and "2024-12-31" in text
 
 
 def test_an_address_cannot_leave_its_attribute():
@@ -72,7 +126,9 @@ def test_an_address_cannot_leave_its_attribute():
 
 
 @pytest.mark.parametrize("name", ["ab", "x" * 61, "Cuentas [1]", "Cuentas «1»", "a|b c", "dos  espacios",
-                                  "línea\notra", "**fuerte**", " Cuentas", "Cuentas <b>"])
+                                  "línea\notra", "**fuerte**", " Cuentas", "Cuentas <b>",
+                                  "Ventas ✓", "Ventas 1 M EUR P", "Ventas 1 QP½EJ", "Cuen\u200btas",
+                                  "Cuen\u202etas", "Crece un diez por ciento", "Objetivo cinco euros"])
 def test_a_name_is_short_plain_words(name):
     assert name_problem(name, "1")
 
@@ -80,4 +136,12 @@ def test_a_name_is_short_plain_words(name):
 def test_a_number_of_a_name_has_to_be_in_the_source():
     assert name_problem("Cuentas 2025", "ejercicio 2025, página 3") is None
     assert "2026" in name_problem("Cuentas 2026", "ejercicio 2025")
-    assert name_problem("Cuentas 2025", "referencia 120256") is not None  # a part of another number
+    for other in ("referencia 120256", "ventas 1.234,5", "1,234"):  # a part of another number
+        assert name_problem("Cuentas 2025" if "2025" in other else "Informe 234", other) is not None
+    assert name_problem("Cuentas 2025", None) is None  # a run being loaded: the other rules hold
+    assert name_problem("Cuentas ✓", None)
+
+
+def test_two_names_that_read_the_same_are_the_same():
+    assert same_name("Informe anual", "INFORME ANUAL") and same_name("Informe A", "Informe Ａ")
+    assert not same_name("Informe anual", "Informe semestral")

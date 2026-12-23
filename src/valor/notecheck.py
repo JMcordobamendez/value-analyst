@@ -444,6 +444,11 @@ def _magnitude(m: re.Match[str]) -> bool:
     return bool(m["unit"]) or len(words) > 1 and any(_SCALE_WORD.match(w) for w in words)
 
 
+def figures_in_words(text: str) -> list[str]:
+    """The magnitudes ``text`` states in words («un diez por ciento»)."""
+    return [m[0] for m in NUMBER_WORDS.finditer(text) if _magnitude(m)]
+
+
 YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word like «de», «y», «en» "
              "(see tokens.FOLLOWERS)")
 

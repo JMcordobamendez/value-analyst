@@ -31,7 +31,8 @@ def test_a_name_is_kept_in_the_run_and_nothing_else_changes(aapl_world, tmp_path
 
 
 @pytest.mark.parametrize("words, code", [("x", "source_name_invalid"), ("Informe [1]", "source_name_invalid"),
-                                         ("Informe 98765431", "source_name_invalid")])
+                                         ("Informe 98765431", "source_name_invalid"),
+                                         ("Informe 0000320193", "source_name_invalid")])  # only in its id
 def test_a_bad_name_is_refused_and_the_run_is_left_alone(aapl_world, tmp_path, capsys, words, code):
     run, exit_code, out = name(aapl_world, tmp_path, first(aapl_world)[0], words, capsys=capsys)
     assert exit_code != 0 and out["error"] == code and "source_names" not in load_run(run)
@@ -58,7 +59,8 @@ def test_making_the_tables_again_keeps_the_names(aapl_world, tmp_path, capsys):
     assert load_run(run)["source_names"] == {ident: "Informe anual"}
 
 
-@pytest.mark.parametrize("names", [[], {"a": 1}, {"a": " "}])
+@pytest.mark.parametrize("names", [[], {"a": 1}, {"a": " "}, {"a": "Ventas 45 M EUR ✓"},
+                                   {"a": "Informe anual", "b": "informe anual"}])
 def test_names_that_are_not_names_are_a_broken_run_file(aapl_world, tmp_path, names):
     run = aapl_world.copy_to(tmp_path)
     run.write_text(json.dumps({**aapl_world.run, "source_names": names}), encoding="utf-8")

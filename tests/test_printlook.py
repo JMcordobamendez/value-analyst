@@ -146,6 +146,46 @@ def test_the_numbers_of_the_charts_and_the_masthead_are_the_engines_and_no_other
     assert {f.code for f in found} == {"pdf_number_unowned"}
 
 
+def charted(*extra):
+    row = "| Ingresos | " + " | ".join(f"{n},5 ✓" for n in range(71, 78)) + " |"
+    made = "\n".join(["<!-- valor-table:accounts_is -->", "Cuenta (millones de EUR)", "",
+                      "| Línea | " + " | ".join(map(str, range(2019, 2026))) + " |", "|---" * 8 + "|", row,
+                      "<!-- /valor-table:accounts_is -->"])
+    return made, {**RUN, "tables": {"accounts_is": made}}
+
+
+def unowned(text, run, counted):
+    check = {"format": pdfreport_format(), "ok": True, "note_sha256": pdfreport.note_hash(text),
+             "run_sha256": "a" * 64, "printed_numbers": counted, "findings": []}
+    return [f.message.split("'")[1] for f in check_pdf(render_pdf(text, run), check, run, "a" * 64).findings
+            if f.code == "pdf_number_unowned"]
+
+
+def test_a_figure_of_a_chart_is_the_engines_only_as_often_as_the_chart_prints_it():
+    made, run = charted()
+    whole, more = note("### Cuentas\n\n" + made), note("### Cuentas\n\n" + made, "Y otra vez 71,5.")
+    counted = printed_numbers(whole)
+    assert unowned(whole, run, counted) == [] and unowned(more, run, counted) == ["71,5"]
+
+
+def test_the_figures_of_a_chart_that_is_not_drawn_are_not_allowed():
+    _, run = charted()
+    text = note("Sin la tabla no hay gráfico, y 71,5 no es de nadie.")
+    assert unowned(text, run, {}) == ["71,5"]
+
+
+def test_a_favourable_reading_that_says_against_is_left_as_one_paragraph():
+    for text in ("<p>Dos lecturas. A favor: juega En contra, el ciclo. En contra: cara.</p>",
+                 "<p>Dos lecturas. A favor: barata.</p><p>Nada. En contra: cara.</p>"):
+        made = dress_summary(text, "{h1}")
+        assert 'class="two"' not in made and words(made) == words(text)
+
+
+def test_the_mark_of_an_absent_item_is_small_too():
+    assert re.findall(r'class="mk">([^<]*)<', dress("<td>no hay P½J</td>", {})) == ["P½J"]
+
+
+
 def interrogation(*notes):
     head = "| N.º | Pregunta | Tipo | Auditor | Resultado | Juez |\n|---|---|---|---|---|---|\n"
     rows = "".join(f"| {n} | ¿Pregunta {n}? | dato | A | sostenida | respaldada |\n" for n in (1, 2))

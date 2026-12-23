@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 from valor import __version__
 from valor.marks import LEGEND_ES
 from valor.notecheck import comment_spans, note_hash
-from valor.printchart import ANCHOR, GAP_PT, chart_text, charts_html
+from valor.printchart import ANCHOR, GAP_PT, charts_html
 from valor.printlook import (
     FLOWING,
     cards_html,
@@ -147,7 +147,7 @@ section.summary h2 {{ font: bold 7pt/1.3 {SANS}; letter-spacing: 1.2pt; text-tra
 .anchor {{ font: normal {MARKER_PT}pt/1 "ValorSans"; color: transparent; display: block; }}
 .cite, .src {{ font-size: 7pt; color: {LINK}; }}
 .jud {{ display: block; break-before: avoid; font-size: 7pt; line-height: 1.4; color: {MUTED};
-  margin-top: 1.5pt; }}
+  margin: 1.5pt 0 3.5pt; }}
 .fig {{ white-space: nowrap; }}
 .mk {{ font-size: 5.5pt; color: {FAINT}; }}
 .fn {{ font-size: 5.5pt; color: {MUTED}; }}
@@ -190,8 +190,9 @@ td.partnotes ul.notes {{ margin: 0; }}
 .tile .v .mk, .tile .v .fn {{ font-size: 6pt; font-weight: normal; }}
 .tile .v.none {{ color: {FAINT}; }}
 .tile .l {{ font-size: 7pt; line-height: 1.3; color: {INK}; }}
-.t-unknowns table, .t-sources table, .t-printed_measures table, .t-restatements table, .t-graham table
+.t-unknowns table, .t-sources table, .t-printed_measures table, .t-graham table
   {{ table-layout: fixed; font-size: 7.3pt; line-height: 1.25; }}
+.t-restatements table {{ font-size: 7.3pt; line-height: 1.25; }}
 .t-unknowns td:nth-child(4), .t-sources td:nth-child(4) {{ overflow-wrap: anywhere; }}
 .t-unknowns td:nth-child(4) {{ font-size: 6pt; color: {MUTED}; }}
 .t-unknowns th:nth-child(1) {{ width: 28%; }} .t-unknowns th:nth-child(3) {{ width: 11%; }}
@@ -201,8 +202,6 @@ td.partnotes ul.notes {{ margin: 0; }}
 .t-printed_measures th:nth-child(1) {{ width: 22%; }} .t-printed_measures th:nth-child(2) {{ width: 6%; }}
 .t-printed_measures th:nth-child(3) {{ width: 13%; }} .t-printed_measures th:nth-child(4) {{ width: 13%; }}
 .t-printed_measures th:nth-child(6) {{ width: 8%; }}
-.t-restatements th:nth-child(1) {{ width: 31%; }} .t-restatements th:nth-child(2) {{ width: 7%; }}
-.t-restatements th:nth-child(n+5) {{ width: 19%; }}
 .t-graham th:nth-child(1) {{ width: 31%; }} .t-graham th:nth-child(2) {{ width: 13%; }}
 .t-graham th:nth-child(5) {{ width: 12%; }}
 .theses + ul.notes {{ margin-bottom: 8pt; }}
@@ -571,12 +570,6 @@ def masthead_line(run: dict[str, Any]) -> str:
     """The line under the name of the company: its registered name and the day of the data, in words."""
     year, month, day = str(run["as_of"]).split("-")
     return f"{run['company']} · Datos a {int(day)} de {MONTHS[int(month) - 1]} de {year}"
-
-
-def engine_text(run: dict[str, Any]) -> str:
-    """What the page prints that is neither the note nor one of its tables: the line under the title and the
-    words of the charts. ``check-pdf`` allows their numbers, once each time they are here."""
-    return f"{masthead_line(run)}\n{chart_text(run)}"
 
 
 _PRICE_ROW = re.compile(r"^- Precio: .*?" + OLD_PRICE.pattern, re.M)

@@ -14,7 +14,7 @@ import html
 import re
 from collections.abc import Mapping, Sequence
 
-from valor.printrefs import Label, safe_href, segments
+from valor.printrefs import MARK, Label, safe_href, segments
 from valor.tokens import numeric_tokens
 
 # The long lists: they have no year to compare across a page, so they may run on to the next one between two
@@ -22,8 +22,7 @@ from valor.tokens import numeric_tokens
 FLOWING = ("interrogation", "unknowns", "sources", "printed_measures")
 ROW_NUMBERS = 5  # a quotation with this many numbers is a row of a table, not a sentence
 TAG = re.compile(r"(<[^>]*>)")
-MARK = r"(?:✓!?|Q!?(?:P[½¹]?)?|P[½¹]?)[EJRGSNMC]*(?![\w½¹])"
-FIGURE = re.compile(rf"((?:-?&lt;|-)?\d[\d.,]*(?: ?[%x])?(?: M)?(?: [A-Z]{{3}}| acc\.)?) ({MARK})")
+FIGURE = re.compile(rf"((?:-?&lt;|-)?\d[\d.,]*(?: ?[%x])?(?: M)?(?: [A-Z]{{3}}| acc\.)?|\bno hay) ({MARK})")
 QUOTE = re.compile(r"«[^«»]*»")
 COMMAND = re.compile(r"\s*\(<code>valor [a-z-]+</code>\)")  # how the analyst fills a gap: not the reader's
 HOW_TO_CITE = re.compile(r"Una cita \[cita: &lt;id&gt;, &lt;lugar&gt;\] se lee con esta tabla")
@@ -37,7 +36,9 @@ PART = re.compile(r" — parte \d+ de \d+")
 QUESTION_NOTE = re.compile(r"Pregunta (\d+)(?:, |: )(.*)", re.S)
 RUN_INS = ("Clasificación de Lynch:", "De qué depende:", "Dos lecturas.", "Último periodo:",
            "Lo que no sé, lo más importante:", "Sin precio objetivo ni veredicto:")
-READINGS = re.compile(r"<p>Dos lecturas\.\s+A favor:\s+(.*?)\s+En contra([,:].*?)</p>", re.S)
+# one paragraph that says «En contra» once: said twice, where the second reading begins is a guess
+_IN = r"(?:(?!</p>|\bEn contra[,:]).)*"
+READINGS = re.compile(rf"<p>Dos lecturas\.\s+A favor:\s+({_IN})\s+En contra([,:]{_IN})</p>", re.S)
 
 
 def _figures(text: str) -> str:

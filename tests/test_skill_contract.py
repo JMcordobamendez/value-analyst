@@ -334,6 +334,9 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
     code, got["snapshot"] = ask(data, "snapshot", "https://example.com/r", "--run", str(root / "r.json"),
                                 "--tier", "C", "--published", "2026-01-15")
     assert code == 0, got["snapshot"]
+    code, got["name-source"] = ask(data, "name-source", str(root / "r.json"), got["snapshot"]["id"],
+                                   "Prensa, resultados")
+    assert code == 0, got["name-source"]
 
     class Quiet:
         def readouterr(self):

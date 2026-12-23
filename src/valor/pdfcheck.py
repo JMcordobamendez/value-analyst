@@ -49,11 +49,12 @@ from valor.pdfreport import (
     HEADING_PT,
     MARGIN_MM,
     columns_of,
-    engine_text,
     legend_items,
     legend_text,
+    masthead_line,
     needs_landscape,
 )
+from valor.printchart import ANCHOR, chart_text
 from valor.printlook import FLOWING
 from valor.report import table_base
 from valor.template import template_version
@@ -286,16 +287,18 @@ def _legend_lines(lines: list[Line], sizes: list[tuple[float, float]],
 
 
 def _number_findings(lines: list[Line], sizes: list[tuple[float, float]],
-                     printed: dict[str, int], legend: str = LEGEND_LINE, own: str = "") -> list[PdfFinding]:
+                     printed: dict[str, int], legend: str = LEGEND_LINE, own: str = "",
+                     masthead: str = "") -> list[PdfFinding]:
     """The second door. The numbers of the page, read back from the PDF with the tokenizer of
     ``check-note``, against ``printed`` (what ``check-note`` counted among the numbers the printer
     prints, from the note and the run alone, not from the PDF): a number the page prints more often
-    than that is a figure no one read. The footer is left out; the digits are compared without their
-    sign, because a sign can come out of the page glued to a word or apart from it. ``own``: the text the
-    engine adds to the page from the run (``pdfreport.engine_text``), whose numbers are its own."""
+    than that is a figure no one read. The footer is left out, and so is the line under the title, which
+    is the run's (``masthead_line``) and is found like the legend; the digits are compared without their
+    sign, because a sign can come out of the page glued to a word or apart from it. ``own``: the words of the
+    charts, when the page has them, whose numbers are the engine's."""
     left, seen, out = Counter(printed), set(), []
     left.update(t.text.lstrip("-−+") for t in numeric_tokens(own))
-    legend_at = _legend_lines(lines, sizes, legend)
+    legend_at = _legend_lines(lines, sizes, legend) | _legend_lines(lines, sizes, masthead)
     for number, (_, height) in enumerate(sizes, start=1):
         page = "\n".join(line.text for i, line in enumerate(lines)
                          if line.page == number and not _is_footer(line, height) and i not in legend_at)
@@ -349,6 +352,8 @@ def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
     result.findings += _page_findings(pages, lines, sizes, run)
     if not note_findings:  # with no valid check there is nothing to compare the page with
         assert check is not None
-        result.findings += _number_findings(lines, sizes, check["printed_numbers"], legend, engine_text(run))
+        drawn = any(table_base(name) == ANCHOR for name in result.tables)  # where the charts go
+        result.findings += _number_findings(lines, sizes, check["printed_numbers"], legend,
+                                            chart_text(run) if drawn else "", masthead_line(run))
     result.findings += _image_findings(pages)
     return result

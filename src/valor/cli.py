@@ -101,7 +101,7 @@ from valor.printed import (
     remove_printed_measure,
     with_printed,
 )
-from valor.printrefs import name_problem
+from valor.printrefs import name_problem, same_name
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.realestate import GENERAL, Kind, KindError, kind_in
 from valor.reasons import kind_candidate_sentence
@@ -1862,7 +1862,7 @@ def cmd_name_source(config: Config | None, args: argparse.Namespace) -> None:
         if entry is None:
             raise CliError("source_unknown", f"the run has no source {args.source!r}: give the id of its "
                            "`documents` or `snapshots`")
-        said = [unquote(str(entry.get(k) or "")) for k in ("address", "url", "filed", "published", "id")]
+        said = [unquote(str(entry.get(k) or "")) for k in ("address", "url", "filed", "published")]
         try:
             said.append(load_text(sources_of(run)[args.source]))
         except SourceProblem:  # no stored text: only its address and dates vouch for a number
@@ -1870,7 +1870,7 @@ def cmd_name_source(config: Config | None, args: argparse.Namespace) -> None:
         if problem := name_problem(args.name, "\n".join(said)):
             raise CliError("source_name_invalid", f"{args.name!r}: {problem}")
         names = {**(run.get("source_names") or {}), args.source: args.name}
-        others = [i for i, n in names.items() if n == args.name and i != args.source]
+        others = [i for i, n in names.items() if same_name(n, args.name) and i != args.source]
         if others:
             raise CliError("source_name_taken", f"{args.name!r} already names {others[0]}: a name stands for "
                            "one source")

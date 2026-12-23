@@ -403,6 +403,26 @@ Aparcado de los ensayos y de las revisiones 7 y 8 (2026-12-23):
 - **Signo dudoso sin comprobar:** `acquisitions` de Pluxee en 2024 sale como +62 M EUR (un cobro); no se ha cotejado con el informe.
 - Intereses pagados con tres versiones (16, 12 y otra vez 16 con el signo contrario): se quedaría la de 12. No se da en ninguna empresa congelada.
 
+## 9. Aspecto del informe: hecho (2026-12-23)
+
+Decisión 0018. Citas con nombre y enlace, marcas discretas, primera página con tarjetas, gráficos con las
+cifras de las tablas y listas largas que siguen de una página a otra. La nota de Insur pasa de 42 a 30
+páginas sin cambiar ninguna cifra de las tablas.
+
+**Queda, visto al hacer la nota de Insur (ninguno deja pasar una cifra mala; hacen perder tiempo):**
+- `restatement_not_cited` solo sale en `check-delivery`, al final; debería salir en `check-note`.
+- No hay forma de validar las pruebas del interrogatorio antes de pagar a los jueces.
+- No hay una orden que cree el `.audited.md`.
+- `valor pdf-text` ordena el texto de otra manera que el verificador de citas: una frase copiada de ahí
+  puede no encontrarse.
+- El número de página impreso es obligatorio y las páginas «G-n» de la CNMV no se admiten.
+- La salida de `check-note` es demasiado larga para leerla entera.
+- Los jueces escriben sus motivos en inglés y así salen en el PDF.
+- Las pruebas del interrogatorio imprimen `valor printed.x 2025`, que no dice nada a quien lee.
+- La guía no aclara: perímetro consolidado o proporcional, dos valores de 2024 impresos, el año más antiguo
+  de `diluted_shares` con una ampliación liberada, `falls` vacío, `positions` cuando la respuesta es
+  «corregida», `published`, el ISIN en los candidatos y los `market.*` sin año.
+
 ## Pruebas con empresas reales
 
 Casos pedidos para contrastar con análisis de terceros, en `pruebas/`. El primero es FRP Holdings
