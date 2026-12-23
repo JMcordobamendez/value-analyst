@@ -192,7 +192,9 @@ def write_json(path: Path, payload: object) -> None:
     write_text(path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
 
 
-def load_run(path: Path) -> dict[str, Any]:
+def load_run(path: Path, *, naming: bool = False) -> dict[str, Any]:
+    """The run file at ``path``, checked. ``naming``: for ``name-source`` alone, which has to be able to
+    replace a name that breaks the rules; only the shape of the names is checked."""
     try:
         run = json.loads(path.read_text(encoding="utf-8"))
     except OSError as exc:
@@ -210,7 +212,7 @@ def load_run(path: Path) -> dict[str, Any]:
     if "snapshots" in run:
         _checked_snapshots(run["snapshots"], path)
     if "source_names" in run:
-        _checked_names(run["source_names"], path)
+        _checked_names(run["source_names"], path, rules=not naming)
     if "legend" in run:
         _checked_legend(run["legend"], path)
     elif run.get("template_version") == 2:
@@ -249,12 +251,12 @@ def snapshots_of(path: Path) -> list[dict[str, Any]]:
     return list(_checked_snapshots(run.get("snapshots", []), path))
 
 
-def _checked_names(names: Any, path: Path) -> dict[str, str]:
+def _checked_names(names: Any, path: Path, *, rules: bool = True) -> dict[str, str]:
     from valor.printrefs import name_problem, same_name  # they need this module
 
     if not isinstance(names, dict) or not all(isinstance(n, str) for n in names.values()):
         raise RunFileError(f"{path}: 'source_names' must be an object of names: use `valor name-source`")
-    given = list(names.values())
+    given = list(names.values()) if rules else []
     for i, name in enumerate(given):
         if problem := name_problem(name, None):
             raise RunFileError(f"{path}: 'source_names' has {name!r}: {problem}")

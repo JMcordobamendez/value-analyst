@@ -3,6 +3,7 @@
 import html as htmllib
 import re
 
+import pytest
 from test_pdfreport import RUN, block, note, prose
 
 from valor import pdfreport
@@ -174,6 +175,23 @@ def test_the_figures_of_a_chart_that_is_not_drawn_are_not_allowed():
     assert unowned(text, run, {}) == ["71,5"]
 
 
+def test_the_figures_of_a_chart_are_not_allowed_for_a_table_of_the_summary():
+    made, run = charted()
+    counted = printed_numbers(note("### Cuentas\n\n" + made))
+    text = note("Las ventas fueron 71,5.").replace("## Informe", made + "\n\n## Informe", 1)
+    assert 'class="charts"' not in build_html(text, run)
+    assert unowned(text, run, counted) == ["71,5"]
+
+
+@pytest.mark.parametrize("company", [
+    "Compagnie-des-Machines-Longues-1893-et-de-la-Finance-Internationale-de-Paris-et-de-la-Region-1902-"
+    "Societe-Anonyme", "Compagnie Industrielle et Financière des Établissements Réunis de Haute-Normandie "
+    "et de Saint-Germain-Beaupré de 1902 S.A."])
+def test_a_long_company_name_may_break_anywhere_under_the_title(company):
+    text, run = note("Texto."), {**RUN, "company": company}
+    assert unowned(text, run, printed_numbers(text)) == []
+
+
 def test_a_favourable_reading_that_says_against_is_left_as_one_paragraph():
     for text in ("<p>Dos lecturas. A favor: juega En contra, el ciclo. En contra: cara.</p>",
                  "<p>Dos lecturas. A favor: barata.</p><p>Nada. En contra: cara.</p>"):
@@ -183,7 +201,6 @@ def test_a_favourable_reading_that_says_against_is_left_as_one_paragraph():
 
 def test_the_mark_of_an_absent_item_is_small_too():
     assert re.findall(r'class="mk">([^<]*)<', dress("<td>no hay P½J</td>", {})) == ["P½J"]
-
 
 
 def interrogation(*notes):

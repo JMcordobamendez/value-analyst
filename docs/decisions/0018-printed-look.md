@@ -21,7 +21,8 @@ Measured on the delivered Insur note (42 pages, same words and tables, printed a
   (`source_names`), and `report-tables --run` over the same file keeps it. Without a name the page prints what
   the run knows (the fiscal year of an ESEF report, or the kind or site and the date). A number in a name must
   be in the source: its address, its dates or its stored text; its id does not count. A name holds no mark of the
-  engine, no hidden character and no figure in words, also when it was written by hand in the run. No two
+  engine right behind a figure, no hidden character, no right-to-left letter and no figure in words, also
+  when it was written by hand in the run; `name-source` can always replace one that breaks this. No two
   sources print the same name: a repeated default says its closing date, or its whole id.
 - **A judgement is always printed**, on its own line and with its subject in words («Foso: ninguno. Fuentes: …»),
   even without sources: nothing checks that its paragraph says the same, and the line parts the digits beside it.

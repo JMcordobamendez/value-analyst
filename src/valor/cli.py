@@ -1856,7 +1856,7 @@ def cmd_name_source(config: Config | None, args: argparse.Namespace) -> None:
     if not run_path.is_file():
         load_run(run_path)  # says why, without leaving a lock file behind
     with locked(run_path):  # a `valor snapshot` at the same time must not lose its entry
-        run = load_run(run_path)
+        run = load_run(run_path, naming=True)
         entry = next((e for e in (*run.get("documents", ()), *run.get("snapshots", ()))
                       if e["id"] == args.source), None)
         if entry is None:

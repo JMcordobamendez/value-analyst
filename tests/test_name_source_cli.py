@@ -49,7 +49,20 @@ def test_a_source_the_run_does_not_have_and_a_name_in_use_are_refused(aapl_world
     assert name(aapl_world, tmp_path, one, "Informe anual", capsys=capsys, run=run)[1] == 0
     _, code, out = name(aapl_world, tmp_path, two, "Informe anual", capsys=capsys, run=run)
     assert code != 0 and out["error"] == "source_name_taken"
+    _, code, out = name(aapl_world, tmp_path, two, "INFORME anual", capsys=capsys, run=run)
+    assert code != 0 and out["error"] == "source_name_taken"  # the run would not load with it
     assert name(aapl_world, tmp_path, one, "Informe anual", capsys=capsys, run=run)[1] == 0  # its own again
+
+
+def test_a_name_that_breaks_the_rules_can_be_replaced(aapl_world, tmp_path, capsys):
+    ident, _ = first(aapl_world)
+    run = aapl_world.copy_to(tmp_path)
+    run.write_text(json.dumps({**aapl_world.run, "source_names": {ident: "Ventas 45 M EUR P"}}),
+                   encoding="utf-8")
+    with pytest.raises(RunFileError, match="45 M EUR P"):
+        load_run(run)
+    assert name(aapl_world, tmp_path, ident, "Informe anual", capsys=capsys, run=run)[1] == 0
+    assert load_run(run)["source_names"] == {ident: "Informe anual"}
 
 
 def test_making_the_tables_again_keeps_the_names(aapl_world, tmp_path, capsys):

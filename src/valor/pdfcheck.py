@@ -264,19 +264,19 @@ def _legend_lines(lines: list[Line], sizes: list[tuple[float, float]],
     ``legend``, the line the run asks for, however wrapped). The legend is the engine's own text, taken
     from the run, not the note's: its digits (the ``1`` of ``P¹``) are no figure of the note, and
     ``check-note`` never counted them. A legend that is not there is ``legend_missing``'s to say, and
-    nothing is left out."""
+    nothing is left out. They are compared without spaces: a line that breaks after a hyphen has none
+    there."""
     heights = {number: height for number, (_, height) in enumerate(sizes, start=1)}
     order = sorted((i for i, line in enumerate(lines) if not _is_footer(line, heights.get(line.page, 0.0))),
                    key=lambda i: (lines[i].page, lines[i].y0, lines[i].x0))
     flat, spans = "", []
     for i in order:
-        text = " ".join(lines[i].text.split())
+        text = "".join(lines[i].text.split())
         if not text:
             continue
-        start = len(flat) + (1 if flat else 0)
-        flat = f"{flat} {text}" if flat else text
-        spans.append((i, start, len(flat)))
-    wanted = " ".join(legend.split())
+        spans.append((i, len(flat), len(flat) + len(text)))
+        flat += text
+    wanted = "".join(legend.split())
     if not wanted:
         return set()
     at = flat.find(wanted)
@@ -352,7 +352,9 @@ def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
     result.findings += _page_findings(pages, lines, sizes, run)
     if not note_findings:  # with no valid check there is nothing to compare the page with
         assert check is not None
-        drawn = any(table_base(name) == ANCHOR for name in result.tables)  # where the charts go
+        # The charts go before the first of these tables in the report; the summary has none.
+        drawn = result.report_start is not None and any(
+            table_base(name) == ANCHOR and at[0] >= result.report_start for name, at in result.tables.items())
         result.findings += _number_findings(lines, sizes, check["printed_numbers"], legend,
                                             chart_text(run) if drawn else "", masthead_line(run))
     result.findings += _image_findings(pages)

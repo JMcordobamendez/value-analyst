@@ -33,7 +33,11 @@ from valor.runfile import web_address
 NAME_MIN, NAME_MAX = 3, 60
 MARK = r"(?:✓!?|Q!?(?:P[½¹]?)?|P[½¹]?)[EJRGSNMC]*(?![\w½¹])"  # the marks the engine puts after a figure
 FORBIDDEN = re.compile(r"[\[\]«»<>|⟦⟧{}`*_\\✓½¹]")
-MARKED = re.compile(rf"\d.* {MARK}(?=\s|$)")  # «45 M EUR P»: a name that would pass for a checked figure
+# «45 M EUR P», «3,5 P»: a figure (it has decimals, thousands or a unit) with a mark right behind it, which
+# would pass for a checked one. A bare whole number does not: «Cuentas 2025 PGC» is a name.
+_UNIT = r"\s?(?:%|x|M|[A-Z]{3})(?:\s[A-Z]{3})?"
+MARKED = re.compile(rf"(?:(?<![\d.,])(?:\d{{1,3}}(?:\.\d{{3}})+(?:,\d+)?|\d+,\d+)(?:{_UNIT})?|\d{_UNIT})"
+                    rf"\s{MARK}(?=\s|$)")
 ESEF_ID = re.compile(r"[0-9A-Z]{20}-(\d{4}-\d{2}-\d{2})-(ESEF|UKSEF)\b")
 # What each judgement is about, in the words of a reader, and its values where the key's own are a code.
 SUBJECTS = {
@@ -188,15 +192,19 @@ def name_problem(name: str, source_text: str | None) -> str | None:
     """Why ``name`` cannot name a source, or ``None``. ``source_text``: its address, its dates and its stored
     text; a number of the name has to be in it, because nobody checks a name against anything else. ``None``
     when they are not at hand (a run being loaded): the other rules hold."""
-    from valor.notecheck import figures_in_words  # it imports this module
+    from valor.notecheck import RTL, figures_in_words  # it imports this module
     from valor.tokens import numeric_tokens
 
     if not NAME_MIN <= len(name) <= NAME_MAX:
         return f"a name has {NAME_MIN} to {NAME_MAX} characters, not {len(name)}"
-    if FORBIDDEN.search(name) or name != " ".join(name.split()) or MARKED.search(name) \
+    if FORBIDDEN.search(name) or name != " ".join(name.split()) \
             or any(unicodedata.category(c)[0] == "C" for c in name):
         return ("a name is plain words: no brackets, quotes, Markdown marks, marks of the engine, hidden "
                 "characters, line ends or doubled spaces")
+    if marked := MARKED.search(name):
+        return f"{marked[0]!r} would pass for a figure with a mark of the engine"
+    if any(unicodedata.bidirectional(c) in RTL for c in name):
+        return "a name has no right-to-left letters: they change the order of the figures beside them"
     if words := figures_in_words(name):
         return f"{words[0]!r} is a figure written in words: a name states none"
     for token in numeric_tokens(name) if source_text is not None else ():

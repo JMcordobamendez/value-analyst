@@ -129,15 +129,24 @@ def test_an_address_cannot_leave_its_attribute():
 @pytest.mark.parametrize("name", ["ab", "x" * 61, "Cuentas [1]", "Cuentas «1»", "a|b c", "dos  espacios",
                                   "línea\notra", "**fuerte**", " Cuentas", "Cuentas <b>",
                                   "Ventas ✓", "Ventas 1 M EUR P", "Ventas 1 QP½EJ", "Cuen\u200btas",
-                                  "Cuen\u202etas", "Crece un diez por ciento", "Objetivo cinco euros"])
+                                  "Cuen\u202etas", "Crece un diez por ciento", "Objetivo cinco euros",
+                                  "Ventas 3,5 P", "Ventas 1.200 PJ", "Margen 12 % PR", "Deuda 4,4x P",
+                                  "דוח 1"])
 def test_a_name_is_short_plain_words(name):
     assert name_problem(name, "1")
+
+
+@pytest.mark.parametrize("name", ["Cuentas 2025 PGC", "Informe 2025 de J P Morgan", "Cuentas PGC 2025",
+                                  "Resultados 2025, nota de PR", "Cuentas a 31.12.2025 PGC"])
+def test_the_initials_of_a_name_are_not_a_mark(name):
+    assert name_problem(name, None) is None
 
 
 def test_a_number_of_a_name_has_to_be_in_the_source():
     assert name_problem("Cuentas 2025", "ejercicio 2025, página 3") is None
     assert "2026" in name_problem("Cuentas 2026", "ejercicio 2025")
-    for other in ("referencia 120256", "ventas 1.234,5", "1,234"):  # a part of another number
+    # a part of another number
+    for other in ("referencia 120256", "ventas 1.234,5", "1,234", "234,5", "234.500", "2345"):
         assert name_problem("Cuentas 2025" if "2025" in other else "Informe 234", other) is not None
     assert name_problem("Cuentas 2025", None) is None  # a run being loaded: the other rules hold
     assert name_problem("Cuentas ✓", None)

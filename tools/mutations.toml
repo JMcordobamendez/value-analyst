@@ -27544,8 +27544,8 @@ note = "check-pdf does not ask for the legend of the run"
 [[mutation]]
 task = "p8-13"
 file = "src/valor/pdfcheck.py"
-old = '''    wanted = " ".join(legend.split())'''
-new = '''    wanted = " ".join(LEGEND_LINE.split())'''
+old = "    wanted = \"\".join(legend.split())"
+new = "    wanted = \"\".join(LEGEND_LINE.split())"
 tests = ["tests/test_pdf_legend.py"]
 note = "the digits of a short legend are read as numbers of the note"
 
@@ -37053,8 +37053,8 @@ note = "the name of a source runs into the digits after its id"
 [[mutation]]
 task = "look-1"
 file = "src/valor/printrefs.py"
-old = " or MARKED.search(name) "
-new = ""
+old = "if marked := MARKED.search(name):"
+new = "if marked := None:"
 tests = ["tests/test_printrefs.py"]
 note = "a name ends in a mark of the engine"
 
@@ -37177,3 +37177,59 @@ old = ".t-restatements table {{ font-size"
 new = ".t-restatements table {{ table-layout: fixed; font-size"
 tests = ["tests/test_pdfcheck.py"]
 note = "the ids of two reports are printed one over the other"
+
+[[mutation]]
+task = "look-2"
+file = "src/valor/printrefs.py"
+old = "(?!\\d|[.,]\\d)\", source_text)"
+new = "\", source_text)"
+tests = ["tests/test_printrefs.py"]
+note = "the first digits of a longer number vouch for the number of a name"
+
+[[mutation]]
+task = "look-2"
+file = "src/valor/printrefs.py"
+old = "rf\"\\s{MARK}(?=\\s|$)\")"
+new = "rf\".*\\s{MARK}(?=\\s|$)\")"
+tests = ["tests/test_printrefs.py"]
+note = "the initials of a name far from a figure are taken for a mark"
+
+[[mutation]]
+task = "look-2"
+file = "src/valor/printrefs.py"
+old = "if any(unicodedata.bidirectional(c) in RTL for c in name):"
+new = "if False:"
+tests = ["tests/test_printrefs.py"]
+note = "a name changes the order of the figures beside it"
+
+[[mutation]]
+task = "look-2"
+file = "src/valor/cli.py"
+old = "if same_name(n, args.name) and i != args.source]"
+new = "if n == args.name and i != args.source]"
+tests = ["tests/test_name_source_cli.py"]
+note = "the command writes a name the run will not load with"
+
+[[mutation]]
+task = "look-2"
+file = "src/valor/cli.py"
+old = "run = load_run(run_path, naming=True)"
+new = "run = load_run(run_path)"
+tests = ["tests/test_name_source_cli.py"]
+note = "a name that breaks the rules cannot be replaced"
+
+[[mutation]]
+task = "look-2"
+file = "src/valor/pdfcheck.py"
+old = "text = \"\".join(lines[i].text.split())"
+new = "text = \" \".join(lines[i].text.split())"
+tests = ["tests/test_printlook.py"]
+note = "a company name that breaks at a hyphen is not found under the title"
+
+[[mutation]]
+task = "look-2"
+file = "src/valor/pdfcheck.py"
+old = " and at[0] >= result.report_start for"
+new = " for"
+tests = ["tests/test_printlook.py"]
+note = "a table of the summary allows the figures of charts nobody drew"
