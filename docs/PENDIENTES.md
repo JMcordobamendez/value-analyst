@@ -370,8 +370,8 @@ Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abier
 
 ## 8. REIT y promotoras residenciales: fase 1 construida (empresas europeas)
 
-Patrimonialistas y promotoras con activos en alquiler que presentan ESEF (decisión 0017). Queda la nota de pago de
-Merlin y la de Grupo Insur, leídas enteras por Josemi. Fases posteriores, cada una con su propia revisión antes de un
+Patrimonialistas y promotoras con activos en alquiler que presentan ESEF (decisión 0017). Entregadas el 2026-12-23
+las notas de pago de Grupo Insur (`Insur-2/`) y Merlin (`Merlin-1/`); queda que Josemi las lea. Fases posteriores, cada una con su propia revisión antes de un
 plan:
 
 - **Sin informe ESEF no hay inmobiliaria:** una SOCIMI o una promotora sin informe ESEF queda fuera de esta fase; la
@@ -425,6 +425,19 @@ páginas sin cambiar ninguna cifra de las tablas.
 - Nombres de fuentes: se admite aún una marca tras un entero sin unidad («45 P»), tras `€` o `acc.`, o seguida
   de puntuación; y se rechaza por error un año con dos siglas detrás («Cuentas 2025 FCC PGC»).
 - Un juicio que acaba una línea del Markdown con la frase sin terminar, o seguido de «).», aún la parte en dos.
+
+**Visto al hacer la nota de Merlin (2026-12-23; ninguno deja pasar una cifra mala):**
+- **El recuento de acciones se llama siempre «informe anual»** (`report.py`, línea «Acciones», y `official_share_count`
+  en `reasons.py`), aunque salga de un informe semestral. La nota tuvo que desmentirlo en el texto, y costó dos
+  preguntas y sus jueces.
+- **El precio / valor neto mezcla fechas** si hubo una ampliación entre el balance y el recuento: 0,81x con el total de
+  diciembre, frente a 0,74x con el valor neto por acción de la misma fecha. La tarjeta de la primera página no lo avisa.
+- La nota no dice en el texto que los arrendamientos salen como cero por falta de etiqueta (ver la sección 8).
+- El rechazo de una cita no dice en qué difiere ni en qué página está el texto.
+- La skill no destaca que la copia del juez se rehace tras cada corrección: los primeros jueces leyeron la vieja.
+- `judge-brief` no acepta el archivo de la corrida; `gaps` y `report-tables` imprimen miles de líneas.
+- La importación de PDF no explica por qué descarta cifras (2018 y junio de 2026 quedaron fuera de las tablas).
+- Nueve respuestas «no lo sé» seguidas de Fisher salen como nueve líneas iguales; bastaría una.
 
 ## Pruebas con empresas reales
 
