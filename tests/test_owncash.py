@@ -682,3 +682,32 @@ def test_a_typed_point_that_may_be_of_thousands_is_refused_and_the_stored_own_ca
         add(store, pdf, amount=amount, fiscal_year=2024)
     assert caught.value.code == "usage" and all(way in str(caught.value) for way in ways)
     assert own_cash_for(store, LEI) == [row]
+
+
+@pytest.mark.parametrize("proof_on_the_page", [True, False])
+def test_an_own_cash_after_the_number_of_a_note_is_read_where_the_mark_is_proven(
+        store, tmp_path, proof_on_the_page):
+    line = "Own cash excluding the cash of clients note 7 493,846"
+    proof = ("Total assets of the group", "4,967,543", None)
+    filler = "Amounts as presented in the accounts of the group, all audited and published in full"
+    pages = ([Page(title="Cash", years=None, note=filler, rows=((line, None, None), proof))]
+             if proof_on_the_page else
+             [Page(title="Cash", years=None, note=filler, rows=((line, None, None),)),
+              Page(title="Assets", years=None, note=filler, rows=(proof,))])
+    pdf = make_pdf(tmp_path / "noted.pdf", pages)
+    row = add(store, pdf, amount="493846", scale="units", quotes=[line])
+    assert row.amount == Decimal("493846")
+
+
+def test_a_figure_refused_for_a_mark_nobody_proves_says_so(store, tmp_path):
+    line = "Own cash excluding the cash of clients note 7 493,846"
+    pdf = make_pdf(tmp_path / "n.pdf", [Page(title="Cash", years=None, rows=((line, None, None),),
+                                             note="Amounts as presented in the accounts of the group, all "
+                                                  "audited and published in full with their notes")])
+    said = "neither page 1 nor the rest of the document proves that the comma groups thousands"
+    with pytest.raises(OwnCashError) as caught:
+        add(store, pdf, amount="493846", scale="units", quotes=[line])
+    assert caught.value.code == "own_cash_amount_not_quoted" and said in str(caught.value)
+    with pytest.raises(OwnCashError) as caught:  # a figure that is not there does not lack a mark
+        add(store, pdf, amount="493847", scale="units", quotes=[line])
+    assert caught.value.code == "own_cash_amount_not_quoted" and "proves" not in str(caught.value)

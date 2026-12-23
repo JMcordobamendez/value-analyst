@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from pdf_support import Page, make_pdf
 
-from valor.citations import occurs
+from valor.citations import GAP_CHARS, occurs
 from valor.documents import normalise_for_match
 from valor.pagequote import PageQuoteError, check_on_page, check_quoted, check_quotes, printed_values
 from valor.sharecount import page_marks
@@ -161,7 +161,7 @@ def test_the_percent_tolerance_cuts_nothing(quote, page):
 
 
 def test_a_long_quotation_of_percentages_still_fits_the_window_of_its_piece():
-    page = "first part here " + " ".join(["9 %"] * 40) + " at last"
+    page = "first part here " + "x" * (GAP_CHARS - 3) + " " + " ".join(["9 %"] * 40) + " at last"
     pieces = ["first part here", " ".join(["9%"] * 40)]
     assert occurs(pieces, page)
 

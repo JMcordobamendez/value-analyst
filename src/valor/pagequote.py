@@ -5,7 +5,7 @@ number. All of it literal: what the figure means is a judgement, and not one of 
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
@@ -202,12 +202,14 @@ def check_on_page(pdf: Path, page: int, quotes: Sequence[str], backs: str) -> No
 
 
 def check_quoted(printed: str, quotes: Sequence[str], page: int | None = None,
-                 marks: Collection[str] = ()) -> None:
-    """The figure is printed in one of the quotations, as a whole number."""
+                 marks: Collection[str] = (), why: Callable[[], str] | None = None) -> None:
+    """The figure is printed in one of the quotations, as a whole number. ``why`` is asked, on a refusal,
+    what else the message should say."""
     if Decimal(printed) not in {v for quote in quotes for v in printed_values(quote, marks)}:
         where = "" if page is None else f" of page {page}"
         raise PageQuoteError("page_figure_not_quoted",
                              f"{printed} is not printed in any quotation{where} as a whole figure ({printed} "
                              "inside 1,548 or 548.3 does not count, nor part of a figure grouped with a "
                              "plain space): quote the sentence or the row of the page that gives it, and "
-                             "type a no-break space (U+00A0) where the page groups a figure with spaces")
+                             "type a no-break space (U+00A0) where the page groups a figure with spaces"
+                             f"{why() if why else ''}")

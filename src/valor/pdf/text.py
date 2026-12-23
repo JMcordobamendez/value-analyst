@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -109,6 +110,16 @@ def _page(doc, page: int):
 def page_count(pdf: Path) -> int:
     with _open(pdf) as doc:
         return len(doc)
+
+
+def words_by_page(pdf: Path) -> Iterator[tuple[int, list[str]]]:
+    """The text of the words of each page, the file opened once: what a look through the whole document
+    reads, without the place of any word."""
+    import pymupdf
+
+    with _open(pdf) as doc:
+        for n, page in enumerate(doc, 1):
+            yield n, [w[4] for w in page.get_text("words", flags=pymupdf.TEXTFLAGS_WORDS)]
 
 
 def _shown(page) -> list[Word]:
