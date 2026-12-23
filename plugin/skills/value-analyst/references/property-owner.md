@@ -15,7 +15,7 @@ is left for the shareholder after keeping the rent, and whether each share has m
 
 | | |
 |---|---|
-| Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains`, `debt_due_3y`, `diluted_shares` (the latest year and the oldest you have: see «Dilution») |
+| Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains`, `debt_due_3y`, `diluted_shares` (the latest year and the oldest whose report can be opened, five years back or more if possible) |
 | If printed | `nav` (the total, the parent's: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share` |
 | When `distributions` is a gap | `shareholder_distributions`: part of the payment was a return of share premium |
 
@@ -27,8 +27,10 @@ Tables `metrics_real_estate` and `printed_measures`. The figures that carry the 
 
 - `property_operating_result`: the operating result plus depreciation, without revaluation, sales of fixed assets or joint
   ventures. Do not call it recurring: other one-off sales may be inside. It is **after overheads**: `operating_yield` is not a cap rate, and it will be below the yield the appraiser quotes.
-- `operating_yield` (with `result_on_property`, only where the company does not also develop) against the cost of money. The average cost is the past: against it a new building may look
-  profitable and lose money. Compare with **what the company would pay today**, from its last issue or loan, quoted.
+- `operating_yield` (with `result_on_property`, only where the company does not also develop) against the cost
+  of money. The property under `result_on_property` holds works and land not let yet. The average cost is the
+  past: against it a new building may look profitable and lose money. Compare with **what the company would
+  pay today**, from its last issue or loan, quoted.
 - `net_debt_operating_result`, `interest_cover_property` and `debt_due_3y_share`.
 - `fair_value_share`: how much of the profit is appraisal.
 - `payout_epra`: what was paid out of what was earned with rents.
@@ -54,8 +56,14 @@ name the base.
 **Keeping the rent.** Works on buildings already held, leasing costs, rent-free months, overheads capitalised: the company
 decides what it calls recurring. Put its figure beside the others, with their passages.
 
-**Dilution.** After a split or a consolidation of the shares, take each year of `diluted_shares` from the comparative column of a report published after it, the newest that has the year, and never mix counts from before with counts from after: the tagged `shares_diluted` of older reports included. Issuing shares below net asset value to buy buildings gives value away; above it, may create it. Quote the
-shares and the price of each issue of the decade, and what the earnings of each share did afterwards.
+**Dilution.** Issuing shares below net asset value to buy buildings gives value away; above it, may create it.
+Quote the shares and the price of each issue of the decade, and what the earnings of each share did
+afterwards. After a split or a consolidation, take each year of `diluted_shares` from the comparative column
+of a later report, the newest that has the year. Never mix counts from before with counts from after, the
+tagged `shares_diluted` of older reports included.
+
+**Leases.** A lease liability that is not tagged shows as 0, «tratada como 0». Look for the note of leases and
+say the amount if there is one.
 
 **Who runs it.** An external manager paid on assets is paid to buy. Quote the contract. Look for buildings bought from the
 manager or a shareholder.

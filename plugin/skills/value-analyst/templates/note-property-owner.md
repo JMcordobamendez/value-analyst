@@ -1,6 +1,10 @@
 Pieces that `note.md` takes for a property company. Each goes at the end of the section it names, under its own
 heading, except the first. The text in English stays out of the note.
 
+In section 4, «la rentabilidad del capital» is here the yield on the property against the cost of the debt.
+The rows that the general tables say are left out by rule are not looked for, and the `fcf_bridge` marker is
+deleted.
+
 **Resumen**, in place of the line «De qué depende»:
 
 De qué depende: <<en una o dos frases: qué tiene que pasar con las rentas (y con las ventas de viviendas, si también promueve) y con el coste de la deuda que vence, y el dato que avisaría primero>>.

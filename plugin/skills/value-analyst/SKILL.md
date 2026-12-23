@@ -105,7 +105,8 @@ Each step names the command it runs; the fields and codes written after a comman
    20-F gives, and `cross_check.summary.not_compared` what could not be compared (another currency is
    never converted). `not_indexed` is the register without the company: as in step 1. Read these fields
    of either answer, and do with each what is said:
-   - `fiscal_years`: if there are fewer than twelve, say in the note that the history is short. Never pad.
+   - `fiscal_years`: a year listed there may hold no figures. Count the years with data: with fewer than
+     twelve, say in the note that the history is short. Never pad.
    - `restated_years`: years a later filing restated; the note cites the original and the restating filing
      for any figure of those years that it uses.
    - `inconsistent_years`: years whose official statements break an accounting identity. They go to
@@ -135,16 +136,22 @@ Each step names the command it runs; the fields and codes written after a comman
    of the comparison, not why that source is the main one: copy the table as it is.
 
    **The kind of a European company.** The answer of an ESEF `fetch` has `kind`. A `kind.candidate` that is not
-   empty means the rule cannot tell: read revenue and profit by segment in the latest annual report and answer
-   `valor fetch <LEI> --kind <main> --also <second> --kind-reason "<passage and place>"`, the main business
-   being the one with more revenue and profit (the order changes no figure). The values are `property_owner`
-   and `developer`; `--also none` says there is one business only, and `--kind general` an ordinary company.
-   The same options correct a kind the rule got wrong, `valor fetch <LEI> --kind auto` hands it back to the
-   rule, and `kind_refused` says the pair makes no kind. `kind_not_ready` is a developer that lets no property:
-   tell Josemi before going on with it as an ordinary company. Until a candidate is answered,
-   `valor report-tables` stops with `kind_undecided`. When `kind.kind` or `kind.also` is `property_owner`, read `references/property-owner.md` now; when
-   it is `developer`, `references/homebuilder.md` too; for either, `references/printed-measures.md`. Step 2 is
-   done when the kind is answered and those files are read.
+   empty means the rule cannot tell. Read revenue and profit by segment in the latest annual report and answer
+   `valor fetch <LEI> --kind <main> --also <second> --kind-reason "<pasaje y página>"`. The main business is
+   the one with more revenue and profit; when they disagree, the one with more profit without changes of
+   value. The order changes no figure. The reason is printed in the note: write it in Spanish, with its
+   accents. The values are `property_owner` and `developer`; `--also none` says there is one business only,
+   and `--kind general` an ordinary company. The same options correct a kind the rule got wrong,
+   `valor fetch <LEI> --kind auto` hands it back to the rule, and `kind_refused` says the pair makes no kind.
+   `kind_not_ready` is a developer that lets no property: tell Josemi before going on with it as an ordinary
+   company. Until a candidate is answered, `valor report-tables` stops with `kind_undecided`. When `kind.kind`
+   or `kind.also` is `property_owner`, read `references/property-owner.md` now; when it is `developer`,
+   `references/homebuilder.md` too; for either, `references/printed-measures.md`. Step 2 is done when the kind
+   is answered and those files are read.
+
+   **A later half-year.** The register of an ESEF company holds annual reports, and `valor report-tables`
+   gives a `latest_note` that only says that none is stored. Look on the investors' page of the company for an
+   interim report later than the last annual report, and import it as `references/pdf.md` says.
 3. **Resolve the gaps.** `valor gaps <TICKER>`. If the primary source in `cross_check.primary` is the
    SEC one, the analysis reads the 20-F: `primary_gaps` of that answer names its company (`sec:<CIK>`), and
    the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name; an
@@ -206,28 +213,35 @@ Each step names the command it runs; the fields and codes written after a comman
      company's standard), `citation_quote_not_found`, `citation_quote_elsewhere` or
      `citation_quote_too_short`: fix what it says, never loosen the quotation to make it pass.
    - If `valor metrics` shows `market.shares` missing with the reason `cover_share_count_not_available`, look
-     for the official share count in the company's annual report (`valor pdf-fetch`, `valor pdf-locate` and
-     `valor pdf-rasterise` find and show the page) and record it: `valor share-count <TICKER> --pdf <path>
-     --page <N> --ordinary <N> --treasury <N> --as-of <date> --quote "<line as printed>" --reason "<why>" [--url "<address>" --published <date>]`,
-     the digits only and in one command, never a heredoc. When the PDF came from the web, pass its address
-     (`--url`, the address it was downloaded from) and its publication date (`--published`): the report is then stored
-     with them and its text, and the sources table shows them. Every quotation must be on that page; a refusal
-     says what to fix, and you never loosen a quotation to make it pass.
+     for the official share count in the company's annual report (`valor pdf-fetch` downloads it;
+     `valor pdf-locate "<pdf>" <printed page>` gives the PDF page and
+     `valor pdf-rasterise "<pdf>" --pages 60-62 "<folder>"` draws it) and record it:
+     `valor share-count <TICKER> --pdf <path> --page <N> --ordinary <N> --treasury <N> [--treasury-page <N>] --as-of <date> --quote "<line as printed>" --reason "<why>" [--url "<address>" --published <date>]`,
+     the digits only and in one command, never a heredoc. `--ordinary` are the shares issued;
+     `--treasury-page` is for treasury shares printed on another page than `--page`. When the PDF came from
+     the web, pass its address (`--url`, the address it was downloaded from) and its publication date
+     (`--published`): the report is then stored with them and its text, and the sources table shows them.
+     Every quotation must be on one of those pages; a refusal says what to fix, and you never loosen a
+     quotation to make it pass.
    - A company that holds client funds and whose annual report states how much of its cash is its own:
      record the figure of the latest fiscal year (one figure; the figure of an earlier year only when the
      note argues from it),
      with `valor own-cash <TICKER> --fiscal-year <year> --amount <figure> --scale <units|thousands|
      millions|billions> --pdf <path> --page <N> --quote "<line as printed>" --reason "<why>"` (the
-     amount is typed without marks of thousands, 42462 for «42,462», since a figure that reads two ways is
-     refused; a part of `valor printed-measure` is `42462@70` for the same reason; every quotation on that page, `--url` and `--published`
-     when the PDF came from the web). With it recorded, the tables show both bases, and the first page and the
-     prose of the summary use own cash. If the report does not state it, record nothing: say
-     so in «Lo que no sé» and warn in the summary that the single basis overstates the cash.
+     amount is typed without marks of thousands, 31400 for «31,400», since a figure that reads two ways is
+     refused; a part of `valor printed-measure` is `31400@42` for the same reason; every quotation on that
+     page, `--url` and `--published` when the PDF came from the web). With it recorded, the tables show both
+     bases, and the first page and the prose of the summary use own cash. If the report does not state it,
+     record nothing: say so in «Lo que no sé» and warn in the summary that the single basis overstates the
+     cash.
    - **A property company, before `valor report-tables`.** Record with `valor printed-measure` as
      `references/printed-measures.md` says: `total_debt` first, then `fair_value_change`,
      `jv_result_in_operating_result` and `disposal_and_bargain_gains`, each with its effect or as `absent`, then
-     the rest of the list of your reference. It is done when `valor metrics <TICKER>` shows no gap for a reason
-     that a page of the report could close.
+     the rest of the list of your reference. Close the two latest years. Go further back only for
+     `diluted_shares`, from the oldest report that can be opened (five years back or more if possible), and
+     for what the note argues with, such as the margin of the previous cycle. It is done when
+     `valor metrics <TICKER>` shows for those two years no gap that a page of a report could close; earlier
+     gaps are said, not closed.
    - Every override, every reading, every share count, every own cash, every group of printed figures and a
      kind set by hand will be a mandatory question of the
      interrogation. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
@@ -247,7 +261,7 @@ Each step names the command it runs; the fields and codes written after a comman
    in step 5 with `--fcf-window` and `--lynch cyclical`. The window widens the range printed beside the
    yield on the first page, adds to that row a note that says the company was analysed as a cyclical (the
    range cells carry J) and sets the window of `fcf_cash_means`; it no longer chooses the figure the yield
-   is made of.
+   is made of. For a property company pass no `--fcf-window`: its free cash flow is not used.
    - The «FCF normalizado» is one figure per fiscal year. It starts from the consolidated net profit;
      adds back the depreciation and amortisation and the impairments of non-current assets; takes out the
      gains on disposals (a loss is added back), the result of discontinued operations and the

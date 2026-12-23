@@ -194,6 +194,13 @@ errors = ["not_deliverable", "io", "run_file", "internal", "template_version_unk
 # The codes of the findings and problems the skill branches on, by the command that reports them (each in
 # the `findings[].code`, `issues[].code` or `problems[].code` of that command's answer), and the modules that
 # define them. A code the engine gains later is one word in `codes`.
+
+# the command comes with feat/real-estate-engine: it prints a page as quotations are compared
+[commands.pdf-text]
+reads = []
+errors = ["pdf_unreadable", "page_out_of_range", "usage", "io"]
+modules = ["pdf/text.py"]
+
 [findings.render-note]
 modules = ["notes.py", "references.py"]
 codes = ["reference_without_value", "unknown_reference", "unknown_table", "table_not_alone", "duplicate_table", "malformed_reference", "year_required", "year_not_applicable", "year_not_available", "ambiguous_reference"]

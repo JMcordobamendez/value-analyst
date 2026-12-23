@@ -5,10 +5,15 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import tomllib
 from pathlib import Path
 
 import pytest
+from esef_support import LEI
+from test_acceptance_real_estate import document
+from test_kind_cli import run as kind_run
+from test_realestate import property_company
 from test_report_real_estate import MIXED_KIND, done, insur_store, record_totals, report_run
 from test_skill_plan10 import SKILL, flat
 from test_skill_template import fill
@@ -57,7 +62,7 @@ def test_step_three_asks_for_the_total_debt_and_the_three_items_before_the_table
 def test_a_figure_is_typed_without_marks_of_thousands_and_no_file_says_to_type_it_as_printed():
     for path in (SKILL / "SKILL.md", SKILL / "references" / "esef.md", REFERENCES["printed-measures"]):
         text = flat(path)
-        assert "without marks of thousands" in text and "`42462@70`" in text, path
+        assert "without marks of thousands" in text and "`31400@42`" in text, path
         assert "<figure as printed>" not in text and "digits are as printed" not in text, path
         assert "digits as printed" not in text and "figure as the page prints it" not in text, path
 
@@ -83,15 +88,116 @@ def test_the_guide_names_every_measure_of_the_catalogue_and_the_answer_of_the_ch
     assert "cross_check" not in text  # that is the 20-F of `fetch`, another thing
 
 
-def test_the_guide_says_how_to_quote_a_row_the_engine_refuses_alone():
-    """Found on the real accounts of both companies: a row of figures has no three words, and the number of a
-    note before a figure («7 493,846») reads as one figure grouped with a space."""
+def test_the_guide_says_how_to_quote_what_the_engine_refuses():
+    """Found on the real accounts: a row of figures has no three words, and a page of two columns comes
+    interleaved. The number of a note before a figure is read now, so no detour is taught for it."""
     text = flat(REFERENCES["printed-measures"])
-    assert "fewer than three words" in text and "number of a note" in text
+    for words in ("fewer than three words", 'valor pdf-text "<pdf>" --page <N>', "two columns", "one line"):
+        assert words in text, words
+    assert "number of a note" not in text
+
+
+def commands_of(path: Path) -> list[list[str]]:
+    """The complete commands a file gives as worked examples, their continued lines joined."""
+    joined = re.sub(r"\\\n\s*", "", path.read_text(encoding="utf-8"))
+    given = re.findall(r"(?m)^ {4}(valor printed-measure ACME .+)$", joined)
+    return [shlex.split(line)[1:] for line in given]
+
+
+def test_the_worked_examples_of_the_guide_are_taken_by_the_engine(tmp_path, capsys):
+    """Each example, on a small PDF that prints its quotations, for a synthetic property company."""
+    examples = commands_of(REFERENCES["printed-measures"])
+    assert len(examples) == 2 and sum("--part" in e for e in examples) == 1
+    property_company(tmp_path)
+    assert kind_run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    for number, argv in enumerate(examples):
+        def given(option, argv=argv):
+            return [argv[i + 1] for i, word in enumerate(argv) if word == option]
+        pages = [int(part.split("@")[1].split(":")[0]) for part in given("--part")]
+        pages += [int(n) for n in given("--page")]
+        rows = [row for quote in given("--quote") for row in re.split(r" (?=20\d\d )", quote)]
+        pdf = document(tmp_path / f"example{number}.pdf", {page: rows for page in pages})
+        argv = [LEI if word == "ACME" else word for word in argv]
+        argv[argv.index("--pdf") + 1] = str(pdf)
+        code, out = kind_run(capsys, tmp_path, *argv)
+        assert code == 0, out
+
+
+# figures of the two companies the skill was rehearsed on: an example that holds one can be copied into a run
+THEIRS = ("42462", "42,462", "235110", "235.110", "726500", "726,500", "493846", "493,846", "2.69", "800@72")
+
+
+def test_no_example_of_the_skill_holds_a_figure_of_a_company_to_be_analysed():
+    for path in SKILL.rglob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        assert not [figure for figure in THEIRS if figure in text], path
+
+
+def test_the_percentages_of_the_guide_are_the_fractions_of_the_catalogue():
+    listed = re.search(r"A percentage \(([^)]*)\)", flat(REFERENCES["printed-measures"]))
+    assert listed
+    fractions = {m.id for m in catalogue().values() if m.unit == "fraction"}
+    assert set(re.findall(r"`([a-z_0-9]+)`", listed[1])) == fractions
+
+
+def test_the_guide_says_which_of_the_figures_on_the_pages_to_take():
+    text = flat(REFERENCES["printed-measures"], "## Which figure", "## Before recording")
+    for words in ("amortised cost", "nominal", "`--reason`", "by year of maturity", "undiscounted",
+                  "includes interest", "a second table", "consolidated", "without changes of value",
+                  "after selling costs", "not the gross", "`--later-quote`",
+                  "what is counted and what is not"):
+        assert words in text, words
+    assert "`tag_sign_differs`, when the effect you typed is the one the page shows, change nothing" in flat(
+        REFERENCES["printed-measures"])
+
+
+def test_only_the_two_latest_years_are_closed_and_the_history_is_counted_by_its_data():
+    step = flat(SKILL / "SKILL.md", *STEP_THREE)
+    for words in ("the two latest years", "`diluted_shares`", "five years", "earlier gaps are said"):
+        assert words in step, words
+    assert "shows no gap for a reason" not in step
+    assert "years with data" in flat(SKILL / "SKILL.md", *STEP_TWO)
+    assert "five years" in flat(REFERENCES["property-owner"])
+
+
+def test_step_two_settles_the_main_business_and_the_language_of_the_reason():
+    step = flat(SKILL / "SKILL.md", *STEP_TWO)
+    assert "more profit without changes of value" in step
+    assert "printed in the note: write it in Spanish" in step
+
+
+def test_an_interim_report_of_an_esef_company_is_looked_for_and_not_presumed_missing():
+    step = flat(SKILL / "SKILL.md", *STEP_TWO)
+    for words in ("investors' page", "later than the last annual report", "`references/pdf.md`",
+                  "`latest_note` that only says that none is stored"):
+        assert words in step, words
+    assert "no interim report after the last annual one" not in flat(SKILL / "references" / "writing.md")
+
+
+def test_what_does_not_apply_to_a_property_company_is_said_before_it_is_looked_for():
+    assert "pass no `--fcf-window`" in flat(SKILL / "SKILL.md", "4. **Classify", "5. **The figures.**")
+    head = flat(PIECES["note-property-owner"], end="**Resumen**")
+    for words in ("yield on the property against the cost of the debt", "`fcf_bridge`", "left out by rule"):
+        assert words in head, words
+
+
+def test_the_share_count_on_two_pages_and_the_page_commands_have_their_syntax():
+    step = flat(SKILL / "SKILL.md", *STEP_THREE)
+    for words in ("--treasury-page <N>", 'valor pdf-locate "<pdf>" <printed page>',
+                  'valor pdf-rasterise "<pdf>" --pages 60-62 "<folder>"'):
+        assert words in step, words
+    assert "--treasury-page" in flat(SKILL / "references" / "esef.md")
+
+
+def test_the_summary_of_a_property_company_and_its_untagged_leases():
+    summary = flat(SKILL / "references" / "writing.md", "## The summary", "Three rules for the prose")
+    assert "up to eleven rows" in summary and "only with a quote" in summary
+    text = flat(REFERENCES["property-owner"])
+    assert "«tratada como 0»" in text and "note of leases" in text
 
 
 def test_shares_across_a_split_are_not_mixed():
-    text = flat(REFERENCES["property-owner"])
+    text = flat(REFERENCES["property-owner"]).lower()
     assert "split" in text and "comparative" in text and "never mix" in text
 
 
