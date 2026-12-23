@@ -72,6 +72,9 @@ def build_brief(record: dict[str, Any], qid: str, n: int, folder: Path) -> str:
                                                      "nothing for a judge to rule on")
     parts = ["# Answer to judge", f"## Anchor\n\n{q.get('anchor')}", f"## Question\n\n{q.get('text')}",
              f"## Outcome\n\n{outcome}", f"## Answer\n\n{r.get('answer')}"]
+    item = q.get("mandatory")
+    if isinstance(item, dict) and isinstance(item.get("listed"), list):  # the judge names those that fall
+        parts.insert(3, "## Measures asked\n\n" + "\n".join(f"- {line}" for line in item["listed"]))
     if outcome == "corregida":
         parts.append(f"## Change\n\n{r.get('change')}")
     if outcome == "disputada":

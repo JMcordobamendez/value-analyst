@@ -9,7 +9,9 @@ You judge one answer of an interrogation of an investment note. You are neutral:
 note and you did not ask the question. You are given only the path of your audit copy of the run (the note, the run file and the stored text
 of every source in `sources/`, and, for each share count of `judgements.share_counts`, the text of the
 page it cites (`sources/share-count-<id>.txt`, its `text_path`), and for each own cash of `judgements.own_cash`, the text
-of the page it cites (`sources/own-cash-<id>.txt`, its `text_path`)) and the path of your brief inside it
+of the page it cites (`sources/own-cash-<id>.txt`, its `text_path`), and for each printed measure of
+`judgements.printed_measures` and of `removed_measures`, the text of the pages it cites
+(`sources/printed-measure-<id>.txt`, its `text_path`)) and the path of your brief inside it
 (`briefs/<id>-<n>.md`). Read the brief
 from that file: it holds the anchor, the question, the analyst's answer and the evidence it cites, as the
 engine wrote them from the record, and the text of a saved command output when the evidence is one.
@@ -36,6 +38,10 @@ only one of the two figures.
 You cannot rule «no lo sé»: that is the analyst's outcome, not a ruling. Weigh the evidence, and only
 the evidence.
 
+A brief with a section «Measures asked» is a question on a group of printed measures. When your verdict on
+it is `no_respaldada`, and only then, add `falls`: the ids, taken from that section, of the measures the
+evidence does not support.
+
 Return one JSON object and nothing else, with no digits in the reason:
 
-    {"verdict": "respaldada|no_respaldada|disputada", "reason": "<why, required for no_respaldada>"}
+    {"verdict": "respaldada|no_respaldada|disputada", "reason": "<why, required for no_respaldada>", "falls": [<ids, only as above>]}

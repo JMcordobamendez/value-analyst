@@ -1578,13 +1578,6 @@ def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
 
 
-def _quotable_measures(ctx: Context, company: Company, kind: Kind) -> list[PrintedMeasure]:
-    """The records of the company its note can quote, those removed too: every one of a property company,
-    only the total debt of any other."""
-    found = printed_measures_for(ctx.store, company.company_id, include_removed=True)
-    return [r for r in found if kind.kind != GENERAL or r.measure == TOTAL_DEBT]
-
-
 def _kind_judgement(kind: Kind) -> list[dict[str, Any]]:
     """The kind a person answered, as the judgement of the run (spec of real estate, B3): its id is 1."""
     if not kind.set_by_hand:
@@ -1597,7 +1590,7 @@ def _measure_judgement(record: PrintedMeasure) -> dict[str, Any]:
     where the name could be read two ways, what it holds."""
     definition = catalogue()[record.measure]
     return {**record.as_entry(), "group": definition.group, "label_es": definition.label_es,
-            **({"scope": definition.scope} if definition.scope else {})}
+            "unit": definition.unit, **({"scope": definition.scope} if definition.scope else {})}
 
 
 def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
@@ -1646,8 +1639,9 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
          *(c for peer in peers for c in share_counts_for(ctx.store, peer.company.company_id))],
         key=lambda c: c.id)
     owns = own_cash_for(ctx.store, company.company_id)  # the main company's, not a peer's
-    records = _quotable_measures(ctx, company, kind)
-    printed = [r for r in records if r.active]
+    records = printed_measures_for(ctx.store, company.company_id, include_removed=True)
+    # any company but a property one can quote its total debt alone
+    printed = [r for r in records if r.active and (kind.kind != GENERAL or r.measure == TOTAL_DEBT)]
     documents = _with_count_pdfs(document_entries(_documents(ctx, company)), [*counts, *owns, *printed])
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     identity = _identity(ctx, company, analysis["fiscal_years"])
@@ -1678,8 +1672,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                             "company_kind": _kind_judgement(kind),
                             "printed_measures": [_measure_judgement(r) for r in printed]},
                 kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,
-                removed_measures=[{"id": r.id, "group": catalogue()[r.measure].group}
-                                  for r in records if not r.active]))
+                removed_measures=[{**_measure_judgement(r), **({"unread": True} if r.active else {})}
+                                  for r in records if r not in printed]))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values()),
                            "legend": legend_entries(tables.values())}
@@ -1967,7 +1961,7 @@ def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
     result and, with ``--store``, a copy of the database. Never the configuration."""
     try:
         made = audit_copy(Path(args.note), Path(args.run), Path(args.out),
-                          Path(args.store) if args.store else None)
+                          Path(args.store) if args.store else None, args.follow_up)
     except AuditCopyError as exc:
         raise CliError(exc.code, str(exc)) from exc
     _emit(made)
@@ -2442,6 +2436,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("run", help="the run file written by `report-tables --run`")
     s.add_argument("--out", required=True, help="a new or empty folder for the copy")
     s.add_argument("--store", help="the database (valor.sqlite) to copy for the read-only commands")
+    s.add_argument("--follow-up", action="store_true",
+                   help="for what was recorded or answered after the panel: the note the auditors read, "
+                        "with the run as it is now")
     s.set_defaults(func=cmd_audit_copy, on_files=True, no_config=True)
     s = sub.add_parser("audit-return", help="an auditor saves its JSON object (stdin) in its own copy")
     s.add_argument("--copy", required=True, help="the auditor's own copy (the folder it was given)")

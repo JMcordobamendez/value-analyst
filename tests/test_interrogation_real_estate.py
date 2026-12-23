@@ -126,7 +126,8 @@ def test_report_tables_names_the_records_that_were_removed(tmp_path):
     first = report_run(tmp_path)["judgements"]["printed_measures"][0]["id"]
     done(tmp_path, "printed-measure", INSUR_LEI, "remove", str(first))
     run = report_run(tmp_path)
-    assert run["removed_measures"] == [{"id": first, "group": "debt"}]
+    (gone,) = run["removed_measures"]  # its whole entry: an answer already judged may stand on its page
+    assert (gone["id"], gone["group"], gone["value"], "unread" in gone) == (first, "debt", "255305000", False)
     assert first not in [r["id"] for r in run["judgements"]["printed_measures"]]
 
 
@@ -148,18 +149,22 @@ def test_a_general_company_lists_only_the_total_debt_it_can_quote(tmp_path):
 # ---- the mandatory questions (F2) ----------------------------------------------------------------
 
 
-def judged(*groups, kind=False, removed=()):
-    """A run with one record per group of ``groups`` (ids from 5 up) and, with ``kind``, the judgement of
-    the kind."""
+def judged(*groups, kind=None, removed=()):
+    """A run with one record per group of ``groups`` (ids from 5 up) and, with ``kind`` (kind, also), the
+    judgement of the kind."""
     records = [{"id": 5 + i, "group": group} for i, group in enumerate(groups)]
-    return {"judgements": {"printed_measures": records, "company_kind": [{"id": 1}] if kind else []},
+    judgement = [{"id": 1, "kind": kind[0], "also": kind[1]}] if kind else []
+    return {"judgements": {"printed_measures": records, "company_kind": judgement},
             **({"removed_measures": [{"id": i, "group": g} for i, g in removed]} if removed else {})}
+
+
+MIXED = ("developer", "property_owner")
 
 
 def test_the_groups_are_asked_once_each_whatever_they_hold():
     assert MANDATORY_KINDS["company_kind"] == "company_kind"
     assert MANDATORY_KINDS["printed_measures"] == "printed_measures"
-    run = judged("value", "debt", "debt", "result", kind=True)
+    run = judged("value", "debt", "debt", "result", kind=MIXED)
     assert mandatory_items(run) == [("company_kind", 1), ("printed_measures", 1), ("printed_measures", 2),
                                     ("printed_measures", 3)]
     assert mandatory_items(judged("value")) == [("printed_measures", 3)]
@@ -169,20 +174,61 @@ def test_the_groups_are_asked_once_each_whatever_they_hold():
     assert turn_of("company_kind", 1) == 2
 
 
-def printed_question(group=1, qid="p1", rounds=None, asker=None, **kw):
-    asker = asker or "ABC"[turn_of("printed_measures", group)]
-    return question(qid, [asker], mandatory={"kind": "printed_measures", "id": group}, rounds=rounds, **kw)
+def printed_question(group=1, qid="p1", rounds=None, asked=(5,), **kw):
+    mandatory = {"kind": "printed_measures", "id": group, "asked": list(asked),
+                 "listed": [f"id {i}: una medida" for i in asked]}
+    return question(qid, ["ABC"[turn_of("printed_measures", group)]], mandatory=mandatory, rounds=rounds,
+                    **kw)
+
+
+def kind_question(kind=MIXED, qid="k", rounds=None, **kw):
+    mandatory = {"kind": "company_kind", "id": 1, "asked": {"kind": kind[0], "also": kind[1]}}
+    return question(qid, ["C"], mandatory=mandatory, rounds=rounds, **kw)
+
+
+def structure(questions, run):
+    return [p.code for p in check_structure(record(questions=questions), run, None)
+            if p.code.startswith(("mandatory", "too_many", "printed", "company"))]
 
 
 def test_each_group_and_the_kind_need_their_question_outside_the_cap():
-    run = judged("debt", "result", "value", kind=True)
+    run = judged("debt", "result", "value", kind=MIXED)
     ten = [question(f"q{i}", ["A"]) for i in range(MAX_QUESTIONS)]
-    asked = [printed_question(g, f"p{g}") for g in (1, 2, 3)]
-    asked.append(question("k", ["C"], mandatory={"kind": "company_kind", "id": 1}))
-    assert [p.code for p in check_structure(record(questions=[*ten, *asked]), run, None)
-            if p.code.startswith(("mandatory", "too_many"))] == []
-    short = record(questions=[*ten, *asked[1:]])
-    assert "mandatory_missing" in [p.code for p in check_structure(short, run, None)]
+    every = [printed_question(1, "p1", asked=[5]), printed_question(2, "p2", asked=[6]),
+             printed_question(3, "p3", asked=[7]), kind_question()]
+    assert structure([*ten, *every], run) == []
+    assert structure([*ten, *every[1:]], run) == ["mandatory_missing"]
+    assert structure([*ten, *every[:3]], run) == ["mandatory_missing"]
+
+
+def test_a_group_may_have_two_questions_that_ask_of_different_records():
+    run = judged("debt", "debt")
+    assert structure([printed_question(asked=[5]), printed_question(qid="p2", asked=[6])], run) == []
+    assert structure([printed_question(asked=[5, 6]), printed_question(qid="p2", asked=[6])], run) == [
+        "mandatory_duplicate"]
+    assert structure([printed_question(asked=[5])], run) == ["printed_measure_not_asked"]
+    kinds = [kind_question(), kind_question(("property_owner", None), "k2")]
+    assert structure(kinds, judged(kind=("property_owner", None))) == []
+    twice = [kind_question(), kind_question(qid="k2")]
+    assert structure(twice, judged(kind=MIXED)) == ["mandatory_duplicate"]
+    assert structure(kinds[:1], judged(kind=("property_owner", "developer"))) == ["company_kind_not_asked"]
+
+
+@pytest.mark.parametrize("item", [
+    {"kind": "printed_measures", "id": 4, "asked": [5], "listed": ["x"]},
+    {"kind": "printed_measures", "id": 0, "asked": [5], "listed": ["x"]},
+    {"kind": "company_kind", "id": 2, "asked": {"kind": "general", "also": None}},
+])
+def test_a_group_or_a_kind_with_another_number_is_no_judgement(item):
+    rounds = [backed("no_lo_se", None)]
+    bad = question("p", ["A"], mandatory=item, rounds=rounds, withdrawn="Lo que se quita.")
+    assert structure([bad], {"judgements": {}}) == ["mandatory_unknown"]
+
+
+@pytest.mark.parametrize("kind", ["printed_measures", "company_kind"])
+def test_a_question_of_a_group_or_of_the_kind_says_what_was_asked(kind):
+    bare = question("p", ["A"], mandatory={"kind": kind, "id": 1})
+    assert "mandatory_unasked" in structure([bare], {"judgements": {}})
 
 
 def no(falls=None, outcome="sostenida"):
@@ -190,8 +236,8 @@ def no(falls=None, outcome="sostenida"):
     return backed(outcome, "no_respaldada", reason="La página no dice eso.", **extra)
 
 
-def of_group(*rounds):
-    return record(questions=[printed_question(1, rounds=list(rounds))])
+def of_group(*rounds, asked=(5, 6)):
+    return record(questions=[printed_question(1, rounds=list(rounds), asked=asked)])
 
 
 def test_a_verdict_against_a_group_names_the_records_that_fall(aapl_world, tmp_path):
@@ -210,11 +256,11 @@ def test_the_fallen_are_a_list_of_ids(aapl_world, tmp_path, falls):
     assert codes(of_group(no(falls), backed()), aapl_world.run | judged("debt"), tmp_path) == ["record_shape"]
 
 
-def test_a_fallen_id_is_a_record_of_the_group_in_force_or_removed(aapl_world, tmp_path):
-    run = aapl_world.run | judged("debt", "value", removed=[(9, "debt")])
-    assert codes(of_group(no([5, 9]), backed()), run, tmp_path) == []
-    for wrong in (6, 40):  # of another group; of no record at all
-        problems = check_answers(of_group(no([wrong]), backed()), run, tmp_path)
+def test_a_fallen_id_is_one_that_was_asked(aapl_world, tmp_path):
+    run = aapl_world.run | judged("debt", "debt", "debt", removed=[(9, "debt")])
+    assert codes(of_group(no([5, 9]), backed(), asked=[5, 9]), run, tmp_path) == []
+    for wrong in (6, 9, 40):  # of the group but not asked; removed before the panel; no record at all
+        problems = check_answers(of_group(no([wrong]), backed(), asked=[5]), run, tmp_path)
         assert [p.code for p in problems] == ["fallen_measure_unknown"], wrong
         assert str(wrong) in problems[0].message
 
@@ -228,15 +274,18 @@ def test_a_group_emptied_by_what_fell_keeps_its_question_and_counts_against_no_c
     assert [p.code for p in check_finals(rec, run)[1]] == []
     stands = record(questions=[printed_question()])  # nothing fell: why is the group gone?
     assert [p.code for p in check_finals(stands, run)[1]] == ["mandatory_question_stale"]
+    unread = {**run, "removed_measures": [{"id": 5, "group": "debt", "unread": True}]}
+    assert [p.code for p in check_finals(stands, unread)[1]] == []  # the kind changed: nobody reads it
+    assert [p.code for p in check_finals(record(questions=[kind_question()]), run)[1]] == []
 
 
 # ---- what a question that does not hold asks to be removed ---------------------------------------
 
 
-def holding(aapl_world, tmp_path, capsys, questions, judgements, *, identity="", **run_extra):
+def holding(aapl_world, tmp_path, capsys, questions, judgements, **run_extra):
     """The interrogation of a note that already says what it withdraws, over a run with ``judgements``."""
     text = NOTE.replace("no la sé.", "no la sé. La línea que daba el juicio.")
-    note, run = prepared(aapl_world, tmp_path, capsys, questions=questions, note_text=text + identity)
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=questions, note_text=text)
     note.write_text(note.read_text(encoding="utf-8").replace(
         "Apple tiene un foso amplio por su marca.", "Apple tiene una marca conocida."), encoding="utf-8")
     saved = json.loads(run.read_text(encoding="utf-8"))
@@ -262,7 +311,7 @@ WITHDRAWN = "La línea que daba el juicio."
 
 
 def test_a_fallen_record_must_be_removed_and_only_it(aapl_world, tmp_path, capsys):
-    asked = [printed_question(rounds=[no([5]), no([5])], withdrawn=WITHDRAWN)]
+    asked = [printed_question(rounds=[no([5]), no([5])], asked=[5, 6], withdrawn=WITHDRAWN)]
     again = holding(aapl_world, tmp_path, capsys, asked, debts(5, 6))
     code, found, out = again(debts(5, 6))
     assert code == 1 and found == ["printed_measure_not_removed"]
@@ -274,66 +323,91 @@ def test_a_fallen_record_must_be_removed_and_only_it(aapl_world, tmp_path, capsy
 
 
 def test_a_record_that_fell_in_a_first_round_must_be_removed_too(aapl_world, tmp_path, capsys):
-    asked = [printed_question(rounds=[no([6]), backed("corregida", change="Se quita la cifra.")])]
+    asked = [printed_question(rounds=[no([6]), backed("corregida", change="Se quita la cifra.")],
+                              asked=[5, 6])]
     again = holding(aapl_world, tmp_path, capsys, asked, debts(5, 6))
     assert "printed_measure_not_removed" in again(debts(5, 6))[1]
     assert "printed_measure_not_removed" not in again(
         debts(5), removed_measures=[{"id": 6, "group": "debt"}])[1]
 
 
-def test_a_group_withdrawn_without_naming_what_falls_falls_whole(aapl_world, tmp_path, capsys):
-    asked = [printed_question(rounds=[backed("no_lo_se", None)], withdrawn=WITHDRAWN)]
-    again = holding(aapl_world, tmp_path, capsys, asked, debts(5, 6))
-    assert again(debts(5, 6))[1] == ["printed_measure_not_removed"] * 2
-    assert again(debts(6), removed_measures=[{"id": 5, "group": "debt"}])[1] == [
+def test_a_group_withdrawn_without_naming_what_falls_falls_whole_and_only_it(aapl_world, tmp_path, capsys):
+    asked = [printed_question(rounds=[backed("no_lo_se", None)], asked=[5, 6], withdrawn=WITHDRAWN),
+             printed_question(3, "p3", asked=[7])]
+    values = [{"id": 7, "group": "value"}]
+
+    def with_value(*ids):
+        return {"printed_measures": [*debts(*ids)["printed_measures"], *values]}
+
+    again = holding(aapl_world, tmp_path, capsys, asked, with_value(5, 6))
+    assert again(with_value(5, 6))[1] == ["printed_measure_not_removed"] * 2
+    assert again(with_value(6), removed_measures=[{"id": 5, "group": "debt"}])[1] == [
         "printed_measure_not_removed"]
     gone = [{"id": i, "group": "debt"} for i in (5, 6)]
-    assert again(debts(), removed_measures=gone)[:2] == (0, [])
+    assert again(with_value(), removed_measures=gone)[:2] == (0, [])
 
 
-IDENTITY = "\n| Campo | Valor |\n|---|---|\n| Tipo de empresa | {said} J (respondido a mano: por algo) |\n"
-
-
-def kind_run(kind, also=None):
-    return {"company_kind": [{"id": 1, "kind": kind, "also": also}]}
-
-
-def kind_of_run(kind, also=None):
-    return {"kind": {"kind": kind, "also": also}}
+def kind_run(kind):
+    return {"company_kind": [{"id": 1, "kind": kind[0], "also": kind[1]}]}
 
 
 def test_a_kind_that_is_not_supported_must_be_answered_anew(aapl_world, tmp_path, capsys):
-    """``--kind auto`` may leave a candidate that has to be answered: another answer removes it too."""
-    asked = [question("k", ["C"], mandatory={"kind": "company_kind", "id": 1}, rounds=[no(), no()],
-                      withdrawn=WITHDRAWN)]
-    mixed_said = IDENTITY.format(said="promotora y patrimonialista")
-    again = holding(aapl_world, tmp_path, capsys, asked, kind_run("developer", "property_owner"),
-                    identity=mixed_said)
-    code, found, out = again(kind_run("developer", "property_owner"),
-                             **kind_of_run("developer", "property_owner"))
+    asked = [kind_question(rounds=[no(), no()], withdrawn=WITHDRAWN)]
+    again = holding(aapl_world, tmp_path, capsys, asked, kind_run(MIXED))
+    code, found, out = again(kind_run(MIXED))
     assert (code, found) == (1, ["company_kind_not_removed"])
     message = out["problems"][0]["message"]
     assert "`valor fetch <company> --kind auto`" in message and "`report-tables --run`" in message
-    # another kind, and one that is a part of the words of the old one, are another answer
-    assert again(kind_run("property_owner"), **kind_of_run("property_owner"))[:2] == (0, [])
+    assert "--follow-up" in message
+    assert again(kind_run(("property_owner", None)))[1] == ["company_kind_not_asked"]
     assert again({"company_kind": []})[:2] == (0, [])
 
 
-def test_a_kind_the_audited_note_does_not_show_cannot_be_told_apart(aapl_world, tmp_path, capsys):
-    asked = [question("k", ["C"], mandatory={"kind": "company_kind", "id": 1}, rounds=[no(), no()],
-                      withdrawn=WITHDRAWN)]
-    again = holding(aapl_world, tmp_path, capsys, asked, kind_run("property_owner"))
-    assert again(kind_run("property_owner"), **kind_of_run("property_owner"))[1] == [
-        "company_kind_not_removed"]
-
-
 def test_section_11_names_the_kind_and_the_group():
-    rec = record(questions=[printed_question(2, "p2"),
-                            question("k", ["C"], mandatory={"kind": "company_kind", "id": 1})])
+    rec = record(questions=[printed_question(2, "p2"), kind_question()])
     finals = {q["id"]: final_outcome(q) for q in rec["questions"]}
     text = "\n".join(interrogation_tables(rec, finals).values())
     assert "(obligatoria: cifras del informe, resultado)" in text
-    assert "(obligatoria: tipo de empresa 1)" in text
+    assert "(obligatoria: tipo de empresa)" in text
+
+
+def test_the_judge_reads_the_records_that_were_asked():
+    from valor.verbatim import build_brief
+
+    rec = record(questions=[printed_question(asked=[5, 6])])
+    assert "## Measures asked\n\n- id 5: una medida\n- id 6: una medida" in build_brief(rec, "p1", 1, Path())
+    assert "Measures asked" not in build_brief(record(), "q1", 1, Path())
+
+
+# ---- a company whose kind the rule decides, and one with nothing of the kinds (M6) ---------------
+
+
+def test_a_property_company_by_rule_carries_its_kind_and_no_judgement_of_it(tmp_path):
+    insur_store(tmp_path, *MIXED_KIND)
+    company_kind_by_rule(tmp_path)
+    run = report_run(tmp_path)
+    assert run["kind"] == {"kind": "property_owner", "also": None, "candidate": None, "evidence": {},
+                           "set_by_hand": None}
+    assert "company_kind" not in run["judgements"]
+
+
+def company_kind_by_rule(root):
+    """The stored company as a fetch leaves one the rule decides."""
+    from realestate_support import OWNER, of_kind
+
+    from valor.store import Store
+
+    store = Store(root / "valor.sqlite")
+    (company,) = store.companies()
+    store.upsert_company(of_kind(company, OWNER))
+    store.close()
+
+
+def test_an_ordinary_company_by_rule_carries_nothing_of_the_kinds(aapl_world):
+    run = aapl_world.run
+    assert "kind" not in run and "removed_measures" not in run
+    assert set(run["judgements"]) == {"overrides", "restatements", "basis_readings", "share_counts",
+                                      "own_cash"}
 
 
 # ---- the pages of a record, as sources an answer quotes ------------------------------------------

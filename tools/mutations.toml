@@ -35735,3 +35735,203 @@ old = "outflows = [o for o in obs if o.value < 0]"
 new = "outflows = obs"
 tests = ["tests/test_normalise_ifrs.py"]
 note = "an outflow with a flipped twin is set aside too"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "for i in now if i not in seen]"
+new = "for i in now if False]"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a record recorded after the panel needs no question"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "if any(q[\"mandatory\"][\"asked\"] == now for q in questions):"
+new = "if True:"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a kind changed after the panel needs no question"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "return len(set(ids)) != len(ids)"
+new = "return False"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "two questions may ask the same"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "elif item[\"kind\"] in FROZEN and not item.get(\"asked\"):"
+new = "elif False:"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a question of a group need not say what was asked"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "item[\"kind\"] in FROZEN and item.get(\"id\") not in NUMBERS[item[\"kind\"]]):"
+new = "False):"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a fourth group is accepted"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "for i in falls if i not in (item.get(\"asked\") or [])]"
+new = "for i in falls if False]"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a fallen id that was not asked"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "if entry[\"id\"] in item[\"asked\"] and (entry[\"id\"] in fallen"
+new = "if (entry[\"id\"] in fallen"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a group withdrawn whole takes down records nobody asked"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "if item.get(\"kind\") == \"company_kind\":\n        return True"
+new = "if item.get(\"kind\") == \"company_kind\":\n        return False"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a kind answered again is stale"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "return bool(_falls(question)) or set(item.get(\"asked\") or [None]) <= unread"
+new = "return bool(_falls(question))"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a group the new kind does not read is stale"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "removed = n < len(rounds) or (outcome == \"no_lo_se\""
+new = "removed = False and (outcome == \"no_lo_se\""
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a judged round loses its removed figure"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "removed = n < len(rounds) or (outcome == \"no_lo_se\""
+new = "removed = True or (outcome == \"no_lo_se\""
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a removed figure supports a claim that stays"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "if source is None and removed:"
+new = "if False:"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "the page of a removed figure is no source"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "if removed and any(ref =="
+new = "if False and any(ref =="
+tests = ["tests/test_delivery_real_estate.py"]
+note = "the figure of a removed record is no evidence"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "                which = \"\""
+new = "                pass"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "section 11 numbers the kind"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/judgebrief.py"
+old = "parts.insert(3, \"## Measures asked"
+new = "str(3), (\"## Measures asked"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "the judge does not read the ids"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditreturn.py"
+old = "item.update(found)"
+new = "pass"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "the engine does not write what was asked"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcollect.py"
+old = "data = _added(ret, target)"
+new = "pass"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a follow-up replaces the earlier return"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcollect.py"
+old = "item[\"asked\"] = [item[\"asked\"][n] for n in keep]"
+new = "pass"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a follow-up asks again what was asked"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcollect.py"
+old = "left = not same"
+new = "left = True"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a judgement is asked twice"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcopy.py"
+old = "(audited_path(note) if follow_up else note)"
+new = "note"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a follow-up copy holds the rewritten note"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcopy.py"
+old = "if removed := run.get(\"removed_measures\"):"
+new = "if removed := None:"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "the path of a removed figure travels"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/cli.py"
+old = "**({\"unread\": True} if r.active else {})"
+new = "**{}"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "what the new kind does not read is not marked"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/cli.py"
+old = "kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,"
+new = "kind=kind.as_dict(),"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a general run gains its kind"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/cli.py"
+old = "kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,"
+new = "kind=kind.as_dict() if kind.set_by_hand else None,"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a company by rule loses its kind"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/cli.py"
+old = "    if not kind.set_by_hand:\n        return []\n"
+new = ""
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a kind decided by rule is a judgement"

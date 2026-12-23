@@ -18,16 +18,18 @@ from valor.auditcopy import FORMAT as COPY_FORMAT
 from valor.auditcopy import MANIFEST
 from valor.evidence import RETURNED, VerbatimError, read_manifest, sha256_bytes
 from valor.interrogation import (
+    FROZEN,
     MANDATORY_KINDS,
     MAX_DATO,
     MAX_QUESTIONS,
     MIN_ANCHOR_CHARS,
     TYPES,
     Problem,
+    asked_about,
     has_figures,
     squash,
 )
-from valor.runfile import write_bytes
+from valor.runfile import RunFileError, load_run, write_bytes
 
 
 class ReturnError(Exception):
@@ -80,7 +82,9 @@ def return_problems(ret: Any, note: str) -> list[Problem]:
         item = q.get("mandatory")
         if item is not None and not (
                 isinstance(item, dict) and isinstance(item.get("kind"), str)
-                and item["kind"] in MANDATORY_KINDS and set(item) == {"kind", "id"}
+                and item["kind"] in MANDATORY_KINDS
+                # ``asked`` and ``listed`` are the engine's (``_frozen``): what an auditor puts is replaced
+                and set(item) - ({"asked", "listed"} if item["kind"] in FROZEN else set()) == {"kind", "id"}
                 and isinstance(item.get("id"), int) and not isinstance(item["id"], bool)):
             out.append(Problem("mandatory_unknown", where, "mandatory is {\"kind\": " + " or ".join(
                                  f'"{k}"' for k in MANDATORY_KINDS) + ", \"id\": a whole number}"))
@@ -98,12 +102,13 @@ def _cap_problems(questions: list[Any]) -> list[Problem]:
     if (datos := sum(q.get("type") == "dato" for q in asked)) > MAX_DATO:
         out.append(Problem("too_many_dato", "questions",
                            f"{datos} questions of type dato; at most {MAX_DATO}"))
-    seen: set[tuple[Any, Any]] = set()
+    seen: set[tuple[Any, Any, str]] = set()
     for n, q in enumerate(questions, start=1):
         item = q.get("mandatory") if isinstance(q, dict) else None
         if (isinstance(item, dict) and isinstance(item.get("kind"), str) and item["kind"] in MANDATORY_KINDS
                 and isinstance(item.get("id"), int)):
-            if (key := (item["kind"], item["id"])) in seen:
+            key = (item["kind"], item["id"], json.dumps(item.get("asked"), sort_keys=True))
+            if key in seen:
                 out.append(Problem("mandatory_duplicate", f"questions[{n}]",
                                    f"the {key[0]} {key[1]} has more than one question"))
             seen.add(key)
@@ -122,6 +127,38 @@ def parse_return(data: bytes, note: str) -> dict[str, Any]:
                                      f"{problems[0].where}: {problems[0].message}",
                           [p.as_dict() for p in problems])
     return ret
+
+
+def _frozen(ret: dict[str, Any], folder: Path, manifest: dict[str, Any]) -> bool:
+    """Write in each question of a group or of the kind of ``ret`` what it asks, from the run of the copy;
+    whether it has any such question."""
+    items = [q["mandatory"] for q in ret["questions"]
+             if q.get("mandatory") and q["mandatory"]["kind"] in FROZEN]
+    if not items:
+        return False
+    try:
+        run = load_run(folder / str(manifest.get("run")))
+    except RunFileError as exc:
+        raise ReturnError("invalid", f"the run file of the copy cannot be read ({exc})") from None
+    for item in items:
+        found = asked_about(run, item["kind"], item["id"])
+        if found is None:
+            why = f"the run of the copy has nothing to ask about {item['kind']} {item['id']}"
+            raise ReturnError("invalid", why, [Problem("mandatory_unknown", "mandatory", why).as_dict()])
+        item.pop("listed", None)
+        item.update(found)
+    return True
+
+
+def _saved(data: bytes, note: str, folder: Path,
+           manifest: dict[str, Any]) -> tuple[bytes, dict[str, Any]]:
+    """What goes in ``returned.json`` for the return ``data``: its bytes, unless the engine had to write
+    what it asks, and then its canonical JSON."""
+    ret = parse_return(data, note)
+    if _frozen(ret, folder, manifest):
+        data = _canonical(ret)
+        ret = parse_return(data, note)
+    return data, ret
 
 
 def _copy_note(folder: Path, manifest: dict[str, Any], not_copy: str) -> str:
@@ -176,9 +213,9 @@ def _refuse(exc: ReturnError) -> VerbatimError:
 def audit_return(folder: Path, data: bytes) -> dict[str, str | int]:
     """Save the auditor's return as ``folder/returned.json``, byte for byte, if it keeps the rules. A
     return that is refused leaves the earlier one untouched."""
-    _, note = auditor_copy(folder, "audit_return_not_copy", "audit_return_judge_copy")
+    manifest, note = auditor_copy(folder, "audit_return_not_copy", "audit_return_judge_copy")
     try:
-        ret = parse_return(data, note)
+        data, ret = _saved(data, note, folder, manifest)
     except ReturnError as exc:
         raise _refuse(exc) from None
     target = folder / RETURNED
@@ -191,13 +228,14 @@ def append_return(folder: Path, data: bytes) -> dict[str, str | int]:
     """Add the questions in ``data`` (``{"questions": [...]}``) after those of ``folder/returned.json``, if
     the merged return keeps every rule of one return. The merged file is canonical JSON; a refused append
     leaves the earlier file untouched."""
-    _, note = auditor_copy(folder, "audit_return_not_copy", "audit_return_judge_copy")
+    manifest, note = auditor_copy(folder, "audit_return_not_copy", "audit_return_judge_copy")
     target = folder / RETURNED
     with _locked(folder):
-        return _append_locked(target, data, note)
+        return _append_locked(target, data, note, manifest)
 
 
-def _append_locked(target: Path, data: bytes, note: str) -> dict[str, str | int]:
+def _append_locked(target: Path, data: bytes, note: str,
+                   manifest: dict[str, Any]) -> dict[str, str | int]:
     try:
         earlier = target.read_bytes()
     except FileNotFoundError:
@@ -215,8 +253,7 @@ def _append_locked(target: Path, data: bytes, note: str) -> dict[str, str | int]
             shape = "an append is {\"questions\": [...]} and nothing else"
             raise ReturnError("invalid", shape, [Problem("return_shape", "return", shape).as_dict()])
         merged = {**kept, "questions": [*kept["questions"], *more["questions"]]}
-        out = _canonical(merged)
-        parse_return(out, note)
+        out, merged = _saved(_canonical(merged), note, target.parent, manifest)
     except ReturnError as exc:
         raise _refuse(exc) from None
     write_bytes(target, out)

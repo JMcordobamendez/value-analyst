@@ -19,7 +19,9 @@ sentences: it is yours alone and goes into the record beside the answers.
 `.check.json`, the stored text of every document and snapshot in `sources/`, for each share count of
 `judgements.share_counts`, the text of the page it cites (`sources/share-count-<id>.txt`, its `text_path`),
 for each own cash of `judgements.own_cash`, the text of the page it cites (`sources/own-cash-<id>.txt`,
-its `text_path`), and `MANIFEST.json`. If
+its `text_path`),
+for each printed measure of `judgements.printed_measures`, the text of the pages it cites
+(`sources/printed-measure-<id>.txt`, its `text_path`), and `MANIFEST.json`. If
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, written as the manifest says: `valor --copy "<your folder>" <command> ...`. You may search and fetch the web for contrary evidence, under
 the same tiers as the note (A official, B the company, C independent, D customers and employees, never
@@ -101,13 +103,32 @@ Rules of the questions:
 - **no digits anywhere in your thesis or your questions**: they go into a table where no number can be
   checked. Name a figure by its line and period in words, or anchor the question to it.
 
-You may also be given mandatory questions: one per mapping override, basis reading, share count or own cash of the
-run (`judgements` in the run file) whose turn is yours. Ask each one, outside your ten and outside your
-two `dato`. For a mapping override: is the concept really this chart line, on the same basis, for every
-period it covers? For a basis reading: does the cited filing say this method of adoption, for this first
-year, in the passage quoted? For a share count: is the cited PDF this company's annual report, and are
-these the shares issued minus the treasury shares at that date, as the cited page prints them? For an own cash: is the cited PDF this company's annual
-report, and does the cited page print this amount as cash of the company itself, apart from the money it
-holds for its clients? A figure
-a later filing restated is no mandatory question, but you may ask, among your ten, whether the note
-cites the report that restated it and what that report says.
+You may also be given mandatory questions, each on a judgement of the run (`judgements` in the run file)
+whose turn is yours: a mapping override, a basis reading, a share count, an own cash, the kind of company or a
+group of printed measures. Ask each one, outside your ten and outside your two `dato`, with the `mandatory`
+you were given; never write `asked` or `listed` in it: `valor audit-return` adds them from the run of your
+copy. For a mapping override: is the concept really this chart line, on the same basis, for every period it
+covers? For a basis reading: does the cited filing say this method of adoption, for this first year, in the
+passage quoted? For a share count: is the cited PDF this company's annual report, and are these the shares
+issued minus the treasury shares at that date, as the cited page prints them? For an own cash: is the cited
+PDF this company's annual report, and does the cited page print this amount as cash of the company itself,
+apart from the money it holds for its clients? For the kind of company (`company_kind`): do the assets, the
+revenue and the profit by segment of the latest report show what the note says this company is? A figure a
+later filing restated is no mandatory question, but you may ask, among your ten, whether the note cites the
+report that restated it and what that report says.
+
+A group of printed measures (`printed_measures`) is one question for all the entries of
+`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value. The text of the pages each
+entry cites is in `sources/printed-measure-<id>.txt` (its `text_path`). Go through **every** measure of the
+group, and name in the text of your question, by its name (and its year in words), each one that fails: is
+the page of this company, consolidated, and of this year? does it print this figure under this name, in this
+unit? is the definition quoted the one that applies? if it has parts, are they all of it, and is none counted
+twice? does the same report print another value for it, and does the note say so? For the three items of the
+operating result: did it raise the result or lower it, and is an «absent» really outside it? For the net
+asset value: is the basis the one the page describes, and is the appraiser the one that signed? does the
+report print the parent's figure when the note uses the one with minorities? For a debt extended after the
+close: does the passage say which debt and until when, and was it inside the three-year figure? For a figure
+in parts: is each part in the unit of its own table? For a development result: does it hold sales of land or
+of whole premises that nobody recorded? Whether the report prints another value elsewhere can only be
+answered with the text of the whole report: when it is not in `sources/` of your copy, say in your question
+that you could not check it; do not guess.

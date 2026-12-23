@@ -72,25 +72,16 @@ company: the company's own or a competitor's, whose count gives its shares in th
 (an entry written by an older run has no company, and is the company's). The mandatory question about a
 competitor's count names the competitor, so that a reader of section 11 knows whose shares it asks about.
 
-A kind set by hand (`judgements.company_kind`) is one question, `"mandatory": {"kind": "company_kind",
-"id": 1}`, asked by auditor C: do the assets, the revenue and the profit by segment of the latest report show
-what the note says this company is?
-
-The printed measures are asked by group. `judgements.printed_measures` gives each entry its `group`; the
-question is `"mandatory": {"kind": "printed_measures", "id": <group>}`: 1 debt, 2 result, 3 value, for the
-groups that hold a measure, asked by auditor A, B and C in that order. Its auditor goes through **every**
-measure of the group and names the ids that fail: is the page of this company, consolidated, and of this
-year? does it print this figure under this name, in this unit? is the definition quoted the one that
-applies? if it has parts, are they all of it, and is none counted twice? does the same report print another
-value for it, and does the note say so? For the three items of the operating result: did it raise the result
-or lower it, and is an «absent» really outside it? For the net asset value: is the basis the one the page
-describes, and is the appraiser the one that signed? does the report print the parent's figure when the note
-uses the one with minorities? For a debt extended after the close: does the passage say which debt and until
-when, and was it inside the three-year figure? For a figure in parts: is each part in the unit of its own
-table? For a development result: does it hold sales of land or of whole premises that nobody recorded?
-Every round with the verdict `no_respaldada` lists in `falls` the ids that fail, and each is removed. The
-pages of an entry are in each copy as `sources/printed-measure-<id>.txt`, and an answer quotes them with
-`"source": "printed-measure-<id>"`.
+A kind set by hand (`judgements.company_kind`) is one question, `"mandatory": {"kind": "company_kind", "id":
+1}`, asked by auditor C. The printed measures are asked by group: `judgements.printed_measures` gives each
+entry its `group`, and the question is `"mandatory": {"kind": "printed_measures", "id": <group>}`: 1 debt, 2
+result, 3 value, for the groups that hold a measure, asked by auditor A, B and C in that order. What the
+auditor checks in each is in its agent file: add nothing to it. `valor audit-return` writes in these two
+what was asked (`asked`, and for a group `listed`, a line for each measure): copy `mandatory` from
+`evidence/` as it is, or `valor interrogation` answers `mandatory_unasked`. The pages of an entry are in
+each copy as `sources/printed-measure-<id>.txt`, and an answer quotes them with `"source":
+"printed-measure-<id>"`. A round on a group with the verdict `no_respaldada` lists in `falls` the ids its
+judge returned, copied as they are, and each is removed.
 
 **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
 question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor
@@ -191,6 +182,23 @@ the whole interrogation again on the changed note (a new audited copy and a new 
 in «Lo que no sé» as not interrogated, in words that name it. There is no third way: the engine records no
 question that an auditor did not ask.
 
+**Recorded or answered after the panel.** A printed measure recorded after the panel (one that fell and is
+recorded again has a new id) and a kind set by hand other than the one asked were asked of nobody
+(`printed_measure_not_asked`, `company_kind_not_asked`); an own cash or a share count recorded then has no
+question either (`mandatory_missing`). Each needs a question of its own, from the auditor whose turn it is:
+
+1. `valor report-tables` again if the run does not hold it yet, fix the note, `valor render-note` and
+   `valor check-note`.
+2. `F=$(mktemp -d)`, then `valor audit-copy "<note>" "<run file>" --out "$F/audit" --store
+   "<data folder>/valor.sqlite" --follow-up`: the note the auditors read, so that anchors stay, with the run
+   as it is now (`audit_copy_no_audited` if there is no audited note).
+3. Dispatch that auditor with `$F/audit` and the mandatory question alone. It returns a thesis and it.
+4. `valor audit-collect "$F/audit/returned.json" --auditor <A, B or C> --note "<note>"` adds the question to
+   its earlier return, keeping only what nobody was asked (`audit_collect_follow_up` if nothing is left or
+   it brings another question, `audit_collect_no_earlier` without an earlier return).
+5. Add the question to the record, answer it and have it judged, with a new judge's copy. A group may so
+   have more than one question, each on other measures.
+
 ## 4. Judge, separately
 
 For each answer that is not `no_lo_se`, build its brief with the engine, never by hand:
@@ -201,7 +209,7 @@ working folder), and prints `{"brief", "sha256"}`. It refuses a round that alrea
 (`judge_brief_ruled`) and a copy that is not a judge's. Then dispatch a **fresh** `value-judge` agent
 with only two paths: the judge's copy and the brief inside it. The judge reads the brief from the file: no
 prompt is written by hand. Nothing else: never the auditor's contrary thesis, never the path of the working
-folder or of an auditor's copy, never what you hope it rules. Keep its `verdict` (and `reason`) for the
+folder or of an auditor's copy, never what you hope it rules. Keep its `verdict` (and `reason`, and `falls` when it returns it) for the
 round, and write the `sha256` the command printed as the round's `brief_sha256`, together with the
 verdict. If the answer changes after its judge ruled, `valor interrogation` answers `judge_brief_stale`:
 remove `verdict`, `reason` and `brief_sha256` from the round, run `judge-brief` again and dispatch a new
@@ -242,7 +250,8 @@ A question you were told to record carries `"imposed": true`. In a round, `brief
    `valor share-count remove <id>`, `valor own-cash <company> remove <id>` or `valor printed-measure
    <company> remove <id>`; for the kind of company, `valor fetch <company> --kind auto`, or `--kind` with the
    right one), `valor fetch <TICKER>
-   --years 12` (not after a share count or an own cash), nor after a printed measure,
+   --years 12` (not after a share count or an own cash), which a removed printed measure does not need
+   either, then
    `valor report-tables <TICKER> --run "<run file>"` again (it drops section 11; it keeps the peers, the
    window and the category of the run, and lists them in `kept_from_run`), fix the note where its figures
    now say `missing:no_mapping` (after a share count, where the market capitalisation is now

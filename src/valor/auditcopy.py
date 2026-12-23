@@ -25,7 +25,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from valor.interrogation import cited_pages, page_source_text
+from valor.interrogation import audited_path, cited_pages, page_source_text
 from valor.notecheck import check_note, note_hash
 from valor.pdf import text as pdf_text
 from valor.runfile import check_path, load_run, sha256_file, write_json
@@ -140,10 +140,14 @@ def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> d
     def point_page(key: str, entry: dict[str, Any]) -> dict[str, Any]:
         kept = {k: v for k, v in entry.items() if k != "pdf_path"}
         name = _count_name(entry, key)
+        if name not in hashes:  # a removed record whose page could not be copied
+            return kept
         return {**kept, "text_path": str(folder / "sources" / f"{name}.txt"), "text_sha256": hashes[name]}
     judgements = run.get("judgements") or {}
     # the PDF of a count has no text file in the copy: not listed, so nothing points at a missing file
     kept = [point(d) for d in run.get("documents", []) if not _is_count_pdf(d, run)]
+    if removed := run.get("removed_measures"):
+        run = {**run, "removed_measures": [point_page("printed_measures", e) for e in removed]}
     return {**run, "documents": kept,
             "snapshots": [point(s) for s in run.get("snapshots", [])],
             "judgements": {**judgements, **{key: [point_page(key, c) for c in judgements.get(key, [])]
@@ -176,9 +180,12 @@ def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
         db.close()
 
 
-def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None) -> dict[str, Any]:
+def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None,
+               follow_up: bool = False) -> dict[str, Any]:
     """Make the copy in ``out``; the manifest of what is in it. It is built in a temporary folder beside
-    ``out`` and renamed at the end: whatever fails, nothing is left where the copy was to go."""
+    ``out`` and renamed at the end: whatever fails, nothing is left where the copy was to go. A
+    ``follow_up`` copy, for what was recorded or answered after the panel, holds the note the auditors read,
+    on which their questions are anchored, with the run as it is now."""
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise AuditCopyError("audit_copy_not_empty", f"{out} exists and is not an empty folder: the copy "
                              "goes in a new one")
@@ -202,6 +209,9 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
     if original.get("run_sha256") != sha256_file(run_path):
         raise AuditCopyError("run_changed_since_check", "the run file is not the one check-note checked "
                              "the note against (its hash differs): run check-note again")
+    if follow_up and not audited_path(note).is_file():
+        raise AuditCopyError("audit_copy_no_audited", f"{audited_path(note)} is not there: a follow-up adds "
+                             "to an interrogation that was made")
     out.parent.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(dir=out.parent, prefix=f".{out.name}.", suffix=".tmp"))
     try:
@@ -216,7 +226,13 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
         hashes = {}
         for key, entry in _cited(run):
             hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)
-        (work / note.name).write_bytes(note.read_bytes())
+        for entry in run.get("removed_measures", []):  # an answer already judged may stand on one
+            try:
+                name = _count_name(entry, "printed_measures")
+                hashes[name] = _copy_count_page(entry, texts, seen, "printed_measures")
+            except AuditCopyError:
+                pass  # its PDF is gone or odd: nothing of it travels
+        (work / note.name).write_bytes((audited_path(note) if follow_up else note).read_bytes())
         shutil.copyfile(checked, check_path(work / run_path.name))
         if store is not None:
             (work / "data").mkdir()
@@ -227,7 +243,7 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
                           {d["url"]: d["id"] for d in run.get("documents", []) if d.get("url")})
         write_json(work / run_path.name, _pointing_at(run, work, hashes))
         again = check_note(text, _pointing_at(run, work, hashes))
-        if not again.ok:
+        if not follow_up and not again.ok:
             first = again.findings[0]
             raise AuditCopyError("audit_copy_check_failed", "the note does not pass check-note in the copy "
                                  f"(line {first.line}: {first.message}): the copy is not what was checked")
@@ -238,7 +254,7 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
                     "store": "data/valor.sqlite" if store is not None else None,
                     "read_only_commands": f"valor --copy {shlex.quote(str(out))} <command> ..."
                     if store is not None else None,
-                    "files": files}
+                    "files": files, **({"follow_up": True} if follow_up else {})}
         write_json(work / MANIFEST, manifest)
         if out.exists():
             out.rmdir()  # the empty folder it was asked to fill
