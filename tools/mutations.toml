@@ -36252,3 +36252,19 @@ old = '''it can come out above it'''
 new = '''it will be below it'''
 tests = ["tests/test_skill_real_estate.py"]
 note = "the operating yield is said to be always under the appraiser's"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/interrogation.py"
+old = "elif squash(q.get(\"withdrawn\") or \"\") not in"
+new = "elif squash(q[\"withdrawn\"]) not in"
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a claim withdrawn without its words crashes"
+
+[[mutation]]
+task = "re-7"
+file = "src/valor/auditcollect.py"
+old = "if any(not i or (i[\"kind\"] in FROZEN and not i.get(\"asked\")) for i in items):"
+new = "if any(not i for i in items):"
+tests = ["tests/test_delivery_real_estate.py"]
+note = "a question that does not say what it asked is collected"

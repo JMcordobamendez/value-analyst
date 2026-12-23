@@ -351,6 +351,29 @@ def test_a_verdict_that_names_no_record_removes_none(aapl_world, tmp_path, capsy
     assert again(debts(5, 6))[:2] == (0, [])
 
 
+@pytest.mark.parametrize("withdrawn", [None, "absent"])
+def test_a_claim_that_ends_unknown_and_says_nothing_withdrawn_is_named(aapl_world, tmp_path, capsys,
+                                                                       withdrawn):
+    q = printed_question(rounds=[backed("no_lo_se", None)], asked=[5])
+    if withdrawn == "absent":
+        del q["withdrawn"]
+    again = holding(aapl_world, tmp_path, capsys, [q], debts(5))
+    code, found, out = again(debts(), removed_measures=[{"id": 5, "group": "debt"}])
+    assert (code, found) == (1, ["withdrawn_missing"]), out
+
+
+def test_the_guide_and_the_judge_say_what_to_do_with_falls_and_with_a_removed_page():
+    plugin = Path(__file__).parents[1] / "plugin"
+    guide = " ".join((plugin / "skills/value-analyst/references/interrogation.md").read_text("utf-8").split())
+    assert "write `falls` only as the judge returned it" in guide
+    assert "if it left it out, dispatch another judge" in guide
+    assert "`[]` if it named none" not in guide
+    assert "change that evidence and give the answer to a new judge" in guide
+    judge = " ".join((plugin / "agents/value-judge.md").read_text("utf-8").split())
+    assert "or because the evidence in the brief disproves it" in judge
+    assert "never a measure only because the answer does not cite it" in judge
+
+
 def kind_run(kind):
     return {"company_kind": [{"id": 1, "kind": kind[0], "also": kind[1]}]}
 

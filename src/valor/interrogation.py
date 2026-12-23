@@ -865,7 +865,7 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
         if unknown is None:
             problems.append(Problem("section_10_missing", f"questions[{q['id']}]", "the note has no section "
                                                                                   "10 «Lo que no sé»"))
-        elif squash(q["withdrawn"]) not in squash(unknown.body(note)):
+        elif squash(q.get("withdrawn") or "") not in squash(unknown.body(note)):
             problems.append(Problem("withdrawn_not_in_section_10", f"questions[{q['id']}]",
                                     "what the question withdrew is not written in section 10 «Lo que no sé»"))
     body = outside_10_and_11(note)

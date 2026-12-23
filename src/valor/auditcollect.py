@@ -52,7 +52,9 @@ def audit_collect(source: Path, auditor: str, note: Path) -> dict[str, str]:
         raise VerbatimError("audit_collect_not_audited", "the note of this copy is not the one the auditors "
                                                          "read: its return would replace their panel; what "
                                                          "was recorded or answered later takes a copy made "
-                                                         "with `audit-copy --follow-up`")
+                                                         "with `audit-copy --follow-up`, and a new panel "
+                                                         "takes the present note copied to the .audited.md "
+                                                         "first")
     for q in ret["questions"]:
         if item := q.get("mandatory"):
             whose = "ABC"[turn_of(item["kind"], item["id"])]

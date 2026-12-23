@@ -40,10 +40,11 @@ the evidence.
 
 A brief with a section «Measures asked» is a question on a group of printed measures. Open the page of every
 measure it lists (`sources/printed-measure-<id>.txt`), whether the answer cites it or not. When your verdict
-is `no_respaldada`, and only then, add `falls`: the ids, taken from that section, of the measures whose page
-does not support them, and only those; `[]` when each page supports its measure and it is the answer that
-does not do. A brief with a section «Kind asked» asks whether the company is of that kind: rule on that
-kind, whatever the note calls the company.
+is `no_respaldada`, and only then, add `falls`: the ids, taken from that section, of the measures that do
+not stand, because their page does not show them or because the evidence in the brief disproves it; never a
+measure only because the answer does not cite it. `[]` when none fails and it is the answer that does not
+do. A brief with a section «Kind asked» asks whether the company is of that kind: rule on that kind,
+whatever the note calls the company.
 
 Return one JSON object and nothing else, with no digits in the reason:
 

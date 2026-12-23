@@ -439,6 +439,7 @@ def test_a_copy_that_is_not_a_follow_up_cannot_replace_the_panel_once_the_note_h
     kept = (case.folder / "evidence" / "auditor-A.json").read_bytes()
     code, out = collect(case, copy, "A")
     assert code == 1 and out["error"] == "audit_collect_not_audited", out
+    assert "a new panel takes the present note copied to the .audited.md first" in out["message"]
     assert (case.folder / "evidence" / "auditor-A.json").read_bytes() == kept
 
 
@@ -492,3 +493,11 @@ def test_a_round_that_ends_unknown_may_quote_what_was_removed(case):
     case.rewritten = True
     case.build(unknown=(DROPPED,))
     assert case.interrogate() == []
+
+
+def test_a_hand_written_follow_up_that_does_not_say_what_it_asked_is_refused(case):
+    """One mandatory question alone, without the engine's ``asked``: nothing else would refuse it."""
+    copy, data = returning(case, [entry(DEBT)])
+    (copy / "returned.json").write_bytes(data)
+    code, out = collect(case, copy, "A")
+    assert code == 1 and out["error"] == "audit_collect_follow_up", out

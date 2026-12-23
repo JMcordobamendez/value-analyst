@@ -81,9 +81,10 @@ what was asked (`asked`, and for a group `listed`, a line for each measure): cop
 `evidence/` as it is, or `valor interrogation` answers `mandatory_unasked`. The pages of an entry are in
 each copy as `sources/printed-measure-<id>.txt`, and an answer quotes them with `"source":
 "printed-measure-<id>"`. A round on a group with the verdict `no_respaldada` lists in `falls` the ids its
-judge returned, copied as
-they are (`[]` if it named none), and each is removed. A question none of whose measures is in force any more
-stays in the record as it is.
+judge returned, and each is removed: write `falls` only as the judge returned it (`[]` included); if it left
+it out, dispatch another judge, and never put `[]` in its place. A question none of whose measures is in
+force any more stays in the record. When the figures of a question are gone and its last answer quotes their
+page (`evidence_not_backed`), change that evidence and give the answer to a new judge.
 
 **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
 question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor
