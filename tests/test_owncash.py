@@ -695,7 +695,10 @@ def test_an_own_cash_after_the_number_of_a_note_is_read_where_the_mark_is_proven
              [Page(title="Cash", years=None, note=filler, rows=((line, None, None),)),
               Page(title="Assets", years=None, note=filler, rows=(proof,))])
     pdf = make_pdf(tmp_path / "noted.pdf", pages)
-    row = add(store, pdf, amount="493846", scale="units", quotes=[line])
+    try:
+        row = add(store, pdf, amount="493846", scale="units", quotes=[line])
+    except OwnCashError as exc:
+        pytest.fail(f"refused: {exc.code}: {exc}")
     assert row.amount == Decimal("493846")
 
 

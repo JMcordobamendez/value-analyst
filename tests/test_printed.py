@@ -798,3 +798,12 @@ def test_a_definition_that_holds_the_figure_and_is_part_of_its_quotation_is_refu
         refused(store, report, "printed_measure_definition_not_text", "average_debt_cost", **record)
     else:
         accepted(store, report, "average_debt_cost", **record)
+
+
+def test_a_printed_figure_refused_for_a_mark_nobody_proves_says_so(store, tmp_path):
+    line = "Value change of the properties Note 7 493,846"
+    noted = make_pdf(tmp_path / "noted.pdf", [Page(title="Result", years=None, note=NOTE,
+                                                   rows=((line, None, None),))])
+    said = refused(store, noted, "printed_measure_figure_not_quoted", "fair_value_change", value="493846",
+                   scale="thousands", page=1, quotes=[line], effect="raises")
+    assert "neither page 1 nor the rest of the document proves that the comma" in said

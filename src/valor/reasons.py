@@ -472,6 +472,7 @@ DERIVED_NAMES_ES = {
     "average_invested_capital": "Capital invertido medio",
     "ebit_ltm": "EBIT de los últimos doce meses", "ev_ebit_ltm": "VE / EBIT de los últimos doce meses",
     "eps_diluted_avg3": "BPA diluido medio de 3 años", "fcf_before_split": "FCF antes de la separación",
+    "fcf_yield_ltm": "Rentabilidad del FCF de los últimos doce meses",
     "net_profit_ltm": "Beneficio neto de los últimos doce meses",
     "per_cap_ltm": "PER sobre la capitalización de los últimos doce meses",
 }

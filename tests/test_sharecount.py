@@ -1103,7 +1103,10 @@ def test_a_treasury_page_that_proves_no_mark_takes_the_one_of_the_report(store, 
     held = "Treasury shares held at the close 911,241"
     pdf = make_pdf(tmp_path / "m5.pdf", [ISSUED_PAGE, Page(title="Treasury", years=None, note=PROSE_NOTE,
                                                            rows=((held, None, None),))])
-    count = _add(store, pdf, treasury=911_241, treasury_page=2, quotes=[GOOD["quotes"][0], held])
+    try:
+        count = _add(store, pdf, treasury=911_241, treasury_page=2, quotes=[GOOD["quotes"][0], held])
+    except ShareCountError as exc:
+        pytest.fail(f"refused: {exc.code}: {exc}")
     assert count.outstanding == 141_331_634 - 911_241
 
 

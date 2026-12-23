@@ -6058,8 +6058,8 @@ note = "I4: the report does not explain the judged lease principal"
 [[mutation]]
 task = "final"
 file = "src/valor/latest.py"
-old = '        "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases)}'
-new = '        "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev)}'
+old = 'mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases))}'
+new = 'mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev))}'
 tests = ["tests/test_latest.py"]
 note = "m2: the LTM yield goes back to dividing by the EV without leases"
 
@@ -35796,8 +35796,8 @@ note = "an analysis without the bridge group has no bridge table"
 [[mutation]]
 task = "re-2"
 file = "src/valor/printed.py"
-old = "check_quoted(part.figure.replace(\",\", \"\"), [MINUS.sub(\"(\", q) for q in held[part.page]], part.page, marks)"
-new = "check_quoted(part.figure.replace(\",\", \"\"), [MINUS.sub(\"(\", q) for p in held for q in held[p]], part.page, marks)"
+old = "[MINUS.sub(\"(\", q) for q in held[part.page]]"
+new = "[MINUS.sub(\"(\", q) for p in held for q in held[p]]"
 tests = ["tests/test_printed.py"]
 note = "a figure is printed in a passage of its own page"
 
@@ -35860,8 +35860,8 @@ note = "the refusal does not say where the text of the page is seen"
 [[mutation]]
 task = "re-10"
 file = "src/valor/printed.py"
-old = "if words < MIN_DEFINITION_WORDS or said(definition)"
-new = "if said(definition)"
+old = "if words < MIN_DEFINITION_WORDS or cut_short or said(definition)"
+new = "if cut_short or said(definition)"
 tests = ["tests/test_printed.py"]
 note = "a row of figures is taken as a definition"
 
@@ -35928,3 +35928,197 @@ old = "unit=f\" M {analysis['currency']}\" if amount else \"\")"
 new = "unit=\"\")"
 tests = ["tests/test_keyfigures_real_estate.py"]
 note = "an amount among percentages has no unit"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''
+if own or reads(frozenset()) == reads(MARKS):'''
+new = '''
+if own:'''
+tests = ["tests/test_sharecount.py"]
+note = "the whole document is read when nothing depends on it"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''
+if own or reads(frozenset()) == reads(MARKS):'''
+new = '''
+if reads(frozenset()) == reads(MARKS):'''
+tests = ["tests/test_sharecount.py"]
+note = "the document overrides the proof of the page"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''
+return document if len(document) == 1 else frozenset()'''
+new = '''
+return document'''
+tests = ["tests/test_sharecount.py"]
+note = "a document that proves both marks gives both"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''
+marks = marks_for(pdf, page, lambda marks: _figures(layout, quotes, marks))'''
+new = '''
+marks = _proven_marks(layout)'''
+tests = ["tests/test_sharecount.py"]
+note = "a share count does not take the mark of the document"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/owncash.py"
+old = '''
+marks=quoted_marks(pdf, page, quotes),'''
+new = '''
+marks=(),'''
+tests = ["tests/test_owncash.py"]
+note = "an own cash is read with no mark"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''
+marks = {page: quoted_marks(pdf, page, held[page]) for page in held}'''
+new = '''
+marks = {page: () for page in held}'''
+tests = ["tests/test_printed.py"]
+note = "a printed figure is read with no mark"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''
+_only_negative(f.figure, held[f.page], marks[f.page])'''
+new = '''
+_only_negative(f.figure, held[f.page], ())'''
+tests = ["tests/test_printed.py"]
+note = "the printing after a note number does not count against a negative one"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''
+if len(document) > 1:'''
+new = '''
+if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "a refusal does not say the document prints both marks"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = '''
+carries on: quote a sentence of the text that gives them{why}")'''
+new = '''
+carries on: quote a sentence of the text that gives them")'''
+tests = ["tests/test_sharecount.py"]
+note = "a refused count does not say a mark is unproven"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/owncash.py"
+old = '''
+why=lambda: why_unproven(pdf, page, printed, quotes))'''
+new = '''
+why=None)'''
+tests = ["tests/test_owncash.py"]
+note = "a refused own cash does not say a mark is unproven"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''
+lambda: why_unproven(pdf, part.page, printed, quotes))'''
+new = '''
+None)'''
+tests = ["tests/test_printed.py"]
+note = "a refused printed figure does not say a mark is unproven"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''
+or cut_short or said(definition)'''
+new = '''
+or said(definition)'''
+tests = ["tests/test_printed.py"]
+note = "the sentence of the figure cut short is a definition"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/printed.py"
+old = '''
+cut_short = holds and any('''
+new = '''
+cut_short = any('''
+tests = ["tests/test_printed.py"]
+note = "any passage of the quotation is refused as definition"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/citations.py"
+old = '''
++ pieces[level + 1].count("%") + 2'''
+new = '''
++ 2'''
+tests = ["tests/test_pagequote.py"]
+note = "the window has no room for the spaces of percent signs"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/report.py"
+old = '''
+if label.startswith(SHARES_GROWTH)
+'''
+new = '''
+if False
+'''
+tests = ["tests/test_report_real_estate.py"]
+note = "one year of change is a mean in the gaps and references"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/metrics/real_estate.py"
+old = '''
+"fcf_before_split", "fcf_yield_ltm",  #'''
+new = '''
+#'''
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the interim cash flow before leases is shown to a property company"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/latest.py"
+old = '''
+for name in RULED_OUT & ltm.keys():'''
+new = '''
+for name in ():'''
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the last twelve months keep the ruled lines"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/latest.py"
+old = '''
+        "fcf_yield_ltm": (missing("fcf_yield_ltm", KIND_RULE, Status.NOT_MEANINGFUL)
+                          if kind_in(company).kind != "general" else'''
+new = '''
+        "fcf_yield_ltm": (missing("fcf_yield_ltm", KIND_RULE, Status.NOT_MEANINGFUL)
+                          if False else'''
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the yield of the latest market is not ruled out"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/report.py"
+old = '''
+for label, cell, kind in lines if not ruled_row([cell])]'''
+new = '''
+for label, cell, kind in lines]'''
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the ruled lines of the last twelve months are rows of dashes"
