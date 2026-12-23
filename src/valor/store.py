@@ -268,8 +268,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS printed_measure_active ON printed_measure (com
     WHERE removed_at IS NULL;
 """
 
+# The treasury shares are often printed on another page than the ordinary ones. NULL: the same page.
+SCHEMA_V9 = """
+ALTER TABLE share_count ADD COLUMN treasury_page INTEGER;
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                         SCHEMA_V8]
+                         SCHEMA_V8, SCHEMA_V9]
 
 
 def _code(value: str | None) -> str | None:

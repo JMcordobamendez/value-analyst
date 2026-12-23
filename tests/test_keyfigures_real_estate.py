@@ -108,7 +108,7 @@ def test_the_first_page_of_a_mixed_company(insur):
     shown = list(figures(page).values())
     assert shown[0] == "—"  # no quote
     assert shown[1:] == ["31,5 % P½J", "4,4x P½J", "2,6x P½J", "52,3 % P½J", "5,4 % P½J", "4,5 % P½J",
-                         "14,7 % P½J", "19,7 % P½J", "20,0 P½J", "-0,4 % P½J"]
+                         "14,7 % P½J", "19,7 % P½J", "20,0 M EUR P½J", "-0,4 % P½J"]
     assert "ROCE" not in page and "FCF" not in page
 
 
@@ -118,7 +118,7 @@ def test_the_first_page_of_an_owner():
         NTA, *SHARED,
         "Rentabilidad operativa sobre VE (tras gastos generales)", "Resultado operativo / inmuebles",
         "Reparto / beneficio EPRA", "Ocupación",
-        "Acciones diluidas, variación anual media (2024-2025)",
+        "Acciones diluidas, variación anual (2024-2025)",
         "Valor neto de los activos por acción, según la empresa"]
     shown = figures(page)
     assert shown[NTA].startswith("0,8x")
@@ -128,7 +128,7 @@ def test_the_first_page_of_an_owner():
     assert shown["Resultado operativo / inmuebles"].startswith("3,5 %")
     assert shown["Reparto / beneficio EPRA"].startswith("79,4 %")
     assert shown["Ocupación"].startswith("95,6 %")
-    assert shown["Acciones diluidas, variación anual media (2024-2025)"].startswith("10,4 %")
+    assert shown["Acciones diluidas, variación anual (2024-2025)"].startswith("10,4 %")
     assert shown["Valor neto de los activos por acción, según la empresa"].startswith("15,36")
     assert footnote(page, "Ocupación") == [
         "así la mide la empresa: «Leased area over lettable area»"]
@@ -188,7 +188,7 @@ EXTENDED = ("Después del cierre se ha alargado hasta 2030 el vencimiento de 28,
             "lo que vence en tres años es el 40,3 % P½J")
 TWO_DEBTS = ("La empresa da una deuda neta de 137,3 M EUR P½J; estas tablas usan una deuda neta de 151,3 "
              "M EUR P½J (deuda menos caja)")
-ROW_2 = ". La segunda cifra usa la suya"
+ROW_2 = ". La fila «Deuda neta / valor de los inmuebles, según la empresa» usa la suya"
 PROMOTION = "Rentabilidad de la promoción, sin ventas de suelo ni locales"
 
 
@@ -238,7 +238,7 @@ def test_a_change_of_value_above_the_profit_says_what_is_left_without_it(pretax,
 
 
 def test_a_company_in_net_cash_is_not_said_to_give_a_net_debt():
-    ours = "estas tablas usan una deuda neta de 3.752,6 M EUR P½J (deuda menos caja). La segunda"
+    ours = "estas tablas usan una deuda neta de 3.752,6 M EUR P½J (deuda menos caja). La fila «Deuda neta"
     found = merlin_with(entry("company_net_debt", 2025, -5_000))
     assert [n for n in found if n.startswith(f"La empresa da una caja neta de 5,0 M EUR P½J; {ours}")]
     found = merlin_with(entry("company_net_debt", 2025, -300_000), entry("total_debt", 2025, 1_000_000))
@@ -302,7 +302,8 @@ def test_the_return_of_the_development_says_what_it_divides_by(insur):
                                   "inmuebles estén a valor razonable"),
     ("printed_measure", "cifra copiada del informe anual"),
     ("total_debt_below_tags", "la deuda total copiada del informe es menor que la que etiqueta el informe"),
-    ("tag_sign_differs", "el signo de la etiqueta es el contrario al de la cifra copiada del informe"),
+    ("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
+                         "se usa la que está impresa en el informe anual"),
     ("tag_amount_differs", "la cifra etiquetada no coincide con la copiada del informe")])
 def test_a_recorded_figure_is_always_one_copied_from_the_report(code, said):
     assert reasons.cell_sentence(code) == said

@@ -35,14 +35,15 @@ its basis in its label. The first page changes only for the latest year's figure
 
 - Record it from the annual report only: one figure, that of the latest fiscal year (an earlier year only
   when the note argues from it), with one command. The page's own words go in each quotation (one to three, each of at least three words, not only
-  numbers) and the digits are as printed:
+  numbers) and the digits are typed without marks of thousands:
   `valor own-cash ACME --fiscal-year 2025 --amount 310 --scale millions --pdf /path/to/annual-report.pdf --page 4 --quote "Own cash excluding cash held for clients 310" --reason "note on cash and cash equivalents: the company states its own cash apart from the cash held for its clients" --url "https://example.com/annual-report.pdf" --published 2026-01-31`
   When the PDF came from the web, always pass `--url` and `--published`, as for a share count.
-- `--amount` is the figure as the page prints it, in the scale you give (310 with `--scale millions` is 310
-  million): digits and at most one decimal point. A figure the page splits with a plain space cannot be
-  quoted as it stands: quote a sentence of the text that writes it whole. The engine refuses a quotation
-  that is not on the page (`own_cash_quote_not_on_page`) and an amount that no quotation prints
-  (`own_cash_amount_not_quoted`).
+- `--amount` is in the scale you give (310 with `--scale millions` is 310 million): digits and at most one
+  decimal point, without marks of thousands. A page that prints «31,400» is typed 31400, because a figure that
+  reads two ways is refused (the same figure as a part of a printed measure is `31400@42`). A figure the page
+  splits with a plain space cannot be quoted as it stands: quote a sentence of the text that writes it whole.
+  The engine refuses a quotation that is not on the page (`own_cash_quote_not_on_page`) and an amount that no
+  quotation prints (`own_cash_amount_not_quoted`).
 - How to quote it is as for a share count: a sentence of the text, or a table row read up to and including
   its figure; never a column of figures whose labels are on other lines.
 - It is your judgement, not an engine figure: the tables mark it with a J and the note says so wherever it
@@ -65,6 +66,8 @@ the latest annual report, read through the PDF path (`valor pdf-fetch`, `valor p
 - Record it with one command, the page's own words in each quotation (each of at least three words, not
   only numbers):
   `valor share-count ACME --pdf /path/to/annual-report.pdf --page 4 --ordinary 120000000 --treasury 1500000 --as-of 2025-12-31 --quote "Ordinary shares issued and fully paid 120,000,000" --quote "Treasury shares held by the company 1,500,000" --reason "share capital note, at the close of the year" --url "https://example.com/annual-report.pdf" --published 2026-01-31`
+  Treasury shares printed on another page than the issued ones: add `--treasury-page <N>` to that command and
+  quote each figure from its own page.
   When the PDF came from the web, always pass its address (`--url`, the address it was downloaded from) and the
   date it was published (`--published`): the engine then stores the report with them and its text (the
   sources table shows the address, the date and «oficial»); without them no document is stored: the count

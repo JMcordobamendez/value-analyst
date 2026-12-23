@@ -1,0 +1,37 @@
+Pieces that `note.md` takes for a property company. Each goes at the end of the section it names, under its own
+heading, except the first. The text in English stays out of the note.
+
+In section 4, «la rentabilidad del capital» is here the yield on the property against the cost of the debt.
+The rows that the general tables say are left out by rule are not looked for, and the `fcf_bridge` and `compare`
+markers are deleted. In «Último periodo» of the summary the change of EBIT holds changes of value: give instead
+the change of the rents (and, if it also develops, of the homes delivered), quoted from the interim report.
+
+**Resumen**, in place of the line «De qué depende»:
+
+De qué depende: <<en una o dos frases: qué tiene que pasar con las rentas (y con las ventas de viviendas, si también promueve) y con el coste de la deuda que vence, y el dato que avisaría primero>>.
+
+**Section 1**
+
+### Los inmuebles
+
+<<Qué tiene, dónde y para quién: tipo de edificio, ciudades, los primeros inquilinos, con pasajes citados. Qué parte está alquilada, qué parte en obras y qué parte es suelo. Quién gestiona y cómo cobra. Régimen fiscal (SOCIMI o general) y qué lo haría perder. Las cifras de cartera, dentro de la cita o con su referencia; la base de la ocupación, dicha.>>
+
+**Section 4**, after the general tables
+
+### Rentas, deuda y valor
+
+{{valor-table:metrics_real_estate}}
+
+{{valor-table:printed_measures}}
+
+<<El valor: quién tasa, cada cuánto y con qué rentabilidades exigidas; a cuánto se vendieron los inmuebles del año frente a su última tasación; qué dice la propia empresa que pasa si la rentabilidad exigida sube.>> [juicio: inmuebles.valoracion=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
+
+<<La deuda: lo que vence en tres años y a qué tipo está, lo que pagó la empresa en su última emisión, coberturas, compromisos con los bancos, quién responde de cada préstamo y qué parte no se sabe; deuda de los negocios conjuntos y avales. Si la deuda neta de la empresa no es la del motor, las dos y la diferencia.>> [juicio: inmuebles.deuda=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
+
+<<Lo que queda para el accionista: lo que cuesta mantener la renta según la empresa y según las cuentas; de dónde sale el dividendo; las acciones emitidas en la década, a qué precio frente al valor neto de los activos, y qué fue después de lo que gana cada acción.>> [juicio: inmuebles.reparto=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
+
+**Section 9**
+
+### Del beneficio a lo que se repite
+
+<<Qué parte del resultado del año es revalorización, venta de inmuebles o resultado de negocios conjuntos, partida a partida con su referencia. Si la empresa publica EPRA Earnings o un FFO propio, qué suma y qué quita, y cuáles de esos ajustes vuelven todos los años; si no lo publica, se dice que no se sabe y no se calcula. Si cambió de criterio contable, desde qué año y qué cifras dejan de ser comparables.>>

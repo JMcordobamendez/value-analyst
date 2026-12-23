@@ -134,6 +134,15 @@ live steps (installation check, `valor` on the `PATH`, the bench with models, th
 Task 18 of `docs/superpowers/plans/2026-10-30-value-analyst-plan4-skill.md`; nothing here has been run on
 a machine with Claude Code yet.
 
+### European property companies
+
+An ESEF company that owns property (Merlin), or that builds homes and also rents (Grupo Insur), has its own kind:
+`valor fetch` tells it by the balance, or `--kind developer --also property_owner` sets it. Its first page shows the
+value of the property, its debt over that value and what the rents pay, and no FCF yield, ROCE or FFO. The figures
+the tags do not carry are recorded from the page of the accounts with `valor printed-measure`, each with its
+quotation. US property companies, pure developers and comparisons between them are later phases
+(`docs/decisions/0017-kinds-of-company-and-recorded-measures.md`).
+
 The skill and its auditors call `valor`, so it must be on the `PATH` of the Claude Code session: start
 Claude Code with `export PATH=~/Software/Repos/value-analyst/.venv/bin:$PATH` (or install the engine with
 `pipx install -e ~/Software/Repos/value-analyst`); the skill checks it first with `valor status`.

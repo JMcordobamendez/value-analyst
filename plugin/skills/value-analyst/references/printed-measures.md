@@ -1,0 +1,124 @@
+# Measures you record from the page
+
+The debt of a property company, what its profit owes to appraisals, its net asset value or its occupancy are either
+untagged or tagged in a way that misleads. The engine takes them only from a page, with the passage that prints them,
+and marks them as printed.
+
+## Recording one
+
+    valor printed-measure <company> --measure <id> --fiscal-year <year> --value <figure>
+      --scale <units|thousands|millions|billions> --pdf <path> --page <N> --quote "<line as printed>"
+      [--definition "<passage that defines it>" --definition-page <N>] [--url "<address>" --published <date>]
+      --reason "<why this figure and not another>"
+
+- A figure is typed without marks of thousands, with at most a decimal point, whatever the page does: «64.250»
+  and «31,400» are refused as ambiguous: type `64250@41` or `31400@42` in a part, 31400 after `--value`. No
+  sign is typed.
+- A percentage (`average_debt_cost`, `ltv`, `occupancy`, `development_margin`) is the number before the sign,
+  3.15 for «3.15 %», and takes no `--scale`; `nav_per_share` takes none either.
+- `--negative` when the figure is a loss or a net cash (`company_net_debt`, `epra_earnings`, `rent_result`,
+  `development_result`, `development_margin`).
+- `--effect raises|lowers|absent` for `fair_value_change`, `jv_result_in_operating_result`,
+  `disposal_and_bargain_gains` and `development_one_off_sales`; `absent` takes `--page` and a passage: no
+  `--value`, no `--scale` and no definition.
+- `--part`, two to eight times, in place of `--value` and `--page`, for a figure printed in pieces (the debt due in
+  the next three years, for one), each with its page and passage: `--part "31400@42"`. The engine adds; you do
+  not. Where the tables use different units, each part says its own: `"205000@42:thousands"`,
+  `"40@43:millions"`.
+- `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
+  `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
+  `nav`, `nav_per_share`, `occupancy`, `development_inventory` and `order_book`.
+- `nav` and `nav_per_share` require `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`; `nav`
+  also requires `--holders parent|all`, and no other measure takes it. The price buys the parent's part: record
+  the figure attributable to the parent when it is printed, often in a footnote.
+- `--later "<figure>@<page>"`, `--later-quote`, `--later-page` and `--later-until <year>`, for `debt_due_3y`:
+  a debt inside the figure whose maturity was extended after the close beyond the three years (if the new date
+  is still within them, there is nothing to say). Look in the note of subsequent events and in that of the
+  debt. Its figure has to be in a `--quote` and the new year in `--later-quote`.
+- `--url` (the address the PDF was downloaded from) with `--published`: always, in every record of a PDF that
+  came from the web. It is what stores the text of the report: if no record of that PDF carries it, the note
+  cannot quote its pages (`valor check-note` gives `citation_text_missing`). The note cites them as
+  `«…» [cita: <pdf_sha256>, p. <N>]`, with the sha256 as the sources table shows it and N the page of the PDF.
+- The rules of a passage are those of a share count. A refusal says what to fix; never trim a passage to pass.
+- A table row with fewer than three words is refused alone: quote it together with the header or the rows printed
+  just above it, as one passage that runs as the page does.
+- A refused quotation: `valor pdf-text "<pdf>" --page <N>` prints the page as it is compared. A page of two
+  columns comes interleaved: quote one line.
+- To take one back: `valor printed-measure <company> remove <id>`, then `valor report-tables` again.
+
+`epra_earnings`, `shareholder_distributions` and `diluted_shares` need no definition; `diluted_shares` goes in
+the scale the page prints its count in.
+
+Two examples, of an invented company:
+
+    valor printed-measure ACME --measure total_debt --fiscal-year 2025 --value 812300 --scale thousands \
+      --pdf /path/to/accounts.pdf --page 41 --quote "Total financial liabilities at amortised cost 812,300" \
+      --reason "total of the debt note, accrued interest included; nominal 815,900"
+
+    valor printed-measure ACME --measure debt_due_3y --fiscal-year 2025 --scale thousands \
+      --part "31400@42" --part "52100@42" --part "205000@42" --pdf /path/to/accounts.pdf \
+      --quote "Principal by year of maturity Loans Bonds Total 2026 31,400 - 31,400 2027 12,100 40,000 52,100" \
+      --quote "Principal falling due in the third year 2028 5,000 200,000 205,000" \
+      --reason "principal by year of maturity, note of the debt"
+
+## The order
+
+This is the order of a property company. An ordinary company records only `total_debt`, and only where step 3
+of the workflow says.
+
+1. **`total_debt`**, for the latest year and the one before. It is the only debt the engine will use here. Take the
+   total of the note of financial liabilities, **without lease liabilities**: bank loans, bonds, notes, credit
+   lines and accrued interest, current and not. **Not** trade payables, tenants' deposits or derivatives, even if a line called «Total debt» holds them. Check that it is the sum
+   of its table, and look at the balance sheet for a debt line the note leaves out. The nominal amount goes in
+   `--reason`.
+2. **The three items of the operating result**, for the two latest years:
+   `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains` (property and other fixed assets sold,
+   a company bought below its book value). `--effect raises` if it increased the operating result, `lowers` if it reduced it. Read it in the income
+   statement and never in the tag. If the item is below the operating result or does not exist, `--effect absent` with the
+   passage that shows it. Each of the three is recorded with its effect or as `absent`: a missing one is a gap,
+   never zero, and `property_operating_result` is then not computed.
+3. The rest of the list of your reference.
+
+**Do not override the debt lines** of these companies: an override replaces a line and leaves the rest of the debt out.
+
+## Which figure
+
+Often more than one page prints something that could be taken.
+
+- `total_debt`: at amortised cost, from the note of the accounts.
+- `debt_due_3y`: principal by year of maturity, from the note of the debt. Its table by year often starts in
+  the second year: the first is the current debt that really falls due within twelve months (not loans shown as
+  current that fall due later). A table of undiscounted contractual flows includes interest: use it only when
+  there is no other, and say it in `--reason` and in the note. Look for a second table before taking the first.
+- `ltv`: the company's own, on the consolidated perimeter. Another that it headlines is said in the note, with
+  its page.
+- `jv_net_debt_share`: an amount, the company's part of the net debt of its joint ventures.
+- `development_result`: the operating result of the development segment (before financial result and tax),
+  with its sales of land and whole premises inside; not its net margin, its profit before tax or its net profit.
+- `rent_result`: what the rents leave before financial result and tax, without changes of value and without
+  gains on sales of property: the segment's adjusted EBITDA when the report prints it.
+- `development_margin`: homes only, after selling costs (the net margin), not the gross one.
+- A `--definition` says what is counted and what is not: a sentence of five words or more, never one of the
+  `--quote` of the record. Only one goes in: what a second footnote says goes in `--reason`.
+
+## Before recording
+
+1. **Which company.** The parent also publishes its own accounts, without its subsidiaries. The consolidated ones say
+   «consolidated» on the statement itself, not only on the cover.
+2. **Which year, and which version of it.** After a change of accounting policy the comparative year is restated: take both
+   years from the latest report.
+3. **Which perimeter.** Consolidated, or with the company's share of its joint ventures? Never one over the other.
+4. **Is it printed twice?** Search the report for the same measure. Two values: choose one, and say the other and its page in
+   `--reason` and in the note.
+5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé».
+
+## Using one
+
+- The note names it as the company's: «valor neto de los activos según la empresa», with its definition at the first mention.
+- `{{valor:printed.<id>:<year>}}` writes the figure. The table `printed_measures` shows them all.
+- The answer of `valor printed-measure` may carry `checks`, which block nothing. `tag_sign_differs` and
+  `tag_amount_differs`: the tagged accounts and the page disagree. `total_debt_below_tags`: the total you recorded is below the tagged
+  debt, so a line may be missing. Read the page again; if it is right, it stands: with `tag_sign_differs`,
+  when the effect you typed is the one the page shows, change nothing.
+- A total of debt due that is larger than `total_debt` of the same year stops as `due_exceeds_total`: one of
+  the two was read from another perimeter or year.

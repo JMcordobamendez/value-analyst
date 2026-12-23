@@ -52,9 +52,14 @@ def fold_typography(text: str) -> str:
     return unicodedata.normalize("NFC", text).translate(_FOLD)
 
 
+def fold_spaces(text: str) -> str:
+    """``normalise_for_match`` without the case folding: what a person is shown of the text compared."""
+    return re.sub(r"\s+", " ", fold_typography(text)).strip()
+
+
 def normalise_for_match(text: str) -> str:
     """The one normalisation applied to BOTH a quote and a stored text before comparing."""
-    return re.sub(r"\s+", " ", fold_typography(text)).strip().casefold()
+    return fold_spaces(text).casefold()
 
 
 def _clean(text: str | None) -> str | None:

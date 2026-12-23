@@ -368,14 +368,32 @@ Decisión 0016. Nota nueva de Pluxee entregada en `Pluxee-4/`. Lo que deja abier
 - **Punto de millares tecleado como decimal:** `235.11` sobre «235.110» graba mil veces menos; solo pasa si quien
   teclea recorta el cero. Arreglo: en dinero y acciones, no casar `N.NNN` con menos de tres decimales tecleados.
 
-## 8. REIT y promotoras residenciales (diseño cerrado, sin construir)
+## 8. REIT y promotoras residenciales: fase 1 construida (empresas europeas)
 
-Diseño y plan en la rama `feat/real-estate`. Pruebas previstas: Merlin y Grupo Insur.
+Patrimonialistas y promotoras con activos en alquiler que presentan ESEF (decisión 0017). Queda la nota de pago de
+Merlin y la de Grupo Insur, leídas enteras por Josemi. Fases posteriores, cada una con su propia revisión antes de un
+plan:
+
+- Fase 2: propietarios de EE. UU. (REIT): FFO sobre líneas etiquetadas, preferentes y vencimientos.
+- Fase 3: promotoras puras (EE. UU. y Europa): interés capitalizado, ciclo de más de doce años y filial hipotecaria.
+- Fase 4: comparación entre empresas del mismo tipo y la misma base de valoración.
 
 Aparcado de la revisión de la primera página (2026-12-22):
 
 - Un `run.json` de una empresa general con una inmobiliaria entre los `peers` hace que `report-tables --run` falle siempre, y el mensaje habla de `valor compare` sin decir que `--peers` sin valores los quita.
 - La frase del balance reexpresado a medias puede callarse: compara con la reexpresión de flujos más antigua, sin emparejar balance y flujos por el informe que reexpresa.
+
+Aparcado de los ensayos y de las revisiones 7 y 8 (2026-12-23):
+
+- **Arrendamientos sin etiquetar bajo NIIF:** el motor los toma como cero. Merlin tiene 53,8 M EUR de derechos de uso
+  y ninguna etiqueta de su pasivo; la nota debe decirlo.
+- **«Sin informe intermedio» en una empresa general europea:** `latest_note` dice que no lo hay cuando solo quiere
+  decir que el almacén no lo tiene. En las inmobiliarias ya está bien dicho; en las demás cambia siete filas de la línea
+  base (`tests/golden/report_baseline.json`).
+- **Una fila de cifras con un rótulo de cinco palabras o más** pasa como `--definition`. La mira la pregunta
+  obligatoria del auditor.
+- `valor gaps` de una inmobiliaria da una salida enorme (270 KB en Insur).
+- `total_liabilities` de 2023 de Insur, que es una cifra derivada, nombra como original el informe de 2024.
 - Una pérdida en ventas de suelo o de locales completos se quita de la rentabilidad de la promoción sin decirlo.
 - La Ficha de una inmobiliaria leída de PDF podría listar nombres (sin cifras) de líneas de deuda: visto en el código, no reproducido.
 - **Signo dudoso sin comprobar:** `acquisitions` de Pluxee en 2024 sale como +62 M EUR (un cobro); no se ha cotejado con el informe.

@@ -46,7 +46,8 @@ def test_the_section_says_what_the_own_cash_is_and_how_it_is_recorded():
     text = _section()
     assert "when you run `valor own-cash`, say in its `--reason` which table or note it is." in text
     for words in ("each with its basis in its label",
-                  "the latest fiscal year", "the digits are as printed", "always pass `--url` and "
+                  "the latest fiscal year", "the digits are typed without marks of thousands",
+                  "always pass `--url` and "
                   "`--published`", "does not state it", "overstates the cash",
                   "a plain space cannot be quoted as it stands", "own_cash_quote_not_on_page",
                   "own_cash_amount_not_quoted", "never a column of figures whose labels are on other lines",

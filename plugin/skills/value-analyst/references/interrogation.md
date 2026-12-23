@@ -65,7 +65,7 @@ Removing one judgement never moves the turn of the others. Each is a question wi
 `"basis_reading"`, `"share_count"` or `"own_cash"`), asked by that auditor alone, outside its cap. The
 page a share count cites is in each copy as `sources/share-count-<id>.txt` (its `text_path` in
 `judgements.share_counts`): an answer may quote it as `"kind": "cita"` with `"source":
-"share-count-<id>"`, and the quotation must be in that page. The page an own cash cites is in each copy
+"share-count-<id>"`, and the quotation must be in that text (two pages, when the treasury shares are on another). The page an own cash cites is in each copy
 as `sources/own-cash-<id>.txt` (its `text_path` in `judgements.own_cash`), and an answer quotes it with
 `"source": "own-cash-<id>"` in the same way. Each entry of `judgements.share_counts` says whose count it is, by the id of its
 company: the company's own or a competitor's, whose count gives its shares in the table of comparables

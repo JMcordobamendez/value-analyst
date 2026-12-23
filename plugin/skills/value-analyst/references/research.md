@@ -98,6 +98,9 @@ The keys and their values (`valor.judgements.KEYS`):
 - `promesa`: `cumplida`, `incumplida`, `parcial`, `pendiente` (one per promise; its result, an engine
   figure, in the same paragraph);
 - `voz.clientes`, `voz.empleados`: `favorable`, `desfavorable`, `mixta`, `no_lo_se`, with `muestra=N`.
+- `inmuebles.valoracion`, `inmuebles.deuda`, `inmuebles.reparto` (a property owner) and `promotora.ciclo`,
+  `promotora.suelo`, `promotora.caja` (a developer; a company that does both takes the six): `favorable`,
+  `desfavorable`, `mixta`, `no_lo_se`.
 - `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
   leverage and EV; read in the segment note of the annual report, an A source).
 

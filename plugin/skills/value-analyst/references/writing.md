@@ -93,8 +93,8 @@ have: quote the whole clause, negations included.
 6. Write characters, not HTML entities (`&` not `&amp;`).
 7. An ordered list is numbered `1.`, `2.`, `3.`, as the PDF prints it (`1)` and `2)` pass `check-note`
    and the PDF would number them differently).
-8. When `valor report-tables` gave `latest_note` (no interim report after the last annual one), the section «Último
-   periodo» says it in one line.
+8. When `valor report-tables` gave `latest_note` and no later interim report was found (step 2 of the
+   workflow), the section «Último periodo» says it in one line.
 
 ## The summary (section «Resumen», at most two pages)
 
@@ -105,6 +105,10 @@ depends on, in one or two sentences; the paragraph «Dos lecturas»; the latest 
 the three most important items of «Lo que no sé»; and the line «Sin precio objetivo ni veredicto: la decisión
 es tuya». The engine's unknowns are not in the summary: they are in the annex. If it does not fit in two
 pages, shorten the summary, never the font.
+
+In a property company the table has up to twelve rows, with its notes and bullets under it, and the price line
+only with a quote. Cut prose, never rows: one sentence on the business, one for each reading, one line for the
+latest period and for each unknown, and nothing that a bullet under the table already says.
 
 «Dos lecturas» is a reading, not a verdict. It opens with the favourable reading in one or two
 sentences, written before the audit copies are made, so that the auditors question it like the rest.

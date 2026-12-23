@@ -283,7 +283,8 @@ and `yoy` and `cagr` ask nobody: Insur's EBIT would grow 69 % in 2024 (22,757 at
    this company, consolidated and of this year; does it print this figure; is the definition the one that applies; are the
    parts all of it and none counted twice; is there another value elsewhere in the report. A measure that falls is
    removed on its own, without a fetch.
-3. The questions of the note and the contrary theses are in the drafts, `docs/superpowers/drafts/real-estate/`.
+3. The questions of the note are in `templates/note-property-owner.md` and `templates/note-homebuilder.md` of the
+   skill, and the contrary theses in the three auditor files (`plugin/agents/value-auditor-*.md`).
 
 ## Grupo Insur under this design
 

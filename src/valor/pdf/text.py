@@ -187,6 +187,12 @@ def page_text(pdf: Path, page: int) -> str:
     return " ".join(row.text for row in rows(pdf, page))
 
 
+def quote_as_printed(pdf: Path, *pages: int) -> str:
+    """What a refusal of a quotation that is not on its page asks for, and where to see that page."""
+    commands = " and ".join(f'`valor pdf-text "{pdf}" --page {page}`' for page in pages)
+    return f"quote the words as the page prints them ({commands}: the text quotations are compared with)"
+
+
 def _group(words: list[Word]) -> list[Row]:
     grouped: list[list[Word]] = []
     for word in sorted(words, key=lambda w: ((w.y0 + w.y1) / 2, w.x0)):
