@@ -148,6 +148,7 @@ section.summary h2 {{ font: bold 7pt/1.3 {SANS}; letter-spacing: 1.2pt; text-tra
 .cite, .src {{ font-size: 7pt; color: {LINK}; }}
 .jud {{ display: block; break-before: avoid; font-size: 7pt; line-height: 1.4; color: {MUTED};
   margin: 1.5pt 0 3.5pt; }}
+.aside {{ font-size: 7pt; color: {MUTED}; }}
 .fig {{ white-space: nowrap; }}
 .mk {{ font-size: 5.5pt; color: {FAINT}; }}
 .fn {{ font-size: 5.5pt; color: {MUTED}; }}

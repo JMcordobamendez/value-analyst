@@ -38,6 +38,7 @@ FORBIDDEN = re.compile(r"[\[\]«»<>|⟦⟧{}`*_\\✓½¹]")
 _UNIT = r"\s?(?:%|x|M|[A-Z]{3})(?:\s[A-Z]{3})?"
 MARKED = re.compile(rf"(?:(?<![\d.,])(?:\d{{1,3}}(?:\.\d{{3}})+(?:,\d+)?|\d+,\d+)(?:{_UNIT})?|\d{_UNIT})"
                     rf"\s{MARK}(?=\s|$)")
+GOES_ON = re.compile(r" ?[,.;:)](?!\S)| +[a-záéíóúñü]")  # the sentence is not over after a judgement
 ESEF_ID = re.compile(r"[0-9A-Z]{20}-(\d{4}-\d{2}-\d{2})-(ESEF|UKSEF)\b")
 # What each judgement is about, in the words of a reader, and its values where the key's own are a code.
 SUBJECTS = {
@@ -69,7 +70,7 @@ class Label:
 
 @dataclass(frozen=True)
 class Segment:
-    kind: str  # "text" | "cite" | "judgement" | "source"
+    kind: str  # "text" | "cite" | "judgement" | "aside" (a judgement inside a sentence) | "source"
     text: str
     url: str | None = None
 
@@ -163,6 +164,8 @@ def segments(text: str, labels: Mapping[str, Label]) -> list[Segment]:
             found = _cite(CITA.fullmatch(m["cite"])[1], labels)
         elif m["judgement"]:
             found = _judgement(MARKER.fullmatch(m["judgement"])[1], labels)
+            if found and GOES_ON.match(text, m.end()):
+                found = Segment("aside", f"({found.text})")
         else:
             found = Segment("source", labels[m["source"]].text, labels[m["source"]].url)
         if found is None:
@@ -174,7 +177,7 @@ def segments(text: str, labels: Mapping[str, Label]) -> list[Segment]:
 
 def plain(text: str, labels: Mapping[str, Label]) -> str:
     """The text of the page: what ``segments`` prints, as one string. A judgement is a line of its own there,
-    so nothing beside it joins it, nor what it parts."""
+    or stands in brackets inside its sentence, so nothing beside it joins it, nor what it parts."""
     return "".join(f"\n{s.text}\n" if s.kind == "judgement" else s.text for s in segments(text, labels))
 
 

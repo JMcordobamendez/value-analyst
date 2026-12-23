@@ -199,6 +199,13 @@ def test_a_favourable_reading_that_says_against_is_left_as_one_paragraph():
         assert 'class="two"' not in made and words(made) == words(text)
 
 
+def test_a_judgement_inside_a_sentence_stays_in_its_line():
+    text = "<p>El plan [juicio: fisher.p02=no_lo_se], ni gasto [juicio: fisher.p03=no_lo_se].</p>"
+    made = dress(text, LABELS)
+    assert words(made) == "El plan (Respuesta: no lo sé), ni gasto (Respuesta: no lo sé)."
+    assert made.count('class="aside"') == 2 and 'class="jud"' not in made
+
+
 def test_the_mark_of_an_absent_item_is_small_too():
     assert re.findall(r'class="mk">([^<]*)<', dress("<td>no hay P½J</td>", {})) == ["P½J"]
 

@@ -37233,3 +37233,19 @@ old = " and at[0] >= result.report_start for"
 new = " for"
 tests = ["tests/test_printlook.py"]
 note = "a table of the summary allows the figures of charts nobody drew"
+
+[[mutation]]
+task = "look-2"
+file = "src/valor/printrefs.py"
+old = "if found and GOES_ON.match(text, m.end()):"
+new = "if False:"
+tests = ["tests/test_printrefs.py"]
+note = "a judgement inside a sentence breaks it in two"
+
+[[mutation]]
+task = "look-2"
+file = "src/valor/printrefs.py"
+old = "\" ?[,.;:)](?!\\S)| +"
+new = "\" ?[,.;:)]| +"
+tests = ["tests/test_printrefs.py"]
+note = "the decimals after a judgement are printed joined to its bracket"

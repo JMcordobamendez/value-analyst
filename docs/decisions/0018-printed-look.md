@@ -26,6 +26,7 @@ Measured on the delivered Insur note (42 pages, same words and tables, printed a
   sources print the same name: a repeated default says its closing date, or its whole id.
 - **A judgement is always printed**, on its own line and with its subject in words («Foso: ninguno. Fuentes: …»),
   even without sources: nothing checks that its paragraph says the same, and the line parts the digits beside it.
+  One that its sentence goes on after stays in the sentence, in brackets.
 - **One reading of the tags.** The printer and the count of `check-note` both go through `printrefs.segments`,
   so an id that is not printed is not counted and a year in a name is.
 - **The engine's own words** come from the run, whose hash `check-pdf` has verified. The line under the title is

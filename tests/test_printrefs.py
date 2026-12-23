@@ -62,6 +62,18 @@ def test_a_judgement_with_no_source_is_printed_too_and_never_joins_what_it_parts
         assert [t.text for t in counted] == ["4", *inside, "2050"]
 
 
+@pytest.mark.parametrize("after", [", ni gasto", ". Para el control", ".", " o las relaciones", " ; y"])
+def test_a_judgement_inside_a_sentence_does_not_break_it(after):
+    assert plain(f"los anuncios del plan [juicio: fisher.p02=no_lo_se]{after}", LABELS) == (
+        f"los anuncios del plan (Respuesta: no lo sé){after}")
+
+
+@pytest.mark.parametrize("after", ["", "\nla sabiduría", " La sabiduría", ".5 de ventas", ",5", "2050"])
+def test_a_judgement_after_its_sentence_or_beside_a_figure_is_a_line_of_its_own(after):
+    assert plain(f"Es prudente. [juicio: foso=ninguno]{after}", LABELS) == (
+        f"Es prudente. \nFoso: ninguno\n{after}")
+
+
 def test_every_judgement_a_note_may_make_has_words_for_its_subject_and_a_strange_one_stays():
     assert set(SUBJECTS) == set(KEYS)
     assert not [v for values in KEYS.values() for v in values if "_" in v and v not in VALUES]

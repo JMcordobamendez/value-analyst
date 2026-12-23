@@ -58,7 +58,7 @@ def _text(text: str) -> str:
 def _segment(kind: str, text: str, url: str | None, linked: bool) -> str:
     if kind == "text":
         return _text(text)
-    name = {"cite": "cite", "judgement": "jud", "source": "src"}[kind]
+    name = {"cite": "cite", "judgement": "jud", "aside": "aside", "source": "src"}[kind]
     if url and not linked:
         return f'<a class="{name}" href="{html.escape(safe_href(url))}">{text}</a>'
     return f'<span class="{name}">{text}</span>'
