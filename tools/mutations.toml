@@ -35735,3 +35735,83 @@ old = "outflows = [o for o in obs if o.value < 0]"
 new = "outflows = obs"
 tests = ["tests/test_normalise_ifrs.py"]
 note = "an outflow with a flipped twin is set aside too"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/metrics/real_estate.py"
+old = "lambda ebit, da, value, ventures, gains: ebit + da - value - ventures - gains"
+new = "lambda ebit, da, value, ventures, gains: ebit - value - ventures - gains"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "the depreciation is not added back to the operating result of the property"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/metrics/real_estate.py"
+old = "return blocks.recorded(g, measure, y, f\"item_not_recorded:{measure}\")"
+new = "found = blocks.recorded(g, measure, y, f\"item_not_recorded:{measure}\")\n    return found if found.value is not None else Val(measure, Decimal(0), Status.OFFICIAL)"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "an item nobody recorded counts as zero"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/metrics/real_estate.py"
+old = "if OTHER_DISTRIBUTIONS in g.raw.get(y, {}):"
+new = "if False:"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "the dividends stand for the distributions of a filer that tags others"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/metrics/real_estate.py"
+old = "_measure(g, \"rent_result\", y), _average_property(g, y))"
+new = "_measure(g, \"rent_result\", y), _investment_property(g, y))"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "the rent yield is over the closing property, not its mean"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/metrics/real_estate.py"
+old = "div(result - one_off, stock, \"development_inventory\")"
+new = "div(result, stock, \"development_inventory\")"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "the one-off sales stay in the development return"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/realestate.py"
+old = "candidate = {\"also\": DEVELOPER}"
+new = "candidate = None"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "an owner that also develops is not asked about"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/realestate.py"
+old = "if kind == DEVELOPER and also != PROPERTY_OWNER:"
+new = "if False:"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "a developer alone is accepted"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/cli.py"
+old = "if kind.candidate:  # nothing is written until"
+new = "if False:  # nothing is written until"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "the tables are written with the kind unanswered"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/esef/report.py"
+old = "if not {ASSETS, EQUITY} & both or not repeated:"
+new = "if False:"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "a column of adjustments is read as a balance"
+
+[[mutation]]
+task = "re-8"
+file = "src/valor/keyfigures.py"
+old = "if analysis.get(\"real_estate\"):"
+new = "if False:"
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "a property company gets the first page of an ordinary one, with FCF and ROCE"
