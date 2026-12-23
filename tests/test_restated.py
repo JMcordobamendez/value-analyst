@@ -30,7 +30,7 @@ from valor.metrics import graham as graham_
 from valor.metrics import market as mk
 from valor.metrics import real_estate as re_
 from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
-from valor.realestate import kind_in
+from valor.realestate import Kind, kind_in
 from valor.sec.facts import RawFact
 
 D = Decimal
@@ -335,7 +335,12 @@ def test_the_analysis_of_insur_leaves_the_figures_across_the_change_as_gaps(insu
     out = analyse(stored, store.facts(f"lei:{INSUR_LEI}"), None, FxBook({}), today=date(2026, 12, 22))
     assert out["series"]["growth"]["ebit_yoy"]["2024"]["reason"] == "restated_basis:2024"
     assert out["series"]["growth"]["ebit_cagr3"]["2025"]["reason"] == "restated_basis:2024"
-    assert {v.get("reason") for v in out["stability"]["ebit_margin"].values()} == {"restated_basis:2024"}
+    # a property company shows no EBIT margin: the range is asked of the same accounts as an ordinary company
+    assert {v.get("reason") for v in out["stability"]["ebit_margin"].values()} == {"kind_rule"}
+    ordinary = analyse(of_kind(stored, Kind("general", None, None, {}, None)),
+                       store.facts(f"lei:{INSUR_LEI}"), None, FxBook({}), today=date(2026, 12, 22))
+    margins = ordinary["stability"]["ebit_margin"].values()
+    assert {v.get("reason") for v in margins} == {"restated_basis:2024"}
 
 
 def test_the_mean_and_growth_of_eps_that_graham_reads_do_not_cross_the_change():
