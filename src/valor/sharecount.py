@@ -399,7 +399,7 @@ def _check_page(pdf: Path, page: int, treasury_page: int | None, quotes: Sequenc
         if not found:
             said = f"on neither {where}" if len(pages) > 1 else f"not on {where}"
             raise ShareCountError("share_count_quote_not_on_page", f"{quote!r} is {said} of {pdf.name}: "
-                                  "quote the words as the page prints them")
+                                  f"{pdf_text.quote_as_printed(pdf, *pages)}")
         for number in found:
             held[number].append(quote)
     figures = {number: quoted_figures(pdf, number, held[number]) for number in pages}

@@ -728,3 +728,11 @@ def test_a_figure_after_the_number_of_a_note_is_read_where_the_page_groups_with_
     measure = "fair_value_change" if negative else "total_debt"
     extra = {"effect": "lowers", "negative": False} if negative else {}
     accepted(store, noted, measure, value=value, scale="thousands", page=1, quotes=[line], **extra)
+
+
+@pytest.mark.parametrize("parts", [False, True])
+def test_a_quotation_on_no_page_of_the_figures_names_the_command_that_shows_one(store, pdf, parts):
+    extra = {"value": None, "page": None, "parts": ["42462@1", "800@2"]} if parts else {}
+    with pytest.raises(PrintedMeasureError) as caught:
+        add(store, pdf, quotes=["Words that no page prints"], scale="thousands", **extra)
+    assert f'valor pdf-text "{pdf}" --page 1' in str(caught.value)

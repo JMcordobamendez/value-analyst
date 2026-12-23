@@ -189,8 +189,7 @@ def check_on_page(pdf: Path, page: int, quotes: Sequence[str], backs: str) -> No
     for quote in quotes:
         if not occurs([normalise_for_match(quote)], haystack):
             raise PageQuoteError("page_quote_not_on_page", f"{quote!r} is not on page {page} of "
-                                 f"{pdf.name}: quote the words as the page "
-                                 "prints them")
+                                 f"{pdf.name}: {pdf_text.quote_as_printed(pdf, page)}")
         if not _whole_figures(quote, marked):
             plain = GROUP_SPACES.sub(" ", fold(quote))
             if plain != fold(quote) and _whole_figures(plain, marked):

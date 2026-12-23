@@ -164,3 +164,10 @@ def test_a_long_quotation_of_percentages_still_fits_the_window_of_its_piece():
     page = "first part here " + " ".join(["9 %"] * 40) + " at last"
     pieces = ["first part here", " ".join(["9%"] * 40)]
     assert occurs(pieces, page)
+
+
+def test_a_quotation_that_is_not_on_the_page_names_the_command_that_shows_the_page(tmp_path):
+    pdf = make_pdf(tmp_path / "a.pdf", [PAGE])
+    with pytest.raises(PageQuoteError) as caught:
+        check_on_page(pdf, 1, ["Own cash of the year 549"], "a figure")
+    assert f'valor pdf-text "{pdf}" --page 1' in str(caught.value)

@@ -39,6 +39,7 @@ from valor.pagequote import (
     fold,
     printed_values,
 )
+from valor.pdf import text as pdf_text
 from valor.runfile import sha256_file
 from valor.sharecount import ShareCountError, _document, _stored_document, page_marks
 from valor.store import Company, Store
@@ -295,7 +296,7 @@ def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[i
                 raise (cut or refusals)[0]
             raise PageQuoteError("page_quote_not_on_page",
                                  f"{quote!r} is on none of the pages {', '.join(map(str, held))} of "
-                                 f"{pdf.name}: quote the words as the page prints them")
+                                 f"{pdf.name}: {pdf_text.quote_as_printed(pdf, *held)}")
     return held
 
 

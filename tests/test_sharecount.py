@@ -1037,3 +1037,10 @@ def test_the_number_of_a_note_before_a_figure_is_not_part_of_it(tmp_path, line, 
 def test_the_figure_after_a_note_number_is_no_piece_of_a_longer_one(tmp_path):
     pdf = _drawn(tmp_path, [(50, 700, "held at 31 562,702 600 own shares")])
     assert 562_702 not in quoted_figures(pdf, 1, ["held at 31 562,702"])
+
+
+def test_a_count_quotation_not_on_its_pages_names_the_command_that_shows_them(store, split_pdf):
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, split_pdf, treasury_page=2, quotes=[*GOOD["quotes"], "Not printed on the page"])
+    assert f'valor pdf-text "{split_pdf}" --page 1' in str(caught.value)
+    assert "--page 2" in str(caught.value)

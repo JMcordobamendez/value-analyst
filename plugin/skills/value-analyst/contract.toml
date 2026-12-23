@@ -167,6 +167,11 @@ reads = ["pdf_pages", "text_layer", "pdf_sha256"]
 errors = ["pdf_unreadable", "page_out_of_range", "io"]
 modules = ["pdf/text.py"]
 
+[commands.pdf-text]
+reads = ["text", "text_layer", "pdf_page"]
+errors = ["pdf_unreadable", "page_out_of_range", "io"]
+modules = ["pdf/text.py"]
+
 [commands.pdf-rasterise]
 reads = ["pdf_sha256", "pages", "files", "folder"]
 errors = ["pdf_unreadable", "page_out_of_range", "pages_not_empty", "usage", "io"]
