@@ -26,7 +26,7 @@ from valor.metrics import blocks, ratios
 from valor.metrics import market as mk
 from valor.metrics.blocks import DEBT_LINES
 from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
-from valor.metrics.real_estate import KIND_RULE
+from valor.metrics.real_estate import KIND_RULE, rule_out_lines
 from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
 from valor.realestate import Kind, kind_in
 from valor.store import Company, QuoteRow
@@ -556,14 +556,20 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     last_year = {line: f for (line, year), f in annual_by.items() if year == last}
     grid = _balance(interim, end, chart, ytd, last_year, kind_in(company))
     market = market_ltm(company, quote, fx, today, grid, ltm)
+    quarter = comparison(now_q, before_q)
+    year_to_date = comparison(now_y, before_y) if ytd > QUARTER else None
+    if kind_in(company).kind != "general":
+        for block in (quarter, year_to_date):
+            if block is not None:
+                rule_out_lines(block["lines"])
     return {
         **head, "available": True,
         "report": {"period_end": end.isoformat(), "fiscal_year": report.fiscal_year,
                    "months_to_date": ytd, **{k: report.detail.get(k) for k in
                                               ("form", "filing_fp", "filed")},
                    "document": report.document},
-        "quarter": comparison(now_q, before_q),
-        "year_to_date": comparison(now_y, before_y) if ytd > QUARTER else None,
+        "quarter": quarter,
+        "year_to_date": year_to_date,
         "ltm": {"period": _ltm_period(now_y, before_y),
                 "lines": {k: v.as_dict() for k, v in ltm.items()}},
         "balance_sheet": balance_sheet(grid, end),

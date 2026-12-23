@@ -44,6 +44,7 @@ from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
+from valor.metrics.real_estate import KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 from valor.printed import MeasureDef, catalogue
 from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
@@ -1264,6 +1265,20 @@ def _without_short_rows(entries: list[Entry], analysis: dict[str, Any]) -> tuple
     return kept, [SHORT_HISTORY_LINE.format(years=history_years_text(analysis), rows="; ".join(dropped))]
 
 
+BY_RULE_LINE = "No se muestran, por regla, en una empresa inmobiliaria: {rows}"
+
+
+def ruled_row(cells: Iterable[dict[str, Any] | None]) -> bool:
+    """The kind of the company refuses the row in every year or figure it has (``real_estate.rule_out``): it
+    is not printed as a row of dashes, and a line below the table names it."""
+    found = list(cells)
+    return bool(found) and all(c is not None and c.get("reason") == KIND_RULE for c in found)
+
+
+def by_rule(labels: Sequence[str]) -> list[str]:
+    return [BY_RULE_LINE.format(rows="; ".join(labels))] if labels else []
+
+
 CONTRAST_NAMES = {"cash_vs_normalised": ("el FCF de caja", "el FCF normalizado"),
                   "simple_vs_total_capex": ("el FCF simple", "el FCF normalizado con todo el capex")}
 CONTRAST_LINE = "En {years} {cash_name} suma {cash} y {normalised_name} {normalised}{ratio}."
@@ -1307,6 +1322,10 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         rows_def = with_backup(analysis, name, group, years, rows_def)
         entries = [(label, [series[key].get(y) for y in years], kind)
                    for key, label, kind in rows_def]
+        refused = [label for label, cells, _ in entries if ruled_row(cells)]
+        entries = [e for e in entries if not ruled_row(e[1])]
+        if not entries:
+            continue
         entries, closing = _without_short_rows(entries, analysis)
         normalised = {label for key, label, _ in rows_def
                       if name == "metrics_cash" and key in NORMALISED_CASH_ROWS}
@@ -1319,7 +1338,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
-        extra += closing
+        extra += by_rule(refused) + closing
         if name == "metrics_cash":
             extra += contrast_line(analysis)
         if name in REVENUE_TABLES:
@@ -1337,14 +1356,15 @@ def stability_table(analysis: dict[str, Any]) -> str:
     notes, rows, cells = Notes(first_stored_year(analysis)), [], []
     entries = [(label, [analysis["stability"][key][part] for part in ("stdev", "min", "max")], "pct")
                for key, label in STABILITY_ROWS]
-    entries, closing = _without_short_rows(entries, analysis)
+    refused = [label for label, parts, _ in entries if ruled_row(parts)]
+    entries, closing = _without_short_rows([e for e in entries if not ruled_row(e[1])], analysis)
     for label, parts, _ in entries:
         cells += parts
         rows.append([label, *(figure(c, "pct", notes) for c in parts)])
     years = set().union(*(cell_years(c) for c in cells))
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
-                 [*closing, STDEV_NOTE, *basis_extra(years, analysis)])
+                 [*by_rule(refused), *closing, STDEV_NOTE, *basis_extra(years, analysis)])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
@@ -1536,9 +1556,13 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
     ev_based: list[tuple[str, dict[str, Any] | None]] = []
     ahead: dict[int, Callable[[Notes], list[int]]] = {}  # row -> its footnotes, numbered before the rest
     taken: dict[int, list[int]] = {}  # row -> the numbers of those footnotes in the part being drawn
+    refused: list[str] = []  # the rows the kind of the company refuses, named below the table
 
     def add(label: str, cell: dict[str, Any] | None, kind: str, *, ev: bool = False,
             footnotes: Callable[[Notes], list[int]] | None = None) -> None:
+        if ruled_row([cell]):
+            refused.append(label)
+            return
         index = len(rows)
         if footnotes:
             ahead[index] = footnotes
@@ -1550,8 +1574,8 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
 
     def add_range(key: str, yields: dict[str, Any], suffix: str) -> None:
         low, high = yields.get(f"{key}_range_low"), yields.get(f"{key}_range_high")
-        if low is None or high is None:
-            return
+        if low is None or high is None or ruled_row([low, high]):
+            return  # a range the rule refuses goes with its yield, which is named
         label = range_label(low) + suffix
         rows.append(lambda notes: [label, range_text(low, high, notes)])
         cells.extend([low, high])
@@ -1667,7 +1691,8 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
 
     years = set().union(*(cell_years(c) for c in cells))
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
-             *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis)]
+             *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis),
+             *by_rule(refused)]
     if unread := unread_assets_note(analysis):
         extra.append(unread)
     title = f"{_ratios_title(market)} ({analysis['currency']})"
@@ -1704,15 +1729,20 @@ def _field(report: dict[str, Any], key: str) -> str:
 def _latest_comparison(name: str, title: str, block: dict[str, Any], report: dict[str, Any]) -> str:
     notes = Notes()
     rows = []
+    refused = []
     for key, label, kind in LATEST_ROWS:
         cells = block["lines"][key]
+        if ruled_row(cells.values()):
+            refused.append(label)
+            continue
         change = cells.get("change")
         rows.append([label, figure(cells["current"], kind, notes), figure(cells["prior"], kind, notes),
                      figure(change, "pct", notes) if change else ""])
     caption = (f"{title} {_span(block['period'])} frente a {_span(block['prior_period'])} "
                f"(informe {_field(report, 'form')} {_field(report, 'filing_fp')}, presentado "
                f"{_field(report, 'filed')}; cifras intermedias no auditadas)")
-    return table(name, caption, ["Línea", "Actual", "Año anterior", "Variación"], rows, notes)
+    return table(name, caption, ["Línea", "Actual", "Año anterior", "Variación"], rows, notes,
+                 by_rule(refused))
 
 
 def latest_tables(latest: dict[str, Any]) -> dict[str, str]:
@@ -1774,16 +1804,18 @@ def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str
     the market capitalization."""
     market, notes = latest["market"], Notes()
     funds = has_client_funds(analysis)
+    shown = [row for row in LATEST_MARKET_ROWS if not ruled_row([market[row[0]]])]
+    refused = [label for key, label, _ in LATEST_MARKET_ROWS if ruled_row([market[key]])]
     rows = [[_latest_label(label, key, funds, EV_BASED_LATEST), figure(market[key], kind, notes)]
-            for key, label, kind in LATEST_MARKET_ROWS]
+            for key, label, kind in shown]
     ev_based = [(_latest_label(label, key, funds, EV_BASED_LATEST), market[key])
-                for key, label, _ in LATEST_MARKET_ROWS if key in EV_BASED_LATEST]
+                for key, label, _ in shown if key in EV_BASED_LATEST]
     count_date = ((market["shares"].get("detail") or {}).get("as_of"))
     extra = [*_price_line({"market": analysis["market"], "xbrl_lag": latest.get("xbrl_lag")},
                           [cell for _, cell in ev_based]),
              *(_official_count_line(market) if (market["shares"].get("detail") or {}).get("source")
                else [f"Acciones: recuento de la portada del {clean(count_date)}"] if count_date else []),
-             *_balance_lines(ev_based)]
+             *_balance_lines(ev_based), *by_rule(refused)]
     title = _ratios_title(analysis["market"], " sobre los últimos doce meses")
     return table("latest_market", f"{title} ({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)
 
@@ -2013,7 +2045,7 @@ def bridge_tables(analysis: dict[str, Any]) -> dict[str, str]:
     """The annex table that follows the normalised FCF from the profit, year by year, and the fixed text of
     what the engine cannot see. Nothing when the analysis has no bridge."""
     group = (analysis.get("series") or {}).get("fcf_bridge")
-    if not group:
+    if not group or all(ruled_row(by_year.values()) for by_year in group.values()):
         return {}
     years = [str(y) for y in analysis["fiscal_years"]]
     whole = [((group["result"].get(y) or {}).get("detail") or {}).get("which") in WHOLE_CAPEX_WHICH

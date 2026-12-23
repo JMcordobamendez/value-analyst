@@ -339,3 +339,26 @@ def test_compare_refuses_a_property_company_as_studied_or_as_peer(mixed):
         with pytest.raises(AnalysisError) as error:
             compare(entries, [], today=date(2026, 12, 22))
         assert error.value.code == "kind_not_comparable" and "Owner" in str(error.value)
+
+
+BY_RULE = "No se muestran, por regla, en una empresa inmobiliaria: "
+
+
+@pytest.mark.parametrize("kind", [MIXED, OWNER, GENERAL])
+def test_a_row_the_rule_refuses_in_every_year_is_named_below_and_not_printed(insur, kind):
+    analysis = insur_analysis(insur, kind=kind)
+    tables = report_tables(analysis, accounts_stub(), graham_stub(), {"available": False, "note": "x"}, None)
+    whole = "\n".join(tables.values())
+    solidity, market = tables["metrics_solidity"], tables["market"]
+    if kind is GENERAL:
+        assert BY_RULE not in whole and "| Cobertura de intereses |" in solidity and "fcf_bridge" in tables
+        return
+    assert "| Cobertura de intereses |" not in solidity and "| Deuda neta / EBIT |" not in solidity
+    line = next(found for found in solidity.splitlines() if BY_RULE in found)
+    assert "Deuda neta / EBIT; " in line and "Cobertura de intereses" in line
+    assert "| ROCE |" not in tables["metrics_returns"] and "Margen EBIT" in tables["metrics_returns"]
+    assert "| Margen EBIT |" not in tables["metrics_returns"]
+    assert "| Payout |" not in tables["metrics_per_share"]
+    assert "| ROIC |" not in tables["metrics_stability"] and "ROIC" in tables["metrics_stability"]
+    assert "| VE / EBIT" not in market and "VE / EBIT" in market
+    assert "fcf_bridge" not in tables  # every row of it goes: no table, as overrides without overrides

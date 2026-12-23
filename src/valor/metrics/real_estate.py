@@ -34,7 +34,16 @@ OTHER_DISTRIBUTIONS = "ifrs-full:PaymentsOfOtherEquityInstruments"
 RULED_OUT = frozenset({
     "maintenance_capex", "growth_capex", "fcf", "fcf_before_leases", "fcf_minus_sbc", "cash_conversion",
     "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
-    "fcf_normalised_total_capex_before_leases", "roce", "roic", "roic_with_leases", "ev_ebit"})
+    "fcf_normalised_total_capex_before_leases", "roce", "roic", "roic_with_leases", "ev_ebit",
+    # over an EBIT that holds the appraisals, and the block says them without it
+    "net_debt_ebit", "net_debt_leases_ebit", "net_debt_ebit_ex_leases", "net_debt_own_cash_ebit",
+    "interest_cover", "interest_cover_paid", "ebit_margin", "net_margin", "net_profit_attrib_margin",
+    # over a profit that holds them, or blind to distributions that are not dividends
+    "payout", "dps_over_eps",
+    # flows that take a development's or a building's spending for that of an ordinary business
+    "fcf_simple_before_leases", "accruals", "capex_revenue"})
+# the simple yields are shown, but those built on the flow before leases
+RULED_YIELDS = "fcf_simple_yield_conservative_"
 
 
 def _item(g: Grid, measure: str, y: int) -> Val:
@@ -253,8 +262,8 @@ def _ruled(cells: dict[str, Any], key: str) -> None:
 
 def rule_out(out: dict[str, Any]) -> None:
     """Replaces, in the answer of ``analyse``, every figure of ``RULED_OUT`` and whatever is built on one:
-    the bridge and growth of the normalised FCF, their means, the windows of ROCE and ROIC and every yield
-    but the simple one."""
+    the bridge and growth of the normalised FCF, their means, the windows of ROCE and ROIC, the stability of
+    what is refused and every yield but the simple one over the flow after leases."""
     series = out["series"]
     for group in series:
         for name, by_year in series[group].items():
@@ -262,15 +271,24 @@ def rule_out(out: dict[str, Any]) -> None:
                 for year in by_year:
                     _ruled(by_year, year)
     market = out["market"]
-    groups = [*out["averages"].values(), out["stability"]["roic"],
+    groups = [*out["averages"].values(),
+              *(cells for name, cells in out["stability"].items() if name in RULED_OUT),
               *(windows for name, windows in out["fcf_cash_means"].items() if name in RULED_OUT)]
     own = market.get("own_cash")
     for block_ in (market, own) if own else (market,):
         _ruled(block_["ratios"], "ev_ebit")
         for key in block_["yields"]:
-            if not key.startswith("fcf_simple_"):
+            if not key.startswith("fcf_simple_") or key.startswith(RULED_YIELDS):
                 _ruled(block_["yields"], key)
     for cells in groups:
         for key in cells:
             _ruled(cells, key)
     out["fcf_contrast"] = None
+
+
+def rule_out_lines(lines: dict[str, dict[str, Any]]) -> None:
+    """The same rule over the lines of a latest period (``latest.comparison``): its margins."""
+    for name, cells in lines.items():
+        if name in RULED_OUT:
+            for side in cells:
+                _ruled(cells, side)
