@@ -24,6 +24,7 @@ from typing import Any
 
 from valor.calc import Grid
 from valor.calc import signed as signed  # its callers import it from here
+from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.metrics.blocks import tagged_debt
 from valor.model import Fact
@@ -185,6 +186,7 @@ def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:
 
 
 # The codes of the helpers this module reuses (share count, page and quotations), under its own prefix.
+MIN_DEFINITION_WORDS = 5
 TRANSLATED = {"share_count_no_folder": "printed_measure_no_folder",
               "share_count_pdf_of_another_company": "printed_measure_pdf_of_another_company",
               "share_count_document_conflict": "printed_measure_document_conflict",
@@ -271,6 +273,20 @@ def _value(definition: MeasureDef, parts: Sequence[Part]) -> Decimal:
                                   f"{parts[0].figure} is over 100")
     with localcontext(Context(prec=len(parts[0].figure) + 10)):
         return typed / 100
+
+
+def _check_definition(definition: str, quotes: Sequence[str]) -> None:
+    """A definition is text: a row of figures and the sentence of the figure itself tell nothing of what
+    the figure counts."""
+    def said(text: str) -> str:
+        return re.sub(r"\s+(?=%)", "", normalise_for_match(text)).rstrip(".,;: ")
+
+    words = sum(1 for word in definition.split() if re.search(r"[^\W\d_]", word))
+    if words < MIN_DEFINITION_WORDS or said(definition) in {said(quote) for quote in quotes}:
+        raise PrintedMeasureError("printed_measure_definition_not_text",
+                                  "--definition is the passage of the report that tells what is counted and "
+                                  f"what is not: {MIN_DEFINITION_WORDS} words or more, and not one of the "
+                                  "--quote of the figure")
 
 
 def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[int, list[str]]:
@@ -456,6 +472,7 @@ def add_printed_measure(
                                           f"the passage of the event does not print {after.until}")
         if definition is not None:
             check_quotes([definition], BACKS)
+            _check_definition(definition, quotes)
             check_on_page(pdf, definition_page, [definition], BACKS)
 
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:

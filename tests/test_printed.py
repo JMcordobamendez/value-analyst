@@ -736,3 +736,18 @@ def test_a_quotation_on_no_page_of_the_figures_names_the_command_that_shows_one(
     with pytest.raises(PrintedMeasureError) as caught:
         add(store, pdf, quotes=["Words that no page prints"], scale="thousands", **extra)
     assert f'valor pdf-text "{pdf}" --page 1' in str(caught.value)
+
+
+@pytest.mark.parametrize("definition", [
+    COST,                                    # the sentence of the figure itself
+    "average cost of the debt 2.69 %.",     # the same, typed otherwise
+    "Total financial debt 143.334 130.984",  # a row of figures: four words
+])
+def test_a_definition_that_tells_nothing_is_refused(store, pdf, definition):
+    message = refused(store, pdf, "printed_measure_definition_not_text", "average_debt_cost",
+                      **cost(definition=definition))
+    assert "what is counted and what is not" in message
+
+
+def test_a_definition_of_five_words_that_is_no_quotation_is_accepted(store, pdf):
+    assert add(store, pdf, "average_debt_cost", **cost()).definition == DEFINITION

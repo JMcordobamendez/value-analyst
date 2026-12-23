@@ -34,13 +34,18 @@ MIXED = ("--kind", "developer", "--also", "property_owner", "--kind-reason",
 SWAPPED = ("--kind", "property_owner", "--also", "developer", "--kind-reason", "by assets an owner")
 
 
+# what stands for the definition a report prints: a sentence of its own, never the row of the figure
+DEFINED = "This measure counts what the group says it counts and nothing else."
+
+
 def document(path, pages):
     """A PDF whose page N holds the lines of ``pages[N]``, the others only their number: the pages of the
     original."""
     note = "Consolidated annual figures of the group and of the companies it controls,"
     footer = "in thousands of euros unless the page says otherwise, as approved by the parent's directors."
+    lines = {n: (*found, DEFINED) for n, found in pages.items()}
     return make_pdf(path, [Page(title=f"Page {n}", years=None, note=note, footer=footer,
-                                rows=tuple((line, None, None) for line in pages.get(n, ())))
+                                rows=tuple((line, None, None) for line in lines.get(n, ())))
                            for n in range(1, max(pages) + 1)])
 
 
@@ -60,8 +65,8 @@ def parts(*placed):
     return [option for part in placed for option in ("--part", part)]
 
 
-def defined(page, passage):
-    return ["--definition", passage, "--definition-page", str(page)]
+def defined(page):
+    return ["--definition", DEFINED, "--definition-page", str(page)]
 
 
 def figure(metrics, name, year="2025"):
@@ -129,15 +134,15 @@ def merlin_records(root, pdfs, without=()):
         "debt_due_3y": (["--scale", "thousands", *parts("42462@70", "1313@70", "726500@70",
                                                         "800@72:millions", "500@72:millions")],
                         [*LOANS, *BONDS], "accounts"),
-        "average_debt_cost": ([*one("2.69", 29, None), *defined(29, "Average cost of debt 2.69%")],
+        "average_debt_cost": ([*one("2.69", 29, None), *defined(29)],
                               ["Average cost of debt 2.69%"], "report"),
-        "ltv": ([*one("28.9", 29, None), *defined(29, "Loan to value 28.9%")], ["Loan to value 28.9%"],
+        "ltv": ([*one("28.9", 29, None), *defined(29)], ["Loan to value 28.9%"],
                 "report"),
         "diluted_shares": (one("562702", 64), [SHARES], "accounts"),
         "nav": ([*one("8660", 31, "millions"), "--basis", "nta", "--appraiser", "CBRE", "--holders",
-                 "parent", *defined(31, NET_ASSETS)], [NET_ASSETS], "report"),
+                 "parent", *defined(31)], [NET_ASSETS], "report"),
         "nav_per_share": ([*one("15.36", 31, None), "--basis", "nta", "--appraiser", "CBRE",
-                           *defined(31, NET_ASSETS)], [NET_ASSETS], "report"),
+                           *defined(31)], [NET_ASSETS], "report"),
         "shareholder_distributions": (one("236", 31, "millions"), [PAID], "report"),
         "epra_earnings": (one("297.2", 31, "millions"), [EARNED], "report"),
     }
@@ -254,22 +259,22 @@ def insur_records(root, pdfs):
         "--later", "28310@91", "--later-quote", EXTENDED[1], "--later-page", "93", "--later-until", "2030",
         quotes=[DEBT, " ".join(MATURITIES[:2]), " ".join(MATURITIES), BOND])
     for year, figure_ in ((2025, "137347"), (2024, "185846")):
-        put("company_net_debt", year, *one(figure_, 139), *defined(139, NET), quotes=[NET])
-    put("ltv", 2025, *one("31.5", 117, None), *defined(117, LTV), quotes=[LTV])
-    put("ltv", 2024, *one("40.3", 117, None), *defined(117, LTV), quotes=[LTV_BEFORE])
+        put("company_net_debt", year, *one(figure_, 139), *defined(139), quotes=[NET])
+    put("ltv", 2025, *one("31.5", 117, None), *defined(117), quotes=[LTV])
+    put("ltv", 2024, *one("40.3", 117, None), *defined(117), quotes=[LTV_BEFORE])
     put("diluted_shares", 2023, *one("18484456", 51, "units"), quotes=INSUR_BEFORE[51], pdf="before")
     for year, figure_ in ((2025, "18335482"), (2024, "18420963")):
         put("diluted_shares", year, *one(figure_, 53, "units"), quotes=[AVERAGE])
-    put("rent_result", 2025, *one("15651", 161), *defined(161, RENT), quotes=[RENT])
-    put("development_result", 2025, *one("38648", 161), *defined(161, DEVELOPMENT), quotes=[DEVELOPMENT])
+    put("rent_result", 2025, *one("15651", 161), *defined(161), quotes=[RENT])
+    put("development_result", 2025, *one("38648", 161), *defined(161), quotes=[DEVELOPMENT])
     put("development_one_off_sales", 2025, "--effect", "raises", "--scale", "thousands",
-        *parts("6194@160", "3848@160"), *defined(160, LAND), quotes=[LAND, PREMISES])
+        *parts("6194@160", "3848@160"), *defined(160), quotes=[LAND, PREMISES])
     put("development_one_off_sales", 2024, "--effect", "absent", "--page", "160", quotes=[LAND])
     for year, figure_ in ((2025, "160842"), (2024, "229101")):
-        put("development_inventory", year, *one(figure_, 165), *defined(165, INVENTORY), quotes=[INVENTORY])
+        put("development_inventory", year, *one(figure_, 165), *defined(165), quotes=[INVENTORY])
     for year, figure_ in ((2025, "19.7"), (2024, "16.6")):
-        put("development_margin", year, *one(figure_, 160, None), *defined(160, MARGIN), quotes=[MARGIN])
-    nav = ["--basis", "assets_less_debt", "--appraiser", "CBRE", *defined(141, NET_ASSET)]
+        put("development_margin", year, *one(figure_, 160, None), *defined(160), quotes=[MARGIN])
+    nav = ["--basis", "assets_less_debt", "--appraiser", "CBRE", *defined(141)]
     put("nav", 2025, *one("421206", 141), "--holders", "parent", *nav, quotes=[PARENT])
     put("nav", 2024, *one("399969", 141), "--holders", "all", *nav, quotes=[NET_ASSET])
 
