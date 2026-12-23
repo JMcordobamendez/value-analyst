@@ -386,7 +386,7 @@ def test_a_property_company_by_rule_carries_its_kind_and_no_judgement_of_it(tmp_
     insur_store(tmp_path, *MIXED_KIND)
     company_kind_by_rule(tmp_path)
     run = report_run(tmp_path)
-    assert run["kind"] == {"kind": "property_owner", "also": None, "candidate": None, "evidence": {},
+    assert run.get("kind") == {"kind": "property_owner", "also": None, "candidate": None, "evidence": {},
                            "set_by_hand": None}
     assert "company_kind" not in run["judgements"]
 

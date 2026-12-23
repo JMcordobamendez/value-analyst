@@ -35307,8 +35307,8 @@ note = "the run does not say the kind"
 [[mutation]]
 task = "re-7"
 file = "src/valor/cli.py"
-old = "if kind.kind != GENERAL or r.measure == TOTAL_DEBT]"
-new = "]"
+old = "if r.active and (kind.kind != GENERAL or r.measure == TOTAL_DEBT)]"
+new = "if r.active]"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a general company lists measures it cannot quote"
 
@@ -35355,24 +35355,24 @@ note = "falls on a supported round are read"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "if GROUPS.index(e[\"group\"]) + 1 == item.get(\"id\")}"
-new = "}"
+old = "if GROUPS.index(e[\"group\"]) + 1 == ident), key"
+new = "if True), key"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a record of another group may fall"
 
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "and not _falls(q):  # a group emptied"
-new = "and True:  # a group emptied"
+old = "if item[\"kind\"] not in FROZEN and (item[\"kind\"], item.get(\"id\")) not in present \\"
+new = "if (item[\"kind\"], item.get(\"id\")) not in present \\"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a group emptied by its falls counts against the cap"
 
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "finals[q.get(\"id\")][0] != \"no_lo_se\" and not _falls(q):"
-new = "finals[q.get(\"id\")][0] != \"no_lo_se\":"
+old = "return bool(_falls(question)) or set(item.get(\"asked\") or [None]) <= unread"
+new = "return set(item.get(\"asked\") or [None]) <= unread"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a group emptied by its falls makes its question stale"
 
@@ -35395,8 +35395,8 @@ note = "one measure falling takes the whole group"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "return mark not in audited or f\"| {said}{mark}\" in audited"
-new = "return True"
+old = "if any(_pair(i) == item[\"asked\"] for i in listed):"
+new = "if listed:"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "another answer of the kind is not a removal"
 
