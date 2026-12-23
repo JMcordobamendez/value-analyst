@@ -14,6 +14,7 @@ from valor.sharecount import (
     active_share_count,
     add_share_count,
     cross_check,
+    get_share_count,
     latest_year,
     quoted_figures,
     remove_share_count,
@@ -955,3 +956,53 @@ def test_the_rest_of_a_count_broken_at_the_end_of_a_justified_line_is_refused_be
     pdf = _sheet(tmp_path, items, ordinary=(50, 760, OL))
     assert quoted_figures(pdf, 1, ["691 345"]) == set()
     _refused(store, pdf, treasury=691_345, quotes=[OL, GOES_ON])
+
+
+# ---- the two figures on two pages (E1) ----------------------------------------------------------
+
+ISSUED_PAGE = dataclasses.replace(OWNERSHIP, rows=OWNERSHIP.rows[:1])
+TREASURY_PAGE = dataclasses.replace(OWNERSHIP, title="Treasury shares", rows=OWNERSHIP.rows[1:2])
+
+
+@pytest.fixture
+def split_pdf(tmp_path):
+    return make_pdf(tmp_path / "split.pdf", [ISSUED_PAGE, TREASURY_PAGE])
+
+
+def test_the_two_figures_may_be_printed_on_two_pages(store, split_pdf):
+    count = _add(store, split_pdf, treasury_page=2)
+    assert (count.pdf_page, count.treasury_page, count.outstanding) == (1, 2, 137_640_289)
+    assert get_share_count(store, count.id) == count
+    assert count.as_entry()["pdf_page"] == 1 and count.as_entry()["treasury_page"] == 2
+    detail = with_share_count(Company(LEI, "Acme"), count, "2026-08-31").detail["official_count"]
+    assert detail["pdf_page"] == 1 and detail["treasury_page"] == 2
+
+
+def test_a_count_on_one_page_says_no_second_page(store, pdf):
+    count = _add(store, pdf, treasury_page=1)
+    assert count.treasury_page is None and "treasury_page" not in count.as_entry()
+    detail = with_share_count(Company(LEI, "Acme"), count, "2026-08-31").detail["official_count"]
+    assert "treasury_page" not in detail
+
+
+@pytest.mark.parametrize(("changes", "code"), [
+    ({}, "share_count_quote_not_on_page"),  # the treasury quote is not on --page
+    ({"treasury_page": 2, "quotes": [*GOOD["quotes"], "Special voting shares 63,040,363"]},
+     "share_count_quote_not_on_page"),  # a quote on neither page
+    ({"page": 2, "treasury_page": 1}, "share_count_number_not_quoted"),  # the pages the wrong way round
+])
+def test_each_figure_is_quoted_on_its_own_page(store, split_pdf, changes, code):
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, split_pdf, **changes)
+    assert caught.value.code == code
+
+
+def test_each_figure_is_read_from_a_quote_of_its_own_page(store, tmp_path):
+    # both pages print both rows: only the figure of the right page counts
+    both = make_pdf(tmp_path / "both.pdf", [
+        dataclasses.replace(OWNERSHIP, rows=OWNERSHIP.rows[1:2]),
+        dataclasses.replace(OWNERSHIP, rows=OWNERSHIP.rows[:1])])
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, both, treasury_page=2)
+    assert caught.value.code == "share_count_number_not_quoted"
+    assert "page 1," in str(caught.value)

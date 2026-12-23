@@ -401,10 +401,12 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
 
 
 def cited_pages(entry: dict[str, Any]) -> list[Any]:
-    """The pages of the PDF a judgement of the run stands on: the one of a share count or an own cash, and
-    every one of a printed measure (its figure or parts, what happened after the close and the definition)."""
+    """The pages of the PDF a judgement of the run stands on: the one of an own cash, the one or two of a
+    share count, and every one of a printed measure (its figure or parts, what happened after the close
+    and the definition)."""
     if not isinstance(entry.get("printed"), list):  # a count or an own cash keeps its figure there
-        return [entry.get("pdf_page")]
+        treasury = entry.get("treasury_page")  # a share count's, when its two figures are on two pages
+        return [entry.get("pdf_page"), *([treasury] if treasury is not None else [])]
     later = entry.get("later") or {}
     pages = [*(part.get("page") for part in entry["printed"]), later.get("page"), later.get("quote_page"),
              entry.get("definition_page")]
@@ -413,8 +415,8 @@ def cited_pages(entry: dict[str, Any]) -> list[Any]:
 
 
 def page_source_text(pdf: Path, entry: dict[str, Any]) -> str:
-    """The text a judgement's source holds: its page, or each page of a printed measure under its number."""
-    if not isinstance(entry.get("printed"), list):  # a count or an own cash keeps its figure there
+    """The text a judgement's source holds: its page, or each of its pages under its number."""
+    if len(cited_pages(entry)) == 1 and not isinstance(entry.get("printed"), list):
         return pdf_text.page_text(pdf, entry.get("pdf_page"))
     return "\n".join(f"[PDF p. {page}]\n{pdf_text.page_text(pdf, page)}" for page in cited_pages(entry))
 

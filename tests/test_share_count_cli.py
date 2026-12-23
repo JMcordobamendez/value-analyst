@@ -10,11 +10,12 @@ from pathlib import Path
 
 import pytest
 from pdf_support import make_pdf
-from test_sharecount import GOOD, LEI, OWNERSHIP, _facts
+from test_sharecount import GOOD, ISSUED_PAGE, LEI, OWNERSHIP, TREASURY_PAGE, _facts
 
 import valor.quote as market
 from valor.chart import load_us_gaap
 from valor.cli import READ_ONLY_COMMANDS, main
+from valor.interrogation import cited_pages, page_source_text
 from valor.model import Source
 from valor.store import Company, QuoteRow, Store
 
@@ -436,3 +437,18 @@ def test_the_conflict_message_is_honest_about_what_to_do(stored, changes, extra,
     out = record_with(env, pdf, "--url", URL, *extra)[1]
     assert out["error"] == "share_count_document_conflict"
     assert wanted in out["message"] and not any(word in out["message"] for word in unwanted)
+
+
+def test_the_treasury_page_reaches_the_tables_the_run_and_the_copy_source(world, tmp_path):
+    env, _ = world
+    pdf = make_pdf(tmp_path / "split.pdf", [ISSUED_PAGE, TREASURY_PAGE])
+    out = run(env, "share-count", "ACM", "--pdf", str(pdf), "--page", "1", "--treasury-page", "2",
+              "--ordinary", "141331634", "--treasury", "3691345", "--as-of", "2026-08-31", "--reason", "r",
+              "--quote", GOOD["quotes"][0], "--quote", GOOD["quotes"][1])[1]
+    assert out["treasury_page"] == 2, out
+    tables = json.dumps(run(env, "report-tables", "ACM")[1], ensure_ascii=False)
+    assert "(PDF, p. 1, y la autocartera en la p. 2; " in tables
+    entry = {**out, "pdf_path": str(pdf)}
+    assert cited_pages(entry) == [1, 2]
+    text = page_source_text(pdf, entry)
+    assert "[PDF p. 1]" in text and "[PDF p. 2]" in text and "Treasury shares held" in text

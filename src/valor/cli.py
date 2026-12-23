@@ -1025,7 +1025,8 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
                                        f"--run ...`; undo with `valor basis-reading remove {created.id}`"})
 
 
-SHARE_COUNT_USAGE = ('usage: valor share-count <company> --pdf <path> --page <N> --ordinary <N> '
+SHARE_COUNT_USAGE = ('usage: valor share-count <company> --pdf <path> --page <N> [--treasury-page <N>] '
+                     '--ordinary <N> '
                      '--treasury <N> --as-of YYYY-MM-DD --quote "<text>" [--quote ...] --reason "<text>" '
                      '[--url <address> [--published YYYY-MM-DD]]; '
                      'or: valor share-count remove <id>')
@@ -1087,7 +1088,7 @@ def cmd_share_count(ctx: Context, args: argparse.Namespace) -> None:
                                   facts=_facts(ctx, company), today=today, url=url, published=published,
                                   folder=ctx.config.docs_dir / "pdf",
                                   own_companies=[other.company_id] if other is not None else [],
-                                  report=report)
+                                  report=report, treasury_page=args.treasury_page)
     except ShareCountError as exc:
         raise CliError(exc.code, str(exc)) from exc
     _emit({**created.as_entry(), **report, "next": "recorded; it takes effect at the next `valor metrics` or "
@@ -2349,6 +2350,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("rest", nargs="+")
     s.add_argument("--pdf", help="the annual report, a PDF with a text layer")
     s.add_argument("--page", type=int, help="the page of the PDF that prints the count")
+    s.add_argument("--treasury-page", type=int, help="the page that prints the treasury shares, when it "
+                                                     "is not that of --page")
     s.add_argument("--ordinary", type=_whole_number, help="the ordinary shares issued (digits only)")
     s.add_argument("--treasury", type=_whole_number, help="the treasury shares (digits only)")
     s.add_argument("--as-of", help="the date of the count, YYYY-MM-DD")

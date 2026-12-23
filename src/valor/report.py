@@ -1512,8 +1512,11 @@ def _official_count_line(market: dict[str, Any]) -> list[str]:
     count = (market.get("shares") or {}).get("detail") or {}
     if count.get("source") != "annual_report_pdf":
         return []
+    treasury = count.get("treasury_page")
+    second = "" if treasury is None else f", y la autocartera en la p. {treasury}"
     return [f"Acciones: recuento del informe anual del {clean(count['as_of'])} (PDF, p. "
-            f"{count['pdf_page']}; recuento {count['share_count_id']} de `valor share-count`, juicio J)"]
+            f"{count['pdf_page']}{second}; recuento {count['share_count_id']} de `valor share-count`, "
+            "juicio J)"]
 
 
 def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[str, str]:
