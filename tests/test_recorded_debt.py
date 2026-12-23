@@ -198,7 +198,6 @@ NAMES_TAGGED_DEBT = {
     "derive.py": "ingestion: builds st_debt from its components",
     "pdf/assemble.py": "ingestion: builds lines from a PDF",
     "cli.py": "`valor gaps` lists the concepts no line reads",
-    "report.py": "the filter that leaves the tagged debt out of the report (Task 6)",
 }
 
 
@@ -214,4 +213,4 @@ def test_no_other_module_names_the_tagged_debt():
     src = Path(valor.__file__).parent
     found = {p.relative_to(src).as_posix() for p in src.rglob("*.py") if _names_debt(p)}
     assert found <= set(NAMES_TAGGED_DEBT), sorted(found - set(NAMES_TAGGED_DEBT))
-    assert set(NAMES_TAGGED_DEBT) - found <= {"report.py"}  # an entry nobody needs is taken out
+    assert not set(NAMES_TAGGED_DEBT) - found  # an entry nobody needs is taken out

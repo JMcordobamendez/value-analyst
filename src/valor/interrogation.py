@@ -59,6 +59,7 @@ from valor.judgements import parse as parse_marker
 from valor.pdf import text as pdf_text
 from valor.references import RefError, resolve
 from valor.runfile import judgements_of, sha256_file
+from valor.sharecount import DILUTED_BASIS
 from valor.tablesyntax import table_blocks
 
 FORMAT = "valor-interrogation/2"
@@ -398,7 +399,7 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
     asked: Counter[tuple[str, str]] = Counter()
     mandatory: dict[tuple[str, int], list[dict[str, Any]]] = {}
     squashed = squash(audited) if audited is not None else None
-    present = set(mandatory_items(run))
+    present = set(mandatory_items(run)) | _counts_of_fallen_shares(record, run)
     for q in questions:
         where = f"questions[{q.get('id')}]"
         if not isinstance(q.get("id"), str) or not q["id"] or q["id"] in seen:
@@ -711,6 +712,17 @@ def _moot(question: dict[str, Any], run: dict[str, Any]) -> bool:
                                                       and item.get("asked"))
 
 
+def _counts_of_fallen_shares(record: dict[str, Any], run: dict[str, Any]) -> set[tuple[str, int]]:
+    """The share counts gone from the run whose question stands however it ended: each was checked against
+    the recorded diluted shares of a year, and the judge said that figure does not stand, so both were
+    removed."""
+    fallen = {i for q in record["questions"] if isinstance(q.get("mandatory"), dict) for i in _falls(q)}
+    years = {m.get("fiscal_year") for m in run.get("removed_measures", [])
+             if m.get("measure") == "diluted_shares" and m.get("id") in fallen}
+    return {("share_count", c["id"]) for c in run.get("removed_share_counts", [])
+            if c["cross_check"]["basis"] == DILUTED_BASIS and c["cross_check"]["fiscal_year"] in years}
+
+
 def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str, tuple[str, str | None]],
                                                                        list[Problem]]:
     """The outcome of every question, and what the outcomes require: a withdrawn claim names what goes
@@ -719,7 +731,7 @@ def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str,
     if shape := check_shape(record):
         return {}, shape
     finals = {q.get("id"): final_outcome(q) for q in record["questions"]}
-    present = set(mandatory_items(run))
+    present = set(mandatory_items(run)) | _counts_of_fallen_shares(record, run)
     out = []
     for q in record["questions"]:
         where = f"questions[{q.get('id')}]"

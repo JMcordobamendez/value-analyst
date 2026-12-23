@@ -562,6 +562,23 @@ def test_a_merlin_count_is_checked_against_its_recorded_diluted_shares_and_price
     done(merlin, "printed-measure", MERLIN, "remove", ident)
 
 
+def test_a_removed_count_that_rested_on_the_diluted_shares_is_named_in_the_run(merlin, pdfs):
+    records = merlin_records(merlin, pdfs)
+    count = merlin_count(merlin, pdfs)[1]
+    done(merlin, "share-count", "remove", str(count["id"]))
+    done(merlin, "printed-measure", MERLIN, "remove", str(records["diluted_shares"]["id"]))
+    first_page_of(merlin, MERLIN)
+    held = json.loads((merlin / "run.json").read_text(encoding="utf-8"))
+    assert held.get("removed_share_counts") == [{"id": count["id"], "cross_check": count["cross_check"]}]
+    assert [m["id"] for m in held["removed_measures"]] == [records["diluted_shares"]["id"]]
+    record(merlin, MERLIN, pdfs, "diluted_shares", 2025, *one("562702", 64), quotes=[SHARES], pdf="accounts")
+    again = merlin_count(merlin, pdfs)[1]
+    first_page_of(merlin, MERLIN)
+    held = json.loads((merlin / "run.json").read_text(encoding="utf-8"))
+    assert [c["id"] for c in held["judgements"]["share_counts"]] == [again["id"]]
+    assert [c["id"] for c in held["removed_share_counts"]] == [count["id"]]
+
+
 def test_without_the_diluted_shares_of_that_year_the_refusal_says_to_record_them(merlin, pdfs):
     merlin_records(merlin, pdfs, without=["diluted_shares"])  # those of 2024 are recorded all the same
     code, refused = merlin_count(merlin, pdfs)

@@ -452,3 +452,11 @@ def test_the_treasury_page_reaches_the_tables_the_run_and_the_copy_source(world,
     assert cited_pages(entry) == [1, 2]
     text = page_source_text(pdf, entry)
     assert "[PDF p. 1]" in text and "[PDF p. 2]" in text and "Treasury shares held" in text
+
+
+def test_the_run_of_an_ordinary_company_says_nothing_of_a_removed_count(world, tmp_path):
+    env, pdf = world
+    run(env, "share-count", "remove", str(record(env, pdf)[1]["id"]))
+    path = tmp_path / "run.json"
+    assert run(env, "report-tables", "ACM", "--run", str(path))[0] == 0
+    assert "removed_share_counts" not in json.loads(path.read_text(encoding="utf-8"))

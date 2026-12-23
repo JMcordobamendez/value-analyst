@@ -1,6 +1,7 @@
 """The official share count: read by the skill in an annual report, checked by the engine."""
 
 import dataclasses
+from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
 
@@ -10,6 +11,7 @@ from pdf_support import SPACE, NumberFormat, Page, make_pdf
 from valor import sharecount
 from valor.model import NO_FILING_FOR_YEAR, Fact, Source, Status
 from valor.pdf.text import TextError
+from valor.realestate import Kind
 from valor.sharecount import (
     ShareCountError,
     active_share_count,
@@ -1138,3 +1140,36 @@ def test_a_count_refused_for_a_mark_nobody_proves_says_so(store, tmp_path, other
         _add(store, pdf, ordinary=141_331_634, treasury=911_241, quotes=lines)
     assert caught.value.code == "share_count_number_not_quoted"
     assert said in str(caught.value)
+
+
+def _with_diluted_shares(store, pdf, kind):
+    """The company of ``store`` of ``kind``, with 140,000,000 diluted shares recorded for fiscal 2026."""
+    detail = {} if kind == "general" else {"kind": asdict(Kind(kind, None, None, {}, None))}
+    store.upsert_company(Company(company_id=LEI, name="Pluxee N.V.", ticker="PLX", detail=detail))
+    with store.atomic() as db:
+        db.execute("INSERT INTO printed_measure (company_id, measure, fiscal_year, value, printed, quotes,"
+                   " pdf_sha256, pdf_path, reason, created_at)"
+                   " VALUES (?,'diluted_shares',2026,'140000000','[]','[]','0','x','r','x')", (LEI,))
+
+
+@pytest.mark.parametrize("values", [{"eps_basic": None}, {"eps_basic": Decimal("0.02")}])
+def test_only_a_property_company_is_checked_against_its_recorded_diluted_shares(store, pdf, values):
+    _with_diluted_shares(store, pdf, "property_owner")
+    try:
+        count = _add(store, pdf, facts=_facts(**values))
+    except ShareCountError as exc:
+        pytest.fail(f"refused: {exc.code}: {exc}")
+    assert count.reference["basis"] == "printed:diluted_shares"
+
+
+@pytest.mark.parametrize(("values", "message"), [
+    ({"eps_basic": None}, "fiscal 2026 has no weighted average shares and no net profit with a basic EPS: "
+                          "the count cannot be checked"),
+    ({"eps_basic": Decimal("0.02")}, "the basic EPS of fiscal 2026 (0.02) is printed with too few digits to "
+                                     "give the average shares: the count cannot be checked"),
+])
+def test_an_ordinary_company_is_refused_with_no_way_through_a_recorded_measure(store, pdf, values, message):
+    _with_diluted_shares(store, pdf, "general")
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, facts=_facts(**values))
+    assert (caught.value.code, str(caught.value)) == ("share_count_not_cross_checked", message)

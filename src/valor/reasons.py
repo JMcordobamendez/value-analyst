@@ -344,6 +344,8 @@ FAMILIES: tuple[Family, ...] = (
          "los inmuebles estén a valor razonable"),
     _gap("change_not_in_operating_result", "el cambio de valor de los inmuebles no está en el resultado "
          "operativo: no se ha copiado su importe"),
+    _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
+         "importe"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
     _note("printed_measure", "cifra copiada del informe anual"),
     _note("total_debt_below_tags",

@@ -92,9 +92,11 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
               snapshots: list[dict[str, Any]], engine: str,
               judgements: dict[str, list[dict[str, Any]]] | None = None,
               kind: dict[str, Any] | None = None,
-              removed_measures: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+              removed_measures: list[dict[str, Any]] | None = None,
+              removed_share_counts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """``kind``: that of a company that is not ordinary by rule. ``removed_measures``: the id and group of the
-    recorded figures that were removed, which a verdict of the interrogation may still name."""
+    recorded figures that were removed, which a verdict of the interrogation may still name.
+    ``removed_share_counts``: id and cross-check of the removed counts that rested on a figure."""
     listed = {name: list((judgements or {}).get(name, ())) for name in JUDGEMENT_KINDS}
     return {"format": RUN_FORMAT,
             "template_version": TEMPLATE_VERSION,
@@ -107,7 +109,8 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
             "judgements": {name: found for name, found in listed.items()
                            if found or name not in OPTIONAL_JUDGEMENT_KINDS},
             **({"kind": kind} if kind else {}),
-            **({"removed_measures": removed_measures} if removed_measures else {})}
+            **({"removed_measures": removed_measures} if removed_measures else {}),
+            **({"removed_share_counts": removed_share_counts} if removed_share_counts else {})}
 
 
 def judgements_of(run: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:

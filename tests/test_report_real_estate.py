@@ -398,4 +398,8 @@ def test_an_item_outside_the_operating_result_is_never_shown_or_quoted_as_zero()
     for measure in items:
         assert rows[catalogue()[measure].label_es].startswith("no está en el resultado operativo"), measure
         assert refs[f"printed.{measure}"]["values"]["2025"]["value"] is None, measure
+        why = refs[f"printed.{measure}"]["values"]["2025"]["reason"]
+        assert why == ("change_not_in_operating_result" if measure == "fair_value_change"
+                       else "item_not_in_operating_result"), measure
+    assert "no está en el resultado operativo" in reasons.cell_sentence("item_not_in_operating_result")
     assert "no han entrado en caja" not in summary_figures(analysis)

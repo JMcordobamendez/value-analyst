@@ -263,6 +263,12 @@ A question you were told to record carries `"imposed": true`. In a round, `brief
    now say `missing:no_mapping` (after a share count, where the market capitalisation is now
    missing) or `render-note` gives `unknown_reference` (after an own cash, where it quotes a «solo caja propia» figure:
    those figures no longer exist), `render-note`, `check-note`, and `valor interrogation` once more.
+   **The diluted shares a share count rested on.** When the judge makes `diluted_shares` fall and the share
+   count was checked against it (`printed:diluted_shares`), `valor printed-measure` will not remove the
+   measure first (`printed_measure_backs_share_count`). In this order: `valor share-count remove <id>`, then `valor
+   printed-measure <company> remove <id>`; if the report has a good passage, record the measure and then the
+   count again, and ask a follow-up question for each (`audit-copy --follow-up`). The questions already in
+   the record stay as they ended. Run `report-tables --run` again after the removals.
 2. Fill the holes «tras el interrogatorio» of the note (`{{valor-table:interrogation}}` alone on its line
    in section 11, the contrary lines of «Dos lecturas», the verdicts of the overrides, the withdrawals in section 10), then `valor
    render-note` and `valor check-note`: the note is final only when check-note passes on it as it stands

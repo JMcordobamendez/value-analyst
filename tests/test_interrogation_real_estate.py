@@ -521,3 +521,86 @@ def test_the_later_event_and_its_figure_are_pages_of_a_record():
              "later": {"page": 91, "quote_page": 93}, "definition_page": None}
     assert cited_pages(entry) == [91, 93, 95]
     assert cited_pages({"pdf_page": 7}) == [7]
+
+
+# ---- a share count that rested on diluted shares that fell -----------------------------------------
+
+
+def count_question(ident=1, qid="c1", rounds=None, **kw):
+    mandatory = {"kind": "share_count", "id": ident}
+    return question(qid, ["ABC"[turn_of("share_count", ident)]], mandatory=mandatory, rounds=rounds, **kw)
+
+
+def gone_count(*, basis="printed:diluted_shares", year=2025, measure="diluted_shares", fell=5, asked=(5,)):
+    """A run where share count 1 and the value measure 5 are gone, and the record whose group question named
+    ``fell``; the count's own question was sustained."""
+    run = {"judgements": {},
+           "removed_share_counts": [{"id": 1, "cross_check": {"basis": basis, "fiscal_year": year}}],
+           "removed_measures": [{"id": 5, "group": "value", "measure": measure, "fiscal_year": 2025},
+                                {"id": 6, "group": "value", "measure": "nav", "fiscal_year": 2025}]}
+    group = printed_question(3, "p3", asked=asked,
+                             rounds=[no([fell] if fell else []), backed("corregida", change="Se quita.")])
+    return run, record(questions=[group, count_question()])
+
+
+def stale(rec, run):
+    return [p.code for p in check_finals(rec, run)[1]]
+
+
+def test_a_gone_count_stands_when_the_diluted_shares_it_rested_on_fell():
+    run, rec = gone_count()
+    assert stale(rec, run) == []
+    ten = [question(f"q{i}", ["ABC"[turn_of("share_count", 1)]]) for i in range(MAX_QUESTIONS)]
+    full = record(questions=[*ten, *rec["questions"]])  # and it counts against no cap
+    assert [p.code for p in check_structure(full, run, None) if p.code == "too_many_questions"] == []
+
+
+@pytest.mark.parametrize("changes", [
+    {"fell": None},  # the judge named no measure
+    {"fell": 6, "asked": (5, 6)},  # another measure fell
+    {"year": 2024},  # the count was checked against the shares of another year
+    {"basis": "shares_basic"},  # the count did not rest on a recorded measure
+    {"measure": "nav"},
+], ids=["nothing fell", "another measure", "another year", "another basis", "not the diluted shares"])
+def test_a_gone_count_is_stale_for_any_other_reason(changes):
+    run, rec = gone_count(**changes)
+    assert stale(rec, run) == ["mandatory_question_stale"]
+    ten = [question(f"q{i}", ["ABC"[turn_of("share_count", 1)]]) for i in range(MAX_QUESTIONS)]
+    full = record(questions=[*ten, *rec["questions"]])
+    assert [p.code for p in check_structure(full, run, None)
+            if p.code == "too_many_questions"] == ["too_many_questions"]
+
+
+def test_a_count_or_a_measure_the_run_does_not_name_as_removed_stays_stale():
+    run, rec = gone_count()
+    assert stale(rec, {**run, "removed_share_counts": []}) == ["mandatory_question_stale"]
+    assert stale(rec, {**run, "removed_measures": []}) == ["mandatory_question_stale"]
+    assert stale(rec, {**run, "removed_share_counts": [
+        {**run["removed_share_counts"][0], "id": 2}]}) == ["mandatory_question_stale"]
+
+
+def test_the_record_closes_with_the_count_question_still_sustained(aapl_world, tmp_path, capsys):
+    """The count and the measure removed, both recorded again (count 2, measure 8), a question for each."""
+    old = {"id": 5, "group": "value", "measure": "diluted_shares", "fiscal_year": 2025}
+    new = {**old, "id": 8}
+    asked = [printed_question(3, "p3", asked=[5], rounds=[no([5]), backed("corregida", change="Se quita.")]),
+             count_question(),
+             printed_question(3, "p4", asked=[8]), count_question(2, "c2")]
+    before = {"share_counts": [{"id": 1}], "printed_measures": [old]}
+    again = holding(aapl_world, tmp_path, capsys, asked[:2], before)
+    code, found, _ = again(before)
+    assert code == 1 and found == ["printed_measure_not_removed"]
+    removed = dict(removed_measures=[old], removed_share_counts=[
+        {"id": 1, "cross_check": {"basis": "printed:diluted_shares", "fiscal_year": 2025}}])
+    code, found, _ = again({"share_counts": [], "printed_measures": []}, **removed)
+    assert (code, found) == (0, [])
+    after = holding(aapl_world, tmp_path / "again", capsys, asked, before)
+    code, found, _ = after({"share_counts": [{"id": 2}], "printed_measures": [new]}, **removed)
+    assert (code, found) == (0, [])
+
+
+def test_the_skill_says_in_which_order_a_count_and_its_diluted_shares_are_removed():
+    root = Path(__file__).resolve().parent.parent / "plugin/skills/value-analyst/references"
+    said = " ".join((root / "interrogation.md").read_text(encoding="utf-8").split())
+    assert "`valor share-count remove <id>`, then `valor printed-measure <company> remove <id>`" in said
+    assert "record the measure and then the count again, and ask a follow-up question for each" in said

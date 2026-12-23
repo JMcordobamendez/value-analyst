@@ -142,6 +142,7 @@ from valor.sec.client import (
 )
 from valor.select import LOWER_RANK
 from valor.sharecount import (
+    DILUTED_BASIS,
     ShareCountError,
     active_share_count,
     add_share_count,
@@ -1675,7 +1676,11 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                             "printed_measures": [_measure_judgement(r) for r in printed]},
                 kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,
                 removed_measures=[_measure_judgement(r)
-                                  for r in records if r not in printed]))
+                                  for r in records if r not in printed],
+                removed_share_counts=[
+                    {"id": c.id, "cross_check": c.reference}
+                    for c in share_counts_for(ctx.store, company.company_id, include_removed=True)
+                    if not c.active and c.reference["basis"] == DILUTED_BASIS]))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values()),
                            "legend": legend_entries(tables.values())}

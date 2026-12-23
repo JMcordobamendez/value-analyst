@@ -31,6 +31,7 @@ from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.model import Fact
 from valor.pagequote import figure_runs, fold, printed_values
 from valor.pdf import text as pdf_text
+from valor.realestate import GENERAL, kind_in
 from valor.runfile import sha256_file
 from valor.store import Company, Document, Store
 
@@ -407,10 +408,10 @@ def _eps_bounds_the_average(eps: Decimal) -> bool:
 
 
 def cross_check(facts: Sequence[Fact], fiscal_year: int, outstanding: int,
-                diluted: Decimal | None = None) -> dict[str, Any]:
+                diluted: Decimal | None = None, way_out: bool = False) -> dict[str, Any]:
     """The count against the average shares of ``fiscal_year``: the tagged ones, the net profit over the
     basic EPS, and, where the tags give neither, the ``diluted`` shares recorded from the report (a property
-    company tags no average)."""
+    company tags no average). ``way_out``: a refusal for lack of a base says that they can be recorded."""
     got = {f.line_item: f.value for f in facts if f.fiscal_year == fiscal_year and f.value is not None
            and f.line_item in ("shares_basic", "net_profit_attrib", "eps_basic")}
     profit, eps = got.get("net_profit_attrib"), got.get("eps_basic")
@@ -425,11 +426,12 @@ def cross_check(facts: Sequence[Fact], fiscal_year: int, outstanding: int,
         raise ShareCountError("share_count_not_cross_checked",
                               f"the basic EPS of fiscal {fiscal_year} ({eps}) is printed with too few digits "
                               "to give the average shares: the count cannot be checked"
-                              + WAY_OUT.format(year=fiscal_year))
+                              + (WAY_OUT.format(year=fiscal_year) if way_out else ""))
     else:
         raise ShareCountError("share_count_not_cross_checked",
                               f"fiscal {fiscal_year} has no weighted average shares and no net profit with "
-                              "a basic EPS: the count cannot be checked" + WAY_OUT.format(year=fiscal_year))
+                              "a basic EPS: the count cannot be checked"
+                              + (WAY_OUT.format(year=fiscal_year) if way_out else ""))
     if reference <= 0:
         raise ShareCountError("share_count_not_cross_checked",
                               f"the {basis} of fiscal {fiscal_year} is not positive: the count cannot be "
@@ -584,8 +586,12 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
     _check_page(pdf, page, treasury_page, quotes, ordinary, treasury)
     if latest is None:
         raise ShareCountError("share_count_not_cross_checked", "no fiscal year is stored for this company")
+    company = store.company(company_id)
+    assert company is not None
+    # no auditor is asked about the diluted shares of an ordinary company: not a base of its cross-check
+    lets = kind_in(company).kind != GENERAL
     reference = cross_check(facts, latest[0], ordinary - treasury,
-                            _recorded_diluted(store, company_id, latest[0]))
+                            _recorded_diluted(store, company_id, latest[0]) if lets else None, way_out=lets)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     digest = sha256_file(pdf)
     address = redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None

@@ -36652,3 +36652,120 @@ old = '''**A property company records `diluted_shares` of the latest year before
 new = '''**A property company records `diluted_shares` of the latest year**'''
 tests = ["tests/test_skill_real_estate.py"]
 note = "the skill does not order the diluted shares and the count"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/interrogation.py"
+old = 'return {("share_count", c["id"])'
+new = 'return set() and {("share_count", c["id"])'
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a gone count whose diluted shares fell is stale"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/interrogation.py"
+old = ' and m.get("id") in fallen}'
+new = '}'
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a gone count stands although its diluted shares did not fall"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/interrogation.py"
+old = 'if m.get("measure") == "diluted_shares" and '
+new = 'if '
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "any fallen measure keeps a gone count"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/interrogation.py"
+old = 'and c["cross_check"]["fiscal_year"] in years}'
+new = 'and years}'
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "the shares of another year keep a gone count"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/interrogation.py"
+old = 'if c["cross_check"]["basis"] == DILUTED_BASIS and '
+new = 'if '
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a count of a tagged base is kept by the fallen shares"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/interrogation.py"
+old = '''present = set(mandatory_items(run)) | _counts_of_fallen_shares(record, run)
+    for q in questions:'''
+new = '''present = set(mandatory_items(run))
+    for q in questions:'''
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "a gone count that stands counts against the cap"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/cli.py"
+old = 'if not c.active and c.reference["basis"] == DILUTED_BASIS]))'
+new = 'if False]))'
+tests = ["tests/test_acceptance_real_estate.py"]
+note = "the run does not name the removed count"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/cli.py"
+old = 'if not c.active and c.reference["basis"] == DILUTED_BASIS]))'
+new = 'if not c.active]))'
+tests = ["tests/test_share_count_cli.py"]
+note = "an ordinary run names its removed counts"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = ' if lets else None, way_out=lets)'
+new = ', way_out=lets)'
+tests = ["tests/test_sharecount.py"]
+note = "an ordinary company is checked against its recorded diluted shares"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = 'way_out=lets)'
+new = 'way_out=True)'
+tests = ["tests/test_sharecount.py"]
+note = "an ordinary company is told of a way out it does not have"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/sharecount.py"
+old = 'lets = kind_in(company).kind != GENERAL'
+new = 'lets = False'
+tests = ["tests/test_sharecount.py"]
+note = "a property company loses the third base"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/references.py"
+old = '{"value": None, "reason": why} if'
+new = 'None if'
+tests = ["tests/test_report_real_estate.py"]
+note = "an absent item is said to be not computed"
+
+[[mutation]]
+task = "re-10"
+file = "src/valor/references.py"
+old = '''if measure == "fair_value_change"
+'''
+new = '''if True
+'''
+tests = ["tests/test_report_real_estate.py"]
+note = "an absent item that is no change of value is said to be one"
+
+[[mutation]]
+task = "re-10"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = '''`valor share-count remove <id>`, then `valor
+   printed-measure <company> remove <id>`'''
+new = 'the two removals'
+tests = ["tests/test_interrogation_real_estate.py"]
+note = "the order of the two removals is not said"
