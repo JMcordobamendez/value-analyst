@@ -102,7 +102,8 @@ def test_the_figure_is_right_before_the_marker_on_its_line(world, between):
 @pytest.mark.parametrize("before", [
     "1 ", "1\u00a0", "1\u202f", "1\n", "**1** ", "² ", "1,", "1'", "x", "mil ", "cuatro mil ",
     "un millón ", "menos ", "EUR ", "€", "$ ", "USD ", "+", "-\u00a0", "\u2013", "\u2014 ", "~", "<", 
-    "12\u200b"])
+    "12\u200b",
+    "1\u200b ", "1 \u2060"])
 def test_nothing_before_the_figure_may_change_what_it_reads_as(world, before):
     text = f"Ingresaron {before}290,0 M EUR {mark(ROW, '289,972', 'miles')}."
     assert "passage_no_figure" in codes(world, text), before

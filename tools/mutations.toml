@@ -37249,3 +37249,227 @@ old = "\" ?[,.;:)](?!\\S)| +"
 new = "\" ?[,.;:)]| +"
 tests = ["tests/test_printrefs.py"]
 note = "the decimals after a judgement are printed joined to its bracket"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if marker.printed is not None and words < MIN_FIGURE_WORDS:"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "a passage of bare numbers names no row"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if tiers.get(marker.document, (\"\",))[0] == \"D\":"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "a forum must not back a figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "rf\"(?<![\\w.,'’]){re.escape(body)}(?![0-9]|[.,'’][0-9])\""
+new = "rf\"{re.escape(body)}\""
+tests = ["tests/test_passages.py"]
+note = "a piece of a longer number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "and re.search(r\"(?<![0-9.,])[0-9]{1,3} $\", left):"
+new = "and False:"
+tests = ["tests/test_passages.py"]
+note = "half of a number parted by a space"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if figure.value.is_signed() != negative:"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "a sign lost"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if bare.endswith(\"(\"):"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "brackets are a minus"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if bare.endswith((\"<\", \">\", \"~\", \"≤\", \"≥\", \"±\")):"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "a bound lost"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if said and said != (kind, exponent) or"
+new = "if False or"
+tests = ["tests/test_passages.py"]
+note = "a percentage passed as an amount"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if unit is None and kind in _RATIOS and"
+new = "if False and"
+tests = ["tests/test_passages.py"]
+note = "a bare amount passed as a ratio"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "found = [r for r in found if (not r[3] or r[3] in marks) and (not r[2] or marks != {r[2]})]"
+new = "found = found"
+tests = ["tests/test_passages.py"]
+note = "the reading a thousand times off"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if step < Decimal(1).scaleb(exponent - matches[0]):"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "more digits than the source"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if figure.year or re.fullmatch("
+new = "if False and re.fullmatch("
+tests = ["tests/test_passages.py"]
+note = "a year used as a figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if marker.printed is not None and (after := _AFTER.match(seen.after)):"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "a unit after the marker"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if head and head[-1] not in _MAY_PRECEDE:"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "something glued before the figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if unicodedata.category(rest[-1])[0] == \"N\":"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "two numbers that read as one"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if any(_invisible(c) for c in before):"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "hidden characters before the figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if not seen.shown or"
+new = "if False or"
+tests = ["tests/test_passages.py"]
+note = "a marker in code or a table"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "                  and not BREAK.search(text, one.end, other.start))"
+new = "                  )"
+tests = ["tests/test_passages.py"]
+note = "a label left out across paragraphs"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "silent = (other is not None and (one.document, one.locator) == (other.document, other.locator)"
+new = "silent = (other is not None and one.document == other.document"
+tests = ["tests/test_passages.py"]
+note = "a label that hides another page"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "found.setdefault((marker.document, marker.locator, passage), (passage, marker, []))"
+new = "found.setdefault((len(found), passage), (passage, marker, []))"
+tests = ["tests/test_passages.py"]
+note = "a passage printed twice in the annex"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "    for line in annex_lines([one for one in seen if one.shown], labels):"
+new = "    for line in []:"
+tests = ["tests/test_passages.py"]
+note = "the annex numbers are not counted"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = "                if None not in digits:\n"
+new = "                if False:\n"
+tests = ["tests/test_passages.py"]
+note = "the verified figure is claimed"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = "    _passages(live, run, result, counts, view, seen)\n"
+new = ""
+tests = ["tests/test_passages.py"]
+note = "the passages are checked"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/pdfreport.py"
+old = "summary, report = (inline(part) for part in preflight(text))"
+new = "summary, report = preflight(text)"
+tests = ["tests/test_passages.py"]
+note = "the page prints no passage where the marker is"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/printrefs.py"
+old = "and times[-2] <= len(COUNTS):"
+new = "and False:"
+tests = ["tests/test_passages.py"]
+note = "equal answers are counted once"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/printrefs.py"
+old = "ONE_LINE.fullmatch(out[-1].text)"
+new = "True"
+tests = ["tests/test_passages.py"]
+note = "answers apart are not one"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = "if len(numeric_tokens(m[\"quote\"])) >= ROW_NUMBERS:"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "a quoted row is warned of"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/citations.py"
+old = "        pages = _on_pages(source, pieces, cache)\n"
+new = "        pages = []\n"
+tests = ["tests/test_passages.py"]
+note = "where the quotation is"
