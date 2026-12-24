@@ -57,6 +57,11 @@ def fold_spaces(text: str) -> str:
     return re.sub(r"\s+", " ", fold_typography(text)).strip()
 
 
+def fold_lines(text: str) -> str:
+    """``fold_spaces``, character by character, with a line end where a run of blanks has one."""
+    return re.sub(r"\s+", lambda m: "\n" if "\n" in m[0] else " ", fold_typography(text)).strip()
+
+
 def normalise_for_match(text: str) -> str:
     """The one normalisation applied to BOTH a quote and a stored text before comparing."""
     return fold_spaces(text).casefold()

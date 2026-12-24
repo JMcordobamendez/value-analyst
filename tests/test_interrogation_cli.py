@@ -3,6 +3,7 @@ the run as a table of the engine that the note pastes and ``check-note`` compare
 
 import json
 
+import pytest
 from interrogation_support import THESES, backed, question, record, sha, write_record
 from run_support import World
 
@@ -443,6 +444,69 @@ def test_an_anchor_the_comparison_cannot_place_is_not_taken_as_gone():
 
     assert anchor_left("La STRASSE es larga hoy.", "la straße es larga", "") is False
     assert anchor_left("La calle es larga hoy.", "la straße es larga", "") is True
+
+
+DATO = "[dato: 0000320193-23-000106, p. 2; «Note 5. Net income 289,972 126,592»; 289,972; miles]"
+
+
+@pytest.mark.parametrize("mark", [DATO, "[cita: 0000320193-23-000106, p. 2]"])
+def test_a_full_stop_inside_a_source_mark_does_not_end_the_sentence(mark):
+    from valor.interrogation import _corrected, anchor_left
+
+    audited = f"El negocio es sólido. Las oficinas ganan 290,0 M EUR {mark} y su foso es amplio. Fin."
+    withdrawn = audited.replace("es amplio.", "es amplio [juicio: foso=no_lo_se].")
+    assert anchor_left(withdrawn, "las oficinas ganan", audited) is True
+    assert anchor_left(audited, "las oficinas ganan", audited) is False
+    other = audited.replace("Fin.", "Fin [juicio: foso=no_lo_se].")  # it closes another sentence
+    assert anchor_left(other, "las oficinas ganan", audited) is False
+    for anchor in ("las oficinas ganan", "su foso es"):  # before and after the mark
+        assert _corrected(audited, audited.replace("es amplio", "parece amplio"), anchor) is True
+        assert _corrected(audited, audited.replace("sólido", "frágil"), anchor) is False
+
+
+SOURCED = "El negocio es sólido. Las oficinas ganan 290,0 M EUR {} y su foso es amplio. Fin."
+CITA = "[cita: 0000320193-23-000106, p. 4]"
+
+
+@pytest.mark.parametrize("anchor", ["las oficinas ganan", "su foso es"])
+@pytest.mark.parametrize("old,new,changes", [
+    # the page prints the document and the place of a [dato], not its passage
+    (DATO, DATO.replace("126,592", "126,592 82,697"), False),
+    (DATO, DATO.replace("289,972; miles", "289,972; unidades"), False),
+    (DATO, DATO.replace("p. 2", "p. 3"), True),
+    (DATO, DATO.replace("23-000106", "22-000108"), True),
+    (DATO, "", True), ("", DATO, True), (DATO, CITA, True),
+    # a new page of a [cita], or a [cita] where there was none, may be the correction
+    (CITA, CITA.replace("p. 4", "p. 5"), True), ("", CITA, True), (CITA, CITA, False)])
+def test_what_the_page_prints_of_a_source_is_part_of_the_sentence(anchor, old, new, changes):
+    from valor.interrogation import _corrected, anchor_left
+
+    audited = SOURCED.format(old)
+    assert _corrected(audited, SOURCED.format(new), anchor) is changes
+    assert anchor_left(SOURCED.format(new), anchor, audited) is False  # the words still claim it
+    known = audited.replace("es amplio.", "es amplio [juicio: foso=no_lo_se].")  # it was so when they read it
+    assert anchor_left(known.replace(old, new) if old else known, anchor, known) is (changes and bool(old))
+
+
+@pytest.mark.parametrize("anchor", [
+    f"290,0 M EUR {DATO} y su foso", "289,972; miles] y su foso", f"290,0 M EUR {DATO[:60]}"])
+def test_an_anchor_that_holds_the_mark_is_not_gone_with_its_passage(anchor):
+    from valor.interrogation import anchor_left
+
+    audited = SOURCED.format(DATO)
+    assert anchor in audited
+    assert anchor_left(SOURCED.format(DATO.replace("126,592", "126,592 82,697")), anchor, audited) is False
+    assert anchor_left(audited, anchor, audited) is False
+    assert anchor_left("El negocio es sólido. Fin.", anchor, audited) is True
+
+
+def test_a_change_beside_an_anchor_that_holds_the_mark_leaves_the_claim():
+    """The passage and another word of the sentence changed; the claim is still there."""
+    from valor.interrogation import anchor_left
+
+    audited = SOURCED.format(DATO)
+    changed = SOURCED.format(DATO.replace("126,592", "126,592 82,697")).replace("Las oficinas", "Hoy todas")
+    assert anchor_left(changed, f"290,0 M EUR {DATO} y su foso", audited) is False
 
 
 # the turn of id 1 of each kind

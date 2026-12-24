@@ -20,7 +20,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ## 1. Ficha
 
-<<El negocio, en tres a seis párrafos y antes de la tabla: qué vende y qué problema resuelve; quién paga y por qué vuelve; de qué segmentos y países sale el beneficio, y no solo las ventas; qué mueve los ingresos (volumen, precio, mezcla) y qué mueve los costes; en qué momento del ciclo está y qué regulación puede cambiarlo. Con pasajes citados del último informe anual: las cifras de segmentos, solo dentro de la cita. Lo que el informe no dice, se dice.>>
+<<El negocio, en tres a seis párrafos y antes de la tabla: qué vende y qué problema resuelve; quién paga y por qué vuelve; de qué segmentos y países sale el beneficio, y no solo las ventas; qué mueve los ingresos (volumen, precio, mezcla) y qué mueve los costes; en qué momento del ciclo está y qué regulación puede cambiarlo. Con pasajes del último informe anual: las cifras de segmentos se dicen en la frase, cada una con su marcador dato detrás (writing.md, «Passages behind the prose»), nunca como una fila pegada entre comillas. Lo que el informe no dice, se dice.>>
 
 {{valor-table:identity}}
 
@@ -62,7 +62,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 {{valor-table:market}}
 
-<<Lo que cuentan las tablas de las secciones 3 y 4: de tres a cinco hechos de la década que cambian lo que se piensa de la empresa, el que más pesa primero y cada uno en su párrafo: el hecho con sus referencias, su causa con el pasaje citado del informe (o «no sé la causa») y qué tendría que pasar para que se repita. Entre ellos, la rentabilidad del capital, el destino de la caja y la deuda con sus vencimientos. No repite la tabla en prosa.>>
+<<Lo que cuentan las tablas de las secciones 3 y 4: de tres a cinco hechos de la década que cambian lo que se piensa de la empresa, el que más pesa primero y cada uno en su párrafo: el hecho con sus referencias, su causa contada en tus palabras con el pasaje del informe detrás, [dato: id, lugar; «pasaje»] (o «no sé la causa») y qué tendría que pasar para que se repita. Entre ellos, la rentabilidad del capital, el destino de la caja y la deuda con sus vencimientos. No repite la tabla en prosa.>>
 
 ### Último periodo
 
@@ -164,7 +164,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 {{valor-table:compare}}
 
-<<El posicionamiento: en qué gana la empresa a cada competidor y en qué pierde, y sobre todo por qué (precio, coste, mezcla, escala, contabilidad), con un pasaje citado del informe del competidor cuando lo haya. Las cifras de la empresa, con referencias; las de un competidor no tienen referencia: se nombra la fila de la tabla en palabras («en la tabla, el margen EBIT de X está por encima»), sin teclear la cifra.>>
+<<El posicionamiento: en qué gana la empresa a cada competidor y en qué pierde, y sobre todo por qué (precio, coste, mezcla, escala, contabilidad), con un pasaje del informe del competidor detrás, [dato: id, lugar; «pasaje»], cuando lo haya. Las cifras de la empresa, con referencias; las de un competidor no tienen referencia: se nombra la fila de la tabla en palabras («en la tabla, el margen EBIT de X está por encima»), sin teclear la cifra.>>
 
 <<Qué puede romper este negocio: de dos a cuatro riesgos, el que más pesa primero y cada uno en su párrafo: el mecanismo, la prueba citada de que puede pasar (no la lista genérica de riesgos del informe), qué línea de las cuentas golpearía y qué dato lo enseñaría primero. Al menos uno que la empresa no destaque.>>
 

@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from valor.marks import LEGEND_ES
+from valor.passages import ANNEX_TITLE
 from valor.pdfmap import Line, PageMap, read_lines, read_page_map
 from valor.pdfreport import (
     FOOTER_PT,
@@ -355,6 +356,12 @@ def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
         # The charts go before the first of these tables in the report; the summary has none.
         drawn = result.report_start is not None and any(
             table_base(name) == ANCHOR and at[0] >= result.report_start for name, at in result.tables.items())
+        cited = check.get("counts", {}).get("passages")
+        if cited and not any(ANNEX_TITLE in line.text for line in lines):
+            result.findings.append(PdfFinding(
+                "passages_annex_missing",
+                f"the note has passages and the PDF does not print «{ANNEX_TITLE}», "
+                "where they go: print it again with render-pdf"))
         result.findings += _number_findings(lines, sizes, check["printed_numbers"], legend,
                                             chart_text(run) if drawn else "", masthead_line(run))
     result.findings += _image_findings(pages)

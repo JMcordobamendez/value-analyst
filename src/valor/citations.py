@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from valor.documents import fold_typography, normalise_for_match
+from valor.documents import fold_lines, fold_typography, normalise_for_match
 
 CITA = re.compile(r"\[cita:([^\]\n]*)\]")
 _PARAGRAPH = r"(?:(?!\n[ \t]*\n)[^%s])+"
@@ -38,6 +38,8 @@ MIN_QUOTE_WORDS = 5  # words with a letter in them, in all the pieces: a number 
 GAP_CHARS = 400  # a piece after an ellipsis starts this far at most from the end of the one before
 HEADING_CHARS = 200  # a line longer than this is prose, not a heading (Item 5 of a 10-K has 116)
 MIN_HEADING_CHARS = 4  # a heading named by its words has at least this many characters
+PAGES_NAMED = 5  # of those that hold a refused quotation
+FOLLOWS_CHARS = 80  # of what follows the part of a refused quotation that was found
 SECTION_CHARS = 40_000  # a section named by a heading of its own runs this far at most
 PAGE = re.compile(r"(?:pp?|págs?)\.?\s*(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?", re.I)
 _KIND = r"(item|part|section|chapter|note|article|parte|sección|capítulo|nota|artículo)"
@@ -179,7 +181,7 @@ def in_order(pieces: list[str], haystack: str) -> bool:
 
 
 def _pages(text: str, locator: str) -> list[str] | None:
-    """The normalised text of the cited pages; ``None`` if the locator is not a page."""
+    """The text of the cited pages (``fold_lines``); ``None`` if the locator is not a page."""
     m = PAGE.fullmatch(locator)
     if not m:
         return None
@@ -190,7 +192,7 @@ def _pages(text: str, locator: str) -> list[str] | None:
     first, last = int(m[1]), int(m[2] or m[1])
     if not 1 <= first <= last <= len(pages):
         raise SourceProblem("citation_page_missing", f"{locator}: the text has {len(pages)} pages")
-    return [normalise_for_match(" ".join(pages[first - 1:last]))]
+    return [fold_lines("\n".join(pages[first - 1:last]))]
 
 
 def _heading(line: str) -> tuple[tuple[str, str, str] | None, str]:
@@ -224,7 +226,7 @@ def _starts_with_words(title: str, wanted: str) -> bool:
 
 
 def _section(text: str, locator: str) -> list[str]:
-    """The normalised text of the cited section, one string for each place where it starts. ``Item 1A``
+    """The text of the cited section (``fold_lines``), one string for each place where it starts. ``Item 1A``
     (or ``Part``, ``Nota``..., with its title or not) is the heading line that starts so; a heading
     (``Risk Factors``) is a short line that begins with those words, after its ``Item N`` if it has one.
     A section that starts at ``Item 1A`` runs to the next ``Item`` of another number; one that starts
@@ -290,7 +292,7 @@ def _section(text: str, locator: str) -> list[str]:
         else:
             stops = [o for o, _ in found if o > start]
             limit = min(len(flat), start + SECTION_CHARS)
-        spans.append(normalise_for_match(flat[start:min([*stops, limit])]))
+        spans.append(fold_lines(flat[start:min([*stops, limit])]))
     return spans
 
 
@@ -319,9 +321,57 @@ def _place(text: str, locator: str) -> list[str]:
     return _section(text, locator) if places is None else places
 
 
-def verify(quote: str, source: Source, locator: str, cache: dict | None = None) -> tuple[str, str] | None:
+def as_matched(printed: str) -> str:
+    """A text of ``printed_places`` as quotations are compared with it (``normalise_for_match``)."""
+    return printed.replace("\n", " ").casefold()
+
+
+def places(source: Source, locator: str, cache: dict | None = None) -> list[str]:
+    """The normalised text of the cited place: one string for each place where it starts."""
+    return _cached(cache, ("matched", source, locator),
+                   lambda: [as_matched(span) for span in printed_places(source, locator, cache)])
+
+
+def printed_places(source: Source, locator: str, cache: dict | None = None) -> list[str]:
+    """``places`` with the capitals and the line ends of the source."""
+    text, _ = _cached(cache, ("document", source), lambda: _document(source))
+    if not locator or locator == source.id:
+        if source.kind != "web":
+            raise SourceProblem("citation_malformed",
+                                f"{source.id}: a filing is cited with a page or a section")
+        return [fold_lines(text.replace("\f", "\n"))]
+    return _cached(cache, ("place", source, locator), lambda: _place(text, locator))
+
+
+def _on_pages(source: Source, pieces: list[str], cache: dict) -> list[int]:
+    """The pages that hold the quotation, for the message that refuses it (none for a text without them)."""
+    text, _ = _cached(cache, ("document", source), lambda: _document(source))
+    pages = text.split("\f")
+    if len(pages) == 1:
+        return []
+    normal = _cached(cache, ("pages", source), lambda: [normalise_for_match(page) for page in pages])
+    return [number for number, page in enumerate(normal, 1) if occurs(pieces, page)]
+
+
+def _as_far_as(pieces: list[str], place: list[str]) -> str:
+    """The longest beginning of a quotation that the cited place holds and what the source says next: the
+    word that differs is then in sight. Two words at least, or nothing: one is found anywhere."""
+    missing = next((p for p in pieces if not any(occurs([p], span) for span in place)), pieces[0])
+    words = missing.split()
+    for count in range(len(words) - 1, 1, -1):
+        start = " ".join(words[:count])
+        for span in place:
+            if found := _whole_words(start).search(span):
+                follows = span[found.end():].strip()[:FOLLOWS_CHARS]
+                return f"; the place has it up to «{start}», and there the text goes on: «{follows}»"
+    return ""
+
+
+def verify(quote: str, source: Source, locator: str, cache: dict | None = None, *,
+           min_words: int = MIN_QUOTE_WORDS) -> tuple[str, str] | None:
     """``None`` if the quotation is in the cited place; otherwise ``(code, message)``. ``cache`` (any
     dict, one for a whole check) keeps what was read and normalised of each source, which is the cost."""
+    cache = {} if cache is None else cache
     pieces = _pieces(quote)
     if not pieces:
         return "citation_malformed", "the quotation has no words"
@@ -330,27 +380,26 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None) 
         return "citation_malformed", (f"each piece around an ellipsis needs {MIN_PIECE_WORDS} words at "
                                       f"least ({short[0]!r} has fewer): quote the sentence, not words "
                                       "picked out of it")
-    if _text_words(pieces) < MIN_QUOTE_WORDS:
+    if _text_words(pieces) < min_words:
         return "citation_quote_too_short", (f"a quotation has {MIN_QUOTE_WORDS} words of text at least, "
                                             "not counting figures: a short phrase is found anywhere "
                                             "and proves nothing about the figure next to it")
     try:
-        text, whole = _cached(cache, ("document", source), lambda: _document(source))
-        if not locator or locator == source.id:
-            if source.kind != "web":
-                return "citation_malformed", f"{source.id}: a filing is cited with a page or a section"
-            place = [whole]
-        else:
-            place = _cached(cache, ("place", source, locator), lambda: _place(text, locator))
+        place = places(source, locator, cache)
+        _, whole = _cached(cache, ("document", source), lambda: _document(source))
     except SourceProblem as exc:
         return exc.code, str(exc)
     if any(occurs(pieces, span) for span in place):
         return None
     if occurs(pieces, whole):
+        pages = _on_pages(source, pieces, cache)
+        more = f" and {len(pages) - PAGES_NAMED} more" if len(pages) > PAGES_NAMED else ""
+        said = f" (it is on p. {', '.join(map(str, pages[:PAGES_NAMED]))}{more})" if pages else ""
         return ("citation_quote_elsewhere",
-                f"the quotation is in {source.id}, but not in {locator}: cite where it is")
+                f"the quotation is in {source.id}, but not in {locator}: cite where it is{said}")
     if len(pieces) > 1 and in_order(pieces, whole):
         return ("citation_pieces_far_apart",
                 f"every piece of the quotation is in {source.id}, but not within {GAP_CHARS} characters "
                 "of the one before: quote one passage, or make one citation for each")
-    return "citation_quote_not_found", f"the quotation does not occur in {source.id}"
+    return "citation_quote_not_found", (f"the quotation does not occur in {source.id}"
+                                       + _as_far_as(pieces, place))

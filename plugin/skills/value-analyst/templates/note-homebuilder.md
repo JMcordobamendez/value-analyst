@@ -5,7 +5,7 @@ goes at the end of the section it names, under its own heading. The text in Engl
 
 ### Suelo, obra y entregas
 
-<<Qué construye, dónde y para quién; cuánto tarda del suelo a la entrega; qué parte hace sola y qué parte en negocios conjuntos, con qué socios y quién los gestiona; cómo se financia la obra. Qué parte de los ingresos es vender, alquilar, construir para sus propios negocios conjuntos y cobrar por gestión. Con pasajes citados; las cifras, dentro de la cita o con su referencia. Si por activo la empresa es sobre todo patrimonialista, se dice aquí.>>
+<<Qué construye, dónde y para quién; cuánto tarda del suelo a la entrega; qué parte hace sola y qué parte en negocios conjuntos, con qué socios y quién los gestiona; cómo se financia la obra. Qué parte de los ingresos es vender, alquilar, construir para sus propios negocios conjuntos y cobrar por gestión. En tus palabras, con sus pasajes detrás, [dato: id, lugar; «pasaje»]; cada cifra, con su referencia o con el pasaje que la imprime. Si por activo la empresa es sobre todo patrimonialista, se dice aquí.>>
 
 **Section 4**, after «Rentas, deuda y valor», whose tables already hold these figures
 

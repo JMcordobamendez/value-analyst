@@ -14,7 +14,7 @@ De qué depende: <<en una o dos frases: qué tiene que pasar con las rentas (y c
 
 ### Los inmuebles
 
-<<Qué tiene, dónde y para quién: tipo de edificio, ciudades, los primeros inquilinos, con pasajes citados. Qué parte está alquilada, qué parte en obras y qué parte es suelo. Quién gestiona y cómo cobra. Régimen fiscal (SOCIMI o general) y qué lo haría perder. Las cifras de cartera, dentro de la cita o con su referencia; la base de la ocupación, dicha.>>
+<<Qué tiene, dónde y para quién: tipo de edificio, ciudades, los primeros inquilinos, en tus palabras y con sus pasajes detrás, [dato: id, lugar; «pasaje»]. Qué parte está alquilada, qué parte en obras y qué parte es suelo. Quién gestiona y cómo cobra. Régimen fiscal (SOCIMI o general) y qué lo haría perder. Las cifras de cartera, con su referencia o con el pasaje que las imprime, [dato: id, lugar; «pasaje»; cifra impresa; escala]; la base de la ocupación, dicha.>>
 
 **Section 4**, after the general tables
 
