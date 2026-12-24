@@ -761,3 +761,39 @@ def test_a_row_of_negative_things_is_no_minus(tmp_path):
 @pytest.mark.parametrize("row", ["Interest rate derivatives 351", "Derivados de tipo de interés 351"])
 def test_a_derivative_on_rates_is_an_amount(tmp_path, row):
     assert codes(tmp_path, f"{K_EUR}{row}", "351 mil EUR", "351", "miles", row) == []
+
+
+@pytest.mark.parametrize("label", ["Dividends paid (EUR 0.50 per share)",
+                                   "Dividends paid (0.50 euros per share)",
+                                   "Dividends paid, 50 cents per share,"])
+def test_an_amount_per_share_in_the_label_is_not_of_the_row(tmp_path, label):
+    """The mention is of the number before it, not of the total of the row."""
+    good, bad = told(tmp_path, f"{M_EUR}{label}\n1,540 1,300", f"{label} 1,540", "1,540",
+                     ("1.540 M EUR", "millones"), ("1.540 EUR", "unidades"))
+    assert good == [] and "passage_source_unit" in bad
+
+
+@pytest.mark.parametrize("heading", ["€'000,000", "£'000,000", "€000,000"])
+def test_six_zeros_are_millions(tmp_path, heading):
+    unit = "GBP" if "£" in heading else "EUR"
+    good, bad = told(tmp_path, f"{heading}\n2024 2023\nNet sales of goods\n38,632 35,9",
+                     "Net sales of goods 38,632", "38,632", (f"38.632 M {unit}", "millones"),
+                     (f"38.632 miles de {unit}", "miles"))
+    assert good == [] and "passage_source_unit" in bad
+
+
+@pytest.mark.parametrize("n", ["1,540", "540"])
+def test_a_total_whose_row_speaks_of_a_share_is_in_no_scale(tmp_path, n):
+    """«Profit used in earnings per share 1,540» is a total, and no other row says so."""
+    row = f"Profit used in earnings per share {n}"
+    es = n.replace(",", ".")
+    page = f"{M_EUR}{row} 1,300"
+    for figure, scale in ((f"{es} M EUR", "millones"), (f"{es} EUR", "unidades")):
+        got = found(tmp_path, page, figure, n, scale, row)
+        assert got[0].code == "passage_source_unit" and "p. 3" in got[0].message
+        assert "declare the scale" not in got[0].message
+    assert codes(tmp_path, page, f"{es} M EUR", n, "millones, p. 1", row) == []
+    assert "passage_source_unit" in codes(tmp_path, page, f"{es} EUR", n, "unidades, p. 1", row)
+    assert codes(tmp_path, page, f"{es} M EUR", n, "millones", f"{M_EUR}{row}".replace("\n", " ")) == []
+    won = "(In millions of KRW)\nBasic earnings per share (in KRW) 1,540"
+    assert codes(tmp_path, won, "1.540 KRW", "1,540", "unidades", won.split("\n")[1]) == []

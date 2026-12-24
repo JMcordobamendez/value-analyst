@@ -364,10 +364,12 @@ def _first(tiers: Iterable[tuple[str, set]]) -> tuple[str, set]:
     return next(((where, found) for where, found in tiers if found), ("", set()))
 
 
-def _unit_problem(figure: Figure, noun: str, marker: Marker, said: Said,
-                  named: Sequence[Group]) -> Problem | None:
+def _unit_problem(figure: Figure, noun: str, marker: Marker, said: Said, named: Sequence[Group],
+                  whole: bool) -> Problem | None:
     """What of the figure's unit, currency and scale the source does not say of its number (``sourceunits``).
-    ``noun``: what it counts. ``named``: the headings of the page that the scale of the marker names."""
+    ``noun``: what it counts. ``named``: the headings of the page that the scale of the marker names.
+    ``whole``: no decimals; in a row that speaks of a share it may be a total («Profit used in earnings per
+    share 1,540»), not an amount per share."""
     scale, _, page = (part.strip() for part in marker.scale.partition(","))
     kind, exponent = SCALES[scale]
     kinds = {k for k, _ in said.units}
@@ -425,17 +427,17 @@ def _unit_problem(figure: Figure, noun: str, marker: Marker, said: Said,
         if found != {figure.currency}:
             return Problem("passage_currency", against(where, found, " and ".join(sorted(found)),
                                                        figure.currency, "write the one it prints"))
-    if share and said.scale is None:
+    own = {g.scale or 0 for g in said.passage if g.of_share}  # «per share (in euro)»
+    if share and said.scale is None and (own or not whole):
         if said.share < 0:
             return other("the row, or the title above it, speaks of an amount per share, which is not in the "
                          "scale of its table: begin the passage at the words «per share» or «por acción» "
                          "and write the amount in units")
-        inside = [g for g in said.passage if g.scale is not None and g.of_share]
-        found = {g.scale for g in inside} or {0}
-        where = "passage"
+        where, found = "passage", own or {0}
     else:
         things = bool(_SHARE.search(noun))
-        around = said.around if not (said.odd and not count and said.scale is None) else ()
+        doubtful = (said.odd or share) and not count and said.scale is None
+        around = () if doubtful else said.around
         tiers = [(w, scales_of_things(g, things) if count else scales(g))
                  for w, g in (("passage", said.passage), ("named", named), ("place", around))]
         if tiers[0][1] == {0} and not count and any(not g.currency for g in around if g.scale):
@@ -445,10 +447,11 @@ def _unit_problem(figure: Figure, noun: str, marker: Marker, said: Said,
             tiers[2] = ("place", tiers[2][1] | {0})  # «in millions» at the top is of the money
         where, found = _first((("beside", {said.scale} - {None}), *tiers))
     if not found and (exponent or figure.currency and not said.alone):
-        if said.odd and not count:
-            return other("the row names a ratio or a count and the source prints no unit beside it: the "
-                         "scale of its table may not be of it. Quote the stretch that says the unit, or, if "
-                         f"it is an amount, name the page whose heading says so («{scale}, p. 3»)")
+        if doubtful:
+            return other("the row names a ratio, a count or a share and the source prints no unit beside "
+                         "it: the scale of its table may not be of it. Quote the stretch that says the unit; "
+                         f"if it is an amount, name the page whose heading says so («{scale}, p. 3»); or "
+                         "quote the row as it is printed, with [cita]")
         return other("neither beside that number, nor in the passage, nor in a heading of "
                      f"{place} does the source say its scale: {better}")
     if found - {exponent}:
@@ -506,8 +509,10 @@ def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | 
                        "scale of amounts"), figure
     after = re.match(rf"\s+(?:de\s+)?({any_of(THINGS)})(?!\w)", seen.after)
     noun = figure.noun or (after[1] if after else "")
+    possible = values(body, style, kind != "amount")
+    whole = all(places == 0 for _, places in possible)
     for one in found:  # wherever the passage occurs, the source says so
-        if problem := _unit_problem(figure, noun, marker, one, named):
+        if problem := _unit_problem(figure, noun, marker, one, named, whole):
             return problem, figure
     signs = {one.negative for one in found}
     negative = next(iter(signs))
@@ -520,7 +525,6 @@ def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | 
     if figure.value.is_signed() != negative:
         return Problem("passage_sign", "a figure printed in brackets or with a minus is negative, and no "
                        f"other is: write {'-' if negative else 'no minus before'} the figure"), figure
-    possible = values(body, style, kind != "amount")
     if len(possible) != 1:
         return Problem("passage_value", f"{body!r} reads two ways and neither the document nor "
                        f"{marker.locator or 'the place'} shows which mark parts the thousands: "

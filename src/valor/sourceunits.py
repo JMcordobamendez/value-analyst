@@ -115,10 +115,10 @@ PHYSICAL_WORDS = rf"(?:{any_of(w for s, _ in PHYSICAL.values() for w in s)}|" \
 UNIT = re.compile(
     rf"{_L}{_READ}(?:(?P<lead>{_SHORT}|T(?=EUR|€))[ ]?"  # M€, kEUR, TEUR, Md €
     rf"(?P<leadcur>{_CODE}{_R}|{_SYMBOL}|euros?{_R})"
-    rf"|{_L}(?P<cur>{_CODE}|{_SYMBOL})(?:[ ]?(?P<tail>{_SHORT}|'?000s?){_R})"  # €m, EURm, £'000
+    rf"|{_L}(?P<cur>{_CODE}|{_SYMBOL})(?:[ ]?(?P<tail>{_SHORT}|'?000(?:,000|s)?){_R})"  # €m, EURm, £'000
     rf"|{_L}(?P<money>{CURRENCY}))"
     rf"|{_L}(?P<other>[A-Z]{{1,3}}\$)"  # a dollar of a country that is not listed
-    r"|(?P<thousands>(?<![0-9])'000s?(?!\w))"
+    r"|(?P<thousands>(?<![0-9])'000(?:,000|s)?(?!\w))"
     rf"|(?P<ratio>[%‰]|(?<=[0-9])x{_R}|(?<=[0-9][ ])x{_R}|(?<=\()x(?=\))"
     rf"|{_L}(?i:{any_of(w for words in RATIOS.values() for w in words if w not in '%‰')}){_R})"
     rf"|{_L}(?P<physical>{PHYSICAL_WORDS}){_R}"
@@ -172,6 +172,7 @@ _EXCEPT = re.compile(r"(?i)(?<![^\W\d_])(?:except|excepto|salvo)(?P<what>[^()]*)
 _EXCEPTS = re.compile(r"(?i)^[^()\n]*?(?<![^\W\d_])(?:except|excepto|salvo)(?P<what>[^()]*)")
 _PER_SHARE = re.compile(r"(?i)(?<![^\W\d_])(?:(?:per|por)[\s-](?:\w+[\s-]){0,2}(?:share|acción|unit)"
                         r"|(?-i:EPS|BPA))(?![^\W\d_])")
+_OF_A_NUMBER = re.compile(rf"(?<!{YEAR.pattern})(?<=[0-9])[ ]?(?:{CURRENCY})?[ ]$")  # «0.50 euros per share»
 _SHARES = re.compile(r"(?i)(?<![^\W\d_])(?:shares?|acciones|títulos)(?![^\W\d_])")
 # The words of a row that is one more of the title above it («Earnings per share / Basic 0.93 / Diluted»).
 _SAME_TITLE = re.compile(
@@ -237,7 +238,7 @@ def _units(text: str) -> list[Unit]:
         for name in ("lead", "tail", "short", "scale", "thousands"):
             if m[name]:
                 word = " ".join(m[name].casefold().split()).rstrip(".")
-                said.add(("scale", 3 if "000" in word else _SCALE[word]))
+                said.add(("scale", 3 * word.count("000") or _SCALE[word]))
         if m["pence"]:
             said.add(("currency", "GBX"))
         if m["ratio"]:
@@ -260,7 +261,7 @@ class Place:
         self.units = _units(self.text)
         self.numbers = [Number(m.start(), m.end(), not _GOES_ON.match(self.text, m.end())
                                and not _COMES_FROM.search(self.text[max(0, m.start() - 4):m.start()]))
-                        for m in _NUMBER[spaced].finditer(self.text) if m[0] != "000"]
+                        for m in _NUMBER[spaced].finditer(self.text) if m[0] not in ("000", "000,000")]
         self._attach()
 
     def _attach(self) -> None:
@@ -502,7 +503,8 @@ def _share_title(text: str, end: int) -> int | None:
     """Where the row of the number at ``end``, or the title it is a row of, speaks of a share."""
     for start, stop in _labels(text, end):
         for m in reversed([*_PER_SHARE.finditer(text, start, stop)]):
-            if not _EXCEPT.search(text[max(0, m.start() - 160):m.start()]) \
+            before = text[max(0, m.start() - 160):m.start()]
+            if not _EXCEPT.search(before) and not (m[0][0] in "pP" and _OF_A_NUMBER.search(before)) \
                     and not re.match(r"[^\W\d_]*[.;]\s", text[m.end():stop + 2]):
                 return m.start()
         if not all(_SAME_TITLE.fullmatch(w) for w in re.findall(r"[^\W\d_]+", text[start:stop])):

@@ -44,7 +44,8 @@ several columns. «Denominated in US dollars», «several million euros» and «
 **A row in units of its own does not take the scale of its table**:
 
 - *Per share.* If the row, or the title above it, speaks of a share, the passage begins at those words; then
-  the amount is in units, or in the scale said between them and the number.
+  the amount is in units, or in the scale said between them and the number. A number with no decimals may be a
+  total («Profit used in earnings per share 1,540»): neither, unless the page is named.
 - *Shares.* Their scale is the one the heading gives them («except number of shares, which are reflected in
   thousands»); «except share data» with no scale leaves them in units. Any other count under a bare «in
   millions» is refused: it is quoted literally, or written where the source says its unit.
