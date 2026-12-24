@@ -135,7 +135,8 @@ ROW = "Net sales (4) 38,632"
     "(Amounts in millions of euros)", "(in million euros)", "In millions of EUR Notes", "EUR million",
     "€ million € million € million", "2024 €m 2023 €m", "(€m)", "(Millones de euros)",
     "Cifras en millones de €",
-    "(in millions of euros, except per share data in thousands)", "(M€)", "(in millions, euros)"])
+    "(in millions of euros, except per share data in thousands)", "(M€)", "(in millions, euros)",
+    "EUR 2024 2023 (million)", "€ 2024 2023 (million)"])
 def test_the_heading_of_the_place_says_the_scale_and_the_currency(tmp_path, heading):
     page = f"{heading} (Notes) 2024 2023 {ROW} 35,947"
     assert codes(tmp_path, page, "38.632 M EUR", "38,632", "millones", ROW) == []
@@ -458,3 +459,11 @@ def test_a_word_of_money_in_the_prose_is_no_heading(tmp_path):
     "(in millions of dollars, except the capital, in thousands of euros) Net sales 290.0 280.0"])
 def test_another_currency_of_the_page_is_not_of_the_table(tmp_path, page):
     assert codes(tmp_path, page, "290,0 M USD", "290.0", "millones", "Net sales 290.0") == []
+
+
+@pytest.mark.parametrize("page", ["Fees of the year 290 EUR. Then Fees of the year 290 USD",
+                                  "Fees of the year 290 USD. Then Fees of the year 290 EUR"])
+def test_two_places_of_the_passage_with_two_units_prove_none(tmp_path, page):
+    for currency in ("EUR", "USD"):
+        assert "passage_currency" in codes(tmp_path, page, f"290 {currency}", "290", "unidades",
+                                           "Fees of the year 290")

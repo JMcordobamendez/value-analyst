@@ -37881,3 +37881,19 @@ old = "if bare.endswith((\"<\", \">\", \"~\", \"≤\", \"≥\", \"±\", \"≈\")
 new = "if False:"
 tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
 note = "a bound lost"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "or currency is not None and bool(_YEARS.match(self.text, run[-1].end))"
+new = "or False"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a currency over the columns of years heads the table"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "for one in found:  # wherever the passage occurs, the source says so"
+new = "for one in found[:1]:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "only the first place of the passage is asked for its unit"

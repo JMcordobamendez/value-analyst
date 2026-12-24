@@ -137,6 +137,7 @@ def physical_of(text: str) -> str:
 # ---- the text of a place ---------------------------------------------------------------------------------
 
 YEAR = re.compile(r"199[0-9]|20[0-9][0-9]|2100")
+_YEARS = re.compile(rf"(?:\s(?:{YEAR.pattern})(?![\w.,])){{2}}")  # the columns of a table, under its currency
 MINUSES = str.maketrans(dict.fromkeys("\uff0d\ufe63\u2796\u207b\uf02d\u2212\u2013", "-"))
 _SPACED = r"[1-9][0-9]{0,2}(?:[ ][0-9]{3}(?![0-9]))+(?:[.,][0-9]+)?"
 _MARKED = r"[0-9]+(?:[.,][0-9]+)*"
@@ -291,7 +292,8 @@ class Place:
             currency = next((v for k, v in said if k == "currency"), None)
             scales = [v for k, v in said if k == "scale"]
             left, right = self.text[max(0, run[0].start - 120):run[0].start], self.text[run[-1].end:][:1]
-            heads = bool(_HEADS.search(left)) or right == ")" or any(id(u) in same for u in run)
+            heads = bool(_HEADS.search(left)) or right == ")" or any(id(u) in same for u in run) \
+                or currency is not None and bool(_YEARS.match(self.text, run[-1].end))
             out.append(Group(run[0].start, run[-1].end, currency, sum(scales) if scales else None,
                              any(k == "percent" for k, _ in said), bool(_LONE.search(left)),
                              heads or currency is not None and bool(scales), bool(_EXCEPT.search(left))))
