@@ -55,7 +55,7 @@ from valor.citations import (
 from valor.judgements import check as check_judgements
 from valor.judgements import tiers_of
 from valor.notes import ANCHOR
-from valor.passages import STRAY, Seen, counted, problem_of, read
+from valor.passages import STRAY, Seen, counted, figure_in, problem_of, read
 from valor.printlook import ROW_NUMBERS
 from valor.printrefs import labels_of
 from valor.printview import View, numeric
@@ -734,8 +734,8 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
 def _passages(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int], view: View,
               seen: list[Seen]) -> None:
     """Rule 3 for a ``[dato: ...]`` (``passages``): the figure it verifies is claimed, and the marker is
-    blanked, so that its passage is read by no other rule and the failure is reported once. A figure whose
-    marker fails keeps its digits: uncited, like any other."""
+    blanked, so that its passage is read by no other rule. The figure of a marker that fails is claimed too:
+    the failure is reported once, by the marker, and the note does not pass with it."""
     sources, tiers, cache = sources_of(run), tiers_of(run), {}
     for one in seen:
         marker = one.marker
@@ -744,14 +744,15 @@ def _passages(live: _Text, run: dict[str, Any], result: CheckResult, counts: dic
         if problem:
             result.findings.append(Finding(3, problem.code, live.line_of(marker.start),
                                            live.original[marker.start:marker.end][:80], problem.message))
+            figure = figure_in(one.before)[0] if marker.printed is not None else None
         else:
             counts["passages_verified"] += 1
-            if figure:
-                first = one.at + figure.start
-                digits = [view.origin[i] for i in range(first, first + len(figure.text))
-                          if numeric(view.text[i])]
-                if None not in digits:
-                    live.blank(digits[0], digits[-1] + 1)
+        if figure:
+            first = one.at + figure.start
+            digits = [view.origin[i] for i in range(first, first + len(figure.text))
+                      if numeric(view.text[i])]
+            if None not in digits:
+                live.blank(digits[0], digits[-1] + 1)
         live.blank(marker.start, marker.end)
     for m in STRAY.finditer(live.live()):
         if not live.in_comment(m.start()):
