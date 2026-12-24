@@ -184,11 +184,13 @@ _FIGURE = re.compile(
 _MAY_PRECEDE = " \n\u00a0(¿¡"
 _SIGNLIKE = "-−–—+±~≈<>=×/*€$£¥"
 _MINUS_WORD = re.compile(r"(?i)(?<!\bal )(?<!\blo )(?<!\bcuando )(?<!\bo )\bmenos$")
-_AFTER = re.compile(
-    r"(?:[\s)\]*_`]|\[[^\]\n]*\])*(?i:de\s+)?(?:(?i:miles|mil|millones|millón|millardos?|billones|billón"
-    r"|euros?|dólar(?:es)?|libras?|yen(?:es)?|francos|veces|pbs?|puntos|x|por\s+cien(?:to)?"
-    r"|y\s+(?:medio|media|pico)|EUR|USD|GBP|CHF|JPY|MWp|MWh|MW|GWh|GW|kWh|kW|TWh|km²|km|m²|m2|ha)(?![\w²])"
-    r"|(?:M|k|bn|mm)(?![^\W\d_])|[%‰€$£¥])")
+_AFTER_WORDS = (
+    "miles|mil|millones|millón|millardos?|billones|billón|trillones|trillón|euros?|dólar(?:es)?|libras?"
+    "|yen(?:es)?|francos|coronas?|yuan(?:es)?|pesos?|reales|zlotys?|veces|pbs?|bps?|pp|puntos|x"
+    "|por\\s+cien(?:to)?|y\\s+(?:medio|media|pico)|EUR|USD|GBP|CHF|JPY|SEK|NOK|DKK|PLN|CNY|HKD|BRL|MXN|CAD"
+    "|AUD|INR|KRW|ZAR|TRY|SGD|GBX|MWp|MWh|MW|GWh|GW|kWh|kW|TWh|km²|km|m²|m2|ha")
+_AFTER = re.compile(rf"(?:[\s)\]*_`]|\[[^\]\n]*\])*(?i:de\s+)?(?:(?i:{_AFTER_WORDS})(?![\w²])"
+                    r"|(?:M|K|k|bn|mm)(?![^\W\d_])|US\$|[%‰€$£¥])")
 _GLUE = ("", " ", "\n", "\u00a0", ".", ",", ";", ":", ")", "!", "?", "…")
 
 
@@ -268,9 +270,9 @@ _PRINTED = re.compile(r"(?P<open>\()?(?P<minus>[-−])?(?P<body>[0-9]+(?:[.,][0-
 _CUR = r"(?:us\$|€|\$|£|¥|eur(?![a-z])|usd|gbp|chf|jpy)"
 _FAMILY = {"us$": "USD", "$": "USD", "usd": "USD", "€": "EUR", "eur": "EUR", "£": "GBP", "gbp": "GBP",
            "¥": "JPY", "jpy": "JPY", "chf": "CHF"}
-_WORD_SCALES = ((r"billones|billón", 12),
+_WORD_SCALES = ((r"billones|billón|trillones|trillón|trillions?|tn", 12),
                 (r"miles de millones|mil millones|millardos?|billions?|bn", 9),
-                (r"millions?|millones|millón|mill\.?|mln|mio|mn|mm", 6), (r"thousands?|miles|mil", 3))
+                (r"millions?|millones|millón|mill\.?|mln|mio|mn|mm", 6), (r"thousands?|miles|mil|k", 3))
 
 
 def readings(body: str) -> list[tuple[Decimal, int, str, str]]:
@@ -338,6 +340,8 @@ def _beside(hay: str, x: int, y: int) -> tuple[str | int | None, str | None]:
     currency = _FAMILY[before[1]] if before else None
     rest = hay[y:y + 40].lstrip()
     rest = rest.removeprefix(")").lstrip()
+    if re.match(r"m(?![a-z²23])", hay[y:y + 2]):  # «290.0m»: stuck to the number, millions and not metres
+        return 6, currency
     if short := re.match(rf"(mm|mn|m|k)\s*({_CUR})(?![a-z])", rest):  # «290 M€», «290 MEUR»
         return (3 if short[1] == "k" else 6), _FAMILY[short[2]]
     if found := re.match(rf"({_CUR}|euros?(?![a-z])|dollars?(?![a-z]))\s*", rest):

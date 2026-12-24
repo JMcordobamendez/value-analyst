@@ -133,7 +133,9 @@ def test_an_engine_figure_needs_no_passage(world):
 @pytest.mark.parametrize("after", [
     " millones de euros", " miles", " M EUR", "** millones**", ") millones", "\nmillones", " %",
     " por ciento",
-    " €", " x", " veces", " MW", " y medio", " [cita] mil", " de euros", " USD"])
+    " €", " x", " veces", " MW", " y medio",
+    " bps", " pp", " K€", " coronas", " yuanes", " SEK", " US$", " trillones",
+    " [cita] mil", " de euros", " USD"])
 def test_no_unit_or_scale_may_follow_the_marker(world, after):
     text = f"Son 289.972 {mark(ROW, '289,972', 'unidades')}{after} en total."
     assert "passage_unit_after" in codes(world, text), after
@@ -297,11 +299,17 @@ def one(tmp_path, page, figure, printed, scale):
     return codes(only(tmp_path, page), text)
 
 
-@pytest.mark.parametrize("tail", ["mm", "mn", "mln", "mio", "mill.", " M€", "M EUR", "MEUR", " MM$"])
+@pytest.mark.parametrize("tail", ["m", "mm", "mn", "mln", "mio", "mill.", " trillion", "tn",
+                                  " M€", "M EUR", "MEUR", " MM$"])
 def test_a_scale_written_short_beside_the_number_is_read(tmp_path, tail):
-    page = f"Rental income 290.0{tail}" if "€" in tail or "U" in tail or "$" in tail \
-        else f"Rental income €290.0{tail}"
+    alone = any(c in tail for c in "€$U") or tail == "m"  # no currency before the number
+    page = f"Rental income 290.0{tail}" if alone else f"Rental income €290.0{tail}"
     assert "passage_source_unit" in one(tmp_path, page, "290,0 mil EUR", "290.0", "miles")
+
+
+def test_a_k_stuck_to_the_number_is_thousands(tmp_path):
+    assert one(tmp_path, "Rental income 290.0k", "290,0 mil EUR", "290.0", "miles") == []
+    assert "passage_source_unit" in one(tmp_path, "Rental income 290.0k", "290,0 M EUR", "290.0", "millones")
 
 
 @pytest.mark.parametrize("page", ["Margin change of 1.5pp", "Margin change of 1.5 percentage points",
