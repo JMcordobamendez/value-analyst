@@ -43,6 +43,9 @@ GOES_ON = re.compile(r" ?[,.;:)](?!\S)| +[a-záéíóúñü]")  # the sentence i
 PASSAGE = re.compile(r"\[dato:([^\[\]\n;«»]*)\]")
 # The blanks before a marker that prints nothing go with it, unless a word follows it.
 SILENT = re.compile(r"(?:[ \t]+(?=\[dato:\](?:[ \t\n.,;:)!?…]|$)))?\[dato:\]")
+ONE_LINE = re.compile(r"[ \t]*\n?[ \t]*")
+COUNTS = ("dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce",
+          "trece", "catorce", "quince")
 ESEF_ID = re.compile(r"[0-9A-Z]{20}-(\d{4}-\d{2}-\d{2})-(ESEF|UKSEF)\b")
 # What each judgement is about, in the words of a reader, and its values where the key's own are a code.
 SUBJECTS = {
@@ -153,6 +156,30 @@ def _judgement(inner: str, labels: Mapping[str, Label]) -> Segment | None:
     return Segment("judgement", ". ".join(said))
 
 
+def _counted(found: list[Segment]) -> list[Segment]:
+    """Equal answers in a row (blanks and one line end at most between them) printed once, with their count
+    in words: nine «Respuesta: no lo sé» say no more than one. The count keeps every one of them on the
+    page (decision 0019). Other judgements are all printed. An «aside» still has no brackets here."""
+    out: list[Segment] = []
+    times: list[int] = []  # how many answers each segment of ``out`` stands for
+    for segment in found:
+        if segment.kind in ("judgement", "aside") and segment.text.startswith("Respuesta: ") \
+                and len(out) >= 2 and out[-1].kind == "text" and ONE_LINE.fullmatch(out[-1].text) \
+                and out[-2].kind == "judgement" and out[-2].text == segment.text \
+                and times[-2] <= len(COUNTS):
+            del out[-1], times[-1]
+            out[-1] = segment
+            times[-1] += 1
+            continue
+        out.append(segment)
+        times.append(1)
+    done = []
+    for segment, count in zip(out, times, strict=True):
+        said = f"{segment.text} ({COUNTS[count - 2]} puntos)" if count > 1 else segment.text
+        done.append(Segment(segment.kind, f"({said})" if segment.kind == "aside" else said, segment.url))
+    return done
+
+
 def segments(text: str, labels: Mapping[str, Label]) -> list[Segment]:
     """``text`` cut into what the page prints as it is and what it prints in words. A citation or a
     judgement that cannot be read, or that names no source of the run, stays as it was typed. So does an id
@@ -176,14 +203,14 @@ def segments(text: str, labels: Mapping[str, Label]) -> list[Segment]:
         elif m["judgement"]:
             found = _judgement(MARKER.fullmatch(m["judgement"])[1], labels)
             if found and GOES_ON.match(text, m.end()):
-                found = Segment("aside", f"({found.text})")
+                found = Segment("aside", found.text)
         else:
             found = Segment("source", labels[m["source"]].text, labels[m["source"]].url)
         if found is None:
             continue
         out += [Segment("text", text[last:m.start()]), found]
         last = m.end()
-    return [s for s in (*out, Segment("text", text[last:])) if s.text]
+    return _counted([s for s in (*out, Segment("text", text[last:])) if s.text])
 
 
 def plain(text: str, labels: Mapping[str, Label]) -> str:

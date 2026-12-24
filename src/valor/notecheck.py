@@ -56,6 +56,7 @@ from valor.judgements import check as check_judgements
 from valor.judgements import tiers_of
 from valor.notes import ANCHOR
 from valor.passages import STRAY, Seen, counted, problem_of, read
+from valor.printlook import ROW_NUMBERS
 from valor.printrefs import labels_of
 from valor.printview import View, numeric
 from valor.references import CURRENT
@@ -142,6 +143,7 @@ class Finding:
 class CheckResult:
     note_sha256: str
     findings: list[Finding] = field(default_factory=list)
+    warnings: list[Finding] = field(default_factory=list)  # to mend, and no reason to fail
     counts: dict[str, int] = field(default_factory=dict)
     tables_matched: list[str] = field(default_factory=list)
     tables_missing: list[str] = field(default_factory=list)
@@ -159,6 +161,7 @@ class CheckResult:
         return {"format": CHECK_FORMAT, "ok": self.ok, "note_sha256": self.note_sha256,
                 "run_sha256": self.run_sha256, "engine": self.engine, "run_as_of": self.as_of,
                 "findings": [f.as_dict() for f in self.findings], "counts": self.counts,
+                "warnings": [w.as_dict() for w in self.warnings],
                 "external_unregistered": self.unregistered_urls,
                 "printed_numbers": self.printed,
                 "tables": {"matched": self.tables_matched, "missing": self.tables_missing}}
@@ -701,6 +704,11 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
             report(problem[0], m.start(), m["cita"], problem[1])
         else:
             counts["citations_verified"] += 1
+            if len(numeric_tokens(m["quote"])) >= ROW_NUMBERS:
+                result.warnings.append(Finding(
+                    3, "quotation_is_a_row", live.line_of(m.start()), m["quote"][:80],
+                    "this quotation is a row of a table: say the figure in the prose and give the row in "
+                    "[dato: <documento>, <lugar>; «<pasaje>»; <cifra impresa>; <escala>]"))
             live.blank(m.start(), m.end())
             continue
         live.blank(m.start("cita"), m.end("cita"))

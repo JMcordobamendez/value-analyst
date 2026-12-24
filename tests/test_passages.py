@@ -391,3 +391,73 @@ def test_a_note_without_passages_prints_no_annex_of_them():
     from valor.pdfreport import build_html
 
     assert "Pasajes de donde" not in build_html(note("Texto."), RUN)
+
+
+def test_the_warning_of_a_quoted_row_is_not_a_failure(world):
+    quote = "Net income 289,972 126,592 82,697 37,977 162 1,563 538,963 Other operating income"
+    result = check_note(f"Dice «{quote}» [cita: {DOC}, p. 2].", world)
+    assert result.ok and [(w.code, w.line) for w in result.warnings] == [("quotation_is_a_row", 1)]
+    assert result.as_dict()["warnings"][0]["code"] == "quotation_is_a_row"
+    fewer = "Provisions 4,500 5,100 and (7,000 of which) reversed"
+    short = check_note(f"Dice «{fewer}» [cita: {DOC}, p. 2].", world)
+    assert short.ok and short.warnings == []
+
+
+# ---- a quotation that is refused says where to look ------------------------------------------------------
+
+def refused(world, quote, place="p. 2"):
+    found = check_note(f"Dice «{quote}» [cita: {DOC}, {place}].", world).findings
+    return next(f for f in found if f.code.startswith("citation_"))
+
+
+def test_a_quotation_on_another_page_says_which(world):
+    found = refused(world, "Net income 289,972 126,592 82,697 37,977 162 1,563 538,963 Other operating income",
+                    "p. 1")
+    assert found.code == "citation_quote_elsewhere" and "p. 2" in found.message
+
+
+def test_a_quotation_not_found_shows_how_far_it_was_and_what_follows(world):
+    found = refused(world, "Occupancy rate of offices was 94.5% at closing")
+    assert found.code == "citation_quote_not_found"
+    assert "occupancy rate of offices" in found.message and "94.5% at closing" in found.message
+    follows = found.message.split("there the text goes on: ")[1]
+    assert len(follows.strip("«»")) <= 80
+
+
+def test_a_quotation_with_no_word_in_the_place_says_just_that(world):
+    found = refused(world, "zzz yyy xxx www vvv uuu")
+    assert found.message == f"the quotation does not occur in {DOC}"
+
+
+def test_a_refused_passage_says_it_too(world):
+    found = check_note(f"290,0 M EUR {mark(ROW, '289,972', 'miles', 'p. 3')}", world).findings
+    assert any("p. 2" in f.message and f.code == "citation_quote_elsewhere" for f in found)
+
+
+# ---- judgements in a row ---------------------------------------------------------------------------------
+
+def said(text, labels=None):
+    from valor.printrefs import Label, plain
+
+    return plain(text, labels or {DOC: Label("Cuentas 2025")})
+
+
+def judged(n, value="no_lo_se", tail=""):
+    return f"[juicio: fisher.p{n:02d}={value}{tail}]"
+
+
+def test_equal_answers_in_a_row_print_once_with_their_count_in_words():
+    row = "\n".join(judged(n) for n in range(5, 14))
+    assert said(row).strip() == "Respuesta: no lo sé (nueve puntos)"
+    assert said(f"{judged(1)} {judged(2)}.").strip() == "(Respuesta: no lo sé (dos puntos))."
+
+
+@pytest.mark.parametrize("between", ["\n\n", " pero ", " , "])
+def test_answers_apart_are_not_counted_together(between):
+    assert said(f"{judged(1)}{between}{judged(2)}").count("Respuesta: no lo sé") == 2
+
+
+def test_answers_that_differ_or_other_judgements_are_all_printed():
+    assert said(f"{judged(1)} {judged(2, 'si')}").count("Respuesta") == 2
+    assert said(f"{judged(1, tail=f'; fuentes: {DOC}')} {judged(2)}").count("Respuesta") == 2
+    assert said("[juicio: foso=ninguno] [juicio: foso=ninguno]").count("Foso: ninguno") == 2

@@ -38,6 +38,7 @@ MIN_QUOTE_WORDS = 5  # words with a letter in them, in all the pieces: a number 
 GAP_CHARS = 400  # a piece after an ellipsis starts this far at most from the end of the one before
 HEADING_CHARS = 200  # a line longer than this is prose, not a heading (Item 5 of a 10-K has 116)
 MIN_HEADING_CHARS = 4  # a heading named by its words has at least this many characters
+FOLLOWS_CHARS = 80  # of what follows the part of a refused quotation that was found
 SECTION_CHARS = 40_000  # a section named by a heading of its own runs this far at most
 PAGE = re.compile(r"(?:pp?|págs?)\.?\s*(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?", re.I)
 _KIND = r"(item|part|section|chapter|note|article|parte|sección|capítulo|nota|artículo)"
@@ -330,6 +331,30 @@ def places(source: Source, locator: str, cache: dict | None = None) -> list[str]
     return _cached(cache, ("place", source, locator), lambda: _place(text, locator))
 
 
+def _on_pages(source: Source, pieces: list[str], cache: dict) -> list[int]:
+    """The pages that hold the quotation, for the message that refuses it (none for a text without them)."""
+    text, _ = _cached(cache, ("document", source), lambda: _document(source))
+    pages = text.split("\f")
+    if len(pages) == 1:
+        return []
+    normal = _cached(cache, ("pages", source), lambda: [normalise_for_match(page) for page in pages])
+    return [number for number, page in enumerate(normal, 1) if occurs(pieces, page)]
+
+
+def _as_far_as(pieces: list[str], place: list[str]) -> str:
+    """The longest beginning of a quotation that the cited place holds and what the source says next: the
+    word that differs is then in sight. Two words at least, or nothing: one is found anywhere."""
+    missing = next((p for p in pieces if not any(occurs([p], span) for span in place)), pieces[0])
+    words = missing.split()
+    for count in range(len(words) - 1, 1, -1):
+        start = " ".join(words[:count])
+        for span in place:
+            if found := _whole_words(start).search(span):
+                follows = span[found.end():].strip()[:FOLLOWS_CHARS]
+                return f"; the place has it up to «{start}», and there the text goes on: «{follows}»"
+    return ""
+
+
 def verify(quote: str, source: Source, locator: str, cache: dict | None = None, *,
            min_words: int = MIN_QUOTE_WORDS) -> tuple[str, str] | None:
     """``None`` if the quotation is in the cited place; otherwise ``(code, message)``. ``cache`` (any
@@ -355,10 +380,13 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None, 
     if any(occurs(pieces, span) for span in place):
         return None
     if occurs(pieces, whole):
+        pages = _on_pages(source, pieces, cache)
+        said = f" (it is on p. {', '.join(map(str, pages))})" if pages else ""
         return ("citation_quote_elsewhere",
-                f"the quotation is in {source.id}, but not in {locator}: cite where it is")
+                f"the quotation is in {source.id}, but not in {locator}: cite where it is{said}")
     if len(pieces) > 1 and in_order(pieces, whole):
         return ("citation_pieces_far_apart",
                 f"every piece of the quotation is in {source.id}, but not within {GAP_CHARS} characters "
                 "of the one before: quote one passage, or make one citation for each")
-    return "citation_quote_not_found", f"the quotation does not occur in {source.id}"
+    return "citation_quote_not_found", (f"the quotation does not occur in {source.id}"
+                                       + _as_far_as(pieces, place))
