@@ -40,7 +40,8 @@ MARKED = re.compile(rf"(?:(?<![\d.,])(?:\d{{1,3}}(?:\.\d{{3}})+(?:,\d+)?|\d+,\d+
                     rf"\s{MARK}(?=\s|$)")
 GOES_ON = re.compile(r" ?[,.;:)](?!\S)| +[a-záéíóúñü]")  # the sentence is not over after a judgement
 # A passage marker without its passage, as the printer is given it (``passages.inline``).
-PASSAGE = re.compile(r"\[dato:([^\[\]\n;«»]*)\]")
+# The printer gives it as HTML text: «&amp;» holds a semicolon that is not one of the marker.
+PASSAGE = re.compile(r"\[dato:((?:&#?\w+;|[^\[\]\n;«»])*)\]")
 # The blanks before a marker that prints nothing go with it, unless a word follows it.
 SILENT = re.compile(r"(?:[ \t]+(?=\[dato:\](?:[ \t\n.,;:)!?…]|$)))?\[dato:\]")
 ONE_LINE = re.compile(r"[ \t]*\n?[ \t]*")

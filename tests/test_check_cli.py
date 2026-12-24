@@ -54,6 +54,25 @@ def test_a_figure_typed_in_after_rendering_fails_and_is_saved_as_failed(aapl_wor
     assert saved["ok"] is False and saved["findings"] == out["findings"]
 
 
+def test_a_check_that_fails_says_its_warnings_too(aapl_world, tmp_path, capsys, monkeypatch):
+    from valor import cli
+
+    note, run = prepare(aapl_world, tmp_path)
+    real = cli.check_note
+
+    def with_a_warning(*args):
+        result = real(*args)
+        result.warnings = result.findings[:1]
+        return result
+
+    monkeypatch.setattr(cli, "check_note", with_a_warning)
+    note.write_text(note.read_text(encoding="utf-8") + "\nAdemás ganó 99,9 M USD.\n", encoding="utf-8")
+    capsys.readouterr()
+    assert check(note, run, tmp_path) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert [w["token"] for w in out["warnings"]] == ["99,9"]
+
+
 def test_a_figure_changed_inside_its_anchor_is_found(aapl_world, tmp_path, capsys):
     note, run = prepare(aapl_world, tmp_path)
     text = note.read_text(encoding="utf-8")

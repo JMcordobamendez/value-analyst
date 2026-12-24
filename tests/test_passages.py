@@ -265,6 +265,16 @@ def test_a_marker_stands_in_the_prose_of_the_note(world, note):
     assert "passage_misplaced" in codes(world, note.format(m=mark(ROW, "289,972", "miles")))
 
 
+def test_a_link_whose_label_begins_with_the_word_is_no_marker(world):
+    assert "passage_malformed" not in codes(world, "Lo dice un [dato clave](https://www.ine.es/x).")
+
+
+def test_a_rule_of_underscores_parts_two_paragraphs(world):
+    one = f"Oficinas 290,0 M EUR {mark(ROW, '289,972', 'miles')} dicho."
+    text = f"{one}\n___\nComercial 126,6 M EUR {mark(ROW, '126,592', 'miles')}."
+    assert inline(text).count(f"[dato: {DOC}, p. 2]") == 2
+
+
 def test_a_marker_in_a_comment_covers_nothing(world):
     result = check_note(f"Son 290,0 M EUR <!-- {mark(ROW, '289,972', 'miles')} -->.", world)
     assert [f.code for f in result.findings] == ["uncited_number"] and result.counts["passages"] == 0
@@ -391,6 +401,55 @@ def test_the_page_prints_the_labels_and_the_annex_and_check_pdf_owns_every_numbe
     assert [f for f in found.findings if f.code == "pdf_number_unowned"] == []
 
 
+def printed(world, body):
+    """The note of ``body``, its check and its run, as ``render-pdf`` and ``check-pdf`` take them."""
+    from test_pdfreport import RUN, note
+
+    from valor.pdfreport import note_hash
+
+    text = note(body)
+    run_ = {**RUN, "documents": world["documents"], "source_names": {DOC: "Cuentas 2025"}}
+    checked = check_note(text, run_)
+    verdict = {**checked.as_dict(), "ok": True, "findings": [], "note_sha256": note_hash(text),
+               "run_sha256": "a" * 64}
+    return text, verdict, run_
+
+
+def on_paper(world, body):
+    from valor.pdfcheck import check_pdf
+    from valor.pdfreport import render_pdf
+
+    text, verdict, run_ = printed(world, body)
+    return [f.code for f in check_pdf(render_pdf(text, run_), verdict, run_, "a" * 64).findings]
+
+
+@pytest.mark.parametrize("place", ["Item 7. Management's Discussion & Analysis", "Item 7. Sales < 5 and > 3",
+                                   'Item 7. The "core" business'])
+def test_a_place_with_a_sign_of_html_prints_its_label(world, place):
+    from valor.pdfreport import build_html
+
+    text, _, run_ = printed(world, f"Oficinas 290,0 M EUR {mark(ROW, '289,972', 'miles', place)}.")
+    page = build_html(text, run_)
+    main = page[page.index("<main>"):]
+    assert "[dato" not in main and main.count("[Cuentas 2025, Item 7.") == 2  # the prose and the annex
+
+
+@pytest.mark.parametrize("between", ["  \n", "\\\n", "\n", " "])
+@pytest.mark.parametrize("wrap", ["{}", "**{}**"])
+def test_equal_answers_are_merged_alike_by_the_check_and_the_page(world, between, wrap):
+    one = f"[juicio: fisher.p01=no_lo_se; fuentes: {DOC}]"
+    two = f"[juicio: fisher.p02=no_lo_se; fuentes: {DOC}]"
+    assert "pdf_number_unowned" not in on_paper(world, f"Dicho.\n\n{one}{between}{wrap.format(two)}")
+
+
+def test_the_annex_that_is_not_printed_is_a_finding(world, monkeypatch):
+    body = f"Oficinas 290,0 M EUR {mark(ROW, '289,972', 'miles')}."
+    assert "passages_annex_missing" not in on_paper(world, body)
+    monkeypatch.setattr("valor.pdfreport.annex_html", lambda *a: "")
+    assert "passages_annex_missing" in on_paper(world, body)
+    assert "passages_annex_missing" not in on_paper(world, "Nada que citar.")
+
+
 def test_a_note_without_passages_prints_no_annex_of_them():
     from test_pdfreport import RUN, note
 
@@ -438,6 +497,16 @@ def test_a_quotation_with_no_word_in_the_place_says_just_that(world):
 def test_a_refused_passage_says_it_too(world):
     found = check_note(f"290,0 M EUR {mark(ROW, '289,972', 'miles', 'p. 3')}", world).findings
     assert any("p. 2" in f.message and f.code == "citation_quote_elsewhere" for f in found)
+
+
+def test_a_quotation_of_many_pages_names_five(tmp_path):
+    path = tmp_path / "long.txt"
+    data = "\f".join(["Portada", *["Net sales of the group"] * 40]).encode()
+    path.write_bytes(data)
+    world_ = {**run(), "documents": [{"id": DOC, "kind": "pdf_report", "text_path": str(path),
+                                      "text_sha256": hashlib.sha256(data).hexdigest()}]}
+    (found,) = check_note(f"Dicho {mark('Net sales of the group', place='p. 1')}.", world_).findings
+    assert "(it is on p. 2, 3, 4, 5, 6 and 35 more)" in found.message
 
 
 # ---- judgements in a row ---------------------------------------------------------------------------------

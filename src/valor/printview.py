@@ -62,11 +62,15 @@ class View:
     printed: set[int] = field(default_factory=set)  # the places of the note that the view shows
     leaves: list[tuple[int, int]] = field(default_factory=list)  # the blocks of text of the view
     barred: list[tuple[int, int]] = field(default_factory=list)  # headings, cells, links and code
+    cuts: list[int] = field(default_factory=list)  # where a tag of the page parts its text
 
     def numbers(self, labels: Mapping[str, Label] | None = None) -> dict[str, int]:
         """The numbers the PDF prints, by their digits, and the numbers of the list items. ``labels``: the
         names of the sources of the run, which the page prints in place of their ids (``printrefs``)."""
-        counts = Counter(t.text.lstrip(SIGNS) for t in numeric_tokens(plain(self.text, labels or {})))
+        edges = [0, *self.cuts, len(self.text)]  # the printer reads its references tag by tag
+        parts = (self.text[a:b] for a, b in zip(edges, edges[1:], strict=False))
+        text = "".join(plain(part, labels or {}) for part in parts)
+        counts = Counter(t.text.lstrip(SIGNS) for t in numeric_tokens(text))
         counts.update(str(m.printed) for m in self.markers)
         return dict(sorted(counts.items()))
 
@@ -146,6 +150,7 @@ class _Leaf:
     spans: list[tuple[int, int, str]]  # (start, end, kind) of its children: "text", "code", "autolink"
     kind: str  # the token type, to tell that both readings agree
     barred: list[tuple[int, int]] = field(default_factory=list)  # of its text: no passage marker there
+    cuts: list[int] = field(default_factory=list)  # of its text: where a tag stands
 
 
 def _leaves(tokens) -> tuple[list[_Leaf], list[tuple[int, int | None, int]]]:
@@ -171,12 +176,14 @@ def _leaves(tokens) -> tuple[list[_Leaf], list[tuple[int, int | None, int]]]:
             in_cell = True
         elif kind == "inline":
             text, spans, autolink = [], [], False
-            barred, linked = [], False
+            barred, cuts, linked = [], [], False
             at = 0
             if level:
                 text.append("#" * level + " ")
                 at = level + 1
             for child in token.children or []:
+                if child.type not in ("text", "softbreak"):
+                    cuts.append(at)
                 if child.type == "link_open":
                     # <ab:4500> is text the PDF prints, not an address: only http and https are addresses
                     href = str(child.attrGet("href") or "").lower()
@@ -192,13 +199,15 @@ def _leaves(tokens) -> tuple[list[_Leaf], list[tuple[int, int | None, int]]]:
                     if linked or child.type == "code_inline":
                         barred.append((at, at + len(piece)))
                     at += len(piece)
+                    if child.type == "code_inline":
+                        cuts.append(at)
                 elif child.type in ("softbreak", "hardbreak"):
                     text.append("\n")
                     at += 1
             if level or in_cell:
                 barred.append((0, len("".join(text))))
             leaves.append(_Leaf("".join(text), token.map[0] if token.map else 0, CELL if in_cell else BLOCK,
-                                spans, kind, barred))
+                                spans, kind, barred, cuts))
             level, in_cell = 0, False
         elif kind in ("fence", "code_block"):
             content = token.content.removesuffix("\n")
@@ -315,6 +324,7 @@ class _Builder:
                     row += 1
                     line = note_line(row)
             self.out.leaves.append((base, base + len(leaf.text)))
+            self.out.cuts += [base, *(base + at for at in leaf.cuts), base + len(leaf.text)]
             self.out.barred += [(base + a, base + b) for a, b in leaf.barred]
             for a, b, kind in leaf.spans:
                 (self.out.autolinks if kind == "autolink" else self.out.prose).append((base + a, base + b))

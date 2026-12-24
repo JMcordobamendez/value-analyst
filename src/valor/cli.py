@@ -2258,7 +2258,8 @@ def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
     if not result.ok:
         raise CliError("note_check_failed", f"{len(result.findings)} problem(s) in the note; "
                        f"the first, on line {result.findings[0].line}: {result.findings[0].message}",
-                       check=str(saved), findings=[f.as_dict() for f in result.findings])
+                       check=str(saved), findings=[f.as_dict() for f in result.findings],
+                       warnings=[w.as_dict() for w in result.warnings])
     _emit({**result.as_dict(), "check": str(saved)})
 
 
