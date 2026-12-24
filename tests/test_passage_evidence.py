@@ -245,6 +245,7 @@ def test_a_document_that_shows_both_styles_is_decided_by_the_place_or_refused(tm
     page = "Rentals (euros) 1.884 of 3,5% and 4.5%"
     for figure in ("1.884 EUR", "1,884 EUR"):
         got = found(tmp_path, page, figure, "1.884", "unidades", "Rentals (euros) 1.884", rest="end")
+        assert got
         assert got[0].code == "passage_value" and "two ways" in got[0].message
 
 
@@ -531,6 +532,7 @@ def test_a_bare_scale_says_nothing_of_what_is_no_money(tmp_path):
     page = "(In millions)\n2024 2023\nNet sales\n$ 383,285\nNumber of people at year end\n161,000 5"
     for figure, scale in (("161.000 empleados", "unidades"), ("161.000 millones de empleados", "millones")):
         got = found(tmp_path, page, figure, "161,000", scale, "Number of people at year end 161,000")
+        assert got
         assert got[0].code == "passage_source_unit" and "[cita]" in got[0].message
 
 
@@ -544,6 +546,7 @@ def test_a_row_under_a_title_per_share_is_not_in_millions(tmp_path, title, row):
     long = " ".join(f"{title} {row}".split())
     for figure, scale in (("0,91 EUR", "unidades"), ("0,91 M EUR", "millones")):
         got = found(tmp_path, page, figure, "0.91", scale, f"{row} 0.85 Total")
+        assert got
         assert got[0].code == "passage_source_unit" and "per share" in got[0].message
         assert "declare" not in got[0].message
     # a page that says «millions» is of the table, not of the share
@@ -627,6 +630,7 @@ def test_the_page_named_decides_over_the_headings_of_the_place(tmp_path):
     row, own = "Rent of the tenants 4,321", "(in thousands of euros) Rents"
     for figure, scale in (("4.321 miles de EUR", "miles"), ("4.321 M EUR", "millones")):
         got = found(tmp_path, page, figure, "4,321", scale, row)
+        assert got
         assert got[0].code == "passage_source_unit" and "«miles» and «millones»" in got[0].message
     good, bad = told(tmp_path, page, row, "4,321", ("4.321 miles de EUR", "miles, p. 2"),
                      ("4.321 M EUR", "millones, p. 2"), rest=own)
@@ -642,6 +646,7 @@ def test_the_page_named_decides_over_the_headings_of_the_place(tmp_path):
 def test_a_page_named_that_says_nothing_is_refused(tmp_path):
     page = f"{M_EUR}Net sales in stores\n38,632 35,947"
     got = found(tmp_path, page, "38.632 M EUR", "38,632", "millones, p. 2", "Net sales in stores 38,632")
+    assert got
     assert got[0].code == "passage_source_unit" and "p. 2" in got[0].message
     # it gives the currency, and the place the scale
     page = page.replace(" of euros", "")
@@ -684,6 +689,7 @@ def test_a_column_in_another_currency_makes_the_currency_doubtful(tmp_path):
 def test_a_ratio_or_a_count_with_no_unit_is_not_money_by_the_heading(tmp_path, row, printed, figure):
     page = f"{M_EUR}Net sales\n38,632 35,947\n{row} 12"
     got = found(tmp_path, page, figure, printed, "millones", row)
+    assert got
     assert got[0].code == "passage_source_unit" and "declare" not in got[0].message
 
 
@@ -706,6 +712,7 @@ def test_a_word_in_capitals_is_not_the_rial(tmp_path):
     ("Net sales\n€383,285\nCosts\n€394,328", "Net sales €383,285", "383.285 EUR")])
 def test_a_sign_in_a_table_with_no_heading_does_not_say_units(tmp_path, page, passage, figure):
     got = found(tmp_path, page, figure, "383,285", "unidades", passage)
+    assert got
     assert got[0].code == "passage_source_unit" and "p. 3" in got[0].message
     assert codes(tmp_path, "It paid €383,285 in fees", figure.replace("USD", "EUR"), "383,285",
                  "unidades") == []
@@ -728,6 +735,7 @@ def test_a_page_in_the_other_style_is_read_as_it_is_written_or_not_at_all(tmp_pa
     weak = f"{K_EUR}Net income\n289,972"  # one number against the document
     for figure in ("290,0 M EUR", "290 mil EUR"):
         got = found(tmp_path, weak, figure, "289,972", "miles", row, rest=ES)
+        assert got
         assert got[0].code == "passage_value" and "two ways" in got[0].message
 
 
@@ -790,6 +798,7 @@ def test_a_total_whose_row_speaks_of_a_share_is_in_no_scale(tmp_path, n):
     page = f"{M_EUR}{row} 1,300"
     for figure, scale in ((f"{es} M EUR", "millones"), (f"{es} EUR", "unidades")):
         got = found(tmp_path, page, figure, n, scale, row)
+        assert got
         assert got[0].code == "passage_source_unit" and "p. 3" in got[0].message
         assert "declare the scale" not in got[0].message
     assert codes(tmp_path, page, f"{es} M EUR", n, "millones, p. 1", row) == []
@@ -797,3 +806,36 @@ def test_a_total_whose_row_speaks_of_a_share_is_in_no_scale(tmp_path, n):
     assert codes(tmp_path, page, f"{es} M EUR", n, "millones", f"{M_EUR}{row}".replace("\n", " ")) == []
     won = "(In millions of KRW)\nBasic earnings per share (in KRW) 1,540"
     assert codes(tmp_path, won, "1.540 KRW", "1,540", "unidades", won.split("\n")[1]) == []
+
+
+def test_a_currency_in_the_row_under_a_bare_scale_says_no_units(tmp_path):
+    """«Net sales (€)» under «(In millions)»: units or millions, the page has to be named."""
+    row = "Net sales (€) 38,632"
+    page = f"(In millions)\n2024 2023\n{row} 35,9"
+    right, wrong = told(tmp_path, page, row, "38,632", ("38.632 M EUR", "millones"),
+                        ("38.632 EUR", "unidades"))
+    assert "passage_source_unit" in right and "passage_source_unit" in wrong
+    assert codes(tmp_path, page, "38.632 M EUR", "38,632", "millones, p. 1", row) == []
+
+
+def test_an_exception_that_names_no_share_is_not_of_the_shares(tmp_path):
+    page = "(In millions, except staff, in thousands)\n2024 2023\nNumber of shares outstanding\n15,812 15,700"
+    right, wrong = told(tmp_path, page, "Number of shares outstanding 15,812", "15,812",
+                        ("15.812 M de acciones", "millones"), ("15.812 miles de acciones", "miles"))
+    assert right == [] and "passage_source_unit" in wrong
+
+
+def test_shares_left_out_of_the_scale_are_in_units_whatever_another_table_says(tmp_path):
+    page = "(In millions, except share data)\nNumber of shares 15,812,547\n(In thousands)\nHomes 1,204"
+    right, wrong = told(tmp_path, page, "(In millions, except share data) Number of shares 15,812,547",
+                        "15,812,547", ("15.812.547 acciones", "unidades"),
+                        ("15.812.547 miles de acciones", "miles"))
+    assert right == [] and "passage_source_unit" in wrong
+
+
+@pytest.mark.parametrize("prose", ["Deliveries in thousands of pallets",
+                                   "The company still owes thousand dollars"])
+def test_a_scale_of_something_else_is_not_of_the_money(tmp_path, prose):
+    page = f"{prose}\nNet sales of goods $ 38,632"
+    assert "passage_source_unit" in codes(tmp_path, page, "38,6 M USD", "38,632", "miles",
+                                          "Net sales of goods $ 38,632")

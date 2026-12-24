@@ -500,6 +500,15 @@ def test_an_anchor_that_holds_the_mark_is_not_gone_with_its_passage(anchor):
     assert anchor_left("El negocio es sólido. Fin.", anchor, audited) is True
 
 
+def test_a_change_beside_an_anchor_that_holds_the_mark_leaves_the_claim():
+    """The passage and another word of the sentence changed; the claim is still there."""
+    from valor.interrogation import anchor_left
+
+    audited = SOURCED.format(DATO)
+    changed = SOURCED.format(DATO.replace("126,592", "126,592 82,697")).replace("Las oficinas", "Sus oficinas")
+    assert anchor_left(changed, f"290,0 M EUR {DATO} y su foso", audited) is False
+
+
 # the turn of id 1 of each kind
 ASKER = {"override": "A", "basis_reading": "B", "share_count": "C", "own_cash": "B"}
 
