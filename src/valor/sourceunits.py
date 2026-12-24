@@ -183,8 +183,9 @@ _SAME_TITLE = re.compile(
 # A row whose number is a ratio, if it is as small as one, or a count.
 _RATIO_ROW = re.compile(r"(?i)(?<![^\W\d_])(?:ltv|ratio|margin|margen|rate|tasa|tipo|yield|occupancy|"
                         r"ocupación|percentage|porcentaje|roe|roce|roic)(?![^\W\d_])")
+_DERIVATIVE = re.compile(r"(?i)deriva|swap|hedg|cobertura")
 _COUNT_ROW = re.compile(r"(?i)^\W*(?:(?:average|total|media|weighted\saverage)\s)*(?:number\sof|número\sde|"
-                        r"n[.º°]+\sde|employees|empleados|headcount|plantilla|weighted\saverage)(?![^\W\d_])")
+                        r"n[.º°]+\sde|employees|empleados|shares\sin\sissue|headcount|plantilla|weighted\saverage)(?![^\W\d_])")
 _IN_PROSE = re.compile(r"(?i)(?<![^\W\d_])(?:of|to|by|for|from|at|was|were|is|than|de|a|por|en|fue|fueron"
                        r"|son)\s$")
 _GOES_ON_IN_PROSE = re.compile(r"[,.;]?\s[a-záéíóúñ]")
@@ -514,7 +515,7 @@ def _odd(text: str, number: Number) -> bool:
     label = next((text[a:b] for a, b in _labels(text, number.start) if b - a > 2), "")
     row = next((line for line in reversed(label.split("\n")) if re.search(r"[^\W\d_]", line)), "")
     small = re.fullmatch(r"[0-9]{1,3}(?:[.,][0-9]{1,2})?", text[number.start:number.end])
-    return bool(small and _RATIO_ROW.search(row) or _COUNT_ROW.search(row))
+    return bool(small and _RATIO_ROW.search(row) and not _DERIVATIVE.search(row) or _COUNT_ROW.search(row))
 
 
 def _sign(text: str, number: Number, hollow: bool) -> bool | None:

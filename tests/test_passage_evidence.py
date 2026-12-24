@@ -756,3 +756,8 @@ def test_a_row_of_negative_things_is_no_minus(tmp_path):
     assert right == [] and "passage_sign" in wrong
     page = "un flujo negativo de 45 millones de euros"
     assert "passage_sign" in codes(tmp_path, page, "45 M EUR", "45", "millones")
+
+
+@pytest.mark.parametrize("row", ["Interest rate derivatives 351", "Derivados de tipo de interés 351"])
+def test_a_derivative_on_rates_is_an_amount(tmp_path, row):
+    assert codes(tmp_path, f"{K_EUR}{row}", "351 mil EUR", "351", "miles", row) == []
