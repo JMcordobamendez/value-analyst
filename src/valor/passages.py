@@ -261,7 +261,8 @@ SCALES = {"unidades": ("amount", 0), "miles": ("amount", 3), "millones": ("amoun
           "miles de millones": ("amount", 9), "%": ("percent", 0), "veces": ("times", 0),
           "puntos básicos": ("points", 0)}
 # How a passage says its number is a ratio, when the unit is not beside the number (a column heading).
-_RATIOS = {"percent": r"%|(?<![a-z])(?:per ?cent|por ciento)(?![a-z])", "times": r"(?<![a-z])(?:x|times|veces|multiple)(?![a-z])",
+_RATIOS = {"percent": r"%|(?<![a-z])(?:per ?cent|por ciento)(?![a-z])",
+           "times": r"(?<![a-z])(?:x|times|veces|multiple)(?![a-z])",
            "points": r"(?<![a-z])(?:bps?|pbs?)(?![a-z])|basis points|puntos básicos"}
 _PRINTED = re.compile(r"(?P<open>\()?(?P<minus>[-−])?(?P<body>[0-9]+(?:[.,][0-9]+)*)\)?%?")
 _CUR = r"(?:us\$|€|\$|£|¥|eur(?![a-z])|usd|gbp|chf|jpy)"
@@ -343,7 +344,8 @@ def _beside(hay: str, x: int, y: int) -> tuple[str | int | None, str | None]:
         word = found[1]
         currency = _FAMILY.get(word) or ("EUR" if word.startswith("euro") else "USD")
         rest = rest[found.end():]
-    for pattern, unit in ((r"%|(?:per ?cent|por ciento)(?![a-z])", "percent"), (r"(?:x|times|veces)(?![a-z])", "times"),
+    for pattern, unit in ((r"%|(?:per ?cent|por ciento)(?![a-z])", "percent"),
+                          (r"(?:x|times|veces)(?![a-z])", "times"),
                           (r"(?:bps?|basis points|pbs?)(?![a-z])", "points"),
                           (r"pp(?![a-z])|p\.p\.|percentage points?|puntos porcentuales", "pp")):
         if re.match(pattern, rest):
