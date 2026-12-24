@@ -449,7 +449,8 @@ def test_criterion_4_the_balances_of_insur_add_up_and_no_figure_crosses_the_chan
                                for i in ("total_assets", "total_equity", "total_liabilities"))
         assert total == equity + owed, year
     series = done(insur[0], "metrics", INSUR_LEI)["series"]
-    assert series["growth"]["ebit_yoy"]["2024"]["reason"] == "restated_basis:2024"
+    # the change of an EBIT that holds the appraisals is refused by rule, before any question of basis
+    assert series["growth"]["ebit_yoy"]["2024"]["reason"] == "kind_rule"
     assert "restated_basis:2023" in series["returns"]["roe"]["2023"]["reason"]  # a mean of 2022 and 2023
 
 

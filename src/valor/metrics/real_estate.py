@@ -42,7 +42,10 @@ RULED_OUT = frozenset({
     # over a profit that holds them, or blind to distributions that are not dividends
     "payout", "dps_over_eps",
     # flows that take a development's or a building's spending for that of an ordinary business
-    "fcf_simple_before_leases", "accruals", "capex_revenue"})
+    "fcf_simple_before_leases", "accruals", "capex_revenue",
+    # changes of an EBIT and an earnings per share that hold the appraisals: they measure the revaluation
+    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
+    "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"})
 # the simple yields are shown, but those built on the flow before leases
 RULED_YIELDS = "fcf_simple_yield_conservative_"
 
@@ -317,7 +320,9 @@ def rule_out(out: dict[str, Any]) -> None:
 
 
 def rule_out_lines(lines: dict[str, dict[str, Any]]) -> None:
-    """The same rule over the lines of a latest period (``latest.comparison``): its margins."""
+    """The same rule over the lines of a latest period (``latest.comparison``): its margins, and the change of
+    its EBIT, whose two amounts stay."""
+    _ruled(lines["ebit"], "change")
     for name, cells in lines.items():
         if name in RULED_OUT:
             for side in cells:

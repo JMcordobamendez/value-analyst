@@ -600,3 +600,44 @@ def test_a_nav_per_share_in_another_currency_than_the_price_is_not_divided_into_
     assert "per_share" not in found.detail
     alone = re_.price_nav(merlin_nav(total=None, currency="GBP"), 2025, at_price())
     assert alone.value is None and "measure_not_recorded:nav" in alone.reason
+
+
+# ---------------------------------------------------------------- the changes of EBIT and EPS are refused
+
+REFUSED_GROWTH = ("ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10", "eps_diluted_yoy",
+                  "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10")
+KEPT_GROWTH = ("revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10")
+
+
+def grown(kind):
+    years = range(2014, 2026)
+    lines = {line: {y: 100_000_000 + 10_000_000 * (y - 2014) for y in years}
+             for line in ("revenue", "ebit", "eps_diluted")}
+    comp = of_kind(company(), kind)
+    return analyse(comp, facts_of(lines), None, FxBook({}), today=TODAY)
+
+
+@pytest.mark.parametrize("kind", [OWNER, MIXED])
+def test_the_changes_of_ebit_and_of_eps_of_a_property_company_are_refused_by_rule(kind):
+    growth = grown(kind)["series"]["growth"]
+    for name in REFUSED_GROWTH:
+        assert {cell["reason"] for cell in growth[name].values()} == {"kind_rule"}, name
+    for name in KEPT_GROWTH:
+        assert growth[name]["2025"]["value"] is not None, name
+    assert grown(kind)["series"]["returns"]["roe"]["2025"].get("reason") != "kind_rule"
+
+
+def test_the_changes_of_ebit_and_of_eps_of_a_general_company_stay():
+    growth = grown(GENERAL)["series"]["growth"]
+    for name in (*REFUSED_GROWTH, *KEPT_GROWTH):
+        assert growth[name]["2025"]["value"] is not None, name
+
+
+def test_the_change_of_ebit_over_the_latest_period_is_refused_too():
+    owner = run(comp=of_kind(company(), OWNER), yearly=annual())
+    general = run(comp=of_kind(company(), GENERAL), yearly=annual())
+    ebit = owner["quarter"]["lines"]["ebit"]
+    assert ebit["change"]["reason"] == "kind_rule"
+    assert ebit["current"]["value"] is not None and ebit["prior"]["value"] is not None  # the amounts stay
+    assert owner["quarter"]["lines"]["revenue"]["change"]["value"] is not None
+    assert general["quarter"]["lines"]["ebit"]["change"]["value"] is not None
