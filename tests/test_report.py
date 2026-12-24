@@ -2035,3 +2035,33 @@ def test_the_leases_of_the_interim_balance_are_said_of_it():
     figure(cell(0, "✓J") | {"notes": ["assumed_zero:lease_current@interim",
                                       "assumed_zero:lease_noncurrent@interim"]}, "millions", notes)
     assert notes.items == [lease_zeros("el balance intermedio")]
+
+
+def key_world(shares):
+    analysis = analysis_stub()
+    analysis["market"]["shares"] = shares
+    analysis["latest_balance"] = {"fiscal_year": 2023, "period_end": "2025-12-31"}
+    return analysis
+
+
+def test_the_first_page_says_once_that_its_yields_on_ev_set_a_later_count_against_the_debt():
+    page = summary_figures(key_world(OFFICIAL_SHARES))
+    said = DEBT_DATE[2].lower() + DEBT_DATE[3:]
+    (number,) = re.findall(rf"- \[(\d+)\] {re.escape(said)}$", page, re.MULTILINE)
+    yields = [line for line in page.splitlines() if line.startswith("| Rentabilidad FCF")]
+    assert len(yields) == 2 and all(f"[{number}]" in line for line in yields)
+    assert f"[{number}]" not in "".join(line for line in page.splitlines()
+                                        if line.startswith("| ") and line not in yields)
+
+
+def test_the_first_page_says_nothing_of_a_cover_count():
+    assert "con deuda a" not in summary_figures(key_world({"value": "5", "detail": {"as_of": "2026-08-31"}}))
+
+
+def test_the_latest_market_table_says_the_dates_of_count_and_interim_debt():
+    latest = latest_stub()
+    latest["market"]["shares"] = OFFICIAL_SHARES
+    text = latest_market_tables(latest, market_world())["latest_market"]
+    assert text.splitlines().count(DEBT_DATE.replace("2025-12-31", "2026-06-27")) == 1
+    latest["balance_sheet"]["date"] = "2026-08-31"
+    assert "con deuda a" not in latest_market_tables(latest, market_world())["latest_market"]

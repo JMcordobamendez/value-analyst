@@ -308,14 +308,16 @@ def _price_nav_notes(cell: dict[str, Any], year: str, ratio: Callable[[Any], str
     return [note]
 
 
-def ev_dates_note(analysis: dict[str, Any]) -> str | None:
+def ev_dates_note(analysis: dict[str, Any], debt_date: str | None = None) -> str | None:
     """What a figure on the enterprise value must say when its shares are of a recorded count dated after the
     balance its debt comes from. The cover's count is not said: it is always a little later than the balance,
-    and the recorded one may follow an issue of new shares months on."""
+    and the recorded one may follow an issue of new shares months on. ``debt_date`` is the balance of the
+    figure when it is not the last annual one."""
     detail = (((analysis.get("market") or {}).get("shares") or {}).get("detail")) or {}
     if detail.get("source") != "annual_report_pdf":
         return None
-    count, debt = detail.get("as_of"), (analysis.get("latest_balance") or {}).get("period_end")
+    count = detail.get("as_of")
+    debt = debt_date or (analysis.get("latest_balance") or {}).get("period_end")
     if not (count and debt and count > debt):
         return None
     return EV_DATES_NOTE.format(count_date=count, debt_date=debt)
@@ -472,6 +474,7 @@ def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | 
     first_year = first_stored_year(analysis)
     judged = (analysis.get("fcf_cash_means") or {}).get("judgement") or {}
     window = judged.get("window")  # a cyclical: the range runs over the last N years
+    two_dates = ev_dates_note(analysis)
     rows = []
     for measures, suffix in plan:
         choice = choose(measures, client_funds=funds_last, first_year=first_year)
@@ -479,5 +482,7 @@ def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | 
             shown = ((choice.ends or (None, None))[0] or {}).get("detail") or {}
             years_used = len(shown.get("years_used") or ()) or window  # the years of the range shown
             choice = replace(choice, footnotes=(*choice.footnotes, (CYCLICAL_NOTE.format(n=years_used), ())))
+        if two_dates and has_value(choice.cell) and measures[0].label.startswith(YIELD_ROW):  # on the EV
+            choice = replace(choice, footnotes=(*choice.footnotes, (two_dates, ())))
         rows.append(replace(choice, label=choice.label + suffix))
     return rows

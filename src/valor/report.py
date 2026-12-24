@@ -1632,9 +1632,10 @@ def _balance_lines(ev_rows: Iterable[tuple[str, dict[str, Any] | None]]) -> list
 
 
 def _ev_dates_line(analysis: dict[str, Any],
-                   ev_rows: Iterable[tuple[str, dict[str, Any] | None]]) -> list[str]:
+                   ev_rows: Iterable[tuple[str, dict[str, Any] | None]],
+                   debt_date: str | None = None) -> list[str]:
     """Said once, under the rows on EV that have a figure: ``keyfigures.ev_dates_note``."""
-    note = ev_dates_note(analysis)
+    note = ev_dates_note(analysis, debt_date)
     if note is None or not any(cell and cell.get("value") is not None for _, cell in ev_rows):
         return []
     return [note[0].upper() + note[1:]]
@@ -1932,6 +1933,7 @@ def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str
                           [cell for _, cell in ev_based]),
              *(_official_count_line(market) if (market["shares"].get("detail") or {}).get("source")
                else [f"Acciones: recuento de la portada del {clean(count_date)}"] if count_date else []),
+             *_ev_dates_line({"market": market}, ev_based, latest["balance_sheet"]["date"]),
              *_balance_lines(ev_based), *by_rule(refused)]
     title = _ratios_title(analysis["market"], " sobre los últimos doce meses")
     return table("latest_market", f"{title} ({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)

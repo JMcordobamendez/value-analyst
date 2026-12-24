@@ -37457,3 +37457,19 @@ old = 'if unused and total:'
 new = 'if False:'
 tests = ["tests/test_real_estate_metrics.py"]
 note = "a value per share of another measure is used"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'if two_dates and has_value(choice.cell) and'
+new = 'if False and'
+tests = ["tests/test_report.py"]
+note = "the first page of a general company does not say the two dates of its yields on EV"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '*_ev_dates_line({"market": market}, ev_based, latest["balance_sheet"]["date"]),'
+new = ''
+tests = ["tests/test_report.py"]
+note = "the latest market table does not say the two dates"
