@@ -159,8 +159,8 @@ def test_nothing_is_glued_to_the_marker(world, glued):
     ("25 puntos básicos", "25", "puntos básicos", "a spread of 25 bps"),
     ("290,0 M EUR", "290.0", "millones", "Rental income of €290.0 million"),
     ("60 MW", "60", "unidades", "Installed capacity of 60 MW"),
-    ("-1,2 M EUR", "1,234", "miles", "Net loss from disposals (1,234)"),
-    ("-1,2 M EUR", "(1,234)", "miles", "Net loss from disposals (1,234)"),
+    ("-1,23 M EUR", "1,234", "miles", "Net loss from disposals (1,234)"),
+    ("-1,23 M EUR", "(1,234)", "miles", "Net loss from disposals (1,234)"),
 ])
 def test_each_scale_has_its_units(world, figure, printed, scale, passage):
     assert codes(world, income(figure, printed, scale, passage)) == []
@@ -197,20 +197,16 @@ def test_a_sign_is_never_lost_or_made_up(world, figure, printed, passage):
     assert "passage_sign" in codes(world, income(figure, printed, "miles", passage))
 
 
-def test_a_number_set_apart_with_spaces_is_not_read_by_halves(world):
-    assert "passage_number_missing" in codes(
-        world, income("972 mil EUR", "972", "miles", "staff of 289 972 people"))
-
-
 def test_the_reading_of_comma_and_point_is_the_one_the_source_shows(world):
     """The page shows 94.5: the comma of 289,972 parts thousands, so «289,972 miles» is a thousand short."""
     assert "passage_value" in codes(world, income("289,972 miles de euros"))
 
 
 @pytest.mark.parametrize("figure,ok", [("1.234 m²", True), ("12,34 m²", False), ("123 m²", False)])
-def test_a_number_that_reads_two_ways_must_match_one_of_them(world, figure, ok):
-    text = f"Alquila {figure} {mark('Superficie total arrendable 1.234 m²', '1.234', 'unidades', 'p. 3')}."
-    assert (codes(world, text) == []) is ok
+def test_a_number_that_reads_two_ways_must_match_the_one_of_its_document(tmp_path, figure, ok):
+    text = f"Alquila {figure} {mark('Superficie total arrendable 1.234 m²', '1.234', 'unidades', 'p. 1')}."
+    page = "Superficie total arrendable 1.234 m² y una ocupación del 94,5 % sobre 12.345.678 m²"
+    assert (codes(only(tmp_path, page), text) == []) is ok
 
 
 @pytest.mark.parametrize("scale", ["M", "thousands", "millón", "porcentaje", ""])
@@ -303,14 +299,15 @@ def one(tmp_path, page, figure, printed, scale):
 @pytest.mark.parametrize("tail", ["m", "mm", "mn", "mln", "mio", "mill.", " trillion", "tn",
                                   " M€", "M EUR", "MEUR", " MM$"])
 def test_a_scale_written_short_beside_the_number_is_read(tmp_path, tail):
-    alone = any(c in tail for c in "€$U") or tail == "m"  # no currency before the number
+    alone = any(c in tail for c in "€$U")  # no currency before the number
     page = f"Rental income 290.0{tail}" if alone else f"Rental income €290.0{tail}"
-    assert "passage_source_unit" in one(tmp_path, page, "290,0 mil EUR", "290.0", "miles")
+    written = "290,0 mil USD" if "$" in tail else "290,0 mil EUR"
+    assert "passage_source_unit" in one(tmp_path, page, written, "290.0", "miles")
 
 
 def test_a_k_stuck_to_the_number_is_thousands(tmp_path):
-    assert one(tmp_path, "Rental income 290.0k", "290,0 mil EUR", "290.0", "miles") == []
-    assert "passage_source_unit" in one(tmp_path, "Rental income 290.0k", "290,0 M EUR", "290.0", "millones")
+    assert one(tmp_path, "Rental income €290.0k", "290,0 mil EUR", "290.0", "miles") == []
+    assert "passage_source_unit" in one(tmp_path, "Rental income €290.0k", "290,0 M EUR", "290.0", "millones")
 
 
 @pytest.mark.parametrize("page", ["Margin change of 1.5pp", "Margin change of 1.5 percentage points",

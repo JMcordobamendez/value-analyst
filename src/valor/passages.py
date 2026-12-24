@@ -1,12 +1,14 @@
 """Passages: a figure of the prose, or a sentence, and the piece of a source behind it.
 
     [dato: <document>, <place>; «<passage>»; <printed>; <scale>]    the figure right before the marker
+    [dato: ...; <scale>, <place>]                                   the same, its scale said on another page
     [dato: <document>, <place>; «<passage>»]                        the sentence the marker closes
 
 The page prints the marker as a citation (``[Cuentas 2025, p. 40]``) and the passage in the technical annex.
 ``check-note`` proves that the passage is in the place, that it prints ``<printed>`` as a whole number and
-that the figure written is that number times ``<scale>``, with its sign, in units that fit, and with no more
-digits than the source gives. It cannot prove that the row, the column or the year are the ones the sentence
+that the figure written is that number times ``<scale>``, with its sign and no more digits than the source
+gives, in the currency, the scale and the unit the source says of it (``sourceunits``). It cannot prove
+that the row, the column or the year are the ones the sentence
 says: that is the auditor's. Everything here is default-deny: a number the source does not print never passes.
 
 What the printer prints of a marker and what ``check-note`` counts come from here alone (``hidden`` and
@@ -29,24 +31,49 @@ from valor.citations import (
     Source,
     SourceProblem,
     _whole_words,
-    places,
+    as_matched,
+    printed_places,
     split_cita,
     verify,
 )
-from valor.documents import normalise_for_match
+from valor.documents import fold_spaces, normalise_for_match
 from valor.printrefs import Label, Segment, cite, safe_href
 from valor.printview import View, printed_view
+from valor.sourceunits import (
+    CURRENCY,
+    MINUSES,
+    PHYSICAL_WORDS,
+    RATIOS,
+    SCALE_WORDS,
+    THINGS,
+    YEAR,
+    Group,
+    Place,
+    Said,
+    any_of,
+    currencies,
+    currency_of,
+    physical_of,
+    readings,
+    said_of,
+    scales,
+    scales_in_passage,
+    style_of,
+    values,
+)
 from valor.tablesyntax import table_blocks
 from valor.tokens import SIGNS, _ignorable, numeric_tokens
 
 MARKER = re.compile(r"\[dato:[ \t]*(?P<source>[^\[\]\n;«»]*);[ \t]*«(?P<passage>[^«»\[\]\n]*)»"
                     r"(?:[ \t]*;[ \t]*(?P<printed>[^\[\]\n;«»]*);[ \t]*(?P<scale>[^\[\]\n;«»]*))?[ \t]*\]")
-STRAY = re.compile(r"\[\s*dato\b[^\]\n]*(?:\]|$)", re.M | re.I)
+# A link whose label begins with the word («[dato clave](https://...)») is no marker.
+STRAY = re.compile(r"\[\s*dato\b(?![^\[\]\n:;«»]*\]\()[^\]\n]*(?:\]|$)", re.M | re.I)
 HEAD = "[dato:"
 ANNEX_TITLE = "Pasajes de donde salen los datos del texto"
+MOST_ROUNDED = Decimal("0.01")  # what rounding may move a figure, on top of half its last digit
 MIN_FIGURE_WORDS = 2  # words with a letter of the passage of a figure: the row has to name itself
 # What parts two markers enough for each to print its label: another block, or another kind of source mark.
-BREAK = re.compile(r"\n(?=[ \t]*(?:\n|$|[-*+>#|=<]|[0-9]+[.)]|```|~~~))|\[cita|\[juicio|\[externa")
+BREAK = re.compile(r"\n(?=[ \t]*(?:\n|$|[-*+>#|=<_]|[0-9]+[.)]|```|~~~))|\[cita|\[juicio|\[externa")
 
 
 class Problem(NamedTuple):
@@ -154,43 +181,30 @@ def _seen(view: View, marker: Marker, i: int | None) -> Seen:
 _SP = r"[ \u00a0]"
 _MULTIPLIERS = {"miles de millones": 9, "mil millones": 9, "mil M": 9, "millones": 6, "millón": 6,
                 "miles": 3, "mil": 3, "M": 6}
-_CURRENCIES = {"€": "EUR", "EUR": "EUR", "euro": "EUR", "euros": "EUR", "$": "USD", "US$": "USD",
-               "USD": "USD", "dólar": "USD", "dólares": "USD", "£": "GBP", "GBP": "GBP", "libra": "GBP",
-               "libras": "GBP", "¥": "JPY", "JPY": "JPY", "yen": "JPY", "yenes": "JPY", "CHF": "CHF",
-               "francos suizos": "CHF", **{c: c for c in ("SEK", "NOK", "DKK", "PLN", "CNY", "HKD", "BRL",
-                                                          "MXN", "CAD", "AUD", "INR", "KRW", "ZAR", "TRY",
-                                                          "SGD", "GBX")}}
-_NOUNS = ("acciones", "títulos", "empleados", "unidades", "tiendas", "clientes", "viviendas")
-# A physical unit, and how a source may write it: it has to be in the passage.
-_PHYSICAL = {"MW": ("mw",), "MWp": ("mwp",), "MWh": ("mwh",), "GW": ("gw",), "GWh": ("gwh",), "kW": ("kw",),
-             "kWh": ("kwh",), "TWh": ("twh",), "ha": ("ha", "hectares", "hectáreas"), "km": ("km",),
-             "km²": ("km²", "km2", "sq km"),
-             "m²": ("m²", "m2", "sqm", "sq m", "sq.m", "sq. m", "square metres", "square meters"),
-             "m2": ("m²", "m2", "sqm", "sq m", "sq.m", "sq. m", "square metres", "square meters")}
 
-
-def _any(words) -> str:
-    return "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
-
-
-_NUMBER = r"(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?"  # as a Spanish note writes one
+_NUMBER = r"(?!0[0-9.])(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?"  # as a Spanish note writes one
 _FIGURE = re.compile(
     rf"(?<![0-9.,])(?P<sign>[-−])?(?P<number>{_NUMBER})"
     rf"(?:(?P<percent>{_SP}?%|{_SP}por ciento)|(?P<times>{_SP}?x|{_SP}veces)"
     rf"|(?P<points>{_SP}(?:pbs|pb|puntos básicos))"
-    rf"|(?:{_SP}(?P<multiplier>{_any(_MULTIPLIERS)})(?![^\W\d_]))?"
-    rf"(?:(?:{_SP}de)?{_SP}?(?:(?P<currency>{_any(_CURRENCIES)})|(?P<noun>{_any(_NOUNS)})"
-    rf"|(?P<physical>{_any(_PHYSICAL)}))(?![\w²]))?){_SP}*\Z")
+    rf"|(?:{_SP}(?P<multiplier>{any_of(_MULTIPLIERS)})(?![^\W\d_]))?"
+    rf"(?:(?:{_SP}de)?{_SP}?(?:(?P<currency>{CURRENCY})|(?P<noun>{any_of(THINGS)})"
+    rf"|(?P<physical>{PHYSICAL_WORDS}))(?![\w²³]))?){_SP}*\Z")
 _MAY_PRECEDE = " \n\u00a0(¿¡"
 _SIGNLIKE = "-−–—+±~≈<>=×/*€$£¥"
-_MINUS_WORD = re.compile(r"(?i)(?<!\bal )(?<!\blo )(?<!\bcuando )(?<!\bo )\bmenos$")
-_AFTER_WORDS = (
-    "miles|mil|millones|millón|millardos?|billones|billón|trillones|trillón|euros?|dólar(?:es)?|libras?"
-    "|yen(?:es)?|francos|coronas?|yuan(?:es)?|pesos?|reales|zlotys?|veces|pbs?|bps?|pp|puntos|x"
-    "|por\\s+cien(?:to)?|y\\s+(?:medio|media|pico)|EUR|USD|GBP|CHF|JPY|SEK|NOK|DKK|PLN|CNY|HKD|BRL|MXN|CAD"
-    "|AUD|INR|KRW|ZAR|TRY|SGD|GBX|MWp|MWh|MW|GWh|GW|kWh|kW|TWh|km²|km|m²|m2|ha")
-_AFTER = re.compile(rf"(?:[\s)\]*_`]|\[[^\]\n]*\])*(?i:de\s+)?(?:(?i:{_AFTER_WORDS})(?![\w²])"
-                    r"|(?:M|K|k|bn|mm)(?![^\W\d_])|US\$|[%‰€$£¥])")
+# What before the figure is read with it: a negation, a number in words, a currency.
+_BEFORE = re.compile(rf"(?:(?i:(?<!\bal )(?<!\blo )(?<!\bcuando )(?<!\bo )\bmenos|\b(?:minus|bajo cero|coma"
+                     rf"|negativ[oa]s?(?:\s+de)?|{any_of(w for e in (1, 2, 3) for w in SCALE_WORDS[e])}))"
+                     rf"\s*[:(]?|\([-−–+]\)|(?<![^\W\d_]){CURRENCY})$")
+# What after the marker is read with the figure: a scale, a currency, a unit, the rest of a number.
+_SCALED = any_of(w for words in SCALE_WORDS.values() for w in words)
+_AFTER = re.compile(
+    rf"(?:[\s)\]*_`]|\[[^\]\n]*\])*(?:(?i:de)\s+)?(?:(?:(?i:mm|mn|[mkb])\s?)?"
+    rf"(?:{CURRENCY}|(?i:eur))"
+    rf"|(?i:{_SCALED}|{any_of(w for words in RATIOS.values() for w in words if w not in '%‰')}|x|puntos|coma"
+    rf"|de\s+cada|elevado|y\s+(?:medio|media|pico))(?![\w²])|(?:{PHYSICAL_WORDS})(?![\w²³])|[%‰]"
+    r"|(?:MM|M|K)(?![^\W\d_])|[b-df-hj-np-tv-xzñ]{1,4}(?![^\W\d_])|p\.\s?[bp]\.|[-−–×*/^+]\s*[0-9])"
+    rf"|\s*[,(]\s*(?:(?i:en)\s+)?(?:(?i:{_SCALED})(?!\w)|{CURRENCY})")
 _GLUE = ("", " ", "\n", "\u00a0", ".", ",", ";", ":", ")", "!", "?", "…")
 
 
@@ -223,12 +237,11 @@ def _changes_it(head: str) -> str | None:
         return None
     if unicodedata.category(rest[-1])[0] == "N":
         return "another number stands before it with only a space between: it reads as one with it"
-    if rest[-1] in _SIGNLIKE:
+    if rest[-1] in _SIGNLIKE or unicodedata.category(rest[-1]) in ("So", "Sm", "Sc", "Sk"):
         return f"{rest[-1]!r} before it reads as a sign, a bound or a currency"
-    if re.search(r"(?:EUR|USD|GBP|CHF|JPY)$", rest):
-        return "a currency goes after the figure"
-    if _MINUS_WORD.search(rest):
-        return "«menos» reads as a minus sign"
+    if word := _BEFORE.search(rest):
+        return f"«{word[0].strip()}» before it is part of the figure as it reads (a currency goes after " \
+               "it, a minus is written «-»)"
     last = re.search(r"[^\W\d_]+$", rest)
     if last and last[0].lower() not in ("uno", "una", "medio", "media") \
             and re.fullmatch(rf"(?i:{_CARDINAL}|{_SCALE})", last[0]):
@@ -253,8 +266,9 @@ def figure_in(before: str) -> tuple[Figure | None, str]:
     kind = next((k for k in ("percent", "times", "points", "physical") if m[k]), "amount")
     year = bool(re.fullmatch(r"199[0-9]|20[0-9][0-9]|2100", number)) and not m["multiplier"]
     return Figure(m.start(), before[m.start():].rstrip(), -value if m["sign"] else value, len(fraction),
-                  kind, _MULTIPLIERS.get(m["multiplier"], 0), _CURRENCIES.get(m["currency"]),
-                  m["physical"], year, bool(m["noun"])), ""
+                  kind, _MULTIPLIERS.get(m["multiplier"], 0),
+                  currency_of(m["currency"]) if m["currency"] else None,
+                  physical_of(m["physical"]) if m["physical"] else None, year, bool(m["noun"])), ""
 
 
 # ---- what the source prints --------------------------------------------------------------------------
@@ -262,127 +276,36 @@ def figure_in(before: str) -> tuple[Figure | None, str]:
 SCALES = {"unidades": ("amount", 0), "miles": ("amount", 3), "millones": ("amount", 6),
           "miles de millones": ("amount", 9), "%": ("percent", 0), "veces": ("times", 0),
           "puntos básicos": ("points", 0)}
-# How a passage says its number is a ratio, when the unit is not beside the number (a column heading).
-_RATIOS = {"percent": r"%|(?<![a-z])(?:per ?cent|por ciento)(?![a-z])",
-           "times": r"(?<![a-z])(?:x|times|veces|multiple)(?![a-z])",
-           "points": r"(?<![a-z])(?:bps?|pbs?)(?![a-z])|basis points|puntos básicos"}
-_PRINTED = re.compile(r"(?P<open>\()?(?P<minus>[-−])?(?P<body>[0-9]+(?:[.,][0-9]+)*)\)?%?")
-_CUR = r"(?:us\$|€|\$|£|¥|eur(?![a-z])|usd|gbp|chf|jpy)"
-_FAMILY = {"us$": "USD", "$": "USD", "usd": "USD", "€": "EUR", "eur": "EUR", "£": "GBP", "gbp": "GBP",
-           "¥": "JPY", "jpy": "JPY", "chf": "CHF"}
-_WORD_SCALES = ((r"billones|billón|trillones|trillón|trillions?|tn", 12),
-                (r"miles de millones|mil millones|millardos?|billions?|bn", 9),
-                (r"millions?|millones|millón|mill\.?|mln|mio|mn|mm", 6), (r"thousands?|miles|mil|k", 3))
+_PRINTED = re.compile(r"(?P<open>\()?(?P<minus>[-−])?(?P<body>[0-9]+(?: [0-9]{3})*(?:[.,][0-9]+)*)\)?%?")
 
 
-def readings(body: str) -> list[tuple[Decimal, int, str, str]]:
-    """``(value, decimals, thousands mark, decimal mark)`` of each way ``body`` reads: the comma parts
-    thousands and the point is the decimal mark, or the other way round (a mark the reading does not use
-    is ``""``)."""
-    out: list[tuple[Decimal, int, str, str]] = []
-    for thousands, decimal in ((",", "."), (".", ",")):
-        t, d = re.escape(thousands), re.escape(decimal)
-        if not re.fullmatch(rf"(?:[1-9][0-9]{{0,2}}(?:{t}[0-9]{{3}})+|[0-9]+)(?:{d}[0-9]+)?", body):
-            continue
-        plain = body.replace(thousands, "").replace(decimal, ".")
-        value = Decimal(plain)
-        if value not in [o[0] for o in out]:
-            out.append((value, len(plain.partition(".")[2]), thousands if thousands in body else "",
-                        decimal if decimal in body else ""))
+def _place(source: Source, locator: str, cache: dict) -> list[Place]:
+    """The cited place as its numbers and units read, in the style of its document; once for a whole check."""
+    key = ("read", source, locator)
+    if key not in cache:
+        spans = printed_places(source, locator, cache)
+        text = "\n".join(spans)
+        document = "\n".join(printed_places(replace(source, kind="web"), "", cache))
+        style = style_of(document, text)
+        cache[key] = style, [Place(span, style.spaced) for span in spans]
+    return cache[key]
+
+
+def _said(passage: str, body: str, read: Sequence[Place]) -> list[Said]:
+    """What the source says of ``body``, a whole number, wherever ``passage`` holds it."""
+    pattern, out = _whole_words(normalise_for_match(passage.translate(MINUSES))), []
+    for place in read:
+        hay = as_matched(place.text)
+        # a letter may fold into two (ß): the place in ``place.text`` of each character of ``hay``
+        origin = range(len(hay) + 1) if len(hay) == len(place.text) else \
+            [i for i, c in enumerate(place.text) for _ in c.casefold()] + [len(place.text)]
+        at = 0
+        while m := pattern.search(hay, at):
+            at = m.start() + 1
+            start, end = origin[m.start()], origin[m.end()]
+            out += [said_of(place, n, start, end) for n in place.numbers
+                    if n.whole and start <= n.start and n.end <= end and place.text[n.start:n.end] == body]
     return out
-
-
-def _possible(body: str, marks: set[str]) -> list[tuple[Decimal, int]]:
-    """The readings of ``body`` the cited place allows. Of a number that reads two ways, the mark is a
-    decimal one only where the place shows it is, and never a thousands one where it shows the opposite:
-    stricter than the design, because a figure a thousand times off would otherwise match one reading."""
-    found = readings(body)
-    if len(found) > 1:
-        found = [r for r in found if (not r[3] or r[3] in marks) and (not r[2] or marks != {r[2]})]
-    return [(value, places) for value, places, _, _ in found]
-
-
-def decimal_marks(text: str) -> set[str]:
-    """The separators ``text`` (a cited place) shows as the decimal mark, on evidence a heading number or a
-    footnote cannot give: a number with both marks or two groups of thousands, or decimals before a unit."""
-    out = set()
-    for decimal, thousands in ((".", ","), (",", ".")):
-        d, t = re.escape(decimal), re.escape(thousands)
-        if re.search(rf"[0-9](?:{t}[0-9]{{3}})+{d}[0-9]|[0-9](?:{t}[0-9]{{3}}){{2}}"
-                     rf"|(?<![0-9.,])[0-9]+{d}(?:[0-9]{{1,2}}|[0-9]{{4,}})\s?"
-                     r"(?:%|x(?![a-z])|million|millones|bn(?![a-z]))", text):
-            out.add(decimal)
-    return out
-
-
-def _sign(hay: str, x: int, y: int) -> bool | None:
-    """Whether the number at ``hay[x:y]`` is printed negative: in brackets, or with a minus stuck to it.
-    ``None`` when it cannot be told (a lone dash may be an empty cell, a bracket may open an aside)."""
-    left, right = hay[max(0, x - 24):x], hay[y:y + 24]
-    bare = re.sub(rf"(?:\s*{_CUR})*\s*$", "", left)
-    if bare.endswith(("<", ">", "~", "≤", "≥", "±")):  # a bound: it would be lost
-        return None
-    tail = re.sub(rf"^(?:\s*(?:%|x(?![a-z])|bps?(?![a-z])|{_CUR}))*\s*", "", right)
-    if bare.endswith("("):
-        return True if tail.startswith(")") else None
-    if bare.endswith(("-", "−", "–")):
-        glued = re.search(rf"[-−–](?:{_CUR})?$", left)
-        return True if glued and (len(bare) == 1 or bare[-2] in " (") else None
-    if re.match(r"[-−–](?![a-z])", right):
-        return None
-    return False
-
-
-def _beside(hay: str, x: int, y: int) -> tuple[str | int | None, str | None]:
-    """``(unit, currency)`` the source prints beside the number at ``hay[x:y]``: "percent", "times",
-    "points", the power of ten of a scale word, or ``None``."""
-    before = re.search(rf"({_CUR})\s*[(\-−]?\s*$", hay[max(0, x - 12):x])
-    currency = _FAMILY[before[1]] if before else None
-    rest = hay[y:y + 40].lstrip()
-    rest = rest.removeprefix(")").lstrip()
-    if re.match(r"m(?![a-z²23])", hay[y:y + 2]):  # «290.0m»: stuck to the number, millions and not metres
-        return 6, currency
-    if short := re.match(rf"(mm|mn|m|k)\s*({_CUR})(?![a-z])", rest):  # «290 M€», «290 MEUR»
-        return (3 if short[1] == "k" else 6), _FAMILY[short[2]]
-    if found := re.match(rf"({_CUR}|euros?(?![a-z])|dollars?(?![a-z]))\s*", rest):
-        word = found[1]
-        currency = _FAMILY.get(word) or ("EUR" if word.startswith("euro") else "USD")
-        rest = rest[found.end():]
-    for pattern, unit in ((r"%|(?:per ?cent|por ciento)(?![a-z])", "percent"),
-                          (r"(?:x|times|veces)(?![a-z])", "times"),
-                          (r"(?:bps?|basis points|pbs?)(?![a-z])", "points"),
-                          (r"pp(?![a-z])|p\.p\.|percentage points?|puntos porcentuales", "pp")):
-        if re.match(pattern, rest):
-            return unit, currency
-    for pattern, exponent in _WORD_SCALES:
-        if re.match(rf"(?:{pattern})(?![a-z])", rest):
-            return exponent, currency
-    if currency and (short := re.match(r"(m|k)(?![a-z²23])", rest)):
-        return (6 if short[1] == "m" else 3), currency
-    return None, currency
-
-
-def _numbers(hay: str, start: int, end: int, body: str) -> list[tuple[int, int]]:
-    """Where ``body`` stands within ``hay[start:end]`` as a whole number of ``hay``: no piece of a longer
-    one, nor half of a number that parts its thousands with a space."""
-    out = []
-    for m in re.compile(rf"(?<![\w.,'’]){re.escape(body)}(?![0-9]|[.,'’][0-9])").finditer(hay, start):
-        if m.end() > end:
-            break
-        left, right = hay[:m.start()][-8:], hay[m.end():m.end() + 8]
-        if re.match(r"[0-9]{3}(?![0-9])", body) and re.search(r"(?<![0-9.,])[0-9]{1,3} $", left):
-            continue
-        if re.fullmatch(r"[0-9]{1,3}", body) and re.match(r" [0-9]{3}(?![0-9.,])", right):
-            continue
-        out.append(m.span())
-    return out
-
-
-def _occurrences(passage: str, hay: str):
-    pattern, at = _whole_words(passage), 0
-    while m := pattern.search(hay, at):
-        yield m
-        at = m.start() + 1
 
 
 def _passage_problem(marker: Marker) -> Problem | None:
@@ -397,7 +320,7 @@ def _passage_problem(marker: Marker) -> Problem | None:
     words = sum(1 for word in passage.split() if re.search(r"[^\W\d_]", word))
     if marker.printed is not None and words < MIN_FIGURE_WORDS:
         return Problem("passage_too_short", f"the passage of a figure has {MIN_FIGURE_WORDS} words with a "
-                       "letter at least: quote the name of the row with its numbers")
+                       "letter at least, so that the row names itself: add the words before or after")
     return None
 
 
@@ -432,66 +355,108 @@ def problem_of(seen: Seen, sources: Mapping[str, Source], tiers: Mapping[str, tu
     return _figure_problem(seen, source, cache)
 
 
+def _unit_problem(figure: Figure, noun: bool, marker: Marker, said: Said,
+                  named: Sequence[Group]) -> Problem | None:
+    """What of the figure's unit, currency and scale the source does not say of its number (``sourceunits``).
+    ``named``: the headings of the page that the scale of the marker names."""
+    scale = marker.scale.partition(",")[0].strip()
+    kind, exponent = SCALES[scale]
+    kinds = {k for k, _ in said.units}
+
+    def other(message: str) -> Problem:
+        return Problem("passage_source_unit", message)
+
+    beside = "beside that number the source prints another unit or scale than the one written: write and " \
+             "declare the one it prints"
+    if figure.kind != "amount":
+        unit = (figure.kind, figure.physical or figure.kind)
+        if figure.kind == "physical" and unit not in said.units | said.loose:
+            return Problem("passage_unit", f"the passage does not write the unit of {figure.text!r}")
+        if said.units and said.units != {unit} or figure.kind != "physical" and said.scale:
+            return other(beside)
+        if not said.units and (unit not in said.loose or said.scale is not None):
+            return other("neither beside that number nor in the passage, apart from other numbers, does the "
+                         f"source say it is a «{unit[1] if figure.physical else scale}»: quote the stretch "
+                         "that says so")
+        if figure.kind != "physical":
+            return None
+    elif kinds - {"currency", "thing"} or "thing" in kinds and figure.currency \
+            or not said.units and any(g.ratio and g.end <= said.before for g in said.passage):
+        return other(beside)
+    elif "currency" in kinds and noun:
+        return Problem("passage_unit", f"the source prints money, and {figure.text!r} counts things")
+    count = noun or figure.kind == "physical"
+    where = f"in a heading of {marker.locator or 'the source'}" + (" or of the page named" if named else "")
+    page = "quote the stretch that says it, or name after the scale the page whose heading does: " \
+           f"«{scale}, p. 3»"
+    if figure.currency:
+        tiers = ({v for k, v in said.units if k == "currency"},
+                 *(currencies(groups, exponent > 0) for groups in (said.passage, said.around, named)))
+        found = next(filter(None, tiers), set())
+        if found != {figure.currency}:
+            says = f"the source prints that number in {' or '.join(sorted(found))}, the note writes " \
+                   f"{figure.currency}: write the one it prints, or {page}" if found else \
+                   f"neither beside that number, nor in the passage, nor {where} does the source say its " \
+                   f"currency: {page}"
+            return Problem("passage_currency", says)
+    tiers = ({said.scale} - {None}, scales_in_passage(said, count), scales(said.around, count),
+             scales(named, count))
+    found = next(filter(None, tiers), set())
+    if not found and exponent:
+        return other(f"neither beside that number, nor in the passage, nor {where} does the source say its "
+                     f"scale: {page}")
+    if found - {exponent}:
+        names = {e: name for name, (k, e) in SCALES.items() if k == "amount"}
+        says = " and ".join(f"«{names.get(e, f'10^{e}')}»" for e in sorted(found))
+        return other(f"the source says {says} of that number, not «{scale}»: declare the scale it says"
+                     + (f", or {page}" if len(found) > 1 else "")
+                     + ("" if exponent or count else "; of a number of things, write what they are right "
+                        "after it («empleados», «acciones»...)"))
+    return None
+
+
 def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | None, Figure | None]:
     marker = seen.marker
-    printed = _PRINTED.fullmatch(marker.printed)
+    written = fold_spaces(marker.printed)
+    printed = _PRINTED.fullmatch(written)
     missing = Problem("passage_number_missing", f"the passage does not print {marker.printed!r} as a whole "
-                      "number: copy the number from the passage as the source writes it, all its digits")
+                      "number: copy it from the passage as the source writes it, all its digits (a "
+                      "fraction, a range or thousands parted with a blank are one number)")
     if not printed or not readings(printed["body"]):
         return missing, None
     body = printed["body"]
+    scale, _, page = (part.strip() for part in marker.scale.partition(","))
     try:
-        spans = places(source, marker.locator, cache)
+        style, read = _place(source, marker.locator, cache)
+        named = [g for place in (_place(source, page, cache)[1] if page else ()) for g in place.groups
+                 if g.shaped]
     except SourceProblem as exc:
         return Problem(exc.code, str(exc)), None
-    wanted = normalise_for_match(marker.passage)
-    signs, beside = set(), set()
-    for hay in spans:
-        for m in _occurrences(wanted, hay):
-            for a, b in _numbers(hay, m.start(), m.end(), body):
-                signs.add(_sign(hay, a, b))
-                beside.add(_beside(hay, a, b))
-    if not signs:
+    found = _said(marker.passage, body, read)
+    if not found:
         return missing, None
-    if marker.scale not in SCALES:
-        return Problem("passage_scale",
-                       f"the scale is one of {', '.join(SCALES)}, not {marker.scale!r}"), None
+    if scale not in SCALES:
+        return Problem("passage_scale", f"the scale is one of {', '.join(SCALES)}, alone or with the page "
+                       f"that says it («millones, p. 3»), not {marker.scale!r}"), None
     figure, why = figure_in(seen.before)
     if figure is None:
         return Problem("passage_no_figure", why), None
-    if figure.year or re.fullmatch(r"199[0-9]|20[0-9][0-9]|2100", body):
+    if figure.year or YEAR.fullmatch(body):
         return Problem("passage_year", "four bare digits between 1990 and 2100 read as a year, and a year "
                        "is no figure of a passage: leave the year in the prose without a marker figure"), None
-    kind, exponent = SCALES[marker.scale]
-    written = figure.kind
-    if written == "physical":
-        fits = marker.scale == "unidades" and any(
-            re.search(rf"(?<![^\W\d_]){re.escape(normalise_for_match(a))}(?![\w²])", wanted)
-            for a in _PHYSICAL[figure.physical])
-    else:
-        fits = written == kind
-    if not fits:
-        return Problem("passage_unit", f"{figure.text!r} does not fit the scale «{marker.scale}»: % goes "
-                       "with %, x with veces, pb with puntos básicos, an amount with a scale of amounts, a "
-                       "physical unit with unidades and only if the passage writes it"), figure
-    if len(beside) > 1:
+    kind, exponent = SCALES[scale]
+    if figure.kind != kind and not (figure.kind == "physical" and kind == "amount"):
+        return Problem("passage_unit", f"{figure.text!r} does not fit the scale «{scale}»: % goes "
+                       "with %, x with veces, pb with puntos básicos, an amount or a physical unit with a "
+                       "scale of amounts"), figure
+    if len({(one.units, one.scale) for one in found}) > 1:
         return Problem("passage_source_unit", "the source prints that number with different units where "
                        "this passage occurs: quote a longer stretch that occurs once"), figure
-    unit, currency = next(iter(beside))
-    said = (unit, 0) if isinstance(unit, str) else None
-    if isinstance(unit, int):
-        said = ("amount", unit)
-    if said and said != (kind, exponent) or currency and kind != "amount":
-        return Problem("passage_source_unit", "beside that number the source prints another unit or scale "
-                       f"than «{marker.scale}»: declare the one it prints"), figure
-    if currency and figure.currency and currency != figure.currency:
-        return Problem("passage_currency", f"the source prints that number in {currency}, the note writes "
-                       f"{figure.currency}"), figure
-    if unit is None and kind in _RATIOS and not re.search(_RATIOS[kind], wanted):
-        return Problem("passage_source_unit", f"neither beside that number nor anywhere in the passage does "
-                       f"the source say it is a «{marker.scale}»: quote the stretch that says so"), figure
-    if currency and figure.noun:
-        return Problem("passage_unit", f"the source prints money, and {figure.text!r} counts things"), figure
+    noun = figure.noun or bool(re.match(rf"\s+(?:{any_of(THINGS)})(?!\w)", seen.after))
+    for one in found:
+        if problem := _unit_problem(figure, noun, marker, one, named):
+            return problem, figure
+    signs = {one.negative for one in found}
     negative = next(iter(signs))
     if len(signs) > 1 or negative is None:
         return Problem("passage_sign", "it cannot be told whether the source prints that number negative (a "
@@ -502,14 +467,18 @@ def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | 
     if figure.value.is_signed() != negative:
         return Problem("passage_sign", "a figure printed in brackets or with a minus is negative, and no "
                        f"other is: write {'-' if negative else 'no minus before'} the figure"), figure
+    possible = values(body, style, kind != "amount")
+    if len(possible) != 1:
+        return Problem("passage_value", f"{body!r} reads two ways and neither the document nor "
+                       f"{marker.locator or 'the place'} shows which mark parts the thousands: "
+                       "quote another place of that figure"), figure
+    value, decimals = possible[0]
     step = Decimal(1).scaleb(figure.exponent - figure.places)
-    written_value = abs(figure.value).scaleb(figure.exponent)
-    matches = [places_ for value, places_ in _possible(body, decimal_marks(" ".join(spans)))
-               if abs(written_value - value.scaleb(exponent)) <= step / 2 and (figure.value or not value)]
-    if len(matches) != 1:
-        return Problem("passage_value", f"{figure.text!r} is not {body!r} in «{marker.scale}» within the "
-                       "rounding of the digits written: write the figure the source prints"), figure
-    if step < Decimal(1).scaleb(exponent - matches[0]):
+    exact = value.scaleb(exponent)
+    if abs(abs(figure.value).scaleb(figure.exponent) - exact) > min(step / 2, exact * MOST_ROUNDED):
+        return Problem("passage_value", f"{figure.text!r} is not {body!r} in «{scale}» within the rounding "
+                       "of the digits written (1 % at most): write the figure the source prints"), figure
+    if step < Decimal(1).scaleb(exponent - decimals):
         return Problem("passage_precision", f"{figure.text!r} shows more digits than the source gives: "
                        "round it to the source's or fewer"), figure
     return None, figure
