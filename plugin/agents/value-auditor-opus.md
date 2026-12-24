@@ -128,7 +128,12 @@ Rules of the questions:
   - `cita`: a quotation of the note. Read the whole passage in `sources/`: does it support the
     claim the note rests on it? A `[dato: ...]` of the note is a passage behind the prose: for one with a
     figure, check row, column, year and unit on the page; for one without, that the sentence says no more
-    than the passage.
+    than the passage. The engine accepts these errors and only you can see them, so look for them in every
+    one with a figure: the number of a note taken for the figure («Income tax (25) (1,800)» as -25 M EUR), a
+    day of a date («At August 31» as 31 M EUR), one end of a range («from 5% to 7%», «between 5 and 7
+    million»), a count or a ratio written as money, a loss told in words written as positive, and a scale that
+    comes from another table or, when the marker names a page after the scale, from other accounts than the
+    row (the parent company's and not the group's).
   - `juicio`: a judgement or conclusion of the note. What evidence supports it, and what evidence
     would contradict it?
   - `omision`: something relevant the note does not say, such as a risk, a red flag or a gap;

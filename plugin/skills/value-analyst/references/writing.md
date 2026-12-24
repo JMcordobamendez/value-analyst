@@ -103,15 +103,21 @@ donde salen los datos del texto». Two forms:
   supports the sentence it closes. The sentence keeps every rule: its numbers need a source of their own.
 
 **The source has to say the currency, the scale and the unit you write**, and `check-note` looks for them in
-this order: beside the number or in the passage; in a heading of the cited place («in millions of euros»,
-«$ million» over the columns); on the page you name after the scale. The first that says something decides, and
-two different things there prove neither. So:
+this order: beside the number; in a heading inside the passage («in millions of euros», «$ million» over the
+columns); on the page you name after the scale; in a heading of the cited place. The first that says something
+decides, and two different things there prove neither. A sentence of prose is no heading. When it refuses, give
+better evidence, never another scale because the message names it: look at the page first. So:
 
-- The notes of a report often print bare tables. Name the page of the statement that gives the scale:
-  `[dato: <id>, p. 5; «Net sales in company-managed stores 24,025»; 24,025; millones, p. 3]`.
-- A page with a second heading (earnings per share in cents under a table in millions of dollars): begin the
-  passage at the heading that is of your number, «cents cents Basic earnings per share 105.9», and write the
-  unit it says, `105,9 centavos`, never the converted one. The same with pence: «40,5 peniques», not «GBP».
+- The notes of a report often print bare tables, or tables in two scales. Name the page of the statement that
+  gives the scale of your row: `[dato: <id>, p. 5; «Net sales in company-managed stores 24,025»; 24,025;
+  millones, p. 3]` (in one line). It decides over the headings around the row, and the annex prints it
+  («en millones, según p. 3»), so name one of the same accounts.
+- An amount per share is not in the scale of its table: begin the passage at the words that say «per share» or
+  «por acción» and write it in «unidades». If the page has another heading for it, begin there: «cents cents
+  cents Basic earnings per share 105.9», and write the unit it says, `105,9 centavos`, never the converted
+  one. The same with pence: «40,5 peniques», not «GBP».
+- The number of shares takes the scale its heading gives the shares («except number of shares, in thousands»).
+  Another count under a bare «in millions» is quoted as it is printed, with `[cita]`.
 - «%», «veces» and «puntos básicos» need their sign beside the number, or in the passage where no other number
   has it. «unidades» is for an amount written in full, per share or a count; say what is counted right after
   the number (`1.204 viviendas`). A surface or a power takes the scale too: `152 mil m²`, «miles».
@@ -132,10 +138,11 @@ of one page in a paragraph print one label.
 `passage_precision`, and the codes of a quotation that is not found (`citation_quote_not_found`,
 `citation_quote_elsewhere`), which say on which page the passage is or how far it was found.
 
-What `check-note` cannot see in a `[dato]`, and the auditor checks on the page: for a figure, that the
-row, the column and the year are the ones the sentence says, and that the heading the scale came from is the
-one of that table; without a figure, that the
-sentence says no more than the passage.
+What `check-note` cannot see in a `[dato]`, and you look at on the page before the auditor does: for a figure,
+that the row, the column and the year are the ones the sentence says; that the heading or the named page the
+scale came from is of that table and of the same accounts; and that the number is the figure of the row, not
+the number of its note («Income tax (25)»), a day of a date or one end of a range («from 5% to 7%»), which all
+pass. Without a figure, that the sentence says no more than the passage.
 
 ## What `check-note` cannot see, and you check before the interrogation
 

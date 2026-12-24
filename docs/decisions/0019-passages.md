@@ -22,21 +22,46 @@ The first version listed the units it knew and let the rest through: «SEK 290.0
 The rule is now the other way round, in one module, `sourceunits.py`, with one table of currencies, scales and
 units that the note side (`passages.py`) shares. What the note writes must be said by the source, in this order:
 
-1. attached to the printed number (only blanks between: «€290.0 million», «60 MW»), or else in the passage;
-2. in a heading of the cited place, 6,000 characters away at most: a currency or a scale that belongs to no
-   number and has the shape of a heading (after «in»/«en» or a bracket, a currency with its scale, or the same
-   words over several columns). It may stand after the row: Diageo's text layer puts it there;
-3. on the page the marker names after its scale (`millones, p. 3`), read the same way.
+1. attached to the printed number (only blanks between: «€290.0 million», «60 MW»);
+2. in a heading inside the passage;
+3. in a heading of the page the marker names after its scale (`millones, p. 3`): the writer's word on which
+   heading is of the row, so it decides over the ones around the row, never over 1 and 2. A named page that
+   says neither the scale nor the currency is refused;
+4. in a heading of the cited place, 6,000 characters away at most, before or after the row: Diageo's text
+   layer puts it after;
+5. for the currency only: the one that the other numbers of the place have attached, if it is a single one and
+   a table prints it («$ 298,085» in the first row).
 
-The first of them that says something decides. Nothing said, or two different things: refused, with a message
-that says what to write. A ratio or a physical unit has only the first step, and in the passage only if no
-other number there has that unit. An amount under a heading in millions is not «unidades» unless the source says
-so (per share, «euros» beside it, a sentence that writes it in full). «Except per share» takes its heading out
-for the money of the table. Cents and pence are currencies of their own. A count takes no scale from a heading
-that names a currency.
+The first of them that says something decides. **Weak or contrary evidence proves neither reading**: with
+nothing said, or two different things, both the right figure and the wrong one are refused. The message says
+«declare the scale it says» only of 1 and 2; of a heading it says what it found, where, and which better
+evidence settles it (a named page, a longer passage). An honest writer can always give it.
 
-**Comma, point and blank** are read as most of the document writes them; the cited place breaks a tie. A number
-that still reads two ways is refused (a ratio excepted: 1.875 % is never 1875 %). In a document that parts its
+**A heading has the shape of one**; the prose has none. It is a unit in brackets, a scale after «in»/«en», a
+currency with its scale that begins a line of its own («Miles de euros», «€ million»), or the same words over
+several columns. «Denominated in US dollars», «several million euros» and «twenty million euros» are prose.
+
+**A row in units of its own does not take the scale of its table**:
+
+- *Per share.* If the row, or the title above it, speaks of a share, the passage begins at those words; then
+  the amount is in units, or in the scale said between them and the number.
+- *Shares.* Their scale is the one the heading gives them («except number of shares, which are reflected in
+  thousands»); «except share data» with no scale leaves them in units. Any other count under a bare «in
+  millions» is refused: it is quoted literally, or written where the source says its unit.
+- *Ratios and counts with no unit beside* («Gross margin 57.8», «Employees 162,083»): not money by the heading
+  of the place. The page has to be named.
+
+A ratio or a physical unit has only the first step, and in the passage only if no other number there has that
+unit. An amount is in «unidades» only if the source says so (a share, «euros» beside it, prose that writes it
+in full, a heading with a currency and no scale). Cents and pence are currencies of their own. A count takes
+no scale from a heading that names a currency.
+
+The annex prints the scale declared and the page named («En el texto: 24.025 M EUR (en millones, según p. 3)»),
+so that the reader sees where it came from.
+
+**Comma, point and blank** are read as the cited place writes them, if three numbers of it or more show it and
+none is against; otherwise as most of the document does. A place that shows fewer, all against the document,
+leaves it in doubt. A number that still reads two ways is refused (a ratio excepted: 1.875 % is never 1875 %). In a document that parts its
 thousands with a blank, `91 354` is one number and its halves are none; in any other, a blank parts two columns.
 
 **Rounding** moves a figure by 1 % at most, on top of half its last digit: «1 mil M EUR» is not 500.0 million.
@@ -47,7 +72,8 @@ thousands with a blank, `91 354` is one number and its halves are none; in any o
   No ellipsis in either.
 - A tier D source (reviews, forums) backs no `[dato]`.
 - The sign and the unit are read from the source around the passage, not only inside it: brackets or a glued
-  minus are negative, past any currency; a lone dash, an unclosed bracket or a bound (`<`, `>`, `~`) is
+  minus are negative, past any currency; a lone dash is the empty cell before the number in a document that
+  writes its negatives in brackets and none with a minus, and in any other is refused, like an unclosed bracket or a bound (`<`, `>`, `~`) is
   refused; «(358 million euros in 2023)» is a remark, not a negative. Percentage points are no scale of the
   list. Money is not written as a count of things.
 - Occurrences of the passage that disagree on sign or unit are refused.
@@ -78,8 +104,22 @@ session and not an attacker:
   change it («290,0 [dato…] talentos») is not seen.
 - **A unit the table does not list** beside the number reads as a plain word, so the heading decides. If it is
   a currency code or a sign of currency it is listed; a new unit goes into the table.
-- **Two tables on one page** in different scales that say so with no currency beside: refused if both are near;
-  if only one of them says its scale, that one is taken for the other too.
-- «(1,234 million euros)» right after a figure is read as a negative; a range in words («from 5% to 7%») gives
-  either end; the number of a note («Income tax (25)») is a number the source prints.
+- **Two tables in one place** in different scales: refused if both headings are near. If only one of them says
+  its scale, that one is taken for the other too. The same with a named page: `check-note` does not know whether
+  it is of the same accounts (the parent company's statements may be in thousands, the group's in millions).
+- **The number of a note is taken for a figure, and with a currency and a scale of the heading.** «Income tax
+  (25) (1,800)» lets the note say that the tax was -25 M EUR, and «Net sales (4) 39,864» that sales were -4 M
+  EUR: the source prints that number, in that row, under that heading. So does **a date**: «At August 31» lets
+  it say 31 M EUR. Nothing in the text tells them from a figure. `check-note` accepts them; only a reader who
+  looks at the row sees it.
+- **One end of a range in words passes as the figure**: «from 5% to 7%» gives 5 % and 7 %, «between 5 and 7
+  million» gives 7 M EUR.
+- **Ratios and counts are known by a short list of words.** «The fleet had 310 aircraft» or «250 wells» under
+  «in millions of euros» lets the note say 310 M EUR.
+- **«Loss» and «outflow» are words, not signs**: «Net loss of 1,234» gives 1.234, positive.
+- «(1,234 million euros)» right after a figure is read as a negative.
+
 - An amount or a count of the source that no unit follows and no heading covers needs the page that says it.
+
+The auditors are told to look for the errors above in every figure with a marker (`interrogation.md` and their
+agent files): no check of this repository sees them.
