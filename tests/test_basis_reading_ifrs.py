@@ -114,10 +114,10 @@ BASIS = {"standard": "ifrs-full", "readings": {},
 
 def test_the_tables_of_an_ifrs_filer_say_ifrs_15_9_and_16_where_their_years_cross_them():
     assert ifrs_extra([2017, 2018, 2019, 2020], BASIS) == [IFRS_2018_NOTE, IFRS16_NOTE.format(
-        year=2019, evidence="ifrs-full:RightofuseAssets first tagged at 2019-12-31 in R2019")]
+        year=2019, evidence="ifrs-full:RightofuseAssets, etiquetado por primera vez a 2019-12-31 en R2019")]
     assert ifrs_extra([2019, 2020], BASIS) == []  # all on the new basis
     assert ifrs_extra([2018, 2019], BASIS) == [IFRS16_NOTE.format(
-        year=2019, evidence="ifrs-full:RightofuseAssets first tagged at 2019-12-31 in R2019")]
+        year=2019, evidence="ifrs-full:RightofuseAssets, etiquetado por primera vez a 2019-12-31 en R2019")]
 
 
 def test_a_reading_adds_what_was_read_and_never_silences_the_generic_note():
@@ -198,7 +198,8 @@ def test_report_tables_gives_an_ifrs_filer_the_ifrs_notes_and_never_the_asc_606_
         patch.setattr(market, "now", lambda: datetime(2026, 10, 21, 10, 0, tzinfo=UTC))
         assert main(["report-tables", "ACME"], env=env) == 0
     out = json.loads(capsys.readouterr().out)
-    note = IFRS16_NOTE.format(year=2020, evidence=evidence)
+    note = IFRS16_NOTE.format(
+        year=2020, evidence="ifrs-full:RightofuseAssets, etiquetado por primera vez a 2020-09-30 en R2020")
     assert any(note in text for text in out["tables"].values())
     assert not any(ASC606_NOTE in text for text in out["tables"].values())
 

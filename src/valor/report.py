@@ -185,6 +185,21 @@ IFRS_READ = {
 }
 
 
+# What the engine writes in English as the evidence of a change of basis (``basis.py``,
+# ``esef/restated.py``, ``readings.py``). Anything else is a reference and prints as it is.
+EVIDENCE_ES = (
+    (re.compile(r"^(\S+) first tagged at (\S+) in (.+)$"), r"\1, etiquetado por primera vez a \2 en \3"),
+    (re.compile(r"^restated in (.+)$"), r"cifras reexpresadas en \1"),
+    (re.compile(r"^basis reading (.+)$"), r"lectura de base \1"),
+)
+
+
+def basis_evidence(evidence: str) -> str:
+    """The evidence of a change of basis in Spanish."""
+    return next((found.expand(said) for pattern, said in EVIDENCE_ES if (found := pattern.match(evidence))),
+                evidence)
+
+
 def ifrs_extra(years: Iterable[int], basis: dict[str, Any]) -> list[str]:
     """The basis lines of an IFRS filer's table whose years cross a change: IFRS 15 and IFRS 9 (2018,
     and what the skill read of each), and IFRS 16 from the register."""
@@ -199,7 +214,7 @@ def ifrs_extra(years: Iterable[int], basis: dict[str, Any]) -> list[str]:
     for event in basis.get("events") or ():
         if event.get("id") == "ifrs16" and crosses_asc606(found, int(event["first_fiscal_year"])):
             out.append(IFRS16_NOTE.format(year=event["first_fiscal_year"],
-                                          evidence=clean(event.get("evidence", ""))))
+                                          evidence=clean(basis_evidence(event.get("evidence", "")))))
     return out
 
 
@@ -2232,6 +2247,33 @@ def _carve_out_rows(years: Sequence[int]) -> tuple[list[list[str]], list[str]]:
             ["carve-out: cuentas combinadas de un negocio segregado, marca C en sus cifras"])
 
 
+# Why ``pdf.merge`` left a year of a PDF out, which it writes in English, in the Spanish of the report.
+PDF_WHY_ES = (
+    (r"mislabelled: a period that ends on (\S+) is fiscal year (\d+), not (\d+)",
+     r"mal etiquetado: un periodo que termina el \1 es del ejercicio \2, no de \3"),
+    (r"no figure with a value in the PDF", "el PDF no da ninguna cifra con valor"),
+    (r"the primary's labels collide there",
+     "dos ejercicios de la fuente principal caen ahí en la misma etiqueta"),
+    (r"the primary's currency is not one, so no currency can be matched; never converted",
+     "la fuente principal no tiene una sola moneda con la que comparar; nunca se convierten"),
+    (r"another currency: (.+), not (\w+); never converted",
+     r"cifras en otra moneda (\1, no \2); nunca se convierten"),
+    (r"figures in more than one currency", "cifras en más de una moneda"),
+    (r"the primary's currency of the year is not one: none",
+     "la fuente principal no tiene una sola moneda ese año: ninguna"),
+    (r"the primary's currency of the year is not one: (.+)",
+     r"la fuente principal no tiene una sola moneda ese año: \1"),
+    (r"another currency: (.+), not (\w+)", r"cifras en otra moneda (\1, no \2)"),
+    (r"another period end", "otra fecha de cierre"),
+)
+
+
+def pdf_why(why: str) -> str:
+    """The sentence of a left-out year's ``why``; one the engine adds later prints as unknown."""
+    return next((found.expand(said) for pattern, said in PDF_WHY_ES if (found := re.fullmatch(pattern, why))),
+                reasons.UNTRANSLATED.format(code=why))
+
+
 def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list[list[str]], list[str]]:
     """The rows and notes the Ficha adds for the figures read from PDF reports: the years by state,
     what check 3 did not look at, and the rulings of the merge that a reader needs to weigh them. A row
@@ -2263,8 +2305,8 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
     left_out = [e for e in pdf.get("left_out", ()) if e.get("why") != "short_period"]
     if left_out:
         rows.append(["Años de PDF dejados fuera", "; ".join(
-            f"{e['fiscal_year']}: {clean(e['why'])}" + (f" ({label_es(e['line_item'], e['line_item'])})"
-                                                        if e.get("line_item") else "")
+            f"{e['fiscal_year']}: {clean(pdf_why(str(e['why'])))}"
+            + (f" ({label_es(e['line_item'], e['line_item'])})" if e.get("line_item") else "")
             for e in left_out)])
     filled = pdf.get("filled") or {}
     for key, name in (("note_only", "Huecos note_only rellenados desde el PDF"),

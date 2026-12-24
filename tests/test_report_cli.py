@@ -284,7 +284,7 @@ def test_the_identity_table_lists_carve_out_years_short_periods_and_what_was_lef
     short = row_of(text, "Periodos cortos fuera de la serie")
     assert "2015: 7 meses" in short and "no se anualiza" in text
     left = row_of(text, "Años de PDF dejados fuera")
-    assert "2014: another currency: GBP, not EUR; never converted" in left
+    assert "2014: cifras en otra moneda (GBP, no EUR); nunca se convierten" in left
     assert "Intereses de arrendamientos" in row_of(text, "Huecos note_only rellenados desde el PDF")
     quiet = ficha()
     for name in ("Años con carve-out", "Periodos cortos fuera de la serie", "Años de PDF dejados fuera"):
