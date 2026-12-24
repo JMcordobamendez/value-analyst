@@ -894,7 +894,7 @@ def test_shares_in_the_prose_under_the_heading_of_a_table_prove_neither(tmp_path
     ("Grant value: $150.87 per RSU", "150.87", "150,87 {}USD"),
     ("Precio de emisión: EUR 9.80 por acción", "9.80", "9,80 {}EUR")])
 def test_an_amount_followed_by_per_share_is_in_units(tmp_path, prose, printed, figure):
-    page = f"(In millions, except per share amounts)\nNet income\n96,995 99,803\n{prose}"
+    page = f"(In millions, except per share amounts)\nNet income\n96,995.1 99,803.2\n{prose}"
     good, thousands, millions = told(
         tmp_path, page, prose, printed, (figure.format(""), "unidades"),
         (figure.format("miles de "), "miles"), (figure.format("M "), "millones"))
