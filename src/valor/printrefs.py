@@ -39,6 +39,10 @@ _UNIT = r"\s?(?:%|x|M|[A-Z]{3})(?:\s[A-Z]{3})?"
 MARKED = re.compile(rf"(?:(?<![\d.,])(?:\d{{1,3}}(?:\.\d{{3}})+(?:,\d+)?|\d+,\d+)(?:{_UNIT})?|\d{_UNIT})"
                     rf"\s{MARK}(?=\s|$)")
 GOES_ON = re.compile(r" ?[,.;:)](?!\S)| +[a-záéíóúñü]")  # the sentence is not over after a judgement
+# A passage marker without its passage, as the printer is given it (``passages.inline``).
+PASSAGE = re.compile(r"\[dato:([^\[\]\n;«»]*)\]")
+# The blanks before a marker that prints nothing go with it, unless a word follows it.
+SILENT = re.compile(r"(?:[ \t]+(?=\[dato:\](?:[ \t\n.,;:)!?…]|$)))?\[dato:\]")
 ESEF_ID = re.compile(r"[0-9A-Z]{20}-(\d{4}-\d{2}-\d{2})-(ESEF|UKSEF)\b")
 # What each judgement is about, in the words of a reader, and its values where the key's own are a code.
 SUBJECTS = {
@@ -122,7 +126,7 @@ def _address(label: Label, locator: str) -> str | None:
     return label.url.partition("#")[0] + f"#page={page[1]}" if page else label.url
 
 
-def _cite(inner: str, labels: Mapping[str, Label]) -> Segment | None:
+def cite(inner: str, labels: Mapping[str, Label]) -> Segment | None:
     document, locator = split_cita(inner)
     label = labels.get(document)
     if label is None:
@@ -154,14 +158,21 @@ def segments(text: str, labels: Mapping[str, Label]) -> list[Segment]:
     judgement that cannot be read, or that names no source of the run, stays as it was typed. So does an id
     inside an address, or joined to digits that its name could run into."""
     if not labels:
-        return [Segment("text", text)]
+        return [Segment("text", SILENT.sub("", text))] if text else []
     ids = "|".join(re.escape(i) for i in sorted(labels, key=len, reverse=True))
-    pattern = re.compile(rf"(?P<cite>{CITA.pattern})|(?P<judgement>{MARKER.pattern})"
-                         rf"|(?<![\w/-])(?<!\d[.,:])(?P<source>{ids})(?![\w/-]|[.,:]\d)")
+    source = rf"|(?<![\w/-])(?<!\d[.,:])(?P<source>{ids})(?![\w/-]|[.,:]\d)"
+    pattern = re.compile(rf"(?P<silent>{SILENT.pattern})|(?P<passage>{PASSAGE.pattern})"
+                         rf"|(?P<cite>{CITA.pattern})|(?P<judgement>{MARKER.pattern}){source}")
     out, last = [], 0
     for m in pattern.finditer(text):
-        if m["cite"]:
-            found = _cite(CITA.fullmatch(m["cite"])[1], labels)
+        if m["silent"]:  # a passage whose label the next one prints
+            out.append(Segment("text", text[last:m.start()]))
+            last = m.end()
+            continue
+        if m["passage"]:
+            found = cite(PASSAGE.fullmatch(m["passage"])[1], labels)
+        elif m["cite"]:
+            found = cite(CITA.fullmatch(m["cite"])[1], labels)
         elif m["judgement"]:
             found = _judgement(MARKER.fullmatch(m["judgement"])[1], labels)
             if found and GOES_ON.match(text, m.end()):

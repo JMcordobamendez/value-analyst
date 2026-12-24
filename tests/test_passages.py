@@ -1,0 +1,344 @@
+"""The marker ``[dato: <document>, <place>; «<passage>»; <printed>; <scale>]``: a figure of the prose that a
+passage of a source prints. Each test is a way a number the source does not print could get to the page."""
+
+import hashlib
+
+import pytest
+from test_notecheck import anchored, run
+
+from valor.notecheck import check_note, printed_numbers
+from valor.passages import inline
+
+DOC = "0000320193-23-000106"
+WEB = "web-d00000000001"
+PAGES = (
+    "Portada del informe anual de la sociedad.",
+    """Segment information (thousands of euros)
+Net income 289,972 126,592 82,697 37,977 162 1,563 538,963 Other operating income
+Net loss from disposals (1,234) 5,678 and financial result - 4,321 of the year
+Occupancy rate of offices 94.5% at closing
+Net debt to value 9.8x and a spread of 25 bps
+Rental income of €290.0 million for the year
+Installed capacity of 60 MW in operation
+Revenue of the year 2025 and staff of 289 972 people
+Provisions 4,500 5,100 and (7,000 of which) reversed 800) later""",
+    "Superficie total arrendable 1.234 m² y una ocupación del sesenta por ciento.",
+)
+
+
+@pytest.fixture
+def world(tmp_path):
+    path = tmp_path / "doc.txt"
+    data = "\f".join(PAGES).encode("utf-8")
+    path.write_bytes(data)
+    stored = {"text_path": str(path), "text_sha256": hashlib.sha256(data).hexdigest()}
+    return {**run(), "documents": [{"id": DOC, "kind": "pdf_report", **stored}],
+            "snapshots": [{"id": WEB, "tier": "D", "url": "https://forum.example.com/x", "stale": False,
+                           **stored}],
+            "source_names": {DOC: "Cuentas 2025"}}
+
+
+def mark(passage, printed=None, scale=None, place="p. 2", doc=DOC):
+    tail = "" if printed is None else f"; {printed}; {scale}"
+    return f"[dato: {doc}, {place}; «{passage}»{tail}]"
+
+
+ROW = "Net income 289,972 126,592"
+
+
+def income(figure="290,0 M EUR", printed="289,972", scale="miles", passage=ROW):
+    return f"Las oficinas ingresaron {figure} {mark(passage, printed, scale)}."
+
+
+def codes(world, text):
+    return [f.code for f in check_note(text, world).findings]
+
+
+def test_a_figure_with_its_passage_passes_and_is_counted(world):
+    result = check_note(income(), world)
+    assert result.findings == []
+    assert result.counts["passages"] == 1 and result.counts["passages_verified"] == 1
+
+
+@pytest.mark.parametrize("figure", ["290 M EUR", "289,972 M EUR", "289.972 miles de euros",
+                                    "289,97 millones de euros", "0,29 mil M EUR", "0,290 miles de millones €",
+                                    "**290,0 M EUR**", "(290,0 M€"])
+def test_the_same_figure_may_be_written_in_other_units_and_with_fewer_digits(world, figure):
+    text = income(figure) + (")" if figure.startswith("(") else "")
+    text = text.replace("].)", "]).")
+    assert codes(world, text) == []
+
+
+@pytest.mark.parametrize("figure,code", [
+    ("291,0 M EUR", "passage_value"), ("290,0 mil M EUR", "passage_value"), ("290,0 EUR", "passage_value"),
+    ("0 M EUR", "passage_value"), ("0,0 mil M EUR", "passage_value"),
+    ("289,9720 M EUR", "passage_precision"), ("289.972.000 EUR", "passage_precision"),
+    ("-290,0 M EUR", "passage_sign"), ("290,0 %", "passage_unit"), ("290,0x", "passage_unit"),
+    ("290,0 MW", "passage_unit"), ("290,0 pb", "passage_unit")])
+def test_a_figure_that_is_not_the_one_printed_is_refused(world, figure, code):
+    assert code in codes(world, income(figure))
+
+
+@pytest.mark.parametrize("printed", ["89,972", "289", "972", "89", "9,972 126", "289,9"])
+def test_the_printed_number_is_never_a_piece_of_a_longer_one(world, printed):
+    assert "passage_number_missing" in codes(world, income(printed=printed))
+
+
+def test_a_passage_cut_inside_a_number_is_not_in_the_source(world):
+    assert "citation_quote_not_found" in codes(world, income(printed="289", passage="Net income 289"))
+
+
+def test_two_figures_before_the_marker_leave_the_first_without_a_source(world):
+    found = check_note(income("290,0 y 126,6 M EUR", "126,592"), world).findings
+    assert [(f.code, f.token) for f in found] == [("uncited_number", "290,0")]
+
+
+@pytest.mark.parametrize("between", ["\n", ". ", "; ", "] ", " » ", ", ", ": ", " de media "])
+def test_the_figure_is_right_before_the_marker_on_its_line(world, between):
+    text = f"Ingresaron 290,0 M EUR{between}{mark(ROW, '289,972', 'miles')}."
+    assert "passage_no_figure" in codes(world, text)
+
+
+@pytest.mark.parametrize("before", [
+    "1 ", "1\u00a0", "1\u202f", "1\n", "**1** ", "² ", "1,", "1'", "x", "mil ", "cuatro mil ",
+    "un millón ", "menos ", "EUR ", "€", "$ ", "USD ", "+", "-\u00a0", "\u2013", "\u2014 ", "~", "<", 
+    "12\u200b"])
+def test_nothing_before_the_figure_may_change_what_it_reads_as(world, before):
+    text = f"Ingresaron {before}290,0 M EUR {mark(ROW, '289,972', 'miles')}."
+    assert "passage_no_figure" in codes(world, text), before
+
+
+def test_digits_glued_to_the_figure_are_one_number_with_it(world):
+    assert "passage_value" in codes(world, f"Ingresaron 1.290,0 M EUR {mark(ROW, '289,972', 'miles')}.")
+
+
+@pytest.mark.parametrize("before", ["al menos ", "hasta (", "En 2025, ", "cerca de ", ""])
+def test_ordinary_words_before_the_figure_are_fine(world, before):
+    tail = ")" if "(" in before else ""
+    assert codes(world, f"{before}290,0 M EUR {mark(ROW, '289,972', 'miles')}{tail}.") == []
+
+
+@pytest.mark.parametrize("figure", ["290.0 M EUR", "veinte millones", "290,0 millones y medio",
+                                    "290,0 M EUR ✓",
+                                    "290,0 M EUR)", "290,0\u200b M EUR", "289 972 M EUR"])
+def test_what_is_no_figure_the_note_way_is_refused(world, figure):
+    assert "passage_no_figure" in codes(world, income(figure))
+
+
+def test_an_engine_figure_needs_no_passage(world):
+    text = f"Ventas: {anchored('line.revenue', '2023', '120,0 M USD ✓')} {mark(ROW, '289,972', 'miles')}."
+    assert codes(world, text) == ["passage_no_figure"]
+
+
+@pytest.mark.parametrize("after", [
+    " millones de euros", " miles", " M EUR", "** millones**", ") millones", "\nmillones", " %",
+    " por ciento",
+    " €", " x", " veces", " MW", " y medio", " [cita] mil", " de euros", " USD"])
+def test_no_unit_or_scale_may_follow_the_marker(world, after):
+    text = f"Son 289.972 {mark(ROW, '289,972', 'unidades')}{after} en total."
+    assert "passage_unit_after" in codes(world, text), after
+
+
+def test_a_counting_noun_may_follow_and_a_new_sentence_is_not_a_unit(world):
+    assert codes(world, f"Son 289.972 {mark(ROW, '289,972', 'unidades')} empleados. Millones no.") == []
+
+
+@pytest.mark.parametrize("glued", ["000", "(a)", "[1]", "millones"])
+def test_nothing_is_glued_to_the_marker(world, glued):
+    assert codes(world, f"Son 289.972 {mark(ROW, '289,972', 'unidades')}{glued}") != []
+
+
+@pytest.mark.parametrize("figure,printed,scale,passage", [
+    ("94,5 %", "94.5", "%", "Occupancy rate of offices 94.5%"),
+    ("9,8x", "9.8", "veces", "Net debt to value 9.8x"),
+    ("9,8 veces", "9.8", "veces", "Net debt to value 9.8x"),
+    ("25 pb", "25", "puntos básicos", "a spread of 25 bps"),
+    ("25 puntos básicos", "25", "puntos básicos", "a spread of 25 bps"),
+    ("290,0 M EUR", "290.0", "millones", "Rental income of €290.0 million"),
+    ("60 MW", "60", "unidades", "Installed capacity of 60 MW"),
+    ("-1,2 M EUR", "1,234", "miles", "Net loss from disposals (1,234)"),
+    ("-1,2 M EUR", "(1,234)", "miles", "Net loss from disposals (1,234)"),
+])
+def test_each_scale_has_its_units(world, figure, printed, scale, passage):
+    assert codes(world, income(figure, printed, scale, passage)) == []
+
+
+@pytest.mark.parametrize("figure,printed,scale,passage,code", [
+    # a percentage passed as an amount, also with the sign cut off the passage
+    ("94,5 M EUR", "94.5", "millones", "Occupancy rate of offices 94.5%", "passage_source_unit"),
+    ("94,5 M EUR", "94.5", "millones", "Occupancy rate of offices 94.5", "citation_quote_not_found"),
+    ("9,8 %", "9.8", "%", "Net debt to value 9.8x", "passage_source_unit"),
+    ("25 %", "25", "%", "a spread of 25 bps", "passage_source_unit"),
+    ("290,0 miles de EUR", "290.0", "miles", "Rental income of €290.0 million", "passage_source_unit"),
+    ("290,0 miles de EUR", "290.0", "miles", "Rental income of €290.0", "passage_source_unit"),
+    ("290,0 %", "290.0", "%", "Rental income of €290.0 million", "passage_source_unit"),
+    ("290,0 M USD", "290.0", "millones", "Rental income of €290.0 million", "passage_currency"),
+    ("60 GW", "60", "unidades", "Installed capacity of 60 MW", "passage_unit"),
+    ("60 m²", "60", "unidades", "Installed capacity of 60 MW", "passage_unit"),
+])
+def test_the_unit_the_source_prints_beside_the_number_holds(world, figure, printed, scale, passage, code):
+    assert code in codes(world, income(figure, printed, scale, passage))
+
+
+@pytest.mark.parametrize("figure,printed,passage", [
+    ("1,2 M EUR", "1,234", "Net loss from disposals (1,234"),  # the closing bracket cut off
+    ("1,2 M EUR", "1,234", "from disposals (1,234) 5,678"),
+    ("4,3 M EUR", "4,321", "and financial result - 4,321"),  # a dash that may be a sign or an empty cell
+    ("4,3 M EUR", "4,321", "4,321 of the year"),
+    ("-4,3 M EUR", "4,321", "4,321 of the year"),
+    ("7,0 M EUR", "7,000", "7,000 of which"),  # a bracket that does not close at the number
+    ("-290,0 M EUR", "289,972", ROW),
+    ("290,0 M EUR", "(289,972)", ROW),  # the writer saw brackets the source does not have
+])
+def test_a_sign_is_never_lost_or_made_up(world, figure, printed, passage):
+    assert "passage_sign" in codes(world, income(figure, printed, "miles", passage))
+
+
+def test_a_number_set_apart_with_spaces_is_not_read_by_halves(world):
+    assert "passage_number_missing" in codes(
+        world, income("972 mil EUR", "972", "miles", "staff of 289 972 people"))
+
+
+def test_the_reading_of_comma_and_point_is_the_one_the_source_shows(world):
+    """The page shows 94.5: the comma of 289,972 parts thousands, so «289,972 miles» is a thousand short."""
+    assert "passage_value" in codes(world, income("289,972 miles de euros"))
+
+
+@pytest.mark.parametrize("figure,ok", [("1.234 m²", True), ("12,34 m²", False), ("123 m²", False)])
+def test_a_number_that_reads_two_ways_must_match_one_of_them(world, figure, ok):
+    text = f"Alquila {figure} {mark('Superficie total arrendable 1.234 m²', '1.234', 'unidades', 'p. 3')}."
+    assert (codes(world, text) == []) is ok
+
+
+@pytest.mark.parametrize("scale", ["M", "thousands", "millón", "porcentaje", ""])
+def test_the_scale_is_one_of_a_closed_list(world, scale):
+    assert "passage_scale" in codes(world, income(scale=scale))
+
+
+@pytest.mark.parametrize("printed", ["289,972 M", "x", "", "289 972", "289,972-126,592"])
+def test_printed_is_one_number(world, printed):
+    assert "passage_number_missing" in codes(world, income(printed=printed))
+
+
+def test_a_year_is_not_a_figure(world):
+    text = f"Son 2025 {mark('Revenue of the year 2025', '2025', 'unidades')}."
+    assert "passage_year" in codes(world, text)
+    text = f"Son 2025 M EUR {mark('Revenue of the year 2025', '2025', 'millones')}."
+    assert "passage_year" in codes(world, text)
+
+
+@pytest.mark.parametrize("passage,code", [
+    ("289,972 126,592", "passage_too_short"), ("income 289,972 126,592", "passage_too_short"),
+    ("Net income ... 126,592", "passage_ellipsis"), ("Net income [...] 126,592", "passage_malformed"),
+    ("Net income 289,972 [1]", "passage_malformed"), ("Net income 289,972 «x»", "passage_malformed"),
+    ("Net income 289,972; other» x", "passage_malformed"),
+    ("Net\u200b income 289,972", "passage_characters"), ("Net \u05d0 income 289,972", "passage_characters"),
+    ("Net income <!-- 289,972", "passage_characters"), 
+    ("Net income 111,111 126,592", "citation_quote_not_found"),
+])
+def test_the_passage_is_a_plain_piece_of_the_source(world, passage, code):
+    found = codes(world, income(passage=passage, printed="289,972"))
+    assert code in found or code == "passage_characters" and "comment_unterminated" in found, found
+
+
+def test_the_source_and_the_place_are_checked(world):
+    unknown = mark(ROW, "289,972", "miles", doc="nada")
+    assert "passage_unknown_document" in codes(world, f"290,0 M EUR {unknown}")
+    assert "passage_opinion" in codes(world, f"290,0 M EUR {mark(ROW, '289,972', 'miles', doc=WEB)}")
+    assert "citation_quote_elsewhere" in codes(world, f"290,0 M EUR {mark(ROW, '289,972', 'miles', 'p. 1')}")
+    assert "citation_page_missing" in codes(world, f"290,0 M EUR {mark(ROW, '289,972', 'miles', 'p. 9')}")
+
+
+@pytest.mark.parametrize("broken", [
+    "[dato]", "[dato: x]", f"[dato: {DOC}, p. 2]", "[dato:]", f"[dato: {DOC}, p. 2; «Net income»; 1]",
+    f"[dato: {DOC}, p. 2; «Net income»; 1; miles; más]", f"[dato: {DOC}, p. 2; Net income]",
+    f"[Dato: {DOC}, p. 2; «Net income of the group this year»]", "[ dato 290", "[dato: x\ny]"])
+def test_a_marker_that_is_not_one_is_a_finding(world, broken):
+    assert "passage_malformed" in codes(world, f"Texto {broken} fin.")
+
+
+@pytest.mark.parametrize("note", [
+    "`290,0 M EUR {m}`", "```\n290,0 M EUR {m}\n```", "    290,0 M EUR {m}", "## Ventas 290,0 M EUR {m}",
+    "Ventas 290,0 M EUR {m}\n===", "| a |\n|---|\n| 290,0 M EUR {m} |", "[son 290,0 M EUR {m}](https://a.example.com)",
+    "[x](https://a.example.com \"290,0 M EUR {m}\")", "«Dice que son 290,0 M EUR {m}» y más.",
+    "“Son 290,0 M EUR {m}”", '"Son 290,0 M EUR {m}"'])
+def test_a_marker_stands_in_the_prose_of_the_note(world, note):
+    assert "passage_misplaced" in codes(world, note.format(m=mark(ROW, "289,972", "miles")))
+
+
+def test_a_marker_in_a_comment_covers_nothing(world):
+    result = check_note(f"Son 290,0 M EUR <!-- {mark(ROW, '289,972', 'miles')} -->.", world)
+    assert [f.code for f in result.findings] == ["uncited_number"] and result.counts["passages"] == 0
+
+
+def test_a_marker_in_a_list_or_a_quote_block_is_prose(world):
+    assert codes(world, f"- {income()}\n\n> {income()}") == []
+
+
+def test_a_passage_without_a_figure_supports_a_sentence(world):
+    passage = "Net income 289,972 126,592 82,697 37,977 162 1,563 538,963 Other operating income"
+    assert codes(world, f"Las oficinas son el mayor negocio. {mark(passage)}") == []
+    assert "uncited_number" in codes(world, f"Las oficinas ingresan 290,0 M EUR. {mark(passage)}")
+    assert "citation_quote_too_short" in codes(world, f"Son el mayor. {mark('Net income of offices')}")
+
+
+def test_three_figures_of_one_row_print_one_label(world):
+    note = (f"Oficinas 290,0 M EUR {mark(ROW, '289,972', 'miles')}, comercial 126,6 M EUR "
+            f"{mark(ROW, '126,592', 'miles')} y otra 290 M EUR {mark(ROW, '289,972', 'miles')}.")
+    assert codes(world, note) == []
+    assert inline(note) == (f"Oficinas 290,0 M EUR [dato:], comercial 126,6 M EUR [dato:] y otra 290 M EUR "
+                            f"[dato: {DOC}, p. 2].")
+
+
+@pytest.mark.parametrize("between", ["\n\n", "\n- ", " [cita: x] ", " [juicio: foso=ninguno] ", "\n## T\n"])
+def test_a_label_is_left_out_only_for_the_next_marker_of_the_same_paragraph(between):
+    one = mark(ROW, "289,972", "miles")
+    assert inline(f"a {one}{between}b {one}").count("[dato:]") == 0
+
+
+def test_a_label_of_another_page_is_never_left_out():
+    text = f"a {mark(ROW, '289,972', 'miles')} b {mark(ROW, '289,972', 'miles', 'p. 3')}"
+    assert "[dato:]" not in inline(text)
+
+
+def test_the_numbers_of_the_annex_are_counted_once_for_each_time_the_page_prints_them(world):
+    one = mark(ROW, "289,972", "miles")
+    note = f"Oficinas 290,0 M EUR {one}, lo dicho: 290,0 M EUR {one}."
+    counted = printed_numbers(note)
+    # inline: the two figures and one label; annex: the passage once, its figure once, one label
+    assert counted["290,0"] == 3 and counted["289,972"] == 1 and counted["126,592"] == 1
+
+
+# ---- the page ------------------------------------------------------------------------------------------
+
+def test_the_page_prints_the_labels_and_the_annex_and_check_pdf_owns_every_number(world):
+    from test_pdfreport import RUN, note
+
+    from valor.pdfcheck import check_pdf
+    from valor.pdfreport import build_html, note_hash, render_pdf
+
+    body = (f"Oficinas 290,0 M EUR {mark(ROW, '289,972', 'miles')} y comercial 126,6 M EUR "
+            f"{mark(ROW, '126,592', 'miles')}.\n\nOtra vez 290,0 M EUR {mark(ROW, '289,972', 'miles')}.")
+    text = note(body)
+    run_ = {**RUN, "documents": world["documents"], "source_names": {DOC: "Cuentas 2025"}}
+    checked = check_note(text, run_)
+    assert [f for f in checked.findings if f.code.startswith(("passage", "citation"))] == []
+    page = build_html(text, run_)
+    main = page[page.index("<main>"):]
+    head, _, annex = main.partition("Pasajes de donde salen los datos del texto")
+    assert "[dato" not in page and "Net income" not in head
+    assert head.count("[Cuentas 2025, p. 2]") == 2  # one for each paragraph
+    assert annex.count(f"«{ROW}»") == 1 and annex.count("[Cuentas 2025, p. 2]") == 1
+    assert "En el texto: 290,0 M EUR; 126,6 M EUR" in annex
+    verdict = {"format": "valor-check/1", "ok": True, "note_sha256": note_hash(text), "run_sha256": "a" * 64,
+               "printed_numbers": checked.printed, "findings": []}
+    found = check_pdf(render_pdf(text, run_), verdict, run_, "a" * 64)
+    assert [f for f in found.findings if f.code == "pdf_number_unowned"] == []
+
+
+def test_a_note_without_passages_prints_no_annex_of_them():
+    from test_pdfreport import RUN, note
+
+    from valor.pdfreport import build_html
+
+    assert "Pasajes de donde" not in build_html(note("Texto."), RUN)

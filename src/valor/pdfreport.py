@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 from valor import __version__
 from valor.marks import LEGEND_ES
 from valor.notecheck import comment_spans, note_hash
+from valor.passages import annex_html, inline, read
 from valor.printchart import ANCHOR, GAP_PT, charts_html
 from valor.printlook import (
     FLOWING,
@@ -577,7 +578,8 @@ _PRICE_ROW = re.compile(r"^- Precio: .*?" + OLD_PRICE.pattern, re.M)
 
 
 def build_html(text: str, run: dict[str, Any]) -> str:
-    summary, report = preflight(text)
+    summary, report = (inline(part) for part in preflight(text))
+    _, seen = read(text, comment_spans(text)[0])
     footer = f"{run['company']} {run.get('ticker') or ''} {run['as_of']}"
     if "⟦" in footer or "⟧" in footer:  # the footer is on every page: it would forge an anchor too
         raise PdfError("reserved_marker", "the company, ticker or date of the run contains ⟦ or ⟧, which the "
@@ -592,6 +594,8 @@ def build_html(text: str, run: dict[str, Any]) -> str:
     first = dress_summary(body_html(summary, allow_wide=False, labels=labels), masthead)
     rest = body_html(report, allow_wide=True, lead=marker("S", "report", "start"), labels=labels,
                      charts=charts_html(run))
+    passages = annex_html(seen, labels)
+    rest += f'<div class="port">{passages}</div>' if passages else ""
     return (f'<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
             f'<meta name="keywords" content="{HASH_KEY}{note_hash(text)}">'
             f'<meta name="generator" content="valor {__version__}"><style>{css}</style></head><body>'

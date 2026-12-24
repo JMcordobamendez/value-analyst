@@ -53,9 +53,11 @@ from valor.citations import (
     verify,
 )
 from valor.judgements import check as check_judgements
+from valor.judgements import tiers_of
 from valor.notes import ANCHOR
+from valor.passages import STRAY, Seen, counted, problem_of, read
 from valor.printrefs import labels_of
-from valor.printview import View, numeric, printed_view
+from valor.printview import View, numeric
 from valor.references import CURRENT
 from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN
 from valor.tokens import (
@@ -111,10 +113,11 @@ def comment_spans(text: str) -> tuple[list[tuple[int, int]], int | None]:
 def printed_numbers(text: str, unprinted: list[tuple[int, int]] | None = None) -> dict[str, int]:
     """The numbers the PDF prints of ``text``, each counted: the numeric tokens of the printed view of
     the note (``printview``) without the spans the printer drops (``unprinted``; by default every
-    comment, paired the way the printer pairs them, from each ``<!--`` to the first ``-->``), and the
-    numbers of its ordered lists as the PDF numbers them. Counted by the digits alone, because a sign
-    can come out of the page glued to a word or apart from it."""
-    return printed_view(text, comment_spans(text)[0] if unprinted is None else unprinted).numbers()
+    comment, paired the way the printer pairs them, from each ``<!--`` to the first ``-->``), the numbers
+    of its ordered lists as the PDF numbers them, and those of the annex of passages (``passages``).
+    Counted by the digits alone, because a sign can come out of the page glued to a word or apart from it."""
+    view, seen = read(text, comment_spans(text)[0] if unprinted is None else unprinted)
+    return counted(view, seen, {})
 
 
 def note_hash(text: str) -> str:
@@ -323,10 +326,13 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     live = _Text(text)
     counts = {"anchors": 0, "tables": 0, "citations": 0, "citations_verified": 0, "external_markers": 0,
               "numbers_allowed_by_pattern": 0, "years": 0, "numbers_in_external": 0, "uncited": 0,
-              "judgements": 0}
+              "judgements": 0, "passages": 0, "passages_verified": 0}
+    external = [start + 1 for start, _, _ in _closed_markers(text)]
+    view, seen = read(text, live.comments, external)
     _placeholders(live, result)
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
+    _passages(live, run, result, counts, view, seen)
     _citations(live, run, result, counts)
     _judgements(live, run, result, counts)
     markers = _externals(live, run, result, counts)
@@ -342,7 +348,6 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     _printer_refusal(text, live, result)
     # invisible: a comment cannot carry a figure, nor part two runs of digits
     _hidden_markup(_Shown(live.original, live.comments, live.owner, live.claims), live, result)
-    view = printed_view(text, live.comments, [probe for _, _, probe in markers])
     clauses = []
     for start, end, probe in markers:  # a marker the page does not show covers nothing
         if probe in view.printed:
@@ -355,7 +360,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     _scan(view, live, run, result, counts, clauses)
     _number_words(live, result, counts, clauses)
     result.counts = counts
-    result.printed = view.numbers(labels_of(run))
+    result.printed = counted(view, seen, labels_of(run))
     result.findings.sort(key=lambda f: (f.line, f.rule))
     return result
 
@@ -716,6 +721,37 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
         if visible(m.start()) and m.start() not in judged and len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
             report("quote_without_citation", m.start(), m[0],
                    "a quotation of five words or more needs its [cita: <documento>, <lugar>]")
+
+
+def _passages(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int], view: View,
+              seen: list[Seen]) -> None:
+    """Rule 3 for a ``[dato: ...]`` (``passages``): the figure it verifies is claimed, and the marker is
+    blanked, so that its passage is read by no other rule and the failure is reported once. A figure whose
+    marker fails keeps its digits: uncited, like any other."""
+    sources, tiers, cache = sources_of(run), tiers_of(run), {}
+    for one in seen:
+        marker = one.marker
+        counts["passages"] += 1
+        problem, figure = problem_of(one, sources, tiers, cache)
+        if problem:
+            result.findings.append(Finding(3, problem.code, live.line_of(marker.start),
+                                           live.original[marker.start:marker.end][:80], problem.message))
+        else:
+            counts["passages_verified"] += 1
+            if figure:
+                first = one.at + figure.start
+                digits = [view.origin[i] for i in range(first, first + len(figure.text))
+                          if numeric(view.text[i])]
+                if None not in digits:
+                    live.blank(digits[0], digits[-1] + 1)
+        live.blank(marker.start, marker.end)
+    for m in STRAY.finditer(live.live()):
+        if not live.in_comment(m.start()):
+            result.findings.append(Finding(
+                3, "passage_malformed", live.line_of(m.start()), m[0][:80],
+                "a passage is [dato: <documento>, <lugar>; «<pasaje>»; <cifra impresa>; <escala>] or "
+                "[dato: <documento>, <lugar>; «<pasaje>»], on one line, with no «, », [ or ] inside it"))
+            live.blank(m.start(), m.end())
 
 
 def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:

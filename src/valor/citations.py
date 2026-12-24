@@ -319,9 +319,22 @@ def _place(text: str, locator: str) -> list[str]:
     return _section(text, locator) if places is None else places
 
 
-def verify(quote: str, source: Source, locator: str, cache: dict | None = None) -> tuple[str, str] | None:
+def places(source: Source, locator: str, cache: dict | None = None) -> list[str]:
+    """The normalised text of the cited place: one string for each place where it starts."""
+    text, whole = _cached(cache, ("document", source), lambda: _document(source))
+    if not locator or locator == source.id:
+        if source.kind != "web":
+            raise SourceProblem("citation_malformed",
+                                f"{source.id}: a filing is cited with a page or a section")
+        return [whole]
+    return _cached(cache, ("place", source, locator), lambda: _place(text, locator))
+
+
+def verify(quote: str, source: Source, locator: str, cache: dict | None = None, *,
+           min_words: int = MIN_QUOTE_WORDS) -> tuple[str, str] | None:
     """``None`` if the quotation is in the cited place; otherwise ``(code, message)``. ``cache`` (any
     dict, one for a whole check) keeps what was read and normalised of each source, which is the cost."""
+    cache = {} if cache is None else cache
     pieces = _pieces(quote)
     if not pieces:
         return "citation_malformed", "the quotation has no words"
@@ -330,18 +343,13 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None) 
         return "citation_malformed", (f"each piece around an ellipsis needs {MIN_PIECE_WORDS} words at "
                                       f"least ({short[0]!r} has fewer): quote the sentence, not words "
                                       "picked out of it")
-    if _text_words(pieces) < MIN_QUOTE_WORDS:
+    if _text_words(pieces) < min_words:
         return "citation_quote_too_short", (f"a quotation has {MIN_QUOTE_WORDS} words of text at least, "
                                             "not counting figures: a short phrase is found anywhere "
                                             "and proves nothing about the figure next to it")
     try:
-        text, whole = _cached(cache, ("document", source), lambda: _document(source))
-        if not locator or locator == source.id:
-            if source.kind != "web":
-                return "citation_malformed", f"{source.id}: a filing is cited with a page or a section"
-            place = [whole]
-        else:
-            place = _cached(cache, ("place", source, locator), lambda: _place(text, locator))
+        place = places(source, locator, cache)
+        _, whole = _cached(cache, ("document", source), lambda: _document(source))
     except SourceProblem as exc:
         return exc.code, str(exc)
     if any(occurs(pieces, span) for span in place):
