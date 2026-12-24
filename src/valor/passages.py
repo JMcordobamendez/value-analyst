@@ -415,7 +415,7 @@ def _unit_problem(figure: Figure, noun: str, marker: Marker, said: Said, named: 
                          "that says so")
         if figure.kind != "physical":
             return None
-    elif kinds - {"currency", "thing"} or "thing" in kinds and figure.currency:
+    elif kinds - {"currency", "thing"} or ("thing" in kinds or said.shares) and figure.currency:
         return other(beside)
     elif not said.units and said.ratio:
         return other("the passage has a «%» before that number, which may be of it: quote only the row of "

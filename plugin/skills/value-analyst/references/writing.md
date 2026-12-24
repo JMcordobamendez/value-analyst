@@ -110,23 +110,27 @@ better evidence, never another scale because the message names it: look at the p
 
 - The notes of a report often print bare tables, or tables in two scales. Name the page of the statement that
   gives the scale of your row: `[dato: <id>, p. 5; «Net sales in company-managed stores 24,025»; 24,025;
-  millones, p. 3]` (in one line). It decides over the headings around the row, and the annex prints it
-  («en millones, según p. 3»), so name one of the same accounts.
+  millones, p. 3]` (in one line). The annex prints it («en millones, según p. 3»), so name one of the same
+  accounts. It decides when the place has no heading or two that disagree. Against one clear heading of the
+  place that says another thing it is refused: begin the passage at the heading of the row's own table.
 - An amount per share is not in the scale of its table: begin the passage at the words that say «per share» or
   «por acción» and write it in «unidades». If the page has another heading for it, begin there: «cents cents
   cents Basic earnings per share 105.9», and write the unit it says, `105,9 centavos`, never the converted
   one. The same with pence: «40,5 peniques», not «GBP».
 - The number of shares takes the scale its heading gives the shares («except number of shares, in thousands»).
+  If the source also writes «shares» after the number, begin the passage at that heading or name its page.
   Another count under a bare «in millions» is quoted as it is printed, with `[cita]`.
+- A price in a table of totals («379.093 2 9,64 3.656») takes no scale from the heading: if no words beside it
+  say its unit, quote the row with `[cita]`.
 - «%», «veces» and «puntos básicos» need their sign beside the number, or in the passage where no other number
   has it. «unidades» is for an amount written in full, per share or a count; say what is counted right after
   the number (`1.204 viviendas`). A surface or a power takes the scale too: `152 mil m²`, «miles».
 - Copy the number with its blanks if the source parts the thousands with them: `91 354`. A fraction, a range
   or a product («4 1/2», «5 - 7 %») is no number for a marker.
 
-Both are for facts. A passage is one piece of the source (no ellipsis, no «, », [ or ]), with two words
-with a letter at least when it has a figure, so that the row names itself (a row of one word takes words of
-the row before or after). A marker goes in the prose:
+Both are for facts. A passage is one piece of the source (no ellipsis, no «, », [ or ]), with one
+word of three letters or more, no currency, unit or scale, when it has a figure, so that the row names itself
+(«Goodwill 196» is enough; «196 M EUR» is not). A marker goes in the prose:
 never in a heading, a table, a link, code or a quotation, and nothing that changes the figure comes after
 it (the unit goes before). A review or a forum (tier D) is opinion and backs no `[dato]`. Three figures
 of one page in a paragraph print one label.

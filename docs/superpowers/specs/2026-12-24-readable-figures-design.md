@@ -30,8 +30,8 @@ One new marker, on one line, right after what it supports:
 
 `check-note` verifies, in this order, each with its own finding code:
 1. `<document>` is a source of the run and the passage occurs in `<place>` (the same `verify` as a citation).
-2. The passage has at least two words with a letter, and holds `<printed>` as a whole number: never a piece
-   of a longer one.
+2. The passage has at least one word of three letters or more that is no currency, unit or scale, and holds
+   `<printed>` as a whole number: never a piece of a longer one.
 3. `<scale>` is one of a closed list: `unidades`, `miles`, `millones`, `miles de millones`, `%`, `veces`,
    `puntos básicos`.
 4. The figure written equals `<printed>` times its scale within the rounding of the digits written, and never

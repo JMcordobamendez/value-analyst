@@ -878,6 +878,7 @@ def test_shares_in_the_prose_under_the_heading_of_a_table_prove_neither(tmp_path
     for tried in told(tmp_path, page, row, "417,456", ("417.456 acciones", "unidades"),
                       ("417.456 miles de acciones", "miles")):
         assert tried == ["passage_source_unit"]
+    assert codes(tmp_path, page, "417.456 miles de EUR", "417,456", "miles", row) == ["passage_source_unit"]
     # with no heading of them, they are what the prose says
     good, bad = told(tmp_path, f"In 2025 the disposals of 417,456 {which} relate", row.lower(), "417,456",
                      ("417.456 acciones", "unidades"), ("417.456 miles de acciones", "miles"))
