@@ -37536,7 +37536,7 @@ note = "the deviation note is printed with no row"
 [[mutation]]
 task = "passages"
 file = "src/valor/passages.py"
-old = "if marker.printed is not None and words < MIN_FIGURE_WORDS:"
+old = 'if marker.printed is not None and not _NAMES_A_ROW.search(UNIT.sub(" ", passage)):'
 new = "if False:"
 tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
 note = "a passage of bare numbers names no row"
@@ -37632,8 +37632,8 @@ note = "the annex numbers are not counted"
 [[mutation]]
 task = "passages"
 file = "src/valor/notecheck.py"
-old = "                if None not in digits:\n"
-new = "                if False:\n"
+old = "            if None not in digits:\n"
+new = "            if False:\n"
 tests = ["tests/test_passages.py"]
 note = "the verified figure is claimed"
 
@@ -37728,7 +37728,7 @@ note = "a bare amount passed as a ratio"
 [[mutation]]
 task = "passages"
 file = "src/valor/passages.py"
-old = 'elif kinds - {"currency", "thing"} or "thing" in kinds and figure.currency:'
+old = 'elif kinds - {"currency", "thing"} or ("thing" in kinds or said.shares) and figure.currency:'
 new = 'elif False:'
 tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
 note = "megawatts or employees passed as money"
@@ -38212,8 +38212,10 @@ note = "the page named decides over the headings of the place: currency"
 [[mutation]]
 task = "passages"
 file = "src/valor/passages.py"
-old = '("passage", said.passage), ("named", named), ("place", around))]'
-new = '("passage", said.passage), ("place", around), ("named", named))]'
+old = '''("passage", quoted), ("named", page_says),
+                               ("place", place_says)))'''
+new = '''("passage", quoted), ("place", place_says),
+                               ("named", page_says)))'''
 tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
 note = "the page named decides over the headings of the place: scale"
 
@@ -38236,15 +38238,15 @@ note = "a ratio or a count is no money by the heading of the place"
 [[mutation]]
 task = "passages"
 file = "src/valor/passages.py"
-old = 'if count and not things and tiers[2][1]:'
-new = 'if False:'
+old = 'either = count and (not things or said.shares)'
+new = 'either = count and things and said.shares'
 tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
 note = "«in millions» over a count that is no share"
 
 [[mutation]]
 task = "passages"
 file = "src/valor/passages.py"
-old = 'if tiers[0][1] == {0} and not count and any(not g.currency for g in around if g.scale):'
+old = 'if quoted == {0} and not count and any(not g.currency for g in around if g.scale):'
 new = 'if False:'
 tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
 note = "a currency in the row under a scale without one"
@@ -38444,3 +38446,157 @@ old = 'and not (m[0][0] in "pP" and _OF_A_NUMBER.search(before))'
 new = ''
 tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
 note = "«(EUR 0.50 per share)» in the label of a total"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'UNIT.sub(" ", passage)'
+new = 'passage'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a unit names the row of a figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'or ("thing" in kinds or said.shares) and figure.currency:'
+new = 'or "thing" in kinds and figure.currency:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«417,456 treasury shares» as thousands of euros"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'either = count and (not things or said.shares)'
+new = 'either = count and not things'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "shares beside the number under a heading of shares in thousands"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'beside_it = set() if said.shares and place_says - {0} else {said.scale} - {None}'
+new = 'beside_it = {said.scale} - {None}'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«15,943,425 shares» read in units against its heading"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'things = bool(_SHARE.search(noun)) or said.shares and not figure.currency'
+new = 'things = bool(_SHARE.search(noun))'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a bare number that the source follows with «shares»"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if where == "named" and len(here) == 1 and here != found:'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a page named against the one currency of the place"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if where == "named" and not either and len(here) == 1 and here != found:'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a page named against the one scale of the place"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if quoted and doubtful and any(g.currency and g.scale is None for g in said.passage):'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a price with the headings of all the columns in the passage"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if where == "place" and said.shares and len(found) > 1:'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the message says that the shares and the heading disagree"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = 'figure = figure_in(one.before)[0] if marker.printed is not None else None'
+new = 'figure = None'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "one fault gives two messages"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = 'figure = figure_in(one.before)[0] if marker.printed is not None else None'
+new = 'figure = figure_in(one.before)[0]'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a passage of a sentence claims its number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'or _BEFORE_ONLY.match(self.text, mine[0].start)'
+new = ''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«88,768 $ 150.87»: the dollar is of the second"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '''
+        or bool(_PER_SHARE.match(text, after + text.startswith(" ", after)))'''
+new = '''
+        or False'''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«EUR 9.80 per share» in the scale of the heading"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '_odd(text, number) or _lone_decimals(place, number),'
+new = '_odd(text, number),'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a price in a table of totals"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'len(totals) > 1 and not any(re.search(r"[.,][0-9]{1,2}$", body) for body in totals)'
+new = 'len(totals) > 1'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "an amount with decimals where all have them"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'not scales and (shares or bool(_SHARES_AFTER.match(text, after)))'
+new = 'not scales and shares'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«treasury shares» after the number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if re.search(r"[^\W\d_]-\s+$", before + inside):'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«Changes in working capital- 113,519» as a negative"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '[^\W\d_]-\s+$'
+new = '[^\W\d_]-\s*$'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a dash glued to both sides"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/interrogation.py"
+old = 'return anchor_unit(audited, anchor) is None or _corrected(audited, body, anchor)'
+new = 'return True'
+tests = ["tests/test_interrogation_cli.py"]
+note = "an anchor cut inside the mark is gone with its passage"

@@ -227,7 +227,7 @@ def test_a_year_is_not_a_figure(world):
 
 
 @pytest.mark.parametrize("passage,code", [
-    ("289,972 126,592", "passage_too_short"), ("income 289,972 126,592", "passage_too_short"),
+    ("289,972 126,592", "passage_too_short"), ("M EUR 289,972 126,592", "passage_too_short"),
     ("Net income ... 126,592", "passage_ellipsis"), ("Net income [...] 126,592", "passage_malformed"),
     ("Net income 289,972 [1]", "passage_malformed"), ("Net income 289,972 «x»", "passage_malformed"),
     ("Net income 289,972; other» x", "passage_malformed"),

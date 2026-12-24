@@ -25,8 +25,10 @@ units that the note side (`passages.py`) shares. What the note writes must be sa
 1. attached to the printed number (only blanks between: «€290.0 million», «60 MW»);
 2. in a heading inside the passage;
 3. in a heading of the page the marker names after its scale (`millones, p. 3`): the writer's word on which
-   heading is of the row, so it decides over the ones around the row, never over 1 and 2. A named page that
-   says neither the scale nor the currency is refused;
+   heading is of the row. It decides when the cited place has no heading, or headings that disagree, never
+   over 1 and 2. Against one clear heading of the place that says something else, neither reading passes: the
+   way out is a passage that holds the heading. A named page that says neither the scale nor the currency is
+   refused;
 4. in a heading of the cited place, 6,000 characters away at most, before or after the row: Diageo's text
    layer puts it after;
 5. for the currency only: the one that the other numbers of the place have attached, if it is a single one and
@@ -45,10 +47,18 @@ several columns. «Denominated in US dollars», «several million euros» and «
 
 - *Per share.* If the row, or the title above it, speaks of a share, the passage begins at those words; then
   the amount is in units, or in the scale said between them and the number. A number with no decimals may be a
-  total («Profit used in earnings per share 1,540»): neither, unless the page is named.
+  total («Profit used in earnings per share 1,540»): neither, unless the page is named. An amount followed by
+  «per share», «por acción», «per RSU» or the like is in units, whatever the heading says.
+- *Prices with no unit beside*, in a table of totals («379.093 2 9,64 3.656», where 9,64 is an average price in
+  euros): the row names a price, or the number alone has one or two decimals among amounts in groups of
+  thousands that have none. Not by the heading of the place, nor by a passage with the headings of several
+  columns.
 - *Shares.* Their scale is the one the heading gives them («except number of shares, which are reflected in
-  thousands»); «except share data» with no scale leaves them in units. Any other count under a bare «in
-  millions» is refused: it is quoted literally, or written where the source says its unit.
+  thousands»); «except share data» with no scale leaves them in units. With «shares» right after the number
+  («15,943,425 shares issued», «417,456 treasury shares») and a heading of the place that gives them another
+  scale, neither passes, because reports print both; a heading in the passage or a named page decides. Any
+  other count under a bare «in millions» is refused: it is quoted literally, or written where the source says
+  its unit.
 - *Ratios and counts with no unit beside* («Gross margin 57.8», «Employees 162,083»): not money by the heading
   of the place. The page has to be named.
 
@@ -69,14 +79,21 @@ thousands with a blank, `91 354` is one number and its halves are none; in any o
 
 ## Where the design left room, the stricter choice
 
-- A passage without a figure needs five words with a letter, like a quotation; the passage of a figure, two.
-  No ellipsis in either.
+- A passage without a figure needs five words with a letter, like a quotation; the passage of a figure,
+  one of three letters or more that is no currency, unit or scale: «Goodwill 196» is an honest row. No
+  ellipsis in either.
 - A tier D source (reviews, forums) backs no `[dato]`.
 - The sign and the unit are read from the source around the passage, not only inside it: brackets or a glued
   minus are negative, past any currency; a lone dash is the empty cell before the number in a document that
   writes its negatives in brackets and none with a minus, and in any other is refused, like an unclosed bracket or a bound (`<`, `>`, `~`) is
   refused; «(358 million euros in 2023)» is a remark, not a negative. Percentage points are no scale of the
   list. Money is not written as a count of things.
+- A dash glued to the letter before it, with a blank after, ends a label («Changes in working capital-
+  113,519»): no minus. One glued to both sides cannot be told, and is refused.
+- `$` and `£` between two numbers are of the second («RSUs granted 88,768 $ 150.87»). Another sign is of the
+  first, unless it is glued to the second.
+- A marker that is refused is the only finding of its figure; the note does not pass with it. A figure with no
+  marker, or that is not the one right before it, is still `uncited_number`.
 - Occurrences of the passage that disagree on sign or unit are refused.
 - A fraction, a range, a product or a proportion is no number, nor is a part of it. A bare four-digit
   year is never the figure.

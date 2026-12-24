@@ -29,6 +29,8 @@ ESEF = {"MERLIN": "53e526fd5a7308e08807a0d61f969853837a3abd",
         "INSUR": "15f3f310aca734a6e29aff5bb0fdb58ed44084a5"}
 MRL, INS = ESEF
 MRL_INCOME = "CONSOLIDATED INCOME STATEMENT FOR 2025"
+MRL_CASH = "CONSOLIDATED STATEMENT OF CASH FLOWS"
+MRL_AREAS = "c) Geographical segment reporting"
 MRL_BASIS = "2. Basis of presentation of the consolidated financial statements"
 SPANISH = "spanish"  # a statement and its prose as a Spanish property company writes them
 TEXT = """INMOBILIARIA EJEMPLO, S.A. Y SOCIEDADES DEPENDIENTES
@@ -55,10 +57,12 @@ HONEST = [
     (ITX24, 3, "-1.700 M EUR", "Income tax (25) (1,700)", "1,700", "millones"),
     (ITX24, 3, "-77 M EUR", "Financial results (9) (77)", "(77)", "millones"),
     (ITX24, 5, "196 M EUR", "Goodwill (17) 196 197 Property, plant and equipment", "196", "millones"),
+    (ITX24, 5, "196 M EUR", "Goodwill (17) 196 197", "196", "millones"),
     (ITX24, 5, "6.382 M EUR", "Cash and cash equivalents (21) 6,382 7,007", "6,382", "millones"),
     (ITX24, 5, "4.180 millones de euros", "Non-current lease liability (16) 4,180", "4,180", "millones"),
     (ITX24, 11, "359 M EUR", "The Group capitalised 359 million euros in 2024", "359", "millones"),
-    (ITX24, 11, "358 M EUR", "359 million euros in 2024 (358 million euros in 2023)", "358", "millones"),
+    (ITX24, 11, "358 M EUR", "The Group capitalised 359 million euros in 2024 (358 million "
+     "euros in 2023)", "358", "millones"),
     (ITX18, 3, "8.339 M EUR", "Property, plant and equipment (13) 8,339 7,644", "8,339", "millones"),
     (ITX18, 5, "24.025 M EUR", "Net sales in company-managed stores and online 24,025", "24,025",
      "millones, p. 3"),
@@ -75,6 +79,7 @@ HONEST = [
     (DGE, 4, "2.538 M USD", "Profit for the year 2,538 4,166 4,479", "2,538", "millones"),
     (DGE, 4, "-1.114 M USD", "Taxation paid (1,114) (1,099) (1,443)", "1,114", "millones"),
     (NES24, 2, "91.354 M CHF", "Notes 2024 2023 Sales 3 91 354 92 998", "91 354", "millones"),
+    (NES24, 2, "91.354 M CHF", "Sales 3 91 354 92 998", "91 354", "millones"),
     (NES24, 2, "366 M CHF", "Other revenue 366 353", "366", "millones"),
     (NES24, 2, "4,19 CHF", "Basic earnings per share 15 4.19", "4.19", "unidades"),
     (NES24, 2, "16,0 %", "Trading operating profit 16.0%", "16.0", "%"),
@@ -104,6 +109,8 @@ HONEST = [
     (ITX25, 11, "1.707 M EUR", "amounts to 1,707 million euros at 31 January 2026", "1,707", "millones"),
     (ITX19, 9, "140 M EUR", "The Group capitalized EUR 140 million in 2019", "140", "millones"),
     (DGE26, 1, "19.643 M USD", "Net sales 2 19,643 20,245", "19,643", "millones"),
+    (DGE26, 1, "-606 M USD", "Taxation 7 (606) (999)", "606", "millones"),
+    (ITX25, 9, "162.083 empleados", "Total 118,698 42,554 28 803 162,083", "162,083", "unidades"),
     (DGE26, 1, "2.224 M de acciones", "Shares in issue excluding own shares 2,224 2,222", "2,224",
      "millones"),
     (NES23, 7, "27.888 M CHF", "Property, plant and equipment - owned 8.1 27 888", "27 888", "millones"),
@@ -126,6 +133,11 @@ HONEST = [
     (MRL, "8. Operating leases", "94,2 %", "% occupancy 2025 2024 Offices 94.2", "94.2", "%"),
     (MRL, MRL_BASIS, "28,9 %", "the Group had a leverage ratio of 28.9%", "28.9", "%"),
     (MRL, MRL_BASIS, "800 M EUR", "the maturity of a bond amounting to EUR 800 million", "800", "millones"),
+    (MRL, MRL_CASH, "113,5 M EUR", "Changes in working capital- 113,519 31,825 Inventories (1,625) (3,029)",
+     "113,519", "miles"),
+    (MRL, "13. Equity", "9,80 EUR", "Issue price: EUR 9.80 per share", "9.80", "unidades"),
+    (MRL, MRL_AREAS, "247,6 M EUR", "Madrid 247,639 46% 6,153,629 51%", "247,639", "miles"),
+    (MRL, MRL_AREAS, "98,2 M EUR", "Catalonia 98,238 18%", "98,238", "miles"),
     (MRL, "7. Investment property", "403 M EUR", "Barcelona, Bilbao and Lisbon for EUR 403 million", "403",
      "millones"),
     (INS, "19. Administraciones Públicas y situación fiscal", "-45,7 M EUR",
@@ -190,26 +202,22 @@ LED = [
     # a note of the report that says no currency: the marker names the page of the statement
     (ITX18, 5, "24.025 M EUR", "Net sales in company-managed stores and online 24,025", "24,025", "millones",
      "passage_currency", {"scale": "millones, p. 3"}),
-    # a row of one word
-    (ITX24, 5, "196 M EUR", "Goodwill (17) 196 197", "196", "millones", "passage_too_short",
-     {"passage": "Goodwill (17) 196 197 Property, plant and equipment"}),
-    (NES24, 2, "91.354 M CHF", "Sales 3 91 354 92 998", "91 354", "millones", "passage_too_short",
-     {"passage": "Notes 2024 2023 Sales 3 91 354 92 998"}),
+    # a row with no word
+    (ITX24, 5, "196 M EUR", "(17) 196 197", "196", "millones", "passage_too_short",
+     {"passage": "Goodwill (17) 196 197"}),
+    (ITX24, 11, "358 M EUR", "359 million euros in 2024 (358 million euros in 2023)", "358", "millones",
+     "passage_too_short",
+     {"passage": "The Group capitalised 359 million euros in 2024 (358 million euros in 2023)"}),
     # Diageo gives its earnings per share in cents, under headings in dollars and in cents
     (DGE, 2, "105,9 centavos", "Basic earnings per share 105.9", "105.9", "unidades", "passage_currency",
      {"passage": "cents cents cents Basic earnings per share 105.9"}),
     # 1.234 rounded to 1,2 is 2.8 % less
     (SPANISH, 1, "-1,2 M EUR", "Resultado del ejercicio (1.234)", "1.234", "miles", "passage_value",
      {"figure": "-1,23 M EUR"}),
-    (ITX25, 9, "162.083 empleados", "Total 118,698 42,554 28 803 162,083", "162,083", "unidades",
-     "passage_too_short", {"passage": "Stores 106,608 32,039 28 803 139,478 Total 118,698 42,554 28 803 "
-                 "162,083"}),
     (ITX25, 9, "3.028 M EUR", "Indirect selling expenses 3,028 3,031", "3,028", "millones",
      "passage_currency", {"scale": "millones, p. 3"}),
     (DGE26, 1, "78,1 centavos", "Basic earnings per share 78.1 105.9", "78.1", "unidades", "passage_currency",
      {"passage": "cents cents cents Basic earnings per share 78.1 105.9"}),
-    (DGE26, 1, "-606 M USD", "Taxation 7 (606) (999)", "606", "millones", "passage_too_short",
-     {"passage": "Profit before taxation 2,564 3,537 5,460 Taxation 7 (606)"}),
     (MRL, "8. Operating leases", "97,0 %", "Shopping centers 97.0 96.5", "97.0", "%", "passage_source_unit",
      {"passage": "% occupancy 2025 2024 Offices 94.2 93.7 Shopping centers 97.0"}),
     (MRL, "2. Basis of presentation", "28,9 %", "the Group had a leverage ratio of 28.9%", "28.9", "%",
@@ -241,6 +249,20 @@ def test_a_refused_try_has_a_form_that_passes(tmp_path, name, page, figure, pass
 ])
 def test_a_false_figure_of_a_real_report_does_not(tmp_path, name, page, figure, passage, printed, scale):
     assert codes(tmp_path, name, page, figure, passage, printed, scale) != []
+
+
+# A share beside a total: the source does not say in one place which scale is of the number, so none passes.
+@pytest.mark.parametrize("name,page,passage,printed,figures", [
+    (MRL, "13. Equity", "The disposals of 417,456 treasury shares", "417,456",
+     {"unidades": "417.456 acciones", "miles": "417.456 miles de acciones"}),
+    (INS, "16. Patrimonio neto", "Acciones propias al cierre del ejercicio 2025 379.093 2 9,64 3.656", "9,64",
+     {"unidades": "9,64 EUR", "miles": "9,64 miles de EUR"}),
+    (INS, "16. Patrimonio neto", "Valor nominal (euros) Precio medio de adquisición (euros) Coste total de "
+     "adquisición (miles de euros) Acciones propias al cierre del ejercicio 2025 379.093 2 9,64", "9,64",
+     {"unidades": "9,64 EUR", "miles": "9,64 miles de EUR"})])
+def test_a_row_of_a_share_and_a_total_proves_neither(tmp_path, name, page, passage, printed, figures):
+    for scale, figure in figures.items():
+        assert codes(tmp_path, name, page, figure, passage, printed, scale) == ["passage_source_unit"]
 
 
 # ---- the sweep -----------------------------------------------------------------------------------------

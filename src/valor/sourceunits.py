@@ -156,6 +156,7 @@ _GOES_ON = re.compile(r" [0-9]{1,2}/[0-9]| ?[¼-¾⅐-⅞]| x [0-9]|x[0-9]| ?× 
 _COMES_FROM = re.compile(r"(?:[0-9](?: x |x| ?× ?| : |:| - |-|/)|\^)$")
 _RIGHT_GAP = re.compile(r"\)?\s?\)?\s?(?:(?:of|de)\s|d')?")
 _ROW_GOES_ON = re.compile(r" [^\W\d_]")
+_BEFORE_ONLY = re.compile(r"[A-Z]{0,3}[$£]")  # it is always of the number after it
 _LEFT_GAP = re.compile(r"\s?[(-]?\s?")
 _IN = re.compile(r"(?i)(?<![^\W\d_])(?:in|en)\s$")
 _OPENS = re.compile(r"(?i)\(\s?(?:(?:in|en)\s)?$"
@@ -170,10 +171,14 @@ _AMOUNT = re.compile(r"(?i)(?<![^\W\d_])(?:an?|one|two|three|four|five|six|seven
                      r"nueve|diez|once|doce|\w+nta|\w+nte|cien|\w*cientos|varios|algunos|unos|pocos|muchos|medio)$")
 _EXCEPT = re.compile(r"(?i)(?<![^\W\d_])(?:except|excepto|salvo)(?P<what>[^()]*)$")
 _EXCEPTS = re.compile(r"(?i)^[^()\n]*?(?<![^\W\d_])(?:except|excepto|salvo)(?P<what>[^()]*)")
-_PER_SHARE = re.compile(r"(?i)(?<![^\W\d_])(?:(?:per|por)[\s-](?:\w+[\s-]){0,2}(?:share|acción|unit)"
+_PER_SHARE = re.compile(r"(?i)(?<![^\W\d_])(?:(?:per|por)[\s-](?:\w+[\s-]){0,2}(?:share|acción|unit|"
+                        r"rsu|option|opción|right|derecho|ads|título|participación)"
                         r"|(?-i:EPS|BPA))(?![^\W\d_])")
 _OF_A_NUMBER = re.compile(rf"(?<!{YEAR.pattern})(?<=[0-9])[ ]?(?:{CURRENCY})?[ ]$")  # «0.50 euros per share»
-_SHARES = re.compile(r"(?i)(?<![^\W\d_])(?:shares?|acciones|títulos)(?![^\W\d_])")
+_SHARES = re.compile(r"(?i)(?<![^\W\d_])(?:shares?|acciones|títulos|rsus)(?![^\W\d_])")
+# «417,456 treasury shares»: with no word between, ``THINGS`` has it.
+_SHARES_AFTER = re.compile(r"(?i)\s(?:(?:treasury|own|new|ordinary|common|preferred|preference|existing)"
+                           r"\s){1,3}shares(?![^\W\d_])")
 # The words of a row that is one more of the title above it («Earnings per share / Basic 0.93 / Diluted»).
 _SAME_TITLE = re.compile(
     r"(?i)(?:\w{1,2}|basic|diluted|undiluted|básic[oa]|diluid[oa]|reported|underlying|adjusted|ajustad[oa]|from|for|"
@@ -183,10 +188,10 @@ _SAME_TITLE = re.compile(
     r"septiembre|octubre|noviembre|diciembre)")
 # A row whose number is a ratio, if it is as small as one, or a count.
 _RATIO_ROW = re.compile(r"(?i)(?<![^\W\d_])(?:ltv|ratio|margin|margen|rate|tasa|tipo|yield|occupancy|"
-                        r"ocupación|percentage|porcentaje|roe|roce|roic)(?![^\W\d_])")
+                        r"ocupación|percentage|porcentaje|roe|roce|roic|price|precio|cotización|nominal|par\svalue)(?![^\W\d_])")
 _DERIVATIVE = re.compile(r"(?i)deriva|swap|hedg|cobertura")
 _COUNT_ROW = re.compile(r"(?i)^\W*(?:(?:average|total|media|weighted\saverage)\s)*(?:number\sof|número\sde|"
-                        r"n[.º°]+\sde|employees|empleados|shares\sin\sissue|headcount|plantilla|weighted\saverage)(?![^\W\d_])")
+                        r"n[.º°]+\sde|rsus|employees|empleados|shares\sin\sissue|headcount|plantilla|weighted\saverage)(?![^\W\d_])")
 _IN_PROSE = re.compile(r"(?i)(?<![^\W\d_])(?:of|to|by|for|from|at|was|were|is|than|de|a|por|en|fue|fueron"
                        r"|son)\s$")
 _GOES_ON_IN_PROSE = re.compile(r"[,.;]?\s[a-záéíóúñ]")
@@ -289,7 +294,8 @@ class Place:
                 mine = self._own_left(run) if after else []
                 if number and mine and not (
                         any(u.has("currency") for u in number.left)
-                        or self.text[mine[0].start - 1].isspace() and mine[-1].end == after.start):
+                        or self.text[mine[0].start - 1].isspace() and mine[-1].end == after.start
+                        or _BEFORE_ONLY.match(self.text, mine[0].start)):
                     mine = []  # «5 € 6»: the unit is of the first, unless it has its own or «€6» is one word
                 if after:
                     after.left = mine
@@ -478,7 +484,8 @@ class Said:
     loose: frozenset[tuple[str, str | int]]  # units of the passage that no number of it has
     ratio: bool  # the passage has a «%» before the number, of no number
     share: int | None  # where its row or the title above speaks of a share, from the start of the passage
-    odd: bool  # its row names a ratio or a count, with no unit
+    odd: bool  # its row names a ratio, a price or a count, or it alone has decimals: no unit says which
+    shares: bool  # it counts shares, says the word after it, and no scale does
     of_rows: str | None  # the currency of the other numbers of the place
 
 
@@ -520,6 +527,16 @@ def _odd(text: str, number: Number) -> bool:
     return bool(small and _RATIO_ROW.search(row) and not _DERIVATIVE.search(row) or _COUNT_ROW.search(row))
 
 
+def _lone_decimals(place: Place, number: Number) -> bool:
+    """Whether it has one or two decimals among amounts in groups of thousands that have none: a price in a
+    table of totals («379.093 2 9,64 3.656»)."""
+    if not re.search(r"[.,][0-9]{1,2}$", place.text[number.start:number.end]):
+        return False
+    near = (place.text[n.start:n.end] for n in place.numbers if abs(n.start - number.start) <= NEAR)
+    totals = [body for body in near if re.match(r"[0-9]{1,3}[., ][0-9]{3}(?![0-9])", body)]
+    return len(totals) > 1 and not any(re.search(r"[.,][0-9]{1,2}$", body) for body in totals)
+
+
 def _sign(text: str, number: Number, hollow: bool) -> bool | None:
     start = number.left[0].start if number.left else number.start
     end = number.right[-1].end if number.right else number.end
@@ -535,6 +552,8 @@ def _sign(text: str, number: Number, hollow: bool) -> bool | None:
             return False  # «(358 million euros in 2023)»: a remark in brackets, not a negative
         return True if closed else None
     if bare.endswith("-"):
+        if re.search(r"[^\W\d_]-\s+$", before + inside):
+            return False  # «Changes in working capital- 113,519»: the dash ends the label
         if hollow and re.search(r"(?:^|\s)-\s$", text[max(0, start - 3):start]):
             return False
         glued = before.endswith("-") or text[number.start - 1] == "-"
@@ -556,13 +575,15 @@ def said_of(place: Place, number: Number, start: int, end: int) -> Said:
     attached = [pair for u in (*number.left, *number.right) for pair in u.said]
     units = frozenset(pair for pair in attached if pair[0] != "scale")
     scales = {v for k, v in attached if k == "scale"}
-    full = any(k != "currency" for k, _ in units) or in_full(text, number)
+    after = number.right[-1].end if number.right else number.end
+    full = any(k != "currency" for k, _ in units) or in_full(text, number) \
+        or bool(_PER_SHARE.match(text, after + text.startswith(" ", after)))  # «EUR 9.80 per share»
     inside = [n for n in place.numbers if start <= n.start and n.end <= end]
     taken = {pair for n in inside for u in (*n.left, *n.right) for pair in u.said}
     has = {id(u) for n in place.numbers for u in (*n.left, *n.right)}
     within = [u for u in place.units if start <= u.start and u.end <= end]
     share = _share_title(text, number.start)
-    after = number.right[-1].end if number.right else number.end
+    shares = any(pair in units for pair in (("thing", "shares"), ("thing", "acciones"), ("thing", "títulos")))
     return Said(_sign(text, number, place.hollow), units, sum(scales) if scales else 0 if full else None,
                 any(k == "currency" for k, _ in units) and
                 bool(number.right or _GOES_ON_IN_PROSE.match(text, after)),
@@ -570,7 +591,8 @@ def said_of(place: Place, number: Number, start: int, end: int) -> Said:
                 tuple(g for g in place.groups if g.shaped and abs(g.start - number.start) <= NEAR),
                 frozenset({pair for u in within for pair in u.said} - taken),
                 any(u.has("percent") and id(u) not in has and u.end <= number.start for u in within),
-                None if share is None else share - start, _odd(text, number), place.of_rows)
+                None if share is None else share - start, _odd(text, number) or _lone_decimals(place, number),
+                not scales and (shares or bool(_SHARES_AFTER.match(text, after))), place.of_rows)
 
 
 def currencies(groups: Iterable[Group], scaled: bool, share: bool) -> set[str]:
