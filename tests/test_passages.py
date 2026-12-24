@@ -418,11 +418,24 @@ def test_the_page_prints_the_labels_and_the_annex_and_check_pdf_owns_every_numbe
     assert "[dato" not in page and "Net income" not in head
     assert head.count("[Cuentas 2025, p. 2]") == 2  # one for each paragraph
     assert annex.count(f"«{ROW}»") == 1 and annex.count("[Cuentas 2025, p. 2]") == 1
-    assert "En el texto: 290,0 M EUR; 126,6 M EUR" in annex
+    assert "En el texto: 290,0 M EUR (en miles); 126,6 M EUR (en miles)" in annex
     verdict = {"format": "valor-check/1", "ok": True, "note_sha256": note_hash(text), "run_sha256": "a" * 64,
                "printed_numbers": checked.printed, "findings": []}
     found = check_pdf(render_pdf(text, run_), verdict, run_, "a" * 64)
     assert [f for f in found.findings if f.code == "pdf_number_unowned"] == []
+
+
+def test_the_annex_says_the_declared_scale_and_the_page_it_comes_from(world):
+    text, verdict, run_ = printed(world, f"Oficinas 290,0 M EUR {mark(ROW, '289,972', 'miles, p.  2')} y "
+                                         f"otra vez 290,0 M EUR {mark(ROW, '289,972', 'miles')}, con 85 % "
+                                         f"{mark('La ocupación fue del 85 %', '85', '%')}.")
+    from valor.pdfreport import build_html
+
+    page = build_html(text, run_)
+    assert "En el texto: 290,0 M EUR (en miles, según p. 2); 290,0 M EUR (en miles)<" in page
+    assert "En el texto: 85 %<" in page  # a ratio has no scale
+    assert "pdf_number_unowned" not in on_paper(
+        world, f"Oficinas 290,0 M EUR {mark(ROW, '289,972', 'miles, p. 2')}.")
 
 
 def printed(world, body):

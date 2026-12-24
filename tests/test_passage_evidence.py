@@ -479,7 +479,8 @@ def told(tmp_path, page, passage, printed, *tries, rest=EN):
 
 APPLE = ("CONSOLIDATED STATEMENTS OF OPERATIONS\n(In millions, except number of shares, which are "
          "reflected in thousands, and per-share amounts)\nNet sales:\nProducts\n$\n298,085\n$\n316,199\n"
-         "Services\n85,200\n78,129\nTotal net sales\n383,285\n394,328\nOther income/(expense), net\n(565\n)\n(334\n)\n"
+         "Services\n85,200\n"
+         "78,129\nTotal net sales\n383,285\n394,328\nOther income/(expense), net\n(565\n)\n(334\n)\n"
          "Earnings per share:\nBasic\n$\n6.16\n$\n6.15\nDiluted\n$\n6.13\n$\n6.11\n"
          "Shares used in computing earnings per share:\nBasic\n15,744,231\n16,215,963\nDiluted\n15,812,547\n"
          "16,325,819\nSee accompanying Notes to Consolidated Financial Statements.")

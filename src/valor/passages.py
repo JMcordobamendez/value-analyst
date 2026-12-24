@@ -539,6 +539,14 @@ def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | 
 
 # ---- the annex ---------------------------------------------------------------------------------------
 
+def _basis(marker: Marker) -> str:
+    """The scale the marker declares for an amount and the page it names for it, for the reader to check."""
+    scale, _, page = (" ".join(part.split()) for part in marker.scale.partition(","))
+    if SCALES.get(scale, ("",))[0] != "amount":
+        return ""
+    return f" (en {scale}{', según ' + page if page else ''})"
+
+
 def annex(seen: Sequence[Seen], labels: Mapping[str, Label]) -> list[tuple[str, Segment, str]]:
     """``(passage, label, figures)`` of each entry of the annex, in the order of the note: the same passage
     of the same place once, with every figure the prose writes from it."""
@@ -549,8 +557,9 @@ def annex(seen: Sequence[Seen], labels: Mapping[str, Label]) -> list[tuple[str, 
         _, _, figures = found.setdefault((marker.document, marker.locator, passage), (passage, marker, []))
         if marker.printed is not None:
             figure = figure_in(one.before)[0]
-            if figure and figure.text not in figures:
-                figures.append(figure.text)
+            said = figure.text + _basis(marker) if figure else ""
+            if said and said not in figures:
+                figures.append(said)
     return [(f"«{passage}»", cite(marker.head, labels) or Segment("cite", f"[{marker.head}]"),
              f"En el texto: {'; '.join(figures)}" if figures else "")
             for passage, marker, figures in found.values()]
