@@ -115,6 +115,11 @@ the record would miss it.) A mandatory question that ended «no lo sé», whose
 judgement you then removed from the run, stays outside the cap. Never drop, merge or reword an auditor's
 question yourself to fit the cap.
 
+**The passages behind the prose.** A `[dato: <id>, <lugar>; «<pasaje>»; <cifra>; <escala>]` of the note
+proves that the source prints that number there, not what it means. The auditors see the marker whole in
+their copy: for each `[dato]` with a figure the auditor checks row, column, year and unit on the page, and
+for each one without a figure, that the sentence says no more than the passage.
+
 ## 3. Answer, one by one
 
 Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason",

@@ -126,7 +126,9 @@ Rules of the questions:
   - `dato`: a figure or a comparison of the note. Where does it come from, and is it what the sentence
     presents it as?
   - `cita`: a quotation of the note. Read the whole passage in `sources/`: does it support the
-    claim the note rests on it?
+    claim the note rests on it? A `[dato: ...]` of the note is a passage behind the prose: for one with a
+    figure, check row, column, year and unit on the page; for one without, that the sentence says no more
+    than the passage.
   - `juicio`: a judgement or conclusion of the note. What evidence supports it, and what evidence
     would contradict it?
   - `omision`: something relevant the note does not say, such as a risk, a red flag or a gap;

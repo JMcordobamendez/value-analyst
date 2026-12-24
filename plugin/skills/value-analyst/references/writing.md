@@ -77,6 +77,48 @@ paraphrased inside the guillemets. An ellipsis joins pieces of one passage (thre
 least). A quotation cut so that it says something the passage does not is the worst error a note can
 have: quote the whole clause, negations included.
 
+A quotation is for what matters word by word. A raw row of a statement inside «…» is a fault: the reader
+gets a line of numbers in another language where the note owed them a sentence. `valor check-note` says
+so as a warning (`quotation_is_a_row`, five numbers or more in one quotation). A fact of a source that is
+not a quotation goes in the prose, in your words, with a passage behind it.
+
+## Passages behind the prose
+
+First the sentence, in Spanish; then, right after what it supports and on one line, the passage:
+
+`Las oficinas ingresaron 290,0 M EUR [dato: <id>, p. 40; «Net income 289,972 126,592»; 289,972; miles]`
+
+The page prints `[Cuentas 2025, p. 40]` there and the passage in the technical annex, under «Pasajes de
+donde salen los datos del texto». Two forms:
+
+- With a figure (four parts): the passage, the number as the source writes it, and its scale: «unidades»,
+  «miles», «millones», «miles de millones», «%», «veces» or «puntos básicos». The figure is the one right
+  before the marker, with its unit (`290,0 M EUR`, `-3,5 %`, `9,8x`, `25 pb`, `60 MW`, `289.972`), and it
+  is the printed number times the scale, rounded or not, never with more digits than the source. The scale
+  is the one the source states, often in the header of the table: check it on the page. A number printed in
+  brackets or with a minus is negative and the figure says `-`: if the sentence names an outflow, it writes
+  the sign or no figure. No sum, difference, ratio or change: only what the source prints. One marker for
+  each figure.
+- Without a figure (two parts: `[dato: <id>, <lugar>; «<pasaje>»]`, five words at least): the passage
+  supports the sentence it closes. The sentence keeps every rule: its numbers need a source of their own.
+
+Both are for facts. A passage is one piece of the source (no ellipsis, no «, », [ or ]), with two words
+with a letter at least when it has a figure, so that the row names itself. A marker goes in the prose:
+never in a heading, a table, a link, code or a quotation, and nothing that changes the figure comes after
+it (the unit goes before). A review or a forum (tier D) is opinion and backs no `[dato]`. Three figures
+of one page in a paragraph print one label.
+
+`check-note` answers with what to mend: `passage_malformed`, `passage_misplaced`,
+`passage_unknown_document`, `passage_opinion`, `passage_characters`, `passage_ellipsis`,
+`passage_too_short`, `passage_number_missing`, `passage_scale`, `passage_no_figure`, `passage_unit_after`,
+`passage_year`, `passage_unit`, `passage_source_unit`, `passage_currency`, `passage_sign`, `passage_value`,
+`passage_precision`, and the codes of a quotation that is not found (`citation_quote_not_found`,
+`citation_quote_elsewhere`), which say on which page the passage is or how far it was found.
+
+What `check-note` cannot see in a `[dato]`, and the auditor checks on the page: for a figure, that the
+row, the column, the year and the unit are the ones the sentence says; without a figure, that the
+sentence says no more than the passage.
+
 ## What `check-note` cannot see, and you check before the interrogation
 
 1. A bare four-digit number passes as a year («hay 2000 en total» would pass; «2000 empleados» is

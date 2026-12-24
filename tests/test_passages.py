@@ -411,8 +411,8 @@ def refused(world, quote, place="p. 2"):
 
 
 def test_a_quotation_on_another_page_says_which(world):
-    found = refused(world, "Net income 289,972 126,592 82,697 37,977 162 1,563 538,963 Other operating income",
-                    "p. 1")
+    row = "Net income 289,972 126,592 82,697 37,977 162 1,563 538,963 Other operating income"
+    found = refused(world, row, "p. 1")
     assert found.code == "citation_quote_elsewhere" and "p. 2" in found.message
 
 

@@ -20,7 +20,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ## 1. Ficha
 
-<<El negocio, en tres a seis párrafos y antes de la tabla: qué vende y qué problema resuelve; quién paga y por qué vuelve; de qué segmentos y países sale el beneficio, y no solo las ventas; qué mueve los ingresos (volumen, precio, mezcla) y qué mueve los costes; en qué momento del ciclo está y qué regulación puede cambiarlo. Con pasajes citados del último informe anual: las cifras de segmentos, solo dentro de la cita. Lo que el informe no dice, se dice.>>
+<<El negocio, en tres a seis párrafos y antes de la tabla: qué vende y qué problema resuelve; quién paga y por qué vuelve; de qué segmentos y países sale el beneficio, y no solo las ventas; qué mueve los ingresos (volumen, precio, mezcla) y qué mueve los costes; en qué momento del ciclo está y qué regulación puede cambiarlo. Con pasajes del último informe anual: las cifras de segmentos se dicen en la frase, cada una con su marcador dato detrás (writing.md, «Passages behind the prose»), nunca como una fila pegada entre comillas. Lo que el informe no dice, se dice.>>
 
 {{valor-table:identity}}
 
