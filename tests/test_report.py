@@ -607,7 +607,11 @@ def test_an_untagged_lease_principal_with_finance_leases_is_explained_beside_the
     assert figure(cell(3_000_000, "✓EJ"), "millions", Notes()) == "3,0 ✓EJ"
 
 
-LEASE_ZEROS = "la empresa no etiqueta sus arrendamientos: se cuentan como 0, y puede tenerlos"
+def lease_zeros(period):
+    """It says what the engine read, never what the company tags: a US GAAP filer's operating leases are
+    tagged and not read."""
+    return (f"en {period} el motor no lee ninguna partida de arrendamientos (alquileres): ahí cuentan "
+            "como 0, y la empresa puede tenerlos")
 
 
 def test_a_figure_completed_with_an_assumed_zero_says_so_beside_its_mark():
@@ -617,7 +621,7 @@ def test_a_figure_completed_with_an_assumed_zero_says_so_beside_its_mark():
     other = figure(zero_cell("st_debt"), "millions", notes)
     other_notes = figure(cell("5") | {"notes": ["price_not_checked"]}, "plain", notes)
     assert (both, again, other, other_notes) == ("0,0 ✓J [1]", "0,0 ✓J [1]", "0,0 ✓J [2]", "5,00 ✓")
-    assert notes.items == [LEASE_ZEROS, "tratada como 0: Deuda financiera a corto plazo"]
+    assert notes.items == [lease_zeros("2023"), "tratada como 0: Deuda financiera a corto plazo"]
 
 
 def test_a_tiny_figure_is_not_shown_as_a_zero():
@@ -629,7 +633,8 @@ def test_the_leases_of_a_real_filer_that_gives_none_are_a_judged_zero_that_says_
     solidity = metrics_tables(ko[1])["metrics_solidity"]
     leases = next(line for line in solidity.splitlines() if line.startswith("| Arrendamientos"))
     assert re.fullmatch(r"\| Arrendamientos( \| 0,0 ✓J \[\d+\]){9} \|", leases), leases
-    assert LEASE_ZEROS in solidity
+    assert re.search(re.escape(lease_zeros("YEARS")).replace("YEARS", r"\d{4}-\d{4}"), solidity)
+    assert "no etiqueta sus arrendamientos" not in solidity
 
 
 def test_the_split_check_warning_of_accounts_table_goes_under_the_income_statement():
@@ -1940,7 +1945,7 @@ def test_the_untagged_leases_are_said_apart_from_the_other_assumed_zeros():
     notes = Notes()
     assert figure(zero_cell("st_debt", "lease_current", "lease_noncurrent"), "millions", notes) == (
         "0,0 ✓J [1] [2]")
-    assert notes.items == ["tratada como 0: Deuda financiera a corto plazo", LEASE_ZEROS]
+    assert notes.items == ["tratada como 0: Deuda financiera a corto plazo", lease_zeros("2023")]
 
 
 @pytest.mark.parametrize("zeros", [
@@ -1958,4 +1963,29 @@ def test_leases_that_are_inside_the_debt_are_not_said_to_be_missing():
     cell_ = zero_cell("lease_current", "lease_noncurrent")
     cell_["notes"] = [*cell_["notes"], "leases_inside_debt"]
     figure(cell_, "millions", notes)
-    assert LEASE_ZEROS not in notes.items
+    assert not [n for n in notes.items if "partida de arrendamientos" in n]
+
+
+def test_the_years_with_no_lease_line_are_said_and_no_other():
+    notes = Notes()
+    for year in (2019, 2017, 2018):
+        figure(cell(0, "✓J") | {"notes": [f"assumed_zero:{line}@{year}"
+                                          for line in ("lease_current", "lease_noncurrent")]},
+               "millions", notes)
+    assert notes.items == [lease_zeros("2017-2019")]
+
+
+def test_a_year_with_one_lease_line_still_names_it_beside_the_years_with_none():
+    notes = Notes()
+    figure(cell("5", "✓J") | {"notes": ["assumed_zero:lease_current@2022",
+                                        "assumed_zero:lease_current@2023",
+                                        "assumed_zero:lease_noncurrent@2023"]}, "plain", notes)
+    assert notes.items[0].startswith("tratada como 0: Pasivos por arrendamiento corrientes")
+    assert notes.items[1] == lease_zeros("2023") and len(notes.items) == 2
+
+
+def test_the_leases_of_the_interim_balance_are_said_of_it():
+    notes = Notes()
+    figure(cell(0, "✓J") | {"notes": ["assumed_zero:lease_current@interim",
+                                      "assumed_zero:lease_noncurrent@interim"]}, "millions", notes)
+    assert notes.items == [lease_zeros("el balance intermedio")]

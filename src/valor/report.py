@@ -322,22 +322,35 @@ NORMALISED_CASH_ROWS = ("fcf_normalised", "fcf_normalised_before_leases", "fcf_n
                         "fcf_normalised_total_capex_before_leases")
 
 
+INTERIM_PERIOD = "interim"  # ``latest.INTERIM_LABEL``: the year of the interim balance
 LEASE_LINES = ("lease_current", "lease_noncurrent")
-NO_LEASES_NOTE = "la empresa no etiqueta sus arrendamientos: se cuentan como 0, y puede tenerlos"
+# what the engine read, not what the company tags: under US GAAP only the finance leases are read
+NO_LEASES_NOTE = ("en {period} el motor no lee ninguna partida de arrendamientos (alquileres): ahí cuentan "
+                  "como 0, y la empresa puede tenerlos")
 
 
-def _no_lease_line(cell: dict[str, Any]) -> bool:
-    """In some year of the figure the filer tags neither lease line, so the zero may hide real leases: naming
-    two lines «tratada como 0» would read as if they had been looked at and found empty. Not when the debt
-    already holds the leases."""
-    found: dict[str, set[str]] = {}
+def _no_lease_line(cell: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """The periods of the figure (a year, or ``interim``) with neither lease line read, where the zero may
+    hide real leases, and the lease lines those periods account for. A line also missing in another period
+    keeps its name in «tratada como 0». None when the debt already holds the leases."""
+    found: dict[str, set[str]] = {}  # line -> periods
     for note in cell.get("notes", ()):
         if note.startswith(ASSUMED_ZERO):
-            line, _, year = note[len(ASSUMED_ZERO):].partition("@")
+            line, _, period = note[len(ASSUMED_ZERO):].partition("@")
             if line in LEASE_LINES:
-                found.setdefault(year, set()).add(line)
-    return "leases_inside_debt" not in cell.get("notes", ()) and any(
-        len(lines) == len(LEASE_LINES) for lines in found.values())
+                found.setdefault(line, set()).add(period)
+    if "leases_inside_debt" in cell.get("notes", ()) or len(found) < len(LEASE_LINES):
+        return set(), set()
+    neither = set.intersection(*found.values())
+    return neither, {line for line, periods in found.items() if periods <= neither}
+
+
+def _no_leases_ref(periods: set[str], notes: Notes) -> int:
+    """The footnote of the periods with no lease line, its years gathered over the cells of the table."""
+    if years := [int(p) for p in periods if p.isdigit()]:
+        return notes.ref(NO_LEASES_NOTE.replace("{period}", "{years}"), years)
+    said = "el balance intermedio" if INTERIM_PERIOD in periods else "el periodo de esta cifra"
+    return notes.ref(NO_LEASES_NOTE.format(period=said))
 
 
 def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool = False,
@@ -357,14 +370,13 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
     if bridge and any(line in ADJUSTMENT_LINES for line in lines):  # the terms of the bridge: said once
         text += f" [{notes.ref(BRIDGE_ZEROS_NOTE)}]"
         lines = [line for line in lines if line not in ADJUSTMENT_LINES]
-    untagged = _no_lease_line(cell)
-    if untagged:
-        lines = [line for line in lines if line not in LEASE_LINES]
+    untagged, said = _no_lease_line(cell)
+    lines = [line for line in lines if line not in said]
     zeros = list(dict.fromkeys(name_es(line) for line in lines))  # two ids of one line are named once
     if zeros:  # a zero the engine put in where the filer gave nothing: said, never plain
         text += f" [{notes.ref('tratada como 0: ' + '; '.join(zeros))}]"  # labels carry commas
     if untagged:
-        text += f" [{notes.ref(NO_LEASES_NOTE)}]"
+        text += f" [{_no_leases_ref(untagged, notes)}]"
     if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a payment: judged, and said
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed

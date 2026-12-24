@@ -37381,16 +37381,16 @@ note = "the change of EBIT of the latest period is printed"
 [[mutation]]
 task = "dates"
 file = 'src/valor/report.py'
-old = 'len(lines) == len(LEASE_LINES) for lines'
-new = 'len(lines) >= 1 for lines'
+old = 'neither = set.intersection(*found.values())'
+new = 'neither = set.union(*found.values())'
 tests = ["tests/test_report.py"]
 note = "one untagged lease line is said as no lease line"
 
 [[mutation]]
 task = "dates"
 file = 'src/valor/report.py'
-old = 'return "leases_inside_debt" not in cell.get("notes", ()) and any('
-new = 'return any('
+old = 'if "leases_inside_debt" in cell.get("notes", ()) or len(found)'
+new = 'if len(found)'
 tests = ["tests/test_report.py"]
 note = "leases inside the debt are said to be missing"
 
@@ -37409,3 +37409,11 @@ old = 'clean(basis_evidence(event.get("evidence", "")))'
 new = 'clean(event.get("evidence", ""))'
 tests = ["tests/test_report_spanish.py"]
 note = "the evidence of IFRS 16 is printed in English"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = 'if periods <= neither}'
+new = '}'
+tests = ["tests/test_report.py"]
+note = "a year with one lease line read loses the name of the other"
