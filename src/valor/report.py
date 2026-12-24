@@ -327,8 +327,8 @@ LEASE_LINES = ("lease_current", "lease_noncurrent")
 # what the engine read, not what the company tags: under US GAAP only the finance leases are read, and a
 # concept of debt may hold them already. It names the debt, so that a landlord's rents are not meant
 NO_LEASES_NOTE = ("en {period} el motor no lee aparte la deuda por arrendamientos (lo que la empresa debe "
-                  "por lo que toma en alquiler): aquí suma 0, aunque puede existir o ir ya dentro de la deuda "
-                  "financiera")
+                  "por lo que toma en alquiler): aquí suma 0, aunque puede existir o ir ya dentro de la "
+                  "deuda financiera")
 
 
 def _no_lease_line(cell: dict[str, Any]) -> tuple[set[str], set[str]]:
