@@ -187,8 +187,7 @@ def test_the_unit_the_source_prints_beside_the_number_holds(world, figure, print
 @pytest.mark.parametrize("figure,printed,passage", [
     ("1,2 M EUR", "1,234", "Net loss from disposals (1,234"),  # the closing bracket cut off
     ("1,2 M EUR", "1,234", "from disposals (1,234) 5,678"),
-    ("4,3 M EUR", "4,321", "and financial result - 4,321"),  # a dash that may be a sign or an empty cell
-    ("4,3 M EUR", "4,321", "4,321 of the year"),
+    ("-4,3 M EUR", "4,321", "and financial result - 4,321"),  # the dash of an empty cell: it has brackets
     ("-4,3 M EUR", "4,321", "4,321 of the year"),
     ("7,0 M EUR", "7,000", "7,000 of which"),  # a bracket that does not close at the number
     ("-290,0 M EUR", "289,972", ROW),

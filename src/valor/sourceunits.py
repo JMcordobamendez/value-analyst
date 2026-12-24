@@ -3,9 +3,10 @@
 One rule, and everything that is not evidence is refused (decision 0019). A unit is *attached* to a number
 when only blanks part them («€290.0 million», «SEK 5», «60 MW»); any other is of the text around: of a
 heading when it has the shape of one («in millions of euros», «$ million» repeated over its columns, «(in
-euro)»). A figure takes its currency and its scale from what is attached to its number; else from the
-passage; else from the headings of the cited place; else from those of the page the marker names. The first
-of these that says something decides, and two different things there prove neither.
+euro)»), and of nothing in the prose. A figure takes its currency and its scale from what is attached to its
+number; else from the headings in the passage; else from those of the page the marker names; else from those
+of the cited place. The first of these that says something decides, and two different things there prove
+neither. A row that speaks of a share, or names a ratio or a count, is not in the scale of its table.
 
 The currencies, scales and units are listed once, for the note (``passages``) and for the source.
 """
@@ -62,7 +63,7 @@ SCALE_WORDS = {
     2: ("cientos", "centenar", "centenares", "hundred", "hundreds"),
     1: ("decena", "decenas", "docena", "docenas", "dozen", "dozens")}
 # Read as a scale only beside a number or a currency.
-SHORT_SCALES = {"m": 6, "mm": 6, "k": 3, "th": 3, "b": 9, "md": 9, "mds": 9, "tn": 12}
+SHORT_SCALES = {"m": 6, "mm": 6, "k": 3, "t": 3, "th": 3, "b": 9, "md": 9, "mds": 9, "tn": 12}
 # A physical unit: how it is written short (its case tells: MW, not mw) and in words.
 PHYSICAL = {
     "MW": (("MW",), ("megavatio", "megavatios", "megawatts")), "MWp": (("MWp",), ()), "MWh": (("MWh",), ()),
@@ -99,19 +100,23 @@ _UNIT = {**{w.casefold(): (kind, kind) for kind, words in RATIOS.items() for w i
          **{w.casefold(): ("physical", unit) for unit, (_, words) in PHYSICAL.items() for w in words},
          **{w: ("physical", unit) for unit, (short, _) in PHYSICAL.items() for w in short}}
 
+_CAPITALS = frozenset(("IRR", "ALL", "TOP"))  # codes that a source in capitals prints as words
+
 _L = r"(?<![^\W\d_])"  # no letter before
 _R = r"(?![\w²³])"
 _WORDY = rf"(?i:{any_of(w for words in CURRENCY_WORDS.values() for w in words)})"
 _SYMBOL = rf"(?:{any_of(SYMBOLS)}|[\u20a0-\u20c0])"
 _CODE = rf"(?:{any_of(ISO)})"
+_READ = rf"(?!(?:{any_of(_CAPITALS)}){_R})"  # what the source writes: a note never writes them
 _SHORT = r"(?i:mm|mds?|th\.?|tn|[mkb])"
 CURRENCY = rf"(?:{_WORDY}{_R}|{_CODE}{_R}|{_SYMBOL})"  # as either side writes one
 PHYSICAL_WORDS = rf"(?:{any_of(w for s, _ in PHYSICAL.values() for w in s)}|" \
                  rf"(?i:{any_of(w for _, words in PHYSICAL.values() for w in words)}))"
 UNIT = re.compile(
-    rf"{_L}(?P<lead>{_SHORT})[ ]?(?P<leadcur>{_CODE}{_R}|{_SYMBOL}|euros?{_R})"  # M€, kEUR, Md €
+    rf"{_L}{_READ}(?:(?P<lead>{_SHORT}|T(?=EUR|€))[ ]?"  # M€, kEUR, TEUR, Md €
+    rf"(?P<leadcur>{_CODE}{_R}|{_SYMBOL}|euros?{_R})"
     rf"|{_L}(?P<cur>{_CODE}|{_SYMBOL})(?:[ ]?(?P<tail>{_SHORT}|'?000s?){_R})"  # €m, EURm, £'000
-    rf"|{_L}(?P<money>{CURRENCY})"
+    rf"|{_L}(?P<money>{CURRENCY}))"
     rf"|{_L}(?P<other>[A-Z]{{1,3}}\$)"  # a dollar of a country that is not listed
     r"|(?P<thousands>(?<![0-9])'000s?(?!\w))"
     rf"|(?P<ratio>[%‰]|(?<=[0-9])x{_R}|(?<=[0-9][ ])x{_R}|(?<=\()x(?=\))"
@@ -137,6 +142,7 @@ def physical_of(text: str) -> str:
 # ---- the text of a place ---------------------------------------------------------------------------------
 
 YEAR = re.compile(r"199[0-9]|20[0-9][0-9]|2100")
+_DATE = re.compile(rf"(?:[0-9]{{1,2}}\.[0-9]{{1,2}}\.)?(?:{YEAR.pattern})")
 _YEARS = re.compile(rf"(?:\s(?:{YEAR.pattern})(?![\w.,])){{2}}")  # the columns of a table, under its currency
 MINUSES = str.maketrans(dict.fromkeys("\uff0d\ufe63\u2796\u207b\uf02d\u2212\u2013", "-"))
 _SPACED = r"[1-9][0-9]{0,2}(?:[ ][0-9]{3}(?![0-9]))+(?:[.,][0-9]+)?"
@@ -149,13 +155,39 @@ _GOES_ON = re.compile(r" [0-9]{1,2}/[0-9]| ?[¼-¾⅐-⅞]| x [0-9]|x[0-9]| ?× 
                       r"| - [0-9]|-[0-9]|/[0-9]|\^")
 _COMES_FROM = re.compile(r"(?:[0-9](?: x |x| ?× ?| : |:| - |-|/)|\^)$")
 _RIGHT_GAP = re.compile(r"\)?\s?\)?\s?(?:(?:of|de)\s|d')?")
+_ROW_GOES_ON = re.compile(r" [^\W\d_]")
 _LEFT_GAP = re.compile(r"\s?[(-]?\s?")
-_HEADS = re.compile(r"(?:(?<![^\W\d_])(?:in|en)|[(,])\s?$", re.I)
-_LONE = re.compile(r"[(,]\s?(?:(?:in|en)\s)?$", re.I)
-_EXCEPT = re.compile(r"(?i)(?<![^\W\d_])(?:except|excepto|salvo)[^()]*$")
-_PER_SHARE = re.compile(r"(?i)(?<![^\W\d_])(?:per|por)\s(?:\w+\s)?(?:share|acción|unit)(?![^\W\d_])")
+_IN = re.compile(r"(?i)(?<![^\W\d_])(?:in|en)\s$")
+_OPENS = re.compile(r"(?i)\(\s?(?:(?:in|en)\s)?$"
+                    r"|(?<![^\W\d_])(?:cifras|importes|amounts?|figures|"
+                    r"expresad[oa]s?|expressed|stated|presented)\s(?:in|en)\s$")
+_CLOSES = re.compile(r"\s?(?:[),;(\n0-9]|$)|\s(?:per|por)\s")
+_ROW_CURRENCY = re.compile(r"\s?(?:[)(\n0-9]|$)")  # «EARNINGS PER SHARE, euros (10) 1.884»
+_OF_A_NOUN = re.compile(r"\s(?:of|de)\s[^\W\d_]")  # «in thousands of homes»
+# «twenty million euros», «varios millones de euros»: an amount in words, not a heading.
+_AMOUNT = re.compile(r"(?i)(?<![^\W\d_])(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|"
+                     r"twelve|\w+teen|\w+ty|hundreds?|several|some|few|many|half|un|dos|tres|cuatro|cinco|seis|siete|ocho|"
+                     r"nueve|diez|once|doce|\w+nta|\w+nte|cien|\w*cientos|varios|algunos|unos|pocos|muchos|medio)$")
+_EXCEPT = re.compile(r"(?i)(?<![^\W\d_])(?:except|excepto|salvo)(?P<what>[^()]*)$")
+_EXCEPTS = re.compile(r"(?i)^[^()\n]*?(?<![^\W\d_])(?:except|excepto|salvo)(?P<what>[^()]*)")
+_PER_SHARE = re.compile(r"(?i)(?<![^\W\d_])(?:(?:per|por)[\s-](?:\w+[\s-]){0,2}(?:share|acción|unit)"
+                        r"|(?-i:EPS|BPA))(?![^\W\d_])")
+_SHARES = re.compile(r"(?i)(?<![^\W\d_])(?:shares?|acciones|títulos)(?![^\W\d_])")
+# The words of a row that is one more of the title above it («Earnings per share / Basic 0.93 / Diluted»).
+_SAME_TITLE = re.compile(
+    r"(?i)(?:\w{1,2}|basic|diluted|undiluted|básic[oa]|diluid[oa]|reported|underlying|adjusted|ajustad[oa]|from|for|"
+    r"and|continuing|discontinued|operations|operaciones|actividades|continuadas|interrumpidas|notes?|notas?|"
+    r"euros?|eur|usd|gbp|chf|dollars?|cents?|year|years|ended|ejercicio|january|february|march|april|may|june|"
+    r"july|august|september|october|november|december|enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
+    r"septiembre|octubre|noviembre|diciembre)")
+# A row whose number is a ratio, if it is as small as one, or a count.
+_RATIO_ROW = re.compile(r"(?i)(?<![^\W\d_])(?:ltv|ratio|margin|margen|rate|tasa|tipo|yield|occupancy|"
+                        r"ocupación|percentage|porcentaje|roe|roce|roic)(?![^\W\d_])")
+_COUNT_ROW = re.compile(r"(?i)^\W*(?:(?:average|total|media|weighted\saverage)\s)*(?:number\sof|número\sde|"
+                        r"n[.º°]+\sde|employees|empleados|headcount|plantilla|weighted\saverage)(?![^\W\d_])")
 _IN_PROSE = re.compile(r"(?i)(?<![^\W\d_])(?:of|to|by|for|from|at|was|were|is|than|de|a|por|en|fue|fueron"
                        r"|son)\s$")
+_GOES_ON_IN_PROSE = re.compile(r"[,.;]?\s[a-záéíóúñ]")
 NEAR = 6000  # characters around a number where a heading is of its table: a page; a section may be a book
 
 
@@ -178,10 +210,11 @@ class Group:
     end: int
     currency: str | None
     scale: int | None
-    ratio: bool
-    lone: bool  # «(euros)», «, euros»: a currency that says its row is in units of it
     shaped: bool  # it reads as a heading
-    excepted: bool  # «(in millions, except shares, in thousands)»
+    excepted: bool  # «(in millions, except shares, in thousands)»: the second
+    of_share: bool  # «earnings per share (in euro)»
+    thing: bool  # «in thousands of shares»
+    shares: bool | None  # what «except» says of the shares: True, their scale is this one; False, it is not
 
 
 @dataclass
@@ -220,8 +253,9 @@ def _units(text: str) -> list[Unit]:
 class Place:
     """A cited place, read once: ``text`` keeps its case and its line ends."""
 
-    def __init__(self, text: str, spaced: bool = False):
+    def __init__(self, text: str, spaced: bool = False, hollow: bool = False):
         self.text = text.translate(MINUSES)
+        self.hollow = hollow  # its lone dash is an empty cell
         self.units = _units(self.text)
         self.numbers = [Number(m.start(), m.end(), not _GOES_ON.match(self.text, m.end())
                                and not _COMES_FROM.search(self.text[max(0, m.start() - 4):m.start()]))
@@ -229,9 +263,9 @@ class Place:
         self._attach()
 
     def _attach(self) -> None:
-        """Which units belong to which number (see the module). A bare year has none, and the same unit
+        """Which units belong to which number (see the module). A year or a date has none, and the same unit
         twice in a row is the heading of two columns."""
-        numbers = [n for n in self.numbers if not YEAR.fullmatch(self.text[n.start:n.end])]
+        numbers = [n for n in self.numbers if not _DATE.fullmatch(self.text[n.start:n.end])]
         items = sorted([*self.units, *numbers], key=lambda i: i.start)
         at = 0
         while at < len(items):
@@ -241,8 +275,9 @@ class Place:
             i = at + 1 if number else at
             while i < len(items) and isinstance(items[i], Unit):
                 gap = self.text[end:items[i].start]
-                if not (_RIGHT_GAP.fullmatch(gap) if number or run else True):
-                    break
+                if not (_RIGHT_GAP.fullmatch(gap) if number or run else True) \
+                        or number and not run and "\n" in gap and _ROW_GOES_ON.match(self.text, items[i].end):
+                    break  # «35,947 / % of net sales»: the next row
                 run.append(items[i])
                 end = items[i].end
                 i += 1
@@ -291,12 +326,15 @@ class Place:
             said = [pair for u in run for pair in u.said]
             currency = next((v for k, v in said if k == "currency"), None)
             scales = [v for k, v in said if k == "scale"]
-            left, right = self.text[max(0, run[0].start - 120):run[0].start], self.text[run[-1].end:][:1]
-            heads = bool(_HEADS.search(left)) or right == ")" or any(id(u) in same for u in run) \
-                or currency is not None and bool(_YEARS.match(self.text, run[-1].end))
+            left, right = self.text[max(0, run[0].start - 160):run[0].start], self.text[run[-1].end:][:200]
+            excepted, excepts = _EXCEPT.search(left), _EXCEPTS.search(right)
+            about = excepted or excepts
+            shares = bool(excepted) if about and _SHARES.search(_PER_SHARE.sub("", about["what"])) else None
             out.append(Group(run[0].start, run[-1].end, currency, sum(scales) if scales else None,
-                             any(k == "percent" for k, _ in said), bool(_LONE.search(left)),
-                             heads or currency is not None and bool(scales), bool(_EXCEPT.search(left))))
+                             any(id(u) in same for u in run) or self._heads(run, left, right),
+                             bool(excepted), bool(_PER_SHARE.search(re.split(r"[0-9)]", left)[-1])
+                                                  or _PER_SHARE.match(right.lstrip())),
+                             any(k in ("thing", "physical") for k, _ in said) and not currency, shares))
             run.clear()
 
         for unit in free:
@@ -309,7 +347,42 @@ class Place:
         return out
 
     def _near(self, a: Unit, b: Unit) -> bool:
-        return bool(re.fullmatch(r"\s?(?:(?:of|de)\s|d')?", self.text[a.end:b.start]))
+        between = r"(?i)\s?(?:(?:of|de)\s|d')?"
+        if a.has("currency") and b.has("scale") and not b.has("currency"):
+            between += r"|\s(?:in|en)\s"  # «dollars in millions»
+        return bool(re.fullmatch(between, self.text[a.end:b.start]))
+
+    def _heads(self, run: list[Unit], left: str, right: str) -> bool:
+        """Whether units that no number has read as a heading: «in millions», «(euros)», «Miles de euros»,
+        «EUR 2024 2023». In the prose («denominated in US dollars», «several million euros») they do not."""
+        currency, scale = (any(u.has(kind) for u in run) for kind in ("currency", "scale"))
+        if currency and _YEARS.match(right):
+            return True
+        if not scale:
+            return bool(_OPENS.search(left) and _CLOSES.match(right)
+                        or re.search(r",\s?$", left) and _ROW_CURRENCY.match(right))
+        if _IN.search(left):
+            return not _OF_A_NOUN.match(right)
+        if re.search(r"[(,]\s?$", left):
+            return True
+        first, sign = self.text[run[0].start], run[0].has("currency") and not run[0].wordy
+        before = re.search(r"[^\W\d_]+(?=\s*$)", left)
+        if not currency and not right.startswith(")") or before and _AMOUNT.search(before[0]):
+            return False
+        # «€ million» is no prose; «million euros» is, after a word in small letters
+        return not before or sign or first.isupper() or not before[0].islower()
+
+    @cached_property
+    def of_rows(self) -> str | None:
+        """The currency that the numbers of the place have, if it is one and a table prints it («$ 298,085»,
+        in the first row of a statement): the rows without a sign are in it too."""
+        tables, found = False, set()
+        for n in self.numbers:
+            money = {v for u in (*n.left, *n.right) for k, v in u.said if k == "currency"} - MINOR
+            found |= money
+            tables = tables or bool(money) and not n.right and not in_full(self.text, n) \
+                and not any(u.has("scale") for u in n.left)
+        return found.pop() if tables and len(found) == 1 else None
 
 
 # ---- comma, point and blank ----------------------------------------------------------------------------
@@ -318,8 +391,11 @@ class Place:
 class Style:
     decimal: str | None  # the decimal mark, "." or ","; ``None``: it cannot be told
     spaced: bool  # a blank parts the thousands
+    hollow: bool = False  # its negatives are in brackets, and a lone dash is an empty cell
 
 
+_NEGATIVE = re.compile(r"\([^\W\d_€$£¥]{0,3}[€$£¥]?\s?[0-9]{1,3}(?:[., ][0-9]{3})+(?:[.,][0-9]+)?\s?\)")
+_GLUED_MINUS = re.compile(r"(?<![\w)%/.-])-[0-9]")
 _VOTER = re.compile(r"(?<![\w.,'/-])([0-9]+(?:[.,][0-9]+)+)(?![0-9/]|[.,'][0-9])(\s?(?:%|x(?!\w)|bps))?")
 _SPACE_GROUPS = re.compile(rf"(?<![\w.,']){_SPACED}(?![0-9]|[.,'][0-9])")
 
@@ -342,14 +418,20 @@ def _votes(text: str) -> tuple[Counter, int]:
 
 
 def style_of(document: str, place: str) -> Style:
-    """How the numbers are written: as most of the document writes them, and the cited place if it is even."""
+    """How the numbers are written: as the cited place writes them if it is clear (three numbers or more, and
+    none against); else as most of the document does, unless all the place shows is against it."""
     decimal, spaced = None, False
-    for votes, lead in (_votes(place), _votes(document)):  # the document last: it decides
+    here = _votes(place)
+    for votes, lead in (here, _votes(document)):
         if votes["."] != votes[","]:
             decimal = "." if votes["."] > votes[","] else ","
         if lead:
             spaced = lead > 0
-    return Style(decimal, spaced)
+    if len(here[0]) == 1:
+        (own, count), = here[0].items()
+        decimal = own if count >= 3 or own == decimal else None
+    plain = document.translate(MINUSES)
+    return Style(decimal, spaced, bool(_NEGATIVE.search(plain)) and not _GLUED_MINUS.search(plain))
 
 
 def readings(body: str) -> list[tuple[Decimal, int, str, str]]:
@@ -387,15 +469,55 @@ class Said:
 
     negative: bool | None  # ``None``: it cannot be told
     units: frozenset[tuple[str, str | int]]  # attached to the number, its scale apart
-    scale: int | None  # attached to it; 0 when its unit is and no scale is
+    scale: int | None  # attached to it; 0 when its unit is and it is written in full
+    alone: bool  # its currency is, and no more: in full unless something else is said
     passage: tuple[Group, ...]
-    before: int  # where the number starts: a row is named before its numbers
-    per_share: bool
     around: tuple[Group, ...]
     loose: frozenset[tuple[str, str | int]]  # units of the passage that no number of it has
+    ratio: bool  # the passage has a «%» before the number, of no number
+    share: int | None  # where its row or the title above speaks of a share, from the start of the passage
+    odd: bool  # its row names a ratio or a count, with no unit
+    of_rows: str | None  # the currency of the other numbers of the place
 
 
-def _sign(text: str, number: Number) -> bool | None:
+def in_full(text: str, number: Number) -> bool:
+    """Whether the prose writes the amount in full: «12,5 euros», «fees of €950,000»."""
+    first = number.left[0].start if number.left else number.start
+    return any(u.wordy for u in number.right) \
+        or bool(number.left or number.right) and bool(_IN_PROSE.search(text[max(0, first - 12):first]))
+
+
+def _labels(text: str, end: int) -> Iterable[tuple[int, int]]:
+    """The stretches of words before ``end`` that numbers part, the nearest first."""
+    low = max(0, end - 400)
+    while last := re.search(r"[^\W\d_][\W\d_]*$", text[low:end]):
+        stop = low + last.start() + 1
+        digit = re.search(r"[0-9][^0-9]*$", text[low:stop])
+        end = low + digit.start() + 1 if digit else low
+        yield end, stop
+
+
+def _share_title(text: str, end: int) -> int | None:
+    """Where the row of the number at ``end``, or the title it is a row of, speaks of a share."""
+    for start, stop in _labels(text, end):
+        for m in reversed([*_PER_SHARE.finditer(text, start, stop)]):
+            if not _EXCEPT.search(text[max(0, m.start() - 160):m.start()]) \
+                    and not re.match(r"[^\W\d_]*[.;]\s", text[m.end():stop + 2]):
+                return m.start()
+        if not all(_SAME_TITLE.fullmatch(w) for w in re.findall(r"[^\W\d_]+", text[start:stop])):
+            return None
+    return None
+
+
+def _odd(text: str, number: Number) -> bool:
+    """Whether the row of the number names a ratio or a count."""
+    label = next((text[a:b] for a, b in _labels(text, number.start) if b - a > 2), "")
+    row = next((line for line in reversed(label.split("\n")) if re.search(r"[^\W\d_]", line)), "")
+    small = re.fullmatch(r"[0-9]{1,3}(?:[.,][0-9]{1,2})?", text[number.start:number.end])
+    return bool(small and _RATIO_ROW.search(row) or _COUNT_ROW.search(row))
+
+
+def _sign(text: str, number: Number, hollow: bool) -> bool | None:
     start = number.left[0].start if number.left else number.start
     end = number.right[-1].end if number.right else number.end
     inside = "".join(" " if any(u.start <= i < u.end for u in number.left) else text[i]
@@ -410,10 +532,12 @@ def _sign(text: str, number: Number) -> bool | None:
             return False  # «(358 million euros in 2023)»: a remark in brackets, not a negative
         return True if closed else None
     if bare.endswith("-"):
+        if hollow and re.search(r"(?:^|\s)-\s$", text[max(0, start - 3):start]):
+            return False
         glued = before.endswith("-") or text[number.start - 1] == "-"
         return True if glued and (len(bare) == 1 or not re.search(r"[^\s(]-$", bare) or
                                   bool(inside.strip())) else None
-    if word := re.search(r"(?i)(?<![^\W\d_])(minus|menos|less|negative|negativ[oa]s?(?:\sde)?)$", bare):
+    if word := re.search(r"(?i)(?<![^\W\d_])(minus|menos|less|negative|negativ[oa](?:s?\sde)?)$", bare):
         rest = bare[:word.start()].rstrip()
         if re.search(r"(?i)(?<![^\W\d_])(?:al|lo|cuando|no)$", rest):
             return False
@@ -429,37 +553,50 @@ def said_of(place: Place, number: Number, start: int, end: int) -> Said:
     attached = [pair for u in (*number.left, *number.right) for pair in u.said]
     units = frozenset(pair for pair in attached if pair[0] != "scale")
     scales = {v for k, v in attached if k == "scale"}
-    first = number.left[0].start if number.left else number.start
-    # «60 MW», «12,5 euros», «fees of €950,000»: the amount is written in full
-    in_full = any(k != "currency" for k, _ in units) or any(u.wordy for u in number.right) \
-        or bool(units) and bool(_IN_PROSE.search(text[max(0, first - 12):first]))
-    scale = sum(scales) if scales else 0 if in_full else None
+    full = any(k != "currency" for k, _ in units) or in_full(text, number)
     inside = [n for n in place.numbers if start <= n.start and n.end <= end]
     taken = {pair for n in inside for u in (*n.left, *n.right) for pair in u.said}
-    loose = {pair for u in place.units if start <= u.start and u.end <= end for pair in u.said} - taken
-    return Said(_sign(text, number), units, scale,
+    has = {id(u) for n in place.numbers for u in (*n.left, *n.right)}
+    within = [u for u in place.units if start <= u.start and u.end <= end]
+    share = _share_title(text, number.start)
+    after = number.right[-1].end if number.right else number.end
+    return Said(_sign(text, number, place.hollow), units, sum(scales) if scales else 0 if full else None,
+                any(k == "currency" for k, _ in units) and
+                bool(number.right or _GOES_ON_IN_PROSE.match(text, after)),
                 tuple(g for g in place.groups if start <= g.start and g.end <= end and g.shaped),
-                number.start, bool(_PER_SHARE.search(text[start:number.start])),
                 tuple(g for g in place.groups if g.shaped and abs(g.start - number.start) <= NEAR),
-                frozenset(loose))
+                frozenset({pair for u in within for pair in u.said} - taken),
+                any(u.has("percent") and id(u) not in has and u.end <= number.start for u in within),
+                None if share is None else share - start, _odd(text, number), place.of_rows)
 
 
-def currencies(groups: Iterable[Group], scaled: bool) -> set[str]:
-    """The currencies ``groups`` give an amount: the one of a scale before a currency alone, and no cents
-    for an amount in thousands or more."""
+def currencies(groups: Iterable[Group], scaled: bool, share: bool) -> set[str]:
+    """The currencies ``groups`` give an amount: those of an amount per share only to one, and no cents for an
+    amount in thousands or more."""
     groups = [g for g in groups if g.currency and not (scaled and (g.excepted or g.currency in MINOR))]
-    if scaled and any(g.scale for g in groups):
-        groups = [g for g in groups if g.scale]
-    return {g.currency for g in groups}
+    return {g.currency for g in groups if share or not g.of_share}
 
 
-def scales(groups: Iterable[Group], count: bool) -> set[int]:
-    """The scales ``groups`` give an amount of money, or a count: «in millions of euros» is not of the staff,
-    and «except shares, in thousands» is not of the money."""
-    return {g.scale for g in groups if g.scale is not None and not (g.currency if count else g.excepted)}
+def scales(groups: Iterable[Group]) -> set[int]:
+    """The scales ``groups`` give an amount of money. A currency and no scale says that it is in units."""
+    groups = [g for g in groups if not g.excepted and not g.thing]
+    return {g.scale for g in groups if g.scale is not None} \
+        or {0 for g in groups if g.currency and not g.of_share}
 
 
-def scales_in_passage(said: Said, count: bool) -> set[int]:
-    lone = any(g.lone and g.scale is None and g.currency and g.end <= said.before for g in said.passage)
-    found = scales(said.passage, count)
-    return found | ({0} if said.per_share or lone and not found else set())
+def scales_of_things(groups: Iterable[Group], shares: bool) -> set[int]:
+    """The scales ``groups`` give a count or a physical unit: «in millions of euros» is not of the staff, and
+    «in millions, except number of shares, in thousands» says the one of the shares."""
+    out: set[int] = set()
+    but = False
+    for g in groups:
+        if g.scale is None:
+            continue
+        if g.excepted:
+            if shares and g.shares:
+                out.add(g.scale)
+        elif shares and g.shares is False:
+            but = True
+        elif not g.currency:
+            out.add(g.scale)
+    return out or ({0} if but else set())

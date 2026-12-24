@@ -57,7 +57,7 @@ from valor.sourceunits import (
     readings,
     said_of,
     scales,
-    scales_in_passage,
+    scales_of_things,
     style_of,
     values,
 )
@@ -219,7 +219,7 @@ class Figure:
     currency: str | None
     physical: str | None
     year: bool  # four bare digits that read as a year
-    noun: bool  # it counts things («acciones», «empleados»)
+    noun: str  # what it counts («acciones», «empleados»), or ""
 
 
 def _invisible(c: str) -> bool:
@@ -268,7 +268,7 @@ def figure_in(before: str) -> tuple[Figure | None, str]:
     return Figure(m.start(), before[m.start():].rstrip(), -value if m["sign"] else value, len(fraction),
                   kind, _MULTIPLIERS.get(m["multiplier"], 0),
                   currency_of(m["currency"]) if m["currency"] else None,
-                  physical_of(m["physical"]) if m["physical"] else None, year, bool(m["noun"])), ""
+                  physical_of(m["physical"]) if m["physical"] else None, year, m["noun"] or ""), ""
 
 
 # ---- what the source prints --------------------------------------------------------------------------
@@ -287,7 +287,7 @@ def _place(source: Source, locator: str, cache: dict) -> list[Place]:
         text = "\n".join(spans)
         document = "\n".join(printed_places(replace(source, kind="web"), "", cache))
         style = style_of(document, text)
-        cache[key] = style, [Place(span, style.spaced) for span in spans]
+        cache[key] = style, [Place(span, style.spaced, style.hollow) for span in spans]
     return cache[key]
 
 
@@ -355,16 +355,40 @@ def problem_of(seen: Seen, sources: Mapping[str, Source], tiers: Mapping[str, tu
     return _figure_problem(seen, source, cache)
 
 
-def _unit_problem(figure: Figure, noun: bool, marker: Marker, said: Said,
+_NAMES = {exponent: f"«{name}»" for name, (kind, exponent) in SCALES.items() if kind == "amount"}
+_SHARE = re.compile(r"(?:acciones|títulos|shares)(?!\w)")
+
+
+def _first(tiers: Iterable[tuple[str, set]]) -> tuple[str, set]:
+    """The first place that says something, and what: it decides, and two different things there are none."""
+    return next(((where, found) for where, found in tiers if found), ("", set()))
+
+
+def _unit_problem(figure: Figure, noun: str, marker: Marker, said: Said,
                   named: Sequence[Group]) -> Problem | None:
     """What of the figure's unit, currency and scale the source does not say of its number (``sourceunits``).
-    ``named``: the headings of the page that the scale of the marker names."""
-    scale = marker.scale.partition(",")[0].strip()
+    ``noun``: what it counts. ``named``: the headings of the page that the scale of the marker names."""
+    scale, _, page = (part.strip() for part in marker.scale.partition(","))
     kind, exponent = SCALES[scale]
     kinds = {k for k, _ in said.units}
+    place = marker.locator or "the source"
+    better = "quote from the heading of its own table to the row, or name after the scale a page whose " \
+             f"heading is of it («{scale}, p. 3»)"
 
     def other(message: str) -> Problem:
         return Problem("passage_source_unit", message)
+
+    def against(where: str, found: set, names: str, mine: str, write: str) -> str:
+        """Why ``found`` is not ``mine``. Only what stands beside the number or in the passage is certain
+        enough to say «write that»: a heading may be of another table."""
+        if where == "beside":
+            return f"the source says {names} of that number, not {mine}: {write}"
+        if where == "passage":
+            return f"the passage says {names}, not {mine}: " + (
+                "quote only from the heading of its table to the row" if len(found) > 1 else
+                f"{write}, or quote only the row if that heading is not of it")
+        return f"a heading of {page if where == 'named' else place} says {names}, not {mine}, and it may " \
+               f"be of another table: {better}"
 
     beside = "beside that number the source prints another unit or scale than the one written: write and " \
              "declare the one it prints"
@@ -380,38 +404,69 @@ def _unit_problem(figure: Figure, noun: bool, marker: Marker, said: Said,
                          "that says so")
         if figure.kind != "physical":
             return None
-    elif kinds - {"currency", "thing"} or "thing" in kinds and figure.currency \
-            or not said.units and any(g.ratio and g.end <= said.before for g in said.passage):
+    elif kinds - {"currency", "thing"} or "thing" in kinds and figure.currency:
         return other(beside)
+    elif not said.units and said.ratio:
+        return other("the passage has a «%» before that number, which may be of it: quote only the row of "
+                     "the amount")
     elif "currency" in kinds and noun:
         return Problem("passage_unit", f"the source prints money, and {figure.text!r} counts things")
-    count = noun or figure.kind == "physical"
-    where = f"in a heading of {marker.locator or 'the source'}" + (" or of the page named" if named else "")
-    page = "quote the stretch that says it, or name after the scale the page whose heading does: " \
-           f"«{scale}, p. 3»"
+    count = bool(noun) or figure.kind == "physical"
+    share = said.share is not None and not count
     if figure.currency:
-        tiers = ({v for k, v in said.units if k == "currency"},
-                 *(currencies(groups, exponent > 0) for groups in (said.passage, said.around, named)))
-        found = next(filter(None, tiers), set())
+        groups = [("passage", said.passage), ("named", named), ("place", said.around)]
+        where, found = _first((("beside", {v for k, v in said.units if k == "currency"}),
+                               *((w, currencies(g, exponent > 0, share)) for w, g in groups),
+                               ("place", {said.of_rows} - {None})))
+        if not found:
+            return Problem("passage_currency", "neither beside that number, nor in the passage, nor in a "
+                           f"heading of {place}{' or of ' + page if page else ''} does the source say its "
+                           f"currency: {better}")
         if found != {figure.currency}:
-            says = f"the source prints that number in {' or '.join(sorted(found))}, the note writes " \
-                   f"{figure.currency}: write the one it prints, or {page}" if found else \
-                   f"neither beside that number, nor in the passage, nor {where} does the source say its " \
-                   f"currency: {page}"
-            return Problem("passage_currency", says)
-    tiers = ({said.scale} - {None}, scales_in_passage(said, count), scales(said.around, count),
-             scales(named, count))
-    found = next(filter(None, tiers), set())
-    if not found and exponent:
-        return other(f"neither beside that number, nor in the passage, nor {where} does the source say its "
-                     f"scale: {page}")
+            return Problem("passage_currency", against(where, found, " and ".join(sorted(found)),
+                                                       figure.currency, "write the one it prints"))
+    if share and said.scale is None:
+        if said.share < 0:
+            return other("the row, or the title above it, speaks of an amount per share, which is not in the "
+                         "scale of its table: begin the passage at the words «per share» or «por acción» "
+                         "and write the amount in units")
+        inside = [g for g in said.passage if g.scale is not None and g.of_share]
+        found = {g.scale for g in inside} or {0}
+        where = "passage"
+    else:
+        things = bool(_SHARE.search(noun))
+        around = said.around if not (said.odd and not count and said.scale is None) else ()
+        tiers = [(w, scales_of_things(g, things) if count else scales(g))
+                 for w, g in (("passage", said.passage), ("named", named), ("place", around))]
+        if tiers[0][1] == {0} and not count and any(not g.currency for g in around if g.scale):
+            # «Net sales (€)» under «in millions»: in which?
+            tiers[0] = ("passage", set()) if scales(named) else ("place", scales(around) | {0})
+        if count and not things and tiers[2][1]:
+            tiers[2] = ("place", tiers[2][1] | {0})  # «in millions» at the top is of the money
+        where, found = _first((("beside", {said.scale} - {None}), *tiers))
+    if not found and (exponent or figure.currency and not said.alone):
+        if said.odd and not count:
+            return other("the row names a ratio or a count and the source prints no unit beside it: the "
+                         "scale of its table may not be of it. Quote the stretch that says the unit, or, if "
+                         f"it is an amount, name the page whose heading says so («{scale}, p. 3»)")
+        return other("neither beside that number, nor in the passage, nor in a heading of "
+                     f"{place} does the source say its scale: {better}")
     if found - {exponent}:
-        names = {e: name for name, (k, e) in SCALES.items() if k == "amount"}
-        says = " and ".join(f"«{names.get(e, f'10^{e}')}»" for e in sorted(found))
-        return other(f"the source says {says} of that number, not «{scale}»: declare the scale it says"
-                     + (f", or {page}" if len(found) > 1 else "")
-                     + ("" if exponent or count else "; of a number of things, write what they are right "
-                        "after it («empleados», «acciones»...)"))
+        names = " and ".join(_NAMES.get(e, f"«10^{e}»") for e in sorted(found))
+        message = against(where, found, names, f"«{scale}»", "declare the scale it says")
+        if where in ("named", "place") and not exponent and not count:
+            message += "; if it is an amount per share, begin the passage at the words that say «per share»"
+        if not exponent and not count and not figure.currency:
+            message += "; of a number of things, write what they are right after it («empleados», " \
+                       "«acciones»...)"
+        if count and where == "place":
+            message += "; or quote the row as it is printed, with [cita]"
+        return other(message)
+    if page and exponent not in (scales_of_things(named, True) if count else scales(named)) \
+            and figure.currency not in currencies(named, exponent > 0, share):
+        return other(f"no heading of {page} says «{scale}»" +
+                     (f" or {figure.currency}" if figure.currency else "") +
+                     ": name the page that does, or none if the source says it beside the number")
     return None
 
 
@@ -449,7 +504,8 @@ def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | 
         return Problem("passage_unit", f"{figure.text!r} does not fit the scale «{scale}»: % goes "
                        "with %, x with veces, pb with puntos básicos, an amount or a physical unit with a "
                        "scale of amounts"), figure
-    noun = figure.noun or bool(re.match(rf"\s+(?:{any_of(THINGS)})(?!\w)", seen.after))
+    after = re.match(rf"\s+(?:de\s+)?({any_of(THINGS)})(?!\w)", seen.after)
+    noun = figure.noun or (after[1] if after else "")
     for one in found:  # wherever the passage occurs, the source says so
         if problem := _unit_problem(figure, noun, marker, one, named):
             return problem, figure
