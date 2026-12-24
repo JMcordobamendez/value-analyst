@@ -416,3 +416,26 @@ def test_with_only_the_value_per_share_the_label_still_says_the_measure():
     (note,) = footnote(page, NTA)
     assert "total" not in note
     assert LABEL_ONLY not in rows(page)
+
+
+# ---- the yield on EV: the count and the debt are of two dates -------------------------------------
+
+YIELD = "Rentabilidad operativa sobre VE (tras gastos generales)"
+DEBT_DATE = ("acciones a 2026-06-30 con deuda a 2025-12-31: si entre medias entró dinero por acciones "
+             "nuevas, el VE lo exagera")
+
+
+def with_recorded_count(as_of="2026-06-30", source="annual_report_pdf"):
+    analysis = merlin_analysis()
+    detail = {"as_of": as_of} | ({"source": source, "pdf_page": 3, "share_count_id": 1} if source else {})
+    analysis["market"]["shares"] = analysis["market"]["shares"] | {"detail": detail}
+    return summary_figures(analysis)
+
+
+def test_the_yield_on_ev_says_that_a_recorded_count_is_later_than_the_debt():
+    assert footnote(with_recorded_count(), YIELD).count(DEBT_DATE) == 1
+
+
+@pytest.mark.parametrize("changes", [{"source": None}, {"as_of": "2025-12-31"}])
+def test_the_yield_on_ev_says_nothing_of_a_cover_count_or_of_one_date(changes):
+    assert "con deuda a" not in with_recorded_count(**changes)

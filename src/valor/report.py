@@ -35,6 +35,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     WHOLE_CASH,
     WINDOW_NOMINAL,
     _float_cells,
+    ev_dates_note,
     first_stored_year,
     has_client_funds,
     has_value,
@@ -1537,6 +1538,15 @@ def _balance_lines(ev_rows: Iterable[tuple[str, dict[str, Any] | None]]) -> list
     return out
 
 
+def _ev_dates_line(analysis: dict[str, Any],
+                   ev_rows: Iterable[tuple[str, dict[str, Any] | None]]) -> list[str]:
+    """Said once, under the rows on EV that have a figure: ``keyfigures.ev_dates_note``."""
+    note = ev_dates_note(analysis)
+    if note is None or not any(cell and cell.get("value") is not None for _, cell in ev_rows):
+        return []
+    return [note[0].upper() + note[1:]]
+
+
 def _official_count_line(market: dict[str, Any]) -> list[str]:
     """Where the shares come from when a count recorded by the skill stands in for a cover one. It may have
     been read in an interim report (the stored ``annual_report_pdf`` does not say), so the line says only
@@ -1703,7 +1713,9 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
 
     years = set().union(*(cell_years(c) for c in cells))
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
-             *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis),
+             *_balance_lines(ev_based),
+             *_ev_dates_line(analysis, ev_based), *basis_extra(years, analysis),
+             *client_funds_notes(analysis),
              *by_rule(refused)]
     if unread := unread_assets_note(analysis):
         extra.append(unread)

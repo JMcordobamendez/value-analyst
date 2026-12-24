@@ -1859,3 +1859,35 @@ def test_a_company_with_client_funds_keeps_its_line_beside_the_normalised_yields
     assert any(x.startswith("- Con fondos de clientes: AAA; su caja incluye dinero de clientes")
                for x in lines)
     assert "| Rentabilidad FCF normalizado sobre VE ajustado | 14,3 % QE (ejercicio 2023) | — [2] |" in lines
+
+
+DEBT_DATE = ("- Acciones a 2026-08-31 con deuda a 2025-12-31: si entre medias entró dinero por acciones "
+             "nuevas, el VE lo exagera")
+
+
+def dated_world(shares, balance="2025-12-31"):
+    analysis = market_world()
+    analysis["market"]["shares"] = shares
+    analysis["latest_balance"] = {"fiscal_year": 2025, "period_end": balance}
+    return analysis
+
+
+def test_a_recorded_count_after_the_balance_is_said_once_under_the_ratios_on_ev():
+    text = market_table(dated_world(OFFICIAL_SHARES))
+    assert text.splitlines().count(DEBT_DATE) == 1
+
+
+@pytest.mark.parametrize("shares,balance", [
+    (OFFICIAL_SHARES, "2026-08-31"),  # the count is not after the balance
+    ({"value": "5", "detail": {"as_of": "2026-08-31"}}, "2025-12-31"),  # the cover's count
+])
+def test_the_dates_of_count_and_debt_are_said_only_of_a_later_recorded_count(shares, balance):
+    assert "con deuda a" not in market_table(dated_world(shares, balance))
+
+
+def test_the_dates_of_count_and_debt_need_a_figure_built_on_ev():
+    analysis = dated_world(OFFICIAL_SHARES)
+    analysis["market"]["ev"] = {"adjusted": cell(None, reason="missing_input:price")}
+    analysis["market"]["yields"] = {}
+    analysis["market"]["ratios"]["ev_ebit"] = cell(None, reason="missing_input:price")
+    assert "con deuda a" not in market_table(analysis)

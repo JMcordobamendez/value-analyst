@@ -239,6 +239,9 @@ TOTAL_STALE_NOTE = ("; con el valor neto total saldría {other}, porque usa las 
                     "total es del {nav_date}")
 TOTAL_OTHER_NOTE = ("; con el valor neto total saldría {other}, porque ese total dividido entre la cifra por "
                     "acción no da las acciones usadas en la capitalización")
+# the shares of a recorded count against the debt of an earlier balance: said, never corrected
+EV_DATES_NOTE = ("acciones a {count_date} con deuda a {debt_date}: si entre medias entró dinero por acciones "
+                 "nuevas, el VE lo exagera")
 MIXED_DATES_NOTE = ("capitalización con las acciones a {count_date} entre el valor neto de los activos a "
                     "{nav_date}: si entre medias cambió el número de acciones, la cifra mezcla dos fechas")
 DUE_NOTE = ("{due} de una deuda financiera total de {total}: la parte que vence en los tres años siguientes "
@@ -288,6 +291,19 @@ def _price_nav_notes(cell: dict[str, Any], year: str, ratio: Callable[[Any], str
         other = f"{ratio(total['value'])} {total['mark']}"
         note += (TOTAL_STALE_NOTE if stale else TOTAL_OTHER_NOTE).format(other=other, **dates)
     return [note]
+
+
+def ev_dates_note(analysis: dict[str, Any]) -> str | None:
+    """What a figure on the enterprise value must say when its shares are of a recorded count dated after the
+    balance its debt comes from. The cover's count is not said: it is always a little later than the balance,
+    and the recorded one may follow an issue of new shares months on."""
+    detail = (((analysis.get("market") or {}).get("shares") or {}).get("detail")) or {}
+    if detail.get("source") != "annual_report_pdf":
+        return None
+    count, debt = detail.get("as_of"), (analysis.get("latest_balance") or {}).get("period_end")
+    if not (count and debt and count > debt):
+        return None
+    return EV_DATES_NOTE.format(count_date=count, debt_date=debt)
 
 
 def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
@@ -346,7 +362,7 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
         definition = (occupancy.get("entry") or {}).get("definition")
         rows += [
             _said("Rentabilidad operativa sobre VE (tras gastos generales)", "pct",
-                  market["operating_yield"]),
+                  market["operating_yield"], *([dates] if (dates := ev_dates_note(analysis)) else [])),
             _said("Resultado operativo / inmuebles", "pct", computed("result_on_property")),
             _said("Reparto / beneficio EPRA", "pct", computed("payout_epra")),
             _said("Ocupación", "pct", occupancy,
