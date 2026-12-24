@@ -404,6 +404,8 @@ def _sign(text: str, number: Number) -> bool | None:
         return None
     if bare.endswith("("):
         closed = text[number.end:].lstrip()[:1] == ")" or text[end:].lstrip()[:1] == ")"
+        if not closed and number.right and re.match(r"[^()]*[^\W\d_][^()]*\)", text[end:]):
+            return False  # «(358 million euros in 2023)»: a remark in brackets, not a negative
         return True if closed else None
     if bare.endswith("-"):
         glued = before.endswith("-") or text[number.start - 1] == "-"
