@@ -449,11 +449,8 @@ def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | 
         return Problem("passage_unit", f"{figure.text!r} does not fit the scale «{scale}»: % goes "
                        "with %, x with veces, pb with puntos básicos, an amount or a physical unit with a "
                        "scale of amounts"), figure
-    if len({(one.units, one.scale) for one in found}) > 1:
-        return Problem("passage_source_unit", "the source prints that number with different units where "
-                       "this passage occurs: quote a longer stretch that occurs once"), figure
     noun = figure.noun or bool(re.match(rf"\s+(?:{any_of(THINGS)})(?!\w)", seen.after))
-    for one in found:
+    for one in found:  # wherever the passage occurs, the source says so
         if problem := _unit_problem(figure, noun, marker, one, named):
             return problem, figure
     signs = {one.negative for one in found}

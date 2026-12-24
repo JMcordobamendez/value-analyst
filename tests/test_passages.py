@@ -2,6 +2,7 @@
 passage of a source prints. Each test is a way a number the source does not print could get to the page."""
 
 import hashlib
+import re
 
 import pytest
 from test_notecheck import anchored, run
@@ -278,6 +279,30 @@ def test_a_rule_of_underscores_parts_two_paragraphs(world):
 def test_a_marker_in_a_comment_covers_nothing(world):
     result = check_note(f"Son 290,0 M EUR <!-- {mark(ROW, '289,972', 'miles')} -->.", world)
     assert [f.code for f in result.findings] == ["uncited_number"] and result.counts["passages"] == 0
+
+
+def test_a_marker_after_a_quotation_left_open_is_misplaced(world):
+    for open_ in ("Dijo «que", "Dijo “que", 'Dijo "que'):
+        text = f"{open_} las oficinas ingresaron 290,0 M EUR {mark(ROW, '289,972', 'miles')}."
+        assert "passage_misplaced" in codes(world, text)
+
+
+def test_a_marker_inside_a_table_of_the_engine_is_text_of_the_table(world):
+    from valor.passages import markers, read
+
+    table = f"<!-- valor-table:x -->\n| a |\n|---|\n| {mark(ROW)} |\n<!-- /valor-table:x -->"
+    text = f"Dicho {mark(ROW)}.\n\n{table}\n"
+    assert [m.start for m in markers(text)] == [text.index("[dato")]
+    tags = [(m.start(), m.end()) for m in re.finditer(r"<!--.*?-->", text)]
+    assert len(read(text, tags)[1]) == 1  # its tags are no comments: without them the table would be prose
+
+
+def test_the_annex_has_no_marker_that_the_page_does_not_print_as_prose(world):
+    from valor.passages import annex_html, read
+
+    text = f"Dicho {mark(ROW)}.\n\n`Código {mark('Net debt to value 9.8x')}`\n"
+    page = annex_html(read(text, [])[1], {})
+    assert ROW in page and "Net debt" not in page
 
 
 def test_a_marker_in_a_list_or_a_quote_block_is_prose(world):

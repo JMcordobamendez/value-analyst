@@ -380,3 +380,81 @@ def test_a_short_passage_says_how_to_make_it_longer(tmp_path):
     message = found(tmp_path, "Goodwill (17) 196 of the group", "196 M EUR", "196", "millones",
                     "Goodwill (17) 196")[0].message
     assert "the words before or after" in message
+
+
+# ---- the rules a seeded fault went past -----------------------------------------------------------------
+
+def test_a_heading_far_from_the_number_is_of_another_table(tmp_path):
+    far = "Assets (in thousands of euros) " + "of the notes to the accounts " * 300
+    row = "Net sales of the group 290.0"
+    assert "passage_currency" in codes(tmp_path, far + row, "290,0 mil EUR", "290.0", "miles", row)
+    near = far + "(in millions of dollars) Net sales of the group 290.0"
+    assert codes(tmp_path, near, "290,0 M USD", "290.0", "millones", "Net sales of the group 290.0") == []
+
+
+def test_a_remark_in_brackets_is_no_negative(tmp_path):
+    page = "It spent 359 million euros in 2024 (358 million euros in 2023)"
+    assert codes(tmp_path, page, "358 M EUR", "358", "millones") == []
+    assert "passage_sign" in codes(tmp_path, page, "-358 M EUR", "358", "millones")
+
+
+def test_the_document_decides_how_a_number_reads_and_not_the_page(tmp_path):
+    page = "Net sales of €289,972 and growth of 3,5 and 4,25 points"  # two slips of the hand, in one page
+    assert codes(tmp_path, page, "289.972 EUR", "289,972", "unidades",
+                 rest="Totals 12,345,678 98,765,432 1,234,567 7,654,321") == []
+
+
+@pytest.mark.parametrize("page", ["Net loss (1,234) million euros and net loss 1,234 million euros",
+                                  "Net loss 1,234 million euros and net loss (1,234) million euros"])
+def test_two_places_of_the_passage_with_two_signs_prove_none(tmp_path, page):
+    for figure in ("1.234 M EUR", "-1.234 M EUR"):
+        assert "passage_sign" in codes(tmp_path, page, figure, "1,234", "millones")
+
+
+@pytest.mark.parametrize("glued", ["x", "5", "(", "«", "~"])
+def test_nothing_is_glued_after_the_marker(tmp_path, glued):
+    page = "Net sales of €290.0 million"
+    assert codes(tmp_path, page, "290,0 M EUR", "290.0", "millones", after=glued) != []
+
+
+def test_a_scale_the_source_says_nowhere_is_refused(tmp_path):
+    assert "passage_source_unit" in codes(tmp_path, "Net sales €290.0 €280.0", "290,0 M EUR", "290.0",
+                                         "millones")
+
+
+@pytest.mark.parametrize("unit", ["MW", "employees", "%", "years"])
+def test_a_heading_in_money_does_not_make_money_of_what_has_a_unit(tmp_path, unit):
+    page = f"(in millions of euros) Net sales 290.0 and capacity or staff of 60 {unit}"
+    assert "passage_source_unit" in codes(tmp_path, page, "60 M EUR", "60", "millones")
+
+
+def test_a_sign_that_cannot_be_told_says_so(tmp_path):
+    one = found(tmp_path, "Net loss of - €1,234 million", "-1.234 M EUR", "1,234", "millones")[0]
+    assert one.code == "passage_sign" and "cannot be told" in one.message
+
+
+@pytest.mark.parametrize("row", ["Dividend of the year, euros 1.88", "Dividend of the year (euros) 1.88",
+                                 "Dividend of the year (euros) 7 1.88"])
+def test_a_row_that_names_its_currency_is_in_units_of_it(tmp_path, row):
+    page = "(in millions of euros) Net sales 290.0 " + row
+    assert codes(tmp_path, page, "1,88 EUR", "1.88", "unidades", row) == []
+    assert codes(tmp_path, page, "1,88 M EUR", "1.88", "millones", row) != []
+
+
+def test_a_sign_between_two_numbers_is_of_the_first(tmp_path):
+    page = "Fees of the year 290 € 310 in the next"
+    assert codes(tmp_path, page, "290 EUR", "290", "unidades") == []
+    assert "passage_currency" in codes(tmp_path, page, "310 EUR", "310", "unidades")
+
+
+def test_a_word_of_money_in_the_prose_is_no_heading(tmp_path):
+    page = "The euro fell in the year. Net sales of 290.0 million"
+    assert "passage_currency" in codes(tmp_path, page, "290,0 M EUR", "290.0", "millones")
+
+
+@pytest.mark.parametrize("page", [
+    "(in millions) $ $ $ Net sales 290.0 280.0 270.0 cents cents cents Earnings per share 105.9 103.1 99.2",
+    "(in millions of dollars) Net sales 290.0 280.0 Dividend per share (in euros) 1.05 1.03",
+    "(in millions of dollars, except the capital, in thousands of euros) Net sales 290.0 280.0"])
+def test_another_currency_of_the_page_is_not_of_the_table(tmp_path, page):
+    assert codes(tmp_path, page, "290,0 M USD", "290.0", "millones", "Net sales 290.0") == []
