@@ -342,11 +342,12 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
 def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequence[str]],
           notes: Notes, extra: Sequence[str] = (), text_columns: Collection[int] = ()) -> str:
     """The first column and the ``text_columns`` (by index) are left-aligned (``---``); every
-    other column holds figures and is right-aligned (``---:``)."""
+    other column holds figures and is right-aligned (``---:``). With no row there is no header either:
+    the title and the lines under it say what is missing."""
     aligns = ["---" if i == 0 or i in text_columns else "---:" for i in range(len(header))]
-    out = [open_tag(name), f"**{caption}**", "",
-           "| " + " | ".join(header) + " |", "|" + "|".join(aligns) + "|"]
-    out += ["| " + " | ".join(row) + " |" for row in rows]
+    out = [open_tag(name), f"**{caption}**"]
+    if body := ["| " + " | ".join(row) + " |" for row in rows]:
+        out += ["", "| " + " | ".join(header) + " |", "|" + "|".join(aligns) + "|", *body]
     if notes.items or extra:
         out.append("")
         out += [f"- [{i}] {text}" for i, text in enumerate(notes.items, start=1)]
@@ -841,13 +842,13 @@ def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, A
                            for key in ("concept_changes", "also_reported") if key in identity}}
 
 
-def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:
+def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None], first_year: int | None = None) -> str:
     """The line named in the note of omitted lines; when the engine gave a reason other than a plain
     absence (an ambiguous concept, say) the reason goes with it, so the gap is not silent."""
     found: dict[str, set[int]] = {}  # the sentence with ``{years}``, and the years of its reasons (C2)
     for c in cells:
         if c and c.get("reason") and c["reason"] not in PLAIN_ABSENCE:
-            template, years = reasons.cell_text(c["reason"])
+            template, years = reasons.cell_text(c["reason"], first_year=first_year)
             found.setdefault(clean(template), set()).update(years)
     sentences = [text.replace("{years}", year_ranges(sorted(years))) if "{years}" in text else text
                  for text, years in found.items()]
@@ -879,7 +880,7 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
             rows.append(_line_row(line["label"], cells, UNIT_KIND[line["unit"]]))
             if line.get("line_item") in SECTION_ENDS[name]:
                 ends.append(len(rows))
-        extra = [f"Sin dato en ningún año: {'; '.join(omitted)}"] if omitted else []
+        extra = [NO_FIGURE_LINE.format(rows="; ".join(omitted))] if omitted else []
         if any("net_change_includes_fx" in ((c or {}).get("detail") or {})  # only a net change has it
                for line in shown for c in line["values"].values()):
             extra.append(AFTER_FX_NOTE)  # only where a PDF year had to be put on that form
@@ -1264,13 +1265,28 @@ Entry = tuple[str, list[dict[str, Any] | None], str]  # the label of a row, its 
 
 def _without_short_rows(entries: list[Entry], analysis: dict[str, Any]) -> tuple[list[Entry], list[str]]:
     """The rows of a metrics table without the ones that are empty for short history, and the closing
-    line that names them (joined by «; »: a label may carry commas). A table whose every row would go
-    keeps them all."""
+    line that names them (joined by «; »: a label may carry commas)."""
     kept = [e for e in entries if not short_history(e[1])]
-    if not kept or len(kept) == len(entries):
+    if len(kept) == len(entries):
         return entries, []
     dropped = [label for label, cells, _ in entries if short_history(cells)]
     return kept, [SHORT_HISTORY_LINE.format(years=history_years_text(analysis), rows="; ".join(dropped))]
+
+
+NO_FIGURE_LINE = "Sin dato en ningún año: {rows}"
+
+
+def _without_empty_rows(entries: list[Entry], first_year: int | None) -> tuple[list[Entry], list[str]]:
+    """The rows with a figure in some year, and the closing line that names the others, each with its reason:
+    a row of dashes says no more than that line."""
+    kept, omitted = [], []
+    for entry in entries:
+        label, cells, _ = entry
+        if any(c and c.get("value") is not None for c in cells):
+            kept.append(entry)
+        else:
+            omitted.append(_omitted_name(label, cells, first_year))
+    return kept, [NO_FIGURE_LINE.format(rows="; ".join(omitted))] if omitted else []
 
 
 BY_RULE_LINE = "No se muestran, por regla, en una empresa inmobiliaria: {rows}"
@@ -1335,9 +1351,8 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
                    for key, label, kind in rows_def]
         refused = [label for label, cells, _ in entries if ruled_row(cells)]
         entries = [e for e in entries if not ruled_row(e[1])]
-        if not entries:
-            continue
         entries, closing = _without_short_rows(entries, analysis)
+        entries, without = _without_empty_rows(entries, first_stored_year(analysis))
         normalised = {label for key, label, _ in rows_def
                       if name == "metrics_cash" and key in NORMALISED_CASH_ROWS}
         rows = [_line_row(label, cells, kind, label in normalised) for label, cells, kind in entries]
@@ -1349,7 +1364,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
-        extra += by_rule(refused) + closing
+        extra += by_rule(refused) + closing + without
         if name == "metrics_cash":
             extra += contrast_line(analysis)
         if name in REVENUE_TABLES:
@@ -1369,13 +1384,14 @@ def stability_table(analysis: dict[str, Any]) -> str:
                for key, label in STABILITY_ROWS]
     refused = [label for label, parts, _ in entries if ruled_row(parts)]
     entries, closing = _without_short_rows([e for e in entries if not ruled_row(e[1])], analysis)
+    entries, without = _without_empty_rows(entries, first_stored_year(analysis))
     for label, parts, _ in entries:
         cells += parts
         rows.append([label, *(figure(c, "pct", notes) for c in parts)])
     years = set().union(*(cell_years(c) for c in cells))
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
-                 [*by_rule(refused), *closing, STDEV_NOTE, *basis_extra(years, analysis)])
+                 [*by_rule(refused), *closing, *without, STDEV_NOTE, *basis_extra(years, analysis)])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",

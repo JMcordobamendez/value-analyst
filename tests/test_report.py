@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 from golden_support import golden_cache
 
+from valor import reasons
 from valor.cli import main
 from valor.metrics import real_estate
 from valor.report import (
@@ -1782,7 +1783,8 @@ def test_a_company_with_only_the_assets_line_gets_the_note_and_a_net_float_that_
     stub["series"]["solidity"]["client_float"] = ONLY_ASSETS
     solidity = metrics_tables(stub)["metrics_solidity"]
     assert "Deuda neta y VE: los fondos de clientes restringidos" in solidity
-    assert "| Float neto (fondos de clientes − obligaciones) | — [1] |" in solidity
+    assert "| Float neto" not in solidity  # no figure in any year: named below with its reason
+    assert "Float neto (fondos de clientes − obligaciones) (" in solidity
     assert "las obligaciones con clientes no constan: el float neto es «no lo sé»" in solidity
     analysis = analysis_stub()
     analysis["series"]["solidity"]["client_float"] = ONLY_ASSETS
@@ -1891,3 +1893,45 @@ def test_the_dates_of_count_and_debt_need_a_figure_built_on_ev():
     analysis["market"]["yields"] = {}
     analysis["market"]["ratios"]["ev_ebit"] = cell(None, reason="missing_input:price")
     assert "con deuda a" not in market_table(analysis)
+
+
+def solidity_of(gaps, **values):
+    """The solidity table of a stub whose rows are all without a figure, for ``gaps``, but ``values``."""
+    stub = metrics_stub()
+    rows = stub["series"]["solidity"]
+    for key in rows:
+        rows[key] = {"2023": cell(values[key]) if key in values
+                     else cell(None, reason=gaps.get(key, "not_tagged"))}
+    return metrics_tables(stub)["metrics_solidity"]
+
+
+def test_a_metric_row_with_no_figure_in_any_year_leaves_the_table_and_is_named_with_its_reason():
+    text = solidity_of({"current_ratio": "ambiguous_concept"}, net_debt_ebit="1.25")
+    assert "| Deuda neta / EBIT | 1,3x ✓ |" in text
+    assert "| —" not in text and "[1]" not in text
+    (said,) = [line for line in text.splitlines() if line.startswith("- Sin dato en ningún año: ")]
+    # every row that leaves is named, the ones of a plain absence without a reason
+    assert "Deuda financiera; Liquidez; Deuda financiera neta; " in said
+    assert f"Ratio corriente ({reasons.cell_sentence('ambiguous_concept')})" in said
+
+
+def test_a_metric_table_left_without_rows_prints_its_title_and_lines_and_no_header():
+    text = solidity_of({})
+    assert "**Solidez" in text and "- Sin dato en ningún año: Deuda financiera; " in text
+    assert "| Métrica |" not in text and "|---" not in text
+
+
+def test_a_metric_row_empty_for_short_history_leaves_even_when_no_row_is_left():
+    gaps = dict.fromkeys(metrics_stub()["series"]["solidity"], "insufficient_history:eps_cagr10")
+    text = solidity_of(gaps)
+    assert "- Sin datos por historia corta (1 ejercicio guardado): Deuda financiera; " in text
+    assert "| Métrica |" not in text and "Sin dato en ningún año" not in text
+
+
+def test_the_stability_table_drops_a_row_with_no_figure_and_names_it():
+    gap = cell(None, reason="not_tagged")
+    some = {"stdev": cell("0.1"), "min": cell("0.1"), "max": cell("0.2")}
+    none = {"stdev": gap, "min": gap, "max": gap}
+    text = stability_table({"stability": {"revenue_growth": some, "ebit_margin": none, "roic": none},
+                            "series": {}})
+    assert "| Margen EBIT" not in text and "- Sin dato en ningún año: Margen EBIT; ROIC" in text
