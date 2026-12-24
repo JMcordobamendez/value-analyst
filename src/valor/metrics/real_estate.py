@@ -203,13 +203,39 @@ def development_return(g: Grid, y: int) -> Val:
 
 
 def price_nav(g: Grid, y: int, m: mk.Market) -> Val:
-    """The market value over the net asset value the company prints; the note says when the value printed
-    has the minorities inside."""
-    entry = g.recorded("nav", y)
-    notes = ("nav_includes_minorities",) if entry and entry["holders"] == "all" else ()
-    detail = {k: entry[k] for k in ("basis", "appraiser", "holders")} if entry else {}
-    return calc(f"price_nav@{y}", lambda cap, nav: div(cap, nav, "nav"), m.cap, _measure(g, "nav", y),
-                notes=notes, detail=detail)
+    """The price against the net asset value. With the value per share of the company recorded for the year,
+    of the same basis, holders and appraiser as its total (or with no total), it is the price over it: that
+    sets one share against one share. The total over the market capitalisation mixes the shares of today with
+    the value of the balance, so it is used only when there is no such figure, and kept in ``detail`` with
+    both dates so the page can say what it would give."""
+    total = g.recorded("nav", y)
+    share = g.recorded("nav_per_share", y)
+    dates = {"nav_date": g.period_end(y), "count_date": (m.shares.detail or {}).get("as_of")}
+    by_total = calc(f"price_nav@{y}", lambda cap, nav: div(cap, nav, "nav"), m.cap, _measure(g, "nav", y),
+                    notes=("nav_includes_minorities",) if total and total["holders"] == "all" else (),
+                    detail={**{k: total[k] for k in ("basis", "appraiser", "holders")}, **dates}
+                    if total else {})
+    if share is None or (total is not None and not _same_measure(total, share)):
+        return by_total
+    if m.guard == "share_count_check:jump":  # a split or bonus issue the engine knows of and does not adjust
+        return by_total if total else missing(f"price_nav@{y}", f"per_share_refused:{m.guard}")
+    currency = (m.price.detail or {}).get("currency")
+    if m.shares.reason == "unresolved_share_classes" or currency not in (None, share["currency"]):
+        return by_total
+    detail: dict[str, Any] = {**{k: share[k] for k in ("basis", "appraiser", "holders")}, **dates,
+                              "per_share": True}
+    if by_total.value is not None:
+        detail["total"] = {"value": str(by_total.value), "mark": by_total.mark}
+    return calc(f"price_nav@{y}", lambda price, nav: div(price, nav, "nav"), m.price,
+                _measure(g, "nav_per_share", y), detail=detail)
+
+
+def _same_measure(total: dict[str, Any], share: dict[str, Any]) -> bool:
+    """A value per share is the owners' of the parent, so a total with the minorities is another measure."""
+    def name(entry: dict[str, Any]) -> str:
+        return " ".join(str(entry["appraiser"]).split()).casefold()
+
+    return total["holders"] == "parent" and total["basis"] == share["basis"] and name(total) == name(share)
 
 
 def operating_yield(g: Grid, y: int, m: mk.Market) -> Val:

@@ -157,7 +157,9 @@ def test_the_nav_of_all_the_holders_says_that_minorities_are_inside():
     said = "incluye la parte de los socios minoritarios"
     assert said not in summary_figures(merlin_analysis())
     all_ = [with_entry(e, holders="all") if e["measure"] == "nav" else e for e in MERLIN_PRINTED]
-    assert footnote(summary_figures(merlin_analysis(entries=all_)), label) == [said]
+    found = footnote(summary_figures(merlin_analysis(entries=all_)), label)
+    # its total is not the measure of the value per share, so the figure is the total's, and dated as such
+    assert found[0] == said and found[1].startswith("capitalización con las acciones a 2026-12-15")
 
 
 def test_the_cost_of_the_debt_says_whether_it_is_the_company_s_or_computed(insur):
@@ -353,3 +355,64 @@ def test_the_appraiser_of_a_record_cannot_break_the_first_page():
     assert len(re.split(r"(?<!\\)\|", row)) == 4, row  # two cells
     assert "CBRE \\| x &lt;!-- /valor-table:summary_figures --> more" in row
     assert page.count("<!--") == 2
+
+
+# ---- price / NAV: one date ------------------------------------------------------------------------
+
+LABEL_ONLY = "Precio / valor neto de los activos, según la empresa"
+STALE = "con las acciones a 2026-06-30"
+
+
+def dated_analysis(entries=MERLIN_PRINTED, *, price="11.30", count="619200000", as_of="2026-06-30"):
+    company = merlin_company(entries)
+    detail = company.detail | {"cover_count": {"status": "ok", "shares": count, "as_of": as_of}}
+    quoted = QuoteRow("m", "2026-12-21T10:00:00", "agreed", Decimal(price), "EUR", "2026-12-21", None,
+                      {"reason": None})
+    return analyse(replace(company, detail=detail), facts_of(MERLIN_LINES), quoted, FxBook({}), today=TODAY)
+
+
+def total_of(value):
+    return [with_entry(e, value=str(value)) if e["measure"] == "nav" else e for e in MERLIN_PRINTED]
+
+
+def test_price_nav_is_shown_per_share_and_the_note_says_what_the_total_would_give():
+    page = summary_figures(dated_analysis())
+    assert figures(page)[NTA].startswith("0,74x Q")  # 11.30 / 15.36
+    (note,) = footnote(page, NTA)
+    assert note == ("calculado con el precio y el valor neto de los activos por acción a 2025-12-31; con el "
+                    "valor neto total saldría 0,81x QP½J, porque usa las acciones a 2026-06-30 y el total "
+                    "es del 2025-12-31")
+
+
+def test_no_second_figure_when_the_total_gives_the_same_two_decimals():
+    page = summary_figures(dated_analysis(count="563802083", as_of="2025-12-31"))
+    assert figures(page)[NTA].startswith("0,74x")
+    assert footnote(page, NTA) == ["calculado con el precio y el valor neto de los activos por acción a "
+                                   "2025-12-31"]
+
+
+def test_a_total_that_differs_with_no_later_count_is_not_put_down_to_the_dates():
+    page = summary_figures(dated_analysis(total_of(7_000_000_000), count="563802083", as_of="2025-12-31"))
+    (note,) = footnote(page, NTA)
+    assert note.endswith("saldría 0,91x QP½EJ, porque ese total dividido entre la cifra por acción no da las "
+                         "acciones usadas en la capitalización")
+
+
+def test_price_nav_from_the_total_says_that_it_mixes_two_dates():
+    entries = [e for e in MERLIN_PRINTED if e["measure"] != "nav_per_share"]
+    page = summary_figures(dated_analysis(entries))
+    assert figures(page)[NTA].startswith("0,81x")
+    assert footnote(page, NTA) == [
+        "capitalización con las acciones a 2026-06-30 entre el valor neto de los activos a 2025-12-31: si "
+        "entre medias cambió el número de acciones, la cifra mezcla dos fechas"]
+    same_day = summary_figures(dated_analysis(entries, as_of="2025-12-31"))
+    assert footnote(same_day, NTA) == []
+
+
+def test_with_only_the_value_per_share_the_label_still_says_the_measure():
+    entries = [e for e in MERLIN_PRINTED if e["measure"] != "nav"]
+    page = summary_figures(dated_analysis(entries))
+    assert figures(page)[NTA].startswith("0,74x")
+    (note,) = footnote(page, NTA)
+    assert "total" not in note
+    assert LABEL_ONLY not in rows(page)

@@ -233,6 +233,14 @@ def first_stored_year(analysis: dict[str, Any]) -> int | None:
 # The first page of a property owner or a mixed company (spec of real estate, E1)
 BASIS_NAMES = {"nta": "NTA", "nrv": "NRV", "ndv": "NDV", "assets_less_debt": "activos menos deuda"}
 MINORITIES_NOTE = "incluye la parte de los socios minoritarios"
+# price over net asset value, and the two dates it may set against each other
+PER_SHARE_PRICE_NOTE = "calculado con el precio y el valor neto de los activos por acción a {nav_date}"
+TOTAL_STALE_NOTE = ("; con el valor neto total saldría {other}, porque usa las acciones a {count_date} y el "
+                    "total es del {nav_date}")
+TOTAL_OTHER_NOTE = ("; con el valor neto total saldría {other}, porque ese total dividido entre la cifra por "
+                    "acción no da las acciones usadas en la capitalización")
+MIXED_DATES_NOTE = ("capitalización con las acciones a {count_date} entre el valor neto de los activos a "
+                    "{nav_date}: si entre medias cambió el número de acciones, la cifra mezcla dos fechas")
 DUE_NOTE = ("{due} de una deuda financiera total de {total}: la parte que vence en los tres años siguientes "
             "al cierre")
 DEBT_COST_NOTE = ("calculado: gastos financieros entre la deuda financiera media; no se ha copiado del "
@@ -264,9 +272,29 @@ def _said(label: str, kind: str, cell: dict[str, Any] | None, *footnotes: str) -
     return Choice(label, kind, cell, tuple((note, ()) for note in notes))
 
 
-def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str]) -> list[Choice]:
+def _price_nav_notes(cell: dict[str, Any], year: str, ratio: Callable[[Any], str]) -> list[str]:
+    """The note under the price over the net asset value: which value it is set against and from what date,
+    and what the other one would give when it would read differently on the page."""
+    detail = cell.get("detail") or {}
+    nav_date = detail.get("nav_date") or f"cierre de {year}"
+    count_date = detail.get("count_date")
+    stale = bool(count_date and detail.get("nav_date") and count_date > nav_date)
+    dates = {"nav_date": nav_date, "count_date": count_date}
+    if not detail.get("per_share"):
+        return [MIXED_DATES_NOTE.format(**dates)] if stale else []
+    note = PER_SHARE_PRICE_NOTE.format(**dates)
+    total = detail.get("total")
+    if total and ratio(total["value"]) != ratio(cell["value"]):
+        other = f"{ratio(total['value'])} {total['mark']}"
+        note += (TOTAL_STALE_NOTE if stale else TOTAL_OTHER_NOTE).format(other=other, **dates)
+    return [note]
+
+
+def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
+                     ratio: Callable[[Any], str]) -> list[Choice]:
     """The first page of a property company: what it records and what the engine computes on it, every
-    row there whatever is missing, but the net asset value per share. ``money`` writes an amount."""
+    row there whatever is missing, but the net asset value per share. ``money`` writes an amount and
+    ``ratio`` a number of times."""
     last = str(analysis["latest_balance"]["fiscal_year"])
     block, currency = analysis["real_estate"], analysis["currency"]
     series, market = block["series"], block["market"]
@@ -279,19 +307,24 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     def computed(name: str) -> dict[str, Any]:
         return series[name][last]
 
+    price_nav = market["price_nav"]
+    per_share = bool((price_nav.get("detail") or {}).get("per_share"))
     nav = (_recorded(analysis, "nav", last) or {}).get("entry")
+    if nav is None and per_share:  # the label says the measure the figure is made of
+        nav = (_recorded(analysis, "nav_per_share", last) or {}).get("entry")
     label = "Precio / valor neto de los activos, según la empresa"
     if nav:
         appraised = f"; tasación de {nav['appraiser']}" if nav.get("appraiser") else ""
         label += f" ({BASIS_NAMES[nav['basis']]}{appraised})"
-    all_holders = nav is not None and nav["holders"] == "all"
+    all_holders = not per_share and nav is not None and nav["holders"] == "all"
 
     cost = _recorded(analysis, "average_debt_cost", last)
     due = _recorded(analysis, "debt_due_3y", last)
     total = _recorded(analysis, "total_debt", last)
     due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if due and total else []
     rows = [
-        _said(label, "times_two", market["price_nav"], *([MINORITIES_NOTE] if all_holders else [])),
+        _said(label, "times_two", price_nav, *([MINORITIES_NOTE] if all_holders else []),
+              *(_price_nav_notes(price_nav, last, ratio) if has_value(price_nav) else [])),
         _said("Deuda neta / valor de los inmuebles, según la empresa", "pct", printed("ltv")),
         _said("Deuda neta / resultado operativo sin tasaciones, negocios conjuntos ni ventas de "
               "inmovilizado", "net_times", computed("net_debt_operating_result")),
@@ -335,12 +368,13 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     return rows
 
 
-def key_rows(analysis: dict[str, Any],
-             money: Callable[[dict[str, Any]], str] | None = None) -> list[Choice]:
+def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,
+             ratio: Callable[[Any], str] | None = None) -> list[Choice]:
     """The rows of the key-figures table, in order, each one chosen from its measures. A property company
-    has a first page of its own, whose footnotes need ``money``."""
+    has a first page of its own, whose footnotes need ``money`` and ``ratio``."""
     if analysis.get("real_estate"):
-        return real_estate_rows(analysis, money or (lambda cell: str(cell["value"])))
+        return real_estate_rows(analysis, money or (lambda cell: str(cell["value"])),
+                                ratio or (lambda value: f"{value}x"))
     last = str(analysis["latest_balance"]["fiscal_year"])
     series, avg = analysis.get("series") or {}, analysis.get("averages") or {}
     yields = (analysis.get("market") or {}).get("yields") or {}
