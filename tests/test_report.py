@@ -2038,7 +2038,7 @@ def test_the_leases_of_the_interim_balance_are_said_of_it():
 
 
 def key_world(shares):
-    analysis = analysis_stub()
+    analysis = summary_stub()
     analysis["market"]["shares"] = shares
     analysis["latest_balance"] = {"fiscal_year": 2023, "period_end": "2025-12-31"}
     return analysis
@@ -2049,9 +2049,11 @@ def test_the_first_page_says_once_that_its_yields_on_ev_set_a_later_count_agains
     said = DEBT_DATE[2].lower() + DEBT_DATE[3:]
     (number,) = re.findall(rf"- \[(\d+)\] {re.escape(said)}$", page, re.MULTILINE)
     yields = [line for line in page.splitlines() if line.startswith("| Rentabilidad FCF")]
-    assert len(yields) == 2 and all(f"[{number}]" in line for line in yields)
+    assert len(yields) == 2
+    with_figure, gap = yields  # only the one with a figure has two dates to speak of
+    assert f"[{number}]" in with_figure and f"[{number}]" not in gap
     assert f"[{number}]" not in "".join(line for line in page.splitlines()
-                                        if line.startswith("| ") and line not in yields)
+                                        if line.startswith("| ") and line != with_figure)
 
 
 def test_the_first_page_says_nothing_of_a_cover_count():

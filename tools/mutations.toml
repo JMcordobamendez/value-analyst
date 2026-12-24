@@ -37473,3 +37473,11 @@ old = '*_ev_dates_line({"market": market}, ev_based, latest["balance_sheet"]["da
 new = ''
 tests = ["tests/test_report.py"]
 note = "the latest market table does not say the two dates"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'two_dates and has_value(choice.cell) and measures'
+new = 'two_dates and measures'
+tests = ["tests/test_report.py"]
+note = "a yield with no figure speaks of two dates"
