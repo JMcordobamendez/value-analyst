@@ -5124,8 +5124,8 @@ note = "a valued flow without its length is read as if it were placed"
 [[mutation]]
 task = 16
 file = "src/valor/report.py"
-old = '''f"Sin dato en ningún año: {'; '.join(omitted)}"'''
-new = '''f"Sin dato en ningún año: {', '.join(omitted)}"'''
+old = '''NO_FIGURE_LINE.format(rows="; ".join(omitted))'''
+new = '''NO_FIGURE_LINE.format(rows=", ".join(omitted))'''
 tests = ["tests/test_report.py"]
 note = "omitted lines are split by commas that labels contain"
 
@@ -25658,10 +25658,10 @@ note = "a cell that is not there counts as short history"
 [[mutation]]
 task = "p8-4"
 file = "src/valor/report.py"
-old = '''    if not kept or len(kept) == len(entries):'''
-new = '''    if len(kept) == len(entries):'''
+old = '''    if len(kept) == len(entries):'''
+new = '''    if not kept or len(kept) == len(entries):'''
 tests = ["tests/test_short_history.py"]
-note = "a table may lose every row"
+note = '''a table whose rows are all short of history keeps them'''
 
 [[mutation]]
 task = "p8-4"
@@ -25700,7 +25700,7 @@ note = "a row short of meaningful years counts as short history"
 [[mutation]]
 task = "p8-4"
 file = "src/valor/report.py"
-old = '''    if not kept or len(kept) == len(entries):'''
+old = '''    if len(kept) == len(entries):'''
 new = '''    if len(kept) <= 1 or len(kept) == len(entries):'''
 tests = ["tests/test_short_history.py"]
 note = "a table with one row alive keeps its short-history rows"
@@ -36008,8 +36008,8 @@ note = "an empty row counts as short history"
 [[mutation]]
 task = "p8-4"
 file = "src/valor/report.py"
-old = "                 [*by_rule(refused), *closing, STDEV_NOTE, *basis_extra(years, analysis)])"
-new = "                 [*by_rule(refused), STDEV_NOTE, *basis_extra(years, analysis)])"
+old = '''[*by_rule(refused), *closing, *without,'''
+new = '''[*by_rule(refused), *without,'''
 tests = ["tests/test_short_history.py"]
 note = "the stability table drops its closing line"
 
@@ -36032,8 +36032,17 @@ note = "the amount is never checked against the quotations"
 [[mutation]]
 task = "p9-11"
 file = "src/valor/report.py"
-old = "        extra += by_rule(refused) + closing\n        if name == \"metrics_cash\":\n            extra += contrast_line(analysis)\n        if name in REVENUE_TABLES:\n            extra += basis_extra((int(y) for y in years), analysis)"
-new = "        extra += by_rule(refused)\n        if name == \"metrics_cash\":\n            extra += contrast_line(analysis)\n        if name in REVENUE_TABLES:\n            extra += basis_extra((int(y) for y in years), analysis)\n        extra += closing"
+old = '''        extra += by_rule(refused) + closing + without
+        if name == "metrics_cash":
+            extra += contrast_line(analysis)
+        if name in REVENUE_TABLES:
+            extra += basis_extra((int(y) for y in years), analysis)'''
+new = '''        extra += by_rule(refused) + without
+        if name == "metrics_cash":
+            extra += contrast_line(analysis)
+        if name in REVENUE_TABLES:
+            extra += basis_extra((int(y) for y in years), analysis)
+        extra += closing'''
 tests = ["tests/test_short_history.py"]
 note = "the closing line goes after the accounting basis lines"
 
@@ -36592,8 +36601,8 @@ note = "a record takes a text of any length"
 [[mutation]]
 task = "re-10"
 file = "src/valor/keyfigures.py"
-old = '''_said(label, "times_two", market["price_nav"]'''
-new = '''_said(label, "times", market["price_nav"]'''
+old = '''_said(label, "times_two", price_nav'''
+new = '''_said(label, "times", price_nav'''
 tests = ["tests/test_acceptance_real_estate.py"]
 note = "price over net asset value with one decimal on the first page"
 
@@ -37481,3 +37490,45 @@ old = 'two_dates and has_value(choice.cell) and measures'
 new = 'two_dates and measures'
 tests = ["tests/test_report.py"]
 note = "a yield with no figure speaks of two dates"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''if c and c.get("reason"):
+            template, named'''
+new = '''if c and c.get("reason") not in (None, *PLAIN_ABSENCE):
+            template, named'''
+tests = ["tests/test_report.py"]
+note = "a plain absence is dropped with its row"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''elif len(found) > 1 and held:'''
+new = '''elif False:'''
+tests = ["tests/test_report.py"]
+note = "two reasons of a row lose their years"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''elif len(found) > 1 and held:'''
+new = '''elif held:'''
+tests = ["tests/test_report.py"]
+note = "one reason says years it does not need"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''omitted.setdefault(_why_no_figure(cells, years, first_year), []).append(label)'''
+new = '''omitted.setdefault(f"{label}", []).append(label)'''
+tests = ["tests/test_report.py"]
+note = "rows of one reason are not named together"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''*([STDEV_NOTE] if rows else []),'''
+new = '''STDEV_NOTE,'''
+tests = ["tests/test_report.py"]
+note = "the deviation note is printed with no row"
