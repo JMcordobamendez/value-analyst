@@ -307,6 +307,24 @@ NORMALISED_CASH_ROWS = ("fcf_normalised", "fcf_normalised_before_leases", "fcf_n
                         "fcf_normalised_total_capex_before_leases")
 
 
+LEASE_LINES = ("lease_current", "lease_noncurrent")
+NO_LEASES_NOTE = "la empresa no etiqueta sus arrendamientos: se cuentan como 0, y puede tenerlos"
+
+
+def _no_lease_line(cell: dict[str, Any]) -> bool:
+    """In some year of the figure the filer tags neither lease line, so the zero may hide real leases: naming
+    two lines «tratada como 0» would read as if they had been looked at and found empty. Not when the debt
+    already holds the leases."""
+    found: dict[str, set[str]] = {}
+    for note in cell.get("notes", ()):
+        if note.startswith(ASSUMED_ZERO):
+            line, _, year = note[len(ASSUMED_ZERO):].partition("@")
+            if line in LEASE_LINES:
+                found.setdefault(year, set()).add(line)
+    return "leases_inside_debt" not in cell.get("notes", ()) and any(
+        len(lines) == len(LEASE_LINES) for lines in found.values())
+
+
 def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool = False,
            unit: str = "") -> str:
     """One cell: the number in Spanish format and its mark, or ``—`` and a footnote. A value the
@@ -324,9 +342,14 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
     if bridge and any(line in ADJUSTMENT_LINES for line in lines):  # the terms of the bridge: said once
         text += f" [{notes.ref(BRIDGE_ZEROS_NOTE)}]"
         lines = [line for line in lines if line not in ADJUSTMENT_LINES]
+    untagged = _no_lease_line(cell)
+    if untagged:
+        lines = [line for line in lines if line not in LEASE_LINES]
     zeros = list(dict.fromkeys(name_es(line) for line in lines))  # two ids of one line are named once
     if zeros:  # a zero the engine put in where the filer gave nothing: said, never plain
         text += f" [{notes.ref('tratada como 0: ' + '; '.join(zeros))}]"  # labels carry commas
+    if untagged:
+        text += f" [{notes.ref(NO_LEASES_NOTE)}]"
     if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a payment: judged, and said
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed

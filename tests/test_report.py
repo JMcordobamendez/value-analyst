@@ -607,8 +607,7 @@ def test_an_untagged_lease_principal_with_finance_leases_is_explained_beside_the
     assert figure(cell(3_000_000, "✓EJ"), "millions", Notes()) == "3,0 ✓EJ"
 
 
-LEASE_ZEROS = ("tratada como 0: Pasivos por arrendamiento corrientes (financieros en US GAAP); "
-               "Pasivos por arrendamiento no corrientes (financieros en US GAAP)")
+LEASE_ZEROS = "la empresa no etiqueta sus arrendamientos: se cuentan como 0, y puede tenerlos"
 
 
 def test_a_figure_completed_with_an_assumed_zero_says_so_beside_its_mark():
@@ -1935,3 +1934,28 @@ def test_the_stability_table_drops_a_row_with_no_figure_and_names_it():
     text = stability_table({"stability": {"revenue_growth": some, "ebit_margin": none, "roic": none},
                             "series": {}})
     assert "| Margen EBIT" not in text and "- Sin dato en ningún año: Margen EBIT; ROIC" in text
+
+
+def test_the_untagged_leases_are_said_apart_from_the_other_assumed_zeros():
+    notes = Notes()
+    assert figure(zero_cell("st_debt", "lease_current", "lease_noncurrent"), "millions", notes) == (
+        "0,0 ✓J [1] [2]")
+    assert notes.items == ["tratada como 0: Deuda financiera a corto plazo", LEASE_ZEROS]
+
+
+@pytest.mark.parametrize("zeros", [
+    ["assumed_zero:lease_current@2023"],  # the other lease line is tagged
+    ["assumed_zero:lease_current@2022", "assumed_zero:lease_noncurrent@2023"],  # in no year both
+])
+def test_a_company_that_tags_one_lease_line_is_not_said_to_tag_none(zeros):
+    notes = Notes()
+    figure(cell("5", "✓J") | {"notes": zeros}, "plain", notes)
+    assert len(notes.items) == 1 and notes.items[0].startswith("tratada como 0: Pasivos por arrendamiento")
+
+
+def test_leases_that_are_inside_the_debt_are_not_said_to_be_missing():
+    notes = Notes()
+    cell_ = zero_cell("lease_current", "lease_noncurrent")
+    cell_["notes"] = [*cell_["notes"], "leases_inside_debt"]
+    figure(cell_, "millions", notes)
+    assert LEASE_ZEROS not in notes.items
