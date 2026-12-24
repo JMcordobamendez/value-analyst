@@ -196,7 +196,7 @@ def test_the_summary_of_a_property_company_and_its_untagged_leases():
     summary = flat(SKILL / "references" / "writing.md", "## The summary", "Three rules for the prose")
     assert "up to twelve rows" in summary and "only with a quote" in summary
     text = flat(REFERENCES["property-owner"])
-    assert "«tratada como 0»" in text and "note of leases" in text
+    assert "reads no lease liability it counts 0" in text and "note of leases" in text
 
 
 def test_a_property_company_is_reported_without_peers_and_section_8_is_still_written():
