@@ -190,8 +190,9 @@ _SAME_TITLE = re.compile(
 _RATIO_ROW = re.compile(r"(?i)(?<![^\W\d_])(?:ltv|ratio|margin|margen|rate|tasa|tipo|yield|occupancy|"
                         r"ocupación|percentage|porcentaje|roe|roce|roic|price|precio|cotización|nominal|par\svalue)(?![^\W\d_])")
 _DERIVATIVE = re.compile(r"(?i)deriva|swap|hedg|cobertura")
-_COUNT_ROW = re.compile(r"(?i)^\W*(?:(?:average|total|media|weighted\saverage)\s)*(?:number\sof|número\sde|"
-                        r"n[.º°]+\sde|rsus|employees|empleados|shares\sin\sissue|headcount|plantilla|weighted\saverage)(?![^\W\d_])")
+_COUNT_ROW = re.compile(r"(?i)^\W*(?:(?:average|total|media|weighted\saverage)\s)*(?:number\sof|"
+                        r"número\s(?:medio\s(?:ponderado\s)?)?de|n[.º°]+\sde|rsus|employees|empleados|"
+                        r"shares\sin\sissue|headcount|plantilla|weighted\saverage)(?![^\W\d_])")
 _IN_PROSE = re.compile(r"(?i)(?<![^\W\d_])(?:of|to|by|for|from|at|was|were|is|than|de|a|por|en|fue|fueron"
                        r"|son)\s$")
 _GOES_ON_IN_PROSE = re.compile(r"[,.;]?\s[a-záéíóúñ]")
