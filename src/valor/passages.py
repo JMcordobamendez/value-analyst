@@ -203,6 +203,7 @@ class Figure:
     currency: str | None
     physical: str | None
     year: bool  # four bare digits that read as a year
+    noun: bool  # it counts things («acciones», «empleados»)
 
 
 def _invisible(c: str) -> bool:
@@ -251,7 +252,7 @@ def figure_in(before: str) -> tuple[Figure | None, str]:
     year = bool(re.fullmatch(r"199[0-9]|20[0-9][0-9]|2100", number)) and not m["multiplier"]
     return Figure(m.start(), before[m.start():].rstrip(), -value if m["sign"] else value, len(fraction),
                   kind, _MULTIPLIERS.get(m["multiplier"], 0), _CURRENCIES.get(m["currency"]),
-                  m["physical"], year), ""
+                  m["physical"], year, bool(m["noun"])), ""
 
 
 # ---- what the source prints --------------------------------------------------------------------------
@@ -259,13 +260,16 @@ def figure_in(before: str) -> tuple[Figure | None, str]:
 SCALES = {"unidades": ("amount", 0), "miles": ("amount", 3), "millones": ("amount", 6),
           "miles de millones": ("amount", 9), "%": ("percent", 0), "veces": ("times", 0),
           "puntos básicos": ("points", 0)}
+# How a passage says its number is a ratio, when the unit is not beside the number (a column heading).
+_RATIOS = {"percent": r"%|(?<![a-z])(?:per ?cent|por ciento)(?![a-z])", "times": r"(?<![a-z])(?:x|times|veces|multiple)(?![a-z])",
+           "points": r"(?<![a-z])(?:bps?|pbs?)(?![a-z])|basis points|puntos básicos"}
 _PRINTED = re.compile(r"(?P<open>\()?(?P<minus>[-−])?(?P<body>[0-9]+(?:[.,][0-9]+)*)\)?%?")
 _CUR = r"(?:us\$|€|\$|£|¥|eur(?![a-z])|usd|gbp|chf|jpy)"
 _FAMILY = {"us$": "USD", "$": "USD", "usd": "USD", "€": "EUR", "eur": "EUR", "£": "GBP", "gbp": "GBP",
            "¥": "JPY", "jpy": "JPY", "chf": "CHF"}
 _WORD_SCALES = ((r"billones|billón", 12),
                 (r"miles de millones|mil millones|millardos?|billions?|bn", 9),
-                (r"millions?|millones|millón|mn", 6), (r"thousands?|miles|mil", 3))
+                (r"millions?|millones|millón|mill\.?|mln|mio|mn|mm", 6), (r"thousands?|miles|mil", 3))
 
 
 def readings(body: str) -> list[tuple[Decimal, int, str, str]]:
@@ -313,6 +317,8 @@ def _sign(hay: str, x: int, y: int) -> bool | None:
     ``None`` when it cannot be told (a lone dash may be an empty cell, a bracket may open an aside)."""
     left, right = hay[max(0, x - 24):x], hay[y:y + 24]
     bare = re.sub(rf"(?:\s*{_CUR})*\s*$", "", left)
+    if bare.endswith(("<", ">", "~", "≤", "≥", "±")):  # a bound: it would be lost
+        return None
     tail = re.sub(rf"^(?:\s*(?:%|x(?![a-z])|bps?(?![a-z])|{_CUR}))*\s*", "", right)
     if bare.endswith("("):
         return True if tail.startswith(")") else None
@@ -331,12 +337,15 @@ def _beside(hay: str, x: int, y: int) -> tuple[str | int | None, str | None]:
     currency = _FAMILY[before[1]] if before else None
     rest = hay[y:y + 40].lstrip()
     rest = rest.removeprefix(")").lstrip()
+    if short := re.match(rf"(mm|mn|m|k)\s*({_CUR})(?![a-z])", rest):  # «290 M€», «290 MEUR»
+        return (3 if short[1] == "k" else 6), _FAMILY[short[2]]
     if found := re.match(rf"({_CUR}|euros?(?![a-z])|dollars?(?![a-z]))\s*", rest):
         word = found[1]
         currency = _FAMILY.get(word) or ("EUR" if word.startswith("euro") else "USD")
         rest = rest[found.end():]
-    for pattern, unit in ((r"%|per ?cent|por ciento", "percent"), (r"(?:x|times|veces)(?![a-z])", "times"),
-                          (r"(?:bps?|basis points|pbs?)(?![a-z])", "points")):
+    for pattern, unit in ((r"%|(?:per ?cent|por ciento)(?![a-z])", "percent"), (r"(?:x|times|veces)(?![a-z])", "times"),
+                          (r"(?:bps?|basis points|pbs?)(?![a-z])", "points"),
+                          (r"pp(?![a-z])|p\.p\.|percentage points?|puntos porcentuales", "pp")):
         if re.match(pattern, rest):
             return unit, currency
     for pattern, exponent in _WORD_SCALES:
@@ -463,7 +472,7 @@ def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | 
         return Problem("passage_source_unit", "the source prints that number with different units where "
                        "this passage occurs: quote a longer stretch that occurs once"), figure
     unit, currency = next(iter(beside))
-    said = {"percent": ("percent", 0), "times": ("times", 0), "points": ("points", 0)}.get(unit)
+    said = (unit, 0) if isinstance(unit, str) else None
     if isinstance(unit, int):
         said = ("amount", unit)
     if said and said != (kind, exponent) or currency and kind != "amount":
@@ -472,10 +481,15 @@ def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | 
     if currency and figure.currency and currency != figure.currency:
         return Problem("passage_currency", f"the source prints that number in {currency}, the note writes "
                        f"{figure.currency}"), figure
+    if unit is None and kind in _RATIOS and not re.search(_RATIOS[kind], wanted):
+        return Problem("passage_source_unit", f"neither beside that number nor anywhere in the passage does "
+                       f"the source say it is a «{marker.scale}»: quote the stretch that says so"), figure
+    if currency and figure.noun:
+        return Problem("passage_unit", f"the source prints money, and {figure.text!r} counts things"), figure
     negative = next(iter(signs))
     if len(signs) > 1 or negative is None:
         return Problem("passage_sign", "it cannot be told whether the source prints that number negative (a "
-                       "bracket or a dash beside it): quote a place that prints it plainly"), figure
+                       "bracket, a dash or a bound beside it): quote a place that prints it plainly"), figure
     if (printed["open"] or printed["minus"]) and not negative:
         return Problem("passage_sign", "the source does not print that number in brackets nor with a "
                        "minus"), figure

@@ -282,6 +282,55 @@ def test_a_passage_without_a_figure_supports_a_sentence(world):
     assert "citation_quote_too_short" in codes(world, f"Son el mayor. {mark('Net income of offices')}")
 
 
+def only(tmp_path, page):
+    """A run whose one document says ``page`` on its page 1."""
+    path = tmp_path / "one.txt"
+    data = f"{page}\fend".encode()
+    path.write_bytes(data)
+    entry = {"id": DOC, "kind": "pdf_report", "text_path": str(path),
+             "text_sha256": hashlib.sha256(data).hexdigest()}
+    return {**run(), "documents": [entry]}
+
+
+def one(tmp_path, page, figure, printed, scale):
+    text = f"Son {figure} {mark(page, printed, scale, 'p. 1')}."
+    return codes(only(tmp_path, page), text)
+
+
+@pytest.mark.parametrize("tail", ["mm", "mn", "mln", "mio", "mill.", " M€", "M EUR", "MEUR", " MM$"])
+def test_a_scale_written_short_beside_the_number_is_read(tmp_path, tail):
+    page = f"Rental income 290.0{tail}" if "€" in tail or "U" in tail or "$" in tail \
+        else f"Rental income €290.0{tail}"
+    assert "passage_source_unit" in one(tmp_path, page, "290,0 mil EUR", "290.0", "miles")
+
+
+@pytest.mark.parametrize("page", ["Margin change of 1.5pp", "Margin change of 1.5 percentage points",
+                                  "Variación de 1.5 puntos porcentuales"])
+def test_percentage_points_are_no_scale_of_the_list(tmp_path, page):
+    for figure, scale in (("1,5 %", "%"), ("1,5", "unidades")):
+        assert "passage_source_unit" in one(tmp_path, page, figure, "1.5", scale)
+
+
+@pytest.mark.parametrize("sign", ["<", ">", "~", "≤", "≥", "±"])
+def test_a_bound_printed_by_the_source_is_not_lost(tmp_path, sign):
+    assert "passage_sign" in one(tmp_path, f"Vacancy rate {sign}5% today", "5 %", "5", "%")
+
+
+@pytest.mark.parametrize("figure,scale", [("162 %", "%"), ("162x", "veces"), ("162 pb", "puntos básicos")])
+def test_a_bare_number_is_not_a_ratio_unless_the_passage_says_so(tmp_path, figure, scale):
+    assert "passage_source_unit" in one(tmp_path, "Net income 82, 162, 563", figure, "162", scale)
+
+
+def test_a_ratio_of_a_column_the_passage_names_passes(tmp_path):
+    assert one(tmp_path, "Occupancy (%) offices 94.5 retail", "94,5 %", "94.5", "%") == []
+
+
+@pytest.mark.parametrize("noun", ["acciones", "empleados"])
+def test_money_is_not_counted_as_things(tmp_path, noun):
+    page = "Rental income of €290.0 million"
+    assert "passage_unit" in one(tmp_path, page, f"290,0 millones de {noun}", "290.0", "millones")
+
+
 def test_three_figures_of_one_row_print_one_label(world):
     note = (f"Oficinas 290,0 M EUR {mark(ROW, '289,972', 'miles')}, comercial 126,6 M EUR "
             f"{mark(ROW, '126,592', 'miles')} y otra 290 M EUR {mark(ROW, '289,972', 'miles')}.")
