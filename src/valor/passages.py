@@ -537,7 +537,7 @@ def _figure_problem(seen: Seen, source: Source, cache: dict) -> tuple[Problem | 
                        "with %, x with veces, pb with puntos básicos, an amount or a physical unit with a "
                        "scale of amounts"), figure
     after = re.match(rf"\s+(?:de\s+)?({any_of(THINGS)})(?!\w)", seen.after)
-    noun = figure.noun or (after[1] if after else "")
+    noun = figure.noun or (after[1] if after and not figure.currency else "")
     possible = values(body, style, kind != "amount")
     whole = all(places == 0 for _, places in possible)
     for one in found:  # wherever the passage occurs, the source says so

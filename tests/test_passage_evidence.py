@@ -822,6 +822,26 @@ def test_an_exception_that_names_no_share_is_not_of_the_shares(tmp_path):
     assert right == [] and "passage_source_unit" in wrong
 
 
+@pytest.mark.parametrize("after", [" de inmuebles", " de acciones", " en acciones", ""])
+def test_an_amount_of_money_spent_on_things_is_money(tmp_path, after):
+    """«6.153,6 M EUR [dato] de inmuebles»: the noun after the marker says what the money is of."""
+    page = "Thousands of euros\nRental income\n%\nMadrid\n247,639\n46%\n6,153,629\n51%"
+    row = "Madrid 247,639 46% 6,153,629 51%"
+    assert codes(tmp_path, page, "6.153,6 M EUR", "6,153,629", "miles", row, after=after) == []
+    assert "passage_source_unit" in codes(tmp_path, page, "6.153.629 M EUR", "6,153,629", "millones", row,
+                                          after=after)
+
+
+@pytest.mark.parametrize("row,printed,written", [
+    ("Número medio ponderado de acciones en circulación 18.392.117", "18.392.117", "18.392.117"),
+    ("Número medio de acciones propias 156.789", "156.789", "156.789")])
+def test_an_average_number_of_shares_is_not_money_of_its_table(tmp_path, row, printed, written):
+    page = f"(Miles de euros)\n2024 2023\nResultado neto 23.541 20.100\n{row}"
+    money, shares = told(tmp_path, page, row, printed, (f"{written} miles de EUR", "miles"),
+                         (f"{written} acciones", "unidades"), rest=ES)
+    assert "passage_source_unit" in money and shares == []
+
+
 def test_shares_left_out_of_the_scale_are_in_units_whatever_another_table_says(tmp_path):
     page = "(In millions, except share data)\nNumber of shares 15,812,547\n(In thousands)\nHomes 1,204"
     right, wrong = told(tmp_path, page, "(In millions, except share data) Number of shares 15,812,547",

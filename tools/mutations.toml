@@ -38317,3 +38317,19 @@ old = 'return anchor_unit(audited, anchor) is None or _corrected(audited, body, 
 new = 'return True'
 tests = ["tests/test_interrogation_cli.py"]
 note = "an anchor cut inside the mark is gone with its passage"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'número\s(?:medio\s(?:ponderado\s)?)?de|'
+new = 'número\sde|'
+tests = ["tests/test_passage_evidence.py"]
+note = "an average number of shares is a count"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'after[1] if after and not figure.currency else ""'
+new = 'after[1] if after else ""'
+tests = ["tests/test_passage_evidence.py"]
+note = "money of buildings is money, not a count of them"
