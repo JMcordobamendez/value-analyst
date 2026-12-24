@@ -161,7 +161,7 @@ unit = "per_share"
 group = "value"
 needs_definition = true
 effect = false
-read_by = "first page row 12"
+read_by = "metric price_nav; first page rows 1 and 12"
 
 [[measure]]
 id = "diluted_shares"

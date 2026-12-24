@@ -42,7 +42,10 @@ RULED_OUT = frozenset({
     # over a profit that holds them, or blind to distributions that are not dividends
     "payout", "dps_over_eps",
     # flows that take a development's or a building's spending for that of an ordinary business
-    "fcf_simple_before_leases", "accruals", "capex_revenue"})
+    "fcf_simple_before_leases", "accruals", "capex_revenue",
+    # changes of an EBIT and an earnings per share that hold the appraisals: they measure the revaluation
+    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
+    "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"})
 # the simple yields are shown, but those built on the flow before leases
 RULED_YIELDS = "fcf_simple_yield_conservative_"
 
@@ -203,13 +206,48 @@ def development_return(g: Grid, y: int) -> Val:
 
 
 def price_nav(g: Grid, y: int, m: mk.Market) -> Val:
-    """The market value over the net asset value the company prints; the note says when the value printed
-    has the minorities inside."""
-    entry = g.recorded("nav", y)
-    notes = ("nav_includes_minorities",) if entry and entry["holders"] == "all" else ()
-    detail = {k: entry[k] for k in ("basis", "appraiser", "holders")} if entry else {}
-    return calc(f"price_nav@{y}", lambda cap, nav: div(cap, nav, "nav"), m.cap, _measure(g, "nav", y),
-                notes=notes, detail=detail)
+    """The price against the net asset value. With the value per share of the company recorded for the year,
+    of the same basis, holders and appraiser as its total (or with no total), it is the price over it: that
+    sets one share against one share. The total over the market capitalisation mixes the shares of today with
+    the value of the balance, so it is used only when there is no such figure, and kept in ``detail`` with
+    both dates so the page can say what it would give."""
+    total = g.recorded("nav", y)
+    share = g.recorded("nav_per_share", y)
+    dates = {"nav_date": g.period_end(y), "count_date": (m.shares.detail or {}).get("as_of")}
+    by_total = calc(f"price_nav@{y}", lambda cap, nav: div(cap, nav, "nav"), m.cap, _measure(g, "nav", y),
+                    notes=("nav_includes_minorities",) if total and total["holders"] == "all" else (),
+                    detail={**{k: total[k] for k in ("basis", "appraiser", "holders")}, **dates}
+                    if total else {})
+    if share is None:
+        return by_total
+    split = m.guard == "share_count_check:jump"  # a split or bonus issue it knows of and does not adjust
+    unused = [*(_differences(total, share) if total else []), *(["split"] if split else [])]
+    if unused and total:  # the page says why the recorded value per share is left aside
+        return replace(by_total, detail={**by_total.detail, "per_share_unused": unused})
+    if split:
+        return missing(f"price_nav@{y}", f"per_share_refused:{m.guard}")
+    if m.shares.value is None:  # nothing says both count the same shares, or the price is one class's
+        return by_total
+    detail: dict[str, Any] = {**{k: share[k] for k in ("basis", "appraiser", "holders")}, **dates,
+                              "per_share": True}
+    per = _measure(g, "nav_per_share", y)
+    if by_total.value is not None and per.value:
+        implied = _measure(g, "nav", y).value / per.value
+        detail |= {"total": {"value": str(by_total.value), "mark": by_total.mark, "shares": str(implied)},
+                   "count": str(m.shares.value)}
+    return calc(f"price_nav@{y}", lambda price, nav: div(price, nav, "nav"), m.price,
+                _measure(g, "nav_per_share", y), detail=detail)
+
+
+def _differences(total: dict[str, Any], share: dict[str, Any]) -> list[str]:
+    """Why a value per share is another measure than its total, so not the one to set against the price; a
+    value per share is the owners' of the parent, so a total with the minorities is another measure."""
+    def name(entry: dict[str, Any]) -> str:
+        return " ".join(str(entry["appraiser"]).split()).casefold()
+
+    found = (("basis", total["basis"] != share["basis"]), ("appraiser", name(total) != name(share)),
+             ("minorities", total["holders"] != "parent"))
+    return [cause for cause, differs in found if differs]
 
 
 def operating_yield(g: Grid, y: int, m: mk.Market) -> Val:
@@ -291,7 +329,9 @@ def rule_out(out: dict[str, Any]) -> None:
 
 
 def rule_out_lines(lines: dict[str, dict[str, Any]]) -> None:
-    """The same rule over the lines of a latest period (``latest.comparison``): its margins."""
+    """The same rule over the lines of a latest period (``latest.comparison``): its margins, and the change of
+    its EBIT, whose two amounts stay."""
+    _ruled(lines["ebit"], "change")
     for name, cells in lines.items():
         if name in RULED_OUT:
             for side in cells:

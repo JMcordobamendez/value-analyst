@@ -3,3 +3,5 @@
 One file per decision, numbered. Each one states the question, the evidence (with the command
 that produced it and the date), the decision, and what it changes in later plans. A decision is
 only final when its file is committed.
+
+- [0019 — A passage that supports the prose without being the prose](0019-passages.md)

@@ -427,17 +427,25 @@ páginas sin cambiar ninguna cifra de las tablas.
 - Un juicio que acaba una línea del Markdown con la frase sin terminar, o seguido de «).», aún la parte en dos.
 
 **Visto al hacer la nota de Merlin (2026-12-23; ninguno deja pasar una cifra mala):**
-- **El recuento de acciones se llama siempre «informe anual»** (`report.py`, línea «Acciones», y `official_share_count`
-  en `reasons.py`), aunque salga de un informe semestral. La nota tuvo que desmentirlo en el texto, y costó dos
-  preguntas y sus jueces.
-- **El precio / valor neto mezcla fechas** si hubo una ampliación entre el balance y el recuento: 0,81x con el total de
-  diciembre, frente a 0,74x con el valor neto por acción de la misma fecha. La tarjeta de la primera página no lo avisa.
-- La nota no dice en el texto que los arrendamientos salen como cero por falta de etiqueta (ver la sección 8).
-- El rechazo de una cita no dice en qué difiere ni en qué página está el texto.
 - La skill no destaca que la copia del juez se rehace tras cada corrección: los primeros jueces leyeron la vieja.
 - `judge-brief` no acepta el archivo de la corrida; `gaps` y `report-tables` imprimen miles de líneas.
 - La importación de PDF no explica por qué descarta cifras (2018 y junio de 2026 quedaron fuera de las tablas).
-- Nueve respuestas «no lo sé» seguidas de Fisher salen como nueve líneas iguales; bastaría una.
+- Las medidas copiadas de los informes solo cubren dos años: la tabla de inmuebles sale con columnas casi vacías.
+- Quedan páginas medio vacías cuando la tabla siguiente no cabe entera.
+
+**Hecho el 2026-12-24 (diseño `2026-12-24-readable-figures`, decisión 0019):** la marca `[dato: …]` permite escribir la
+cifra en español con el pasaje en el anexo; el rechazo de una cita dice en qué página está; los «no lo sé» seguidos salen
+una vez; el precio / valor neto se calcula por acción; los avisos de fechas distintas del VE; el recuento de acciones ya no se
+llama «informe anual»; las filas sin ningún dato salen nombradas bajo la tabla con su motivo.
+
+**Queda de ese trabajo:**
+- La tabla que compara empresas no dice la fecha del recuento de acciones registrado cuando es posterior al balance
+  (`_compare_lines` en `report.py`); la tabla de mercado y la primera página sí.
+- Tras una ampliación liberada o una partición sin declarar, el precio / valor neto por acción sale mal; la nota al pie avisa
+  y da la cifra con el total, pero el titular es el otro.
+- La máquina no sabe si la cifra de un `[dato]` es la de la fila, la columna y el año que dice la frase: lo miran los
+  auditores (límites en la decisión 0019).
+- Unas 200 filas de `tools/mutations.toml` ya no encuentran su texto en el código, de trabajos anteriores.
 
 ## Pruebas con empresas reales
 

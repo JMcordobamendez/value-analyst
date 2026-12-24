@@ -127,8 +127,9 @@ def test_the_balance_line_of_the_market_table_names_a_drawn_simple_yield():
 
 def test_the_paid_cover_row_comes_right_after_todays_cover_and_its_note_before_the_funds_note():
     stub = metrics_stub()
+    stub["fiscal_years"] = [2022, 2023]  # today's cover needs a figure in one year to stay in the table
+    stub["series"]["solidity"]["interest_cover"] = {"2022": cell("2.5"), "2023": cell(None, reason=GAP)}
     stub["series"]["solidity"]["interest_cover_paid"] = {"2023": cell("7", "✓J")}
-    stub["series"]["solidity"]["interest_cover"]["2023"] = cell(None, reason=GAP)
     stub["series"]["solidity"]["client_float"] = {"2023": cell("-1")}
     text = metrics_tables(stub)["metrics_solidity"]
     rows = [line.split(" | ")[0].lstrip("| ") for line in text.splitlines() if line.startswith("| ")]

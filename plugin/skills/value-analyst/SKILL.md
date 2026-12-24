@@ -20,6 +20,8 @@ everything: "no lo sé" is always better than a figure or a judgement without ev
    a stored filing or the id of a stored web snapshot (`valor snapshot`); `<place>` is `p. N` for a
    PDF, the section for a filing (`Item 1A`, the heading text). A source you cannot store cannot be
    quoted, only linked as context. The page prints the name of the source, not its id: step 10.
+   A figure or a fact of a source that needs no literal wording is said in the prose, with its passage
+   behind it in a `[dato: ...]` marker (`references/writing.md`).
 4. **Every judgement carries its marker** `[juicio: <key>=<value>; fuentes: <ids>]` with the
    qualifiers the evidence asks for («evidencia débil», «según la empresa», «fuente antigua»,
    `muestra=N`). The keys, values and the evidence rule are in `references/research.md`.

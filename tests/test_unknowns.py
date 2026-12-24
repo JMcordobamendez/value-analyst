@@ -208,8 +208,8 @@ def test_the_judgement_of_an_official_share_count_is_explained():
                 "market": {"shares": cell("5", notes=["official_share_count"]),
                            "ratios": {"per": cell("12", notes=["split_check_by_official_count"])}}}
     (block,) = unknowns_tables(analysis, {"lines": []}).values()
-    assert ("| acciones del recuento del informe anual registrado por la skill | Acciones | — | "
-            "official_share_count |") in block
+    assert ("| acciones del recuento registrado por la skill, leído en un informe publicado por la empresa "
+            "| Acciones | — | official_share_count |") in block
     assert ("| PER con la comprobación de partición hecha por el recuento oficial (valor share-count) "
             "| PER | — | split_check_by_official_count |") in block
 

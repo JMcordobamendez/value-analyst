@@ -5124,8 +5124,8 @@ note = "a valued flow without its length is read as if it were placed"
 [[mutation]]
 task = 16
 file = "src/valor/report.py"
-old = '''f"Sin dato en ningún año: {'; '.join(omitted)}"'''
-new = '''f"Sin dato en ningún año: {', '.join(omitted)}"'''
+old = '''NO_FIGURE_LINE.format(rows="; ".join(omitted))'''
+new = '''NO_FIGURE_LINE.format(rows=", ".join(omitted))'''
 tests = ["tests/test_report.py"]
 note = "omitted lines are split by commas that labels contain"
 
@@ -13173,7 +13173,7 @@ note = "any judgement marker excuses a withdrawn claim left in the note"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "    return unit is not None and squash(unit) not in squash(body)"
+old = "    return unit is not None and squash(_shown(unit)) not in squash(_shown(body))"
 new = "    return unit is not None"
 tests = ["tests/test_interrogation_cli.py"]
 note = "a correction elsewhere counts as made"
@@ -13181,7 +13181,7 @@ note = "a correction elsewhere counts as made"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "    left = [m.end() for m in SENTENCE_END.finditer(audited, start, found.start())]"
+old = "    left = [m.end() for m in SENTENCE_END.finditer(masked, start, found.start())]"
 new = "    left = []"
 tests = ["tests/test_interrogation_cli.py"]
 note = "the sentence of a correction starts at its paragraph"
@@ -13189,7 +13189,7 @@ note = "the sentence of a correction starts at its paragraph"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "    right = SENTENCE_END.search(audited, found.end() - 1, end)"
+old = "    right = SENTENCE_END.search(masked, found.end() - 1, end)"
 new = "    right = None"
 tests = ["tests/test_interrogation_cli.py"]
 note = "the sentence of a correction ends at its paragraph"
@@ -15070,7 +15070,7 @@ note = "final review I-2: the scale after a number in digits is a second finding
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "        if not unknown or squash(sentence) in squash(audited):"
+old = "        if not unknown or squash(_shown(sentence)) in squash(_shown(audited)):"
 new = "        if not unknown:"
 tests = ["tests/test_interrogation_cli.py"]
 note = "final review I-3: a no_lo_se marker the audited sentence already had withdraws the claim"
@@ -25658,10 +25658,10 @@ note = "a cell that is not there counts as short history"
 [[mutation]]
 task = "p8-4"
 file = "src/valor/report.py"
-old = '''    if not kept or len(kept) == len(entries):'''
-new = '''    if len(kept) == len(entries):'''
+old = '''    if len(kept) == len(entries):'''
+new = '''    if not kept or len(kept) == len(entries):'''
 tests = ["tests/test_short_history.py"]
-note = "a table may lose every row"
+note = '''a table whose rows are all short of history keeps them'''
 
 [[mutation]]
 task = "p8-4"
@@ -25700,7 +25700,7 @@ note = "a row short of meaningful years counts as short history"
 [[mutation]]
 task = "p8-4"
 file = "src/valor/report.py"
-old = '''    if not kept or len(kept) == len(entries):'''
+old = '''    if len(kept) == len(entries):'''
 new = '''    if len(kept) <= 1 or len(kept) == len(entries):'''
 tests = ["tests/test_short_history.py"]
 note = "a table with one row alive keeps its short-history rows"
@@ -36008,8 +36008,8 @@ note = "an empty row counts as short history"
 [[mutation]]
 task = "p8-4"
 file = "src/valor/report.py"
-old = "                 [*by_rule(refused), *closing, STDEV_NOTE, *basis_extra(years, analysis)])"
-new = "                 [*by_rule(refused), STDEV_NOTE, *basis_extra(years, analysis)])"
+old = '''[*by_rule(refused), *closing, *without,'''
+new = '''[*by_rule(refused), *without,'''
 tests = ["tests/test_short_history.py"]
 note = "the stability table drops its closing line"
 
@@ -36032,8 +36032,17 @@ note = "the amount is never checked against the quotations"
 [[mutation]]
 task = "p9-11"
 file = "src/valor/report.py"
-old = "        extra += by_rule(refused) + closing\n        if name == \"metrics_cash\":\n            extra += contrast_line(analysis)\n        if name in REVENUE_TABLES:\n            extra += basis_extra((int(y) for y in years), analysis)"
-new = "        extra += by_rule(refused)\n        if name == \"metrics_cash\":\n            extra += contrast_line(analysis)\n        if name in REVENUE_TABLES:\n            extra += basis_extra((int(y) for y in years), analysis)\n        extra += closing"
+old = '''        extra += by_rule(refused) + closing + without
+        if name == "metrics_cash":
+            extra += contrast_line(analysis)
+        if name in REVENUE_TABLES:
+            extra += basis_extra((int(y) for y in years), analysis)'''
+new = '''        extra += by_rule(refused) + without
+        if name == "metrics_cash":
+            extra += contrast_line(analysis)
+        if name in REVENUE_TABLES:
+            extra += basis_extra((int(y) for y in years), analysis)
+        extra += closing'''
 tests = ["tests/test_short_history.py"]
 note = "the closing line goes after the accounting basis lines"
 
@@ -36592,8 +36601,8 @@ note = "a record takes a text of any length"
 [[mutation]]
 task = "re-10"
 file = "src/valor/keyfigures.py"
-old = '''_said(label, "times_two", market["price_nav"]'''
-new = '''_said(label, "times", market["price_nav"]'''
+old = '''_said(label, "times_two", price_nav'''
+new = '''_said(label, "times", price_nav'''
 tests = ["tests/test_acceptance_real_estate.py"]
 note = "price over net asset value with one decimal on the first page"
 
@@ -37249,3 +37258,1361 @@ old = "\" ?[,.;:)](?!\\S)| +"
 new = "\" ?[,.;:)]| +"
 tests = ["tests/test_printrefs.py"]
 note = "the decimals after a judgement are printed joined to its bracket"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'leído en el informe publicado por la empresa'
+new = 'del informe anual'
+tests = ["tests/test_report.py"]
+note = "a count from an interim report is called the annual report's"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = '*(_differences(total, share) if total else []), '
+new = ''
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a value per share of another basis or appraiser is used"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = '("minorities", total["holders"] != "parent")'
+new = '("minorities", False)'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a total with the minorities counts as the measure of a value per share"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = 'split = m.guard == "share_count_check:jump"'
+new = 'split = False'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a known split does not keep the value per share out"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/metrics/real_estate.py"
+old = 'if m.shares.value is None:'
+new = 'if False:'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a value per share is set against the price with no share count, or of one class"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/keyfigures.py'
+old = 'if total and ratio(total["value"]) != ratio(cell["value"]):'
+new = 'if total:'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the total is said although it reads the same"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/keyfigures.py'
+old = 'and count_date > nav_date)'
+new = 'and count_date >= nav_date)'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a count of the balance date is said to mix two dates"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/keyfigures.py'
+old = 'if detail.get("source") != "annual_report_pdf":'
+new = 'if False:'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the cover's count is said to be later than the debt"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/keyfigures.py'
+old = 'count and debt and count > debt'
+new = 'count and debt and count >= debt'
+tests = ["tests/test_report.py"]
+note = "a count of the balance date is said to be later than the debt"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'if note is None or not any(cell and cell.get("value") is not None for _, cell in ev_rows):'
+new = 'if note is None:'
+tests = ["tests/test_report.py"]
+note = "the dates are said with no figure on EV"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'if any(c and c.get("value") is not None for c in cells):'
+new = 'if True:'
+tests = ["tests/test_report.py"]
+note = "a row with no figure stays as dashes"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'if len(kept) == len(entries):'
+new = 'if not kept or len(kept) == len(entries):'
+tests = ["tests/test_report.py"]
+note = "a table keeps its rows of short history when every row is one"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'if body := ["| "'
+new = 'if body := [""] + ["| "'
+tests = ["tests/test_report.py"]
+note = "a table with no row prints an empty header"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = '"ebit_yoy", "ebit_cagr3"'
+new = '"ebit_cagr3"'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the yearly change of EBIT of a property company is printed"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = '"eps_diluted_yoy", "eps_diluted_cagr3",'
+new = '"eps_diluted_cagr3",'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the yearly change of EPS of a property company is printed"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = '_ruled(lines["ebit"], "change")'
+new = 'pass'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the change of EBIT of the latest period is printed"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'neither = set.intersection(*found.values())'
+new = 'neither = set.union(*found.values())'
+tests = ["tests/test_report.py"]
+note = "one untagged lease line is said as no lease line"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'if "leases_inside_debt" in cell.get("notes", ()) or len(found)'
+new = 'if len(found)'
+tests = ["tests/test_report.py"]
+note = "leases inside the debt are said to be missing"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = "clean(pdf_why(str(e['why'])))"
+new = "clean(str(e['why']))"
+tests = ["tests/test_report_cli.py"]
+note = "a left-out year says why in English"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'clean(basis_evidence(event.get("evidence", "")))'
+new = 'clean(event.get("evidence", ""))'
+tests = ["tests/test_report_spanish.py"]
+note = "the evidence of IFRS 16 is printed in English"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = 'if periods <= neither}'
+new = '}'
+tests = ["tests/test_report.py"]
+note = "a year with one lease line read loses the name of the other"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'if later and Decimal(detail["count"]) > Decimal(total["shares"]):'
+new = 'if later:'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "fewer shares than the total implies are called bonus shares"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'if later and Decimal(detail["count"]) > Decimal(total["shares"]):'
+new = 'if Decimal(detail["count"]) > Decimal(total["shares"]):'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the caution is given with a count of the balance date"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'if later and "split" not in unused else []'
+new = 'if later else []'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the total after a split is said to mix two dates"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'return [*([UNUSED_NOTE.format(causes=causes)] if unused else []), *mixed]'
+new = 'return mixed'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the reason a value per share is left aside is dropped"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/metrics/real_estate.py"
+old = 'if unused and total:'
+new = 'if False:'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a value per share of another measure is used"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'if two_dates and has_value(choice.cell) and'
+new = 'if False and'
+tests = ["tests/test_report.py"]
+note = "the first page of a general company does not say the two dates of its yields on EV"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '*_ev_dates_line({"market": market}, ev_based, latest["balance_sheet"]["date"]),'
+new = ''
+tests = ["tests/test_report.py"]
+note = "the latest market table does not say the two dates"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'two_dates and has_value(choice.cell) and measures'
+new = 'two_dates and measures'
+tests = ["tests/test_report.py"]
+note = "a yield with no figure speaks of two dates"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''if c and c.get("reason"):
+            template, named'''
+new = '''if c and c.get("reason") not in (None, *PLAIN_ABSENCE):
+            template, named'''
+tests = ["tests/test_report.py"]
+note = "a plain absence is dropped with its row"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''elif len(found) > 1 and held:'''
+new = '''elif False:'''
+tests = ["tests/test_report.py"]
+note = "two reasons of a row lose their years"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''elif len(found) > 1 and held:'''
+new = '''elif held:'''
+tests = ["tests/test_report.py"]
+note = "one reason says years it does not need"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''omitted.setdefault(_why_no_figure(cells, years, first_year), []).append(label)'''
+new = '''omitted.setdefault(f"{label}", []).append(label)'''
+tests = ["tests/test_report.py"]
+note = "rows of one reason are not named together"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/report.py"
+old = '''*([STDEV_NOTE] if rows else []),'''
+new = '''STDEV_NOTE,'''
+tests = ["tests/test_report.py"]
+note = "the deviation note is printed with no row"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if marker.printed is not None and not _NAMES_A_ROW.search(UNIT.sub(" ", passage)):'
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a passage of bare numbers names no row"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if tiers.get(marker.document, (\"\",))[0] == \"D\":"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a forum must not back a figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if figure.value.is_signed() != negative:"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a sign lost"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if marker.printed is not None and (after := _AFTER.match(seen.after)):"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a unit after the marker"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if head and head[-1] not in _MAY_PRECEDE:"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "something glued before the figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if unicodedata.category(rest[-1])[0] == \"N\":"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "two numbers that read as one"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if any(_invisible(c) for c in before):"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "hidden characters before the figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if not seen.shown or"
+new = "if False or"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a marker in code or a table"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "                  and not BREAK.search(text, one.end, other.start))"
+new = "                  )"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a label left out across paragraphs"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "silent = (other is not None and (one.document, one.locator) == (other.document, other.locator)"
+new = "silent = (other is not None and one.document == other.document"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a label that hides another page"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "found.setdefault((marker.document, marker.locator, passage), (passage, marker, []))"
+new = "found.setdefault((len(found), passage), (passage, marker, []))"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a passage printed twice in the annex"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "    for line in annex_lines([one for one in seen if one.shown], labels):"
+new = "    for line in []:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the annex numbers are not counted"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = "            if None not in digits:\n"
+new = "            if False:\n"
+tests = ["tests/test_passages.py"]
+note = "the verified figure is claimed"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = "    _passages(live, run, result, counts, view, seen)\n"
+new = ""
+tests = ["tests/test_passages.py"]
+note = "the passages are checked"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/pdfreport.py"
+old = "summary, report = (inline(part) for part in preflight(text))"
+new = "summary, report = preflight(text)"
+tests = ["tests/test_passages.py"]
+note = "the page prints no passage where the marker is"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/printrefs.py"
+old = "and times[-2] <= len(COUNTS):"
+new = "and False:"
+tests = ["tests/test_passages.py"]
+note = "equal answers are counted once"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/printrefs.py"
+old = "ONE_LINE.fullmatch(out[-1].text)"
+new = "True"
+tests = ["tests/test_passages.py"]
+note = "answers apart are not one"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = "if len(numeric_tokens(m[\"quote\"])) >= ROW_NUMBERS:"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "a quoted row is warned of"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/citations.py"
+old = "        pages = _on_pages(source, pieces, cache)\n"
+new = "        pages = []\n"
+tests = ["tests/test_passages.py"]
+note = "where the quotation is"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if found != {figure.currency}:"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the currency of the note is the one of the source"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if found - {exponent}:"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the scale declared is the one of the source"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if not found and (exponent or figure.currency and not said.alone):'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a scale the source says nowhere"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if said.units and said.units != {unit} or figure.kind != \"physical\" and said.scale:"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a ratio or a physical unit is the one beside the number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if not said.units and (unit not in said.loose or said.scale is not None):"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a bare amount passed as a ratio"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'elif kinds - {"currency", "thing"} or ("thing" in kinds or said.shares) and figure.currency:'
+new = 'elif False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "megawatts or employees passed as money"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'elif not said.units and said.ratio:'
+new = 'elif False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a column of percentages passed as an amount"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "elif \"currency\" in kinds and noun:"
+new = "elif False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "money counted as things"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if len(signs) > 1 or negative is None:"
+new = "if negative is None:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "two places of the passage with different signs"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if len(signs) > 1 or negative is None:"
+new = "if len(signs) > 1:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a sign that cannot be told"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if (printed[\"open\"] or printed[\"minus\"]) and not negative:"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "brackets the source does not print"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "min(step / 2, exact * MOST_ROUNDED)"
+new = "step / 2"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "rounding moves a figure by 1 % at most"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if len(possible) != 1:"
+new = "if not possible:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a number that reads two ways"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if step < Decimal(1).scaleb(exponent - decimals):"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "more digits than the source"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if figure.year or YEAR.fullmatch(body):"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a year used as a figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "(_place(source, page, cache)[1] if page else ())"
+new = "()"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the page the marker names says the scale"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if word := _BEFORE.search(rest):"
+new = "if word := None:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a currency, a scale or a minus in words before the figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if rest[-1] in _SIGNLIKE or unicodedata.category(rest[-1]) in (\"So\", \"Sm\", \"Sc\", \"Sk\"):"
+new = "if rest[-1] in _SIGNLIKE:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "an arrow before the figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if seen.after[:1] not in _GLUE:"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "something glued after the marker"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "or quotes.count(\"«\") > quotes.count(\"»\")"
+new = "or False"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a marker inside a quotation left open"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "for m in MARKER.finditer(text) if not any(a <= m.start() < b for a, b in tables)]"
+new = "for m in MARKER.finditer(text)]"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a marker inside a table of the engine"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "if not any(x <= a < y for x, y in blocks):"
+new = "if True:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the tags of a table are not dropped as comments"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "in annex([one for one in seen if one.shown], labels):"
+new = "in annex(seen, labels):"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the annex holds no marker the page does not show"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "#|=<_]"
+new = "#|=<]"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a rule of underscores parts two paragraphs"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "(?![^\\[\\]\\n:;«»]*\\]\\()"
+new = ""
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a link whose label begins with «dato»"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "if len({u.said for u in run}) == len(run):"
+new = "if True:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the same unit twice in a row heads two columns"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "                    mine = []  #"
+new = "                    pass  #"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«5 € 6»: the unit is of the first"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "return [] if run[i].wordy else run[i:]"
+new = "return run[i:]"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a currency in words before a number heads its row"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if not _DATE.fullmatch(self.text[n.start:n.end])]'
+new = ']'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a year takes no unit"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'any(id(u) in same for u in run) or self._heads(run, left, right)'
+new = 'True'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a word of money in the prose is no heading"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "(g.excepted or g.currency in MINOR)"
+new = "(g.excepted)"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "no cents for an amount in millions"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "(g.excepted or g.currency in MINOR)"
+new = "(g.currency in MINOR)"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«except per share, in dollars» is not of the table"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if g.currency and not (scaled and (g.excepted or g.currency in MINOR))]'
+new = 'if g.currency]'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "no cents nor excepted currency for an amount in millions"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '''        elif not g.currency:
+            out.add'''
+new = '''        else:
+            out.add'''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«in millions of euros» is not of the staff"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if not g.excepted and not g.thing]'
+new = 'if not g.thing]'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«except shares, in thousands» is not of the money"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'sum(scales) if scales else 0 if full else None'
+new = 'sum(scales) if scales else None'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "an amount in full under a heading in millions"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "for pair in u.said} - taken"
+new = "for pair in u.said}"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the unit of another number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "if g.shaped and abs(g.start - number.start) <= NEAR)"
+new = "if g.shaped)"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a heading of another table, far away"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "or ratio):"
+new = "):"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a ratio of three decimals is no thousand"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '(here, _votes(document))'
+new = '(_votes(document), here)'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the document decides its style"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "self.text = text.translate(MINUSES)"
+new = "self.text = text"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the minus signs of Unicode"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "if not closed and number.right and"
+new = "if False and"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a remark in brackets is no negative"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "return True if closed else None"
+new = "return True"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a bracket that does not close at the number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "if re.match(r\"-(?![A-Za-z])\", text[number.end:number.end + 2]):"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a dash after the number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "not _GOES_ON.match(self.text, m.end())"
+new = "True"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the first half of a fraction or a range"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "and not _COMES_FROM.search(self.text[max(0, m.start() - 4):m.start()]))"
+new = "and True)"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the second half of a range"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "(True, f\"{_SPACED}|{_MARKED}\")"
+new = "(True, _MARKED)"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "half of a number parted by a blank"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'share = said.share is not None and not count'
+new = 'share = False'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "an amount per share under a heading in millions"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'or re.search(r",\s?$", left) and _ROW_CURRENCY.match(right))'
+new = ')'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«, euros» in the name of a row"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/citations.py"
+old = "pages[:PAGES_NAMED]"
+new = "pages"
+tests = ["tests/test_passages.py"]
+note = "five pages named at most"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/printrefs.py"
+old = "(?:&#?\\w+;|[^\\[\\]\\n;«»])*"
+new = "[^\\[\\]\\n;«»]*"
+tests = ["tests/test_passages.py"]
+note = "a place with an ampersand prints its label"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/printview.py"
+old = "edges = [0, *self.cuts, len(self.text)]"
+new = "edges = [0, len(self.text)]"
+tests = ["tests/test_passages.py"]
+note = "equal answers are merged tag by tag, as the page does"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/pdfcheck.py"
+old = "if cited and not any(ANNEX_TITLE in line.text for line in lines):"
+new = "if False:"
+tests = ["tests/test_passages.py"]
+note = "the annex is on the page"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/delivery.py"
+old = "URL.finditer(PASSAGE.sub(lambda m: \" \" * len(m[0]), prose))"
+new = "URL.finditer(prose)"
+tests = ["tests/test_check_delivery.py"]
+note = "an address inside a passage"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/cli.py"
+old = "                       warnings=[w.as_dict() for w in result.warnings])"
+new = "                       )"
+tests = ["tests/test_check_cli.py"]
+note = "a failed check says its warnings"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/interrogation.py"
+old = "return SOURCE_MARK.sub(lambda m: \"_\" * len(m[0]), text)"
+new = "return text"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the full stop of «p. 2» ends no sentence"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/interrogation.py"
+old = "return unit is not None and squash(_shown(unit)) not in squash(_shown(body))"
+new = "return unit is not None and squash(unit) not in squash(body)"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a new passage corrects nothing"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/interrogation.py"
+old = "if not unknown or squash(_shown(sentence)) in squash(_shown(audited)):"
+new = "if not unknown or squash(sentence) in squash(audited):"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a new passage withdraws nothing"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "if bare.endswith(\"(\"):"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "brackets are a minus"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = "if bare.endswith((\"<\", \">\", \"~\", \"≤\", \"≥\", \"±\", \"≈\")):"
+new = "if False:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a bound lost"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if currency and _YEARS.match(right):'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a currency over the columns of years heads the table"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = "for one in found:  # wherever the passage occurs, the source says so"
+new = "for one in found[:1]:"
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "only the first place of the passage is asked for its unit"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = '        if said.share < 0:'
+new = '        if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a title per share outside the passage passes in silence"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = '("place", {said.of_rows} - {None})'
+new = '("place", set())'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the currency of the other rows"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = '''("passage", said.passage), ("named", named), ("place", said.around)]
+'''
+new = '''("passage", said.passage), ("place", said.around), ("named", named)]
+'''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the page named decides over the headings of the place: currency"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = '''("passage", quoted), ("named", page_says),
+                               ("place", place_says)))'''
+new = '''("passage", quoted), ("place", place_says),
+                               ("named", page_says)))'''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the page named decides over the headings of the place: scale"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = '    if page and exponent not in'
+new = '    if False and exponent not in'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a page named that says nothing of the scale"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'around = () if doubtful else said.around'
+new = 'around = said.around'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a ratio or a count is no money by the heading of the place"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'either = count and (not things or said.shares)'
+new = 'either = count and things and said.shares'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«in millions» over a count that is no share"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if quoted == {0} and not count and any(not g.currency for g in around if g.scale):'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a currency in the row under a scale without one"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if where in ("named", "place") and not exponent and not count:'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the message says how to quote an amount per share"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = '''f" (en {scale}{', según ' + page if page else ''})"'''
+new = 'f" (en {scale})"'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the annex says the page named"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'figure.text + _basis(marker) if figure'
+new = 'figure.text if figure'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the annex says the scale"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if share or not g.of_share}'
+new = '}'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the currency of an amount per share is not of the table"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'or {0 for g in groups if g.currency and not g.of_share}'
+new = 'or set()'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a currency with no scale says units"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '''        elif shares and g.shares is False:
+            but = True
+'''
+new = ''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«except share data»: the shares are not in millions"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '''            if shares and g.shares:
+'''
+new = '''            if shares:
+'''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "an excepted scale that is not of the shares"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '    return out or ({0} if but else set())'
+new = '    return out'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the shares in units when they are excepted with no scale"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if hollow and re.search'
+new = 'if re.search'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the dash of an empty cell only where negatives are in brackets"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = ' and not _GLUED_MINUS.search(plain))'
+new = ')'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a document that writes negatives with a minus too"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'decimal = own if count >= 3 or own == decimal else None'
+new = 'decimal = decimal'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a place clearly against its document"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'own if count >= 3 or'
+new = 'own if count >= 1 or'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a place against its document with one number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if tables and len(found) == 1 else None'
+new = 'if found else None'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "two currencies in the rows of a place"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if not all(_SAME_TITLE.fullmatch(w)'
+new = 'if True or not all(_SAME_TITLE.fullmatch(w)'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the title over «Basic» and «Diluted»"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'before and _AMOUNT.search(before[0])'
+new = 'False'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "an amount in words is no heading"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'return not before or sign or first.isupper() or not before[0].islower()'
+new = 'return True'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a scale and a currency in the prose"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '            return not _OF_A_NOUN.match(right)'
+new = '            return True'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "in thousands of homes"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'and not _DERIVATIVE.search(row)'
+new = ''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a derivative on rates is an amount"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'between += r"|\s(?:in|en)\s"'
+new = 'between += r""'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«Euros in thousands»"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'and "\n" in gap and _ROW_GOES_ON.match(self.text, items[i].end)'
+new = 'and False'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a «%» that begins the next row"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/interrogation.py"
+old = 'return PASSAGE.sub(r"\1]", text)'
+new = 'return PASSAGE.sub("", text)'
+tests = ["tests/test_interrogation_cli.py"]
+note = "another page of a passage is a change of the sentence"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/interrogation.py"
+old = 'if _shown(anchor) != anchor:'
+new = 'if False:'
+tests = ["tests/test_interrogation_cli.py"]
+note = "an anchor that holds a mark is found without its passage"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'and (own or not whole):'
+new = 'and True:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a total in a row that speaks of a share"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'and not (m[0][0] in "pP" and _OF_A_NUMBER.search(before))'
+new = ''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«(EUR 0.50 per share)» in the label of a total"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'UNIT.sub(" ", passage)'
+new = 'passage'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a unit names the row of a figure"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'or ("thing" in kinds or said.shares) and figure.currency:'
+new = 'or "thing" in kinds and figure.currency:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«417,456 treasury shares» as thousands of euros"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'either = count and (not things or said.shares)'
+new = 'either = count and not things'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "shares beside the number under a heading of shares in thousands"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'beside_it = set() if said.shares and place_says - {0} else {said.scale} - {None}'
+new = 'beside_it = {said.scale} - {None}'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«15,943,425 shares» read in units against its heading"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'things = bool(_SHARE.search(noun)) or said.shares and not figure.currency'
+new = 'things = bool(_SHARE.search(noun))'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a bare number that the source follows with «shares»"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if where == "named" and len(here) == 1 and here != found:'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a page named against the one currency of the place"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if where == "named" and not either and len(here) == 1 and here != found:'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a page named against the one scale of the place"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if quoted and doubtful and any(g.currency and g.scale is None for g in said.passage):'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a price with the headings of all the columns in the passage"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'if where == "place" and said.shares and len(found) > 1:'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "the message says that the shares and the heading disagree"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = 'figure = figure_in(one.before)[0] if marker.printed is not None else None'
+new = 'figure = None'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "one fault gives two messages"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/notecheck.py"
+old = 'figure = figure_in(one.before)[0] if marker.printed is not None else None'
+new = 'figure = figure_in(one.before)[0]'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a passage of a sentence claims its number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'or _BEFORE_ONLY.match(self.text, mine[0].start)'
+new = ''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«88,768 $ 150.87»: the dollar is of the second"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '''
+        or bool(_PER_SHARE.match(text, after + text.startswith(" ", after)))'''
+new = '''
+        or False'''
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«EUR 9.80 per share» in the scale of the heading"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '_odd(text, number) or _lone_decimals(place, number),'
+new = '_odd(text, number),'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a price in a table of totals"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'len(totals) > 1 and not any(re.search(r"[.,][0-9]{1,2}$", body) for body in totals)'
+new = 'len(totals) > 1'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "an amount with decimals where all have them"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'not scales and (shares or bool(_SHARES_AFTER.match(text, after)))'
+new = 'not scales and shares'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«treasury shares» after the number"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'if re.search(r"[^\W\d_]-\s+$", before + inside):'
+new = 'if False:'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "«Changes in working capital- 113,519» as a negative"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = '[^\W\d_]-\s+$'
+new = '[^\W\d_]-\s*$'
+tests = ["tests/test_passages.py", "tests/test_passage_evidence.py"]
+note = "a dash glued to both sides"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/interrogation.py"
+old = 'return anchor_unit(audited, anchor) is None or _corrected(audited, body, anchor)'
+new = 'return True'
+tests = ["tests/test_interrogation_cli.py"]
+note = "an anchor cut inside the mark is gone with its passage"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/sourceunits.py"
+old = 'número\s(?:medio\s(?:ponderado\s)?)?de|'
+new = 'número\sde|'
+tests = ["tests/test_passage_evidence.py"]
+note = "an average number of shares is a count"
+
+[[mutation]]
+task = "passages"
+file = "src/valor/passages.py"
+old = 'after[1] if after and not figure.currency else ""'
+new = 'after[1] if after else ""'
+tests = ["tests/test_passage_evidence.py"]
+note = "money of buildings is money, not a count of them"

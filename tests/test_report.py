@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 from golden_support import golden_cache
 
+from valor import reasons
 from valor.cli import main
 from valor.metrics import real_estate
 from valor.report import (
@@ -606,8 +607,11 @@ def test_an_untagged_lease_principal_with_finance_leases_is_explained_beside_the
     assert figure(cell(3_000_000, "✓EJ"), "millions", Notes()) == "3,0 ✓EJ"
 
 
-LEASE_ZEROS = ("tratada como 0: Pasivos por arrendamiento corrientes (financieros en US GAAP); "
-               "Pasivos por arrendamiento no corrientes (financieros en US GAAP)")
+def lease_zeros(period):
+    """It says what the engine read, never what the company tags: a US GAAP filer's operating leases are
+    tagged and not read, and a concept of debt may hold the finance ones."""
+    return (f"en {period} el motor no lee aparte la deuda por arrendamientos (lo que la empresa debe por lo "
+            "que toma en alquiler): aquí suma 0, aunque puede existir o ir ya dentro de la deuda financiera")
 
 
 def test_a_figure_completed_with_an_assumed_zero_says_so_beside_its_mark():
@@ -617,7 +621,7 @@ def test_a_figure_completed_with_an_assumed_zero_says_so_beside_its_mark():
     other = figure(zero_cell("st_debt"), "millions", notes)
     other_notes = figure(cell("5") | {"notes": ["price_not_checked"]}, "plain", notes)
     assert (both, again, other, other_notes) == ("0,0 ✓J [1]", "0,0 ✓J [1]", "0,0 ✓J [2]", "5,00 ✓")
-    assert notes.items == [LEASE_ZEROS, "tratada como 0: Deuda financiera a corto plazo"]
+    assert notes.items == [lease_zeros("2023"), "tratada como 0: Deuda financiera a corto plazo"]
 
 
 def test_a_tiny_figure_is_not_shown_as_a_zero():
@@ -629,7 +633,8 @@ def test_the_leases_of_a_real_filer_that_gives_none_are_a_judged_zero_that_says_
     solidity = metrics_tables(ko[1])["metrics_solidity"]
     leases = next(line for line in solidity.splitlines() if line.startswith("| Arrendamientos"))
     assert re.fullmatch(r"\| Arrendamientos( \| 0,0 ✓J \[\d+\]){9} \|", leases), leases
-    assert LEASE_ZEROS in solidity
+    assert re.search(re.escape(lease_zeros("YEARS")).replace("YEARS", r"\d{4}-\d{4}"), solidity)
+    assert "no etiqueta sus arrendamientos" not in solidity
 
 
 def test_the_split_check_warning_of_accounts_table_goes_under_the_income_statement():
@@ -1700,15 +1705,16 @@ def test_the_market_table_says_where_an_official_count_comes_from():
     analysis = market_world()
     analysis["market"]["shares"] = OFFICIAL_SHARES
     text = market_table(analysis)
-    assert ("Acciones: recuento del informe anual del 2026-08-31 (PDF, p. 345; recuento 1 de "
-            "`valor share-count`, juicio J)") in text
+    assert ("- Acciones: recuento a 2026-08-31, leído en el informe publicado por la empresa (PDF, p. 345; "
+            "recuento 1 de `valor share-count`, juicio J)") in text
+    assert "informe anual" not in text  # the count may come from an interim report
 
 
 def test_the_latest_market_table_does_not_call_an_annual_report_count_a_cover_one():
     latest = latest_stub()
     latest["market"]["shares"] = OFFICIAL_SHARES
     text = latest_market_tables(latest, market_world())["latest_market"]
-    assert "de la portada" not in text and "recuento del informe anual del 2026-08-31" in text
+    assert "de la portada" not in text and "recuento a 2026-08-31, leído en el informe publicado" in text
 
 
 def test_the_solidity_table_shows_the_net_float_variant_for_a_company_with_client_funds():
@@ -1781,7 +1787,9 @@ def test_a_company_with_only_the_assets_line_gets_the_note_and_a_net_float_that_
     stub["series"]["solidity"]["client_float"] = ONLY_ASSETS
     solidity = metrics_tables(stub)["metrics_solidity"]
     assert "Deuda neta y VE: los fondos de clientes restringidos" in solidity
-    assert "| Float neto (fondos de clientes − obligaciones) | — [1] |" in solidity
+    assert "| Float neto" not in solidity  # no figure in any year: named below with its reason
+    assert any(line.endswith("Float neto (fondos de clientes − obligaciones)") and "de 2023" in line
+               for line in omitted_lines(solidity))
     assert "las obligaciones con clientes no constan: el float neto es «no lo sé»" in solidity
     analysis = analysis_stub()
     analysis["series"]["solidity"]["client_float"] = ONLY_ASSETS
@@ -1858,3 +1866,204 @@ def test_a_company_with_client_funds_keeps_its_line_beside_the_normalised_yields
     assert any(x.startswith("- Con fondos de clientes: AAA; su caja incluye dinero de clientes")
                for x in lines)
     assert "| Rentabilidad FCF normalizado sobre VE ajustado | 14,3 % QE (ejercicio 2023) | — [2] |" in lines
+
+
+DEBT_DATE = ("- Acciones a 2026-08-31 con deuda a 2025-12-31: si entre medias entró dinero por acciones "
+             "nuevas, el VE lo exagera")
+
+
+def dated_world(shares, balance="2025-12-31"):
+    analysis = market_world()
+    analysis["market"]["shares"] = shares
+    analysis["latest_balance"] = {"fiscal_year": 2025, "period_end": balance}
+    return analysis
+
+
+def test_a_recorded_count_after_the_balance_is_said_once_under_the_ratios_on_ev():
+    text = market_table(dated_world(OFFICIAL_SHARES))
+    assert text.splitlines().count(DEBT_DATE) == 1
+
+
+@pytest.mark.parametrize("shares,balance", [
+    (OFFICIAL_SHARES, "2026-08-31"),  # the count is not after the balance
+    ({"value": "5", "detail": {"as_of": "2026-08-31"}}, "2025-12-31"),  # the cover's count
+])
+def test_the_dates_of_count_and_debt_are_said_only_of_a_later_recorded_count(shares, balance):
+    assert "con deuda a" not in market_table(dated_world(shares, balance))
+
+
+def test_the_dates_of_count_and_debt_need_a_figure_built_on_ev():
+    analysis = dated_world(OFFICIAL_SHARES)
+    analysis["market"]["ev"] = {"adjusted": cell(None, reason="missing_input:price")}
+    analysis["market"]["yields"] = {}
+    analysis["market"]["ratios"]["ev_ebit"] = cell(None, reason="missing_input:price")
+    assert "con deuda a" not in market_table(analysis)
+
+
+def solidity_of(gaps, **values):
+    """The solidity table of a stub whose rows are all without a figure, for ``gaps``, but ``values``."""
+    stub = metrics_stub()
+    rows = stub["series"]["solidity"]
+    for key in rows:
+        rows[key] = {"2023": cell(values[key]) if key in values
+                     else cell(None, reason=gaps.get(key, "not_tagged"))}
+    return metrics_tables(stub)["metrics_solidity"]
+
+
+def omitted_lines(text):
+    return [line for line in text.splitlines() if line.startswith("- Sin dato en ningún año")]
+
+
+def said(code):
+    return reasons.cell_sentence(code)
+
+
+def test_a_metric_row_with_no_figure_in_any_year_leaves_the_table_and_is_named_under_its_reason():
+    text = solidity_of({"current_ratio": "ambiguous_concept"}, net_debt_ebit="1.25")
+    assert "| Deuda neta / EBIT | 1,3x ✓ |" in text
+    assert "| —" not in text and "[1]" not in text
+    plain, other = omitted_lines(text)  # one line per reason, the reason first; none is dropped as plain
+    assert plain.startswith(f"- Sin dato en ningún año ({said('not_tagged')}): Deuda financiera; Liquidez; ")
+    assert other == f"- Sin dato en ningún año ({said('ambiguous_concept')}): Ratio corriente"
+
+
+def test_the_rows_of_one_reason_are_named_once_under_it():
+    text = solidity_of({})
+    (line,) = omitted_lines(text)
+    assert text.count(said("not_tagged")) == 1 and "; Ratio corriente" in line
+
+
+def test_a_row_with_two_reasons_says_the_years_of_each():
+    stub = metrics_stub()
+    stub["fiscal_years"] = [2019, 2020, 2021]
+    codes = {"2019": "no_filing_for_year", "2020": "not_tagged", "2021": "not_tagged"}
+    rows = stub["series"]["solidity"]
+    for key in rows:
+        rows[key] = {y: cell(None, reason=code) for y, code in codes.items()}
+    (line,) = omitted_lines(metrics_tables(stub)["metrics_solidity"])
+    assert line.startswith(f"- Sin dato en ningún año (en 2019, {said('no_filing_for_year')}; "
+                           f"en 2020-2021, {said('not_tagged')}): ")
+
+
+def test_a_row_without_a_reason_is_named_without_one():
+    stub = metrics_stub()
+    rows = stub["series"]["solidity"]
+    for key in rows:
+        rows[key] = {}
+    (line,) = omitted_lines(metrics_tables(stub)["metrics_solidity"])
+    assert line.startswith("- Sin dato en ningún año: Deuda financiera; ")
+
+
+def test_a_metric_table_left_without_rows_prints_its_title_and_lines_and_no_header():
+    text = solidity_of({})
+    assert "**Solidez" in text and f"({said('not_tagged')}): Deuda financiera; " in text
+    assert "| Métrica |" not in text and "|---" not in text
+
+
+def test_a_metric_row_empty_for_short_history_leaves_even_when_no_row_is_left():
+    gaps = dict.fromkeys(metrics_stub()["series"]["solidity"], "insufficient_history:eps_cagr10")
+    text = solidity_of(gaps)
+    assert "- Sin datos por historia corta (1 ejercicio guardado): Deuda financiera; " in text
+    assert "| Métrica |" not in text and "Sin dato en ningún año" not in text
+
+
+def stability_of(**parts):
+    """The stability table with a figure in the rows named, and nothing not tagged in the others."""
+    gap = cell(None, reason="not_tagged")
+    some = {"stdev": cell("0.1"), "min": cell("0.1"), "max": cell("0.2")}
+    rows = {key: some if parts.get(key) else dict.fromkeys(some, gap)
+            for key in ("revenue_growth", "ebit_margin", "roic")}
+    return stability_table({"stability": rows, "series": {}})
+
+
+def test_the_stability_table_drops_a_row_with_no_figure_and_names_it():
+    text = stability_of(revenue_growth=True)
+    assert "| Margen EBIT" not in text
+    assert f"- Sin dato en ningún año ({said('not_tagged')}): Margen EBIT; ROIC" in text
+    assert "Desviación típica muestral" in text
+
+
+def test_a_stability_table_with_no_row_says_nothing_of_the_deviation():
+    assert "Desviación típica muestral" not in stability_of()
+
+
+def test_the_untagged_leases_are_said_apart_from_the_other_assumed_zeros():
+    notes = Notes()
+    assert figure(zero_cell("st_debt", "lease_current", "lease_noncurrent"), "millions", notes) == (
+        "0,0 ✓J [1] [2]")
+    assert notes.items == ["tratada como 0: Deuda financiera a corto plazo", lease_zeros("2023")]
+
+
+@pytest.mark.parametrize("zeros", [
+    ["assumed_zero:lease_current@2023"],  # the other lease line is tagged
+    ["assumed_zero:lease_current@2022", "assumed_zero:lease_noncurrent@2023"],  # in no year both
+])
+def test_a_company_that_tags_one_lease_line_is_not_said_to_tag_none(zeros):
+    notes = Notes()
+    figure(cell("5", "✓J") | {"notes": zeros}, "plain", notes)
+    assert len(notes.items) == 1 and notes.items[0].startswith("tratada como 0: Pasivos por arrendamiento")
+
+
+def test_leases_that_are_inside_the_debt_are_not_said_to_be_missing():
+    notes = Notes()
+    cell_ = zero_cell("lease_current", "lease_noncurrent")
+    cell_["notes"] = [*cell_["notes"], "leases_inside_debt"]
+    figure(cell_, "millions", notes)
+    assert not [n for n in notes.items if "partida de arrendamientos" in n]
+
+
+def test_the_years_with_no_lease_line_are_said_and_no_other():
+    notes = Notes()
+    for year in (2019, 2017, 2018):
+        figure(cell(0, "✓J") | {"notes": [f"assumed_zero:{line}@{year}"
+                                          for line in ("lease_current", "lease_noncurrent")]},
+               "millions", notes)
+    assert notes.items == [lease_zeros("2017-2019")]
+
+
+def test_a_year_with_one_lease_line_still_names_it_beside_the_years_with_none():
+    notes = Notes()
+    figure(cell("5", "✓J") | {"notes": ["assumed_zero:lease_current@2022",
+                                        "assumed_zero:lease_current@2023",
+                                        "assumed_zero:lease_noncurrent@2023"]}, "plain", notes)
+    assert notes.items[0].startswith("tratada como 0: Pasivos por arrendamiento corrientes")
+    assert notes.items[1] == lease_zeros("2023") and len(notes.items) == 2
+
+
+def test_the_leases_of_the_interim_balance_are_said_of_it():
+    notes = Notes()
+    figure(cell(0, "✓J") | {"notes": ["assumed_zero:lease_current@interim",
+                                      "assumed_zero:lease_noncurrent@interim"]}, "millions", notes)
+    assert notes.items == [lease_zeros("el balance intermedio")]
+
+
+def key_world(shares):
+    analysis = summary_stub()
+    analysis["market"]["shares"] = shares
+    analysis["latest_balance"] = {"fiscal_year": 2023, "period_end": "2025-12-31"}
+    return analysis
+
+
+def test_the_first_page_says_once_that_its_yields_on_ev_set_a_later_count_against_the_debt():
+    page = summary_figures(key_world(OFFICIAL_SHARES))
+    said = DEBT_DATE[2].lower() + DEBT_DATE[3:]
+    (number,) = re.findall(rf"- \[(\d+)\] {re.escape(said)}$", page, re.MULTILINE)
+    yields = [line for line in page.splitlines() if line.startswith("| Rentabilidad FCF")]
+    assert len(yields) == 2
+    with_figure, gap = yields  # only the one with a figure has two dates to speak of
+    assert f"[{number}]" in with_figure and f"[{number}]" not in gap
+    assert f"[{number}]" not in "".join(line for line in page.splitlines()
+                                        if line.startswith("| ") and line != with_figure)
+
+
+def test_the_first_page_says_nothing_of_a_cover_count():
+    assert "con deuda a" not in summary_figures(key_world({"value": "5", "detail": {"as_of": "2026-08-31"}}))
+
+
+def test_the_latest_market_table_says_the_dates_of_count_and_interim_debt():
+    latest = latest_stub()
+    latest["market"]["shares"] = OFFICIAL_SHARES
+    text = latest_market_tables(latest, market_world())["latest_market"]
+    assert text.splitlines().count(DEBT_DATE.replace("2025-12-31", "2026-06-27")) == 1
+    latest["balance_sheet"]["date"] = "2026-08-31"
+    assert "con deuda a" not in latest_market_tables(latest, market_world())["latest_market"]

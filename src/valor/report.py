@@ -35,6 +35,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     WHOLE_CASH,
     WINDOW_NOMINAL,
     _float_cells,
+    ev_dates_note,
     first_stored_year,
     has_client_funds,
     has_value,
@@ -184,6 +185,21 @@ IFRS_READ = {
 }
 
 
+# What the engine writes in English as the evidence of a change of basis (``basis.py``,
+# ``esef/restated.py``, ``readings.py``). Anything else is a reference and prints as it is.
+EVIDENCE_ES = (
+    (re.compile(r"^(\S+) first tagged at (\S+) in (.+)$"), r"\1, etiquetado por primera vez a \2 en \3"),
+    (re.compile(r"^restated in (.+)$"), r"cifras reexpresadas en \1"),
+    (re.compile(r"^basis reading (.+)$"), r"lectura de base \1"),
+)
+
+
+def basis_evidence(evidence: str) -> str:
+    """The evidence of a change of basis in Spanish."""
+    return next((found.expand(said) for pattern, said in EVIDENCE_ES if (found := pattern.match(evidence))),
+                evidence)
+
+
 def ifrs_extra(years: Iterable[int], basis: dict[str, Any]) -> list[str]:
     """The basis lines of an IFRS filer's table whose years cross a change: IFRS 15 and IFRS 9 (2018,
     and what the skill read of each), and IFRS 16 from the register."""
@@ -198,7 +214,7 @@ def ifrs_extra(years: Iterable[int], basis: dict[str, Any]) -> list[str]:
     for event in basis.get("events") or ():
         if event.get("id") == "ifrs16" and crosses_asc606(found, int(event["first_fiscal_year"])):
             out.append(IFRS16_NOTE.format(year=event["first_fiscal_year"],
-                                          evidence=clean(event.get("evidence", ""))))
+                                          evidence=clean(basis_evidence(event.get("evidence", "")))))
     return out
 
 
@@ -306,6 +322,39 @@ NORMALISED_CASH_ROWS = ("fcf_normalised", "fcf_normalised_before_leases", "fcf_n
                         "fcf_normalised_total_capex_before_leases")
 
 
+INTERIM_PERIOD = "interim"  # ``latest.INTERIM_LABEL``: the year of the interim balance
+LEASE_LINES = ("lease_current", "lease_noncurrent")
+# what the engine read, not what the company tags: under US GAAP only the finance leases are read, and a
+# concept of debt may hold them already. It names the debt, so that a landlord's rents are not meant
+NO_LEASES_NOTE = ("en {period} el motor no lee aparte la deuda por arrendamientos (lo que la empresa debe "
+                  "por lo que toma en alquiler): aquí suma 0, aunque puede existir o ir ya dentro de la "
+                  "deuda financiera")
+
+
+def _no_lease_line(cell: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """The periods of the figure (a year, or ``interim``) with neither lease line read, where the zero may
+    hide real leases, and the lease lines those periods account for. A line also missing in another period
+    keeps its name in «tratada como 0». None when the debt already holds the leases."""
+    found: dict[str, set[str]] = {}  # line -> periods
+    for note in cell.get("notes", ()):
+        if note.startswith(ASSUMED_ZERO):
+            line, _, period = note[len(ASSUMED_ZERO):].partition("@")
+            if line in LEASE_LINES:
+                found.setdefault(line, set()).add(period)
+    if "leases_inside_debt" in cell.get("notes", ()) or len(found) < len(LEASE_LINES):
+        return set(), set()
+    neither = set.intersection(*found.values())
+    return neither, {line for line, periods in found.items() if periods <= neither}
+
+
+def _no_leases_ref(periods: set[str], notes: Notes) -> int:
+    """The footnote of the periods with no lease line, its years gathered over the cells of the table."""
+    if years := [int(p) for p in periods if p.isdigit()]:
+        return notes.ref(NO_LEASES_NOTE.replace("{period}", "{years}"), years)
+    said = "el balance intermedio" if INTERIM_PERIOD in periods else "el periodo de esta cifra"
+    return notes.ref(NO_LEASES_NOTE.format(period=said))
+
+
 def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool = False,
            unit: str = "") -> str:
     """One cell: the number in Spanish format and its mark, or ``—`` and a footnote. A value the
@@ -323,9 +372,13 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
     if bridge and any(line in ADJUSTMENT_LINES for line in lines):  # the terms of the bridge: said once
         text += f" [{notes.ref(BRIDGE_ZEROS_NOTE)}]"
         lines = [line for line in lines if line not in ADJUSTMENT_LINES]
+    untagged, said = _no_lease_line(cell)
+    lines = [line for line in lines if line not in said]
     zeros = list(dict.fromkeys(name_es(line) for line in lines))  # two ids of one line are named once
     if zeros:  # a zero the engine put in where the filer gave nothing: said, never plain
         text += f" [{notes.ref('tratada como 0: ' + '; '.join(zeros))}]"  # labels carry commas
+    if untagged:
+        text += f" [{_no_leases_ref(untagged, notes)}]"
     if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a payment: judged, and said
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed
@@ -341,11 +394,12 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool
 def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequence[str]],
           notes: Notes, extra: Sequence[str] = (), text_columns: Collection[int] = ()) -> str:
     """The first column and the ``text_columns`` (by index) are left-aligned (``---``); every
-    other column holds figures and is right-aligned (``---:``)."""
+    other column holds figures and is right-aligned (``---:``). With no row there is no header either:
+    the title and the lines under it say what is missing."""
     aligns = ["---" if i == 0 or i in text_columns else "---:" for i in range(len(header))]
-    out = [open_tag(name), f"**{caption}**", "",
-           "| " + " | ".join(header) + " |", "|" + "|".join(aligns) + "|"]
-    out += ["| " + " | ".join(row) + " |" for row in rows]
+    out = [open_tag(name), f"**{caption}**"]
+    if body := ["| " + " | ".join(row) + " |" for row in rows]:
+        out += ["", "| " + " | ".join(header) + " |", "|" + "|".join(aligns) + "|", *body]
     if notes.items or extra:
         out.append("")
         out += [f"- [{i}] {text}" for i, text in enumerate(notes.items, start=1)]
@@ -597,7 +651,9 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
 
 def summary_figures(analysis: dict[str, Any]) -> str:
     last = str(analysis["latest_balance"]["fiscal_year"])
-    choices = key_rows(analysis, lambda cell: _amount(cell, analysis["currency"]))
+    choices = key_rows(analysis, lambda cell: _amount(cell, analysis["currency"]),
+                       lambda value: spanish(Decimal(str(value)), 2) + "x",
+                       lambda value: spanish(Decimal(str(value)) / MILLION, 1))
     notes = Notes(first_stored_year(analysis))
     rows = []
     for choice in choices:
@@ -877,7 +933,7 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
             rows.append(_line_row(line["label"], cells, UNIT_KIND[line["unit"]]))
             if line.get("line_item") in SECTION_ENDS[name]:
                 ends.append(len(rows))
-        extra = [f"Sin dato en ningún año: {'; '.join(omitted)}"] if omitted else []
+        extra = [NO_FIGURE_LINE.format(rows="; ".join(omitted))] if omitted else []
         if any("net_change_includes_fx" in ((c or {}).get("detail") or {})  # only a net change has it
                for line in shown for c in line["values"].values()):
             extra.append(AFTER_FX_NOTE)  # only where a PDF year had to be put on that form
@@ -1262,13 +1318,53 @@ Entry = tuple[str, list[dict[str, Any] | None], str]  # the label of a row, its 
 
 def _without_short_rows(entries: list[Entry], analysis: dict[str, Any]) -> tuple[list[Entry], list[str]]:
     """The rows of a metrics table without the ones that are empty for short history, and the closing
-    line that names them (joined by «; »: a label may carry commas). A table whose every row would go
-    keeps them all."""
+    line that names them (joined by «; »: a label may carry commas)."""
     kept = [e for e in entries if not short_history(e[1])]
-    if not kept or len(kept) == len(entries):
+    if len(kept) == len(entries):
         return entries, []
     dropped = [label for label, cells, _ in entries if short_history(cells)]
     return kept, [SHORT_HISTORY_LINE.format(years=history_years_text(analysis), rows="; ".join(dropped))]
+
+
+NO_FIGURE_LINE = "Sin dato en ningún año: {rows}"
+NO_FIGURE_WHY_LINE = "Sin dato en ningún año ({why}): {rows}"  # the reason first: labels carry «;» and «()»
+
+
+def _why_no_figure(cells: Sequence[dict[str, Any] | None], years: Sequence[str],
+                   first_year: int | None) -> str:
+    """Every reason of a row with no figure, the plain absences too: the row is gone, so nothing else says
+    it. With more than one, each says the years of its cells, when the row's cells are years."""
+    found: dict[str, tuple[set[int], set[int]]] = {}  # sentence -> years of its reasons, years of its cells
+    for position, c in enumerate(cells):
+        if c and c.get("reason"):
+            template, named = reasons.cell_text(c["reason"], first_year=first_year)
+            own, held = found.setdefault(clean(template), (set(), set()))
+            own.update(named)
+            held.update([int(years[position])] if years else [])
+    sentences = []
+    for template, (own, held) in found.items():
+        if "{years}" in template:
+            sentences.append(template.replace("{years}", year_ranges(sorted(own))))
+        elif len(found) > 1 and held:
+            sentences.append(f"en {year_ranges(sorted(held))}, {template}")
+        else:
+            sentences.append(template)
+    return "; ".join(sentences)
+
+
+def _without_empty_rows(entries: list[Entry], years: Sequence[str],
+                        first_year: int | None) -> tuple[list[Entry], list[str]]:
+    """The rows with a figure in some year, and the closing lines that name the others, one for each reason:
+    a row of dashes says no more than that."""
+    kept, omitted = [], {}
+    for entry in entries:
+        label, cells, _ = entry
+        if any(c and c.get("value") is not None for c in cells):
+            kept.append(entry)
+        else:
+            omitted.setdefault(_why_no_figure(cells, years, first_year), []).append(label)
+    return kept, [(NO_FIGURE_WHY_LINE if why else NO_FIGURE_LINE).format(why=why, rows="; ".join(labels))
+                  for why, labels in omitted.items()]
 
 
 BY_RULE_LINE = "No se muestran, por regla, en una empresa inmobiliaria: {rows}"
@@ -1333,9 +1429,8 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
                    for key, label, kind in rows_def]
         refused = [label for label, cells, _ in entries if ruled_row(cells)]
         entries = [e for e in entries if not ruled_row(e[1])]
-        if not entries:
-            continue
         entries, closing = _without_short_rows(entries, analysis)
+        entries, without = _without_empty_rows(entries, years, first_stored_year(analysis))
         normalised = {label for key, label, _ in rows_def
                       if name == "metrics_cash" and key in NORMALISED_CASH_ROWS}
         rows = [_line_row(label, cells, kind, label in normalised) for label, cells, kind in entries]
@@ -1347,7 +1442,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
             extra.append(NO_OBLIGATIONS_NOTE)
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
-        extra += by_rule(refused) + closing
+        extra += by_rule(refused) + closing + without
         if name == "metrics_cash":
             extra += contrast_line(analysis)
         if name in REVENUE_TABLES:
@@ -1367,13 +1462,15 @@ def stability_table(analysis: dict[str, Any]) -> str:
                for key, label in STABILITY_ROWS]
     refused = [label for label, parts, _ in entries if ruled_row(parts)]
     entries, closing = _without_short_rows([e for e in entries if not ruled_row(e[1])], analysis)
+    entries, without = _without_empty_rows(entries, (), first_stored_year(analysis))  # its cells are no year
     for label, parts, _ in entries:
         cells += parts
         rows.append([label, *(figure(c, "pct", notes) for c in parts)])
     years = set().union(*(cell_years(c) for c in cells))
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
-                 [*by_rule(refused), *closing, STDEV_NOTE, *basis_extra(years, analysis)])
+                 [*by_rule(refused), *closing, *without, *([STDEV_NOTE] if rows else []),
+                  *basis_extra(years, analysis)])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
@@ -1536,16 +1633,28 @@ def _balance_lines(ev_rows: Iterable[tuple[str, dict[str, Any] | None]]) -> list
     return out
 
 
+def _ev_dates_line(analysis: dict[str, Any],
+                   ev_rows: Iterable[tuple[str, dict[str, Any] | None]],
+                   debt_date: str | None = None) -> list[str]:
+    """Said once, under the rows on EV that have a figure: ``keyfigures.ev_dates_note``."""
+    note = ev_dates_note(analysis, debt_date)
+    if note is None or not any(cell and cell.get("value") is not None for _, cell in ev_rows):
+        return []
+    return [note[0].upper() + note[1:]]
+
+
 def _official_count_line(market: dict[str, Any]) -> list[str]:
-    """Where the shares come from when an annual report's count, recorded by the skill, stands in for one."""
+    """Where the shares come from when a count recorded by the skill stands in for a cover one. It may have
+    been read in an interim report (the stored ``annual_report_pdf`` does not say), so the line says only
+    what the engine knows: the company published it."""
     count = (market.get("shares") or {}).get("detail") or {}
     if count.get("source") != "annual_report_pdf":
         return []
     treasury = count.get("treasury_page")
     second = "" if treasury is None else f", y la autocartera en la p. {treasury}"
-    return [f"Acciones: recuento del informe anual del {clean(count['as_of'])} (PDF, p. "
-            f"{count['pdf_page']}{second}; recuento {count['share_count_id']} de `valor share-count`, "
-            "juicio J)"]
+    return [f"Acciones: recuento a {clean(count['as_of'])}, leído en el informe publicado por la empresa "
+            f"(PDF, p. {count['pdf_page']}{second}; recuento {count['share_count_id']} de "
+            "`valor share-count`, juicio J)"]
 
 
 def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[str, str]:
@@ -1700,7 +1809,9 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
 
     years = set().union(*(cell_years(c) for c in cells))
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
-             *_balance_lines(ev_based), *basis_extra(years, analysis), *client_funds_notes(analysis),
+             *_balance_lines(ev_based),
+             *_ev_dates_line(analysis, ev_based), *basis_extra(years, analysis),
+             *client_funds_notes(analysis),
              *by_rule(refused)]
     if unread := unread_assets_note(analysis):
         extra.append(unread)
@@ -1824,6 +1935,7 @@ def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str
                           [cell for _, cell in ev_based]),
              *(_official_count_line(market) if (market["shares"].get("detail") or {}).get("source")
                else [f"Acciones: recuento de la portada del {clean(count_date)}"] if count_date else []),
+             *_ev_dates_line({"market": market}, ev_based, latest["balance_sheet"]["date"]),
              *_balance_lines(ev_based), *by_rule(refused)]
     title = _ratios_title(analysis["market"], " sobre los últimos doce meses")
     return table("latest_market", f"{title} ({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)
@@ -2178,6 +2290,33 @@ def _carve_out_rows(years: Sequence[int]) -> tuple[list[list[str]], list[str]]:
             ["carve-out: cuentas combinadas de un negocio segregado, marca C en sus cifras"])
 
 
+# Why ``pdf.merge`` left a year of a PDF out, which it writes in English, in the Spanish of the report.
+PDF_WHY_ES = (
+    (r"mislabelled: a period that ends on (\S+) is fiscal year (\d+), not (\d+)",
+     r"mal etiquetado: un periodo que termina el \1 es del ejercicio \2, no de \3"),
+    (r"no figure with a value in the PDF", "el PDF no da ninguna cifra con valor"),
+    (r"the primary's labels collide there",
+     "dos ejercicios de la fuente principal caen ahí en la misma etiqueta"),
+    (r"the primary's currency is not one, so no currency can be matched; never converted",
+     "la fuente principal no tiene una sola moneda con la que comparar; nunca se convierten"),
+    (r"another currency: (.+), not (\w+); never converted",
+     r"cifras en otra moneda (\1, no \2); nunca se convierten"),
+    (r"figures in more than one currency", "cifras en más de una moneda"),
+    (r"the primary's currency of the year is not one: none",
+     "la fuente principal no tiene una sola moneda ese año: ninguna"),
+    (r"the primary's currency of the year is not one: (.+)",
+     r"la fuente principal no tiene una sola moneda ese año: \1"),
+    (r"another currency: (.+), not (\w+)", r"cifras en otra moneda (\1, no \2)"),
+    (r"another period end", "otra fecha de cierre"),
+)
+
+
+def pdf_why(why: str) -> str:
+    """The sentence of a left-out year's ``why``; one the engine adds later prints as unknown."""
+    return next((found.expand(said) for pattern, said in PDF_WHY_ES if (found := re.fullmatch(pattern, why))),
+                reasons.UNTRANSLATED.format(code=why))
+
+
 def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list[list[str]], list[str]]:
     """The rows and notes the Ficha adds for the figures read from PDF reports: the years by state,
     what check 3 did not look at, and the rulings of the merge that a reader needs to weigh them. A row
@@ -2209,8 +2348,8 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
     left_out = [e for e in pdf.get("left_out", ()) if e.get("why") != "short_period"]
     if left_out:
         rows.append(["Años de PDF dejados fuera", "; ".join(
-            f"{e['fiscal_year']}: {clean(e['why'])}" + (f" ({label_es(e['line_item'], e['line_item'])})"
-                                                        if e.get("line_item") else "")
+            f"{e['fiscal_year']}: {clean(pdf_why(str(e['why'])))}"
+            + (f" ({label_es(e['line_item'], e['line_item'])})" if e.get("line_item") else "")
             for e in left_out)])
     filled = pdf.get("filled") or {}
     for key, name in (("note_only", "Huecos note_only rellenados desde el PDF"),

@@ -63,7 +63,7 @@ def test_the_cash_table_opens_with_the_four_normalised_rows_and_the_cash_family_
     assert labels(table)[:4] == [
         "FCF normalizado", "FCF normalizado antes de arrendamientos", "FCF normalizado con todo el capex",
         "FCF normalizado con todo el capex, antes de arrendamientos"]
-    assert {"FCF de caja", "FCF de caja antes de arrendamientos", "FCF de caja menos SBC", "FCF simple",
+    assert {"FCF de caja", "FCF de caja antes de arrendamientos", "FCF simple",
             "FCF simple antes de arrendamientos"} <= set(labels(table))
     assert "FCF" not in labels(table)
     assert last_cell(table, "FCF normalizado").startswith("198,0")
@@ -177,6 +177,8 @@ CASH_ROWS = [
     "FCF normalizado con todo el capex, antes de arrendamientos", "Capex", "Capex de mantenimiento",
     "FCF de caja", "FCF de caja antes de arrendamientos", "FCF simple", "FCF simple antes de arrendamientos",
     "FCF de caja menos SBC", "Conversión en caja", "Devengos", "Capex / ventas", "SBC / ventas"]
+# the rows of this company with no figure in any year: it tags no share-based pay and no attributable profit
+CASH_WITHOUT_FIGURE = ["FCF de caja menos SBC", "Conversión en caja", "SBC / ventas"]
 OLD_MARKET_ROWS = [
     "Precio", "Capitalización (M)", "VE ajustado (M)", "VE con arrendamientos (M)",
     "VE con pensiones y asociadas (M)", "VE conservador (M)", "PER (BPA 2023)", "VE / EBIT (2023)",
@@ -191,7 +193,11 @@ OLD_YIELD_ROWS = [
 
 
 def test_the_cash_table_has_these_rows_in_this_order():
-    assert labels(metrics_tables(run())["metrics_cash"]) == CASH_ROWS
+    table = metrics_tables(run())["metrics_cash"]
+    assert labels(table) == [r for r in CASH_ROWS if r not in CASH_WITHOUT_FIGURE]
+    said = [x for x in table.splitlines() if x.startswith("- Sin dato en ningún año (")]
+    assert all(any(name in line.partition("): ")[2] for line in said)
+               for name in CASH_WITHOUT_FIGURE)  # each one named, under its reason
 
 
 def test_the_market_table_has_these_rows_in_this_order():
@@ -329,7 +335,9 @@ def test_the_contrast_line_goes_after_the_notes_and_before_the_accounting_basis_
     lines = metrics_tables(run())["metrics_cash"].splitlines()
     contrast = lines.index("- En 2019-2023 el FCF de caja suma 790,0 M USD y el FCF normalizado 890,0 M USD "
                            "(89 %).")
-    assert lines[contrast - 1].startswith("- [")
+    assert lines[contrast - 1].startswith("- Sin dato en ningún año (")
+    before = [line for line in lines[:contrast] if not line.startswith("- Sin dato en ningún año (")]
+    assert before[-1].startswith("- [")
     assert lines[contrast + 1].startswith("- ASC 606")
 
 

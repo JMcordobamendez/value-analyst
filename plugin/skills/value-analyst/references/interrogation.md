@@ -115,6 +115,25 @@ the record would miss it.) A mandatory question that ended «no lo sé», whose
 judgement you then removed from the run, stays outside the cap. Never drop, merge or reword an auditor's
 question yourself to fit the cap.
 
+**The passages behind the prose.** A `[dato: <id>, <lugar>; «<pasaje>»; <cifra>; <escala>]` of the note
+proves that the source prints that number there, not what it means. The auditors see the marker whole in
+their copy: for each `[dato]` with a figure the auditor checks row, column, year and unit on the page, and
+for each one without a figure, that the sentence says no more than the passage. `check-note` accepts, and only
+the auditors can see:
+
+- the number of a note taken for the figure: «Income tax (25) (1,800)» passes as -25 M EUR;
+- a day of a date taken for a figure («At August 31» as 31 M EUR);
+- one end of a range: «from 5% to 7%», «between 5 and 7 million»;
+- a count or a ratio with no unit beside, written as money in the scale of its table;
+- a loss or an outflow that the source says in words, written as positive;
+- a scale from the heading of another table, or a named page of other accounts (the parent company's and not
+  the group's). The marker names that page after the scale and the annex prints it.
+
+**What counts as a change.** The document and the place of a `[dato]` are printed, so another document or
+another page is a change of the sentence, and can be the correction. The passage, the number copied and the
+scale are not in the sentence: with the same words, the same document and the same page, a change of only them
+corrects nothing and `valor interrogation` refuses it. A `[cita: ...]` added or changed is a change as before.
+
 ## 3. Answer, one by one
 
 Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason",

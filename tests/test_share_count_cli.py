@@ -114,7 +114,7 @@ def test_a_report_table_names_the_recorded_count(world):
     assert ident == 2
     code, out = run(env, "report-tables", "ACM")
     assert code == 0, out
-    assert ("Acciones: recuento del informe anual del 2026-08-31 (PDF, p. 1; "
+    assert ("Acciones: recuento a 2026-08-31, leído en el informe publicado por la empresa (PDF, p. 1; "
             f"recuento {ident} de `valor share-count`, juicio J)") in json.dumps(out, ensure_ascii=False)
 
 

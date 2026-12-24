@@ -30,6 +30,7 @@ from valor.judgements import (
     parse,
 )
 from valor.notecheck import note_hash
+from valor.passages import MARKER as PASSAGE
 from valor.pdfpages import check_review, read_review
 from valor.report import table_base
 from valor.runfile import check_path, judgements_of, sha256_file
@@ -147,7 +148,7 @@ def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
             result.add("hand_table", f"line {number}: a table typed by hand; the tables are the engine's "
                                      "({{valor-table:<name>}})")
             break
-    for m in URL.finditer(prose):
+    for m in URL.finditer(PASSAGE.sub(lambda m: " " * len(m[0]), prose)):  # the annex prints the passages
         before = prose[max(0, m.start() - 30):m.start()]
         if not (LINK_TARGET.search(before) or "[externa, no verificada:" in before or before.endswith("<")):
             line = prose[:m.start()].count("\n") + 1

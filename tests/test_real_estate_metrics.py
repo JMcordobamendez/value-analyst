@@ -505,3 +505,170 @@ def test_a_change_of_value_outside_the_operating_result_has_no_share_of_the_prof
     gap(re_.fair_value_share(g, 2025), "change_not_in_operating_result")
     assert "no está en el resultado operativo" in reasons.cell_sentence("change_not_in_operating_result")
     assert re_.property_operating_result(g, 2025).value is not None  # subtracting nothing is right there
+
+
+# ---------------------------------------------------------------- price / NAV: one date
+
+COUNT_DATE = "2026-06-30"  # Merlin's recorded count, after the balance of 2025-12-31
+
+
+def at_price(price="11.30", count="619200000", as_of=COUNT_DATE, currency="EUR", guard=None):
+    """A market with a price, a dated share count and their product."""
+    quoted = (mk.Val("price", None, Status.MISSING, "quote_not_stored") if price is None
+              else mk.Val("price", D(price), Status.OFFICIAL, detail={"currency": currency}))
+    shares = mk.Val("shares", D(count), Status.OFFICIAL, detail={"as_of": as_of})
+    cap = mk.calc("market_cap", lambda p, s: p * s, quoted, shares)
+    return mk.Market(quoted, shares, cap, guard, None)
+
+
+def merlin_nav(total=8_660_000, per_share="15.36", *, holders="parent", **per_share_changes):
+    add = [] if total is None else [entry("nav", 2025, total, holders=holders)]
+    if per_share is not None:
+        add.append(entry("nav_per_share", 2025, value=per_share) | per_share_changes)
+    return merlin(without=[("nav", 2025)], add=add)
+
+
+def test_price_nav_is_the_price_over_the_nav_per_share_and_the_total_is_kept_beside_it():
+    found = re_.price_nav(merlin_nav(), 2025, at_price())
+    near(found, "0.74", 2)  # 11.30 / 15.36 = 0.7357; 619.2M x 11.30 / 8,660M = 0.808
+    assert found.detail["per_share"] is True
+    assert (found.detail["nav_date"], found.detail["count_date"]) == ("2025-12-31", COUNT_DATE)
+    assert D(found.detail["total"]["value"]).quantize(D("0.01")) == D("0.81")
+    assert [found.detail[k] for k in ("basis", "appraiser", "holders")] == ["nta", "CBRE", None]
+    assert found.status == Status.PDF_CHECKED_PARTIAL and Flag.JUDGEMENT in found.flags
+
+
+def test_price_nav_with_no_change_of_shares_gives_the_same_figure_both_ways():
+    found = re_.price_nav(merlin_nav(total=8_660_000), 2025, at_price(count="563802083", as_of="2025-12-31"))
+    near(found, "0.74", 2)  # 8,660M / 15.36 = 563,802,083 shares
+    assert D(found.detail["total"]["value"]).quantize(D("0.01")) == D("0.74")
+
+
+def test_price_nav_with_only_the_total_stays_as_it_was_and_keeps_both_dates():
+    found = re_.price_nav(merlin_nav(per_share=None), 2025, at_price())
+    near(found, "0.81", 2)
+    assert "per_share" not in found.detail and "total" not in found.detail
+    assert (found.detail["nav_date"], found.detail["count_date"]) == ("2025-12-31", COUNT_DATE)
+
+
+def test_price_nav_with_only_the_nav_per_share_is_that_one():
+    found = re_.price_nav(merlin_nav(total=None), 2025, at_price())
+    near(found, "0.74", 2)
+    assert found.detail["per_share"] is True and "total" not in found.detail
+
+
+@pytest.mark.parametrize("change", [{"basis": "nrv"}, {"appraiser": "Savills"}])
+def test_a_nav_per_share_of_another_measure_than_the_total_is_not_used(change):
+    found = re_.price_nav(merlin_nav(**change), 2025, at_price())
+    near(found, "0.81", 2)
+    assert "per_share" not in found.detail
+
+
+def test_a_total_with_the_minorities_is_not_the_measure_of_a_nav_per_share():
+    found = re_.price_nav(merlin_nav(holders="all"), 2025, at_price())
+    near(found, "0.81", 2)
+    assert "per_share" not in found.detail and "nav_includes_minorities" in found.notes
+
+
+def test_the_appraiser_is_the_same_whatever_its_spacing_and_capitals():
+    assert re_.price_nav(merlin_nav(appraiser=" cbre "), 2025, at_price()).detail["per_share"] is True
+
+
+def test_a_split_the_engine_knows_of_keeps_the_nav_per_share_out():
+    found = re_.price_nav(merlin_nav(), 2025, at_price(guard="share_count_check:jump"))
+    near(found, "0.81", 2)
+    assert "per_share" not in found.detail
+    alone = re_.price_nav(merlin_nav(total=None), 2025, at_price(guard="share_count_check:jump"))
+    gap(alone, "per_share_refused:share_count_check:jump")
+    assert reasons.cell_text(alone.reason)  # said in Spanish, not as a code
+
+
+def test_a_cover_check_that_could_not_be_made_is_no_known_split():
+    found = re_.price_nav(merlin_nav(), 2025, at_price(guard="share_count_check:not_available"))
+    assert found.detail["per_share"] is True
+
+
+@pytest.mark.parametrize("total", [8_660_000, None])
+def test_price_nav_without_a_price_is_a_gap_that_says_so(total):
+    found = re_.price_nav(merlin_nav(total=total), 2025, at_price(price=None))
+    assert found.value is None and "quote_not_stored" in found.reason
+
+
+def without_count(reason):
+    """A price and no share count to multiply it by."""
+    quoted = mk.Val("price", D("5.65"), Status.OFFICIAL, detail={"currency": "EUR"})
+    shares = mk.Val("shares", None, Status.MISSING, reason)
+    cap = mk.calc("market_cap", lambda p, s: p * s, quoted, shares)
+    return mk.Market(quoted, shares, cap, "share_count_check:not_available", None)
+
+
+@pytest.mark.parametrize("reason", ["cover_count_missing", "unresolved_share_classes"])
+@pytest.mark.parametrize("total", [8_660_000, None])
+def test_with_no_share_count_there_is_no_price_over_nav_at_all(reason, total):
+    """Nothing says the price and the value per share count the same shares: a split nobody can see would
+    print half the figure. With share classes, the price is of one of them."""
+    found = re_.price_nav(merlin_nav(total=total), 2025, without_count(reason))
+    assert found.value is None and reason in found.reason
+
+
+# ---------------------------------------------------------------- the changes of EBIT and EPS are refused
+
+REFUSED_GROWTH = ("ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10", "eps_diluted_yoy",
+                  "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10")
+KEPT_GROWTH = ("revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10")
+
+
+def grown(kind):
+    years = range(2014, 2026)
+    lines = {line: {y: 100_000_000 + 10_000_000 * (y - 2014) for y in years}
+             for line in ("revenue", "ebit", "eps_diluted")}
+    comp = of_kind(company(), kind)
+    return analyse(comp, facts_of(lines), None, FxBook({}), today=TODAY)
+
+
+@pytest.mark.parametrize("kind", [OWNER, MIXED])
+def test_the_changes_of_ebit_and_of_eps_of_a_property_company_are_refused_by_rule(kind):
+    growth = grown(kind)["series"]["growth"]
+    for name in REFUSED_GROWTH:
+        assert {cell["reason"] for cell in growth[name].values()} == {"kind_rule"}, name
+    for name in KEPT_GROWTH:
+        assert growth[name]["2025"]["value"] is not None, name
+    assert grown(kind)["series"]["returns"]["roe"]["2025"].get("reason") != "kind_rule"
+
+
+def test_the_changes_of_ebit_and_of_eps_of_a_general_company_stay():
+    growth = grown(GENERAL)["series"]["growth"]
+    for name in (*REFUSED_GROWTH, *KEPT_GROWTH):
+        assert growth[name]["2025"]["value"] is not None, name
+
+
+def test_the_change_of_ebit_over_the_latest_period_is_refused_too():
+    owner = run(comp=of_kind(company(), OWNER), yearly=annual())
+    general = run(comp=of_kind(company(), GENERAL), yearly=annual())
+    ebit = owner["quarter"]["lines"]["ebit"]
+    assert ebit["change"]["reason"] == "kind_rule"
+    assert ebit["current"]["value"] is not None and ebit["prior"]["value"] is not None  # the amounts stay
+    assert owner["quarter"]["lines"]["revenue"]["change"]["value"] is not None
+    assert general["quarter"]["lines"]["ebit"]["change"]["value"] is not None
+
+
+@pytest.mark.parametrize("changes,why", [
+    ({"basis": "nrv"}, ["basis"]), ({"appraiser": "Savills"}, ["appraiser"]),
+    ({"basis": "nrv", "appraiser": "Savills"}, ["basis", "appraiser"]),
+])
+def test_the_total_keeps_why_the_value_per_share_was_not_used(changes, why):
+    assert re_.price_nav(merlin_nav(**changes), 2025, at_price()).detail["per_share_unused"] == why
+
+
+def test_the_minorities_and_a_known_split_are_causes_too():
+    assert re_.price_nav(merlin_nav(holders="all"), 2025, at_price()).detail["per_share_unused"] == [
+        "minorities"]
+    split = re_.price_nav(merlin_nav(), 2025, at_price(guard="share_count_check:jump"))
+    assert split.detail["per_share_unused"] == ["split"]
+    assert "per_share_unused" not in re_.price_nav(merlin_nav(per_share=None), 2025, at_price()).detail
+
+
+def test_the_total_beside_the_value_per_share_says_how_many_shares_it_implies():
+    detail = re_.price_nav(merlin_nav(), 2025, at_price()).detail
+    assert D(detail["total"]["shares"]).quantize(D("1")) == D(563_802_083)  # 8,660 M / 15.36
+    assert D(detail["count"]) == D(619_200_000)

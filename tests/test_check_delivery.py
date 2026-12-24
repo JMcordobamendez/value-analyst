@@ -66,6 +66,10 @@ def test_a_link_and_an_external_marker_are_not_bare_urls(analysis):
     run = json.loads(analysis.run.read_text(encoding="utf-8"))
     linked = text.replace("Datos de la SEC.", "Datos de la [SEC](https://www.sec.gov/edgar).")
     assert template_codes(linked, run) == []
+    passage = "[dato: x, p. 1; «See https://example.com/ventas-394328 for more»]"  # the annex prints it
+    assert template_codes(text.replace("Datos de la SEC.", f"Datos de la SEC {passage}."), run) == []
+    beside = f"Ver https://example.com/ventas {passage}."
+    assert template_codes(text.replace("Datos de la SEC.", beside), run) == ["bare_url"]
 
 
 def test_sections_out_of_order_and_a_table_left_out_are_findings(analysis):

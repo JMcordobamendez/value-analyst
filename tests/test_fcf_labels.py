@@ -27,7 +27,10 @@ def check(analysis):
     # table would rename the pins of the order of the tables (``metrics_cash_1``, ``metrics_cash_2``)
     assert "metrics_cash" in tables and "metrics_cash_2" not in tables
     assert "FCF" not in labels
-    assert "FCF normalizado" in labels
+    lines = [line for text in tables.values() for line in text.splitlines()]
+    omitted = [name for line in lines if line.startswith("- Sin dato en ningún año (")
+               for name in line.partition("): ")[2].split("; ")]
+    assert "FCF normalizado" in labels + omitted  # with no figure in any year it is named below
     for label in labels:
         if "(5 años)" in label or "(periodo completo)" in label or "(ventana por criterio" in label:
             assert "normalizado" not in label.lower(), label  # a mean is the cash one

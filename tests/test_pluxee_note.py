@@ -213,7 +213,9 @@ def test_every_cash_row_of_the_market_and_solidity_tables_names_its_basis(pluxee
     for text in (market, solidity):
         for label in labels(text):
             assert label in NO_BASIS or label.endswith((WHOLE, OWN)), label
-    assert {label for label in labels(market) + labels(solidity) if label in NO_BASIS} == NO_BASIS
+    named = [name for line in solidity.splitlines() if line.startswith("- Sin dato en ningún año (")
+             for name in line.partition("): ")[2].split("; ")]  # a row with no figure leaves the table
+    assert {label for label in labels(market) + labels(solidity) + named if label in NO_BASIS} == NO_BASIS
 
 
 def test_the_solidity_table_has_the_own_cash_twins_only_in_the_year_it_was_recorded(pluxee):

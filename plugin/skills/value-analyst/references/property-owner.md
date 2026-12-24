@@ -64,8 +64,8 @@ afterwards. After a split or a consolidation, take each year of `diluted_shares`
 of a later report, the newest that has the year. Never mix counts from before with counts from after, the
 tagged `shares_diluted` of older reports included.
 
-**Leases.** A lease liability that is not tagged shows as 0, «tratada como 0». Look for the note of leases and
-say the amount if there is one.
+**Leases.** When the engine reads no lease liability it counts 0 and says so under the table. It is what the
+company owes for what it rents, never its rents. Look for the note of leases and say the amount if there is one.
 
 **Who runs it.** An external manager paid on assets is paid to buy. Quote the contract. Look for buildings bought from the
 manager or a shareholder.

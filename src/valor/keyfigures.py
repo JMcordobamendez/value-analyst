@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any
 
 from valor import reasons
@@ -233,6 +234,22 @@ def first_stored_year(analysis: dict[str, Any]) -> int | None:
 # The first page of a property owner or a mixed company (spec of real estate, E1)
 BASIS_NAMES = {"nta": "NTA", "nrv": "NRV", "ndv": "NDV", "assets_less_debt": "activos menos deuda"}
 MINORITIES_NOTE = "incluye la parte de los socios minoritarios"
+# price over net asset value, and the two dates it may set against each other
+PER_SHARE_PRICE_NOTE = "calculado con el precio y el valor neto de los activos por acción a {nav_date}"
+# arithmetic only: the engine does not know why the two count different shares
+TOTAL_NOTE = ("; con el valor neto total saldría {other}: ese total equivale a {implied} M de acciones y la "
+              "capitalización usa {used} M{dated}")
+NEW_SHARES_CAUTION = ". Si entre medias hubo acciones liberadas o una partición, la buena es la del total"
+UNUSED_NOTE = "el valor por acción registrado no se usa: {causes}"
+UNUSED_CAUSES = {"basis": "está calculado con otra base que el total",
+                 "appraiser": "su tasador no es el del total",
+                 "minorities": "el total incluye a los socios minoritarios",
+                 "split": "el recuento de acciones da un salto, quizá una partición, que el motor no ajusta"}
+# the shares of a recorded count against the debt of an earlier balance: said, never corrected
+EV_DATES_NOTE = ("acciones a {count_date} con deuda a {debt_date}: si entre medias entró dinero por acciones "
+                 "nuevas, el VE lo exagera")
+MIXED_DATES_NOTE = ("capitalización con las acciones a {count_date} entre el valor neto de los activos a "
+                    "{nav_date}: si entre medias cambió el número de acciones, la cifra mezcla dos fechas")
 DUE_NOTE = ("{due} de una deuda financiera total de {total}: la parte que vence en los tres años siguientes "
             "al cierre")
 DEBT_COST_NOTE = ("calculado: gastos financieros entre la deuda financiera media; no se ha copiado del "
@@ -264,9 +281,53 @@ def _said(label: str, kind: str, cell: dict[str, Any] | None, *footnotes: str) -
     return Choice(label, kind, cell, tuple((note, ()) for note in notes))
 
 
-def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str]) -> list[Choice]:
+def _price_nav_notes(cell: dict[str, Any], year: str, ratio: Callable[[Any], str],
+                     shares: Callable[[Any], str]) -> list[str]:
+    """The notes under the price over the net asset value: which value it is set against and from what date,
+    what the other one would give when it would read differently on the page, and why a recorded value per
+    share was left aside."""
+    detail = cell.get("detail") or {}
+    nav_date = detail.get("nav_date") or f"cierre de {year}"
+    count_date = detail.get("count_date")
+    later = bool(count_date and detail.get("nav_date") and count_date > nav_date)
+    dates = {"nav_date": nav_date, "count_date": count_date}
+    if not detail.get("per_share"):
+        unused = detail.get("per_share_unused") or []
+        causes = "; ".join(UNUSED_CAUSES[cause] for cause in unused)
+        # after a split the total is the right one: it is not said to mix anything
+        mixed = [MIXED_DATES_NOTE.format(**dates)] if later and "split" not in unused else []
+        return [*([UNUSED_NOTE.format(causes=causes)] if unused else []), *mixed]
+    note = PER_SHARE_PRICE_NOTE.format(**dates)
+    total = detail.get("total")
+    if total and ratio(total["value"]) != ratio(cell["value"]):
+        note += TOTAL_NOTE.format(other=f"{ratio(total['value'])} {total['mark']}",
+                                  implied=shares(total["shares"]), used=shares(detail["count"]),
+                                  dated=f", a {count_date}" if count_date else "")
+        if later and Decimal(detail["count"]) > Decimal(total["shares"]):
+            note += NEW_SHARES_CAUTION
+    return [note]
+
+
+def ev_dates_note(analysis: dict[str, Any], debt_date: str | None = None) -> str | None:
+    """What a figure on the enterprise value must say when its shares are of a recorded count dated after the
+    balance its debt comes from. The cover's count is not said: it is always a little later than the balance,
+    and the recorded one may follow an issue of new shares months on. ``debt_date`` is the balance of the
+    figure when it is not the last annual one."""
+    detail = (((analysis.get("market") or {}).get("shares") or {}).get("detail")) or {}
+    if detail.get("source") != "annual_report_pdf":
+        return None
+    count = detail.get("as_of")
+    debt = debt_date or (analysis.get("latest_balance") or {}).get("period_end")
+    if not (count and debt and count > debt):
+        return None
+    return EV_DATES_NOTE.format(count_date=count, debt_date=debt)
+
+
+def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
+                     ratio: Callable[[Any], str], shares: Callable[[Any], str]) -> list[Choice]:
     """The first page of a property company: what it records and what the engine computes on it, every
-    row there whatever is missing, but the net asset value per share. ``money`` writes an amount."""
+    row there whatever is missing, but the net asset value per share. ``money`` writes an amount,
+    ``ratio`` a number of times and ``shares`` a number of shares in millions."""
     last = str(analysis["latest_balance"]["fiscal_year"])
     block, currency = analysis["real_estate"], analysis["currency"]
     series, market = block["series"], block["market"]
@@ -279,7 +340,11 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     def computed(name: str) -> dict[str, Any]:
         return series[name][last]
 
+    price_nav = market["price_nav"]
+    per_share = bool((price_nav.get("detail") or {}).get("per_share"))
     nav = (_recorded(analysis, "nav", last) or {}).get("entry")
+    if nav is None and per_share:  # the label says the measure the figure is made of
+        nav = (_recorded(analysis, "nav_per_share", last) or {}).get("entry")
     label = "Precio / valor neto de los activos, según la empresa"
     if nav:
         appraised = f"; tasación de {nav['appraiser']}" if nav.get("appraiser") else ""
@@ -291,7 +356,8 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     total = _recorded(analysis, "total_debt", last)
     due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if due and total else []
     rows = [
-        _said(label, "times_two", market["price_nav"], *([MINORITIES_NOTE] if all_holders else [])),
+        _said(label, "times_two", price_nav, *([MINORITIES_NOTE] if all_holders else []),
+              *(_price_nav_notes(price_nav, last, ratio, shares) if has_value(price_nav) else [])),
         _said("Deuda neta / valor de los inmuebles, según la empresa", "pct", printed("ltv")),
         _said("Deuda neta / resultado operativo sin tasaciones, negocios conjuntos ni ventas de "
               "inmovilizado", "net_times", computed("net_debt_operating_result")),
@@ -313,7 +379,7 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
         definition = (occupancy.get("entry") or {}).get("definition")
         rows += [
             _said("Rentabilidad operativa sobre VE (tras gastos generales)", "pct",
-                  market["operating_yield"]),
+                  market["operating_yield"], *([dates] if (dates := ev_dates_note(analysis)) else [])),
             _said("Resultado operativo / inmuebles", "pct", computed("result_on_property")),
             _said("Reparto / beneficio EPRA", "pct", computed("payout_epra")),
             _said("Ocupación", "pct", occupancy,
@@ -335,12 +401,14 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     return rows
 
 
-def key_rows(analysis: dict[str, Any],
-             money: Callable[[dict[str, Any]], str] | None = None) -> list[Choice]:
+def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,
+             ratio: Callable[[Any], str] | None = None,
+             shares: Callable[[Any], str] | None = None) -> list[Choice]:
     """The rows of the key-figures table, in order, each one chosen from its measures. A property company
-    has a first page of its own, whose footnotes need ``money``."""
+    has a first page of its own, whose footnotes need ``money``, ``ratio`` and ``shares``."""
     if analysis.get("real_estate"):
-        return real_estate_rows(analysis, money or (lambda cell: str(cell["value"])))
+        return real_estate_rows(analysis, money or (lambda cell: str(cell["value"])),
+                                ratio or (lambda value: f"{value}x"), shares or str)
     last = str(analysis["latest_balance"]["fiscal_year"])
     series, avg = analysis.get("series") or {}, analysis.get("averages") or {}
     yields = (analysis.get("market") or {}).get("yields") or {}
@@ -406,6 +474,7 @@ def key_rows(analysis: dict[str, Any],
     first_year = first_stored_year(analysis)
     judged = (analysis.get("fcf_cash_means") or {}).get("judgement") or {}
     window = judged.get("window")  # a cyclical: the range runs over the last N years
+    two_dates = ev_dates_note(analysis)
     rows = []
     for measures, suffix in plan:
         choice = choose(measures, client_funds=funds_last, first_year=first_year)
@@ -413,5 +482,7 @@ def key_rows(analysis: dict[str, Any],
             shown = ((choice.ends or (None, None))[0] or {}).get("detail") or {}
             years_used = len(shown.get("years_used") or ()) or window  # the years of the range shown
             choice = replace(choice, footnotes=(*choice.footnotes, (CYCLICAL_NOTE.format(n=years_used), ())))
+        if two_dates and has_value(choice.cell) and measures[0].label.startswith(YIELD_ROW):  # on the EV
+            choice = replace(choice, footnotes=(*choice.footnotes, (two_dates, ())))
         rows.append(replace(choice, label=choice.label + suffix))
     return rows

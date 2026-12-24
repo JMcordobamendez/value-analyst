@@ -77,6 +77,77 @@ paraphrased inside the guillemets. An ellipsis joins pieces of one passage (thre
 least). A quotation cut so that it says something the passage does not is the worst error a note can
 have: quote the whole clause, negations included.
 
+A quotation is for what matters word by word. A raw row of a statement inside «…» is a fault: the reader
+gets a line of numbers in another language where the note owed them a sentence. `valor check-note` says
+so as a warning (`quotation_is_a_row`, five numbers or more in one quotation). A fact of a source that is
+not a quotation goes in the prose, in your words, with a passage behind it.
+
+## Passages behind the prose
+
+First the sentence, in Spanish; then, right after what it supports and on one line, the passage:
+
+`Las oficinas ingresaron 290,0 M EUR [dato: <id>, p. 40; «Net income 289,972 126,592»; 289,972; miles]`
+
+The page prints `[Cuentas 2025, p. 40]` there and the passage in the technical annex, under «Pasajes de
+donde salen los datos del texto». Two forms:
+
+- With a figure (four parts): the passage, the number as the source writes it, and its scale: «unidades»,
+  «miles», «millones», «miles de millones», «%», «veces» or «puntos básicos». The figure is the one right
+  before the marker, with its unit (`290,0 M EUR`, `-3,5 %`, `9,8x`, `25 pb`, `60 MW`, `289.972`), and it
+  is the printed number times the scale, rounded by 1 % at most (1.234 thousand is `1,23 M EUR`, not `1,2`),
+  never with more digits than the source. A number printed in
+  brackets or with a minus is negative and the figure says `-`: if the sentence names an outflow, it writes
+  the sign or no figure. No sum, difference, ratio or change: only what the source prints. One marker for
+  each figure.
+- Without a figure (two parts: `[dato: <id>, <lugar>; «<pasaje>»]`, five words at least): the passage
+  supports the sentence it closes. The sentence keeps every rule: its numbers need a source of their own.
+
+**The source has to say the currency, the scale and the unit you write**, and `check-note` looks for them in
+this order: beside the number; in a heading inside the passage («in millions of euros», «$ million» over the
+columns); on the page you name after the scale; in a heading of the cited place. The first that says something
+decides, and two different things there prove neither. A sentence of prose is no heading. When it refuses, give
+better evidence, never another scale because the message names it: look at the page first. So:
+
+- The notes of a report often print bare tables, or tables in two scales. Name the page of the statement that
+  gives the scale of your row: `[dato: <id>, p. 5; «Net sales in company-managed stores 24,025»; 24,025;
+  millones, p. 3]` (in one line). The annex prints it («en millones, según p. 3»), so name one of the same
+  accounts. It decides when the place has no heading or two that disagree. Against one clear heading of the
+  place that says another thing it is refused: begin the passage at the heading of the row's own table.
+- An amount per share is not in the scale of its table: begin the passage at the words that say «per share» or
+  «por acción» and write it in «unidades». If the page has another heading for it, begin there: «cents cents
+  cents Basic earnings per share 105.9», and write the unit it says, `105,9 centavos`, never the converted
+  one. The same with pence: «40,5 peniques», not «GBP».
+- The number of shares takes the scale its heading gives the shares («except number of shares, in thousands»).
+  If the source also writes «shares» after the number, begin the passage at that heading or name its page.
+  Another count under a bare «in millions» is quoted as it is printed, with `[cita]`.
+- A price in a table of totals («379.093 2 9,64 3.656») takes no scale from the heading: if no words beside it
+  say its unit, quote the row with `[cita]`.
+- «%», «veces» and «puntos básicos» need their sign beside the number, or in the passage where no other number
+  has it. «unidades» is for an amount written in full, per share or a count; say what is counted right after
+  the number (`1.204 viviendas`). A surface or a power takes the scale too: `152 mil m²`, «miles».
+- Copy the number with its blanks if the source parts the thousands with them: `91 354`. A fraction, a range
+  or a product («4 1/2», «5 - 7 %») is no number for a marker.
+
+Both are for facts. A passage is one piece of the source (no ellipsis, no «, », [ or ]), with one
+word of three letters or more, no currency, unit or scale, when it has a figure, so that the row names itself
+(«Goodwill 196» is enough; «196 M EUR» is not). A marker goes in the prose:
+never in a heading, a table, a link, code or a quotation, and nothing that changes the figure comes after
+it (the unit goes before). A review or a forum (tier D) is opinion and backs no `[dato]`. Three figures
+of one page in a paragraph print one label.
+
+`check-note` answers with what to mend: `passage_malformed`, `passage_misplaced`,
+`passage_unknown_document`, `passage_opinion`, `passage_characters`, `passage_ellipsis`,
+`passage_too_short`, `passage_number_missing`, `passage_scale`, `passage_no_figure`, `passage_unit_after`,
+`passage_year`, `passage_unit`, `passage_source_unit`, `passage_currency`, `passage_sign`, `passage_value`,
+`passage_precision`, and the codes of a quotation that is not found (`citation_quote_not_found`,
+`citation_quote_elsewhere`), which say on which page the passage is or how far it was found.
+
+What `check-note` cannot see in a `[dato]`, and you look at on the page before the auditor does: for a figure,
+that the row, the column and the year are the ones the sentence says; that the heading or the named page the
+scale came from is of that table and of the same accounts; and that the number is the figure of the row, not
+the number of its note («Income tax (25)»), a day of a date or one end of a range («from 5% to 7%»), which all
+pass. Without a figure, that the sentence says no more than the passage.
+
 ## What `check-note` cannot see, and you check before the interrogation
 
 1. A bare four-digit number passes as a year («hay 2000 en total» would pass; «2000 empleados» is

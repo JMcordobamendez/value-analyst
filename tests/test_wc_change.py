@@ -132,13 +132,18 @@ def test_with_no_figure_in_any_year_the_rows_are_nowhere(out):
     assert "circulante" not in text
 
 
-def test_the_rows_stay_when_the_change_is_known_and_the_simple_fcf_is_not():
+def test_a_known_change_stays_and_the_simple_fcf_without_a_figure_is_named_below():
     out = analysed([2023])
     cash = out["series"]["cash"]
     gap = {"value": None, "status": "missing", "reason": "missing_input:capex_ppe@2023(not_tagged)",
            "mark": "—", "flags": []}
     cash["fcf_simple_ex_wc"] = {year: gap for year in cash["fcf_simple_ex_wc"]}
-    assert set(ROWS) <= set(labels_of(metrics_tables(out)))
+    tables = metrics_tables(out)
+    assert ROWS[0] in labels_of(tables) and ROWS[1] not in labels_of(tables)
+    # the one with no figure in any year is not drawn as dashes: it is named below, with its reason
+    said = "".join(text for name, text in tables.items() if name.startswith("metrics_cash"))
+    assert any(ROWS[1] in line.partition("): ")[2]
+               for line in said.splitlines() if "Sin dato en ningún año (" in line)
 
 
 def hand_accounts(tagged):
