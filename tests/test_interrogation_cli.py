@@ -500,6 +500,17 @@ def test_an_anchor_that_holds_the_mark_is_not_gone_with_its_passage(anchor):
     assert anchor_left("El negocio es sólido. Fin.", anchor, audited) is True
 
 
+def test_an_anchor_cut_inside_the_mark_is_not_withdrawn_by_a_new_passage():
+    """The anchor is nowhere in the note, because it holds the end of the old passage: its words still are."""
+    from valor.interrogation import anchor_left
+
+    audited, anchor = SOURCED.format(DATO), "126,592»; 289,972; miles] y su foso"
+    changed = SOURCED.format(DATO.replace("126,592", "126,592 82,697"))
+    assert anchor in audited and anchor not in changed
+    assert anchor_left(changed, anchor, audited) is False
+    assert anchor_left(changed.replace("es amplio", "es estrecho"), anchor, audited) is True
+
+
 def test_a_change_beside_an_anchor_that_holds_the_mark_leaves_the_claim():
     """The passage and another word of the sentence changed; the claim is still there."""
     from valor.interrogation import anchor_left
