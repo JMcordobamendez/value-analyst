@@ -505,7 +505,7 @@ def test_a_change_beside_an_anchor_that_holds_the_mark_leaves_the_claim():
     from valor.interrogation import anchor_left
 
     audited = SOURCED.format(DATO)
-    changed = SOURCED.format(DATO.replace("126,592", "126,592 82,697")).replace("Las oficinas", "Sus oficinas")
+    changed = SOURCED.format(DATO.replace("126,592", "126,592 82,697")).replace("Las oficinas", "Hoy ganan")
     assert anchor_left(changed, f"290,0 M EUR {DATO} y su foso", audited) is False
 
 
