@@ -37249,3 +37249,163 @@ old = "\" ?[,.;:)](?!\\S)| +"
 new = "\" ?[,.;:)]| +"
 tests = ["tests/test_printrefs.py"]
 note = "the decimals after a judgement are printed joined to its bracket"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'leído en el informe publicado por la empresa'
+new = 'del informe anual'
+tests = ["tests/test_report.py"]
+note = "a count from an interim report is called the annual report's"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = 'total is not None and not _same_measure(total, share)'
+new = 'False'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a value per share of another basis or appraiser is used"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = 'return total["holders"] == "parent" and '
+new = 'return '
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a total with the minorities counts as the measure of a value per share"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = 'if m.guard == "share_count_check:jump":'
+new = 'if False:'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a known split does not keep the value per share out"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = 'or currency not in (None, share["currency"])'
+new = ''
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a price is divided by a value in another currency"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/keyfigures.py'
+old = 'if total and ratio(total["value"]) != ratio(cell["value"]):'
+new = 'if total:'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the total is said although it reads the same"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/keyfigures.py'
+old = 'and count_date > nav_date)'
+new = 'and count_date >= nav_date)'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a count of the balance date is said to mix two dates"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/keyfigures.py'
+old = 'if detail.get("source") != "annual_report_pdf":'
+new = 'if False:'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the cover's count is said to be later than the debt"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/keyfigures.py'
+old = 'count and debt and count > debt'
+new = 'count and debt and count >= debt'
+tests = ["tests/test_report.py"]
+note = "a count of the balance date is said to be later than the debt"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'if note is None or not any(cell and cell.get("value") is not None for _, cell in ev_rows):'
+new = 'if note is None:'
+tests = ["tests/test_report.py"]
+note = "the dates are said with no figure on EV"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'if any(c and c.get("value") is not None for c in cells):'
+new = 'if True:'
+tests = ["tests/test_report.py"]
+note = "a row with no figure stays as dashes"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'if len(kept) == len(entries):'
+new = 'if not kept or len(kept) == len(entries):'
+tests = ["tests/test_report.py"]
+note = "a table keeps its rows of short history when every row is one"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'if body := ["| "'
+new = 'if body := [""] + ["| "'
+tests = ["tests/test_report.py"]
+note = "a table with no row prints an empty header"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = '"ebit_yoy", "ebit_cagr3"'
+new = '"ebit_cagr3"'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the yearly change of EBIT of a property company is printed"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = '"eps_diluted_yoy", "eps_diluted_cagr3",'
+new = '"eps_diluted_cagr3",'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the yearly change of EPS of a property company is printed"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/metrics/real_estate.py'
+old = '_ruled(lines["ebit"], "change")'
+new = 'pass'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the change of EBIT of the latest period is printed"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'len(lines) == len(LEASE_LINES) for lines'
+new = 'len(lines) >= 1 for lines'
+tests = ["tests/test_report.py"]
+note = "one untagged lease line is said as no lease line"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'return "leases_inside_debt" not in cell.get("notes", ()) and any('
+new = 'return any('
+tests = ["tests/test_report.py"]
+note = "leases inside the debt are said to be missing"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = "clean(pdf_why(str(e['why'])))"
+new = "clean(str(e['why']))"
+tests = ["tests/test_report_cli.py"]
+note = "a left-out year says why in English"
+
+[[mutation]]
+task = "dates"
+file = 'src/valor/report.py'
+old = 'clean(basis_evidence(event.get("evidence", "")))'
+new = 'clean(event.get("evidence", ""))'
+tests = ["tests/test_report_spanish.py"]
+note = "the evidence of IFRS 16 is printed in English"
