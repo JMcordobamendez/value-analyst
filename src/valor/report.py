@@ -650,7 +650,8 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
 def summary_figures(analysis: dict[str, Any]) -> str:
     last = str(analysis["latest_balance"]["fiscal_year"])
     choices = key_rows(analysis, lambda cell: _amount(cell, analysis["currency"]),
-                       lambda value: spanish(Decimal(str(value)), 2) + "x")
+                       lambda value: spanish(Decimal(str(value)), 2) + "x",
+                       lambda value: spanish(Decimal(str(value)) / MILLION, 1))
     notes = Notes(first_stored_year(analysis))
     rows = []
     for choice in choices:

@@ -218,26 +218,36 @@ def price_nav(g: Grid, y: int, m: mk.Market) -> Val:
                     notes=("nav_includes_minorities",) if total and total["holders"] == "all" else (),
                     detail={**{k: total[k] for k in ("basis", "appraiser", "holders")}, **dates}
                     if total else {})
-    if share is None or (total is not None and not _same_measure(total, share)):
+    if share is None:
         return by_total
-    if m.guard == "share_count_check:jump":  # a split or bonus issue the engine knows of and does not adjust
-        return by_total if total else missing(f"price_nav@{y}", f"per_share_refused:{m.guard}")
+    split = m.guard == "share_count_check:jump"  # a split or bonus issue it knows of and does not adjust
+    unused = [*(_differences(total, share) if total else []), *(["split"] if split else [])]
+    if unused and total:  # the page says why the recorded value per share is left aside
+        return replace(by_total, detail={**by_total.detail, "per_share_unused": unused})
+    if split:
+        return missing(f"price_nav@{y}", f"per_share_refused:{m.guard}")
     if m.shares.value is None:  # nothing says both count the same shares, or the price is one class's
         return by_total
     detail: dict[str, Any] = {**{k: share[k] for k in ("basis", "appraiser", "holders")}, **dates,
                               "per_share": True}
-    if by_total.value is not None:
-        detail["total"] = {"value": str(by_total.value), "mark": by_total.mark}
+    per = _measure(g, "nav_per_share", y)
+    if by_total.value is not None and per.value:
+        implied = _measure(g, "nav", y).value / per.value
+        detail |= {"total": {"value": str(by_total.value), "mark": by_total.mark, "shares": str(implied)},
+                   "count": str(m.shares.value)}
     return calc(f"price_nav@{y}", lambda price, nav: div(price, nav, "nav"), m.price,
                 _measure(g, "nav_per_share", y), detail=detail)
 
 
-def _same_measure(total: dict[str, Any], share: dict[str, Any]) -> bool:
-    """A value per share is the owners' of the parent, so a total with the minorities is another measure."""
+def _differences(total: dict[str, Any], share: dict[str, Any]) -> list[str]:
+    """Why a value per share is another measure than its total, so not the one to set against the price; a
+    value per share is the owners' of the parent, so a total with the minorities is another measure."""
     def name(entry: dict[str, Any]) -> str:
         return " ".join(str(entry["appraiser"]).split()).casefold()
 
-    return total["holders"] == "parent" and total["basis"] == share["basis"] and name(total) == name(share)
+    found = (("basis", total["basis"] != share["basis"]), ("appraiser", name(total) != name(share)),
+             ("minorities", total["holders"] != "parent"))
+    return [cause for cause, differs in found if differs]
 
 
 def operating_yield(g: Grid, y: int, m: mk.Market) -> Val:

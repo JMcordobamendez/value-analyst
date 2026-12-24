@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any
 
 from valor import reasons
@@ -235,10 +236,15 @@ BASIS_NAMES = {"nta": "NTA", "nrv": "NRV", "ndv": "NDV", "assets_less_debt": "ac
 MINORITIES_NOTE = "incluye la parte de los socios minoritarios"
 # price over net asset value, and the two dates it may set against each other
 PER_SHARE_PRICE_NOTE = "calculado con el precio y el valor neto de los activos por acción a {nav_date}"
-TOTAL_STALE_NOTE = ("; con el valor neto total saldría {other}, porque usa las acciones a {count_date} y el "
-                    "total es del {nav_date}")
-TOTAL_OTHER_NOTE = ("; con el valor neto total saldría {other}, porque ese total dividido entre la cifra por "
-                    "acción no da las acciones usadas en la capitalización")
+# arithmetic only: the engine does not know why the two count different shares
+TOTAL_NOTE = ("; con el valor neto total saldría {other}: ese total equivale a {implied} M de acciones y la "
+              "capitalización usa {used} M{dated}")
+NEW_SHARES_CAUTION = ". Si entre medias hubo acciones liberadas o una partición, la buena es la del total"
+UNUSED_NOTE = "el valor por acción registrado no se usa: {causes}"
+UNUSED_CAUSES = {"basis": "está calculado con otra base que el total",
+                 "appraiser": "su tasador no es el del total",
+                 "minorities": "el total incluye a los socios minoritarios",
+                 "split": "el recuento de acciones da un salto, quizá una partición, que el motor no ajusta"}
 # the shares of a recorded count against the debt of an earlier balance: said, never corrected
 EV_DATES_NOTE = ("acciones a {count_date} con deuda a {debt_date}: si entre medias entró dinero por acciones "
                  "nuevas, el VE lo exagera")
@@ -275,21 +281,30 @@ def _said(label: str, kind: str, cell: dict[str, Any] | None, *footnotes: str) -
     return Choice(label, kind, cell, tuple((note, ()) for note in notes))
 
 
-def _price_nav_notes(cell: dict[str, Any], year: str, ratio: Callable[[Any], str]) -> list[str]:
-    """The note under the price over the net asset value: which value it is set against and from what date,
-    and what the other one would give when it would read differently on the page."""
+def _price_nav_notes(cell: dict[str, Any], year: str, ratio: Callable[[Any], str],
+                     shares: Callable[[Any], str]) -> list[str]:
+    """The notes under the price over the net asset value: which value it is set against and from what date,
+    what the other one would give when it would read differently on the page, and why a recorded value per
+    share was left aside."""
     detail = cell.get("detail") or {}
     nav_date = detail.get("nav_date") or f"cierre de {year}"
     count_date = detail.get("count_date")
-    stale = bool(count_date and detail.get("nav_date") and count_date > nav_date)
+    later = bool(count_date and detail.get("nav_date") and count_date > nav_date)
     dates = {"nav_date": nav_date, "count_date": count_date}
     if not detail.get("per_share"):
-        return [MIXED_DATES_NOTE.format(**dates)] if stale else []
+        unused = detail.get("per_share_unused") or []
+        causes = " y ".join(UNUSED_CAUSES[cause] for cause in unused)
+        # after a split the total is the right one: it is not said to mix anything
+        mixed = [MIXED_DATES_NOTE.format(**dates)] if later and "split" not in unused else []
+        return [*([UNUSED_NOTE.format(causes=causes)] if unused else []), *mixed]
     note = PER_SHARE_PRICE_NOTE.format(**dates)
     total = detail.get("total")
     if total and ratio(total["value"]) != ratio(cell["value"]):
-        other = f"{ratio(total['value'])} {total['mark']}"
-        note += (TOTAL_STALE_NOTE if stale else TOTAL_OTHER_NOTE).format(other=other, **dates)
+        note += TOTAL_NOTE.format(other=f"{ratio(total['value'])} {total['mark']}",
+                                  implied=shares(total["shares"]), used=shares(detail["count"]),
+                                  dated=f", a {count_date}" if count_date else "")
+        if later and Decimal(detail["count"]) > Decimal(total["shares"]):
+            note += NEW_SHARES_CAUTION
     return [note]
 
 
@@ -307,10 +322,10 @@ def ev_dates_note(analysis: dict[str, Any]) -> str | None:
 
 
 def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
-                     ratio: Callable[[Any], str]) -> list[Choice]:
+                     ratio: Callable[[Any], str], shares: Callable[[Any], str]) -> list[Choice]:
     """The first page of a property company: what it records and what the engine computes on it, every
-    row there whatever is missing, but the net asset value per share. ``money`` writes an amount and
-    ``ratio`` a number of times."""
+    row there whatever is missing, but the net asset value per share. ``money`` writes an amount,
+    ``ratio`` a number of times and ``shares`` a number of shares in millions."""
     last = str(analysis["latest_balance"]["fiscal_year"])
     block, currency = analysis["real_estate"], analysis["currency"]
     series, market = block["series"], block["market"]
@@ -340,7 +355,7 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     due_note = [DUE_NOTE.format(due=money(due), total=money(total))] if due and total else []
     rows = [
         _said(label, "times_two", price_nav, *([MINORITIES_NOTE] if all_holders else []),
-              *(_price_nav_notes(price_nav, last, ratio) if has_value(price_nav) else [])),
+              *(_price_nav_notes(price_nav, last, ratio, shares) if has_value(price_nav) else [])),
         _said("Deuda neta / valor de los inmuebles, según la empresa", "pct", printed("ltv")),
         _said("Deuda neta / resultado operativo sin tasaciones, negocios conjuntos ni ventas de "
               "inmovilizado", "net_times", computed("net_debt_operating_result")),
@@ -385,12 +400,13 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
 
 
 def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,
-             ratio: Callable[[Any], str] | None = None) -> list[Choice]:
+             ratio: Callable[[Any], str] | None = None,
+             shares: Callable[[Any], str] | None = None) -> list[Choice]:
     """The rows of the key-figures table, in order, each one chosen from its measures. A property company
-    has a first page of its own, whose footnotes need ``money`` and ``ratio``."""
+    has a first page of its own, whose footnotes need ``money``, ``ratio`` and ``shares``."""
     if analysis.get("real_estate"):
         return real_estate_rows(analysis, money or (lambda cell: str(cell["value"])),
-                                ratio or (lambda value: f"{value}x"))
+                                ratio or (lambda value: f"{value}x"), shares or str)
     last = str(analysis["latest_balance"]["fiscal_year"])
     series, avg = analysis.get("series") or {}, analysis.get("averages") or {}
     yields = (analysis.get("market") or {}).get("yields") or {}

@@ -37261,24 +37261,24 @@ note = "a count from an interim report is called the annual report's"
 [[mutation]]
 task = "dates"
 file = 'src/valor/metrics/real_estate.py'
-old = 'total is not None and not _same_measure(total, share)'
-new = 'False'
+old = '*(_differences(total, share) if total else []), '
+new = ''
 tests = ["tests/test_real_estate_metrics.py"]
 note = "a value per share of another basis or appraiser is used"
 
 [[mutation]]
 task = "dates"
 file = 'src/valor/metrics/real_estate.py'
-old = 'return total["holders"] == "parent" and '
-new = 'return '
+old = '("minorities", total["holders"] != "parent")'
+new = '("minorities", False)'
 tests = ["tests/test_real_estate_metrics.py"]
 note = "a total with the minorities counts as the measure of a value per share"
 
 [[mutation]]
 task = "dates"
 file = 'src/valor/metrics/real_estate.py'
-old = 'if m.guard == "share_count_check:jump":'
-new = 'if False:'
+old = 'split = m.guard == "share_count_check:jump"'
+new = 'split = False'
 tests = ["tests/test_real_estate_metrics.py"]
 note = "a known split does not keep the value per share out"
 
@@ -37417,3 +37417,43 @@ old = 'if periods <= neither}'
 new = '}'
 tests = ["tests/test_report.py"]
 note = "a year with one lease line read loses the name of the other"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'if later and Decimal(detail["count"]) > Decimal(total["shares"]):'
+new = 'if later:'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "fewer shares than the total implies are called bonus shares"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'if later and Decimal(detail["count"]) > Decimal(total["shares"]):'
+new = 'if Decimal(detail["count"]) > Decimal(total["shares"]):'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the caution is given with a count of the balance date"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'if later and "split" not in unused else []'
+new = 'if later else []'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the total after a split is said to mix two dates"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/keyfigures.py"
+old = 'return [*([UNUSED_NOTE.format(causes=causes)] if unused else []), *mixed]'
+new = 'return mixed'
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the reason a value per share is left aside is dropped"
+
+[[mutation]]
+task = "dates"
+file = "src/valor/metrics/real_estate.py"
+old = 'if unused and total:'
+new = 'if False:'
+tests = ["tests/test_real_estate_metrics.py"]
+note = "a value per share of another measure is used"

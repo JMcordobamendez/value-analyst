@@ -159,7 +159,9 @@ def test_the_nav_of_all_the_holders_says_that_minorities_are_inside():
     all_ = [with_entry(e, holders="all") if e["measure"] == "nav" else e for e in MERLIN_PRINTED]
     found = footnote(summary_figures(merlin_analysis(entries=all_)), label)
     # its total is not the measure of the value per share, so the figure is the total's, and dated as such
-    assert found[0] == said and found[1].startswith("capitalización con las acciones a 2026-12-15")
+    assert found[:2] == [said, "el valor por acción registrado no se usa: el total incluye a los socios "
+                               "minoritarios"]
+    assert found[2].startswith("capitalización con las acciones a 2026-12-15")
 
 
 def test_the_cost_of_the_debt_says_whether_it_is_the_company_s_or_computed(insur):
@@ -375,27 +377,63 @@ def total_of(value):
     return [with_entry(e, value=str(value)) if e["measure"] == "nav" else e for e in MERLIN_PRINTED]
 
 
+PER_SHARE = "calculado con el precio y el valor neto de los activos por acción a 2025-12-31"
+CAUTION = ". Si entre medias hubo acciones liberadas o una partición, la buena es la del total"
+
+
 def test_price_nav_is_shown_per_share_and_the_note_says_what_the_total_would_give():
     page = summary_figures(dated_analysis())
     assert figures(page)[NTA].startswith("0,74x Q")  # 11.30 / 15.36
-    (note,) = footnote(page, NTA)
-    assert note == ("calculado con el precio y el valor neto de los activos por acción a 2025-12-31; con el "
-                    "valor neto total saldría 0,81x QP½J, porque usa las acciones a 2026-06-30 y el total "
-                    "es del 2025-12-31")
+    (note,) = footnote(page, NTA)  # 8,660 M / 15.36 = 563.8 M shares against the 619.2 M of today
+    assert note == (f"{PER_SHARE}; con el valor neto total saldría 0,81x QP½J: ese total equivale a 563,8 M "
+                    f"de acciones y la capitalización usa 619,2 M, a 2026-06-30{CAUTION}")
 
 
 def test_no_second_figure_when_the_total_gives_the_same_two_decimals():
     page = summary_figures(dated_analysis(count="563802083", as_of="2025-12-31"))
     assert figures(page)[NTA].startswith("0,74x")
-    assert footnote(page, NTA) == ["calculado con el precio y el valor neto de los activos por acción a "
-                                   "2025-12-31"]
+    assert footnote(page, NTA) == [PER_SHARE]
 
 
-def test_a_total_that_differs_with_no_later_count_is_not_put_down_to_the_dates():
-    page = summary_figures(dated_analysis(total_of(7_000_000_000), count="563802083", as_of="2025-12-31"))
-    (note,) = footnote(page, NTA)
-    assert note.endswith("saldría 0,91x QP½EJ, porque ese total dividido entre la cifra por acción no da las "
-                         "acciones usadas en la capitalización")
+@pytest.mark.parametrize("as_of", ["2025-12-31", "2026-02-15"])
+def test_a_total_that_differs_by_dilution_is_told_in_shares_and_no_cause_is_given(as_of):
+    """The total and the value per share count different shares, and the count has not changed since the
+    balance: the dates explain nothing, and with fewer shares than the total implies no bonus issue fits."""
+    page = summary_figures(dated_analysis(total_of(8_900_000_000), count="563800000", as_of=as_of))
+    (note,) = footnote(page, NTA)  # 8,900 M / 15.36 = 579.4 M
+    assert note == (f"{PER_SHARE}; con el valor neto total saldría 0,72x QP½EJ: ese total equivale a "
+                    f"579,4 M de acciones y la capitalización usa 563,8 M, a {as_of}")
+    assert "porque" not in note and "partición" not in note
+
+
+def test_no_caution_when_the_larger_count_is_of_the_balance_date():
+    page = summary_figures(dated_analysis(count="619200000", as_of="2025-12-31"))
+    assert "partición" not in footnote(page, NTA)[0]
+
+
+UNUSED = "el valor por acción registrado no se usa: "
+MIXED_DATES = ("capitalización con las acciones a 2026-06-30 entre el valor neto de los activos a "
+               "2025-12-31: si entre medias cambió el número de acciones, la cifra mezcla dos fechas")
+
+
+@pytest.mark.parametrize("measure,changes,why", [
+    ("nav_per_share", {"basis": "nrv"}, "está calculado con otra base que el total"),
+    ("nav_per_share", {"appraiser": "Savills"}, "su tasador no es el del total"),
+    ("nav", {"holders": "all"}, "el total incluye a los socios minoritarios"),
+])
+def test_why_the_recorded_value_per_share_is_not_used(measure, changes, why):
+    entries = [with_entry(e, **changes) if e["measure"] == measure else e for e in MERLIN_PRINTED]
+    found = footnote(summary_figures(dated_analysis(entries)), NTA)
+    assert UNUSED + why in found and MIXED_DATES in found
+
+
+def test_with_a_known_split_the_total_is_not_said_to_mix_two_dates():
+    analysis = dated_analysis()
+    analysis["real_estate"]["market"]["price_nav"]["detail"] = {
+        "basis": "nta", "appraiser": "CBRE", "holders": "parent", "nav_date": "2025-12-31",
+        "count_date": "2026-06-30", "per_share_unused": ["split"]}
+    assert footnote(summary_figures(analysis), NTA) == [
+        UNUSED + "el recuento de acciones da un salto, quizá una partición, que el motor no ajusta"]
 
 
 def test_price_nav_from_the_total_says_that_it_mixes_two_dates():

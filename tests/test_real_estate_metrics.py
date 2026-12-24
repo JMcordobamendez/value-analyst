@@ -650,3 +650,25 @@ def test_the_change_of_ebit_over_the_latest_period_is_refused_too():
     assert ebit["current"]["value"] is not None and ebit["prior"]["value"] is not None  # the amounts stay
     assert owner["quarter"]["lines"]["revenue"]["change"]["value"] is not None
     assert general["quarter"]["lines"]["ebit"]["change"]["value"] is not None
+
+
+@pytest.mark.parametrize("changes,why", [
+    ({"basis": "nrv"}, ["basis"]), ({"appraiser": "Savills"}, ["appraiser"]),
+    ({"basis": "nrv", "appraiser": "Savills"}, ["basis", "appraiser"]),
+])
+def test_the_total_keeps_why_the_value_per_share_was_not_used(changes, why):
+    assert re_.price_nav(merlin_nav(**changes), 2025, at_price()).detail["per_share_unused"] == why
+
+
+def test_the_minorities_and_a_known_split_are_causes_too():
+    assert re_.price_nav(merlin_nav(holders="all"), 2025, at_price()).detail["per_share_unused"] == [
+        "minorities"]
+    split = re_.price_nav(merlin_nav(), 2025, at_price(guard="share_count_check:jump"))
+    assert split.detail["per_share_unused"] == ["split"]
+    assert "per_share_unused" not in re_.price_nav(merlin_nav(per_share=None), 2025, at_price()).detail
+
+
+def test_the_total_beside_the_value_per_share_says_how_many_shares_it_implies():
+    detail = re_.price_nav(merlin_nav(), 2025, at_price()).detail
+    assert D(detail["total"]["shares"]).quantize(D("1")) == D(563_802_083)  # 8,660 M / 15.36
+    assert D(detail["count"]) == D(619_200_000)
