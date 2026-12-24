@@ -164,4 +164,7 @@ def test_pluxee_short_history_notes_say_cuentas_only_for_the_years_it_has_none_o
     assert code == 0
     growth = out["tables"]["metrics_growth"].splitlines()
     assert "- [1] no hay cuentas de 2020-2022: la historia guardada es más corta" in growth
-    assert "- [2] no están guardadas todas las líneas de 2023: la historia guardada es más corta" in growth
+    # the row that only 2023's missing lines leave empty is named below, with those words
+    (line,) = [x for x in growth if x.endswith("): FCF normalizado, variación anual")]
+    assert "no hay cuentas de 2022: " in line
+    assert "no están guardadas todas las líneas de 2023: la historia guardada es más corta" in line

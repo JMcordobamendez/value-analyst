@@ -75,13 +75,19 @@ def test_an_own_cash_of_an_older_year_only_names_the_whole_cash_the_same_on_ever
     assert all(label.endswith(WHOLE_CASH) for label in named), named
 
 
+def named_without_figure(table):
+    """The net float is named below the table, with its reason: it has no figure in any year."""
+    return any(line.startswith("- Sin dato en ningún año (") and "Float neto" in line.partition("): ")[2]
+               for line in table.splitlines())
+
+
 def test_the_missing_obligations_are_only_said_when_it_is_them_that_are_missing():
     stub = metrics_stub()
     stub["client_funds_years"] = [2023]
     stub["series"]["solidity"]["client_float"] = {
         "2023": cell(None, reason="missing_input:client_funds_assets@2023")}
     solidity = metrics_tables(stub)["metrics_solidity"]
-    assert "| Float neto (fondos de clientes − obligaciones) | — [1] |" in solidity
+    assert "| Float neto" not in solidity and named_without_figure(solidity)  # no figure: it leaves, named
     assert "las obligaciones con clientes no constan" not in solidity
 
 
@@ -112,7 +118,7 @@ def test_obligations_that_disagree_are_not_said_to_be_absent():
     out = analysed(client_funds_assets={y: 20 for y in (2021, 2022, 2023)},
                    client_funds_obligations={y: CONFLICT for y in YEARS})
     solidity = metrics_tables(out)["metrics_solidity"]
-    assert "| Float neto (fondos de clientes − obligaciones) |" in solidity
+    assert named_without_figure(solidity)
     assert "las obligaciones con clientes no constan" not in solidity
 
 
@@ -143,7 +149,8 @@ def test_with_an_own_cash_the_first_page_never_shows_the_roic_of_one_year_that_t
     assert kf.CFO_CLIENT_FUNDS_NOTE in text
     entry = type("Entry", (), {"company": company_, "quote": QUOTE, "facts": world.all_facts})
     assert header(entry, out)["client_funds"] is True
-    assert "| Float neto (fondos de clientes − obligaciones) |" in metrics_tables(out)["metrics_solidity"]
+    solidity = metrics_tables(out)["metrics_solidity"]
+    assert "| Float neto (fondos de clientes − obligaciones) |" in solidity or named_without_figure(solidity)
 
 
 def test_without_an_own_cash_the_obligations_alone_are_client_funds_and_restricted_cash_is_not(partial):
