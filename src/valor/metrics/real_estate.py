@@ -222,8 +222,7 @@ def price_nav(g: Grid, y: int, m: mk.Market) -> Val:
         return by_total
     if m.guard == "share_count_check:jump":  # a split or bonus issue the engine knows of and does not adjust
         return by_total if total else missing(f"price_nav@{y}", f"per_share_refused:{m.guard}")
-    currency = (m.price.detail or {}).get("currency")
-    if m.shares.reason == "unresolved_share_classes" or currency not in (None, share["currency"]):
+    if m.shares.value is None:  # nothing says both count the same shares, or the price is one class's
         return by_total
     detail: dict[str, Any] = {**{k: share[k] for k in ("basis", "appraiser", "holders")}, **dates,
                               "per_share": True}

@@ -332,7 +332,7 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     if nav:
         appraised = f"; tasación de {nav['appraiser']}" if nav.get("appraiser") else ""
         label += f" ({BASIS_NAMES[nav['basis']]}{appraised})"
-    all_holders = not per_share and nav is not None and nav["holders"] == "all"
+    all_holders = nav is not None and nav["holders"] == "all"
 
     cost = _recorded(analysis, "average_debt_cost", last)
     due = _recorded(analysis, "debt_due_3y", last)

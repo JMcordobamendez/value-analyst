@@ -37284,11 +37284,11 @@ note = "a known split does not keep the value per share out"
 
 [[mutation]]
 task = "dates"
-file = 'src/valor/metrics/real_estate.py'
-old = 'or currency not in (None, share["currency"])'
-new = ''
+file = "src/valor/metrics/real_estate.py"
+old = 'if m.shares.value is None:'
+new = 'if False:'
 tests = ["tests/test_real_estate_metrics.py"]
-note = "a price is divided by a value in another currency"
+note = "a value per share is set against the price with no share count, or of one class"
 
 [[mutation]]
 task = "dates"

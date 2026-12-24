@@ -594,12 +594,21 @@ def test_price_nav_without_a_price_is_a_gap_that_says_so(total):
     assert found.value is None and "quote_not_stored" in found.reason
 
 
-def test_a_nav_per_share_in_another_currency_than_the_price_is_not_divided_into_it():
-    found = re_.price_nav(merlin_nav(currency="GBP"), 2025, at_price())
-    near(found, "0.81", 2)
-    assert "per_share" not in found.detail
-    alone = re_.price_nav(merlin_nav(total=None, currency="GBP"), 2025, at_price())
-    assert alone.value is None and "measure_not_recorded:nav" in alone.reason
+def without_count(reason):
+    """A price and no share count to multiply it by."""
+    quoted = mk.Val("price", D("5.65"), Status.OFFICIAL, detail={"currency": "EUR"})
+    shares = mk.Val("shares", None, Status.MISSING, reason)
+    cap = mk.calc("market_cap", lambda p, s: p * s, quoted, shares)
+    return mk.Market(quoted, shares, cap, "share_count_check:not_available", None)
+
+
+@pytest.mark.parametrize("reason", ["cover_count_missing", "unresolved_share_classes"])
+@pytest.mark.parametrize("total", [8_660_000, None])
+def test_with_no_share_count_there_is_no_price_over_nav_at_all(reason, total):
+    """Nothing says the price and the value per share count the same shares: a split nobody can see would
+    print half the figure. With share classes, the price is of one of them."""
+    found = re_.price_nav(merlin_nav(total=total), 2025, without_count(reason))
+    assert found.value is None and reason in found.reason
 
 
 # ---------------------------------------------------------------- the changes of EBIT and EPS are refused
