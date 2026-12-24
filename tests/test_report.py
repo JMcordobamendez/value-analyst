@@ -609,9 +609,9 @@ def test_an_untagged_lease_principal_with_finance_leases_is_explained_beside_the
 
 def lease_zeros(period):
     """It says what the engine read, never what the company tags: a US GAAP filer's operating leases are
-    tagged and not read."""
-    return (f"en {period} el motor no lee ninguna partida de arrendamientos (alquileres): ahí cuentan "
-            "como 0, y la empresa puede tenerlos")
+    tagged and not read, and a concept of debt may hold the finance ones."""
+    return (f"en {period} el motor no lee aparte la deuda por arrendamientos (lo que la empresa debe por lo "
+            "que toma en alquiler): aquí suma 0, aunque puede existir o ir ya dentro de la deuda financiera")
 
 
 def test_a_figure_completed_with_an_assumed_zero_says_so_beside_its_mark():

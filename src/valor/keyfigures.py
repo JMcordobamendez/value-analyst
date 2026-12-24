@@ -293,7 +293,7 @@ def _price_nav_notes(cell: dict[str, Any], year: str, ratio: Callable[[Any], str
     dates = {"nav_date": nav_date, "count_date": count_date}
     if not detail.get("per_share"):
         unused = detail.get("per_share_unused") or []
-        causes = " y ".join(UNUSED_CAUSES[cause] for cause in unused)
+        causes = "; ".join(UNUSED_CAUSES[cause] for cause in unused)
         # after a split the total is the right one: it is not said to mix anything
         mixed = [MIXED_DATES_NOTE.format(**dates)] if later and "split" not in unused else []
         return [*([UNUSED_NOTE.format(causes=causes)] if unused else []), *mixed]

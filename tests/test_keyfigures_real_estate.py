@@ -427,6 +427,13 @@ def test_why_the_recorded_value_per_share_is_not_used(measure, changes, why):
     assert UNUSED + why in found and MIXED_DATES in found
 
 
+def test_the_causes_for_not_using_it_are_a_list():
+    entries = [with_entry(e, basis="nrv", appraiser="Savills") if e["measure"] == "nav_per_share" else e
+               for e in MERLIN_PRINTED]
+    assert (UNUSED + "está calculado con otra base que el total; su tasador no es el del total"
+            in footnote(summary_figures(dated_analysis(entries)), NTA))
+
+
 def test_with_a_known_split_the_total_is_not_said_to_mix_two_dates():
     analysis = dated_analysis()
     analysis["real_estate"]["market"]["price_nav"]["detail"] = {
