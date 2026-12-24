@@ -464,16 +464,40 @@ def test_a_full_stop_inside_a_source_mark_does_not_end_the_sentence(mark):
         assert _corrected(audited, audited.replace("sólido", "frágil"), anchor) is False
 
 
+SOURCED = "El negocio es sólido. Las oficinas ganan 290,0 M EUR {} y su foso es amplio. Fin."
+CITA = "[cita: 0000320193-23-000106, p. 4]"
+
+
 @pytest.mark.parametrize("anchor", ["las oficinas ganan", "su foso es"])
-@pytest.mark.parametrize("new", [DATO.replace("126,592", "126,592 82,697"), DATO.replace("p. 2", "p. 3"), "",
-                                 "[cita: 0000320193-23-000106, p. 4]"])
-def test_a_change_of_the_source_mark_alone_corrects_and_withdraws_nothing(anchor, new):
+@pytest.mark.parametrize("old,new,changes", [
+    # the page prints the document and the place of a [dato], not its passage
+    (DATO, DATO.replace("126,592", "126,592 82,697"), False),
+    (DATO, DATO.replace("289,972; miles", "289,972; unidades"), False),
+    (DATO, DATO.replace("p. 2", "p. 3"), True),
+    (DATO, DATO.replace("23-000106", "22-000108"), True),
+    (DATO, "", True), ("", DATO, True), (DATO, CITA, True),
+    # a new page of a [cita], or a [cita] where there was none, may be the correction
+    (CITA, CITA.replace("p. 4", "p. 5"), True), ("", CITA, True), (CITA, CITA, False)])
+def test_what_the_page_prints_of_a_source_is_part_of_the_sentence(anchor, old, new, changes):
     from valor.interrogation import _corrected, anchor_left
 
-    audited = f"El negocio es sólido. Las oficinas ganan 290,0 M EUR {DATO} y su foso es amplio. Fin."
-    assert _corrected(audited, audited.replace(DATO, new), anchor) is False
+    audited = SOURCED.format(old)
+    assert _corrected(audited, SOURCED.format(new), anchor) is changes
+    assert anchor_left(SOURCED.format(new), anchor, audited) is False  # the words still claim it
     known = audited.replace("es amplio.", "es amplio [juicio: foso=no_lo_se].")  # it was so when they read it
-    assert anchor_left(known.replace(DATO, new), anchor, known) is False
+    assert anchor_left(known.replace(old, new) if old else known, anchor, known) is (changes and bool(old))
+
+
+@pytest.mark.parametrize("anchor", [
+    f"290,0 M EUR {DATO} y su foso", "289,972; miles] y su foso", f"290,0 M EUR {DATO[:60]}"])
+def test_an_anchor_that_holds_the_mark_is_not_gone_with_its_passage(anchor):
+    from valor.interrogation import anchor_left
+
+    audited = SOURCED.format(DATO)
+    assert anchor in audited
+    assert anchor_left(SOURCED.format(DATO.replace("126,592", "126,592 82,697")), anchor, audited) is False
+    assert anchor_left(audited, anchor, audited) is False
+    assert anchor_left("El negocio es sólido. Fin.", anchor, audited) is True
 
 
 # the turn of id 1 of each kind
