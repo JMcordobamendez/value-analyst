@@ -94,16 +94,33 @@ donde salen los datos del texto». Two forms:
 - With a figure (four parts): the passage, the number as the source writes it, and its scale: «unidades»,
   «miles», «millones», «miles de millones», «%», «veces» or «puntos básicos». The figure is the one right
   before the marker, with its unit (`290,0 M EUR`, `-3,5 %`, `9,8x`, `25 pb`, `60 MW`, `289.972`), and it
-  is the printed number times the scale, rounded or not, never with more digits than the source. The scale
-  is the one the source states, often in the header of the table: check it on the page. A number printed in
+  is the printed number times the scale, rounded by 1 % at most (1.234 thousand is `1,23 M EUR`, not `1,2`),
+  never with more digits than the source. A number printed in
   brackets or with a minus is negative and the figure says `-`: if the sentence names an outflow, it writes
   the sign or no figure. No sum, difference, ratio or change: only what the source prints. One marker for
   each figure.
 - Without a figure (two parts: `[dato: <id>, <lugar>; «<pasaje>»]`, five words at least): the passage
   supports the sentence it closes. The sentence keeps every rule: its numbers need a source of their own.
 
+**The source has to say the currency, the scale and the unit you write**, and `check-note` looks for them in
+this order: beside the number or in the passage; in a heading of the cited place («in millions of euros»,
+«$ million» over the columns); on the page you name after the scale. The first that says something decides, and
+two different things there prove neither. So:
+
+- The notes of a report often print bare tables. Name the page of the statement that gives the scale:
+  `[dato: <id>, p. 5; «Net sales in company-managed stores 24,025»; 24,025; millones, p. 3]`.
+- A page with a second heading (earnings per share in cents under a table in millions of dollars): begin the
+  passage at the heading that is of your number, «cents cents Basic earnings per share 105.9», and write the
+  unit it says, `105,9 centavos`, never the converted one. The same with pence: «40,5 peniques», not «GBP».
+- «%», «veces» and «puntos básicos» need their sign beside the number, or in the passage where no other number
+  has it. «unidades» is for an amount written in full, per share or a count; say what is counted right after
+  the number (`1.204 viviendas`). A surface or a power takes the scale too: `152 mil m²`, «miles».
+- Copy the number with its blanks if the source parts the thousands with them: `91 354`. A fraction, a range
+  or a product («4 1/2», «5 - 7 %») is no number for a marker.
+
 Both are for facts. A passage is one piece of the source (no ellipsis, no «, », [ or ]), with two words
-with a letter at least when it has a figure, so that the row names itself. A marker goes in the prose:
+with a letter at least when it has a figure, so that the row names itself (a row of one word takes words of
+the row before or after). A marker goes in the prose:
 never in a heading, a table, a link, code or a quotation, and nothing that changes the figure comes after
 it (the unit goes before). A review or a forum (tier D) is opinion and backs no `[dato]`. Three figures
 of one page in a paragraph print one label.
@@ -116,7 +133,8 @@ of one page in a paragraph print one label.
 `citation_quote_elsewhere`), which say on which page the passage is or how far it was found.
 
 What `check-note` cannot see in a `[dato]`, and the auditor checks on the page: for a figure, that the
-row, the column, the year and the unit are the ones the sentence says; without a figure, that the
+row, the column and the year are the ones the sentence says, and that the heading the scale came from is the
+one of that table; without a figure, that the
 sentence says no more than the passage.
 
 ## What `check-note` cannot see, and you check before the interrogation

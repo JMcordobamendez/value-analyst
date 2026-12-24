@@ -118,7 +118,9 @@ question yourself to fit the cap.
 **The passages behind the prose.** A `[dato: <id>, <lugar>; «<pasaje>»; <cifra>; <escala>]` of the note
 proves that the source prints that number there, not what it means. The auditors see the marker whole in
 their copy: for each `[dato]` with a figure the auditor checks row, column, year and unit on the page, and
-for each one without a figure, that the sentence says no more than the passage.
+for each one without a figure, that the sentence says no more than the passage. The marks `[dato: ...]` and
+`[cita: ...]` are no part of the sentence they stand in: to correct or to withdraw a claim change its words; a
+new passage or a new page under the same words leaves it as it was, and `valor interrogation` refuses it.
 
 ## 3. Answer, one by one
 
