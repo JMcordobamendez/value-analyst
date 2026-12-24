@@ -734,3 +734,10 @@ def test_the_sentence_of_a_possible_adjustment_is_the_registry_text_with_the_con
         "La empresa etiqueta Gain con un concepto que el motor no lee: el FCF normalizado de ese año puede "
         "incluir una plusvalía o un deterioro sin corregir.")
     assert reasons.judgement_sentence("impairments_recur") is None
+
+
+@pytest.mark.parametrize("code", ["official_share_count", "official_count_older_than_annual"])
+def test_a_recorded_share_count_is_not_said_to_be_of_an_annual_report(code):
+    """It may have been read in an interim report: the engine says only that the company published it."""
+    said = reasons.judgement_sentence(code) or reasons.cell_sentence(code)
+    assert "recuento" in said and "anual" not in said, said

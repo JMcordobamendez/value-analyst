@@ -221,7 +221,7 @@ FAMILIES: tuple[Family, ...] = (
     _gap("fiscal_start_unknown:", "no se conoce el inicio del ejercicio para convertir a euros"),
     _gap("reporting_currency_unknown", "no se sabe en qué moneda presenta la empresa"),
     _gap("cover_share_count_not_available", "la portada no trae recuento de acciones"),
-    _gap("official_count_", "el recuento de acciones del informe anual registrado no se puede usar"),
+    _gap("official_count_", "el recuento de acciones registrado no se puede usar"),
     _gap("unresolved_share_classes", "la empresa tiene varias clases de acciones sin resolver"),
     # ---- no figure: a rule of the metric
     _gap("cagr_start_not_positive", "un extremo del crecimiento compuesto no es positivo: no significativo",
@@ -294,7 +294,8 @@ FAMILIES: tuple[Family, ...] = (
     _note("stale_share_count", "recuento de acciones de más de seis meses"),
     _note("split_check_by_official_count", "PER con la comprobación de partición hecha por el recuento "
                                            "oficial (valor share-count)"),
-    _note("official_share_count", "acciones del recuento del informe anual registrado por la skill"),
+    _note("official_share_count",
+          "acciones del recuento registrado por la skill, leído en un informe publicado por la empresa"),
     _note("total_equity=equity_attrib+minorities_bs", "el patrimonio total suma el de los accionistas y los "
                                                       "minoritarios", shown=False),
     _note("growth_capex_on_total_capex_with_ppe_ratio",

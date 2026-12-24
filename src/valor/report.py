@@ -1537,15 +1537,17 @@ def _balance_lines(ev_rows: Iterable[tuple[str, dict[str, Any] | None]]) -> list
 
 
 def _official_count_line(market: dict[str, Any]) -> list[str]:
-    """Where the shares come from when an annual report's count, recorded by the skill, stands in for one."""
+    """Where the shares come from when a count recorded by the skill stands in for a cover one. It may have
+    been read in an interim report (the stored ``annual_report_pdf`` does not say), so the line says only
+    what the engine knows: the company published it."""
     count = (market.get("shares") or {}).get("detail") or {}
     if count.get("source") != "annual_report_pdf":
         return []
     treasury = count.get("treasury_page")
     second = "" if treasury is None else f", y la autocartera en la p. {treasury}"
-    return [f"Acciones: recuento del informe anual del {clean(count['as_of'])} (PDF, p. "
-            f"{count['pdf_page']}{second}; recuento {count['share_count_id']} de `valor share-count`, "
-            "juicio J)"]
+    return [f"Acciones: recuento a {clean(count['as_of'])}, leído en el informe publicado por la empresa "
+            f"(PDF, p. {count['pdf_page']}{second}; recuento {count['share_count_id']} de "
+            "`valor share-count`, juicio J)"]
 
 
 def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[str, str]:

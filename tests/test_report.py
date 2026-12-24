@@ -1700,15 +1700,16 @@ def test_the_market_table_says_where_an_official_count_comes_from():
     analysis = market_world()
     analysis["market"]["shares"] = OFFICIAL_SHARES
     text = market_table(analysis)
-    assert ("Acciones: recuento del informe anual del 2026-08-31 (PDF, p. 345; recuento 1 de "
-            "`valor share-count`, juicio J)") in text
+    assert ("- Acciones: recuento a 2026-08-31, leído en el informe publicado por la empresa (PDF, p. 345; "
+            "recuento 1 de `valor share-count`, juicio J)") in text
+    assert "informe anual" not in text  # the count may come from an interim report
 
 
 def test_the_latest_market_table_does_not_call_an_annual_report_count_a_cover_one():
     latest = latest_stub()
     latest["market"]["shares"] = OFFICIAL_SHARES
     text = latest_market_tables(latest, market_world())["latest_market"]
-    assert "de la portada" not in text and "recuento del informe anual del 2026-08-31" in text
+    assert "de la portada" not in text and "recuento a 2026-08-31, leído en el informe publicado" in text
 
 
 def test_the_solidity_table_shows_the_net_float_variant_for_a_company_with_client_funds():
