@@ -947,6 +947,17 @@ def anchor_regex(anchor: str) -> re.Pattern[str]:
 
 # A judgement marker after a full stop closes the sentence before it (``<<Punto uno.>> [juicio: ...]``).
 CLOSING_MARKER = re.compile(r"[ \t]*" + MARKER.pattern)
+# The mark of a source: no word of the sentence it stands in, and its full stops («p. 2») do not end it.
+SOURCE_MARK = re.compile(r"\[(?:dato|cita):[^\[\]\n]*\]")
+
+
+def _masked(text: str) -> str:
+    """``text`` with each mark of a source as one word of its length: every offset stays."""
+    return SOURCE_MARK.sub(lambda m: "_" * len(m[0]), text)
+
+
+def _prose(text: str) -> str:
+    return re.sub(rf"[ \t]*{SOURCE_MARK.pattern}", "", text)
 
 
 def sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
@@ -954,11 +965,12 @@ def sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
     its full stop and those right after it. A marker after the full stop of the sentence before is that
     sentence's, not this one's."""
     first, last = paragraph_bounds(text, start)
-    left = [m.end() for m in SENTENCE_END.finditer(text, first, start)]
+    masked = _masked(text)
+    left = [m.end() for m in SENTENCE_END.finditer(masked, first, start)]
     begin = left[-1] if left else first
     while (m := CLOSING_MARKER.match(text, begin)) and m.end() <= start:
         begin = m.end()
-    right = SENTENCE_END.search(text, max(end - 1, begin), last)
+    right = SENTENCE_END.search(masked, max(end - 1, begin), last)
     stop = right.end() if right else last
     while (m := CLOSING_MARKER.match(text, stop)) and m.end() <= last:
         stop = m.end()
@@ -969,9 +981,12 @@ def anchor_left(body: str, anchor: str, audited: str) -> bool:
     """Whether a claim the interrogation withdrew is out of the body of the note: the anchor is gone, or
     each sentence that still holds it is closed by a judgement marker whose value is «no lo sé» and is not
     the sentence the auditors read (the note says it is not known; a marker the audited note already had
-    withdraws nothing, nor does one on another sentence of the paragraph)."""
+    withdraws nothing, nor does one on another sentence of the paragraph). A change of the mark of a source
+    withdraws nothing either."""
+    if _prose(anchor) != anchor and _prose(anchor).strip():
+        body, anchor, audited = _prose(body), _prose(anchor), _prose(audited)
     if squash(anchor) not in squash(body):
-        return True
+        return anchor_unit(audited, anchor) is None or _corrected(audited, body, anchor)
     places = list(anchor_regex(anchor).finditer(body))
     if not places:  # found squashed but not placed: do not guess
         return False
@@ -982,7 +997,7 @@ def anchor_left(body: str, anchor: str, audited: str) -> bool:
         for marker in MARKER.finditer(sentence):
             parsed = parse_marker(marker[1], start + marker.start(), start + marker.end())
             unknown = unknown or (not isinstance(parsed, str) and parsed.value == UNKNOWN)
-        if not unknown or squash(sentence) in squash(audited):
+        if not unknown or squash(_prose(sentence)) in squash(_prose(audited)):
             return False
     return True
 
@@ -1008,15 +1023,17 @@ def anchor_unit(audited: str, anchor: str) -> str | None:
     if audited.startswith("|", line_start):
         line_end = audited.find("\n", found.end())
         return audited[line_start:len(audited) if line_end == -1 else line_end]
-    left = [m.end() for m in SENTENCE_END.finditer(audited, start, found.start())]
-    right = SENTENCE_END.search(audited, found.end() - 1, end)
+    masked = _masked(audited)
+    left = [m.end() for m in SENTENCE_END.finditer(masked, start, found.start())]
+    right = SENTENCE_END.search(masked, found.end() - 1, end)
     return audited[left[-1] if left else start:right.end() - 1 if right else end]
 
 
 def _corrected(audited: str, body: str, anchor: str) -> bool:
-    """Whether the sentence of the anchor, as the auditors read it, is no longer in the body."""
+    """Whether the sentence of the anchor, as the auditors read it, is no longer in the body.
+    The marks of the sources are no part of it: a new passage under the same words corrects nothing."""
     unit = anchor_unit(audited, anchor)
-    return unit is not None and squash(unit) not in squash(body)
+    return unit is not None and squash(_prose(unit)) not in squash(_prose(body))
 
 
 def outside_10_and_11(note: str) -> str:
