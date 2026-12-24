@@ -142,7 +142,8 @@ def test_a_known_change_stays_and_the_simple_fcf_without_a_figure_is_named_below
     assert ROWS[0] in labels_of(tables) and ROWS[1] not in labels_of(tables)
     # the one with no figure in any year is not drawn as dashes: it is named below, with its reason
     said = "".join(text for name, text in tables.items() if name.startswith("metrics_cash"))
-    assert any(f"{ROWS[1]} (" in line for line in said.splitlines() if "Sin dato en ningún año" in line)
+    assert any(ROWS[1] in line.partition("): ")[2]
+               for line in said.splitlines() if "Sin dato en ningún año (" in line)
 
 
 def hand_accounts(tagged):

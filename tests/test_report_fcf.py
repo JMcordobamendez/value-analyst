@@ -195,8 +195,9 @@ OLD_YIELD_ROWS = [
 def test_the_cash_table_has_these_rows_in_this_order():
     table = metrics_tables(run())["metrics_cash"]
     assert labels(table) == [r for r in CASH_ROWS if r not in CASH_WITHOUT_FIGURE]
-    (said,) = [x for x in table.splitlines() if x.startswith("- Sin dato en ningún año: ")]
-    assert all(f"{name} (" in said for name in CASH_WITHOUT_FIGURE)  # each one named, with its reason
+    said = [x for x in table.splitlines() if x.startswith("- Sin dato en ningún año (")]
+    assert all(any(name in line.partition("): ")[2] for line in said)
+               for name in CASH_WITHOUT_FIGURE)  # each one named, under its reason
 
 
 def test_the_market_table_has_these_rows_in_this_order():
@@ -334,8 +335,9 @@ def test_the_contrast_line_goes_after_the_notes_and_before_the_accounting_basis_
     lines = metrics_tables(run())["metrics_cash"].splitlines()
     contrast = lines.index("- En 2019-2023 el FCF de caja suma 790,0 M USD y el FCF normalizado 890,0 M USD "
                            "(89 %).")
-    assert lines[contrast - 1].startswith("- Sin dato en ningún año: ")
-    assert lines[contrast - 2].startswith("- [")
+    assert lines[contrast - 1].startswith("- Sin dato en ningún año (")
+    before = [line for line in lines[:contrast] if not line.startswith("- Sin dato en ningún año (")]
+    assert before[-1].startswith("- [")
     assert lines[contrast + 1].startswith("- ASC 606")
 
 
