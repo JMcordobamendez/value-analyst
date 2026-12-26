@@ -15,7 +15,7 @@ from test_realestate import IP
 
 from valor.analysis import analyse
 from valor.fx import FxBook
-from valor.reasons import RAW_CODE, cell_sentence
+from valor.reasons import RAW_CODE, cell_sentence, name_es
 from valor.references import build_references
 from valor.report import TABLE_ORDER, price_discount_tables, unknowns_tables
 from valor.store import QuoteRow
@@ -310,7 +310,7 @@ def test_small_minorities_with_no_figure_of_their_property_are_said_with_the_dir
 @pytest.mark.parametrize("given", [
     equity(1000 * M, 949 * M), equity(1000 * M, 1100 * M), equity(1000 * M, None, 60 * M),
     equity(None, 900 * M, 100 * M), equity(1000 * M, 1000 * M, 60 * M), equity(-100 * M, -150 * M),
-    equity(0, -150 * M)])
+    equity(0, -150 * M), equity(None, None, 100 * M)])
 def test_large_minorities_with_no_figure_of_their_property_refuse_every_computed_row(given):
     found = analysis(lines=given)
     for name in FIVE:
@@ -320,6 +320,10 @@ def test_large_minorities_with_no_figure_of_their_property_refuse_every_computed
     accounts = {"currency": "EUR", "fiscal_years": [], "lines": []}
     said = "\n".join(unknowns_tables(found, accounts).values())
     assert "«Inmuebles que corresponden a los socios minoritarios»" in said
+
+
+def test_the_name_of_the_implied_yield_says_of_that_price_and_not_of_today():
+    assert name_es("implied_yield") == "Rentabilidad que sale a ese precio"
 
 
 @pytest.mark.parametrize("given", [{}, equity(1000 * M, None), equity(None, 1000 * M)])

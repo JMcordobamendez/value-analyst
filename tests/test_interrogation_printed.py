@@ -66,9 +66,15 @@ def test_a_short_capitalised_word_does_not_cut_the_sentence(two):
 
 
 @pytest.mark.parametrize("abbreviation", ["Dña", "Prof", "Ing", "Fco", "Ref", "Intl", "Secc", "Fdez",
-                                          "Ltda", "Fdo"])
+                                          "Ltda", "Fdo", "Cía", "Sta", "Gral", "Hnos", "Av"])
 def test_an_abbreviation_of_the_list_may_open_a_sentence(abbreviation):
     two = f"Sí. {abbreviation}. García lo firma."
+    assert first_sentences(two + REST) == two
+
+
+@pytest.mark.parametrize("opening", ["S.L.U", "S.A", "J"])
+def test_a_dotted_abbreviation_or_an_initial_may_open_a_sentence(opening):
+    two = f"Sí. {opening}. García lo firma."
     assert first_sentences(two + REST) == two
 
 
