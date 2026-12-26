@@ -470,7 +470,8 @@ a consolidated bank or insurer; prices of today, until phase 4.
 **Verified**: every figure above, read in the text of the PDF (ABF in its ESEF file, the price of Jerónimo Martins in
 its web report), and p. 81 of Industrivärden also as an image; the arithmetic, recalculated. The 2025 filings of
 Industrivärden, Exor, Prosegur and Prosegur Cash are in the ESEF index; the tags of the first three were read. So are
-the filings of Kesko, ABF, Axfood, Ahold Delhaize, Jerónimo Martins, Colruyt and Grafton. The behaviour of the engine
+the filings of Kesko, ABF, Axfood, Ahold Delhaize, Jerónimo Martins, Colruyt,
+Grafton, Wickes, Byggmax and Solar. The behaviour of the engine
 described here was read in the code.
 
 **Not verified**
@@ -480,8 +481,8 @@ described here was read in the code.
   the other financial assets); the case is then recalculated with its figures, the same way on both companies.
 - That Porsche SE has no ESEF filing in the index: a search by name found none, and one by identifier did not answer.
 - **Peers**: the engine did not compute any multiple; they come from the balance sheets, and Ahold's from the net debt
-  it prints (14,699, p. 17). Kingfisher's shares include those of its employee trust, not found. The filings of
-  Kingfisher, Wickes, Byggmax and Solar for these dates were not confirmed in the index (the companies are in it). For
+  it prints (14,699, p. 17). Kingfisher's shares include those of its employee trust, not found. The
+  2026 filing of Kingfisher was not confirmed in the index (the company is in it). For
   the peers used, except Byggmax, only two of the three years of the unusual profit rule were read.
 - A real group with all its segments valued: none was found, so the full mode has only its arithmetic. Whether three
   eligible peers are usual in other sectors. The income statement test for `N`, with real filings.
