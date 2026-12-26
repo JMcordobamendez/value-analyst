@@ -67,7 +67,7 @@ than incomplete:
 | Non-life, EU or EEA, ESEF, IFRS 17, at least 90 % of insurance liabilities under the PAA, no bank | **Accepted**: `insurer` |
 | Composite, life, or non-life with less than 90 % under the PAA | `kind_not_ready`: needs the CSM and the value of life business |
 | Reinsurer | `kind_not_ready`: long tail, catastrophes, different combined ratio |
-| Insurer and bank in one group | The bank test of the banks design goes first. A group that fails it and has insurance is `kind_refused`: `insurer_with_bank` |
+| Group that the bank test of the banks design names a bank | It belongs to that design. Asked for as `insurer`: `kind_refused`, `insurer_with_bank` |
 | Insurance liabilities under 50 % of all liabilities | `kind_refused`: `insurer_mixed` |
 | **European insurer with no ESEF report** (Tryg, Allianz: not in the index) | **Stop and tell the owner. Never import it as a PDF** |
 | United States (US GAAP), United Kingdom, Switzerland | Refused as today, with the reason |
@@ -82,24 +82,27 @@ when the stored company has a financial kind, or when the text of the statement 
 closed list of labels in Spanish and English («pasivos por contratos de seguro», "insurance contract liabilities",
 «resultado del servicio de seguro», "insurance service result").
 
-**Detection.** On the latest balance, using only `ifrs-full` facts that are not zero:
+**Detection**, on the latest balance. Only `ifrs-full` tags count, and a tagged zero is not a presence:
 
-1. **The bank test of the shared base goes first.** Which tags are bank tags, that they are always read, and what makes
-   a bank belong to the banks design. This document only asks that a few lines between banks never make a bank: only
-   customers' deposits and loans count, from a share of assets which that design fixes. Under it, the session answers.
-   Coface is the case to fix it with: customers' deposits are 6 % of its assets, and its factoring receivables, 37 %,
-   have a tag of its own.
-2. **Total liabilities** is `Liabilities` when it fits `EquityAndLiabilities` − `Equity`; if it is missing or does not
-   fit, that difference. If neither can be had: `total_liabilities_missing`.
-3. **The insurance liability** is `InsuranceContractsThatAreLiabilities`; if missing,
-   `InsuranceContractsIssuedThatAreLiabilities`, only from 10 % of total liabilities. Otherwise it is a gap,
-   `insurance_liability_unclear`, which `insurance_liabilities` recorded from the page fills (Alm. Brand).
-4. From 50 % of total liabilities the company is a **candidate**. The engine never decides alone: no standard tag says
-   which contracts are under the PAA, or whether the company is a reinsurer.
-5. The session confirms with `valor fetch <LEI> --kind insurer|reinsurer|composite --kind-reason "…"`. The last two
-   answer `kind_not_ready`. `--kind` cannot lift rule 1.
-6. The session records `paa_liabilities` from the balance sheet or the accounting policies. `report-tables` stops with
-   `insurer_paa_missing` until it is there, and with `kind_not_ready` under 90 %.
+1. **The bank test goes first.** The banks design owns it: which tags it reads, always, and from what share of the
+   assets customers' deposits or customers' loans name a bank. That number may move with data, so it is not repeated
+   here. Lines between banks do not count. Coface must stay outside it: customers' deposits are 6 % of its assets; its
+   factoring receivables, 37 %, have a tag of its own.
+2. **`valor fetch <LEI> --kind insurer|reinsurer|composite --kind-reason "…"` stores a candidate.** The engine never
+   decides alone: no standard tag says which contracts are under the PAA, or whether the company is a reinsurer. The
+   last two kinds answer `kind_not_ready`.
+3. **A candidate gives no figure, table or report** until every line of the check is tagged or recorded from the page.
+   Until then the answer is `insurer_check_pending` with the names of what is missing. A missing line is pending: never
+   zero, never passed. The lines are:
+   - total liabilities: `Liabilities` when it fits `EquityAndLiabilities` − `Equity`; if it is missing or does not fit,
+     that difference;
+   - `insurance_liabilities`: `InsuranceContractsThatAreLiabilities`; if missing,
+     `InsuranceContractsIssuedThatAreLiabilities`, only from 10 % of total liabilities; if neither serves, from the page
+     (Alm. Brand);
+   - `paa_liabilities`: always from the page, the balance sheet or the accounting policies;
+   - customers' deposits and loans, only when the filing has a bank tag.
+4. Then the limits apply: named a bank, `insurer_with_bank`; insurance under 50 % of total liabilities, `insurer_mixed`;
+   under 90 % under the PAA, `kind_not_ready`. `--kind` cannot lift a failed check.
 
 Shares of total liabilities: Línea Directa 88 %, Revo 87 %, Mapfre 84 %, Alm. Brand 70 %, Gjensidige 37 %, Coface 25 %.
 Under the PAA: Línea Directa, Revo and Alm. Brand (2024 report, p. 177) 100 %, Mapfre 48 %.
@@ -114,21 +117,21 @@ Under the PAA: Línea Directa, Revo and Alm. Brand (2024 report, p. 177) 100 %, 
 | Insurance service expenses | `InsuranceServiceExpensesFromInsuranceContractsIssued` | The identity below |
 | Insurance service result | `InsuranceServiceResult` | Before or after reinsurance: decided by the identity |
 | Reinsurance result | `IncomeExpensesFromReinsuranceContractsHeldOtherThanFinanceIncomeExpenses` | The identity |
-| Insurance liability | Rule A3 | At least 10 % of liabilities |
+| Insurance liability | Detection, step 3 | At least 10 % of liabilities |
 | Insurance assets | `InsuranceContractsThatAreAssets`, or `InsuranceContractsIssuedThatAreAssets` | Zero counts as `absent`. Mapfre has 4.5 M€ |
 | Reinsurance asset | `ReinsuranceContractsHeldThatAreAssets` | **Never used alone**: no float for a year until the session confirms or records `reinsurance_assets` from the balance sheet of that year |
 | Reinsurance liability | None | `…ThatAreLiabilities` is 936 k€ of payables to reinsurers at Línea Directa |
 | Profit of the owners | `ProfitLossAttributableToOwnersOfParent`, or `ProfitLoss` less minorities | Existing line |
 | Equity of the owners | `Equity` less `NoncontrollingInterests`, as for banks | The tag `EquityAttributableToOwnersOfParent` is not used: at Alm. Brand it is already without hybrid capital, which would be taken out twice |
-| Intangibles, dividends, treasury shares | Existing lines | None |
+| Intangibles, dividends paid | Existing lines | The tagged purchase or sale of own shares is never used as a repurchase: at Línea Directa it is for staff plans and a liquidity contract (pp. 98–99) |
 
 Lines two to eight are recorded from the page when they have no standard tag, with the ids of the first two rows below.
 
 **Identity.** With R revenue, E expenses, S service result and C reinsurance result: if S = R − E, S is before
 reinsurance and the underwriting result is T = S + C. If S = R − E + C, S is already after it and T = S. Tolerance: one
 unit of the filing's rounding per term. If neither holds, or a term is missing: `underwriting_result_unproved`, no
-figure. At Gjensidige it does not hold, because 4,843 MNOK of its expenses have a tag of its own; with
-them added, it does.
+figure. At Gjensidige it does not hold, because 4,843 MNOK of its expenses have a tag of its own; with them added, it
+does.
 
 ### Printed, recorded with `valor printed-measure`
 
@@ -136,7 +139,7 @@ them added, it does.
 
 | Id | Unit | Group | First page | Definition, and what it must carry |
 |---|---|---|---|---|
-| `insurance_service_expenses`, `insurance_service_result`, `reinsurance_result`, `insurance_liabilities` | money | underwriting | **needed** if not tagged | As in the statements; the second and third may be negative |
+| `insurance_service_expenses`, `insurance_service_result`, `reinsurance_result`, `insurance_liabilities` | money | underwriting | **needed** if not tagged | As in the statements; the second and third may be negative. The last is an id shared with banks |
 | `reinsurance_assets`, `insurance_assets`, `reinsurance_liabilities` | money | underwriting | **needed** | Balance-sheet totals. The first confirms or replaces the tag; the other two may be `absent` |
 | `paa_liabilities` | money | underwriting | **needed**, latest year | One or several parts |
 | `non_attributable_expenses` | money | underwriting | **needed** | Costs of insuring outside the service expenses, less the amortisation of customer relations bought, or `absent` |
@@ -151,7 +154,9 @@ them added, it does.
 | `risk_adjustment_service_change` | money | reserves | optional | The whole risk-adjustment column within the insurance service expenses, old and new claims. `--effect` as above |
 | `invested_assets` | money | capital | **needed**, closing and opening | Parts. Not receivables, nor investments that back unit-linked contracts. Deposits only if the investment result has their interest |
 | `investment_result` | money, may be negative | capital | **needed** | Before the interest on insurance liabilities |
-| `hybrid_capital`, `hybrid_coupon` | money | capital | **needed** | The pair of the banks design, with its wording: principal inside equity; coupon not already deducted from profit, which counts even when the principal is a liability. Or `absent` |
+| `hybrid_capital`, `hybrid_coupon` | money | capital | **needed** | Shared id; **the banks design owns the wording**. Or `absent` |
+| `shares_outstanding` | count | capital | **needed**, closing and opening | Shared id, same owner: at year end, issued less treasury shares |
+| Repurchase programmes of the year | money | capital | **needed** | Shared, for `payout`, with the id of the banks design. From the page, or `absent` |
 | `solvency_ratio`, `own_funds`, `solvency_requirement` | fraction, up to 1,000 %; money | capital | **needed** | Eligible own funds and SCR; the ratio has compulsory qualifiers |
 | `solvency_ratio_unadjusted` | fraction, up to 1,000 % | capital | **needed** | Without transitionals, volatility or matching adjustment; `absent` if none is used |
 | `scr_deferred_tax_adjustment` | money | capital | optional | What deferred taxes take off the SCR, or `absent` |
@@ -159,8 +164,8 @@ them added, it does.
 
 `absent` covers all the years of the report it was read from.
 
-**The count for Línea Directa 2025.** For the first page, **21 records: 15 figures and 6 `absent`**. With every optional
-measure of the year, **28: 22 figures and 6 `absent`**. Each earlier year of the second table takes up to 13 more, and
+**The count for Línea Directa 2025.** For the first page, **24 records: 17 figures and 7 `absent`**. With every optional
+measure of the year, **31: 24 figures and 7 `absent`**. Each earlier year of the second table takes up to 14 more, and
 may be left as gaps.
 
 The maximum of each percentage and the auditor groups by kind come from the shared base. An interrogation question is
@@ -206,9 +211,10 @@ Values are of the consolidated group. Means are of the opening and closing balan
 | `past_claims_points` | Estimate change / R | Missing |
 | `investment_yield` | Investment result / mean invested assets | Either missing, or `portfolio_moved` |
 | `roe` | Owners' profit less hybrid coupon / mean owners' equity without hybrid capital | Equity ≤ 0 |
-| `book_per_share`, `price_book` | Owners' equity without hybrid capital / shares less treasury shares; price over it | Book ≤ 0 |
-| `tbv_per_share`, `price_tbv`, `per`, `payout` | The shared formulas of the banks design | Its reasons, `hybrid_not_answered` among them |
-| `book_growth_with_dividends` | (Closing book per share + dividends of the year per share) / opening − 1 | Opening on the old standard |
+| `book_per_share`, `price_book` | Owners' equity without hybrid capital / `shares_outstanding`; price over it | Book ≤ 0, or no share count |
+| `tbv_per_share`, `price_tbv`, `per` | The shared formulas of the banks design | Its reasons and codes |
+| `payout` | Shared: (dividends paid in the year + repurchase programmes recorded from the page) / (owners' profit less hybrid coupon) | The same |
+| `book_growth_with_dividends` | (Closing book per share + dividends paid in the year / `shares_outstanding`) / opening − 1. Never the tagged dividend per share | Opening on the old standard |
 | `revenue_to_equity` | R / closing equity | None |
 
 Edge cases:
@@ -243,8 +249,8 @@ Edge cases:
 | 8 | Siniestros de años anteriores: cambio de la estimación, en puntos de los ingresos | +1.7, antes de reaseguro |
 | 9 | Rentabilidad de las inversiones | 3.6 % |
 | 10 | Ratio de solvencia (perimeter, model, date) | 183 %, individual, standard formula with own parameters |
-| 11 | Reparto / beneficio | 54 % |
-| 12 | Crecimiento de las acciones | existing row |
+| 11 | Pagado en el año / beneficio | 53 % |
+| 12 | Crecimiento de las acciones | −0.1 % |
 
 Every row is there even when it is a gap. Fixed sentences, each only when it is true:
 
@@ -378,8 +384,8 @@ dividends deducted, and what the parent receives from its subsidiaries where the
 
 Line by line against these figures, worked by hand from the reports. Tolerance: 0.5 % of the figure, or 0.1 points.
 
-**Línea Directa**, thousand euros (2025 report pp. 15–18, 61, 85–88, 131; 2023 report pp. 18–22, 59, 100–103, 151). In
-past claims and risk adjustment, + raises the result:
+**Línea Directa**, thousand euros (2025 report pp. 15–18, 61, 85–88, 98, 131, 154; 2023 report pp. 18–22, 59, 100–103,
+151). In past claims and risk adjustment, + raises the result:
 
 | | 2025 | 2024 | 2023 | 2022 (IFRS 17) |
 |---|---|---|---|---|
@@ -407,9 +413,10 @@ past claims and risk adjustment, + raises the result:
 Margin 2022–2025: 3.23 %. Opening balances of 2022: float 555,866, equity 378,560. Over the four years the estimate of
 past claims took 10.1 M€ from the result: 2025 does not make up for 2023. `non_attributable_expenses` is `absent` (what
 the report calls so is other services, foundation and directors, pp. 45, 130). Investment yield 2025: 41,785 / mean of
-1,217,320 and 1,081,421 = 3.64 %. Payout 2025: 46,105 / 85,710 = 53.8 %. Book per share 2025: 0.372 €; tangible, 0.322
-€; valuation adjustments −3,846. Solvency without the deferred-tax adjustment: 440,389 / 321,589 = 137 %. No sentence on
-the confidence level: it stays at 85 %.
+1,217,320 and 1,081,421 = 3.64 %. Payout 2025: 45,017 / 85,710 = 52.5 %; the 1,088 of own shares are not a repurchase
+programme. Shares outstanding: 1,087,234,079 (p. 154) and, a year before, 1,088,222,647 (p. 98). Book per share 2025:
+0.372 €; tangible, 0.322 €; valuation adjustments −3,846. Solvency without the deferred-tax adjustment: 440,389 /
+321,589 = 137 %. No sentence on the confidence level: it stays at 85 %.
 
 **Alm. Brand**, 2024, million Danish kroner (2024 report pp. 7, 24, 115–124, 127, 132, 137, 157), the second company
 with tags:
@@ -438,13 +445,15 @@ in the index:
   past years.
 - ROE 14.1 % without the 1,655 of hybrid capital. The sentence: from 75 % to 65 %.
 
-**Refusals.** Mapfre 2025 stops at the PAA rule (48 %, from its notes or its own tags). Coface 2025 is
-`insurer_with_bank`. Gjensidige 2024 is `insurer_mixed` (37 %). `--kind reinsurer` answers `kind_not_ready`. Tryg by the
-PDF route is refused. Merlin, Insur, Pluxee, Inditex and the other frozen companies do not change by one byte.
+**Refusals.** Mapfre 2025 stops at the PAA rule (48 %, from its notes or its own tags). Coface 2025 is not named a bank,
+and is `insurer_mixed` (25 %), as is Gjensidige 2024 (37 %). Alm. Brand, just fetched, answers `insurer_check_pending`
+with the insurance and PAA liabilities missing. `--kind reinsurer` answers `kind_not_ready`. Tryg by the PDF route is
+refused. Merlin, Insur, Pluxee, Inditex and the other frozen companies do not change by one byte.
 
 **Trap tests**, one for each: the 2,752 tag; the reinsurance tag of 2023 with 7,019 of 31,939; the service result after
 reinsurance; the label of p. 18; a ratio over 100 %; the EPS printed as 0.08 when it is 0.079; the 2022 with two
-standards; a solvency date that is not the year end; a float under zero; a loss year.
+standards; a solvency date that is not the year end; a float under zero; a loss year; own shares bought for staff
+counted as a payout; a missing line of the check taken as zero.
 
 ## Phases
 
@@ -462,12 +471,12 @@ Each can be merged alone.
 
 ## Risks
 
-- **Many figures by hand**: 15 and 6 `absent` for the first page of Línea Directa, more where tags are poor (Alm. Brand
+- **Many figures by hand**: 17 and 7 `absent` for the first page of Línea Directa, more where tags are poor (Alm. Brand
   needs four more). The order in the skill puts first those that open the report.
 - **Few companies accepted** (D8), and four years, which are not a cycle. The page says it.
 - **A definition recorded wrongly** gives a right figure with a wrong meaning. The three formulas catch part of it.
-- **The banks design is under review.** If its shared base changes, rule A1, the hybrid pair, the groups of the auditors
-  and the table of breaks follow it.
+- **The banks design owns the shared base**: the bank test, the wording of the shared ids, `payout`, the auditor groups
+  and the table of breaks. If it moves them, this document follows.
 
 ## Decisions the owner may want otherwise
 
