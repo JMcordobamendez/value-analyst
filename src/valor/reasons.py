@@ -201,6 +201,7 @@ FAMILIES: tuple[Family, ...] = (
     _gap("interim_does_not_follow_the_last_annual", "el informe intermedio no sigue al último informe anual"),
     _gap("no_interim_balance_sheet", "no hay balance intermedio posterior al último informe anual"),
     _gap("debt_untagged_in_interim", "el informe intermedio no etiqueta la deuda"),
+    _gap("lease_untagged_in_interim", "el informe intermedio no etiqueta los pasivos por arrendamiento"),
     # ---- no figure: the market
     _gap("per_share_refused:share_count_check:jump",
          "por acción, rechazada: el recuento de acciones no casa con el informe"),

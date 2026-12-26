@@ -111,6 +111,34 @@ def test_two_current_signs_of_one_amount_are_one_borrowing_tagged_twice(capsys, 
     assert figure(run, "financial_debt")["value"] == str(debt * M)
 
 
+SECURED, UNSECURED, NOTES, PAPER_CURRENT, INSTRUMENTS = CURRENT_SIBLINGS
+ONE_BORROWING = [(PAPER, CURRENT), (PAPER, NOTES), (PAPER, INSTRUMENTS), (PAPER, PAPER_CURRENT),
+                 (PAPER_CURRENT, CURRENT), (PAPER_CURRENT, NOTES), (PAPER_CURRENT, INSTRUMENTS),
+                 (LOANS, SECURED), (LOANS, UNSECURED)]
+TWO_BORROWINGS = [(LOANS, BONDS), (SECURED, UNSECURED), (SECURED, BONDS), (LOANS, PAPER), (LOANS, CURRENT),
+                  (BONDS, PAPER), (CURRENT, NOTES)]
+
+
+@pytest.mark.parametrize("one,other", ONE_BORROWING)
+def test_one_amount_under_two_names_of_one_borrowing_counts_once(capsys, tmp_path, one, other):
+    run = fetch(capsys, tmp_path, ifrs({"LongtermBorrowings": 700, "ShorttermBorrowings": 100,
+                                        one: 60, other: 60}))
+    assert figure(run, "financial_debt")["value"] == str(800 * M)
+
+
+@pytest.mark.parametrize("one,other", TWO_BORROWINGS)
+def test_one_amount_in_two_kinds_of_borrowing_is_two_borrowings(capsys, tmp_path, one, other):
+    run = fetch(capsys, tmp_path, ifrs({"LongtermBorrowings": 700, "ShorttermBorrowings": 100,
+                                        one: 60, other: 60}))
+    assert_gap(figure(run, "financial_debt"), "st_debt", one, other)
+
+
+def test_a_sign_is_the_twin_of_one_other_sign_at_most(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({"LongtermBorrowings": 700, "ShorttermBorrowings": 100,
+                                        LOANS: 60, SECURED: 60, UNSECURED: 60}))
+    assert_gap(figure(run, "financial_debt"), "st_debt", LOANS, SECURED, UNSECURED)
+
+
 def test_a_total_of_borrowings_that_the_read_debt_reaches_holds_the_current_parts(capsys, tmp_path):
     run = fetch(capsys, tmp_path, ifrs({"LongtermBorrowings": 700, "Borrowings": 700, CURRENT: 189}))
     assert figure(run, "financial_debt")["value"] == str(700 * M)
@@ -340,6 +368,37 @@ def test_right_of_use_assets_below_a_thousandth_of_the_assets_leave_the_leases_a
     assert cell["value"] == "0" and "judgement" in cell["flags"], cell
 
 
+PAID = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities"
+INTEREST = "InterestExpenseOnLeaseLiabilities"
+
+
+@pytest.mark.parametrize("asset,flows", [(0, {PAID: 1944, INTEREST: 465}), (4, {PAID: 500}),
+                                         (4, {INTEREST: 5})], ids=["zero-asset", "paid", "interest"])
+def test_lease_payments_or_interest_above_the_threshold_are_leases_whatever_the_asset_says(
+        capsys, tmp_path, asset, flows):
+    run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, "RightofuseAssets": asset}, flows))
+    assert_lease_gap(figure(run, "leases"))
+
+
+def test_a_small_total_of_lease_liabilities_with_large_payments_is_still_a_gap(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, "RightofuseAssets": 4, TOTAL_LEASES: 4}, {PAID: 500}))
+    assert_lease_gap(figure(run, "leases"), "lease_total_not_split")
+
+
+def test_lease_payments_and_interest_below_the_threshold_leave_a_small_asset_at_zero(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, "RightofuseAssets": 4}, {PAID: 4, INTEREST: 1}))
+    assert figure(run, "leases")["value"] == "0"
+
+
+@pytest.mark.parametrize("flows", [{}, {PAID: 300}], ids=["no-sign", "paid"])
+def test_the_leases_of_a_year_with_no_balance_figure_are_a_gap(capsys, tmp_path, flows):
+    old = [{**row(c, v, 2019, taxonomy="ifrs-full", flow=True), "unit": "EUR"}
+           for c, v in {"Revenue": 1000, "ProfitLoss": 50, **flows}.items()]
+    run = fetch(capsys, tmp_path, ifrs(READ_DEBT, extra=old))
+    cell = figure(run, "leases", "2019")
+    assert cell["value"] is None and cell["reason"] == "no_balance_sheet_figures", cell
+
+
 def test_right_of_use_assets_of_a_thousandth_of_the_assets_are_leases(capsys, tmp_path):
     run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, "RightofuseAssets": 5}))
     assert_lease_gap(figure(run, "leases"))
@@ -350,11 +409,13 @@ def test_a_large_total_of_lease_liabilities_is_not_hidden_by_a_small_right_of_us
     assert_lease_gap(figure(run, "leases"), "lease_total_not_split")
 
 
-def market_of(capsys, tmp_path, annual, **lines):
+def market_of(capsys, tmp_path, annual, overridden=None, **lines):
     cover = {**row("EntityCommonStockSharesOutstanding", 100, 2021, taxonomy="dei", form="10-K",
                    end="2022-02-15"), "unit": "shares"}
     run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, **annual}, extra=[
         *interim(LongtermBorrowings=710, ShorttermBorrowings=80, **lines), cover]))
+    if overridden:
+        override(run, f"ifrs-full:{overridden}", "lease_noncurrent")
     run("quote", "DEBT", "--price", "10", "--date", "2022-04-01", "--currency", "USD", "--source",
         "broker")
     return run("latest", "DEBT")["market"]
@@ -370,6 +431,30 @@ def test_a_silent_interim_balance_sheet_keeps_the_lease_gap_of_the_annual_one(ca
 def test_an_interim_balance_sheet_with_its_lease_liabilities_keeps_its_own(capsys, tmp_path):
     market = market_of(capsys, tmp_path, {"RightofuseAssets": 500}, NoncurrentLeaseLiabilities=480)
     assert market["ev_with_leases"]["value"] is not None, market
+
+
+@pytest.mark.parametrize("annual,overridden", [(LEASES, None), ({TOTAL_LEASES: 1300}, TOTAL_LEASES)],
+                         ids=["tagged", "override"])
+def test_a_silent_interim_after_a_year_with_leases_has_no_ev_with_leases(capsys, tmp_path, annual,
+                                                                         overridden):
+    market = market_of(capsys, tmp_path, annual, overridden)
+    assert market["adjusted_ev"]["value"] is not None, market
+    assert_lease_gap(market["ev_with_leases"], "lease_untagged_in_interim")
+
+
+@pytest.mark.parametrize("annual", [{"RightofuseAssets": 4},
+                                    {"NoncurrentLeaseLiabilities": 0, "CurrentLeaseLiabilities": 0}],
+                         ids=["immaterial", "tagged-zero"])
+def test_a_silent_interim_after_a_year_with_leases_judged_zero_stays_at_zero(capsys, tmp_path, annual):
+    market = market_of(capsys, tmp_path, annual)
+    assert market["ev_with_leases"]["value"] == market["adjusted_ev"]["value"] is not None, market
+
+
+def test_the_reason_of_a_silent_interim_on_leases_is_plain_spanish():
+    from valor.reasons import cell_sentence
+
+    said = cell_sentence("missing_input:lease_noncurrent@2021(lease_untagged_in_interim)")
+    assert said.endswith(": el informe intermedio no etiqueta los pasivos por arrendamiento"), said
 
 
 def test_an_interim_total_of_lease_liabilities_is_its_own_sign(capsys, tmp_path):

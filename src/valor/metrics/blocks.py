@@ -387,7 +387,8 @@ def unread_leases(g: Grid, y: int) -> Val | None:
 
     A tagged total of the lease liabilities is the debt itself and has its own reason: it can be classified by
     hand. The other signs (``_LEASE_EVIDENCE``, property that includes the right-of-use assets) say that
-    there are leases, not how much, and an immaterial right-of-use asset silences them."""
+    there are leases, not how much. They are silent where the right-of-use asset, and the lease payments and
+    interest that are tagged, are all immaterial."""
     from valor.metrics.capex import IFRS16_FROM  # capex imports this module
 
     if carried := g.detail("lease_noncurrent", y).get(LEASE_CARRIED_KEY):  # the annual verdict (latest.py)
@@ -399,7 +400,8 @@ def unread_leases(g: Grid, y: int) -> Val | None:
     assets = g.v("total_assets", y).value
     floor = None if assets is None else assets * LEASES_NOT_MATERIAL
     asset = g.v("rou_assets", y).value
-    small = floor is not None and asset is not None and asset < floor
+    tagged = [abs(v) for line, _ in _LEASE_EVIDENCE if (v := g.v(line, y).value) is not None]
+    small = floor is not None and asset is not None and max(tagged) < floor
     if totals and not (small and max(totals) < floor):
         why = LEASES_TOTAL_ONLY
     elif not small and (signs or _leases_shown(g, y)):
@@ -420,6 +422,8 @@ def leases(g: Grid, y: int) -> Val:
     disclosure of a part of the debt and adding them on top would count them twice. Then the
     figure is 0, judged (J) with the note ``leases_inside_debt``: the
     filer says so only through the concept."""
+    if _no_balance_sheet(g, y):
+        return missing(f"leases@{y}", "no_balance_sheet_figures")
     if (unread := unread_leases(g, y)) is not None:
         return unread
     current, noncurrent = g.opt("lease_current", y), g.opt("lease_noncurrent", y)

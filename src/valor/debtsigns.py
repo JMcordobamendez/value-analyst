@@ -27,6 +27,7 @@ from datetime import date
 from decimal import Decimal
 from functools import cache
 from importlib import resources
+from typing import Any
 
 from valor.model import NOT_TAGGED, Fact, Flag, Status
 from valor.overrides import Override
@@ -65,10 +66,13 @@ _NOTES = "ifrs-full:NotesAndDebenturesIssued"  # netted as a total, but it holds
 _READ_INTEREST = ("lease_interest",)
 
 
+def _data() -> dict[str, Any]:
+    return tomllib.loads(resources.files("valor.data").joinpath("debt_signs.toml").read_text("utf-8"))
+
+
 def _listed() -> list[tuple[str, str]]:
-    data = tomllib.loads(resources.files("valor.data").joinpath("debt_signs.toml").read_text("utf-8"))
-    return [(f"{taxonomy}:{name}", kind) for taxonomy, kinds in data.items()
-            for kind, names in kinds.items() for name in names]
+    return [(f"{taxonomy}:{name}", kind) for taxonomy, kinds in _data().items()
+            if taxonomy != "one_borrowing" for kind, names in kinds.items() for name in names]
 
 
 @cache
@@ -95,10 +99,27 @@ def load_lease_signs() -> dict[str, str]:
     return {concept: kind for concept, kind in _listed() if kind.startswith("lease_")}
 
 
+@cache
+def load_one_borrowing() -> frozenset[frozenset[str]]:
+    """The pairs of concepts that can be one borrowing tagged twice."""
+    return frozenset(frozenset({f"ifrs-full:{a}", f"ifrs-full:{b}"})
+                     for entry in _data()["one_borrowing"] for a in entry["either"] for b in entry["or"])
+
+
 def current_fit(signs: Iterable[dict[str, str]], read: Decimal) -> bool:
-    """Do the short-term ``signs`` fit in the short-term debt ``read``, which may then be their total? Signs
-    of one amount are one borrowing tagged twice."""
-    return sum({Decimal(s["value"]) for s in signs}) <= read * (1 + TOTAL_TOLERANCE)
+    """Do the short-term ``signs`` fit in the short-term debt ``read``, which may then be their total? Two
+    signs of one amount whose concepts can name the same borrowing (``one_borrowing``) count once."""
+    total, single = Decimal(0), []  # single: the counted signs that have no twin yet
+    for sign in sorted(signs, key=lambda s: s["concept"]):
+        value = Decimal(sign["value"])
+        twin = next((s for s in single if s[1] == value
+                     and frozenset({s[0], sign["concept"]}) in load_one_borrowing()), None)
+        if twin is None:
+            total += value
+            single.append((sign["concept"], value))
+        else:
+            single.remove(twin)
+    return total <= read * (1 + TOTAL_TOLERANCE)
 
 
 @cache

@@ -59,6 +59,7 @@ INTERIM_LABEL = "interim"
 # Closing cash of the previous year is not among the interim figures: not run, and said so.
 NEVER_CHECKED = "cf_cash_roll"
 DEBT_UNTAGGED = "debt_untagged_in_interim"
+LEASES_UNTAGGED = "lease_untagged_in_interim"
 MIXED_SOURCES = "ltm:mixed_sources"  # a last-twelve-months figure whose pieces come from two sources
 
 
@@ -361,16 +362,24 @@ def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
 
 
 def _carry_lease_gap(rows: list[Fact], last_year: dict[str, Fact], chart: Chart) -> list[Fact]:
-    """``rows`` of an interim balance sheet, with the lease gap of the last fiscal year on them while they tag
-    no lease line: a silent interim must not read as no leases."""
-    gap = blocks.unread_leases(Grid(_rekeyed(list(last_year.values())), chart=chart), SYNTHETIC_YEAR)
+    """``rows`` of an interim balance sheet, with a lease gap on them while they tag no lease line: a silent
+    interim must not read as no leases. The gap is the one of the last fiscal year or, where that year gave
+    leases above zero and the interim has no sign of its own, that the interim does not tag them."""
     present = {f.line_item: f for f in rows}
-    if gap is None or any(line in present and present[line].reason != NOT_TAGGED for line in LEASE_LINES):
+    if any(line in present and present[line].reason != NOT_TAGGED for line in LEASE_LINES):
+        return rows
+    annual = Grid(_rekeyed(list(last_year.values())), chart=chart)
+    if gap := blocks.unread_leases(annual, SYNTHETIC_YEAR):
+        why = gap.reason
+    elif ((blocks.leases(annual, SYNTHETIC_YEAR).value or 0) > 0
+          and blocks.unread_leases(Grid(_rekeyed(rows), chart=chart), SYNTHETIC_YEAR) is None):
+        why = f"missing_input:lease_noncurrent@{SYNTHETIC_YEAR}({LEASES_UNTAGGED})"
+    else:
         return rows
     row = present.get("lease_noncurrent") or Fact(
         rows[0].company_id, "lease_noncurrent", rows[0].fiscal_year, rows[0].period_end, Source.SEC_XBRL,
         Status.MISSING, reason=NOT_TAGGED)
-    carried = replace(row, detail={**(row.detail or {}), blocks.LEASE_CARRIED_KEY: gap.reason})
+    carried = replace(row, detail={**(row.detail or {}), blocks.LEASE_CARRIED_KEY: why})
     return [*(f for f in rows if f.line_item != "lease_noncurrent"), carried]
 
 

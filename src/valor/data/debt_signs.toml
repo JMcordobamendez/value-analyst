@@ -164,3 +164,31 @@ interest_paid = [
   "InterestPaidClassifiedAsOperatingActivities",                             # golden DEO, ESEF
   "InterestPaidClassifiedAsFinancingActivities",                             # golden UL, ESEF
 ]
+
+# Two short-term signs of one amount are one borrowing tagged twice only where the two concepts can name the same
+# item: one of ``either`` with one of ``or`` (names of [ifrs-full]). Any other pair of equal amounts is two
+# borrowings (a loan is no bond, a secured loan no unsecured one). Each sign is the twin of one other at most.
+[[one_borrowing]]
+either = [
+  "CommercialPapersIssued",
+  "CurrentCommercialPapersIssuedAndCurrentPortionOfNoncurrentCommercialPapersIssued",
+]
+or = [
+  "OtherCurrentBorrowingsAndCurrentPortionOfOtherNoncurrentBorrowings",
+  "CurrentNotesAndDebenturesIssuedAndCurrentPortionOfNoncurrentNotesAndDebenturesIssued",
+  "CurrentDebtInstrumentsIssued",
+]
+why = "commercial paper is a note and a debt instrument, and a filer may repeat it as its other borrowings"
+
+[[one_borrowing]]
+either = ["CommercialPapersIssued"]
+or = ["CurrentCommercialPapersIssuedAndCurrentPortionOfNoncurrentCommercialPapersIssued"]
+why = "the same paper under its two names"
+
+[[one_borrowing]]
+either = ["CurrentLoansReceivedAndCurrentPortionOfNoncurrentLoansReceived"]
+or = [
+  "CurrentSecuredBankLoansReceivedAndCurrentPortionOfNoncurrentSecuredBankLoansReceived",
+  "CurrentUnsecuredBankLoansReceivedAndCurrentPortionOfNoncurrentUnsecuredBankLoansReceived",
+]
+why = "a bank loan, secured or not, is a loan received"
