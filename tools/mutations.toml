@@ -33165,8 +33165,8 @@ note = "a debt that is a gap for its own reason loses that reason"
 [[mutation]]
 task = "debt-1"
 file = "src/valor/metrics/blocks.py"
-old = '''    if _no_balance_sheet(g, y):'''
-new = '''    if False:'''
+old = '''    if _no_balance_sheet(g, y):  # nothing to read'''
+new = '''    if False:  # nothing to read'''
 tests = ["tests/test_untagged_debt.py"]
 note = "a year with no balance figure shows a debt of zero"
 
@@ -40341,6 +40341,426 @@ new = '''.q p.ask {{ }}'''
 tests = ["tests/test_interrogation_printed.py"]
 note = "the question is as large as the answer"
 
+
+[[mutation]]
+task = "UB"
+file = "src/valor/data/debt_signs.toml"
+old = '''  # not in a golden: a real ESEF filing (Kesko, 2025), its whole borrowings
+  "NoncurrentPortionOfOtherNoncurrentBorrowings",
+  "OtherCurrentBorrowingsAndCurrentPortionOfOtherNoncurrentBorrowings",
+'''
+new = ''''''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the other borrowings are no sign of debt: zero debt and net cash again"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/data/debt_signs.toml"
+old = '''current = [
+  "CommercialPapersIssued",'''
+new = '''current = ['''
+tests = ["tests/test_unread_borrowings.py"]
+note = "commercial paper is not taken as short-term debt"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/metrics/blocks.py"
+old = '''    elif any(s["concept"] in load_split() for s in found):'''
+new = '''    elif False:'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a debt split by type does not ask for the printed total"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/metrics/blocks.py"
+old = '''    if (unread := unread_debt(g, y) or unread_short_debt(g, y)) is not None:'''
+new = '''    if (unread := unread_debt(g, y)) is not None:'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "an unread short-term borrowing beside a read long-term debt is no gap"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/debtsigns.py"
+old = '''    if short is not None and short.value is None and short.reason != NOT_TAGGED:'''
+new = '''    if False:'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the reason the short-term debt already has is lost"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/debtsigns.py"
+old = '''    return [] if fit or reached else signs'''
+new = '''    return [] if reached else signs'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "current parts that are inside the short-term debt read make a false gap"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/debtsigns.py"
+old = '''    return [] if fit or reached else signs'''
+new = '''    return [] if fit else signs'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a total of all the borrowings that is reached does not silence the signs"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/debtsigns.py"
+old = '''    reached = any(load_netted().get(t["concept"]) == "netted_whole"
+                  and'''
+new = '''    reached = any('''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a total of the notes alone is taken as the total of all borrowings"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/debtsigns.py"
+old = '''        netted = "override_id" in f.detail and not overridden'''
+new = '''        netted = False'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the current portion inside an overridden total is asked for again"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/latest.py"
+old = '''        verdict = (blocks.unread_debt(annual, SYNTHETIC_YEAR)
+                   or blocks.unread_short_debt(annual, SYNTHETIC_YEAR))'''
+new = '''        verdict = blocks.unread_debt(annual, SYNTHETIC_YEAR)'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a silent interim balance sheet forgets the unread short-term debt of the year"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/cli.py"
+old = '''(unread_concepts(grid, year) or short_unread_concepts(grid, year)
+                     or other_debt_concepts(grid, year)):'''
+new = '''(unread_concepts(grid, year) or other_debt_concepts(grid, year)):'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "gaps does not list the short-term borrowings not read"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/metrics/blocks.py"
+old = '''    if (unread := unread_leases(g, y)) is not None:'''
+new = '''    if (unread := None) is not None:'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "leases the filing shows and does not tag are zero again"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/metrics/blocks.py"
+old = '''    if not _leases_untagged(g, y) or (g.period_end(y) or "") < IFRS16_FROM:'''
+new = '''    if not _leases_untagged(g, y):'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the finance leases of IAS 17 make a false gap"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/metrics/blocks.py"
+old = '''(("rou_assets", "ifrs-full:RightofuseAssets"),'''
+new = '''(("rou_assets", "us-gaap:FinanceLeaseRightOfUseAsset"),'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the right-of-use asset is no evidence"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/metrics/blocks.py"
+old = '''    return any(g.v(line, y).value and g.concept(line, y) == concept for line, concept in _LEASE_EVIDENCE)'''
+new = '''    return any(g.v(line, y).value is not None for line, concept in _LEASE_EVIDENCE)'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a zero or another concept on those lines counts as leases"
+
+
+[[mutation]]
+task = "UB"
+file = "src/valor/reasons.py"
+old = '''    _gap("lease_liabilities_not_tagged",'''
+new = '''    _gap("lease_liabilities_not_tagged_",'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the lease gap has no Spanish text"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/data/debt_signs.toml"
+old = '''  "CurrentDebtInstrumentsIssued",
+  "NoncurrentDebtInstrumentsIssued",
+  "OtherBorrowings",
+]
+current'''
+new = ''']
+current'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "debt instruments and other borrowings are no sign of debt"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/data/debt_signs.toml"
+old = '''  "CurrentDebtInstrumentsIssued",
+]
+split'''
+new = ''']
+split'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a sibling is not taken as short-term debt"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/data/debt_signs.toml"
+old = '''  "OtherBorrowings",
+]
+# Signs'''
+new = ''']
+# Signs'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "other borrowings do not ask for the printed total"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/metrics/blocks.py"
+old = '''    if short is not None and current_fit([s for s in signs if s["concept"] in current], short):'''
+new = '''    if False:'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "current parts inside the short-term debt make a gap with no long-term debt"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/metrics/blocks.py"
+old = '''        signs = [s for s in signs if s["concept"] not in current]'''
+new = '''        signs = []'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a fitting short-term debt silences the long-term signs too"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/debtsigns.py"
+old = '''        if twin is None:'''
+new = '''        if True:'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a borrowing tagged twice counts twice"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/debtsigns.py"
+old = '''            and not kind.startswith(("netted_", "discounts_", "lease_"))}'''
+new = '''            and not kind.startswith(("netted_", "discounts_"))}'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the lease signs are read as debt"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/data/debt_signs.toml"
+old = '''lease_total = ["LeaseLiabilities"]'''
+new = '''lease_total = []'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the total of the leases is no sign"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/data/debt_signs.toml"
+old = '''lease_asset = ["PropertyPlantAndEquipmentIncludingRightofuseAssets"]'''
+new = '''lease_asset = []'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "property with the right-of-use assets is no sign"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/metrics/blocks.py"
+old = '''        why = LEASES_TOTAL_ONLY'''
+new = '''        why = LEASES_NOT_TAGGED'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a tagged total does not say that it can be classified"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/metrics/blocks.py"
+old = '''    small = floor is not None and asset is not None and max(tagged) < floor'''
+new = '''    small = False'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "an immaterial right-of-use asset blanks the lease figures"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/metrics/blocks.py"
+old = '''asset is not None and max(tagged) < floor'''
+new = '''asset is not None and max(tagged) <= floor'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a thousandth of the assets counts as immaterial"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/metrics/blocks.py"
+old = '''    if totals and not (small and max(totals) < floor):'''
+new = '''    if totals and not small:'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a small asset hides a large total of lease liabilities"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/metrics/blocks.py"
+old = '''    elif not small and (signs or _leases_shown(g, y)):'''
+new = '''    elif not small and _leases_shown(g, y):'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the signs read at ingestion are ignored"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/debtsigns.py"
+old = '''                                     ("lease_noncurrent", LEASE_KEY, lease[end])):'''
+new = '''                                     ):'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "an interim total of lease liabilities is lost"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/latest.py"
+old = '''    rows = _carry_lease_gap([*at, *extra], last_year, chart)'''
+new = '''    rows = [*at, *extra]'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a silent interim balance sheet reads as no leases"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/latest.py"
+old = '''    if any(line in present and present[line].reason != NOT_TAGGED for line in LEASE_LINES):'''
+new = '''    if False:'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the annual gap covers the lease lines of the interim"
+
+
+[[mutation]]
+task = "UB2"
+file = "src/valor/reasons.py"
+old = '''    _gap("lease_total_not_split",'''
+new = '''    _gap("lease_total_not_split_",'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the gap of a total has no Spanish text"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/debtsigns.py"
+old = '''and frozenset({s[0], sign["concept"]}) in load_one_borrowing()), None)'''
+new = '''), None)'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "two kinds of borrowing of one amount count once"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/debtsigns.py"
+old = '''            single.remove(twin)'''
+new = '''            pass'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a sign is the twin of any number of others"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/data/debt_signs.toml"
+old = '''  "CurrentUnsecuredBankLoansReceivedAndCurrentPortionOfNoncurrentUnsecuredBankLoansReceived",
+]'''
+new = '''  "CurrentUnsecuredBankLoansReceivedAndCurrentPortionOfNoncurrentUnsecuredBankLoansReceived",
+  "CurrentBondsIssuedAndCurrentPortionOfNoncurrentBondsIssued",
+]'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a loan and a bond can be one borrowing"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/metrics/blocks.py"
+old = '''asset is not None and max(tagged) < floor'''
+new = '''asset is not None and asset < floor'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a small asset silences the lease payments and interest"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/metrics/blocks.py"
+old = '''[abs(v) for line, _ in _LEASE_EVIDENCE'''
+new = '''[v for line, _ in _LEASE_EVIDENCE'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a lease payment, an outflow, is always below the threshold"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/metrics/blocks.py"
+old = '''    if _no_balance_sheet(g, y):
+        return missing(f"leases@{y}"'''
+new = '''    if False:
+        return missing(f"leases@{y}"'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a year with no balance figure shows leases of zero"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/latest.py"
+old = '''(blocks.leases(annual, SYNTHETIC_YEAR).value or 0) > 0'''
+new = '''False'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a silent interim after a year with leases reads zero"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/latest.py"
+old = '''(blocks.leases(annual, SYNTHETIC_YEAR).value or 0) > 0'''
+new = '''(blocks.leases(annual, SYNTHETIC_YEAR).value or 0) >= 0'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "a judged zero of leases makes a gap in the interim"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/latest.py"
+old = '''
+          and blocks.unread_leases(Grid(_rekeyed(rows), chart=chart), SYNTHETIC_YEAR) is None):'''
+new = '''):'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the sign the interim has of its own is replaced"
+
+
+[[mutation]]
+task = "UB3"
+file = "src/valor/reasons.py"
+old = '''_gap("lease_untagged_in_interim",'''
+new = '''_gap("lease_untagged_in_interim_",'''
+tests = ["tests/test_unread_borrowings.py"]
+note = "the gap of a silent interim has no Spanish text"
+
 [[mutation]]
 task = "reader-fix2"
 file = "src/valor/metrics/real_estate.py"
@@ -40428,3 +40848,27 @@ old = "if not refused and not _known_count(g, y, m):"
 new = "if not refused and m.shares.value is None:"
 tests = ["tests/test_price_discount.py"]
 note = "the diluted shares are not a check that was made"
+
+[[mutation]]
+task = "closed-days"
+file = "src/valor/quote.py"
+old = "return day.weekday() >= 5 or (day.month, day.day) in ((1, 1), (12, 25)) or day == _good_friday(day.year)"
+new = "return day.weekday() >= 5 or (day.month, day.day) in ((1, 1), (12, 25))"
+tests = ["tests/test_price_age.py"]
+note = "Good Friday is a day of trading"
+
+[[mutation]]
+task = "closed-days"
+file = "src/valor/quote.py"
+old = "return day.weekday() >= 5 or (day.month, day.day) in ((1, 1), (12, 25)) or day == _good_friday(day.year)"
+new = "return day.weekday() >= 5 or (day.month, day.day) in ((1, 1), (5, 1), (12, 25)) or day == _good_friday(day.year)"
+tests = ["tests/test_price_age.py"]
+note = "a holiday of some exchanges only hides a later session"
+
+[[mutation]]
+task = "closed-days"
+file = "src/valor/quote.py"
+old = "return any(not _closed(after + timedelta(days=n)) for n in range(1, (today - after).days))"
+new = "return any((after + timedelta(days=n)).weekday() < 5 for n in range(1, (today - after).days))"
+tests = ["tests/test_price_age.py"]
+note = "only the weekends are closed"
