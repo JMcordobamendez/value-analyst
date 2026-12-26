@@ -39232,8 +39232,8 @@ note = "the count of shares does not check the scale"
 [[mutation]]
 task = "reader-fix"
 file = "src/valor/metrics/real_estate.py"
-old = "        known = _measure(g, \"diluted_shares\", y).value\n"
-new = "        known = None\n"
+old = "return _measure(g, \"diluted_shares\", y).value if known is None else known"
+new = "return known"
 tests = ["tests/test_price_discount.py"]
 note = "with no count the diluted shares do not check the scale"
 
@@ -40340,3 +40340,91 @@ old = '''.q p.ask {{ font-size: 8pt; color: {MUTED}; }}'''
 new = '''.q p.ask {{ }}'''
 tests = ["tests/test_interrogation_printed.py"]
 note = "the question is as large as the answer"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "    if not refused and recorded:\n"
+new = "    if False:\n"
+tests = ["tests/test_price_discount.py"]
+note = "what was taken out is not said"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "\"share\": str(taken / whole)}"
+new = "\"share\": str(whole / taken)}"
+tests = ["tests/test_price_discount.py"]
+note = "the share taken out is upside down"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "elif not refused and recorded and _too_small(g, y, minorities):"
+new = "elif False:"
+tests = ["tests/test_price_discount.py"]
+note = "a figure of another scale is taken out"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "MINORITY_FLOOR = Decimal(\"0.1\")"
+new = "MINORITY_FLOOR = Decimal(\"0.001\")"
+tests = ["tests/test_price_discount.py"]
+note = "the floor of the recorded property is a hundred times lower"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "MINORITY_FLOOR = Decimal(\"0.1\")"
+new = "MINORITY_FLOOR = Decimal(\"0.11\")"
+tests = ["tests/test_price_discount.py"]
+note = "the floor of the recorded property is higher"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "taken < MINORITY_FLOOR"
+new = "taken <= MINORITY_FLOOR"
+tests = ["tests/test_price_discount.py"]
+note = "a tenth of their equity is refused"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "MINORITY_FLOOR * abs(minorities[0])"
+new = "MINORITY_FLOOR * minorities[0]"
+tests = ["tests/test_price_discount.py"]
+note = "below zero the equity of the minorities sets no floor"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "g.v(line, y).value for line in (\"total_equity\""
+new = "g.v(line, y - 1).value for line in (\"total_equity\""
+tests = ["tests/test_price_discount.py"]
+note = "the minorities are those of the year before"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "        total = own + others\n"
+new = "        total = None\n"
+tests = ["tests/test_price_discount.py"]
+note = "the total equity is not the sum of its parts"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "if not refused and not _known_count(g, y, m):"
+new = "if False:"
+tests = ["tests/test_price_discount.py"]
+note = "an unchecked scale is not said"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "if not refused and not _known_count(g, y, m):"
+new = "if not refused and m.shares.value is None:"
+tests = ["tests/test_price_discount.py"]
+note = "the diluted shares are not a check that was made"
