@@ -115,3 +115,14 @@ def test_the_skill_says_when_the_words_of_another_language_are_kept():
                   "`too_many_foreign_quotations`", "more than 12"):
         assert words in guide, words
     assert "in Spanish with a `[dato]` passage" in flat(SKILL / "SKILL.md")
+
+
+def test_the_skill_says_a_fisher_point_may_rest_on_a_passage_behind_the_prose():
+    from test_skill_plan10 import SKILL, flat
+    research = flat(SKILL / "references" / "research.md")
+    assert "a quoted passage in the same paragraph, with its `[cita: …]` or in a `[dato: …]`" in research
+    assert "quotes a passage in its own paragraph, with its `[cita: …]` or in a `[dato: …]`" in research
+    template = flat(SKILL / "templates" / "note.md", "### Los quince puntos de Fisher", "[juicio: fisher.p01")
+    assert "[dato: id, lugar; «pasaje»]" in template and "[cita: id, lugar]" in template
+    rule = flat(SKILL / "SKILL.md", "3. **Every quotation", "4. **Every judgement")
+    assert "supports a Fisher point answered" in rule

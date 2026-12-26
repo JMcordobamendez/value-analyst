@@ -26,6 +26,7 @@ not a passage); with none it is ``no_lo_se`` (spec).
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -175,10 +176,12 @@ def _strong(tiers: list[tuple[str, str]]) -> bool:
     return len(hosts) >= 2 and any(t == "C" for t, _ in tiers)
 
 
-def check(text: str, run: dict[str, Any], visible) -> tuple[list[Marker], list[Problem]]:
+def check(text: str, run: dict[str, Any], visible,
+          passages: Sequence[int] = ()) -> tuple[list[Marker], list[Problem]]:
     """Every marker of the note that the reader sees (``visible(offset)``), and the problems of each;
     and every quotation of a D source that is not in a paragraph of the voice of customers or
-    employees (opinion stated as fact)."""
+    employees (opinion stated as fact). ``passages`` are the offsets of the ``[dato: ...]`` markers
+    whose passage is verified: they support a Fisher point as a quotation with its citation does."""
     known = tiers_of(run)
     theirs = keys_of(run)
     of_a_business = {key for keys in BUSINESS_KEYS.values() for key in keys}
@@ -200,18 +203,20 @@ def check(text: str, run: dict[str, Any], visible) -> tuple[list[Marker], list[P
         if found.key.startswith("fisher.") and found.value in KEYS.get(found.key, ()) \
                 and found.value != UNKNOWN:
             start, end = paragraph_bounds(text, found.start)  # spec: no cited passage, no «sí»/«no»
-            quoted = any(visible(q.start("cita")) for q in QUOTED.finditer(text, start, end))
+            quoted = any(visible(q.start("cita")) for q in QUOTED.finditer(text, start, end)) \
+                or any(start <= at < end for at in passages)
             shared = any(o.start() != m.start() and visible(o.start())
                          and o[1].strip().startswith("fisher.") for o in MARKER.finditer(text, start, end))
             if shared:  # one passage per point: a paragraph holds one Fisher marker
                 problems.append(Problem("fisher_uncited", found.start, m[0][:80],
                                         "a paragraph holds one Fisher point: give each point its own "
-                                        "paragraph, with the passage it quotes and its [cita: ...]"))
+                                        "paragraph, with the passage it quotes and its [cita: ...] or "
+                                        "[dato: ...; «...»]"))
             elif not quoted:
                 problems.append(Problem("fisher_uncited", found.start, m[0][:80],
-                                        "a Fisher point answered si or no quotes a passage, with its "
-                                        "[cita: ...] in its paragraph (an engine figure is not a passage); "
-                                        "otherwise it is no_lo_se"))
+                                        "a Fisher point answered si or no quotes a passage in its "
+                                        "paragraph, with its [cita: ...] or as [dato: ...; «...»] (an "
+                                        "engine figure is not a passage); otherwise it is no_lo_se"))
     for m in STRAY_MARKER.finditer(text):
         if visible(m.start()) and not MARKER.match(text, m.start()):
             problems.append(Problem("judgement_malformed", m.start(), m[0][:80],

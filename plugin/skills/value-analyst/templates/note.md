@@ -126,7 +126,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ### Los quince puntos de Fisher
 
-<<Primero los puntos con respuesta, cada uno en su párrafo con su pregunta delante; al final, en un solo párrafo, los que quedan en no_lo_se, sin la pregunta en negrita: qué se buscó, qué haría falta para saberlos y todos sus marcadores. Con si o no, el párrafo cita el pasaje en que se apoya, entre comillas y con su [cita: id, lugar]; una cifra del motor no es un pasaje. Sin pasaje citado, el punto es no_lo_se.>>
+<<Primero los puntos con respuesta, cada uno en su párrafo con su pregunta delante; al final, en un solo párrafo, los que quedan en no_lo_se, sin la pregunta en negrita: qué se buscó, qué haría falta para saberlos y todos sus marcadores. Con si o no, el párrafo lleva el pasaje en que se apoya: entre comillas y con su [cita: id, lugar], o detrás de la frase en un [dato: id, lugar; «pasaje»] (así, si la fuente está en otro idioma); una cifra del motor no es un pasaje. Sin pasaje citado, el punto es no_lo_se.>>
 
 **¿Hay mercado para que las ventas crezcan varios años?** <<Punto uno.>> [juicio: fisher.p01=<<si|no|no_lo_se>>; fuentes: <<ids>>]
 

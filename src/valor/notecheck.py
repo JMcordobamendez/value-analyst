@@ -338,9 +338,9 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     _placeholders(live, result)
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
-    _passages(live, run, result, counts, view, seen)
+    passages = _passages(live, run, result, counts, view, seen)
     _citations(live, run, result, counts)
-    _judgements(live, run, result, counts)
+    _judgements(live, run, result, counts, passages)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
         result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",
@@ -749,11 +749,13 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
 
 
 def _passages(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int], view: View,
-              seen: list[Seen]) -> None:
+              seen: list[Seen]) -> list[int]:
     """Rule 3 for a ``[dato: ...]`` (``passages``): the figure it verifies is claimed, and the marker is
     blanked, so that its passage is read by no other rule. The figure of a marker that fails is claimed too:
-    the failure is reported once, by the marker, and the note does not pass with it."""
+    the failure is reported once, by the marker, and the note does not pass with it. Returns where each
+    marker whose passage is verified starts."""
     sources, tiers, cache = sources_of(run), tiers_of(run), {}
+    verified = []
     for one in seen:
         marker = one.marker
         counts["passages"] += 1
@@ -764,6 +766,7 @@ def _passages(live: _Text, run: dict[str, Any], result: CheckResult, counts: dic
             figure = figure_in(one.before)[0] if marker.printed is not None else None
         else:
             counts["passages_verified"] += 1
+            verified.append(marker.start)
         if figure:
             first = one.at + figure.start
             digits = [view.origin[i] for i in range(first, first + len(figure.text))
@@ -778,12 +781,14 @@ def _passages(live: _Text, run: dict[str, Any], result: CheckResult, counts: dic
                 "a passage is [dato: <documento>, <lugar>; «<pasaje>»; <cifra impresa>; <escala>] or "
                 "[dato: <documento>, <lugar>; «<pasaje>»], on one line, with no «, », [ or ] inside it"))
             live.blank(m.start(), m.end())
+    return verified
 
 
-def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
+def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int],
+                passages: list[int]) -> None:
     """Rule 7: each judgement marker the reader sees, with the tiers of its sources (``judgements``);
     a marker is blanked, so the digits of the ids it names are not figures."""
-    markers, problems = check_judgements(live.original, run, lambda at: not live.in_comment(at))
+    markers, problems = check_judgements(live.original, run, lambda at: not live.in_comment(at), passages)
     for problem in problems:
         result.findings.append(Finding(7, problem.code, live.line_of(problem.at), problem.token,
                                        problem.message))

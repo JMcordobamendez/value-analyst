@@ -83,7 +83,8 @@ so as a warning (`quotation_is_a_row`, five numbers or more in one quotation). A
 not a quotation goes in the prose, in your words, with a passage behind it.
 
 The literal words of another language are kept when the exact words are what is being judged (a promise,
-a definition, what management denies or concedes). Otherwise say it in Spanish with a `[dato]` passage.
+a definition, what management denies or concedes). Otherwise say it in Spanish with a `[dato]` passage,
+which supports a Fisher point answered, and cites a report that restated figures, as a `[cita]` does.
 `valor check-note` warns of each quotation that is not in Spanish (`quotation_not_in_spanish`); more than 12
 in a note is an error, `too_many_foreign_quotations`.
 
