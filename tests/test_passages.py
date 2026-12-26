@@ -502,7 +502,7 @@ def test_the_warning_of_a_quoted_row_is_not_a_failure(world):
     assert result.as_dict()["warnings"][0]["code"] == "quotation_is_a_row"
     fewer = "Provisions 4,500 5,100 and (7,000 of which) reversed"
     short = check_note(f"Dice «{fewer}» [cita: {DOC}, p. 2].", world)
-    assert short.ok and short.warnings == []
+    assert short.ok and [w.code for w in short.warnings] == ["quotation_not_in_spanish"]  # not a row
 
 
 # ---- a quotation that is refused says where to look ------------------------------------------------------

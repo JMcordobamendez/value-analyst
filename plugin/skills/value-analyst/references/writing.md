@@ -82,6 +82,11 @@ gets a line of numbers in another language where the note owed them a sentence. 
 so as a warning (`quotation_is_a_row`, five numbers or more in one quotation). A fact of a source that is
 not a quotation goes in the prose, in your words, with a passage behind it.
 
+The literal words of another language are kept when the exact words are what is being judged (a promise,
+a definition, what management denies or concedes). Otherwise say it in Spanish with a `[dato]` passage.
+`valor check-note` warns of each quotation that is not in Spanish (`quotation_not_in_spanish`); more than 12
+in a note is an error, `too_many_foreign_quotations`.
+
 ## Passages behind the prose
 
 First the sentence, in Spanish; then, right after what it supports and on one line, the passage:

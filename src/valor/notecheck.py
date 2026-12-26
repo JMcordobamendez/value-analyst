@@ -23,7 +23,8 @@ The rules, numbered as the spec numbers them:
 2. an anchored figure (``render-note``) carries the value the engine gave for that line and year,
    within the rounding of the digits shown, and the unit and the mark of the engine;
 3. a quotation with ``[cita: ...]`` occurs in the cited page or section of the stored text of a
-   document or snapshot of the run (``citations``);
+   document or snapshot of the run (``citations``); each that is not in Spanish (``language``) is a
+   warning, and more than twelve of them an error;
 4. ``[externa, no verificada: <URL>]`` covers the numbers of its sentence, and is counted;
 5. dates, page numbers, the numbers of the template and bare years need no source;
 6. anything else fails;
@@ -54,6 +55,7 @@ from valor.citations import (
 )
 from valor.judgements import check as check_judgements
 from valor.judgements import tiers_of
+from valor.language import not_spanish
 from valor.notes import ANCHOR
 from valor.passages import STRAY, Seen, counted, figure_in, problem_of, read
 from valor.printlook import ROW_NUMBERS
@@ -73,6 +75,7 @@ from valor.tokens import (
 )
 
 CHECK_FORMAT = "valor-check/1"
+FOREIGN_QUOTATIONS = 12  # a note may quote no more than these in another language (spec 2026-12-26)
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
 PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}?\}?")
 EXTERNAL = "[externa, no verificada:"  # closed by the first ] of its line
@@ -684,6 +687,8 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
     cache: dict = {}  # what each source needs reading and normalising: once for the whole note
     judged: set[int] = set()  # the quotations that have a citation, whatever came of it
 
+    foreign: list[re.Match[str]] = []  # the quotations with a citation that are not in Spanish
+
     def visible(position: int) -> bool:
         return not live.in_comment(position)
 
@@ -695,6 +700,8 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
             continue
         counts["citations"] += 1
         judged.add(m.start("quote"))
+        if not_spanish(m["quote"]):
+            foreign.append(m)
         document, locator = split_cita(CITA.fullmatch(m["cita"])[1])
         source = sources.get(document)
         if source is None:
@@ -712,6 +719,16 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
             live.blank(m.start(), m.end())
             continue
         live.blank(m.start("cita"), m.end("cita"))
+    for m in foreign:
+        result.warnings.append(Finding(
+            3, "quotation_not_in_spanish", live.line_of(m.start()), m["quote"][:80],
+            "this quotation is not in Spanish: say the sentence in Spanish and give the passage in "
+            "[dato: <documento>, <lugar>; «<pasaje>»]; keep the literal words only when they are what is "
+            "being judged"))
+    if len(foreign) > FOREIGN_QUOTATIONS:
+        report("too_many_foreign_quotations", foreign[FOREIGN_QUOTATIONS].start(), str(len(foreign)),
+               f"{len(foreign)} quotations of this note are not in Spanish and {FOREIGN_QUOTATIONS} at most "
+               "may be: say the others in Spanish (each quotation_not_in_spanish says how)")
     text = live.live()
     for m in CITA.finditer(text):
         if visible(m.start()):
