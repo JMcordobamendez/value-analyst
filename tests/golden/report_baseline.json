@@ -69,7 +69,7 @@
   "report-tables/sources": "b211de1e201435cb",
   "report-tables/company": "02649c8a0b659e64",
   "report-tables/order": "e4c60c8e15c1305c",
-  "report-tables/legend": "8c20395c8f6d1ba3"
+  "report-tables/legend": "541ff77a305b151f"
  },
  "KO": {
   "accounts/company": "95c08c58d63a7372",
@@ -143,7 +143,7 @@
   "report-tables/unknowns_6": "96e74cdb20e48698",
   "report-tables/company": "95c08c58d63a7372",
   "report-tables/order": "01cd9f61e283afaf",
-  "report-tables/legend": "8c20395c8f6d1ba3"
+  "report-tables/legend": "541ff77a305b151f"
  },
  "MU": {
   "accounts/company": "efae23e6b7232daa",
@@ -217,7 +217,7 @@
   "report-tables/unknowns_11": "a20f4d047249b780",
   "report-tables/company": "efae23e6b7232daa",
   "report-tables/order": "775f5ff6e984b177",
-  "report-tables/legend": "8c20395c8f6d1ba3",
+  "report-tables/legend": "541ff77a305b151f",
   "report-tables/latest_note": "b4f7b90fe082f544"
  },
  "WMT": {
@@ -294,7 +294,7 @@
   "report-tables/unknowns_5": "0c77ef7ad257c3c0",
   "report-tables/company": "87fd970fb8bd6128",
   "report-tables/order": "014f365d26ba1f7d",
-  "report-tables/legend": "8c20395c8f6d1ba3"
+  "report-tables/legend": "541ff77a305b151f"
  },
  "DEO": {
   "accounts/company": "5725dc74dae1c1e1",
@@ -368,7 +368,7 @@
   "report-tables/unknowns_11": "a8609493c8b6cbea",
   "report-tables/company": "5725dc74dae1c1e1",
   "report-tables/order": "0db9a63c5d6e224f",
-  "report-tables/legend": "d006b0e413adf7c2",
+  "report-tables/legend": "491d9abb85a2ff91",
   "report-tables/latest_note": "b4f7b90fe082f544"
  },
  "UL": {
@@ -447,7 +447,7 @@
   "report-tables/unknowns_12": "e68dda8660c1dd8f",
   "report-tables/company": "26ec39ec910d4c61",
   "report-tables/order": "22a4a25f7688d9be",
-  "report-tables/legend": "294931ff48e2a094",
+  "report-tables/legend": "a60ab52fe7aa334d",
   "report-tables/latest_note": "b4f7b90fe082f544"
  },
  "DIAGEO": {
@@ -521,7 +521,7 @@
   "report-tables/sources": "2589db4d00a343aa",
   "report-tables/company": "5725dc74dae1c1e1",
   "report-tables/order": "6a6bae6f146e1eab",
-  "report-tables/legend": "fa25bcb677c1ffd4",
+  "report-tables/legend": "ebc5acb5af9af5c3",
   "report-tables/latest_note": "b4f7b90fe082f544"
  },
  "UNILEVER": {
@@ -595,7 +595,7 @@
   "report-tables/sources": "c421b1b0714f204f",
   "report-tables/company": "26ec39ec910d4c61",
   "report-tables/order": "742e3b3b8b07e3df",
-  "report-tables/legend": "1926c0377227dd82",
+  "report-tables/legend": "d40b1b9020483cf3",
   "report-tables/latest_note": "b4f7b90fe082f544"
  },
  "INDITEX": {
@@ -666,7 +666,7 @@
   "report-tables/sources": "e7420bc38fe1626c",
   "report-tables/company": "1ce71f4f72a33a6a",
   "report-tables/order": "481714991b647543",
-  "report-tables/legend": "4ca2e15818f6dc72",
+  "report-tables/legend": "6a018b05887156bd",
   "report-tables/latest_note": "b4f7b90fe082f544"
  },
  "PLUXEE": {
@@ -746,7 +746,7 @@
   "report-tables/sources": "1b88b785cf94891e",
   "report-tables/company": "6902a73737ac08c2",
   "report-tables/order": "11c38be69e769159",
-  "report-tables/legend": "fa25bcb677c1ffd4",
+  "report-tables/legend": "ebc5acb5af9af5c3",
   "report-tables/latest_note": "b4f7b90fe082f544"
  }
 }

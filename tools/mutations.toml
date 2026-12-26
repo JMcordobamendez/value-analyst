@@ -39033,7 +39033,7 @@ note = "a gap names the command that solves it"
 [[mutation]]
 task = "reader-first"
 file = "src/valor/marks.py"
-old = 'juicio (una partida de las cuentas clasificada a mano o un criterio del analista)'
+old = 'juicio (una partida clasificada a mano o un criterio aplicado por el motor o por el '
 new = 'juicio (override o mapeo por criterio)'
 tests = ["tests/test_no_commands_printed.py"]
 note = "the legend of a new report says override"

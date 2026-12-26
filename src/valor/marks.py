@@ -56,7 +56,8 @@ LEGEND_ES = {
 # checked in part. The old legend stays as it was: the PDFs already printed are checked against it.
 LEGEND_ES_V2 = {**LEGEND_ES, "P½": LEGEND_ES["P½"]
                 + ", o cifra dada a mano, citada a una página y comprobada literalmente",
-                "J": "juicio (una partida de las cuentas clasificada a mano o un criterio del analista)"}
+                "J": "juicio (una partida clasificada a mano o un criterio aplicado por el motor o por el "
+                     "analista)"}
 
 
 def _basis_unknown(fact: Fact) -> bool:
