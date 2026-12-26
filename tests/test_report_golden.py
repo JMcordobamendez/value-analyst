@@ -210,11 +210,6 @@ def test_the_financial_debt_metric_says_it_uses_a_sum_of_rows_in_every_year(repo
         "usa una cifra calculada como suma de filas del balance"}
 
 
-def number(text):
-    """A figure printed in Spanish format, read back."""
-    return D(text.replace(".", "").replace(",", "."))
-
-
 def test_apple_ltm_ratios_are_the_hand_calculation_on_the_interim_balance_sheet(report):
     tables = report[0]["AAPL"]["tables"]
     market, balance = tables["latest_market"], tables["latest_balance"]
@@ -223,13 +218,12 @@ def test_apple_ltm_ratios_are_the_hand_calculation_on_the_interim_balance_sheet(
     # profit of the last twelve months: FY2025 + nine months - the same nine months a year ago
     profit = (D(APPLE_FY2025["net_profit_attrib"][2025]) + 101_464 - 84_544) * M
     assert f"| PER (últimos doce meses) | {spanish(cap / profit, 1)}x Q |" in market
-    # the yield is the free cash flow of the last twelve months (136.683 M) over the EV that counts
-    # the leases, which the same table prints
-    leases_ev = re.search(r"\| VE con arrendamientos, balance intermedio \(M\) \| ([\d.,]+) QJ", market)
-    ev = number(leases_ev[1]) * M
-    assert ev > cap
-    assert (f"| Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses) | "
-            f"{spanish(D(136_683) * M / ev * 100, 1)} % QJ") in market
+    # the 10-Q tags no lease line and the last fiscal year gave leases, so neither the EV that counts them nor
+    # the yield over it is a figure: a zero of leases would print the adjusted EV under their name
+    assert "| VE con arrendamientos, balance intermedio (M) | — [3] |" in market
+    assert ("| Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses) | "
+            "— [3] |") in market
+    assert "el informe intermedio no etiqueta los pasivos por arrendamiento" in market
     assert "- Balance del 2026-06-27 (desfase de" in market
     assert "- Acciones: recuento de la portada del 2026-07-17" in market  # the date of the 10-Q cover
     assert balance.splitlines()[1] == (
