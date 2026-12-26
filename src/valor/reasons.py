@@ -127,8 +127,7 @@ FAMILIES: tuple[Family, ...] = (
     *(_gap(why, text, text) for why, text in DEBT_GAPS),
     _gap("lease_liabilities_not_tagged",
          "las cuentas muestran que la empresa tiene arrendamientos y no etiquetan lo que debe por ellos: no "
-         "se toma como cero y las cifras que los cuentan como deuda quedan sin calcular; con lo que hay hoy "
-         "ese importe no se puede anotar a mano, así que el hueco se queda"),
+         "se toma como cero y las cifras que los cuentan como deuda quedan sin calcular"),
     _gap("lease_total_not_split",
          "las cuentas etiquetan solo el total de lo que se debe por arrendamientos, sin separar la parte a "
          "corto plazo, y el motor no lo lee como total: se arregla clasificando a mano ese total como deuda "

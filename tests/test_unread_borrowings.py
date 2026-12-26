@@ -299,8 +299,7 @@ def test_the_lease_reason_is_plain_spanish():
     said = cell_sentence("missing_input:lease_noncurrent@2021(lease_liabilities_not_tagged)")
     assert said.endswith(
         ": las cuentas muestran que la empresa tiene arrendamientos y no etiquetan lo que debe por ellos: no "
-        "se toma como cero y las cifras que los cuentan como deuda quedan sin calcular; con lo que hay hoy "
-        "ese importe no se puede anotar a mano, así que el hueco se queda"), said
+        "se toma como cero y las cifras que los cuentan como deuda quedan sin calcular"), said
 
 
 PPE_WITH_ROU = "PropertyPlantAndEquipmentIncludingRightofuseAssets"
