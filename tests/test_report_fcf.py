@@ -394,7 +394,7 @@ def test_the_unknowns_table_says_the_sentence_once_for_every_year_it_touches():
     text = "\n".join(unknowns_tables(analysis, {"lines": []}).values())
     rows_of = [x for x in text.splitlines() if "GainOnSaleOfBusiness" in x]
     assert len(rows_of) == 1
-    assert rows_of[0].endswith("| FCF normalizado | 2022-2023 | possible_untagged_adjustment |")
+    assert rows_of[0].endswith("| FCF normalizado | 2022-2023 |")
     assert "de ese año puede incluir" in rows_of[0]  # no year in the sentence: the column has them
 
 

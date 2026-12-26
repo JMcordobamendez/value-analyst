@@ -317,7 +317,8 @@ def test_a_pdf_check_failed_gap_and_a_label_not_mapped_gap_have_their_own_text()
         "2018": {"value": None, "reason": "label_not_mapped", "mark": "—"}}}]}
     analysis = {"series": {}, "averages": {}, "stability": {}}
     text = unknowns_tables(analysis, accounts)["unknowns"]
-    assert "sin valor" not in text and "pdf_check_failed" in text and "label_not_mapped" in text
+    assert "sin valor" not in text and "pdf_check_failed" not in text and "label_not_mapped" not in text
+    assert "una etiqueta del informe PDF" in text
     assert "no coincide con el comparativo de otro informe" in text
 
 

@@ -200,7 +200,7 @@ td.partnotes ul.notes {{ margin: 0; }}
 .t-restatements table {{ font-size: 7.3pt; line-height: 1.25; }}
 .t-unknowns td:nth-child(4), .t-sources td:nth-child(4) {{ overflow-wrap: anywhere; }}
 .t-unknowns td:nth-child(4) {{ font-size: 6pt; color: {MUTED}; }}
-.t-unknowns th:nth-child(1) {{ width: 28%; }} .t-unknowns th:nth-child(3) {{ width: 11%; }}
+.t-unknowns th:nth-child(1) {{ width: 34%; }} .t-unknowns th:nth-child(3) {{ width: 12%; }}
 .t-unknowns th:nth-child(4) {{ width: 17%; }}
 .t-sources th:nth-child(1) {{ width: 26.5%; }} .t-sources th:nth-child(2) {{ width: 6%; }}
 .t-sources th:nth-child(3) {{ width: 11%; }} .t-sources th:nth-child(4) {{ width: 20.5%; }}

@@ -340,8 +340,6 @@ def test_no_line_of_the_tables_of_apple_and_coca_cola_carries_a_raw_engine_code(
             for line in text.splitlines():
                 if line.startswith("<!--"):
                     continue
-                if table_base(name) == "unknowns" and line.startswith("| "):
-                    line = line.rsplit("|", 2)[0]  # its last cell, «Código», is the engine code on purpose
                 raw += [(name, found[0]) for found in [RAW_CODE.search(line)] if found]
     assert not raw, raw
 

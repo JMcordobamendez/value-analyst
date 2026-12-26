@@ -29,11 +29,11 @@ PINNED = "\n".join([
     "<!-- valor-table:overrides -->",
     "**Clasificación de partidas de las cuentas hecha a mano (J)**",
     "",
-    "| Id | Clave | Línea | Periodo | Semántico | Efecto | Justificación |",
+    "| N.º | Clave | Línea | Periodo | Semántico | Efecto | Justificación |",
     "|---|---|---|---|---|---|---|",
-    "| 3 | acme:SubscriptionRevenue | Revenue | 2019-09-30 a 2023-09-30 | no | aplicado en 5 cifras "
+    "| 1 | acme:SubscriptionRevenue | Revenue | 2019-09-30 a 2023-09-30 | no | aplicado en 5 cifras "
     "| Tagged as an extension of us-gaap |",
-    "| 4 | acme:Typo | Revenue | 2019-09-30 a 2023-09-30 | sí | sin efecto [1] | Wrong spelling |",
+    "| 2 | acme:Typo | Revenue | 2019-09-30 a 2023-09-30 | sí | sin efecto [1] | Wrong spelling |",
     "",
     f"- [1] {NO_FIGURE_ES}",
     "- Las clasificaciones vigentes y, hasta que se vuelvan a descargar las cuentas, las retiradas cuyas "
@@ -56,7 +56,7 @@ RETIRED = {**APPLIED, "id": 5, "figures": 3, "effect": "removed",
 
 def test_a_retired_override_whose_figures_still_carry_it_is_listed_as_retired():
     table = overrides_tables([APPLIED, RETIRED])["overrides"]
-    assert "| 5 | acme:SubscriptionRevenue | Revenue | 2019-09-30 a 2023-09-30 | no " \
+    assert "| 2 | acme:SubscriptionRevenue | Revenue | 2019-09-30 a 2023-09-30 | no " \
            "| retirado: 3 cifras lo llevan aún [1] | Tagged as an extension of us-gaap |" in table
     assert f"- [1] {KEPT_ES}" in table
     one = overrides_tables([{**RETIRED, "figures": 1}])["overrides"]
@@ -86,7 +86,10 @@ def test_a_long_list_is_cut_into_complete_tables_that_fit_a_page():
     assert list(tables) == ["overrides_1", "overrides_2", "overrides_3", "overrides_4"]  # two lines a row
     assert all(block_lines(block, OVERRIDE_WRAP) <= BLOCK_BUDGET for block in tables.values())
     assert sum(block.count("| acme:SubscriptionRevenue |") for block in tables.values()) == 60
-    assert all(block.count("| Id |") == 1 for block in tables.values())  # each part has its header
+    assert all(block.count("| N.º |") == 1 for block in tables.values())  # each part has its header
+    numbers = [int(line.split(" | ")[0].strip("| ")) for block in tables.values()
+               for line in block.splitlines() if line.startswith("| ") and "acme:" in line]
+    assert numbers == list(range(1, 61))  # the rows are numbered across the parts
 
 
 def test_a_long_justification_weighs_by_the_lines_it_takes_and_cuts_the_table_before_a_page_overflows():
@@ -112,7 +115,7 @@ def test_with_overrides_of_more_than_one_company_the_table_says_whose_each_one_i
     own = {**APPLIED, "company": "Acme"}
     peer = {**IDLE, "company": "Beta"}
     lines = overrides_tables([own, peer])["overrides"].splitlines()
-    assert "| Id | Empresa | Clave | Línea | Periodo | Semántico | Efecto | Justificación |" in lines
-    assert any(line.startswith("| 3 | Acme | acme:SubscriptionRevenue |") for line in lines)
-    assert any(line.startswith("| 4 | Beta | acme:Typo |") for line in lines)
+    assert "| N.º | Empresa | Clave | Línea | Periodo | Semántico | Efecto | Justificación |" in lines
+    assert any(line.startswith("| 1 | Acme | acme:SubscriptionRevenue |") for line in lines)
+    assert any(line.startswith("| 2 | Beta | acme:Typo |") for line in lines)
     assert "Empresa" not in overrides_tables([own, {**APPLIED, "id": 9, "company": "Acme"}])["overrides"]

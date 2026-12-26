@@ -1118,7 +1118,8 @@ def cell_text(text: str) -> str:
     return clean(text).replace("|", "\\|")
 
 
-def _override_row(item: dict[str, Any], whose: bool = False, property_company: bool = False) -> Row:
+def _override_row(number: int, item: dict[str, Any], whose: bool = False,
+                  property_company: bool = False) -> Row:
     def row(notes: Notes) -> list[str]:
         effect = EFFECT_TEXT.get(item["effect"], cell_text(item["effect"]))
         count = f"{item['figures']} {'cifra' if item['figures'] == 1 else 'cifras'}"
@@ -1131,10 +1132,10 @@ def _override_row(item: dict[str, Any], whose: bool = False, property_company: b
             effect = f"{effect} [{notes.ref(override_why(item['why']))}]"
         if property_company and item["line_item"] in TAGGED_DEBT:
             effect = f"{effect}; {UNUSED_OVERRIDE}"
-        cells = [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
+        cells = [str(number), cell_text(item["key"]), cell_text(item["line"]),
                  f"{item['from']} a {item['to']}", "sí" if item["semantic"] else "no", effect,
                  cell_text(item["reason"])]
-        if whose:  # the company comes second, after the id
+        if whose:  # the company comes second, after the number
             cells.insert(1, cell_text(item.get("company") or ""))
         return cells
     return row
@@ -1152,11 +1153,12 @@ def overrides_tables(overrides: Sequence[dict[str, Any]],
              "cuyas cifras aún las llevan; «semántico» es la que cambia lo que significa la cifra, no solo "
              "su nombre; el veredicto del interrogatorio va en la nota, no aquí"]
     whose = len({item.get("company") for item in overrides}) > 1  # a peer's override: say whose
-    heads = ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"]
+    heads = ["N.º", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"]
     if whose:
         heads.insert(1, "Empresa")
     return paged("overrides", "Clasificación de partidas de las cuentas hecha a mano (J)", heads,
-                 [_override_row(item, whose, property_company) for item in overrides], extra,
+                 [_override_row(number, item, whose, property_company)
+                  for number, item in enumerate(overrides, 1)], extra,
                  text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)
 
 
@@ -2670,15 +2672,12 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
     than a plain absence, and every note of judgement on a figure that has one, grouped by figure and
     explanation with the years they touch. It is what the engine does not know or decided by rule; the
     note adds below it what the analysis does not know. Nothing if there is nothing to say."""
-    found: dict[tuple[str, str], dict[str, Any]] = {}
+    found: dict[tuple[str, str], list[str]] = {}  # label and explanation: the years they touch
 
-    def add(label: str, key: str | None, code: str, text: str) -> None:
-        entry = found.setdefault((label, text), {"years": [], "codes": []})
-        if key is not None and key not in entry["years"]:
-            entry["years"].append(key)
-        family = code.split(":")[0].split("@")[0].split("(")[0]  # the kind of reason; years: own column
-        if family not in entry["codes"]:
-            entry["codes"].append(family)
+    def add(label: str, key: str | None, text: str) -> None:
+        years = found.setdefault((label, text), [])
+        if key is not None and key not in years:
+            years.append(key)
 
     def read(label: str, key: str | None, cell: dict[str, Any] | None) -> None:
         if cell is None:
@@ -2686,12 +2685,12 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         if cell.get("value") is None:
             reason = str(cell.get("reason") or "not_computed")
             if reason not in PLAIN_ABSENCE:
-                add(label, key, reason, _explained(reason, GAP_TEXT) or "sin valor")
+                add(label, key, _explained(reason, GAP_TEXT) or "sin valor")
             return
         for note in cell.get("notes", ()):
             if text := reasons.judgement_sentence(str(note)) or _explained(str(note), JUDGEMENT_TEXT):
                 left_out = LEFT_OUT_YEAR.match(str(note))
-                add(label, key or (left_out[1] if left_out else None), str(note), text)
+                add(label, key or (left_out[1] if left_out else None), text)
 
     for line in accounts.get("lines", []):
         for year in sorted(line["values"], key=int):
@@ -2754,31 +2753,24 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         if criterion["verdict"] != "unknown":
             continue
         label = f"Graham: {clean(criterion['label'])}"
-        holds = (criterion.get("figures") or {}).get("holds_in_available_years")
-        if holds is True:
-            why, text = "insufficient_history", COVERED_TEXT
+        if (criterion.get("figures") or {}).get("holds_in_available_years") is True:
+            text = COVERED_TEXT
         else:
-            why = str(criterion.get("why") or "not_computed")
-            text = _explained(why, GAP_TEXT) or "sin valor"
-        add(label, None, why, text)
+            text = _explained(str(criterion.get("why") or "not_computed"), GAP_TEXT) or "sin valor"
+        add(label, None, text)
         for year in criterion["years"]:
-            if str(year) not in found[(label, text)]["years"]:
-                found[(label, text)]["years"].append(str(year))
+            add(label, str(year), text)
     if not found:
         return {}
     # one row per explanation and years: the figures that share both are named together
-    grouped: dict[tuple[str, str], dict[str, list[str]]] = {}
-    for (label, text), entry in found.items():
-        row = grouped.setdefault((text, year_ranges([int(y) for y in entry["years"]])),
-                                 {"labels": [], "codes": []})
-        row["labels"].append(label)
-        row["codes"] += [c for c in entry["codes"] if c not in row["codes"]]
+    grouped: dict[tuple[str, str], list[str]] = {}
+    for (label, text), years in found.items():
+        grouped.setdefault((text, year_ranges([int(y) for y in years])), []).append(label)
     rows: list[Row] = [
-        lambda notes, text=text, years=years, row=row: [
-            cell_text(text), cell_text("; ".join(row["labels"])), years,
-            cell_text(", ".join(row["codes"]))]
-        for (text, years), row in grouped.items()]
+        lambda notes, text=text, years=years, labels=labels: [
+            cell_text(text), cell_text("; ".join(labels)), years]
+        for (text, years), labels in grouped.items()]
     extra = ["Lo que el motor no sabe o decidió por regla; lo que el análisis no sabe y lo que el "
              "interrogatorio rebajó van en las secciones 10 y 11 de la nota"]
-    return paged("unknowns", "Lo que no sé: el motor", ["Por qué", "Cifras", "Años", "Código"], rows, extra,
-                 text_columns=range(1, 4), wrap=UNKNOWNS_WRAP)
+    return paged("unknowns", "Lo que no sé: el motor", ["Por qué", "Cifras", "Años"], rows, extra,
+                 text_columns=range(1, 3), wrap=UNKNOWNS_WRAP)

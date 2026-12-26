@@ -262,6 +262,24 @@ def test_a_word_wider_than_its_column_breaks_instead_of_leaving_the_page():
         assert {"Línea", "Semántico", "Periodo"} <= set(page.split())  # the other cells keep theirs
 
 
+@pytest.mark.parametrize("header", [["Por qué", "Cifras", "Años"],
+                                    ["Por qué", "Cifras", "Años", "Código"]])  # a run stored before
+def test_the_table_of_what_is_not_known_gives_the_room_of_the_codes_to_the_words(header):
+    import pymupdf
+
+    row = ["cifra sin copiar del informe anual", "Precio", "2014-2025", "measure_not_recorded"]
+    text = note(table("unknowns", "Lo que no sé", header, [row[:len(header)]], Notes(),
+                      text_columns=range(1, len(header))))
+    with pymupdf.open(stream=render_pdf(text, RUN), filetype="pdf") as doc:
+        page = doc[1]
+        words = page.get_text("words")
+        margin = 16 * 72 / 25.4
+        assert max(w[2] for w in words) <= page.rect.width - margin + 1
+        figures = next(w[0] for w in words if w[4] == "Cifras")
+        assert (figures - margin) / (page.rect.width - 2 * margin) == pytest.approx(0.35, abs=0.02)
+        assert {"2014-2025", *header[-1].split()} <= {w[4] for w in words}  # the years are not broken
+
+
 def test_only_a_cell_with_a_long_word_that_has_no_digit_may_break_it():
     marked = pdfreport.mark_long_cells(
         "<tr><td>us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax</td>"

@@ -469,7 +469,5 @@ def test_no_line_of_the_tables_of_the_frozen_companies_carries_a_raw_engine_code
             for line in text.splitlines():
                 if line.startswith("<!--"):
                     continue  # the anchors of the tables are names, not prose
-                if table_base(name) == "unknowns" and line.startswith("| "):
-                    line = line.rsplit("|", 2)[0]  # its last cell, «Código», is the engine code on purpose
                 raw += [(name, found[0], line[:100]) for found in [RAW_CODE.search(line)] if found]
     assert not raw, raw
