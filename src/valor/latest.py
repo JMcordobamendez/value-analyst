@@ -396,7 +396,9 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         rest = [f for f in [*at, *extra] if f is not lt_now]
         alone = Grid(_rekeyed([*rest, row]), chart=chart)
         own = blocks.unread_debt(alone, SYNTHETIC_YEAR) if silent else None
-        verdict = blocks.unread_debt(Grid(_rekeyed(list(last_year.values())), chart=chart), SYNTHETIC_YEAR)
+        annual = Grid(_rekeyed(list(last_year.values())), chart=chart)
+        verdict = (blocks.unread_debt(annual, SYNTHETIC_YEAR)
+                   or blocks.unread_short_debt(annual, SYNTHETIC_YEAR))
         why = None
         detail = lt_last.detail or {}
         if own is None and detail.get("removed"):  # the line has no mapping left: mute is a gap, never 0

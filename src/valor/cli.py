@@ -64,6 +64,7 @@ from valor.metrics.blocks import (
     ev_cash_val,
     has_client_funds_in,
     other_debt_concepts,
+    short_unread_concepts,
     unread_concepts,
 )
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
@@ -896,7 +897,9 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         # A grid drops interim figures: here they are what is being asked about.
         grid = Grid([replace(f, flags=tuple(x for x in f.flags if x != Flag.INTERIM)) for f in rows],
                     chart=ctx.chart)
-        if found := unread_concepts(grid, lt.fiscal_year) or other_debt_concepts(grid, lt.fiscal_year):
+        year = lt.fiscal_year
+        if found := (unread_concepts(grid, year) or short_unread_concepts(grid, year)
+                     or other_debt_concepts(grid, year)):
             unread.append({"fiscal_year": lt.fiscal_year, "period_end": lt.period_end, "concepts": found})
     unread.sort(key=lambda u: u["period_end"])
     printed = [m.as_entry() | {"removed_at": m.removed_at} for m in printed_measures_for(

@@ -5,7 +5,9 @@ untagged ``lt_debt`` is otherwise taken as zero, so the debt came out as zero or
 the raw facts are searched for the concepts of ``data/debt_signs.toml`` and what is found goes into
 ``detail.debt_signs`` of the missing ``lt_debt`` figure: ``metrics.blocks.unread_debt`` turns it into a gap
 that names them. A tagged ``lt_debt`` can hold a part of the debt only: the totals the filing also tags go
-into its ``detail.debt_totals``, and a total above what is read is a gap too. No figure is built from them.
+into its ``detail.debt_totals``, and a total above what is read is a gap too. So are the short-term borrowings
+no line reads and that do not fit in the short-term debt read, which a tagged ``lt_debt`` does not hold: they
+go into its ``detail.debt_current_signs``. No figure is built from them.
 
 An override that puts one of those totals on ``lt_debt`` does change a figure: the total holds the current
 portion, which ``st_debt`` already reads, so it is taken off (none tagged: nothing to take off; a total below
@@ -33,6 +35,7 @@ TOTAL, DISCOUNT = "total", "discount"
 DETAIL_KEY = "debt_signs"
 TOTALS_KEY = "debt_totals"
 DISCOUNTS_KEY = "debt_discounts"
+SHORT_KEY = "debt_current_signs"
 NOTE_KEY = "debt_note"
 # An interim balance sheet that cannot judge its debt inherits the reason of the last annual one (latest.py).
 CARRIED_KEY = "debt_gap_carried"
@@ -66,7 +69,17 @@ def _listed() -> list[tuple[str, str]]:
 def load_signs() -> dict[str, str]:
     """concept (qualified) -> ``balance``, ``principal``, ``interest`` or ``interest_paid``."""
     return {concept: kind for concept, kind in _listed()
-            if kind != "totals" and not kind.startswith(("netted_", "discounts_"))}
+            if kind not in ("totals", "current", "split") and not kind.startswith(("netted_", "discounts_"))}
+
+
+@cache
+def load_current() -> frozenset[str]:
+    return frozenset(concept for concept, kind in _listed() if kind == "current")
+
+
+@cache
+def load_split() -> frozenset[str]:
+    return frozenset(concept for concept, kind in _listed() if kind == "split")
 
 
 @cache
@@ -153,6 +166,22 @@ def _other_debt(found: list[dict[str, str]], part: Decimal) -> list[dict[str, st
     return [s for s in balance if shows(s)]
 
 
+def _short_unread(found: list[dict[str, str]], totals: list[dict[str, str]], long_: Decimal,
+                  short: Fact | None) -> list[dict[str, str]]:
+    """The short-term borrowings no line reads that leave a read long-term debt, ``long_``, short of the debt:
+    those that do not fit in the short-term debt read (it may be their total), unless a tagged total of all
+    the borrowings is reached by the debt read.
+    Nothing is said while the short-term debt is a gap for a reason of its own."""
+    if short is not None and short.value is None and short.reason != NOT_TAGGED:
+        return []
+    signs = [s for s in found if s["concept"] in load_current()]
+    read = Decimal(0) if short is None or short.value is None else short.value
+    fit = sum(Decimal(s["value"]) for s in signs) <= read * (1 + TOTAL_TOLERANCE)
+    reached = any(load_netted().get(t["concept"]) == "netted_whole"
+                  and Decimal(t["value"]) <= (long_ + read) * (1 + TOTAL_TOLERANCE) for t in totals)
+    return [] if fit or reached else signs
+
+
 def _net_total(fact: Fact, lines: dict[str, Fact]) -> Fact:
     """An overridden ``lt_debt`` that is a total, less the current debt it holds: all of ``st_debt``
     (``netted_whole``), or the current maturities only (``netted_current``), since the short-term borrowings
@@ -223,6 +252,13 @@ def mark_debt_signs(facts: Iterable[Fact], raw: list[RawFact], currency: str,
                 f = _with(f, DISCOUNTS_KEY, discounts[f.period_end])
         elif f.line_item == "lt_debt" and f.reason == NOT_TAGGED and found.get(f.period_end):
             f = _with(f, DETAIL_KEY, found[f.period_end])
+        # An override of a total holds its current portion: the short-term parts of it are not apart.
+        netted = "override_id" in f.detail and not overridden
+        if f.line_item == "lt_debt" and f.value is not None and not netted:
+            st_debt = lines[f.period_end].get("st_debt")
+            if short := _short_unread(found.get(f.period_end, []), totals.get(f.period_end, []), f.value,
+                                      st_debt):
+                f = _with(f, SHORT_KEY, short)
         out.append(f)
     if interim:
         for end, rows in at.items():

@@ -25,15 +25,18 @@ from valor.debtsigns import (
     NOTE_KEY,
     OTHER_DEBT_NOTE,
     PRINCIPAL,
+    SHORT_KEY,
     TOTAL,
     TOTAL_TOLERANCE,
     TOTALS_KEY,
     discount_allowance,
+    load_split,
 )
 from valor.model import NOT_TAGGED, Flag, Status
 from valor.numbers import unit_of
 
 _LEASE_LINES = ("lease_current", "lease_noncurrent")
+BORROWINGS_UNREAD = "debt_borrowings_unread"
 # Debt concepts that already contain the finance leases (see ``leases``).
 DEBT_WITH_LEASES = frozenset({"us-gaap:DebtAndCapitalLeaseObligations",
                               "us-gaap:LongTermDebtAndCapitalLeaseObligations",
@@ -136,12 +139,29 @@ def unread_debt(g: Grid, y: int) -> Val | None:
         return None
     if found[0]["kind"] == TOTAL:
         why = "debt_total_above_debt_read"
+    elif any(s["concept"] in load_split() for s in found):
+        why = BORROWINGS_UNREAD
     elif all(s["kind"] in (INTEREST, INTEREST_PAID) for s in found):
         why = "not_tagged_but_debt_interest_unread"
     else:
         why = "not_tagged_but_debt_concept_unread"
     concepts = "+".join(s["concept"] for s in found)
     return missing(f"lt_debt@{y}", f"missing_input:lt_debt@{y}({why}:{concepts})")
+
+
+def short_unread_concepts(g: Grid, y: int) -> list[dict[str, str]]:
+    """The short-term borrowings no line reads that make the debt of a year a gap although its long-term debt
+    is read (``detail.debt_current_signs``, judged at ingestion)."""
+    return g.detail("lt_debt", y).get(SHORT_KEY, [])
+
+
+def unread_short_debt(g: Grid, y: int) -> Val | None:
+    """The gap of ``short_unread_concepts``, or None. Of the short-term debt: the long-term one is read."""
+    found = short_unread_concepts(g, y)
+    if not found:
+        return None
+    concepts = "+".join(s["concept"] for s in found)
+    return missing(f"st_debt@{y}", f"missing_input:st_debt@{y}({BORROWINGS_UNREAD}:{concepts})")
 
 
 def tagged_debt(g: Grid, y: int) -> Decimal | None:
@@ -189,11 +209,11 @@ def financial_debt(g: Grid, y: int) -> Val:
     For any other company, the lines. A component the filer does not tag is taken as 0 with a judgement flag
     and a note; with no component tagged at all and interest expense on debt reported, it is a gap, not a
     zero; so it is, whatever else is read, when the long-term debt shows in a concept no line reads
-    (``unread_debt``)."""
+    (``unread_debt``), or when short-term borrowings are not read (``unread_short_debt``)."""
     name = f"financial_debt@{y}"
     if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:
         return replace(recorded(g, TOTAL_DEBT, y, TOTAL_DEBT_NOT_RECORDED), name=name)
-    if (unread := unread_debt(g, y)) is not None:
+    if (unread := unread_debt(g, y) or unread_short_debt(g, y)) is not None:
         return missing(name, unread.reason)
     short, long_ = g.v("st_debt", y), g.v("lt_debt", y)
     if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED and debt_interest_reported(g, y):
@@ -339,7 +359,6 @@ def _tags_hold_leases(g: Grid, y: int) -> bool:
 def leases(g: Grid, y: int) -> Val:
     """Current + non-current lease liabilities. A filer that gives neither line gets 0, judged (J):
     the zero is ours, not the filer's.
-
     The finance leases that are NOT already inside the financial debt: Micron's long-term debt is
     tagged "and capital lease obligations" (its current debt includes its current lease, equal
     to it to the dollar only in FY2021, 2022, 2025 and 2026), so its lease lines are a

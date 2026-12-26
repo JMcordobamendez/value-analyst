@@ -188,7 +188,9 @@ Each step names the command it runs; the fields and codes written after a comman
      overridden.) A debt gap may name concepts: `valor gaps <TICKER>` lists them, with their amounts, in
      `debt_concepts_unread`. Either no line reads them (`not_tagged_but_debt_concept_unread`, or
      `not_tagged_but_debt_interest_unread` when only interest shows) or they are a total above the debt read
-     (`debt_total_above_debt_read`). An override replaces its line and two on one line conflict, so mapping a
+     (`debt_total_above_debt_read`). `debt_borrowings_unread` is borrowings tagged apart that no line reads
+     (other borrowings, or short-term ones beside a long-term debt that is read): no override closes it, so
+     record the total the report prints (below). An override replaces its line and two on one line conflict, so mapping a
      component as the whole debt is an error: `valor override` onto the long-term debt line only a concept
      that the report shows to be all of the long-term debt (a total that also holds the current part is netted
      of it; with no current part tagged it is taken whole). Debt split among several concepts cannot be closed

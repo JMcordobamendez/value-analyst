@@ -82,6 +82,10 @@ DEBT_GAPS = (
      "la empresa paga o capitaliza intereses y no etiqueta ninguna deuda que el motor lea; si ningún "
      "concepto del informe la recoge, no se puede corregir"),
     ("debt_total_above_debt_read:", f"el total de deuda etiquetado supera la deuda leída; {_DEBT_WAY_OUT}"),
+    ("debt_borrowings_unread:",
+     "el informe da préstamos u otras deudas en partidas que el motor no lee, así que la deuda no se toma "
+     "como cero ni se da a medias; se arregla anotando a mano la deuda total que imprime el informe anual, "
+     "con su página"),
     ("override_total_below_current_debt",
      "la partida clasificada a mano como deuda total es menor que la deuda a corto plazo: no vale como "
      "total"),

@@ -10,7 +10,10 @@
 # separates a principal from its carrying amount (price: discount and premium; costs: of issue; combined: a
 # concept that holds both, never added to them). ``netted_*``: used only when an override puts the concept on
 # the long-term debt, to take off the current debt it holds: all of the short-term debt (whole), or the
-# current maturities of the long-term one (current).
+# current maturities of the long-term one (current). ``current``: the balance concepts that are short-term
+# debt, so that a long-term debt that is read does not hold them: above the short-term debt read, they make the
+# year a gap. ``split``: a part of the debt by type that the filer tags apart from the rest, so that no single
+# concept holds all of it: its gap asks for the total printed in the report.
 # Every concept says where it was seen: a filing frozen in tests/golden, or the verification of the
 # real-estate spec (2026-12-22: F seen in a filing, T in the 2024 taxonomy).
 
@@ -103,6 +106,19 @@ balance = [
   "NoncurrentPortionOfNoncurrentLoansReceived",                              # golden DEO, UL
   "CurrentBondsIssuedAndCurrentPortionOfNoncurrentBondsIssued",              # golden UL
   "CurrentLoansReceivedAndCurrentPortionOfNoncurrentLoansReceived",          # golden DEO, UL
+  # not in a golden: a real ESEF filing (Kesko, 2025), its whole borrowings
+  "NoncurrentPortionOfOtherNoncurrentBorrowings",
+  "OtherCurrentBorrowingsAndCurrentPortionOfOtherNoncurrentBorrowings",
+]
+current = [
+  "CommercialPapersIssued",
+  "CurrentBondsIssuedAndCurrentPortionOfNoncurrentBondsIssued",
+  "CurrentLoansReceivedAndCurrentPortionOfNoncurrentLoansReceived",
+  "OtherCurrentBorrowingsAndCurrentPortionOfOtherNoncurrentBorrowings",
+]
+split = [
+  "NoncurrentPortionOfOtherNoncurrentBorrowings",
+  "OtherCurrentBorrowingsAndCurrentPortionOfOtherNoncurrentBorrowings",
 ]
 interest = [
   "BorrowingCostsCapitalised",                                               # golden DEO
