@@ -157,7 +157,7 @@ expenses have a tag of its own; with the total recorded from the page, it does.
 | `scr_deferred_tax_adjustment` | money | capital | optional | What deferred taxes take off the SCR, or `absent` |
 | `valuation_adjustments` | money, may be negative | capital | optional | Gains and losses not yet in profit, inside equity |
 
-"Shared" means: worded in the table "Shared with insurers" of the banks design (`ce068d5`), not repeated here.
+"Shared" means: worded in the table "Shared with insurers" of the banks design (`8c1f26f`), not repeated here.
 
 **`absent` is an answer, not an effect.** Today `printed.py` takes it only in `--effect`; the shared base changes that
 (banks design, section B: `--absent`, with a page and a passage), and the catalogue marks the ids that this table says.
