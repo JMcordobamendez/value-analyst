@@ -110,3 +110,20 @@ The value column of `summary_figures` as the Plan 7 engine printed it on the fro
   - EBIT 897,594, finance expenses 140,917, profit before tax 813,251, total assets 14,268,718.
   - The change in value of the property, a gain of 493,846, is tagged with a minus sign.
   - The dividends are in two concepts: 123,316 in the one the engine reads, 113,065 in another.
+
+## The test for a bank by share (banks design, phase 0)
+
+`scope/*.json`: not whole filings. Each file is the plain facts (no dimension beyond concept, entity, period and
+unit) of `Assets`, `ProfitLoss` and the bank and insurer elements with their `…AtAmortisedCost` twins, every period
+of the filing, copied unchanged by script from the xBRL-JSON report that filings.xbrl.org publishes (2025 annual
+reports, taken on 2026-12-26; terms as read in the `CAPTURED.txt` of the frozen companies). No figure here is checked
+against a printed page: they are read by `tests/test_esef_scope.py` as the filer tagged them.
+
+- `fineco-2025.json`, FinecoBank (LEI 549300L7YCATGO57ZE10); its comparative year is what the tests call 2024:
+  https://filings.xbrl.org/549300L7YCATGO57ZE10/2025-12-31/ESEF/IT/0/549300L7YCATGO57ZE10-2025-12-31-1-it.json
+- `bbva-2025.json`, Banco Bilbao Vizcaya Argentaria (LEI K8MS7FD7N5Z2WQ51AZ71):
+  https://filings.xbrl.org/K8MS7FD7N5Z2WQ51AZ71/2025-12-31/ESEF/ES/0/K8MS7FD7N5Z2WQ51AZ71-2025-12-31-1-es.json
+- `renault-2025.json`, Renault (LEI 969500F7JLTX36OUI695):
+  https://filings.xbrl.org/969500F7JLTX36OUI695/2025-12-31/ESEF/FR/0/renault-2025-12-31-0-fr.json
+- `coface-2025.json`, Coface (LEI 96950025N07LTJYFSN57):
+  https://filings.xbrl.org/96950025N07LTJYFSN57/2025-12-31/ESEF/FR/0/96950025N07LTJYFSN57-2025-12-31-1-FR.json
