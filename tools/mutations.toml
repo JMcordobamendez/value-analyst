@@ -23610,10 +23610,10 @@ note = "the command lets a future count through"
 [[mutation]]
 task = "p7-7"
 file = "src/valor/report.py"
-old = '''{count['share_count_id']}'''
-new = '''{count['pdf_page']}'''
+old = "{count['pdf_page']}{second}"
+new = "{count['share_count_id']}{second}"
 tests = ["tests/test_market_official_count.py", "tests/test_share_count_cli.py", "tests/test_unknowns.py"]
-note = "the table line names the page as the count id"
+note = "the share count line cites a page that is not the one of the count"
 
 [[mutation]]
 task = "p7-7"
@@ -25605,19 +25605,19 @@ note = "an override's English why prints as the engine wrote it"
 
 [[mutation]]
 task = "p8-3"
-file = "src/valor/report.py"
-old = '''        text += f": {command[1]}"'''
-new = '''        text += ""'''
+file = "src/valor/reasons.py"
+old = 'motor: hay que volver a comprobarlas'
+new = 'motor'
 tests = ["tests/test_report_reasons.py"]
-note = "a peer not covered loses the command the engine suggests"
+note = "a stale peer with PDF figures is not told to check them again"
 
 [[mutation]]
 task = "p8-3"
-file = "src/valor/report.py"
-old = '''{'las' if 'pdf-recheck' in stale[1] else 'los'} renueva'''
-new = '''los renueva'''
+file = "src/valor/reasons.py"
+old = 'anterior del motor: hay que volver a "'
+new = 'anterior del motor: hay que "'
 tests = ["tests/test_report_reasons.py"]
-note = "a stale peer with PDF figures is told to renew them as if they were data"
+note = "a stale peer is not told to download it again"
 
 [[mutation]]
 task = "p8-3"
@@ -27494,8 +27494,8 @@ note = "the label of a row is read for marks"
 [[mutation]]
 task = "p8-13"
 file = "src/valor/marks.py"
-old = '''                + ", o cifra dada a mano, citada a una página y comprobada literalmente"}'''
-new = '''                + ""}'''
+old = '                + ", o cifra dada a mano, citada a una página y comprobada literalmente",'
+new = '                + "",'
 tests = ["tests/test_legend_marks.py"]
 note = "version 2 does not say the hand-given figure"
 
@@ -28041,8 +28041,8 @@ note = "the own-cash suffix changes its words"
 [[mutation]]
 task = "p8-16"
 file = "src/valor/report.py"
-old = '''"de `valor own-cash`, juicio J)")'''
-new = '''"de `valor own-cash`)")'''
+old = '"analista, juicio J)")'
+new = '"analista)")'
 tests = ["tests/test_pluxee_note.py"]
 note = "the source line of the own cash forgets that it is a judgement"
 
@@ -30612,8 +30612,8 @@ note = "a preferred measure with mark C is refused instead of shown as today"
 [[mutation]]
 task = "p9-13"
 file = "src/valor/report.py"
-old = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),'''
-new = '''    extra = [*_short_price_line(analysis), *contrast_warning(analysis),'''
+old = '             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),'
+new = '             *_short_price_line(analysis), *contrast_warning(analysis),'
 tests = ["tests/test_report_rows.py"]
 note = "the summary drops the pending-filing line"
 
@@ -30788,8 +30788,8 @@ note = "the warning of a company with client funds does not say the cash from op
 [[mutation]]
 task = "p9-13"
 file = "src/valor/report.py"
-old = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),'''
-new = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis),'''
+old = '             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),'
+new = '             *_short_price_line(analysis), *_pending_line(analysis),'
 tests = ["tests/test_summary_fcf.py"]
 note = "the first page has no warning"
 
@@ -30885,10 +30885,8 @@ note = "the first link shown loses its range"
 [[mutation]]
 task = "p9-13"
 file = "src/valor/report.py"
-old = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
-             *basis_extra(years, analysis),'''
-new = '''    extra = [*_short_price_line(analysis), *_pending_line(analysis), *basis_extra(years, analysis),
-             *contrast_warning(analysis),'''
+old = "             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),\n             *basis_extra(years, analysis),"
+new = "             *_short_price_line(analysis), *_pending_line(analysis), *basis_extra(years, analysis),\n             *contrast_warning(analysis),"
 tests = ["tests/test_summary_fcf.py"]
 note = "the warning comes after the ASC 606 note and not before it"
 
@@ -32513,8 +32511,8 @@ note = "the own-cash simple yield of the year is labelled as the whole cash"
 [[mutation]]
 task = "p10-b"
 file = "src/valor/report.py"
-old = '''con la del último ejercicio, la primera página usa solo la "'''
-new = '''la orden la usa en la "'''
+old = 'con la del último ejercicio la primera página usaría solo esa'
+new = 'la primera página la usaría'
 tests = ["tests/test_basis_labels.py"]
 note = "the hint does not say that only the record of the last fiscal year leads the first page"
 
@@ -35928,8 +35926,8 @@ note = "a property company gets the first page of an ordinary one, with FCF and 
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = "text = f\"{prefix}{spanish(value, places)}{suffix}{unit} {cell['mark']}\""
-new = "text = f\"{prefix}{spanish(value, places)}{suffix}{unit}\""
+old = "    if marked:\n        text += f\" {cell['mark']}\""
+new = "    if marked:\n        text += \"\""
 tests = ["tests/test_report.py"]
 note = "the mark is left off the figure"
 
@@ -36177,8 +36175,8 @@ note = "one year of change is called a mean"
 [[mutation]]
 task = "re-10"
 file = "src/valor/report.py"
-old = "unit=f\" M {analysis['currency']}\" if amount else \"\")"
-new = "unit=\"\")"
+old = "unit=f\" M {analysis['currency']}\" if amount else \"\", marked=False)"
+new = 'unit="", marked=False)'
 tests = ["tests/test_keyfigures_real_estate.py"]
 note = "an amount among percentages has no unit"
 
@@ -36601,8 +36599,8 @@ note = "a record takes a text of any length"
 [[mutation]]
 task = "re-10"
 file = "src/valor/keyfigures.py"
-old = '''_said(label, "times_two", price_nav'''
-new = '''_said(label, "times", price_nav'''
+old = '_said(label, "Precio / valor neto", "times_two", price_nav'
+new = '_said(label, "Precio / valor neto", "times", price_nav'
 tests = ["tests/test_acceptance_real_estate.py"]
 note = "price over net asset value with one decimal on the first page"
 
