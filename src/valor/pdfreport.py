@@ -184,6 +184,7 @@ td.partnotes ul.notes {{ margin: 0; }}
 .q .qh {{ font-size: 7pt; color: {MUTED}; margin-bottom: 1.5pt; }}
 .q .qh b {{ color: {WARM}; font-size: 9pt; margin-right: 4pt; }}
 .q p {{ font-size: 8.5pt; line-height: 1.45; margin: 0 0 2pt; }}
+.q p.ask {{ font-size: 8pt; color: {MUTED}; }}
 .q ul.notes {{ margin-top: 2pt; }}
 .q.moved {{ border-left-color: {WARM}; background: {WASH}; padding-top: 3pt; padding-bottom: 2pt; }}
 .theses p {{ font-size: 8.5pt; background: {WASH}; padding: 5pt 7pt; margin: 0 0 5pt; break-inside: avoid; }}
