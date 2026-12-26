@@ -32,6 +32,9 @@ and not for him? Design: `docs/superpowers/specs/2026-12-26-reader-first-design.
 - The yield of the company (`net_initial_yield`) is taken as recorded: a topped-up or a gross yield copied under
   that name is not seen.
 - The check of scale of the minorities only refuses a figure far too small; one far too large is refused only when
-  it is not below all the property.
+  it is not below all the property. The floor of a tenth holds for small minorities too: a right figure under it
+  loses the table, and without the figure the table comes out with their property inside.
+- A refusal for the minorities or the scale hides the figures of the company that were not copied: they are named
+  once it is settled.
 - With neither a count of shares nor diluted shares the scale of the net asset value is not checked.
 - Developers, mixed companies and a comparison of the discount between companies are not done.

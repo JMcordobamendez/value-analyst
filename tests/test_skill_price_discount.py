@@ -16,8 +16,9 @@ def test_the_piece_of_the_note_places_the_table_after_the_value_and_says_what_go
         assert words in block, words
     head = flat(PIECES["note-property-owner"], end="**Resumen**")
     assert "no `price_discount` table" in head
-    assert ("first look in «Lo que no sé» for the figure it says is missing and record it if the report "
-            "prints it") in head
+    assert ("first look in «Lo que no sé» for the figure it says is missing or copied at another scale. "
+            "If the report prints it, record it (again) and run `valor report-tables` again. Only if there "
+            "is still no table, delete the heading") in head
 
 
 def test_the_guides_say_which_yield_is_compared_with_the_appraisers():
