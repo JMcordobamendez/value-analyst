@@ -15949,6 +15949,205 @@ tests = ["tests/test_esef_scope.py"]
 note = "a stray later fact moves the date past the balance sheet and a bank passes"
 
 [[mutation]]
+task = "bank-0"
+file = "src/valor/data/financial_concepts.toml"
+old = '''at_least = [1, 3]'''
+new = '''at_least = [1, 2]'''
+tests = ["tests/test_esef_scope.py"]
+note = "the deposits limit is raised: a bank at a third passes"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/data/financial_concepts.toml"
+old = '''at_least = [1, 3]'''
+new = '''at_least = [1, 4]'''
+tests = ["tests/test_esef_scope.py"]
+note = "the deposits limit is lowered: under a third is a bank"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/data/financial_concepts.toml"
+old = '''at_least = [1, 2]'''
+new = '''at_least = [2, 3]'''
+tests = ["tests/test_esef_scope.py"]
+note = "the loans limit is raised: a bank at a half passes"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/data/financial_concepts.toml"
+old = '''at_least = [1, 2]'''
+new = '''at_least = [1, 3]'''
+tests = ["tests/test_esef_scope.py"]
+note = "the loans limit is lowered: under a half is a bank"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/data/financial_concepts.toml"
+old = '''concepts = ["DepositsFromCustomers", "DepositsFromCustomersAtAmortisedCost"]'''
+new = '''concepts = ["DepositsFromCustomersAtAmortisedCost"]'''
+tests = ["tests/test_esef_scope.py"]
+note = "the plain deposits tag gives no share"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/data/financial_concepts.toml"
+old = '''concepts = ["DepositsFromCustomers", "DepositsFromCustomersAtAmortisedCost"]'''
+new = '''concepts = ["DepositsFromCustomers"]'''
+tests = ["tests/test_esef_scope.py"]
+note = "the deposits twin gives no share: FinecoBank passes"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/data/financial_concepts.toml"
+old = '''concepts = ["LoansAndAdvancesToCustomers", "LoansAndAdvancesToCustomersAtAmortisedCost"]'''
+new = '''concepts = ["LoansAndAdvancesToCustomersAtAmortisedCost"]'''
+tests = ["tests/test_esef_scope.py"]
+note = "the plain loans tag gives no share"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/data/financial_concepts.toml"
+old = '''concepts = ["LoansAndAdvancesToCustomers", "LoansAndAdvancesToCustomersAtAmortisedCost"]'''
+new = '''concepts = ["LoansAndAdvancesToCustomers"]'''
+tests = ["tests/test_esef_scope.py"]
+note = "the loans twin gives no share"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/data/financial_concepts.toml"
+old = '''"LoansAndAdvancesToBanks", "CashAndBankBalancesAtCentralBanks"]'''
+new = '''"LoansAndAdvancesToBanks", "CashAndBankBalancesAtCentralBanks", "DepositsFromBanksAtAmortisedCost"]'''
+tests = ["tests/test_esef_scope.py"]
+note = "the interbank twin is added to the list: Coface is a bank"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''            *_, concept, value, assets = max(found)'''
+new = '''            *_, concept, value, assets = min(found)'''
+tests = ["tests/test_esef_scope.py"]
+note = "the smaller share of a pair decides"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''(abs(f.value) / assets_in[f.unit], -names.index(f.concept), f.concept'''
+new = '''(-names.index(f.concept), abs(f.value) / assets_in[f.unit], f.concept'''
+tests = ["tests/test_esef_scope.py"]
+note = "the plain tag decides although smaller"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''-names.index(f.concept), f.concept'''
+new = '''names.index(f.concept), f.concept'''
+tests = ["tests/test_esef_scope.py"]
+note = "the twin is named when the two agree"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''if value * whole >= assets * part:'''
+new = '''if value * whole > assets * part:'''
+tests = ["tests/test_esef_scope.py"]
+note = "a share exactly at the limit passes"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''if value * whole >= assets * part:'''
+new = '''if float(value) / float(assets) >= part / whole:'''
+tests = ["tests/test_esef_scope.py"]
+note = "floats round a share just under a third up to it"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''f.start is None and f.value > 0]'''
+new = '''f.start is None]'''
+tests = ["tests/test_esef_scope.py"]
+note = "a negative total of assets gives a share"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''    latest = max(f.end for f in totals)'''
+new = '''    latest = min(f.end for f in totals)'''
+tests = ["tests/test_esef_scope.py"]
+note = "the share is that of the oldest balance sheet"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''for f in facts if f.end == latest and f.concept in names and f.unit in assets_in]'''
+new = '''for f in facts if f.concept in names and f.unit in assets_in]'''
+tests = ["tests/test_esef_scope.py"]
+note = "a share of an old year names a company that no longer has it"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''    latest = max(f.end for f in totals)'''
+new = '''    latest = max(f.end for f in facts)'''
+tests = ["tests/test_esef_scope.py"]
+note = "a stray later fact moves the date past the balance sheet"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''assets_in[total.unit] = max(total.value, assets_in.get(total.unit, 0))'''
+new = '''assets_in = dict.fromkeys({f.unit for f in facts}, total.value)'''
+tests = ["tests/test_esef_scope.py"]
+note = "a share is taken between two currencies"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''assets_in[total.unit] = max(total.value, assets_in.get(total.unit, 0))'''
+new = '''assets_in[total.unit] = min(total.value, assets_in.get(total.unit, total.value))'''
+tests = ["tests/test_esef_scope.py"]
+note = "of two totals of assets the smallest counts"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''f.concept, abs(f.value),'''
+new = '''f.concept, f.value,'''
+tests = ["tests/test_esef_scope.py"]
+note = "deposits tagged with a minus sign are not seen"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''
+    if not totals:
+        return None
+'''
+new = '''
+    totals = totals or [f for f in facts if f.concept.endswith("Customers")]
+    if not totals:
+        return None
+'''
+tests = ["tests/test_esef_scope.py"]
+note = "a filing with no Assets gets a share"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''        if kind == "bank" and (share := bank_by_share(facts)):'''
+new = '''        if kind == "insurer" and (share := bank_by_share(facts)):'''
+tests = ["tests/test_esef_scope.py"]
+note = "the share is asked after the insurers"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''        if kind == "bank" and (share := bank_by_share(facts)):'''
+new = '''        if False and (share := bank_by_share(facts)):'''
+tests = ["tests/test_esef_scope.py"]
+note = "the share is never asked: FinecoBank passes"
+
+[[mutation]]
 task = "p5-8"
 file = "src/valor/basis.py"
 old = 'STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ("ifrs16",)}'
