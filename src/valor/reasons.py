@@ -370,6 +370,8 @@ FAMILIES: tuple[Family, ...] = (
          "que todos los inmuebles: no significativa"),
     _gap("nav_scale_against_shares", "el valor neto total entre el valor por acción da un número de "
          "acciones que no casa con el de la empresa: una de las dos cifras puede estar en otra escala"),
+    _gap("minority_property_scale", "los inmuebles apuntados de los socios minoritarios no llegan a la "
+         "décima parte de su patrimonio: hay que comprobar la escala con la que se copiaron"),
     _gap("yield_not_positive", "la rentabilidad inicial no es positiva: no significativa"),
     _gap("price_leaves_no_property", "el descuento es mayor que todo el valor de los inmuebles: no "
          "significativa"),

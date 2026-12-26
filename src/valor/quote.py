@@ -130,11 +130,26 @@ def session_is_complete(day: date, at: datetime) -> bool:
     return day == local.date() and local.time() >= SESSION_COMPLETE_FROM
 
 
+def _good_friday(year: int) -> date:
+    """Two days before the Easter Sunday of the Gregorian calendar (the anonymous algorithm)."""
+    a, (b, c) = year % 19, divmod(year, 100)
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    i = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    month, day = divmod(h + i - 7 * ((a + 11 * h + 22 * i) // 451) + 114, 31)
+    return date(year, month, day + 1) - timedelta(days=2)
+
+
+def _closed(day: date) -> bool:
+    """A weekend, or a day that the exchanges of Europe and the United States are all closed. A holiday of
+    some of them only (1 May, 26 December) is not here: a price must not pass as the latest by mistake."""
+    return day.weekday() >= 5 or (day.month, day.day) in ((1, 1), (12, 25)) or day == _good_friday(day.year)
+
+
 def later_sessions(after: date, today: date) -> bool:
-    """Whether a weekday has passed between that of ``after`` and ``today``, neither counted. The day of
-    ``today`` is left out because nothing here knows the hours of the company's exchange, and holidays are
-    not known either: enough to say that a price is no longer the latest."""
-    return any((after + timedelta(days=n)).weekday() < 5 for n in range(1, (today - after).days))
+    """Whether a day of trading has passed between that of ``after`` and ``today``, neither counted. The day
+    of ``today`` is left out because nothing here knows the hours of the company's exchange, and the holidays
+    of each one are not known either: enough to say that a price is no longer the latest."""
+    return any(not _closed(after + timedelta(days=n)) for n in range(1, (today - after).days))
 
 
 def figures_by_session(detail: dict[str, Any]) -> dict[str, dict[str, Any]]:

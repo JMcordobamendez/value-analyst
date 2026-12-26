@@ -274,12 +274,109 @@ def test_with_a_count_of_shares_the_diluted_shares_are_not_asked():
 # ---- the property of the other shareholders --------------------------------------------------------
 
 def test_the_property_of_the_minorities_is_not_the_shares():
-    found = values(analysis([*nav_entries(), niy(), minority()], lines=equity(1000 * M, 800 * M)))
+    given = equity(1000, 800)  # in the units of the property: 400 of it is theirs, 200 of the equity
+    found = values(analysis([*nav_entries(), niy(), minority()], lines=given))
     assert found["paid_over_property"] == six("-0.125")  # (8 - 10) / ((2000 - 400) / 100)
     assert found["implied_yield"] == six(D("0.045") / D("0.875"))
     assert found["nav_yield_up_100"] == six(D(10) - D(32) / 11)  # 16 * (1 - 4.5/5.5)
-    block = table_of(analysis([*nav_entries(), niy(), minority()], lines=equity(1000 * M, 800 * M)))
-    assert len(lines(block)) == 3, "the figure is recorded: nothing to warn of"
+    block = table_of(analysis([*nav_entries(), niy(), minority()], lines=given))
+    assert len(lines(block)) == 4, "what was taken out is said, and nothing else"
+
+
+NONE_OF_COUNT = {"cover_count": {"status": "not_available"}, "share_count_check": "not_available"}
+
+
+def big(minority_property, equity_lines=None):
+    """15000 M of property, net asset value 9000 M or 9.00 a share (1000 M shares), a price of 6, a yield of
+    4 %, and minorities with 1800 M of 10000 M of equity."""
+    entries = [*nav_entries(str(9000 * M), "9"), niy("0.04"), minority(str(minority_property))]
+    given = equity(10000 * M, 8200 * M) if equity_lines is None else equity_lines
+    return analysis(entries, price="6", value=str(15000 * M), detail=count(str(1000 * M)), lines=given)
+
+
+def removed(amount, share):
+    return (f"De los inmuebles del balance se han quitado {amount} millones de EUR ({share} %), la parte de "
+            "los socios minoritarios")
+
+
+def test_the_property_of_the_minorities_taken_out_is_said_under_the_table():
+    found = big(3000 * M)
+    got = values(found)
+    assert got["paid_over_property"] == six("-0.25")
+    assert got["implied_yield"] == six(D("0.04") / D("0.75"))
+    assert got["nav_yield_up_100"] == six("6.6")
+    assert lines(table_of(found))[-1] == removed("3.000,0", "20,0")
+
+
+@pytest.mark.parametrize("minority_property, given", [
+    (3 * M, None),  # the right figure, 1000 times too small
+    (180 * M - 1, None),
+    (180 * M - 1, equity(10000 * M, 11800 * M)),  # minorities below zero count by their size
+])
+def test_a_property_of_the_minorities_under_a_tenth_of_their_equity_is_refused(minority_property, given):
+    found = big(minority_property, given)
+    for name in FIVE:
+        cell = cells(found)[name]
+        assert cell["value"] is None and cell["reason"] == "minority_property_scale", name
+    assert price_discount_tables(found) == {}
+    accounts = {"currency": "EUR", "fiscal_years": [], "lines": []}
+    assert "comprobar la escala" in "\n".join(unknowns_tables(found, accounts).values())
+
+
+@pytest.mark.parametrize("minority_property, given", [
+    (180 * M, None),  # a tenth of their equity
+    (3 * M, {}),  # nothing says what their equity is
+])
+def test_a_property_of_the_minorities_that_cannot_be_called_too_small_is_taken_out(minority_property, given):
+    found = big(minority_property, given)
+    assert values(found)["paid_over_property"] is not None
+    assert lines(table_of(found))[-1].startswith("De los inmuebles del balance se han quitado ")
+
+
+def test_the_minorities_are_those_of_the_year_of_the_table():
+    given = {"total_equity": {2024: 1000 * M, 2025: 1000 * M},
+             "equity_attrib": {2024: 600 * M, 2025: 950 * M}}
+    found = analysis(lines=given)
+    assert values(found)["nav_yield_up_050"] == six("8")
+    assert "50,0 millones de EUR del patrimonio (5,0 %)" in lines(table_of(found))[-1]
+
+
+def test_the_total_equity_is_the_sum_of_its_parts_when_it_is_not_tagged():
+    found = analysis(lines=equity(None, 980 * M, 20 * M))
+    assert values(found)["nav_yield_up_050"] == six("8")
+    assert lines(table_of(found))[-1].startswith(
+        "Los socios minoritarios tienen 20,0 millones de EUR del patrimonio (2,0 %) y ")
+
+
+UNCHECKED = ("La escala del valor neto de los activos no se ha podido comprobar: no consta el número de "
+             "acciones con el que compararlo")
+
+
+def test_with_nothing_to_set_the_total_against_the_table_says_the_scale_was_not_checked():
+    found = analysis(detail=NONE_OF_COUNT)
+    assert values(found)["nav_yield_up_050"] == six("8")
+    assert lines(table_of(found))[-1] == UNCHECKED
+
+
+@pytest.mark.parametrize("given", [
+    {}, {"detail": NONE_OF_COUNT, "entries": [*nav_entries(), niy(), diluted("100")]}])
+def test_a_scale_that_was_checked_is_not_said_to_be_unchecked(given):
+    assert UNCHECKED not in lines(table_of(analysis(**given)))
+
+
+@pytest.mark.parametrize("label, said", [
+    ("Valor de los inmuebles que paga el precio",
+     "faltan «Valor neto de los activos» y «Valor neto de los activos por acción»"),
+    ("Rentabilidad que sale a ese precio",
+     "faltan «Valor neto de los activos», «Valor neto de los activos por acción» y «Rentabilidad inicial "
+     "neta»"),
+])
+def test_what_is_not_known_names_every_figure_that_was_not_copied(label, said):
+    found = analysis([])
+    accounts = {"currency": "EUR", "fiscal_years": [], "lines": []}
+    rows_ = [line for block in unknowns_tables(found, accounts).values() for line in block.splitlines()
+             if label in line]
+    assert [line.split(" | ")[0] for line in rows_] == [f"| {said}, sin copiar del informe anual"]
 
 
 @pytest.mark.parametrize("value", ["2000", "2500"])

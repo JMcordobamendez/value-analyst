@@ -14,6 +14,7 @@ from valor.fx import FxBook
 from valor.latest import latest
 from valor.metrics.graham import graham
 from valor.pdfreport import build_html
+from valor.quote import later_sessions
 from valor.report import graham_table, latest_market_tables, market_table, summary_figures
 
 FRIDAY = replace(quote(), price_date="2024-03-29")
@@ -31,6 +32,21 @@ def analysed(today, stored=FRIDAY):
 def test_the_analysis_says_the_age_of_the_price_and_whether_a_weekday_has_passed(today, days, later):
     detail = analysed(today)["market"]["price"]["detail"]
     assert (detail.get("days_old"), detail.get("later_sessions")) == (days, later)
+
+
+@pytest.mark.parametrize(("after", "today", "later"), [
+    (date(2026, 12, 24), date(2026, 12, 26), False),  # Christmas is a Friday, and today a Saturday
+    (date(2026, 12, 24), date(2026, 12, 28), False),
+    (date(2026, 12, 24), date(2026, 12, 29), True),
+    (date(2025, 12, 31), date(2026, 1, 2), False),
+    (date(2024, 3, 28), date(2024, 4, 1), False),  # Good Friday
+    (date(2024, 3, 28), date(2024, 4, 2), True),
+    (date(2026, 4, 2), date(2026, 4, 6), False),
+    (date(2026, 4, 30), date(2026, 5, 4), True)],  # 1 May: New York trades
+    ids=["christmas", "monday_after", "tuesday_after", "new_year", "good_friday", "easter_monday_passed",
+         "good_friday_2026", "first_of_may"])
+def test_a_day_every_exchange_is_closed_is_no_later_session(after, today, later):
+    assert later_sessions(after, today) is later
 
 
 def test_a_newer_figure_of_the_source_is_a_later_session_whatever_the_calendar_says():

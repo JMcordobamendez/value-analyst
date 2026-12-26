@@ -16,6 +16,9 @@ def test_the_piece_of_the_note_places_the_table_after_the_value_and_says_what_go
         assert words in block, words
     head = flat(PIECES["note-property-owner"], end="**Resumen**")
     assert "no `price_discount` table" in head
+    assert ("first look in «Lo que no sé» for the figure it says is missing or copied at another scale. "
+            "If the report prints it, record it (again) and run `valor report-tables` again. Only if there "
+            "is still no table, delete the heading") in head
 
 
 def test_the_guides_say_which_yield_is_compared_with_the_appraisers():
@@ -36,3 +39,8 @@ def test_the_guides_say_what_to_record_when_the_yield_is_not_epras_and_when_the_
     owner = flat(REFERENCES["property-owner"])
     assert "not near the count of shares of the company, the rows are gaps" in owner
     assert "recorded in another scale" in owner
+
+
+def test_the_guide_says_what_the_table_does_with_the_property_of_the_minorities():
+    owner = flat(REFERENCES["property-owner"])
+    assert "under a tenth of their equity the rows are gaps" in owner
