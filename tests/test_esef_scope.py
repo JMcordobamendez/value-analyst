@@ -209,6 +209,22 @@ def test_a_zero_total_of_assets_gives_no_share():
     assert found is None
 
 
+def test_a_negative_total_of_assets_gives_no_share():
+    assert scope.bank_by_share([total(-300), f(f"ifrs-full:{DEPOSITS[1]}", 1)]) is None
+
+
+def test_a_line_tagged_with_a_minus_sign_counts_by_its_size():
+    assert scope.bank_by_share([total(), f(f"ifrs-full:{DEPOSITS[1]}", -200)]) == (
+        f"ifrs-full:{DEPOSITS[1]} is 66.7 % of Assets at 2025-12-31")
+
+
+@pytest.mark.parametrize("order", [(300, 30), (30, 300)])
+def test_of_two_totals_of_assets_the_largest_counts(order):
+    totals = [total(v) for v in order]
+    assert scope.bank_by_share([*totals, f(f"ifrs-full:{DEPOSITS[1]}", 25)]) is None
+    assert "is 50.0 % of Assets" in scope.bank_by_share([*totals, f(f"ifrs-full:{DEPOSITS[1]}", 150)])
+
+
 def test_only_ifrs_figures_of_one_unit_make_a_share():
     assert scope.bank_by_share([total(), f(f"ejm:{DEPOSITS[1]}", 200)]) is None
     in_dollars = RawFact("ifrs-full:Assets", "USD", None, END, Decimal(30), "r", ESEF_FORM, END, 2025, "FY")

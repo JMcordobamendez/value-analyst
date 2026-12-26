@@ -16031,8 +16031,8 @@ note = "the smaller share of a pair decides"
 [[mutation]]
 task = "bank-0"
 file = "src/valor/esef/scope.py"
-old = '''(f.value / total.value, -names.index(f.concept), f.concept'''
-new = '''(-names.index(f.concept), f.value / total.value, f.concept'''
+old = '''(abs(f.value) / assets_in[f.unit], -names.index(f.concept), f.concept'''
+new = '''(-names.index(f.concept), abs(f.value) / assets_in[f.unit], f.concept'''
 tests = ["tests/test_esef_scope.py"]
 note = "the plain tag decides although smaller"
 
@@ -16063,14 +16063,10 @@ note = "floats round a share just under a third up to it"
 [[mutation]]
 task = "bank-0"
 file = "src/valor/esef/scope.py"
-old = '''
-    facts = [f for f in facts if f.value != 0]
-'''
-new = '''
-    facts = list(facts)
-'''
+old = '''f.start is None and f.value > 0]'''
+new = '''f.start is None]'''
 tests = ["tests/test_esef_scope.py"]
-note = "a zero total of assets is divided by"
+note = "a negative total of assets gives a share"
 
 [[mutation]]
 task = "bank-0"
@@ -16083,12 +16079,8 @@ note = "the share is that of the oldest balance sheet"
 [[mutation]]
 task = "bank-0"
 file = "src/valor/esef/scope.py"
-old = '''
-for total in totals if total.end == latest
-                 for f in facts if f.end == latest and'''
-new = '''
-for total in totals
-                 for f in facts if f.end == total.end and'''
+old = '''for f in facts if f.end == latest and f.concept in names and f.unit in assets_in]'''
+new = '''for f in facts if f.concept in names and f.unit in assets_in]'''
 tests = ["tests/test_esef_scope.py"]
 note = "a share of an old year names a company that no longer has it"
 
@@ -16103,10 +16095,26 @@ note = "a stray later fact moves the date past the balance sheet"
 [[mutation]]
 task = "bank-0"
 file = "src/valor/esef/scope.py"
-old = '''f.concept in names and f.unit == total.unit]'''
-new = '''f.concept in names]'''
+old = '''assets_in[total.unit] = max(total.value, assets_in.get(total.unit, 0))'''
+new = '''assets_in = dict.fromkeys({f.unit for f in facts}, total.value)'''
 tests = ["tests/test_esef_scope.py"]
 note = "a share is taken between two currencies"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''assets_in[total.unit] = max(total.value, assets_in.get(total.unit, 0))'''
+new = '''assets_in[total.unit] = min(total.value, assets_in.get(total.unit, total.value))'''
+tests = ["tests/test_esef_scope.py"]
+note = "of two totals of assets the smallest counts"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''f.concept, abs(f.value),'''
+new = '''f.concept, f.value,'''
+tests = ["tests/test_esef_scope.py"]
+note = "deposits tagged with a minus sign are not seen"
 
 [[mutation]]
 task = "bank-0"

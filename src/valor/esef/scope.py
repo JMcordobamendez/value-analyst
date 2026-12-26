@@ -31,17 +31,21 @@ def bank_by_share(facts: Iterable[RawFact]) -> str | None:
     """The evidence when the customers' deposits or loans are a large enough share of ``Assets`` to name a
     bank, else None. Deposits are asked first. Of the two tags of a line the larger share counts, and the
     first one listed when they agree. Only the ``ifrs-full`` figures of the latest ``Assets`` date count, a
-    zero is no evidence, and a share is taken between figures of one unit."""
+    zero is no evidence, and a share is taken between figures of one unit: the largest total of that unit,
+    and the size of the line, whatever sign it was tagged with."""
     facts = [f for f in facts if f.value != 0]
-    totals = [f for f in facts if f.concept == "ifrs-full:Assets" and f.start is None]
+    totals = [f for f in facts if f.concept == "ifrs-full:Assets" and f.start is None and f.value > 0]
     if not totals:
         return None
     latest = max(f.end for f in totals)
+    assets_in = {}
+    for total in (f for f in totals if f.end == latest):
+        assets_in[total.unit] = max(total.value, assets_in.get(total.unit, 0))
     for line in _table()["bank"]["share"]:
         names = [f"ifrs-full:{c}" for c in line["concepts"]]
-        found = [(f.value / total.value, -names.index(f.concept), f.concept, f.value, total.value)
-                 for total in totals if total.end == latest
-                 for f in facts if f.end == latest and f.concept in names and f.unit == total.unit]
+        found = [(abs(f.value) / assets_in[f.unit], -names.index(f.concept), f.concept, abs(f.value),
+                  assets_in[f.unit])
+                 for f in facts if f.end == latest and f.concept in names and f.unit in assets_in]
         if found:
             *_, concept, value, assets = max(found)
             part, whole = line["at_least"]

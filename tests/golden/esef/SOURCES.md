@@ -115,15 +115,19 @@ The value column of `summary_figures` as the Plan 7 engine printed it on the fro
 
 `scope/*.json`: not whole filings. Each file is the plain facts (no dimension beyond concept, entity, period and
 unit) of `Assets`, `ProfitLoss` and the bank and insurer elements with their `…AtAmortisedCost` twins, every period
-of the filing, copied unchanged by script from the xBRL-JSON report that filings.xbrl.org publishes (2025 annual
-reports, taken on 2026-12-26; terms as read in the `CAPTURED.txt` of the frozen companies). No figure here is checked
+of the filing, copied unchanged by script from the xBRL-JSON report that filings.xbrl.org publishes (of its
+`documentInfo`, without `features` and `taxonomy`; 2025 annual reports, taken on 2026-12-26; terms as read in the `CAPTURED.txt` of the frozen companies). No figure here is checked
 against a printed page: they are read by `tests/test_esef_scope.py` as the filer tagged them.
 
 - `fineco-2025.json`, FinecoBank (LEI 549300L7YCATGO57ZE10); its comparative year is what the tests call 2024:
   https://filings.xbrl.org/549300L7YCATGO57ZE10/2025-12-31/ESEF/IT/0/549300L7YCATGO57ZE10-2025-12-31-1-it.json
+  (sha256 of the whole report 74670e0d96413b584e29755bd02642b1b443e49b87f95f49bfda7b11a0087a1b)
 - `bbva-2025.json`, Banco Bilbao Vizcaya Argentaria (LEI K8MS7FD7N5Z2WQ51AZ71):
   https://filings.xbrl.org/K8MS7FD7N5Z2WQ51AZ71/2025-12-31/ESEF/ES/0/K8MS7FD7N5Z2WQ51AZ71-2025-12-31-1-es.json
+  (sha256 of the whole report 3a6f6b093fba0b24c28c70ebca099b6ba948a7da15dd26ffbbc77692fe0fc060)
 - `renault-2025.json`, Renault (LEI 969500F7JLTX36OUI695):
   https://filings.xbrl.org/969500F7JLTX36OUI695/2025-12-31/ESEF/FR/0/renault-2025-12-31-0-fr.json
+  (sha256 of the whole report 4aa0e2385ddb38ec14105534df0253f7dddd59a6bed2d886779f21d1f4695e70)
 - `coface-2025.json`, Coface (LEI 96950025N07LTJYFSN57):
   https://filings.xbrl.org/96950025N07LTJYFSN57/2025-12-31/ESEF/FR/0/96950025N07LTJYFSN57-2025-12-31-1-FR.json
+  (sha256 of the whole report 014dbe68ee37c0726d5a3203e3e2c883312dba21d1959f070ab30b12eb52db72)
