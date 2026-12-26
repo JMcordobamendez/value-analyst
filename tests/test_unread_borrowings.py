@@ -1,6 +1,6 @@
-"""Borrowings an IFRS filing tags in concepts no line reads are a gap, never a zero and never net cash.
-All through ``fetch`` and the read commands, on synthetic companies (the shape is that of a real ESEF filing,
-with invented amounts)."""
+"""Borrowings an IFRS filing tags in concepts no line reads are a gap, never a zero and never net cash; so
+are the leases of a filing that shows them and tags no lease liability. All through ``fetch`` and the read
+commands, on synthetic companies (the shapes are those of two real ESEF filings, with invented amounts)."""
 
 from dataclasses import replace
 
@@ -151,3 +151,79 @@ def test_ifrs_data_stored_by_the_previous_mapping_is_stale(capsys, tmp_path):
     store.close()
     with pytest.raises(AssertionError, match="stale_data"):
         run("metrics", "DEBT")
+
+
+# ---- the leases of a filing that tags no lease liability
+
+READ_DEBT = {"LongtermBorrowings": 700, "ShorttermBorrowings": 90}
+EVIDENCE = [({"RightofuseAssets": 9488}, None), (None, {"InterestExpenseOnLeaseLiabilities": 465}),
+            (None, {"PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities": 1944})]
+
+
+@pytest.mark.parametrize("balance,flows", EVIDENCE, ids=["assets", "interest", "payments"])
+def test_leases_the_filing_shows_and_does_not_tag_are_a_gap_not_a_zero(capsys, tmp_path, balance, flows):
+    run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, "OtherNoncurrentFinancialLiabilities": 10733,
+                                        **(balance or {})}, {"ProfitLossFromOperatingActivities": 300,
+                                                             **(flows or {})}))
+    for name in ("leases", "net_debt_leases_ebit"):
+        cell = figure(run, name)
+        assert cell["value"] is None and "lease_liabilities_not_tagged" in cell["reason"], cell
+    assert figure(run, "financial_debt")["value"] == str(790 * M)
+
+
+@pytest.mark.parametrize("balance", [
+    {"OtherNoncurrentFinancialLiabilities": 10733, "NoncurrentDerivativeFinancialLiabilities": 40},
+    {"OtherNoncurrentFinancialLiabilities": 60, "RightofuseAssets": 0},
+])
+def test_other_financial_liabilities_alone_show_no_lease(capsys, tmp_path, balance):
+    run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, **balance}))
+    cell = figure(run, "leases")
+    assert cell["value"] == "0" and "judgement" in cell["flags"], cell
+
+
+def test_tagged_lease_liabilities_are_the_leases_whatever_else_shows_them(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, **LEASES, "RightofuseAssets": 1900}))
+    assert figure(run, "leases")["value"] == str(2000 * M)
+
+
+def test_the_finance_lease_payments_of_before_ifrs_16_are_no_sign(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs(READ_DEBT, {"PaymentsOfFinanceLeaseLiabilitiesClassifiedAs"
+                                                   "FinancingActivities": 5}))
+    assert figure(run, "leases")["value"] == "0"
+
+
+def test_lease_interest_of_a_year_before_ifrs_16_is_no_sign(capsys, tmp_path):
+    flows = {"Revenue": 1000, "ProfitLoss": 50, "InterestExpenseOnLeaseLiabilities": 7}
+    balance = {"Assets": 5000, "EquityAndLiabilities": 5000, "CashAndCashEquivalents": 100,
+               "LongtermBorrowings": 700}
+    before = [row(concept, value, 2018, taxonomy="ifrs-full", flow=concept in flows)
+              for concept, value in {**flows, **balance}.items()]
+    run = fetch(capsys, tmp_path, ifrs(READ_DEBT, extra=before))
+    assert figure(run, "leases", "2018")["value"] == "0"
+
+
+def test_a_us_filer_with_finance_lease_assets_and_no_liability_line_is_as_before(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, company({"FinanceLeaseRightOfUseAsset": 90, "DebtCurrent": 90}))
+    assert figure(run, "leases")["value"] == "0"
+
+
+def test_an_interim_balance_sheet_with_right_of_use_assets_only_has_no_ev_with_leases(capsys, tmp_path):
+    cover = {**row("EntityCommonStockSharesOutstanding", 100, 2021, taxonomy="dei", form="10-K",
+                   end="2022-02-15"), "unit": "shares"}
+    run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, "RightofuseAssets": 500},
+                                       extra=[*interim(LongtermBorrowings=710, ShorttermBorrowings=80,
+                                                       RightofuseAssets=510), cover]))
+    run("quote", "DEBT", "--price", "10", "--date", "2022-04-01", "--currency", "USD", "--source",
+        "broker")
+    market = run("latest", "DEBT")["market"]
+    cell = market["ev_with_leases"]
+    assert cell["value"] is None and "lease_liabilities_not_tagged" in cell["reason"], market
+
+
+def test_the_lease_reason_is_plain_spanish():
+    from valor.reasons import cell_sentence
+
+    said = cell_sentence("missing_input:lease_noncurrent@2021(lease_liabilities_not_tagged)")
+    assert said.endswith(
+        ": las cuentas muestran que la empresa tiene arrendamientos y no etiquetan lo que debe por ellos: no "
+        "se toma como cero y las cifras que los cuentan como deuda quedan sin calcular"), said

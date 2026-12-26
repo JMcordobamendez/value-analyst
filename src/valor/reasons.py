@@ -125,6 +125,9 @@ FAMILIES: tuple[Family, ...] = (
          "no se supone cero. Si lo etiqueta con un concepto propio, se puede clasificar a mano como "
          "partida de las cuentas; si no lo etiqueta de ninguna forma, el hueco se queda"),
     *(_gap(why, text, text) for why, text in DEBT_GAPS),
+    _gap("lease_liabilities_not_tagged",
+         "las cuentas muestran que la empresa tiene arrendamientos y no etiquetan lo que debe por ellos: no "
+         "se toma como cero y las cifras que los cuentan como deuda quedan sin calcular"),
     _gap("not_tagged_but_interest_expense_reported",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo: no se toma como cero"),

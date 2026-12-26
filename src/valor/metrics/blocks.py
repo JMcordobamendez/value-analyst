@@ -36,6 +36,13 @@ from valor.model import NOT_TAGGED, Flag, Status
 from valor.numbers import unit_of
 
 _LEASE_LINES = ("lease_current", "lease_noncurrent")
+# Under IFRS 16 only: each of them means that there are lease liabilities (the right-of-use asset, their
+# interest, their principal), tagged or not. Other financial liabilities are no evidence: derivatives too.
+_LEASE_EVIDENCE = (("rou_assets", "ifrs-full:RightofuseAssets"),
+                   ("lease_interest", "ifrs-full:InterestExpenseOnLeaseLiabilities"),
+                   ("lease_principal_paid",
+                    "ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities"))
+LEASES_NOT_TAGGED = "lease_liabilities_not_tagged"
 BORROWINGS_UNREAD = "debt_borrowings_unread"
 # Debt concepts that already contain the finance leases (see ``leases``).
 DEBT_WITH_LEASES = frozenset({"us-gaap:DebtAndCapitalLeaseObligations",
@@ -356,15 +363,29 @@ def _tags_hold_leases(g: Grid, y: int) -> bool:
             and not _leases_untagged(g, y))
 
 
+def _leases_shown(g: Grid, y: int) -> bool:
+    """``_LEASE_EVIDENCE`` in a year of IFRS 16: before it, the interest of the finance leases (IAS 17) was
+    tagged with the same names (Diageo, year to June 2019)."""
+    from valor.metrics.capex import IFRS16_FROM  # capex imports this module
+
+    if (g.period_end(y) or "") < IFRS16_FROM:
+        return False
+    return any(g.v(line, y).value and g.concept(line, y) == concept for line, concept in _LEASE_EVIDENCE)
+
+
 def leases(g: Grid, y: int) -> Val:
     """Current + non-current lease liabilities. A filer that gives neither line gets 0, judged (J):
-    the zero is ours, not the filer's.
+    the zero is ours, not the filer's. Unless the filing shows that it has IFRS 16 leases
+    (``_LEASE_EVIDENCE``): then it is a gap.
+
     The finance leases that are NOT already inside the financial debt: Micron's long-term debt is
     tagged "and capital lease obligations" (its current debt includes its current lease, equal
     to it to the dollar only in FY2021, 2022, 2025 and 2026), so its lease lines are a
     disclosure of a part of the debt and adding them on top would count them twice. Then the
     figure is 0, judged (J) with the note ``leases_inside_debt``: the
     filer says so only through the concept."""
+    if _leases_untagged(g, y) and _leases_shown(g, y):
+        return missing(f"leases@{y}", f"missing_input:lease_noncurrent@{y}({LEASES_NOT_TAGGED})")
     current, noncurrent = g.opt("lease_current", y), g.opt("lease_noncurrent", y)
     if leases_inside_debt(g, y):
         return calc(f"leases@{y}", lambda cur, non: Decimal(0), current, noncurrent,
