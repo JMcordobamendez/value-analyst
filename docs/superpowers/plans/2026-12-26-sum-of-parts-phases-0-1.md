@@ -22,22 +22,37 @@ the run, `check-note`, the interrogation and the audit copy read it as they read
 
 ## Before the first task
 
-- [ ] `fix/unread-borrowings` is merged into `main`, and `main` is merged into `feat/sotp`. At the time of
-  writing it has three commits (`0ecaddc`, `0abe54f`, `40eecd2`) on top of `1ffa2c1`.
-- [ ] After that merge, read again `blocks.leases`, `blocks._leases_shown`, the reason family of
-  `LEASES_NOT_TAGGED` in `reasons.py`, `mapping_ifrs.toml` (expected `version = "2026.12"`) and the version of
+- [ ] `fix/unread-borrowings` is merged into `main`, and `main` is merged into `feat/sotp`. When this plan was
+  last revised it had five commits (`0ecaddc`, `0abe54f`, `40eecd2`, `bc41137`, `dd80170`) on top of `1ffa2c1`
+  and one more round of review fixes still uncommitted in its worktree. That round, on its own, moved the frozen
+  reports of AAPL and DEO (`tests/test_report_baseline.py`; the committed five do not): its golden file must be
+  generated again there, or the change undone, before the merge.
+- [ ] A trial merge of `dd80170` into `feat/sotp` has one conflict, `tools/mutations.toml`: it is append-only,
+  so both blocks of rows stay.
+- [ ] After that merge, read again `blocks.leases`, `blocks.unread_leases`, `latest.py` (the lease gap of an
+  interim), the reason families of the lease gaps in `reasons.py`, `mapping_ifrs.toml` and the version of
   `plugin/skills/value-analyst/contract.toml`. This plan assumes:
-  - `leases(g, y)` starts with `if _leases_untagged(g, y) and _leases_shown(g, y): return missing(...)`.
-    Task 1 puts the record **before** that line, so a record closes that gap.
-  - the mapping is `2026.12`; Task 2 makes it `2026.13`.
+  - `leases(g, y)` returns the gap of `unread_leases(g, y)` when there is one (with the uncommitted round, after
+    a first check, `no_balance_sheet_figures`). A tagged total with no current or non-current line is
+    `lease_total_not_split`; a right-of-use asset under 0.1 % of the total assets (with the uncommitted round,
+    and no lease payment or interest at or above it) is no gap; an interim balance inherits the gap of the last
+    annual one. Task 1 puts the record **before** all of it, so a record closes the gap of the year it names;
+    an interim keeps its own.
+  - the reason text and the bullet of `SKILL.md` for `lease_liabilities_not_tagged` say that the amount cannot
+    be recorded. Task 1 rewrites the bullet; the reason text is printed in frozen reports and stays (conflict
+    11).
+  - the mapping is `2026.12`; Task 2 makes it `2026.13`. Every stored IFRS company needs `valor fetch` again
+    for 2026.12, and again for 2026.13: fetch once, after this branch is merged.
 - [ ] `.venv/bin/python -m pytest -q` is green on the merged branch before Task 1.
 
 ## Global constraints
 
 - TDD: the failing test first, seen failing for the stated reason.
-- Every task closes with the whole suite, in the background (30 to 40 minutes), and ruff:
-  `VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 PYTHONPATH=$PWD/src .venv/bin/python -m pytest -q --basetemp=$HOME/.cache/sotp-test-<task>`
-  and `.venv/bin/ruff check .`. No golden file is edited by hand.
+- Every task closes with its own test files (the `Run:` line of its last step) and
+  `.venv/bin/ruff check src tests`, not with the whole suite. The controller runs the whole suite after Task 4
+  and after Task 12, in the background (30 to 40 minutes):
+  `VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 PYTHONPATH=$PWD/src .venv/bin/python -m pytest -q --basetemp=$HOME/.cache/sotp-test-all`.
+  No golden file is edited by hand.
 - A company with no records keeps its report **byte for byte** (`tests/test_report_baseline.py`). If a frozen
   company moves, stop and report it.
 - Keys that the store, the run file and `contract.toml` have today keep their meaning.
@@ -56,17 +71,11 @@ the run, `check-note`, the interrogation and the audit copy read it as they read
 
 ## Order
 
-```
-Phase 0   T1 total_leases -> T2 holding (ESEF) -> T3 holding (PDF) -> T4 countries
-Phase 1   T5 record -> T6 record checks -\
-                     \-> T7 formulas -----+-> T8 table and Prosegur -> T9 check-note  -\
-                                                                    \-> T10 auditors --+-> T11 skill
-```
-
-T1 to T4 share `cli.py` (and T3, T4 share `pdf/importer.py`): one at a time. In phase 1, **T6 and T7 can run in
-parallel** (`parts.py`, `cli.py` against `metrics/parts.py`, `reasons.py`), and so can **T9 and T10**
-(`delivery.py`, `judgements.py`, `notecheck.py`, `printrefs.py` against `interrogation.py`, `auditcopy.py`,
-`judgebrief.py`). Parallel tasks only share appends to `tools/mutations.toml` (and T9, T10 to `contract.toml`).
+Everything in series, in the one worktree of `feat/sotp`, one task at a time and in the order of its number.
+Phase 0 is Tasks 1 to 4 (`total_leases`, holding from ESEF, holding from a PDF, countries); phase 1 is Tasks 5
+to 12 (record, its checks, formulas, closing lines, table and Prosegur, `check-note`, auditors, skill). Each
+task consumes what the ones before it produce, and they share `cli.py`, `contract.toml` and
+`tools/mutations.toml`.
 
 ## Sizes
 
@@ -79,18 +88,19 @@ parallel** (`parts.py`, `cli.py` against `metrics/parts.py`, `reasons.py`), and 
 | 5 | store, `valor group-part`, lender, core checks, `gaps` | large |
 | 6 | own market value, subsidiaries, swapped names | large |
 | 7 | formulas of C | medium |
-| 8 | table, run, report, Prosegur acceptance | large |
-| 9 | `check-note`, judgement, `VERDICT`, `check-pdf` | medium |
-| 10 | interrogation and audit copy | medium |
-| 11 | skill pages, templates, contract | medium |
+| 8 | what the closing lines say | small |
+| 9 | table, run, report, Prosegur acceptance | large |
+| 10 | `check-note`, judgement, `VERDICT`, `check-pdf` | medium |
+| 11 | interrogation and audit copy | medium |
+| 12 | skill pages, templates, contract | medium |
 
 ## Decisions this plan takes that the spec does not
 
 | # | Decision | Why |
 |---|---|---|
 | P1 | An `--at-most` record is stored with value 0 and the amount in a new column `at_most`. `blocks.leases`, and so every general figure, does **not** read it; only the net debt of the parts does, after the test of the spec. | The spec allows the zero only where it «would not change whether a discount is printed», which only the parts can test. A general EV must not take a silent zero. |
-| P2 | A `total_leases` record is ignored (leases 0) when the tagged debt concept already holds the leases and no `total_debt` is recorded. | The record is «not inside total_debt»; adding it would count the leases twice. |
-| P3 | The fetch stores, for every ESEF company, `detail["balance_signs"]`: `InvestmentProperty`, `NoncurrentFinancialAssets`, `OtherNoncurrentFinancialAssets` by fiscal year. Stored in phase 0 so that one re-fetch serves both phases. | The chart has no line for them, and phase 1 needs them for the fit of C and for «Siguen en libros» (the 47,3 of Prosegur). |
+| P2 | `total_leases` is not recorded for a company whose figures are SEC XBRL (`usage`). | The record is «not inside total_debt», and the combined US GAAP debt concepts already hold the leases: a record on top would count them twice. `lease_liabilities_not_tagged` is an IFRS 16 gap, and the parts refuse SEC filers, so nothing needs the record there. |
+| P3 | The fetch stores, for every ESEF company, `detail["balance_signs"]`: `InvestmentProperty`, `NoncurrentFinancialAssets`, `OtherNoncurrentFinancialAssets` and the fair-value lines (`stakes.STAKES`) by fiscal year, read without counting one twice (`stakes.financial_line`). Stored in phase 0 so that one re-fetch serves both phases. | The chart has no line for them, and phase 1 needs them for the fit of C and for «Siguen en libros» (the 47,3 of Prosegur). |
 | P4 | Where a balance line of a `--held` is not tagged, the ceiling is what total assets leave after the lines that cannot hold it. | Same reason; a PDF company has no such tags. |
 | P5 | The PDF holding test counts every balance **reading** of the non-stake lines, also those in quarantine. | A line quarantined as `no_check` (cash, in many reports) is still not a stake. With stored figures only, an ordinary PDF company would be asked and its report would stop. |
 | P6 | `pdf-import --kind` accepts `general`, `holding` (`kind_not_ready`) and `auto`; `property_owner` and `developer` are `kind_refused`. | The property kinds need tagged figures that a PDF has not. |
@@ -102,6 +112,10 @@ parallel** (`parts.py`, `cli.py` against `metrics/parts.py`, `reasons.py`), and 
 | P12 | The values of `partes.valoracion` are those of an assessment (`favorable`, `desfavorable`, `mixta`, `no_lo_se`); `lender none` asks for `no_material` and `lender unknown` for `no_lo_se`. | The spec names the key and says the note must agree, not with which words. |
 | P13 | The filings of each subsidiary taken out with `--from` join the documents of the run. | Its figures are in the table, and question 1 says to read its report: it has to be a source the auditors have and the note can cite. |
 | P14 | «vale», «valdría» and «debería valer» are refused when a number stands before «por acción» in the same sentence. | «Cada acción vale un voto» and the engine's «no dice lo que vale la acción» must pass. |
+| P15 | A company, or a `--from`, whose figures are SEC XBRL or whose accounts are US GAAP gets `parts_not_for_sec_filer`. | The spec leaves them out (A, last row) and names no code. |
+| P16 | `group-part` reuses three checks of `printed-measure` with its own codes (`group_part_negative`, `group_part_definition_not_text`) and adds `group_part_pdf_of_another_company`; `--name` and `--adjusted-name` take 120 characters at most. | A figure in parentheses would be recorded above zero, and another company's report would back a part. |
+| P17 | A subsidiary whose own goodwill is not tagged is `part_goodwill_not_known`, a gap, even with `--group-goodwill`. | Untagged is not zero: the group's figure on top would count it twice. |
+| P18 | Two closing lines beyond the spec: the company's own price of another class, and that the lines left in the books cannot be named when no line was read at fetch (a PDF-only company). | Silence would read as «nothing left» and as «all at a quoted price». |
 
 ---
 
@@ -115,9 +129,10 @@ parallel** (`parts.py`, `cli.py` against `metrics/parts.py`, `reasons.py`), and 
 - Modify: `src/valor/metrics/real_estate.py` (`recorded_figures`)
 - Modify: `src/valor/cli.py` (`PRINTED_USAGE`, `PRINTED_OPTIONS`, parser, `cmd_report_tables` filter)
 - Modify: `src/valor/report.py` (`_printed_row`), `src/valor/interrogation.py` (`_listed`)
-- Modify: `plugin/skills/value-analyst/references/printed-measures.md`, `plugin/skills/value-analyst/contract.toml`
-- Test: `tests/test_total_leases.py` (new); update `tests/test_printed.py` (catalogue), `tests/test_store_v7.py`
-  and `tests/test_store_v9.py` (schema number)
+- Modify: `plugin/skills/value-analyst/references/printed-measures.md`, `plugin/skills/value-analyst/contract.toml`,
+  `plugin/skills/value-analyst/SKILL.md`
+- Test: `tests/test_total_leases.py` (new); update `tests/test_printed.py` (catalogue), `tests/test_store.py`,
+  `tests/test_store_v7.py`, `tests/test_store_v8.py` and `tests/test_store_v9.py` (schema number)
 
 **Interfaces produced:**
 
@@ -125,7 +140,6 @@ parallel** (`parts.py`, `cli.py` against `metrics/parts.py`, `reasons.py`), and 
 # blocks.py
 TOTAL_LEASES = "total_leases"
 GENERAL_MEASURES = (TOTAL_DEBT, TOTAL_LEASES)      # what a general company may record with printed-measure
-def debt_holds_leases(g: Grid, y: int) -> bool     # tagged debt concept holds them and no total_debt record
 # printed.py
 MeasureDef.zero: bool; MeasureDef.at_most: bool
 PrintedMeasure.at_most: Decimal | None             # entry key "at_most" only when set
@@ -140,25 +154,29 @@ add_printed_measure(..., at_most: str | None = None)
 """``total_leases`` (spec of the sum of the parts, B): a record for leases nobody tagged, with zero and its
 passage, and ``--at-most`` with the line that holds them."""
 
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
-from metric_support import C, facts_of
+from metric_support import facts_of
 from pdf_support import make_pdf
 from realestate_support import entry, printed
 from test_printed import LEI, TODAY, facts, page
 
 from valor.calc import Grid
-from valor.debtsigns import DEBT_WITH_LEASES
 from valor.metrics.blocks import leases
+from valor.model import Source
 from valor.printed import PrintedMeasureError, add_printed_measure, catalogue
 from valor.store import Company, Store
 
-PAGES = [page("Leases in thousands",
+PAGES = [page("Leases of the group in thousands of euros",
               ("Lease liabilities of the group", "136,052"),
-              ("Other liabilities", "314,000")),
-         page("Leases", ("The group has no lease liabilities", None))]
-OTHER = "Other liabilities 314,000"
+              ("Other liabilities of the group", "314,000"),
+              ("Deferred income of the group", "12,000")),
+         page("Leases of the group at the end of the year",
+              ("The group has no lease liabilities", None),
+              ("No right of use asset is held by the group at all", None))]
+OTHER = "Other liabilities of the group 314,000"
 NONE_SAID = "The group has no lease liabilities"
 
 
@@ -184,7 +202,8 @@ def add(store, pdf, measure="total_leases", **changes):
 def test_the_catalogue_has_total_leases_beside_total_debt():
     found = catalogue()
     assert list(found)[:2] == ["total_debt", "total_leases"]
-    assert found["total_leases"].group == "debt" and found["total_leases"].zero and found["total_leases"].at_most
+    leasing = found["total_leases"]
+    assert leasing.group == "debt" and leasing.zero and leasing.at_most
     assert not found["total_debt"].zero and not found["total_debt"].at_most
     assert "not inside total_debt" in found["total_leases"].scope
 
@@ -240,11 +259,11 @@ def test_leases_do_not_read_an_at_most_record():
     assert leases(g, 2025).value == 3
 
 
-def test_leases_inside_the_tagged_debt_are_not_added_again():
-    tagged = C(100, concept=sorted(DEBT_WITH_LEASES)[0])
-    g = grid([entry("total_leases", 2025, 7)], lt_debt=[tagged], lease_current=[None], lease_noncurrent=[None])
-    found = leases(g, 2025)
-    assert found.value == 0 and found.notes == ("leases_inside_debt",)
+def test_an_sec_filer_records_no_total_leases(store, pdf):
+    filed = [replace(f, source=Source.SEC_XBRL) for f in facts()]
+    with pytest.raises(PrintedMeasureError) as caught:
+        add(store, pdf, value="136052", scale="thousands", page=1, quotes=[OTHER], facts=filed)
+    assert caught.value.code == "usage" and "SEC" in str(caught.value)
 ```
 
 And in the same file, the migration:
@@ -319,10 +338,15 @@ and `as_entry` ends with:
                 **({} if self.at_most is None else {"at_most": format(self.at_most, "f")})}
 ```
 
-`add_printed_measure` gets `at_most: str | None = None` after `negative`. Before the block that starts with
+`add_printed_measure` gets `at_most: str | None = None` after `negative` (break the signature line: ruff
+cuts at 110). Before the block that starts with
 `# the figure and its pages`:
 
+`from valor.model import Fact` becomes `from valor.model import Fact, Source`.
+
 ```python
+    if measure == "total_leases" and any(f.source == Source.SEC_XBRL for f in facts):
+        raise _usage("total_leases is not recorded for an SEC filer: its debt concepts can hold the leases")
     zero = (found.zero and at_most is None and not parts and value is not None
             and _number(value, found) == 0)
     if at_most is not None:
@@ -376,25 +400,13 @@ TOTAL_LEASES = "total_leases"
 GENERAL_MEASURES = (TOTAL_DEBT, TOTAL_LEASES)  # what a general company may record from a page
 ```
 
-Before `leases`:
-
-```python
-def debt_holds_leases(g: Grid, y: int) -> bool:
-    """The tagged debt of the year is a concept that holds the leases, and no total was recorded in its
-    place: a lease figure added on top would count them twice."""
-    return g.recorded(TOTAL_DEBT, y) is None and any(
-        g.concept(line, y) in DEBT_WITH_LEASES for line in ("lt_debt", "lt_debt_current"))
-```
-
-and, as the first statements of `leases` (before the `_leases_shown` gap of `fix/unread-borrowings`):
+And, as the first statements of `leases`, before anything `fix/unread-borrowings` put there (the gap,
+`if (unread := unread_leases(g, y)) is not None:`, and, if it was committed, the `_no_balance_sheet` check):
 
 ```python
     entry = g.recorded(TOTAL_LEASES, y)
     if entry is not None and "at_most" not in entry:  # an at-most record counts only in the parts
-        found = replace(recorded(g, TOTAL_LEASES, y, ""), name=f"leases@{y}")
-        if debt_holds_leases(g, y):
-            return replace(found, value=Decimal(0), notes=("leases_inside_debt",))
-        return found
+        return replace(recorded(g, TOTAL_LEASES, y, ""), name=f"leases@{y}")
 ```
 
 - [ ] **Step 7: the other readers**
@@ -412,8 +424,14 @@ and, as the first statements of `leases` (before the `_leases_shown` gap of `fix
 (import `GENERAL_MEASURES` where `TOTAL_DEBT` is imported from `valor.metrics.blocks`; drop `TOTAL_DEBT` from
 the import if ruff says it is unused).
 
-`cli.py`: `PRINTED_USAGE` replaces `'(--value <N> --page <N> | ` with
-`'(--value <N> --page <N> | --at-most <N> --page <N> | `; `PRINTED_OPTIONS` gets `"at_most"`; the parser gets,
+`cli.py`: in `PRINTED_USAGE`, the second line becomes these two (one is over 110 columns):
+
+```python
+                 '(--value <N> --page <N> | --at-most <N> --page <N> | --part "<N>@<page>[:<scale>]" ... | '
+                 '--effect absent --page <N>) '
+```
+
+`PRINTED_OPTIONS` gets `"at_most"`; the parser gets,
 after `--value`:
 
 ```python
@@ -460,17 +478,36 @@ In `references/printed-measures.md`, in the list of measures, after `total_debt`
 
 In `contract.toml`, add `"total_leases"` to `[vocabulary] real_estate`, after `"total_debt"`.
 
+In `SKILL.md`, the bullet of `fix/unread-borrowings` says that the printed amount cannot be recorded, which
+this task ends. (The reason text of the report says the same and is **not** touched: it is printed in frozen
+reports. See «Conflicts with the spec», 11.)
+
+The bullet `lease_liabilities_not_tagged` (the one of `lease_total_not_split`, after it, stays):
+
+```markdown
+   - `lease_liabilities_not_tagged`: the accounts show IFRS 16 leases (right-of-use assets of 0.1 % of the total
+     assets or more, property that includes them, lease interest or lease payments) and tag no lease liability,
+     so the figures that count the leases as debt are gaps, never zero. First record the leases from the report,
+     `valor printed-measure <company> --measure total_leases` (the amount, zero, or `--at-most`; see
+     `references/printed-measures.md`; `--at-most` counts only in the sum of the parts, so the other figures stay
+     gaps). Override onto the lease lines only a concept the report shows to be lease liabilities and nothing
+     else; if neither is possible say it in «Lo que no sé», and check in the report whether the short-term debt
+     is inside «other financial liabilities» too.
+```
+
 - [ ] **Step 9: the three old tests**
 
-`tests/test_printed.py`: `GROUPS["debt"]` gets `"total_leases"` after `"total_debt"`, and the count test
-becomes `test_the_catalogue_is_the_24_measures` with `len(found) == 24`.
-`tests/test_store_v7.py` (two places) and `tests/test_store_v9.py`: `== 9` becomes
-`== len(store_module.MIGRATIONS)` (and in `test_store_v7.py:42`, `Store(path).schema_version ==
-len(store_module.MIGRATIONS)`).
+`tests/test_printed.py`: `GROUPS["debt"]` gets `"total_leases"` after `"total_debt"`;
+`test_the_catalogue_is_the_23_measures_of_the_specs` becomes `..._24_...` with `len(found) == 24`.
+Every schema version written as a number goes, so that this migration and that of Task 5 break nothing: in
+`tests/test_store.py` (one `== 9` in `test_a_new_database_records_its_schema_version`; three `== 10` after a
+migration list is patched), `tests/test_store_v7.py`, `tests/test_store_v8.py` (two `== 9`) and
+`tests/test_store_v9.py`, the line ends in `== len(store_module.MIGRATIONS)`, once and not twice. The versions of
+a truncated list (`MIGRATIONS[:7]` and `== 7`) stay.
 
 - [ ] **Step 10: green, mutations, whole suite, commit**
 
-Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_total_leases.py tests/test_printed.py tests/test_printed_cli.py tests/test_store_v7.py tests/test_store_v9.py tests/test_skill_real_estate.py tests/test_skill_contract.py tests/test_recorded_debt.py -q`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_total_leases.py tests/test_printed.py tests/test_printed_cli.py tests/test_store*.py tests/test_skill_real_estate.py tests/test_skill_contract.py tests/test_recorded_debt.py tests/test_unread_borrowings.py -q`
 Expected: PASS. Then the mutations, the whole suite and ruff (see «Global constraints»).
 
 ```bash
@@ -491,11 +528,11 @@ note = "a line that only bounds the leases is read as their figure"
 
 [[mutation]]
 task = "sotp-1"
-file = "src/valor/metrics/blocks.py"
-old = "return replace(found, value=Decimal(0), notes=(\"leases_inside_debt\",))"
-new = "return found"
+file = "src/valor/printed.py"
+old = "if measure == \"total_leases\" and any("
+new = "if False and any("
 tests = ["tests/test_total_leases.py"]
-note = "leases counted twice over a combined debt concept"
+note = "leases of an SEC filer counted twice over its combined debt"
 
 [[mutation]]
 task = "sotp-1"
@@ -526,8 +563,10 @@ note = "a zero accepted for any measure"
 - Modify: `src/valor/report.py` (`identity_tables`)
 - Modify: `src/valor/cli.py` (help of `--kind`)
 - Modify: `src/valor/data/mapping_ifrs.toml` (version `2026.13`)
-- Modify: `plugin/skills/value-analyst/SKILL.md` (kind paragraph), `references/esef.md` (re-fetch)
-- Test: `tests/test_holding.py` (new); update the pinned mapping version in `tests/test_mapping_ifrs.py` and
+- Modify: `plugin/skills/value-analyst/SKILL.md` (kind paragraph), `references/esef.md` (re-fetch), `contract.toml`
+- Test: `tests/test_holding.py` (new); in `tests/test_no_commands_printed.py`, `NOT_PRINTED` gains
+  `reasons.KIND_CANDIDATE_HOLDING` (like `KIND_CANDIDATE`, it is the answer of the fetch and names
+  `--kind`, never printed in a report); update the pinned mapping version in `tests/test_mapping_ifrs.py` and
   `tests/test_fcf_chart.py`
 
 **Interfaces produced:**
@@ -537,6 +576,7 @@ note = "a zero accepted for any measure"
 HOLDING = "holding"
 STAKE_SHARE = Decimal("0.5")
 def stakes_of(balance: Mapping[str, Decimal]) -> Decimal          # largest non-overlapping sum
+def financial_line(signs: Mapping[str, str]) -> Decimal | None    # Tasks 5 and 8: never one tag twice
 def balance_signs(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str, str]]  # year -> concept
 # Kind.candidate == {"kind": "holding"}; Kind.evidence["stakes"] = "0.6000" (only with that candidate)
 # company.detail["balance_signs"]
@@ -551,12 +591,13 @@ def balance_signs(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str
 parts, A); until phase 2 the answer ``holding`` is ``kind_not_ready``."""
 
 import json
+from decimal import Decimal
 
 import pytest
 from esef_support import LEI, fact, year
 from test_realestate import detail, fetch, property_company
 
-from valor import realestate
+from valor import realestate, stakes
 from valor.cli import main
 from valor.realestate import KindError
 
@@ -607,9 +648,21 @@ def test_a_property_company_with_stakes_stays_one(tmp_path):
 
 def test_the_balance_lines_no_chart_line_holds_are_kept(tmp_path):
     extra = [fact("ifrs-full:InvestmentProperty", 49 * 10**6, END),
-             fact("ifrs-full:NoncurrentFinancialAssets", 220 * 10**6, END)]
+             fact("ifrs-full:NoncurrentFinancialAssets", 220 * 10**6, END), fact(OCI, 172 * 10**6, END)]
     store, _ = fetch(property_company(tmp_path, owned=0, inventories=0, extra=extra), tmp_path)
-    assert detail(store)["balance_signs"]["2025"]["ifrs-full:NoncurrentFinancialAssets"] == "220000000"
+    held = detail(store)["balance_signs"]["2025"]
+    assert held["ifrs-full:NoncurrentFinancialAssets"] == "220000000" and held[OCI] == "172000000"
+
+
+@pytest.mark.parametrize(("signs", "held"), [
+    ({"ifrs-full:NoncurrentFinancialAssets": "220", OCI: "172", FVTPL: "10"}, Decimal(220)),
+    ({"ifrs-full:NoncurrentFinancialAssets": "100", OCI: "172"}, Decimal(172)),
+    ({"ifrs-full:OtherNoncurrentFinancialAssets": "5", OCI: "172"}, Decimal(177)),
+    ({OCI: "172", FVTPL: "10", MANDATORY: "8"}, Decimal(182)),
+    ({"ifrs-full:InvestmentProperty": "49"}, None),
+    ({}, None)])
+def test_the_financial_line_counts_nothing_twice(signs, held):
+    assert stakes.financial_line(signs) == held
 
 
 @pytest.mark.parametrize(("args", "code"), [
@@ -674,7 +727,9 @@ FVTPL = ("ifrs-full:NoncurrentFinancialAssetsAtFairValueThroughProfitOrLoss",
 STAKES = (EQUITY_METHOD, OCI_EQUITY, *FVTPL)
 INVESTMENT_PROPERTY = "ifrs-full:InvestmentProperty"
 FINANCIAL_NONCURRENT = ("ifrs-full:NoncurrentFinancialAssets", "ifrs-full:OtherNoncurrentFinancialAssets")
-BALANCE_SIGNS = (INVESTMENT_PROPERTY, *FINANCIAL_NONCURRENT)
+TOTAL_FINANCIAL = FINANCIAL_NONCURRENT[0]
+# every line that can hold a part, raw: ``financial_line`` puts them together without counting one twice
+BALANCE_SIGNS = (INVESTMENT_PROPERTY, *FINANCIAL_NONCURRENT, OCI_EQUITY, *FVTPL)
 
 
 def stakes_of(balance: Mapping[str, Decimal]) -> Decimal:
@@ -682,6 +737,18 @@ def stakes_of(balance: Mapping[str, Decimal]) -> Decimal:
     zero = Decimal(0)
     return (balance.get(EQUITY_METHOD, zero) + balance.get(OCI_EQUITY, zero)
             + max(balance.get(concept, zero) for concept in FVTPL))
+
+
+def financial_line(signs: Mapping[str, str]) -> Decimal | None:
+    """What the balance sheet holds in financial assets that can be a part; ``None`` when no tag says. The
+    total of the non-current ones already holds the stakes at fair value, so the larger of the two counts;
+    "other" non-current financial assets are what is left beside them, so the two are added."""
+    fair = [Decimal(signs[c]) for c in FVTPL if c in signs]
+    held = [*([Decimal(signs[OCI_EQUITY])] if OCI_EQUITY in signs else []), *([max(fair)] if fair else [])]
+    if TOTAL_FINANCIAL in signs:
+        return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))
+    held += [Decimal(signs[c]) for c in FINANCIAL_NONCURRENT[1:] if c in signs]
+    return sum(held, Decimal(0)) if held else None
 
 
 def balance_signs(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str, str]]:
@@ -731,7 +798,8 @@ and after `evidence = {...}` is built:
 
 - [ ] **Step 5: the pipeline**
 
-In `_store_run`, `from valor import stakes`, and:
+Extend the line `from valor import realestate` to `from valor import realestate, stakes` (top of the file);
+then, in `_store_run`:
 
 ```python
     signs = kind.kind != realestate.GENERAL or (
@@ -806,20 +874,24 @@ the rule)"`.
 `SKILL.md`, at the end of the paragraph «**The kind of a European company.**»:
 
 ```markdown
-A second question of the same kind: when half the assets or more are stakes, or may be, the candidate is
-`holding`. It is a fund if the report calls it an alternative investment fund, a UCITS or an investment trust,
+A second question of the same kind, asked by `valor fetch`: when half the assets or more are stakes, or may be,
+the candidate is `holding`. It is a fund if the report calls it an alternative investment fund, a UCITS or an investment trust,
 if a manager outside the group runs it for a fee, or if holders can redeem at net asset value: then answer
 nothing and stop, as with any fund. Otherwise it is a holding, also as an investment entity under IFRS 10 or
 for the taxman: `--kind holding --kind-reason "…"` answers `kind_not_ready` today, so stop and say so. Answer
 `--kind general --kind-reason "…"` only for a group whose stakes serve its own business.
 ```
 
+Keep `valor fetch` named in the first line of the paragraph: `tests/test_skill_contract.py` gives each code and
+option to the last command named before it, and the text above ends in `report-tables`. In `contract.toml`, add
+`"holding"` to `[vocabulary] real_estate`, after `"developer"`.
+
 `references/esef.md`, where it says how a company is fetched again, add: «A company stored before the mapping
 2026.13 is `stale_data` in every report command: fetch it once more».
 
 - [ ] **Step 9: green, mutations, whole suite, commit**
 
-Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_holding.py tests/test_realestate.py tests/test_kind_cli.py tests/test_mapping_ifrs.py tests/test_fcf_chart.py tests/test_report_baseline.py tests/test_skill_contract.py -q`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_holding.py tests/test_realestate.py tests/test_kind_cli.py tests/test_mapping_ifrs.py tests/test_fcf_chart.py tests/test_report_baseline.py tests/test_skill_contract.py tests/test_no_commands_printed.py tests/test_reasons.py -q`
 Expected: PASS.
 
 ```bash
@@ -837,6 +909,14 @@ old = "+ max(balance.get(concept, zero) for concept in FVTPL))"
 new = "+ sum(balance.get(concept, zero) for concept in FVTPL))"
 tests = ["tests/test_holding.py"]
 note = "the two fair value tags counted twice"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = "return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))"
+new = "return Decimal(signs[TOTAL_FINANCIAL])"
+tests = ["tests/test_holding.py"]
+note = "stakes at fair value larger than the total tagged are refused as parts"
 
 [[mutation]]
 task = "sotp-2"
@@ -1046,18 +1126,22 @@ and `choice=choice` into `import_report`. Parser:
     s.add_argument("--kind-reason", help="why: it is a judgement")
 ```
 
+`from valor import realestate, stakes` and `from valor.reasons import kind_candidate_sentence` go at the top of
+`importer.py`.
+
 In `interrogation.REMOVE_COMMAND["company_kind"]` keep the text; where the problem `company_kind_not_removed`
 writes its message, append `" (a PDF-only company: `valor pdf-import` again with `--kind auto`)"`.
 
 - [ ] **Step 7: versions, skill, contract**
 
 `labels_pdf.toml` version `2026.5` and `tests/test_pdf_labels.py` (`grep -n '2026\.4' tests/test_pdf_labels.py`).
-`references/pdf.md`: a short paragraph «**A PDF that is mostly stakes** is asked as an ESEF company is: answer
-with `valor pdf-import <company> <candidates> --kind general --kind-reason "…"`; `holding` is
-`kind_not_ready`; a fund is answered nothing and the session stops. A company imported before the labels
-2026.5 is `stale_data`: `valor pdf-recheck <company>` once».
-`contract.toml`, `[commands.pdf-import] errors`: add `"kind_refused"`, `"kind_not_ready"` (and `"usage"` if it
-is missing).
+`references/pdf.md`, before «## 7.»: a short paragraph «**A PDF that is mostly stakes** is asked as an ESEF
+company is: answer with `valor pdf-import <company> <candidates> --kind general --kind-reason "…"`; `holding`
+is `kind_not_ready`; a fund is answered nothing and the session stops. A company imported before the labels
+2026.5 needs `valor pdf-recheck <company>` once before its report». Do not write `stale_data` there: the
+contract test gives it to `pdf-import`, which has no such code.
+`contract.toml`, `[commands.pdf-import]`: `errors` gets `"kind_refused"`, `"kind_not_ready"`, `"usage"` and
+`modules` gets `"realestate.py"`.
 
 - [ ] **Step 8: green, mutations, whole suite, commit**
 
@@ -1115,8 +1199,10 @@ chance. Offshore seats of companies listed in Europe pass with the passage that 
 import json
 
 import pytest
-from pdf_support import (ACME_PDF_PAGES, ACME_TITLES, EN, Page, acme_candidates, acme_statements, make_pdf)
+from pdf_support import ACME_PDF_PAGES, ACME_TITLES, EN, Page, acme_candidates, acme_statements, make_pdf
 from test_pdf_cli import SWISS, imported, labels, run, store_of  # noqa: F401 - the fixture of the labels
+
+from valor.store import Company
 
 LONDON = "The shares are listed on the London Stock Exchange."
 HONG_KONG = "The shares are listed on The Stock Exchange of Hong Kong."
@@ -1174,6 +1260,18 @@ def test_an_offshore_seat_needs_the_passage_of_a_european_market(capsys, tmp_pat
     assert store_of(tmp_path).company(f"pdf:{isin}").detail["listed"] == {"quote": LONDON, "page": 1}
 
 
+def test_a_stored_company_of_another_seat_goes_on(capsys, tmp_path):
+    store = store_of(tmp_path)
+    store.upsert_company(Company("pdf:HK0000000007", "Acme Holdings", ticker="ACME", isin="HK0000000007",
+                                 accounting_standard="ifrs-full", currency="CHF",
+                                 detail={"source": "pdf", "country": "HK", "tickers": ["ACME"]}))
+    store.close()
+    path = saying(tmp_path, "HK0000000007", "HK", HONG_KONG)
+    code, out = run(capsys, tmp_path, "pdf-import", "HK0000000007", path)
+    assert code == 0, out
+    assert run(capsys, tmp_path, "pdf-recheck", "pdf:HK0000000007")[0] == 0
+
+
 def test_the_passage_is_of_offshore_seats_only(capsys, tmp_path):
     path = saying(tmp_path, "CH0000000015", "CH", LONDON)
     assert refused(capsys, tmp_path, "CH0000000015", path, "--listed-quote", LONDON,
@@ -1187,6 +1285,9 @@ Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_pdf_country.py -
 Expected: FAIL, the Hong Kong import answers `0` instead of `pdf_country_not_supported`.
 
 - [ ] **Step 3: `importer.py`**
+
+`import re` (if it is not there) and, after the line of `valor.overrides`,
+`from valor.pagequote import PageQuoteError, check_on_page, check_quotes`.
 
 ```python
 SUPPORTED_SEATS = ESEF_COUNTRIES | {"CH"}
@@ -1236,6 +1337,9 @@ def _listed(source: Path, quote: str, page: int) -> dict[str, object]:
                              f"{country}")
 ```
 
+The refusal is of a new company only: `_company_for` returns a stored one before this test, so a company of
+another seat imported before goes on, with its `pdf-import` and its `pdf-recheck`.
+
 and the `Company` is built with `detail=detail`. `import_report` gets `listed=None` and passes `source` and
 `listed`.
 
@@ -1259,10 +1363,11 @@ and `listed=listed`. Parser:
 - [ ] **Step 5: skill, contract, green, mutations, whole suite, commit**
 
 `references/pdf.md`, where it says Europe and Switzerland: «The engine refuses any other seat
-(`pdf_country_not_supported`). Jersey, Guernsey, the Isle of Man, Bermuda and Cayman are seats of companies
+(`pdf_country_not_supported`) when the company is new; one already stored goes on. Jersey, Guernsey, the Isle of Man, Bermuda and Cayman are seats of companies
 listed in London and in Hong Kong: import them with `--no-esef --listed-quote "<passage>" --listed-page <N>`,
 the passage that names a European market». `contract.toml`: add `"pdf_country_not_supported"` to the errors of
-`pdf-import` and, if that list mirrors it, of `pdf-recheck`.
+`pdf-import` only (`pdf-recheck` creates no company, and the contract test refuses a code its modules do not
+raise).
 
 Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_pdf_country.py tests/test_pdf_cli.py tests/test_skill_contract.py -q`
 Expected: PASS (`test_an_issuer_of_great_britain_is_one_of_the_esef_register` keeps its `esef_not_fetched`).
@@ -1299,12 +1404,16 @@ note = "a Hong Kong listing passes as European"
 **Files:**
 - Create: `src/valor/parts.py`
 - Modify: `src/valor/store.py` (`SCHEMA_V11`, `MIGRATIONS`)
+- Modify: `tests/test_skill_contract.py` (one command more with no real output)
+- Modify: `tests/test_store.py` (the two tables are additions of a migration)
+- Modify: `src/valor/printed.py` (`MAX_TYPED`)
 - Modify: `src/valor/cli.py` (`cmd_group_part`, parser, `cmd_gaps`)
 - Modify: `plugin/skills/value-analyst/contract.toml` (`[commands.group-part]`)
 - Test: `tests/test_parts_record.py` (new)
 
 **Interfaces:**
-- Consumes: `printed._placed`, `printed._quoted_on`, `printed._check_figure`, `printed.Part`, `printed.FIGURE`,
+- Consumes: `printed._placed`, `printed._quoted_on`, `printed._check_figure`, `printed._only_negative`,
+  `printed._check_definition`, `printed._check_typed_text`, `printed.Part`, `printed.FIGURE`, `stakes.financial_line`,
   `pagequote.check_quotes/check_on_page`, `sharecount.quoted_marks`, `runfile.sha256_file`, `realestate.kind_in`,
   `company.detail["balance_signs"]` (Task 2).
 - Produces:
@@ -1314,13 +1423,14 @@ note = "a Hong Kong listing passes as European"
 METHODS = ("market", "appraised", "stated", "book"); VALUED = METHODS[:3]
 HELD = ("consolidated", "associate", "financial", "property"); LENDER = ("none", "material", "unknown")
 class PartError(Exception): code: str
-def set_lender(store, *, company_id, answer, pdf, page, quote, kind, now=None) -> dict
+def check_filer(company: Company) -> None                       # parts_not_for_sec_filer
+def set_lender(store, *, company_id, answer, pdf, page, quote, kind, own_companies=(), now=None) -> dict
 def lender_for(store, company_id) -> dict | None
 def add_group_part(store, *, company_id, fiscal_year, pdf, quotes, reason, grid, signs, kind,
                    reporting_currency, name, method, held=None, value=None, shares=None, price=None,
                    share=None, carrying=None, less=None, scale=None, page=None, currency=None,
                    definition=None, definition_page=None, other_class=None, other_class_page=None,
-                   now=None) -> GroupPart
+                   own_companies=(), now=None) -> GroupPart
 def remove_group_part(store, company_id, ident, *, now=None) -> GroupPart
 def group_parts_for(store, company_id, include_removed=False) -> list[GroupPart]
 GroupPart.as_entry() -> {"id", "company_id", "fiscal_year", "name", "own", "method", "held", "value",
@@ -1345,12 +1455,16 @@ from decimal import Decimal
 import pytest
 from pdf_support import make_pdf
 from test_printed import LEI, page
+from test_printed_cli import run
 
 from valor import parts
 from valor.calc import Grid
+from valor.chart import load_ifrs, load_us_gaap
 from valor.model import Fact, Source, Status
 from valor.realestate import GENERAL, Kind
-from valor.store import Company, Store
+from valor.runfile import sha256_file
+from valor.stakes import OCI_EQUITY
+from valor.store import Company, Document, Store
 
 CLOSE = "at 31 December 2025"
 PAGES = [
@@ -1362,6 +1476,7 @@ PAGES = [
          (f"Buenos Aires appraisal value {CLOSE}", "67,759"),
          ("Buenos Aires property carrying amount", "49,368"),
          ("Exor closing price in March 2026", "70.00"),
+         ("Telefonica hedge carrying amount", "(50,000)"),
          ("The group lends nothing to customers", None)),
     page("Definitions",
          ("The properties were appraised by an independent expert", None),
@@ -1491,7 +1606,8 @@ def test_a_value_in_use_is_no_value_of_a_part(store, pdf):
     lend(store, pdf)
     refused(store, pdf, "group_part_value_in_use", name="VW", method="stated", shares=None, price=None,
             value="36633", carrying="36000", page=2, definition=APPRAISER, definition_page=2,
-            quotes=[f"Value in use of the listed stake {CLOSE} 36,633", "Listed stake carrying amount 36,000"])
+            quotes=[f"Value in use of the listed stake {CLOSE} 36,633",
+                    "Listed stake carrying amount 36,000"])
 
 
 def test_a_price_of_another_day_is_refused(store, pdf):
@@ -1525,6 +1641,11 @@ def test_a_part_larger_than_its_balance_line_is_refused(store, pdf):
     refused(store, pdf, "group_part_too_large", signs={"ifrs-full:NoncurrentFinancialAssets": "100000000"})
 
 
+def test_a_stake_at_fair_value_is_not_refused_by_the_line_of_the_others(store, pdf):
+    lend(store, pdf)
+    add(store, pdf, signs={"ifrs-full:OtherNoncurrentFinancialAssets": "5000000", OCI_EQUITY: "172812000"})
+
+
 def test_without_tags_the_ceiling_is_what_cannot_be_something_else(store, pdf):
     lend(store, pdf)
     add(store, pdf, signs={})
@@ -1541,6 +1662,50 @@ def test_a_year_not_stored_and_a_removed_part(store, pdf):
     assert caught.value.code == "group_part_not_found"
 
 
+@pytest.mark.parametrize("company", [
+    Company("cik:1", "Loews", currency="USD", accounting_standard="us-gaap"),
+    Company("cik:2", "Foreign filer", currency="USD", detail={"source": "sec_xbrl"}),
+    Company("pdf:CH0000000015", "Swiss", currency="CHF", accounting_standard="us-gaap",
+            detail={"source": "pdf"})])
+def test_an_sec_filer_or_us_gaap_accounts_have_no_parts(company):
+    with pytest.raises(parts.PartError) as caught:
+        parts.check_filer(company)
+    assert caught.value.code == "parts_not_for_sec_filer"
+
+
+def test_an_esef_company_passes_the_filer_test():
+    parts.check_filer(Company(LEI, "Prosegur", currency="EUR", detail={"source": "esef_xbrl"}))
+
+
+def test_a_figure_printed_only_in_parentheses_is_refused(store, pdf):
+    lend(store, pdf)
+    refused(store, pdf, "group_part_negative", method="book", shares=None, price=None, carrying="50,000",
+            quotes=["Telefonica hedge carrying amount (50,000)"])
+
+
+def test_a_definition_is_not_the_quotation_of_the_figure(store, pdf):
+    lend(store, pdf)
+    refused(store, pdf, "group_part_definition_not_text", name="Buenos Aires property", method="appraised",
+            held="property", shares=None, price=None, value="67759", carrying="49368",
+            definition=APPRAISAL, definition_page=1, quotes=[APPRAISAL, PROPERTY])
+
+
+@pytest.mark.parametrize("changes", [dict(reason="one\ntwo"), dict(reason="x" * 1001), dict(name="N" * 121)])
+def test_typed_text_is_one_short_line(store, pdf, changes):
+    lend(store, pdf)
+    refused(store, pdf, "usage", **changes)
+
+
+def test_a_report_of_another_company_is_refused(store, pdf):
+    lend(store, pdf)
+    store.upsert_company(Company("lei:OTHER", "Other", currency="EUR"))
+    digest = sha256_file(pdf)
+    store.upsert_document(Document(f"pdf:{digest}", "lei:OTHER", "pdf_report", str(pdf), str(pdf), digest,
+                                   "2026-01-01"))
+    refused(store, pdf, "group_part_pdf_of_another_company")
+    add(store, pdf, own_companies=["lei:OTHER"])  # its cross-check, or the subsidiary of the part
+
+
 def test_book_is_a_name_and_its_carrying_amount(store, pdf):
     lend(store, pdf)
     row = add(store, pdf, method="book", shares=None, price=None, quotes=[CARRYING])
@@ -1548,6 +1713,24 @@ def test_book_is_a_name_and_its_carrying_amount(store, pdf):
     refused(store, pdf, "usage", name="B", method="book", quotes=[SHARES, PRICE, CARRYING])
     refused(store, pdf, "usage", name="C", method="multiple")
     refused(store, pdf, "usage", name="D", carrying=None, quotes=[SHARES, PRICE])
+
+
+def test_the_command_records_the_answer_about_lenders_and_gaps_shows_it(tmp_path, pdf):
+    data = tmp_path / "data"
+    s = Store(data / "valor.sqlite")
+    chart = load_us_gaap()[0]
+    esef = {"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
+            "mapping_version": load_ifrs(chart)[1].version}
+    s.upsert_company(Company(LEI, "Prosegur", ticker="PSG", currency="EUR", accounting_standard="ifrs-full",
+                             detail=esef))
+    s.replace_facts(LEI, Source.ESEF_XBRL, facts())
+    s.close()
+    env = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
+    assert run(env, "group-part", "PSG")[1]["error"] == "usage"
+    code, out = run(env, "group-part", "PSG", "lender", "none", "--pdf", str(pdf), "--page", "1", "--quote",
+                    NONE_LENDS)
+    assert code == 0, out
+    assert run(env, "gaps", "PSG")[1]["lender"] == "none"
 ```
 
 - [ ] **Step 2: see them fail**
@@ -1556,6 +1739,13 @@ Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_record.py 
 Expected: FAIL at import, `ImportError: cannot import name 'parts' from 'valor'`.
 
 - [ ] **Step 3: the tables**
+
+In `tests/test_store.py`, `test_a_database_at_schema_5_gets_the_share_count_table_without_losing_a_fact` lists
+the tables added since schema 5, which are now:
+
+```python
+    added = {"group_lender", "group_part", "own_cash", "printed_measure", "share_count"}
+```
 
 In `src/valor/store.py`, after `SCHEMA_V10`, and append `SCHEMA_V11` to `MIGRATIONS`:
 
@@ -1589,7 +1779,7 @@ CREATE TABLE IF NOT EXISTS group_lender (
 
 ```python
 """The parts of a general company (spec of the sum of the parts, A and B), recorded with
-``valor group-part``. A part is what the report calls it, with its method, its value and what the balance sheet
+``valor group-part``. A part is what the report calls it, with its method, value and what the balance sheet
 has for it, each figure read on a page with the passage that prints it, checked as a printed measure is.
 
 That a figure is of this part and of this date is a judgement; the engine checks what is literal: the
@@ -1602,7 +1792,8 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
@@ -1610,21 +1801,25 @@ from pathlib import Path
 from typing import Any
 
 from valor.calc import Grid
+from valor.model import Source
 from valor.pagequote import MAX_QUOTES, PageQuoteError, check_on_page, check_quotes, printed_values
 from valor.printed import (
     BACKS,
     FIGURE,
     Part,
     PrintedMeasureError,
+    _check_definition,
     _check_figure,
+    _check_typed_text,
+    _only_negative,
     _placed,
     _quoted_on,
 )
 from valor.realestate import GENERAL, Kind
 from valor.runfile import sha256_file
 from valor.sharecount import quoted_marks
-from valor.stakes import FINANCIAL_NONCURRENT, INVESTMENT_PROPERTY
-from valor.store import Store
+from valor.stakes import INVESTMENT_PROPERTY, financial_line
+from valor.store import Company, Store
 
 METHODS = ("market", "appraised", "stated", "book")
 VALUED = METHODS[:3]
@@ -1650,6 +1845,37 @@ class PartError(Exception):
 
 def _usage(message: str) -> PartError:
     return PartError("usage", message)
+
+
+CHECKS = {"printed_measure_definition_not_text": "group_part_definition_not_text"}
+
+
+@contextmanager
+def _as_a_part() -> Iterator[None]:
+    """A refusal of a check of ``printed``, under the codes of this command."""
+    try:
+        yield
+    except PrintedMeasureError as exc:
+        raise PartError(CHECKS.get(exc.code, exc.code), str(exc)) from exc
+
+
+def check_filer(company: Company) -> None:
+    """The section is not offered to an SEC filer in this design (A, last row)."""
+    filed = (company.detail or {}).get("source", Source.SEC_XBRL.value) == Source.SEC_XBRL.value
+    if filed or company.accounting_standard == "us-gaap":
+        raise PartError("parts_not_for_sec_filer", "the parts of an SEC filer, or of US GAAP accounts, need "
+                                                   "a design of their own: not offered")
+
+
+def _check_owner(store: Store, pdf: Path, own: set[str]) -> None:
+    """The PDF is not a stored report of a company that has nothing to do with this one."""
+    digest = sha256_file(pdf)
+    for other in store.companies():
+        if other.company_id not in own and (
+                any(r.report_id == digest for r in store.pdf_reports(other.company_id))
+                or any(d.url == f"pdf:{digest}" for d in store.documents(other.company_id))):
+            raise PartError("group_part_pdf_of_another_company",
+                            f"this PDF is a report of {other.company_id}, not of this company")
 
 
 @dataclass(frozen=True)
@@ -1816,8 +2042,8 @@ def other_date(text: str, end: date) -> bool:
 
 def _check_date(figures: Mapping[str, Part], held: Mapping[int, Sequence[str]], marks: Mapping,
                 end: date) -> None:
-    """The quotation that prints the price (or the value) names no other day, and a quotation of its page names
-    the close."""
+    """The quotation that prints the price (or the value) names no other day, and a quotation of its page
+    names the close."""
     part = figures.get("price") or figures.get("value")
     if part is None:
         return
@@ -1842,10 +2068,10 @@ def ceiling(grid: Grid, signs: Mapping[str, str], year: int, held: str) -> Decim
         return line("associates_investments")
     if held == "property" and INVESTMENT_PROPERTY in signs:
         return Decimal(signs[INVESTMENT_PROPERTY])
-    noncurrent = next((signs[c] for c in FINANCIAL_NONCURRENT if c in signs), None)
-    if held == "financial" and noncurrent is not None:
-        return Decimal(noncurrent) + sum(map(line, ("other_current_financial_assets", "marketable_current",
-                                                    "marketable_noncurrent")), Decimal(0))
+    tagged = financial_line(signs)
+    if held == "financial" and tagged is not None:
+        return tagged + sum(map(line, ("other_current_financial_assets", "marketable_current",
+                                       "marketable_noncurrent")), Decimal(0))
     total = grid.v("total_assets", year).value
     if total is None:
         return None
@@ -1870,11 +2096,12 @@ def lender_for(store: Store, company_id: str) -> dict[str, Any] | None:
 
 
 def set_lender(store: Store, *, company_id: str, answer: str, pdf: Path, page: int, quote: str, kind: Kind,
-               now: datetime | None = None) -> dict[str, Any]:
+               own_companies: Sequence[str] = (), now: datetime | None = None) -> dict[str, Any]:
     """The answer about lenders (A), with its passage; a later answer replaces it."""
     if answer not in LENDER:
         raise _usage(f"lender is {'|'.join(LENDER)}")
     _check_kind(kind)
+    _check_owner(store, pdf, {company_id, *own_companies})
     try:
         check_quotes([quote], BACKS)
         check_on_page(pdf, page, [quote], BACKS)
@@ -1939,11 +2166,14 @@ def add_group_part(
         less: str | None = None, scale: str | None = None, page: int | None = None,
         currency: str | None = None, definition: str | None = None, definition_page: int | None = None,
         other_class: str | None = None, other_class_page: int | None = None,
-        now: datetime | None = None) -> GroupPart:
+        own_companies: Sequence[str] = (), now: datetime | None = None) -> GroupPart:
     """Record a part after every check; nothing is written if one fails."""
     name = " ".join((name or "").split())
     if not name or not reason.strip():
         raise _usage("a part needs --name and --reason")
+    with _as_a_part():
+        for option, text in (("--name", name), ("--reason", reason), ("--definition", definition)):
+            _check_typed_text(option, text)
     if method not in METHODS:
         raise _usage(f"--method is {'|'.join(METHODS)}: a multiple, a discounted cash flow or a target is "
                      "no value of a part")
@@ -1956,6 +2186,7 @@ def add_group_part(
                                                "lender none|material|unknown --pdf --page --quote")
     if lender["answer"] == "material":
         raise PartError("financial_part_consolidated", "the company consolidates a material lending business")
+    _check_owner(store, pdf, {company_id, *own_companies})
 
     texts = {"value": value, "shares": shares, "price": price, "share": share, "carrying": carrying,
              "less": less}
@@ -1969,7 +2200,8 @@ def add_group_part(
     if method in ("appraised", "stated"):
         if "value" not in figures or definition is None or definition_page is None:
             raise _usage(f"--method {method} takes --value, --definition and --definition-page")
-    if (definition is None) != (definition_page is None) or (other_class is None) != (other_class_page is None):
+    if ((definition is None) != (definition_page is None)
+            or (other_class is None) != (other_class_page is None)):
         raise _usage("a passage and its page go together")
 
     currency = currency or reporting_currency
@@ -1986,8 +2218,17 @@ def add_group_part(
         check_quotes(quotes, BACKS, max(MAX_QUOTES, len(figures) + 1))
         held_on = _quoted_on(pdf, quotes, [p.page for p in figures.values()])
         marks = {p: quoted_marks(pdf, p, held_on[p]) for p in held_on}
-        for part in figures.values():
+        for role, part in figures.items():
             _check_figure(pdf, part, held_on, marks[part.page])
+            # what is taken away (--less, --treasury) may well be printed in parentheses
+            taken_away = role in ("less", "treasury")
+            if not taken_away and _only_negative(part.figure, held_on[part.page], marks[part.page]):
+                raise PartError("group_part_negative",
+                                f"{part.figure} is printed only with a minus or in parentheses: a part is "
+                                "recorded with a figure above 0")
+        if definition is not None:
+            with _as_a_part():
+                _check_definition(definition, quotes, [p.figure for p in figures.values()])
         for passage, on in ((definition, definition_page), (other_class, other_class_page)):
             if passage is not None:
                 check_quotes([passage], BACKS)
@@ -2071,18 +2312,21 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
             removed = parts.remove_group_part(ctx.store, company.company_id, int(rest[2]))
             _emit({**removed.as_entry(), "removed_at": removed.removed_at})
             return
+        parts.check_filer(company)
         kind = realestate.kind_in(company)
+        other = _linked(ctx, company)
+        linked = [other.company_id] if other is not None else []
         if len(rest) == 3 and rest[1] == "lender":
             if args.pdf is None or args.page is None or args.quote is None or len(args.quote) != 1:
                 raise CliError("usage", GROUP_PART_USAGE)
             _emit(parts.set_lender(ctx.store, company_id=company.company_id, answer=rest[2],
-                                   pdf=Path(args.pdf), page=args.page, quote=args.quote[0], kind=kind))
+                                   pdf=Path(args.pdf), page=args.page, quote=args.quote[0], kind=kind,
+                                   own_companies=linked))
             return
         needed = (args.fiscal_year, args.pdf, args.quote, args.reason)
         if len(rest) != 1 or any(v is None for v in needed):
             raise CliError("usage", GROUP_PART_USAGE)
         detail = company.detail or {}
-        other = _linked(ctx, company)
         currency = company.currency
         if other is not None and detail["sources"]["primary"] != _source_of(company).value:
             currency = other.currency or currency
@@ -2090,13 +2334,16 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
             ctx.store, company_id=company.company_id, fiscal_year=args.fiscal_year, pdf=Path(args.pdf),
             quotes=args.quote, reason=args.reason, kind=kind, reporting_currency=currency,
             grid=Grid(_facts(ctx, company), detail.get("basis_events", ())),
-            signs=detail.get("balance_signs", {}).get(str(args.fiscal_year), {}), **given)
+            signs=detail.get("balance_signs", {}).get(str(args.fiscal_year), {}), own_companies=linked,
+            **given)
     except parts.PartError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
     _emit({**created.as_entry(), "next": "recorded; `valor report-tables` uses it; undo with "
                                          f"`valor group-part {name} remove {created.id}`"})
 ```
+
+In `printed.py`, `MAX_TYPED` gets `"--name": 120` and `"--adjusted-name": 120`.
 
 Parser, beside `printed-measure`:
 
@@ -2105,8 +2352,10 @@ Parser, beside `printed-measure`:
     s.add_argument("rest", nargs="+",
                    help="<company> | <company> lender none|material|unknown | <company> remove <id>")
     for option in ("--name", "--method", "--held", "--value", "--shares", "--price", "--share", "--carrying",
-                   "--less", "--scale", "--currency", "--definition", "--other-class", "--reason", "--pdf"):
+                   "--less", "--scale", "--definition", "--other-class", "--reason", "--pdf"):
         s.add_argument(option)
+    s.add_argument("--currency", help="of --value and --price, when not that of the accounts; --carrying, "
+                                      "--less and --adjusted are always in the reporting currency")
     for option in ("--fiscal-year", "--page", "--definition-page", "--other-class-page"):
         s.add_argument(option, type=int)
     s.add_argument("--quote", action="append")
@@ -2117,10 +2366,12 @@ Parser, beside `printed-measure`:
 
 - [ ] **Step 6: `gaps`**
 
-In `cmd_gaps`, beside the listing of `printed_measures`:
+In `cmd_gaps`, before its `_emit`, beside the listing of `printed_measures` (and `**of_parts,` goes into the
+dict that `_emit` prints):
 
 ```python
     signs = (company.detail or {}).get("balance_signs", {})
+    of_parts: dict[str, Any] = {}
     latest = latest_year(_facts(ctx, company))
     lines = {}
     if latest is not None:
@@ -2129,17 +2380,14 @@ In `cmd_gaps`, beside the listing of `printed_measures`:
         held = grid.v("associates_investments", year).value
         lines = {**({"associates_investments": str(held)} if held else {}), **signs.get(str(year), {})}
     if lines and realestate.kind_in(company).kind == realestate.GENERAL:
-        out["may_hold_a_part"] = lines
+        of_parts["may_hold_a_part"] = lines
     if recorded := parts.group_parts_for(ctx.store, company.company_id):
-        out["group_parts"] = [p.as_entry() for p in recorded]
+        of_parts["group_parts"] = [p.as_entry() for p in recorded]
     if lender := parts.lender_for(ctx.store, company.company_id):
-        out["lender"] = lender["answer"]
+        of_parts["lender"] = lender["answer"]
 ```
 
-`latest_year` is `sharecount.latest_year`, which `cli.py` already imports. Add to
-`tests/test_parts_record.py` one CLI test with the fixture of `tests/test_printed_cli.py` (its `world` and
-`run`): after `group-part <company> lender none ...`, `valor gaps <company>` returns `"lender": "none"`; and
-`group-part <company>` with no options returns `"usage"`.
+`latest_year` is `sharecount.latest_year`, which `cli.py` already imports.
 
 - [ ] **Step 7: the contract**
 
@@ -2149,11 +2397,23 @@ In `contract.toml`, after `[commands.printed-measure]`, in its shape:
 [commands.group-part]
 reads = ["id", "fiscal_year", "name", "value", "amounts", "next"]
 errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_not_for_kind",
+          "parts_not_for_sec_filer", "group_part_negative", "group_part_definition_not_text",
+          "group_part_pdf_of_another_company", "ambiguous", "not_fetched",
           "kind_undecided", "group_part_exists", "group_part_not_found", "group_part_year_not_stored",
           "group_part_currency", "group_part_date_not_close", "group_part_figures_disagree",
           "group_part_value_in_use", "group_part_too_large", "page_unreadable", "page_no_text_layer",
           "page_quote_not_on_page", "page_figure_not_quoted"]
-modules = ["parts.py"]
+modules = ["parts.py", "pagequote.py"]
+```
+
+In `tests/test_skill_contract.py`, `test_every_json_field_the_skill_reads_is_in_the_real_output`, the command
+needs a PDF page, so it joins `untested`, with its line in the comment above:
+
+```python
+    # ``group-part`` needs a PDF page: test_parts_record runs it
+    untested = {"accounts", "fx", "pdf-fetch", "pdf-locate", "pdf-text", "pdf-rasterise", "pdf-import",
+                "pdf-recheck",
+                "share-count", "own-cash", "printed-measure", "group-part"}
 ```
 
 `tests/test_skill_contract.py` says which codes are missing or extra (it reads the `cli` function and the
@@ -2161,7 +2421,7 @@ modules named): add or remove exactly those.
 
 - [ ] **Step 8: green, mutations, whole suite, commit**
 
-Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_record.py tests/test_skill_contract.py tests/test_printed.py tests/test_store_v7.py tests/test_store_v9.py tests/test_report_baseline.py -q`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_record.py tests/test_skill_contract.py tests/test_printed.py tests/test_printed_cli.py tests/test_store*.py tests/test_report_baseline.py -q`
 Expected: PASS.
 
 ```bash
@@ -2219,6 +2479,46 @@ old = "return month == end.month and day in (None, end.day) and year in (None, e
 new = "return month == end.month"
 tests = ["tests/test_parts_record.py"]
 note = "a date of the year before passes as the close"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if filed or company.accounting_standard == \"us-gaap\":"
+new = "if filed:"
+tests = ["tests/test_parts_record.py"]
+note = "US GAAP accounts from a PDF get the section"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if not taken_away and _only_negative("
+new = "if False and _only_negative("
+tests = ["tests/test_parts_record.py"]
+note = "a figure in parentheses recorded above zero"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "_check_definition(definition, quotes, [p.figure for p in figures.values()])"
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "the quotation of the figure passes as its definition"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "_check_typed_text(option, text)"
+new = "pass"
+tests = ["tests/test_parts_record.py"]
+note = "a reason of many lines is stored"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/parts.py"
+old = "if other.company_id not in own and ("
+new = "if False and ("
+tests = ["tests/test_parts_record.py"]
+note = "the report of another company backs a part"
 ```
 
 ---
@@ -2232,7 +2532,7 @@ note = "a date of the year before passes as the close"
 - Test: `tests/test_parts_checks.py` (new)
 
 **Interfaces:**
-- Consumes: Task 5; `cli._analysable(ctx, ref)` for `--from`; `pdf_text.words_by_page(pdf)` (page, list of
+- Consumes: Task 5 (`parts.check_filer` too, for `--from`); `cli._analysable(ctx, ref)` for `--from`; `pdf_text.words_by_page(pdf)` (page, list of
   words), `pdf_text.rows(pdf, page)` (`Row.text`), `pagequote.printed_values`, `pagequote.fold`.
 - Produces: `add_group_part` gains `own=False, issued=None, treasury=None, group_goodwill=None, adjusted=None,
   adjusted_name=None, sub: Sub | None = None, created_by_group=None, created_by_group_page=None,
@@ -2246,30 +2546,33 @@ note = "a date of the year before passes as the close"
 ```python
 """Own market value, a consolidated subsidiary and swapped names (spec of the sum of the parts, B)."""
 
-from decimal import Decimal
-
 from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 from pdf_support import make_pdf
 from test_parts_record import CLOSE, NONE_LENDS, facts, general
 from test_printed import LEI, page
+from test_printed_cli import run
 
 from valor import parts
 from valor.calc import Grid
+from valor.chart import load_ifrs, load_us_gaap
+from valor.model import Source
 from valor.store import Company, Store
 
 SUB = parts.Sub("lei:CASH", "EUR", "2025-12-31")
 # the holdings table of Industrivärden: the second row of pages 1 and 2 has the names swapped
 PAGES = [
     page("Holdings",
-         ("Skanska A", "12,667,500"), ("Skanska B", "19,500,000"), ("Skanska total", "32,167,500"),
-         ("Ericsson A", "86,052,615"), (f"Skanska price {CLOSE}", "245.00"),
+         ("Skanska class A", "12,667,500"), ("Skanska class B", "19,500,000"),
+         ("Skanska all classes", "32,167,500"),
+         ("Ericsson class A", "86,052,615"), (f"Skanska price {CLOSE}", "245.00"),
          (f"Ericsson price {CLOSE}", "90.50"), ("Skanska stake per cent", "7.7"),
          ("Ericsson stake per cent", "2.6"), ("Skanska carrying amount", "7,881,000"),
          ("Ericsson carrying amount", "7,788,000"), (NONE_LENDS, None)),
     page("Note eleven",
-         ("Ericsson A", "12,667,500"), ("Skanska A", "86,052,615")),
+         ("Ericsson class A", "12,667,500"), ("Skanska class A", "86,052,615")),
     page("Own shares",
          ("Shares issued at the year end", "545,026,866"), ("Treasury shares held", "12,295,374"),
          (f"The share closed {CLOSE} at", "2.60"), ("The group owns of its shares", "81.45"),
@@ -2315,7 +2618,8 @@ def add(store, pdf, **changes):
 
 
 def stake(company, shares, price, carrying, **changes):
-    label = {"32,167,500": "Skanska total", "12,667,500": "Skanska A", "86,052,615": "Ericsson A"}[shares]
+    label = {"32,167,500": "Skanska all classes", "12,667,500": "Skanska class A",
+             "86,052,615": "Ericsson class A"}[shares]
     stake_of = {"Skanska": "7.7", "Ericsson": "2.6"}[company]
     return dict(name=company, method="market", held="financial", shares=shares, price=price, share=stake_of,
                 carrying=carrying, scale="thousands", page=1,
@@ -2363,7 +2667,7 @@ def test_the_settling_document_is_of_another_nature(store, pdf):
     lend(store, pdf)
     refused(store, pdf, "usage", **stake("Ericsson", "86,052,615", "90.50", "7,788,000",
                                          settled_by=pdf, issued="86,052,615@1",
-                                         settled_quote="Ericsson A 86,052,615"))
+                                         settled_quote="Ericsson class A 86,052,615"))
 
 
 OWN = dict(own=True, name="Prosegur", method="market", shares="545,026,866", treasury="12,295,374",
@@ -2410,6 +2714,47 @@ def test_what_a_consolidated_part_needs(store, pdf, changes, code):
     refused(store, pdf, code, **(CASH | changes))
 
 
+def test_a_subsidiary_is_taken_out_once(store, pdf):
+    lend(store, pdf)
+    first = add(store, pdf, **CASH)
+    with pytest.raises(parts.PartError) as caught:
+        parts._check_once([first], "Prosegur Cash again", False, {}, "lei:CASH")
+    assert caught.value.code == "group_part_exists"
+
+
+def world(tmp_path):
+    data = tmp_path / "data"
+    s = Store(data / "valor.sqlite")
+    chart = load_us_gaap()[0]
+    esef = {"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
+            "mapping_version": load_ifrs(chart)[1].version}
+    s.upsert_company(Company(LEI, "Holder", ticker="HOLD", currency="EUR", accounting_standard="ifrs-full",
+                             detail=esef))
+    s.replace_facts(LEI, Source.ESEF_XBRL, big())
+    s.upsert_company(Company("cik:1", "Loews", ticker="L", currency="USD", accounting_standard="us-gaap"))
+    s.close()
+    return {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
+
+
+def test_the_command_takes_the_own_value_and_refuses_a_subsidiary_it_cannot_use(tmp_path, pdf):
+    env = world(tmp_path)
+    code, out = run(env, "group-part", "HOLD", "lender", "none", "--pdf", str(pdf), "--page", "1", "--quote",
+                    NONE_LENDS)
+    assert code == 0, out
+    said = ["--fiscal-year", "2025", "--method", "market", "--pdf", str(pdf), "--page", "3", "--reason", "n"]
+    own = ["group-part", "HOLD", "--self", "--shares", "545,026,866", "--treasury", "12,295,374", "--price",
+           "2.60", *said]
+    for quote in OWN["quotes"]:
+        own += ["--quote", quote]
+    code, out = run(env, *own)
+    assert code == 0, out
+    assert out["name"] == "Holder" and out["own"] is True  # its name is the stored one
+    other = ["group-part", "HOLD", "--name", "Sub", "--held", "consolidated", "--share", "81.45", *said,
+             "--quote", CASH["quotes"][2]]
+    assert run(env, *other, "--from", "L")[1]["error"] == "parts_not_for_sec_filer"
+    assert run(env, *other, "--from", "NOPE")[1]["error"] == "group_part_from_not_stored"
+
+
 def test_created_by_the_group_is_said_with_its_passage(store, pdf):
     lend(store, pdf)
     row = add(store, pdf, **(CASH | {"group_goodwill": None, "quotes": CASH["quotes"][:3],
@@ -2437,8 +2782,8 @@ class Sub:
 
 # words of a row of a holdings table that name no company
 GENERIC = frozenset("shares share number stock class total ordinary voting votes capital holding held the of "
-                    "and in acciones acción número total aktier antal andel aktien anzahl actions nombre azioni "
-                    "numero".split())
+                    "and in acciones acción número total aktier antal andel aktien anzahl actions nombre "
+                    "azioni numero".split())
 
 
 def _words(text: str, least: int) -> set[str]:
@@ -2469,11 +2814,29 @@ with `from collections.abc import Collection`, `from valor.pagequote import ...,
 
 In `add_group_part`, the new parameters, then:
 
-1. Own: `if own:` requires `method == "market"`, `held is None`, `carrying is None and less is None and sub is
-   None`, else `_usage("--self takes --shares and --price, or --value, and nothing of the balance sheet")`.
-   `name` defaults to the company's stored name in the command line. Skip the `--held` and `--carrying` checks,
-   the ceiling, and the swapped names.
-2. `texts` gains `issued`, `treasury`, `group_goodwill`, `adjusted`. The ceiling block of Task 5 starts
+1. Own, in place of the `--held` check:
+
+```python
+    if own:
+        nothing = held is None and carrying is None and less is None and sub is None
+        if method != "market" or not nothing:
+            raise _usage("--self takes --shares and --price, or --value, and nothing of the balance sheet")
+    elif held not in HELD:
+        raise _usage(f"--held is {'|'.join(HELD)}")
+```
+
+   `name` defaults to the company's stored name in the command line. The loop of `_check_typed_text` of Task 5
+   gains `("--adjusted-name", adjusted_name)`. Skip the `--carrying` check, the ceiling, and the swapped names.
+2. `texts` gains `issued`, `treasury`, `group_goodwill`, `adjusted`, and the
+   `--method market` check of Task 5 takes the three figures of a subsidiary too:
+
+```python
+    priced = {"shares", "price"} <= set(figures) or {"issued", "price", "share"} <= set(figures)
+    if method == "market" and "value" not in figures and not priced:
+        raise _usage("--method market takes --shares and --price, --issued with --price and --share, or "
+                     "--value")
+```
+ The ceiling block of Task 5 starts
    with `if not own and held != "consolidated":`.
 3. Consolidated:
 
@@ -2563,8 +2926,8 @@ the rounding of the shares as printed):
         if not agree(owned, [("shares", figures["shares"]), ("issued", figures["issued"])],
                      ("share", figures["share"])):
             raise PartError("group_part_shares_against_stake",
-                            f"{figures['shares'].figure} of {figures['issued'].figure} shares is {owned:.4%}, "
-                            f"and the stake printed is {figures['share'].figure} %")
+                            f"{figures['shares'].figure} of {figures['issued'].figure} shares is "
+                            f"{owned:.4%}, and the stake printed is {figures['share'].figure} %")
     if not own and settled is None and "shares" in figures:
         part = figures["shares"]
         if found := other_rows(pdf, part.figure, name, marks[part.page]):
@@ -2575,9 +2938,23 @@ the rounding of the shares as printed):
 ```
 
    `_value` with `issued`, `price` and `share` gives the value of Prosegur Cash. `_check_once` also refuses a
-   second part with the same `from_company` (`group_part_exists`): its debt would be taken out twice.
+   second part with the same subsidiary, whose debt would be taken out twice:
+
+```python
+def _check_once(held: Sequence[GroupPart], name: str, own: bool, figures: Mapping[str, Part],
+                from_company: str | None = None) -> None:
+    """One part per name, one name per figure, and one part per subsidiary."""
+    for other in held:
+        same = [r for r in ("value", "shares", "issued") if r in figures
+                and other.figures.get(r) == figures[r]]
+        twice = from_company is not None and other.from_company == from_company
+        if other.name.casefold() == name.casefold() or (own and other.own) or same or twice:
+            raise PartError("group_part_exists",
+                            f"{other.name!r} (id {other.id}) already holds this name, figure or subsidiary: "
+                            "remove it first")
+```
 6. The row gains `own=int(own)`, `from_company`, `created_by_group`, `created_by_group_page`,
-   `settled_by` (JSON or `None`), `adjusted_name`; `_check_once(in_year, name, own, figures)`.
+   `settled_by` (JSON or `None`), `adjusted_name`; `_check_once(in_year, name, own, figures, None if sub is None else sub.company_id)`.
 
 - [ ] **Step 4: the command line**
 
@@ -2599,20 +2976,23 @@ the rounding of the shares as printed):
         sub = None
         if args.from_company is not None:
             try:
+                parts.check_filer(_resolve_stored(ctx, args.from_company))  # before any stale_data
                 found = _analysable(ctx, args.from_company)
             except CliError as exc:
-                if exc.code != "not_found":
+                if exc.code != "not_fetched":
                     raise
                 raise CliError("group_part_from_not_stored",
                                f"fetch {args.from_company} first: --from reads its accounts") from exc
             sub_grid = Grid(_facts(ctx, found), (found.detail or {}).get("basis_events", ()))
             end = sub_grid.period_end(args.fiscal_year) if args.fiscal_year in sub_grid.years else None
             sub = parts.Sub(found.company_id, found.currency, end)
-        name = args.name or (company.name if args.own else None)
+        given["name"] = args.name or (company.name if args.own else None)  # ``given`` holds ``name`` already
+        if sub is not None:
+            linked = [*linked, sub.company_id]  # its report may print the figures of the part
 ```
 
-and `sub=sub`, `name=name`, `settled_by=None if args.settled_by is None else Path(args.settled_by)`. Check the
-code `_resolve_stored` really raises for an unknown company and use that one. `GROUP_PART_USAGE` names the new
+and `sub=sub`, `settled_by=None if args.settled_by is None else Path(args.settled_by)`, `own_companies=linked`
+in the call of `add_group_part`. `GROUP_PART_USAGE` names the new
 options. `contract.toml` errors gain `shares_under_two_names`, `group_part_shares_against_stake`,
 `group_part_from_not_stored`, `group_part_from_other_date`, `group_part_from_other_currency`, `stale_data`.
 
@@ -2660,6 +3040,14 @@ old = "if sub.period_end != end.isoformat():"
 new = "if False:"
 tests = ["tests/test_parts_checks.py"]
 note = "a subsidiary with another closing date is taken"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "twice = from_company is not None and other.from_company == from_company"
+new = "twice = False"
+tests = ["tests/test_parts_checks.py"]
+note = "a subsidiary taken out twice"
 ```
 
 ---
@@ -2669,12 +3057,12 @@ note = "a subsidiary with another closing date is taken"
 **Files:**
 - Create: `src/valor/metrics/parts.py`
 - Modify: `src/valor/reasons.py` (`FAMILIES`)
-- Test: `tests/test_parts_formulas.py` (new)
+- Test: `tests/test_parts_formulas.py` (new); `tests/test_reasons.py` (`FAMILY_SENTENCES`)
 
 **Interfaces:**
 - Consumes: `GroupPart.as_entry()` dicts (only the keys `id`, `fiscal_year`, `name`, `own`, `method`, `held`,
   `value`, `currency`, `amounts`, `from_company`, `created_by_group`, `adjusted_name`, `other_class`);
-  `blocks.financial_debt/leases/liquid/debt_holds_leases/TOTAL_DEBT/TOTAL_LEASES`,
+  `blocks.financial_debt/leases/liquid/TOTAL_DEBT/TOTAL_LEASES`,
   `real_estate._minorities/MINORITY_LIMIT`, `fx.FxBook/convert`.
 - Produces: `metrics.parts.compute(g, y, entries, subs, fx, currency) -> dict | None`, where `subs` is
   `{company_id: Grid}` and the dict is:
@@ -2782,6 +3170,18 @@ def test_a_subsidiary_bought_dearer_than_its_books_does_not_move_the_sum():
     assert "part_goodwill_not_known" in block["rows"]["sum"]["reason"]
 
 
+def test_the_goodwill_the_subsidiary_has_already_is_not_added_again():
+    # the group's 468.2 on top of an equity that holds 467.84 already: only the difference is new
+    cash_part = part("Prosegur Cash", 761961, held="consolidated", share="0.8145", sub="lei:CASH", ident=2,
+                     amounts={"group_goodwill": 468200})
+    block = prosegur([cash_part])
+    assert round(block["parts"][0]["book"]["value"]) == 143554
+    cash = dict(CASH)
+    del cash["goodwill"]
+    book = prosegur([cash_part], cash=cash)["parts"][0]["book"]
+    assert book["value"] is None and "part_goodwill_not_known" in book["reason"]
+
+
 def small(rest, **lines):
     """Parts of 100 (value and books), a debt of 50 and a book value of the rest of ``rest``."""
     owner = dict(equity_attrib=50 + rest, minorities_bs=0, total_equity=50 + rest, cash=0, st_debt=0,
@@ -2802,7 +3202,8 @@ def test_a_sum_of_zero_or_less_has_no_discount():
                  lease_current=0, lease_noncurrent=0, ebit=1)
     block = parts.compute(grid(**owner), 2025,
                           [part("Own", 40, own=True), part("P", 5, carrying=5, ident=2)], {}, NONE, "EUR")
-    assert block["rows"]["discount"]["reason"] == "part_sum_not_positive" and block["shows_discount"]
+    assert block["rows"]["discount"]["reason"] == "part_sum_not_positive"
+    assert not block["shows_discount"]  # the rows of the rest are printed: it is all there is to read
 
 
 @pytest.mark.parametrize("who", ["owner", "sub"])
@@ -2860,7 +3261,7 @@ def test_without_a_valued_part_there_is_no_block():
 ```
 
 The figures of `test_prosegur_2025` use the values the records compute from the printed price of 0.63
-(761,961); Task 8 records the same and prints 762,0.
+(761,961); Task 9 records the same and prints 762,0.
 
 - [ ] **Step 2: see them fail**
 
@@ -2883,7 +3284,7 @@ from typing import Any
 
 from valor.calc import Grid, NotMeaningful, Val, calc, missing
 from valor.fx import FxBook, convert
-from valor.metrics.blocks import TOTAL_DEBT, TOTAL_LEASES, debt_holds_leases, financial_debt, leases, liquid
+from valor.metrics.blocks import TOTAL_DEBT, TOTAL_LEASES, financial_debt, leases, liquid
 from valor.metrics.real_estate import MINORITY_LIMIT, _minorities
 from valor.model import NOT_TAGGED, Flag, Status
 
@@ -2919,7 +3320,7 @@ def _debt(g: Grid, y: int) -> Val:
 def _bound(g: Grid, y: int) -> Decimal:
     """The line of an ``--at-most`` record of the year, which is counted as zero here; 0 without one."""
     entry = g.recorded(TOTAL_LEASES, y)
-    if entry is None or "at_most" not in entry or debt_holds_leases(g, y):
+    if entry is None or "at_most" not in entry:
         return ZERO
     return Decimal(entry["at_most"])
 
@@ -2927,8 +3328,6 @@ def _bound(g: Grid, y: int) -> Decimal:
 def _leases(g: Grid, y: int) -> Val:
     """The lease liabilities; a line nobody tagged and nobody recorded is a gap, never zero."""
     entry = g.recorded(TOTAL_LEASES, y)
-    if debt_holds_leases(g, y):
-        return Val(f"part_leases@{y}", ZERO, Status.OFFICIAL, flags=frozenset({Flag.JUDGEMENT}))
     if entry is not None and "at_most" not in entry:
         return leases(g, y)
     if entry is not None:
@@ -2990,9 +3389,10 @@ def _consolidated_book(entry: Mapping[str, Any], sub: Grid, sub_equity: Val, y: 
     if entry.get("created_by_group"):
         return calc(name, lambda eq: share * eq, sub_equity, flags=[Flag.JUDGEMENT])
     goodwill = entry["amounts"].get("group_goodwill")
-    if goodwill is None:
+    own = sub.v("goodwill", y)  # untagged is not zero: added on top it would be counted twice
+    if goodwill is None or own.value is None:
         return missing(name, f"part_goodwill_not_known@{y}")
-    return calc(name, lambda eq, own: share * eq + Decimal(goodwill) - own, sub_equity, sub.opt("goodwill", y),
+    return calc(name, lambda eq, inside: share * eq + Decimal(goodwill) - inside, sub_equity, own,
                 flags=[Flag.JUDGEMENT])
 
 
@@ -3052,8 +3452,8 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             book = _read("part_book", Decimal(amounts["carrying"]) - less)
         values.append(value)
         books.append(book)
-        rows.append({"id": entry["id"], "name": entry["name"], "method": entry["method"], "held": entry["held"],
-                     "share": amounts.get("share"), "price": amounts.get("price"),
+        rows.append({"id": entry["id"], "name": entry["name"], "method": entry["method"],
+                     "held": entry["held"], "share": amounts.get("share"), "price": amounts.get("price"),
                      "price_currency": entry["currency"], "value": value.as_dict(), "book": book.as_dict(),
                      "other_class": bool(entry.get("other_class"))})
 
@@ -3081,9 +3481,9 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
 
     small = (total.value is not None and book_rest.value is not None and total.value > 0
              and abs(book_rest.value) <= REST_LIMIT * total.value)
-    shows_discount = small or (total.value is not None and total.value <= 0)
-    discount = calc("parts_discount", _discount, cap, total) if shows_discount else missing(
-        "parts_discount", "part_rest_not_small")
+    negative = total.value is not None and total.value <= 0
+    discount = (calc("parts_discount", _discount, cap, total) if small or negative
+                else missing("parts_discount", "part_rest_not_small"))
     times = calc("parts_times", _times, paid, profit)
     consolidated = [e for e in valued if e["held"] == "consolidated"]
     figures = {"parts_value": parts_value, "parts_book": parts_book, "cap": cap, "debt_minorities": outside,
@@ -3091,7 +3491,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
                "discount": discount}
     return {"fiscal_year": y, "date": end.isoformat(), "currency": currency, "parts": rows,
             "rows": {name: value.as_dict() for name, value in figures.items()},
-            "shows_discount": shows_discount, "equity_from_total": from_total,
+            "shows_discount": small, "equity_from_total": from_total,
             "adjusted": _adjusted(own, consolidated)}
 ```
 
@@ -3142,11 +3542,52 @@ And in `DERIVED_NAMES_ES` (a gap inside a formula is printed as «falta <name>: 
     "parts_times": "las veces el resultado", "parts_discount": "el descuento o prima",
 ```
 
-Run the test that asks every derived name for a Spanish name and add the ones it lists.
+`tests/test_reasons.py` asks every derived name for a Spanish name (the block above has them) and pins the
+long sentence of every family whose cell text differs. Add to the end of `FAMILY_SENTENCES` there:
+
+```python
+    'part_debt_not_tagged': (
+        'falta una parte de la deuda financiera sin etiquetar: con la deuda total '
+        'anotada de su página se calcula'
+    ),
+    'part_leases_not_tagged': (
+        'faltan los pasivos por arrendamiento sin etiquetar: con su importe '
+        'anotado de su página se calculan'
+    ),
+    'total_leases_at_most_decides': (
+        'los arrendamientos no tienen importe propio y, según lo que sean, '
+        'el resultado cambia'
+    ),
+    'part_goodwill_not_known': (
+        'no se sabe cuánto fondo de comercio de la filial lleva el grupo'
+    ),
+    'part_equity_not_tagged': (
+        'el patrimonio de los propietarios no está etiquetado y hay minoritarios'
+    ),
+    'part_minorities_unknown': (
+        'no se sabe qué parte del patrimonio es de los minoritarios'
+    ),
+    'rest_minorities_too_large': (
+        'los minoritarios que quedan en el resto pasan del 5 % del patrimonio'
+    ),
+    'part_own_value_missing': (
+        'falta la capitalización de la sociedad al cierre, leída en su informe'
+    ),
+    'part_rest_profit_not_positive': (
+        'no aplicable: el resto del grupo no tiene resultado de '
+        'explotación positivo'
+    ),
+    'part_sum_not_positive': (
+        'no aplicable: la suma de las partes es cero o negativa'
+    ),
+    'part_rest_not_small': (
+        'el resto del grupo pesa demasiado para dar un descuento'
+    ),
+```
 
 - [ ] **Step 5: green, mutations, whole suite, commit**
 
-Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_formulas.py tests/test_no_commands_printed.py tests/test_report_baseline.py -q`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_formulas.py tests/test_no_commands_printed.py tests/test_reasons.py tests/test_report_baseline.py -q`
 Expected: PASS.
 
 ```bash
@@ -3192,34 +3633,44 @@ note = "an at-most line that decides the discount is taken as zero"
 [[mutation]]
 task = "sotp-7"
 file = "src/valor/metrics/parts.py"
-old = "return calc(name, lambda eq, own: share * eq + Decimal(goodwill) - own,"
-new = "return calc(name, lambda eq, own: share * eq + Decimal(goodwill),"
+old = "return calc(name, lambda eq, inside: share * eq + Decimal(goodwill) - inside,"
+new = "return calc(name, lambda eq, inside: share * eq + Decimal(goodwill),"
 tests = ["tests/test_parts_formulas.py"]
 note = "the subsidiary's own goodwill counted twice"
 
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "own = sub.v(\"goodwill\", y)"
+new = "own = sub.opt(\"goodwill\", y)"
+tests = ["tests/test_parts_formulas.py"]
+note = "an untagged goodwill of the subsidiary read as zero"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "\"shows_discount\": small,"
+new = "\"shows_discount\": small or negative,"
+tests = ["tests/test_parts_formulas.py"]
+note = "a negative sum hides the rows of the rest"
+```
 ---
 
-### Task 8: the table `sum_of_parts`, the run and the Prosegur acceptance
+### Task 8: what the closing lines say about the sum of the parts
 
 **Files:**
-- Modify: `src/valor/metrics/parts.py` (`signs`, `left`, `by_method`, `other_class_share`, `own_price`,
-  `outside`, `associates_in_rest`, `at_most`, the join of rows)
-- Modify: `src/valor/report.py` (`parts_tables`, `TABLE_ORDER`, `report_tables`)
-- Modify: `src/valor/cli.py` (`_grid`, `_parts_block`, `cmd_report_tables`)
-- Modify: `src/valor/references.py` (`parts.*`), `src/valor/runfile.py` (`REQUIRED_TABLES`,
-  `OPTIONAL_JUDGEMENT_KINDS`), `src/valor/auditcopy.py` (one condition)
-- Test: `tests/test_parts_acceptance.py` (new), `tests/test_parts_formulas.py` (join and `left`)
+- Modify: `src/valor/metrics/parts.py` (`signs`, `left`, `unnamed`, `by_method`, `other_class_share`,
+  `own_other_class`, `own_price`, `outside`, `associates_in_rest`, `at_most`, the join of rows)
+- Test: `tests/test_parts_formulas.py`
 
 **Interfaces:**
-- Consumes: Task 7 `compute`; Task 5 `group_parts_for`, `lender_for`; `analysis["company"]`,
-  `analysis["currency"]`, `analysis["fiscal_years"]`.
-- Produces: `analysis["parts"]` (only when there is a valued part of the latest year);
-  `run["judgements"]["group_parts"]` = `[{**GroupPart.as_entry(), "lender": str}]`; table `sum_of_parts`;
-  references `parts.sum`, `parts.paid_rest`, `parts.book_rest`, `parts.times`, `parts.discount`.
-  `compute(g, y, entries, subs, fx, currency, signs: Mapping[str, str] = {})` adds the keys `by_method`
-  (`{"market", "appraised", "stated"}` fractions as strings, or `None` with a gap), `other_class_share`,
-  `own_price`, `own_currency`, `outside` (names of the subsidiaries taken out), `left`
-  (`[{"line": "associates"|"financial"|"property", "amount": str}]`), `associates_in_rest`, `at_most`.
+- Consumes: Task 7 `compute`; Task 2 `stakes.financial_line`, `stakes.INVESTMENT_PROPERTY`.
+- Produces: `compute(g, y, entries, subs, fx, currency, signs: Mapping[str, str] = {})` adds the keys
+  `by_method` (`{"market", "appraised", "stated"}` fractions as strings, or `None` with a gap),
+  `other_class_share` (of the parts), `own_other_class` (bool: the company's own value), `own_price`,
+  `own_currency`, `outside` (names of the subsidiaries taken out), `left`
+  (`[{"line": "associates"|"financial"|"property", "amount": str}]`), `unnamed` (bool),
+  `associates_in_rest` (bool), `at_most` (bool), and `parts` holds twelve rows at most.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -3235,6 +3686,36 @@ def test_what_stays_in_the_books_of_the_rest_is_named():
     assert round(Decimal(block["by_method"]["market"]), 2) == Decimal("0.93")
 
 
+def test_a_stake_kept_at_fair_value_is_in_the_named_line():
+    signs = {"ifrs-full:OtherNoncurrentFinancialAssets": "5000", OCI_EQUITY: "172800"}
+    held = [part("Telefonica", 172812, carrying=172812, ident=3)]
+    block = parts.compute(grid(**OWNER), 2025, held, {}, NONE, "EUR", signs=signs)
+    assert block["left"] == [{"line": "financial", "amount": "4988"}] and not block["unnamed"]
+    assert parts.compute(grid(**OWNER), 2025, held, {}, NONE, "EUR")["unnamed"]
+
+
+def test_the_result_of_the_associates_is_mentioned_only_with_an_associate_part():
+    g = grid(**OWNER, associates_share=1000)
+    held = [part("Telefonica", 100, carrying=50, ident=3)]
+    assert not parts.compute(g, 2025, held, {}, NONE, "EUR")["associates_in_rest"]
+    held.append(part("Assoc", 100, held="associate", carrying=50, ident=9))
+    assert parts.compute(g, 2025, held, {}, NONE, "EUR")["associates_in_rest"]
+
+
+def test_another_class_of_share_in_a_part_and_in_the_company_itself():
+    entries = [part("Porsche AG", 50, carrying=10, ident=1, other_class="p. 257"),
+               part("Other", 50, carrying=10, ident=2),
+               part("Self", 100, own=True, ident=3, other_class="p. 13")]
+    block = parts.compute(grid(**OWNER), 2025, entries, {}, NONE, "EUR")
+    assert Decimal(block["other_class_share"]) == Decimal("0.5") and block["own_other_class"]
+
+
+def test_shares_of_the_class_that_is_quoted_say_nothing():
+    entries = [part("A", 50, carrying=10, ident=1), part("Self", 100, own=True, ident=3)]
+    block = parts.compute(grid(**OWNER), 2025, entries, {}, NONE, "EUR")
+    assert block["other_class_share"] is None and not block["own_other_class"]
+
+
 def test_no_more_than_twelve_rows():
     entries = [part(f"P{i}", 10 + i, carrying=1, ident=i) for i in range(14)]
     block = parts.compute(grid(**OWNER), 2025, entries, {}, NONE, "EUR")
@@ -3242,6 +3723,154 @@ def test_no_more_than_twelve_rows():
     assert block["parts"][-1]["value"]["value"] == 10 + 11 + 12
     assert block["rows"]["parts_value"]["value"] == sum(10 + i for i in range(14))
 ```
+
+Add `from valor.stakes import OCI_EQUITY` to the imports of the file.
+
+- [ ] **Step 2: see them fail**
+
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_formulas.py -q`
+Expected: FAIL, `TypeError` (`signs`) and `KeyError: 'left'`.
+
+- [ ] **Step 3: `metrics/parts.py`**
+
+```python
+MAX_ROWS = 12
+
+
+def _by_method(valued: Sequence[Mapping[str, Any]], values: Sequence[Val], total: Val) -> dict | None:
+    if not total.value:
+        return None
+    return {method: format(sum((v.value for e, v in zip(valued, values, strict=True)
+                                if e["method"] == method), ZERO) / total.value, "f") for method in VALUED}
+
+
+def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[str, str]) -> list[dict]:
+    """The balance lines that could hold a part, less what the records cover."""
+    held = Decimal(signs[INVESTMENT_PROPERTY]) if INVESTMENT_PROPERTY in signs else None
+    left = []
+    for line, kind, total in (("associates", "associate", g.v("associates_investments", y).value),
+                              ("financial", "financial", financial_line(signs)),
+                              ("property", "property", held)):
+        covered = sum((Decimal(e["amounts"]["carrying"]) - Decimal(e["amounts"].get("less", "0"))
+                       for e in valued if e["held"] == kind), ZERO)
+        if total is not None and total - covered > 0:
+            left.append({"line": line, "amount": format(total - covered, "f")})
+    return left
+
+
+def _joined(rows: list[dict], values: Sequence[Val], books: Sequence[Val]) -> list[dict]:
+    """Twelve rows at most: the smallest parts are joined."""
+    if len(rows) <= MAX_ROWS:
+        return rows
+    order = sorted(range(len(rows)), key=lambda i: values[i].value or ZERO, reverse=True)
+    keep = sorted(order[:MAX_ROWS - 1])
+    rest = sorted(order[MAX_ROWS - 1:])
+    other = {"id": None, "name": f"Otras partes ({len(rest)})", "method": "several", "held": None,
+             "share": None, "price": None, "price_currency": None,
+             "value": _sum("part_value", [values[i] for i in rest]).as_dict(),
+             "book": _sum("part_book", [books[i] for i in rest]).as_dict(),
+             "other_class": any(rows[i]["other_class"] for i in rest)}
+    return [rows[i] for i in keep] + [other]
+```
+
+`compute` gets `signs: Mapping[str, str] = MappingProxyType({})` and its returned dict gains:
+
+```python
+    other = sum((v.value for e, v in zip(valued, values, strict=True)
+                 if e.get("other_class") and v.value is not None), ZERO)
+    # and in the returned dict, "parts" changes and the other keys are new:
+            "parts": _joined(rows, values, books),
+            "by_method": _by_method(valued, values, parts_value),
+            "other_class_share": (format(other / parts_value.value, "f")
+                                  if other and parts_value.value else None),
+            "own_price": None if own is None else own["amounts"].get("price"),
+            "own_currency": None if own is None else own["currency"],
+            "own_other_class": bool(own and own.get("other_class")),
+            "unnamed": not signs,  # no line was read at fetch: what is left in them cannot be named
+            "outside": [e["name"] for e in consolidated], "left": _left(g, y, valued, signs),
+            "associates_in_rest": bool(g.v("associates_share", y).value)
+                                  and any(e["held"] == "associate" for e in valued),
+            "at_most": bool(low or high),
+```
+
+with `from types import MappingProxyType` and `from valor.stakes import INVESTMENT_PROPERTY,
+financial_line`.
+
+- [ ] **Step 4: green, ruff, mutations, commit**
+
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_formulas.py -q && .venv/bin/ruff check src tests`
+Expected: PASS.
+
+```bash
+git add src tests tools/mutations.toml
+git commit -m "feat: what the sum of the parts leaves in the books and on whose prices it rests"
+```
+
+**Mutations:**
+
+```toml
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "if total is not None and total - covered > 0:"
+new = "if total is not None:"
+tests = ["tests/test_parts_formulas.py"]
+note = "a covered line named as still in the books"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "if len(rows) <= MAX_ROWS:\n        return rows"
+new = "if True:\n        return rows"
+tests = ["tests/test_parts_formulas.py"]
+note = "a table of more than twelve parts"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "(\"financial\", \"financial\", financial_line(signs)),"
+new = "(\"financial\", \"financial\", None),"
+tests = ["tests/test_parts_formulas.py"]
+note = "the financial lines are not named"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "and any(e[\"held\"] == \"associate\" for e in valued),"
+new = "and True,"
+tests = ["tests/test_parts_formulas.py"]
+note = "a line about associates with no associate part"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "\"own_other_class\": bool(own and own.get(\"other_class\")),"
+new = "\"own_other_class\": False,"
+tests = ["tests/test_parts_formulas.py"]
+note = "another class in the company's own value is not said"
+```
+
+---
+
+### Task 9: the table `sum_of_parts`, the run and the Prosegur acceptance
+
+**Files:**
+- Modify: `src/valor/report.py` (`parts_tables`, `TABLE_ORDER`, `report_tables`)
+- Modify: `src/valor/cli.py` (`_grid`, `_parts_block`, `cmd_report_tables`)
+- Modify: `src/valor/references.py` (`parts.*`), `src/valor/runfile.py` (`REQUIRED_TABLES`,
+  `OPTIONAL_JUDGEMENT_KINDS`), `src/valor/auditcopy.py` (one condition)
+- Modify: `tests/test_report.py` (`PROPERTY_TABLES`), `tests/test_run_judgements.py` (the pinned list `every`
+  gains `"group_parts"` after `"printed_measures"`)
+- Test: `tests/test_parts_acceptance.py` (new)
+
+**Interfaces:**
+- Consumes: Tasks 7 and 8 `compute`; Task 5 `group_parts_for`, `lender_for`; `analysis["company"]`,
+  `analysis["currency"]`, `analysis["fiscal_years"]`.
+- Produces: `analysis["parts"]` (only when there is a valued part of the latest year);
+  `run["judgements"]["group_parts"]` = `[{**GroupPart.as_entry(), "lender": str}]`; table `sum_of_parts`;
+  references `parts.sum`, `parts.paid_rest`, `parts.book_rest`, `parts.times`, `parts.discount`.
+
+- [ ] **Step 1: write the failing test**
 
 `tests/test_parts_acceptance.py`, case 1 of the spec from the command line:
 
@@ -3254,11 +3883,12 @@ import json
 import pytest
 from esef_support import fact, filing_item, page, xbrl_json, year
 from pdf_support import make_pdf
-from test_esef_client import seed_cache
 from test_printed import page as pdf_page
 
 from valor.cli import main
-from valor.esef.client import URL_FILINGS  # take both from the imports of tests/test_realestate.py
+from valor.esef.client import BASE as REGISTER
+from valor.esef.client import URL_FILINGS
+from valor.http import seed_cache
 from valor.tablesyntax import open_tag
 
 PSG = "529900PROSEGURTEST08"
@@ -3327,14 +3957,19 @@ def run(capsys, root, *argv):
     return out
 
 
+def seed(capsys, root, lei, facts):
+    """The filing of ``lei`` in the cache, and fetched."""
+    item = filing_item(END, lei=lei)
+    seed_cache(root / "cache", URL_FILINGS.format(lei=lei), page([item]), "2026-10-31")
+    seed_cache(root / "cache", REGISTER + item["attributes"]["json_url"], xbrl_json(facts),
+               "2026-10-31")
+    run(capsys, root, "fetch", lei)
+
+
 @pytest.fixture
 def world(capsys, tmp_path):
     for lei, facts in ((PSG, GROUP), (CASH, SUBSIDIARY)):
-        item = filing_item(END, lei=lei)
-        seed_cache(tmp_path / "cache", URL_FILINGS.format(lei=lei), page([item]), "2026-10-31")
-        seed_cache(tmp_path / "cache", "https://filings.xbrl.org" + item["attributes"]["json_url"],
-                   xbrl_json(facts), "2026-10-31")
-        run(capsys, tmp_path, "fetch", lei)
+        seed(capsys, tmp_path, lei, facts)
     pdf = str(make_pdf(tmp_path / "passages.pdf", PAGES))
     for lei, debt, label in ((PSG, "2,646,812", "the group"), (CASH, "1,804,352", "Prosegur Cash")):
         run(capsys, tmp_path, "printed-measure", lei, "--measure", "total_debt", "--fiscal-year", "2025",
@@ -3394,8 +4029,8 @@ def test_prosegur_2025_gets_its_table(capsys, world):
                  "(EBITA ajustado) sería de 118,5"):
         assert text in table, text
     assert "Descuento" not in table
-    for name in ("summary_figures", "overrides"):  # nothing else moves
-        assert name in out["tables"]
+    for name, text in before["tables"].items():  # nothing else moves: only the sources gain the PDF
+        assert name == "sources" or out["tables"][name] == text, name
     written = json.loads((root / "run.json").read_text(encoding="utf-8"))
     assert [e["name"] for e in written["judgements"]["group_parts"]][1] == "Prosegur Cash"
     assert written["judgements"]["group_parts"][0]["lender"] == "none"
@@ -3403,83 +4038,22 @@ def test_prosegur_2025_gets_its_table(capsys, world):
     assert written["references"]["parts.times"]["values"]["current"]["text"].startswith("10,0")
 ```
 
-- [ ] **Step 2: see them fail**
+- [ ] **Step 2: see it fail**
 
-Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_acceptance.py tests/test_parts_formulas.py -q`
-Expected: FAIL, `KeyError: 'sum_of_parts'` and `KeyError: 'left'`.
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_acceptance.py -q`
+Expected: FAIL, `KeyError: 'sum_of_parts'`.
 If the fetch or the records fail instead, the synthetic data is at fault: mend the test, not the engine.
 
-- [ ] **Step 3: `metrics/parts.py`**
-
-```python
-MAX_ROWS = 12
-
-
-def _by_method(valued: Sequence[Mapping[str, Any]], values: Sequence[Val], total: Val) -> dict | None:
-    if not total.value:
-        return None
-    return {method: format(sum((v.value for e, v in zip(valued, values, strict=True)
-                                if e["method"] == method), ZERO) / total.value, "f") for method in VALUED}
-
-
-def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[str, str]) -> list[dict]:
-    """The balance lines that could hold a part, less what the records cover."""
-    financial = next((Decimal(signs[c]) for c in FINANCIAL_NONCURRENT if c in signs), None)
-    held = Decimal(signs[INVESTMENT_PROPERTY]) if INVESTMENT_PROPERTY in signs else None
-    left = []
-    for line, kind, total in (("associates", "associate", g.v("associates_investments", y).value),
-                              ("financial", "financial", financial), ("property", "property", held)):
-        covered = sum((Decimal(e["amounts"]["carrying"]) - Decimal(e["amounts"].get("less", "0"))
-                       for e in valued if e["held"] == kind), ZERO)
-        if total is not None and total - covered > 0:
-            left.append({"line": line, "amount": format(total - covered, "f")})
-    return left
-
-
-def _joined(rows: list[dict], values: Sequence[Val], books: Sequence[Val]) -> list[dict]:
-    """Twelve rows at most: the smallest parts are joined."""
-    if len(rows) <= MAX_ROWS:
-        return rows
-    order = sorted(range(len(rows)), key=lambda i: values[i].value or ZERO, reverse=True)
-    keep = sorted(order[:MAX_ROWS - 1])
-    rest = sorted(order[MAX_ROWS - 1:])
-    other = {"id": None, "name": f"Otras partes ({len(rest)})", "method": "several", "held": None,
-             "share": None, "price": None, "price_currency": None,
-             "value": _sum("part_value", [values[i] for i in rest]).as_dict(),
-             "book": _sum("part_book", [books[i] for i in rest]).as_dict(),
-             "other_class": any(rows[i]["other_class"] for i in rest)}
-    return [rows[i] for i in keep] + [other]
-```
-
-`compute` gets `signs: Mapping[str, str] = MappingProxyType({})` and its returned dict gains:
-
-```python
-    other = sum((v.value for e, v in zip(valued, values, strict=True)
-                 if e.get("other_class") and v.value is not None), ZERO)
-    # and in the returned dict, "parts" changes and the other keys are new:
-            "parts": _joined(rows, values, books),
-            "by_method": _by_method(valued, values, parts_value),
-            "other_class_share": (format(other / parts_value.value, "f")
-                                  if other and parts_value.value else None),
-            "own_price": None if own is None else own["amounts"].get("price"),
-            "own_currency": None if own is None else own["currency"],
-            "outside": [e["name"] for e in consolidated], "left": _left(g, y, valued, signs),
-            "associates_in_rest": bool(g.v("associates_share", y).value),
-            "at_most": bool(low or high),
-```
-
-with `from types import MappingProxyType` and `from valor.stakes import FINANCIAL_NONCURRENT,
-INVESTMENT_PROPERTY`.
-
-- [ ] **Step 4: `report.py`**
+- [ ] **Step 3: `report.py`**
 
 After `price_discount_tables`:
 
 ```python
 # ---- the sum of the parts -------------------------------------------------------------------
 
-PARTS_NOTICE = ("Es una cuenta con cifras publicadas y precios del día del cierre. No dice lo que vale la "
-                "acción ni lo que debería valer. El descuento de una sociedad de cartera puede durar siempre.")
+PARTS_NOTICE = ("Es una cuenta con cifras publicadas y precios del día del cierre. No dice lo que vale "
+                "la acción ni lo que debería valer. El descuento de una sociedad de cartera puede durar "
+                "siempre.")
 PART_METHODS = {"market": "Precio de cierre", "appraised": "Tasación independiente",
                 "stated": "Valor declarado por la empresa", "several": "Varias"}
 PART_LINES = {"associates": "participaciones por puesta en equivalencia",
@@ -3533,7 +4107,7 @@ def parts_tables(analysis: dict[str, Any]) -> dict[str, str]:
         rows += [["Resultado de explotación del resto", "Cuentas de los dos" if outside else "Cuentas", "",
                   money(cells["profit"])],
                  ["Veces ese resultado", "", "", figure(cells["times"], "times", notes)]]
-    day = date.fromisoformat(block["date"]).strftime("%d-%m-%Y")
+    day = "-".join(reversed(block["date"].split("-")))
     return {"sum_of_parts": table(
         "sum_of_parts", "Las partes y lo que el precio paga por el resto",
         [f"{day}, M {currency}", "Cómo se valora", "En libros", "Valor"], rows, notes,
@@ -3565,12 +4139,17 @@ def _parts_lines(block: dict[str, Any]) -> list[str]:
                       f"{spanish(Decimal(adjusted['value']) / MILLION, 1)}.")
     if result:
         lines.append(" ".join(result))
+    if block["unnamed"]:
+        lines.append("Las cuentas leídas no dan las líneas de activos financieros ni de inversiones "
+                     "inmobiliarias: lo que quede de ellas dentro del resto no se puede nombrar.")
     if block["associates_in_rest"]:
-        lines.append("El resultado de las participadas por puesta en equivalencia está dentro del "
-                     "resultado del resto.")
+        lines.append("Las partes asociadas se restan del precio; su resultado puede seguir en el resultado "
+                     "de explotación del resto, si las cuentas lo incluyen en él.")
     if block["other_class_share"]:
         lines.append(f"El {_share_text(block['other_class_share'])} % del valor de las partes descansa en el "
                      "precio de otra clase de acción.")
+    if block["own_other_class"]:
+        lines.append("La capitalización de la sociedad usa el precio de otra clase de acción.")
     if block["equity_from_total"]:
         lines.append("El patrimonio es el total: la empresa no etiqueta minoritarios (criterio).")
     if block["at_most"]:
@@ -3582,10 +4161,17 @@ def _parts_lines(block: dict[str, Any]) -> list[str]:
 ```
 
 `TABLE_ORDER` gets `"sum_of_parts"` right after `"price_discount"`, and `report_tables` adds
-`**parts_tables(analysis)` after `**price_discount_tables(analysis)`. Import `date` from `datetime` if
-`report.py` does not have it.
+`**parts_tables(analysis)` after `**price_discount_tables(analysis)`. The line of `report_tables` passes
+110 columns: wrap it.
 
-- [ ] **Step 5: the command**
+In `tests/test_report.py` (line 1580), the sum of the parts is one more table that only some companies get:
+
+```python
+PROPERTY_TABLES = ("metrics_real_estate", "printed_measures", "price_discount",
+                   "sum_of_parts")  # only for a property company, or one with parts recorded
+```
+
+- [ ] **Step 4: the command**
 
 In `cli.py`:
 
@@ -3599,7 +4185,7 @@ def _grid(ctx: Context, company: Company) -> Grid:
 
 def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
                  records: Sequence[parts.GroupPart]) -> dict[str, Any] | None:
-    """The sum of the parts of the latest year, or ``None``: with the subsidiaries of its consolidated parts."""
+    """The sum of the parts of the latest year, or ``None``, with its consolidated subsidiaries."""
     y = max(analysis["fiscal_years"])
     used = [r for r in records if r.fiscal_year == y]
     if not used:
@@ -3627,16 +4213,19 @@ def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
                    if "parts" in analysis and r.fiscal_year == analysis["parts"]["fiscal_year"]]
 ```
 
-`group_parts` joins the list given to `_with_count_pdfs`, and `judgements` gets:
+`group_parts` joins the list given to `_with_count_pdfs` (`[*counts, *owns, *printed, *group_parts]`, on two
+lines), and `judgements` gets the key only when there are parts, so that the run file of a company with no
+records stays as it was:
 
 ```python
-                            "group_parts": [{**r.as_entry(), "lender": analysis["parts"]["lender"]}
-                                            for r in group_parts],
+                            "printed_measures": [_measure_judgement(r) for r in printed],
+                            **({"group_parts": [{**r.as_entry(), "lender": analysis["parts"]["lender"]}
+                                                for r in group_parts]} if group_parts else {})},
 ```
 
-- [ ] **Step 6: references, run file, audit copy**
+- [ ] **Step 5: references, run file, audit copy**
 
-`references.build_references`, after the market rows:
+`references.build_references`, after the loop over `market_rows` and before the `graham.` entries:
 
 ```python
     if parts_block := analysis.get("parts"):
@@ -3654,12 +4243,12 @@ def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
 `runfile.py`: `REQUIRED_TABLES = ("summary_figures", "overrides", "sum_of_parts")` (a table is required only
 when the run has it) and `OPTIONAL_JUDGEMENT_KINDS = ("company_kind", "printed_measures", "group_parts")`.
 `auditcopy.py`, in the rewrite of the judgements, `key != "printed_measures"` becomes
-`key not in ("printed_measures", "group_parts")`.
+`key not in ("printed_measures", "group_parts")` (wrap the line: it passes 110 columns).
 
-- [ ] **Step 7: green, mutations, whole suite, commit**
+- [ ] **Step 6: green, ruff, mutations, commit**
 
-Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_acceptance.py tests/test_parts_formulas.py tests/test_report_baseline.py tests/test_runfile.py tests/test_references.py tests/test_auditcopy.py tests/test_notecheck.py -q`
-(use the real names of those test files). Expected: PASS, the baseline byte for byte.
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_parts_acceptance.py tests/test_parts_formulas.py tests/test_report.py tests/test_report_baseline.py tests/test_runfile_bytes.py tests/test_run_judgements.py tests/test_references.py tests/test_audit_copy.py tests/test_notecheck.py -q && .venv/bin/ruff check src tests`
+Expected: PASS, the baseline byte for byte.
 
 ```bash
 git add src tests tools/mutations.toml
@@ -3670,7 +4259,7 @@ git commit -m "feat: the table of the parts and what the price pays for the rest
 
 ```toml
 [[mutation]]
-task = "sotp-8"
+task = "sotp-9"
 file = "src/valor/report.py"
 old = "if block[\"shows_discount\"]:\n        rows += [[\"Suma de las partes\""
 new = "if True:\n        rows += [[\"Suma de las partes\""
@@ -3678,32 +4267,17 @@ tests = ["tests/test_parts_acceptance.py"]
 note = "a discount printed over a large rest"
 
 [[mutation]]
-task = "sotp-8"
+task = "sotp-9"
 file = "src/valor/cli.py"
 old = "for ref in sorted({r.from_company for r in used if r.from_company})}"
 new = "for ref in ()}"
 tests = ["tests/test_parts_acceptance.py"]
 note = "the subsidiary is not read"
-
-[[mutation]]
-task = "sotp-8"
-file = "src/valor/metrics/parts.py"
-old = "if total is not None and total - covered > 0:"
-new = "if total is not None:"
-tests = ["tests/test_parts_formulas.py"]
-note = "a covered line named as still in the books"
-
-[[mutation]]
-task = "sotp-8"
-file = "src/valor/metrics/parts.py"
-old = "if len(rows) <= MAX_ROWS:\n        return rows"
-new = "if True:\n        return rows"
-tests = ["tests/test_parts_formulas.py"]
-note = "a table of more than twelve parts"
+```
 
 ---
 
-### Task 9: what the note owes for its parts
+### Task 10: what the note owes for its parts
 
 **Files:**
 - Modify: `src/valor/judgements.py` (`KEYS`, `keys_of`, `check`)
@@ -3714,12 +4288,15 @@ note = "a table of more than twelve parts"
 - Test: `tests/test_parts_note.py` (new), `tests/test_check_delivery.py`
 
 **Interfaces:**
-- Consumes: Task 8 `run["judgements"]["group_parts"]` (entries with `id` and `lender`).
+- Consumes: Task 9 `run["judgements"]["group_parts"]` (entries with `id` and `lender`).
 - Produces: judgement key `partes.valoracion` (`favorable|desfavorable|mixta|no_lo_se`); findings
   `parts_heading_missing` (rule 1) and `judgement_lender_disagrees` (rule 7); heading constant
   `notecheck.PARTS_HEADING`.
 
 - [ ] **Step 1: write the failing tests**
+
+`check-pdf` needs no change: it already reports `table_split` for every table that is not in
+`printlook.FLOWING`, and `sum_of_parts` is not in it.
 
 `tests/test_parts_note.py`:
 
@@ -3773,12 +4350,6 @@ def test_the_note_carries_the_heading_of_the_parts():
     assert "parts_heading_missing" in findings(f"<!-- {HEADING} -->\n", run_with())
     assert "parts_heading_missing" not in findings(f"{HEADING}\n\nTexto.\n", run_with())
     assert "parts_heading_missing" not in findings("Texto.\n", {})
-
-
-def test_the_table_of_the_parts_stays_on_one_page():
-    from valor.printlook import FLOWING
-
-    assert "sum_of_parts" not in FLOWING  # so ``check-pdf`` reports ``table_split``
 ```
 
 Append to `tests/test_check_delivery.py`:
@@ -3786,6 +4357,8 @@ Append to `tests/test_check_delivery.py`:
 ```python
 @pytest.mark.parametrize("phrase", [
     "Prosegur valdría 3 € por acción.", "La acción vale 3,50 euros por acción.",
+    "Prosegur valdría 3 €/acción.", "La acción vale 3,5 EUR / acción.",
+    "El valor razonable de la acción es de 3 €.",
     "Debería valer unos 3 € por acción.", "Hay un potencial alcista.",
     "Un recorrido de revalorización.", "Un potencial del 30 % de revalorización.", "There is upside.",
     "El valor intrínseco de la acción es mayor.", "Su valor justo por acción."])
@@ -3796,7 +4369,10 @@ def test_a_value_per_share_of_the_sum_of_the_parts_is_a_verdict(analysis, phrase
 
 @pytest.mark.parametrize("phrase", [
     "La marca vale mucho para sus clientes.", "Cada acción vale un voto.",
-    "El potencial de la cartera depende de las rentas.", "Las partes no dicen lo que vale la acción."])
+    "El potencial de la cartera depende de las rentas.", "Las partes no dicen lo que vale la acción.",
+    "El dividendo fue de 0,20 €/acción.",
+    "El valor razonable de la acción en la fecha de concesión fue de 2,10 €.",
+    "En el plan de retribución en acciones se usa un valor razonable de la acción de 2,10 €."])
 def test_the_new_phrases_leave_ordinary_prose_alone(analysis, phrase):
     assert template_gap(analysis, lambda t: t.replace("Datos de la SEC.", phrase, 1)) == [], phrase
 ```
@@ -3881,12 +4457,40 @@ In `delivery.py`, before the closing `)\b` of `VERDICT` add:
 ```python
     # a value per share, or the room left to it (spec of the sum of the parts, E)
     r"|(?:valen?|valdr[íi]an?|deber[íi]an?\s+valer)\b[^.\n]{0,30}?\d[\d.,]*[^.\n]{0,20}?"
-    r"\bpor\s+(?:cada\s+)?acci[óo]n"
+    r"(?:\bpor\s+(?:cada\s+)?acci[óo]n|(?:€|\beuros?|\bEUR)\s*/\s*acci[óo]n)"
     r"|(?:potencial|recorrido)(?:\s+del?\s+\d[\d.,]*\s*%)?\s+(?:alcista|de\s+revalorizaci[óo]n)|upside"
     r"|valor\s+(?:justo|razonable|intr[íi]nseco)\s+(?:de\s+la\s+acci[óo]n|por\s+acci[óo]n)"
 ```
 
-(`[\d.,]*` takes the decimals, so `[^.\n]` does not stop inside «3.50».) Add `parts_heading_missing` and
+(`[\d.,]*` takes the decimals, so `[^.\n]` does not stop inside «3.50».)
+
+The fair value of a share at the grant date is an accounting figure of a payment in shares, not a verdict.
+Beside `VERDICT`:
+
+```python
+SHARE_PAYMENT = re.compile(
+    r"(?i)concesi[óo]n|(?:pagos?|retribuci[óo]n|remuneraci[óo]n)\s+(?:basad[oa]s?\s+)?en\s+acciones"
+    r"|opciones\s+sobre\s+acciones|share[- ]based")
+SENTENCE_END = re.compile(r"\.(?=\s)|\n[ \t]*\n")
+
+
+def _grant_value(text: str, found: re.Match[str]) -> bool:
+    """Is this «valor razonable de la acción» said in a sentence about a payment in shares?"""
+    if "razonable" not in found[0].lower():
+        return False
+    start = max((m.end() for m in SENTENCE_END.finditer(text, 0, found.start())), default=0)
+    end = SENTENCE_END.search(text, found.end())
+    return bool(SHARE_PAYMENT.search(text[start:end.start() if end else len(text)]))
+```
+
+and in `check_template`, the first statement of the loop `for m in VERDICT.finditer(stated):` is
+
+```python
+        if _grant_value(stated, m):
+            continue
+```
+
+Add `parts_heading_missing` and
 `judgement_lender_disagrees` to the codes of the note findings in `contract.toml` (the list that holds
 `table_required`).
 
@@ -3904,7 +4508,7 @@ git commit -m "feat: what a note with parts must carry, and no value per share i
 
 ```toml
 [[mutation]]
-task = "sotp-9"
+task = "sotp-10"
 file = "src/valor/judgements.py"
 old = "and found.value != LENDER_VALUE[lender]):"
 new = "and False):"
@@ -3912,7 +4516,7 @@ tests = ["tests/test_parts_note.py"]
 note = "a note that says the group does not lend, against the record"
 
 [[mutation]]
-task = "sotp-9"
+task = "sotp-10"
 file = "src/valor/notecheck.py"
 old = "if not any(not live.in_comment(m.start()) for m in PARTS_HEADING.finditer(live.original)):"
 new = "if not PARTS_HEADING.search(live.original) and False:"
@@ -3920,32 +4524,55 @@ tests = ["tests/test_parts_note.py"]
 note = "the parts with no heading"
 
 [[mutation]]
-task = "sotp-9"
+task = "sotp-10"
 file = "src/valor/delivery.py"
-old = "r\"\\bpor\\s+(?:cada\\s+)?acci[óo]n\""
-new = "r\"\\bpor\\s+(?:cada\\s+)?accionista\""
+old = "\\bpor\\s+(?:cada\\s+)?acci[óo]n|(?:€"
+new = "\\bpor\\s+(?:cada\\s+)?accionista|(?:€"
 tests = ["tests/test_check_delivery.py"]
 note = "a value per share gets through"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "\\s*/\\s*acci[óo]n)"
+new = "\\s*//\\s*acci[óo]n)"
+tests = ["tests/test_check_delivery.py"]
+note = "a value per share written with a slash gets through"
+
+[[mutation]]
+task = "sotp-10"
+file = "src/valor/delivery.py"
+old = "return bool(SHARE_PAYMENT.search("
+new = "return False and bool(SHARE_PAYMENT.search("
+tests = ["tests/test_check_delivery.py"]
+note = "the fair value at the grant of a payment in shares refused as a verdict"
 ```
 
 ---
 
-### Task 10: the three questions about the parts, and what the auditors can read
+### Task 11: the three questions about the parts, and what the auditors can read
 
 **Files:**
 - Modify: `src/valor/interrogation.py`, `src/valor/judgebrief.py`, `src/valor/auditcopy.py`
 - Modify: `src/valor/cli.py` (`cmd_report_tables`: the filings of the subsidiaries join the run's documents)
-- Modify: `plugin/agents/value-judge.md`, `plugin/skills/value-analyst/contract.toml`
+- Modify: `src/valor/runfile.py` (`removed_group_parts`)
+- Modify: `plugin/agents/value-judge.md`, `plugin/agents/value-auditor-{fable,opus,sonnet}.md`,
+  `plugin/skills/value-analyst/contract.toml`
+- Modify: `tests/test_skill_agents.py` (the sentence of the new kind)
 - Test: `tests/test_interrogation_parts.py` (new), `tests/test_parts_acceptance.py`
 
 `auditcollect.py` and `auditreturn.py` need no change: they read `FROZEN`, `MANDATORY_KINDS` and `asked_about`.
 
 **Interfaces:**
-- Consumes: Task 8 `run["judgements"]["group_parts"]` (entries of `GroupPart.as_entry`, so with `id`, `name`,
+- Consumes: Task 9 `run["judgements"]["group_parts"]` (entries of `GroupPart.as_entry`, so with `id`, `name`,
   `method`, `value`, `currency`, `fiscal_year`, `figures`, `definition_page`, `other_class_page`,
   `created_by_group_page`, `settled_by`, `pdf_path`, `pdf_sha256`).
 - Produces: mandatory kind `group_parts` with ids 1, 2, 3 (turns B, C, A); page source `group-part-<id>`;
-  codes `group_part_not_asked`, `group_part_not_removed`.
+  codes `group_part_not_asked`, `group_part_not_removed`; `run["removed_group_parts"]` (the removed records,
+  `GroupPart.as_entry`, only when there are any).
+
+A part that falls is removed, and the answers already judged cannot be rewritten: without the removed records
+in the run, a `parts.*` figure or a page of that part would be `evidence_not_backed` for ever.
 
 The spec says «a fourth group, `parts`, at the end of `GROUPS`, asked once». `GROUPS` are the groups of the
 printed measures, one question each, and this one has three questions about another kind of record: it is a
@@ -3960,11 +4587,11 @@ mandatory kind of its own, `group_parts`, whose ids are the three questions (dec
 
 from interrogation_support import question, record
 
+from valor import interrogation, verbatim
 from valor.interrogation import (
     MANDATORY_KINDS,
     MAX_QUESTIONS,
     asked_about,
-    check_finals,
     check_structure,
     cited_pages,
     mandatory_items,
@@ -4024,16 +4651,22 @@ def test_the_pages_of_a_part_are_all_it_cites_in_the_report():
     assert cited_pages(part) == [2, 7]  # «issued» is a page of the second PDF, not of the report
 
 
-def finals(questions, run):
-    return [p.code for p in check_finals(record(questions=questions), run)[1]]
+def removal(monkeypatch, tmp_path, questions, run):
+    """What ``check_record`` asks of the run: the earlier steps, tested elsewhere, pass."""
+    for module, name in ((interrogation, "check_structure"), (interrogation, "check_answers"),
+                         (verbatim, "check_verbatim")):
+        monkeypatch.setattr(module, name, lambda *a: [])
+    note = "## 10. Lo que no sé\n\nLa parte no se sostiene.\n"
+    found = interrogation.check_record(record(questions=questions), run, note, "", tmp_path)[1]
+    return [p.code for p in found]
 
 
-def test_a_part_the_judge_does_not_support_is_removed():
+def test_a_part_the_judge_does_not_support_is_removed(monkeypatch, tmp_path):
     bad = [{"answer": "a", "outcome": "sostenida", "verdict": "no_respaldada", "reason": "r",
             "falls": [2], "evidence": []}]
     first = parts_question(1, rounds=bad * 2, withdrawn="La parte no se sostiene.")
-    assert "group_part_not_removed" in finals([first], run_of(*ASKED))
-    assert "group_part_not_removed" not in finals([first], run_of(1))
+    assert "group_part_not_removed" in removal(monkeypatch, tmp_path, [first], run_of(*ASKED))
+    assert "group_part_not_removed" not in removal(monkeypatch, tmp_path, [first], run_of(1))
 
 
 def test_the_parts_that_fell_move_no_share_count():
@@ -4050,25 +4683,75 @@ def test_the_parts_that_fell_move_no_share_count():
 
 (Give the rounds the fields `check_shape` asks, as `interrogation_support.question` builds them.)
 
-In `tests/test_parts_acceptance.py`, after `test_prosegur_2025_gets_its_table`:
+And, in the same file, the answers already judged once a part is gone (`sha256_file` and `_evidence_problem`
+added to the imports, from `valor.runfile` and `valor.interrogation`):
+
+```python
+def test_a_figure_of_the_table_that_went_with_its_parts_still_backs_an_answer(tmp_path):
+    item = {"kind": "valor", "ref": "parts.times"}
+    run = {"references": {}, "judgements": {}}
+    assert _evidence_problem(item, run, tmp_path, {})  # never there: refused
+    assert _evidence_problem(item, {**run, "removed_group_parts": [entry(1)]}, tmp_path, {}) is None
+    other = {"kind": "valor", "ref": "revenue", "year": 2025}
+    assert _evidence_problem(other, {**run, "removed_group_parts": [entry(1)]}, tmp_path, {})
+
+
+def test_the_page_of_a_removed_part_still_backs_a_quotation(tmp_path):
+    page = tmp_path / "group-part-1.txt"
+    page.write_text("[PDF p. 5]\nShares of the part in issue at the close of the year 1,000,000\n",
+                    encoding="utf-8")
+    old = entry(1, text_path=str(page), text_sha256=sha256_file(page))
+    item = {"kind": "cita", "source": "group-part-1", "locator": "",
+            "quote": "Shares of the part in issue at the close"}
+    run = {"references": {}, "judgements": {}, "documents": [], "snapshots": [], "removed_group_parts": [old]}
+    assert _evidence_problem(item, run, tmp_path, {"_scratch": str(tmp_path)}) is None
+```
+
+In `tests/test_parts_acceptance.py`, after `test_prosegur_2025_gets_its_table` (the imports gain
+`from valor.runfile import sha256_file` and `from valor.store import Document, Store`):
 
 ```python
 def test_the_copy_of_the_auditors_holds_the_pages_of_each_part_and_the_subsidiary(capsys, world):
     root, pdf = world
     parts_of_prosegur(capsys, root, pdf)
-    run(capsys, root, "report-tables", PSG, "--run", str(root / "run.json"))
-    written = json.loads((root / "run.json").read_text(encoding="utf-8"))
-    assert any(CASH in d["url"] for d in written["documents"])
-    note = root / "note.md"
-    note.write_text("# Nota\n\n" + written["tables"]["sum_of_parts"] + "\n", encoding="utf-8")
-    run(capsys, root, "audit-copy", str(note), str(root / "run.json"), "--out", str(root / "copy"),
+    report = root / "cash-annual-report.txt"  # a filing of the subsidiary, as `valor documents` stores one
+    report.write_text("Annual report of Prosegur Cash\n", encoding="utf-8")
+    url = "https://example.com/cash-annual-report.xhtml"
+    store = Store(root / "valor.sqlite")
+    store.upsert_document(Document(url, f"lei:{CASH}", "web", str(report), str(report),
+                                   sha256_file(report), "2026-10-31"))
+    store.close()
+    folder = root / "analysis"  # the copy goes outside the folder of the note
+    run(capsys, root, "report-tables", PSG, "--run", str(folder / "run.json"))
+    written = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    assert url in [d["url"] for d in written["documents"]]
+    note = folder / "note.md"
+    note.write_text("{{valor-table:summary_figures}}\n\n### Las partes y lo que paga el precio\n\n"
+                    "{{valor-table:sum_of_parts}}\n", encoding="utf-8")
+    for command in ("render-note", "check-note"):  # the copy asks for a note that passed
+        run(capsys, root, command, str(note), str(folder / "run.json"))
+    run(capsys, root, "audit-copy", str(note), str(folder / "run.json"), "--out", str(root / "copy"),
         "--store", str(root / "valor.sqlite"))
     pages = (root / "copy" / "sources" / "group-part-1.txt").read_text(encoding="utf-8")
     assert "545,026,866" in pages
     assert str(root / "passages.pdf") not in (root / "copy" / "run.json").read_text(encoding="utf-8")
 ```
 
-(Take the arguments of `audit-copy` from `tests/test_auditcopy.py`, and the file names of the copy too.)
+(Take the arguments of `audit-copy` from `tests/test_audit_copy.py`, and the file names of the copy too.)
+
+And in the same file:
+
+```python
+def test_a_removed_part_leaves_the_table_and_stays_in_the_run(capsys, world):
+    root, pdf = world
+    parts_of_prosegur(capsys, root, pdf)
+    for ident in (1, 2, 3, 4):
+        run(capsys, root, "group-part", PSG, "remove", str(ident))
+    out = run(capsys, root, "report-tables", PSG, "--run", str(root / "run.json"))
+    assert "sum_of_parts" not in out["tables"]
+    written = json.loads((root / "run.json").read_text(encoding="utf-8"))
+    assert [e["id"] for e in written["removed_group_parts"]] == [1, 2, 3, 4]
+```
 
 - [ ] **Step 2: see them fail**
 
@@ -4175,8 +4858,8 @@ the printed measures, whose ids are another series:
 
 `SHOWN_KIND["group_parts"] = "las partes"`; `REMOVE_COMMAND["group_parts"] = "valor group-part <company>
 remove"`; `NOT_REMOVED["group_parts"] = "group_part_not_removed"`; `CITED_PAGES["group-part"] = "la página
-citada para una parte"`; `PAGE_SOURCES["group-part"] = "group_parts"`. In `check_finals`'s loop, before the
-`printed_measures` branch:
+citada para una parte"`; `PAGE_SOURCES["group-part"] = "group_parts"`. In the last loop of `check_record` (the one
+that calls `_still_recorded`), before the `printed_measures` branch:
 
 ```python
         if item and item["kind"] == "group_parts":
@@ -4267,12 +4950,90 @@ its report):
                     documents.append(found)
 ```
 
+**The removed records.** In `cli.cmd_report_tables`, the records are read with the removed ones and only the
+active ones make the block:
+
+```python
+    all_parts = parts.group_parts_for(ctx.store, company.company_id, include_removed=True)
+    records_of_parts = [r for r in all_parts if r.removed_at is None]
+```
+
+and `made_run = build_run(...)` gets, after `removed_measures=...`,
+`removed_group_parts=[r.as_entry() for r in all_parts if r.removed_at is not None],` (the call has the name the
+code gives it). In `runfile.py`, the function that builds the run takes
+`removed_group_parts: list[dict[str, Any]] | None = None` and writes, beside `removed_measures`:
+
+```python
+            **({"removed_group_parts": removed_group_parts} if removed_group_parts else {}),
+```
+
+In `interrogation._evidence_problem`, the `valor` branch, before the `return` of the `RefError`:
+
+```python
+            # the parts that fell took the table and its figures with them: the answers already judged stand
+            if ref.startswith("parts.") and run.get("removed_group_parts"):
+                return None
+```
+
+and in the `cita` branch, after the block of the removed printed measures:
+
+```python
+        if source is None and run.get("removed_group_parts"):
+            gone = {"judgements": {"group_parts": run["removed_group_parts"]}}
+            source = _judgement_page(gone, str(item.get("source")),
+                                     cache.setdefault("_removed_parts", {"_scratch": cache["_scratch"]}))
+```
+
+In `auditcopy._pointing_at`, after the lines of `removed_measures`:
+
+```python
+    if removed := run.get("removed_group_parts"):
+        run = {**run, "removed_group_parts": [point_page("group_parts", e) for e in removed]}
+```
+
+and in the function that makes the copy, the loop over `run.get("removed_measures", [])` covers both lists:
+
+```python
+        for key, gone in (("printed_measures", "removed_measures"), ("group_parts", "removed_group_parts")):
+            for entry in run.get(gone, []):  # an answer already judged may stand on one
+                try:
+                    name = _count_name(entry, key)
+                    hashes[name] = _copy_count_page(entry, texts, seen, key)
+                except AuditCopyError:
+                    pass  # its PDF is gone or odd: nothing of it travels
+```
+
+**The three auditors** (`value-auditor-fable.md`, `-opus.md`, `-sonnet.md`, the same three changes in each):
+after the sentence of the pages of each printed measure,
+
+```markdown
+for each part of `judgements.group_parts`, the text of the pages it cites (`sources/group-part-<id>.txt`,
+its `text_path`),
+```
+
+in the JSON of the answer, the list of kinds ends `...|company_kind|printed_measures|group_parts`; and after
+the paragraph of the groups of printed measures:
+
+```markdown
+The parts of a sum (`group_parts`) are three questions, each for one auditor, on all the entries of
+`judgements.group_parts`: 1, is each part what its name says, on that date, and not in another line too (name
+those that fail); 2, what does the table leave out that lowers or raises the rest; 3, what would a reader
+wrongly conclude from it.
+```
+
+In `tests/test_skill_agents.py`, `wanted` gets:
+
+```python
+              "group_parts": "The parts of a sum (`group_parts`) are three questions, each for one auditor",
+```
+
 `contract.toml`: add `group_part_not_asked` and `group_part_not_removed` to the codes of
-`[findings.interrogation]`.
+`[findings.interrogation]`, and `"judgements.group_parts"` to the list `run` of `[vocabulary]`, after
+`"judgements.printed_measures"` (the auditors name it).
 
 - [ ] **Step 6: green, mutations, commit**
 
-Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_interrogation_parts.py tests/test_parts_acceptance.py tests/test_interrogation_real_estate.py tests/test_interrogation_printed.py tests/test_auditcopy.py tests/test_skill_contract.py tests/test_report_baseline.py -q`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_interrogation_parts.py tests/test_parts_acceptance.py tests/test_interrogation_real_estate.py tests/test_interrogation_printed.py tests/test_audit_copy.py tests/test_skill_agents.py tests/test_skill_contract.py tests/test_report_baseline.py -q`
 Expected: PASS.
 
 ```bash
@@ -4284,7 +5045,7 @@ git commit -m "feat: three questions about the parts, and their pages in the aud
 
 ```toml
 [[mutation]]
-task = "sotp-10"
+task = "sotp-11"
 file = "src/valor/interrogation.py"
 old = "return set(NUMBERS[kind]) if found else set()"
 new = "return set()"
@@ -4292,7 +5053,7 @@ tests = ["tests/test_interrogation_parts.py"]
 note = "the parts are never asked about"
 
 [[mutation]]
-task = "sotp-10"
+task = "sotp-11"
 file = "src/valor/interrogation.py"
 old = "other = {\"issued\"} if entry.get(\"settled_by\") else set()"
 new = "other = set()"
@@ -4300,24 +5061,49 @@ tests = ["tests/test_interrogation_parts.py"]
 note = "a page of the second PDF read in the report"
 
 [[mutation]]
-task = "sotp-10"
+task = "sotp-11"
 file = "src/valor/interrogation.py"
 old = "and q[\"mandatory\"].get(\"kind\") == \"printed_measures\" for i in _falls(q)}"
 new = "for i in _falls(q)}"
 tests = ["tests/test_interrogation_parts.py"]
 note = "a fallen part takes a share count with it"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if ref.startswith(\"parts.\") and run.get(\"removed_group_parts\"):"
+new = "if False:"
+tests = ["tests/test_interrogation_parts.py"]
+note = "an answer on a removed part blocks the note for ever"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if source is None and run.get(\"removed_group_parts\"):"
+new = "if False:"
+tests = ["tests/test_interrogation_parts.py"]
+note = "the page of a removed part backs nothing"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if item[\"id\"] == 1:  # the other two withdraw a reading, never a record"
+new = "if False:"
+tests = ["tests/test_interrogation_parts.py"]
+note = "a part that fell stays in the sum"
 ```
 
 ---
 
-### Task 11: the skill, the versions and the two cases that close the phase
+### Task 12: the skill, the versions and the two cases that close the phase
 
 **Files:**
 - Create: `plugin/skills/value-analyst/references/sum-of-parts.md`
 - Modify: `plugin/skills/value-analyst/SKILL.md`, `templates/note.md`, `references/research.md`,
   `references/interrogation.md`, `references/pdf.md`, `contract.toml`
 - Modify: `plugin/.claude-plugin/plugin.json`
-- Test: `tests/test_skill_contract.py`, `tests/test_parts_acceptance.py`
+- Test: `tests/test_skill_contract.py` (one test more; `test_the_values_the_skill_gives_are_the_engine_s_own`
+  learns the second `--method`), `tests/test_parts_acceptance.py`
 
 **Interfaces:**
 - Consumes: everything above. Produces nothing for the engine.
@@ -4342,28 +5128,64 @@ def test_the_skill_teaches_the_sum_of_the_parts():
     assert PARTS_HEADING.search(note)
 ```
 
-Case 6 of the spec (segments that are one business, nothing recorded) in `tests/test_parts_acceptance.py`:
+`--method` is now an option of two commands, so in `test_the_values_the_skill_gives_are_the_engine_s_own` its
+values are the two lists. Add the import `from valor import parts`, and replace the loop over `wanted`:
 
 ```python
-def test_a_company_with_nothing_recorded_keeps_its_report_byte_for_byte(capsys, world):
-    """Acceptance 6 (Pluxee): the engine offers nothing on its own; the report is the one of before."""
-    root, _ = world
-    first = run(capsys, root, "report-tables", PSG, "--run", str(root / "a.json"))
-    assert "sum_of_parts" not in first["tables"]
-    a = json.loads((root / "a.json").read_text(encoding="utf-8"))
-    assert "group_parts" not in a["judgements"] and "sum_of_parts" not in a["required"]
-    assert not [r for r in a["references"] if r.startswith("parts.")]
+    wanted = {"--method": set(METHODS) | set(parts.METHODS), "--tier": set(TIERS),
+              "--sign": {str(c) for c in sign.choices}}
+    whole = {"--method": [set(METHODS), set(parts.METHODS)]}  # one list of values for each command
+    seen = {key: re.findall(rf"{key} ([^\s\]]+)", text) for key in wanted}
+    for key, values in wanted.items():
+        assert seen[key], key
+        for given in seen[key]:
+            named = set(given.split("|"))
+            assert named <= values, (key, given)
+            if "|" in given:  # a list of the values is the whole list
+                assert named in whole.get(key, [values]), (key, given)
 ```
 
-The byte-for-byte proof over real companies is `tests/test_report_baseline.py`, which every task runs.
+Case 6 of the spec (Pluxee: segments that are one business, associates that give zero, nothing recorded) in
+`tests/test_parts_acceptance.py`. The figures are synthetic: the engine reads no segments.
+
+```python
+PLX = "529900PLUXEETEST0093"
+PLUXEE = lines(
+    PLX,
+    {"Revenue": 1_287_000, "ProfitLossFromOperatingActivities": 371_000, "ProfitLoss": 200_000,
+     "ProfitLossAttributableToOwnersOfParent": 195_000,
+     "ProfitLossAttributableToNoncontrollingInterests": 5_000,
+     "CashFlowsFromUsedInOperatingActivities": 400_000},
+    {"Assets": 3_000_000, "EquityAndLiabilities": 3_000_000, "Equity": 600_000,
+     "EquityAttributableToOwnersOfParent": 590_000, "NoncontrollingInterests": 10_000,
+     "Liabilities": 2_400_000, "CashAndCashEquivalents": 900_000, "Goodwill": 500_000,
+     "InvestmentAccountedForUsingEquityMethod": 0})
+
+
+def test_a_company_with_nothing_recorded_keeps_its_report_byte_for_byte(capsys, tmp_path):
+    """Acceptance 6 (Pluxee): the engine offers nothing on its own, and the answer about lenders alone moves
+    nothing."""
+    seed(capsys, tmp_path, PLX, PLUXEE)
+    first = run(capsys, tmp_path, "report-tables", PLX, "--run", str(tmp_path / "a.json"))
+    assert "sum_of_parts" not in first["tables"]
+    a = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
+    assert "group_parts" not in a["judgements"] and "sum_of_parts" not in a["required"]
+    assert not [r for r in a["references"] if r.startswith("parts.")]
+    pdf = str(make_pdf(tmp_path / "passages.pdf", PAGES))
+    run(capsys, tmp_path, "group-part", PLX, "lender", "none", "--pdf", pdf, "--page", "1",
+        "--quote", NO_LENDER)
+    assert run(capsys, tmp_path, "report-tables", PLX)["tables"] == first["tables"]
+```
+
+The byte-for-byte proof over real companies is `tests/test_report_baseline.py`.
 
 Case 9 (refused inputs) is one test each, written with the task that refuses it:
 
 | Refused input or small case | Test |
 |---|---|
 | Printed net debt for `D` | no option takes it; Task 7 `test_prosegur_2025` computes 723,576 from the lines |
-| The same part twice | Task 5 `test_a_part_is_recorded_once` |
-| «valdría 3 € por acción» | Task 9 `test_a_value_per_share_of_the_sum_of_the_parts_is_a_verdict` |
+| The same part twice | Task 5 `test_the_same_part_is_recorded_once` |
+| «valdría 3 € por acción» | Task 10 `test_a_value_per_share_of_the_sum_of_the_parts_is_a_verdict` |
 | A middle figure in prose | `check-note` today (`uncited_number`): a figure that is not in the run |
 | Adjusted profit with «Veces» | Task 7: `times` comes from the EBIT line only; the adjusted one is its own line |
 | A multiple as a method; value in use as `stated` | Task 5 (`METHODS`), Task 5 `group_part_value_in_use` |
@@ -4374,7 +5196,7 @@ Case 9 (refused inputs) is one test each, written with the task that refuses it:
 | Part larger than its balance line | Task 5 `group_part_too_large` |
 | Another closing date | Task 6 `group_part_from_other_date` |
 | Untagged lease | Task 1, Task 7 |
-| `Equity` as `E` with a minority row | Task 7 `part_minorities_unknown` |
+| `Equity` as `E` with a minority row | Task 7 `part_equity_not_tagged` |
 | `--kind` in a PDF import; an offshore seat | Task 3, Task 4 |
 | No records: same report | above |
 
@@ -4458,6 +5280,8 @@ the press, a target of management.
 
 ## 5. Refusals
 
+What `valor group-part` answers, and what to do:
+
 - `shares_under_two_names`: the report prints that number of shares under another name too. Get the part's
   own report or its exchange's page and pass `--settled-by`, `--settled-quote` and `--issued`.
 - `group_part_shares_against_stake`: shares over shares issued is not the stake. One of the three is of
@@ -4485,8 +5309,8 @@ says which is wrong.
 `SKILL.md`, at the end of step 5 of the workflow («The figures»), before step 6:
 
 ```markdown
-   - **A group with parts of their own.** If the company is `general` and owns a listed subsidiary or stake,
-     an appraised property or a stake at fair value, follow `references/sum-of-parts.md` before step 7:
+   - **A group with parts of their own.** If the company is not a property one and owns a listed subsidiary,
+     a listed stake, an appraised property or a stake at fair value, follow `references/sum-of-parts.md` before step 7:
      the answer about lenders first, then each part with `valor group-part`, or nothing and the reason in
      «Lo que no sé».
 ```
@@ -4536,14 +5360,18 @@ and 4 give the codes: copy them from `contract.toml`).
 
 `contract.toml`: `version` to the next free number (`2026.10` today; check after the merge of
 `fix/unread-borrowings`); `[commands.gaps]` gains `"may_hold_a_part", "group_parts", "lender"` in
-`optional_reads`. `plugin.json`: `0.6.0`.
+`optional_reads`, and `[vocabulary]` a list for the values the guide writes alone (the engine's `METHODS`,
+`HELD` and `LENDER` of `parts.py`):
+`parts = ["market", "appraised", "stated", "book", "consolidated", "associate", "financial", "property",
+"none", "material", "unknown"]`. `plugin.json`: `0.6.0`.
 
-- [ ] **Step 5: green, whole suite, commit**
+- [ ] **Step 5: green, ruff, commit; then the whole suite**
 
-Run the whole suite as the Global Constraints say, with the three golden gates, and `ruff check`.
+Run: `PYTHONPATH=$PWD/src .venv/bin/python -m pytest tests/test_skill_contract.py tests/test_parts_acceptance.py tests/test_report_baseline.py -q && .venv/bin/ruff check src tests`
 Expected: PASS.
 
-Then `tools/mutate.py --task sotp-1` up to `sotp-10`: every mutant killed.
+After the commit the controller runs the whole suite as the Global Constraints say, with the three golden
+gates, and `tools/mutate.py --task sotp-1` up to `sotp-11`: every mutant killed.
 
 ```bash
 git add plugin tests
@@ -4561,7 +5389,7 @@ Ordered by what would hurt the reader most if it were wrong.
 1. **A discount or a value where the spec forbids it** (`report.parts_tables`, `metrics/parts.compute`):
    «Descuento» only when the rest is small and the sum positive; no per-share figure anywhere; a part with an
    unknown figure leaves the sum unknown, never smaller.
-2. **Debt counted as zero** (`total_leases`, Task 1; `_debt` of each subsidiary, Task 7): an unread borrowing
+2. **Debt counted as zero** (`total_leases`, Task 1; `_net_debt` of each subsidiary, Task 7): an unread borrowing
    must reach the parts as a gap. Recheck after `fix/unread-borrowings`.
 3. **The page checks of `valor group-part`** (Tasks 5 and 6): the date of the close, the units, the three
    factors, the second name. Try each with a real report from `~/.cache/sotp`.
@@ -4609,5 +5437,14 @@ Each with what the plan does. To be settled by the owner of the spec.
    company, which a `general` one does not give the engine until phase 2. Left for phase 2.
 9. **The check of equity against the group's own figure** (case 1, 220.1) has no option that records it: it is
    left to the auditors (question 1).
-10. **`total_leases` and section C**: a subsidiary with half of its financial debt untagged is judged zero
-    where C says a gap. `fix/unread-borrowings` changes that; recheck with it merged.
+10. **Acceptance 9, «Prosegur Cash's 468.2 added on top of its equity: refused»**: no option takes a ready sum,
+    so there is nothing to refuse. The engine takes off the goodwill the subsidiary has (467.8) and adds only the
+    difference; Task 7 tests that figure and the untagged case.
+11. **A sentence of `fix/unread-borrowings` stops being true.** The reason of `lease_liabilities_not_tagged`
+    ends «con lo que hay hoy ese importe no se puede anotar a mano, así que el hueco se queda», and Task 1 lets
+    it be recorded. The sentence is in the frozen reports (Diageo, Unilever) and pinned by
+    `tests/test_unread_borrowings.py::test_the_lease_reason_is_plain_spanish`: rewriting it moves reports of
+    companies with no records, which this plan may not. Proposal: cut that last clause in
+    `fix/unread-borrowings` before it is merged; if it is already merged, the owner of the spec accepts the new
+    text «... quedan sin calcular mientras no se anote el importe que dé el informe», and the golden file is
+    generated again in a commit of its own.
