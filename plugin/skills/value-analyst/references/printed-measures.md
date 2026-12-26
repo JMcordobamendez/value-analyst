@@ -100,7 +100,8 @@ Often more than one page prints something that could be taken.
 - `rent_result`: what the rents leave before financial result and tax, without changes of value and without
   gains on sales of property: the segment's adjusted EBITDA when the report prints it.
 - `net_initial_yield`: the EPRA Net Initial Yield when the company prints one; never the topped-up figure (the one
-  that adds back rent-free periods) under this name, nor an exit or a gross yield.
+  that adds back rent-free periods) under this name, nor an exit or a gross yield. When the company prints only a net
+  initial yield of its own, record that one, with its definition.
 - `minority_property`: the investment property at fair value that belongs to the non-controlling interests, as
   printed: the column «Non-controlling interests» of the EPRA LTV table, or the note of the minorities. It is
   needed when they hold more than 5 % of total equity; a sum of two rows is two `--part`. Never their share of

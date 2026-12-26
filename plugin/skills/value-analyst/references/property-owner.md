@@ -43,6 +43,8 @@ The figures that carry the argument:
   «Non-controlling interests» of the EPRA LTV table, or the note on them). Without it, up to 5 % of total
   equity the rows are computed with their buildings inside and the table says which way that errs; above 5 %
   they are gaps. If the balance does not say whether there are minorities, the table says so.
+  If `nav` over `nav_per_share` is not near the count of shares of the company, the rows are gaps: look in the report
+  for a figure recorded in another scale (thousands, millions) and record it again.
   As the price to net asset value, with no count of shares (`share-count`) its two rows with the price are gaps.
   Unlike `operating_yield`, `net_initial_yield` is the one that is compared with a yield of an appraiser. None of its
   rows is a value of the share or a target.

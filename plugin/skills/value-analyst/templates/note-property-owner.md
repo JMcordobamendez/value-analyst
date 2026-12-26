@@ -35,7 +35,7 @@ De qué depende: <<en una o dos frases: qué tiene que pasar con las rentas (y c
 
 {{valor-table:price_discount}}
 
-<<Qué tiene que ser verdad para que el precio esté bien, y qué para que acierten los tasadores: la rentabilidad que sale al precio de hoy frente a la que publica la empresa. Al lado, la sensibilidad que publica la propia empresa, con su pasaje y su base: si mueve una rentabilidad de salida, mueve menos que una rentabilidad inicial, así que no las presentes como la misma prueba. Sin ninguna palabra que recomiende.>>
+<<Qué tiene que ser verdad para que el precio esté bien, y qué para que acierten los tasadores: la rentabilidad que sale a ese precio frente a la que publica la empresa. Al lado, la sensibilidad que publica la propia empresa, con su pasaje y su base: si mueve una rentabilidad de salida, mueve menos que una rentabilidad inicial, así que no las presentes como la misma prueba. Sin ninguna palabra que recomiende.>>
 
 **Section 9**
 

@@ -27,3 +27,12 @@ def test_the_guides_say_which_yield_is_compared_with_the_appraisers():
     measures = flat(REFERENCES["printed-measures"], "## Which figure", "## Before recording")
     for words in ("`net_initial_yield`", "EPRA Net Initial Yield", "never the topped-up"):
         assert words in measures, words
+
+
+def test_the_guides_say_what_to_record_when_the_yield_is_not_epras_and_when_the_scale_does_not_fit():
+    measures = flat(REFERENCES["printed-measures"], "## Which figure", "## Before recording")
+    assert ("When the company prints only a net initial yield of its own, record that one, with its "
+            "definition.") in measures
+    owner = flat(REFERENCES["property-owner"])
+    assert "not near the count of shares of the company, the rows are gaps" in owner
+    assert "recorded in another scale" in owner
