@@ -35,9 +35,10 @@ ROW = re.compile(r"<tr>(.*?)</tr>", re.S)
 PART = re.compile(r" — parte \d+ de \d+")
 QUESTION_NOTE = re.compile(r"Pregunta (\d+)(?:, |: )(.*)", re.S)
 # The line that counts the questions (``interrogation``): a table with it numbers first those that changed
-# the note or stayed open, so the page may head the two groups. An older table is in the order of its record.
+# the note, ended in «no lo sé» or stayed open, so the page may head the two groups. An older table is in the
+# order of its record.
 COUNTED = re.compile(r"\d+ preguntas?: ")
-MOVED_HEADING = "Cambiaron el informe o siguen abiertas"
+MOVED_HEADING = "Cambiaron el informe, quedan en «no lo sé» o siguen abiertas"
 STOOD_HEADING = "Se sostienen"
 RUN_INS = ("Clasificación de Lynch:", "De qué depende:", "Dos lecturas.", "Último periodo:",
            "Lo que no sé, lo más importante:", "Sin precio objetivo ni veredicto:")

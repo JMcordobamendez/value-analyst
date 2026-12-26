@@ -87,6 +87,10 @@ def test_ordinary_sentences_of_a_report_in_english_are_told_apart(text):
     "Average debt maturity extended through refinancing",
     # «no» is a Spanish word too
     "Deuda no, caja no",
+    "No vendemos seguros on line",
+    "No tiene deuda The Walt Disney Company",
+    "Compramos The Coca Cola Company of Atlanta",
+    "Vendió on line all inclusive",
     # names in Spanish prose: the words that join two capitalised words are part of the name
     "La filial Bank of the West y la filial Bank of New York",
     "Compramos Church and Dwight, Johnson and Johnson y Procter and Gamble",

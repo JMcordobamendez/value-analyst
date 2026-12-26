@@ -113,7 +113,7 @@ SHORTENED = frozenset((
     "sr sra srta sres dr dra ud uds vds ej etc vs aprox núm num pág págs pp art cf fig dña prof ing "
     "lic dpto avda st inc ltd corp co mr mrs ms jr cía sta sto gral hnos av pza pl ctra cdad urb "
     "bco bros mt cap vol ed mill máx mín admón depto apdo pdte excmo ilmo mons fco ref intl secc fdez "
-    "ltda fdo"
+    "ltda fdo dir soc arts pres inf"
 ).split())
 # Where a sentence may end: a full stop, a question or an exclamation mark, with what closes behind it.
 STOP = re.compile(r"[.!?]+[»”\"')]*(?=\s|$)")

@@ -56,6 +56,9 @@ def test_the_cut_never_falls_inside_a_sentence(two):
     "La cifra es correcta. Sale de la Ref. Catastral y no prueba nada.",
     "No es así. La vende Kraft Foods Intl. Holdings y no el grupo.",
     "No. Lo dice la nota de Aena, Secc. Segunda, que excluye los hoteles.",
+    "Sí. Lo firma el dir. García y no la auditora.",
+    "Sí. Lo dicen los arts. Primero y Segundo.",
+    "No. Lo dice el inf. Anual de la casa.",
     "Sí. Lo firma Mtnez. Soto por la casa.",  # of no list: a short capitalised word is a doubt
 ])
 def test_a_short_capitalised_word_does_not_cut_the_sentence(two):
@@ -184,7 +187,7 @@ def test_a_change_in_any_round_counts_as_a_change_unless_the_question_ends_in_no
             in tables["interrogation"])
     body = build_html(section_eleven(changed_along_the_way()), RUN)
     body = body[body.index("<main>"):]
-    first, second = "Cambiaron el informe o siguen abiertas", "Se sostienen</h3>"
+    first, second = "Cambiaron el informe, quedan en «no lo sé» o siguen abiertas", "Se sostienen</h3>"
     assert body.index(first) < body.index("Corregida: Rebajado el foso") < body.index(second)
     assert body.count('class="q moved"') == 2 and body.count('class="q"') == 1
 
@@ -396,7 +399,7 @@ def section_eleven(questions, run=None):
 def test_the_page_heads_each_group_and_highlights_the_first():
     made = build_html(section_eleven(mixed()), RUN)
     body = made[made.index("<main>"):]
-    first, second = "Cambiaron el informe o siguen abiertas", "Se sostienen"
+    first, second = "Cambiaron el informe, quedan en «no lo sé» o siguen abiertas", "Se sostienen"
     assert body.index(first) < body.index("Rebajado el foso") < body.index(second)
     assert body.count(f">{first}<") == 1 and body.count(f">{second}<") == 1
     assert body.count('class="q moved"') == 4 and body.count('class="q"') == 2
@@ -421,7 +424,8 @@ def test_a_table_of_an_older_run_is_not_headed():
 
 def test_a_page_with_one_group_has_one_heading():
     body = build_html(section_eleven([question("q1", ["A"])]), RUN)
-    assert "Se sostienen" in body and "Cambiaron el informe o siguen abiertas" not in body
+    assert "Se sostienen" in body
+    assert "Cambiaron el informe, quedan en «no lo sé» o siguen abiertas" not in body
 
 
 def realistic(count=26):

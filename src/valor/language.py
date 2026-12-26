@@ -14,8 +14,8 @@ SPANISH = frozenset(
 # words that Spanish writes too, which count only beside one of its own.
 FOREIGN = tuple(tuple(frozenset(words.split()) for words in language) for language in (
     ("the of and to in is are was were be been have had we our their its that this with for from at by not "
-     "will would which or it they than but an on as has all more over these may again across through "
-     "despite can", "", "no"),
+     "will would which or it they than but an has more over these may again across through despite",
+     "", "no on all as can"),
     ("les des et est sont nous vous dans pour avec aux ont été cette leur leurs qui du au ne notre",
      "de la en que se un y es", ""),
     ("der die und ist sind mit von nicht auf für im den dem ein eine wir werden wurde hat haben", "es", ""),
@@ -40,7 +40,11 @@ def _telling(text: str) -> list[str]:
     kept: list[str] = []
     joiners: list[str] = []  # held until the next word says whether they stand between two names
     named = False  # the last word kept is capitalised
-    for word in LETTERS.findall(POSSESSIVE.sub("", text)):
+    words = LETTERS.findall(POSSESSIVE.sub("", text))
+    for i, word in enumerate(words):
+        if i and word == "The" and words[i + 1:] and words[i + 1][0].isupper():
+            named = True  # «The Walt Disney Company» inside a sentence: the article is of the name
+            continue
         if word in JOINERS:
             joiners.append(word)
             continue
