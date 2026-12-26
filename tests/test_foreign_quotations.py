@@ -52,6 +52,71 @@ def test_in_doubt_a_text_is_not_counted(text):
     assert not not_spanish(text)
 
 
+@pytest.mark.parametrize("text", [
+    "The Company's customers may cancel their contracts at any time without penalty",
+    "Sales to our ten largest customers accounted for approximately half of total revenue",
+    "We face intense competition from larger companies with greater resources",
+    "Our business depends on a limited number of suppliers",
+    "We may not be able to retain key personnel",
+    "No single customer represented more than ten percent of revenue",
+    "Competition remains intense across all product categories",
+    "Occupancy remained stable despite higher vacancy in Madrid",
+    "Free cash flow exceeded net income again this year",
+    "Demand for our products can fluctuate significantly",
+    "Loan to value stood at thirty percent",
+    "Like-for-like rents grew faster than inflation",
+    "The leases expire over the next five years",
+    "No material impairment was recognized",
+    "Rents rose as occupancy improved on the year",
+    "Each of these risks has grown",
+    "More leases may expire",
+])
+def test_ordinary_sentences_of_a_report_in_english_are_told_apart(text):
+    assert not_spanish(text)
+
+
+@pytest.mark.parametrize("text", [
+    # one word of the list is not enough to tell
+    "Management believes pricing power is sustainable",
+    "We repurchased shares worth two billion dollars",
+    "Goodwill impairment testing requires significant judgment",
+    "The board approved a new buyback program",
+    "Capital allocation remains our top priority",
+    "Customers continue choosing our premium offering",
+    "Average debt maturity extended through refinancing",
+    # «no» is a Spanish word too
+    "Deuda no, caja no",
+    # names in Spanish prose: the words that join two capitalised words are part of the name
+    "La filial Bank of the West y la filial Bank of New York",
+    "Compramos Church and Dwight, Johnson and Johnson y Procter and Gamble",
+    "Los ingresos de Bath and Body Works y de Dun and Bradstreet crecieron",
+    "Vende bajo Marks and Spencer, Crate and Barrel y Ben and Jerry's",
+    "Contrato con der Bank für Sozialwirtschaft",
+    "El grupo Compagnie des Alpes et du Mont Blanc",
+    "Acuerdo entre House of Fraser and Sports Direct",
+    "Participaciones: Pierre et Vacances, Compagnie des Alpes",
+    "Hoteles Le Méridien des Bains du Lac",
+    "Compra Sociedad Die Zeit und die Welt",
+    "Vendió Standard and Poor's of London",
+    "The Bank of New York",
+    "Museum of Modern Art and Design",
+    # Catalan
+    "La companyia ven les oficines des de fa anys",
+    "Vendes les oficines des de fa anys",
+    "Les rendes han pujat i les vendes són fortes des de l'abril",
+    "Les accions del grup es venen des de gener i no hi ha deute",
+    # Latin
+    "habeas corpus et cetera est",
+    "in dubio pro reo et in fine",
+    "et al. in dubio",
+    "ius est ars boni et aequi",
+    "Pacta sunt servanda et res est",
+    "Quod erat demonstrandum est et clarum",
+])
+def test_a_name_or_a_text_of_a_neighbour_language_is_not_counted(text):
+    assert not not_spanish(text)
+
+
 # ---- check-note --------------------------------------------------------------------------------------
 
 DOC = "web-aaaaaaaaaaaa"
