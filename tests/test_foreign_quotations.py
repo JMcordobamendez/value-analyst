@@ -100,6 +100,7 @@ def test_ordinary_sentences_of_a_report_in_english_are_told_apart(text):
     "Compra Sociedad Die Zeit und die Welt",
     "Vendió Standard and Poor's of London",
     "Standard and Poor's of London, Macy's of New York",  # the possessive is no word
+    "La tienda de The Body Shop at Home en la ciudad",  # the Spanish around an English name outweighs it
     "The Bank of New York",
     "Museum of Modern Art and Design",
     # Catalan
