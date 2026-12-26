@@ -739,7 +739,7 @@ DISCOUNT_ROWS = (
     ("price", "Precio", "plain"),
     ("paid_over_property", "Valor de los inmuebles que paga el precio, frente al del balance", "pct"),
     ("net_initial_yield", "Rentabilidad inicial neta, según la empresa", "pct"),
-    ("implied_yield", "Rentabilidad que sale al precio de hoy", "pct"),
+    ("implied_yield", "Rentabilidad que sale a ese precio", "pct"),
     ("nav_yield_up_025", "Valor neto por acción si la rentabilidad exigida sube 0,25 puntos", "plain"),
     ("nav_yield_up_050", "Valor neto por acción si la rentabilidad exigida sube 0,5 puntos", "plain"),
     ("nav_yield_up_100", "Valor neto por acción si la rentabilidad exigida sube 1 punto", "plain"),
@@ -752,6 +752,7 @@ DISCOUNT_ASSUMPTIONS = ("Toda la diferencia entre el precio y el valor neto de l
                         "rentas, la deuda y los impuestos se quedan como están")
 DISCOUNT_DATES = "El precio y el balance son de fechas distintas: {quoted}; balance a {balance}"
 DISCOUNT_NO_PRICE = "Sin precio; balance a {balance}"
+DISCOUNT_ALL_GONE = "la caída se lleva todo el valor neto"  # under a value per share below zero
 DISCOUNT_MINORITIES = ("Los socios minoritarios tienen {amount} millones de {currency} del patrimonio "
                        "({share} %) y no consta qué inmuebles les corresponden: {direction}")
 # which way the figures err with the property of the minorities inside, by the side of the price
@@ -792,7 +793,13 @@ def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
     if not found or not any(has_value(found["cells"][name]) for name in DISCOUNT_FIGURES):
         return {}
     notes = Notes(first_stored_year(analysis))
-    rows = [[label, figure(found["cells"][key], kind, notes)] for key, label, kind in DISCOUNT_ROWS]
+    rows = []
+    for key, label, kind in DISCOUNT_ROWS:
+        cell = found["cells"][key]
+        text = figure(cell, kind, notes)
+        if key.startswith("nav_yield_") and has_value(cell) and Decimal(str(cell["value"])) < 0:
+            text += f" [{notes.ref(DISCOUNT_ALL_GONE)}]"
+        rows.append([label, text])
     extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"]),
              *_discount_minorities(found, analysis["currency"])]
     title = f"Qué descuenta el precio (importes por acción en {analysis['currency']})"
@@ -2641,6 +2648,8 @@ def _explained(code: str, texts: tuple[tuple[str, str], ...]) -> str | None:
 COVERED_TEXT = "criterio cubierto, no superado: cumple en los años que hay y el criterio pide más"
 STABILITY_PARTS = (("stdev", "desviación típica"), ("min", "mínimo"), ("max", "máximo"))
 LEFT_OUT_YEAR = re.compile(r"^left_out:(\d{4})$")
+MISSING_MEASURE = re.compile(r"measure_not_recorded:([a-z0-9_]+)")
+MISSING_MEASURE_ES = "falta «{name}», sin copiar del informe anual"
 
 
 def _read_yields(yields: dict[str, Any], last: int | str | None, suffix: str,
@@ -2704,8 +2713,14 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         read(label, None, analysis[REAL_ESTATE]["market"][key])
     discount = (analysis.get(REAL_ESTATE) or {}).get("discount") or {}
     for key, label, _ in DISCOUNT_ROWS:
-        if key in DISCOUNT_FIGURES:
-            read(label, None, discount.get("cells", {}).get(key))
+        if key not in DISCOUNT_FIGURES:
+            continue
+        cell = discount.get("cells", {}).get(key)
+        # its reason ends in the figure that was not copied: named, not «a figure it is computed from»
+        if missed := MISSING_MEASURE.search(str((cell or {}).get("reason") or "")):
+            add(label, None, MISSING_MEASURE_ES.format(name=name_es(missed[1])))
+        else:
+            read(label, None, cell)
     for name, windows in analysis.get("averages", {}).items():
         for window, cell in windows.items():
             read(f"{name.upper()} medio ({WINDOW_NOMINAL.get(window, window)})", None, cell)

@@ -25,7 +25,7 @@ same currency. `v = V / n`.
 | Precio | `P` |
 | Valor de los inmuebles que paga el precio, frente al del balance | `(P − N) / v`, signed |
 | Rentabilidad inicial neta, según la empresa | `y0` |
-| Rentabilidad que sale al precio de hoy | `y0 / (1 + (P − N) / v)` |
+| Rentabilidad que sale a ese precio | `y0 / (1 + (P − N) / v)` |
 | Valor neto por acción si la rentabilidad exigida sube 0,25 / 0,5 / 1 punto (three rows) | `N − v·(1 − y0 / (y0 + d))` |
 
 Rules:
@@ -34,7 +34,7 @@ Rules:
   recommendation**, and the engine chooses no yield: `d` are three fixed steps, printed as such.
 - `nav` and `nav_per_share` must be the same measure (`_differences` is empty). Without both, without `y0`, `V` or a
   price, or with the per-share guard at `jump`, the figures that need the missing input are gaps with its reason. If
-  `1 + (P − N) / v <= 0`, or `y0 <= 0`, the figure is not meaningful. Today's share count is never used here.
+  `1 + (P − N) / v <= 0`, or `y0 <= 0`, the figure is not meaningful. Today's share count enters no formula.
 - When no figure of the last five rows exists the table is not made; the reason goes to «Lo que no sé» as any
   gap does. A run without the table (every older run) stays valid.
 - Closing lines, in Spanish and always printed: the whole difference between price and net asset value is put on the
@@ -53,6 +53,13 @@ balance: zero, computed with no line; up to 5 % of total equity, computed, with 
 amount and which way the figures err; above 5 %, or with no total equity to set them against, the five
 computed rows are gaps whose reason names the figure to copy. Neither tagged nor derivable: computed, with a
 closing line that says it is not known whether there are minorities.
+
+**Amendment (2026-12-26, after review): scale, names and notes.** `n` is only as good as the two figures it comes
+from, so the count of shares is used once, as a check: with `nav / nav_per_share` a factor of 1.4 or more away
+(either way) from it, or from the recorded `diluted_shares` when there is no count, the five computed rows are
+gaps (`nav_scale_against_shares`). The step is that of the guard of the count (`splits.is_jump`), so there is one
+rule. With neither, the scale cannot be checked. What is not known names the figure that was not copied, and a
+value per share below zero carries a footnote: the fall takes all the net value.
 
 The template gets «### Qué descuenta el precio» after «Rentas, deuda y valor», with the marker and a paragraph:
 what has to be true for the price to be right, what for the appraisers; the sensitivity the company itself prints,

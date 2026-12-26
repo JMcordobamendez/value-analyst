@@ -356,6 +356,8 @@ FAMILIES: tuple[Family, ...] = (
          "puede decirse cuánto): falta copiar «Inmuebles que corresponden a los socios minoritarios»"),
     _gap("minority_property_not_below_property", "lo que corresponde a los socios minoritarios no es menos "
          "que todos los inmuebles: no significativa"),
+    _gap("nav_scale_against_shares", "el valor neto total entre el valor por acción da un número de "
+         "acciones que no casa con el de la empresa: una de las dos cifras puede estar en otra escala"),
     _gap("yield_not_positive", "la rentabilidad inicial no es positiva: no significativa"),
     _gap("price_leaves_no_property", "el descuento es mayor que todo el valor de los inmuebles: no "
          "significativa"),
@@ -469,7 +471,7 @@ DERIVED_NAMES_ES = {
     "development_return": "Rentabilidad de la promoción",
     "price_nav": "Precio / valor neto de los activos",
     "paid_over_property": "Valor de los inmuebles que paga el precio",
-    "implied_yield": "Rentabilidad que sale al precio de hoy",
+    "implied_yield": "Rentabilidad que sale a ese precio",
     "nav_yield_up_025": "Valor neto por acción con 0,25 puntos más",
     "nav_yield_up_050": "Valor neto por acción con 0,5 puntos más",
     "nav_yield_up_100": "Valor neto por acción con 1 punto más",

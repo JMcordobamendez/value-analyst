@@ -26,6 +26,7 @@ from valor.model import (
 )
 from valor.printed import cross_checks
 from valor.realestate import INVESTMENT_PROPERTY
+from valor.splits import is_jump
 
 MINORITY_PROPERTY = "minority_property"
 MINORITY_LIMIT = Decimal("0.05")  # of total equity
@@ -305,6 +306,19 @@ def _large(minorities: tuple[Decimal, Decimal | None] | None) -> bool:
     return total is None or total <= 0 or abs(others) > MINORITY_LIMIT * total
 
 
+def _other_scale(g: Grid, y: int, m: mk.Market) -> bool:
+    """``nav`` over ``nav_per_share`` is the count the company used. When it is a jump away from the count of
+    shares (or, with none, from the diluted shares recorded), one of the two was copied at another scale. The
+    step is that of the guard of the count; the count enters no formula."""
+    total, per = _measure(g, "nav", y).value, _measure(g, "nav_per_share", y).value
+    known = m.shares.value
+    if known is None:
+        known = _measure(g, "diluted_shares", y).value
+    if total is None or not per or not known:
+        return False
+    return is_jump(total / per / known)
+
+
 def _positive_yield(y0: Decimal) -> Decimal:
     if y0 <= 0:
         raise NotMeaningful("yield_not_positive")
@@ -345,6 +359,8 @@ def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
         refused = f"per_share_refused:{m.guard}"
     elif total and share and (causes := _differences(total, share)):
         refused = f"nav_measures_differ:{','.join(causes)}"
+    elif _other_scale(g, y, m):
+        refused = "nav_scale_against_shares"
     recorded, minorities = g.recorded(MINORITY_PROPERTY, y), _minorities(g, y)
     if not refused and not recorded and _large(minorities):
         refused = "minority_property_not_recorded"

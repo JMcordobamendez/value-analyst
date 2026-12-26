@@ -50,17 +50,22 @@ def minority(value="400"):
     return entry("minority_property", 2025, value=value)
 
 
-def analysis(entries=None, *, price="8", currency="EUR", value="2000", kind=OWNER, detail=None, lines=None):
+def count(shares):
+    return {"cover_count": {"status": "ok", "shares": shares, "as_of": "2026-12-15"}}
+
+
+def analysis(entries=None, *, price="8", currency="EUR", value="2000", kind=OWNER, detail=None, lines=None,
+             today=TODAY):
     """100 shares of the company's count (1000 / 10) and 2000 of property: 20 of property a share. With no
     ``lines`` of equity, a balance with no minorities."""
     entries = [*nav_entries(), niy()] if entries is None else entries
     raw = {"2024": MERLIN_RAW["2024"], "2025": {IP: value} if value is not None else {}}
     company = merlin_company(entries, kind, raw)
-    company.detail.update(detail or {})
+    company.detail.update({**count("100"), **(detail or {})})
     quote = None if price is None else QuoteRow(
         "m", "2026-12-21T10:00:00", "agreed", D(price), currency, "2026-12-21", None, {"reason": None})
     lines = equity() if lines is None else lines
-    return analyse(company, facts_of({**MERLIN_LINES, **lines}), quote, FxBook({}), today=TODAY)
+    return analyse(company, facts_of({**MERLIN_LINES, **lines}), quote, FxBook({}), today=today)
 
 
 def cells(found):
@@ -102,8 +107,7 @@ def test_the_worked_example():
 
 
 def test_the_count_of_shares_is_the_companys_and_never_todays():
-    other = {"cover_count": {"status": "ok", "shares": "7", "as_of": "2026-12-15"}}
-    assert values(analysis(detail=other)) == values(analysis())
+    assert values(analysis(detail=count("110"))) == values(analysis())  # it only checks the scale
 
 
 def test_the_marks_are_those_of_a_calculation():
@@ -219,6 +223,54 @@ def test_only_an_owner_that_does_not_develop_has_the_table(kind):
     assert price_discount_tables(found) == {}
 
 
+# ---- the scale of the total ------------------------------------------------------------------------
+
+def diluted(value):
+    return entry("diluted_shares", 2025, value=value)
+
+
+def refused_for_scale(found):
+    said = [cells(found)[name] for name in FIVE]
+    return all(c["value"] is None and c["reason"] == "nav_scale_against_shares" for c in said)
+
+
+@pytest.mark.parametrize("given", [
+    {"detail": count("141")}, {"detail": count("71")},
+    {"entries": [*nav_entries(nav="1"), niy()]}, {"entries": [*nav_entries(nav="1000000"), niy()]}])
+def test_a_total_that_gives_another_order_of_shares_than_the_company_has_is_refused(given):
+    found = analysis(**given)
+    assert refused_for_scale(found)
+    assert price_discount_tables(found) == {}
+    accounts = {"currency": "EUR", "fiscal_years": [], "lines": []}
+    assert "otra escala" in "\n".join(unknowns_tables(found, accounts).values())
+
+
+@pytest.mark.parametrize("shares", ["139", "72"])
+def test_a_count_within_the_step_of_the_share_guard_is_computed(shares):
+    assert values(analysis(detail=count(shares)))["nav_yield_up_050"] == six("8")
+
+
+def test_merlin_counts_less_shares_today_than_its_values_and_is_computed():
+    total = str(D("619200000") * 15)
+    found = analysis([*nav_entries(nav=total, per_share="15"), niy()], value=str(D("619200000") * 30),
+                     detail=count("563800000"), price="12")
+    assert values(found)["paid_over_property"] == six("-0.1")
+
+
+@pytest.mark.parametrize("shares, computed", [("100", True), ("1000", False), ("10", False)])
+def test_with_no_count_of_shares_the_diluted_shares_check_the_scale(shares, computed):
+    none = {"cover_count": {"status": "not_available"}, "share_count_check": "not_available"}
+    found = analysis([*nav_entries(), niy(), diluted(shares)], detail=none)
+    if computed:
+        assert values(found)["nav_yield_up_050"] == six("8")
+    else:
+        assert refused_for_scale(found)
+
+
+def test_with_a_count_of_shares_the_diluted_shares_are_not_asked():
+    assert values(analysis([*nav_entries(), niy(), diluted("7")])) == values(analysis())
+
+
 # ---- the property of the other shareholders --------------------------------------------------------
 
 def test_the_property_of_the_minorities_is_not_the_shares():
@@ -315,13 +367,30 @@ def test_the_table_has_its_rows_and_closing_lines():
         ["Precio", "8,00 Q"],
         ["Valor de los inmuebles que paga el precio, frente al del balance", "-10,0 % QP½J"],
         ["Rentabilidad inicial neta, según la empresa", "4,5 % P½J"],
-        ["Rentabilidad que sale al precio de hoy", "5,0 % QP½J"],
+        ["Rentabilidad que sale a ese precio", "5,0 % QP½J"],
         ["Valor neto por acción si la rentabilidad exigida sube 0,25 puntos", "8,95 P½J"],
         ["Valor neto por acción si la rentabilidad exigida sube 0,5 puntos", "8,00 P½J"],
         ["Valor neto por acción si la rentabilidad exigida sube 1 punto", "6,36 P½J"]]
     assert lines(block) == [
         ARITHMETIC, ASSUMED,
         "El precio y el balance son de fechas distintas: cotización del 2026-12-21; balance a 2025-12-31"]
+
+
+def test_a_price_with_sessions_after_it_is_dated_with_its_age():
+    block = table_of(analysis(today=date(2026, 12, 31)))
+    assert lines(block)[-1] == ("El precio y el balance son de fechas distintas: cotización del 2026-12-21 "
+                                "(de hace 10 días; ha habido sesiones después); balance a 2025-12-31")
+
+
+@pytest.mark.parametrize("nav, falls", [("100", 1), ("1000", 0)])
+def test_a_value_per_share_below_zero_says_that_the_fall_takes_all_of_it(nav, falls):
+    """Property of 2000 and a net asset value of 1 a share: a rise of the yield leaves it below zero."""
+    block = table_of(analysis([*nav_entries(nav, str(int(nav) // 100)), niy()], price="1"))
+    note = "la caída se lleva todo el valor neto"
+    assert lines(block).count(note) == 0  # a footnote, not a closing line
+    assert block.count(f"] {note}") == falls
+    negative = [row for row in rows(block) if row[1].startswith("-") and "Valor neto" in row[0]]
+    assert len(negative) == 3 * falls and all("[1]" in row[1] for row in negative)
 
 
 def test_a_gap_in_the_table_has_its_reason_and_no_price_says_so():
@@ -335,8 +404,19 @@ def test_without_a_single_computed_figure_there_is_no_table_and_the_reason_is_no
     assert price_discount_tables(found) == {}
     accounts = {"currency": "EUR", "fiscal_years": [], "lines": []}
     said = "\n".join(unknowns_tables(found, accounts).values())
-    assert "Rentabilidad que sale al precio de hoy" in said
+    assert "Rentabilidad que sale a ese precio" in said
     assert "Valor neto por acción si la rentabilidad exigida sube 1 punto" in said
+
+
+@pytest.mark.parametrize("without, named", [
+    ("nav", "Valor neto de los activos"), ("nav_per_share", "Valor neto de los activos por acción"),
+    ("net_initial_yield", "Rentabilidad inicial neta")])
+def test_what_is_not_known_names_the_figure_that_was_not_copied(without, named):
+    found = analysis([e for e in [*nav_entries(), niy()] if e["measure"] != without])
+    accounts = {"currency": "EUR", "fiscal_years": [], "lines": []}
+    said = [line for block in unknowns_tables(found, accounts).values() for line in block.splitlines()
+            if "Rentabilidad que sale a ese precio" in line]
+    assert [line.split(" | ")[0] for line in said] == [f"| falta «{named}», sin copiar del informe anual"]
 
 
 def test_the_five_figures_can_be_cited_from_the_prose():
