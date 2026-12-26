@@ -322,51 +322,51 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'una etiqueta del informe PDF que ninguna línea del plan reconoce: no se lee'
     ),
     'pdf_check_failed:printed': (
-        'informe PDF, comprobación fallida (printed): la cifra impresa no se pudo leer como '
+        'informe PDF, comprobación fallida: la cifra impresa no se pudo leer como '
         'número'
     ),
     'pdf_check_failed:not_consolidated': (
-        'informe PDF, comprobación fallida (not_consolidated): la cifra no es de las cuentas '
+        'informe PDF, comprobación fallida: la cifra no es de las cuentas '
         'consolidadas'
     ),
     'pdf_check_failed:text_lookup': (
-        'informe PDF, comprobación fallida (text_lookup): la cifra no aparece en la capa de '
+        'informe PDF, comprobación fallida: la cifra no aparece en la capa de '
         'texto de la página'
     ),
     'pdf_check_failed:duplicate_disagrees': (
-        'informe PDF, comprobación fallida (duplicate_disagrees): la misma línea se lee dos '
+        'informe PDF, comprobación fallida: la misma línea se lee dos '
         'veces con valores distintos'
     ),
     'pdf_check_failed:sign': (
-        'informe PDF, comprobación fallida (sign): el signo de la cifra no es el que el plan '
+        'informe PDF, comprobación fallida: el signo de la cifra no es el que el plan '
         'guarda para la línea'
     ),
     'pdf_check_failed:identity': (
-        'informe PDF, comprobación fallida (identity): la cifra rompe una identidad contable '
+        'informe PDF, comprobación fallida: la cifra rompe una identidad contable '
         'del informe'
     ),
     'pdf_check_failed:table_shape': (
-        'informe PDF, comprobación fallida (table_shape): la tabla no tiene la forma que se '
+        'informe PDF, comprobación fallida: la tabla no tiene la forma que se '
         'esperaba'
     ),
     'pdf_check_failed:scale': (
-        'informe PDF, comprobación fallida (scale): la escala de la tabla (miles, millones) no '
+        'informe PDF, comprobación fallida: la escala de la tabla (miles, millones) no '
         'cuadra'
     ),
     'pdf_check_failed:currency': (
-        'informe PDF, comprobación fallida (currency): la moneda de la cifra no cuadra con la '
+        'informe PDF, comprobación fallida: la moneda de la cifra no cuadra con la '
         'del informe'
     ),
     'pdf_check_failed:comparative': (
-        'informe PDF, comprobación fallida (comparative): la cifra no coincide con el '
+        'informe PDF, comprobación fallida: la cifra no coincide con el '
         'comparativo de otro informe'
     ),
     'pdf_check_failed:esef_overlap': (
-        'informe PDF, comprobación fallida (esef_overlap): la cifra no coincide con el año que '
+        'informe PDF, comprobación fallida: la cifra no coincide con el año que '
         'el primer informe ESEF etiqueta'
     ),
     'pdf_check_failed:no_check': (
-        'informe PDF, comprobación fallida (no_check): ninguna comprobación ata la cifra: el '
+        'informe PDF, comprobación fallida: ninguna comprobación ata la cifra: el '
         'total de una nota que no se pudo cotejar con el estado ni con la cifra oficial'
     ),
     'ambiguous_concept:': (

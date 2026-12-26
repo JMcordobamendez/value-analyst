@@ -140,7 +140,7 @@ FAMILIES: tuple[Family, ...] = (
          "el informe PDF no la da y no se toma como cero"),
     _gap("label_not_mapped", "una etiqueta del informe PDF que ninguna línea del plan reconoce: no se lee",
          "una etiqueta del informe PDF que el motor no reconoce: no se lee"),
-    *(_gap(f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida ({check}): {text}",
+    *(_gap(f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida: {text}",
            f"informe PDF: {text}") for check, text in PDF_CHECK_TEXT),
     _gap("pdf_check_failed:", "informe PDF: una comprobación de la cifra falló y no se toma",
          "informe PDF: una comprobación de la cifra falló y no se toma"),

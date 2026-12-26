@@ -2407,7 +2407,7 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
                        for why in NOT_LOOKED_TEXT
                        if (found := [e for e in pdf.get("not_looked", ()) if e["why"] == why]))
     if looked:
-        rows.append(["Cifras que la comprobación 3 no miró", looked])
+        rows.append(["Cifras que la comparación con ESEF no miró", looked])
     carve_rows, carve_extra = _carve_out_rows(carve_out)
     rows += carve_rows
     extra += carve_extra
@@ -2423,8 +2423,9 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
             + (f" ({label_es(e['line_item'], e['line_item'])})" if e.get("line_item") else "")
             for e in left_out)])
     filled = pdf.get("filled") or {}
-    for key, name in (("note_only", "Huecos note_only rellenados desde el PDF"),
-                      ("comparative", "Huecos de un año solo comparativo rellenados desde el PDF")):
+    for key, name in (
+            ("note_only", "Huecos de cifras que ESEF solo da en las notas, rellenados desde el PDF"),
+            ("comparative", "Huecos de un año solo comparativo rellenados desde el PDF")):
         if filled.get(key):
             rows.append([name, _by_line(filled[key])])
     if pdf.get("derived"):
@@ -2432,17 +2433,17 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
                      "plazo) de un año PDF llevan el estado de su entrada más débil y la nota «calculada»")
     if pdf.get("check2_is_check3"):
         years = year_ranges(pdf["check2_is_check3"])
-        extra.append(f"en {years}, último año anterior a ESEF, las comprobaciones 2 y 3 son una sola "
-                     "comparación: el comparativo del primer informe ESEF")
+        extra.append(f"en {years}, último año anterior a ESEF, la comprobación con el informe siguiente y la "
+                     "comprobación con ESEF son una sola comparación: el comparativo del primer informe ESEF")
     if pdf.get("interim"):
         extra.append("un informe intermedio se avala solo por su comparativo del año anterior: no pasa de "
                      "P½; los doce meses que mezclan piezas de ESEF y de PDF lo dicen")
     extra.append("una fila de PDF solo da una línea del estado que su tabla presenta (balance, cuenta de "
-                 "resultados o flujo de caja); cruza solo la depreciación y amortización de una cuenta de "
-                 "resultados por naturaleza y el beneficio con que abre el flujo de caja (CROSSINGS); "
-                 "una fila de una nota solo da las líneas que una nota imprime (NOTE_LINES), y el total de "
-                 "depreciación y amortización de una nota solo vale si casa con el del estado o con la "
-                 "cifra oficial")
+                 "resultados o flujo de caja); solo pasan de un estado a otro la depreciación y amortización "
+                 "de una cuenta de resultados por naturaleza y el beneficio con que abre el flujo de caja; "
+                 "una fila de una nota solo da ciertas líneas, las que una nota imprime, y el total de "
+                 "depreciación y amortización de una nota solo vale si casa con el del estado o con la cifra "
+                 "oficial")
     return rows, extra
 
 

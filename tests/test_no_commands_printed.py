@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from test_reasons import REAL_CODES
 
-from valor import marks, reasons
+from valor import marks, reasons, report
 from valor.cli import build_parser
 
 SRC = Path(reasons.__file__).parent
@@ -93,3 +93,95 @@ def test_no_text_of_the_printed_measures_names_the_engine():
     found = tomllib.loads((SRC / "data" / "printed_measures.toml").read_text(encoding="utf-8"))
     said = list(strings_of(found))
     assert said and not [text for text in said if NAMES_THE_ENGINE.search(text)]
+
+
+# ---- no word of the code -------------------------------------------------------------------------
+
+# a name with underscores (not the field of a format string), or a word all in capitals
+CODE_WORD = re.compile(r"(?<![\w{.:-])[a-z]+(?:_[a-z0-9]+)+(?![\w}])|\b[A-Z][A-Z0-9_]{2,}\b")
+# the words all in capitals that are Spanish accounting or names of the trade, one by one
+ACRONYMS = {
+    "ASC": "the US revenue standard, ASC 606",
+    "BPA": "earnings per share, in Spanish",
+    "CAGR": "compound annual growth, as the trade writes it",
+    "EBIT": "operating result, as the trade writes it",
+    "EPRA": "the European property association and its measures",
+    "ESEF": "the European electronic format of the annual report",
+    "EUR": "the currency",
+    "FCF": "free cash flow, as the trade writes it",
+    "GAAP": "US GAAP, the accounting standard",
+    "IFRS": "the accounting standard, beside its Spanish name",
+    "NIIF": "IFRS, in Spanish",
+    "PDF": "the file format",
+    "PER": "price to earnings, in Spanish",
+    "ROCE": "return on capital employed",
+    "ROIC": "return on invested capital",
+    "SBC": "share-based compensation, as the trade writes it",
+    "SEC": "the US supervisor",
+    "UKSEF": "the British electronic format of the annual report",
+    "XBRL": "the tagging language of the electronic filings",
+}
+# literals with such a word that no page prints, one by one
+NEVER_SHOWN = {
+    "falling_years needs at least one year": "a programming error, raised",
+    "row_extra has lines for ": "a programming error, raised",
+    r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$": "the pattern that reads a code",
+}
+
+
+def code_words(text):
+    return [word for word in CODE_WORD.findall(text) if word not in ACRONYMS]
+
+
+def test_the_pattern_tells_a_name_of_the_code():
+    for said in ["los huecos note_only", "(CROSSINGS)", "según NOTE_LINES", "net_initial_yield sin copiar"]:
+        assert code_words(said), said
+    for said in ["El valor neto, P½ y J.", "de {first_year} a {last}", "carve-out de 2024"]:
+        assert not code_words(said), said
+
+
+@pytest.mark.parametrize("family", reasons.FAMILIES, ids=lambda family: family.prefix)
+def test_no_sentence_of_the_registry_says_a_word_of_the_code(family):
+    for text in (family.family, family.cell):
+        assert not code_words(text), text
+
+
+@pytest.mark.parametrize("code", [code for code, _ in REAL_CODES])
+def test_no_sentence_of_a_real_code_says_a_word_of_the_code(code):
+    for text in (reasons.explain(code), reasons.cell_sentence(code)):
+        assert not code_words(text or ""), text
+
+
+@pytest.mark.parametrize("module", PRINTING)
+def test_no_fixed_text_of_the_report_says_a_word_of_the_code(module):
+    found = [f"{module}:{line}: {code_words(text)} in {text}" for line, text in fixed_texts(module)
+             if text not in NOT_PRINTED and text not in NEVER_SHOWN and code_words(text)]
+    assert not found, "\n".join(found)
+
+
+def test_no_label_or_legend_says_a_word_of_the_code():
+    found = tomllib.loads((SRC / "data" / "printed_measures.toml").read_text(encoding="utf-8"))
+    said = [m["label_es"] for m in found["measure"]] + list(marks.LEGEND_ES_V2.values())
+    assert not [text for text in said if code_words(text)]
+
+
+def pdf_years():
+    """What the analysis of a company with years from a PDF holds, with every row and note of the Ficha."""
+    line = {"line_item": "lease_interest", "fiscal_year": 2016}
+    whys = ("mislabelled: a period that ends on 2016-03-31 is fiscal year 2015, not 2016", "short_period")
+    return {"years": {key: [2016] for key, _ in report.PDF_STATE_TEXT},
+            "esef_overlap": {"year": 2018, "direct": False},
+            "not_looked": [{**line, "why": why} for why in report.NOT_LOOKED_TEXT],
+            "short_periods": [{"fiscal_year": 2015, "months": 9}],
+            "left_out": [{"fiscal_year": 2014, "why": why, "line_item": "revenue"} for why in whys],
+            "filled": {"note_only": [line], "comparative": [line]},
+            "derived": True, "check2_is_check3": [2018], "interim": True}
+
+
+def test_the_ficha_of_years_from_a_pdf_names_nothing_of_the_engine():
+    rows, notes = report._pdf_ficha(pdf_years(), [2016])
+    said = [cell for row in rows for cell in row] + notes
+    assert len(rows) == 8 and len(notes) == 7
+    assert not [(code_words(text), text) for text in said
+                if code_words(text) or NAMES_THE_ENGINE.search(text)]
+    assert not [text for text in said if re.search(r"comprobaci(?:ón|ones) \d", text)]
