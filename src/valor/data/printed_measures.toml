@@ -164,6 +164,16 @@ effect = false
 read_by = "metric price_nav; first page rows 1 and 12"
 
 [[measure]]
+id = "net_initial_yield"
+label_es = "Rentabilidad inicial neta de los inmuebles, según la empresa"
+unit = "fraction"
+group = "value"
+needs_definition = true
+effect = false
+read_by = "table price_discount"
+scope = "EPRA net initial yield when there is one; never the topped-up figure"
+
+[[measure]]
 id = "diluted_shares"
 label_es = "Acciones diluidas medias"
 unit = "shares"

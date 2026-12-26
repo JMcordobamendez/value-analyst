@@ -38616,3 +38616,163 @@ old = 'after[1] if after and not figure.currency else ""'
 new = 'after[1] if after else ""'
 tests = ["tests/test_passage_evidence.py"]
 note = "money of buildings is money, not a count of them"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = 'lambda paid, net, value: div(paid - net, value,'
+new = 'lambda paid, net, value: div(net - paid, value,'
+tests = ["tests/test_price_discount.py"]
+note = "a price under net asset value pays more than the balance"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = 'paid_property = 1 + div(paid - net, value, "property_per_share")'
+new = 'paid_property = 1 - div(paid - net, value, "property_per_share")'
+tests = ["tests/test_price_discount.py"]
+note = "a discount lowers the implied yield"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = 'return y0 / paid_property'
+new = 'return y0 * paid_property'
+tests = ["tests/test_price_discount.py"]
+note = "the implied yield multiplies instead of dividing"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = 'if paid_property <= 0:  # the discount'
+new = 'if paid_property <= -1:  # the discount'
+tests = ["tests/test_price_discount.py"]
+note = "a discount larger than the property gives a negative yield"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = '    if y0 <= 0:'
+new = '    if y0 < 0:'
+tests = ["tests/test_price_discount.py"]
+note = "a yield of nothing gives figures"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = '        _positive_yield(y0)'
+new = '        pass'
+tests = ["tests/test_price_discount.py"]
+note = "a yield that is not positive gives an implied yield"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = '_positive_yield(y0) / (y0 + step)),'
+new = '_positive_yield(y0) / (y0 - step)),'
+tests = ["tests/test_price_discount.py"]
+note = "a higher required yield raises the value"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = '("nav_yield_up_025", Decimal("0.0025"))'
+new = '("nav_yield_up_025", Decimal("0.025"))'
+tests = ["tests/test_price_discount.py"]
+note = "the first step is 2,5 points"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = 'return div(value * share, total, "nav")'
+new = 'return div(value * total, share, "nav")'
+tests = ["tests/test_price_discount.py"]
+note = "the count of shares is upside down"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = '        if value <= 0:'
+new = '        if value < 0:'
+tests = ["tests/test_price_discount.py"]
+note = "a property of nothing is measured per share"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = 'elif total and share and (causes := _differences(total, share)):'
+new = 'elif total and share and (causes := []):'
+tests = ["tests/test_price_discount.py"]
+note = "two measures of net asset value give a count"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = '    if m.guard == "share_count_check:jump":'
+new = '    if m.guard == "never":'
+tests = ["tests/test_price_discount.py"]
+note = "a price after a split is set against the value of before"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = 'if g.kind.kind != "property_owner" or g.kind.also is not None:'
+new = 'if g.kind.kind != "property_owner":'
+tests = ["tests/test_price_discount.py"]
+note = "an owner that also develops has the table"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/metrics/real_estate.py"
+old = 'if m.price.value is not None and m.shares.value is None:'
+new = 'if False:'
+tests = ["tests/test_price_discount.py"]
+note = "a price that no count covers is set against a value per share"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'if not found or not any(has_value(found["cells"][name]) for name in DISCOUNT_FIGURES):'
+new = 'if not found:'
+tests = ["tests/test_price_discount.py"]
+note = "a table of gaps only is printed"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'read(label, None, discount.get("cells", {}).get(key))'
+new = 'pass'
+tests = ["tests/test_price_discount.py"]
+note = "the gaps of the discount are not in what is not known"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"])]'
+new = 'extra = [DISCOUNT_ARITHMETIC, _discount_dates(analysis, found["balance_date"])]'
+tests = ["tests/test_price_discount.py"]
+note = "the table does not say what it assumes"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'return DISCOUNT_NO_PRICE.format(balance=balance)'
+new = 'return ""'
+tests = ["tests/test_price_discount.py"]
+note = "with no price the date of the balance is lost"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/references.py"
+old = 'if key in DISCOUNT_FIGURES:  # the other rows'
+new = 'if not key:  # the other rows'
+tests = ["tests/test_price_discount.py"]
+note = "the prose cannot cite the figures of the discount"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/reasons.py"
+old = '"property_per_share": "Inmuebles por acción",'
+new = ''
+tests = ["tests/test_price_discount.py"]
+note = "a gap of the discount is said with a name of the engine"

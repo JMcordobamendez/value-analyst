@@ -1,0 +1,275 @@
+"""The table «Qué descuenta el precio» of a property owner (spec of 2026-12-26, A1): arithmetic on the net
+asset value of the company, the property of its balance, its net initial yield and a price."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from metric_support import facts_of
+from realestate_support import GENERAL, MIXED, MIXED_SWAPPED, OWNER, entry, with_entry
+from test_keyfigures_real_estate import merlin_company
+from test_real_estate_metrics import MERLIN_LINES, MERLIN_RAW
+from test_realestate import IP
+
+from valor.analysis import analyse
+from valor.fx import FxBook
+from valor.reasons import RAW_CODE, cell_sentence
+from valor.references import build_references
+from valor.report import TABLE_ORDER, price_discount_tables, unknowns_tables
+from valor.store import QuoteRow
+
+D = Decimal
+TODAY = date(2026, 12, 22)
+FIVE = ("paid_over_property", "implied_yield", "nav_yield_up_025", "nav_yield_up_050", "nav_yield_up_100")
+NAV_ROWS = FIVE[2:]
+
+
+def niy(value="0.045"):
+    return with_entry(entry("net_initial_yield", 2025, value=value), definition="EPRA Net Initial Yield")
+
+
+def nav_entries(nav="1000", per_share="10", basis="nta", holders="parent", share_basis="nta",
+                appraiser="CBRE"):
+    return [with_entry(entry("nav", 2025, value=nav, holders=holders), basis=basis),
+            with_entry(entry("nav_per_share", 2025, value=per_share), basis=share_basis,
+                       appraiser=appraiser)]
+
+
+def analysis(entries=None, *, price="8", currency="EUR", value="2000", kind=OWNER, detail=None):
+    """100 shares of the company's count (1000 / 10) and 2000 of property: 20 of property a share."""
+    entries = [*nav_entries(), niy()] if entries is None else entries
+    raw = {"2024": MERLIN_RAW["2024"], "2025": {IP: value} if value is not None else {}}
+    company = merlin_company(entries, kind, raw)
+    company.detail.update(detail or {})
+    quote = None if price is None else QuoteRow(
+        "m", "2026-12-21T10:00:00", "agreed", D(price), currency, "2026-12-21", None, {"reason": None})
+    return analyse(company, facts_of(MERLIN_LINES), quote, FxBook({}), today=TODAY)
+
+
+def cells(found):
+    return found["real_estate"]["discount"]["cells"]
+
+
+def values(found, places=6):
+    return {name: None if cell["value"] is None else D(str(cell["value"])).quantize(D(1).scaleb(-places))
+            for name, cell in cells(found).items()}
+
+
+def six(number):
+    return D(number).quantize(D("0.000001"))
+
+
+# ---- the arithmetic -------------------------------------------------------------------------------
+
+def test_the_five_figures_of_a_price_under_net_asset_value():
+    found = values(analysis())
+    assert found["paid_over_property"] == six("-0.1")  # (8 - 10) / 20
+    assert found["implied_yield"] == six("0.05")  # 0.045 / 0.9
+    assert found["nav_yield_up_025"] == six(D(10) - D(20) / 19)  # 20 * (1 - 4.5/4.75)
+    assert found["nav_yield_up_050"] == six("8")  # 20 * (1 - 4.5/5)
+    assert found["nav_yield_up_100"] == six(D(10) - D(40) / 11)  # 20 * (1 - 4.5/5.5)
+
+
+def test_above_net_asset_value_the_price_pays_more_than_the_balance_and_yields_less():
+    found = values(analysis(price="12"))
+    assert found["paid_over_property"] == six("0.1")
+    assert found["implied_yield"] == six(D("0.045") / D("1.1"))
+
+
+def test_the_worked_example():
+    found = analysis([*nav_entries("1536", "15.36"), niy("0.046")], price="11.30", value="2118")
+    got = values(found, 4)
+    assert got["paid_over_property"] == D("-0.1917")
+    assert got["implied_yield"] == D("0.0569")
+    assert got["nav_yield_up_100"].quantize(D("0.01")) == D("11.58")
+
+
+def test_the_count_of_shares_is_the_companys_and_never_todays():
+    other = {"cover_count": {"status": "ok", "shares": "7", "as_of": "2026-12-15"}}
+    assert values(analysis(detail=other)) == values(analysis())
+
+
+def test_the_marks_are_those_of_a_calculation():
+    found = cells(analysis())
+    assert found["paid_over_property"]["mark"] == found["implied_yield"]["mark"] == "QP½J"
+    assert found["nav_yield_up_100"]["mark"] == "P½J"
+
+
+# ---- what is refused ------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("price, currency, reason", [
+    (None, "EUR", "quote_not_stored"), ("8", "GBP", "fx_")])
+def test_without_a_price_in_the_currency_of_the_accounts_only_what_needs_it_is_a_gap(price, currency,
+                                                                                    reason):
+    found = cells(analysis(price=price, currency=currency))
+    for name in ("paid_over_property", "implied_yield"):
+        assert found[name]["value"] is None and reason in found[name]["reason"], name
+    assert all(found[name]["value"] is not None for name in NAV_ROWS)
+
+
+def test_a_discount_of_all_the_property_leaves_no_implied_yield():
+    for price in ("10", "8"):  # (10 - 30) / 20 = -1 and (8 - 30) / 20 = -1.1
+        found = cells(analysis([*nav_entries("3000", "30"), niy()], price=price))
+        assert found["paid_over_property"]["value"] is not None
+        assert (found["implied_yield"]["value"], found["implied_yield"]["status"]) == (None,
+                                                                                    "not_meaningful")
+        assert found["implied_yield"]["reason"] == "price_leaves_no_property"
+        assert found["nav_yield_up_050"]["value"] is not None
+
+
+@pytest.mark.parametrize("y0", ["0", "-0.01"])
+def test_a_yield_that_is_not_positive_gives_no_yield_and_no_sensitivity(y0):
+    found = cells(analysis([*nav_entries(), niy(y0)]))
+    assert found["net_initial_yield"]["value"] is not None
+    assert found["paid_over_property"]["value"] is not None
+    for name in ("implied_yield", *NAV_ROWS):
+        assert (found[name]["value"], found[name]["reason"]) == (None, "yield_not_positive"), name
+
+
+@pytest.mark.parametrize("given, causes", [
+    ({"basis": "nrv"}, "basis"), ({"holders": "all"}, "minorities"), ({"appraiser": "JLL"}, "appraiser")])
+def test_two_values_that_are_not_one_measure_give_no_count_of_shares(given, causes):
+    found = cells(analysis([*nav_entries(**given), niy()]))
+    for name in FIVE:
+        assert (found[name]["value"], found[name]["reason"]) == (None, f"nav_measures_differ:{causes}")
+
+
+@pytest.mark.parametrize("without", ["nav", "nav_per_share"])
+def test_without_both_values_nothing_is_computed(without):
+    entries = [e for e in [*nav_entries(), niy()] if e["measure"] != without]
+    found = cells(analysis(entries))
+    for name in FIVE:
+        assert found[name]["value"] is None and f"measure_not_recorded:{without}" in found[name]["reason"]
+
+
+def test_without_the_yield_or_the_property_the_figures_that_need_it_are_gaps():
+    found = cells(analysis(nav_entries()))
+    assert found["paid_over_property"]["value"] is not None
+    for name in ("implied_yield", *NAV_ROWS):
+        assert "measure_not_recorded:net_initial_yield" in found[name]["reason"], name
+    found = cells(analysis(value=None))
+    assert all(found[name]["value"] is None and "not_tagged" in found[name]["reason"] for name in FIVE)
+    found = cells(analysis(value="0"))
+    assert all(found[name]["value"] is None and found[name]["status"] == "not_meaningful" for name in FIVE)
+
+
+def test_a_jump_of_the_share_count_refuses_every_figure_per_share():
+    found = analysis(detail={"share_count_check": "jump"})
+    for name in FIVE:
+        assert cells(found)[name]["reason"] == "per_share_refused:share_count_check:jump", name
+    assert price_discount_tables(found) == {}
+
+
+@pytest.mark.parametrize("cover, reason", [
+    ({"status": "unresolved_classes"}, "unresolved_share_classes"),
+    ({"status": "not_available"}, "cover_share_count_not_available")])
+def test_a_price_that_no_count_of_shares_covers_is_not_set_against_a_value_per_share(cover, reason):
+    """As the price over net asset value: with several classes the price is one class's, and with no count
+    nothing says the price and the value per share are of the same shares."""
+    found = cells(analysis(detail={"cover_count": cover, "share_count_check": "not_available"}))
+    for name in ("paid_over_property", "implied_yield"):
+        assert (found[name]["value"], found[name]["reason"]) == (None, reason), name
+    assert all(found[name]["value"] is not None for name in NAV_ROWS)
+
+
+@pytest.mark.parametrize("given", [
+    {"price": None}, {"currency": "GBP"}, {"value": None}, {"value": "0"}, {"entries": [niy()]},
+    {"entries": nav_entries()}, {"entries": [nav_entries()[0], niy()]},
+    {"entries": [*nav_entries("3000", "30"), niy()]}, {"entries": [*nav_entries(basis="nrv"), niy()]},
+    {"detail": {"share_count_check": "jump"}}])
+def test_no_gap_of_the_table_is_said_with_a_name_of_the_engine(given):
+    found = analysis(**given)
+    accounts = {"currency": "EUR", "fiscal_years": [], "lines": []}
+    said = [line for block in price_discount_tables(found).values() for line in block.splitlines()
+            if line.startswith("- ")]
+    said += [line.split(" | ")[0] for block in unknowns_tables(found, accounts).values()
+             for line in block.splitlines() if line.startswith("| ")]
+    assert not [line for line in said if RAW_CODE.search(line)]
+
+
+@pytest.mark.parametrize("code", [
+    "missing_input:property_per_share@2025(missing_input:nav@2025(measure_not_recorded:nav))",
+    "input_not_meaningful:property_per_share@2025(denominator<=0:property_per_share)"])
+def test_a_reason_that_names_the_property_of_a_share_is_said_in_spanish(code):
+    said = cell_sentence(code)
+    assert "Inmuebles por acción" in said and not RAW_CODE.search(said), said
+
+
+@pytest.mark.parametrize("kind", [MIXED, MIXED_SWAPPED, GENERAL])
+def test_only_an_owner_that_does_not_develop_has_the_table(kind):
+    found = analysis(kind=kind)
+    assert "discount" not in found.get("real_estate", {})
+    assert price_discount_tables(found) == {}
+
+
+# ---- the table ------------------------------------------------------------------------------------
+
+def table_of(found):
+    return price_discount_tables(found)["price_discount"]
+
+
+def rows(block):
+    return [[c.strip() for c in line.strip("|").split(" | ")]
+            for line in block.splitlines() if line.startswith("| ")][1:]
+
+
+def lines(block):
+    return [line[2:] for line in block.splitlines() if line.startswith("- ")]
+
+
+ARITHMETIC = ("Es aritmética sobre cifras de la empresa y un precio: ninguna fila es lo que vale la acción, "
+              "ni un precio objetivo, ni una recomendación. Las subidas de la rentabilidad exigida son tres "
+              "pasos fijos, no una previsión del motor")
+ASSUMED = ("Toda la diferencia entre el precio y el valor neto de los activos se pone en los inmuebles; las "
+           "obras y el suelo se mueven como los inmuebles alquilados; las rentas, la deuda y los impuestos "
+           "se quedan como están")
+
+
+def test_the_table_has_its_rows_and_closing_lines():
+    block = table_of(analysis())
+    assert block.startswith("<!-- valor-table:price_discount -->\n**Qué descuenta el precio (importes por "
+                            "acción en EUR)**")
+    assert rows(block) == [
+        ["Valor neto de los activos por acción, según la empresa", "10,00 P½J"],
+        ["Precio", "8,00 Q"],
+        ["Valor de los inmuebles que paga el precio, frente al del balance", "-10,0 % QP½J"],
+        ["Rentabilidad inicial neta, según la empresa", "4,5 % P½J"],
+        ["Rentabilidad que sale al precio de hoy", "5,0 % QP½J"],
+        ["Valor neto por acción si la rentabilidad exigida sube 0,25 puntos", "8,95 P½J"],
+        ["Valor neto por acción si la rentabilidad exigida sube 0,5 puntos", "8,00 P½J"],
+        ["Valor neto por acción si la rentabilidad exigida sube 1 punto", "6,36 P½J"]]
+    assert lines(block) == [
+        ARITHMETIC, ASSUMED,
+        "El precio y el balance son de fechas distintas: cotización del 2026-12-21; balance a 2025-12-31"]
+
+
+def test_a_gap_in_the_table_has_its_reason_and_no_price_says_so():
+    block = table_of(analysis(price=None))
+    assert rows(block)[1] == ["Precio", "— [1]"]
+    assert lines(block)[-1] == "Sin precio; balance a 2025-12-31"
+
+
+def test_without_a_single_computed_figure_there_is_no_table_and_the_reason_is_not_known():
+    found = analysis([niy()])
+    assert price_discount_tables(found) == {}
+    accounts = {"currency": "EUR", "fiscal_years": [], "lines": []}
+    said = "\n".join(unknowns_tables(found, accounts).values())
+    assert "Rentabilidad que sale al precio de hoy" in said
+    assert "Valor neto por acción si la rentabilidad exigida sube 1 punto" in said
+
+
+def test_the_five_figures_can_be_cited_from_the_prose():
+    found = analysis()
+    refs = build_references(found, {"currency": "EUR", "fiscal_years": [], "lines": []},
+                            dict.fromkeys(("passed", "covered", "failed", "unknown", "of"), 0),
+                            {"available": False})
+    assert refs["market.paid_over_property"]["values"]["current"]["text"] == "-10,0 % QP½J"
+    assert refs["market.implied_yield"]["values"]["current"]["text"] == "5,0 % QP½J"
+    assert refs["market.nav_yield_up_050"]["values"]["current"]["text"] == "8,00 EUR P½J"
+    assert refs["printed.net_initial_yield"]["values"]["2025"]["text"] == "4,5 % P½J"
+
+
+def test_the_table_goes_after_the_recorded_figures():
+    assert TABLE_ORDER[TABLE_ORDER.index("printed_measures") + 1] == "price_discount"

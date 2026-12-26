@@ -16,14 +16,15 @@ is left for the shareholder after keeping the rent, and whether each share has m
 | | |
 |---|---|
 | Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains`, `debt_due_3y`, `diluted_shares` (the latest year and the oldest whose report can be opened, five years back or more if possible) |
-| If printed | `nav` (the total, the parent's: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share` |
+| If printed | `nav` (the total, the parent's: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share`, `net_initial_yield` |
 | When `distributions` is a gap, or the cash flow statement shows money returned to the shareholders besides dividends (share premium, capital) | `shareholder_distributions`: **everything** paid to the shareholders in the year, dividends included; two rows of the statement are two `--part` |
 
 EPRA puts its measures in one table with their pages; the bridges behind it are what you read.
 
 ## What the engine gives
 
-Tables `metrics_real_estate` and `printed_measures`. The figures that carry the argument:
+Tables `metrics_real_estate`, `printed_measures` and, where the company does not also develop, `price_discount`.
+The figures that carry the argument:
 
 - `property_operating_result`: the operating result plus depreciation, without revaluation, sales of fixed assets or joint
   ventures. Do not call it recurring: other one-off sales may be inside. It is **after overheads** and its base is the price the market pays
@@ -33,6 +34,12 @@ Tables `metrics_real_estate` and `printed_measures`. The figures that carry the 
   of money. The property under `result_on_property` holds works and land not let yet. The average cost is the
   past: against it a new building may look profitable and lose money. Compare with **what the company would
   pay today**, from its last issue or loan, quoted.
+- `price_discount` puts the whole difference between price and net asset value on the buildings and gives the yield
+  that price implies (`market.paid_over_property`, `market.implied_yield`, `market.nav_yield_up_025`, `_050`, `_100`).
+  It needs `nav` and `nav_per_share` of one basis, appraiser and holders, and `net_initial_yield`, all of the last year.
+  As `price_nav`, with no count of shares (`share-count`) its two rows with the price are gaps.
+  Unlike `operating_yield`, `net_initial_yield` is the one that is compared with a yield of an appraiser. None of its
+  rows is a value of the share or a target.
 - `net_debt_operating_result`, `interest_cover_property` and `debt_due_3y_share`.
 - `fair_value_share`: how much of the profit is appraisal.
 - `payout_epra`: what was paid out of what was earned with rents.

@@ -14,7 +14,7 @@ and marks them as printed.
 - A figure is typed without marks of thousands, with at most a decimal point, whatever the page does: «64.250»
   and «31,400» are refused as ambiguous: type `64250@41` or `31400@42` in a part, 31400 after `--value`. No
   sign is typed.
-- A percentage (`average_debt_cost`, `ltv`, `occupancy`, `development_margin`) is the number before the sign,
+- A percentage (`average_debt_cost`, `ltv`, `occupancy`, `development_margin`, `net_initial_yield`) is the number before the sign,
   3.15 for «3.15 %», and takes no `--scale`; `nav_per_share` takes none either.
 - `--negative` when the figure is a loss or a net cash (`company_net_debt`, `epra_earnings`, `rent_result`,
   `development_result`, `development_margin`).
@@ -27,7 +27,7 @@ and marks them as printed.
   `"40@43:millions"`.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
-  `nav`, `nav_per_share`, `occupancy`, `development_inventory` and `order_book`.
+  `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory` and `order_book`.
 - `nav` and `nav_per_share` require `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`; `nav`
   also requires `--holders parent|all`, and no other measure takes it. The price buys the parent's part: record
   the figure attributable to the parent when it is printed, often in a footnote.
@@ -99,6 +99,8 @@ Often more than one page prints something that could be taken.
   with its sales of land and whole premises inside; not its net margin, its profit before tax or its net profit.
 - `rent_result`: what the rents leave before financial result and tax, without changes of value and without
   gains on sales of property: the segment's adjusted EBITDA when the report prints it.
+- `net_initial_yield`: the EPRA Net Initial Yield when the company prints one; never the topped-up figure (the one
+  that adds back rent-free periods) under this name, nor an exit or a gross yield.
 - `development_margin`: homes only, after selling costs (the net margin), not the gross one.
 - A `--definition` says what is counted and what is not: a sentence of five words or more, never one of the
   `--quote` of the record. Only one goes in: what a second footnote says goes in `--reason`.

@@ -135,18 +135,19 @@ GROUPS = {
     "result": ["fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains",
                "epra_earnings", "shareholder_distributions", "rent_result", "development_result",
                "development_one_off_sales", "development_margin"],
-    "value": ["nav", "nav_per_share", "diluted_shares", "occupancy", "development_inventory", "order_book"]}
+    "value": ["nav", "nav_per_share", "net_initial_yield", "diluted_shares", "occupancy",
+              "development_inventory", "order_book"]}
 DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
-           "occupancy", "development_inventory", "order_book"}
+           "occupancy", "development_inventory", "order_book", "net_initial_yield"}
 EFFECTS = {"fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains",
            "development_one_off_sales"}
-FRACTIONS = {"average_debt_cost", "ltv", "occupancy", "development_margin"}
+FRACTIONS = {"average_debt_cost", "ltv", "occupancy", "development_margin", "net_initial_yield"}
 
 
-def test_the_catalogue_is_the_21_measures_of_the_spec():
+def test_the_catalogue_is_the_22_measures_of_the_specs():
     found = catalogue()
-    assert len(found) == 21 and list(found) == [m for group in GROUPS.values() for m in group]
+    assert len(found) == 22 and list(found) == [m for group in GROUPS.values() for m in group]
     for group, ids in GROUPS.items():
         assert [m for m, d in found.items() if d.group == group] == ids
     assert {m for m, d in found.items() if d.needs_definition} == DEFINED

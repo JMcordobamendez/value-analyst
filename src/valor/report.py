@@ -49,7 +49,7 @@ from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
-from valor.metrics.real_estate import ITEMS, KIND_RULE
+from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 from valor.printed import MeasureDef, catalogue
 from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
@@ -71,7 +71,7 @@ NO_VALUE = "—"
 TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
-    "metrics_real_estate", "printed_measures",
+    "metrics_real_estate", "printed_measures", "price_discount",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
 # The tables of the run file that ``report_tables`` does not make: who the company is and where its
@@ -721,6 +721,50 @@ def _short_price_line(analysis: dict[str, Any]) -> list[str]:
 
 def _pending_line(analysis: dict[str, Any]) -> list[str]:
     return [line for line in _price_line(analysis, []) if line.startswith("Datos pendientes")]
+
+
+# ---- what the price discounts ----------------------------------------------------------------
+
+# (id in the ``discount`` of the block, label, how it is shown), in the order of the rows
+DISCOUNT_ROWS = (
+    ("nav_per_share", "Valor neto de los activos por acción, según la empresa", "plain"),
+    ("price", "Precio", "plain"),
+    ("paid_over_property", "Valor de los inmuebles que paga el precio, frente al del balance", "pct"),
+    ("net_initial_yield", "Rentabilidad inicial neta, según la empresa", "pct"),
+    ("implied_yield", "Rentabilidad que sale al precio de hoy", "pct"),
+    ("nav_yield_up_025", "Valor neto por acción si la rentabilidad exigida sube 0,25 puntos", "plain"),
+    ("nav_yield_up_050", "Valor neto por acción si la rentabilidad exigida sube 0,5 puntos", "plain"),
+    ("nav_yield_up_100", "Valor neto por acción si la rentabilidad exigida sube 1 punto", "plain"),
+)
+DISCOUNT_ARITHMETIC = ("Es aritmética sobre cifras de la empresa y un precio: ninguna fila es lo que vale la "
+                       "acción, ni un precio objetivo, ni una recomendación. Las subidas de la rentabilidad "
+                       "exigida son tres pasos fijos, no una previsión del motor")
+DISCOUNT_ASSUMPTIONS = ("Toda la diferencia entre el precio y el valor neto de los activos se pone en los "
+                        "inmuebles; las obras y el suelo se mueven como los inmuebles alquilados; las "
+                        "rentas, la deuda y los impuestos se quedan como están")
+DISCOUNT_DATES = "El precio y el balance son de fechas distintas: {quoted}; balance a {balance}"
+DISCOUNT_NO_PRICE = "Sin precio; balance a {balance}"
+
+
+def _discount_dates(analysis: Mapping[str, Any], balance: str) -> str:
+    market = analysis["market"]
+    price, quoted = market.get("price") or {}, (market.get("quote") or {}).get("price_date")
+    if price.get("value") is None or not quoted:
+        return DISCOUNT_NO_PRICE.format(balance=balance)
+    return DISCOUNT_DATES.format(quoted=_quoted_on(price, quoted), balance=balance)
+
+
+def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    """«Qué descuenta el precio», for an owner that does not develop. No table when not one of its computed
+    figures exists: each gap is then in «Lo que no sé»."""
+    found = (analysis.get(REAL_ESTATE) or {}).get("discount")
+    if not found or not any(has_value(found["cells"][name]) for name in DISCOUNT_FIGURES):
+        return {}
+    notes = Notes(first_stored_year(analysis))
+    rows = [[label, figure(found["cells"][key], kind, notes)] for key, label, kind in DISCOUNT_ROWS]
+    extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"])]
+    title = f"Qué descuenta el precio (importes por acción en {analysis['currency']})"
+    return {"price_discount": table("price_discount", title, ["Cifra", "Valor"], rows, notes, extra)}
 
 
 # ---- tables that fit one page ----------------------------------------------------------------
@@ -2185,7 +2229,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     """Every table of the report by name, in report order."""
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
-                             **printed_tables(analysis),
+                             **printed_tables(analysis), **price_discount_tables(analysis),
                              **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
                              **market_tables(analysis), **latest_tables(latest),
                              **latest_market_tables(latest, analysis),
@@ -2631,6 +2675,10 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
                 read(label, year, cell)
     for key, label, _ in PROPERTY_MARKET_ROWS if analysis.get(REAL_ESTATE) else ():
         read(label, None, analysis[REAL_ESTATE]["market"][key])
+    discount = (analysis.get(REAL_ESTATE) or {}).get("discount") or {}
+    for key, label, _ in DISCOUNT_ROWS:
+        if key in DISCOUNT_FIGURES:
+            read(label, None, discount.get("cells", {}).get(key))
     for name, windows in analysis.get("averages", {}).items():
         for window, cell in windows.items():
             read(f"{name.upper()} medio ({WINDOW_NOMINAL.get(window, window)})", None, cell)

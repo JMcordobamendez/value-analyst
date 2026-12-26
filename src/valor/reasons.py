@@ -348,6 +348,11 @@ FAMILIES: tuple[Family, ...] = (
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
+    _gap("nav_measures_differ:", "el valor neto total y el valor por acción no son la misma medida (otra "
+         "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),
+    _gap("yield_not_positive", "la rentabilidad inicial no es positiva: no significativa"),
+    _gap("price_leaves_no_property", "el descuento es mayor que todo el valor de los inmuebles: no "
+         "significativa"),
     _note("printed_measure", "cifra copiada del informe anual"),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
@@ -455,6 +460,14 @@ DERIVED_NAMES_ES = {
     "result_on_property": "Resultado sobre los inmuebles", "rent_yield": "Rentabilidad de las rentas",
     "development_return": "Rentabilidad de la promoción",
     "price_nav": "Precio / valor neto de los activos",
+    "paid_over_property": "Valor de los inmuebles que paga el precio",
+    "implied_yield": "Rentabilidad que sale al precio de hoy",
+    "nav_yield_up_025": "Valor neto por acción con 0,25 puntos más",
+    "nav_yield_up_050": "Valor neto por acción con 0,5 puntos más",
+    "nav_yield_up_100": "Valor neto por acción con 1 punto más",
+    "property_per_share": "Inmuebles por acción",
+    "net_initial_yield": "Rentabilidad inicial neta",
+    "nav_per_share": "Valor neto de los activos por acción",
     "operating_yield": "Rentabilidad operativa sobre el VE",
     "investment_property": "Inversiones inmobiliarias",
     "average_investment_property": "Inversiones inmobiliarias medias",

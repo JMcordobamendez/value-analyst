@@ -13,7 +13,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
-from valor.calc import Grid, Val, calc, div, missing
+from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
 from valor.model import (
@@ -48,6 +48,11 @@ RULED_OUT = frozenset({
     "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"})
 # the simple yields are shown, but those built on the flow before leases
 RULED_YIELDS = "fcf_simple_yield_conservative_"
+# the three fixed steps of the required yield in «Qué descuenta el precio»: printed as such, none chosen
+YIELD_STEPS = (("nav_yield_up_025", Decimal("0.0025")), ("nav_yield_up_050", Decimal("0.005")),
+               ("nav_yield_up_100", Decimal("0.01")))
+# its computed figures, in the order of its rows
+DISCOUNT_FIGURES = ("paid_over_property", "implied_yield", *(name for name, _ in YIELD_STEPS))
 
 
 def _item(g: Grid, measure: str, y: int) -> Val:
@@ -259,6 +264,75 @@ def operating_yield(g: Grid, y: int, m: mk.Market) -> Val:
                 property_operating_result(g, y), mk.adjusted_ev(g, y, m), g.v("associates_investments", y))
 
 
+def _property_per_share(g: Grid, y: int) -> Val:
+    """The property of the balance over the count the company itself used, ``nav`` / ``nav_per_share``."""
+
+    def per_share(value: Decimal, total: Decimal, share: Decimal) -> Decimal:
+        if value <= 0:
+            raise NotMeaningful("denominator<=0:property_per_share")
+        return div(value * share, total, "nav")
+
+    return calc(f"property_per_share@{y}", per_share, _investment_property(g, y), _measure(g, "nav", y),
+                _measure(g, "nav_per_share", y))
+
+
+def _positive_yield(y0: Decimal) -> Decimal:
+    if y0 <= 0:
+        raise NotMeaningful("yield_not_positive")
+    return y0
+
+
+def _paid_over_property(price: Val, per: Val, property_: Val) -> Val:
+    return calc("paid_over_property",
+                lambda paid, net, value: div(paid - net, value, "property_per_share"), price, per, property_)
+
+
+def _implied_yield(price: Val, per: Val, property_: Val, yield_: Val) -> Val:
+    def implied(paid: Decimal, net: Decimal, value: Decimal, y0: Decimal) -> Decimal:
+        _positive_yield(y0)
+        paid_property = 1 + div(paid - net, value, "property_per_share")
+        if paid_property <= 0:  # the discount is larger than all the property
+            raise NotMeaningful("price_leaves_no_property")
+        return y0 / paid_property
+
+    return calc("implied_yield", implied, price, per, property_, yield_)
+
+
+def _nav_if_yield_rises(name: str, step: Decimal, per: Val, property_: Val, yield_: Val) -> Val:
+    return calc(name, lambda net, value, y0: net - value * (1 - _positive_yield(y0) / (y0 + step)),
+                per, property_, yield_)
+
+
+def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
+    """What today's price discounts, for an owner that does not develop: arithmetic on the figures of the
+    company and a price, never a value of the share. None for any other company. With two values that are
+    not one measure there is no count of shares, and after a split the price is of other shares than the
+    values: then none of the five figures is computed."""
+    if g.kind.kind != "property_owner" or g.kind.also is not None:
+        return None
+    total, share = g.recorded("nav", y), g.recorded("nav_per_share", y)
+    refused = None
+    if m.guard == "share_count_check:jump":
+        refused = f"per_share_refused:{m.guard}"
+    elif total and share and (causes := _differences(total, share)):
+        refused = f"nav_measures_differ:{','.join(causes)}"
+    per, yield_ = _measure(g, "nav_per_share", y), _measure(g, "net_initial_yield", y)
+    if refused:
+        found = {name: missing(name, refused) for name in DISCOUNT_FIGURES}
+    else:
+        property_ = _property_per_share(g, y)
+        found = {"paid_over_property": _paid_over_property(m.price, per, property_),
+                 "implied_yield": _implied_yield(m.price, per, property_, yield_),
+                 **{name: _nav_if_yield_rises(name, step, per, property_, yield_)
+                    for name, step in YIELD_STEPS}}
+        # as ``price_nav``: with no count of shares nothing says the price and the value per share are of
+        # the same shares (several classes: the price is one class's). The count enters no formula
+        if m.price.value is not None and m.shares.value is None:
+            found |= {name: missing(name, m.shares.reason) for name in DISCOUNT_FIGURES[:2]}
+    cells = {"nav_per_share": per, "price": m.price, "net_initial_yield": yield_, **found}
+    return {"balance_date": g.period_end(y), "cells": {name: cell.as_dict() for name, cell in cells.items()}}
+
+
 SERIES: dict[str, Callable[[Grid, int], Val]] = {f.__name__: f for f in (
     property_operating_result, net_debt_operating_result, interest_cover_property, debt_cost,
     debt_due_3y_share, fair_value_share, diluted_shares_growth, distributions, payout_epra,
@@ -271,7 +345,9 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
     report name."""
     last = shown[-1]
     evidence, cash, liquid = g.kind.evidence, g.v(blocks.CASH, last), blocks.liquid(g, last)
-    return {"mixed": g.kind.also is not None,  # not which of the two is first: no figure depends on it
+    discount = price_discount(g, last, m)
+    return {**({"discount": discount} if discount else {}),
+            "mixed": g.kind.also is not None,  # not which of the two is first: no figure depends on it
             # an untagged investment property is "0.0000" in the evidence: not a share of the assets
             "owned": evidence.get("owned") if INVESTMENT_PROPERTY in evidence.get("concepts", {}) else None,
             "restated": [dict(e) for e in g.events if e["id"] == RESTATED_BASIS],
