@@ -35,9 +35,10 @@ The figures that carry the argument:
   past: against it a new building may look profitable and lose money. Compare with **what the company would
   pay today**, from its last issue or loan, quoted.
 - `price_discount` puts the whole difference between price and net asset value on the buildings and gives the yield
-  that price implies (`market.paid_over_property`, `market.implied_yield`, `market.nav_yield_up_025`, `_050`, `_100`).
+  that price implies (cite them as `{{valor:market.paid_over_property}}`, `{{valor:market.implied_yield}}`,
+  `{{valor:market.nav_yield_up_025}}`, `_050` and `_100`).
   It needs `nav` and `nav_per_share` of one basis, appraiser and holders, and `net_initial_yield`, all of the last year.
-  As `price_nav`, with no count of shares (`share-count`) its two rows with the price are gaps.
+  As the price to net asset value, with no count of shares (`share-count`) its two rows with the price are gaps.
   Unlike `operating_yield`, `net_initial_yield` is the one that is compared with a yield of an appraiser. None of its
   rows is a value of the share or a target.
 - `net_debt_operating_result`, `interest_cover_property` and `debt_due_3y_share`.
