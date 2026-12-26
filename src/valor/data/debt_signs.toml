@@ -13,7 +13,7 @@
 # current maturities of the long-term one (current). ``current``: the balance concepts that are short-term
 # debt, so that a long-term debt that is read does not hold them: above the short-term debt read, they make the
 # year a gap. ``split``: a part of the debt by type that the filer tags apart from the rest, so that no single
-# concept holds all of it: its gap asks for the total printed in the report.
+# concept holds all of it: its gap asks for the total printed in the report. ``lease_*``: see below.
 # Every concept says where it was seen: a filing frozen in tests/golden, or the verification of the
 # real-estate spec (2026-12-22: F seen in a filing, T in the 2024 taxonomy).
 
@@ -92,12 +92,13 @@ interest_paid = [
 ]
 
 [ifrs-full]
-# NotesAndDebenturesIssued: in no golden and not checked against the taxonomy (named in review).
+# The names in no golden and in no filing read here are checked against the IFRS taxonomy of 2024
+# (full_ifrs-cor_2024-03-27.xsd), where each is a balance at a date ("taxonomy" below).
 totals = ["Borrowings", "NotesAndDebenturesIssued"]                  # Borrowings: golden DEO, UL
 netted_whole = ["Borrowings"]
 netted_current = ["NotesAndDebenturesIssued"]
 balance = [
-  "NotesAndDebenturesIssued",                                                # not verified (above)
+  "NotesAndDebenturesIssued",                                                # taxonomy
   "Borrowings",                                                              # golden DEO, UL
   "BondsIssued",                                                             # golden UL
   "LoansReceived",                                                           # golden UL
@@ -109,17 +110,51 @@ balance = [
   # not in a golden: a real ESEF filing (Kesko, 2025), its whole borrowings
   "NoncurrentPortionOfOtherNoncurrentBorrowings",
   "OtherCurrentBorrowingsAndCurrentPortionOfOtherNoncurrentBorrowings",
+  # taxonomy: the sibling families, each the total of one type or a part of it
+  "SecuredBankLoansReceived",
+  "UnsecuredBankLoansReceived",
+  "CurrentSecuredBankLoansReceivedAndCurrentPortionOfNoncurrentSecuredBankLoansReceived",
+  "NoncurrentPortionOfNoncurrentSecuredBankLoansReceived",
+  "CurrentUnsecuredBankLoansReceivedAndCurrentPortionOfNoncurrentUnsecuredBankLoansReceived",
+  "NoncurrentPortionOfNoncurrentUnsecuredBankLoansReceived",
+  "CurrentNotesAndDebenturesIssuedAndCurrentPortionOfNoncurrentNotesAndDebenturesIssued",
+  "NoncurrentPortionOfNoncurrentNotesAndDebenturesIssued",
+  "CurrentCommercialPapersIssuedAndCurrentPortionOfNoncurrentCommercialPapersIssued",
+  "NoncurrentPortionOfNoncurrentCommercialPapersIssued",
+  "CurrentDebtInstrumentsIssued",
+  "NoncurrentDebtInstrumentsIssued",
+  "OtherBorrowings",
 ]
 current = [
   "CommercialPapersIssued",
   "CurrentBondsIssuedAndCurrentPortionOfNoncurrentBondsIssued",
   "CurrentLoansReceivedAndCurrentPortionOfNoncurrentLoansReceived",
   "OtherCurrentBorrowingsAndCurrentPortionOfOtherNoncurrentBorrowings",
+  "CurrentSecuredBankLoansReceivedAndCurrentPortionOfNoncurrentSecuredBankLoansReceived",
+  "CurrentUnsecuredBankLoansReceivedAndCurrentPortionOfNoncurrentUnsecuredBankLoansReceived",
+  "CurrentNotesAndDebenturesIssuedAndCurrentPortionOfNoncurrentNotesAndDebenturesIssued",
+  "CurrentCommercialPapersIssuedAndCurrentPortionOfNoncurrentCommercialPapersIssued",
+  "CurrentDebtInstrumentsIssued",
 ]
 split = [
   "NoncurrentPortionOfOtherNoncurrentBorrowings",
   "OtherCurrentBorrowingsAndCurrentPortionOfOtherNoncurrentBorrowings",
+  "CurrentSecuredBankLoansReceivedAndCurrentPortionOfNoncurrentSecuredBankLoansReceived",
+  "NoncurrentPortionOfNoncurrentSecuredBankLoansReceived",
+  "CurrentUnsecuredBankLoansReceivedAndCurrentPortionOfNoncurrentUnsecuredBankLoansReceived",
+  "NoncurrentPortionOfNoncurrentUnsecuredBankLoansReceived",
+  "CurrentNotesAndDebenturesIssuedAndCurrentPortionOfNoncurrentNotesAndDebenturesIssued",
+  "NoncurrentPortionOfNoncurrentNotesAndDebenturesIssued",
+  "CurrentCommercialPapersIssuedAndCurrentPortionOfNoncurrentCommercialPapersIssued",
+  "NoncurrentPortionOfNoncurrentCommercialPapersIssued",
+  "CurrentDebtInstrumentsIssued",
+  "NoncurrentDebtInstrumentsIssued",
+  "OtherBorrowings",
 ]
+# Signs of leases that are no chart line, read only where neither lease line is tagged: the total of the
+# lease liabilities, and property that the filer says includes the right-of-use assets.
+lease_total = ["LeaseLiabilities"]                                   # golden DEO, UL
+lease_asset = ["PropertyPlantAndEquipmentIncludingRightofuseAssets"]  # golden DIAGEO, UNILEVER
 interest = [
   "BorrowingCostsCapitalised",                                               # golden DEO
   "InterestExpenseOnBonds",                                                  # golden DEO

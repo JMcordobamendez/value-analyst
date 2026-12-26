@@ -239,7 +239,7 @@ codes = ["printed", "not_consolidated", "text_lookup", "unit_disagrees", "duplic
 [vocabulary]
 record = ["audited_note_sha256", "brief_sha256", "type", "text", "imposed", "change_not_allowed", "judge.model", "askers", "anchor", "mandatory", "withdrawn", "positions", "evidence", "sources", "fixed_in", "contact_sheet_seen", "pdf_sha256"]
 run = ["documents.id", "documents.kind", "documents.filed", "documents.text_path", "judgements.overrides", "judgements.basis_readings", "judgements.share_counts", "judgements.own_cash", "judgements.company_kind", "judgements.printed_measures", "removed_measures", "judgements.overrides.company", "read_only_commands", "follow_up", "kind.also", "property_owner", "developer"]
-engine = ["cover_share_count_not_available", "no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where", "note_only", "narrower_than", "not_indexed", "not_tagged_but_debt_concept_unread", "not_tagged_but_debt_interest_unread", "debt_total_above_debt_read", "debt_borrowings_unread", "lease_liabilities_not_tagged"]
+engine = ["cover_share_count_not_available", "no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where", "note_only", "narrower_than", "not_indexed", "not_tagged_but_debt_concept_unread", "not_tagged_but_debt_interest_unread", "debt_total_above_debt_read", "debt_borrowings_unread", "lease_liabilities_not_tagged", "lease_total_not_split"]
 # Words the files of the skill put in code that are not a field or a code of the engine (a one-word span
 # must be an engine word or be listed here, on purpose).
 prose = ["valor", "true", "false", "remove"]

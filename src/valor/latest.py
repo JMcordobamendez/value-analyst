@@ -19,7 +19,14 @@ from typing import Any
 from valor.analysis import AnalysisError, xbrl_lag_warnings
 from valor.calc import Grid, NotMeaningful, Val, assumed_zero, calc, div, from_fact, missing
 from valor.chart import Chart, Mapping
-from valor.debtsigns import CARRIED_KEY, DETAIL_KEY, NOTE_KEY, OTHER_DEBT_NOTE, TOTALS_KEY
+from valor.debtsigns import (
+    CARRIED_KEY,
+    DETAIL_KEY,
+    LEASE_LINES,
+    NOTE_KEY,
+    OTHER_DEBT_NOTE,
+    TOTALS_KEY,
+)
 from valor.fx import FxBook
 from valor.integrity import check_integrity
 from valor.metrics import blocks, ratios
@@ -353,6 +360,20 @@ def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
                            if r.identity != NEVER_CHECKED]
 
 
+def _carry_lease_gap(rows: list[Fact], last_year: dict[str, Fact], chart: Chart) -> list[Fact]:
+    """``rows`` of an interim balance sheet, with the lease gap of the last fiscal year on them while they tag
+    no lease line: a silent interim must not read as no leases."""
+    gap = blocks.unread_leases(Grid(_rekeyed(list(last_year.values())), chart=chart), SYNTHETIC_YEAR)
+    present = {f.line_item: f for f in rows}
+    if gap is None or any(line in present and present[line].reason != NOT_TAGGED for line in LEASE_LINES):
+        return rows
+    row = present.get("lease_noncurrent") or Fact(
+        rows[0].company_id, "lease_noncurrent", rows[0].fiscal_year, rows[0].period_end, Source.SEC_XBRL,
+        Status.MISSING, reason=NOT_TAGGED)
+    carried = replace(row, detail={**(row.detail or {}), blocks.LEASE_CARRIED_KEY: gap.reason})
+    return [*(f for f in rows if f.line_item != "lease_noncurrent"), carried]
+
+
 def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
              last_year: dict[str, Fact], kind: Kind | None = None) -> Grid | None:
     """The interim balance sheet as a grid of its own. Two things a balance sheet cannot say are
@@ -412,8 +433,9 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         if why:
             at, extra = rest, []
             extra.append(replace(row, detail={**(row.detail or {}), CARRIED_KEY: why}))
+    rows = _carry_lease_gap([*at, *extra], last_year, chart)
     # no records: the total recorded from the page is of the annual close (spec of real estate, C6)
-    return Grid(_rekeyed([*at, *extra]), chart=chart, kind=kind)
+    return Grid(_rekeyed(rows), chart=chart, kind=kind)
 
 
 def balance_sheet(grid: Grid | None, end: date) -> dict[str, Any]:

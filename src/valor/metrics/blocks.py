@@ -22,6 +22,9 @@ from valor.debtsigns import (
     DISCOUNTS_KEY,
     INTEREST,
     INTEREST_PAID,
+    LEASE_KEY,
+    LEASE_LINES,
+    LEASE_TOTAL,
     NOTE_KEY,
     OTHER_DEBT_NOTE,
     PRINCIPAL,
@@ -29,13 +32,15 @@ from valor.debtsigns import (
     TOTAL,
     TOTAL_TOLERANCE,
     TOTALS_KEY,
+    current_fit,
     discount_allowance,
+    load_current,
     load_split,
 )
 from valor.model import NOT_TAGGED, Flag, Status
 from valor.numbers import unit_of
 
-_LEASE_LINES = ("lease_current", "lease_noncurrent")
+_LEASE_LINES = LEASE_LINES
 # Under IFRS 16 only: each of them means that there are lease liabilities (the right-of-use asset, their
 # interest, their principal), tagged or not. Other financial liabilities are no evidence: derivatives too.
 _LEASE_EVIDENCE = (("rou_assets", "ifrs-full:RightofuseAssets"),
@@ -43,6 +48,11 @@ _LEASE_EVIDENCE = (("rou_assets", "ifrs-full:RightofuseAssets"),
                    ("lease_principal_paid",
                     "ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities"))
 LEASES_NOT_TAGGED = "lease_liabilities_not_tagged"
+LEASES_TOTAL_ONLY = "lease_total_not_split"
+# A right-of-use asset below 0.1 % of the total assets moves no figure that can be read, and a gap would blank
+# every figure that counts the leases (Insur: 0.08 to 0.27 M of right-of-use assets).
+LEASES_NOT_MATERIAL = Decimal("0.001")
+LEASE_CARRIED_KEY = "lease_gap_carried"
 BORROWINGS_UNREAD = "debt_borrowings_unread"
 # Debt concepts that already contain the finance leases (see ``leases``).
 DEBT_WITH_LEASES = frozenset({"us-gaap:DebtAndCapitalLeaseObligations",
@@ -131,7 +141,11 @@ def unread_concepts(g: Grid, y: int) -> list[dict[str, str]]:
     alone = _no_short_debt(g, y)
     borrowed = alone and any(g.v(line, y).value for line in ("debt_issued", "debt_repaid"))
     counts = {BALANCE: True, PRINCIPAL: alone, INTEREST: alone, INTEREST_PAID: borrowed}
-    return [s for s in g.detail("lt_debt", y).get(DETAIL_KEY, ()) if counts[s["kind"]]]
+    signs = [s for s in g.detail("lt_debt", y).get(DETAIL_KEY, ()) if counts[s["kind"]]]
+    short, current = g.v("st_debt", y).value, load_current()
+    if short is not None and current_fit([s for s in signs if s["concept"] in current], short):
+        signs = [s for s in signs if s["concept"] not in current]  # inside the short-term debt read
+    return signs
 
 
 def unread_debt(g: Grid, y: int) -> Val | None:
@@ -364,19 +378,41 @@ def _tags_hold_leases(g: Grid, y: int) -> bool:
 
 
 def _leases_shown(g: Grid, y: int) -> bool:
-    """``_LEASE_EVIDENCE`` in a year of IFRS 16: before it, the interest of the finance leases (IAS 17) was
-    tagged with the same names (Diageo, year to June 2019)."""
+    return any(g.v(line, y).value and g.concept(line, y) == concept for line, concept in _LEASE_EVIDENCE)
+
+
+def unread_leases(g: Grid, y: int) -> Val | None:
+    """The gap of a year under IFRS 16 whose filing shows leases and tags neither lease line, or None. Before
+    IFRS 16 the finance leases (IAS 17) were tagged with the same names (Diageo, year to June 2019).
+
+    A tagged total of the lease liabilities is the debt itself and has its own reason: it can be classified by
+    hand. The other signs (``_LEASE_EVIDENCE``, property that includes the right-of-use assets) say that
+    there are leases, not how much, and an immaterial right-of-use asset silences them."""
     from valor.metrics.capex import IFRS16_FROM  # capex imports this module
 
-    if (g.period_end(y) or "") < IFRS16_FROM:
-        return False
-    return any(g.v(line, y).value and g.concept(line, y) == concept for line, concept in _LEASE_EVIDENCE)
+    if carried := g.detail("lease_noncurrent", y).get(LEASE_CARRIED_KEY):  # the annual verdict (latest.py)
+        return missing(f"leases@{y}", str(carried))
+    if not _leases_untagged(g, y) or (g.period_end(y) or "") < IFRS16_FROM:
+        return None
+    signs = g.detail("lease_noncurrent", y).get(LEASE_KEY, ())
+    totals = [Decimal(s["value"]) for s in signs if s["kind"] == LEASE_TOTAL]
+    assets = g.v("total_assets", y).value
+    floor = None if assets is None else assets * LEASES_NOT_MATERIAL
+    asset = g.v("rou_assets", y).value
+    small = floor is not None and asset is not None and asset < floor
+    if totals and not (small and max(totals) < floor):
+        why = LEASES_TOTAL_ONLY
+    elif not small and (signs or _leases_shown(g, y)):
+        why = LEASES_NOT_TAGGED
+    else:
+        return None
+    return missing(f"leases@{y}", f"missing_input:lease_noncurrent@{y}({why})")
 
 
 def leases(g: Grid, y: int) -> Val:
     """Current + non-current lease liabilities. A filer that gives neither line gets 0, judged (J):
     the zero is ours, not the filer's. Unless the filing shows that it has IFRS 16 leases
-    (``_LEASE_EVIDENCE``): then it is a gap.
+    (``unread_leases``): then it is a gap.
 
     The finance leases that are NOT already inside the financial debt: Micron's long-term debt is
     tagged "and capital lease obligations" (its current debt includes its current lease, equal
@@ -384,8 +420,8 @@ def leases(g: Grid, y: int) -> Val:
     disclosure of a part of the debt and adding them on top would count them twice. Then the
     figure is 0, judged (J) with the note ``leases_inside_debt``: the
     filer says so only through the concept."""
-    if _leases_untagged(g, y) and _leases_shown(g, y):
-        return missing(f"leases@{y}", f"missing_input:lease_noncurrent@{y}({LEASES_NOT_TAGGED})")
+    if (unread := unread_leases(g, y)) is not None:
+        return unread
     current, noncurrent = g.opt("lease_current", y), g.opt("lease_noncurrent", y)
     if leases_inside_debt(g, y):
         return calc(f"leases@{y}", lambda cur, non: Decimal(0), current, noncurrent,
