@@ -202,7 +202,7 @@ def test_a_quotation_of_a_snapshot_backs_an_answer(aapl_world, tmp_path, capsys)
     code, out = interrogate(note, run, capsys)
     assert code == 0
     table = json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
-    assert "prueba: cita en example.com, sin fecha" in table
+    assert f"prueba: cita en {ident}\n" in table  # the page names it, as any source
     wrong = [question("q1", ["A"], rounds=[backed(evidence=[
         {"kind": "cita", "quote": QUOTE.replace("recompra", "venta"), "source": ident, "locator": ""}])])]
     write_record(note, record(audited_path(note).read_text(encoding="utf-8"), wrong))

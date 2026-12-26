@@ -925,21 +925,22 @@ def _figure_words(item: dict[str, Any], run: dict[str, Any]) -> str:
     return f"{label or NO_LABEL}{year}"
 
 
-def _evidence_text(item: dict[str, Any], run: dict[str, Any], sources: dict[str, Any]) -> str:
-    """One piece of evidence as the reader is told it. ``sources``: ``printrefs.labels_of`` the run."""
+def _evidence_text(item: dict[str, Any], run: dict[str, Any], sources: set[str]) -> str:
+    """One piece of evidence as the table stores it. ``sources``: the ids of the sources of the run, which
+    the page prints by their name and link, as it does in any citation (``printrefs``): the name the analyst
+    gives a source may come after the interrogation."""
     if item["kind"] == "valor":
         return _printed_text(_figure_words(item, run))
     if item["kind"] != "cita":
         return ENGINE_QUERY
     ident = str(item.get("source"))
-    if ident in sources:  # two sources of one name are told apart by their ids: not for this page
-        name = sources[ident].text.removesuffix(f" ({ident})")
-    else:
-        name = CITED_PAGES.get(ident.rpartition("-")[0], "una fuente citada")
     place = str(item.get("locator") or "")
     if ident in place:  # a web source may give its own id as the place
         place = ""
-    return _printed_text(f"cita en {name}" + (f", {place}" if place else ""))
+    said = f", {_printed_text(place)}" if place else ""
+    if ident in sources:  # as it is: an escape would hide the id from the printer
+        return f"cita en {ident}{said}"
+    return f"cita en {CITED_PAGES.get(ident.rpartition('-')[0], 'una fuente citada')}{said}"
 
 
 def printed_order(record: dict[str, Any], finals: dict[str, tuple[str, str | None]]) -> list[dict[str, Any]]:
@@ -968,11 +969,10 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
     first part, ahead of the lines of the first question. Only what the record and the run say, and no
     figure the engine did not write (the free text has none). When the table is cut into parts, each
     question's lines close the part that holds its row."""
-    from valor.printrefs import labels_of
     from valor.report import cell_text, paged  # report imports the engine's figures: only here
 
     models = {a["id"]: a["model"] for a in record["auditors"]}
-    sources = labels_of(run)
+    sources = {e["id"] for e in (*run.get("documents", ()), *run.get("snapshots", ()))}
     rows, row_extra = [], []
     questions = printed_order(record, finals)
     for n, q in enumerate(questions, start=1):

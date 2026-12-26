@@ -217,10 +217,10 @@ def test_a_figure_is_said_by_its_label_and_year(ref, year, words):
     assert said([{"kind": "valor", "ref": ref, "year": year}]) == words
 
 
-def test_a_quotation_is_said_by_the_name_of_its_source_and_its_place():
+def test_a_quotation_is_stored_by_the_id_of_its_source_and_its_place():
     cite = {"kind": "cita", "quote": "x", "source": WEB, "locator": "Liquidez"}
-    assert said([cite]) == "cita en Carta a los accionistas, Liquidez"
-    assert said([cite | {"locator": WEB}]) == "cita en Carta a los accionistas"
+    assert said([cite]) == f"cita en {WEB}, Liquidez"
+    assert said([cite | {"locator": WEB}]) == f"cita en {WEB}"
     assert said([cite | {"source": "own-cash-1", "locator": "p. 7"}]) == \
         "cita en la página citada para la caja propia, p. 7"
     assert said([cite | {"source": "nadie", "locator": ""}]) == "cita en una fuente citada"
@@ -234,11 +234,18 @@ def test_every_figure_of_a_real_run_has_its_words(aapl_world):
         assert "cifra del motor" not in words and "\\_" not in words and "_" not in words, (ref, words)
 
 
-def test_a_source_whose_name_needed_its_id_is_said_without_it():
-    pages = [{"id": f"web-{n * 12}", "kind": "html", "url": "https://example.com/a"} for n in "ab"]
-    run = {"references": {}, "snapshots": pages}
-    cite = {"kind": "cita", "quote": "x", "source": pages[0]["id"], "locator": "Ventas"}
-    assert said([cite], run) == "cita en example.com, sin fecha, Ventas"
+def test_a_source_named_after_the_interrogation_prints_with_its_name_and_link():
+    """The order of the skill: section 11 is made first (step 9) and the sources are named later (step 10).
+    The stored line keeps the id; the printer puts the name and the link, as for any citation."""
+    snapshots = [{"id": WEB, "kind": "html", "url": "https://example.com/a", "tier": "B"}]
+    cite = {"kind": "cita", "quote": "x", "source": WEB, "locator": "Liquidez"}
+    text = section_eleven([question("q1", ["A"], rounds=[backed(evidence=[cite])])],
+                          {"references": {}, "snapshots": snapshots})
+    assert f"cita en {WEB}, Liquidez" in text
+    body = build_html(text, {**RUN, "snapshots": snapshots, "source_names": {WEB: "Carta a los accionistas"}})
+    body = body[body.index("<main>"):]
+    assert '<a class="src" href="https://example.com/a">Carta a los accionistas</a>, Liquidez' in body
+    assert WEB not in body
 
 
 def test_a_command_is_never_printed():
@@ -247,13 +254,14 @@ def test_a_command_is_never_printed():
     assert said([command]) == "consulta del motor guardada con el informe"
 
 
-def test_no_evidence_line_holds_an_id_a_hash_or_a_command():
+def test_no_evidence_line_holds_a_reference_a_hash_or_a_command():
     evidence = [{"kind": "valor", "ref": "line.revenue", "year": "2023"},
                 {"kind": "cita", "quote": "x", "source": WEB, "locator": WEB},
                 {"kind": "command", "argv": ["valor", "find", "x"], "output": "evidence/a.json",
                  "sha256": HASH}]
     words = said(evidence)
-    assert not re.search(r"line\.|web-|valor |evidence|json|a{64}", words), words
+    assert not re.search(r"line\.|valor |evidence|json|a{64}", words), words
+    assert words.count(WEB) == 1  # the source, which the page names; never the place
 
 
 # ---- what an answer holds cannot alter the table -----------------------------------------------------
