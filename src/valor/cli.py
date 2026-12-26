@@ -50,6 +50,7 @@ from valor.interrogation import (
     check_record,
     interrogation_tables,
     load_record,
+    printed_order,
     record_path,
     with_interrogation,
 )
@@ -2226,11 +2227,12 @@ def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
             raise CliError("interrogation_invalid", f"{len(problems)} problem(s) in the interrogation; the "
                            f"first, at {problems[0].where}: {problems[0].message}",
                            record=str(saved), problems=[p.as_dict() for p in problems])
-        tables = interrogation_tables(record, finals)
+        tables = interrogation_tables(record, finals, run)
         written = with_interrogation(run, tables, sha256_file(saved), finals)
         write_json(run_path, written)
+    numbers = {str(n): q["id"] for n, q in enumerate(printed_order(record, finals), start=1)}
     _emit({"ok": True, "record": str(saved), "run": str(run_path), "tables": list(tables),
-           **written["interrogation"],
+           **written["interrogation"], "numbers": numbers,
            "next": f"render-note {note} {run_path}, then check-note: the note carries "
                    "{{valor-table:interrogation}} in its section 11"})
 

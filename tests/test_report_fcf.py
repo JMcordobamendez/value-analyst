@@ -394,7 +394,7 @@ def test_the_unknowns_table_says_the_sentence_once_for_every_year_it_touches():
     text = "\n".join(unknowns_tables(analysis, {"lines": []}).values())
     rows_of = [x for x in text.splitlines() if "GainOnSaleOfBusiness" in x]
     assert len(rows_of) == 1
-    assert rows_of[0].endswith("| FCF normalizado | 2022-2023 | possible_untagged_adjustment |")
+    assert rows_of[0].endswith("| FCF normalizado | 2022-2023 |")
     assert "de ese año puede incluir" in rows_of[0]  # no year in the sentence: the column has them
 
 
@@ -712,7 +712,7 @@ def test_the_market_table_draws_the_simple_yield_of_the_year_when_it_stands_in_o
 
     analysis = third_link(run())
     page = summary_figures(analysis)
-    assert ("| Rentabilidad FCF simple sobre VE ajustado (2023) | 7,3 % Q (entre 6,4 % y 8,0 % en "
+    assert ("| Rentabilidad FCF simple sobre VE ajustado (2023) | 7,3 % (entre 6,4 % y 8,0 % en "
             "2019-2023) [3] |") in page
     table = market_table(analysis)
     line = next(x for x in rows(table)

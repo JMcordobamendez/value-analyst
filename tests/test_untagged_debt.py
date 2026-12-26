@@ -690,14 +690,14 @@ def test_a_quarterly_total_that_is_explained_shows_the_interim_debt(capsys, tmp_
 GAP = "falta «Deuda financiera a largo plazo» de 2021: "
 SENTENCES = {
     "not_tagged_but_debt_concept_unread:us-gaap:SeniorNotes+us-gaap:LoansPayable":
-        "hay deuda que el motor no lee y no se toma como cero; un override solo la corrige si un concepto "
-        "contiene toda la deuda a largo plazo (`valor gaps`)",
+        "hay deuda que el motor no lee y no se toma como cero; solo se corrige clasificando a mano como "
+        "deuda un dato del informe que contenga toda la deuda a largo plazo",
     "not_tagged_but_debt_interest_unread:us-gaap:InterestCostsIncurred":
         "la empresa paga o capitaliza intereses y no etiqueta ninguna deuda que el motor lea; si ningún "
         "concepto del informe la recoge, no se puede corregir",
     "debt_total_above_debt_read:ifrs-full:Borrowings":
-        "el total de deuda etiquetado supera la deuda leída; un override solo la corrige si un concepto "
-        "contiene toda la deuda a largo plazo (`valor gaps`)",
+        "el total de deuda etiquetado supera la deuda leída; solo se corrige clasificando a mano como "
+        "deuda un dato del informe que contenga toda la deuda a largo plazo",
 }
 
 

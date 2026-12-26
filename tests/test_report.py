@@ -107,17 +107,19 @@ def test_the_summary_table_is_exactly_this_markdown():
         "",
         "| Cifra | Valor |",
         "|---|---:|",
-        "| ROCE medio (5 años) | 15,3 % ✓ |",
-        "| ROIC medio (5 años) | 12,0 % ✓ |",
-        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % y 7,3 % en "
+        "| ROCE medio (5 años) | 15,3 % |",
+        "| ROIC medio (5 años) | 12,0 % |",
+        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % (entre 3,9 % y 7,3 % en "
         "2019-2023) |",
         "| Rentabilidad FCF normalizado sobre VE conservador (2023) | — [1] |",
-        "| Deuda financiera neta / EBIT | 1,3x ✓ |",
-        "| Cobertura de intereses | 12,0x ✓ |",
-        "| Ventas, CAGR 10 años | 8,3 % ✓ |",
+        "| Deuda financiera neta / EBIT | 1,3x |",
+        "| Cobertura de intereses | 12,0x |",
+        "| Ventas, CAGR 10 años | 8,3 % |",
         "| BPA diluido, CAGR 10 años | — [1] |",
         "",
         "- [1] la historia guardada es más corta de lo que hace falta",
+        "- Calidad de cada cifra (la leyenda explica las marcas): ROCE, ROIC, Deuda neta / EBIT, "
+        "Cobertura de intereses, Crecimiento de ventas, ✓; FCF sobre VE ajustado, Q",
         "<!-- /valor-table:summary_figures -->"])
 
 
@@ -126,7 +128,7 @@ def test_the_summary_shows_the_fallback_with_its_label_and_a_note():
     stub["averages"]["roce"]["last5"] = cell(None, reason="insufficient_history:needs_3_meaningful_years")
     stub["series"]["returns"] = {"roce": {"2023": cell("0.2")}}
     text = summary_figures(stub)
-    assert "| ROCE (ejercicio 2023) | 20,0 % ✓ [1] |" in text
+    assert "| ROCE (ejercicio 2023) | 20,0 % [1] |" in text
     assert ("- [1] ROCE medio (5 años) no está disponible (hacen falta al menos 3 años con significado): "
             "se muestra ROCE (ejercicio 2023)") in text
 
@@ -141,7 +143,7 @@ def test_the_two_yields_without_a_price_share_one_note():
     text = summary_figures(stub)
     assert "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | — [1] |" in text
     assert "| Rentabilidad FCF normalizado sobre VE conservador (2023) | — [1] |" in text
-    assert "- [1] falta «Precio» de 2023: sin cotización guardada: `valor quote` la guarda\n" in text
+    assert "- [1] falta «Precio» de 2023: sin cotización guardada: falta apuntar el precio\n" in text
 
 
 def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_adoption():
@@ -152,6 +154,8 @@ def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_ado
     cagr["inputs"] = ["revenue@2013", "revenue@2023"]
     assert summary_figures(analysis).endswith(
         "- [1] la historia guardada es más corta de lo que hace falta\n"
+        "- Calidad de cada cifra (la leyenda explica las marcas): ROCE, ROIC, Deuda neta / EBIT, "
+        "Cobertura de intereses, Crecimiento de ventas, ✓; FCF sobre VE ajustado, Q\n"
         f"{ASC606_LINE}\n<!-- /valor-table:summary_figures -->")
     cagr["inputs"] = ["revenue@2019", "revenue@2023"]
     assert "ASC 606" not in summary_figures(analysis)
@@ -505,7 +509,7 @@ def test_a_real_filer_has_a_restatements_table_with_originals(real):
 def test_the_real_market_block_without_a_quote_is_gaps_with_the_reason_not_zeros(real):
     _, analysis = real
     text = market_table(analysis)
-    assert "| Precio | — [1] |" in text and "- [1] sin cotización guardada: `valor quote` la guarda" in text
+    assert "| Precio | — [1] |" in text and "- [1] sin cotización guardada: falta apuntar el precio" in text
     assert "0,0" not in text and "| 0,00" not in text
 
 
@@ -678,7 +682,7 @@ def test_a_negative_net_debt_is_net_cash_with_its_absolute_value():
     assert "| Deuda financiera neta | 2,5 ✓ |" in metrics_tables(stub)["metrics_solidity"]
     analysis = analysis_stub()
     analysis["series"]["solidity"]["net_debt_ebit"]["2023"] = cell("-1.25")
-    assert "| Deuda financiera neta / EBIT | Caja neta 1,3x ✓ |" in summary_figures(analysis)
+    assert "| Deuda financiera neta / EBIT | Caja neta 1,3x |" in summary_figures(analysis)
 
 
 def test_the_shares_rows_say_they_are_in_millions_of_shares():
@@ -919,15 +923,19 @@ def test_the_summary_with_every_figure_shows_each_one_in_its_kind():
         "",
         "| Cifra | Valor |",
         "|---|---:|",
-        "| ROCE medio (5 años) | 15,3 % ✓ |",
-        "| ROIC medio (5 años) | 12,0 % ✓ |",
-        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % y 7,3 % en "
+        "| ROCE medio (5 años) | 15,3 % |",
+        "| ROIC medio (5 años) | 12,0 % |",
+        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % (entre 3,9 % y 7,3 % en "
         "2019-2023) |",
-        "| Rentabilidad FCF normalizado sobre VE conservador (2023) | 6,1 % Q |",
-        "| Deuda financiera neta / EBIT | 1,3x ✓ |",
-        "| Cobertura de intereses | 12,0x ✓ |",
-        "| Ventas, CAGR 10 años | 8,3 % ✓ |",
-        "| BPA diluido, CAGR 10 años | 5,1 % ✓ |",
+        "| Rentabilidad FCF normalizado sobre VE conservador (2023) | 6,1 % |",
+        "| Deuda financiera neta / EBIT | 1,3x |",
+        "| Cobertura de intereses | 12,0x |",
+        "| Ventas, CAGR 10 años | 8,3 % |",
+        "| BPA diluido, CAGR 10 años | 5,1 % |",
+        "",
+        "- Calidad de cada cifra (la leyenda explica las marcas): ROCE, ROIC, Deuda neta / EBIT, "
+        "Cobertura de intereses, Crecimiento de ventas, Crecimiento del BPA, ✓; FCF sobre VE ajustado, "
+        "FCF sobre VE conservador, Q",
         "<!-- /valor-table:summary_figures -->"])
 
 
@@ -1033,7 +1041,7 @@ def test_the_summary_carries_one_short_price_line_and_no_balance_date():
     lines = summary_figures(analysis).splitlines()
     assert "- Precio: 10,00 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar" in lines
     assert not any(line.startswith("- Balance del") for line in lines)
-    assert "| ROIC medio (3 años) | 12,0 % ✓ |" in lines
+    assert "| ROIC medio (3 años) | 12,0 % |" in lines
 
 
 def test_the_summary_without_ev_yields_has_no_price_or_balance_line():
@@ -1387,7 +1395,7 @@ def test_the_comparison_shows_each_period_end_coverage_and_who_is_not_covered():
         "| PER | 12,5x Q | 9,5x Q |",
         "",
         "- [1] falta «EBIT (resultado de explotación)»",
-        "- No cubierta: CCC (no se ha descargado todavía: `valor fetch CCC`)",
+        "- No cubierta: CCC (no se ha descargado todavía)",
         "- No cubierta: AAA (ya está en la comparación)",
         "<!-- /valor-table:compare -->"])
 
@@ -1569,7 +1577,7 @@ def full_analysis():
     return {**analysis_stub(), "series": series, "market": market, "stability": stability_stub()}
 
 
-PROPERTY_TABLES = ("metrics_real_estate", "printed_measures")  # a property company's only
+PROPERTY_TABLES = ("metrics_real_estate", "printed_measures", "price_discount")  # a property company's only
 
 
 def test_the_tables_come_in_report_order_and_are_the_same_every_time():
@@ -1706,7 +1714,7 @@ def test_the_market_table_says_where_an_official_count_comes_from():
     analysis["market"]["shares"] = OFFICIAL_SHARES
     text = market_table(analysis)
     assert ("- Acciones: recuento a 2026-08-31, leído en el informe publicado por la empresa (PDF, p. 345; "
-            "recuento 1 de `valor share-count`, juicio J)") in text
+            "número de acciones leído por el analista, juicio J)") in text
     assert "informe anual" not in text  # the count may come from an interim report
 
 

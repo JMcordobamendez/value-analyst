@@ -46,6 +46,7 @@ measure only because the answer does not cite it. `[]` when none fails and it is
 do. A brief with a section «Kind asked» asks whether the company is of that kind: rule on that kind,
 whatever the note calls the company.
 
-Return one JSON object and nothing else, with no digits in the reason:
+Write `reason` in Spanish: the note prints it. Return one JSON object and nothing else, with no digits in
+the reason:
 
     {"verdict": "respaldada|no_respaldada|disputada", "reason": "<why, required for no_respaldada>", "falls": [<ids, only as above>]}

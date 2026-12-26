@@ -3,6 +3,9 @@
 The SEC gives a SIC code; ESEF and GLEIF give none. What a bank or an insurer is cannot hide is on the
 face of its statements: the IFRS elements of ``data/financial_concepts.toml``. A property company is not
 refused: ``realestate.py`` tells its kind.
+Some banks tag only the ``...AtAmortisedCost`` names of their customers' deposits and loans, which are
+not on that list because other companies tag them too: they are told by the share of those lines in
+``Assets`` (``bank_by_share``).
 A false positive stops the analysis with the concept that caused it (said, never silent); a false
 negative (a bank tagging only extensions) is what the skill's first look at the business catches.
 Known false positive, with no override: an industrial whose captive finance arm tags bank elements
@@ -24,6 +27,33 @@ def _table() -> dict:
                          .read_text(encoding="utf-8"))
 
 
+def bank_by_share(facts: Iterable[RawFact]) -> str | None:
+    """The evidence when the customers' deposits or loans are a large enough share of ``Assets`` to name a
+    bank, else None. Deposits are asked first. Of the two tags of a line the larger share counts, and the
+    first one listed when they agree. Only the ``ifrs-full`` figures of the latest ``Assets`` date count, a
+    zero is no evidence, and a share is taken between figures of one unit: the largest total of that unit,
+    and the size of the line, whatever sign it was tagged with."""
+    facts = [f for f in facts if f.value != 0]
+    totals = [f for f in facts if f.concept == "ifrs-full:Assets" and f.start is None and f.value > 0]
+    if not totals:
+        return None
+    latest = max(f.end for f in totals)
+    assets_in = {}
+    for total in (f for f in totals if f.end == latest):
+        assets_in[total.unit] = max(total.value, assets_in.get(total.unit, 0))
+    for line in _table()["bank"]["share"]:
+        names = [f"ifrs-full:{c}" for c in line["concepts"]]
+        found = [(abs(f.value) / assets_in[f.unit], -names.index(f.concept), f.concept, abs(f.value),
+                  assets_in[f.unit])
+                 for f in facts if f.end == latest and f.concept in names and f.unit in assets_in]
+        if found:
+            *_, concept, value, assets = max(found)
+            part, whole = line["at_least"]
+            if value * whole >= assets * part:  # exact: a third has no decimal writing
+                return f"{concept} is {value * 100 / assets:.1f} % of Assets at {latest.isoformat()}"
+    return None
+
+
 def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
     """``(kind, evidence)`` when the facts are those of a financial company (bank, insurer), else None.
     Only plain facts of the standard taxonomy count; a zero is no evidence. Only the latest balance sheet
@@ -41,4 +71,6 @@ def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
         if found:
             end, concept = found[-1]
             return kind, f"{concept} tagged at {end.isoformat()}"
+        if kind == "bank" and (share := bank_by_share(facts)):
+            return kind, share
     return None

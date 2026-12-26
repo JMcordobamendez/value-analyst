@@ -46,10 +46,10 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     years_text,
 )
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
-from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
+from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
-from valor.metrics.real_estate import ITEMS, KIND_RULE
+from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 from valor.printed import MeasureDef, catalogue
 from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
@@ -71,7 +71,7 @@ NO_VALUE = "—"
 TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
-    "metrics_real_estate", "printed_measures",
+    "metrics_real_estate", "printed_measures", "price_discount",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
 # The tables of the run file that ``report_tables`` does not make: who the company is and where its
@@ -190,7 +190,7 @@ IFRS_READ = {
 EVIDENCE_ES = (
     (re.compile(r"^(\S+) first tagged at (\S+) in (.+)$"), r"\1, etiquetado por primera vez a \2 en \3"),
     (re.compile(r"^restated in (.+)$"), r"cifras reexpresadas en \1"),
-    (re.compile(r"^basis reading (.+)$"), r"lectura de base \1"),
+    (re.compile(r"^basis reading \d+: (.+)$"), r"lectura de las cuentas: \1"),
 )
 
 
@@ -356,17 +356,20 @@ def _no_leases_ref(periods: set[str], notes: Notes) -> int:
 
 
 def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool = False,
-           unit: str = "") -> str:
-    """One cell: the number in Spanish format and its mark, or ``—`` and a footnote. A value the
-    engine completed with an assumed zero carries a footnote too (``[n]`` after the mark), and so does
-    one the engine computed (a difference of year-to-date figures, an identity, a sum)."""
+           unit: str = "", marked: bool = True) -> str:
+    """One cell: the number in Spanish format and its mark (``marked`` false: the table says it apart), or
+    ``—`` and a footnote. A value the engine completed with an assumed zero carries a footnote too (``[n]``
+    after the mark), and so does one the engine computed (a difference of year-to-date figures, an identity,
+    a sum)."""
     if cell is None or cell.get("value") is None:
         return f"{NO_VALUE} [{notes.reason(cell.get('reason') if cell else 'not_computed')}]"
     scale, places, suffix = KINDS[kind]
     value, prefix = Decimal(str(cell["value"])) / scale, ""
     if kind.startswith("net_") and value < 0:
         value, prefix = -value, f"{NET_CASH} "
-    text = f"{prefix}{spanish(value, places)}{suffix}{unit} {cell['mark']}"
+    text = f"{prefix}{spanish(value, places)}{suffix}{unit}"
+    if marked:
+        text += f" {cell['mark']}"
     lines = list(dict.fromkeys(note[len(ASSUMED_ZERO):].split("@")[0]
                                for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))
     if bridge and any(line in ADJUSTMENT_LINES for line in lines):  # the terms of the bridge: said once
@@ -656,16 +659,21 @@ def summary_figures(analysis: dict[str, Any]) -> str:
                        lambda value: spanish(Decimal(str(value)) / MILLION, 1))
     notes = Notes(first_stored_year(analysis))
     rows = []
+    marked: dict[str, list[str]] = {}  # mark -> the rows whose figure carries it, as they come
     for choice in choices:
         amount = choice.kind == AMOUNT_KIND
+        if has_value(choice.cell):
+            marked.setdefault(choice.cell["mark"], []).append(choice.short)
         text = (figure(choice.cell, "millions" if amount else choice.kind, notes,
-                       unit=f" M {analysis['currency']}" if amount else "")
+                       unit=f" M {analysis['currency']}" if amount else "", marked=False)
                 if choice.cell is not None else NO_VALUE)
         text += range_suffix(choice.ends, notes)
         text += "".join(f" [{notes.ref(template, years)}]" for template, years in choice.footnotes)
         rows.append([cell_text(choice.label), text])  # a label may name the appraiser, typed by hand
     years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))
-    extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
+    quality = "; ".join(f"{', '.join(labels)}, {mark}" for mark, labels in marked.items())
+    extra = [*([QUALITY_LINE + quality] if quality else []),
+             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis),
              *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
@@ -721,6 +729,100 @@ def _short_price_line(analysis: dict[str, Any]) -> list[str]:
 
 def _pending_line(analysis: dict[str, Any]) -> list[str]:
     return [line for line in _price_line(analysis, []) if line.startswith("Datos pendientes")]
+
+
+# ---- what the price discounts ----------------------------------------------------------------
+
+# (id in the ``discount`` of the block, label, how it is shown), in the order of the rows
+DISCOUNT_ROWS = (
+    ("nav_per_share", "Valor neto de los activos por acción, según la empresa", "plain"),
+    ("price", "Precio", "plain"),
+    ("paid_over_property", "Valor de los inmuebles que paga el precio, frente al del balance", "pct"),
+    ("net_initial_yield", "Rentabilidad inicial neta, según la empresa", "pct"),
+    ("implied_yield", "Rentabilidad que sale a ese precio", "pct"),
+    ("nav_yield_up_025", "Valor neto por acción si la rentabilidad exigida sube 0,25 puntos", "plain"),
+    ("nav_yield_up_050", "Valor neto por acción si la rentabilidad exigida sube 0,5 puntos", "plain"),
+    ("nav_yield_up_100", "Valor neto por acción si la rentabilidad exigida sube 1 punto", "plain"),
+)
+DISCOUNT_ARITHMETIC = ("Es aritmética sobre cifras de la empresa y un precio: ninguna fila es lo que vale la "
+                       "acción, ni un precio objetivo, ni una recomendación. Las subidas de la rentabilidad "
+                       "exigida son tres pasos fijos, no una previsión del motor")
+DISCOUNT_ASSUMPTIONS = ("Toda la diferencia entre el precio y el valor neto de los activos se pone en los "
+                        "inmuebles; las obras y el suelo se mueven como los inmuebles alquilados; las "
+                        "rentas, la deuda y los impuestos se quedan como están")
+DISCOUNT_DATES = "El precio y el balance son de fechas distintas: {quoted}; balance a {balance}"
+DISCOUNT_NO_PRICE = "Sin precio; balance a {balance}"
+DISCOUNT_ALL_GONE = "la caída se lleva todo el valor neto"  # under a value per share below zero
+DISCOUNT_MINORITIES = ("Los socios minoritarios tienen {amount} millones de {currency} del patrimonio "
+                       "({share} %) y no consta qué inmuebles les corresponden: {direction}")
+# which way the figures err with the property of the minorities inside, by the side of the price
+DISCOUNT_UNDER = "el descuento y la rentabilidad que sale son menores que los reales, y las caídas mayores"
+DISCOUNT_OVER = "la prima es menor que la real, la rentabilidad que sale mayor, y las caídas mayores"
+DISCOUNT_FALLS = "las caídas salen mayores que las reales"
+DISCOUNT_UNKNOWN_MINORITIES = ("No consta si hay socios minoritarios: si los hay, sus inmuebles van contados "
+                               "como de la acción")
+
+
+DISCOUNT_TAKEN_OUT = ("De los inmuebles del balance se han quitado {amount} millones de {currency} "
+                      "({share} %), la parte de los socios minoritarios")
+DISCOUNT_UNCHECKED = ("La escala del valor neto de los activos no se ha podido comprobar: no consta el "
+                      "número de acciones con el que compararlo")
+
+
+def _discount_dates(analysis: Mapping[str, Any], balance: str) -> str:
+    market = analysis["market"]
+    price, quoted = market.get("price") or {}, (market.get("quote") or {}).get("price_date")
+    if price.get("value") is None or not quoted:
+        return DISCOUNT_NO_PRICE.format(balance=balance)
+    return DISCOUNT_DATES.format(quoted=_quoted_on(price, quoted), balance=balance)
+
+
+def _discount_minorities(found: Mapping[str, Any], currency: str) -> list[str]:
+    """What the table says when it could not take the property of the minorities out of that of the shares."""
+    minorities = found.get("minorities")
+    if minorities is None:
+        return []
+    if minorities["amount"] is None:
+        return [DISCOUNT_UNKNOWN_MINORITIES]
+    paid = found["cells"]["paid_over_property"].get("value")
+    side = 0 if paid is None else Decimal(str(paid)).compare(Decimal(0))
+    direction = DISCOUNT_UNDER if side < 0 else DISCOUNT_OVER if side > 0 else DISCOUNT_FALLS
+    return [DISCOUNT_MINORITIES.format(
+        amount=spanish(Decimal(minorities["amount"]) / MILLION, 1), currency=currency, direction=direction,
+        share=spanish(Decimal(minorities["share"]) / PERCENT, 1))]
+
+
+def _discount_checks(found: Mapping[str, Any], currency: str) -> list[str]:
+    """What the table took out of the property, and whether the scale of the values could be checked."""
+    said = []
+    if taken := found.get("minorities_removed"):
+        said.append(DISCOUNT_TAKEN_OUT.format(
+            amount=spanish(Decimal(taken["amount"]) / MILLION, 1), currency=currency,
+            share=spanish(Decimal(taken["share"]) / PERCENT, 1)))
+    if found.get("scale_unchecked"):
+        said.append(DISCOUNT_UNCHECKED)
+    return said
+
+
+def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    """«Qué descuenta el precio», for an owner that does not develop. No table when not one of its computed
+    figures exists: each gap is then in «Lo que no sé»."""
+    found = (analysis.get(REAL_ESTATE) or {}).get("discount")
+    if not found or not any(has_value(found["cells"][name]) for name in DISCOUNT_FIGURES):
+        return {}
+    notes = Notes(first_stored_year(analysis))
+    rows = []
+    for key, label, kind in DISCOUNT_ROWS:
+        cell = found["cells"][key]
+        text = figure(cell, kind, notes)
+        if key.startswith("nav_yield_") and has_value(cell) and Decimal(str(cell["value"])) < 0:
+            text += f" [{notes.ref(DISCOUNT_ALL_GONE)}]"
+        rows.append([label, text])
+    extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"]),
+             *_discount_minorities(found, analysis["currency"]),
+             *_discount_checks(found, analysis["currency"])]
+    title = f"Qué descuenta el precio (importes por acción en {analysis['currency']})"
+    return {"price_discount": table("price_discount", title, ["Cifra", "Valor"], rows, notes, extra)}
 
 
 # ---- tables that fit one page ----------------------------------------------------------------
@@ -1009,18 +1111,18 @@ OVERRIDE_WHY_ES = (
     ("undone: its figures revert", "deshecho: sus cifras vuelven al valor mapeado, o quedan sin cifra "
                                    "si ningún concepto mapeado se informa"),
     ("undone, but the stored figures keep", "deshecho, pero las cifras guardadas conservan el valor que "
-                                            "dio hasta el próximo `valor fetch`: vuelve a descargar antes "
-                                            "de imprimir el informe"),
+                                            "dio: hay que volver a descargar las cuentas antes de imprimir "
+                                            "el informe"),
     ("undone, but the stored PDF figures keep", "deshecho, pero las cifras de PDF guardadas conservan la "
-                                                "línea que dio hasta el próximo `valor pdf-recheck`: "
-                                                "revisa antes de imprimir el informe"),
+                                                "línea que dio: hay que volver a comprobarlas antes de "
+                                                "imprimir el informe"),
     ("no figure uses it", "ninguna cifra lo usa: el concepto no figura en el informe para esta línea, "
-                          "unidad y rango de años (revisa su ortografía y --from/--to), o la empresa no "
-                          "se ha descargado desde entonces"),
+                          "unidad y rango de años (revisa su ortografía y los años que abarca), o la "
+                          "empresa no se ha descargado desde entonces"),
     ("refused: the concept is below", "rechazado: el concepto es menor que la deuda a corto plazo de su "
                                       "fecha, así que no es un total que la contenga"),
     ("no PDF figure uses this label", "ninguna cifra de PDF usa esta etiqueta: revisa su ortografía, el "
-                                      "idioma y el rango --from/--to, o que el informe esté importado"),
+                                      "idioma y los años que abarca, o que el informe esté importado"),
 )
 
 
@@ -1042,7 +1144,8 @@ def cell_text(text: str) -> str:
     return clean(text).replace("|", "\\|")
 
 
-def _override_row(item: dict[str, Any], whose: bool = False, property_company: bool = False) -> Row:
+def _override_row(number: int, item: dict[str, Any], whose: bool = False,
+                  property_company: bool = False) -> Row:
     def row(notes: Notes) -> list[str]:
         effect = EFFECT_TEXT.get(item["effect"], cell_text(item["effect"]))
         count = f"{item['figures']} {'cifra' if item['figures'] == 1 else 'cifras'}"
@@ -1055,10 +1158,10 @@ def _override_row(item: dict[str, Any], whose: bool = False, property_company: b
             effect = f"{effect} [{notes.ref(override_why(item['why']))}]"
         if property_company and item["line_item"] in TAGGED_DEBT:
             effect = f"{effect}; {UNUSED_OVERRIDE}"
-        cells = [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
+        cells = [str(number), cell_text(item["key"]), cell_text(item["line"]),
                  f"{item['from']} a {item['to']}", "sí" if item["semantic"] else "no", effect,
                  cell_text(item["reason"])]
-        if whose:  # the company comes second, after the id
+        if whose:  # the company comes second, after the number
             cells.insert(1, cell_text(item.get("company") or ""))
         return cells
     return row
@@ -1072,15 +1175,16 @@ def overrides_tables(overrides: Sequence[dict[str, Any]],
     stops mattering at the next ``fetch``). Nothing if there are none. A long list is cut between rows."""
     if not overrides:
         return {}
-    extra = ["Los overrides vigentes y, hasta el siguiente `valor fetch`, los retirados cuyas cifras aún los "
-             "llevan; «semántico» es el que cambia lo que significa la cifra, no solo su nombre; el "
-             "veredicto del interrogatorio va en la nota, no aquí"]
+    extra = ["Las clasificaciones vigentes y, hasta que se vuelvan a descargar las cuentas, las retiradas "
+             "cuyas cifras aún las llevan; «semántico» es la que cambia lo que significa la cifra, no solo "
+             "su nombre; el veredicto del interrogatorio va en la nota, no aquí"]
     whose = len({item.get("company") for item in overrides}) > 1  # a peer's override: say whose
-    heads = ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"]
+    heads = ["N.º", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"]
     if whose:
         heads.insert(1, "Empresa")
-    return paged("overrides", "Overrides de mapeo (J)", heads,
-                 [_override_row(item, whose, property_company) for item in overrides], extra,
+    return paged("overrides", "Clasificación de partidas de las cuentas hecha a mano (J)", heads,
+                 [_override_row(number, item, whose, property_company)
+                  for number, item in enumerate(overrides, 1)], extra,
                  text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)
 
 
@@ -1188,9 +1292,9 @@ def _obligations_missing(analysis: dict[str, Any]) -> bool:
         r.startswith("missing_input:client_funds_obligations") and "(conflict:" not in r for r in reasons_)
 
 
-OWN_CASH_HINT = ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, la orden "
-                 "`valor own-cash` la registra: con la del último ejercicio, la primera página usa solo la "
-                 "caja propia, y las tablas enseñan las dos bases («toda la caja» y «solo caja propia»)")
+OWN_CASH_HINT = ("No se ha anotado la caja propia, la que no es de los clientes. Si el informe anual la "
+                 "separa, con la del último ejercicio la primera página usaría solo esa, y las tablas "
+                 "enseñarían las dos bases («toda la caja» y «solo caja propia»)")
 OWN_CASH_EXCEEDS_TEXT = "la cifra supera la caja que muestra el balance y se aceptó con la cita del informe"
 COMPARE_FUNDS_LINE = ("Con fondos de clientes: {names}; su caja incluye dinero de clientes, y la deuda neta, "
                       "el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da "
@@ -1233,8 +1337,8 @@ def _own_cash_line(analysis: dict[str, Any]) -> list[str]:
         return []
     entry = own["entry"]
     text = (f"Caja propia: {_million_text(entry['amount'], analysis['currency'])}, cifra del ejercicio "
-            f"{own['fiscal_year']} del informe anual (PDF, p. {entry['pdf_page']}; registro {entry['id']} "
-            "de `valor own-cash`, juicio J)")
+            f"{own['fiscal_year']} del informe anual (PDF, p. {entry['pdf_page']}; leída por el "
+            "analista, juicio J)")
     return [f"{text}; {OWN_CASH_EXCEEDS_TEXT}" if entry.get("exceeds_liquid") else text]
 
 
@@ -1653,8 +1757,8 @@ def _official_count_line(market: dict[str, Any]) -> list[str]:
     treasury = count.get("treasury_page")
     second = "" if treasury is None else f", y la autocartera en la p. {treasury}"
     return [f"Acciones: recuento a {clean(count['as_of'])}, leído en el informe publicado por la empresa "
-            f"(PDF, p. {count['pdf_page']}{second}; recuento {count['share_count_id']} de "
-            "`valor share-count`, juicio J)"]
+            f"(PDF, p. {count['pdf_page']}{second}; número de "
+            "acciones leído por el analista, juicio J)"]
 
 
 def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[str, str]:
@@ -2047,14 +2151,9 @@ def _compare_lines(result: dict[str, Any]) -> list[str]:
 
 
 def _not_covered(reason: str) -> str:
-    """Why a peer is not in the comparison, in the words of ``valor.reasons``; the command the engine
-    suggests (``run `valor fetch X```) goes after it."""
-    text = reasons.cell_sentence(reason)
-    if command := re.search(r"run (`[^`]+`)", reason):
-        text += f": {command[1]}"
-    elif stale := re.match(r"stale_data: run (valor (?:fetch|pdf-recheck) \S+)", reason):
-        text += f": `{stale[1]}` {'las' if 'pdf-recheck' in stale[1] else 'los'} renueva"
-    return clean(text)
+    """Why a peer is not in the comparison, in the words of ``valor.reasons``. The command that solves it
+    stays in the answer of ``compare``: it is not printed."""
+    return clean(reasons.cell_sentence(reason))
 
 
 def compare_tables(result: dict[str, Any]) -> dict[str, str]:
@@ -2185,7 +2284,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     """Every table of the report by name, in report order."""
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
-                             **printed_tables(analysis),
+                             **printed_tables(analysis), **price_discount_tables(analysis),
                              **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
                              **market_tables(analysis), **latest_tables(latest),
                              **latest_market_tables(latest, analysis),
@@ -2336,7 +2435,7 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
                        for why in NOT_LOOKED_TEXT
                        if (found := [e for e in pdf.get("not_looked", ()) if e["why"] == why]))
     if looked:
-        rows.append(["Cifras que la comprobación 3 no miró", looked])
+        rows.append(["Cifras que la comparación con ESEF no miró", looked])
     carve_rows, carve_extra = _carve_out_rows(carve_out)
     rows += carve_rows
     extra += carve_extra
@@ -2352,8 +2451,9 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
             + (f" ({label_es(e['line_item'], e['line_item'])})" if e.get("line_item") else "")
             for e in left_out)])
     filled = pdf.get("filled") or {}
-    for key, name in (("note_only", "Huecos note_only rellenados desde el PDF"),
-                      ("comparative", "Huecos de un año solo comparativo rellenados desde el PDF")):
+    for key, name in (
+            ("note_only", "Huecos de cifras que ESEF solo da en las notas, rellenados desde el PDF"),
+            ("comparative", "Huecos de un año solo comparativo rellenados desde el PDF")):
         if filled.get(key):
             rows.append([name, _by_line(filled[key])])
     if pdf.get("derived"):
@@ -2361,17 +2461,17 @@ def _pdf_ficha(pdf: dict[str, Any], carve_out: Sequence[int] = ()) -> tuple[list
                      "plazo) de un año PDF llevan el estado de su entrada más débil y la nota «calculada»")
     if pdf.get("check2_is_check3"):
         years = year_ranges(pdf["check2_is_check3"])
-        extra.append(f"en {years}, último año anterior a ESEF, las comprobaciones 2 y 3 son una sola "
-                     "comparación: el comparativo del primer informe ESEF")
+        extra.append(f"en {years}, último año anterior a ESEF, la comprobación con el informe siguiente y la "
+                     "comprobación con ESEF son una sola comparación: el comparativo del primer informe ESEF")
     if pdf.get("interim"):
         extra.append("un informe intermedio se avala solo por su comparativo del año anterior: no pasa de "
                      "P½; los doce meses que mezclan piezas de ESEF y de PDF lo dicen")
     extra.append("una fila de PDF solo da una línea del estado que su tabla presenta (balance, cuenta de "
-                 "resultados o flujo de caja); cruza solo la depreciación y amortización de una cuenta de "
-                 "resultados por naturaleza y el beneficio con que abre el flujo de caja (CROSSINGS); "
-                 "una fila de una nota solo da las líneas que una nota imprime (NOTE_LINES), y el total de "
-                 "depreciación y amortización de una nota solo vale si casa con el del estado o con la "
-                 "cifra oficial")
+                 "resultados o flujo de caja); solo pasan de un estado a otro la depreciación y amortización "
+                 "de una cuenta de resultados por naturaleza y el beneficio con que abre el flujo de caja; "
+                 "una fila de una nota solo da ciertas líneas, las que una nota imprime, y el total de "
+                 "depreciación y amortización de una nota solo vale si casa con el del estado o con la cifra "
+                 "oficial")
     return rows, extra
 
 
@@ -2457,7 +2557,7 @@ def _cash_rows(identity: dict[str, Any]) -> list[list[str]]:
                      "restricción no se separa, así que la caja restada puede incluirla")
         if own := identity.get("own_cash"):
             text += (f". Caja propia registrada: {_million_text(own['amount'], currency)} (informe anual, "
-                     f"PDF p. {own['pdf_page']}; registro {own['id']} de `valor own-cash`, juicio J)")
+                     f"PDF p. {own['pdf_page']}; leída por el analista, juicio J)")
         rows.append([f"Restado del VE como caja, {cash['year']}", text])
     return rows
 
@@ -2567,6 +2667,20 @@ def _explained(code: str, texts: tuple[tuple[str, str], ...]) -> str | None:
 COVERED_TEXT = "criterio cubierto, no superado: cumple en los años que hay y el criterio pide más"
 STABILITY_PARTS = (("stdev", "desviación típica"), ("min", "mínimo"), ("max", "máximo"))
 LEFT_OUT_YEAR = re.compile(r"^left_out:(\d{4})$")
+MISSING_MEASURE = re.compile(r"measure_not_recorded:([a-z0-9_]+)")
+MISSING_MEASURE_ES = "falta «{name}», sin copiar del informe anual"
+MISSING_MEASURES_ES = "faltan {names}, sin copiar del informe anual"
+
+
+def _not_copied(key: str, named: str, not_recorded: Sequence[str]) -> str:
+    """Every figure the row ``key`` of the discount takes that was not copied; ``named``, the one of its
+    reason, for a run stored without the list."""
+    missing = [name for name in not_recorded
+               if not (name == "net_initial_yield" and key == "paid_over_property")]
+    if len(missing) < 2:
+        return MISSING_MEASURE_ES.format(name=name_es(named))
+    *first, last = [f"«{name_es(name)}»" for name in missing]
+    return MISSING_MEASURES_ES.format(names=f"{', '.join(first)} y {last}")
 
 
 def _read_yields(yields: dict[str, Any], last: int | str | None, suffix: str,
@@ -2598,15 +2712,12 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
     than a plain absence, and every note of judgement on a figure that has one, grouped by figure and
     explanation with the years they touch. It is what the engine does not know or decided by rule; the
     note adds below it what the analysis does not know. Nothing if there is nothing to say."""
-    found: dict[tuple[str, str], dict[str, Any]] = {}
+    found: dict[tuple[str, str], list[str]] = {}  # label and explanation: the years they touch
 
-    def add(label: str, key: str | None, code: str, text: str) -> None:
-        entry = found.setdefault((label, text), {"years": [], "codes": []})
-        if key is not None and key not in entry["years"]:
-            entry["years"].append(key)
-        family = code.split(":")[0].split("@")[0].split("(")[0]  # the kind of reason; years: own column
-        if family not in entry["codes"]:
-            entry["codes"].append(family)
+    def add(label: str, key: str | None, text: str) -> None:
+        years = found.setdefault((label, text), [])
+        if key is not None and key not in years:
+            years.append(key)
 
     def read(label: str, key: str | None, cell: dict[str, Any] | None) -> None:
         if cell is None:
@@ -2614,12 +2725,12 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         if cell.get("value") is None:
             reason = str(cell.get("reason") or "not_computed")
             if reason not in PLAIN_ABSENCE:
-                add(label, key, reason, _explained(reason, GAP_TEXT) or "sin valor")
+                add(label, key, _explained(reason, GAP_TEXT) or "sin valor")
             return
         for note in cell.get("notes", ()):
             if text := reasons.judgement_sentence(str(note)) or _explained(str(note), JUDGEMENT_TEXT):
                 left_out = LEFT_OUT_YEAR.match(str(note))
-                add(label, key or (left_out[1] if left_out else None), str(note), text)
+                add(label, key or (left_out[1] if left_out else None), text)
 
     for line in accounts.get("lines", []):
         for year in sorted(line["values"], key=int):
@@ -2631,6 +2742,16 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
                 read(label, year, cell)
     for key, label, _ in PROPERTY_MARKET_ROWS if analysis.get(REAL_ESTATE) else ():
         read(label, None, analysis[REAL_ESTATE]["market"][key])
+    discount = (analysis.get(REAL_ESTATE) or {}).get("discount") or {}
+    for key, label, _ in DISCOUNT_ROWS:
+        if key not in DISCOUNT_FIGURES:
+            continue
+        cell = discount.get("cells", {}).get(key)
+        # its reason ends in the figure that was not copied: named, not «a figure it is computed from»
+        if missed := MISSING_MEASURE.search(str((cell or {}).get("reason") or "")):
+            add(label, None, _not_copied(key, missed[1], discount.get("not_recorded") or []))
+        else:
+            read(label, None, cell)
     for name, windows in analysis.get("averages", {}).items():
         for window, cell in windows.items():
             read(f"{name.upper()} medio ({WINDOW_NOMINAL.get(window, window)})", None, cell)
@@ -2678,31 +2799,24 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         if criterion["verdict"] != "unknown":
             continue
         label = f"Graham: {clean(criterion['label'])}"
-        holds = (criterion.get("figures") or {}).get("holds_in_available_years")
-        if holds is True:
-            why, text = "insufficient_history", COVERED_TEXT
+        if (criterion.get("figures") or {}).get("holds_in_available_years") is True:
+            text = COVERED_TEXT
         else:
-            why = str(criterion.get("why") or "not_computed")
-            text = _explained(why, GAP_TEXT) or "sin valor"
-        add(label, None, why, text)
+            text = _explained(str(criterion.get("why") or "not_computed"), GAP_TEXT) or "sin valor"
+        add(label, None, text)
         for year in criterion["years"]:
-            if str(year) not in found[(label, text)]["years"]:
-                found[(label, text)]["years"].append(str(year))
+            add(label, str(year), text)
     if not found:
         return {}
     # one row per explanation and years: the figures that share both are named together
-    grouped: dict[tuple[str, str], dict[str, list[str]]] = {}
-    for (label, text), entry in found.items():
-        row = grouped.setdefault((text, year_ranges([int(y) for y in entry["years"]])),
-                                 {"labels": [], "codes": []})
-        row["labels"].append(label)
-        row["codes"] += [c for c in entry["codes"] if c not in row["codes"]]
+    grouped: dict[tuple[str, str], list[str]] = {}
+    for (label, text), years in found.items():
+        grouped.setdefault((text, year_ranges([int(y) for y in years])), []).append(label)
     rows: list[Row] = [
-        lambda notes, text=text, years=years, row=row: [
-            cell_text(text), cell_text("; ".join(row["labels"])), years,
-            cell_text(", ".join(row["codes"]))]
-        for (text, years), row in grouped.items()]
+        lambda notes, text=text, years=years, labels=labels: [
+            cell_text(text), cell_text("; ".join(labels)), years]
+        for (text, years), labels in grouped.items()]
     extra = ["Lo que el motor no sabe o decidió por regla; lo que el análisis no sabe y lo que el "
              "interrogatorio rebajó van en las secciones 10 y 11 de la nota"]
-    return paged("unknowns", "Lo que no sé: el motor", ["Por qué", "Cifras", "Años", "Código"], rows, extra,
-                 text_columns=range(1, 4), wrap=UNKNOWNS_WRAP)
+    return paged("unknowns", "Lo que no sé: el motor", ["Por qué", "Cifras", "Años"], rows, extra,
+                 text_columns=range(1, 3), wrap=UNKNOWNS_WRAP)

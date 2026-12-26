@@ -70,7 +70,7 @@ def test_every_why_the_merge_writes_has_a_translation():
     ("ifrs-full:RightofuseAssets first tagged at 2019-12-31 in R2019",
      "ifrs-full:RightofuseAssets, etiquetado por primera vez a 2019-12-31 en R2019"),
     ("restated in F-2025", "cifras reexpresadas en F-2025"),
-    ("basis reading 3: annual.pdf, note 2", "lectura de base 3: annual.pdf, note 2"),
+    ("basis reading 3: annual.pdf, note 2", "lectura de las cuentas: annual.pdf, note 2"),
     ("20-F", "20-F"),  # a reference, no sentence of the engine's: as it is
 ])
 def test_the_evidence_of_a_change_of_basis_is_said_in_spanish(evidence, said):

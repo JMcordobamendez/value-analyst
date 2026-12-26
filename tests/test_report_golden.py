@@ -12,6 +12,7 @@ from decimal import Decimal
 import pytest
 from golden_support import M, golden_cache
 from golden_tables import APPLE_FY2025, KO_FY2025
+from summary_support import with_marks
 from test_compare_golden import APPLE, COCA_COLA, ECB, PRICE_DATE, average, run_cli
 
 import valor.quote as market
@@ -162,7 +163,7 @@ def test_the_comparison_converts_each_company_at_the_average_of_its_own_year(rep
     assert "| Deuda financiera neta |" in apple and "— [" in apple
     assert ("falta «Valores negociables, corrientes» de 2025: el concepto del informe puede ser esta "
             "línea, otra línea parecida o un total que las suma") in apple
-    assert "- No cubierta: NOPE (no se ha descargado todavía: `valor fetch NOPE`)" in apple
+    assert "- No cubierta: NOPE (no se ha descargado todavía)" in apple
     assert "- No cubierta: KO (ya está en la comparación)" in "\n".join(parts_of(report[0]["KO"], "compare"))
 
 
@@ -293,7 +294,7 @@ def test_the_interest_cover_of_every_year_is_in_the_solidity_table_and_the_last_
         shown = report[0][name]["tables"]
         last = next(x for x in shown["metrics_solidity"].splitlines()
                     if x.startswith("| Cobertura de intereses |")).strip("|").split("|")[-1].strip()
-        assert f"| Cobertura de intereses | {last.split(' [')[0]}" in shown["summary_figures"]  # [n]: own
+        assert with_marks(shown["summary_figures"])["Cobertura de intereses"].startswith(last.split(" [")[0])
 
 
 def parts_of(answer, base):
@@ -339,8 +340,6 @@ def test_no_line_of_the_tables_of_apple_and_coca_cola_carries_a_raw_engine_code(
             for line in text.splitlines():
                 if line.startswith("<!--"):
                     continue
-                if table_base(name) == "unknowns" and line.startswith("| "):
-                    line = line.rsplit("|", 2)[0]  # its last cell, «Código», is the engine code on purpose
                 raw += [(name, found[0]) for found in [RAW_CODE.search(line)] if found]
     assert not raw, raw
 

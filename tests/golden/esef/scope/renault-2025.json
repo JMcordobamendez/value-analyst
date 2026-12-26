@@ -1,0 +1,13 @@
+{"documentInfo": {"documentType": "https://xbrl.org/2021/xbrl-json", "namespaces": {"ifrs-full": "https://xbrl.ifrs.org/taxonomy/2024-03-27/ifrs-full", "iso4217": "http://www.xbrl.org/2003/iso4217", "ren": "http://www.renaultgroup.com/renault-2025-12-31", "scheme": "http://standards.iso.org/iso/17442", "xbrl": "https://xbrl.org/2021", "xbrli": "http://www.xbrl.org/2003/instance"}},
+ "facts": {
+  "tag_14746428026305123_0": {"decimals": -6, "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:969500F7JLTX36OUI695", "period": "2025-01-01T00:00:00/2026-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "-10795000000.0"},
+  "tag_34097072916937391": {"decimals": -6, "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:969500F7JLTX36OUI695", "period": "2024-01-01T00:00:00/2025-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "891000000.0"},
+  "tag_34098392700476330_0": {"decimals": -6, "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:969500F7JLTX36OUI695", "period": "2025-01-01T00:00:00/2026-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "-10795000000.0"},
+  "tag_34098318152896147_0": {"decimals": -6, "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:969500F7JLTX36OUI695", "period": "2024-01-01T00:00:00/2025-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "891000000.0"},
+  "tag_34097635391916861": {"decimals": -6, "dimensions": {"concept": "ifrs-full:Assets", "entity": "scheme:969500F7JLTX36OUI695", "period": "2026-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "121010000000.0"},
+  "tag_34097635391997604": {"decimals": -6, "dimensions": {"concept": "ifrs-full:Assets", "entity": "scheme:969500F7JLTX36OUI695", "period": "2025-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "129366000000.0"},
+  "tag_34097933347102860": {"decimals": -6, "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:969500F7JLTX36OUI695", "period": "2024-01-01T00:00:00/2025-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "891000000.0"},
+  "tag_34097933352283285": {"decimals": -6, "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:969500F7JLTX36OUI695", "period": "2025-01-01T00:00:00/2026-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "-10795000000.0"},
+  "tag_34107991748455988_0": {"decimals": -6, "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:969500F7JLTX36OUI695", "period": "2025-01-01T00:00:00/2026-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "-10795000000.0"},
+  "tag_34098079258034471": {"decimals": -6, "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:969500F7JLTX36OUI695", "period": "2024-01-01T00:00:00/2025-01-01T00:00:00", "unit": "iso4217:EUR"}, "value": "891000000.0"}
+ }}

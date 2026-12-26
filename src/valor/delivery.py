@@ -31,6 +31,7 @@ from valor.judgements import (
 )
 from valor.notecheck import note_hash
 from valor.passages import MARKER as PASSAGE
+from valor.passages import markers as passage_markers
 from valor.pdfpages import check_review, read_review
 from valor.report import table_base
 from valor.runfile import check_path, judgements_of, sha256_file
@@ -162,7 +163,7 @@ def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
     summary = next((s for s in sections(text) if s.title == titles[0]), None)
     if summary is None or NO_VERDICT not in summary.body(text):
         result.add("no_verdict_line_missing", f"the summary ends with «{NO_VERDICT}»")
-    cited = {split_cita(m[1])[0] for m in CITA.finditer(text)}
+    cited = {split_cita(m[1])[0] for m in CITA.finditer(text)} | {m.document for m in passage_markers(text)}
     entries = judgements_of(run)["restatements"]
     restating = {r["restated_in"] for r in entries if r.get("restated_in")}
     # The engine cannot always say which report restated a figure (a restatement found in the
@@ -173,7 +174,8 @@ def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
                                 "identificado (el motor no sabe qué informe la reexpresó)")
     for restated in sorted(restating - cited):
         result.add("restatement_not_cited", f"{restated} restated figures of the run: cite the note of it "
-                                            "that explains the restatement ([cita: <id>, <place>])")
+                                            "that explains the restatement ([cita: <id>, <place>] or "
+                                            "[dato: <id>, <place>; «<passage>»])")
 
 
 def _json(path: Path) -> Any:

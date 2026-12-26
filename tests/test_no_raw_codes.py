@@ -34,11 +34,9 @@ SEC = ["AAPL", "KO", "WMT", "MU"]
 ENGINE_ID = re.compile(r"\b[a-z][a-z0-9]*_[a-z0-9_]+\b|\b[a-z][a-z0-9_]*@\d{4}\b"
                        r"|\b(?:us-gaap|ifrs-full|[a-z][a-z0-9]*):[A-Z][A-Za-z]+")
 TAXONOMY_ID = re.compile(r"\b(?:us-gaap|ifrs-full|[a-z][a-z0-9]*):[A-Z][A-Za-z]+")
-# The closed allowance, each entry deliberate: the column «Código» of the unknowns tables (the code is
-# what the reader can quote to ask about a gap), and the concept names of the tables ``identity`` (the
-# filed concept behind each figure) and ``overrides`` (the concept the user overrode), which are the
-# filing's own names, never an engine code.
-CODE_COLUMN = ("unknowns", "Código")
+# The closed allowance, each entry deliberate: the concept names of the tables ``identity`` (the filed
+# concept behind each figure) and ``overrides`` (the concept the user overrode), which are the filing's own
+# names, never an engine code.
 CONCEPT_TABLES = ("identity", "overrides")
 
 
@@ -82,8 +80,6 @@ def cell_codes(tables: dict[str, str]) -> list[str]:
                 header = cells
                 continue
             for column, cell in zip(header, cells, strict=False):
-                if name.startswith(CODE_COLUMN[0]) and column == CODE_COLUMN[1]:
-                    continue
                 if name in CONCEPT_TABLES:
                     cell = TAXONOMY_ID.sub("", cell)  # the filing's concept names are allowed, a code is not
                 if ENGINE_ID.search(cell):
