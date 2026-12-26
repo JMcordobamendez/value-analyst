@@ -30,7 +30,9 @@ D = Decimal
 # without those two keys the digest was the old one.
 # The review of the kept price moved it (was 367a85b5...): `market.price.detail` gained `days_old` and
 # `later_sessions`; without those two keys the digest was the old one.
-APPLE_DIGEST = "481c06e4b132605fe96c204635f5e4ee8ef4c1bcb2592f0002fad1c2c1cf5a3d"
+# The closed days moved it (was 481c06e4...): only 1 January lies between the price and `today`, so
+# `later_sessions` is now false; with that one value back to true the digest was the old one.
+APPLE_DIGEST = "41a862cb65c6c2c01f6da1a2e26e248b85643105a864accfcb13876b1bdda01b"
 
 
 def test_without_own_cash_the_analysis_is_what_it_was(capsys, tmp_path):

@@ -40428,3 +40428,27 @@ old = "if not refused and not _known_count(g, y, m):"
 new = "if not refused and m.shares.value is None:"
 tests = ["tests/test_price_discount.py"]
 note = "the diluted shares are not a check that was made"
+
+[[mutation]]
+task = "closed-days"
+file = "src/valor/quote.py"
+old = "return day.weekday() >= 5 or (day.month, day.day) in ((1, 1), (12, 25)) or day == _good_friday(day.year)"
+new = "return day.weekday() >= 5 or (day.month, day.day) in ((1, 1), (12, 25))"
+tests = ["tests/test_price_age.py"]
+note = "Good Friday is a day of trading"
+
+[[mutation]]
+task = "closed-days"
+file = "src/valor/quote.py"
+old = "return day.weekday() >= 5 or (day.month, day.day) in ((1, 1), (12, 25)) or day == _good_friday(day.year)"
+new = "return day.weekday() >= 5 or (day.month, day.day) in ((1, 1), (5, 1), (12, 25)) or day == _good_friday(day.year)"
+tests = ["tests/test_price_age.py"]
+note = "a holiday of some exchanges only hides a later session"
+
+[[mutation]]
+task = "closed-days"
+file = "src/valor/quote.py"
+old = "return any(not _closed(after + timedelta(days=n)) for n in range(1, (today - after).days))"
+new = "return any((after + timedelta(days=n)).weekday() < 5 for n in range(1, (today - after).days))"
+tests = ["tests/test_price_age.py"]
+note = "only the weekends are closed"
