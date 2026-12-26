@@ -1,13 +1,14 @@
 """The interrogation table printed: its parts must each fit a page, whatever the length of the record
 (``INTERROGATION_WRAP`` and ``INTERROGATION_BUDGET`` are estimates; only the real PDF says they hold)."""
 
+import pymupdf
 import pytest
 from interrogation_support import backed, question, record
 from test_pdfcheck import verdict
-from test_pdfreport import note
+from test_pdfreport import RUN, note
 
-from valor import pdfcheck, pdfreport
 from valor.interrogation import final_outcome, interrogation_tables
+from valor.pdfreport import render_pdf
 
 PROSE = "Párrafo del informe con algo de texto que ocupa sitio. " * 8
 BAD = ("table_split", "heading_ends_page")
@@ -62,12 +63,26 @@ def answered_questions(count=26):
                      rounds=[fixed if i % 3 == 0 else backed(answer=answer)]) for i in range(count)]
 
 
-def test_each_part_with_its_answers_still_fits_a_page(monkeypatch):
-    """The page prints the parts as one list, but the budget of a part stays true: printed as tables of
-    their own, none is split."""
-    for module in (pdfcheck, pdfreport):
-        monkeypatch.setattr(module, "FLOWING", ())
-    text, _ = section_eleven(answered_questions(), 0)
-    codes, result = verdict(text)
+@pytest.mark.parametrize("before", [0, 3, 6])  # the page breaks fall in different places
+def test_no_card_of_an_interrogation_of_answers_is_split_between_pages(before):
+    """The layout of the PDF: the parts flow as one list of cards, each whole on its page. A word of the
+    first line and one of the last line of each card are looked for on the pages."""
+    questions, tags = answered_questions(), []
+    for i, q in enumerate(questions):
+        tags.append(tag := f"zq{chr(97 + i // 26)}{chr(97 + i % 26)}")
+        q["text"] = f"Inicio{tag}. {q['text']}"
+        q["rounds"] = [dict(r) for r in q["rounds"]]
+        last = q["rounds"][-1]
+        last["evidence"] = [{"kind": "cita", "quote": "x", "source": "nadie", "locator": f"Salida{tag}"}]
+    text, _ = section_eleven(questions, before)
+    codes, _ = verdict(text)
     assert [c for c in codes if c in BAD] == []
-    assert len([n for n in result.tables if n.startswith("interrogation_")]) >= 2
+    with pymupdf.open(stream=render_pdf(text, RUN), filetype="pdf") as pdf:
+        pages = [page.get_text() for page in pdf]
+
+    def where(word):
+        return [n for n, page in enumerate(pages) if word in page]
+
+    assert len({where(f"Inicio{tag}")[0] for tag in tags}) >= 3  # the list runs over several pages
+    for tag in tags:
+        assert len(where(f"Inicio{tag}")) == 1 and where(f"Salida{tag}") == where(f"Inicio{tag}"), tag

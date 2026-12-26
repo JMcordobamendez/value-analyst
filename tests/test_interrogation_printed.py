@@ -262,6 +262,36 @@ def test_a_figure_is_said_by_its_label_and_year(ref, year, words):
     assert said([{"kind": "valor", "ref": ref, "year": year}]) == words
 
 
+@pytest.mark.parametrize("name,words", [
+    ("passed", "Criterios de Graham cumplidos"), ("covered", "Criterios de Graham evaluados"),
+    ("failed", "Criterios de Graham incumplidos"), ("unknown", "Criterios de Graham sin dato"),
+    ("of", "Criterios de Graham"),
+])
+def test_each_count_of_graham_has_its_words(name, words):
+    run = {"references": {f"graham.{name}": {"label": f"Graham: {name}", "series": False}}}
+    assert said([{"kind": "valor", "ref": f"graham.{name}"}], run) == words
+
+
+@pytest.mark.parametrize("ref,words", [
+    ("latest.quarter.revenue.current", "Ventas, último trimestre, actual"),
+    ("latest.ytd.revenue.prior", "Ventas, acumulado del año, año anterior"),
+    ("latest.ytd.capex.change", "Capex, acumulado del año, variación"),
+])
+def test_each_period_of_the_latest_report_has_its_words(ref, words):
+    run = {"references": {ref: {"label": ref, "series": False}}}
+    assert said([{"kind": "valor", "ref": ref}], run) == words
+
+
+@pytest.mark.parametrize("page,words", [
+    ("share-count-1", "la página citada para el recuento de acciones"),
+    ("own-cash-1", "la página citada para la caja propia"),
+    ("printed-measure-1", "la página citada para una cifra del informe"),
+])
+def test_each_cited_page_of_a_judgement_has_its_words(page, words):
+    cite = {"kind": "cita", "quote": "x", "source": page, "locator": "p. 7"}
+    assert said([cite]) == f"cita en {words}, p. 7"
+
+
 def test_a_quotation_is_stored_by_the_id_of_its_source_and_its_place():
     cite = {"kind": "cita", "quote": "x", "source": WEB, "locator": "Liquidez"}
     assert said([cite]) == f"cita en {WEB}, Liquidez"

@@ -117,6 +117,14 @@ def test_a_name_or_a_text_of_a_neighbour_language_is_not_counted(text):
     assert not not_spanish(text)
 
 
+def test_each_of_these_words_of_english_counts():
+    """Any of them beside another makes two: none can be dropped unseen."""
+    for word in ("will would which or it they than but an on as has all more over these may again across "
+                 "through despite can").split():
+        assert not_spanish(f"Prices {word} rise we"), word
+    assert not not_spanish("Prices rise we")
+
+
 # ---- check-note --------------------------------------------------------------------------------------
 
 DOC = "web-aaaaaaaaaaaa"
@@ -191,3 +199,9 @@ def test_the_skill_says_a_fisher_point_may_rest_on_a_passage_behind_the_prose():
     assert "[dato: id, lugar; «pasaje»]" in template and "[cita: id, lugar]" in template
     rule = flat(SKILL / "SKILL.md", "3. **Every quotation", "4. **Every judgement")
     assert "supports a Fisher point answered" in rule
+
+
+def test_a_foreign_quotation_of_an_unknown_source_counts_too(world):
+    """It fails for its source as well; the limit does not wait for that to be mended."""
+    text = quoting(*[ENGLISH] * 13).replace(DOC, "nadie")
+    assert "too_many_foreign_quotations" in [f.code for f in check_note(text, world).findings]
