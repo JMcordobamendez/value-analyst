@@ -143,7 +143,7 @@ errors = ["judge_brief_not_judge_copy", "judge_brief_ruled", "judge_brief_qid", 
 modules = ["judgebrief.py", "interrogation.py"]
 
 [commands.interrogation]
-reads = ["ok", "tables", "questions", "outcomes", "verdicts", "next", "problems", "problems.code", "problems.where"]
+reads = ["ok", "tables", "questions", "outcomes", "verdicts", "numbers", "next", "problems", "problems.code", "problems.where"]
 errors = ["interrogation_invalid", "interrogation_missing", "interrogation_record", "interrogation_old_format", "io"]
 modules = ["interrogation.py"]
 

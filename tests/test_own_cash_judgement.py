@@ -167,7 +167,7 @@ def test_an_own_cash_the_interrogation_did_not_support_must_be_removed_first(aap
 def test_the_table_of_section_11_names_an_own_cash_question():
     rec = record(questions=[question("c1", ["B"], mandatory={"kind": "own_cash", "id": 1})])
     finals = {q["id"]: final_outcome(q) for q in rec["questions"]}
-    assert "(obligatoria: caja propia 1)" in "\n".join(interrogation_tables(rec, finals).values())
+    assert "(obligatoria: caja propia 1)" in "\n".join(interrogation_tables(rec, finals, {}).values())
 
 
 def test_the_guide_and_every_agent_say_where_the_page_of_an_own_cash_is():
