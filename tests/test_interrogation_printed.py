@@ -25,7 +25,6 @@ REST = " Tercera frase."
     "Sí. Lo dice el informe.",
     "La dueña es Merlin Properties S.A. y cotiza. Lo dice el informe.",
     "Se apoya en p. ej. las ventas. Lo dice el informe.",
-    "Lo firma el Sr. García. Lo dice la Sra. Pérez.",
     "Vende en EE. UU. y fuera. Allí crece.",
     "Vende en EE. UU. Además crece fuera. Lo dice el informe.",
     "El consejero es J. M. García. Lo dice el informe.",
@@ -48,8 +47,26 @@ REST = " Tercera frase."
     "La tienda está en la pta. baja de cada local. Lo dice el informe.",  # an abbreviation of no list
 ])
 def test_the_cut_never_falls_inside_a_sentence(two):
-    """Two sentences, then a third: the answer is the two, or, where the rules cannot be sure, all of it."""
-    assert first_sentences(two + REST) in (two, two + REST)
+    """A third sentence follows: the answer is exactly what comes before it."""
+    assert first_sentences(two + REST) == two
+
+
+@pytest.mark.parametrize("two", [
+    "Sí. Lo firma Fco. Javier García y no la auditora.",
+    "La cifra es correcta. Sale de la Ref. Catastral y no prueba nada.",
+    "No es así. La vende Kraft Foods Intl. Holdings y no el grupo.",
+    "No. Lo dice la nota de Aena, Secc. Segunda, que excluye los hoteles.",
+    "Sí. Lo firma Mtnez. Soto por la casa.",  # of no list: a short capitalised word is a doubt
+])
+def test_a_short_capitalised_word_does_not_cut_the_sentence(two):
+    assert first_sentences(two + REST) == two
+
+
+@pytest.mark.parametrize("abbreviation", ["Dña", "Prof", "Ing", "Fco", "Ref", "Intl", "Secc", "Fdez",
+                                          "Ltda", "Fdo"])
+def test_an_abbreviation_of_the_list_may_open_a_sentence(abbreviation):
+    two = f"Sí. {abbreviation}. García lo firma."
+    assert first_sentences(two + REST) == two
 
 
 @pytest.mark.parametrize("text,cut", [
@@ -64,7 +81,12 @@ def test_the_cut_never_falls_inside_a_sentence(two):
      "La dueña es Merlin S.A. y cotiza. Lo dice el informe."),
     ("Se apoya en p. ej. Madrid. Lo dice el informe. Tercera.",
      "Se apoya en p. ej. Madrid. Lo dice el informe."),
-    ("Lo firma el Sr. García. Lo dice J. Pérez. Tercera.", "Lo firma el Sr. García. Lo dice J. Pérez."),
+    ("Lo firma el Sr. García. Lo dice J. Ferrer. Tercera.", "Lo firma el Sr. García. Lo dice J. Ferrer."),
+    ("Cotiza en Madrid. La marca pesa. Tercera.", "Cotiza en Madrid. La marca pesa."),
+    ("UE. La marca pesa. Tercera.", "UE. La marca pesa."),  # two capitals, not the two of EE. UU.
+    ("EE. UU. pesa mucho. Lo dice el informe. Tercera.", "EE. UU. pesa mucho. Lo dice el informe."),
+    # in doubt it prints more: the short name may be an abbreviation
+    ("Lo sabe Aena. La red pesa. Tercera.", "Lo sabe Aena. La red pesa. Tercera."),
     ("La marca pesa... y la red también. Lo dice el informe. Tercera.",
      "La marca pesa... y la red también. Lo dice el informe."),
     ("Una sola frase.", "Una sola frase."),

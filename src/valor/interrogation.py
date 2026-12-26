@@ -112,7 +112,8 @@ def count_sentences(text: str) -> int:
 SHORTENED = frozenset((
     "sr sra srta sres dr dra ud uds vds ej etc vs aprox núm num pág págs pp art cf fig dña prof ing "
     "lic dpto avda st inc ltd corp co mr mrs ms jr cía sta sto gral hnos av pza pl ctra cdad urb "
-    "bco bros mt cap vol ed mill máx mín admón depto apdo pdte excmo ilmo mons"
+    "bco bros mt cap vol ed mill máx mín admón depto apdo pdte excmo ilmo mons fco ref intl secc fdez "
+    "ltda fdo"
 ).split())
 # Where a sentence may end: a full stop, a question or an exclamation mark, with what closes behind it.
 STOP = re.compile(r"[.!?]+[»”\"')]*(?=\s|$)")
@@ -121,17 +122,23 @@ LAST_WORD = re.compile(r"[^\s«»“”\"'()]*$")
 OPENING_QUOTE = re.compile(r"(?<![^\s(\[«“])['‘](?=\w)")
 CLOSING_QUOTE = re.compile(r"(?<=[^\s(])['’](?!\w)")
 ANSWER_SENTENCES = 2  # spec 2026-12-26: the first two sentences of an answer are printed
+SHORT_NAME = 5  # letters of a capitalised word that may be an abbreviation of no list
 
 
-def _ends_sentence(text: str, stop: re.Match[str]) -> bool:
-    """Whether ``stop`` surely ends a sentence: not an ellipsis, not an abbreviation or an initial, outside
-    every quotation and bracket, and with a capital after it. In doubt it does not."""
+def _ends_sentence(text: str, stop: re.Match[str], start: int) -> bool:
+    """Whether ``stop`` surely ends the sentence that begins at ``start``: not an ellipsis, not an
+    abbreviation or an initial, outside every quotation and bracket, and with a capital after it. A short
+    capitalised word that does not open its sentence may be an abbreviation: in doubt it does not."""
     if ".." in stop[0]:
         return False
     if stop[0].startswith("."):
         word = LAST_WORD.search(text, 0, stop.start())[0]
         doubled = len(word) == 2 and word.isupper() and word[0] == word[1]  # «EE. UU.», «RR. HH.»
         if "." in word or (len(word) == 1 and word.isalpha()) or doubled or word.casefold() in SHORTENED:
+            return False
+        opens = not text[start:stop.start() - len(word)].strip(" «“\"'‘(¿¡[—-")
+        name = word.lstrip("'‘[¿¡—-")
+        if not opens and name[:1].isupper() and len(name) <= SHORT_NAME:
             return False
     so_far = text[:stop.end()]
     if any(so_far.count(a) != so_far.count(b) for a, b in ("«»", "“”", "()", "[]")) \
@@ -146,10 +153,12 @@ def first_sentences(text: str, count: int = ANSWER_SENTENCES) -> str:
     """The first ``count`` sentences of ``text`` as one line, or all of it if it has no more. It never cuts
     inside a sentence: where it cannot tell, it keeps more."""
     text = " ".join(text.split())
-    ends = (m.end() for m in STOP.finditer(text) if _ends_sentence(text, m))
-    for found, end in enumerate(ends, start=1):
-        if found == count:
-            return text[:end]
+    found = start = 0
+    for stop in STOP.finditer(text):
+        if _ends_sentence(text, stop, start):
+            found, start = found + 1, stop.end()
+            if found == count:
+                return text[:start]
     return text
 
 
