@@ -1,5 +1,5 @@
-"""How the printed report dresses the HTML of the note: nothing here adds a word that is not the note's or
-the engine's, and nothing changes a figure.
+"""How the printed report dresses the HTML of the note: nothing here changes a figure, and the only words
+that are not the note's or the engine's table are the headings of the two groups of the interrogation.
 
 ``dress`` works on the text between the tags of what the Markdown parser made: the tags of the note in
 words (``printrefs``), the marks beside the figures small, a quoted row of a table set apart from the prose.
@@ -34,6 +34,12 @@ ITEM = re.compile(r"<li>(.*?)</li>", re.S)
 ROW = re.compile(r"<tr>(.*?)</tr>", re.S)
 PART = re.compile(r" — parte \d+ de \d+")
 QUESTION_NOTE = re.compile(r"Pregunta (\d+)(?:, |: )(.*)", re.S)
+# The line that counts the questions (``interrogation``): a table with it numbers first those that changed
+# the note, ended in «no lo sé» or stayed open, so the page may head the two groups. An older table is in the
+# order of its record.
+COUNTED = re.compile(r"\d+ preguntas?: ")
+MOVED_HEADING = "Cambiaron el informe, quedan en «no lo sé» o siguen abiertas"
+STOOD_HEADING = "Se sostienen"
 RUN_INS = ("Clasificación de Lynch:", "De qué depende:", "Dos lecturas.", "Último periodo:",
            "Lo que no sé, lo más importante:", "Sin precio objetivo ni veredicto:")
 # one paragraph that says «En contra» once: said twice, where the second reading begins is a guess
@@ -153,6 +159,7 @@ def cards_html(parts: Sequence[str], anchors: Sequence[tuple[str, str]]) -> str 
     if not found:
         return None
     lead, rest, cards = [], [], []
+    headed: set[bool] = set()  # the groups that have their heading
     for m, (start, end) in zip(found, anchors, strict=True):
         rows = [[inner for _, inner in CELL.findall(row)] for row in ROW.findall(m["body"])]
         if not rows or any(len(row) != 6 for row in rows):
@@ -164,12 +171,19 @@ def cards_html(parts: Sequence[str], anchors: Sequence[tuple[str, str]]) -> str 
                 notes[of[1]].append(of[2][:1].upper() + of[2][1:])
             elif item not in (*lead, *rest):
                 (lead if item.startswith("Tesis") else rest).append(item)
+        grouped = any(COUNTED.match(item) for item in rest)  # the count is in the first part
         for i, row in enumerate(rows):
             number, question, *outcome = row
             last = end if i == len(rows) - 1 else ""
-            cards.append(f'<div class="q">{start if i == 0 else ""}<div class="qh"><b>{number}</b>'
+            own = notes[re.sub(r"\D", "", number)]
+            moved = grouped and (outcome[2] != "sostenida" or any(n.startswith("Corregida:") for n in own))
+            if grouped and moved not in headed:
+                headed.add(moved)
+                cards.append(f'<h3 class="qgroup">{MOVED_HEADING if moved else STOOD_HEADING}</h3>')
+            kind = "q moved" if moved else "q"
+            cards.append(f'<div class="{kind}">{start if i == 0 else ""}<div class="qh"><b>{number}</b>'
                          f'{" · ".join(outcome)}</div><p>{question}</p>'
-                         f'{_notes(notes[re.sub(r"[^0-9]", "", number)])}{last}</div>')
+                         f'{_notes(own)}{last}</div>')
     theses = "".join(f"<p>{item}</p>" for item in lead)
     return (f'<div class="flow t-interrogation"><div class="theses">{theses}</div>{_notes(rest)}'
             f'{"".join(cards)}</div>')

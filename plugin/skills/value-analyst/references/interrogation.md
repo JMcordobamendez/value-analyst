@@ -48,6 +48,10 @@ auditors and the briefs of the judge are on disk now, each copy in a temp folder
 that walks up one folder finds nothing of another. The engine cannot tell whether you wrote an auditor's
 `returned.json` yourself: only those traces show it, so never do.
 
+**What the auditors write is printed.** The thesis and the text of each question go into section 11 as they
+are, so their brief tells them to write for the reader: no command and no internal word. An anchor is copied
+from the note and is not printed.
+
 **Copy, never reword.** Every question of the record is copied from `evidence/auditor-X.json` exactly:
 its `type`, `anchor`, `text` and `sources`, to the letter. `valor interrogation` compares them
 (`question_not_returned`), and refuses an auditor's question that the record does not hold
@@ -164,6 +168,10 @@ is not there.
 Answer on the evidence, not on who asked: give way when the question is right, hold when the evidence
 holds.
 
+**The answer of a round is written in Spanish, and its first two sentences are the answer**: section 11 prints them,
+for every question, and nothing else of it. Say there what you decided and on what; the rest is for the
+judge.
+
 **`corregida` is for a claim that was wrong**: as the auditors read it, the anchored text says more, less
 or other than its evidence. A claim that says what its cited source says, at the level the note gives
 that source, is not wrong because a stronger source could exist: the level already tells the reader what
@@ -266,7 +274,9 @@ Write `<note stem>.interrogation.json`:
 A question you were told to record carries `"imposed": true`. In a round, `brief_sha256` is the hash that
 `judge-brief` printed.
 
-`templates/interrogation.example.json` is a complete example. Then:
+`templates/interrogation.example.json` is a complete example. Section 11 numbers first the questions that
+changed the note or left it open, then those that stood; `valor interrogation` answers `numbers`, the id of
+each printed number. Then:
 
 1. `valor interrogation "<note>" "<run file>"`. Fix every `problems[].code` and run it again. If it answers
    `override_not_removed` (or `basis_reading_not_removed`, `share_count_not_removed` or

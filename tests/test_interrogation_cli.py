@@ -68,10 +68,10 @@ def test_a_sound_record_becomes_section_eleven_and_the_note_passes_with_it(aapl_
     saved = json.loads(run.read_text(encoding="utf-8"))
     table = saved["tables"]["interrogation"]
     assert "| N.º | Pregunta | Tipo | Quién | Resultado | Veredicto |" in table
-    assert "| 1 | ¿Qué prueba sostiene el foso amplio y qué cifra lo contradiría? | juicio | A (sonnet) " \
+    assert "| 1 | ¿Qué prueba sostiene el foso amplio y qué cifra lo contradiría? | juicio | auditor 1 " \
            "| sostenida | respaldada |" in table
-    assert f"- Tesis contraria de B (opus): {THESES['B']}" in table
-    assert "- Pregunta 1, prueba: valor line.revenue 2023" in table
+    assert f"- Tesis contraria del auditor 2: {THESES['B']}" in table
+    assert "- Pregunta 1, prueba: Ingresos, ejercicio 2023" in table
     assert "interrogation" in saved["required"] and saved["order"][-2:] == ["interrogation", "sources"]
     assert saved["interrogation"]["record_sha256"] == sha(record_path(note).read_text(encoding="utf-8"))
     assert main(["render-note", str(note), str(run)], env=ENV) == 0
@@ -201,7 +201,8 @@ def test_a_quotation_of_a_snapshot_backs_an_answer(aapl_world, tmp_path, capsys)
     write_record(note, record(audited_path(note).read_text(encoding="utf-8"), cited))
     code, out = interrogate(note, run, capsys)
     assert code == 0
-    assert f"prueba: cita {ident}" in json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
+    table = json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
+    assert f"prueba: cita en {ident}\n" in table  # the page names it, as any source
     wrong = [question("q1", ["A"], rounds=[backed(evidence=[
         {"kind": "cita", "quote": QUOTE.replace("recompra", "venta"), "source": ident, "locator": ""}])])]
     write_record(note, record(audited_path(note).read_text(encoding="utf-8"), wrong))
@@ -242,7 +243,7 @@ def finals_of(rec):
 
 def test_a_long_record_pages_with_the_lines_of_each_question_in_the_part_of_its_row():
     rec = record(questions=long_questions())
-    tables = interrogation_tables(rec, finals_of(rec))
+    tables = interrogation_tables(rec, finals_of(rec), {})
     assert len(tables) >= 2 and list(tables) == [f"interrogation_{i}" for i in range(1, len(tables) + 1)]
     for n in range(1, 28):
         holders = [name for name, block in tables.items() if f"\n| {n} | " in block]
@@ -254,7 +255,7 @@ def test_the_parts_of_the_interrogation_are_as_long_as_its_own_budget_not_the_la
     from valor.interrogation import INTERROGATION_BUDGET, INTERROGATION_WRAP
     from valor.report import BLOCK_BUDGET, block_lines
     rec = record(questions=long_questions())
-    tables = interrogation_tables(rec, finals_of(rec))
+    tables = interrogation_tables(rec, finals_of(rec), {})
     sizes = [block_lines(b, INTERROGATION_WRAP) for b in tables.values()]
     assert INTERROGATION_BUDGET > BLOCK_BUDGET and max(sizes) <= INTERROGATION_BUDGET
     assert max(sizes) > BLOCK_BUDGET  # a part uses the room a portrait page has
@@ -262,27 +263,27 @@ def test_the_parts_of_the_interrogation_are_as_long_as_its_own_budget_not_the_la
 
 def test_a_record_without_questions_still_prints_the_theses_and_the_judge():
     rec = record(questions=[])
-    (block,) = interrogation_tables(rec, {}).values()
-    assert all(f"- Tesis contraria de {a['id']} " in block for a in rec["auditors"])
-    assert "- Juez: sonnet" in block
+    (block,) = interrogation_tables(rec, {}, {}).values()
+    assert all(f"- Tesis contraria del auditor {n}: " in block for n in (1, 2, 3))
+    assert "- Juez: dicta el veredicto de cada respuesta" in block
 
 
 def test_the_theses_and_the_judge_close_only_the_first_part_of_a_paged_interrogation():
     rec = record(questions=long_questions())
-    tables = interrogation_tables(rec, finals_of(rec))
+    tables = interrogation_tables(rec, finals_of(rec), {})
     assert len(tables) >= 2
-    for a in rec["auditors"]:
-        assert [name for name, b in tables.items() if f"- Tesis contraria de {a['id']} " in b] == [
+    for n in (1, 2, 3):
+        assert [name for name, b in tables.items() if f"- Tesis contraria del auditor {n}: " in b] == [
             "interrogation_1"]
-    assert [name for name, b in tables.items() if "- Juez: sonnet" in b] == ["interrogation_1"]
+    assert [name for name, b in tables.items() if "- Juez: " in b] == ["interrogation_1"]
 
 
 def test_the_theses_come_before_the_lines_of_the_first_question_and_each_question_keeps_its_order():
     rec = record(questions=[question("q1", ["A"], rounds=[
         backed("sostenida", "no_respaldada", reason="El concepto no es esa línea."),
         backed("corregida", "respaldada", change="Rebajado el foso.")])])
-    (block,) = interrogation_tables(rec, {"q1": ("corregida", "respaldada")}).values()
-    order = ["- Tesis contraria de A", "- Juez: sonnet", "- Pregunta 1, no respaldada:",
+    (block,) = interrogation_tables(rec, {"q1": ("corregida", "respaldada")}, {}).values()
+    order = ["- Tesis contraria del auditor 1", "- Juez: ", "- Pregunta 1, no respaldada:",
              "- Pregunta 1, corregida:", "- Pregunta 1, prueba:"]
     assert [block.index(x) for x in order] == sorted(block.index(x) for x in order)
 
@@ -298,7 +299,7 @@ def test_many_long_questions_write_several_parts_into_section_eleven_and_check_n
     assert main(["check-note", str(note), str(run)], env=ENV) == 0
     text = note.read_text(encoding="utf-8")
     assert all(f"<!-- valor-table:{name} -->" in text for name in out["tables"])
-    assert text.count("- Tesis contraria de A") == 1  # the theses are in the first part only
+    assert text.count("- Tesis contraria del auditor 1") == 1  # the theses are in the first part only
     capsys.readouterr()
 
 
@@ -306,7 +307,7 @@ def test_the_table_carries_no_figure_the_record_did_not_get_from_the_engine():
     finals = {"q1": ("disputada", "disputada")}
     both = {"nota": "El foso es amplio.", "contraria": "El foso es estrecho."}
     rec = record(questions=[question("q1", ["C"], rounds=[backed("disputada", "disputada", positions=both)])])
-    (block,) = interrogation_tables(rec, finals).values()
+    (block,) = interrogation_tables(rec, finals, {}).values()
     assert "- Pregunta 1, disputada. La nota: El foso es amplio. La contraria: El foso es estrecho." in block
     assert check_record is not None
 
@@ -613,20 +614,20 @@ def test_the_table_shows_the_judge_the_rounds_the_reasons_and_what_was_asked(aap
         encoding="utf-8")
     assert interrogate(note, run, capsys)[0] == 0
     table = json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
-    assert "- Juez: sonnet" in table
+    assert "- Juez: dicta el veredicto de cada respuesta" in table
     assert "- Pregunta 1, no respaldada: El concepto no es esa línea." in table
     assert "- Pregunta 1, corregida: Rebajado el foso." in table
-    assert "respaldada (segunda ronda) |" in table and "| A (sonnet), B (opus) |" in table
-    assert "(obligatoria: override 1)" in table
-    assert table.count("prueba: valor line.revenue 2023") == 2  # one line per question, repeated proofs once
+    assert "respaldada (segunda ronda) |" in table and "| auditor 1, auditor 2 |" in table
+    assert "(obligatoria: clasificación de una partida de las cuentas)" in table
+    assert table.count("prueba: Ingresos, ejercicio 2023") == 2  # one line per question, repeated proofs once
 
 
 def test_the_evidence_of_a_question_is_listed_once():
     finals = {"q1": ("sostenida", "respaldada")}
     twice = backed(evidence=[{"kind": "valor", "ref": "line.revenue", "year": "2023"}] * 2)
     rec = record(questions=[question("q1", ["A"], rounds=[twice])])
-    (block,) = interrogation_tables(rec, finals).values()
-    assert block.count("valor line.revenue 2023") == 1
+    (block,) = interrogation_tables(rec, finals, {}).values()
+    assert block.count("cifra del motor, ejercicio 2023") == 1
 
 
 def test_render_note_pastes_the_parts_of_a_split_table_in_order_apart(aapl_world, tmp_path, capsys):

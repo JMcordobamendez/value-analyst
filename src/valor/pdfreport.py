@@ -179,11 +179,13 @@ div.wide .tbl ul {{ line-height: 1.2; margin-top: 3pt; }}
 div.flow {{ margin: 4pt 0 11pt; }}
 td.partnotes {{ border-bottom: 0.9pt solid {RULE}; background: {WASH}; }}
 td.partnotes ul.notes {{ margin: 0; }}
-.q {{ break-inside: avoid; border-left: 2pt solid {RULE}; padding: 0 0 0 8pt; margin: 0 0 9pt; }}
+.q {{ break-inside: avoid; border-left: 2pt solid {RULE}; padding: 0 0 0 8pt; margin: 0 0 9pt;
+  overflow-wrap: anywhere; }}
 .q .qh {{ font-size: 7pt; color: {MUTED}; margin-bottom: 1.5pt; }}
 .q .qh b {{ color: {WARM}; font-size: 9pt; margin-right: 4pt; }}
 .q p {{ font-size: 8.5pt; line-height: 1.45; margin: 0 0 2pt; }}
 .q ul.notes {{ margin-top: 2pt; }}
+.q.moved {{ border-left-color: {WARM}; background: {WASH}; padding-top: 3pt; padding-bottom: 2pt; }}
 .theses p {{ font-size: 8.5pt; background: {WASH}; padding: 5pt 7pt; margin: 0 0 5pt; break-inside: avoid; }}
 .tiles {{ display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5pt; margin: 2pt 0 5pt; }}
 .t-summary_figures ul.notes {{ columns: 2; column-gap: 12pt; }}

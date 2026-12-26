@@ -56,8 +56,10 @@ from typing import Any
 from valor.citations import Source, sources_of, verify
 from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
 from valor.judgements import parse as parse_marker
+from valor.labels import label_es
 from valor.pdf import text as pdf_text
-from valor.references import RefError, resolve
+from valor.printed import catalogue
+from valor.references import RefError, candidates, resolve
 from valor.runfile import judgements_of, sha256_file
 from valor.sharecount import DILUTED_BASIS
 from valor.tablesyntax import table_blocks
@@ -104,6 +106,60 @@ def count_sentences(text: str) -> int:
     ``EE. UU.`` or ``p. ej.`` do not end one."""
     plain = ABBREVIATIONS.sub(lambda m: m.group(0).replace(".", ""), text)
     return sum(1 for part in re.split(r"[.!?]+", plain) if part.strip())
+
+
+# A full stop after one of these ends no sentence for the cut of a printed answer (compared folded).
+SHORTENED = frozenset((
+    "sr sra srta sres dr dra ud uds vds ej etc vs aprox núm num pág págs pp art cf fig dña prof ing "
+    "lic dpto avda st inc ltd corp co mr mrs ms jr cía sta sto gral hnos av pza pl ctra cdad urb "
+    "bco bros mt cap vol ed mill máx mín admón depto apdo pdte excmo ilmo mons fco ref intl secc fdez "
+    "ltda fdo dir soc arts pres inf"
+).split())
+# Where a sentence may end: a full stop, a question or an exclamation mark, with what closes behind it.
+STOP = re.compile(r"[.!?]+[»”\"')]*(?=\s|$)")
+LAST_WORD = re.compile(r"[^\s«»“”\"'()]*$")
+# A single quote that opens or closes a quotation: the apostrophe inside a word does neither.
+OPENING_QUOTE = re.compile(r"(?<![^\s(\[«“])['‘](?=\w)")
+CLOSING_QUOTE = re.compile(r"(?<=[^\s(])['’](?!\w)")
+ANSWER_SENTENCES = 2  # spec 2026-12-26: the first two sentences of an answer are printed
+SHORT_NAME = 5  # letters of a capitalised word that may be an abbreviation of no list
+
+
+def _ends_sentence(text: str, stop: re.Match[str], start: int) -> bool:
+    """Whether ``stop`` surely ends the sentence that begins at ``start``: not an ellipsis, not an
+    abbreviation or an initial, outside every quotation and bracket, and with a capital after it. A short
+    capitalised word that does not open its sentence may be an abbreviation: in doubt it does not."""
+    if ".." in stop[0]:
+        return False
+    if stop[0].startswith("."):
+        word = LAST_WORD.search(text, 0, stop.start())[0]
+        doubled = len(word) == 2 and word.isupper() and word[0] == word[1]  # «EE. UU.», «RR. HH.»
+        if "." in word or (len(word) == 1 and word.isalpha()) or doubled or word.casefold() in SHORTENED:
+            return False
+        opens = not text[start:stop.start() - len(word)].strip(" «“\"'‘(¿¡[—-")
+        name = word.lstrip("'‘[¿¡—-")
+        if not opens and name[:1].isupper() and len(name) <= SHORT_NAME:
+            return False
+    so_far = text[:stop.end()]
+    if any(so_far.count(a) != so_far.count(b) for a, b in ("«»", "“”", "()", "[]")) \
+            or so_far.count('"') % 2 \
+            or len(OPENING_QUOTE.findall(so_far)) > len(CLOSING_QUOTE.findall(so_far)):
+        return False
+    after = text[stop.end():].lstrip().lstrip("«“\"(")
+    return after[:1] in ("¿", "¡") or after[:1].isupper()
+
+
+def first_sentences(text: str, count: int = ANSWER_SENTENCES) -> str:
+    """The first ``count`` sentences of ``text`` as one line, or all of it if it has no more. It never cuts
+    inside a sentence: where it cannot tell, it keeps more."""
+    text = " ".join(text.split())
+    found = start = 0
+    for stop in STOP.finditer(text):
+        if _ends_sentence(text, stop, start):
+            found, start = found + 1, stop.end()
+            if found == count:
+                return text[:start]
+    return text
 
 
 @dataclass(frozen=True)
@@ -757,9 +813,16 @@ SHOWN_OUTCOME = {"sostenida": "sostenida", "corregida": "corregida", "disputada"
 SHOWN_VERDICT = {"respaldada": "respaldada", "no_respaldada": "no respaldada", "disputada": "disputada",
                  None: "— (sin juez: retirada)"}
 SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "omisión"}
-SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base",
-              "share_count": "recuento de acciones", "own_cash": "caja propia",
-              "company_kind": "tipo de empresa", "printed_measures": "cifras del informe"}
+# What section 11 calls the judgement of a mandatory question: no word of the tool, no number of a record.
+SHOWN_KIND = {"override": "clasificación de una partida de las cuentas",
+              "basis_reading": "lectura de las cuentas", "share_count": "número de acciones",
+              "own_cash": "caja propia", "company_kind": "tipo de empresa",
+              "printed_measures": "cifras del informe"}
+# And what it is about, from the entry of the run: each part is said when the entry holds what it names.
+ABOUT = {"override": ("{line_of}", "{from} a {to}"),
+         "basis_reading": ("{event_name}", "desde el ejercicio {first_fiscal_year}"),
+         "share_count": ("a fecha {as_of}",), "own_cash": ("ejercicio {fiscal_year}",)}
+SHOWN_EVENT = {"asc606": "ASC 606", "ifrs15": "NIIF 15", "ifrs9": "NIIF 9"}
 SHOWN_GROUP = {"debt": "deuda", "result": "resultado", "value": "valor"}
 REMOVE_COMMAND = {"override": "valor override remove", "basis_reading": "valor basis-reading remove",
                   "share_count": "valor share-count remove", "own_cash": "valor own-cash <company> remove",
@@ -784,48 +847,202 @@ INTERROGATION_WRAP = 50
 # a page of rows 6 to 14 is about 67 lines). The estimate is high for long questions (414 lines against
 # about 300 real, +38%) but not for short ones: tests/test_interrogation_pdf.py prints 30 short questions
 # of one to three askers, and the parts stop fitting a page at a budget of 66 (64 still fits). 56 leaves
-# a margin of 12% on that worst case.
+# a margin of 12% on that worst case. The same holds with the printed answers (2026-12-26): 26 questions with
+# answers of 60 to 110 words, printed as tables of their own, split none.
 INTERROGATION_BUDGET = 56
 SENTENCE_END = re.compile(r"[.!?]\s+")
 
 
-def _evidence_text(item: dict[str, Any]) -> str:
+# The words section 11 says an evidence in: never an id, a hash or a command (spec 2026-12-26, B1).
+NO_LABEL = "cifra del motor"
+ENGINE_QUERY = "consulta del motor guardada con el informe"
+STATISTICS = {"stdev": "desviación típica", "min": "mínimo", "max": "máximo"}
+GRAHAM_COUNTS = {"passed": "Criterios de Graham cumplidos", "covered": "Criterios de Graham evaluados",
+                 "failed": "Criterios de Graham incumplidos", "unknown": "Criterios de Graham sin dato",
+                 "of": "Criterios de Graham"}
+PERIODS = {"quarter": "último trimestre", "ytd": "acumulado del año"}
+SIDES = {"current": "actual", "prior": "año anterior", "change": "variación"}
+LAST_TWELVE = "(últimos doce meses)"
+CITED_PAGES = {"share-count": "la página citada para el recuento de acciones",
+               "own-cash": "la página citada para la caja propia",
+               "printed-measure": "la página citada para una cifra del informe"}
+
+
+def _printed_text(text: str) -> str:
+    """Free text of the record as section 11 prints it: one line that opens no Markdown and reads as no mark,
+    citation or passage of the note."""
+    from valor.report import cell_text
+
+    shown = "".join(c for c in " ".join(text.split()) if unicodedata.category(c) not in ("Cc", "Cf"))
+    shown = shown.translate(str.maketrans("[]<>⟦⟧", "()‹›()"))
+    return cell_text(re.sub(r"([\\*_`])", r"\\\1", shown))
+
+
+def _market_label(name: str, label: str) -> str | None:
+    """The words of a figure of the market: the references of the ratios, of the enterprise values and of
+    the yields are labelled with their codes, and the engine's tables say them with these."""
+    from valor.compare import RATIOS
+    from valor.keyfigures import OWN_CASH_ONLY
+    from valor.report import EV_ES, _yield_label
+
+    ratios = {key: said for key, said, path, _ in RATIOS if path[:2] == ("market", "ratios")}
+    plain = name.replace("_own_cash", "")  # the second basis: the same figure with the company's own cash
+    basis = OWN_CASH_ONLY if plain != name else ""
+    if plain in ratios:
+        return ratios[plain] + basis
+    if plain.startswith("ev_") and plain.removeprefix("ev_") in EV_ES:
+        return f"VE {EV_ES[plain.removeprefix('ev_')]}{basis}"
+    if plain.startswith("fcf_") and "_yield_" in plain:
+        return _yield_label(plain, None) + basis
+    return label if label != name and "_" not in label.split(" (")[0] else None
+
+
+def _label(ref: str, entry: dict[str, Any]) -> str | None:
+    """The words for the figure ``ref`` of the run, or ``None`` if there are none: several of its references
+    are labelled with their codes."""
+    from valor.keyfigures import WINDOW_NOMINAL
+    from valor.report import LATEST_ROWS
+
+    space, _, name = ref.partition(".")
+    label = str(entry.get("label") or "")
+    lines = {key: said for key, said, _ in LATEST_ROWS}
+    if space == "line":
+        return label_es(name, label)
+    if space in ("metric", "printed"):
+        return label
+    if space == "avg":
+        measure, _, window = name.partition(".")
+        over = f" ({WINDOW_NOMINAL[window]})" if window in WINDOW_NOMINAL else ""
+        return f"{measure.upper()} medio{over}"
+    if space == "stability":
+        said, _, statistic = label.rpartition(", ")
+        return f"{said}, {STATISTICS[statistic]}" if statistic in STATISTICS else None
+    if space == "graham":
+        return GRAHAM_COUNTS.get(name)
+    if space == "market":
+        return _market_label(name, label)
+    block, _, key = name.partition(".")  # latest
+    if block in PERIODS:
+        line, _, side = key.partition(".")
+        return f"{lines[line]}, {PERIODS[block]}, {SIDES[side]}" if line in lines and side in SIDES else None
+    if block == "ltm":
+        return f"{lines[key]} {LAST_TWELVE}" if key in lines else None
+    return label.replace(f"{LAST_TWELVE} {LAST_TWELVE}", LAST_TWELVE)
+
+
+def _figure_words(item: dict[str, Any], run: dict[str, Any]) -> str:
+    references = run.get("references") or {}
+    ref = str(item.get("ref"))
+    found = candidates(references, ref)
+    label = _label(found[0], references[found[0]]) if len(found) == 1 else None
+    if not found and (measure := catalogue().get(ref.removeprefix("printed."))):  # removed from the run
+        label = measure.label_es
+    year = f", ejercicio {item['year']}" if item.get("year") else ""
+    return f"{label or NO_LABEL}{year}"
+
+
+def _about(item: dict[str, Any], run: dict[str, Any]) -> str:
+    """What a mandatory question is about, as its row says it."""
+    kind, ident = item["kind"], item["id"]
+    words = [SHOWN_KIND[kind]]
+    if kind == "printed_measures":  # its id is a group, not a record
+        words.append(SHOWN_GROUP[GROUPS[ident - 1]])
+    elif kind in ABOUT:
+        entry = dict(next((e for e in judgements_of(run)[MANDATORY_KINDS[kind]] if e.get("id") == ident), {}))
+        if entry.get("event") in SHOWN_EVENT:
+            entry["event_name"] = SHOWN_EVENT[entry["event"]]
+        if entry.get("line"):  # the override of a competitor says whose it is
+            whose = entry.get("company")
+            theirs = whose not in (None, run.get("company"))
+            entry["line_of"] = entry["line"] + (f" de {whose}" if theirs else "")
+        for part in ABOUT[kind]:
+            try:
+                words.append(part.format_map(entry))
+            except KeyError:  # the run does not say it
+                pass
+    return ", ".join(words)
+
+
+def _evidence_text(item: dict[str, Any], run: dict[str, Any], sources: set[str]) -> str:
+    """One piece of evidence as the table stores it. ``sources``: the ids of the sources of the run, which
+    the page prints by their name and link, as it does in any citation (``printrefs``): the name the analyst
+    gives a source may come after the interrogation."""
     if item["kind"] == "valor":
-        return f"valor {item['ref']}" + (f" {item['year']}" if item.get("year") else "")
-    if item["kind"] == "cita":
-        return f"cita {item['source']}" + (f", {item['locator']}" if item.get("locator") else "")
-    return f"orden valor {item['argv'][1]}"
+        return _printed_text(_figure_words(item, run))
+    if item["kind"] != "cita":
+        return ENGINE_QUERY
+    ident = str(item.get("source"))
+    place = str(item.get("locator") or "")
+    if ident in place:  # a web source may give its own id as the place
+        place = ""
+    said = f", {_printed_text(place)}" if place else ""
+    if ident in sources:  # as it is: an escape would hide the id from the printer
+        return f"cita en {ident}{said}"
+    return f"cita en {CITED_PAGES.get(ident.rpartition('-')[0], 'una fuente citada')}{said}"
 
 
-def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, str | None]]) -> dict[str, str]:
-    """Section 11: one row per question (question, type, askers, outcome, ruling), then each auditor's
-    contrary thesis, each disputed claim with its two positions, each correction, each withdrawal, each
-    reason of a «no respaldada» and the evidence of each answer. Only what the record says, and no
+# The groups of section 11, in the order it prints them.
+CHANGED, UNKNOWN_END, STILL_OPEN, STOOD = range(4)
+
+
+def _fate(question: dict[str, Any], outcome: str | None) -> int:
+    """What became of a question. A change in any round changed the note, even if the question then stood;
+    one that ends in «no lo sé» is that and nothing else."""
+    if outcome == "no_lo_se":
+        return UNKNOWN_END
+    if outcome == "corregida" or any(r.get("change") for r in question["rounds"]):
+        return CHANGED
+    return STOOD if outcome == "sostenida" else STILL_OPEN
+
+
+def printed_order(record: dict[str, Any], finals: dict[str, tuple[str, str | None]]) -> list[dict[str, Any]]:
+    """The questions in the order section 11 numbers them: by what became of them (``_fate``), so those that
+    changed the note or are open come before those that stood; inside each group, the order of the record."""
+    return sorted(record["questions"], key=lambda q: _fate(q, finals[q["id"]][0]))
+
+
+def _counted(fates: list[int]) -> str:
+    """The closing line that counts the questions by what became of them; the four terms add up."""
+    total = len(fates)
+    changed, unknown, still, stood = (fates.count(f) for f in (CHANGED, UNKNOWN_END, STILL_OPEN, STOOD))
+    return (f"{total} {'pregunta' if total == 1 else 'preguntas'}: "
+            f"{changed} {'cambió' if changed == 1 else 'cambiaron'} el informe, "
+            f"{unknown} {'queda' if unknown == 1 else 'quedan'} en «no lo sé», "
+            f"{still} {'sigue abierta' if still == 1 else 'siguen abiertas'}, "
+            f"{stood} {'se sostiene' if stood == 1 else 'se sostienen'}")
+
+
+def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, str | None]],
+                         run: dict[str, Any]) -> dict[str, str]:
+    """Section 11: one row per question (question, type, askers, outcome, ruling), in ``printed_order``;
+    then, for each, the first sentences of the analyst's last answer, each disputed claim with its two
+    positions, each correction, each withdrawal, each reason of a «no respaldada» and the evidence of the
+    answer, in words. The count of the questions, each auditor's contrary thesis and the judge close the
+    first part, ahead of the lines of the first question. Only what the record and the run say, and no
     figure the engine did not write (the free text has none). When the table is cut into parts, each
-    question's lines close the part that holds its row; the theses and the judge close the first part
-    only, ahead of the lines of the first question."""
+    question's lines close the part that holds its row."""
     from valor.report import cell_text, paged  # report imports the engine's figures: only here
 
-    models = {a["id"]: a["model"] for a in record["auditors"]}
+    # the reader is told who asked by number: the names of the models stay in the record
+    numbers = {a["id"]: n for n, a in enumerate(record["auditors"], start=1)}
+    sources = {e["id"] for e in (*run.get("documents", ()), *run.get("snapshots", ()))}
     rows, row_extra = [], []
-    for n, q in enumerate(record["questions"], start=1):
+    questions = printed_order(record, finals)
+    for n, q in enumerate(questions, start=1):
         outcome, verdict = finals[q["id"]]
         text = q["text"]
         if item := q.get("mandatory"):
-            which = f" {item['id']}"
-            if item["kind"] == "printed_measures":  # its id is a group, not a record
-                which = f", {SHOWN_GROUP[GROUPS[item['id'] - 1]]}"
-            elif item["kind"] == "company_kind":  # there is one kind: no number
-                which = ""
-            text += f" (obligatoria: {SHOWN_KIND[item['kind']]}{which})"
+            text += f" (obligatoria: {_about(item, run)})"
         ruled = SHOWN_VERDICT[verdict] + (" (segunda ronda)" if len(q["rounds"]) == 2 else "")
-        askers = ", ".join(f"{a} ({models[a]})" for a in q["askers"])
+        askers = ", ".join(f"auditor {numbers[a]}" for a in q["askers"])
         cells = [str(n), cell_text(text), SHOWN_TYPE[q["type"]], cell_text(askers), SHOWN_OUTCOME[outcome],
                  ruled]
         rows.append(lambda notes, cells=cells: cells)
         extra: list[str] = []  # the lines of this question: they close the part that holds its row
         row_extra.append(extra)
         last = q["rounds"][-1]
+        answer = _printed_text(first_sentences(last.get("answer") or ""))
+        extra.append(f"Pregunta {n}, respuesta: {answer or 'no consta'}")
         if outcome == "disputada":
             positions = last.get("positions") or {}
             extra.append(f"Pregunta {n}, disputada. La nota: {cell_text(positions.get('nota', ''))} La "
@@ -837,11 +1054,13 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
                 extra.append(f"Pregunta {n}, no respaldada: {cell_text(r['reason'])}")
         if outcome == "no_lo_se":
             extra.append(f"Pregunta {n}, a «Lo que no sé»: {cell_text(q['withdrawn'])}")
-        shown = [_evidence_text(e) for e in last.get("evidence") or []]
+        shown = [_evidence_text(e, run, sources) for e in last.get("evidence") or []]
         if shown:
-            extra.append(f"Pregunta {n}, prueba: {cell_text('; '.join(dict.fromkeys(shown)))}")
-    theses = [f"Tesis contraria de {a['id']} ({cell_text(a['model'])}): {cell_text(a['thesis'])}"
-              for a in record["auditors"]] + [f"Juez: {cell_text(record['judge']['model'])}"]
+            extra.append(f"Pregunta {n}, prueba: {'; '.join(dict.fromkeys(shown))}")
+    theses = [_counted([_fate(q, finals[q["id"]][0]) for q in questions]),
+              *(f"Tesis contraria del auditor {numbers[a['id']]}: {cell_text(a['thesis'])}"
+                for a in record["auditors"]),
+              "Juez: dicta el veredicto de cada respuesta"]
     common = theses  # a record without questions has no row to carry them
     if row_extra:  # the theses and the judge close the first part only: they alone are half a page
         row_extra[0] = [*theses, *row_extra[0]]

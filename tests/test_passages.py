@@ -502,7 +502,7 @@ def test_the_warning_of_a_quoted_row_is_not_a_failure(world):
     assert result.as_dict()["warnings"][0]["code"] == "quotation_is_a_row"
     fewer = "Provisions 4,500 5,100 and (7,000 of which) reversed"
     short = check_note(f"Dice «{fewer}» [cita: {DOC}, p. 2].", world)
-    assert short.ok and short.warnings == []
+    assert short.ok and [w.code for w in short.warnings] == ["quotation_not_in_spanish"]  # not a row
 
 
 # ---- a quotation that is refused says where to look ------------------------------------------------------
@@ -573,3 +573,30 @@ def test_answers_that_differ_or_other_judgements_are_all_printed():
     assert said(f"{judged(1)} {judged(2, 'si')}").count("Respuesta") == 2
     assert said(f"{judged(1, tail=f'; fuentes: {DOC}')} {judged(2)}").count("Respuesta") == 2
     assert said("[juicio: foso=ninguno] [juicio: foso=ninguno]").count("Foso: ninguno") == 2
+
+
+# ---- a Fisher point answered may quote its passage with a [dato] ------------------------------------
+
+POINT = f"[juicio: fisher.p02=si; fuentes: {DOC}]"
+SAID = "La ocupación es alta " + mark("una ocupación del sesenta por ciento", place="p. 3") + "."
+
+
+def test_a_verified_passage_in_its_paragraph_supports_a_fisher_point(world):
+    assert codes(world, f"{SAID} {POINT}\n") == []
+    assert codes(world, f"{POINT} {SAID}\n") == []  # the passage may follow the marker
+    assert codes(world, income()[:-1] + f". {POINT}\n") == []  # a passage that prints a figure too
+
+
+@pytest.mark.parametrize("text", [
+    f"{SAID}\n\nLanza productos. {POINT}\n",  # another paragraph
+    f"Lanza productos. {POINT}\n",
+    f"Lanza <!-- {SAID} --> productos. {POINT}\n",  # the reader does not see it
+    "La ocupación es alta " + mark("una ocupación que no está escrita allí", place="p. 3") + f". {POINT}\n",
+], ids=["another paragraph", "none", "in a comment", "not in the document"])
+def test_no_other_passage_supports_a_fisher_point(world, text):
+    assert "fisher_uncited" in codes(world, text)
+
+
+def test_the_finding_of_an_uncited_fisher_point_names_both_ways(world):
+    (finding,) = check_note(f"Lanza productos. {POINT}\n", world).findings
+    assert "[cita: ...]" in finding.message and "[dato: ...; «...»]" in finding.message
