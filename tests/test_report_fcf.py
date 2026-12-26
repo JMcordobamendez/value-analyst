@@ -712,7 +712,7 @@ def test_the_market_table_draws_the_simple_yield_of_the_year_when_it_stands_in_o
 
     analysis = third_link(run())
     page = summary_figures(analysis)
-    assert ("| Rentabilidad FCF simple sobre VE ajustado (2023) | 7,3 % Q (entre 6,4 % y 8,0 % en "
+    assert ("| Rentabilidad FCF simple sobre VE ajustado (2023) | 7,3 % (entre 6,4 % y 8,0 % en "
             "2019-2023) [3] |") in page
     table = market_table(analysis)
     line = next(x for x in rows(table)

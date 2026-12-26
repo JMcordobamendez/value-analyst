@@ -20,6 +20,7 @@ from realestate_support import (
     of_kind,
     with_entry,
 )
+from summary_support import quality_marks
 from test_real_estate_metrics import MERLIN_LINES, MERLIN_RAW
 from test_realestate import INSUR_LEI, _frozen
 
@@ -107,8 +108,9 @@ def test_the_first_page_of_a_mixed_company(insur):
         "Acciones diluidas, variación anual media (2023-2025)"]
     shown = list(figures(page).values())
     assert shown[0] == "—"  # no quote
-    assert shown[1:] == ["31,5 % P½J", "4,4x P½J", "2,6x P½J", "52,3 % P½J", "5,4 % P½J", "4,5 % P½J",
-                         "14,7 % P½J", "19,7 % P½J", "20,0 M EUR P½J", "-0,4 % P½J"]
+    assert shown[1:] == ["31,5 %", "4,4x", "2,6x", "52,3 %", "5,4 %", "4,5 %", "14,7 %", "19,7 %",
+                         "20,0 M EUR", "-0,4 %"]
+    assert set(quality_marks(page).values()) == {"P½J"} and len(quality_marks(page)) == 10
     assert "ROCE" not in page and "FCF" not in page
 
 
@@ -383,7 +385,8 @@ CAUTION = ". Si entre medias hubo acciones liberadas o una partición, la buena 
 
 def test_price_nav_is_shown_per_share_and_the_note_says_what_the_total_would_give():
     page = summary_figures(dated_analysis())
-    assert figures(page)[NTA].startswith("0,74x Q")  # 11.30 / 15.36
+    assert figures(page)[NTA].startswith("0,74x")  # 11.30 / 15.36
+    assert quality_marks(page)["Precio / valor neto"].startswith("Q")
     (note,) = footnote(page, NTA)  # 8,660 M / 15.36 = 563.8 M shares against the 619.2 M of today
     assert note == (f"{PER_SHARE}; con el valor neto total saldría 0,81x QP½J: ese total equivale a 563,8 M "
                     f"de acciones y la capitalización usa 619,2 M, a 2026-06-30{CAUTION}")

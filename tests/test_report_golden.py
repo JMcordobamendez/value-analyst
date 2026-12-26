@@ -12,6 +12,7 @@ from decimal import Decimal
 import pytest
 from golden_support import M, golden_cache
 from golden_tables import APPLE_FY2025, KO_FY2025
+from summary_support import with_marks
 from test_compare_golden import APPLE, COCA_COLA, ECB, PRICE_DATE, average, run_cli
 
 import valor.quote as market
@@ -293,7 +294,7 @@ def test_the_interest_cover_of_every_year_is_in_the_solidity_table_and_the_last_
         shown = report[0][name]["tables"]
         last = next(x for x in shown["metrics_solidity"].splitlines()
                     if x.startswith("| Cobertura de intereses |")).strip("|").split("|")[-1].strip()
-        assert f"| Cobertura de intereses | {last.split(' [')[0]}" in shown["summary_figures"]  # [n]: own
+        assert with_marks(shown["summary_figures"])["Cobertura de intereses"].startswith(last.split(" [")[0])
 
 
 def parts_of(answer, base):

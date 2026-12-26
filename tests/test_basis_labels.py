@@ -74,10 +74,11 @@ def own_block(*, exceeds=False, engine=True):
                 "fcf_simple_yield_conservative_own_cash_last5": at("0.082", [2022, 2023])}}
 
 
-# sha256 of the tables of a company without client funds, as printed before own cash led
+# sha256 of the tables of a company without client funds, as printed before own cash led (the two summaries
+# written again when their marks moved from the cells to the closing line)
 NO_FUNDS_SHA256 = {
-    "summary": "659da258837cd689eea23acf83dfc64294cecdba35ed78962e82b1f7dae433a2",
-    "summary_market": "0be8ba1a2cf500cda6e4fed64158903c33412485404add4d3b86a2ef9c8b9eee",
+    "summary": "db6a41992bb428a3c963768a4980a36426dd392d8f78cce8363427af85ebc161",
+    "summary_market": "63c12981f3f6b9bf1a80256832bbb21d8858d3e727871e4f8e28eb4dcdf1b293",
     "market": "302174a0079621f5d7bde41b1ceeed463c4638b862d634e492556365b403f6c2",
     "solidity": "2c7c3303152db7a5e126bdc5f42c5187fbf4ed2922d892aef57ba888ea913182"}
 

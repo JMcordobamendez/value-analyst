@@ -11,6 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 from note_support import labels, note_lines, record_own_cash, refs, table_rows, values
+from summary_support import with_marks
 from test_analysis_own_cash import PLX_OWN, ST_DEBT
 from test_pluxee_golden import FLOAT, OFFICIAL, QUOTE, Pluxee, run
 
@@ -118,7 +119,7 @@ def test_the_hand_arithmetic_of_the_pins_is_what_the_comments_say():
 def test_the_summary_of_a_company_with_client_funds_and_no_own_cash(pluxee):
     text = summary_figures(analysed(pluxee))
     assert labels(text) == [label for label, _ in WHOLE_ROWS]
-    shown = values(text)
+    shown = with_marks(text)
     for label, start in WHOLE_ROWS:
         assert shown[label].startswith(start), (label, shown[label])
     notes = [note for _, note in note_lines(text)]
@@ -136,7 +137,7 @@ def test_the_summary_of_a_company_with_client_funds_and_no_own_cash(pluxee):
 def test_the_summary_with_an_own_cash_shows_that_basis_only_and_says_where_the_other_is(pluxee):
     text = summary_figures(analysed(pluxee, own_cash=PLX_OWN))
     assert labels(text) == [label for label, _ in OWN_ROWS]
-    shown = values(text)
+    shown = with_marks(text)
     for label, start in OWN_ROWS:
         assert shown[label].startswith(start), (label, shown[label])
     notes = [note for _, note in note_lines(text)]

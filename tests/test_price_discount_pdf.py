@@ -10,6 +10,8 @@ from test_report_real_estate import INSUR_LEI, done, insur_store, record_totals,
 from test_skill_real_estate import PIECES, with_pieces
 from test_skill_template import TEMPLATE, fill
 
+from valor.marks import CELL_MARK, QUALITY_LINE, split_mark
+
 OWNER_KIND = ("--kind", "property_owner", "--also", "none", "--kind-reason", "it lets buildings")
 RECORDS = {"nav": "Net asset value of the parent owners 421,206",
            "nav_per_share": "Net asset value per share of the group 23.40",
@@ -73,6 +75,17 @@ def test_the_run_has_the_table_and_its_figures(built):
     assert "| Rentabilidad inicial neta, según la empresa | 4,6 %" in table
     assert "cotización del 2026-10-20" in table and "balance a 2025-12-31" in table
     assert found["references"]["market.implied_yield"]["values"]["current"]["value"] is not None
+
+
+def test_the_key_figures_keep_their_marks_in_a_line_and_the_legend_explains_them(built):
+    found, _, _ = built
+    table = found["tables"]["summary_figures"]
+    (line,) = [x for x in table.splitlines() if x.startswith(f"- {QUALITY_LINE}")]
+    said = {group.rsplit(", ", 1)[1] for group in line[len(QUALITY_LINE) + 2:].split("; ")}
+    cells = [x.split(" | ")[1] for x in table.splitlines() if x.startswith("| ") and "| Cifra |" not in x]
+    assert not [w for cell in cells for w in cell.split() if w != "—" and CELL_MARK.fullmatch(w)]
+    printed = {entry["mark"] for entry in found["legend"]}
+    assert said and all(set(split_mark(mark)) <= printed for mark in said)
 
 
 def test_the_printed_note_passes_check_pdf(built):

@@ -15,7 +15,8 @@ from types import SimpleNamespace
 import pytest
 from golden_support import golden_cache
 from golden_tables import MICRON, MICRON_LEASE_PRINCIPAL
-from note_support import labels, note_lines, refs, values
+from note_support import labels, note_lines, refs
+from summary_support import with_marks
 from test_pluxee_golden import run
 
 from valor import cli
@@ -84,14 +85,14 @@ def last_year(summary: str) -> int:
 def test_the_summary_keeps_the_figures_of_today_and_the_growth_falls_back_to_five_years(sec):
     summary = sec.tables["summary_figures"]
     assert labels(summary) == [label for label, _ in SUMMARY[sec.ticker]]
-    shown = values(summary)
+    shown = with_marks(summary)
     for label, start in SUMMARY[sec.ticker]:
         assert shown[label].startswith(start), (sec.ticker, label, shown[label])
 
 
 def test_the_growth_rows_are_the_hand_growth_over_five_years_and_say_why_it_is_not_ten(sec):
     summary = sec.tables["summary_figures"]
-    last, shown = last_year(summary), values(summary)
+    last, shown = last_year(summary), with_marks(summary)
     numbered = {number: text for number, text in note_lines(summary) if number is not None}
     for label, line, base in (("Ventas, CAGR 5 años", "revenue", "Ventas"),
                               ("BPA diluido, CAGR 5 años", "eps_diluted", "BPA diluido")):

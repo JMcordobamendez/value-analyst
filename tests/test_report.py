@@ -107,17 +107,19 @@ def test_the_summary_table_is_exactly_this_markdown():
         "",
         "| Cifra | Valor |",
         "|---|---:|",
-        "| ROCE medio (5 años) | 15,3 % ✓ |",
-        "| ROIC medio (5 años) | 12,0 % ✓ |",
-        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % y 7,3 % en "
+        "| ROCE medio (5 años) | 15,3 % |",
+        "| ROIC medio (5 años) | 12,0 % |",
+        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % (entre 3,9 % y 7,3 % en "
         "2019-2023) |",
         "| Rentabilidad FCF normalizado sobre VE conservador (2023) | — [1] |",
-        "| Deuda financiera neta / EBIT | 1,3x ✓ |",
-        "| Cobertura de intereses | 12,0x ✓ |",
-        "| Ventas, CAGR 10 años | 8,3 % ✓ |",
+        "| Deuda financiera neta / EBIT | 1,3x |",
+        "| Cobertura de intereses | 12,0x |",
+        "| Ventas, CAGR 10 años | 8,3 % |",
         "| BPA diluido, CAGR 10 años | — [1] |",
         "",
         "- [1] la historia guardada es más corta de lo que hace falta",
+        "- Calidad de cada cifra (la leyenda explica las marcas): ROCE, ROIC, Deuda neta / EBIT, "
+        "Cobertura de intereses, Crecimiento de ventas, ✓; FCF sobre VE ajustado, Q",
         "<!-- /valor-table:summary_figures -->"])
 
 
@@ -126,7 +128,7 @@ def test_the_summary_shows_the_fallback_with_its_label_and_a_note():
     stub["averages"]["roce"]["last5"] = cell(None, reason="insufficient_history:needs_3_meaningful_years")
     stub["series"]["returns"] = {"roce": {"2023": cell("0.2")}}
     text = summary_figures(stub)
-    assert "| ROCE (ejercicio 2023) | 20,0 % ✓ [1] |" in text
+    assert "| ROCE (ejercicio 2023) | 20,0 % [1] |" in text
     assert ("- [1] ROCE medio (5 años) no está disponible (hacen falta al menos 3 años con significado): "
             "se muestra ROCE (ejercicio 2023)") in text
 
@@ -152,6 +154,8 @@ def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_ado
     cagr["inputs"] = ["revenue@2013", "revenue@2023"]
     assert summary_figures(analysis).endswith(
         "- [1] la historia guardada es más corta de lo que hace falta\n"
+        "- Calidad de cada cifra (la leyenda explica las marcas): ROCE, ROIC, Deuda neta / EBIT, "
+        "Cobertura de intereses, Crecimiento de ventas, ✓; FCF sobre VE ajustado, Q\n"
         f"{ASC606_LINE}\n<!-- /valor-table:summary_figures -->")
     cagr["inputs"] = ["revenue@2019", "revenue@2023"]
     assert "ASC 606" not in summary_figures(analysis)
@@ -678,7 +682,7 @@ def test_a_negative_net_debt_is_net_cash_with_its_absolute_value():
     assert "| Deuda financiera neta | 2,5 ✓ |" in metrics_tables(stub)["metrics_solidity"]
     analysis = analysis_stub()
     analysis["series"]["solidity"]["net_debt_ebit"]["2023"] = cell("-1.25")
-    assert "| Deuda financiera neta / EBIT | Caja neta 1,3x ✓ |" in summary_figures(analysis)
+    assert "| Deuda financiera neta / EBIT | Caja neta 1,3x |" in summary_figures(analysis)
 
 
 def test_the_shares_rows_say_they_are_in_millions_of_shares():
@@ -919,15 +923,19 @@ def test_the_summary_with_every_figure_shows_each_one_in_its_kind():
         "",
         "| Cifra | Valor |",
         "|---|---:|",
-        "| ROCE medio (5 años) | 15,3 % ✓ |",
-        "| ROIC medio (5 años) | 12,0 % ✓ |",
-        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % Q (entre 3,9 % y 7,3 % en "
+        "| ROCE medio (5 años) | 15,3 % |",
+        "| ROIC medio (5 años) | 12,0 % |",
+        "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | 7,3 % (entre 3,9 % y 7,3 % en "
         "2019-2023) |",
-        "| Rentabilidad FCF normalizado sobre VE conservador (2023) | 6,1 % Q |",
-        "| Deuda financiera neta / EBIT | 1,3x ✓ |",
-        "| Cobertura de intereses | 12,0x ✓ |",
-        "| Ventas, CAGR 10 años | 8,3 % ✓ |",
-        "| BPA diluido, CAGR 10 años | 5,1 % ✓ |",
+        "| Rentabilidad FCF normalizado sobre VE conservador (2023) | 6,1 % |",
+        "| Deuda financiera neta / EBIT | 1,3x |",
+        "| Cobertura de intereses | 12,0x |",
+        "| Ventas, CAGR 10 años | 8,3 % |",
+        "| BPA diluido, CAGR 10 años | 5,1 % |",
+        "",
+        "- Calidad de cada cifra (la leyenda explica las marcas): ROCE, ROIC, Deuda neta / EBIT, "
+        "Cobertura de intereses, Crecimiento de ventas, Crecimiento del BPA, ✓; FCF sobre VE ajustado, "
+        "FCF sobre VE conservador, Q",
         "<!-- /valor-table:summary_figures -->"])
 
 
@@ -1033,7 +1041,7 @@ def test_the_summary_carries_one_short_price_line_and_no_balance_date():
     lines = summary_figures(analysis).splitlines()
     assert "- Precio: 10,00 USD, cotización del 2026-10-20; precio dado a mano, sin contrastar" in lines
     assert not any(line.startswith("- Balance del") for line in lines)
-    assert "| ROIC medio (3 años) | 12,0 % ✓ |" in lines
+    assert "| ROIC medio (3 años) | 12,0 % |" in lines
 
 
 def test_the_summary_without_ev_yields_has_no_price_or_balance_line():

@@ -38776,3 +38776,51 @@ old = '"property_per_share": "Inmuebles por acción",'
 new = ''
 tests = ["tests/test_price_discount.py"]
 note = "a gap of the discount is said with a name of the engine"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'if amount else "", marked=False)'
+new = 'if amount else "")'
+tests = ["tests/test_summary_marks.py"]
+note = "a cell of the key figures prints its mark again"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'marked.setdefault(choice.cell["mark"], []).append(choice.short)'
+new = 'marked.setdefault(choice.cell["mark"], [choice.short])'
+tests = ["tests/test_summary_marks.py"]
+note = "the line loses every row after the first of a mark"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'extra = [*([QUALITY_LINE + quality] if quality else []),'
+new = 'extra = [*([]),'
+tests = ["tests/test_summary_marks.py"]
+note = "the marks are in no line"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'extra = [*([QUALITY_LINE + quality] if quality else []),'
+new = 'extra = [*([QUALITY_LINE + quality]),'
+tests = ["tests/test_summary_marks.py"]
+note = "an empty line of quality with no figure at all"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/marks.py"
+old = 'if line.startswith(f"- {QUALITY_LINE}"):'
+new = 'if False:'
+tests = ["tests/test_summary_marks.py"]
+note = "the legend does not explain the marks of the line"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/marks.py"
+old = 'if line.startswith(f"- {QUALITY_LINE}"):'
+new = 'if line.startswith("- "):'
+tests = ["tests/test_summary_marks.py"]
+note = "any sentence under a table is read for marks"

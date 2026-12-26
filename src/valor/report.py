@@ -46,7 +46,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     years_text,
 )
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
-from valor.marks import BASIS_UNKNOWN, mark_of, split_mark
+from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
@@ -356,17 +356,20 @@ def _no_leases_ref(periods: set[str], notes: Notes) -> int:
 
 
 def figure(cell: dict[str, Any] | None, kind: str, notes: Notes, *, bridge: bool = False,
-           unit: str = "") -> str:
-    """One cell: the number in Spanish format and its mark, or ``—`` and a footnote. A value the
-    engine completed with an assumed zero carries a footnote too (``[n]`` after the mark), and so does
-    one the engine computed (a difference of year-to-date figures, an identity, a sum)."""
+           unit: str = "", marked: bool = True) -> str:
+    """One cell: the number in Spanish format and its mark (``marked`` false: the table says it apart), or
+    ``—`` and a footnote. A value the engine completed with an assumed zero carries a footnote too (``[n]``
+    after the mark), and so does one the engine computed (a difference of year-to-date figures, an identity,
+    a sum)."""
     if cell is None or cell.get("value") is None:
         return f"{NO_VALUE} [{notes.reason(cell.get('reason') if cell else 'not_computed')}]"
     scale, places, suffix = KINDS[kind]
     value, prefix = Decimal(str(cell["value"])) / scale, ""
     if kind.startswith("net_") and value < 0:
         value, prefix = -value, f"{NET_CASH} "
-    text = f"{prefix}{spanish(value, places)}{suffix}{unit} {cell['mark']}"
+    text = f"{prefix}{spanish(value, places)}{suffix}{unit}"
+    if marked:
+        text += f" {cell['mark']}"
     lines = list(dict.fromkeys(note[len(ASSUMED_ZERO):].split("@")[0]
                                for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))
     if bridge and any(line in ADJUSTMENT_LINES for line in lines):  # the terms of the bridge: said once
@@ -656,16 +659,21 @@ def summary_figures(analysis: dict[str, Any]) -> str:
                        lambda value: spanish(Decimal(str(value)) / MILLION, 1))
     notes = Notes(first_stored_year(analysis))
     rows = []
+    marked: dict[str, list[str]] = {}  # mark -> the rows whose figure carries it, as they come
     for choice in choices:
         amount = choice.kind == AMOUNT_KIND
+        if has_value(choice.cell):
+            marked.setdefault(choice.cell["mark"], []).append(choice.short)
         text = (figure(choice.cell, "millions" if amount else choice.kind, notes,
-                       unit=f" M {analysis['currency']}" if amount else "")
+                       unit=f" M {analysis['currency']}" if amount else "", marked=False)
                 if choice.cell is not None else NO_VALUE)
         text += range_suffix(choice.ends, notes)
         text += "".join(f" [{notes.ref(template, years)}]" for template, years in choice.footnotes)
         rows.append([cell_text(choice.label), text])  # a label may name the appraiser, typed by hand
     years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))
-    extra = [*_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
+    quality = "; ".join(f"{', '.join(labels)}, {mark}" for mark, labels in marked.items())
+    extra = [*([QUALITY_LINE + quality] if quality else []),
+             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis),
              *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
