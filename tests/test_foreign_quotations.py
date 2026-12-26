@@ -70,6 +70,7 @@ def test_in_doubt_a_text_is_not_counted(text):
     "Rents rose as occupancy improved on the year",
     "Each of these risks has grown",
     "More leases may expire",
+    "Rents we live for",
 ])
 def test_ordinary_sentences_of_a_report_in_english_are_told_apart(text):
     assert not_spanish(text)
@@ -98,6 +99,7 @@ def test_ordinary_sentences_of_a_report_in_english_are_told_apart(text):
     "Hoteles Le Méridien des Bains du Lac",
     "Compra Sociedad Die Zeit und die Welt",
     "Vendió Standard and Poor's of London",
+    "Standard and Poor's of London, Macy's of New York",  # the possessive is no word
     "The Bank of New York",
     "Museum of Modern Art and Design",
     # Catalan

@@ -1024,7 +1024,7 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
     from valor.report import cell_text, paged  # report imports the engine's figures: only here
 
     # the reader is told who asked by number: the names of the models stay in the record
-    numbers = {ident: n for n, ident in enumerate(sorted(a["id"] for a in record["auditors"]), start=1)}
+    numbers = {a["id"]: n for n, a in enumerate(record["auditors"], start=1)}
     sources = {e["id"] for e in (*run.get("documents", ()), *run.get("snapshots", ()))}
     rows, row_extra = [], []
     questions = printed_order(record, finals)
@@ -1059,7 +1059,7 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
             extra.append(f"Pregunta {n}, prueba: {'; '.join(dict.fromkeys(shown))}")
     theses = [_counted([_fate(q, finals[q["id"]][0]) for q in questions]),
               *(f"Tesis contraria del auditor {numbers[a['id']]}: {cell_text(a['thesis'])}"
-                for a in sorted(record["auditors"], key=lambda a: a["id"])),
+                for a in record["auditors"]),
               "Juez: dicta el veredicto de cada respuesta"]
     common = theses  # a record without questions has no row to carry them
     if row_extra:  # the theses and the judge close the first part only: they alone are half a page
