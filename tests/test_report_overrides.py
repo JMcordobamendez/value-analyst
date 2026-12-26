@@ -17,17 +17,17 @@ APPLIED = {"id": 3, "key": "acme:SubscriptionRevenue", "line": "Revenue", "from"
            "to": "2023-09-30", "semantic": False, "reason": "Tagged as an extension of us-gaap",
            "figures": 5, "effect": "applied", "why": None}
 NO_FIGURE_ES = ("ninguna cifra lo usa: el concepto no figura en el informe para esta línea, unidad y "
-                "rango de años (revisa su ortografía y --from/--to), o la empresa no se ha descargado "
-                "desde entonces")
-KEPT_ES = ("deshecho, pero las cifras guardadas conservan el valor que dio hasta el próximo "
-           "`valor fetch`: vuelve a descargar antes de imprimir el informe")
+                "rango de años (revisa su ortografía y los años que abarca), o la empresa no se ha "
+                "descargado desde entonces")
+KEPT_ES = ("deshecho, pero las cifras guardadas conservan el valor que dio: hay que volver a descargar las "
+           "cuentas antes de imprimir el informe")
 IDLE = {**APPLIED, "id": 4, "key": "acme:Typo", "semantic": True, "figures": 0, "effect": "no_effect",
         "why": "no figure uses it: check its spelling", "reason": "Wrong spelling"}
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
 
 PINNED = "\n".join([
     "<!-- valor-table:overrides -->",
-    "**Overrides de mapeo (J)**",
+    "**Clasificación de partidas de las cuentas hecha a mano (J)**",
     "",
     "| Id | Clave | Línea | Periodo | Semántico | Efecto | Justificación |",
     "|---|---|---|---|---|---|---|",
@@ -36,9 +36,9 @@ PINNED = "\n".join([
     "| 4 | acme:Typo | Revenue | 2019-09-30 a 2023-09-30 | sí | sin efecto [1] | Wrong spelling |",
     "",
     f"- [1] {NO_FIGURE_ES}",
-    "- Los overrides vigentes y, hasta el siguiente `valor fetch`, los retirados cuyas cifras aún los "
-    "llevan; «semántico» es el que cambia lo que significa la cifra, no solo su nombre; el veredicto "
-    "del interrogatorio va en la nota, no aquí",
+    "- Las clasificaciones vigentes y, hasta que se vuelvan a descargar las cuentas, las retiradas cuyas "
+    "cifras aún las llevan; «semántico» es la que cambia lo que significa la cifra, no solo su nombre; el "
+    "veredicto del interrogatorio va en la nota, no aquí",
     "<!-- /valor-table:overrides -->"])
 
 
