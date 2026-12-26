@@ -174,14 +174,15 @@ def cards_html(parts: Sequence[str], anchors: Sequence[tuple[str, str]]) -> str 
         for i, row in enumerate(rows):
             number, question, *outcome = row
             last = end if i == len(rows) - 1 else ""
-            moved = grouped and outcome[2] != "sostenida"
+            own = notes[re.sub(r"\D", "", number)]
+            moved = grouped and (outcome[2] != "sostenida" or any(n.startswith("Corregida:") for n in own))
             if grouped and moved not in headed:
                 headed.add(moved)
                 cards.append(f'<h3 class="qgroup">{MOVED_HEADING if moved else STOOD_HEADING}</h3>')
             kind = "q moved" if moved else "q"
             cards.append(f'<div class="{kind}">{start if i == 0 else ""}<div class="qh"><b>{number}</b>'
                          f'{" · ".join(outcome)}</div><p>{question}</p>'
-                         f'{_notes(notes[re.sub(r"[^0-9]", "", number)])}{last}</div>')
+                         f'{_notes(own)}{last}</div>')
     theses = "".join(f"<p>{item}</p>" for item in lead)
     return (f'<div class="flow t-interrogation"><div class="theses">{theses}</div>{_notes(rest)}'
             f'{"".join(cards)}</div>')

@@ -141,29 +141,52 @@ def test_every_question_prints_the_first_two_sentences_of_the_answer_of_its_last
 
 def test_the_questions_that_changed_the_note_or_stay_open_come_first_each_group_in_the_record_order():
     rec, finals, tables = tables_of(mixed())
-    assert [q["id"] for q in printed_order(rec, finals)] == ["q2", "q4", "q5", "q6", "q1", "q3"]
+    assert [q["id"] for q in printed_order(rec, finals)] == ["q2", "q5", "q6", "q4", "q1", "q3"]
     block = "\n".join(tables.values())
     rows = [line.split("|") for line in block.splitlines() if re.match(r"\| \d+ \| ", line)]
     assert [(r[1].strip(), r[5].strip()) for r in rows] == [
-        ("1", "corregida"), ("2", "disputada"), ("3", "no lo sé"), ("4", "no lo sé"),
+        ("1", "corregida"), ("2", "no lo sé"), ("3", "no lo sé"), ("4", "disputada"),
         ("5", "sostenida"), ("6", "sostenida")]
     assert "- Pregunta 1, corregida: Rebajado el foso." in block
-    assert "- Pregunta 2, disputada. La nota: Es amplio." in block
-    assert "- Pregunta 3, a «Lo que no sé»: Si el foso es amplio." in block
+    assert "- Pregunta 4, disputada. La nota: Es amplio." in block
+    assert "- Pregunta 2, a «Lo que no sé»: Si el foso es amplio." in block
     assert "- Pregunta 6, no respaldada: No está en la cita." in block
     assert "- Pregunta 6, respuesta: Ahora con la cita buena." in block
 
 
 def test_a_line_of_the_first_part_counts_the_questions():
     _, _, tables = tables_of(mixed())
-    assert "- 6 preguntas: 3 cambiaron el informe, 1 sigue abierta, 2 se sostienen" \
-        in tables["interrogation"]
+    assert ("- 6 preguntas: 1 cambió el informe, 2 quedan en «no lo sé», 1 sigue abierta, 2 se sostienen"
+            in tables["interrogation"])
     _, _, one = tables_of([question("q1", ["A"])])
-    assert "- 1 pregunta: 0 cambiaron el informe, 0 siguen abiertas, 1 se sostiene" in one["interrogation"]
+    assert ("- 1 pregunta: 0 cambiaron el informe, 0 quedan en «no lo sé», 0 siguen abiertas, "
+            "1 se sostiene") in one["interrogation"]
     rec, finals, many = tables_of([question(f"q{i}", ["A"], rounds=[backed(answer="Larga. " * 60)])
                                    for i in range(40)])
     assert len(many) > 1
     assert [name for name, b in many.items() if " preguntas: " in b] == ["interrogation_1"]
+
+
+def changed_along_the_way():
+    """A change in the first round, then a question that stands and one that ends in «no lo sé»."""
+    change = backed("corregida", "no_respaldada", reason="No está en la cita.", change="Rebajado el foso.")
+    return [
+        question("q1", ["A"]),
+        question("q2", ["B"], rounds=[change, backed()]),
+        question("q3", ["C"], rounds=[change, backed("no_lo_se", None)], withdrawn="Si el foso es amplio."),
+    ]
+
+
+def test_a_change_in_any_round_counts_as_a_change_unless_the_question_ends_in_no_lo_se():
+    rec, finals, tables = tables_of(changed_along_the_way())
+    assert [q["id"] for q in printed_order(rec, finals)] == ["q2", "q3", "q1"]
+    assert ("- 3 preguntas: 1 cambió el informe, 1 queda en «no lo sé», 0 siguen abiertas, 1 se sostiene"
+            in tables["interrogation"])
+    body = build_html(section_eleven(changed_along_the_way()), RUN)
+    body = body[body.index("<main>"):]
+    first, second = "Cambiaron el informe o siguen abiertas", "Se sostienen</h3>"
+    assert body.index(first) < body.index("Corregida: Rebajado el foso") < body.index(second)
+    assert body.count('class="q moved"') == 2 and body.count('class="q"') == 1
 
 
 def test_the_command_answers_the_id_of_each_printed_number(aapl_world, tmp_path, capsys):

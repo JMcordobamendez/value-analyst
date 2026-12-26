@@ -952,19 +952,33 @@ def _evidence_text(item: dict[str, Any], run: dict[str, Any], sources: set[str])
     return f"cita en {CITED_PAGES.get(ident.rpartition('-')[0], 'una fuente citada')}{said}"
 
 
+# The groups of section 11, in the order it prints them.
+CHANGED, UNKNOWN_END, STILL_OPEN, STOOD = range(4)
+
+
+def _fate(question: dict[str, Any], outcome: str | None) -> int:
+    """What became of a question. A change in any round changed the note, even if the question then stood;
+    one that ends in «no lo sé» is that and nothing else."""
+    if outcome == "no_lo_se":
+        return UNKNOWN_END
+    if outcome == "corregida" or any(r.get("change") for r in question["rounds"]):
+        return CHANGED
+    return STOOD if outcome == "sostenida" else STILL_OPEN
+
+
 def printed_order(record: dict[str, Any], finals: dict[str, tuple[str, str | None]]) -> list[dict[str, Any]]:
-    """The questions in the order section 11 numbers them: first those that changed the note or left it open,
-    then those that stood; inside each group, the order of the record."""
-    return sorted(record["questions"], key=lambda q: finals[q["id"]][0] == "sostenida")
+    """The questions in the order section 11 numbers them: by what became of them (``_fate``), so those that
+    changed the note or are open come before those that stood; inside each group, the order of the record."""
+    return sorted(record["questions"], key=lambda q: _fate(q, finals[q["id"]][0]))
 
 
-def _counted(finals: list[str]) -> str:
-    """The closing line that counts the questions by what became of them."""
-    total, stood = len(finals), finals.count("sostenida")
-    still = finals.count("disputada")
-    changed = total - stood - still
+def _counted(fates: list[int]) -> str:
+    """The closing line that counts the questions by what became of them; the four terms add up."""
+    total = len(fates)
+    changed, unknown, still, stood = (fates.count(f) for f in (CHANGED, UNKNOWN_END, STILL_OPEN, STOOD))
     return (f"{total} {'pregunta' if total == 1 else 'preguntas'}: "
             f"{changed} {'cambió' if changed == 1 else 'cambiaron'} el informe, "
+            f"{unknown} {'queda' if unknown == 1 else 'quedan'} en «no lo sé», "
             f"{still} {'sigue abierta' if still == 1 else 'siguen abiertas'}, "
             f"{stood} {'se sostiene' if stood == 1 else 'se sostienen'}")
 
@@ -1018,7 +1032,7 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
         shown = [_evidence_text(e, run, sources) for e in last.get("evidence") or []]
         if shown:
             extra.append(f"Pregunta {n}, prueba: {'; '.join(dict.fromkeys(shown))}")
-    theses = [_counted([finals[q["id"]][0] for q in questions]),
+    theses = [_counted([_fate(q, finals[q["id"]][0]) for q in questions]),
               *(f"Tesis contraria de {a['id']} ({cell_text(a['model'])}): {cell_text(a['thesis'])}"
                 for a in record["auditors"]), f"Juez: {cell_text(record['judge']['model'])}"]
     common = theses  # a record without questions has no row to carry them
