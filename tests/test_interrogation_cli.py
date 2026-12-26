@@ -68,9 +68,9 @@ def test_a_sound_record_becomes_section_eleven_and_the_note_passes_with_it(aapl_
     saved = json.loads(run.read_text(encoding="utf-8"))
     table = saved["tables"]["interrogation"]
     assert "| N.º | Pregunta | Tipo | Quién | Resultado | Veredicto |" in table
-    assert "| 1 | ¿Qué prueba sostiene el foso amplio y qué cifra lo contradiría? | juicio | A (sonnet) " \
+    assert "| 1 | ¿Qué prueba sostiene el foso amplio y qué cifra lo contradiría? | juicio | auditor 1 " \
            "| sostenida | respaldada |" in table
-    assert f"- Tesis contraria de B (opus): {THESES['B']}" in table
+    assert f"- Tesis contraria del auditor 2: {THESES['B']}" in table
     assert "- Pregunta 1, prueba: Ingresos, ejercicio 2023" in table
     assert "interrogation" in saved["required"] and saved["order"][-2:] == ["interrogation", "sources"]
     assert saved["interrogation"]["record_sha256"] == sha(record_path(note).read_text(encoding="utf-8"))
@@ -264,18 +264,18 @@ def test_the_parts_of_the_interrogation_are_as_long_as_its_own_budget_not_the_la
 def test_a_record_without_questions_still_prints_the_theses_and_the_judge():
     rec = record(questions=[])
     (block,) = interrogation_tables(rec, {}, {}).values()
-    assert all(f"- Tesis contraria de {a['id']} " in block for a in rec["auditors"])
-    assert "- Juez: sonnet" in block
+    assert all(f"- Tesis contraria del auditor {n}: " in block for n in (1, 2, 3))
+    assert "- Juez: dicta el veredicto de cada respuesta" in block
 
 
 def test_the_theses_and_the_judge_close_only_the_first_part_of_a_paged_interrogation():
     rec = record(questions=long_questions())
     tables = interrogation_tables(rec, finals_of(rec), {})
     assert len(tables) >= 2
-    for a in rec["auditors"]:
-        assert [name for name, b in tables.items() if f"- Tesis contraria de {a['id']} " in b] == [
+    for n in (1, 2, 3):
+        assert [name for name, b in tables.items() if f"- Tesis contraria del auditor {n}: " in b] == [
             "interrogation_1"]
-    assert [name for name, b in tables.items() if "- Juez: sonnet" in b] == ["interrogation_1"]
+    assert [name for name, b in tables.items() if "- Juez: " in b] == ["interrogation_1"]
 
 
 def test_the_theses_come_before_the_lines_of_the_first_question_and_each_question_keeps_its_order():
@@ -283,7 +283,7 @@ def test_the_theses_come_before_the_lines_of_the_first_question_and_each_questio
         backed("sostenida", "no_respaldada", reason="El concepto no es esa línea."),
         backed("corregida", "respaldada", change="Rebajado el foso.")])])
     (block,) = interrogation_tables(rec, {"q1": ("corregida", "respaldada")}, {}).values()
-    order = ["- Tesis contraria de A", "- Juez: sonnet", "- Pregunta 1, no respaldada:",
+    order = ["- Tesis contraria del auditor 1", "- Juez: ", "- Pregunta 1, no respaldada:",
              "- Pregunta 1, corregida:", "- Pregunta 1, prueba:"]
     assert [block.index(x) for x in order] == sorted(block.index(x) for x in order)
 
@@ -299,7 +299,7 @@ def test_many_long_questions_write_several_parts_into_section_eleven_and_check_n
     assert main(["check-note", str(note), str(run)], env=ENV) == 0
     text = note.read_text(encoding="utf-8")
     assert all(f"<!-- valor-table:{name} -->" in text for name in out["tables"])
-    assert text.count("- Tesis contraria de A") == 1  # the theses are in the first part only
+    assert text.count("- Tesis contraria del auditor 1") == 1  # the theses are in the first part only
     capsys.readouterr()
 
 
@@ -614,11 +614,11 @@ def test_the_table_shows_the_judge_the_rounds_the_reasons_and_what_was_asked(aap
         encoding="utf-8")
     assert interrogate(note, run, capsys)[0] == 0
     table = json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
-    assert "- Juez: sonnet" in table
+    assert "- Juez: dicta el veredicto de cada respuesta" in table
     assert "- Pregunta 1, no respaldada: El concepto no es esa línea." in table
     assert "- Pregunta 1, corregida: Rebajado el foso." in table
-    assert "respaldada (segunda ronda) |" in table and "| A (sonnet), B (opus) |" in table
-    assert "(obligatoria: override 1)" in table
+    assert "respaldada (segunda ronda) |" in table and "| auditor 1, auditor 2 |" in table
+    assert "(obligatoria: clasificación de una partida de las cuentas)" in table
     assert table.count("prueba: Ingresos, ejercicio 2023") == 2  # one line per question, repeated proofs once
 
 

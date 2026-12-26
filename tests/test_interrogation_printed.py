@@ -436,3 +436,60 @@ def test_the_guide_says_what_is_printed_of_an_answer_and_in_which_language():
 def test_the_judge_writes_its_reason_in_spanish():
     assert "Write `reason` in Spanish" in (SKILL.parents[1] / "agents" / "value-judge.md").read_text(
         encoding="utf-8")
+
+
+# ---- the page says what a thing is, never its record or a model --------------------------------------
+
+JUDGED = {"company": "Acme Corp", "judgements": {
+    "overrides": [{"id": 1, "company": "Acme Corp", "line": "Ingresos", "from": "2019-09-28",
+                   "to": "2023-09-30"},
+                  {"id": 2, "company": "Globex | SA", "line": "Capex", "from": "2020-12-31",
+                   "to": "2023-12-31"}],
+    "basis_readings": [{"id": 1, "event": "ifrs15", "first_fiscal_year": 2018},
+                       {"id": 2, "event": "asc606", "first_fiscal_year": 2019},
+                       {"id": 3, "event": "ifrs9", "first_fiscal_year": 2017}],
+    "share_counts": [{"id": 1, "as_of": "2025-12-31"}],
+    "own_cash": [{"id": 1, "fiscal_year": 2025}]}}
+LINE_OF_ACCOUNTS = "clasificación de una partida de las cuentas"
+
+
+def asked(kind, ident, run=JUDGED):
+    """What the row says of a mandatory question, after its text."""
+    mandatory = question("q1", ["A"]) | {"mandatory": {"kind": kind, "id": ident}}
+    _, _, tables = tables_of([mandatory], run)
+    (row,) = [ln for ln in "\n".join(tables.values()).splitlines() if ln.startswith("| 1 | ")]
+    return row.split(" | ")[1].partition("(obligatoria: ")[2].removesuffix(")")
+
+
+@pytest.mark.parametrize("kind,ident,words", [
+    ("override", 1, f"{LINE_OF_ACCOUNTS}, Ingresos, 2019-09-28 a 2023-09-30"),
+    ("override", 2, f"{LINE_OF_ACCOUNTS}, Capex de Globex \\| SA, 2020-12-31 a 2023-12-31"),  # a peer's
+    ("basis_reading", 1, "lectura de las cuentas, NIIF 15, desde el ejercicio 2018"),
+    ("basis_reading", 2, "lectura de las cuentas, ASC 606, desde el ejercicio 2019"),
+    ("basis_reading", 3, "lectura de las cuentas, NIIF 9, desde el ejercicio 2017"),
+    ("share_count", 1, "número de acciones, a fecha 2025-12-31"),
+    ("own_cash", 1, "caja propia, ejercicio 2025"),
+    ("company_kind", 1, "tipo de empresa"),
+    ("override", 9, LINE_OF_ACCOUNTS),  # a record the run no longer lists: the words alone
+])
+def test_a_mandatory_question_says_what_it_is_about_and_not_its_number(kind, ident, words):
+    assert asked(kind, ident) == words
+
+
+def test_the_table_names_the_auditors_by_number_and_no_model():
+    _, _, tables = tables_of([question("q1", ["A", "B"]), question("q2", ["C"])])
+    block = "\n".join(tables.values())
+    assert "| auditor 1, auditor 2 |" in block and "| auditor 3 |" in block
+    for n in (1, 2, 3):
+        assert f"- Tesis contraria del auditor {n}: " in block
+    assert "- Juez: dicta el veredicto de cada respuesta\n" in block
+    assert not re.search(r"sonnet|opus|fable|override|\([a-z]+\)", block.lower()), block
+
+
+def test_the_auditors_are_told_to_write_for_the_reader():
+    words = "write for the reader: no command and no internal word"
+    assert words in flat(SKILL / "references" / "interrogation.md")
+    for name in ("sonnet", "opus", "fable"):
+        assert words in flat(SKILL.parents[1] / "agents" / f"value-auditor-{name}.md"), name
+    hole = flat(SKILL / "templates" / "note.md", "{{valor-table:overrides}}", "## 2.")
+    assert "cada clasificación de una partida de las cuentas" in hole and "override." not in hole

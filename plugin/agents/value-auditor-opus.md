@@ -121,6 +121,7 @@ Rules of the questions:
 - before you write them, read the filings in `sources/` for what the note does not tell, and make at least
   one an `omision`, if you find something that matters;
 - your thesis and your questions are written in Spanish: they are printed in the note as you write them;
+  write for the reader: no command and no internal word (nothing of the engine or of the run file, no number of a record);
 - each anchored to one sentence, figure or table cell, copied exactly from the note;
 - the four types:
   - `dato`: a figure or a comparison of the note. Where does it come from, and is it what the sentence

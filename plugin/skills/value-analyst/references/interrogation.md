@@ -48,6 +48,10 @@ auditors and the briefs of the judge are on disk now, each copy in a temp folder
 that walks up one folder finds nothing of another. The engine cannot tell whether you wrote an auditor's
 `returned.json` yourself: only those traces show it, so never do.
 
+**What the auditors write is printed.** The thesis and the text of each question go into section 11 as they
+are, so their brief tells them to write for the reader: no command and no internal word. An anchor is copied
+from the note and is not printed.
+
 **Copy, never reword.** Every question of the record is copied from `evidence/auditor-X.json` exactly:
 its `type`, `anchor`, `text` and `sources`, to the letter. `valor interrogation` compares them
 (`question_not_returned`), and refuses an auditor's question that the record does not hold

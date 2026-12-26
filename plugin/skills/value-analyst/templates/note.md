@@ -28,7 +28,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 {{valor-table:overrides}}
 
-<<Si la corrida no tiene la tabla overrides, borra su marcador y este hueco.>> <<tras el interrogatorio: el veredicto de cada override.>>
+<<Si la corrida no tiene la tabla overrides, borra su marcador y este hueco.>> <<tras el interrogatorio: el veredicto de cada clasificación de una partida de las cuentas, nombrando la partida y los periodos, sin números de registro ni palabras de la herramienta.>>
 
 ## 2. Clasificación de Lynch
 

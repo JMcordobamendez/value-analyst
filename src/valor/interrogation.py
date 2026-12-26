@@ -813,9 +813,16 @@ SHOWN_OUTCOME = {"sostenida": "sostenida", "corregida": "corregida", "disputada"
 SHOWN_VERDICT = {"respaldada": "respaldada", "no_respaldada": "no respaldada", "disputada": "disputada",
                  None: "— (sin juez: retirada)"}
 SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "omisión"}
-SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base",
-              "share_count": "recuento de acciones", "own_cash": "caja propia",
-              "company_kind": "tipo de empresa", "printed_measures": "cifras del informe"}
+# What section 11 calls the judgement of a mandatory question: no word of the tool, no number of a record.
+SHOWN_KIND = {"override": "clasificación de una partida de las cuentas",
+              "basis_reading": "lectura de las cuentas", "share_count": "número de acciones",
+              "own_cash": "caja propia", "company_kind": "tipo de empresa",
+              "printed_measures": "cifras del informe"}
+# And what it is about, from the entry of the run: each part is said when the entry holds what it names.
+ABOUT = {"override": ("{line_of}", "{from} a {to}"),
+         "basis_reading": ("{event_name}", "desde el ejercicio {first_fiscal_year}"),
+         "share_count": ("a fecha {as_of}",), "own_cash": ("ejercicio {fiscal_year}",)}
+SHOWN_EVENT = {"asc606": "ASC 606", "ifrs15": "NIIF 15", "ifrs9": "NIIF 9"}
 SHOWN_GROUP = {"debt": "deuda", "result": "resultado", "value": "valor"}
 REMOVE_COMMAND = {"override": "valor override remove", "basis_reading": "valor basis-reading remove",
                   "share_count": "valor share-count remove", "own_cash": "valor own-cash <company> remove",
@@ -934,6 +941,28 @@ def _figure_words(item: dict[str, Any], run: dict[str, Any]) -> str:
     return f"{label or NO_LABEL}{year}"
 
 
+def _about(item: dict[str, Any], run: dict[str, Any]) -> str:
+    """What a mandatory question is about, as its row says it."""
+    kind, ident = item["kind"], item["id"]
+    words = [SHOWN_KIND[kind]]
+    if kind == "printed_measures":  # its id is a group, not a record
+        words.append(SHOWN_GROUP[GROUPS[ident - 1]])
+    elif kind in ABOUT:
+        entry = dict(next((e for e in judgements_of(run)[MANDATORY_KINDS[kind]] if e.get("id") == ident), {}))
+        if entry.get("event") in SHOWN_EVENT:
+            entry["event_name"] = SHOWN_EVENT[entry["event"]]
+        if entry.get("line"):  # the override of a competitor says whose it is
+            whose = entry.get("company")
+            theirs = whose not in (None, run.get("company"))
+            entry["line_of"] = entry["line"] + (f" de {whose}" if theirs else "")
+        for part in ABOUT[kind]:
+            try:
+                words.append(part.format_map(entry))
+            except KeyError:  # the run does not say it
+                pass
+    return ", ".join(words)
+
+
 def _evidence_text(item: dict[str, Any], run: dict[str, Any], sources: set[str]) -> str:
     """One piece of evidence as the table stores it. ``sources``: the ids of the sources of the run, which
     the page prints by their name and link, as it does in any citation (``printrefs``): the name the analyst
@@ -994,7 +1023,8 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
     question's lines close the part that holds its row."""
     from valor.report import cell_text, paged  # report imports the engine's figures: only here
 
-    models = {a["id"]: a["model"] for a in record["auditors"]}
+    # the reader is told who asked by number: the names of the models stay in the record
+    numbers = {ident: n for n, ident in enumerate(sorted(a["id"] for a in record["auditors"]), start=1)}
     sources = {e["id"] for e in (*run.get("documents", ()), *run.get("snapshots", ()))}
     rows, row_extra = [], []
     questions = printed_order(record, finals)
@@ -1002,14 +1032,9 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
         outcome, verdict = finals[q["id"]]
         text = q["text"]
         if item := q.get("mandatory"):
-            which = f" {item['id']}"
-            if item["kind"] == "printed_measures":  # its id is a group, not a record
-                which = f", {SHOWN_GROUP[GROUPS[item['id'] - 1]]}"
-            elif item["kind"] == "company_kind":  # there is one kind: no number
-                which = ""
-            text += f" (obligatoria: {SHOWN_KIND[item['kind']]}{which})"
+            text += f" (obligatoria: {_about(item, run)})"
         ruled = SHOWN_VERDICT[verdict] + (" (segunda ronda)" if len(q["rounds"]) == 2 else "")
-        askers = ", ".join(f"{a} ({models[a]})" for a in q["askers"])
+        askers = ", ".join(f"auditor {numbers[a]}" for a in q["askers"])
         cells = [str(n), cell_text(text), SHOWN_TYPE[q["type"]], cell_text(askers), SHOWN_OUTCOME[outcome],
                  ruled]
         rows.append(lambda notes, cells=cells: cells)
@@ -1033,8 +1058,9 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
         if shown:
             extra.append(f"Pregunta {n}, prueba: {'; '.join(dict.fromkeys(shown))}")
     theses = [_counted([_fate(q, finals[q["id"]][0]) for q in questions]),
-              *(f"Tesis contraria de {a['id']} ({cell_text(a['model'])}): {cell_text(a['thesis'])}"
-                for a in record["auditors"]), f"Juez: {cell_text(record['judge']['model'])}"]
+              *(f"Tesis contraria del auditor {numbers[a['id']]}: {cell_text(a['thesis'])}"
+                for a in sorted(record["auditors"], key=lambda a: a["id"])),
+              "Juez: dicta el veredicto de cada respuesta"]
     common = theses  # a record without questions has no row to carry them
     if row_extra:  # the theses and the judge close the first part only: they alone are half a page
         row_extra[0] = [*theses, *row_extra[0]]
