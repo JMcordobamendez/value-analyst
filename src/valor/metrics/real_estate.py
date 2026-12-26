@@ -27,6 +27,8 @@ from valor.model import (
 from valor.printed import cross_checks
 from valor.realestate import INVESTMENT_PROPERTY
 
+MINORITY_PROPERTY = "minority_property"
+MINORITY_LIMIT = Decimal("0.05")  # of total equity
 ITEMS = ("fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains")
 KIND_RULE = "kind_rule"
 OTHER_DISTRIBUTIONS = "ifrs-full:PaymentsOfOtherEquityInstruments"
@@ -265,15 +267,42 @@ def operating_yield(g: Grid, y: int, m: mk.Market) -> Val:
 
 
 def _property_per_share(g: Grid, y: int) -> Val:
-    """The property of the balance over the count the company itself used, ``nav`` / ``nav_per_share``."""
+    """The property of the balance that the shares of the parent hold (less the recorded property of the
+    minorities), over the count the company itself used, ``nav`` / ``nav_per_share``."""
 
-    def per_share(value: Decimal, total: Decimal, share: Decimal) -> Decimal:
+    def per_share(value: Decimal, total: Decimal, share: Decimal, others: Decimal = Decimal(0)) -> Decimal:
         if value <= 0:
             raise NotMeaningful("denominator<=0:property_per_share")
-        return div(value * share, total, "nav")
+        if others >= value:
+            raise NotMeaningful("minority_property_not_below_property")
+        return div((value - others) * share, total, "nav")
 
+    recorded = g.recorded(MINORITY_PROPERTY, y)
     return calc(f"property_per_share@{y}", per_share, _investment_property(g, y), _measure(g, "nav", y),
-                _measure(g, "nav_per_share", y))
+                _measure(g, "nav_per_share", y),
+                *([_measure(g, "minority_property", y)] if recorded else []))
+
+
+def _minorities(g: Grid, y: int) -> tuple[Decimal, Decimal | None] | None:
+    """The equity of the minorities and the total equity of the balance, from tagged lines only: nothing is
+    taken as 0. None when the lines do not say whether there are minorities."""
+    total, own, others = (g.v(line, y).value for line in ("total_equity", "equity_attrib", "minorities_bs"))
+    if others is None:
+        if total is None or own is None:
+            return None
+        others = total - own
+    if total is None and own is not None:
+        total = own + others
+    return others, total
+
+
+def _large(minorities: tuple[Decimal, Decimal | None] | None) -> bool:
+    """Too large to leave their property inside that of the shares: over ``MINORITY_LIMIT`` of the total
+    equity, or with no total equity to set them against."""
+    if minorities is None or not minorities[0]:
+        return False
+    others, total = minorities
+    return total is None or total <= 0 or abs(others) > MINORITY_LIMIT * total
 
 
 def _positive_yield(y0: Decimal) -> Decimal:
@@ -316,6 +345,9 @@ def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
         refused = f"per_share_refused:{m.guard}"
     elif total and share and (causes := _differences(total, share)):
         refused = f"nav_measures_differ:{','.join(causes)}"
+    recorded, minorities = g.recorded(MINORITY_PROPERTY, y), _minorities(g, y)
+    if not refused and not recorded and _large(minorities):
+        refused = "minority_property_not_recorded"
     per, yield_ = _measure(g, "nav_per_share", y), _measure(g, "net_initial_yield", y)
     if refused:
         found = {name: missing(name, refused) for name in DISCOUNT_FIGURES}
@@ -330,7 +362,14 @@ def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
         if m.price.value is not None and m.shares.value is None:
             found |= {name: missing(name, m.shares.reason) for name in DISCOUNT_FIGURES[:2]}
     cells = {"nav_per_share": per, "price": m.price, "net_initial_yield": yield_, **found}
-    return {"balance_date": g.period_end(y), "cells": {name: cell.as_dict() for name, cell in cells.items()}}
+    found_block = {"balance_date": g.period_end(y),
+                   "cells": {name: cell.as_dict() for name, cell in cells.items()}}
+    if not refused and not recorded and (minorities is None or minorities[0]):
+        # computed with their property inside: the table says so, with what is known of them
+        others, equity = minorities or (None, None)
+        found_block["minorities"] = {"amount": None if others is None else str(others),
+                                     "share": None if others is None or not equity else str(others / equity)}
+    return found_block
 
 
 SERIES: dict[str, Callable[[Grid, int], Val]] = {f.__name__: f for f in (

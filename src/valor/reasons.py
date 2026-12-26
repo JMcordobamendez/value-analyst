@@ -352,6 +352,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
     _gap("nav_measures_differ:", "el valor neto total y el valor por acción no son la misma medida (otra "
          "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),
+    _gap("minority_property_not_recorded", "los socios minoritarios tienen más del 5 % del patrimonio (o no "
+         "puede decirse cuánto): falta copiar «Inmuebles que corresponden a los socios minoritarios»"),
+    _gap("minority_property_not_below_property", "lo que corresponde a los socios minoritarios no es menos "
+         "que todos los inmuebles: no significativa"),
     _gap("yield_not_positive", "la rentabilidad inicial no es positiva: no significativa"),
     _gap("price_leaves_no_property", "el descuento es mayor que todo el valor de los inmuebles: no "
          "significativa"),
@@ -470,6 +474,7 @@ DERIVED_NAMES_ES = {
     "nav_yield_up_050": "Valor neto por acción con 0,5 puntos más",
     "nav_yield_up_100": "Valor neto por acción con 1 punto más",
     "property_per_share": "Inmuebles por acción",
+    "minority_property": "Inmuebles que corresponden a los socios minoritarios",
     "net_initial_yield": "Rentabilidad inicial neta",
     "nav_per_share": "Valor neto de los activos por acción",
     "operating_yield": "Rentabilidad operativa sobre el VE",

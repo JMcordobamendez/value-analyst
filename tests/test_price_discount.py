@@ -37,15 +37,30 @@ def nav_entries(nav="1000", per_share="10", basis="nta", holders="parent", share
                        appraiser=appraiser)]
 
 
-def analysis(entries=None, *, price="8", currency="EUR", value="2000", kind=OWNER, detail=None):
-    """100 shares of the company's count (1000 / 10) and 2000 of property: 20 of property a share."""
+M = 1_000_000
+
+
+def equity(total=1000 * M, attrib=1000 * M, minorities=None):
+    """The equity lines of the two balances; a line left out with ``None`` is not tagged."""
+    given = {"total_equity": total, "equity_attrib": attrib, "minorities_bs": minorities}
+    return {line: {2024: figure, 2025: figure} for line, figure in given.items() if figure is not None}
+
+
+def minority(value="400"):
+    return entry("minority_property", 2025, value=value)
+
+
+def analysis(entries=None, *, price="8", currency="EUR", value="2000", kind=OWNER, detail=None, lines=None):
+    """100 shares of the company's count (1000 / 10) and 2000 of property: 20 of property a share. With no
+    ``lines`` of equity, a balance with no minorities."""
     entries = [*nav_entries(), niy()] if entries is None else entries
     raw = {"2024": MERLIN_RAW["2024"], "2025": {IP: value} if value is not None else {}}
     company = merlin_company(entries, kind, raw)
     company.detail.update(detail or {})
     quote = None if price is None else QuoteRow(
         "m", "2026-12-21T10:00:00", "agreed", D(price), currency, "2026-12-21", None, {"reason": None})
-    return analyse(company, facts_of(MERLIN_LINES), quote, FxBook({}), today=TODAY)
+    lines = equity() if lines is None else lines
+    return analyse(company, facts_of({**MERLIN_LINES, **lines}), quote, FxBook({}), today=TODAY)
 
 
 def cells(found):
@@ -202,6 +217,70 @@ def test_only_an_owner_that_does_not_develop_has_the_table(kind):
     found = analysis(kind=kind)
     assert "discount" not in found.get("real_estate", {})
     assert price_discount_tables(found) == {}
+
+
+# ---- the property of the other shareholders --------------------------------------------------------
+
+def test_the_property_of_the_minorities_is_not_the_shares():
+    found = values(analysis([*nav_entries(), niy(), minority()], lines=equity(1000 * M, 800 * M)))
+    assert found["paid_over_property"] == six("-0.125")  # (8 - 10) / ((2000 - 400) / 100)
+    assert found["implied_yield"] == six(D("0.045") / D("0.875"))
+    assert found["nav_yield_up_100"] == six(D(10) - D(32) / 11)  # 16 * (1 - 4.5/5.5)
+    block = table_of(analysis([*nav_entries(), niy(), minority()], lines=equity(1000 * M, 800 * M)))
+    assert len(lines(block)) == 3, "the figure is recorded: nothing to warn of"
+
+
+@pytest.mark.parametrize("value", ["2000", "2500"])
+def test_minorities_that_hold_all_the_property_or_more_leave_no_figure(value):
+    found = analysis([*nav_entries(), niy(), minority(value)])
+    for name in FIVE:
+        cell = cells(found)[name]
+        assert cell["value"] is None and "minority_property_not_below_property" in cell["reason"], name
+    assert price_discount_tables(found) == {}
+
+
+BELOW = "el descuento y la rentabilidad que sale son menores que los reales, y las caídas mayores"
+ABOVE = "la prima es menor que la real, la rentabilidad que sale mayor, y las caídas mayores"
+
+
+@pytest.mark.parametrize("price, direction", [
+    ("8", BELOW), ("12", ABOVE), ("10", "las caídas salen mayores que las reales"),
+    (None, "las caídas salen mayores que las reales")])
+def test_small_minorities_with_no_figure_of_their_property_are_said_with_the_direction(price, direction):
+    found = analysis(price=price, lines=equity(1000 * M, 950 * M))  # 5 % of the equity: not above it
+    assert values(found)["nav_yield_up_050"] == six("8")
+    said = lines(table_of(found))[-1]
+    assert said.startswith("Los socios minoritarios tienen 50,0 millones de EUR del patrimonio (5,0 %) y "
+                           "no consta qué inmuebles les corresponden: "), said
+    assert said.endswith(direction), said
+
+
+@pytest.mark.parametrize("given", [
+    equity(1000 * M, 949 * M), equity(1000 * M, 1100 * M), equity(1000 * M, None, 60 * M),
+    equity(None, 900 * M, 100 * M), equity(1000 * M, 1000 * M, 60 * M), equity(-100 * M, -150 * M),
+    equity(0, -150 * M)])
+def test_large_minorities_with_no_figure_of_their_property_refuse_every_computed_row(given):
+    found = analysis(lines=given)
+    for name in FIVE:
+        cell = cells(found)[name]
+        assert cell["value"] is None and "minority_property_not_recorded" in cell["reason"], name
+    assert price_discount_tables(found) == {}
+    accounts = {"currency": "EUR", "fiscal_years": [], "lines": []}
+    said = "\n".join(unknowns_tables(found, accounts).values())
+    assert "«Inmuebles que corresponden a los socios minoritarios»" in said
+
+
+@pytest.mark.parametrize("given", [{}, equity(1000 * M, None), equity(None, 1000 * M)])
+def test_minorities_that_nothing_says_are_said_not_to_be_known(given):
+    found = analysis(lines=given)
+    assert values(found)["paid_over_property"] == six("-0.1")
+    assert lines(table_of(found))[-1] == (
+        "No consta si hay socios minoritarios: si los hay, sus inmuebles van contados como de la acción")
+
+
+@pytest.mark.parametrize("given", [equity(), equity(None, 1000 * M, 0), equity(1000 * M, None, 0)])
+def test_no_minorities_known_to_be_zero_adds_no_line(given):
+    assert len(lines(table_of(analysis(lines=given)))) == 3
 
 
 # ---- the table ------------------------------------------------------------------------------------

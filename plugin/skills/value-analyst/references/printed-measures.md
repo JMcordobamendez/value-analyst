@@ -101,6 +101,10 @@ Often more than one page prints something that could be taken.
   gains on sales of property: the segment's adjusted EBITDA when the report prints it.
 - `net_initial_yield`: the EPRA Net Initial Yield when the company prints one; never the topped-up figure (the one
   that adds back rent-free periods) under this name, nor an exit or a gross yield.
+- `minority_property`: the investment property at fair value that belongs to the non-controlling interests, as
+  printed: the column «Non-controlling interests» of the EPRA LTV table, or the note of the minorities. It is
+  needed when they hold more than 5 % of total equity; a sum of two rows is two `--part`. Never their share of
+  equity or of profit, and never one computed from a percentage of ownership. No sign is typed, even in brackets.
 - `development_margin`: homes only, after selling costs (the net margin), not the gross one.
 - A `--definition` says what is counted and what is not: a sentence of five words or more, never one of the
   `--quote` of the record. Only one goes in: what a second footnote says goes in `--reason`.

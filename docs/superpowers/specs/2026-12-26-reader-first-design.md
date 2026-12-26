@@ -43,6 +43,17 @@ Rules:
 - Marks combine as in any calculation. The figures can be referred to from the prose like the others of the block.
 - Above net asset value the same formulas hold: the price pays more than the balance and the yield is lower.
 
+**Amendment (2026-12-26, after review): minority interests.** `nav` is the parent's and `V` is the whole
+property, so with minorities `v` holds buildings that are not the shares'. New printed measure
+`minority_property`, «Inmuebles que corresponden a los socios minoritarios»: money, last year, the investment
+property at fair value of the non-controlling interests as printed (EPRA LTV table or the note), never
+negative. With it `v = (V − minority_property) / n`, and it is a gap if it is not below `V`. Without it, the
+minorities are `minorities_bs`, or total equity less the parent's equity, from tagged figures of the same
+balance: zero, computed with no line; up to 5 % of total equity, computed, with a closing line that gives the
+amount and which way the figures err; above 5 %, or with no total equity to set them against, the five
+computed rows are gaps whose reason names the figure to copy. Neither tagged nor derivable: computed, with a
+closing line that says it is not known whether there are minorities.
+
 The template gets «### Qué descuenta el precio» after «Rentas, deuda y valor», with the marker and a paragraph:
 what has to be true for the price to be right, what for the appraisers; the sensitivity the company itself prints,
 beside it, with its passage and its base (an exit yield moves less than an initial yield; do not present them as the

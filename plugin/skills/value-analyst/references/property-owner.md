@@ -16,7 +16,7 @@ is left for the shareholder after keeping the rent, and whether each share has m
 | | |
 |---|---|
 | Always | `total_debt` (two years), `fair_value_change`, `jv_result_in_operating_result`, `disposal_and_bargain_gains`, `debt_due_3y`, `diluted_shares` (the latest year and the oldest whose report can be opened, five years back or more if possible) |
-| If printed | `nav` (the total, the parent's: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share`, `net_initial_yield` |
+| If printed | `nav` (the total, the parent's: EPRA NTA when there is one), `nav_per_share`, `company_net_debt`, `ltv`, `average_debt_cost`, `occupancy`, `epra_earnings`, `jv_net_debt_share`, `net_initial_yield`, `minority_property` (only with minorities; above 5 % of total equity `price_discount` needs it) |
 | When `distributions` is a gap, or the cash flow statement shows money returned to the shareholders besides dividends (share premium, capital) | `shareholder_distributions`: **everything** paid to the shareholders in the year, dividends included; two rows of the statement are two `--part` |
 
 EPRA puts its measures in one table with their pages; the bridges behind it are what you read.
@@ -38,6 +38,11 @@ The figures that carry the argument:
   that price implies (cite them as `{{valor:market.paid_over_property}}`, `{{valor:market.implied_yield}}`,
   `{{valor:market.nav_yield_up_025}}`, `_050` and `_100`).
   It needs `nav` and `nav_per_share` of one basis, appraiser and holders, and `net_initial_yield`, all of the last year.
+  `nav` is the parent's, so the buildings of the minorities are not the shares': record `minority_property`, the
+  investment property at fair value of the non-controlling interests, where the company prints it (column
+  «Non-controlling interests» of the EPRA LTV table, or the note on them). Without it, up to 5 % of total
+  equity the rows are computed with their buildings inside and the table says which way that errs; above 5 %
+  they are gaps. If the balance does not say whether there are minorities, the table says so.
   As the price to net asset value, with no count of shares (`share-count`) its two rows with the price are gaps.
   Unlike `operating_yield`, `net_initial_yield` is the one that is compared with a yield of an appraiser. None of its
   rows is a value of the share or a target.

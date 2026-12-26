@@ -752,6 +752,14 @@ DISCOUNT_ASSUMPTIONS = ("Toda la diferencia entre el precio y el valor neto de l
                         "rentas, la deuda y los impuestos se quedan como están")
 DISCOUNT_DATES = "El precio y el balance son de fechas distintas: {quoted}; balance a {balance}"
 DISCOUNT_NO_PRICE = "Sin precio; balance a {balance}"
+DISCOUNT_MINORITIES = ("Los socios minoritarios tienen {amount} millones de {currency} del patrimonio "
+                       "({share} %) y no consta qué inmuebles les corresponden: {direction}")
+# which way the figures err with the property of the minorities inside, by the side of the price
+DISCOUNT_UNDER = "el descuento y la rentabilidad que sale son menores que los reales, y las caídas mayores"
+DISCOUNT_OVER = "la prima es menor que la real, la rentabilidad que sale mayor, y las caídas mayores"
+DISCOUNT_FALLS = "las caídas salen mayores que las reales"
+DISCOUNT_UNKNOWN_MINORITIES = ("No consta si hay socios minoritarios: si los hay, sus inmuebles van contados "
+                               "como de la acción")
 
 
 def _discount_dates(analysis: Mapping[str, Any], balance: str) -> str:
@@ -762,6 +770,21 @@ def _discount_dates(analysis: Mapping[str, Any], balance: str) -> str:
     return DISCOUNT_DATES.format(quoted=_quoted_on(price, quoted), balance=balance)
 
 
+def _discount_minorities(found: Mapping[str, Any], currency: str) -> list[str]:
+    """What the table says when it could not take the property of the minorities out of that of the shares."""
+    minorities = found.get("minorities")
+    if minorities is None:
+        return []
+    if minorities["amount"] is None:
+        return [DISCOUNT_UNKNOWN_MINORITIES]
+    paid = found["cells"]["paid_over_property"].get("value")
+    side = 0 if paid is None else Decimal(str(paid)).compare(Decimal(0))
+    direction = DISCOUNT_UNDER if side < 0 else DISCOUNT_OVER if side > 0 else DISCOUNT_FALLS
+    return [DISCOUNT_MINORITIES.format(
+        amount=spanish(Decimal(minorities["amount"]) / MILLION, 1), currency=currency, direction=direction,
+        share=spanish(Decimal(minorities["share"]) / PERCENT, 1))]
+
+
 def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
     """«Qué descuenta el precio», for an owner that does not develop. No table when not one of its computed
     figures exists: each gap is then in «Lo que no sé»."""
@@ -770,7 +793,8 @@ def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
         return {}
     notes = Notes(first_stored_year(analysis))
     rows = [[label, figure(found["cells"][key], kind, notes)] for key, label, kind in DISCOUNT_ROWS]
-    extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"])]
+    extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"]),
+             *_discount_minorities(found, analysis["currency"])]
     title = f"Qué descuenta el precio (importes por acción en {analysis['currency']})"
     return {"price_discount": table("price_discount", title, ["Cifra", "Valor"], rows, notes, extra)}
 

@@ -164,6 +164,16 @@ effect = false
 read_by = "metric price_nav; first page rows 1 and 12"
 
 [[measure]]
+id = "minority_property"
+label_es = "Inmuebles que corresponden a los socios minoritarios"
+unit = "money"
+group = "value"
+needs_definition = false
+effect = false
+read_by = "table price_discount"
+scope = "investment property at fair value of the non-controlling interests, as printed"
+
+[[measure]]
 id = "net_initial_yield"
 label_es = "Rentabilidad inicial neta de los inmuebles, según la empresa"
 unit = "fraction"
