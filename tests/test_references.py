@@ -4,6 +4,7 @@ import re
 from decimal import Decimal
 
 import pytest
+from summary_support import with_marks
 
 from valor.references import (
     CURRENT,
@@ -229,9 +230,15 @@ def _cells(tables: dict) -> set[str]:
     return cells
 
 
+def _printed(tables: dict) -> set[str]:
+    """The cells of the tables, and each key figure with the mark its closing line gives it."""
+    return _cells(tables) | {re.sub(r"\s*\[\d+\]", "", cell)
+                             for cell in with_marks(tables["summary_figures"]).values()}
+
+
 def test_every_quotable_text_is_a_cell_of_the_printed_tables(aapl_world):
     run = aapl_world.run
-    cells = _cells(run["tables"])
+    cells = _printed(run["tables"])
     checked, bad = 0, []
     for ref_id, entry in run["references"].items():
         if (ref_id.startswith(NOT_IN_A_TABLE) or is_range_end(ref_id)
@@ -266,7 +273,7 @@ def test_nothing_the_tables_do_not_print_as_a_cell_escapes_the_cell_test_but_the
     high end of the last year is the headline), so the exemption can be wider than the figures, never
     narrower, and it only names those ends."""
     run = aapl_world.run
-    cells = _cells(run["tables"])
+    cells = _printed(run["tables"])
     not_a_cell = set()
     for ref_id, entry in run["references"].items():
         for value in entry["values"].values():
