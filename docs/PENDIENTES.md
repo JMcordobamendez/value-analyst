@@ -445,7 +445,16 @@ llama «informe anual»; las filas sin ningún dato salen nombradas bajo la tabl
   y da la cifra con el total, pero el titular es el otro.
 - La máquina no sabe si la cifra de un `[dato]` es la de la fila, la columna y el año que dice la frase: lo miran los
   auditores (límites en la decisión 0019).
-- Unas 200 filas de `tools/mutations.toml` ya no encuentran su texto en el código, de trabajos anteriores.
+
+**Hecho el 2026-12-26 (diseño `2026-12-26-reader-first`, decisión 0020):** la tabla «Qué descuenta el precio» para una
+patrimonialista, con los socios minoritarios fuera y la escala comprobada; las respuestas del interrogatorio se imprimen
+en la sección 11; ya no salen órdenes, códigos ni palabras internas en lo impreso; las cifras de la primera página van
+sin marcas, que pasan a una línea al pie. Plugin 0.5.0.
+
+**Queda de ese trabajo:**
+- Un pasaje «c.9 per cent» se rechaza porque el número va pegado a «c.».
+- El resumen puede seguir en una segunda página que se queda casi vacía.
+- Unas 212 filas de `tools/mutations.toml` ya no encuentran su texto en el código, de trabajos anteriores.
 
 ## Pruebas con empresas reales
 

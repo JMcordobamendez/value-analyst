@@ -61,6 +61,12 @@ gaps (`nav_scale_against_shares`). The step is that of the guard of the count (`
 rule. With neither, the scale cannot be checked. What is not known names the figure that was not copied, and a
 value per share below zero carries a footnote: the fall takes all the net value.
 
+**Amendment (2026-12-26, second review).** A recorded `minority_property` is said under the table (the amount
+and its share of the investment property). Under a tenth of the equity of the minorities it is taken for a figure
+of another scale and the five computed rows are gaps (`minority_property_scale`). With neither a count of shares
+nor `diluted_shares` the table says that the scale of the net asset value could not be checked. What is not known
+names every figure a row takes that was not copied.
+
 The template gets «### Qué descuenta el precio» after «Rentas, deuda y valor», with the marker and a paragraph:
 what has to be true for the price to be right, what for the appraisers; the sensitivity the company itself prints,
 beside it, with its passage and its base (an exit yield moves less than an initial yield; do not present them as the

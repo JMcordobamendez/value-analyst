@@ -35,6 +35,7 @@ def test_another_language_is_told_apart(text):
     "El fondo The Bank of New York",
     "La adquisición de Bank of the West sigue en la cartera",
     "Se mantiene la participación en Bank of the West",
+    "El estreno de This Is It en la cartera",
     "La adquisición de Bank of the West",
     "La presidenta Ursula von der Leyen lo anunció",
     "El servicio Apple Card y el servicio Apple Pay for the iPhone crecieron",

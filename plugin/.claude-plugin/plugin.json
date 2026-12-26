@@ -1,6 +1,6 @@
 {
   "name": "value-analyst",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Value-investing analysis of a listed company that is not a bank, an insurer or a fund, European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, on top of the valor engine: every figure from the filings, qualitative research with tiered sources, an adversarial interrogation and a checked PDF. No price target, no verdict.",
   "author": {"name": "JMcordobamendez"}
 }

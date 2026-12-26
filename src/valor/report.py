@@ -763,6 +763,12 @@ DISCOUNT_UNKNOWN_MINORITIES = ("No consta si hay socios minoritarios: si los hay
                                "como de la acción")
 
 
+DISCOUNT_TAKEN_OUT = ("De los inmuebles del balance se han quitado {amount} millones de {currency} "
+                      "({share} %), la parte de los socios minoritarios")
+DISCOUNT_UNCHECKED = ("La escala del valor neto de los activos no se ha podido comprobar: no consta el "
+                      "número de acciones con el que compararlo")
+
+
 def _discount_dates(analysis: Mapping[str, Any], balance: str) -> str:
     market = analysis["market"]
     price, quoted = market.get("price") or {}, (market.get("quote") or {}).get("price_date")
@@ -786,6 +792,18 @@ def _discount_minorities(found: Mapping[str, Any], currency: str) -> list[str]:
         share=spanish(Decimal(minorities["share"]) / PERCENT, 1))]
 
 
+def _discount_checks(found: Mapping[str, Any], currency: str) -> list[str]:
+    """What the table took out of the property, and whether the scale of the values could be checked."""
+    said = []
+    if taken := found.get("minorities_removed"):
+        said.append(DISCOUNT_TAKEN_OUT.format(
+            amount=spanish(Decimal(taken["amount"]) / MILLION, 1), currency=currency,
+            share=spanish(Decimal(taken["share"]) / PERCENT, 1)))
+    if found.get("scale_unchecked"):
+        said.append(DISCOUNT_UNCHECKED)
+    return said
+
+
 def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
     """«Qué descuenta el precio», for an owner that does not develop. No table when not one of its computed
     figures exists: each gap is then in «Lo que no sé»."""
@@ -801,7 +819,8 @@ def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
             text += f" [{notes.ref(DISCOUNT_ALL_GONE)}]"
         rows.append([label, text])
     extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"]),
-             *_discount_minorities(found, analysis["currency"])]
+             *_discount_minorities(found, analysis["currency"]),
+             *_discount_checks(found, analysis["currency"])]
     title = f"Qué descuenta el precio (importes por acción en {analysis['currency']})"
     return {"price_discount": table("price_discount", title, ["Cifra", "Valor"], rows, notes, extra)}
 
@@ -2650,6 +2669,18 @@ STABILITY_PARTS = (("stdev", "desviación típica"), ("min", "mínimo"), ("max",
 LEFT_OUT_YEAR = re.compile(r"^left_out:(\d{4})$")
 MISSING_MEASURE = re.compile(r"measure_not_recorded:([a-z0-9_]+)")
 MISSING_MEASURE_ES = "falta «{name}», sin copiar del informe anual"
+MISSING_MEASURES_ES = "faltan {names}, sin copiar del informe anual"
+
+
+def _not_copied(key: str, named: str, not_recorded: Sequence[str]) -> str:
+    """Every figure the row ``key`` of the discount takes that was not copied; ``named``, the one of its
+    reason, for a run stored without the list."""
+    missing = [name for name in not_recorded
+               if not (name == "net_initial_yield" and key == "paid_over_property")]
+    if len(missing) < 2:
+        return MISSING_MEASURE_ES.format(name=name_es(named))
+    *first, last = [f"«{name_es(name)}»" for name in missing]
+    return MISSING_MEASURES_ES.format(names=f"{', '.join(first)} y {last}")
 
 
 def _read_yields(yields: dict[str, Any], last: int | str | None, suffix: str,
@@ -2718,7 +2749,7 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         cell = discount.get("cells", {}).get(key)
         # its reason ends in the figure that was not copied: named, not «a figure it is computed from»
         if missed := MISSING_MEASURE.search(str((cell or {}).get("reason") or "")):
-            add(label, None, MISSING_MEASURE_ES.format(name=name_es(missed[1])))
+            add(label, None, _not_copied(key, missed[1], discount.get("not_recorded") or []))
         else:
             read(label, None, cell)
     for name, windows in analysis.get("averages", {}).items():
