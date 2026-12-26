@@ -383,7 +383,7 @@ def test_a_round_with_no_answer_says_so():
 def test_an_answer_is_printed_as_it_was_typed_and_opens_no_markdown():
     made = build_html(section_eleven([question("q1", ["A"], rounds=[backed(
         answer="Hay **negrita** y _guion_ y `valor gaps` y una | barra.")])]), RUN)
-    assert "Respuesta: Hay **negrita** y _guion_ y `valor gaps` y una | barra." in made
+    assert "<b>Respuesta:</b> Hay **negrita** y _guion_ y `valor gaps` y una | barra." in made
 
 
 # ---- the printed page --------------------------------------------------------------------------------
@@ -404,7 +404,14 @@ def test_the_page_heads_each_group_and_highlights_the_first():
     assert body.count(f">{first}<") == 1 and body.count(f">{second}<") == 1
     assert body.count('class="q moved"') == 4 and body.count('class="q"') == 2
     assert ".q.moved {" in made  # the first group is highlighted
-    assert "Respuesta: Ahora con la cita buena." in body
+
+
+def test_the_answer_is_text_and_the_question_and_the_notes_are_smaller():
+    body = build_html(section_eleven(mixed()), RUN)
+    assert '<p class="ans"><b>Respuesta:</b> Ahora con la cita buena.</p>' in body
+    assert body.count('<p class="ask">') == body.count('<p class="ans">') == 6
+    assert "<li>Respuesta:" not in body  # never among the small notes
+    assert ".q p.ask { font-size: 8pt;" in body and ".q p { font-size: 8.5pt;" in body
 
 
 def test_a_long_interrogation_in_parts_has_each_heading_once():

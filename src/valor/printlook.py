@@ -38,6 +38,7 @@ QUESTION_NOTE = re.compile(r"Pregunta (\d+)(?:, |: )(.*)", re.S)
 # the note, ended in «no lo sé» or stayed open, so the page may head the two groups. An older table is in the
 # order of its record.
 COUNTED = re.compile(r"\d+ preguntas?: ")
+ANSWER = "Respuesta:"
 MOVED_HEADING = "Cambiaron el informe, quedan en «no lo sé» o siguen abiertas"
 STOOD_HEADING = "Se sostienen"
 RUN_INS = ("Clasificación de Lynch:", "De qué depende:", "Dos lecturas.", "Último periodo:",
@@ -181,9 +182,12 @@ def cards_html(parts: Sequence[str], anchors: Sequence[tuple[str, str]]) -> str 
                 headed.add(moved)
                 cards.append(f'<h3 class="qgroup">{MOVED_HEADING if moved else STOOD_HEADING}</h3>')
             kind = "q moved" if moved else "q"
+            # the answer is what is read: in the size of the text, never among the small notes
+            answers = [f'<p class="ans"><b>{ANSWER}</b>{n[len(ANSWER):]}</p>' for n in own
+                       if n.startswith(ANSWER)]
             cards.append(f'<div class="{kind}">{start if i == 0 else ""}<div class="qh"><b>{number}</b>'
-                         f'{" · ".join(outcome)}</div><p>{question}</p>'
-                         f'{_notes(own)}{last}</div>')
+                         f'{" · ".join(outcome)}</div><p class="ask">{question}</p>{"".join(answers)}'
+                         f'{_notes([n for n in own if not n.startswith(ANSWER)])}{last}</div>')
     theses = "".join(f"<p>{item}</p>" for item in lead)
     return (f'<div class="flow t-interrogation"><div class="theses">{theses}</div>{_notes(rest)}'
             f'{"".join(cards)}</div>')
