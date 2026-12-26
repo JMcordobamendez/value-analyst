@@ -38824,3 +38824,43 @@ old = 'if line.startswith(f"- {QUALITY_LINE}"):'
 new = 'if line.startswith("- "):'
 tests = ["tests/test_summary_marks.py"]
 note = "any sentence under a table is read for marks"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/reasons.py"
+old = 'sin cotización guardada: falta apuntar el precio'
+new = 'sin cotización guardada: `valor quote` la guarda'
+tests = ["tests/test_no_commands_printed.py"]
+note = "a gap names the command that solves it"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/marks.py"
+old = 'juicio (una partida de las cuentas clasificada a mano o un criterio del analista)'
+new = 'juicio (override o mapeo por criterio)'
+tests = ["tests/test_no_commands_printed.py"]
+note = "the legend of a new report says override"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'Clasificación de partidas de las cuentas hecha a mano (J)'
+new = 'Overrides de mapeo (J)'
+tests = ["tests/test_no_commands_printed.py"]
+note = "the caption of the hand classifications says override"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'return clean(reasons.cell_sentence(reason))'
+new = 'return clean(reasons.cell_sentence(reason) + reason)'
+tests = ["tests/test_report_reasons.py"]
+note = "a peer not covered prints the command of the engine"
+
+[[mutation]]
+task = "reader-first"
+file = "src/valor/report.py"
+old = 'lectura de las cuentas: \1'
+new = 'lectura de base \1'
+tests = ["tests/test_report_spanish.py"]
+note = "the evidence of a basis reading keeps its internal words"

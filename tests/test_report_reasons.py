@@ -146,14 +146,13 @@ def test_the_overrides_table_says_why_an_override_has_no_effect_or_was_undone_in
             "mapeado se informa") in text
     kept = override_item("removed", "undone, but the stored figures keep the value it gave until the next "
                          "`valor fetch`: fetch again before the report is printed", 2)
-    assert ("- [1] deshecho, pero las cifras guardadas conservan el valor que dio hasta el próximo "
-            "`valor fetch`: vuelve a descargar antes de imprimir el informe") in overrides_tables(
-                [kept])["overrides"]
+    assert ("- [1] deshecho, pero las cifras guardadas conservan el valor que dio: hay que volver a "
+            "descargar las cuentas antes de imprimir el informe") in overrides_tables([kept])["overrides"]
     none = override_item("no_effect", "no figure uses it: the concept is not reported for this line, "
                          "unit and range of years (check its spelling and --from/--to), or the company "
                          "has not been fetched since")
     assert ("- [1] ninguna cifra lo usa: el concepto no figura en el informe para esta línea, unidad y "
-            "rango de años (revisa su ortografía y --from/--to), o la empresa no se ha descargado "
+            "rango de años (revisa su ortografía y los años que abarca), o la empresa no se ha descargado "
             "desde entonces") in overrides_tables([none])["overrides"]
     for item in (override_item("removed", undone), kept, none):
         assert not RAW_CODE.search(overrides_tables([item])["overrides"].replace("us-gaap", ""))
@@ -166,7 +165,7 @@ def test_a_company_not_covered_says_why_in_spanish():
         {"company": "AAA", "reason": "duplicate"},
         {"company": "EMPTY", "reason": "no_data: Empty Inc. has no annual figures stored"}]
     text = compare_tables(stub)["compare"]
-    assert "- No cubierta: NOPE (no se ha descargado todavía: `valor fetch NOPE`)" in text
+    assert "- No cubierta: NOPE (no se ha descargado todavía)" in text
     assert "- No cubierta: AAA (ya está en la comparación)" in text
     assert "- No cubierta: EMPTY (no tiene cifras anuales guardadas)" in text
     assert not RAW_CODE.search(text.replace("valor-table", ""))
@@ -194,10 +193,10 @@ def test_a_peer_that_is_stale_or_without_a_chart_or_contrast_source_says_so_in_s
         {"company": "LINK", "reason": "not_fetched: the cross-check sec:0000000001 of Link Corp is not "
                                       "stored: fetch the company again"}]
     text = compare_tables(stub)["compare"]
-    assert ("- No cubierta: OLD (sus datos guardados son de una versión anterior del motor: "
-            "`valor fetch OLD` los renueva)") in text
-    assert ("- No cubierta: PDF (sus cifras de PDF son de una versión anterior del motor: "
-            "`valor pdf-recheck PDF` las renueva)") in text
+    assert ("- No cubierta: OLD (sus datos guardados son de una versión anterior del motor: hay que volver "
+            "a descargarlos)") in text
+    assert ("- No cubierta: PDF (sus cifras de PDF son de una versión anterior del motor: hay que volver a "
+            "comprobarlas)") in text
     assert "- No cubierta: IFRS (no hay cargado el mapa de cuentas IFRS que necesita)" in text
     assert ("- No cubierta: LINK (falta en el almacén la fuente de contraste de la empresa: hay que "
             "descargar la empresa otra vez)") in text
@@ -207,13 +206,12 @@ def test_a_peer_that_is_stale_or_without_a_chart_or_contrast_source_says_so_in_s
 def test_the_two_pdf_override_texts_and_an_unknown_one_are_said_in_spanish():
     pdf = override_item("removed", "undone, but the stored PDF figures keep the line it gave until the "
                         "next `valor pdf-recheck`: recheck before the report is printed", 1)
-    assert ("- [1] deshecho, pero las cifras de PDF guardadas conservan la línea que dio hasta el "
-            "próximo `valor pdf-recheck`: revisa antes de imprimir el informe") in overrides_tables(
-                [pdf])["overrides"]
+    assert ("- [1] deshecho, pero las cifras de PDF guardadas conservan la línea que dio: hay que volver a "
+            "comprobarlas antes de imprimir el informe") in overrides_tables([pdf])["overrides"]
     label = override_item("no_effect", "no PDF figure uses this label: check its spelling, the language "
                           "and the --from/--to range, or that the report has been imported")
-    assert ("- [1] ninguna cifra de PDF usa esta etiqueta: revisa su ortografía, el idioma y el rango "
-            "--from/--to, o que el informe esté importado") in overrides_tables([label])["overrides"]
+    assert ("- [1] ninguna cifra de PDF usa esta etiqueta: revisa su ortografía, el idioma y los años que "
+            "abarca, o que el informe esté importado") in overrides_tables([label])["overrides"]
     new = override_item("no_effect", "something the engine will say tomorrow")
     assert "- [1] motivo del motor: `something the engine will say tomorrow`" in overrides_tables(
         [new])["overrides"]

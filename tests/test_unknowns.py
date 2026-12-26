@@ -106,7 +106,7 @@ def test_the_figures_that_need_a_quote_say_so_once_the_quote_is_missing():
                            "market_cap": gap, "ev": {"adjusted": gap}, "ratios": {"per": gap},
                            "yields": {"fcf_yield_adjusted_last5": gap}}}
     (block,) = unknowns_tables(analysis, {"lines": []}).values()
-    assert "| sin cotización guardada: `valor quote` la guarda | Precio | — | quote_not_stored |" in block
+    assert "| sin cotización guardada: falta apuntar el precio | Precio | — | quote_not_stored |" in block
     assert (f"| {NO_PRICE} | Capitalización; VE ajustado; PER; "
             "Rentabilidad FCF de caja sobre VE ajustado (5 años) | — | missing_input |") in block
 
@@ -128,7 +128,7 @@ def test_the_latest_period_and_the_stability_notes_are_read_too():
             "left_out |") in block
     assert "| recuento de acciones de más de seis meses | Últimos doce meses: Acciones (M) | — | " \
            "stale_share_count |" in block
-    assert "| sin cotización guardada: `valor quote` la guarda | PER (últimos doce meses) | — | " in block
+    assert "| sin cotización guardada: falta apuntar el precio | PER (últimos doce meses) | — | " in block
 
 
 def _fetched(tmp_path_factory, ticker, quote_of=None):
@@ -182,7 +182,7 @@ def test_apple_with_a_quote_lists_its_graham_criteria_that_are_only_covered(aapl
 
 def test_apple_without_a_quote_says_what_depends_on_the_price(apple_without_quote):
     text = apple_without_quote
-    assert "| sin cotización guardada: `valor quote` la guarda | Precio | — | quote_not_stored |" in text
+    assert "| sin cotización guardada: falta apuntar el precio | Precio | — | quote_not_stored |" in text
     assert f"| {NO_PRICE} | Capitalización; VE ajustado; VE con arrendamientos;" in text
     assert ("PER; VE / EBIT; Precio / valor contable; "
             "Rentabilidad FCF de caja sobre VE ajustado (5 años)") in text
@@ -208,9 +208,9 @@ def test_the_judgement_of_an_official_share_count_is_explained():
                 "market": {"shares": cell("5", notes=["official_share_count"]),
                            "ratios": {"per": cell("12", notes=["split_check_by_official_count"])}}}
     (block,) = unknowns_tables(analysis, {"lines": []}).values()
-    assert ("| acciones del recuento registrado por la skill, leído en un informe publicado por la empresa "
+    assert ("| recuento de acciones leído por el analista en un informe publicado por la empresa "
             "| Acciones | — | official_share_count |") in block
-    assert ("| PER con la comprobación de partición hecha por el recuento oficial (valor share-count) "
+    assert ("| PER con la comprobación de partición hecha con el número de acciones leído en el informe "
             "| PER | — | split_check_by_official_count |") in block
 
 

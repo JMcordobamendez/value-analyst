@@ -92,8 +92,8 @@ OWN_ROWS = [  # own cash leads: the rows that depend on the cash show that basis
     ("Deuda financiera neta / EBIT" + OWN, times(D(DEBT - OWN_CASH) / EBIT)),
     *WHOLE_ROWS[5:],
 ]
-SOURCE_LINE = ("Caja propia: 548,0 M EUR, cifra del ejercicio 2026 del informe anual (PDF, p. 4; registro 1 "
-               "de `valor own-cash`, juicio J)")
+SOURCE_LINE = ("Caja propia: 548,0 M EUR, cifra del ejercicio 2026 del informe anual (PDF, p. 4; leída por "
+               "el analista, juicio J)")
 
 
 @pytest.fixture(scope="module")

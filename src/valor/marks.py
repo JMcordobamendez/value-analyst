@@ -55,7 +55,8 @@ LEGEND_ES = {
 # The legend of a version-2 run (Plan 8): the same, with the hand-given figure in the mark of a figure
 # checked in part. The old legend stays as it was: the PDFs already printed are checked against it.
 LEGEND_ES_V2 = {**LEGEND_ES, "P½": LEGEND_ES["P½"]
-                + ", o cifra dada a mano, citada a una página y comprobada literalmente"}
+                + ", o cifra dada a mano, citada a una página y comprobada literalmente",
+                "J": "juicio (una partida de las cuentas clasificada a mano o un criterio del analista)"}
 
 
 def _basis_unknown(fact: Fact) -> bool:

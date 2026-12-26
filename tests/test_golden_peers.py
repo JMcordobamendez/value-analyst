@@ -397,7 +397,7 @@ def test_the_report_comparison_shows_the_euro_figures_of_the_hand_calculation(bu
         else:
             assert shown == margin, ticker
     assert footnote_of(part("PER"), "PER", HEADERS["KO"]) == (
-        "falta «Precio»: sin cotización guardada: `valor quote` la guarda")
+        "falta «Precio»: sin cotización guardada: falta apuntar el precio")
 
 
 def closing_rate(day: date) -> tuple[date, Decimal]:

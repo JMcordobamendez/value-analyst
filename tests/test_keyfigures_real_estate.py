@@ -297,11 +297,11 @@ def test_the_return_of_the_development_says_what_it_divides_by(insur):
 
 
 @pytest.mark.parametrize(("code", "said"), [
-    ("measure_not_recorded:ltv", "no copiada del informe anual (`valor printed-measure`)"),
+    ("measure_not_recorded:ltv", "cifra sin copiar del informe anual"),
     ("item_not_recorded:rent_result",
-     "partida no copiada del informe anual, ni como cifra ni como ausente (`valor printed-measure`)"),
-    ("total_debt_not_recorded", "sin la deuda financiera total copiada del informe para esa fecha o "
-                                "ejercicio (`valor printed-measure`)"),
+     "partida sin copiar del informe anual: no consta ni su cifra ni que no la haya"),
+    ("total_debt_not_recorded", "falta la deuda financiera total de esa fecha o ejercicio: no se ha copiado "
+                                "del informe"),
     ("only_total_debt_recorded",
      "solo está copiada del informe la deuda total, que no separa la de largo plazo"),
     ("valuation_basis_not_shown", "sin cambio de valor copiado del informe en el año, no consta que los "

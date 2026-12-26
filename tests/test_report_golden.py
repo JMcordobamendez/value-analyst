@@ -163,7 +163,7 @@ def test_the_comparison_converts_each_company_at_the_average_of_its_own_year(rep
     assert "| Deuda financiera neta |" in apple and "— [" in apple
     assert ("falta «Valores negociables, corrientes» de 2025: el concepto del informe puede ser esta "
             "línea, otra línea parecida o un total que las suma") in apple
-    assert "- No cubierta: NOPE (no se ha descargado todavía: `valor fetch NOPE`)" in apple
+    assert "- No cubierta: NOPE (no se ha descargado todavía)" in apple
     assert "- No cubierta: KO (ya está en la comparación)" in "\n".join(parts_of(report[0]["KO"], "compare"))
 
 

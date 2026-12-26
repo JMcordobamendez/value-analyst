@@ -143,7 +143,7 @@ def test_the_two_yields_without_a_price_share_one_note():
     text = summary_figures(stub)
     assert "| Rentabilidad FCF normalizado sobre VE ajustado (2023) | — [1] |" in text
     assert "| Rentabilidad FCF normalizado sobre VE conservador (2023) | — [1] |" in text
-    assert "- [1] falta «Precio» de 2023: sin cotización guardada: `valor quote` la guarda\n" in text
+    assert "- [1] falta «Precio» de 2023: sin cotización guardada: falta apuntar el precio\n" in text
 
 
 def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_adoption():
@@ -509,7 +509,7 @@ def test_a_real_filer_has_a_restatements_table_with_originals(real):
 def test_the_real_market_block_without_a_quote_is_gaps_with_the_reason_not_zeros(real):
     _, analysis = real
     text = market_table(analysis)
-    assert "| Precio | — [1] |" in text and "- [1] sin cotización guardada: `valor quote` la guarda" in text
+    assert "| Precio | — [1] |" in text and "- [1] sin cotización guardada: falta apuntar el precio" in text
     assert "0,0" not in text and "| 0,00" not in text
 
 
@@ -1395,7 +1395,7 @@ def test_the_comparison_shows_each_period_end_coverage_and_who_is_not_covered():
         "| PER | 12,5x Q | 9,5x Q |",
         "",
         "- [1] falta «EBIT (resultado de explotación)»",
-        "- No cubierta: CCC (no se ha descargado todavía: `valor fetch CCC`)",
+        "- No cubierta: CCC (no se ha descargado todavía)",
         "- No cubierta: AAA (ya está en la comparación)",
         "<!-- /valor-table:compare -->"])
 
@@ -1714,7 +1714,7 @@ def test_the_market_table_says_where_an_official_count_comes_from():
     analysis["market"]["shares"] = OFFICIAL_SHARES
     text = market_table(analysis)
     assert ("- Acciones: recuento a 2026-08-31, leído en el informe publicado por la empresa (PDF, p. 345; "
-            "recuento 1 de `valor share-count`, juicio J)") in text
+            "número de acciones leído por el analista, juicio J)") in text
     assert "informe anual" not in text  # the count may come from an interim report
 
 

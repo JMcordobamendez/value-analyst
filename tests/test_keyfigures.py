@@ -378,7 +378,7 @@ def test_a_fallback_with_the_same_reason_as_the_preferred_is_not_named():
     no_price = gap("missing_input:price@2025(quote_not_stored)")
     row = choose([Measure("A", no_price, "pct"), Measure("B", no_price, "pct")], client_funds=False)
     assert row.cell is None
-    assert row.footnotes == (("falta «Precio» de {years}: sin cotización guardada: `valor quote` la guarda",
+    assert row.footnotes == (("falta «Precio» de {years}: sin cotización guardada: falta apuntar el precio",
                               (2025,)),)
     # the two yields of a company without a price say it once: their notes are the same
     rows = key_rows(analysis(**{f"yield.{key}": no_price for key in (*ADJUSTED, *CONSERVATIVE)}))

@@ -190,7 +190,7 @@ IFRS_READ = {
 EVIDENCE_ES = (
     (re.compile(r"^(\S+) first tagged at (\S+) in (.+)$"), r"\1, etiquetado por primera vez a \2 en \3"),
     (re.compile(r"^restated in (.+)$"), r"cifras reexpresadas en \1"),
-    (re.compile(r"^basis reading (.+)$"), r"lectura de base \1"),
+    (re.compile(r"^basis reading \d+: (.+)$"), r"lectura de las cuentas: \1"),
 )
 
 
@@ -1061,18 +1061,18 @@ OVERRIDE_WHY_ES = (
     ("undone: its figures revert", "deshecho: sus cifras vuelven al valor mapeado, o quedan sin cifra "
                                    "si ningún concepto mapeado se informa"),
     ("undone, but the stored figures keep", "deshecho, pero las cifras guardadas conservan el valor que "
-                                            "dio hasta el próximo `valor fetch`: vuelve a descargar antes "
-                                            "de imprimir el informe"),
+                                            "dio: hay que volver a descargar las cuentas antes de imprimir "
+                                            "el informe"),
     ("undone, but the stored PDF figures keep", "deshecho, pero las cifras de PDF guardadas conservan la "
-                                                "línea que dio hasta el próximo `valor pdf-recheck`: "
-                                                "revisa antes de imprimir el informe"),
+                                                "línea que dio: hay que volver a comprobarlas antes de "
+                                                "imprimir el informe"),
     ("no figure uses it", "ninguna cifra lo usa: el concepto no figura en el informe para esta línea, "
-                          "unidad y rango de años (revisa su ortografía y --from/--to), o la empresa no "
-                          "se ha descargado desde entonces"),
+                          "unidad y rango de años (revisa su ortografía y los años que abarca), o la "
+                          "empresa no se ha descargado desde entonces"),
     ("refused: the concept is below", "rechazado: el concepto es menor que la deuda a corto plazo de su "
                                       "fecha, así que no es un total que la contenga"),
     ("no PDF figure uses this label", "ninguna cifra de PDF usa esta etiqueta: revisa su ortografía, el "
-                                      "idioma y el rango --from/--to, o que el informe esté importado"),
+                                      "idioma y los años que abarca, o que el informe esté importado"),
 )
 
 
@@ -1124,14 +1124,14 @@ def overrides_tables(overrides: Sequence[dict[str, Any]],
     stops mattering at the next ``fetch``). Nothing if there are none. A long list is cut between rows."""
     if not overrides:
         return {}
-    extra = ["Los overrides vigentes y, hasta el siguiente `valor fetch`, los retirados cuyas cifras aún los "
-             "llevan; «semántico» es el que cambia lo que significa la cifra, no solo su nombre; el "
-             "veredicto del interrogatorio va en la nota, no aquí"]
+    extra = ["Las clasificaciones vigentes y, hasta que se vuelvan a descargar las cuentas, las retiradas "
+             "cuyas cifras aún las llevan; «semántico» es la que cambia lo que significa la cifra, no solo "
+             "su nombre; el veredicto del interrogatorio va en la nota, no aquí"]
     whose = len({item.get("company") for item in overrides}) > 1  # a peer's override: say whose
     heads = ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"]
     if whose:
         heads.insert(1, "Empresa")
-    return paged("overrides", "Overrides de mapeo (J)", heads,
+    return paged("overrides", "Clasificación de partidas de las cuentas hecha a mano (J)", heads,
                  [_override_row(item, whose, property_company) for item in overrides], extra,
                  text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)
 
@@ -1240,9 +1240,9 @@ def _obligations_missing(analysis: dict[str, Any]) -> bool:
         r.startswith("missing_input:client_funds_obligations") and "(conflict:" not in r for r in reasons_)
 
 
-OWN_CASH_HINT = ("Si el informe anual de la empresa separa su caja propia de la de sus clientes, la orden "
-                 "`valor own-cash` la registra: con la del último ejercicio, la primera página usa solo la "
-                 "caja propia, y las tablas enseñan las dos bases («toda la caja» y «solo caja propia»)")
+OWN_CASH_HINT = ("No se ha anotado la caja propia, la que no es de los clientes. Si el informe anual la "
+                 "separa, con la del último ejercicio la primera página usaría solo esa, y las tablas "
+                 "enseñarían las dos bases («toda la caja» y «solo caja propia»)")
 OWN_CASH_EXCEEDS_TEXT = "la cifra supera la caja que muestra el balance y se aceptó con la cita del informe"
 COMPARE_FUNDS_LINE = ("Con fondos de clientes: {names}; su caja incluye dinero de clientes, y la deuda neta, "
                       "el VE y el ROIC de esta tabla se calculan con toda ella (el ROIC de un solo año da "
@@ -1285,8 +1285,8 @@ def _own_cash_line(analysis: dict[str, Any]) -> list[str]:
         return []
     entry = own["entry"]
     text = (f"Caja propia: {_million_text(entry['amount'], analysis['currency'])}, cifra del ejercicio "
-            f"{own['fiscal_year']} del informe anual (PDF, p. {entry['pdf_page']}; registro {entry['id']} "
-            "de `valor own-cash`, juicio J)")
+            f"{own['fiscal_year']} del informe anual (PDF, p. {entry['pdf_page']}; leída por el "
+            "analista, juicio J)")
     return [f"{text}; {OWN_CASH_EXCEEDS_TEXT}" if entry.get("exceeds_liquid") else text]
 
 
@@ -1705,8 +1705,8 @@ def _official_count_line(market: dict[str, Any]) -> list[str]:
     treasury = count.get("treasury_page")
     second = "" if treasury is None else f", y la autocartera en la p. {treasury}"
     return [f"Acciones: recuento a {clean(count['as_of'])}, leído en el informe publicado por la empresa "
-            f"(PDF, p. {count['pdf_page']}{second}; recuento {count['share_count_id']} de "
-            "`valor share-count`, juicio J)"]
+            f"(PDF, p. {count['pdf_page']}{second}; número de "
+            "acciones leído por el analista, juicio J)"]
 
 
 def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[str, str]:
@@ -2099,14 +2099,9 @@ def _compare_lines(result: dict[str, Any]) -> list[str]:
 
 
 def _not_covered(reason: str) -> str:
-    """Why a peer is not in the comparison, in the words of ``valor.reasons``; the command the engine
-    suggests (``run `valor fetch X```) goes after it."""
-    text = reasons.cell_sentence(reason)
-    if command := re.search(r"run (`[^`]+`)", reason):
-        text += f": {command[1]}"
-    elif stale := re.match(r"stale_data: run (valor (?:fetch|pdf-recheck) \S+)", reason):
-        text += f": `{stale[1]}` {'las' if 'pdf-recheck' in stale[1] else 'los'} renueva"
-    return clean(text)
+    """Why a peer is not in the comparison, in the words of ``valor.reasons``. The command that solves it
+    stays in the answer of ``compare``: it is not printed."""
+    return clean(reasons.cell_sentence(reason))
 
 
 def compare_tables(result: dict[str, Any]) -> dict[str, str]:
@@ -2509,7 +2504,7 @@ def _cash_rows(identity: dict[str, Any]) -> list[list[str]]:
                      "restricción no se separa, así que la caja restada puede incluirla")
         if own := identity.get("own_cash"):
             text += (f". Caja propia registrada: {_million_text(own['amount'], currency)} (informe anual, "
-                     f"PDF p. {own['pdf_page']}; registro {own['id']} de `valor own-cash`, juicio J)")
+                     f"PDF p. {own['pdf_page']}; leída por el analista, juicio J)")
         rows.append([f"Restado del VE como caja, {cash['year']}", text])
     return rows
 

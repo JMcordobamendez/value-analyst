@@ -73,8 +73,8 @@ def _gap(prefix: str, family: str, cell: str | None = None, nested: str | None =
 
 # The gaps of the debt (debtsigns.py, blocks.unread_debt): printed under a figure, so short and with no name
 # of XBRL (`valor gaps` lists the concepts). Each says what can be done.
-_DEBT_WAY_OUT = ("un override solo la corrige si un concepto contiene toda la deuda a largo plazo "
-                 "(`valor gaps`)")
+_DEBT_WAY_OUT = ("solo se corrige clasificando a mano como deuda un dato del informe que contenga toda "
+                 "la deuda a largo plazo")
 DEBT_GAPS = (
     ("not_tagged_but_debt_concept_unread:",
      f"hay deuda que el motor no lee y no se toma como cero; {_DEBT_WAY_OUT}"),
@@ -83,9 +83,11 @@ DEBT_GAPS = (
      "concepto del informe la recoge, no se puede corregir"),
     ("debt_total_above_debt_read:", f"el total de deuda etiquetado supera la deuda leída; {_DEBT_WAY_OUT}"),
     ("override_total_below_current_debt",
-     "el override apunta a un total menor que la deuda a corto plazo: no vale como total"),
+     "la partida clasificada a mano como deuda total es menor que la deuda a corto plazo: no vale como "
+     "total"),
     ("debt_override_not_covering_date",
-     "el override que completa la deuda no llega a la fecha del balance intermedio"),
+     "la clasificación a mano de una partida que completa la deuda no llega a la fecha del balance "
+     "intermedio"),
     ("no_balance_sheet_figures", "el informe de ese año no trae ninguna cifra de balance"),
 )
 
@@ -116,8 +118,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("not_tagged_ifrs_filer",
          "la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos",
          "la empresa presenta sus cuentas con NIIF y no etiqueta el principal pagado de sus arrendamientos: "
-         "no se supone cero. Si lo etiqueta con un concepto propio, `valor override` lo asigna a la "
-         "partida; si no lo etiqueta de ninguna forma, el hueco se queda"),
+         "no se supone cero. Si lo etiqueta con un concepto propio, se puede clasificar a mano como "
+         "partida de las cuentas; si no lo etiqueta de ninguna forma, el hueco se queda"),
     *(_gap(why, text, text) for why, text in DEBT_GAPS),
     _gap("not_tagged_but_interest_expense_reported",
          "la empresa paga intereses de deuda y no etiqueta la deuda a largo plazo",
@@ -182,8 +184,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("derived_needs:", "falta una línea para derivar la cifra del informe intermedio"),
     _gap("derived_basis_differs:", "las líneas del informe intermedio no salen en la misma base"),
     _gap("not_reported_in_period", "el informe intermedio no da esta línea en el periodo"),
-    _gap("period_length_unknown", "no se conoce la duración del periodo: `valor fetch` lo guarda",
-         "no se conoce la duración del periodo: `valor fetch` lo guarda"),
+    _gap("period_length_unknown",
+         "no se conoce la duración del periodo: hay que volver a descargar las cuentas"),
     _gap("interim_does_not_follow_the_last_annual", "el informe intermedio no sigue al último informe anual"),
     _gap("no_interim_balance_sheet", "no hay balance intermedio posterior al último informe anual"),
     _gap("debt_untagged_in_interim", "el informe intermedio no etiqueta la deuda"),
@@ -202,7 +204,7 @@ FAMILIES: tuple[Family, ...] = (
     _gap("share_count_check:not_available", "no hay recuento de acciones en la portada con el que "
                                             "comprobar una partición"),
     _gap("share_count_check:", "el recuento de acciones de la portada no está comprobado"),
-    _gap("quote_not_stored", "sin cotización guardada: `valor quote` la guarda"),
+    _gap("quote_not_stored", "sin cotización guardada: falta apuntar el precio"),
     _gap("quote_disagree", "las fuentes de cotización no coinciden: no se toma ningún precio"),
     _gap("quote_single_source", "una sola fuente de cotización: no basta para fijar el precio"),
     _gap("quote_unavailable", "ninguna fuente de cotización respondió"),
@@ -256,8 +258,8 @@ FAMILIES: tuple[Family, ...] = (
     _note("debt_total_slightly_above",
           "el informe etiqueta un total de deuda algo mayor que la deuda leída: puede faltar una parte"),
     _note("debt_other_concepts_unread",
-          "la empresa etiqueta otra deuda que no se lee además de la del override: la deuda real puede ser "
-          "mayor (`valor gaps` la lista)"),
+          "la empresa etiqueta otra deuda que no se lee además de la partida clasificada a mano: la deuda "
+          "real puede ser mayor"),
     _note("debt_total_explained_by_leases",
           "el total de deuda solo cuadra contando los arrendamientos: puede faltar deuda"),
     _note("discontinued_ops_year", "hay operaciones interrumpidas en el año: su resultado sale del FCF "
@@ -292,10 +294,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("not_in_restated_balance", "el informe que repite ese ejercicio no la trae en el criterio nuevo y "
          "no se usa la publicada antes"),
     _note("stale_share_count", "recuento de acciones de más de seis meses"),
-    _note("split_check_by_official_count", "PER con la comprobación de partición hecha por el recuento "
-                                           "oficial (valor share-count)"),
+    _note("split_check_by_official_count", "PER con la comprobación de partición hecha con el número de "
+                                           "acciones leído en el informe"),
     _note("official_share_count",
-          "acciones del recuento registrado por la skill, leído en un informe publicado por la empresa"),
+          "recuento de acciones leído por el analista en un informe publicado por la empresa"),
     _note("total_equity=equity_attrib+minorities_bs", "el patrimonio total suma el de los accionistas y los "
                                                       "minoritarios", shown=False),
     _note("growth_capex_on_total_capex_with_ppe_ratio",
@@ -328,13 +330,13 @@ FAMILIES: tuple[Family, ...] = (
     _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
     _note("assumed_zero:", "tratada como 0", shown=False),
     # ---- property owners and mixed companies (realestate.py, metrics/real_estate.py, printed.py)
-    _gap("total_debt_not_recorded", "sin la deuda financiera total copiada del informe para esa fecha o "
-         "ejercicio (`valor printed-measure`)"),
+    _gap("total_debt_not_recorded", "falta la deuda financiera total de esa fecha o "
+         "ejercicio: no se ha copiado del informe"),
     _gap("only_total_debt_recorded",
          "solo está copiada del informe la deuda total, que no separa la de largo plazo"),
-    _gap("item_not_recorded:", "partida no copiada del informe anual, ni como cifra ni como ausente "
-         "(`valor printed-measure`)"),
-    _gap("measure_not_recorded:", "no copiada del informe anual (`valor printed-measure`)"),
+    _gap("item_not_recorded:", "partida sin copiar del informe anual: no consta "
+         "ni su cifra ni que no la haya"),
+    _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
     _gap("average_debt_cost_printed", "la empresa imprime su coste medio de la deuda: se usa ese"),
@@ -367,8 +369,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("restated_in_not_recorded", "no se guardó el informe donde se reexpresó"),
     # ---- the peers a comparison could not cover (``valor compare``: ``not_covered``)
     _gap("duplicate", "ya está en la comparación"),
-    _gap("stale_data: run valor pdf-recheck", "sus cifras de PDF son de una versión anterior del motor"),
-    _gap("stale_data", "sus datos guardados son de una versión anterior del motor"),
+    _gap("stale_data: run valor pdf-recheck",
+         "sus cifras de PDF son de una versión anterior del motor: hay que volver a comprobarlas"),
+    _gap("stale_data", "sus datos guardados son de una versión anterior del motor: hay que volver a "
+         "descargarlos"),
     _gap("chart: no IFRS mapping loaded", "no hay cargado el mapa de cuentas IFRS que necesita"),
     _gap("not_fetched: the cross-check",
          "falta en el almacén la fuente de contraste de la empresa: hay que descargar la empresa otra vez"),
