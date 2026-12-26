@@ -288,6 +288,11 @@ def test_property_that_includes_the_right_of_use_assets_shows_leases(capsys, tmp
     assert_lease_gap(figure(run, "leases"))
 
 
+def test_the_lease_signs_are_no_sign_of_borrowings(capsys, tmp_path):
+    run = fetch(capsys, tmp_path, ifrs({"ShorttermBorrowings": 90, TOTAL_LEASES: 653, PPE_WITH_ROU: 2000}))
+    assert figure(run, "financial_debt")["value"] == str(90 * M)
+
+
 def test_a_total_of_lease_liabilities_is_a_gap_until_it_is_classified_by_hand(capsys, tmp_path):
     run = fetch(capsys, tmp_path, ifrs({**READ_DEBT, TOTAL_LEASES: 653, "RightofuseAssets": 600}))
     assert_lease_gap(figure(run, "leases"), "lease_total_not_split")
