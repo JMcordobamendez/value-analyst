@@ -27,7 +27,7 @@ from valor.calc import signed as signed  # its callers import it from here
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.metrics.blocks import tagged_debt
-from valor.model import Fact
+from valor.model import Fact, Source
 from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
     MAX_QUOTES,
@@ -83,6 +83,8 @@ class MeasureDef:
     read_by: str
     negative: bool = False  # a loss or a net cash can be recorded, with --negative
     scope: str = ""  # what the figure holds and leaves out, where it could be read two ways
+    zero: bool = False  # "there is none" can be recorded: value 0, with its passage and no figure
+    at_most: bool = False  # --at-most: the line that holds it, when the report prints no amount of its own
 
 
 @lru_cache(maxsize=1)
@@ -142,6 +144,7 @@ class PrintedMeasure:
     reason: str
     created_at: str
     removed_at: str | None = None
+    at_most: Decimal | None = None  # in units of the currency; the value is then 0
 
     @property
     def active(self) -> bool:
@@ -157,7 +160,8 @@ class PrintedMeasure:
                 "quotes": list(self.quotes), "definition": self.definition,
                 "definition_page": self.definition_page, "basis": self.basis, "appraiser": self.appraiser,
                 "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
-                "pdf_path": self.pdf_path, "reason": self.reason}
+                "pdf_path": self.pdf_path, "reason": self.reason,
+                **({} if self.at_most is None else {"at_most": format(self.at_most, "f")})}
 
 
 CHECK_TOLERANCE = Decimal("0.005")
@@ -371,7 +375,8 @@ def add_printed_measure(
         later_quote: str | None = None, later_page: int | None = None, later_until: int | None = None,
         basis_events: Sequence[Any] = (), now: datetime | None = None, url: str | None = None,
         published: str | None = None, folder: Path | None = None, own_companies: Sequence[str] = (),
-        negative: bool | None = None, report: dict[str, str] | None = None) -> PrintedMeasure:
+        negative: bool | None = None, report: dict[str, str] | None = None,
+        at_most: str | None = None) -> PrintedMeasure:
     """Record a measure after every check; nothing is written if one fails (a refused command leaves no
     row, no document and no file)."""
     found = catalogue().get(measure)
@@ -403,6 +408,15 @@ def add_printed_measure(
         if measure != "debt_due_3y" or effect is not None or any(v is None for v in given_later):
             raise _usage("--later, --later-quote, --later-page and --later-until go together, with "
                          "debt_due_3y only")
+
+    if measure == "total_leases" and any(f.source == Source.SEC_XBRL for f in facts):
+        raise _usage("total_leases is not recorded for an SEC filer: its debt concepts can hold the leases")
+    zero = (found.zero and at_most is None and not parts and value is not None
+            and _number(value, found) == 0)
+    if at_most is not None:
+        if not found.at_most or value is not None or parts or effect is not None or page is None:
+            raise _usage("--at-most is of total_leases, with --page and --scale, in place of --value")
+        value = at_most
 
     # the figure and its pages
     scaled = found.unit in ("money", "shares")
@@ -445,7 +459,7 @@ def add_printed_measure(
                                       f"the company reports in {reporting_currency}, not {stored_currency}: "
                                       "record the figure in the reporting currency")
     if effect != "absent":
-        total = _value(found, figures)
+        total = Decimal(0) if zero else _value(found, figures)
 
     after = None
     if later is not None:
@@ -474,7 +488,7 @@ def add_printed_measure(
         check_quotes(quotes, BACKS, max(MAX_QUOTES, len(placed)))
         held = _quoted_on(pdf, quotes, [f.page for f in placed])
         marks = {page: quoted_marks(pdf, page, held[page]) for page in held}
-        if effect != "absent":
+        if effect != "absent" and not zero:
             for part in placed:
                 _check_figure(pdf, part, held, marks[part.page])
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
@@ -512,13 +526,18 @@ def add_printed_measure(
     if negative and total is not None:
         total = total.copy_negate()
 
+    bound = None
+    if at_most is not None:  # the figure is the ceiling; what counts is zero
+        bound, total = total, Decimal(0)
+
     row = (company_id, measure, fiscal_year, None if total is None else format(total, "f"), effect,
            stored_currency, json.dumps([asdict(f) for f in figures]),
            json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False),
            None if definition is None else " ".join(definition.split()), definition_page, basis,
            None if appraiser is None else appraiser.strip(), holders,
            None if after is None else json.dumps({**asdict(after), "amount": format(after.amount, "f")},
-                                                 ensure_ascii=False))
+                                                 ensure_ascii=False),
+           None if bound is None else format(bound, "f"))
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     return _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
                   folder=folder, companies={company_id, *own_companies}, report=report)
@@ -567,8 +586,8 @@ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today:
                 cur = db.execute(
                     """INSERT INTO printed_measure (company_id, measure, fiscal_year, value, effect,
                            currency, printed, quotes, definition, definition_page, basis, appraiser,
-                           holders, later, pdf_sha256, pdf_path, reason, created_at)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           holders, later, at_most, pdf_sha256, pdf_path, reason, created_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (*row, digest, str(pdf.resolve()), *tail))
         except sqlite3.IntegrityError as exc:
             raise PrintedMeasureError("printed_measure_exists",
@@ -595,7 +614,8 @@ def _row(row: sqlite3.Row) -> PrintedMeasure:
     return PrintedMeasure(**{
         **data, "value": None if data["value"] is None else Decimal(data["value"]),
         "printed": tuple(Part(**p) for p in json.loads(data["printed"])),
-        "quotes": tuple(json.loads(data["quotes"])), "later": later})
+        "quotes": tuple(json.loads(data["quotes"])), "later": later,
+        "at_most": None if data.get("at_most") is None else Decimal(data["at_most"])})
 
 
 def _get(store: Store, ident: int) -> PrintedMeasure:

@@ -273,8 +273,14 @@ SCHEMA_V9 = """
 ALTER TABLE share_count ADD COLUMN treasury_page INTEGER;
 """
 
+# Leases with no amount of their own: the line that holds them, which counts as zero only where the whole of
+# it would change nothing (the sum of the parts). NULL: the value is the figure.
+SCHEMA_V10 = """
+ALTER TABLE printed_measure ADD COLUMN at_most TEXT;
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                         SCHEMA_V8, SCHEMA_V9]
+                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10]
 
 
 def _code(value: str | None) -> str | None:

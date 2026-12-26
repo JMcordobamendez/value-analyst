@@ -88,6 +88,13 @@ of the workflow says.
 Often more than one page prints something that could be taken.
 
 - `total_debt`: at amortised cost, from the note of the accounts.
+- `total_leases`: current and non-current lease liabilities, **not inside `total_debt`**. Record it only when
+  the filing tags no lease line (the metrics show the gap). Three forms:
+  - the amount: `--value <N> --page <N>`;
+  - there are none: `--value 0 --scale units` with the passage that says so;
+  - they are printed inside another line with no amount of their own: `--at-most <N>` with that line. It counts
+    as zero only in the sum of the parts, and only when the whole of it would not change whether a discount is
+    printed.
 - `debt_due_3y`: principal by year of maturity, from the note of the debt. Its table by year often starts in
   the second year: the first is the current debt that really falls due within twelve months (not loans shown as
   current that fall due later). A table of undiscounted contractual flows includes interest: use it only when

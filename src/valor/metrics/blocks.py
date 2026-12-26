@@ -203,6 +203,8 @@ def _no_balance_sheet(g: Grid, y: int) -> bool:
 
 
 TOTAL_DEBT = "total_debt"
+TOTAL_LEASES = "total_leases"
+GENERAL_MEASURES = (TOTAL_DEBT, TOTAL_LEASES)  # what a general company may record from a page
 DEBT_LINES = ("st_debt", "lt_debt")  # the tagged ones
 TOTAL_DEBT_NOT_RECORDED = "total_debt_not_recorded"
 PRINTED_NOTE = "printed_measure"
@@ -422,6 +424,9 @@ def leases(g: Grid, y: int) -> Val:
     disclosure of a part of the debt and adding them on top would count them twice. Then the
     figure is 0, judged (J) with the note ``leases_inside_debt``: the
     filer says so only through the concept."""
+    entry = g.recorded(TOTAL_LEASES, y)
+    if entry is not None and "at_most" not in entry:  # an at-most record counts only in the parts
+        return replace(recorded(g, TOTAL_LEASES, y, ""), name=f"leases@{y}")
     if _no_balance_sheet(g, y):
         return missing(f"leases@{y}", "no_balance_sheet_figures")
     if (unread := unread_leases(g, y)) is not None:

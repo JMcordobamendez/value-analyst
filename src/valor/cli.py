@@ -58,7 +58,7 @@ from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, legend_entries, mark
 from valor.metrics.blocks import (
-    TOTAL_DEBT,
+    GENERAL_MEASURES,
     client_funds_lines,
     ev_cash_lines,
     ev_cash_val,
@@ -1151,7 +1151,8 @@ def cmd_own_cash(ctx: Context, args: argparse.Namespace) -> None:
 
 
 PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal-year <Y> '
-                 '(--value <N> --page <N> | --part "<N>@<page>[:<scale>]" ... | --effect absent --page <N>) '
+                 '(--value <N> --page <N> | --at-most <N> --page <N> | --part "<N>@<page>[:<scale>]" ... | '
+                 '--effect absent --page <N>) '
                  '[--scale {units,thousands,millions,billions}] [--effect raises|lowers] [--negative] '
                  '--pdf <path> '
                  '--quote "<text>" [...] --reason "<text>" [--definition "<text>" --definition-page <N>] '
@@ -1160,9 +1161,9 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
                  '[--currency <code>] [--url <address> [--published YYYY-MM-DD]]; '
                  'or: valor printed-measure <company> remove <id>')
 # the options of the command that are arguments of ``add_printed_measure`` under the same name
-PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "scale", "page", "effect", "currency", "reason",
-                   "definition", "definition_page", "basis", "appraiser", "holders", "later", "later_quote",
-                   "later_page", "later_until", "negative")
+PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "at_most", "scale", "page", "effect", "currency",
+                   "reason", "definition", "definition_page", "basis", "appraiser", "holders", "later",
+                   "later_quote", "later_page", "later_until", "negative")
 
 
 def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
@@ -1649,8 +1650,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         key=lambda c: c.id)
     owns = own_cash_for(ctx.store, company.company_id)  # the main company's, not a peer's
     records = printed_measures_for(ctx.store, company.company_id, include_removed=True)
-    # any company but a property one can quote its total debt alone
-    printed = [r for r in records if r.active and (kind.kind != GENERAL or r.measure == TOTAL_DEBT)]
+    # any company but a property one can quote its debt and its leases alone
+    printed = [r for r in records if r.active and (kind.kind != GENERAL or r.measure in GENERAL_MEASURES)]
     documents = _with_count_pdfs(document_entries(_documents(ctx, company)), [*counts, *owns, *printed])
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     identity = _identity(ctx, company, analysis["fiscal_years"])
@@ -2438,6 +2439,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--fiscal-year", type=int, help="the fiscal year the figure is of")
     s.add_argument("--value", help="the figure in the scale, without marks of thousands (235110, not "
                                    "235.110); a percentage in per cent (2.69); never a sign")
+    s.add_argument("--at-most", help="total_leases with no amount of its own: the figure of the line that "
+                                     "holds it, in place of --value (counts as zero in the sum of the parts "
+                                     "when the whole of it changes nothing)")
     s.add_argument("--scale", help="units, thousands, millions or billions (money and shares)")
     s.add_argument("--part", action="append", help="<N>@<page>[:<scale>], 2 to 8, added up, in place of "
                                                    "--value and --page")

@@ -581,6 +581,8 @@ HOLDERS_NAMES = {"parent": "parte de los accionistas de la dominante",
 NOTE_MEASURES = ("occupancy", "order_book")  # of a mixed company: prose of section 4, not the first page
 SECTION_4_NOTE = "se comenta en la sección 4 de la nota"
 LATER_NOTE = "después del cierre, {amount} pasa a vencer en {until} (p. {page})"
+AT_MOST_NOTE = ("el informe no imprime su importe: la línea que los contiene es de {amount}; solo cuentan "
+                "como cero en la suma de las partes, y cuando esa cifra entera no cambia nada")
 ABSENT = "no hay"
 ABSENT_ITEM = "no está en el resultado operativo"
 PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
@@ -624,6 +626,8 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
              HOLDERS_NAMES.get(entry["holders"] or "", "")]
     if any(basis):
         footnotes.append(", ".join(x for x in basis if x))
+    if bound := entry.get("at_most"):
+        footnotes.append(AT_MOST_NOTE.format(amount=_million_text(Decimal(bound), currency)))
     footnotes += [reasons.cell_sentence(code) for code in cell["checks"]]
     block = analysis.get(REAL_ESTATE)
     if block and block["mixed"] and definition.id in NOTE_MEASURES:

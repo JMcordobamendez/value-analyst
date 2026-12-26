@@ -202,9 +202,12 @@ Each step names the command it runs; the fields and codes written after a comman
      lists it in `debt_concepts_unread`): say it in «Lo que no sé».
    - `lease_liabilities_not_tagged`: the accounts show IFRS 16 leases (right-of-use assets of 0.1 % of the total
      assets or more, property that includes them, lease interest or lease payments) and tag no lease liability,
-     so the figures that count the leases as debt are gaps, never zero. Override onto the lease lines only a
-     concept the report shows to be lease liabilities and nothing else; otherwise say it in «Lo que no sé», and
-     check in the report whether the short-term debt is inside «other financial liabilities» too.
+     so the figures that count the leases as debt are gaps, never zero. First record the leases from the report,
+     `valor printed-measure <company> --measure total_leases` (the amount, zero, or `--at-most`; see
+     `references/printed-measures.md`; `--at-most` counts only in the sum of the parts, so the other figures stay
+     gaps). Override onto the lease lines only a concept the report shows to be lease liabilities and nothing
+     else; if neither is possible say it in «Lo que no sé», and check in the report whether the short-term debt
+     is inside «other financial liabilities» too.
    - `lease_total_not_split`: the accounts tag the total of the lease liabilities and neither the current nor
      the non-current part. Close it with `valor override <TICKER> ifrs-full:LeaseLiabilities lease_noncurrent`
      (the total then counts once, as non-current), after checking that the report gives that figure as all of

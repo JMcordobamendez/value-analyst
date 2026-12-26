@@ -237,6 +237,8 @@ def _listed(entry: dict[str, Any]) -> str:
     """One record as the judge of its question reads it."""
     unit = SHOWN_UNIT[entry["unit"]].format(currency=entry.get("currency"))
     figure = "sin importe" if entry.get("value") is None else f"{entry['value']} {unit}"
+    if entry.get("at_most"):
+        figure = f"sin importe propio (no pasa de {entry['at_most']} {unit})"
     pages = ", ".join(map(str, cited_pages(entry)))
     return (f"id {entry['id']}: {entry['label_es']}, {figure}, ejercicio {entry['fiscal_year']}, "
             f"PDF p. {pages}")

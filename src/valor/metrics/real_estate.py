@@ -440,11 +440,12 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
 def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
                      shown: list[int]) -> dict[str, dict[str, Any]]:
     """The recorded figures of the shown years as cells, by measure and year, each with its entry and what
-    it says against the tags. A general company has only a total debt here: nothing else of it is read."""
+    it says against the tags. A general company has only its debt and its leases here: nothing else of it is
+    read."""
     found: dict[str, dict[str, Any]] = {}
     for y in shown:
         for measure, entry in printed.get(str(y), {}).items():
-            if g.real_estate or measure == blocks.TOTAL_DEBT:
+            if g.real_estate or measure in blocks.GENERAL_MEASURES:
                 found.setdefault(measure, {})[str(y)] = {
                     **blocks.recorded(g, measure, y, "").as_dict(), "entry": entry,
                     "checks": cross_checks(entry, g)}

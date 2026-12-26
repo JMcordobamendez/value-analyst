@@ -40872,3 +40872,35 @@ old = "return any(not _closed(after + timedelta(days=n)) for n in range(1, (toda
 new = "return any((after + timedelta(days=n)).weekday() < 5 for n in range(1, (today - after).days))"
 tests = ["tests/test_price_age.py"]
 note = "only the weekends are closed"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/metrics/blocks.py"
+old = "if entry is not None and \"at_most\" not in entry:  # an at-most record counts only in the parts"
+new = "if entry is not None:"
+tests = ["tests/test_total_leases.py"]
+note = "a line that only bounds the leases is read as their figure"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/printed.py"
+old = "if measure == \"total_leases\" and any("
+new = "if False and any("
+tests = ["tests/test_total_leases.py"]
+note = "leases of an SEC filer counted twice over its combined debt"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/printed.py"
+old = "        bound, total = total, Decimal(0)"
+new = "        bound = total"
+tests = ["tests/test_total_leases.py"]
+note = "the ceiling stored as the value"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/printed.py"
+old = "zero = (found.zero and at_most is None"
+new = "zero = (at_most is None"
+tests = ["tests/test_total_leases.py"]
+note = "a zero accepted for any measure"

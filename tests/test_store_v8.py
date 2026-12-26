@@ -63,11 +63,11 @@ def test_a_v7_store_with_rows_in_every_table_migrates_to_v8_and_keeps_them(tmp_p
     path = tmp_path / "v7.sqlite"
     build_v7(path, monkeypatch)
     new = Store(path)
-    assert new.schema_version == len(store_module.MIGRATIONS) == 9
+    assert new.schema_version == len(store_module.MIGRATIONS)
     assert set(counts(new.conn).values()) == {1}
     assert new.conn.execute("SELECT count(*) FROM printed_measure").fetchone()[0] == 0
     new.close()
-    assert Store(path).schema_version == 9
+    assert Store(path).schema_version == len(store_module.MIGRATIONS)
 
 
 def test_an_older_engine_refuses_a_v8_store(tmp_path, monkeypatch):
