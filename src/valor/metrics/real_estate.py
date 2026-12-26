@@ -30,6 +30,9 @@ from valor.splits import is_jump
 
 MINORITY_PROPERTY = "minority_property"
 MINORITY_LIMIT = Decimal("0.05")  # of total equity
+MINORITY_FLOOR = Decimal("0.1")  # of their equity: under it the recorded property is of another scale
+# the figures of the company that the discount takes
+DISCOUNT_MEASURES = ("nav", "nav_per_share", "net_initial_yield")
 ITEMS = ("fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains")
 KIND_RULE = "kind_rule"
 OTHER_DISTRIBUTIONS = "ifrs-full:PaymentsOfOtherEquityInstruments"
@@ -306,14 +309,24 @@ def _large(minorities: tuple[Decimal, Decimal | None] | None) -> bool:
     return total is None or total <= 0 or abs(others) > MINORITY_LIMIT * total
 
 
+def _too_small(g: Grid, y: int, minorities: tuple[Decimal, Decimal | None] | None) -> bool:
+    """A recorded property of the minorities far below their equity: copied at another scale."""
+    taken = _measure(g, "minority_property", y).value
+    return minorities is not None and taken is not None and taken < MINORITY_FLOOR * abs(minorities[0])
+
+
+def _known_count(g: Grid, y: int, m: mk.Market) -> Decimal | None:
+    """The count of shares of the company, or with none the diluted shares recorded."""
+    known = m.shares.value
+    return _measure(g, "diluted_shares", y).value if known is None else known
+
+
 def _other_scale(g: Grid, y: int, m: mk.Market) -> bool:
     """``nav`` over ``nav_per_share`` is the count the company used. When it is a jump away from the count of
     shares (or, with none, from the diluted shares recorded), one of the two was copied at another scale. The
     step is that of the guard of the count; the count enters no formula."""
     total, per = _measure(g, "nav", y).value, _measure(g, "nav_per_share", y).value
-    known = m.shares.value
-    if known is None:
-        known = _measure(g, "diluted_shares", y).value
+    known = _known_count(g, y, m)
     if total is None or not per or not known:
         return False
     return is_jump(total / per / known)
@@ -364,6 +377,8 @@ def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
     recorded, minorities = g.recorded(MINORITY_PROPERTY, y), _minorities(g, y)
     if not refused and not recorded and _large(minorities):
         refused = "minority_property_not_recorded"
+    elif not refused and recorded and _too_small(g, y, minorities):
+        refused = "minority_property_scale"
     per, yield_ = _measure(g, "nav_per_share", y), _measure(g, "net_initial_yield", y)
     if refused:
         found = {name: missing(name, refused) for name in DISCOUNT_FIGURES}
@@ -379,7 +394,14 @@ def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
             found |= {name: missing(name, m.shares.reason) for name in DISCOUNT_FIGURES[:2]}
     cells = {"nav_per_share": per, "price": m.price, "net_initial_yield": yield_, **found}
     found_block = {"balance_date": g.period_end(y),
-                   "cells": {name: cell.as_dict() for name, cell in cells.items()}}
+                   "cells": {name: cell.as_dict() for name, cell in cells.items()},
+                   "not_recorded": [name for name in DISCOUNT_MEASURES if not g.recorded(name, y)]}
+    if not refused and not _known_count(g, y, m):
+        found_block["scale_unchecked"] = True
+    if not refused and recorded:
+        taken, whole = _measure(g, "minority_property", y).value, _investment_property(g, y).value
+        if whole:
+            found_block["minorities_removed"] = {"amount": str(taken), "share": str(taken / whole)}
     if not refused and not recorded and (minorities is None or minorities[0]):
         # computed with their property inside: the table says so, with what is known of them
         others, equity = minorities or (None, None)

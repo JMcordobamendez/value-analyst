@@ -4,6 +4,7 @@ heading, except the first. The text in English stays out of the note.
 In section 4, «la rentabilidad del capital» is here the yield on the property against the cost of the debt.
 The rows that the general tables say are left out by rule are not looked for, and the `fcf_bridge` and `compare`
 markers are deleted. If the run has no `price_discount` table (the company also develops, or no figure of it exists),
+first look in «Lo que no sé» for the figure it says is missing and record it if the report prints it; only then
 delete the heading, the marker and the paragraph of «Qué descuenta el precio». In «Último periodo» of the summary the change of EBIT holds changes of value: give instead
 the change of the rents (and, if it also develops, of the homes delivered), quoted from the interim report.
 
