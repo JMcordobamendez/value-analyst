@@ -48738,3 +48738,11 @@ old = 'for c, (day, value) in tags.items() if day == end})'
 new = 'for c, (day, value) in tags.items()})'
 tests = ["tests/test_bank_tags.py"]
 note = "within a report only the latest date"
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''if any(p.get("subtracted") and p.get("place") == "unknown" for p in parts):'''
+new = '''if False:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a refund with no line gives no floor'

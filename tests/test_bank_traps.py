@@ -309,3 +309,26 @@ def test_levies_over_the_costs_they_are_said_to_be_in_give_no_negative_ratio():
     g = with_charges(("2,000,000", "in_costs"))
     got = bank.efficiency_without_charges(g, 2025)
     assert (got.value, got.reason) == (None, "charges_over_costs")
+
+
+def refunded(*parts, raw=None):
+    """The levies of 2025 as given; a refund is a part the value subtracts."""
+    entry = record("regulatory_charges", 2025, parts=[(f.lstrip("-") if f else f, p) for f, p in parts])
+    for part, (figure, _) in zip(entry["printed"], parts, strict=True):
+        if figure and figure.startswith("-"):
+            part["subtracted"] = True
+    return bank_grid(entries=[*records(without=(("regulatory_charges", 2025),)), entry], raw=raw)
+
+
+@pytest.mark.parametrize("other", [("4,335", "in_income"), (None, "in_tax")])
+def test_a_refund_with_no_line_is_not_said_to_be_a_floor(other):
+    """Not subtracted from a sum it may belong to, the true ratio would be lower: no «al menos»."""
+    got = bank.efficiency(refunded(other, ("-1,000", "unknown")), 2025)
+    assert (got.value, got.reason) == (None, "refund_place_unknown")
+
+
+def test_a_refund_with_its_line_is_subtracted():
+    plain = bank.efficiency(refunded(("10,000", "separate")), 2025).value
+    less = bank.efficiency(refunded(("10,000", "separate"), ("-4,000", "separate")), 2025)
+    assert less.value < plain and not {bank.AT_LEAST, bank.AT_MOST} & set(less.notes)
+    assert less.value == bank.efficiency(refunded(("6,000", "separate")), 2025).value

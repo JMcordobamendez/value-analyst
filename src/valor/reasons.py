@@ -397,6 +397,9 @@ FAMILIES: tuple[Family, ...] = (
          "pone sobre saldos que lo incluyen", "hay negocio en venta"),
     _gap("charge_place_unknown", "hay un cargo que no se sabe dónde se contabilizó",
          "hay un cargo sin lugar"),
+    _gap("refund_place_unknown",
+         "hay una devolución de un cargo que no se sabe en qué línea está: no se sabe si la ratio sería "
+         "mayor o menor", "hay una devolución sin lugar"),
     _gap("charge_bound_unknown",
          "los gastos superan al margen bruto y falta un cargo que puede estar restado de los ingresos: no se "
          "sabe si la ratio sería mayor o menor", "falta un cargo y no se sabe hacia dónde mueve la ratio"),

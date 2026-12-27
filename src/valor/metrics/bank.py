@@ -204,6 +204,10 @@ def _with_notes(value: Val, *notes: str) -> Val:
 def efficiency(g: Grid, y: int) -> Val:
     """Costs and levies over gross income, wherever each levy was booked."""
     record, by_place, unquantified = _charges(g, y)
+    # a refund that may belong to the sum and is not in it: «al menos» would be on the wrong side
+    parts = (_entry(g, "regulatory_charges", y) or {}).get("printed", ())
+    if any(p.get("subtracted") and p.get("place") == "unknown" for p in parts):
+        return missing(f"efficiency@{y}", "refund_place_unknown")
     income = by_place.get("in_income", Decimal(0))
     added = sum((by_place.get(p, Decimal(0)) for p in CHARGED_TO_RATIO), Decimal(0))
     value = calc(f"efficiency@{y}",
