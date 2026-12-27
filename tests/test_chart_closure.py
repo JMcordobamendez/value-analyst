@@ -176,10 +176,11 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # breaks.py names the lines each accounting standard moves, only to cut a series there.
 # banktags.py takes the day each year closes from the total assets, at the fetch, to read the tags of a
 # bank: no figure of the report comes from it.
+# kinds.py names lines only to rule their rows out for a kind.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
               "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py",
-              "banktags.py")
+              "banktags.py", "kinds.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

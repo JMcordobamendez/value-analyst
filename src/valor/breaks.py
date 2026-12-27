@@ -61,8 +61,8 @@ _IFRS17_INSURER = (
     "net_profit", "net_profit_attrib", "eps_diluted", "equity_attrib", "total_equity", "roe", "float_cost",
     "investment_yield", "insurance_finance_result", "reinsurance_expense", "combined_ratio_base",
     "non_attributable_expenses", "paa_liabilities", "risk_adjustment_confidence",
-    "risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT,
-    *_MINORITIES, *_TOTALS)
+    "risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES,
+    *_TOTALS)
 
 # what it moves in a company with an insurer inside, a bank or any other
 _IFRS17_INSIDE = ("revenue", "gross_income", "operating_costs", "efficiency", "equity_attrib", "total_equity",

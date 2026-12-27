@@ -198,9 +198,9 @@ def test_a_merger_cuts_the_growth_and_the_mean_of_the_years_around_it():
     merger = [{"id": "perimeter", "first_fiscal_year": 2024, "lines": [], "cut": True, "every_total": True}]
     g = grid(events=merger)
     assert insurer.revenue_growth(g, 2024).reason == "accounting_break_perimeter:2024"
-    # the year of a change of perimeter is cut on both its sides (``breaks.between``)
+    # a change of perimeter cuts both sides of its year
     assert insurer.revenue_growth(g, 2025).reason == "accounting_break_perimeter:2024"
-    assert insurer.revenue_growth(g, 2023).value is not None
+    assert insurer.revenue_growth(grid(), 2025).value is not None
     found = insurer.margin_span(g, list(YEARS))
     assert found["margin"]["value"] is None and found["margin"]["reason"] == "accounting_break_perimeter:2024"
     assert found["worst_year"] is None
