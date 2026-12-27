@@ -123,8 +123,8 @@ def record(capsys, root, pdf, *argv, quotes):
     return run(capsys, root, *args)
 
 
-def parts_of_prosegur(capsys, root, pdf):
-    run(capsys, root, "group-part", PSG, "lender", "none", "--pdf", pdf, "--page", "1", "--quote", NO_LENDER)
+def parts_of_prosegur(capsys, root, pdf, lender="none"):
+    run(capsys, root, "group-part", PSG, "lender", lender, "--pdf", pdf, "--page", "1", "--quote", NO_LENDER)
     record(capsys, root, pdf, "--self", "--method", "market", "--shares", "545,026,866@2",
            "--treasury", "12,295,374@2", "--price", "2.60@2", "--adjusted", "356.7@4:millions",
            "--adjusted-name", "EBITA ajustado",
@@ -243,11 +243,15 @@ def test_a_company_with_nothing_recorded_keeps_its_report_byte_for_byte(capsys, 
     assert run(capsys, tmp_path, "report-tables", PLX)["tables"] == first["tables"]
 
 
+# the two judgements a note with the table owes; the second as ``lender unknown`` lets it say without a source
+MARKS_OF_PARTS = "[juicio: partes.valoracion=no_lo_se]\n\n[juicio: limite.financiera_cautiva=no_lo_se]"
+
+
 def note_of_parts(capsys, root, folder):
     """A note with the tables of the run in ``folder`` that passed ``check-note``."""
     note = folder / "note.md"
     note.write_text("{{valor-table:summary_figures}}\n\n### Las partes y lo que paga el precio\n\n"
-                    "{{valor-table:sum_of_parts}}\n", encoding="utf-8")
+                    f"{{{{valor-table:sum_of_parts}}}}\n\n{MARKS_OF_PARTS}\n", encoding="utf-8")
     for command in ("render-note", "check-note"):  # the copy asks for a note that passed
         run(capsys, root, command, str(note), str(folder / "run.json"))
     return note
@@ -255,7 +259,7 @@ def note_of_parts(capsys, root, folder):
 
 def test_a_run_with_parts_can_be_copied_for_the_auditors(capsys, world, tmp_path_factory):
     root, pdf = world
-    parts_of_prosegur(capsys, root, pdf)
+    parts_of_prosegur(capsys, root, pdf, "unknown")
     folder = root / "analysis"  # the copy goes outside the folder of the note
     run(capsys, root, "report-tables", PSG, "--run", str(folder / "run.json"))
     note = note_of_parts(capsys, root, folder)
@@ -316,7 +320,7 @@ def settled_cash(capsys, root):
                                                                           "1,209,462,035"))]))
     theirs = str(make_pdf(root / "cash-own.pdf", [pdf_page("Prosegur Cash", (ISSUED, "1,484,913,487"))]))
     lending = str(make_pdf(root / "lending.pdf", [pdf_page("Segments", (NO_CREDIT, None))]))
-    run(capsys, root, "group-part", PSG, "lender", "none", "--pdf", lending, "--page", "1", "--quote",
+    run(capsys, root, "group-part", PSG, "lender", "unknown", "--pdf", lending, "--page", "1", "--quote",
         NO_CREDIT)
     record(capsys, root, report, "--name", "Prosegur Cash", "--method", "market", "--held", "consolidated",
            "--from", CASH, "--share", "81.45@3", "--shares", f"1,209,462,035@{STAKE}", "--issued",
@@ -352,7 +356,7 @@ def test_the_copy_opens_what_a_part_cites_and_holds_no_path_of_the_analyst(capsy
 def test_an_auditor_saves_a_question_of_the_parts_with_what_it_was_asked(capsys, world, tmp_path_factory,
                                                                          monkeypatch):
     root, pdf = world
-    parts_of_prosegur(capsys, root, pdf)
+    parts_of_prosegur(capsys, root, pdf, "unknown")
     out = tmp_path_factory.mktemp("auditor") / "copy"
     copied(capsys, root, out)
     mine = json.dumps({"thesis": "Una tesis contraria. Sin cifras.", "questions": [
@@ -409,7 +413,7 @@ def test_a_second_document_that_changed_is_not_copied(capsys, world, tmp_path_fa
 def test_the_copy_of_the_auditors_holds_the_pages_of_each_part_and_the_subsidiary(capsys, world,
                                                                                   tmp_path_factory):
     root, pdf = world
-    parts_of_prosegur(capsys, root, pdf)
+    parts_of_prosegur(capsys, root, pdf, "unknown")
     url = subsidiary_report(root)
     out = tmp_path_factory.mktemp("auditor") / "copy"
     made = copied(capsys, root, out)

@@ -195,10 +195,10 @@ No value per share, no total in words, no discount that the table does not print
 
 Mark the paragraph `[juicio: partes.valoracion=<favorable|desfavorable|mixta|no_lo_se>; fuentes: <ids>]`.
 
-The note also needs the judgement on lenders, and the template has no hole for it. Write it once, in the
-paragraph that discusses leverage and EV:
-`[juicio: limite.financiera_cautiva=<material|no_material|no_lo_se>; fuentes: <ids>]`. With no marker,
-`valor check-note` passes and `valor check-delivery` refuses the note at the end.
+The note also needs the judgement on lenders. The template has its sentence under that paragraph, in the same
+subsection: `[juicio: limite.financiera_cautiva=<material|no_material|no_lo_se>; fuentes: <ids>]`. It says what
+section 3 answered. In a note with the table, `valor check-note` refuses a missing one of the two judgements
+(`judgement_missing`), as `valor check-delivery` does.
 
 The `<ids>` are ids of the table of sources. A PDF marked «texto no guardado» there is not a source: store
 the page or document you rely on as `references/research.md` says.

@@ -113,3 +113,17 @@ def test_a_heading_inside_a_fence_is_not_the_heading_of_the_parts(fence):
     assert "parts_heading_missing" in findings(f"{fence}text\n{HEADING}\n", run_with())  # never closed
     assert "parts_heading_missing" not in findings(f"{fence}\ncode\n{fence}\n\n{HEADING}\n", run_with())
     assert "parts_heading_missing" not in findings(f"<!--\n{fence}\n-->\n{HEADING}\n", run_with())
+
+
+@pytest.mark.parametrize("key", ["partes.valoracion", "limite.financiera_cautiva"])
+def test_check_note_says_which_judgement_of_the_parts_the_table_lacks(key):
+    table = "<!-- valor-table:sum_of_parts -->\n| a |\n<!-- /valor-table:sum_of_parts -->\n"
+
+    def missing(text, run):
+        return [f.message for f in check_note(text, run).findings if f.code == "judgement_missing"]
+
+    assert any(key in m for m in missing(f"{HEADING}\n\n{table}", run_with()))
+    assert any(key in m for m in missing(f"{table}<!-- [juicio: {key}=no_lo_se] -->\n", run_with()))
+    assert not any(key in m for m in missing(f"{table}[juicio: {key}=no_lo_se]\n", run_with()))
+    assert missing(f"{HEADING}\n\nTexto.\n", run_with()) == []  # no table: nothing to judge yet
+    assert missing(table, without_parts()) == []
