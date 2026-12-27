@@ -16,7 +16,7 @@ from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 from valor.kinds import SPECS
-from valor.labels import labels_es
+from valor.labels import labels_es, measure_labels_es
 from valor.marks import NO_VALUE
 
 UNTRANSLATED = "motivo del motor: `{code}`"
@@ -662,7 +662,7 @@ def name_es(name: str) -> str:
         return f"{name_es(base[:-4])} en euros"
     if base.endswith("_prior"):
         return f"{name_es(base[:-6])} del periodo anterior"
-    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base)
+    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base) or measure_labels_es().get(base)
     if found and bracket and period.startswith("ltm]"):
         return f"{found} (últimos doce meses)"
     return found or base

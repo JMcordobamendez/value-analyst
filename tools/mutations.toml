@@ -47170,8 +47170,8 @@ note = "a bank records the parent company's figure"
 [[mutation]]
 task = "fin-7"
 file = "src/valor/printed.py"
-old = 'needed = {*definition.qualifiers, *kind_spec(kind).qualifiers}'
-new = 'needed = {*definition.qualifiers}'
+old = 'taken = {*definition.qualifiers, *kind_spec(kind).qualifiers}'
+new = 'taken = {*definition.qualifiers}'
 tests = ["tests/test_printed_qualifiers.py"]
 note = "a bank's figure needs no perimeter"
 
@@ -47578,8 +47578,8 @@ note = "IFRS 17 does not cut the tangible book of a bank with an insurer inside"
 [[mutation]]
 task = "fin-11"
 file = "src/valor/breaks.py"
-old = '"investment_yield", *_ON_EQUITY, *_ON_PROFIT)'
-new = '"investment_yield", *_ON_PROFIT)'
+old = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT)'
+new = '"risk_adjustment_service_change", "valuation_adjustments", *_ON_PROFIT)'
 tests = ["tests/test_breaks.py"]
 note = "IFRS 17 does not cut the tangible book of an insurer"
 
@@ -47613,3 +47613,67 @@ old = '"group": group_of(definition, kind), "label_es"'
 new = '"group": definition.group, "label_es"'
 tests = ["tests/test_printed_shared.py"]
 note = "the run files a record under the group of a general company"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "if basis == \"gross\" and why is None:"
+new = "if False:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a gross figure of past claims says why it is not net (B)"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "if basis == \"net\" and why is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a net figure of past claims has no reason to give for being gross"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "needed = set() if absent else taken"
+new = "needed = taken"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a record that says there is no figure needs no qualifier"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "stray := sorted(given.keys() - taken - set(definition.optional_qualifiers))"
+new = "stray := sorted(given.keys() - needed - set(definition.optional_qualifiers))"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "an absent record that says its perimeter is not refused"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/printed.py"
+old = "qualifiers or {}, absent=effect == \"absent\")"
+new = "qualifiers or {})"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "the command tells the qualifiers that the record is an absent one"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/reasons.py"
+old = "or DERIVED_NAMES_ES.get(base) or measure_labels_es().get(base)"
+new = "or DERIVED_NAMES_ES.get(base)"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "no gap names a measure of a bank or an insurer by its id"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/labels.py"
+old = "if m[\"group\"] not in plain or m.get(\"groups\")}"
+new = "}"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "the measures of the other companies print as they did, ids included"
+
+[[mutation]]
+task = "ins-3"
+file = "src/valor/breaks.py"
+old = "\"non_attributable_expenses\", \"paa_liabilities\", \"risk_adjustment_confidence\","
+new = "\"non_attributable_expenses\", \"risk_adjustment_confidence\","
+tests = ["tests/test_breaks.py"]
+note = "a measure that IFRS 17 brought is cut at 2021/2022 in an insurer"

@@ -140,23 +140,37 @@ GROUPS = {
                "share_repurchases"],
     "value": ["nav", "nav_per_share", "minority_property", "net_initial_yield", "diluted_shares", "occupancy",
               "development_inventory", "order_book", "insurance_liabilities", "hybrid_capital",
-              "shares_outstanding"]}
+              "shares_outstanding"],
+    "underwriting": ["insurance_service_expenses", "insurance_service_result", "reinsurance_result",
+                     "reinsurance_assets", "insurance_assets", "reinsurance_liabilities", "paa_liabilities",
+                     "non_attributable_expenses", "insurance_finance_result", "combined_ratio",
+                     "reinsurance_expense", "combined_ratio_base", "loss_ratio", "expense_ratio",
+                     "gross_written_premiums"],
+    "reserves": ["past_claims_estimate", "risk_adjustment_confidence", "risk_adjustment_service_change"],
+    "capital": ["invested_assets", "investment_result", "solvency_ratio", "own_funds", "solvency_requirement",
+                "solvency_ratio_unadjusted", "scr_deferred_tax_adjustment", "valuation_adjustments"]}
 # read by the check that accepts a bank or an insurer, which the plan of each kind writes
 READ_LATER = {"insurance_liabilities"}
+# read by a later task of the insurers plan (the block or the tables of an insurer), which empties this set
+READ_LATER |= {m for group in ("underwriting", "reserves", "capital") for m in GROUPS[group]}
 DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
-           "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo"}
+           "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo",
+           "combined_ratio"}
 # the terms that take the profit to the FFO (spec of 2026-12-27), besides the two of the operating result
 FFO_EFFECTS = ["impairments", "financial_value_change", "tax_on_adjustments", "jv_adjustments",
                "minority_adjustments", "hybrid_coupon", "trading_margin"]
 EFFECTS = {"fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains",
-           "development_one_off_sales", *FFO_EFFECTS}
-FRACTIONS = {"average_debt_cost", "ltv", "occupancy", "development_margin", "net_initial_yield"}
+           "development_one_off_sales", *FFO_EFFECTS,
+           "past_claims_estimate", "risk_adjustment_service_change"}
+FRACTIONS = {"average_debt_cost", "ltv", "occupancy", "development_margin", "net_initial_yield",
+             "combined_ratio", "loss_ratio", "expense_ratio", "risk_adjustment_confidence", "solvency_ratio",
+             "solvency_ratio_unadjusted"}
 
 
-def test_the_catalogue_is_the_39_measures_of_the_specs():
+def test_the_catalogue_is_the_65_measures_of_the_specs():
     found = catalogue()
-    assert len(found) == 39 and sorted(found) == sorted(m for group in GROUPS.values() for m in group)
+    assert len(found) == 65 and sorted(found) == sorted(m for group in GROUPS.values() for m in group)
     for group, ids in GROUPS.items():
         assert [m for m, d in found.items() if d.group == group] == ids
     assert {m for m, d in found.items() if d.needs_definition} == DEFINED
@@ -172,7 +186,8 @@ def test_the_catalogue_is_the_39_measures_of_the_specs():
 def test_every_measure_of_the_catalogue_is_read_by_the_code():
     src = Path(printed.__file__).parent
     readers = [src / "metrics" / "real_estate.py", src / "metrics" / "blocks.py", src / "metrics" / "ffo.py",
-               src / "report.py", src / "keyfigures.py", src / "metrics" / "equity.py"]
+               src / "report.py", src / "keyfigures.py", src / "metrics" / "equity.py",
+               src / "metrics" / "insurer.py"]
     code = "".join(p.read_text(encoding="utf-8") for p in readers if p.is_file())
     assert [m for m in catalogue() if m not in READ_LATER and f'"{m}"' not in code] == []
 
@@ -565,7 +580,8 @@ def margin(**changes):
 def test_the_measures_that_can_be_below_zero():
     assert {m.id for m in catalogue().values() if m.negative} == {
         "company_net_debt", "epra_earnings", "rent_result", "development_result", "development_margin",
-        "company_ffo"}
+        "company_ffo", "insurance_service_result", "reinsurance_result", "insurance_finance_result",
+        "investment_result", "valuation_adjustments"}
 
 
 @pytest.mark.parametrize("measure", FFO_EFFECTS)

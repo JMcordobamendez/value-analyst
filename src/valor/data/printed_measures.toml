@@ -25,6 +25,62 @@ help = "what the figure leaves out, in one line"
 kind = "text"
 label_es = "excluye: {value}"
 
+[[qualifier]]
+id = "reinsurance"
+help = "net, costs, gross or unknown: how the reinsurance is in the figure"
+kind = "choice"
+label_es = "{value}"
+choices = { net = "neto de reaseguro en los dos lados", costs = "reaseguro solo en los costes", gross = "bruto de reaseguro", unknown = "reaseguro: no se sabe" }
+
+[[qualifier]]
+id = "discounted"
+help = "yes, no or unknown: whether the claims are discounted"
+kind = "choice"
+label_es = "{value}"
+choices = { yes = "con descuento", no = "sin descuento", unknown = "descuento: no se sabe" }
+
+[[qualifier]]
+id = "accounts"
+help = "ifrs17, ifrs4 or local: the accounts the figure is built on"
+kind = "choice"
+label_es = "{value}"
+choices = { ifrs17 = "cuentas NIIF 17", ifrs4 = "norma antigua (NIIF 4)", local = "norma local" }
+
+[[qualifier]]
+id = "denominator"
+help = "accounts, own or unknown: what the ratio is divided by"
+kind = "choice"
+label_es = "{value}"
+choices = { accounts = "dividido por los ingresos de las cuentas", own = "denominador propio", unknown = "denominador: no se sabe" }
+
+[[qualifier]]
+id = "other_expenses"
+help = "in, out or unknown: the costs outside the service result"
+kind = "choice"
+label_es = "{value}"
+choices = { in = "con los otros gastos", out = "sin los otros gastos", unknown = "otros gastos: no se sabe" }
+
+[[qualifier]]
+id = "reinsurers_part"
+help = "not_given or sign_unproved: why a figure is before reinsurance"
+kind = "choice"
+label_es = "{value}"
+choices = { not_given = "la empresa no da la parte del reaseguro", sign_unproved = "los signos de la tabla de reaseguro no se pueden comprobar" }
+
+[[qualifier]]
+id = "model"
+help = "standard, standard_usp, partial or internal: the model of the requirement"
+kind = "choice"
+label_es = "{value}"
+choices = { standard = "fórmula estándar", standard_usp = "fórmula estándar con parámetros propios", partial = "modelo interno parcial", internal = "modelo interno" }
+
+[[qualifier]]
+id = "rates"
+help = "excluded or joined: whether the line holds the effect of a change of rates"
+kind = "choice"
+label_es = "{value}"
+choices = { excluded = "solo intereses", joined = "intereses y cambios de tipos juntos" }
+
 [[measure]]
 id = "total_debt"
 label_es = "Deuda financiera total"
@@ -415,3 +471,307 @@ effect = false
 absent = true
 read_by = "metric payout"
 scope = "paid in the year under a programme to reduce capital or return cash; not for staff, a liquidity contract or trading; of a mixed programme, only what was paid for those two ends, if the split is printed"
+
+# An insurer's own figures (spec of insurers, B).
+[[measure]]
+id = "insurance_service_expenses"
+label_es = "Gastos del servicio de seguro"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+read_by = "metric underwriting_result"
+scope = "insurance service expenses of the contracts issued; typed as a positive figure when the account shows it as a cost"
+
+[[measure]]
+id = "insurance_service_result"
+label_es = "Resultado del servicio de seguro"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+negative = true
+read_by = "metric underwriting_result"
+scope = "as printed, before or after reinsurance: the identity of the four figures says which"
+
+[[measure]]
+id = "reinsurance_result"
+label_es = "Resultado del reaseguro"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+negative = true
+absent = true
+signed_parts = true
+read_by = "metric underwriting_result"
+scope = "income less expense of the reinsurance held, without its finance result; + raises the result of the insurer"
+
+[[measure]]
+id = "reinsurance_assets"
+label_es = "Activos por reaseguro"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric float"
+scope = "the whole balance sheet total of the reinsurance held that is an asset"
+
+[[measure]]
+id = "insurance_assets"
+label_es = "Activos por contratos de seguro"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric float"
+scope = "the whole balance sheet total of the insurance contracts that are assets"
+
+[[measure]]
+id = "reinsurance_liabilities"
+label_es = "Pasivos por reaseguro"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric float"
+scope = "the whole balance sheet total of the reinsurance held that is a liability"
+
+[[measure]]
+id = "paa_liabilities"
+label_es = "Pasivos por seguro medidos con el método de asignación de la prima"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+read_by = "the check of an insurer"
+scope = "of the insurance contract liabilities, those measured under the premium allocation approach, every portfolio added"
+
+[[measure]]
+id = "non_attributable_expenses"
+label_es = "Gastos de asegurar fuera del resultado del servicio"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric underwriting_margin_after_other"
+scope = "costs of insuring outside the service expenses, less the amortisation of bought customer relations; not the costs of the holding company"
+
+[[measure]]
+id = "insurance_finance_result"
+label_es = "Intereses de los pasivos por seguro en resultados"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+negative = true
+signed_parts = true
+qualifiers = ["rates"]
+read_by = "metric float_cost"
+scope = "in profit and loss, net of reinsurance; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined"
+
+[[measure]]
+id = "combined_ratio"
+label_es = "Ratio combinado según la empresa"
+unit = "fraction"
+group = "underwriting"
+needs_definition = true
+effect = false
+maximum = 300
+qualifiers = ["reinsurance", "discounted", "accounts", "denominator", "other_expenses"]
+optional_qualifiers = ["excludes"]
+read_by = "first page row 6; the check against the three definitions"
+scope = "as printed, with its own definition"
+
+[[measure]]
+id = "reinsurance_expense"
+label_es = "Primas cedidas al reaseguro"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+absent = true
+read_by = "the check of the combined ratio"
+scope = "the cost of the reinsurance held in the year, as a positive figure"
+
+[[measure]]
+id = "combined_ratio_base"
+label_es = "Denominador del ratio combinado de la empresa"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+read_by = "the check of the combined ratio"
+scope = "only when the company divides by a figure that is not in its accounts"
+
+[[measure]]
+id = "loss_ratio"
+label_es = "Ratio de siniestralidad según la empresa"
+unit = "fraction"
+group = "underwriting"
+needs_definition = false
+effect = false
+maximum = 300
+read_by = "the table by year"
+scope = "the part of the printed combined ratio; both add up to it"
+optional_qualifiers = ["reinsurance", "discounted", "accounts", "denominator", "other_expenses"]
+
+[[measure]]
+id = "expense_ratio"
+label_es = "Ratio de gastos según la empresa"
+unit = "fraction"
+group = "underwriting"
+needs_definition = false
+effect = false
+read_by = "the table by year"
+scope = "the part of the printed combined ratio; both add up to it"
+optional_qualifiers = ["reinsurance", "discounted", "accounts", "denominator", "other_expenses"]
+
+[[measure]]
+id = "gross_written_premiums"
+label_es = "Primas devengadas brutas"
+unit = "money"
+group = "underwriting"
+needs_definition = false
+effect = false
+read_by = "metric written_premiums_growth"
+scope = "gross written premiums, before reinsurance"
+
+[[measure]]
+id = "past_claims_estimate"
+label_es = "Cambio de la estimación de siniestros de años anteriores"
+unit = "money"
+group = "reserves"
+needs_definition = false
+effect = true
+absent = true
+signed_parts = true
+qualifiers = ["reinsurance"]
+optional_qualifiers = ["reinsurers_part"]
+choices = { reinsurance = { net = "neto de reaseguro", gross = "antes de reaseguro" } }
+read_by = "metric past_claims_points"
+scope = "change of the estimate without the risk adjustment; its effect raises or lowers the result of the year; absent only when the page shows there was none, which counts as zero: a change the report does not give is not recorded"
+
+[[measure]]
+id = "risk_adjustment_confidence"
+label_es = "Nivel de confianza del ajuste por riesgo"
+unit = "fraction"
+group = "reserves"
+needs_definition = false
+effect = false
+read_by = "the sentence on the confidence level"
+scope = "IFRS 17 §119, at the close of each year"
+
+[[measure]]
+id = "risk_adjustment_service_change"
+label_es = "Cambio del ajuste por riesgo en el resultado"
+unit = "money"
+group = "reserves"
+needs_definition = false
+effect = true
+absent = true
+signed_parts = true
+read_by = "the table by year"
+scope = "the whole risk adjustment column within the insurance service expenses; absent only when the page shows there is none"
+
+[[measure]]
+id = "invested_assets"
+label_es = "Inversiones"
+unit = "money"
+group = "capital"
+needs_definition = false
+effect = false
+read_by = "metric investment_yield"
+scope = "investments of the company; not receivables nor unit-linked; deposits only if the investment result has their interest"
+
+[[measure]]
+id = "investment_result"
+label_es = "Resultado de las inversiones"
+unit = "money"
+group = "capital"
+needs_definition = false
+effect = false
+negative = true
+read_by = "metric investment_yield"
+scope = "before the interest on the insurance liabilities"
+
+[[measure]]
+id = "solvency_ratio"
+label_es = "Ratio de solvencia"
+unit = "fraction"
+group = "capital"
+needs_definition = false
+effect = false
+maximum = 1000
+qualifiers = ["perimeter", "model", "as_of"]
+solo = true
+as_of_close = true
+read_by = "first page row 10"
+scope = "eligible own funds over the solvency capital requirement, at the close of the year; solo is the listed company's own figure, never a subsidiary's"
+
+[[measure]]
+id = "own_funds"
+label_es = "Fondos propios admisibles de Solvencia II"
+unit = "money"
+group = "capital"
+needs_definition = false
+effect = false
+qualifiers = ["perimeter", "model", "as_of"]
+solo = true
+as_of_close = true
+read_by = "metric solvency_without_deferred_tax"
+scope = "eligible own funds to cover the solvency capital requirement"
+
+[[measure]]
+id = "solvency_requirement"
+label_es = "Capital de solvencia obligatorio"
+unit = "money"
+group = "capital"
+needs_definition = false
+effect = false
+qualifiers = ["perimeter", "model", "as_of"]
+solo = true
+as_of_close = true
+read_by = "metric solvency_without_deferred_tax"
+scope = "the SCR, not the minimum capital"
+
+[[measure]]
+id = "solvency_ratio_unadjusted"
+label_es = "Ratio de solvencia sin medidas transitorias ni de ajuste"
+unit = "fraction"
+group = "capital"
+needs_definition = false
+effect = false
+maximum = 1000
+absent = true
+qualifiers = ["perimeter", "model", "as_of"]
+solo = true
+as_of_close = true
+read_by = "the sentence on the measures"
+scope = "without transitionals, volatility or matching adjustment; absent when the company uses none of them"
+
+[[measure]]
+id = "scr_deferred_tax_adjustment"
+label_es = "Impuestos diferidos que restan del capital obligatorio"
+unit = "money"
+group = "capital"
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric solvency_without_deferred_tax"
+scope = "what the deferred taxes take off the SCR, as a positive figure"
+
+[[measure]]
+id = "valuation_adjustments"
+label_es = "Plusvalías y minusvalías no llevadas a resultados dentro del patrimonio"
+unit = "money"
+group = "capital"
+needs_definition = false
+effect = false
+negative = true
+read_by = "the line under the first page"
+scope = "accumulated other comprehensive income of investments and insurance liabilities"

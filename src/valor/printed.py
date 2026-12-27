@@ -89,7 +89,7 @@ class MeasureDef:
     id: str
     label_es: str
     unit: str  # "money" | "fraction" | "shares" | "per_share"
-    group: str  # "debt" | "result" | "value"
+    group: str  # one of the groups of a kind (``valor.kinds``)
     needs_definition: bool
     effect: bool
     read_by: str
@@ -161,10 +161,26 @@ def _is_date(text: str) -> bool:
         return False
 
 
-def _qualified(definition: MeasureDef, kind: str, given: Mapping[str, str]) -> dict[str, str]:
-    """The qualifiers of a record, checked, in the order of the catalogue."""
-    needed = {*definition.qualifiers, *kind_spec(kind).qualifiers}
-    if stray := sorted(given.keys() - needed - set(definition.optional_qualifiers)):
+def _check_reinsurers_part(given: Mapping[str, str]) -> None:
+    """A figure before reinsurance says why it is not after it; a net one has nothing to explain."""
+    basis, why = given.get("reinsurance"), given.get("reinsurers_part")
+    if basis == "gross" and why is None:
+        raise PrintedMeasureError("printed_measure_no_qualifier",
+                                  "past_claims_estimate needs --reinsurers-part not_given|sign_unproved "
+                                  "with --reinsurance gross")
+    if basis == "net" and why is not None:
+        raise _usage("--reinsurers-part goes with --reinsurance gross")
+
+
+def _qualified(definition: MeasureDef, kind: str, given: Mapping[str, str], *,
+               absent: bool = False) -> dict[str, str]:
+    """The qualifiers of a record, checked, in the order of the catalogue. A record that says there is no
+    figure needs none: there is nothing to qualify; the ones it gives are checked all the same."""
+    taken = {*definition.qualifiers, *kind_spec(kind).qualifiers}
+    needed = set() if absent else taken
+    if definition.id == "past_claims_estimate" and not absent:
+        _check_reinsurers_part(given)
+    if stray := sorted(given.keys() - taken - set(definition.optional_qualifiers)):
         raise _usage(f"{qualifier_defs()[stray[0]].option} is not of {definition.id}")
     out = {}
     for ident, qualifier in qualifier_defs().items():
@@ -600,7 +616,7 @@ def add_printed_measure(
             raise _usage("--at-most is of total_leases, with --page and --scale, in place of --value")
         value = at_most
 
-    said = _qualified(found, kind, qualifiers or {})
+    said = _qualified(found, kind, qualifiers or {}, absent=effect == "absent")
 
     # the figure and its pages
     scaled = found.unit in ("money", "shares")
