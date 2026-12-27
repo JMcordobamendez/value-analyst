@@ -12,13 +12,16 @@ retrospective adoption becomes an event of the basis register, so that an averag
 balance is on the old basis carries M.
 
 A change of ``perimeter`` (a merger, a purchase or a sale) of a bank or an insurer is read the same way. It
-has no method: it names the other company, a company may have several, and it cuts every total of its year.
+has no method: it names the other company, a company may have several, and it cuts every total
+of its year from the year before and from the year after. It counts only while the company, or its candidate,
+is of a kind that takes it.
 """
 
 from __future__ import annotations
 
 import re
 import sqlite3
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
@@ -27,7 +30,9 @@ from typing import Any
 from valor.breaks import PERIMETER
 from valor.citations import Source, verify
 from valor.documents import normalise_for_match
+from valor.kinds import record_kind
 from valor.kinds import spec as kind_spec
+from valor.realestate import kind_in
 from valor.store import Company, Store
 
 # The fiscal years an adoption can fall in (early adoption: 2017; a year that starts in 2018 and ends in
@@ -71,6 +76,14 @@ NOT_MATERIAL = re.compile(
     r"\bnot\s+(?:have\s+)?(?:a\s+)?(?:material|significant)\s+(?:effect|impact|change|adjustment|difference)"
     r"|\bno\s+(?:material|significant)\s+(?:effect|impact|change|adjustment|difference)"
     r"|\bnot\s+(?:be\s+)?materially\b|\b(?:was|were|is|are)\s+not\s+material\b|\bimmaterial\b", re.I)
+# What says nothing of which company it is: articles, the words that join a name, and legal forms, each as
+# its letters alone («S.A.» is ``sa``). A name needs a word more.
+NOT_A_NAME = frozenset(
+    "the an el la los las un una unos unas le les il lo gli der die das den dem ein eine os as um uma els "
+    "of and de del du des da do di y e et und "
+    "sa sau sad sl slu slne sc sca sccl scoop se spa srl sapa sarl sas sasu sgps ag kg kgaa gmbh nv bv plc "
+    "ltd limited inc incorporated corp corporation co company llc llp lp ab as asa aps oy oyj cv rl sab "
+    "sociedad societe societa sociedade anonima anonyme anonimo limitada limitee responsabilidad".split())
 DENIAL = re.compile(r"\b(?:not|no|never|neither|nor|without|unless|if|would|could)\b|n't", re.I)
 CLAUSE_END = re.compile(r"[.;:]")
 
@@ -196,12 +209,17 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     try:
         with store.transaction() as db:
+            if taken := _taken(store, company_id, event, first_fiscal_year, name):
+                of = f"{event} of {taken.other_name!r}" if taken.other_name else event
+                raise ReadingError("reading_exists", f"there is already a reading of {of} in "
+                                   f"{taken.first_fiscal_year} for this company: remove it first (`valor "
+                                   f"basis-reading remove {taken.id}`)")
             cur = db.execute(
                 """INSERT INTO basis_reading (company_id, event, first_fiscal_year, method, document,
                        section, quote, reason, created_at, other_name) VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (company_id, event, first_fiscal_year, method, document, section.strip(),
                  " ".join(quote.split()), reason.strip(), stamp, name))
-    except sqlite3.IntegrityError as exc:
+    except sqlite3.IntegrityError as exc:  # another process wrote it since
         raise ReadingError("reading_exists", f"there is already a reading of {event} for this company: "
                                              "remove it first (`valor basis-reading remove <id>`)") from exc
     assert cur.lastrowid is not None
@@ -217,11 +235,37 @@ def _perimeter_name(kind: str, name: str | None, method: str | None, quote: str)
     if not name or method is not None:
         raise ReadingError("usage", "a reading of the perimeter has --name (the other company or business) "
                                     "and no --method")
-    # whole words: «ING» is not named by «during»
-    if not re.search(rf"(?<!\w){re.escape(normalise_for_match(name))}(?!\w)", normalise_for_match(quote)):
+    if not _is_a_name(name):
+        raise ReadingError("reading_quote_name", f"{name!r} names no company: give the name of the other "
+                                                 "company or business, not an article, a letter or a legal "
+                                                 "form")
+    # whole words: «ING» is not named by «during», nor «M» by «M&G» or «Duero» by «España-Duero»
+    if not re.search(rf"(?<![\w&-]){re.escape(normalise_for_match(name))}(?![\w&-])",
+                     normalise_for_match(quote)):
         raise ReadingError("reading_quote_name", f"the quotation does not name {name!r}: quote the sentence "
                                                  "that says what was merged, bought or sold")
     return name
+
+
+def _is_a_name(name: str) -> bool:
+    """Has it a word of two letters or more that is no article and no legal form?"""
+    plain = unicodedata.normalize("NFD", name.casefold())  # an accent is then a mark apart, and no letter
+    words = ("".join(c for c in word if c.isalpha()) for word in plain.split())
+    return any(len(word) >= 2 and word not in NOT_A_NAME for word in words)
+
+
+def _taken(store: Store, company_id: str, event: str, year: int, name: str | None) -> BasisReading | None:
+    """The reading in force that a new one would repeat: of its event or, for the perimeter, of the same year
+    and name in any letters (the index of the store folds only those without an accent)."""
+    for r in readings_for(store, company_id):
+        same = r.first_fiscal_year == year and _folded(r.other_name) == _folded(name)
+        if r.event == event and (event != PERIMETER or same):
+            return r
+    return None
+
+
+def _folded(name: str | None) -> str:
+    return unicodedata.normalize("NFC", (name or "").casefold())
 
 
 def _filed_in_time(filed: str | None, first_fiscal_year: int) -> bool:
@@ -296,9 +340,18 @@ def basis_events_of(readings: list[BasisReading]) -> list[dict[str, Any]]:
     return out
 
 
+def that_count(company: Company, readings: list[BasisReading]) -> list[BasisReading]:
+    """The readings that count for the company as it is now: one of the perimeter stays recorded, and cuts
+    nothing, when the company or its candidate is no longer of a kind that takes it."""
+    kind = kind_in(company)
+    takes = kind_spec(record_kind(kind.kind, kind.candidate)).takes_perimeter
+    return [r for r in readings if takes or r.event != PERIMETER]
+
+
 def with_readings(company: Company, readings: list[BasisReading]) -> Company:
     """The company with the events of its readings added to its basis register (an event the tags
     already showed is not added twice)."""
+    readings = that_count(company, readings)
     detail = dict(company.detail or {})
     events = list(detail.get("basis_events", ()))
     known = {e["id"] for e in events}

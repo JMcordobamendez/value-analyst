@@ -3,6 +3,7 @@ answer is a gap or a note, never a zero."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal as D
 
 import pytest
@@ -395,13 +396,18 @@ def test_no_growth_of_a_book_that_ends_below_zero():
     assert bank.SERIES["tbv_per_share"](g, 2025).value < 0
 
 
-def insured(years, *, inside=True):
+def insured(years, *, inside=True, new=(2021, 2023)):
     """A bank with round figures and no hybrid, with an insurer inside or without one."""
     chart = {"total_assets": [D(1000)] * len(years), "total_equity": [D(100)] * len(years),
              "goodwill": [D(1)] * len(years), "net_profit_attrib": [D(10)] * len(years)}
     entries = [record(m, year, absent=True) for year in years for m in ("hybrid_capital", "hybrid_coupon")]
     entries += [record("net_interest_income", year, thousands=1) for year in years]
-    return Grid(facts_of(chart, years=years), kind=BANK, printed=printed(*entries),
+    # the first year is read in its own report, on the old standard; the later ones in one on the new
+    before, after = (f"r{y}" for y in new)
+    facts = [replace(f, document=before if f.fiscal_year <= new[0] else after)
+             for f in facts_of(chart, years=years)]
+    entries = [{**e, "pdf_sha256": before if e["fiscal_year"] <= new[0] else after} for e in entries]
+    return Grid(facts, kind=BANK, printed=printed(*entries), reports={before: new[0], after: new[1]},
                 conditions=("insurer_inside",) if inside else ())
 
 
@@ -413,7 +419,7 @@ def test_ifrs17_with_an_insurer_inside_gaps_the_return_and_both_its_parts():
 
 
 def test_ifrs18_does_not_move_the_assets():
-    assert bank.net_interest_on_assets(insured([2025, 2026, 2027]), 2026).value is not None
+    assert bank.net_interest_on_assets(insured([2025, 2026, 2027], new=(2025, 2027)), 2026).value is not None
 
 
 @pytest.mark.parametrize("name", ["cost_of_risk", "net_interest_on_assets"])

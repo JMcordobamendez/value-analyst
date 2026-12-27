@@ -18,7 +18,7 @@ Record nothing in these cases:
 - A property company: its net asset value is its sum of the parts.
 - A fund (the report calls it an alternative investment fund, a UCITS or an investment trust, a manager
   outside the group runs it for a fee, or holders redeem at net asset value): stop, as with any fund.
-- A holding (most of its value is stakes in other companies): the engine does not take it yet. Tell Josemi.
+- A holding, by the test of step 2 of `SKILL.md`: the engine does not take it yet. Tell Josemi.
 - A company that files with the SEC (US GAAP or a 20-F): the engine takes no parts of it.
 - Segments that are one business in several countries, or no part with a value from outside.
 
@@ -65,19 +65,58 @@ The `limite.financiera_cautiva` of the note says the same: `none` goes with `no_
   price may tell another date, an average or «at the date of exercise» (`group_part_date_not_close`). If one
   row gives the price of two dates, quote the figure alone, add a second `--quote` with the header that
   names the close, and say in `--reason` which column is the close. The engine cannot tell the columns.
-- `--treasury`: the own shares, taken off `--shares`.
+- `--treasury`: the own shares, taken off `--shares`. When the report says there are none, `--treasury 0`
+  with the passage that prints the 0. Without `--treasury` a closing line says that they were not recorded.
 - A company with several classes of shares prints its market value: `--value <N>` instead of `--shares`,
   `--treasury` and `--price`.
 - A price in pence is `<N>@<page>:pence` with `--currency GBP`. A price or a `--value` in another currency
-  than the accounts takes `--currency <code>`.
+  than the accounts takes `--currency <code>`. A quoted price or `--value` whose currency is another («USD»,
+  «US$», «$», «£», «CHF», «US dollars», «dólares», «pounds sterling») is refused
+  (`group_part_price_currency`). So is one with no currency of its own beside it in a quotation that names
+  several.
 
 ## 5. Each part
 
-One command per part:
+One command per part, with `--method market|appraised|stated|book` and
+`--held consolidated|associate|financial|property`.
 
-    valor group-part <company> --name "<as the report calls it>" --fiscal-year <Y> \
-        --method market|appraised|stated|book --held consolidated|associate|financial|property \
-        --pdf <report.pdf> --page <N> --quote "<passage>" --reason "<why>" <the options below>
+`--scale <units|thousands|millions|billions>` is compulsory when the command has `--value`, `--carrying`,
+`--group-goodwill` or `--adjusted`.
+
+A listed stake that is not consolidated:
+
+    valor group-part <company> --name "<name>" --fiscal-year <Y> --method market --held associate \
+        --shares <N> --price <N> --carrying <N> --scale <units|thousands|millions|billions> \
+        --pdf <report.pdf> --page <N> --quote "<shares>" --quote "<price>" --quote "<carrying>" --reason "<why>"
+
+A consolidated subsidiary (below, «How it is held»):
+
+    valor group-part <company> --name "<subsidiary name>" --fiscal-year <Y> --method market \
+        --held consolidated --from <subsidiary> --issued <N> --price <N> --share <N> --group-goodwill <N> \
+        --scale <units|thousands|millions|billions> --pdf <report.pdf> --page <N> --quote "<issued>" \
+        --quote "<price>" --quote "<stake>" --quote "<goodwill>" --reason "<why>"
+
+A property with an appraisal:
+
+    valor group-part <company> --name "<property>" --fiscal-year <Y> --method appraised --held property \
+        --line <investment_property|plant|unknown> --value <N> --carrying <N> \
+        --scale <units|thousands|millions|billions> --definition "<passage>" --definition-page <N> \
+        --pdf <report.pdf> --page <N> --quote "<value>" --quote "<carrying>" --reason "<why>"
+
+A fair value of the audited accounts:
+
+    valor group-part <company> --name "<stake>" --fiscal-year <Y> --method stated --held financial \
+        --line <noncurrent|liquid|current|unknown> --value <N> --carrying <N> \
+        --scale <units|thousands|millions|billions> --definition "<passage>" --definition-page <N> \
+        --pdf <report.pdf> --page <N> --quote "<value>" --quote "<carrying>" --reason "<why>"
+
+A part with no value from outside, kept at its book value (it never changes the sum):
+
+    valor group-part <company> --name "<book name>" --fiscal-year <Y> --method book --held associate \
+        --carrying <N> --scale <units|thousands|millions|billions> --pdf <report.pdf> --page <N> \
+        --quote "<carrying>" --reason "<why>"
+
+With `--held financial` or `--held property`, `book` takes `--line` too.
 
 How it is valued:
 
@@ -88,10 +127,11 @@ How it is valued:
 - `--method appraised`: property valued by an independent appraiser.
 - `--method stated`: a fair value that the audited accounts give for that day, when there is no price for
   those same shares.
-- `--method book`: the name and `--carrying`, nothing else. It never changes the sum.
 - `appraised` and `stated` take `--value`, `--definition "<passage>"` and `--definition-page <N>`: a passage
   of five words or more that says who valued it and how, not the quotation of the figure.
 - Value in use of an impairment test and «strategic value» are not a value (`group_part_value_in_use`).
+- A header with two dates over one row: as for the price of section 4, quote the figure alone, add the header
+  that names the close in a second `--quote`, and say the column in `--reason`.
 
 Never record: a multiple, a discounted cash flow, a sum of the parts or a target of an analyst, a figure of
 the press, a target of management.
@@ -99,6 +139,9 @@ the press, a target of management.
 How it is held:
 
 - `--held consolidated`: `--from <subsidiary> --share <N>`, and no `--carrying`.
+  - `--share` is the share of the capital, not of the votes.
+  - A subsidiary held for sale whose debt, cash and result have already left the lines of the group is not
+    taken with `--from`: they would be taken off a second time.
   - The subsidiary is listed and already stored (fetched, or imported from its PDF), with the same closing
     date and currency. `--name` is its name.
   - One of `--group-goodwill <N>`, the goodwill the group carries for it (note of goodwill), or
@@ -108,12 +151,20 @@ How it is held:
   - A subsidiary of a subsidiary: record only the upper one. With both, its assets are taken off twice.
 - `--held associate`, `--held financial` or `--held property`: `--carrying <N>`, what the balance sheet has
   for it. `--less <N>` takes a printed amount off that.
+- What a `--from` subsidiary holds is the group's only through it: its value holds it already, so record no
+  part of its own. By the equity method, the engine takes what the subsidiary has off what the group has, and
+  refuses a part that does not fit in the rest (`group_part_too_large`). In the financial assets and the
+  property it does not refuse, since what the subsidiary has there may be with another company of the group
+  (a loan to the parent): a closing line says that the part could be the subsidiary's. Check it. Where the subsidiary's
+  accounts give no figure for that line, the part is accepted and a closing line says that it could be the
+  subsidiary's: check it in the subsidiary's report.
 - With `--held financial`, also `--line noncurrent|liquid|current|unknown`: the line of the balance sheet
   where the stake is. The note of financial assets says it. `liquid`: among the deposits and securities
   that the net debt takes off (`marketable_current`, `liquid_investments`). `current`: the other current
   financial assets.
 - With `--held property`, also `--line investment_property|plant|unknown`.
 - `unknown` is the last resort: it may leave the net debt, and with it what the price pays, without a figure.
+  `current` or `noncurrent` with no figure for that line in the accounts counts as `unknown`.
 
 When they apply:
 
@@ -131,10 +182,13 @@ The answer of `valor group-part` when it refuses, and what to do:
 - `page_figure_not_quoted`, `page_quote_not_on_page`: copy the passage again from that page.
   `page_no_text_layer`: the page is a scan; leave the part out.
 - `group_part_date_not_close`: see section 4. The same rule holds for a value.
+- `group_part_price_currency`: the price or the value is quoted in another currency than the record's. Give
+  the `--currency` of that figure. The table converts it at the rate of the close.
 - `group_part_figures_disagree`: two printed figures do not agree. Read them again.
 - `group_part_shares_against_stake`: the shares over the shares issued are not the stake. One of the three
   is of another part.
-- `group_part_too_large`: it does not fit in its balance sheet line. Check `--line`, `--held` and the scale.
+- `group_part_too_large`: it does not fit in its balance sheet line, once what the `--from` subsidiaries
+  have there is taken off. Check `--line`, `--held` and the scale, and whether it is a subsidiary's own.
 - `group_part_exists`: it is already recorded.
 - `group_part_pdf_of_another_company`: `--pdf` is the report of another company.
 - `shares_under_two_names`: the report prints that number of shares under another name too. Get the part's
@@ -150,7 +204,9 @@ The answer of `valor group-part` when it refuses, and what to do:
 - `stale_data`: fetch the company again.
 - `usage`: the message says which option is missing or too many.
 
-To undo a part: `valor group-part <company> remove <id>`. The `id` is in the answer and in `group_parts`.
+To undo a part (the `id` is in the answer and in `group_parts`):
+
+    valor group-part <company> remove <id>
 
 ## 7. Debt and leases of each company
 
@@ -159,13 +215,17 @@ debt or the leases of one of them are not tagged, record `total_debt` or `total_
 `<Y>` with `valor printed-measure`, as `references/printed-measures.md` says. A gap that says «en la filial»
 is of that subsidiary, any other of the company. That command types its figures with no mark of thousands
 (`2646812`), unlike `valor group-part`. Never record `total_leases` where the accounts tag the lease lines.
-Any other gap of the table is «no lo sé»: leave it.
+A part in another currency whose rate is not stored closes with `valor fx <CCY>`, then `valor report-tables`
+again. Any other gap of the table is «no lo sé»: leave it.
 
 ## 8. The note
 
     valor report-tables <company> --run <run file>
 
-It makes the table `sum_of_parts`. After any record or removal, run it again. No table: nothing is valued for
+It makes the table `sum_of_parts`. After any record or removal, run it again. `valor render-note` does not
+write again a table the note already holds, and `valor check-note` then answers `table_changed`: put
+`{{valor-table:sum_of_parts}}` back in place of the old block and render again. After a removal see also
+step 1 of section 5 of `references/interrogation.md`. No table: nothing is valued for
 `<Y>`; take the subsection out of the note.
 
 In section 4, under «### Las partes y lo que paga el precio», put the table and one paragraph: what the price
@@ -176,15 +236,22 @@ the table prints the times, `{{valor:parts.times}}`. When it prints a discount i
 table prints the discount; the times, only when it does not. Each value is printed with its unit («M EUR»,
 «10,0x»): write no «millones» and no «veces» after it.
 
+A cell with «—» is never cited: say in words that the figure is not known, with the reason its footnote gives,
+and take it to «Lo que no sé».
+
 No value per share, no total in words, no discount that the table does not print, no middle figure
 (`references/writing.md`).
 
-Mark the paragraph `[juicio: partes.valoracion=<favorable|desfavorable|mixta|no_lo_se>; fuentes: <ids>]`.
+Mark the paragraph `[juicio: partes.valoracion=<favorable|desfavorable|mixta|no_lo_se>; fuentes: <ids>]`. It
+judges how far the outside values can be relied on, never the price (`references/research.md`, section 4).
+When every value is one the company declares itself (method `stated`), `favorable` carries the qualifier:
+`[juicio: partes.valoracion=favorable; fuentes: <ids>; según la empresa]` (`judgement_company_only`).
 
-The note also needs the judgement on lenders, and the template has no hole for it. Write it once, in the
-paragraph that discusses leverage and EV:
-`[juicio: limite.financiera_cautiva=<material|no_material|no_lo_se>; fuentes: <ids>]`. With no marker,
-`valor check-note` passes and `valor check-delivery` refuses the note at the end.
+The note also needs the judgement on lenders. The template has its sentence under that paragraph, in the same
+subsection: `[juicio: limite.financiera_cautiva=<no_material|no_lo_se>; fuentes: <ids>]`. It says what
+section 3 answered (with a material lender there are no parts), and it goes there only. In a note with the table, `valor check-note` refuses a
+missing one of the two judgements
+(`judgement_missing`), as `valor check-delivery` does.
 
 The `<ids>` are ids of the table of sources. A PDF marked «texto no guardado» there is not a source: store
 the page or document you rely on as `references/research.md` says.

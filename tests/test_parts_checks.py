@@ -901,7 +901,7 @@ def world(tmp_path):
     s = Store(data / "valor.sqlite")
     chart = load_us_gaap()[0]
     esef = {"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
-            "mapping_version": load_ifrs(chart)[1].version}
+            "mapping_version": load_ifrs(chart)[1].version, "insurance_tags": {}}
     s.upsert_company(Company(LEI, "Holder", ticker="HOLD", currency="EUR", accounting_standard="ifrs-full",
                              detail=esef))
     s.replace_facts(LEI, Source.ESEF_XBRL, big())

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
+from valor.breaks import BREAKS
 from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
 from valor.labels import labels_es
 from valor.marks import NO_VALUE
@@ -349,6 +350,7 @@ FAMILIES: tuple[Family, ...] = (
     _note("xbrl_lag:", "el último informe aún no está en los datos XBRL", shown=False),
     _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
     _note("assumed_zero:", "tratada como 0", shown=False),
+    _note("part_zero_of_subsidiary:", "una línea de una filial que cuenta como 0", shown=False),
     # ---- property owners and mixed companies (realestate.py, metrics/real_estate.py, printed.py)
     _gap("total_debt_not_recorded", "falta la deuda financiera total de esa fecha o "
          "ejercicio: no se ha copiado del informe"),
@@ -459,7 +461,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("dividends_paid_not_answered", "faltan los dividendos pagados a los accionistas en el año",
          "faltan los dividendos pagados"),
     _gap("minorities_not_tagged", "el patrimonio total y el de los accionistas no coinciden y los socios "
-         "minoritarios no están etiquetados: no se toman como cero", "los minoritarios no están etiquetados"),
+         "minoritarios no están etiquetados: no se toman como cero. Si otra partida del informe recoge la "
+         "diferencia, se puede clasificar a mano como minoritarios",
+         "los minoritarios no están etiquetados: se puede clasificar a mano como minoritarios la partida que "
+         "recoja la diferencia, si el informe la etiqueta"),
     _gap("minorities_profit_not_tagged",
          "el balance muestra socios minoritarios y el informe no etiqueta su parte del resultado: no se "
          "toma como cero", "falta el resultado de los minoritarios"),
@@ -907,6 +912,15 @@ _HISTORY = (
     (re.compile(r"^\w+_window(\d+)$"), "la ventana pide {0} años y la historia guardada es más corta"),
 )
 _NON_CONTIGUOUS = re.compile(r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$")
+# the changes of ``valor.breaks``, as a footnote names them; a perimeter keeps its family sentence
+STANDARDS = {
+    "ifrs9": "NIIF 9, en el deterioro de los préstamos",
+    "ifrs17": "NIIF 17, que sustituye a la NIIF 4 en los contratos de seguro y reexpresa el año anterior",
+    "crr3": "las nuevas reglas de capital, en los activos ponderados por riesgo",
+    "ifrs18": "NIIF 18, en la presentación de la cuenta de resultados",
+    "solvency2_review": "la revisión de Solvencia II"}
+_BREAK = re.compile(r"^accounting_break_(\w+):(\d{4})$")
+_NO_OPENING = re.compile(r"^first_year_of_standard:(\d{4}):(\w+)$")  # the mean of two closing balances
 _DENOMINATOR = re.compile(r"^denominator<=0:(\w+)$")
 _COMPONENT_UNUSABLE = re.compile(r"^component_unusable:(\w+)$")
 _FILING_MISSING = re.compile(r"^filing_missing:[^@]+@(\d{4})$")
@@ -920,6 +934,22 @@ UNPRINTED_LINES = {"wc_change_tagged": "la cifra con la que se comprueba la vari
 
 def _lines(raw: str) -> str:
     return " y ".join(UNPRINTED_LINES.get(part) or f"«{name_es(part)}»" for part in raw.split("+"))
+
+
+def _standard_change(code: str) -> str | None:
+    """One sentence for each change of standard, with the year it was adopted, whatever the figure and the
+    year of the cell: one footnote in a table. ``None`` for any other code."""
+    if found := _BREAK.match(code):
+        break_id = found[1]
+    elif found := _NO_OPENING.match(code):
+        break_id = found[2]
+    else:
+        return None
+    if break_id not in STANDARDS:  # a change of perimeter keeps its family sentence
+        return None
+    year = next(b.adopted_year for table in BREAKS.values() for b in table if b.id == break_id)
+    return (f"en {year} cambia la norma contable ({STANDARDS[break_id]}): no se comparan ni se mezclan "
+            "cifras de la norma anterior y de la nueva")
 
 
 def cell_text(code: str, *, nested: bool = False, dated: bool = False,
@@ -938,6 +968,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         if kind == "input_not_meaningful":  # the inside already says it is not meaningful
             text, inner_years = cell_text(inner or "", nested=True, dated=dated or bool(years))
             return text + (" en {years}" if years else ""), years or inner_years
+        if inner and _standard_change(inner):  # the figure is there: the change is why it is not used
+            return _standard_change(inner), ()
         head = "falta " + _lines(names) + (" del balance intermedio" if interim else "")
         if not inner:
             return head + (" de {years}" if years else ""), years
@@ -948,6 +980,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
     if code.startswith("no_average:"):  # the two balances are there: the mean is what cannot be done
         text, years = cell_text(code.partition(":")[2], nested=True, dated=dated)
         return f"no se puede hacer la media con el año anterior: {text}", years
+    if said := _standard_change(code):
+        return said, ()
     if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
         inner, _, name = code.partition(":")[2].partition("||")
         text, years = cell_text(inner, nested=True, dated=dated)
