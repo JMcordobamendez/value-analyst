@@ -18,8 +18,15 @@ LINES = ("Cargos regulatorios en ingresos 29,5 millones",
          "Ratio de cobertura 243,5 %",
          "Importe bruto 203, reaseguro (46), y 46 del año anterior",
          "Resultado de cobertura 12 y (30) millones",
-         "Resultado de cobertura 30, (10) y (20) millones")
-PAGE = Page(title="Cifras", years=None, note=NOTE, rows=tuple((line, None, None) for line in LINES))
+         "Resultado de cobertura 30, (10) y (20) millones",
+         "Importe de 5 y en autocartera 20 millones",
+         "Ajuste de 30, (10) y (20) millones",
+         "Ajuste de 20 millones y en autocartera 20 millones")
+
+
+def page_of(lines):
+    return Page(title="Cifras", years=None, note=NOTE, rows=tuple((line, None, None) for line in lines))
+PAGE = page_of(LINES)
 INCOME, COSTS = "Cargos regulatorios en ingresos 29,5", "Cargos regulatorios en gastos 4,0"
 
 

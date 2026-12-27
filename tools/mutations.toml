@@ -47066,22 +47066,6 @@ note = "two figures of the shares issued are added up"
 [[mutation]]
 task = "fin-5"
 file = "src/valor/printed.py"
-old = 'if part.place != TREASURY and len(_printed_signs('
-new = 'if False and len(_printed_signs('
-tests = ["tests/test_printed_places.py"]
-note = "a figure quoted with both signs takes one in silence"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'total is not None and total < 0 and not (found.effect'
-new = 'total is not None and False and not (found.effect'
-tests = ["tests/test_printed_places.py"]
-note = "a measure that cannot be below zero keeps a negative sum of signed parts"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
 old = 'total = total.copy_abs()  # --effect says which way it goes'
 new = 'pass  # --effect says which way it goes'
 tests = ["tests/test_printed_places.py"]
@@ -47222,3 +47206,75 @@ old = '+ (f"{said}, " if said else "") + f"PDF p. {pages}")'
 new = '+ f"PDF p. {pages}")'
 tests = ["tests/test_printed_qualifiers.py"]
 note = "the judge is not told what the figure is of"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if len(read) != 1 or None in read:'
+new = 'if None in read:'
+tests = ["tests/test_printed_places.py"]
+note = "a figure quoted with both signs takes one in silence"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if summed and total < 0 and not (found.negative or turns):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a measure that cannot be below zero keeps a negative sum of signed parts"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if len(read) != 1 or None in read:'
+new = 'if len(read) != 1:'
+tests = ["tests/test_printed_places.py"]
+note = "a sign that cannot be told is taken as none"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if dash and before[:dash.start()].rstrip().endswith(tuple("0123456789%)")):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a dash after a number is taken as a minus"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if opened and closed and not before[:opened.start()].rstrip().endswith("-"):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a figure in brackets with its unit is added"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'elif dash and not NEAR[1].match(folded, end):'
+new = 'elif False:'
+tests = ["tests/test_printed_places.py"]
+note = "a figure after a spaced dash is added"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'elif NEAR[0].search(before) or NEAR[1].match(folded, end):'
+new = 'elif False:'
+tests = ["tests/test_printed_places.py"]
+note = "a figure beside an unknown bracket or dash is added"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if summed and total == 0 and not (found.zero or found.negative):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "parts keep a zero where the measure takes none"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if k not in unsaid or v != unsaid[k]}'
+new = 'if k != "subtracted" or v}'
+tests = ["tests/test_parts_record.py"]
+note = "a record of today says it has no place"

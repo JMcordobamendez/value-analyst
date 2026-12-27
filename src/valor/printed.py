@@ -73,6 +73,15 @@ MINUS = re.compile(r"(?<![^\s(\[])[-\u2010-\u2015\u2212](?=\d)")
 # what a folded quotation prints around a negative figure: a minus glued before it, or its parentheses
 SIGNED = re.compile(r"(?<![^\s(\[])-[€$£]?$")
 OPENED, CLOSED = re.compile(r"\(\s?[€$£]?\s?$"), re.compile(r"\s?%?\s?\)")
+# A part of ``signed_parts`` is added or subtracted as it is printed, so its sign is read only from the forms
+# that leave no doubt, on a folded quotation (every dash is "-" there): a dash before it, or brackets round it
+# with its unit or currency. Any other dash or bracket next to it is refused.
+CURRENCY = r"(?:€|\$|£|EUR|USD|GBP|CHF)"
+UNIT = (rf"(?:(?:millones|millón|miles|mil|millions?|thousands?|billions?|mn|bn|[mMk]€?|%)"
+        rf"(?: (?:de )?(?:euros|{CURRENCY}))?|(?:de )?euros|{CURRENCY}m?)")
+DASHED = re.compile(rf"(?<![^\s(€$£])-(?: ?{CURRENCY})? ?$")
+BRACKETED = re.compile(rf"(?<!\S)\( ?(?:{CURRENCY} ?)?$"), re.compile(rf" ?(?:{UNIT})? ?\)")
+NEAR = re.compile(rf"[-(\[] ?(?:{CURRENCY} ?)?$"), re.compile(rf" ?(?:{UNIT})? ?[-)\]]")
 
 
 @dataclass(frozen=True)
@@ -471,19 +480,46 @@ def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -
 def _printed_signs(figure: str, quotes: Sequence[str], marks: Collection[str]) -> set[bool]:
     """How the figure is printed in the quotations: ``True`` for a printing with a minus before it or in
     parentheses, ``False`` for one without."""
-    wanted = Decimal(figure.replace(",", ""))
     printings = []
+    for folded, start, end in _printings(figure, quotes, marks):
+        before = folded[:start]
+        opened, closed = OPENED.search(before), CLOSED.match(folded, end)
+        # a quotation that starts or ends between a figure and its bracket does not hide it
+        starts, ends = not before.strip(" €$£"), not folded[end:].strip(" %")
+        printings.append(bool(SIGNED.search(before) or (opened and (closed or ends)) or (closed and starts)))
+    return set(printings)
+
+
+def _printings(figure: str, quotes: Sequence[str], marks: Collection[str]) -> Iterator[tuple[str, int, int]]:
+    """Where the quotations print the figure: the folded quotation, and where the figure starts and ends."""
+    wanted = Decimal(figure.replace(",", ""))
     for quote in quotes:
         folded = fold(quote)
         for start, end, values in figure_runs(MINUS.sub("(", folded), marks):  # as long as the folded one
             if wanted in values:
-                before = folded[:start]
-                opened, closed = OPENED.search(before), CLOSED.match(folded, end)
-                # a quotation that starts or ends between a figure and its bracket does not hide it
-                starts, ends = not before.strip(" €$£"), not folded[end:].strip(" %")
-                printings.append(bool(SIGNED.search(before) or (opened and (closed or ends))
-                                      or (closed and starts)))
-    return set(printings)
+                yield folded, start, end
+
+
+def _certain_signs(figure: str, quotes: Sequence[str], marks: Collection[str]) -> set[bool | None]:
+    """As ``_printed_signs``, for a part that is added with its sign: ``None`` for a printing whose sign
+    cannot be told."""
+    signs: set[bool | None] = set()
+    for folded, start, end in _printings(figure, quotes, marks):
+        before = folded[:start]
+        opened, closed = BRACKETED[0].search(before), BRACKETED[1].match(folded, end)
+        dash = DASHED.search(before)
+        # after a number a dash may be a minus, a subtraction, a range or the next column
+        if dash and before[:dash.start()].rstrip().endswith(tuple("0123456789%)")):
+            dash = None
+        if opened and closed and not before[:opened.start()].rstrip().endswith("-"):
+            signs.add(True)
+        elif dash and not NEAR[1].match(folded, end):
+            signs.add(True)
+        elif NEAR[0].search(before) or NEAR[1].match(folded, end):
+            signs.add(None)
+        else:
+            signs.add(False)
+    return signs
 
 
 def add_printed_measure(
@@ -641,13 +677,18 @@ def add_printed_measure(
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
             added = [below for f, below in zip(figures, signs, strict=True) if f.place != TREASURY]
             if parts and found.signed_parts:
+                signs = []
                 for part in figures:
-                    if part.place != TREASURY and len(_printed_signs(part.figure, held[part.page],
-                                                                     marks[part.page])) > 1:
+                    read = ({False} if part.place == TREASURY
+                            else _certain_signs(part.figure, held[part.page], marks[part.page]))
+                    if len(read) != 1 or None in read:
+                        why = ("is quoted both with and without a minus" if read == {True, False} else
+                               "has next to it a dash or a bracket that may or may not be a minus")
                         raise PrintedMeasureError(
                             "printed_measure_negative",
-                            f"{part.figure} is quoted both with and without a minus, so its sign cannot be "
-                            "told: quote a narrower passage, one that prints it once")
+                            f"{part.figure} {why}, so its sign cannot be told: quote a narrower passage, one "
+                            "that prints it as - N or (N), or with neither")
+                    signs.append(True in read)
                 total = _value(found, figures, signs)
             elif parts and any(added) and not all(added):
                 raise PrintedMeasureError("printed_measure_negative",
@@ -681,18 +722,23 @@ def add_printed_measure(
                                   f"fiscal year {fiscal_year} is not stored for this company (stored: "
                                   f"{', '.join(map(str, years))})")
 
-    if parts and found.signed_parts and total is not None and total < 0 and not (found.effect
-                                                                                or found.negative):
+    # parts that are subtracted can leave nothing, or less than nothing (shares have their own words below)
+    summed = bool(parts) and found.unit != "shares" and (
+        found.signed_parts or any(f.place == TREASURY for f in figures))
+    turns = found.signed_parts and found.effect  # the size is kept, and --effect says which way it goes
+    if summed and total < 0 and not (found.negative or turns):
         raise PrintedMeasureError("printed_measure_negative",
                                   f"the parts add up to less than zero and {measure} cannot be below zero")
+    if summed and total == 0 and found.effect:
+        raise _usage("the parts add up to nothing: that is --effect absent")
+    if summed and total == 0 and not (found.zero or found.negative):
+        raise _usage("the parts add up to nothing: a figure is more than 0")
     if parts:  # as the value holds each one; the size kept with an effect turns a sum below zero round
         turned = found.signed_parts and found.effect is True and total < 0
         figures = [replace(f, subtracted=(f.place == TREASURY or (found.signed_parts and below)) != turned)
                    for f, below in zip(figures, signs, strict=True)]
-    if parts and found.signed_parts and found.effect and total is not None:
+    if parts and turns:
         total = total.copy_abs()  # --effect says which way it goes
-        if total == 0:
-            raise _usage("the parts add up to nothing: that is --effect absent")
     if found.unit == "shares" and total is not None and total <= 0:
         raise _usage("the treasury shares are not fewer than the shares issued")
     close = Grid(list(facts), basis_events).period_end(fiscal_year)
