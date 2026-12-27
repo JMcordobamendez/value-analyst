@@ -297,3 +297,14 @@ def test_a_good_sentence_of_the_second_review_passes(text):
 @pytest.mark.parametrize(("code", "text"), SECOND_BAD)
 def test_a_bad_sentence_of_the_second_review_is_caught(code, text):
     assert codes(text) == [code]
+
+
+def test_only_the_first_mention_of_a_section_says_the_basis():
+    assert codes(f"## 1. Negocio\n\n{FULL}\n\nDespués el ratio combinado fue del 90 %.") == []
+
+
+def test_the_year_of_an_anchor_is_read_where_the_reader_sees_no_comment():
+    text = (f"Las primas crecieron de {anchor('metric.insurer_revenue', 2021, '4.000 millones')} a "
+            f"{anchor('metric.insurer_revenue', 2025, '5.200 millones')}.\n")
+    found = check_note(text, {"kind": {"kind": "insurer"}}).findings
+    assert [f.code for f in found if f.rule == 8] == [GROWTH]
