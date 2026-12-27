@@ -3773,20 +3773,38 @@ git commit -m "feat: the bad loans and the capital of a bank, and its block"
 
 ## Task 5: The check that accepts a candidate
 
+**Where to start.** On the commit of Task 4c, over `claude/banks-task-3` with `claude/base`,
+`claude/base-lane-a`, `claude/base-lane-b`, `claude/base-task-12`, `claude/base-task-9`,
+`claude/banks-tasks-1-2`, `claude/banks-register` and `claude/banks-note-rule`: that is where it was tried.
+`claude/base-cuts` was left out: it conflicts with `claude/base-task-12` in `breaks.py` and `calc.py`, which is
+for the base to settle. On that merge, before any of this plan's tasks,
+`test_every_command_and_option_the_skill_names_exists` already fails (`printed-measures.md` names
+`check-note --absent`): not this task's, and it must be green before Task 14.
+
+**Decided here.**
+
+- **The check goes into the table the base shares**, `kinds.KIND_CHECKS` (`cli.KIND_CHECKS` is the same
+  object): `reasons` reads it to tell a candidate that it can answer. Rebinding the name in `cli` would leave
+  «esta versión todavía no analiza bancos» said of a bank that is analysed.
+- **Two tests of the base clear that table first.** They test the door of a kind whose check is not written
+  (`tests/test_kind_cli.py`, `tests/test_kind_pending.py`), and there is none for banks any more.
+- **The six commands that run the check declare its two errors**: the five that compute figures and
+  `group-part`, which asks for the figures of the company before anything.
+
 **Files:**
 - Modify: `plugin/skills/value-analyst/contract.toml`
 - Create: `src/valor/bank.py`
 - Modify: `src/valor/cli.py`
 - Test (create): `tests/test_bank_check.py`
 - Test (create): `tests/test_bank_cli.py`
+- Test (modify): `tests/test_kind_cli.py`
 - Test (modify): `tests/test_kind_pending.py`
 - Modify: `tools/mutations.toml` (rows `bank-5`)
 
 **Interfaces:**
-- Consumes: `metrics.bank.figure`, `cli.KIND_CHECKS`, `cli._facts`, `realestate.kind_in`.
+- Consumes: `metrics.bank.figure`, `kinds.KIND_CHECKS`, `cli._facts`, `realestate.kind_in`, `equity.grid_raw`.
 - Produces: `bank.check(g: Grid) -> list[str]` (what is missing, in Spanish; empty accepts), `bank.Refused`
-  with `code` `kind_not_ready` or `bank_with_insurer`; `cli.KIND_CHECKS["bank"]`. Nothing is written to the
-  store.
+  with `code` `kind_not_ready` or `bank_with_insurer`; `KIND_CHECKS[BANK]`. Nothing is written to the store.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -3914,14 +3932,29 @@ def test_a_candidate_bank_is_told_what_its_check_lacks(capsys, tmp_path, monkeyp
     assert "dos ejercicios de cuentas" in out["message"], out  # the check ran: one year of accounts
 ```
 
+Modify `tests/test_kind_cli.py`:
+
+```diff
+@@ -99,6 +99,8 @@ def test_a_bank_stays_out_of_scope_with_and_without_the_kind(capsys, tmp_path, o
+ @pytest.mark.parametrize("kind", ["bank", "insurer"])
+ def test_an_open_financial_kind_is_stored_as_a_candidate_and_kept(capsys, tmp_path, monkeypatch, kind):
+     monkeypatch.setattr(kinds, "NOT_READY", frozenset())
++    for written in list(cli.KIND_CHECKS):  # first as a kind whose check is not written
++        monkeypatch.delitem(cli.KIND_CHECKS, written)
+     property_company(tmp_path, owned=5, inventories=0)
+     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 12: it lends")
+     assert code == 0, out
+```
+
 Modify `tests/test_kind_pending.py`:
 
 ```diff
-@@ -21,6 +21,7 @@ FIGURES = [("metrics", LEI), ("latest", LEI), ("graham", LEI), ("compare", LEI,
+@@ -24,6 +24,8 @@ FIGURES = [("metrics", LEI), ("latest", LEI), ("graham", LEI), ("compare", LEI,
  def candidate(request, capsys, tmp_path, monkeypatch):
      """(data directory, kind) of a company a person has just named."""
      monkeypatch.setattr(kinds, "NOT_READY", frozenset())
-+    monkeypatch.setattr(cli, "KIND_CHECKS", {})  # the door alone, as for a kind whose check is not written
++    for written in list(cli.KIND_CHECKS):  # the door alone, as for a kind whose check is not written
++        monkeypatch.delitem(cli.KIND_CHECKS, written)
      property_company(tmp_path, owned=5, inventories=0)
      code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", request.param, "--kind-reason", "p. 12")
      assert code == 0, out
@@ -3929,7 +3962,7 @@ Modify `tests/test_kind_pending.py`:
 
 - [ ] **Step 2: Run them and see them fail**
 
-Run: `$T tests/test_bank_check.py tests/test_bank_cli.py tests/test_kind_pending.py`
+Run: `$T tests/test_bank_check.py tests/test_bank_cli.py tests/test_kind_pending.py tests/test_kind_cli.py`
 
 Expected: FAIL at collection, `ImportError: cannot import name 'bank' from 'valor'`.
 
@@ -4024,7 +4057,7 @@ def check(g: Grid) -> list[str]:
 Modify `src/valor/cli.py`:
 
 ```diff
-@@ -23,7 +23,7 @@ from urllib.parse import unquote, urlsplit
+@@ -24,7 +24,7 @@ from urllib.parse import unquote, urlsplit
  
  import valor.fx as fx
  import valor.quote as market
@@ -4033,16 +4066,15 @@ Modify `src/valor/cli.py`:
  from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
  from valor.auditcollect import audit_collect
  from valor.auditcopy import AuditCopyError, audit_copy
-@@ -583,7 +583,19 @@ def _analysable(ctx: Context, ref: str) -> Company:
+@@ -596,6 +596,21 @@ def _analysable(ctx: Context, ref: str) -> Company:
+ KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = kinds.KIND_CHECKS
  
- # What a candidate bank or insurer still has to answer: the plan of each kind puts its check here. It takes
- # the company as ``_analysable`` gives it and says what is missing, in Spanish; nothing missing accepts it.
--KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = {}
+ 
 +def _check_bank(ctx: Context, company: Company) -> list[str]:
 +    """What a candidate bank still has to answer: the four figures and the two closings (``valor.bank``)."""
 +    detail = company.detail or {}
 +    g = Grid(_facts(ctx, company), detail.get("basis_events", ()),
-+             kind=replace(kind_in(company), kind="bank", candidate=None),
++             kind=replace(kind_in(company), kind=kinds.BANK, candidate=None),
 +             printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
 +    try:
 +        return bank.check(g)
@@ -4050,19 +4082,39 @@ Modify `src/valor/cli.py`:
 +        raise CliError(exc.code, str(exc)) from exc
 +
 +
-+KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = {"bank": _check_bank}
- 
- 
++KIND_CHECKS[kinds.BANK] = _check_bank
++
++
  def _answered(ctx: Context, company: Company) -> Company:
+     """The company as figures may be computed for it: a candidate bank or insurer has none until its check
+     misses nothing, and then it is of that kind."""
 ```
 
 Modify `plugin/skills/value-analyst/contract.toml`:
 
 ```diff
-@@ -97,31 +97,31 @@ errors = ["fx_failed", "usage"]
+@@ -75,7 +75,7 @@ reads = ["id", "fiscal_year", "name", "value", "amounts", "next"]
+ errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_not_for_kind",
+           "parts_not_for_sec_filer", "group_part_negative", "group_part_definition_not_text",
+           "group_part_pdf_of_another_company", "group_part_from_financial", "ambiguous", "not_fetched",
+-          "bank_check_pending", "insurer_check_pending",
++          "bank_check_pending", "kind_not_ready", "bank_with_insurer", "insurer_check_pending",
+           "kind_undecided", "group_part_exists", "group_part_not_found", "group_part_year_not_stored",
+           "group_part_currency", "group_part_date_not_close", "group_part_figures_disagree",
+           "group_part_value_in_use", "group_part_too_large", "page_unreadable", "page_no_text_layer",
+@@ -83,7 +83,7 @@ errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_
+           "group_part_shares_against_stake", "group_part_from_not_stored", "group_part_from_other_date",
+           "group_part_from_other_currency",
+           "group_part_settled_without_group", "group_part_settled_by_other_company"]
+-modules = ["parts.py", "pagequote.py", "kinds.py"]
++modules = ["bank.py", "parts.py", "pagequote.py", "kinds.py"]
+ 
+ [commands.quote]
+ reads = ["quote.status", "quote.detail.reason", "hint"]
+@@ -98,31 +98,31 @@ errors = ["fx_failed", "usage"]
  reads = ["series", "averages", "stability", "counts", "market", "market.shares", "fcf_cash_means",
           "fcf_contrast", "fcf_contrast.apart", "fcf_contrast.shown", "fcf_contrast.pair",
-          "fcf_contrast.last5.years", "fcf_contrast.last3.years"]
+          "fcf_contrast.last5.years", "fcf_contrast.last3.years", "warnings"]
 -errors = ["not_fetched", "stale_data", "ambiguous", "usage", "bank_check_pending", "insurer_check_pending"]
 -modules = ["kinds.py"]
 +errors = ["not_fetched", "stale_data", "ambiguous", "usage", "bank_check_pending", "kind_not_ready", "bank_with_insurer", "insurer_check_pending"]
@@ -4105,9 +4157,9 @@ Modify `plugin/skills/value-analyst/contract.toml`:
 
 - [ ] **Step 5: Run the tests and ruff**
 
-Run: `$T tests/test_bank_check.py tests/test_bank_cli.py tests/test_kind_pending.py tests/test_skill_contract.py tests/test_printed.py tests/test_kinds.py tests/test_no_raw_codes.py && .venv/bin/ruff check src tests`
+Run: `$T tests/test_bank_check.py tests/test_bank_cli.py tests/test_kind_pending.py tests/test_kind_cli.py tests/test_skill_contract.py tests/test_kinds.py tests/test_reasons.py tests/test_printed.py tests/test_printed_cli.py tests/test_no_raw_codes.py tests/test_no_commands_printed.py && .venv/bin/ruff check src tests`
 
-Expected: PASS.
+Expected: PASS, but for the failure named above if the base still has it; ruff clean.
 
 - [ ] **Step 6: Mutation rows**
 
@@ -4120,7 +4172,7 @@ file = "src/valor/bank.py"
 old = 'if len(g.years) < 2:'
 new = 'if len(g.years) < 1:'
 tests = ["tests/test_bank_check.py"]
-note = "two years of accounts"
+note = 'two years of accounts'
 
 [[mutation]]
 task = "bank-5"
@@ -4128,7 +4180,7 @@ file = "src/valor/bank.py"
 old = '("insurance_liabilities", last)]'
 new = ']'
 tests = ["tests/test_bank_check.py"]
-note = "insurance not answered is pending, never zero"
+note = 'insurance not answered is pending, never zero'
 
 [[mutation]]
 task = "bank-5"
@@ -4136,7 +4188,7 @@ file = "src/valor/bank.py"
 old = 'if assets is None or assets <= 0:'
 new = 'if False:'
 tests = ["tests/test_bank_check.py"]
-note = "no total of assets is pending"
+note = 'no total of assets is pending'
 
 [[mutation]]
 task = "bank-5"
@@ -4144,7 +4196,7 @@ file = "src/valor/bank.py"
 old = 'if insurance > INSURANCE_NEVER:'
 new = 'if False:'
 tests = ["tests/test_bank_check.py"]
-note = "bank with insurer over 15 %"
+note = 'bank with insurer over 15 %'
 
 [[mutation]]
 task = "bank-5"
@@ -4152,7 +4204,7 @@ file = "src/valor/bank.py"
 old = 'if insurance > INSURANCE_LATER:'
 new = 'if False:'
 tests = ["tests/test_bank_check.py"]
-note = "insurer inside over 3 %"
+note = 'insurer inside over 3 %'
 
 [[mutation]]
 task = "bank-5"
@@ -4160,7 +4212,7 @@ file = "src/valor/bank.py"
 old = 'if loans < LOANS_SHARE:'
 new = 'if False:'
 tests = ["tests/test_bank_check.py"]
-note = "loans 40 % of assets"
+note = 'loans 40 % of assets'
 
 [[mutation]]
 task = "bank-5"
@@ -4168,7 +4220,7 @@ file = "src/valor/bank.py"
 old = 'if min(values["gross_income", y] for y in (before, last)) <= 0:'
 new = 'if False:'
 tests = ["tests/test_bank_check.py"]
-note = "gross income not positive"
+note = 'gross income not positive'
 
 [[mutation]]
 task = "bank-5"
@@ -4176,18 +4228,28 @@ file = "src/valor/bank.py"
 old = 'if (interest := sum(shares) / 2) < INTEREST_SHARE:'
 new = 'if (interest := max(shares)) < INTEREST_SHARE:'
 tests = ["tests/test_bank_check.py"]
-note = "mean of two years"
+note = 'mean of two years'
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/cli.py"
+old = '''KIND_CHECKS[kinds.BANK] = _check_bank
+'''
+new = '''pass
+'''
+tests = ["tests/test_bank_cli.py"]
+note = 'the check of a bank is in the table of the kinds'
 ```
 
-Run: `.venv/bin/python tools/mutate.py --task bank-5`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python tools/mutate.py --task bank-5`
 
-Expected: 8 of 8 rows KILLED.
+Expected: 9 of 9 rows KILLED.
 
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src plugin tests tools/mutations.toml
-git commit -m "feat: a candidate bank is checked before any figure is computed"
+git add src tests plugin tools/mutations.toml
+git commit -m "feat: the check that accepts a candidate bank"
 ```
 
 ## Task 6: The CNMV's tagged page, printed to a PDF
