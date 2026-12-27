@@ -46566,3 +46566,11 @@ old = 'return replace(company, detail={**(company.detail or {}), "kind": accepte
 new = 'return company'
 tests = ["tests/test_kind_pending.py"]
 note = "a candidate its check accepts stays a candidate"
+
+[[mutation]]
+task = "fin-4e"
+file = "src/valor/cli.py"
+old = 'records_as = kinds.record_kind(kind.kind, kind.candidate)'
+new = 'records_as = kind.kind'
+tests = ["tests/test_parts_financial.py"]
+note = "a candidate bank is offered the sum of the parts"

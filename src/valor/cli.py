@@ -942,7 +942,9 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         year = latest[0]  # ``(fiscal year, period end)``
         held = grid.v("associates_investments", year).value
         lines = {**({"associates_investments": str(held)} if held else {}), **signs.get(str(year), {})}
-    if lines and not parts.sec_filer(company) and kinds.spec(realestate.kind_in(company).kind).has_parts:
+    kind = realestate.kind_in(company)
+    records_as = kinds.record_kind(kind.kind, kind.candidate)  # a candidate bank records no part
+    if lines and not parts.sec_filer(company) and kinds.spec(records_as).has_parts:
         of_parts["may_hold_a_part"] = lines
     if recorded := parts.group_parts_for(ctx.store, company.company_id):
         of_parts["group_parts"] = [p.as_entry() for p in recorded]

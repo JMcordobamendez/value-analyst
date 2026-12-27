@@ -123,3 +123,11 @@ def test_a_candidate_records_no_part_of_its_own(capsys, world, monkeypatch, kind
                  ("lender", "none", "--pdf", pdf, "--page", "1", "--quote", "x")):
         out = refused(capsys, root, "group-part", PSG, *argv)
         assert out["error"] == f"{kind}_check_pending" and out["message"].startswith("Candidata a "), out
+
+
+@pytest.mark.parametrize("kind", ["bank", "insurer"])
+def test_gaps_offers_no_part_to_a_candidate(capsys, world, monkeypatch, kind):
+    root, _ = world
+    assert run(capsys, root, "gaps", PSG)["may_hold_a_part"]
+    name_it(capsys, root, monkeypatch, PSG, kind, False)
+    assert "may_hold_a_part" not in run(capsys, root, "gaps", PSG)
