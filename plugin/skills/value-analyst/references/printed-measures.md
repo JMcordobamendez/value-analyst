@@ -210,7 +210,7 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
   treasury one ending in `/treasury`, which is subtracted: `--part "901549@210:thousands" --part "2310@233:thousands/treasury"`.
 - `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
   When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
-  tagged accounts differ.
+  tagged accounts differ: the code carries both figures, the one of the report first, and the currency.
 
 ## Insurers
 
