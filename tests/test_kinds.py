@@ -41,12 +41,13 @@ PROPERTY = {"plural_es": "empresas inmobiliarias", "plain": False, "tagged_debt"
             "groups": (("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
             "qualifiers": (), "pending_code": None, "takes_perimeter": False, "dividends_from_tag": True,
             "intangibles_total": False, "insurance": False, "bank_tags": False, "capital_names": False,
-            "debt_lines_hidden": True, "valued_on_equity": False}
+            "debt_lines_hidden": True, "valued_on_equity": False,
+            "rents_are_revenue": True}
 FINANCE = {"plain": False, "tagged_debt": False, "all_records": True, "diluted_shares": False,
            "restates": False, "property_signs": False, "interim_from_filings": False, "comparable": False,
            "has_parts": False, "by_pdf": False, "judgement_keys": (),
            "takes_perimeter": True, "capital_names": True, "intangibles_total": True,
-           "debt_lines_hidden": False}
+           "debt_lines_hidden": False, "rents_are_revenue": False}
 # the table of the plan, «Where the engine asks for the kind of a company», every field of every row
 TABLE = {
     "general": kinds.KindSpec(
@@ -57,7 +58,7 @@ TABLE = {
         qualifiers=(), pending_code=None, takes_perimeter=False, dividends_from_tag=True,
         capital_names=False, intangibles_total=False, insurance=False, bank_tags=False,
         debt_lines_hidden=False,
-        valued_on_equity=False),
+        valued_on_equity=False, rents_are_revenue=False),
     "property_owner": kinds.KindSpec(
         id="property_owner", name_es="patrimonialista", **PROPERTY,
         judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
