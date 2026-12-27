@@ -49645,6 +49645,94 @@ tests = ["tests/test_image_measure.py"]
 note = "an answer edited by hand is recorded"
 
 [[mutation]]
+task = "img-8"
+file = "plugin/agents/value-image-reader.md"
+old = "tools: Read, Bash\n"
+new = "tools: Read, Grep, Glob, Bash\n"
+tests = ["tests/test_skill_images.py"]
+note = "a blind reader can look around"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/agents/value-image-reader.md"
+old = "Any other refusal is the end"
+new = "Any other refusal may be mended"
+tests = ["tests/test_skill_images.py"]
+note = "a reader mends a cell until the engine takes it"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "company, no measure, no figure"
+new = "company and the measure, no figure"
+tests = ["tests/test_skill_images.py"]
+note = "the reader is told what is wanted"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "**No second try**"
+new = "A second try is allowed"
+tests = ["tests/test_skill_images.py"]
+note = "the session reads again until the readings agree"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "write a return or edit one"
+new = "may mend a return"
+tests = ["tests/test_skill_images.py"]
+note = "the session edits what a reader said"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/agents/value-judge.md"
+old = "open `sources/printed-measure-<id>.png`"
+new = "open the picture's `.txt`"
+tests = ["tests/test_skill_images.py"]
+note = "the judge takes the readings for the page"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "a new temporary folder for"
+new = "one temporary folder for"
+tests = ["tests/test_skill_images.py"]
+note = "a reader finds the other's answer beside its own"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "nothing of what the other answered"
+new = "what the other answered"
+tests = ["tests/test_skill_images.py"]
+note = "the second reader is told what the first saw"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "**What cannot be checked stays a gap**"
+new = "**What cannot be checked may be typed**"
+tests = ["tests/test_skill_images.py"]
+note = "a figure with no check is typed by hand"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "Never choose between two answers"
+new = "Choose the better of the two answers"
+tests = ["tests/test_skill_images.py"]
+note = "the session picks a reading"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "may be in a picture: «A figure printed as a picture»"
+new = "is left out"
+tests = ["tests/test_skill_images.py"]
+note = "nobody is sent to the pictures"
+
+[[mutation]]
 task = "img-6"
 file = "src/valor/metrics/blocks.py"
 old = "if anchor is not None and g.v(anchor[\"line\"], y).value != Decimal(anchor[\"value\"]):"

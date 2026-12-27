@@ -107,6 +107,71 @@ debt where step 3 of the workflow says or `total_leases` below asks for it, the 
 
 **Do not override the debt lines** of these companies: an override replaces a line and leaves the rest of the debt out.
 
+## A figure printed as a picture
+
+Some reports paste a table as an image: the page shows the figure and `valor pdf-text` does not. Only
+`net_initial_yield` and `minority_property` can be read so, and only when the report prints them nowhere as text.
+Every other measure that is only in a picture is a gap. You do not read the figure: two readers do, blind, and
+the engine accepts it only if their copies agree and the table's own numbers hold it.
+
+1. Find the page: the one whose text has the heading or the words around the table and not the figure.
+   `valor image-table <pdf> --page <n>` lists its pictures; `refused` says why one cannot be read.
+   `image_has_text`: read it from the text. `image_size_out_of_range`: a logo, a coloured band or a whole page.
+   `image_in_pieces` or `image_off_page`: the table is not read, and the figure is a gap. If more than one
+   picture is left, take first the one whose `box` sits where the table is on the page.
+2. Run `valor image-table <pdf> --page <n> --image <k> --out <folder>` **twice**, with a new temporary folder for
+   each run, its name saying nothing of the company or the figure. Each run makes the folder of one reader
+   inside it, named by the engine: the `folder` of its answer.
+3. Dispatch the agent `value-image-reader` once per folder, one with the model sonnet and one with opus, both in
+   one message. Each prompt is the `folder` of its answer and the name of its model and **nothing else**: no
+   company, no measure, no figure, no page. Give a reader nothing of what the other answered and nothing of the
+   figure you expect. You never open the picture before the record is made.
+4. Each reader saves its own return (`valor image-return`), as an auditor does: you never run that command,
+   write a return or edit one, and a return is never replaced. A return that was read and refused counts as
+   the try, and so does `image_already_returned`: the figure goes to «Lo que no sé». Only a reader whose answer
+   never reached the command as JSON is dispatched again, same folder, same words.
+5. Record it with `valor printed-measure`, with `--url` and `--published` as any record of a PDF. The cell is named by its row label and
+   column heading as the returns write them, `--value` is what that cell prints (without marks of thousands,
+   with a point for the decimals, no sign, no percent sign), and `--scale` is the unit of the table:
+
+       valor printed-measure <TICKER> --measure minority_property --fiscal-year 2025 --value 986 \
+         --scale millions --pdf <pdf> --page 38 --readings <folder-a> <folder-b> \
+         --cell "Investment properties at fair value|Non controlling interest" \
+         --sum-row "Group as reported 2025; Share of associates; Non controlling interest = Combined 2025" \
+         --anchor "Cash and cash equivalents|Group as reported 2025=cash" --reason "..."
+
+- **The check is compulsory.** `--sum-row "<column>; <column> = <column>"` (the figure's row),
+  `--sum-column "<row>; <row> = <row>"` (its column) or `--ratio "<row> / <row>"` (a percentage). The figure
+  must be a cell of the check, and the check must bound it within 1 %. Choose the sum the table itself draws.
+- **A sum is one block** of two terms or more, with the total at one end: every cell between them that prints a
+  number is a term (a dash or a zero is left out and is never named). The command takes no minus: each term
+  enters with the sign the table prints it with.
+- **A ratio** divides two amounts of the figure's column, neither of them the figure's row nor a percentage.
+- **The year** is the one that closes on the balance sheet date. No column, row or heading over the rows that
+  the command names may be of another year, a part of a year, a forecast or another date, nor say «previous»,
+  «prior», «comparative» or «N-1», and no column may say «current» or be one of changes
+  (`image_column_is_change`). The figure's column names the year itself. One exception: a column that names no
+  year («Non controlling interest»), checked only by sums along its row and with its anchor; then the total of
+  each sum, or the title, names it.
+- **An amount needs `--anchor`** `"<row>|<column>=<chart line>"`: another cell of the same picture, in a column
+  of the check, an amount of at least three digits that is at that scale the figure the accounts have that year
+  for a line of the chart (`cash`, `total_assets`, `total_equity`), and not the same figure the year before. A
+  percentage takes none and the note says so.
+- **The definition** of the yield is quoted from the text (`--definition`, `--definition-page`), as ever.
+- **The figure is never the topped-up one** (`image_row_refused`).
+- `image_readings_differ` or `image_already_refused`: the figure goes to «Lo que no sé». **No second try**,
+  no third reader, no typing it from your own reading. Never choose between two answers: run step 5 and let
+  the engine compare them, and what it says of them is final.
+- `figure_in_text`: the report prints it as text after all: record it from the text, with `--quote`.
+- Any other `image_*` code: read its message, and mend only what you typed (the cell, the check, the anchor,
+  the scale). Never try figures or checks until one passes.
+- **What cannot be checked stays a gap**, never a zero and never an estimate: a table that draws no sum or
+  ratio around the figure, deductions printed without their sign, an amount with no anchor in its picture, a
+  figure that is two cells added (`--part` does not take a picture), a zero or a negative percentage. Say in
+  «Lo que no sé» that the report prints it in a picture and why it was not recorded.
+- In the note the figure is `{{valor:printed.<id>:<year>}}`; its mark carries `I`. No `[cita]` or `[dato]`
+  quotes a picture.
+
 ## Which figure
 
 Often more than one page prints something that could be taken.
@@ -190,7 +255,8 @@ that it adds is `--effect lowers`.
 3. **Which perimeter.** Consolidated, or with the company's share of its joint ventures? Never one over the other.
 4. **Is it printed twice?** Search the report for the same measure. Two values: choose one, and say the other and its page in
    `--reason` and in the note.
-5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé».
+5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé». A `net_initial_yield` or a
+   `minority_property` that the text does not print may be in a picture: «A figure printed as a picture».
 
 ## Shared by banks and insurers
 
