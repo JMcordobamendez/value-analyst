@@ -41698,8 +41698,8 @@ note = "an SEC filer gets the section"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/store.py"
-old = 'SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]'
-new = 'SCHEMA_V10, SCHEMA_V12, SCHEMA_V13]'
+old = 'SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13,'
+new = 'SCHEMA_V10, SCHEMA_V12, SCHEMA_V13,'
 tests = ["tests/test_parts_record.py"]
 note = "no migration for the two tables"
 
@@ -49643,6 +49643,94 @@ old = "and outcome[\"returned_sha256\"] == hashlib.sha256(data).hexdigest())"
 new = "and True)"
 tests = ["tests/test_image_measure.py"]
 note = "an answer edited by hand is recorded"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/metrics/blocks.py"
+old = "if anchor is not None and g.v(anchor[\"line\"], y).value != Decimal(anchor[\"value\"]):"
+new = "if False:"
+tests = ["tests/test_report_image.py"]
+note = "a restated anchor keeps the figure"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/metrics/blocks.py"
+old = "        flags.add(Flag.IMAGE)\n"
+new = "        pass\n"
+tests = ["tests/test_report_image.py"]
+note = "a figure of a picture carries no mark I"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/metrics/real_estate.py"
+old = "if whole and taken is not None:  # a broken anchor"
+new = "if whole:  # a broken anchor"
+tests = ["tests/test_report_image.py"]
+note = "a broken anchor crashes the report"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "if entry.get(\"image\") and not left_out:"
+new = "if False:"
+tests = ["tests/test_report_image.py"]
+note = "the note does not say the figure was read in a picture"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "if cell[\"value\"] is not None\n                     else _explained"
+new = "if True\n                     else _explained"
+tests = ["tests/test_report_image.py"]
+note = "a figure that no longer counts is still said to add up"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "    if image[\"anchor\"] is None:\n        said += f\". {IMAGE_NO_ANCHOR}\""
+new = "    if False:\n        said += f\". {IMAGE_NO_ANCHOR}\""
+tests = ["tests/test_report_image.py"]
+note = "a percentage does not say it had no anchor"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "    if image[\"notes\"]:\n        said +="
+new = "    if False:\n        said +="
+tests = ["tests/test_report_image.py"]
+note = "the notes of the picture are not shown"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "high=high + (\" %\" if fraction else \"\"))"
+new = "high=high)"
+tests = ["tests/test_report_image.py"]
+note = "the range of a yield has no unit"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "return said if label is None else"
+new = "return said if True else"
+tests = ["tests/test_report_image.py"]
+note = "under the discount the footnote names no figure"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "             *_discount_images(analysis),\n"
+new = ""
+tests = ["tests/test_report_image.py"]
+note = "the discount says nothing of the pictures it stands on"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "elif broken := BROKEN_PICTURE.search(str((cell or {}).get(\"reason\") or \"\")):"
+new = "elif False:"
+tests = ["tests/test_report_image.py"]
+note = "nothing says why the discount figures went"
 
 [[mutation]]
 task = "cuts"

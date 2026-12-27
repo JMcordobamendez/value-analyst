@@ -84,9 +84,9 @@ COMPANIES: dict[str, Frozen] = {
                      own_cash=(2026, 548_000_000)),
     "MERLIN": Frozen("esef/MERLIN", "959800L8KD863DP30X04", "EUR", "12",
                      shares=(563_724_899, "2025-12-31")),
-    # its figures are recorded from the text only: no record read in a picture
     "INSUR": Frozen("esef/INSUR", "959800WGUAJ7RBWZRY77", "EUR", "10", INSUR_KIND,
                     shares=(18_669_031, "2025-12-31"),
+                    # recorded from the text of a report only: no record read in a picture
                     printed=(("total_debt", 2025, "235110000", "235110"),
                              ("nav", 2025, "286000000", "286000"),
                              ("nav_per_share", 2025, "15.36", "15.36"),
