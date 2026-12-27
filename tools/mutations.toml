@@ -47046,3 +47046,121 @@ old = 'block="bank", '
 new = 'block="bank", all_records=False, '
 tests = ["tests/test_kinds.py"]
 note = "a bank reads only its debt and leases"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if "".join(child.itertext()).strip():'''
+new = '''if False:'''
+tests = ["tests/test_bank_register.py"]
+note = "text outside the blocks is not dropped"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if not url.startswith("data:"):'''
+new = '''if False:'''
+tests = ["tests/test_bank_register.py"]
+note = "printing fetches nothing"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if pages.page_count != len(piece):'''
+new = '''if False:'''
+tests = ["tests/test_bank_register.py"]
+note = "one page per block"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if offline:'''
+new = '''if False:'''
+tests = ["tests/test_bank_register.py"]
+note = "offline downloads nothing"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    _check_company(root, text, lei, name, tax_id)
+'''
+new = ''''''
+tests = ["tests/test_bank_register.py"]
+note = "the page of another company is printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    _check_close(root, text, close)
+'''
+new = ''''''
+tests = ["tests/test_bank_register.py"]
+note = "a page without the close asked is printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''by_name = bool(named and numbered) and named in key and numbered in key'''
+new = '''by_name = bool(named) and named in key'''
+tests = ["tests/test_bank_register.py"]
+note = "the name alone passes"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''by_name = bool(named and numbered) and named in key and numbered in key'''
+new = '''by_name = bool(numbered) and numbered in key'''
+tests = ["tests/test_bank_register.py"]
+note = "the tax number alone passes"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    if tagged:
+'''
+new = '''    if False:
+'''
+tests = ["tests/test_bank_register.py"]
+note = "tags of another LEI do not count against what is printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if not isinstance(element.tag, str) or "display:none" in (element.get("style") or "").replace(" ", ""):'''
+new = '''if not isinstance(element.tag, str):'''
+tests = ["tests/test_bank_register.py"]
+note = "what a block hides is read as printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''breaks = etree.QName(element).localname in BREAKS'''
+new = '''breaks = False'''
+tests = ["tests/test_bank_register.py"]
+note = "two elements are read as one run"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''r"(?<![\d.,])(?P<d>\d{1,2})(?P<sep>[/.-])'''
+new = '''r"(?P<d>\d{1,2})(?P<sep>[/.-])'''
+tests = ["tests/test_bank_register.py"]
+note = "a figure is read as a date"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''return fetch.download(check_url(address), transport, max_bytes=MAX_PAGE_BYTES, what="page")'''
+new = '''return fetch.download(check_url(address), transport, what="page")'''
+tests = ["tests/test_bank_register.py"]
+note = "the cap of a page is the cap of a PDF"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''url = check_url(address)
+    except'''
+new = '''url = address
+    except'''
+tests = ["tests/test_bank_register.py"]
+note = "an address with credentials is kept"

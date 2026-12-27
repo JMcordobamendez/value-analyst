@@ -54,7 +54,10 @@ def _refused(exc: SnapshotError) -> PdfFetchError:
     return PdfFetchError("pdf_refused", f"{exc.code}: {exc}")
 
 
-def _download(url: str, transport: httpx.BaseTransport | None) -> bytes:
+def download(url: str, transport: httpx.BaseTransport | None, *, max_bytes: int | None = None,
+             what: str = "PDF") -> bytes:
+    """The body at ``url``, already checked: cut at ``max_bytes`` (``MAX_PDF_BYTES``), a 403 or 429 final."""
+    max_bytes = MAX_PDF_BYTES if max_bytes is None else max_bytes
     headers = {"User-Agent": WEB_USER_AGENT}
     with httpx.Client(transport=transport, timeout=60.0, headers=headers) as client:
         for _ in range(MAX_HOPS + 1):
@@ -75,8 +78,8 @@ def _download(url: str, transport: httpx.BaseTransport | None) -> bytes:
                 body = bytearray()
                 for chunk in response.iter_bytes(CHUNK):
                     body += chunk
-                    if len(body) > MAX_PDF_BYTES:
-                        raise PdfFetchError("pdf_too_large", f"the PDF is over {MAX_PDF_BYTES} bytes")
+                    if len(body) > max_bytes:
+                        raise PdfFetchError("pdf_too_large", f"the {what} is over {max_bytes} bytes")
                 return bytes(body)
     raise PdfFetchError("pdf_refused", f"more than {MAX_HOPS} redirects")
 
@@ -105,7 +108,7 @@ def fetch_pdf(url: str, folder: Path, *, offline: bool = False,
     except SnapshotError as exc:
         raise _refused(exc) from None
     try:
-        raw = _download(url, transport)
+        raw = download(url, transport)
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:  # ValueError: a malformed Location
         raise PdfFetchError("pdf_refused", f"the download failed ({type(exc).__name__})") from None
     if not raw.startswith(b"%PDF-"):
