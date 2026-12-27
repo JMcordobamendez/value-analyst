@@ -193,7 +193,21 @@ FAMILIES: tuple[Family, ...] = (
     _gap("source_unavailable:not_indexed", "el informe de ese año no está en el índice del registro"),
     # ---- no figure: the period reports
     _gap("ltm_needs:", "falta una línea para los doce meses: el informe intermedio no la trae"),
+    _gap("ltm_basis_differs:rents", "los doce meses no salen en la misma base: una parte son los ingresos "
+         "por alquiler y otra la cifra de ventas del informe"),
     _gap("ltm_basis_differs:", "los doce meses no salen en la misma base"),
+    _gap("rents_and_sales_apart",
+         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios, obras u "
+         "otras): la cifra de ventas es su suma y hay que leerla en su informe",
+         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios, obras u "
+         "otras): la cifra de ventas es su suma y hay que leerla en su informe"),
+    _gap("rents_beside_revenue",
+         "compararía los alquileres de un año con la cifra de ventas de otro: la empresa cambia de etiqueta",
+         "compararía los alquileres de un año con la cifra de ventas de otro"),
+    _gap("gross_over_rents",
+         "la cifra de ventas son los ingresos por alquiler: un beneficio bruto o un margen bruto sobre ellos "
+         "no dicen nada",
+         "no hay beneficio bruto ni margen bruto sobre unos ingresos por alquiler"),
     _gap("derived_needs:", "falta una línea para derivar la cifra del informe intermedio"),
     _gap("derived_basis_differs:", "las líneas del informe intermedio no salen en la misma base"),
     _gap("not_reported_in_period", "el informe intermedio no da esta línea en el periodo"),
@@ -266,6 +280,9 @@ FAMILIES: tuple[Family, ...] = (
     _note("possible_untagged_adjustment", "la empresa etiqueta un concepto que el motor no lee y que puede "
                                           "ser una plusvalía o un deterioro: el FCF normalizado de ese año "
                                           "puede incluirlo sin corregir"),
+    _note("revenue_is_rents",
+          "la cifra de ventas son los ingresos por alquiler: la empresa no tiene ninguna otra etiqueta de "
+          "ingresos que el motor lea"),
     _note("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
     _note("total_less_current_debt",
           "la deuda a largo plazo es un total del informe menos la parte a corto plazo"),

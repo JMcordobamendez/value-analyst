@@ -151,6 +151,9 @@ def from_fact(fact: Fact, name: str | None = None) -> Val:
     netted = (fact.detail or {}).get("debt_note")  # debtsigns: an overridden total less its current debt
     if netted and fact.value is not None:
         derived = (*derived, str(netted))
+    said = (fact.detail or {}).get("candidate_note")  # what the concept the figure was read from is
+    if said and fact.value is not None:
+        derived = (*derived, str(said))
     return Val(name, fact.value, fact.status, fact.reason, caveats(fact), notes=derived,
                inputs=(f"{fact.line_item}@{fact.fiscal_year}",) if fact.value is not None else ())
 
