@@ -204,6 +204,44 @@ REVIEW = [
     row("Grupo", SHARE, figure="20.00 and a debt of EUR 5.00", taken=TAKEN),
 ]
 
+# ---- the review of a8dec4d, in the same table --------------------------------------------------
+
+YEAR_END = "Share price (EUR) at year end"
+REVIEW += [
+    # codes, also with a scale before or after them
+    *(row("Grupo", f"Closing price {code}") for code in (
+        "PHP", "(PHP)", "in PHP", "UYU", "DOP", "CUP", "BOB", "RUB", "AED", "PEN", "THB", "IDR", "MYR",
+        "SAR", "VND", "SEKM", "USDmn", "SEKmn", "USDM", "mUSD", "mSEK", "bnUSD", "bnSEK", "Usd", "Sek")),
+    *(row("Grupo", f"Closing price {code}", code_of, taken=TAKEN) for code, code_of in (
+        ("PHP", "PHP"), ("RUB", "RUB"), ("SEKM", "SEK"), ("mUSD", "USD"), ("bnUSD", "USD"))),
+    *(row("Grupo", SHARE, header=header) for header in (
+        "Amounts in PHP millions", "Figures in USDmn", "SEKM unless said", "In thousands of Philippine pesos",
+        "Expressed in krona")),
+    row("Grupo", "Closing price in krona"),
+    row("Grupo", "Closing price in króna"),
+    row("Grupo", "Closing price in krona", "SEK", taken=TAKEN),
+    # converted, with a word between
+    *(row("Grupo", SHARE, figure=f"20.00 {converted}") for converted in (
+        "(approximately EUR 17.10)", "(approx. €17.10)", "(c. EUR 17.10)", "(i.e. EUR 17.10)",
+        "[EUR 17.10]", "or EUR 17.10", ", equivalent to approximately EUR 17.10",
+        ", approximately EUR 17.10", ", representing EUR 17.10", "(about 17.10 EUR)")),
+    # a total in millions is not the price converted
+    *(row("Grupo", YEAR_END, figure=f"20.00, {total}", taken=TAKEN) for total in (
+        "corresponding to EUR 1,600 million", "equivalent to EUR 1,600 million of market value",
+        "equal to EUR 1.6 billion", "representing EUR 1,600m", "or EUR 1.6bn")),
+    row("Grupo", YEAR_END, figure="20.00 (EUR 1,600 million)", taken=TAKEN),
+    row("Grupo", YEAR_END, figure="20.00 (1.600 millones EUR)", taken=TAKEN),
+    row("Grupo", YEAR_END, figure="20.00 (EUR m 1,600)", taken=TAKEN),
+    # the number of a footnote, a level, a note or a year of account is no amount
+    *(row("Grupo", label, "USD", taken=TAKEN) for label in (
+        "Share price(1) USD, at year end", "Share price at FY25, USD per share at year end",
+        "Level 1 USD quoted price per share", "Note 12 US dollar share price at year end")),
+    # a part called Sterling
+    row("Sterling", "Closing price Sterling per share"),
+    row("Sterling", "Share price - Sterling per share"),
+    row("Sterling", "Closing price, Sterling, per share"),
+]
+
 
 @pytest.mark.parametrize(("name", "label", "figure", "currency", "header", "taken"), REVIEW)
 def test_the_cases_of_the_review(store, tmp_path, name, label, figure, currency, header, taken):

@@ -86,11 +86,12 @@ _SYMBOLS = {"US$": {"USD"}, "HK$": {"HKD"}, "CA$": {"CAD"}, "C$": {"CAD"}, "AU$"
             "NZ$": {"NZD"}, "S$": {"SGD"}, "R$": {"BRL"}, "$": _DOLLARS, "€": {"EUR"}, "£": {"GBP"},
             "¥": {"JPY", *_YUAN}}
 _CODES = ("EUR USD GBP CHF SEK NOK DKK ISK JPY CNY CNH RMB HKD CAD AUD NZD SGD BRL MXN ARS CLP COP ZAR INR "
-          "KRW TWD PLN CZK HUF RON TRY ILS").split()
+          "KRW TWD PLN CZK HUF RON TRY ILS PHP UYU DOP CUP BOB PEN RUB AED SAR THB IDR MYR VND").split()
 _PREFIXED = "|".join(re.escape(s) for s in _SYMBOLS if s[0].isalpha())
-# a code as a header writes it: «MSEK», «TEUR», «SEKm»; in small letters, only the common ones
-_CODE_MARK = re.compile(rf"[MTk]?({'|'.join(_CODES)}|(?:usd|eur|gbp|chf|sek|nok|dkk|jpy|cad|aud|hkd|cny))"
-                        r"(?:m|bn|k)?")
+# a code as a header writes it, with the scale before or after it: «MSEK», «TEUR», «mUSD», «SEKm», «USDmn»;
+# in small letters or with one capital, only the common ones
+_CODE_MARK = re.compile(rf"(?:bn|[MTkm])?({'|'.join(_CODES)}|(?:[Uu]sd|[Ee]ur|[Gg]bp|[Cc]hf|[Ss]ek|[Nn]ok|"
+                        r"[Dd]kk|[Jj]py|[Cc]ad|[Aa]ud|[Hh]kd|[Cc]ny))(?:mn|bn|[mMk])?")
 # the currencies a report may name in words, the longer names first
 _WORDS = tuple((re.compile(pattern, re.I), currencies) for pattern, currencies in (
     (r"(?:US|U\.S\.) dollars?|d[óo]lar(?:es)? (?:estadounidenses?|americanos?)", {"USD"}),
@@ -106,13 +107,14 @@ _WORDS = tuple((re.compile(pattern, re.I), currencies) for pattern, currencies i
     (r"swedish kron(?:or|a)|coronas? suecas?|kronor", {"SEK"}),
     (r"norwegian kron(?:er|e)|coronas? noruegas?", {"NOK"}),
     (r"danish kron(?:er|e)|coronas? danesas?", {"DKK"}),
-    (r"kron(?:er|e)|coronas?", {"NOK", "DKK", "SEK", "ISK", "CZK"}),
+    (r"kron(?:er|e|a)|coronas?", {"NOK", "DKK", "SEK", "ISK", "CZK"}),
     (r"yen(?:es)?", {"JPY"}),
     (r"yuan(?:es)?|renminbi", _YUAN),
     (r"pesos? (?:mexicanos?|argentinos?|chilenos?|colombianos?)|(?:mexican|argentin(?:e|ian)|chilean|"
      r"colombian) pesos?", {"MXN", "ARS", "CLP", "COP"}),
     (r"reales brasile[ñn]os|brazilian reals?|reais", {"BRL"}),
-    (r"icelandic kr[óo]n(?:a|ur)|kr[óo]nur", {"ISK"}),
+    (r"icelandic kr[óo]n(?:a|ur)|kr[óo]nur|króna", {"ISK"}),
+    (r"(?:philippine|filipino) pesos?|pesos? filipinos?", {"PHP"}),
     (r"rupees?|rupias?", {"INR"}),
     (r"zloty|zlotys|zlotis?", {"PLN"})))
 # words that do not say which currency they are of: a record in one of these may carry them, no other. «kr» is
@@ -143,11 +145,23 @@ _THEN_A_FIGURE = re.compile(rf"\)?\s*[:=]?\s*{_SCALE}\(?\s*\d")
 _AFTER_A_FIGURE = re.compile(rf"\d[\d.,]*\)?\s*{_SCALE}\(?$")
 # «20.00 (USD 23.40)», «USD 23.40 / 20.00»: a figure converted beside ours, which is then in another currency
 _EQUIVALENT = r"(?i:equivalent(?: to| of)?|equivalente a|equivale a|equal to|corresponding to)"
-_CONVERTED_AFTER = re.compile(rf"\s*[(/]\s*(?:({_MARK})\s*{_SCALE}\d|\d[\d.,]*\s*{_SCALE}({_MARK}))"
-                              rf"|\s*[,;(]?\s*{_EQUIVALENT}\s+({_MARK})")
+# the words that may stand before the figure converted, and those that may join it to ours
+_ABOUT = r"(?:(?i:approximately|approx\.?|about|circa|ca\.|c\.|i\.e\.,?|aproximadamente|aprox\.?)\s*)?"
+_JOINED = rf"(?:{_EQUIVALENT}|(?i:representing|or)(?![A-Za-z]))"
+# a figure in millions is a total, not the price converted
+_TOTAL = r"(?i:millones|mill[óo]n|millions?|billions?|mn|bn|m)(?![A-Za-z])"
+_PRICE = rf"(?!{_TOTAL})\d(?![\d.,]*\s*{_TOTAL})"  # where a figure converted starts, a scale before it or not
+_SMALL = r"(?:(?i:miles|thousands?|k)(?![A-Za-z])\.?\s*(?:(?i:de|of)\s*)?)?"
+_CONVERTED_AFTER = re.compile(
+    rf"\s*[(\[/]\s*{_ABOUT}(?:({_MARK})\s*{_SMALL}{_PRICE}|(?!\d[\d.,]*\s*{_TOTAL})\d[\d.,]*\s*{_SMALL}({_MARK}))"
+    rf"|\s*[,;(\[]?\s*(?:{_JOINED}\s*{_ABOUT}|(?=(?i:approximately|approx|circa)){_ABOUT})"
+    rf"({_MARK})(?!\s*(?:{_TOTAL}|\d[\d.,]*\s*{_TOTAL}))")
 _CONVERTED_BEFORE = re.compile(rf"({_MARK})\s*{_SCALE}\d[\d.,]*\s*[(/]\s*$")
 # digits that are no amount: a date, a year, the «000» of a unit and the 1 of «in USD 1»
-_NO_AMOUNT = (r"(?<![\d.,])\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d\d)(?![\d])",
+_NUMBERED = r"(?!\d|[.,]\d)"  # the whole of a short number
+_NO_AMOUNT = (r"(?<=[A-Za-z]\()\d{1,2}(?=\))", rf"(?<=\bFY)\d\d{_NUMBERED}",
+              rf"(?<=\b(?i:level) )\d{_NUMBERED}", rf"(?<=\b(?i:note) )\d{{1,2}}{_NUMBERED}",
+              r"(?<![\d.,])\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d\d)(?![\d])",
               r"(?<![\d.,])(?:19|20)\d\d(?!\d|[.,]\d)", r"(?<![\d.,])['’]?000(?!\d|[.,]\d)")
 _ONE_OF_A_UNIT = re.compile(rf"(?i:in) (?:{_MARK}) (1)(?=\s*\))")
 VALUE_IN_USE = re.compile(r"(?i)\b(?:value[- ]in[- ]use|valor en uso|nutzungswert|valeur d'utilité|"
@@ -352,10 +366,12 @@ def _without_other_digits(text: str, start: int, end: int) -> str:
 
 def _is_said_as_currency(text: str, m: re.Match, figure: tuple[int, int] | None) -> bool:
     """Whether one word, also a word of a name, is here the currency: a code, in brackets, after «in», «en»,
-    «of», «de» or «British», or stuck to the figure."""
+    «of», «de» or «British», before «per share», or stuck to the figure."""
     first, last = m.span()
     word, before = text[first:last], text[:first].rstrip()
     if word.isupper() and word in _CODES:
+        return True
+    if re.match(r"\s*,?\s*(?i:per|por)\s+(?i:share|acci[óo]n)", text[last:]):
         return True
     if before.endswith("(") or re.search(r"(?i)\b(?:in|en|of|de|british)$", before):
         return True

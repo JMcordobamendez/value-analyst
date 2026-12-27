@@ -88,10 +88,14 @@ The `limite.financiera_cautiva` of the note says the same: `none` goes with `no_
   read as the currency when it is a code («SEK»), is in brackets, follows «in», «en», «of» or «de», or is
   beside the figure: then quote a passage that does not leave it so.
 - Limits, read the page for them: a currency named only in a passage that is not quoted is not seen; nor is
-  one this list does not read («rand», «won», «forint», «lira», a code in small letters other than the
-  common ones), nor a conversion told in other words than «equivalent to», «equivalente a», «equal to»,
-  «corresponding to», brackets or «/».
-
+  one this list does not read («rand», «won», «forint», «lira», «soles», «baht», «dirhams», «shekels», «zł»,
+  «Ft», «Kč», «Rp»; a code in small letters or with one capital other than the common ones), nor a conversion
+  told in other words than «equivalent to», «equivalente a», «equal to», «corresponding to», «representing»,
+  «or», «approximately», brackets or «/». A figure followed by «million», «billion», «m» or «millones» is
+  taken for a total, not for the price converted. A figure from 1900 to 2099 written with no separator reads
+  as a year, not as another amount: a mark beside it («a fee of USD 2000») is not seen as that figure's. A part
+  called by a currency word («Sterling») is read as its name when the word is not said as the currency: quote
+  the price with the code or the symbol.
 ## 5. Each part
 
 One command per part, with `--method market|appraised|stated|book` and
