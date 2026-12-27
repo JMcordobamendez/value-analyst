@@ -71,6 +71,10 @@ COLUMN_FIGURE = re.compile(r"\d(?:[\d.,']*\d)?")
 AROUND_FIGURE = "()[]%€$£+-*"
 NOTE_LIKE = re.compile(r"\d{1,3}(?:[.,]\d{1,2})*")  # the number of a note (4, 4.1, 4.1.2), or a small figure
 AROUND_NOTE = "()[]*"  # ``(4.1)``, ``4.1*``, ``(note 4.1)``
+NOTE_WORDS = frozenset({"note", "notes", "nota", "notas"})  # the heading of a column of notes, or a mention
+SECTION = re.compile(r"\d{1,2}(?:[.,]\d{1,2})+")  # ``4.1``, the number of a section of the notes
+# what opens a line that comments on the one above: a bracket, a dash, a bullet, a footnote mark, a quote
+ASIDE = "([-–—*•▪●◦¹²³«“‘\"'"
 MARKED_THOUSANDS = re.compile(r"\d[.,']\d{3}(?!\d)")
 THOUSANDS = re.compile(r"(?<![\d.,'])\d{1,3}(?:[ .,']\d{3})+(?!\d)")
 
@@ -421,18 +425,18 @@ def _table_line(tokens: list[str]) -> bool:
 
 def _goes_on_below(lines: list[tuple[list[str], str]], last: int) -> str:
     """The line under line ``last`` that carries on a sentence of it, or nothing: the next one with words,
-    if it opens with a small letter, or with a bracket and is no row of the table."""
+    if it opens with a small letter, or with a mark of ``ASIDE`` and is no row of the table."""
     under = next((n for n in range(last + 1, len(lines)) if not all(map(_cell, lines[n][0]))), None)
     if under is None:
         return ""
     tokens, text = lines[under]
     if _runs_on(text):
         return text
-    if text[:1] not in "([" or _table_line(tokens):
+    if text[:1] not in ASIDE or _table_line(tokens):
         return ""
     # each cell on its own line: the figures of the row follow its label
     cells = takewhile(lambda line: all(map(_cell, line[0])), lines[under + 1:])
-    return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text
+    return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text
 
 
 def _row_on(words: list[str], row: int, page: str) -> bool | str:
@@ -444,6 +448,7 @@ def _row_on(words: list[str], row: int, page: str) -> bool | str:
     lines = [(tokens, line.strip()) for line in page.split("\n") if (tokens := _row_tokens(line))]
     flat = [(token, n) for n, (tokens, _) in enumerate(lines) for token in tokens]
     held: bool | str = False
+    notes = any(token.strip(AROUND_NOTE + ".,:;") in NOTE_WORDS for token, _ in flat)
     for start in range(len(flat) - len(words) + 1):
         if [token for token, _ in flat[start:start + len(words)]] != words:
             continue
@@ -472,6 +477,8 @@ def _row_on(words: list[str], row: int, page: str) -> bool | str:
         noted = not spaced and NOTE_LIKE.fullmatch(figure.strip(AROUND_NOTE)) is not None
         if noted and THOUSANDS.search(" ".join(after)):
             continue  # ``4.1 4,700``: the number of a note before the figures of its row
+        if notes and after and SECTION.fullmatch(figure.strip(AROUND_NOTE)):
+            continue  # on a page that speaks of notes, ``4.1`` before other cells is one of them
         above = "" if not first or _table_line(lines[first - 1][0]) else lines[first - 1][1]
         if beside := above or _goes_on_below(lines, end):
             held = beside

@@ -47263,7 +47263,7 @@ note = "the sentence of the line above is not seen"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''if text[:1] not in "([" or _table_line(tokens):'''
+old = '''if text[:1] not in ASIDE or _table_line(tokens):'''
 new = '''if True:'''
 tests = ["tests/test_citations.py"]
 note = "a bracket below a row is not seen"
@@ -47271,15 +47271,15 @@ note = "a bracket below a row is not seen"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''if text[:1] not in "([" or _table_line(tokens):'''
-new = '''if text[:1] not in "([":'''
+old = '''if text[:1] not in ASIDE or _table_line(tokens):'''
+new = '''if text[:1] not in ASIDE:'''
 tests = ["tests/test_citations.py"]
 note = "a row in brackets below read as a sentence"
 
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text'''
+old = '''return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text'''
 new = '''return text'''
 tests = ["tests/test_citations.py"]
 note = "a row in brackets with its cells below read as a sentence"
@@ -47303,8 +47303,8 @@ note = "spaced thousands counted as two columns"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/printed.py"
-old = '''sentence = said.endswith(".") or text.startswith(".", match.end())'''
-new = '''sentence = False'''
+old = '''sentence = ((said.endswith(".") or text.startswith(".", match.end()))'''
+new = '''sentence = (False'''
 tests = ["tests/test_printed.py"]
 note = "a sentence beside a column of a table read as a row"
 
@@ -47443,3 +47443,59 @@ old = 'args[position] = clean(os.environ if args[position] is None else args[pos
 new = 'pass'
 tests = ["tests/test_network_guard.py"]
 note = "an environment given by position is not cleaned"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if notes and after and SECTION.fullmatch(figure.strip(AROUND_NOTE)):'''
+new = '''if False:'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a section number before other cells is a note on a page with notes'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if notes and after and SECTION.fullmatch(figure.strip(AROUND_NOTE)):'''
+new = '''if after and SECTION.fullmatch(figure.strip(AROUND_NOTE)):'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a page with no notes keeps its figures per share'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if text[:1] not in ASIDE or _table_line(tokens):'''
+new = '''if text[:1] not in "([" or _table_line(tokens):'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a marked line below says something of the row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text'''
+new = '''return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a label in brackets with small figures is a row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''MIN_SENTENCE_WORDS = 8  #'''
+new = '''MIN_SENTENCE_WORDS = 1  #'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a short label with a full stop is no sentence'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''and (len(said.split()) >= MIN_SENTENCE_WORDS or TELLS.search(said) is not None))'''
+new = '''and len(said.split()) >= MIN_SENTENCE_WORDS)'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a short definition with a verb or a colon is a sentence'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''DOT_LEADERS.sub(" ", grouped_row(line)).split(" ")'''
+new = '''grouped_row(line).split(" ")'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'dot leaders are no full stop'
