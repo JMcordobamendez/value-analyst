@@ -46574,3 +46574,11 @@ old = 'over = len(valued) == len(lines) and whole - parts > rounding'
 new = 'over = False'
 tests = ["tests/test_equity.py"]
 note = "a total far over its parts passes in silence"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'notes=[FROM_TAG])'
+new = 'notes=[])'
+tests = ["tests/test_equity.py"]
+note = "a payout with the tagged dividends does not say so"

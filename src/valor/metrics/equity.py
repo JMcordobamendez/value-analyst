@@ -31,6 +31,7 @@ NEGATIVE_COUPON_GAP = "hybrid_coupon_negative"
 # notes: one of the two lines is not tagged and no total is, so only the other is taken off
 ONE_LINE = {"goodwill": "intangibles_without_goodwill", "other_intangibles": "intangibles_without_other"}
 OVER_PARTS = "intangibles_total_over_parts"  # a note: the total holds more than the two tagged lines
+FROM_TAG = "payout_dividends_from_tag"  # a note: the tagged dividends, whatever they hold
 ONLY_DIVIDENDS = "payout_dividends_only"  # a note: no share repurchase is recorded
 
 
@@ -145,7 +146,8 @@ def per(g: Grid, y: int, m: mk.Market) -> Val:
 def dividends(g: Grid, y: int) -> Val:
     """The cash dividends to the owners' shares: the record, or for an insurer without one the tag."""
     if g.recorded("dividends_paid", y) is None and g.spec.dividends_from_tag:
-        return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y))
+        return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y),
+                    notes=[FROM_TAG])
     return blocks.recorded(g, "dividends_paid", y, DIVIDENDS_GAP)
 
 

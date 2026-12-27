@@ -398,6 +398,8 @@ FAMILIES: tuple[Family, ...] = (
           "el resto del intangible no está etiquetado: solo se resta el fondo de comercio"),
     _gap("hybrid_coupon_negative", "el cupón de los híbridos está anotado con signo contrario: no se suma "
          "al beneficio", "el cupón anotado es negativo"),
+    _note("payout_dividends_from_tag", "el dividendo es el etiquetado en las cuentas: puede llevar dentro el "
+          "cupón de los híbridos o la parte de los minoritarios"),
     _note("payout_dividends_only", "solo dividendos: no hay recompra de acciones anotada"),
     _gap("nav_measures_differ:", "el valor neto total y el valor por acción no son la misma medida (otra "
          "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),

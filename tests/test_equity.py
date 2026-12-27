@@ -189,7 +189,7 @@ def test_every_gap_of_the_module_has_its_words():
     heads = {family.prefix for family in FAMILIES}
     codes = [equity.HYBRID_CAPITAL_GAP, equity.HYBRID_COUPON_GAP, equity.SHARES_GAP, equity.DIVIDENDS_GAP,
              equity.INTANGIBLES_GAP, equity.ONLY_DIVIDENDS, equity.CONFLICT_GAP, equity.NEGATIVE_COUPON_GAP,
-             equity.DISPUTED_GAP, equity.OVER_PARTS, equity.MINORITIES_GAP,
+             equity.DISPUTED_GAP, equity.FROM_TAG, equity.OVER_PARTS, equity.MINORITIES_GAP,
              *equity.ONE_LINE.values()]
     assert set(codes) <= heads
 
@@ -248,3 +248,9 @@ def test_a_total_far_over_the_sum_of_its_two_parts_is_taken_and_said(total, said
     g = grid(lines={"goodwill": [35], "other_intangibles": [15]}, total=total)
     found = equity.intangibles(g, YEAR)
     assert (found.value, found.notes) == (D(total), said_too)
+
+
+def test_the_payout_says_when_its_dividend_comes_from_the_tag():
+    tagged = equity.payout(grid(kind="insurer", without=("dividends_paid",)), YEAR)
+    assert tagged.value is not None and "payout_dividends_from_tag" in tagged.notes
+    assert "payout_dividends_from_tag" not in equity.payout(grid(kind="insurer"), YEAR).notes
