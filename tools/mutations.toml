@@ -19662,34 +19662,12 @@ note = "the column is not checked: a figure of any column of the row passes"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''        if is_label(own):
-            found.append(i)'''
-new = '''        if True:
-            found.append(i)'''
-tests = ["tests/test_pdf_check0.py"]
-note = "the row is not checked: every row of the page is searched for the value"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
 old = '''        if marker == "single":
             return refuse(f"page {page}'''
 new = '''        if False:
             return refuse(f"page {page}'''
 tests = ["tests/test_pdf_check0.py"]
 note = "the heading inheritance skips a parent marker on a page between the statement and the cited one"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
-old = '''    if not text.has_text_layer(pdf, candidate.page):
-        return refuse("no_text_layer")
-'''
-new = '''    if False:
-        return refuse("no_text_layer")
-'''
-tests = ["tests/test_pdf_check0.py"]
-note = "a page with no text layer is not refused for it"
 
 [[mutation]]
 task = "p6-7"
@@ -19721,14 +19699,6 @@ new = '''        found = found[:2]
         years = '''
 tests = ["tests/test_pdf_check0.py"]
 note = "a heading with more than two accepted years takes its first two (a quarter beside a half-year)"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
-old = '''        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'''
-new = '''        return value.startswith(want)'''
-tests = ["tests/test_pdf_check0.py"]
-note = "a row whose label only starts with the cited label is taken for that label"
 
 [[mutation]]
 task = "p6-7"
@@ -19778,14 +19748,6 @@ old = '''    if own == "no_layer":'''
 new = '''    if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a cited page with no text layer is refused as not consolidated, not as having no layer"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
-old = '''    while words and tail(words[-1]):'''
-new = '''    while words and figures and words[-1].x0 >= figures[0].x0:'''
-tests = ["tests/test_pdf_check0.py"]
-note = "a row label is cut at its first figure again, so a longer label passes as the cited one"
 
 [[mutation]]
 task = "p6-7"
@@ -20465,14 +20427,6 @@ note = "two readings of one report that disagree are taken as one figure (the la
 [[mutation]]
 task = "p6-11"
 file = "src/valor/pdf/assemble.py"
-old = '''            why = f"no line for the label {cand.label!r} ({header.language})"'''
-new = '''            mapped = Mapped("other_operating", 1, "generic")'''
-tests = ["tests/test_pdf_assemble.py"]
-note = "an unmapped label is stored as a fact"
-
-[[mutation]]
-task = "p6-11"
-file = "src/valor/pdf/assemble.py"
 old = '''    for f in [*derive(annual, elsewhere=interim), *derive(interim, elsewhere=annual)]:'''
 new = '''    for f in [*annual, *interim]:'''
 tests = ["tests/test_pdf_assemble.py"]
@@ -21107,16 +21061,6 @@ old = '''        if len({(o.line_item, o.sign) for o in hits}) > 1:'''
 new = '''        if len({(o.line_item, o.sign) for o in hits}) > 2:'''
 tests = ["tests/test_pdf_seeded.py"]
 note = "two active label overrides to different lines are a pick, not label_override_conflict"
-
-[[mutation]]
-task = "p6-17"
-file = "src/valor/pdf/checks.py"
-old = '''            return refuse("value_in_other_column", row=rows[i].text, column=candidate.column,
-                          figure_edge=figure.x1)'''
-new = '''            return Verdict(True, "0", None, {"page": candidate.page, "row": rows[i].text,
-                                             "column": candidate.column, "figure_edge": figure.x1})'''
-tests = ["tests/test_pdf_seeded.py"]
-note = "the same printed value in the other year column passes check 0"
 
 [[mutation]]
 task = "p6-y1"
@@ -22033,14 +21977,6 @@ old = '''    if line_unit == "shares":'''
 new = '''    if line_unit != "currency":'''
 tests = ["tests/test_pdf_check0.py"]
 note = "finding 2 (b): a per-share figure is not held to the currency the page prints"
-
-[[mutation]]
-task = "p6-final"
-file = "src/valor/pdf/checks.py"
-old = '''        for row in rows[:min(h, HEADING_ROWS)]:'''
-new = '''        for row in rows[:0]:'''
-tests = ["tests/test_pdf_check0.py"]
-note = "finding 2 (b): the unit in the title of the page («(EUR million)») is never read"
 
 [[mutation]]
 task = "p6-final"
@@ -49055,3 +48991,361 @@ concepts = ["InsuranceContractsThatAreLiabilities"]
 at_least = [1, 2]'''
 tests = ["tests/test_esef_scope.py"]
 note = "an insurer tagged only with what it holds gets in as general"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '        if says(own) or (i and not _row_figures'
+new = '        if True or (i and not _row_figures'
+tests = ["tests/test_pdf_check0.py"]
+note = "the row is not checked: every row of the page is searched for the value"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if not text.has_text_layer(pdf, candidate.page):
+        return Verdict(False, "0", "text_lookup:no_text_layer", {"page": candidate.page})
+'''
+new = '''    if False:
+        return None
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a page with no text layer is not refused for it"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = 'return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'
+new = 'return value.startswith(want)'
+tests = ["tests/test_pdf_check0.py"]
+note = "a row whose label only starts with the cited label is taken for that label"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '    while n and tail(row.words[n - 1]):'
+new = '    while n and figures and row.words[n - 1].x0 >= figures[0].x0:'
+tests = ["tests/test_pdf_check0.py"]
+note = "a row label is cut at its first figure again, so a longer label passes as the cited one"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = "        if mapped is None:\n            marked = labels.marked_no_line("
+new = "        if mapped is None:\n            mapped = Mapped(\"other_operating\", 1, \"generic\")\n        if mapped is None:\n            marked = labels.marked_no_line("
+tests = ["tests/test_pdf_assemble.py"]
+note = "an unmapped label is stored as a fact"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/checks.py"
+old = '''            return refuse("value_in_other_column", row=row, column=candidate.column,
+                          figure_edge=figure.x1)'''
+new = '''            return Verdict(True, "0", None, {"page": candidate.page, "row": row,
+                                             "column": candidate.column, "figure_edge": figure.x1})'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the same printed value in the other year column passes check 0"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''        for row in above:
+            more = _heading_units(row)'''
+new = '''        for row in []:
+            more = _heading_units(row)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): the unit in the title of the page («(EUR million)») is never read"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = "return (_rows_that(rows, header, _label_of, plain)\n            or _rows_that(rows, header, _with_last_note, formed))"
+new = 'return _rows_that(rows, header, _label_of, plain)'
+tests = ["tests/test_pdf_rows.py"]
+note = "the other note forms are never read"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = "return (_rows_that(rows, header, _label_of, plain)\n            or _rows_that(rows, header, _with_last_note, formed))"
+new = 'return _rows_that(rows, header, _with_last_note, formed)'
+tests = ["tests/test_pdf_rows.py"]
+note = "a row read as printed is joined with a row of a note form"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if n + 2 < len(row.words) and NOTE_OPEN.search'
+new = 'if n < len(row.words) and NOTE_OPEN.search'
+tests = ["tests/test_pdf_rows.py"]
+note = "a column figure is taken for the last note number"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = '|\s[a-z]\))?"'
+new = '|\s[a-z]\)?)?"'
+tests = ["tests/test_pdf_rows.py"]
+note = "a letter a space apart needs no bracket"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if whole.ok or candidate.statement != "balance":'
+new = 'if whole.ok:'
+tests = ["tests/test_pdf_rows.py"]
+note = "a page of another statement is split"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if years[0] != years[1] and years[:2] == years[2:]:'
+new = 'if years[0] != years[1]:'
+tests = ["tests/test_pdf_rows.py"]
+note = "halves of different years are split"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if len(_groups(row)) > 1 for w in row.words'
+new = 'for w in row.words'
+tests = ["tests/test_pdf_rows.py"]
+note = "prose says where a half starts"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if len(_groups(row)) == 1 and row.words[0].x0 < cut < row.words[-1].x1:'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = "prose across both halves is split between them"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = '''if row is rows[at] or _row_figures(row, header):
+                return None'''
+new = '''if row is rows[at]:
+                return None'''
+tests = ["tests/test_pdf_rows.py"]
+note = "a row of columns across both halves is left out in silence"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if pairs[0] is None or pairs[0] != pairs[1]:'
+new = 'if pairs[0] is None:'
+tests = ["tests/test_pdf_rows.py"]
+note = "halves that do not balance are split"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = '''if all(len(column) == 1 for column in pair):
+            return pair'''
+new = '''if any(pair):
+            return pair'''
+tests = ["tests/test_pdf_rows.py"]
+note = "a page number under a column is the last row of a half"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = '''for row in reversed(rows):
+        pair ='''
+new = '''for row in rows:
+        pair ='''
+tests = ["tests/test_pdf_rows.py"]
+note = "any equal row, not the last, proves a balance"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = "if i > at]\n    terms"
+new = "if i > at][:1]\n    terms"
+tests = ["tests/test_pdf_rows.py"]
+note = "a label in both halves is read in the first alone"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'above = [*above, page[halves.at], *(side[halves.at] for side in halves.sides)]'
+new = 'above = above'
+tests = ["tests/test_pdf_rows.py"]
+note = "a unit in the heading of the other half is never read"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/importer.py"
+old = 'return {"next": " ".join(said)} if said else {}'
+new = 'return {}'
+tests = ["tests/test_pdf_cli.py"]
+note = "the answer gives no command for a label with no line"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = '_UNIT_LETTERS = "dwmqyk"'
+new = '_UNIT_LETTERS = "z"'
+tests = ["tests/test_pdf_rows.py"]
+note = "m, k and y are read as letters of a note"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'return not _term(before)'
+new = 'return True'
+tests = ["tests/test_pdf_rows.py"]
+note = "a number of months or years is taken as a note"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'return UNSAID.search(before) is not None and SAID.search(before) is None'
+new = 'return UNSAID.search(before) is not None'
+tests = ["tests/test_pdf_rows.py"]
+note = "a note after a counted period is taken as a term"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'if candidate.statement == "balance" and filled and empty:'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = "a label empty on one side gives a figure"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'if candidate.statement == "balance" and filled and empty:'
+new = 'if filled and empty:'
+tests = ["tests/test_pdf_rows.py"]
+note = "the rule of the empty cell reaches the other statements"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'amounts = amounts or -COLUMN_LEFT_PT <= figure.x1 - others[0] <= COLUMN_RIGHT_PT'
+new = 'pass'
+tests = ["tests/test_pdf_rows.py"]
+note = "a blank cell beside a figure of the other year is not seen"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'w.text in DASHES for w in rows[i].words[_label_words(rows[i], header):])))'
+new = 'False for w in ())))'
+tests = ["tests/test_pdf_rows.py"]
+note = "a row of two dashes is not seen"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/assemble.py"
+old = "\"marked\": marked,\n"
+new = "\"marked\": False,\n"
+tests = ["tests/test_pdf_cli.py"]
+note = "a label marked as no line is offered for mapping"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/importer.py"
+old = 'plain = {row["report_id"] for row in theirs if normalise(row["label"]) not in marked}'
+new = 'plain = {row["report_id"] for row in theirs}'
+tests = ["tests/test_pdf_cli.py"]
+note = "the command is given for a marked label alone"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/importer.py"
+old = '"printed in brackets that the plan stores positive needs `--sign -1`; an override "'
+new = '"printed in brackets that the plan stores positive; an override "'
+tests = ["tests/test_pdf_cli.py"]
+note = "the answer does not say the sign"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/importer.py"
+old = 'is taken off first, with `valor override remove <id>`. No'
+new = 'is taken off first. No'
+tests = ["tests/test_pdf_cli.py"]
+note = "the answer does not say to take an override off"
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'if terms and len(places) + len(terms) > 1:'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = 'a term beside the label is ignored'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'if i > at and (side, i) not in places]'
+new = 'if (side, i) not in places and False]'
+tests = ["tests/test_pdf_rows.py"]
+note = 'no row is seen as a term'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'lettered = any(_lettered(side, header) for side, _ in sides)'
+new = 'lettered = False'
+tests = ["tests/test_pdf_rows.py"]
+note = 'a unit letter is never a note beside another note'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'if (letter or apart) in _UNIT_LETTERS and not (lettered and mark in ("-", "\u2013")):'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = 'a term is read as a note'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = "if _NAMED.search(tail):\n        return True"
+new = "if False:\n        return True"
+tests = ["tests/test_pdf_rows.py"]
+note = 'a named note with a unit letter is refused'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = "r\"l['\u2019]ann?\u00e9e)$\")"
+new = "r\"l['\u2019]xx)$\")"
+tests = ["tests/test_pdf_rows.py"]
+note = "l'ann\u00e9e is not a period already said"
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = '|{_ARTICLE}\s+(?:(?:financial|fiscal)\s+)?){_PERIOD}|"'
+new = '){_PERIOD}|"'
+tests = ["tests/test_pdf_rows.py"]
+note = 'an article does not say the period'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/importer.py"
+old = 'if any(other[0] <= end <= other[-1] for end in marked[held]):'
+new = 'if False:'
+tests = ["tests/test_pdf_cli.py"]
+note = 'a command reaches a marked row by its dates'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/importer.py"
+old = 'marked.setdefault(normalise(row["label"]), set()).add(row["end"])'
+new = 'marked.setdefault(normalise(row["label"]), set())'
+tests = ["tests/test_pdf_cli.py"]
+note = 'the dates of a mark are lost'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/assemble.py"
+old = '"end": end.isoformat()})'
+new = '"end": ""})'
+tests = ["tests/test_pdf_cli.py"]
+note = 'the row does not say its date'
