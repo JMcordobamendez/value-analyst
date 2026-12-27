@@ -25,6 +25,8 @@ import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 
+from valor.kinds import SPECS
+
 YEAR_MIN, YEAR_MAX = 1990, 2100
 MONTHS = ("enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|"
           "diciembre")
@@ -281,16 +283,16 @@ LABELS = (r"(?i)\b(?:clase|class|[ií]tem|item|parte|part|nota|note|apartado|sec
           r"(?<![0-9.,])(\d{1,2})(\.?[ºª]|\.?er)(?![^\W_])")
 # What may part the words of a name: blanks, or the line end of a wrapped paragraph, never an empty line.
 _SPACE = r"(?=\s)[ \t]*\n?[ \t]*"
-# The names of the capital and accounting rules of banks and insurers that hold digits. «Solvencia II» has
+# The names of the capital and accounting rules of banks and insurers that hold digits, free in their notes
+# alone: a drug maker's «fase 3» is a figure. «Solvencia II» has
 # none: it is written in Roman numerals.
 FINANCIAL_NAMES = (r"\bCET(1)\b", r"\bAT(1)\b", rf"\b(?:NIIF|IFRS){_SPACE}(9|17)\b", r"\bCRR(3)\b",
                    rf"\b(?:[Ff]ase|[Pp]ilar){_SPACE}([123])\b", r"\bKM(1)\b", rf"\bTier{_SPACE}([12])\b")
 # The names that hold digits, a closed list: the SEC forms, the quarters and halves, the fiscal year, the
-# pandemic and the names above. Anything else with digits in its name (``S&P 500``, ``3M``, ``7203.T``) is a
+# pandemic. Anything else with digits in its name (``S&P 500``, ``3M``, ``7203.T``) is a
 # number.
 NAMES = (r"\b(10)-[KQ]\b", r"\b(20|40)-F\b", r"\b([68])-K\b", r"\b[SF]-(1)\b", r"\b[QT]([1-4])\b",
-         r"\bH([12])\b", r"\bCOVID-(19)\b", r"\bFY ?(\d{2}|199\d|20\d\d|2100)\b",
-         *FINANCIAL_NAMES)
+         r"\bH([12])\b", r"\bCOVID-(19)\b", r"\bFY ?(\d{2}|199\d|20\d\d|2100)\b")
 PAGES = (  # up to three digits: no report a note cites has a thousand pages
          r"\b(?:pp?|págs?)\. ?(\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])",
          r"\bpáginas? (\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])")
@@ -346,7 +348,7 @@ def _list_items(text: str) -> list[tuple[int, int]]:
     return out
 
 
-def allowed_spans(text: str) -> list[tuple[int, int, str]]:
+def allowed_spans(text: str, kind: str = "general") -> list[tuple[int, int, str]]:
     """``(start, end, kind)`` of what needs no source, placed on ``text``. A pattern with a group frees
     that group only, and only when its value is one it could be."""
     shown, origin = normalise(text)
@@ -360,7 +362,9 @@ def allowed_spans(text: str) -> list[tuple[int, int, str]]:
               and not unit_after(shown, m.end())]
     for index, pattern in enumerate(LABELS):
         found += [(*m.span(1), "label") for m in re.finditer(pattern, shown) if _label(m, shown, index)]
-    for pattern in NAMES:  # a name frees nothing a unit follows: «FY 45 %» and «T3%» are amounts
+    spec = SPECS.get(kind)
+    names = NAMES + (FINANCIAL_NAMES if spec is not None and spec.capital_names else ())
+    for pattern in names:  # a name frees nothing a unit follows: «FY 45 %» and «T3%» are amounts
         found += [(*m.span(1), "label") for m in re.finditer(pattern, shown)
                   if not unit_after(shown, m.end())]
     for pattern in PAGES:

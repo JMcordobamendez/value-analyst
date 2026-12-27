@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import pytest
-from test_check_bypasses import flagged
+from test_check_bypasses import flagged as flagged_in
+from test_notecheck import run
+
+from valor.tokens import allowed_spans
 
 NAMED = ("CET1", "AT1", "NIIF 9", "IFRS 9", "NIIF 17", "IFRS 17", "CRR3", "fase 1", "fase 2", "fase 3",
          "Fase 3", "Pilar 1", "Pilar 2", "Pilar 3", "pilar 2", "KM1", "Tier 1", "Tier 2", "Solvencia II")
+
+
+def flagged(text, kind="bank"):
+    return flagged_in(text, {**run(), "kind": {"kind": kind}})
 
 
 @pytest.mark.parametrize("name", NAMED)
@@ -48,3 +55,16 @@ def test_the_figure_beside_a_name_still_asks_for_its_source(text, token):
 ])
 def test_only_the_whole_names_of_the_list_pass(text, token):
     assert token in flagged(text)
+
+
+@pytest.mark.parametrize("kind", ["general", "property_owner", "developer"])
+def test_another_company_asks_for_the_source_of_those_names(kind):
+    assert flagged("El fármaco está en fase 3 de ensayo.", kind) == ["3"]
+    assert flagged("El avión usa AT1 y CET1.", kind) == ["1", "1"]
+
+
+def test_an_insurer_has_the_names_too_and_a_run_without_a_kind_has_not():
+    assert flagged("La NIIF 17 y el Pilar 3.", "insurer") == []
+    assert flagged_in("La NIIF 17.", run()) == ["17"]
+    assert allowed_spans("La NIIF 17.") == []
+    assert allowed_spans("La NIIF 17.", "bank") != []

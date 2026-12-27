@@ -7,7 +7,7 @@ name = "value-analyst"
 version = "0.1.0"
 description = "Deterministic engine for value-investing analysis of listed companies"
 requires-python = ">=3.11"
-dependencies = ["httpx>=0.27", "lxml>=6", "markdown-it-py>=3", "pymupdf>=2,<3", "weasyprint>=70,<71"]
+dependencies = ["cssselect2>=0.8", "httpx>=0.27", "lxml>=6", "markdown-it-py>=3", "pymupdf>=2,<3", "tinycss2>=1.4", "weasyprint>=70,<71"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "pypdf>=4", "reportlab>=4", "pillow>=10.1", "mcp>=2.3,<3"]

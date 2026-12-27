@@ -310,3 +310,148 @@ def test_the_pdf_is_stored_under_its_hash(tmp_path):
     path = register.store_pdf(b"%PDF-x", tmp_path / "pdf")
     assert path.read_bytes() == b"%PDF-x" and path.name.endswith(".pdf") and len(path.stem) == 64
     assert list(path.parent.iterdir()) == [path]
+
+
+# ---- the cases of the review -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("lines", [
+    ("Informe financiero semestral", "Balance a 31 de diciembre de 2024",
+     "Cuentas de pérdidas y ganancias del periodo terminado el 30 de junio de 2025"),
+    ("Estados financieros intermedios resumidos", "Balance a 31 de diciembre de 2024"),
+    ("Balance de situación", "30/06/2025 31/12/2024", "Balance a 31 de diciembre de 2024"),
+    ("Balance", "30/06/2025", "31/12/2024", "Balance a 31 de diciembre de 2024"),
+], ids=["half-year", "interim", "date-columns", "date-column-lines"])
+def test_a_half_year_report_is_not_the_report_of_the_year_before(tmp_path, lines):
+    code, message = refused(tmp_path, said(HEAD, *lines), close=date(2024, 12, 31))
+    assert code in ("register_close_unknown", "register_wrong_close"), message
+
+
+@pytest.mark.parametrize("line", [
+    "Las cuentas anuales recogen deuda con vencimiento a 31/12/2025",
+    "Los estados financieros incluyen bonos que vencen al 31 de diciembre de 2025",
+    "La entidad espera, según explica con detalle en esta memoria y en su balance al 31/12/2025",
+], ids=["maturity", "falls-due", "far-into-the-line"])
+def test_a_maturity_named_in_a_report_is_not_its_close(tmp_path, line):
+    raw = said(HEAD, "Balance a 31 de diciembre de 2024", line)
+    assert asked(tmp_path, raw, close=date(2024, 12, 31)).pages == 1
+
+
+def test_one_context_of_ours_does_not_make_the_tags_ours(tmp_path):
+    hidden = context(OTHER_LEI, "2025-12-31", "2024-12-31") + duration(LEI, "2025-01-01", "2025-12-31")
+    assert refused(tmp_path, said(*PRINTED, hidden=hidden))[0] == "register_wrong_company"
+
+
+@pytest.mark.parametrize("cover", [
+    (f"Nuevo {NAME}",),
+    (NAME.replace(", S.A.", " Seguros, S.A."),),
+    ("Inventado Leasing, S.A.U.", f"Entidad dependiente de {NAME}"),
+    ("Inventado Leasing, S.A.U.", NAME),
+    ("Cuentas anuales de la filial de", NAME),
+    (f"Sociedad del grupo {NAME}",),
+], ids=["nuevo", "longer-name", "subsidiary", "subsidiary-then-ours", "filial-on-two-lines", "of-the-group"])
+def test_a_company_that_only_holds_our_name_does_not_pass(tmp_path, cover):
+    raw = said(*cover, "Balances al 31 de diciembre de 2025", f"NIF {TAX_ID} LEI {LEI}")
+    assert refused(tmp_path, raw)[0] == "register_wrong_company"
+
+
+@pytest.mark.parametrize("cover", [
+    (NAME,), (f"Cuentas anuales consolidadas de {NAME}",), (f"{NAME} y sociedades dependientes",),
+    (f"Informe de auditoría de cuentas anuales del ejercicio 2025 de {NAME}",), ("BANCO INVENTADO, S. A.",),
+    ("Banco Inventado,", "S.A."), (f"{NAME} 2025",),
+], ids=["alone", "accounts-of", "and-subsidiaries", "audit-of-the-year", "spaced", "two-lines", "year"])
+def test_the_covers_of_the_company_that_files(tmp_path, cover):
+    raw = said(*cover, "Balances al 31 de diciembre de 2025", f"NIF {TAX_ID}")
+    assert asked(tmp_path, raw).pages == 1
+
+
+@pytest.mark.parametrize("style", [
+    ".gone { display: none }", "#x { visibility: hidden }", "div.gone p, p.gone { display:none !important }",
+    "@media print { .gone { display: none } }"])
+def test_text_hidden_by_the_stylesheet_counts_for_nothing(tmp_path, style):
+    hidden = '<p class="gone" id="x">Balance a 31 de diciembre de 2025</p>'
+    raw = said(HEAD, hidden, "Balance a 31 de diciembre de 2024").replace(
+        b"p { font-size: 10pt }", style.encode())
+    assert asked(tmp_path, raw, close=date(2024, 12, 31)).pages == 1
+
+
+def test_the_hidden_attribute_counts_for_nothing(tmp_path):
+    raw = said(HEAD, '<p hidden="">Balance a 31 de diciembre de 2025</p>')
+    assert refused(tmp_path, raw)[0] == "register_close_unknown"
+
+
+@pytest.mark.parametrize(("cover", "perimeter"), [
+    ((f"Cuentas anuales consolidadas de {NAME}",), "group"),
+    ((NAME, "y sociedades dependientes"), "group"),
+    ((f"Cuentas anuales individuales de {NAME}",), "solo"),
+    ((NAME, "Balance individual"), "solo"),
+    ((NAME,), None),
+    ((NAME, "Cuentas individuales y consolidadas"), None),
+], ids=["consolidated", "subsidiaries", "individual", "individual-balance", "unsaid", "both"])
+def test_the_result_says_the_perimeter_it_can_tell(tmp_path, cover, perimeter):
+    raw = said(*cover, "Balances al 31 de diciembre de 2025", f"NIF {TAX_ID}")
+    assert asked(tmp_path, raw).perimeter == perimeter
+
+
+# ---- a page it cannot print as it is -----------------------------------------------------------------------
+
+
+def test_a_page_nested_too_deep_is_refused_cleanly():
+    deep = "<span>" * 1500 + "a" + "</span>" * 1500
+    with pytest.raises(register.RegisterError) as caught:
+        register.page_blocks(said(deep))
+    assert caught.value.code == "register_too_deep"
+
+
+@pytest.mark.parametrize("outside", [
+    "loose text", "<!-- c -->loose", '<div style="display:none">x</div>loose'])
+def test_loose_text_in_the_body_is_refused(outside):
+    with pytest.raises(register.RegisterError) as caught:
+        register.page_blocks(xhtml(BLOCK.format(w=1, h=1, n=1), outside=outside))
+    assert caught.value.code == "register_text_outside_blocks"
+    before = xhtml(BLOCK.format(w=1, h=1, n=1)).replace(b"<body>", b"<body>loose")
+    with pytest.raises(register.RegisterError):
+        register.page_blocks(before)
+
+
+@pytest.mark.parametrize("style", ["p { margin: 0 } /* open", "p { margin: 0", "p::after { content: \"",
+                                   "@media print { p {"])
+def test_an_open_style_does_not_change_the_size_of_the_pages(style):
+    raw = xhtml(BLOCK.format(w=842, h=595, n=1)).replace(b"p { font-size: 10pt }", style.encode())
+    out = register.print_blocks(*register.page_blocks(raw))
+    with pymupdf.open(stream=out, filetype="pdf") as doc:
+        assert [(round(p.rect.width), round(p.rect.height)) for p in doc] == [(842, 595)]
+
+
+def test_a_page_that_prints_at_another_size_is_refused():
+    raw = xhtml(BLOCK.format(w=842, h=595, n=1)).replace(
+        b"p { font-size: 10pt }", b"@page valor-p0 { size: 100pt 100pt !important }")
+    with pytest.raises(register.RegisterError) as caught:
+        register.print_blocks(*register.page_blocks(raw))
+    assert caught.value.code == "register_page_size"
+
+
+def test_the_address_recorded_is_the_one_that_served_the_page(tmp_path):
+    raw = said(*PRINTED)
+
+    def answer(request):
+        if request.url.path == "/doc":
+            return httpx.Response(302, headers={"location": "/real"})
+        return httpx.Response(200, content=raw)
+
+    out = register.print_page(ADDRESS, None, lei=LEI, name=NAME, tax_id=TAX_ID, close=CLOSE,
+                              transport=httpx.MockTransport(answer))
+    assert out.url == "https://register.example/real"
+
+
+def test_the_register_is_not_followed_to_another_host():
+    served = httpx.MockTransport(
+        lambda request: httpx.Response(302, headers={"location": "https://other.example/x"}))
+    with pytest.raises(PdfFetchError):
+        register.read_page(ADDRESS, None, transport=served)
+
+
+@pytest.mark.parametrize("cover", ["Banco Inventado Leasing", "Banco Inventado Seguros, S.A."])
+def test_a_name_that_goes_on_is_another_company(tmp_path, cover):
+    raw = said(cover, "Balances al 31 de diciembre de 2025", f"NIF {TAX_ID}")
+    assert refused(tmp_path, raw, name="Banco Inventado")[0] == "register_wrong_company"
