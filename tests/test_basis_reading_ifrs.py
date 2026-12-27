@@ -190,8 +190,8 @@ def test_report_tables_gives_an_ifrs_filer_the_ifrs_notes_and_never_the_asc_606_
     evidence = "ifrs-full:RightofuseAssets first tagged at 2020-09-30 in R2020"
     store.upsert_company(Company(**{**company.__dict__, "accounting_standard": "ifrs-full",
                                     "detail": {**(company.detail or {}),
-                                        "mapping_version": load_ifrs()[1].version, "insurance_tags": {},
-                                        "basis_events": [
+                                        "mapping_version": load_ifrs()[1].version,
+                                        "insurance_tags": {}, "basis_events": [
                                         {"id": "ifrs16", "first_fiscal_year": 2020, "evidence": evidence,
                                          "lines": list(BASIS_LINES["ifrs16"])}]}}))
     store.close()
