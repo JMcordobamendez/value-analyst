@@ -363,6 +363,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
     _gap("record_without_qualifier:", "registrada sin decir su perímetro, antes de que la empresa fuese un "
          "banco: no se usa hasta quitarla y registrarla de nuevo"),
+    _gap("record_of_parent_document", "leída en las cuentas de la matriz sin el pasaje que dice que es la "
+         "del grupo: no se usa hasta quitarla y registrarla de nuevo con ese pasaje"),
     _gap("recorded_as_absent", "el informe muestra que no la hay: no es una cifra que se pueda citar"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),

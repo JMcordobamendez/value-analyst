@@ -13,7 +13,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
-from valor import banktags
+from valor import banktags, docmarks
 from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing, signed
 from valor.chart import load_chart
 from valor.debtsigns import (
@@ -213,6 +213,7 @@ PRINTED_NOTE = "printed_measure"
 AGAINST_TAG = "record_against_tag"
 SIGNED_TAGS = {"loan_impairment": "loan_impairment"}  # measure -> its tags, where either sign can be recorded
 UNQUALIFIED = "record_without_qualifier"  # made before the company was of a kind that asks for one
+PARENT_UNPROVEN = "record_of_parent_document"  # of the parent's accounts, nothing saying it is the group's
 
 
 def against_tag(g: Grid, entry: Mapping[str, Any]) -> str | None:
@@ -232,7 +233,12 @@ def unqualified(g: Grid, entry: Mapping[str, Any]) -> str | None:
     of its tag."""
     given = entry.get("qualifiers") or {}
     lacking = next((q for q in g.spec.qualifiers if q not in given), None)
-    return against_tag(g, entry) if lacking is None else f"{UNQUALIFIED}:{lacking}"
+    if lacking is not None:
+        return f"{UNQUALIFIED}:{lacking}"
+    if (docmarks.PARENT_ONLY in entry.get("marks", ()) and given.get("perimeter") == "group"
+            and entry.get("group_page") is None):
+        return PARENT_UNPROVEN  # recorded before the document was said to hold the parent's accounts
+    return against_tag(g, entry)
 
 
 def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:

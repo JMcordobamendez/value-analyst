@@ -17,7 +17,7 @@ from decimal import ROUND_HALF_UP, Context, Decimal
 from functools import partial
 from typing import Any
 
-from valor import reasons
+from valor import docmarks, reasons
 from valor.breaks import PERIMETER, between
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.chart import load_chart
@@ -635,6 +635,11 @@ def typed_signs_es(entry: Mapping[str, Any]) -> str:
     return f"signo puesto a mano al registrar: {', '.join(typed)}" if typed else ""
 
 
+def document_notes(entry: Mapping[str, Any]) -> list[str]:
+    """What is said of the document a record was read in."""
+    return [docmarks.said(mark, entry.get("group_page") is not None) for mark in entry.get("marks", ())]
+
+
 def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
                  cell: Mapping[str, Any], crossing: Sequence[str] = ()) -> Row:
     entry, currency = cell["entry"], analysis["currency"]
@@ -687,6 +692,7 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     if bound := entry.get("at_most"):
         footnotes.append(AT_MOST_NOTE.format(amount=_million_text(Decimal(bound), currency)))
     footnotes += [reasons.cell_sentence(code) for code in cell["checks"]]
+    footnotes += document_notes(entry)
     if said_of_it := qualifiers_es(entry):
         footnotes.append(clean(said_of_it))
     block = analysis.get(REAL_ESTATE)
