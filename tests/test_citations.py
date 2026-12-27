@@ -767,3 +767,72 @@ def test_a_quote_of_item_9_with_a_period_after_its_title_is_not_in_item_8(tmp_pa
     assert verify(quote, src, "Item 9") is None
     assert code(verify(quote, src, "Item 8")) == "citation_quote_elsewhere"
     assert code(verify(quote, src, "Item 9A")) == "citation_quote_elsewhere"
+
+
+# ---- a row of a table ----------------------------------------------------------------------------------
+
+TABLE = "\f".join(["Summary of the year, with nothing else to say about it.", """Debt 2025 2024
+Adjusted net debt 9.999 8.888
+Net debt 1.500 1.000
+Gross debt
+4.500
+4.200
+Loan to value (%) 31,5 % 40,3 %
+Cash and deposits (1) - (250)
+Revenue
+Costs
+FFO
+500
+300
+200
+Staff 548 123
+700
+Adjusted
+net margin 750
+800
+Interest cost 350
+of the loans repaid early
+900
+Other income 2023
+950
+Staff cost 400 thousand of it paid
+975
+Other debt 1 4.700
+7.100 7.200
+"""])
+
+
+@pytest.mark.parametrize("quote", [
+    "Net debt 1.500", "Net debt 1.500 1.000", "NET DEBT 1.500", "Adjusted net debt 9.999",
+    "Gross debt 4.500", "Gross debt 4.500 4.200", "Loan to value (%) 31,5%", "Cash and deposits (1) - (250)",
+])
+def test_a_row_of_a_table_is_quoted_with_its_label_and_figure_and_its_page(tmp_path, quote):
+    assert verify(quote, source(tmp_path, TABLE), "p. 2") is None
+
+
+@pytest.mark.parametrize("quote", [
+    "Net debt 9.999",        # the figure of the row whose label only ends like this one
+    "Net debt 1.000",        # its own row, but the label and the figure are not together
+    "Gross debt 1.500",      # the figure of the row above
+    "Gross debt 4.200",
+    "FFO 500",               # a text read column by column: 500 is the figure of the revenue
+    "Staff 548",             # the first group of 548 123
+    "net margin 750",        # the end of a label that wraps
+    "Interest cost 350",     # a sentence that goes on
+    "Other income 2023",     # a year is no figure
+    "Debt 2025",
+    "Staff cost 400",        # the line goes on in words
+    "Other debt 1",          # the number of a note
+    "7.100 7.200",           # no label
+    "Net debt",
+    "1.500 1.000",
+])
+def test_what_is_not_a_whole_row_is_still_too_short(tmp_path, quote):
+    assert code(verify(quote, source(tmp_path, TABLE), "p. 2")) == "citation_quote_too_short"
+
+
+def test_a_row_needs_the_page_it_is_on(tmp_path):
+    src = source(tmp_path, TABLE, kind="web")
+    for locator in ("", "p. 1"):
+        assert code(verify("Net debt 1.500", src, locator)) == "citation_quote_too_short", locator
+    assert code(verify("Net debt 1.500", src, "p. 9")) == "citation_page_missing"

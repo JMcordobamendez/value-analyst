@@ -6,7 +6,8 @@ of a web snapshot (``snapshots``: ``web-...``). ``<locator>`` is ``p. N`` (or ``
 text with pages, a section for a filing (``Item 1A``, or the text of its heading), or, for a web
 source, the snapshot id again or nothing at all. ``check-note`` calls ``verify`` for each one: the
 quoted words must occur, in order, in the text the engine stored, inside the cited page or section;
-a quotation has at least ``MIN_QUOTE_WORDS`` words of text, and a number alone is not a quotation.
+a quotation has at least ``MIN_QUOTE_WORDS`` words of text, and a number alone is not a quotation; a
+whole row of a table, its label and figure, cited with its page, needs none (``_is_row``).
 Both sides go through ``normalise_for_match`` (case, quotes, dashes, spaces), so a typographic
 difference is not a difference; a missing word is. An ellipsis (``...``, ``…``, ``[...]``) inside a
 quotation lets its pieces be apart, in order, each starting at most ``GAP_CHARS`` characters after the
@@ -62,6 +63,11 @@ TITLE_CONNECTORS = ("with|about|from|into|onto|upon|over|under|between|through|t
 # a sentence has words like "described"
 LOWERCASE_WORD = re.compile(r"(?<![\w'])(?!(?:" + TITLE_CONNECTORS + r")(?![\w']))[^\W\d_A-Z]{4,}(?![\w'])")
 ELLIPSIS = re.compile(r"\[?\s*(?:\.\.\.|…)\s*\]?")
+
+
+# a figure of a column of a table, without the signs, the currency and the brackets around it
+COLUMN_FIGURE = re.compile(r"\d(?:[\d.,']*\d)?")
+AROUND_FIGURE = "()[]%€$£+-*"
 
 
 def split_cita(inner: str) -> tuple[str, str]:
@@ -367,6 +373,59 @@ def _as_far_as(pieces: list[str], place: list[str]) -> str:
     return ""
 
 
+def _row_tokens(line: str) -> list[str]:
+    return re.sub(r"(?<=\d) %", "%", normalise_for_match(line)).split()
+
+
+def _cell(token: str) -> bool:
+    """What a cell of a row of figures holds: a figure, a dash or a lone sign."""
+    core = token.strip(AROUND_FIGURE)
+    return not core or COLUMN_FIGURE.fullmatch(core) is not None
+
+
+def _ends_a_row(token: str) -> bool:
+    """The figure a quoted row ends in: three digits or more, a separator or a percentage, and no year."""
+    core = token.strip(AROUND_FIGURE)
+    if not COLUMN_FIGURE.fullmatch(core):
+        return False
+    if core.isdigit() and len(core) == 4 and 1900 <= int(core) <= 2100:
+        return False
+    return len(core) >= 3 or "%" in token
+
+
+def _is_row(words: list[str], page: str) -> bool:
+    """``words`` are a row of a table of ``page``: they open a line, after the figures of the row before
+    (so not the end of a label that wraps, nor a label of a text read column by column), only figures
+    follow on their last line, and no sentence goes on below."""
+    lines = [(tokens, line.strip()) for line in page.split("\n") if (tokens := _row_tokens(line))]
+    flat = [(token, n) for n, (tokens, _) in enumerate(lines) for token in tokens]
+    for start in range(len(flat) - len(words) + 1):
+        first, last = flat[start][1], flat[start + len(words) - 1][1]
+        if [token for token, _ in flat[start:start + len(words)]] != words:
+            continue
+        if start and (flat[start - 1][1] == first or not _cell(flat[start - 1][0])):
+            continue
+        rest = [token for token, n in flat[start + len(words):] if n == last]
+        if not all(_cell(token) for token in rest):
+            continue
+        if rest and words[-1].isdigit() and len(words[-1]) <= 3 and re.fullmatch(r"\d{3}", rest[0]):
+            continue  # ``548 123``: the first group of a figure
+        below = next((text for tokens, text in lines[last + 1:] if not all(map(_cell, tokens))), "")
+        if not below[:1].islower():
+            return True
+    return False
+
+
+def _quoted_row(pieces: list[str], source: Source, locator: str, cache: dict) -> bool:
+    """A row of a table needs no words of text: its label and its figure, together, on the cited page."""
+    if len(pieces) != 1 or not PAGE.fullmatch(locator):
+        return False
+    words = _row_tokens(pieces[0])
+    if not (words and _ends_a_row(words[-1]) and any(re.search(r"[^\W\d_]{2}", word) for word in words)):
+        return False
+    return any(_is_row(words, page) for page in printed_places(source, locator, cache))
+
+
 def verify(quote: str, source: Source, locator: str, cache: dict | None = None, *,
            min_words: int = MIN_QUOTE_WORDS) -> tuple[str, str] | None:
     """``None`` if the quotation is in the cited place; otherwise ``(code, message)``. ``cache`` (any
@@ -380,11 +439,12 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None, 
         return "citation_malformed", (f"each piece around an ellipsis needs {MIN_PIECE_WORDS} words at "
                                       f"least ({short[0]!r} has fewer): quote the sentence, not words "
                                       "picked out of it")
-    if _text_words(pieces) < min_words:
-        return "citation_quote_too_short", (f"a quotation has {MIN_QUOTE_WORDS} words of text at least, "
-                                            "not counting figures: a short phrase is found anywhere "
-                                            "and proves nothing about the figure next to it")
     try:
+        if _text_words(pieces) < min_words and not _quoted_row(pieces, source, locator, cache):
+            return "citation_quote_too_short", (
+                f"a quotation has {MIN_QUOTE_WORDS} words of text at least, not counting figures: a short "
+                "phrase is found anywhere and proves nothing about the figure next to it (a row of a table "
+                "is quoted whole, its label and figure as the page prints them, with p. N)")
         place = places(source, locator, cache)
         _, whole = _cached(cache, ("document", source), lambda: _document(source))
     except SourceProblem as exc:

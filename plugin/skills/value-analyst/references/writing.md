@@ -75,7 +75,10 @@ With `no_lo_se` the `; fuentes:` of a marker may be left empty (`[juicio: foso=n
 `«texto literal» [cita: <id>, <lugar>]`, five words at least, copied from the stored text, never
 paraphrased inside the guillemets. An ellipsis joins pieces of one passage (three words each at
 least). A quotation cut so that it says something the passage does not is the worst error a note can
-have: quote the whole clause, negations included.
+have: quote the whole clause, negations included. The one quotation that needs no five words is a whole row
+of a table, its label and figure as the page prints them, cited with `p. N`: it opens its line, after the
+figures of the row above, so a part of a label, the figure of another row or the first row under a heading
+in words is refused as too short.
 
 A quotation is for what matters word by word. A raw row of a statement inside «…» is a fault: the reader
 gets a line of numbers in another language where the note owed them a sentence. `valor check-note` says

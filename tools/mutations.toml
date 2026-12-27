@@ -41528,3 +41528,75 @@ old = "elif core.isdigit() and len(core) == 4 and 1900 <= int(core) <= 2100:"
 new = "elif False:"
 tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
 note = "a year read as a column figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = " and not _quoted_row(pieces, source, locator, cache):"
+new = ":"
+tests = ["tests/test_citations.py"]
+note = "a row of a table cannot be quoted"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if start and (flat[start - 1][1] == first or not _cell(flat[start - 1][0])):"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "a row quoted from the middle of a line or of a wrapped label"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if not all(_cell(token) for token in rest):"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "a figure followed by words taken as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if rest and words[-1].isdigit() and len(words[-1]) <= 3"
+new = "if False and len(words[-1]) <= 3"
+tests = ["tests/test_citations.py"]
+note = "the first group of a figure taken as the figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if not below[:1].islower():"
+new = "if True:"
+tests = ["tests/test_citations.py"]
+note = "a sentence that goes on taken as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "1900 <= int(core) <= 2100:\n        return False\n    return len"
+new = "1900 <= int(core) <= 0:\n        return False\n    return len"
+tests = ["tests/test_citations.py"]
+note = "a year taken as the figure of a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "return len(core) >= 3 or \"%\" in token"
+new = "return True"
+tests = ["tests/test_citations.py"]
+note = "the number of a note taken as the figure of a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "if len(pieces) != 1 or not PAGE.fullmatch(locator):"
+new = "if len(pieces) != 1:"
+tests = ["tests/test_citations.py"]
+note = "a row quoted without its page"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = " and any(re.search(r\"[^\\W\\d_]{2}\", word) for word in words)"
+new = ""
+tests = ["tests/test_citations.py"]
+note = "figures with no label quoted as a row"
