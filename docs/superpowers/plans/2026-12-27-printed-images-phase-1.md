@@ -4,8 +4,7 @@
 > and one reviewer per task) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-> **Delivery in parts.** This commit holds tasks 0, 1 and 5, which depend on no other task and can be
-> written now. Tasks 2, 3, 4, 6, 7, 8 and the Closing are added in later commits.
+> **Delivery in parts.** This commit holds tasks 0, 1, 2, 3, 5. Tasks 4, 6, 7, 8 and the Closing are added in later commits.
 
 **Goal:** Record `net_initial_yield` and `minority_property` when a report prints them only inside a
 picture, read by two blind readers and held by the table's own arithmetic, and say in the note that the
@@ -26,15 +25,19 @@ No new dependency.
 
 ## Before the first task
 
-- **Base.** The commit that joins `feat/ffo` and `feat/sotp`: `a77d038` on `integ/ffo-sotp`, or `main` once
-  it holds it. Every diff below was taken against `a77d038`. If the base has moved, apply each diff with
-  `git apply --3way` and resolve by meaning; the hunks are small.
+- **Base.** Tasks 0, 1, 2, 3 and 5 were written against `a77d038` (`feat/ffo` joined with `feat/sotp`), and
+  their diffs apply on `origin/claude/sotp-fixes` and on `origin/claude/base` (the one exception: on
+  `claude/base`, `tools/report_baseline.py` already freezes a property company as `INSUR`; keep its row and
+  add to it the `printed` field and records of Task 0, then write its baseline). Tasks 4, 6, 7 and 8 are
+  written against `origin/claude/base` (schema 13, banks and insurers, qualifiers of a record) with
+  `fix/colonial-small` (`470def7`) in it. If a base has moved, apply each diff with `git apply --3way` and
+  resolve by meaning.
 - Work on branch `feat/printed-images` (it holds the spec and this plan) with the base merged into it.
 - `tests/golden/pdf` is not in the repository (decision 0011). A cloud session has none of it.
 - The venv of the main checkout is an editable install of **that** checkout: run every command of this plan
   from your worktree with `PYTHONPATH=$PWD/src`. Below, `PY` stands for
-  `PYTHONPATH=$PWD/src <main checkout>/.venv/bin/python` and `RUFF` for
-  `<main checkout>/.venv/bin/ruff`.
+  `PYTHONPATH=$PWD/src <main checkout>/.venv/bin/python` and `RUFF` for `<main checkout>/.venv/bin/ruff`
+  (a cloud session uses the venv it has).
 
 ## Global Constraints
 
@@ -48,8 +51,8 @@ No new dependency.
 - TDD: the tests of a task are written first and seen red. ruff: line length 110, rules `E,F,I,B,UP`.
 - `tools/mutations.toml`: append rows, never rewrite one, except the rows a task's step names (their `old`
   text is the line the task changes). Every row's `old` occurs exactly once in its file.
-- Tests run one process at a time on this machine: `nice`, `TMPDIR` and `--basetemp` under
-  `a temporary folder`. A task closes with its own tests, the files it names as affected and ruff; the
+- Tests run one process at a time on a shared machine: `nice`, with `TMPDIR` and `--basetemp` in a
+  temporary folder. A task closes with its own tests, the files it names as affected and ruff; the
   whole suite runs once, at the close of the plan.
 - Code, comments and commit messages in English; what the reader of the note sees, in Spanish.
 - Commits: `git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com
@@ -729,13 +732,1257 @@ git commit -m "feat: cut a picture of a table for a blind reader"
 
 ---
 
+### Task 2: The two returns (`imageread`, `valor image-return`)
+
+**Files:**
+- Create: `src/valor/imageread.py`, `src/valor/imagereturn.py`, `tests/test_image_read.py`,
+  `tests/test_image_return.py`
+- Modify: `src/valor/cli.py`, `plugin/skills/value-analyst/contract.toml`, `tests/test_skill_contract.py`
+
+**Interfaces:**
+- Consumes: `imagetable.ImageError`, `TABLE`; `pagequote.RUN`, `_run_values`, `fold`; `runfile.write_text`.
+- Produces: `Reading(title, unit_text, columns, rows: tuple[Row(label, cells)], notes)`,
+  `parse_reading(data) -> Reading`, `reading_sha256(data) -> str`, `fold_name(name) -> (folded, mark)`,
+  `split_cell(text)`, `figure(text) -> Figure(text, run, negative, percent, blank).under(decimal) /
+  .meanings()`, `table_marks(reading) -> list[str]`, `place(reading, row, column) -> (r, c) | None`,
+  `cell_at(...) -> str`, `compare(a, b, cells)`; `imagereturn.RETURNED = "returned.json"`,
+  `MODELS = ("sonnet", "opus")`, `save_return(folder, data: bytes, model) -> dict`.
+
+- [ ] **Step 1: Write the failing tests**
+
+`tests/test_image_read.py`:
+
+```python
+from decimal import Decimal
+
+import pytest
+
+from valor.imageread import (
+    cell_at,
+    compare,
+    figure,
+    fold_name,
+    parse_reading,
+    split_cell,
+    table_marks,
+)
+from valor.imagetable import ImageError
+
+
+def reading(cells=("(986)", "10,793"), label="Investment properties", columns=("NCI", "Combined"), **more):
+    return parse_reading({"title": "Balance December 2025", "unit_text": "In million euros",
+                          "columns": list(columns), "rows": [{"label": label, "cells": list(cells)}],
+                          "notes": [], **more})
+
+
+@pytest.mark.parametrize("text, run, negative, percent", [
+    ("3.75%", "3.75", False, True), ("(3.2%)", "3.2", True, True), ("(986)", "986", True, False),
+    ("−986", "986", True, False), ("11 392", "11\u00a0392", False, False), ("€ 986", "986", False, False),
+    ("43.1% [1]", "43.1", False, True),
+])
+def test_a_cell_is_read_as_printed(text, run, negative, percent):
+    found = figure(text)
+    assert (found.run, found.negative, found.percent) == (run, negative, percent)
+
+
+@pytest.mark.parametrize("text", ["-", "–", "—", "na", "n/a", ""])
+def test_a_dash_or_na_is_blank(text):
+    assert figure(text).blank and figure(text).run is None
+
+
+@pytest.mark.parametrize("text", ["?", "98?", "see note", "31.12.2025"])
+def test_what_is_no_number_is_no_figure(text):
+    found = figure(text)
+    assert found.under(".") is None and found.under(",") is None
+
+
+def test_a_mark_is_apart_and_never_a_digit():
+    assert split_cell("43.1% [1]") == ("43.1%", "1")
+    assert split_cell("43.1% (1)") == ("43.1%", "1")
+    assert split_cell("(986) [(2)]") == ("(986)", "2")
+    assert split_cell("(1)") == ("(1)", None)  # minus one
+    assert fold_name("Non-controlling interest (1)") == ("non controlling interest", "1")
+    assert fold_name("EPRA Net Initial Yield²") == ("epra net initial yield", "2")
+
+
+@pytest.mark.parametrize("text, point, comma", [
+    ("1,384", "1384", "1.384"), ("3.75", "3.75", None), ("3,75", None, "3.75"),
+    ("1.234.567", None, "1234567"), ("11,938.4", "11938.4", None),
+])
+def test_each_decimal_mark_gives_its_number(text, point, comma):
+    found = figure(text)
+    assert found.under(".") == (None if point is None else Decimal(point))
+    assert found.under(",") == (None if comma is None else Decimal(comma))
+
+
+def test_one_unmistakable_cell_settles_the_mark_of_the_table():
+    assert table_marks(reading(("3.75%", "1,384"))) == ["."]
+    assert table_marks(reading(("3,75%", "1.384"))) == [","]
+    assert table_marks(reading(("1,384", "986"))) == [".", ","]
+    assert table_marks(reading(("3.75", "3,75"))) == []
+
+
+@pytest.mark.parametrize("data", [
+    None, [], {"title": "t"}, {"title": "t", "unit_text": "", "columns": ["a"], "notes": [],
+                               "rows": [{"label": "x", "cells": ["1", "2"]}]},
+    {"title": "t", "unit_text": "", "columns": ["a"], "notes": [], "rows": [{"label": "x", "cells": [1]}]},
+])
+def test_a_return_of_another_shape_is_refused(data):
+    with pytest.raises(ImageError) as refused:
+        parse_reading(data)
+    assert refused.value.code == "image_reading_invalid"
+
+
+def test_names_are_compared_without_case_blanks_or_dashes():
+    compare(reading(), reading(label="Investment  Properties", columns=("nci", "Combined")),
+            [("investment properties", "NCI")])
+    compare(reading(("-", "1")), reading(("–", "1")), [("Investment properties", "NCI")])
+
+
+@pytest.mark.parametrize("other", [
+    dict(cells=("(985)", "10,793")), dict(cells=("986", "10,793")), dict(cells=("(98?)", "10,793")),
+    dict(cells=("(986) [1]", "10,793")), dict(cells=("(986)", "10.793")), dict(label="Properties"),
+    dict(label="Investment properties (1)"), dict(columns=("Minorities", "Combined")),
+])
+def test_any_difference_in_a_cell_that_counts_records_nothing(other):
+    cells = [("Investment properties", "NCI"), ("Investment properties", "Combined")]
+    with pytest.raises(ImageError) as refused:
+        compare(reading(), reading(**other), cells)
+    assert refused.value.code == "image_readings_differ"
+
+
+def test_two_readers_who_could_not_read_the_same_cell_do_not_agree():
+    with pytest.raises(ImageError) as refused:
+        compare(reading(("(98?)", "1")), reading(("(98?)", "1")), [("Investment properties", "NCI")])
+    assert refused.value.code == "image_readings_differ"
+
+
+def test_a_cell_neither_reading_has_is_not_a_difference():
+    with pytest.raises(ImageError) as refused:
+        compare(reading(), reading(), [("Cash", "NCI")])
+    assert refused.value.code == "image_cell_not_found"
+
+
+def test_two_rows_of_one_name_are_no_address():
+    twice = parse_reading({"title": "t", "unit_text": "", "columns": ["a"], "notes": [],
+                           "rows": [{"label": "Total", "cells": ["1"]}, {"label": "Total", "cells": ["2"]}]})
+    with pytest.raises(ImageError) as refused:
+        cell_at(twice, "Total", "a")
+    assert refused.value.code == "image_cell_ambiguous"
+```
+
+`tests/test_image_return.py`:
+
+````python
+import io
+import json
+import sys
+
+import pytest
+
+from valor.cli import main
+
+GOOD = {"title": "Yields 2025", "unit_text": "", "columns": ["2025"],
+        "rows": [{"label": "Net initial yield", "cells": ["3.75%"]}], "notes": []}
+
+
+@pytest.fixture
+def folder(tmp_path):
+    found = tmp_path / "reader"
+    found.mkdir()
+    (found / "table.png").write_bytes(b"\x89PNG not read here")
+    return found
+
+
+def give(monkeypatch, capsys, folder, text, model="opus"):
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(text.encode()), encoding="utf-8"))
+    code = main(["image-return", "--copy", str(folder), "--model", model],
+                env={"VALOR_DATA_DIR": str(folder.parent / "data"), "VALOR_OFFLINE": "1"})
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_a_return_is_saved_once_with_its_model(monkeypatch, capsys, folder):
+    code, said = give(monkeypatch, capsys, folder, json.dumps(GOOD))
+    assert code == 0 and said["model"] == "opus"
+    saved = json.loads((folder / "returned.json").read_text(encoding="utf-8"))
+    assert saved["reading"] == GOOD and saved["model"] == "opus"
+    code, said = give(monkeypatch, capsys, folder, json.dumps(GOOD))
+    assert code == 1 and said["error"] == "image_already_returned"
+
+
+@pytest.mark.parametrize("text", ["not json", "{}", json.dumps({**GOOD, "extra": 1}),
+                                  f"```json\n{json.dumps(GOOD)}\n```"])
+def test_a_return_of_another_shape_is_not_saved(monkeypatch, capsys, folder, text):
+    code, said = give(monkeypatch, capsys, folder, text)
+    assert code == 1 and said["error"] == "image_reading_invalid"
+    assert not (folder / "returned.json").exists()
+
+
+def test_a_folder_without_a_picture_takes_no_return(monkeypatch, capsys, tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    code, said = give(monkeypatch, capsys, empty, json.dumps(GOOD))
+    assert code == 1 and said["error"] == "image_return_not_a_folder"
+````
+
+- [ ] **Step 2: See them fail**
+
+Run: `PY -m pytest -q tests/test_image_read.py tests/test_image_return.py`
+Expected: the collection fails: `ModuleNotFoundError: No module named 'valor.imageread'`.
+
+- [ ] **Step 3: Write the modules**
+
+`src/valor/imageread.py`:
+
+```python
+"""What a blind reader returned of a picture, and how two returns are compared (spec, printed images §3 and
+§5). Rows and columns are found by their names, never by position; anything that differs in a cell that
+counts records nothing. Pure: no store, no PDF."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+from valor.imagetable import ImageError
+from valor.pagequote import RUN, _run_values, fold
+
+UNREADABLE = "?"
+# the ways a table prints no figure
+BLANK = {"", "-", "--", "na", "n/a", "n.a.", "n.a", "nm", "n.m.", "n.m"}
+# a note mark after a name or a figure: [1], [(1)], (1) or a superscript digit
+_SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+NAME_MARK = re.compile(r"\s*(?:\[\(?(\d{1,2})\)?\]|\((\d{1,2})\)|([⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2}))$")
+# in a cell a mark follows a figure: ``(1)`` alone is minus one
+CELL_MARK = re.compile(r"(?<=[\d%)])\s*(?:\[\(?(\d{1,2})\)?\]|([⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2}))$"
+                       r"|(?<=[\d%)])\s+\((\d{1,2})\)$")
+CURRENCY = "€$£"
+DIGIT_GROUPS = re.compile(r"(?<=\d) (?=\d{3}(?!\d))")  # inside one cell a space only groups thousands
+
+
+@dataclass(frozen=True)
+class Row:
+    label: str
+    cells: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Reading:
+    title: str
+    unit_text: str
+    columns: tuple[str, ...]
+    rows: tuple[Row, ...]
+    notes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Figure:
+    """A cell as printed: ``run`` is None when it holds no number; ``blank`` a dash or the like."""
+
+    text: str
+    run: str | None
+    negative: bool
+    percent: bool
+    blank: bool
+
+    def under(self, decimal: str) -> Decimal | None:
+        """The number, signed, if ``decimal`` is the table's decimal mark; None if it cannot be read so."""
+        if self.run is None:
+            return None
+        head, mark, tail = self.run.rpartition(decimal) if decimal in self.run else (self.run, "", "")
+        if decimal in head or not tail.isdigit() and mark:
+            return None
+        separators = set(re.findall(r"\D", head))
+        if separators:
+            groups = re.split(r"\D", head)
+            if len(separators) > 1 or len(groups[0]) > 3 or groups[0].startswith("0") \
+                    or any(len(g) != 3 for g in groups[1:]):
+                return None
+        value = Decimal("".join(re.findall(r"\d", head)) + ("." + tail if mark else ""))
+        return -value if self.negative else value
+
+    def meanings(self) -> set[Decimal]:
+        """Every number the cell can be, without its sign (``pagequote``)."""
+        return set() if self.run is None else _run_values(self.run)
+
+
+def _text(value: object, what: str) -> str:
+    if not isinstance(value, str) or len(value) > 500:
+        raise ImageError("image_reading_invalid", f"{what} is a short string")
+    return " ".join(value.split())
+
+
+def _list(value: object, what: str, limit: int) -> list:
+    if not isinstance(value, list) or len(value) > limit:
+        raise ImageError("image_reading_invalid", f"{what} is a list of at most {limit}")
+    return value
+
+
+def parse_reading(data: object) -> Reading:
+    keys = {"title", "unit_text", "columns", "rows", "notes"}
+    if not isinstance(data, dict) or set(data) != keys:
+        raise ImageError("image_reading_invalid", f"a return has exactly {', '.join(sorted(keys))}")
+    columns = tuple(_text(c, "a column heading") for c in _list(data["columns"], "columns", 30))
+    rows = []
+    for row in _list(data["rows"], "rows", 200):
+        if not isinstance(row, dict) or set(row) != {"label", "cells"}:
+            raise ImageError("image_reading_invalid", "a row has a label and cells")
+        cells = tuple(_text(c, "a cell") for c in _list(row["cells"], "cells", 30))
+        if len(cells) != len(columns):
+            raise ImageError("image_reading_invalid",
+                             f"row {row['label']!r} has {len(cells)} cells for {len(columns)} columns")
+        rows.append(Row(_text(row["label"], "a row label"), cells))
+    return Reading(_text(data["title"], "title"), _text(data["unit_text"], "unit_text"), columns, tuple(rows),
+                   tuple(_text(n, "a note") for n in _list(data["notes"], "notes", 40)))
+
+
+def reading_sha256(data: Any) -> str:
+    return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def fold_name(name: str) -> tuple[str, str | None]:
+    """A row label or a column heading as two readers are compared on it (case, blanks and punctuation
+    apart), and its note mark, apart."""
+    said = fold(name).strip()
+    mark = NAME_MARK.search(said)
+    if mark and mark.start():
+        said, found = said[:mark.start()], next(g for g in mark.groups() if g).translate(_SUPER)
+    else:
+        found = None
+    words = "".join(c if c.isalnum() or c == "%" else " " for c in said.casefold())
+    return " ".join(words.split()), found
+
+
+def split_cell(text: str) -> tuple[str, str | None]:
+    """A cell without its note mark, and the mark: ``43.1% [1]`` is 43.1% with note 1, never a digit."""
+    said = fold(text).strip()
+    mark = CELL_MARK.search(said)
+    if mark is None:
+        return said, None
+    return said[:mark.start()].strip(), next(g for g in mark.groups() if g).translate(_SUPER)
+
+
+def figure(text: str) -> Figure:
+    said, _ = split_cell(text)
+    if said.casefold() in BLANK:
+        return Figure(said, None, False, False, True)
+    body = said.strip(CURRENCY).strip()
+    negative = percent = False
+    if body.endswith("%"):
+        percent, body = True, body[:-1].strip()
+    if body.startswith("(") and body.endswith(")"):
+        negative, body = True, body[1:-1].strip()
+    elif body.startswith("-"):
+        negative, body = True, body[1:].strip()
+    if body.endswith("%"):
+        percent, body = True, body[:-1].strip()
+    body = DIGIT_GROUPS.sub("\u00a0", body.strip(CURRENCY).strip())
+    return Figure(said, body if RUN.fullmatch(body) else None, negative, percent, False)
+
+
+def table_marks(reading: Reading) -> list[str]:
+    """The decimal marks every number cell of the table can be read with: ``3.75%`` leaves only the
+    point. Two cells that each demand the other mark leave none."""
+    found = [f for row in reading.rows for c in row.cells if (f := figure(c)).run is not None]
+    marks = [".", ","]
+    for one, other in ((".", ","), (",", ".")):
+        if any(f.under(one) is not None and f.under(other) is None for f in found) and other in marks:
+            marks.remove(other)
+    return marks
+
+
+def _only(found: Sequence[int], name: str) -> int | None:
+    if len(found) > 1:
+        raise ImageError("image_cell_ambiguous", f"two rows or columns are named {name!r}")
+    return found[0] if found else None
+
+
+def place(reading: Reading, row: str, column: str) -> tuple[int, int] | None:
+    """Where the cell of these names is, or None."""
+    r = _only([n for n, x in enumerate(reading.rows) if fold_name(x.label)[0] == fold_name(row)[0]], row)
+    c = _only([n for n, x in enumerate(reading.columns) if fold_name(x)[0] == fold_name(column)[0]], column)
+    return None if r is None or c is None else (r, c)
+
+
+def cell_at(reading: Reading, row: str, column: str) -> str:
+    at = place(reading, row, column)
+    if at is None:
+        raise ImageError("image_cell_not_found", f"the readings have no cell {row!r} | {column!r}")
+    return reading.rows[at[0]].cells[at[1]]
+
+
+def _seen(reading: Reading, row: str, column: str) -> tuple | None:
+    """What two readers must agree on about a cell: its names, their note marks and what it prints."""
+    at = place(reading, row, column)
+    if at is None:
+        return None
+    text = reading.rows[at[0]].cells[at[1]]
+    found = figure(text)
+    said, mark = split_cell(text)
+    exact = "" if found.blank else said.replace(" ", "").replace("\u00a0", "")
+    return (fold_name(reading.rows[at[0]].label), fold_name(reading.columns[at[1]]), exact, mark)
+
+
+def compare(a: Reading, b: Reading, cells: Sequence[tuple[str, str]]) -> None:
+    """``image_readings_differ`` unless both readings have every cell, the same: no third vote."""
+    for row, column in cells:
+        one, two = _seen(a, row, column), _seen(b, row, column)
+        if one is None and two is None:
+            raise ImageError("image_cell_not_found", f"the readings have no cell {row!r} | {column!r}")
+        if one != two or UNREADABLE in one[2]:
+            raise ImageError("image_readings_differ",
+                             f"the two readings do not give the same cell {row!r} | {column!r}: "
+                             "nothing is recorded")
+```
+
+`src/valor/imagereturn.py`:
+
+```python
+"""What a blind reader answered of a picture (spec, printed images §3), saved as it came beside the picture
+it was given. The session writes no return."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from valor import imageread
+from valor.imagetable import TABLE, ImageError
+from valor.runfile import write_text
+
+RETURNED = "returned.json"
+MODELS = ("sonnet", "opus")
+
+
+def save_return(folder: Path, data: bytes, model: str) -> dict[str, Any]:
+    """What a reader answered, in its own folder, as it came. The session writes none."""
+    if model not in MODELS:
+        raise ImageError("usage", f"--model is one of {', '.join(MODELS)}, not {model!r}")
+    if not (folder / TABLE).is_file() or {p.name for p in folder.iterdir()} - {TABLE, RETURNED}:
+        raise ImageError("image_return_not_a_folder", f"{folder} is not a folder `valor image-table` made")
+    if (folder / RETURNED).exists():
+        raise ImageError("image_already_returned", f"{folder} has a return: a reader answers once")
+    try:
+        answer = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ImageError("image_reading_invalid", f"the return is not JSON: {exc}") from None
+    reading = imageread.parse_reading(answer)
+    write_text(folder / RETURNED, json.dumps({"model": model, "reading": answer}, ensure_ascii=False,
+                                             indent=1) + "\n")
+    return {"folder": str(folder), "model": model, "rows": len(reading.rows),
+            "columns": len(reading.columns)}
+```
+
+- [ ] **Step 4: The command and its contract**
+
+```diff
+--- a/src/valor/cli.py
++++ b/src/valor/cli.py
+@@ -46,6 +46,7 @@ from valor.ffochecks import entry_warnings
+ from valor.gleif import GleifClient, GleifError
+ from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
+ from valor.identifiers import is_isin, is_lei
++from valor.imagereturn import save_return
+ from valor.imagetable import ImageError, page_pictures, scratch
+ from valor.interrogation import (
+     RecordError,
+@@ -1202,6 +1203,14 @@ def cmd_image_table(ctx: Context, args: argparse.Namespace) -> None:
+         raise CliError(exc.code, str(exc)) from exc
+ 
+ 
++def cmd_image_return(ctx: Context, args: argparse.Namespace) -> None:
++    """A blind reader's answer (stdin), saved as it came in its own folder."""
++    try:
++        _emit(save_return(Path(args.copy), sys.stdin.buffer.read(), args.model))
++    except ImageError as exc:
++        raise CliError(exc.code, str(exc)) from exc
++
++
+ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
+     """Write command: record a figure a company prints and no tag gives, read on a page of a filed document
+     (every figure and quotation is checked against the PDF), or remove one."""
+@@ -2681,6 +2690,10 @@ def build_parser() -> argparse.ArgumentParser:
+     s.add_argument("--image", type=int, help="the number of the picture on the page")
+     s.add_argument("--out", help="a new or empty folder: it will hold table.png alone")
+     s.set_defaults(func=cmd_image_table, on_files=True, no_config=True)
++    s = sub.add_parser("image-return", help="a blind reader saves its JSON object (stdin) in its folder")
++    s.add_argument("--copy", required=True, help="the folder the reader was given")
++    s.add_argument("--model", required=True, help="the model that read: sonnet or opus")
++    s.set_defaults(func=cmd_image_return, on_files=True, no_config=True)
+     s = sub.add_parser("group-part", help="record a part of the sum of the parts, read on a page")
+     s.add_argument("rest", nargs="+",
+                    help="<company> | <company> lender none|material|unknown | <company> remove <id>")
+```
+
+```diff
+--- a/plugin/skills/value-analyst/contract.toml
++++ b/plugin/skills/value-analyst/contract.toml
+@@ -76,6 +76,11 @@ errors = ["usage", "image_not_found", "image_has_text", "image_size_out_of_range
+           "pdf_unreadable", "page_out_of_range"]
+ modules = ["imagetable.py", "pdf/text.py"]
+ 
++[commands.image-return]
++reads = ["folder", "rows", "columns"]
++errors = ["usage", "image_return_not_a_folder", "image_already_returned", "image_reading_invalid"]
++modules = ["imagereturn.py"]
++
+ [commands.group-part]
+ reads = ["id", "fiscal_year", "name", "value", "amounts", "next"]
+ errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_not_for_kind",
+```
+
+```diff
+--- a/tests/test_skill_contract.py
++++ b/tests/test_skill_contract.py
+@@ -435,10 +435,11 @@ def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
+     # ``own-cash`` needs a PDF and a company with client funds: test_own_cash_cli runs it;
+     # ``printed-measure`` needs a PDF page and a property company: test_printed_cli runs it
+     # ``group-part`` needs a PDF page: test_parts_record runs it
+-    # ``image-table`` needs a PDF with a picture: test_image_table runs it
++    # ``image-table`` and ``image-return`` need a PDF with a picture: test_image_table and
++    # test_image_return run them
+     untested = {"accounts", "fx", "pdf-fetch", "pdf-locate", "pdf-text", "pdf-rasterise", "pdf-import",
+                 "pdf-recheck",
+-                "share-count", "own-cash", "printed-measure", "group-part", "image-table"}
++                "share-count", "own-cash", "printed-measure", "group-part", "image-table", "image-return"}
+     for name, entry in CONTRACT["commands"].items():
+         if name in untested:
+             assert all(f'"{field.split(".")[0]}"' in SOURCE for field in entry["reads"]), name
+```
+
+- [ ] **Step 5: See them pass**
+
+Run: `PY -m pytest -q tests/test_image_read.py tests/test_image_return.py tests/test_skill_contract.py && RUFF check src tests`
+Expected: 71 passed
+
+- [ ] **Step 6: Mutation rows**
+
+```toml
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "if len(cells) != len(columns):"
+new = "if False:"
+tests = ["tests/test_image_read.py"]
+note = "a return with a cell missing is taken"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "if one != two or UNREADABLE in one[2]:"
+new = "if one != two:"
+tests = ["tests/test_image_read.py"]
+note = "two readers who both write ? agree"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "return (fold_name(reading.rows[at[0]].label), fold_name(reading.columns[at[1]]), exact, mark)"
+new = "return (fold_name(reading.rows[at[0]].label), fold_name(reading.columns[at[1]]), exact)"
+tests = ["tests/test_image_read.py"]
+note = "a note mark on one reading only goes unseen"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "if len(found) > 1:"
+new = "if len(found) > 2:"
+tests = ["tests/test_image_read.py"]
+note = "one of two rows of the same name is taken"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "if (folder / RETURNED).exists():"
+new = "if False:"
+tests = ["tests/test_image_return.py"]
+note = "a reader answers twice"
+```
+
+Run: `PY tools/mutate.py --task img-2`
+Expected: every row killed.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/valor/imageread.py src/valor/imagereturn.py src/valor/cli.py \
+  plugin/skills/value-analyst/contract.toml tests/test_image_read.py tests/test_image_return.py \
+  tests/test_skill_contract.py tools/mutations.toml
+git commit -m "feat: save and compare what two blind readers return"
+```
+
+---
+
+### Task 3: The arithmetic and the anchor (`imagecheck`)
+
+**Files:**
+- Create: `src/valor/imagecheck.py`, `tests/test_image_check.py`
+
+**Interfaces:**
+- Consumes: `imageread.Reading`, `Figure`, `cell_at`, `figure`, `fold_name`, `place`.
+- Produces: `Check(kind: "row"|"column"|"ratio", spec)`, `Asked(cell: (row, column), checks, anchor:
+  (row, column, line) | None)`, `Verdict(decimal, value, low, high, equations, left_out, anchor_value)`,
+  `parse_cell_name(text, option)`, `parse_anchor(text)`, `cells_of(asked)`,
+  `check_year(readings, asked, fiscal_year)`, `spanish_printed(Decimal) -> str`,
+  `judge(reading, asked, *, marks, typed, scale: int, fiscal_year, tagged: (line, year) -> Decimal | None)
+  -> Verdict`.
+
+How the range is found: a sum of n printed numbers closes if it is off by no more than half a unit of the
+last printed digit of each one; the figure may then be anything, at its own precision, that keeps it closed.
+The range stored is that set (the intersection, if there are several checks), and it must lie within 1 % of
+the figure.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+from decimal import Decimal
+
+import pytest
+
+from valor.imagecheck import Asked, Check, check_year, judge, parse_anchor, parse_cell_name, years_in
+from valor.imageread import parse_reading, table_marks
+from valor.imagetable import ImageError
+
+COLUMNS = ["Group as reported 2025", "Share of associates", "Non controlling interest", "Combined 2025"]
+ROWS = [("Investment properties", ["11,392", "387", "(986)", "10,793"]),
+        ("Cash", ["150", "12", "(8)", "154"]),
+        ("Net debt", ["(4,000)", "(100)", "8", "(4,092)"])]
+SUM = Check("row", "Group as reported 2025; Share of associates; Non controlling interest = Combined 2025")
+CELL = ("Investment properties", "Non controlling interest")
+ANCHOR = ("Cash", "Group as reported 2025", "cash")
+TAGGED = {("cash", 2025): Decimal("150391000"), ("cash", 2024): Decimal("542717000")}
+YIELDS = [("Net rents", ["377", "330"]), ("Property", ["10,056", "9,500"]), ("Yield", ["3.75%", "3.28%"])]
+RATIO = Check("ratio", "Net rents / Property")
+
+
+def reading(rows=ROWS, columns=COLUMNS, title="Balance sheet, December 2025", unit="In million euros"):
+    return parse_reading({"title": title, "unit_text": unit, "columns": list(columns), "notes": [],
+                          "rows": [{"label": label, "cells": cells} for label, cells in rows]})
+
+
+def judged(table=None, cell=CELL, checks=(SUM,), anchor=ANCHOR, typed="986", scale=10**6, year=2025,
+           tagged=TAGGED):
+    table = table or reading()
+    want = Asked(cell, tuple(checks), anchor)
+    check_year((table, table), want, year)
+    return judge(table, want, marks=table_marks(table), typed=Decimal(typed), scale=scale, fiscal_year=year,
+                 tagged=lambda line, y: tagged.get((line, y)))
+
+
+def code(**kwargs) -> str:
+    with pytest.raises(ImageError) as refused:
+        judged(**kwargs)
+    return refused.value.code
+
+
+def test_the_sum_holds_the_figure_and_says_what_else_it_would_let_through():
+    found = judged()
+    assert (found.low, found.high) == (Decimal(984), Decimal(988))
+    assert found.equations == ("11.392 + 387 − 986 = 10.793",)
+    assert found.anchor_value == Decimal("150391000") and found.left_out == ()
+
+
+def test_a_column_sum_may_subtract_a_row():
+    rows = [("Gross", ["11,945"]), ("Own use", ["11,392"]), ("Land", ["458"]), ("Works", ["89"]),
+            ("Other", ["6"])]
+    table = reading(rows, ["2025"])
+    found = judged(table=table, cell=("Own use", "2025"), typed="11392", anchor=None,
+                   checks=[Check("column", "Gross; -Land; -Works; -Other = Own use")])
+    assert found.low <= 11392 <= found.high and found.equations == ("11.945 − 458 − 89 − 6 = 11.392",)
+
+
+@pytest.mark.parametrize("typed", ["896", "968", "966"])
+def test_a_figure_that_is_not_the_cell_is_refused(typed):
+    assert code(typed=typed) == "image_value_not_cell"
+
+
+def test_numbers_that_do_not_add_up_are_refused():
+    bad = [(ROWS[0][0], ["11,392", "387", "(986)", "10,800"]), *ROWS[1:]]
+    assert code(table=reading(bad)) == "image_check_fails"
+
+
+def test_rounding_of_the_printed_digits_is_the_only_slack():
+    off = [(ROWS[0][0], ["11,392", "387", "(986)", "10,795"]), *ROWS[1:]]  # 2 units: (3 + 1) / 2
+    assert judged(table=reading(off)).high == Decimal(986)  # still within, and bounds it from one side
+    far = [(ROWS[0][0], ["11,392", "387", "(986)", "10,796"]), *ROWS[1:]]
+    assert code(table=reading(far)) == "image_check_fails"
+
+
+def test_a_check_that_lets_through_more_than_one_per_cent_is_too_weak():
+    assert code(cell=("Net debt", "Non controlling interest"), typed="8") == "image_check_too_weak"
+
+
+def test_the_ratio_bounds_a_percentage():
+    table = reading(YIELDS, ["2025", "2024"], "Yields", "")
+    found = judged(table=table, cell=("Yield", "2025"), checks=[RATIO], anchor=None, typed="3.75", scale=1)
+    assert (found.low, found.high) == (Decimal("3.74"), Decimal("3.75"))
+    assert found.equations == ("377 / 10.056 = 3,749 %",) and found.anchor_value is None
+    assert code(table=table, cell=("Yield", "2025"), checks=[RATIO], anchor=None, typed="3.94",
+                scale=1) == "image_value_not_cell"
+    wrong = reading([YIELDS[0], ("Property", ["9,000", "9,500"]), YIELDS[2]], ["2025", "2024"], "Yields", "")
+    assert code(table=wrong, cell=("Yield", "2025"), checks=[RATIO], anchor=None, typed="3.75",
+                scale=1) == "image_check_fails"
+
+
+def test_every_check_must_hold():
+    two = [SUM, Check("column", "Investment properties; Cash = Net debt")]
+    assert code(checks=two) == "image_check_fails"
+
+
+@pytest.mark.parametrize("checks, found", [
+    ((), "image_needs_check"),
+    ((Check("row", "Non controlling interest = Combined 2025"),), "image_check_invalid"),
+    ((Check("row", "Non controlling interest; Non controlling interest = Combined 2025"),),
+     "image_check_invalid"),
+    ((Check("row", "Share of associates; Non controlling interest = Non controlling interest"),),
+     "image_check_invalid"),
+    ((Check("row", "Group as reported 2025; Share of associates = Combined 2025"),),
+     "image_check_not_about_figure"),
+    ((Check("column", "Cash; Net debt = Cash and more"),), "image_check_invalid"),
+    ((Check("ratio", "Cash / Cash"),), "image_check_invalid"),
+])
+def test_a_check_must_be_a_check_of_the_figure(checks, found):
+    if checks and checks[0].kind == "column":
+        found = "image_check_not_about_figure"
+    assert code(checks=checks) == found
+
+
+def test_a_dash_is_no_term():
+    rows = [(ROWS[0][0], ["11,392", "-", "(986)", "10,793"]), *ROWS[1:]]
+    assert code(table=reading(rows)) == "image_check_term_blank"
+
+
+def test_a_unit_or_a_mark_glued_to_the_number_never_gives_another_number():
+    def nci(cell):
+        return reading([(ROWS[0][0], ["11,392", "387", cell, "10,793"]), *ROWS[1:]])
+
+    assert code(table=nci("(986) M€")) == "image_check_term_blank"  # no number: nothing is stripped out
+    assert judged(table=nci("(986)²")).value == 986  # a raised mark is a mark, never a digit of 9 862
+
+
+@pytest.mark.parametrize("change, found", [
+    (dict(scale=1000), "image_anchor_differs"),
+    (dict(anchor=(CELL[0], CELL[1], "cash")), "image_anchor_is_figure"),
+    (dict(anchor=("Cash", "Share of associates", "cash")), "image_anchor_too_short"),
+    (dict(tagged={}), "image_anchor_not_tagged"),
+    (dict(tagged={("cash", 2025): Decimal("150391000"), ("cash", 2024): Decimal("150000000")}),
+     "image_anchor_ambiguous_year"),
+])
+def test_the_anchor_is_another_cell_that_is_this_year_of_the_accounts(change, found):
+    assert code(**change) == found
+
+
+@pytest.mark.parametrize("heading, title, found", [
+    ("2025", "Yields", None), ("FY25", "Yields", None), ("Dec-25", "Yields", None),
+    ("31/12/2025", "Yields", None), ("Amount", "Balance at December 2025", None),
+    ("2024", "Yields 2025", "image_year_mismatch"), ("FY24", "Yields 2025", "image_year_mismatch"),
+    ("Change 2025", "Yields", "image_column_is_change"), ("Amount", "Yields", "image_year_not_named"),
+    ("Amount", "December 2025 and 2024", "image_year_not_named"),
+    ("2025 vs 2024", "Yields", "image_year_mismatch"), ("31/12/24", "Yields 2025", "image_year_mismatch"),
+])
+def test_the_column_is_of_the_year(heading, title, found):
+    table = reading([("Yield", ["3.75%"])], [heading], title, "")
+    want = Asked(("Yield", heading), (), None)
+    if found is None:
+        check_year((table, table), want, 2025)
+        return
+    with pytest.raises(ImageError) as refused:
+        check_year((table, table), want, 2025)
+    assert refused.value.code == found
+
+
+def test_a_sum_across_columns_of_another_year_is_refused():
+    columns = ["Group 2024", "Share", "Non controlling interest", "Combined 2025"]
+    want = dict(checks=[Check("row", "Group 2024; Share; Non controlling interest = Combined 2025")],
+                anchor=None)
+    assert code(table=reading(columns=columns), **want) == "image_year_mismatch"
+
+
+def test_years_of_two_digits_are_years_and_days_are_not():
+    assert years_in("H1 25") == {2025} and years_in("31.12.25") == {2025}
+    assert years_in("December 31, 2025") == {2025} and years_in("10,056") == set()
+
+
+def test_a_figure_with_two_meanings_needs_the_accounts():
+    rows = [("Property", ["1,384"]), ("Land", ["1,000"]), ("Total", ["2,384"])]
+    table = reading(rows, ["2025"])
+    found = code(table=table, cell=("Property", "2025"), anchor=None, typed="1384",
+                 checks=[Check("column", "Property; Land = Total")])
+    assert found == "image_figure_two_ways"
+
+
+def test_the_names_of_the_command_are_two_parts_and_a_line():
+    assert parse_cell_name(" a | b ", "--cell") == ("a", "b")
+    assert parse_anchor("a|b=cash") == ("a", "b", "cash")
+    for text in ("a", "a|b|c", "|b"):
+        with pytest.raises(ImageError):
+            parse_cell_name(text, "--cell")
+    with pytest.raises(ImageError):
+        parse_anchor("a|b")
+```
+
+- [ ] **Step 2: See them fail**
+
+Run: `PY -m pytest -q tests/test_image_check.py`
+Expected: the collection fails: `ModuleNotFoundError: No module named 'valor.imagecheck'`.
+
+- [ ] **Step 3: Write the module**
+
+```python
+"""The arithmetic that lets a figure read in a picture in (spec, printed images §4 and §5): the table's own
+printed numbers must bound it within 1 %, an amount must also be tied to the accounts, and the column must be
+of the year. Pure: a reading, what the command names, and the tagged accounts."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
+
+from valor.imageread import Figure, Reading, cell_at, figure, fold_name, place
+from valor.imagetable import ImageError
+from valor.pagequote import fold
+
+LIMIT = Decimal("0.01")  # the farthest value the checks let through, over the figure
+ANCHOR_DIGITS = 3
+HUNDRED = Decimal(100)
+YEAR = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
+# a year of two digits: FY25, H1 25, Dec-25, Dec'25, 31/12/25, 31.12.25
+SHORT_YEAR = re.compile(
+    r"(?i)(?:\bFY\s*'?|\b[HQ][1-4]\s*'?|\b[1-4][HQ]\s*'?|\b\d{1,2}/\d{1,2}/|\b\d{1,2}\.\d{1,2}\."
+    r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|abr|ago|dic)[a-z]*\.?\s*[-'])(\d{2})(?!\d)")
+CHANGE = re.compile(r"(?i)Δ|\b(?:change|chg|var|variation|variance|vs|versus|variación|variacion)\b")
+
+
+@dataclass(frozen=True)
+class Check:
+    """``row``: columns of the figure's row add up; ``column``: rows of its column; ``ratio``: two rows of
+    its column divide."""
+
+    kind: str
+    spec: str
+
+
+@dataclass(frozen=True)
+class Asked:
+    """What the command says about the picture: which cell, what checks it, what ties it to the accounts."""
+
+    cell: tuple[str, str]
+    checks: tuple[Check, ...]
+    anchor: tuple[str, str, str] | None  # row, column, chart line
+
+
+@dataclass(frozen=True)
+class Verdict:
+    decimal: str
+    value: Decimal  # what the cell prints, without sign
+    low: Decimal  # the values of the cell the checks also let through, without sign
+    high: Decimal
+    equations: tuple[str, ...]  # in Spanish figures, for the footnote
+    left_out: tuple[str, ...]  # number cells of the checked row or column that no check uses
+    anchor_value: Decimal | None  # the tagged figure the anchor equals
+
+
+def parse_cell_name(text: str, option: str) -> tuple[str, str]:
+    parts = [p.strip() for p in text.split("|")]
+    if len(parts) != 2 or not all(parts):
+        raise ImageError("usage", f"{option} is '<row label>|<column heading>', not {text!r}")
+    return parts[0], parts[1]
+
+
+def parse_anchor(text: str) -> tuple[str, str, str]:
+    name, equals, line = text.rpartition("=")
+    if not equals or not line.strip():
+        raise ImageError("usage", f"--anchor is '<row>|<column>=<chart line>', not {text!r}")
+    return (*parse_cell_name(name, "--anchor"), line.strip())
+
+
+def _terms(spec: str) -> tuple[list[tuple[int, str]], str]:
+    sides = spec.split("=")
+    if len(sides) != 2 or not all(s.strip() for s in sides):
+        raise ImageError("image_check_invalid", f"a sum is '<a>; <b> = <total>', not {spec!r}")
+    terms = []
+    for part in sides[0].split(";"):
+        name = part.strip()
+        sign = -1 if name.startswith("-") else 1
+        terms.append((sign, name.removeprefix("-").strip()))
+    total = sides[1].strip()
+    names = [fold_name(n)[0] for _, n in terms] + [fold_name(total)[0]]
+    if len(terms) < 2 or not all(names) or len(set(names)) != len(names):
+        raise ImageError("image_check_invalid",
+                         f"a sum has at least two terms and a total, all different, not {spec!r}")
+    return terms, total
+
+
+def _ratio(spec: str) -> tuple[str, str]:
+    parts = [p.strip() for p in spec.split(" / ")]
+    if len(parts) != 2 or not all(parts) or fold_name(parts[0])[0] == fold_name(parts[1])[0]:
+        raise ImageError("image_check_invalid", f"a ratio is '<row> / <row>', two rows, not {spec!r}")
+    return parts[0], parts[1]
+
+
+def cells_of(asked: Asked) -> list[tuple[str, str]]:
+    """Every cell that counts: the figure, each check and the anchor, as (row, column)."""
+    row, column = asked.cell
+    out = [asked.cell]
+    for check in asked.checks:
+        if check.kind == "ratio":
+            out += [(name, column) for name in _ratio(check.spec)]
+        else:
+            terms, total = _terms(check.spec)
+            names = [*(n for _, n in terms), total]
+            out += [(row, n) if check.kind == "row" else (n, column) for n in names]
+    if asked.anchor is not None:
+        out.append(asked.anchor[:2])
+    return out
+
+
+def years_in(text: str) -> set[int]:
+    said = fold(text)
+    return ({int(y) for y in YEAR.findall(said)}
+            | {2000 + int(y) for y in SHORT_YEAR.findall(said)})
+
+
+def _heading(reading: Reading, name: str) -> str:
+    """The column as the reading writes it, or the command's own name if the reading has none."""
+    return next((c for c in reading.columns if fold_name(c)[0] == fold_name(name)[0]), name)
+
+
+def check_year(readings: Sequence[Reading], asked: Asked, fiscal_year: int) -> None:
+    """The column of the figure is of ``fiscal_year``: its heading says so, or, if it names no year, the
+    title of the table does. No column a sum runs across may name another."""
+    column = asked.cell[1]
+    columns = [column]
+    for check in asked.checks:
+        if check.kind == "row":
+            terms, total = _terms(check.spec)
+            columns += [*(n for _, n in terms), total]
+    if asked.anchor is not None:
+        columns.append(asked.anchor[1])
+    for reading in readings:
+        for name in columns:
+            heading = _heading(reading, name)
+            if years_in(heading) - {fiscal_year}:
+                raise ImageError("image_year_mismatch", f"the column {heading!r} is not of fiscal "
+                                 f"{fiscal_year}")
+        heading = _heading(reading, column)
+        if CHANGE.search(heading):
+            raise ImageError("image_column_is_change", f"the column {heading!r} is a change, not a figure")
+        if not years_in(heading) and years_in(reading.title) != {fiscal_year}:
+            raise ImageError("image_year_not_named", f"neither the column {heading!r} nor the title "
+                             f"{reading.title!r} says the figure is of {fiscal_year} and of no other year")
+
+
+def _half(value: Decimal) -> Decimal:
+    """Half a unit of the last printed digit: what rounding may have moved the number."""
+    return Decimal(5).scaleb(value.as_tuple().exponent - 1)
+
+
+def _number(reading: Reading, row: str, column: str, decimal: str) -> tuple[Decimal, Figure]:
+    found = figure(cell_at(reading, row, column))
+    if found.blank or found.run is None:
+        raise ImageError("image_check_term_blank",
+                         f"the cell {row!r} | {column!r} prints no number: it is no term of a check")
+    value = found.under(decimal)
+    if value is None:
+        raise ImageError("image_figure_two_ways", f"{found.text!r} is no number with {decimal!r} as the "
+                         "decimal mark")
+    return value, found
+
+
+def _round_in(low: Decimal, high: Decimal, unit: Decimal) -> tuple[Decimal, Decimal]:
+    """The multiples of ``unit`` in the interval."""
+    return ((low / unit).to_integral_value(ROUND_CEILING) * unit,
+            (high / unit).to_integral_value(ROUND_FLOOR) * unit)
+
+
+def spanish_printed(value: Decimal) -> str:
+    """A cell as the note writes it: thousands with a point, decimals with a comma, the digits printed."""
+    places = max(0, -value.as_tuple().exponent)
+    return f"{abs(value):,.{places}f}".translate(str.maketrans(",.", ".,"))
+
+
+def _sum(reading: Reading, asked: Asked, check: Check, decimal: str) -> tuple[Decimal, Decimal, str]:
+    row, column = asked.cell
+    terms, total = _terms(check.spec)
+    named = [*terms, (-1, total)]
+    own = fold_name(column if check.kind == "row" else row)[0]
+    mine = [n for n, (_, name) in enumerate(named) if fold_name(name)[0] == own]
+    if not mine:
+        raise ImageError("image_check_not_about_figure",
+                         f"the check {check.spec!r} does not use the cell of the figure")
+    values = [_number(reading, *((row, name) if check.kind == "row" else (name, column)), decimal)[0]
+              for _, name in named]
+    k = mine[0]
+    c, target = named[k][0], values[k]
+    others = sum(s * v for n, ((s, _), v) in enumerate(zip(named, values, strict=True)) if n != k)
+    slack = sum(_half(v) for v in values)
+    text = _equation(named, values)
+    if abs(others + c * target) > slack:
+        raise ImageError("image_check_fails", f"the printed numbers do not add up: {text}")
+    centre = -others * c  # c is 1 or -1
+    sign = -1 if target < 0 else 1
+    low, high = sorted((sign * (centre - slack), sign * (centre + slack)))
+    low, high = _round_in(max(low, Decimal(0)), high, _unit(target))
+    return low, high, text
+
+
+def _equation(named: Sequence[tuple[int, str]], values: Sequence[Decimal]) -> str:
+    out = ""
+    for n, ((sign, _), value) in enumerate(zip(named[:-1], values[:-1], strict=True)):
+        below = (sign < 0) != (value < 0)
+        if n == 0:
+            out = ("−" if below else "") + spanish_printed(value)
+        else:
+            out += (" − " if below else " + ") + spanish_printed(value)
+    return f"{out} = {'−' if values[-1] < 0 else ''}{spanish_printed(values[-1])}"
+
+
+def _unit(value: Decimal) -> Decimal:
+    """One unit of the last printed digit."""
+    return Decimal(1).scaleb(value.as_tuple().exponent)
+
+
+def _divide(reading: Reading, asked: Asked, check: Check, decimal: str) -> tuple[Decimal, Decimal, str]:
+    row, column = asked.cell
+    names = _ratio(check.spec)
+    result, printed = _number(reading, row, column, decimal)
+    if not printed.percent and "%" not in f"{row} {column} {reading.unit_text}":
+        raise ImageError("image_check_not_about_figure",
+                         "a ratio checks a percentage, the cell of the figure")
+    above, below = (_number(reading, name, column, decimal)[0] for name in names)
+    top, bottom = abs(above), abs(below)
+    if bottom <= _half(below):
+        raise ImageError("image_check_invalid", "a ratio over zero checks nothing")
+    least = (top - _half(above)) / (bottom + _half(below)) * HUNDRED
+    most = (top + _half(above)) / (bottom - _half(below)) * HUNDRED
+    text = (f"{spanish_printed(above)} / {spanish_printed(below)} = "
+            f"{spanish_printed((top / bottom * HUNDRED).quantize(_half(result) * 2))} %")
+    half = _half(result)
+    if least > abs(result) + half or most < abs(result) - half:
+        raise ImageError("image_check_fails", f"the printed numbers do not divide to it: {text}")
+    low, high = _round_in(least - half, most + half, _unit(result))
+    return low, high, text
+
+
+def _left_out(reading: Reading, asked: Asked) -> tuple[str, ...]:
+    used = {(fold_name(r)[0], fold_name(c)[0]) for r, c in cells_of(asked)}
+    r, c = place(reading, *asked.cell)
+    out = []
+    kinds = {check.kind for check in asked.checks}
+    if "row" in kinds:
+        out += [reading.columns[n] for n, text in enumerate(reading.rows[r].cells)
+                if figure(text).run is not None
+                and (fold_name(asked.cell[0])[0], fold_name(reading.columns[n])[0]) not in used]
+    if kinds - {"row"}:
+        out += [x.label for x in reading.rows if figure(x.cells[c]).run is not None
+                and (fold_name(x.label)[0], fold_name(asked.cell[1])[0]) not in used]
+    return tuple(out)
+
+
+def _anchor(reading: Reading, asked: Asked, decimal: str, scale: int, fiscal_year: int,
+            tagged: Callable[[str, int], Decimal | None]) -> Decimal:
+    row, column, line = asked.anchor
+    if (fold_name(row)[0], fold_name(column)[0]) == tuple(fold_name(n)[0] for n in asked.cell):
+        raise ImageError("image_anchor_is_figure", "the anchor is another cell than the figure's")
+    value, found = _number(reading, row, column, decimal)
+    if found.percent:
+        raise ImageError("image_anchor_differs", "the anchor is an amount, not a percentage")
+    if len(value.as_tuple().digits) < ANCHOR_DIGITS:
+        raise ImageError("image_anchor_too_short", f"the anchor has at least {ANCHOR_DIGITS} digits: a "
+                         f"shorter number ({found.text}) equals too many things")
+    fact = tagged(line, fiscal_year)
+    if fact is None:
+        raise ImageError("image_anchor_not_tagged", f"the accounts have no {line} for {fiscal_year}")
+    slack = _half(value) * scale
+    if abs(abs(value) * scale - abs(fact)) > slack:
+        raise ImageError("image_anchor_differs", f"{found.text} at that scale is not the {line} of "
+                         f"{fiscal_year} in the accounts ({fact})")
+    before = tagged(line, fiscal_year - 1)
+    if before is not None and abs(abs(value) * scale - abs(before)) <= slack:
+        raise ImageError("image_anchor_ambiguous_year", f"{found.text} is also the {line} of "
+                         f"{fiscal_year - 1}: it does not say which year the column is")
+    return fact
+
+
+def _holds(reading: Reading, asked: Asked, decimal: str, scale: int, fiscal_year: int,
+           tagged: Callable[[str, int], Decimal | None]) -> Verdict:
+    """What the checks and the accounts say under one decimal mark, without looking at what was typed."""
+    value = abs(_number(reading, *asked.cell, decimal)[0])
+    lows, highs, equations = [], [], []
+    for check in asked.checks:
+        low, high, text = (_divide if check.kind == "ratio" else _sum)(reading, asked, check, decimal)
+        lows.append(low)
+        highs.append(high)
+        equations.append(text)
+    low, high = max(lows), min(highs)  # each check that passed holds the value, so they overlap
+    anchored = None if asked.anchor is None else _anchor(reading, asked, decimal, scale, fiscal_year, tagged)
+    return Verdict(decimal, value, low, high, tuple(equations), _left_out(reading, asked), anchored)
+
+
+def judge(reading: Reading, asked: Asked, *, marks: Sequence[str], typed: Decimal, scale: int,
+          fiscal_year: int, tagged: Callable[[str, int], Decimal | None]) -> Verdict:
+    """The verdict under the one decimal mark that holds, and why none does otherwise. What was typed never
+    chooses between two meanings. ``typed`` is without sign; ``marks`` as ``imageread.table_marks`` of
+    both readings."""
+    if not asked.checks:
+        raise ImageError("image_needs_check", "a figure of a picture needs a check of its table "
+                         "(--sum-row, --sum-column or --ratio)")
+    if not marks:
+        raise ImageError("image_figure_two_ways", "the table prints both marks as the decimal one")
+    found, failed = [], []
+    for mark in marks:
+        try:
+            found.append(_holds(reading, asked, mark, scale, fiscal_year, tagged))
+        except ImageError as exc:
+            failed.append(exc)
+    if not found:
+        raise failed[0]
+    if len({v.value for v in found}) > 1:
+        raise ImageError("image_figure_two_ways", "the checks hold with the comma and with the point as the "
+                         "decimal mark: tie the figure to the accounts (--anchor)")
+    verdict = found[0]
+    if typed != verdict.value:
+        raise ImageError("image_value_not_cell", f"the cell {asked.cell[0]!r} | {asked.cell[1]!r} prints "
+                         f"{cell_at(reading, *asked.cell)!r}, not {typed}")
+    if max(typed - verdict.low, verdict.high - typed) > LIMIT * typed:
+        raise ImageError("image_check_too_weak", f"the checks also pass with anything from {verdict.low} to "
+                         f"{verdict.high}: they must hold the figure within 1 %")
+    return verdict
+```
+
+- [ ] **Step 4: See them pass**
+
+Run: `PY -m pytest -q tests/test_image_check.py && RUFF check src tests`
+Expected: 40 passed
+
+- [ ] **Step 5: Mutation rows**
+
+```toml
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if abs(others + c * target) > slack:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "numbers that do not add up pass"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if least > abs(result) + half or most < abs(result) - half:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a percentage that its operands do not give passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "slack = sum(_half(v) for v in values)"
+new = "slack = 2 * sum(_half(v) for v in values)"
+tests = ["tests/test_image_check.py"]
+note = "the tolerance is wider than the rounding"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if max(typed - verdict.low, verdict.high - typed) > LIMIT * typed:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a check that fixes nothing passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if typed != verdict.value:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a figure that is not the cell is recorded"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if len({v.value for v in found}) > 1:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "the typed figure chooses between comma and point"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if not mine:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a sum of other cells checks the figure"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if years_in(heading) - {fiscal_year}:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a column of another year is read"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if CHANGE.search(heading):"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a column of changes is read as a figure"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if before is not None and abs(abs(value) * scale - abs(before)) <= slack:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "an anchor that equals both years passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if len(value.as_tuple().digits) < ANCHOR_DIGITS:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a two-digit anchor passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if abs(abs(value) * scale - abs(fact)) > slack:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "the scale is never proved"
+```
+
+Run: `PY tools/mutate.py --task img-3`
+Expected: every row killed.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/imagecheck.py tests/test_image_check.py tools/mutations.toml
+git commit -m "feat: the arithmetic and the anchor a figure of a picture must pass"
+```
+
+---
+
 ### Task 5: The mark `I`
 
 **Files:**
 - Create: `tests/test_image_marks.py`
 - Modify: `src/valor/model.py`, `src/valor/marks.py`, `src/valor/delivery.py`, `src/valor/printrefs.py`,
   `src/valor/pdfreport.py`, `src/valor/pdfcheck.py`, `tests/test_labels.py`, `tests/test_marks.py`,
-  `tools/mutations.toml`
+  `tests/test_model.py`, `tools/mutations.toml`
 
 **Interfaces:**
 - Produces: `Flag.IMAGE = "image"`, letter `I` after `J`; `marks.LEGEND_ES_V1` (the legend a version-1 run
@@ -819,9 +2066,23 @@ def test_the_new_mark_is_explained_where_it_can_appear_and_nowhere_else():
 +    assert list(LEGEND) == ["✓", "✓!", "Q", "P", "P½", "P¹", "E", "J", "I", "R", "G", "S", "N", "M", "C", "—"]
 ```
 
+```diff
+--- a/tests/test_model.py
++++ b/tests/test_model.py
+@@ -10,7 +10,7 @@ from valor.model import INSUFFICIENT_HISTORY, NULL_STATUSES, Fact, Flag, Source,
+ def test_flags_are_the_ones_the_spec_names():
+     assert {str(f) for f in Flag} == {
+         "estimate", "judgement", "carve_out", "interim", "restated", "basis_break",
+-        "not_in_latest_presentation"}
++        "not_in_latest_presentation", "image"}
+ 
+ 
+ def _fact(**kw):
+```
+
 - [ ] **Step 2: See them fail**
 
-Run: `PY -m pytest -q tests/test_image_marks.py tests/test_labels.py tests/test_marks.py`
+Run: `PY -m pytest -q tests/test_image_marks.py tests/test_labels.py tests/test_marks.py tests/test_model.py`
 Expected: the collection fails: `cannot import name 'LEGEND_ES_V1' from 'valor.marks'`.
 
 - [ ] **Step 3: The changes**
@@ -986,8 +2247,8 @@ In `tools/mutations.toml`:
 
 - [ ] **Step 5: See them pass**
 
-Run: `PY -m pytest -q tests/test_image_marks.py tests/test_labels.py tests/test_marks.py tests/test_legend_marks.py tests/test_pdfreport.py tests/test_pdfcheck.py tests/test_printrefs.py tests/test_check_delivery.py tests/test_report.py && RUFF check src tests`
-Expected: 640 passed, ruff clean.
+Run: `PY -m pytest -q tests/test_image_marks.py tests/test_labels.py tests/test_marks.py tests/test_model.py tests/test_legend_marks.py tests/test_pdfreport.py tests/test_pdfcheck.py tests/test_printrefs.py tests/test_check_delivery.py tests/test_report.py && RUFF check src tests`
+Expected: 650 passed
 
 - [ ] **Step 6: Mutation rows**
 
@@ -1025,7 +2286,7 @@ Expected: every row killed.
 ```bash
 git add src/valor/model.py src/valor/marks.py src/valor/delivery.py src/valor/printrefs.py \
   src/valor/pdfreport.py src/valor/pdfcheck.py tests/test_image_marks.py tests/test_labels.py \
-  tests/test_marks.py tools/mutations.toml
+  tests/test_marks.py tests/test_model.py tools/mutations.toml
 git commit -m "feat: the mark I of a figure read in a picture"
 ```
 
