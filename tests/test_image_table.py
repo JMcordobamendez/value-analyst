@@ -151,6 +151,65 @@ def test_a_strip_of_a_picture_is_not_read_alone(tmp_path, places):
     refused("image_in_pieces", report, 1, 1)
 
 
+@pytest.mark.parametrize("places", [
+    ((45, 100, 545, 300), (548, 150, 556, 158)),  # an icon of 8 pt beside it
+    ((45, 100, 545, 300), (43, 250, 44, 251)),  # a loose pixel
+    ((45, 100, 545, 300), (200, 303, 260, 311)),  # an icon under it
+])
+def test_a_small_picture_beside_a_table_makes_no_piece_of_it(tmp_path, places):
+    assert page_pictures(pasted(tmp_path, *places), 1)[0].refused is None
+
+
+@pytest.mark.parametrize("above", [(45, 80, 195, 99), (400, 78, 545, 98)])
+def test_what_is_stuck_above_is_a_piece_however_narrow(tmp_path, above):
+    report = pasted(tmp_path, (45, 100, 545, 300), above)
+    assert page_pictures(report, 1)[0].refused == "image_in_pieces"
+
+
+def covered(tmp_path, draw, *, before=False):
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    if before:
+        draw(page)
+    page.insert_image(pymupdf.Rect(45, 300, 545, 436), stream=drawn(), keep_proportion=False)
+    if not before:
+        draw(page)
+    doc.save(tmp_path / "c.pdf")
+    return tmp_path / "c.pdf"
+
+
+def box(colour, rect=(400, 340, 480, 360), **how):
+    return lambda page: page.draw_rect(pymupdf.Rect(*rect), color=None, fill=colour, **how)
+
+
+@pytest.mark.parametrize("draw", [box((1, 1, 1)), box((0, 0, 0)), box((1, 1, 1), (20, 420, 100, 470)),
+                                  box((1, 1, 1), fill_opacity=0.9)])
+def test_a_fill_drawn_over_a_picture_refuses_it(tmp_path, draw):
+    report = covered(tmp_path, draw)
+    assert page_pictures(report, 1)[0].refused == "image_covered"
+    refused("image_covered", report, 1, 1)
+
+
+@pytest.mark.parametrize("draw, before", [
+    (box((1, 1, 1), (0, 0, 595, 842)), True),  # the paper, painted first
+    (box((1, 1, 0), fill_opacity=0.2), False),  # a tint one reads through
+    (box((1, 1, 1), (45, 440, 545, 460)), False),  # beside it
+    (lambda page: page.draw_rect(pymupdf.Rect(44, 299, 546, 437), color=(0, 0, 0)), False),  # a frame
+])
+def test_what_does_not_hide_the_picture_leaves_it(tmp_path, draw, before):
+    assert page_pictures(covered(tmp_path, draw, before=before), 1)[0].refused is None
+
+
+@pytest.mark.parametrize("point, size, refused_as", [
+    ((20, 370), 14, "image_has_text"),  # a line that starts outside and runs in
+    ((300, 304), 30, "image_has_text"),  # large letters from above
+    ((300, 297), 10, None),  # a caption that only touches it
+])
+def test_text_that_shows_from_outside_is_text_of_the_picture(tmp_path, point, size, refused_as):
+    write = lambda page: page.insert_text(point, "986 of the minorities", fontsize=size)  # noqa: E731
+    assert page_pictures(covered(tmp_path, write), 1)[0].refused == refused_as
+
+
 def test_a_patch_on_a_picture_is_a_piece_of_what_is_seen(tmp_path):
     report = pasted(tmp_path, (45, 100, 545, 300), (200, 150, 260, 170))
     assert page_pictures(report, 1)[0].refused == "image_in_pieces"

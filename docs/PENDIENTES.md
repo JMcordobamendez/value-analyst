@@ -775,3 +775,10 @@ Son la observación de entonces; lo que el Plan 9 resolvió de esto o dejó abie
 - **El último periodo no recibe los cortes por cambio de norma.** Qué: la rejilla de `latest.py` (línea 519, la de los
   intermedios) se crea sin los informes, las condiciones ni la norma que sí reciben el análisis anual y Graham
   (`breaks.grid_inputs`). Importa con la NIIF 18 en 2027. Coste hasta entonces: ninguno conocido.
+
+## Cifras leídas en una imagen: lo que tapa y no se ve
+
+`valor image-table` rechaza la imagen con texto encima (aunque empiece fuera) y la que lleva encima un
+relleno opaco o un sombreado dibujado después. No mira: un trazo grueso (una raya de color que tache una
+cifra), ni el recorte de un relleno por una máscara de recorte (rechaza de más), ni un modo de mezcla.
+Coste: una tabla así llegaría a los lectores con lo que se ve, no con lo que la imagen guarda.

@@ -214,7 +214,7 @@ def test_one_decimal_mark_serves_both_readings():
 
 @pytest.mark.parametrize("change", [
     {"unit_text": "In thousand euros"}, {"unit_text": ""}, {"title": "Balance December 2024"},
-    {"title": "Balance December 2025 (1)"}, {"unit_text": "In million dollars"},
+    {"title": "Balance December 2025 and 2024"}, {"unit_text": "In million dollars"},
 ])
 def test_the_unit_and_the_title_are_compared(change):
     differ({}, change)
@@ -273,3 +273,38 @@ def test_the_fingerprint_of_a_reading_is_of_what_it_says():
     one = {"title": "a", "notes": []}
     assert reading_sha256(one) == reading_sha256({"notes": [], "title": "a"})
     assert reading_sha256(one) != reading_sha256({"title": "b", "notes": []})
+
+
+@pytest.mark.parametrize("one, two", [
+    (("Balance sheet 2025 (€m)", ""), ("Balance sheet 2025", "€m")),
+    (("Balance sheet 2025", "In million euros"), ("Balance sheet 2025 (EURm)", "")),
+    (("Balance sheet 2025", "€000"), ("Balance sheet 2025", "Thousand euros")),
+    (("Balance sheet 2025 (1)", "€m"), ("Balance sheet 2025¹", "m€")),
+])
+def test_the_same_year_currency_and_scale_said_otherwise_are_the_same(one, two):
+    a, b = (reading(title=title, unit_text=unit) for title, unit in (one, two))
+    compare(a, b, CELL)
+
+
+@pytest.mark.parametrize("one, two", [
+    ({"title": "Balance December 2025"}, {"title": "Balance June 2025"}),
+    ({"title": "Balance 31 December 2025"}, {"title": "Balance 30 December 2025"}),
+    ({"unit_text": "€m"}, {"unit_text": "€bn"}),
+    ({"unit_text": "€ million"}, {"unit_text": "US$ million"}),
+    ({"unit_text": "US$ million"}, {"unit_text": "A$ million"}),
+    ({"unit_text": "€m"}, {"unit_text": "€m per share"}),
+    ({"unit_text": "€ / sq m"}, {"unit_text": "€ m"}),
+    ({"unit_text": "miles de millones de euros"}, {"unit_text": "millones de euros"}),
+    ({"unit_text": "%"}, {"unit_text": ""}),
+])
+def test_another_date_currency_or_scale_is_a_difference(one, two):
+    with pytest.raises(ImageError) as refused:
+        compare(reading(**one), reading(**two), CELL)
+    assert refused.value.code == "image_readings_differ"
+
+
+def test_other_words_of_the_heading_that_differ_are_given_back():
+    a = reading(title="Proportionate balance sheet December 2025")
+    b = reading(title="Balance sheet December 2025")
+    assert compare(a, b, CELL) == ["proportionate"]
+    assert compare(a, a, CELL) == []

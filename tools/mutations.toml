@@ -48223,8 +48223,8 @@ note = "the box of a turned page is the unrotated one"
 [[mutation]]
 task = "img-1"
 file = "src/valor/imagetable.py"
-old = "alpha=False, annots=False)"
-new = "alpha=False, annots=True)"
+old = "doc.xref_set_key(shown.xref, \"Annots\", \"null\")"
+new = "pass"
 tests = ["tests/test_image_table.py"]
 note = "a note pinned over a cell is read as the company's figure"
 
@@ -48359,8 +48359,8 @@ note = "any model is a reader"
 [[mutation]]
 task = "img-1"
 file = "src/valor/imagetable.py"
-old = "if apart <= NEAR and"
-new = "if apart <= TOUCH and"
+old = "box[1] - other[3] <= NEAR"
+new = "box[1] - other[3] <= TOUCH"
 tests = ["tests/test_image_table.py"]
 note = "a header a point and a half from its body is read apart"
 
@@ -48375,8 +48375,8 @@ note = "two tables five points apart are called pieces"
 [[mutation]]
 task = "img-1"
 file = "src/valor/imagetable.py"
-old = "shared > MOST * min("
-new = "shared >= 0.99 * min("
+old = "wide > MOST * (box[2] - box[0])"
+new = "wide >= 0.99 * (box[2] - box[0])"
 tests = ["tests/test_image_table.py"]
 note = "a strip of another width passes as whole"
 
@@ -48495,16 +48495,16 @@ note = "«1,384» is 1384 for one reading and 1.384 for the other"
 [[mutation]]
 task = "img-2"
 file = "src/valor/imageread.py"
-old = "((\"title\", a.title, b.title), (\"unit\", a.unit_text, b.unit_text))"
-new = "((\"title\", a.title, b.title),)"
+old = "if facts != others_facts or UNREADABLE in one + two:"
+new = "if UNREADABLE in one + two:"
 tests = ["tests/test_image_read.py"]
 note = "millions and thousands are one unit"
 
 [[mutation]]
 task = "img-2"
 file = "src/valor/imageread.py"
-old = "((\"title\", a.title, b.title), (\"unit\", a.unit_text, b.unit_text))"
-new = "((\"unit\", a.unit_text, b.unit_text),)"
+old = "if token[0].isdigit() or token in \"%‰\":"
+new = "if token in \"%‰\":"
 tests = ["tests/test_image_read.py"]
 note = "2025 and 2024 are one title"
 
@@ -48583,8 +48583,8 @@ note = "an answer about another picture is kept"
 [[mutation]]
 task = "img-2"
 file = "src/valor/imagereturn.py"
-old = "outcome = {\"folder\": record[\"folder\"], \"refused\": str(refused)}"
-new = "raise refused"
+old = "outcome = {\"folder\": record[\"folder\"], \"refused\": reason}"
+new = "raise ImageError(\"image_reading_invalid\", reason)"
 tests = ["tests/test_image_return.py"]
 note = "a refused answer may be sent again"
 
@@ -49403,3 +49403,99 @@ old = "and outcome[\"returned_sha256\"] == hashlib.sha256(data).hexdigest())"
 new = "and True)"
 tests = ["tests/test_image_measure.py"]
 note = "an answer edited by hand is recorded"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "    if wide > TOUCH and tall > TOUCH:\n        return True\n"
+new = ""
+tests = ["tests/test_image_table.py"]
+note = "a patch on a table is read with it"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "        return wide > TOUCH\n"
+new = "        return wide > MOST * (box[2] - box[0])\n"
+tests = ["tests/test_image_table.py"]
+note = "a narrow heading stuck above is left out"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "tall > MOST * (box[3] - box[1])"
+new = "tall > TOUCH"
+tests = ["tests/test_image_table.py"]
+note = "an icon beside a table makes it a piece"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "elif _covered(page, info):"
+new = "elif False:"
+tests = ["tests/test_image_table.py"]
+note = "a white box over a figure is cut with the table"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "path[\"seqno\"] > drawn and"
+new = ""
+tests = ["tests/test_image_table.py"]
+note = "the paper painted first hides the picture"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = ">= OPAQUE and"
+new = ">= 0 and"
+tests = ["tests/test_image_table.py"]
+note = "a faint tint refuses a table"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "min(y1, w.y1) - max(y0, w.y0) > SHOWS * (w.y1 - w.y0)"
+new = "y0 <= (w.y0 + w.y1) / 2 <= y1"
+tests = ["tests/test_image_table.py"]
+note = "large letters that show from above are cut with the table"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "NOTE_CALL.sub(\" \", said)"
+new = "said"
+tests = ["tests/test_image_read.py"]
+note = "a note call makes two headings differ"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "return sorted(words ^ others_words)"
+new = "return []"
+tests = ["tests/test_image_read.py"]
+note = "the words that differ are not shown"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "first_slip = reason is not None and not slipped"
+new = "first_slip = reason is not None"
+tests = ["tests/test_image_return.py"]
+note = "a form that fails is sent back for ever"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "first_slip = reason is not None and not slipped"
+new = "first_slip = False"
+tests = ["tests/test_image_return.py"]
+note = "a slip of form spends the try at once"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "        if not same:\n            raise _used(folder)\n"
+new = ""
+tests = ["tests/test_image_return.py"]
+note = "another reader takes the place of the one that slipped"
