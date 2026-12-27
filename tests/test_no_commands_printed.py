@@ -29,7 +29,8 @@ PRINTING = ["analysis.py", "basis.py", "keyfigures.py", "marks.py", "reasons.py"
 # ``analyse``, the English legend of `valor accounts`, the legend of version 1 (which the PDFs already printed
 # are checked against), the codes the families open with, and the sentence of a code with no family, which
 # another test proves never shows (test_no_raw_codes)
-NOT_PRINTED = {reasons.KIND_CANDIDATE, *marks.LEGEND.values(), *marks.LEGEND_ES.values(),
+NOT_PRINTED = {reasons.KIND_CANDIDATE, reasons.KIND_CANDIDATE_HOLDING, *marks.LEGEND.values(),
+               *marks.LEGEND_ES.values(),
                *(family.prefix for family in reasons.FAMILIES), reasons.UNTRANSLATED,
                "--fcf-window needs --lynch, and --lynch needs --fcf-window: a window chosen by judgement is "
                "justified by the Lynch category"}

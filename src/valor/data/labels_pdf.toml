@@ -19,7 +19,7 @@
 # («Generic label table: what was taken out»); the companies' own labels are added from the frozen
 # extracts (Plan 6, Task 18b).
 
-version = "2026.4"
+version = "2026.5"
 
 [[label]]
 label = "Revenue"

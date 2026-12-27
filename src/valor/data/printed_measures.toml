@@ -15,6 +15,18 @@ read_by = "financial debt (blocks.financial_debt), net debt, EV and cover"
 scope = "financial debt without lease liabilities"
 
 [[measure]]
+id = "total_leases"
+label_es = "Pasivos por arrendamiento"
+unit = "money"
+group = "debt"
+needs_definition = false
+effect = false
+zero = true
+at_most = true
+read_by = "lease liabilities (blocks.leases): EV with leases and the net debt of the sum of the parts"
+scope = "current and non-current lease liabilities, not inside total_debt"
+
+[[measure]]
 id = "company_net_debt"
 label_es = "Deuda neta según la empresa"
 unit = "money"

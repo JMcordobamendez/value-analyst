@@ -68,6 +68,12 @@ margin of safety offered («cotiza con un margen de seguridad», «hay margen de
 «Sin precio objetivo ni veredicto»). The list is not a license: a verdict in other words is as
 forbidden as one in these.
 
+A total for the company or a value of the share is a verdict too, also in words and also out of the sum of
+the parts, and the engine does not catch them all. Never write «la empresa valdría 1.800 millones», nor work
+the value of a share out: «repartido entre las acciones salen unos doce euros». Write what the price pays:
+«Por el resto del grupo se pagan {{valor:parts.paid_rest}}; sobre su resultado de explotación son
+{{valor:parts.times}}».
+
 With `no_lo_se` the `; fuentes:` of a marker may be left empty (`[juicio: foso=no_lo_se]`), except in a `voz.*` marker, which always needs its sample and its two sites.
 
 ## Quotations

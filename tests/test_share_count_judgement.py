@@ -24,7 +24,8 @@ def test_the_share_count_is_a_mandatory_kind_dealt_first_to_the_third_auditor():
                               "share_count": "valor share-count remove",
                               "own_cash": "valor own-cash <company> remove",
                               "company_kind": "valor fetch <company> --kind auto",
-                              "printed_measures": "valor printed-measure <company> remove"}
+                              "printed_measures": "valor printed-measure <company> remove",
+                              "group_parts": "valor group-part <company> remove"}
 
 
 def test_every_map_of_the_kinds_has_the_same_keys():

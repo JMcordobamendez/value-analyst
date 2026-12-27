@@ -158,6 +158,14 @@ Each step names the command it runs; the fields and codes written after a comman
    `references/homebuilder.md` too; for either, `references/printed-measures.md`. Step 2 is done when the kind
    is answered and those files are read.
 
+   A second question of the same kind, asked by `valor fetch`: when half the assets or more are stakes, or may
+   be, the candidate is `holding`. It is a fund if the report calls it an alternative investment fund, a UCITS
+   or an investment trust, if a manager outside the group runs it for a fee, or if holders can redeem at net
+   asset value: then answer nothing and stop, as with any fund. Otherwise it is a holding, also as an
+   investment entity under IFRS 10 or for the taxman: `--kind holding --kind-reason "…"` answers
+   `kind_not_ready` today, so stop and say so. Answer `--kind general --kind-reason "…"` only for a group whose
+   stakes serve its own business.
+
    **A later half-year.** The register of an ESEF company holds annual reports, and `valor report-tables`
    gives a `latest_note` that, whatever its words, only means that none is stored. Look on the investors' page
    of the company for an interim report later than the last annual report, and import it as
@@ -204,9 +212,12 @@ Each step names the command it runs; the fields and codes written after a comman
      lists it in `debt_concepts_unread`): say it in «Lo que no sé».
    - `lease_liabilities_not_tagged`: the accounts show IFRS 16 leases (right-of-use assets of 0.1 % of the total
      assets or more, property that includes them, lease interest or lease payments) and tag no lease liability,
-     so the figures that count the leases as debt are gaps, never zero. Override onto the lease lines only a
-     concept the report shows to be lease liabilities and nothing else; otherwise say it in «Lo que no sé», and
-     check in the report whether the short-term debt is inside «other financial liabilities» too.
+     so the figures that count the leases as debt are gaps, never zero. First record the leases from the report,
+     `valor printed-measure <company> --measure total_leases` (the amount, zero, or `--at-most`; see
+     `references/printed-measures.md`; `--at-most` counts only in the sum of the parts, so the other figures stay
+     gaps). Override onto the lease lines only a concept the report shows to be lease liabilities and nothing
+     else; if neither is possible say it in «Lo que no sé», and check in the report whether the short-term debt
+     is inside «other financial liabilities» too.
    - `lease_total_not_split`: the accounts tag the total of the lease liabilities and neither the current nor
      the non-current part. Close it with `valor override <TICKER> ifrs-full:LeaseLiabilities lease_noncurrent`
      (the total then counts once, as non-current), after checking that the report gives that figure as all of
@@ -276,9 +287,8 @@ Each step names the command it runs; the fields and codes written after a comman
      stays a gap, as do earlier gaps: `debt_cost` and `development_return` (means of two balances) and
      `diluted_shares_growth`. They are said, not closed. Each `warnings` of a record or of `valor metrics`
      about the FFO is read and settled before `valor report-tables`.
-   - Every override, every reading, every share count, every own cash, every group of printed figures and a
-     kind set by hand will be a mandatory question of the
-     interrogation. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
+   - Every override, every reading, every share count, every own cash, every group of printed figures, a
+     kind set by hand and the parts of the sum will be asked in the interrogation, always. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
      `valor share-count remove <id>`, `valor own-cash <TICKER> remove <id>` or
      `valor printed-measure <TICKER> remove <id>`; after an override or a reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
      that ticker), and after any of them `valor report-tables` again.
@@ -361,6 +371,10 @@ Each step names the command it runs; the fields and codes written after a comman
    passages of their reports, with no figure of theirs from the engine; delete the `compare` marker. For an
    ordinary company, do not give a property company to `valor report-tables` as one of `--peers`: one is enough
    for the command to refuse them all.
+   - **A group with parts of their own.** If the company is not a property one and owns a listed subsidiary,
+     a listed stake, an appraised property or a stake at fair value, follow `references/sum-of-parts.md`
+     before step 7: the answer about lenders first, then each part with `valor group-part`, or nothing and
+     the reason in «Lo que no sé».
 6. **The qualitative part.** Follow `references/research.md`: the filings first, then the web, generously;
    store every source you quote with `valor snapshot <url> --run "<run file>" --tier A|B|C|D [--published
    YYYY-MM-DD]` (read `id` and `tier`); never quote what `snapshot` refuses (`snapshot_not_storable`,
@@ -379,10 +393,13 @@ Each step names the command it runs; the fields and codes written after a comman
      analysing: the company is in scope, but its leverage and EV figures include that arm's debt until phase
      3. State it in the paragraph that discusses leverage and EV with `[juicio:
      limite.financiera_cautiva=material; fuentes: <accession of the filing>]` and in «Lo que no sé». If the
-     segment note shows none, `no_material`; if you cannot tell, `no_lo_se`.
+     segment note shows none, `no_material`; if you cannot tell, `no_lo_se`. With parts, the marker goes in the
+     subsection of the parts and nowhere else (the template has its sentence there), as `no_material` or
+     `no_lo_se`: a group with a material lender has no parts.
 7. **Assemble and render.** Copy `templates/note.md` to the note. For a property company add the pieces of
    `templates/note-property-owner.md`, and with a developer those of `templates/note-homebuilder.md` too, each
-   where its heading says and each table once. Fill every `<<...>>` except the ones
+   where its heading says and each table once. A run with no table `sum_of_parts` takes the heading «Las
+   partes y lo que paga el precio» and its hole out of the note. Fill every `<<...>>` except the ones
    that start «tras el interrogatorio»: those wait for step 9. The favourable reading of «Dos lecturas» is
    not one of them: it is written now, so that the audit copies carry it and the auditors question it like
    the rest. Then `valor render-note "<note>" "<run
@@ -401,10 +418,11 @@ Each step names the command it runs; the fields and codes written after a comman
    note for every `problems[].code` (`problems[].where` says which entry): `record_shape` is a field of the
    wrong type, `audited_note_missing` and `section_10_missing` are files or sections that must exist before
    the record is checked, `override_not_removed`, `basis_reading_not_removed`,
-   `share_count_not_removed`, `own_cash_not_removed`, `printed_measure_not_removed` and
-   `company_kind_not_removed` need the removal (`valor share-count remove <id>`
+   `share_count_not_removed`, `own_cash_not_removed`, `printed_measure_not_removed`,
+   `company_kind_not_removed` and `group_part_not_removed` need the removal (`valor share-count remove <id>`
    needs no `valor fetch`, and neither does `valor own-cash <TICKER> remove <id>` or `valor printed-measure
-   <TICKER> remove <id>`; for the kind, `references/interrogation.md` says which `valor fetch`; the
+   <TICKER> remove <id>`; for a part, `valor group-part <company> remove <id>`, with no `valor fetch`; for the
+   kind, `references/interrogation.md` says which `valor fetch`; the
    others need `valor fetch <TICKER>`) and then a new `valor report-tables <TICKER> --run "<run
    file>"`: over the same run file it keeps the `--peers`, `--fcf-window` and `--lynch` of step 5 and says which in `kept_from_run`
    (check them; give one again only to change it). Then fill the holes

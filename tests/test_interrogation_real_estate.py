@@ -385,6 +385,7 @@ def test_a_kind_that_is_not_supported_must_be_answered_anew(aapl_world, tmp_path
     assert (code, found) == (1, ["company_kind_not_removed"])
     message = out["problems"][0]["message"]
     assert "`valor fetch <company> --kind auto`" in message and "`report-tables --run`" in message
+    assert "(a PDF-only company: `valor pdf-import` again with `--kind auto`)" in message
     assert "--follow-up" in message
     assert again(kind_run(("property_owner", None)))[1] == ["company_kind_not_asked"]
     assert again({"company_kind": []})[:2] == (0, [])

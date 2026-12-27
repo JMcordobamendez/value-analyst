@@ -26,16 +26,17 @@ RUN_FORMAT = "valor-run/1"
 # what the commands on a note read from the run, and the type each must have
 NOTE_KEYS = {"references": dict, "tables": dict, "order": list}
 # The tables a note cannot go without: the key figures and the mapping overrides (a judgement, J) the
-# figures were read with. ``check-note`` fails a note that lacks one the run has.
-REQUIRED_TABLES = ("summary_figures", "overrides")
+# figures were read with; the table of the parts. ``check-note`` fails a note that lacks one the run has.
+REQUIRED_TABLES = ("summary_figures", "overrides", "sum_of_parts")
 CHECK_SUFFIX = ".check.json"
 # What the note must answer for, beside its figures: the judgements the engine applied on the skill's
 # word (the mapping overrides, the readings of an accounting-basis change) and the figures a later
 # filing restated. The interrogation asks one mandatory question for each judgement (Plan 4).
 # The own cash of a company that keeps its clients' money is the fifth (Plan 8).
 # A property company adds its kind, answered by hand, and the figures recorded from its report (spec of real
-# estate, F). A run lists these two only when it has any: the run of any other company is as before.
-OPTIONAL_JUDGEMENT_KINDS = ("company_kind", "printed_measures")
+# estate, F); a company with parts recorded adds them (spec of the sum of the parts, F). A run lists these
+# three only when it has any: the run of any other company is as before.
+OPTIONAL_JUDGEMENT_KINDS = ("company_kind", "printed_measures", "group_parts")
 JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings", "share_counts", "own_cash",
                    *OPTIONAL_JUDGEMENT_KINDS)
 
@@ -93,10 +94,15 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
               judgements: dict[str, list[dict[str, Any]]] | None = None,
               kind: dict[str, Any] | None = None,
               removed_measures: list[dict[str, Any]] | None = None,
-              removed_share_counts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+              removed_group_parts: list[dict[str, Any]] | None = None,
+              removed_share_counts: list[dict[str, Any]] | None = None,
+              parts_shown: list[str] | None = None) -> dict[str, Any]:
     """``kind``: that of a company that is not ordinary by rule. ``removed_measures``: the id and group of the
-    recorded figures that were removed, which a verdict of the interrogation may still name.
-    ``removed_share_counts``: id and cross-check of the removed counts that rested on a figure."""
+    recorded figures not in force, which a verdict of the interrogation may still name.
+    ``removed_group_parts``: the records of the parts that are not in the table, removed or not, whole: an
+    answer already judged may stand on their pages.
+    ``removed_share_counts``: id and cross-check of the removed counts that rested on a figure.
+    ``parts_shown``: the figures of the sum of the parts that a table of this run file has printed."""
     listed = {name: list((judgements or {}).get(name, ())) for name in JUDGEMENT_KINDS}
     return {"format": RUN_FORMAT,
             "template_version": TEMPLATE_VERSION,
@@ -110,7 +116,9 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
                            if found or name not in OPTIONAL_JUDGEMENT_KINDS},
             **({"kind": kind} if kind else {}),
             **({"removed_measures": removed_measures} if removed_measures else {}),
-            **({"removed_share_counts": removed_share_counts} if removed_share_counts else {})}
+            **({"removed_group_parts": removed_group_parts} if removed_group_parts else {}),
+            **({"removed_share_counts": removed_share_counts} if removed_share_counts else {}),
+            **({"parts_shown": parts_shown} if parts_shown else {})}
 
 
 def judgements_of(run: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:

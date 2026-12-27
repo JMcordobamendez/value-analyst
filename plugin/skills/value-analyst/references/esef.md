@@ -3,6 +3,13 @@
 What the spec says, in general. Nothing here is about one company: a company's own facts come from its
 filings, with their citations.
 
+## A company stored before
+
+A company stored before the mapping 2026.13 is not read by `valor report-tables`, nor by any other report
+command: it answers `stale_data`, and its message says what to run. With an ESEF report stored, run
+`valor fetch` on it once more (and `valor pdf-recheck` where it has PDF years). A company known only by its PDF
+reports is never fetched: run `valor pdf-recheck` on it.
+
 ## Client funds
 
 Restricted cash and client funds (prepaid vouchers, payroll funds, payment balances held for clients) are

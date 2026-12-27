@@ -39,7 +39,7 @@ from valor.calc import weakest
 from valor.chart import Chart
 from valor.esef.report import fiscal_year_label
 from valor.latest import SAME_PERIOD_DAYS
-from valor.model import NO_FILING_FOR_YEAR, NOTE_ONLY, Fact, Flag, Source, Status
+from valor.model import NO_FILING_FOR_YEAR, NOT_READ_IN_PDF, NOTE_ONLY, Fact, Flag, Source, Status
 from valor.pdf.assemble import STATEMENT_OF, column_period, header_of
 from valor.pdf.candidates import CandidateError
 from valor.precedence import reported_years
@@ -237,7 +237,6 @@ def _months(f: Fact) -> int | None:
 
 # ---- a line the PDF did not read, in a year that has no other source ----------------------------------
 
-NOT_READ_IN_PDF = "not_read_in_pdf"
 # the checks of pdf.assemble that refuse a row whose statement is not known: it may be any statement's
 UNKNOWN_STATEMENT = frozenset({"outside_statement", "statement_unproven"})
 

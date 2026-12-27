@@ -361,17 +361,22 @@ def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
                            if r.identity != NEVER_CHECKED]
 
 
-def _carry_lease_gap(rows: list[Fact], last_year: dict[str, Fact], chart: Chart) -> list[Fact]:
+def _carry_lease_gap(rows: list[Fact], last_year: dict[str, Fact], chart: Chart,
+                     record: dict[str, Any] | None = None) -> list[Fact]:
     """``rows`` of an interim balance sheet, with a lease gap on them while they tag no lease line: a silent
     interim must not read as no leases. The gap is the one of the last fiscal year or, where that year gave
     leases above zero and the interim has no sign of its own, that the interim does not tag them."""
     present = {f.line_item: f for f in rows}
     if any(line in present and present[line].reason != NOT_TAGGED for line in LEASE_LINES):
         return rows
-    annual = Grid(_rekeyed(list(last_year.values())), chart=chart)
-    if gap := blocks.unread_leases(annual, SYNTHETIC_YEAR):
+    printed = {SYNTHETIC_YEAR: {blocks.TOTAL_LEASES: record}} if record else None
+    annual = Grid(_rekeyed(list(last_year.values())), chart=chart, printed=printed)
+    found = blocks.leases(annual, SYNTHETIC_YEAR)  # a total recorded from the page goes before the tags
+    if (gap := blocks.unread_leases(annual, SYNTHETIC_YEAR)) and found.value is None:
         why = gap.reason
-    elif ((blocks.leases(annual, SYNTHETIC_YEAR).value or 0) > 0
+    elif found.reason == blocks.TOTAL_LEASES_NO_AMOUNT:
+        why = found.reason
+    elif ((found.value or 0) > 0
           and blocks.unread_leases(Grid(_rekeyed(rows), chart=chart), SYNTHETIC_YEAR) is None):
         why = f"missing_input:lease_noncurrent@{SYNTHETIC_YEAR}({LEASES_UNTAGGED})"
     else:
@@ -384,7 +389,8 @@ def _carry_lease_gap(rows: list[Fact], last_year: dict[str, Fact], chart: Chart)
 
 
 def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
-             last_year: dict[str, Fact], kind: Kind | None = None) -> Grid | None:
+             last_year: dict[str, Fact], kind: Kind | None = None,
+             lease_record: dict[str, Any] | None = None) -> Grid | None:
     """The interim balance sheet as a grid of its own. Two things a balance sheet cannot say are
     added so that the debt is judged as in the annual series: the interest expense on debt (the
     year to date, else the last fiscal year's), so that untagged debt with interest paid is a gap;
@@ -442,7 +448,7 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
         if why:
             at, extra = rest, []
             extra.append(replace(row, detail={**(row.detail or {}), CARRIED_KEY: why}))
-    rows = _carry_lease_gap([*at, *extra], last_year, chart)
+    rows = _carry_lease_gap([*at, *extra], last_year, chart, lease_record)
     # no records: the total recorded from the page is of the annual close (spec of real estate, C6)
     return Grid(_rekeyed(rows), chart=chart, kind=kind)
 
@@ -595,7 +601,9 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
         for name in RULED_OUT & ltm.keys():
             ltm[name] = missing(name, KIND_RULE, Status.NOT_MEANINGFUL)
     last_year = {line: f for (line, year), f in annual_by.items() if year == last}
-    grid = _balance(interim, end, chart, ytd, last_year, kind_in(company))
+    records = (company.detail or {}).get("printed_measures") or {}
+    grid = _balance(interim, end, chart, ytd, last_year, kind_in(company),
+                    records.get(str(last), {}).get(blocks.TOTAL_LEASES))
     market = market_ltm(company, quote, fx, today, grid, ltm)
     quarter = comparison(now_q, before_q)
     year_to_date = comparison(now_y, before_y) if ytd > QUARTER else None

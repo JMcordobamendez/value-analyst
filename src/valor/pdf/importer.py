@@ -12,26 +12,31 @@ What is checked here, before ``assemble`` (Task 11): the file is the one the ski
 header's, ``pdf_hash_differs``), and each statement's printed page is printed on its PDF page (a candidate
 of a statement that is not goes to the quarantine as ``page``). A report of an issuer of the ESEF regime
 whose ESEF company is not stored is refused (``esef_not_fetched``): a later ``fetch`` would make a second
-company with the same ISIN.
+company with the same ISIN. A new company of a country outside Europe and Switzerland is refused
+(``pdf_country_not_supported``); a seat that is no market passes with the passage that names a European one.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from valor import realestate, stakes
 from valor.identifiers import is_isin
 from valor.model import Fact, Flag, Source, Status
 from valor.overrides import overrides_for
+from valor.pagequote import PageQuoteError, check_on_page, check_quotes
 from valor.pdf import assemble as assembly
 from valor.pdf import checks as pdf_checks
 from valor.pdf import text as pdf_text
 from valor.pdf.candidates import CandidateError, CandidateFile, ReportHeader
 from valor.pdf.labels import LabelTable
+from valor.reasons import KIND_UNCHECKED, kind_candidate_sentence
 from valor.runfile import sha256_file, write_bytes, write_text
 from valor.store import Company, Document, PdfReport, Store
 from valor.tickers import ticker_key
@@ -42,6 +47,28 @@ KIND = "pdf_report"  # the kind of the Document of a report (report.SOURCE_KIND 
 ESEF_COUNTRIES = frozenset({
     "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT",
     "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB"})
+SUPPORTED_SEATS = ESEF_COUNTRIES | {"CH"}
+# seats of companies listed in London and in Hong Kong: the seat decides nothing
+OFFSHORE_SEATS = frozenset({"JE", "GG", "IM", "BM", "KY"})
+# the places whose exchange an English report names «<place> Stock Exchange»
+_PLACES = ("london|london and hong kong|irish|copenhagen|stockholm|helsinki|oslo|italian|milan|lisbon|prague|"
+           "budapest|bucharest|warsaw|vienna|athens|luxembourg|frankfurt|berlin|munich|stuttgart|hamburg|"
+           "düsseldorf|madrid|barcelona|bilbao|valencia|spanish|paris|brussels|amsterdam|ljubljana|zagreb|"
+           "bratislava|bulgarian|cyprus|malta|swiss")
+_SPANISH = "madrid|barcelona|bilbao|valencia"
+EUROPEAN_MARKET = re.compile(
+    rf"(?i)\b(?:(?:{_PLACES}) stock exchanges?|stock exchanges? of (?:london|{_SPANISH})|"
+    rf"bolsas? (?:de valores )?de (?:{_SPANISH})|bolsas y mercados españoles|"
+    r"bourse de (?:paris|bruxelles|luxembourg)|börse frankfurt|frankfurter wertpapierbörse|deutsche börse|"
+    r"wiener börse|oslo børs|athens exchange|borsa italiana|euronext|xetra|alternative investment market|"
+    r"six swiss exchange|(?-i:Swiss Exchange)|"  # «the Swiss exchange rate» is no market
+    r"nasdaq (?:omx )?(?:stockholm|copenhagen|helsinki|iceland|nordic|baltic|tallinn|riga|vilnius|"
+    r"first north)|"
+    # AIM and SIX are words as well: in capitals only, and alone only as where something is traded
+    r"(?-i:AIM) market|(?:on|to) (?-i:AIM)|(?-i:(?:on|to) (?:the )?SIX))\b")
+# what the European Union and the press write for the ISO codes of Great Britain and Greece
+COUNTRY_ALIASES = {"UK": "GB", "EL": "GR"}
+LISTED = "where the shares are listed"
 STANDARDS = ("ifrs-full", "us-gaap")  # the mappings the engine has
 # the order of the states, best first: a change towards the front is an upgrade
 RANK = {Status.PDF_CHECKED: 0, Status.PDF_CHECKED_PARTIAL: 1, Status.PDF_SINGLE: 2}
@@ -49,7 +76,8 @@ WORST = len(RANK)
 
 
 class PdfImportError(Exception):
-    """``code`` is ``pdf_hash_differs``, ``esef_not_fetched`` or ``report_of_another_company``."""
+    """``code`` is ``pdf_hash_differs``, ``esef_not_fetched``, ``pdf_country_not_supported``,
+    ``report_of_another_company`` or ``usage``."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -74,7 +102,24 @@ def pdf_dir(ctx) -> Path:
 # ---- the company ------------------------------------------------------------------------------------
 
 
-def _company_for(store: Store, ref: str, header: dict, no_esef: bool) -> tuple[Company, bool]:
+def _listed(source: Path, quote: str, page: int) -> dict[str, object]:
+    """The passage of the report that names a European market, as stored."""
+    try:
+        check_quotes([quote], LISTED)
+    except PageQuoteError as exc:  # a quotation badly made: it says nothing of the seat
+        raise PdfImportError(exc.code, str(exc)) from exc
+    try:
+        check_on_page(source, page, [quote], LISTED)
+    except PageQuoteError as exc:
+        raise PdfImportError("pdf_country_not_supported", str(exc)) from exc
+    passage = " ".join(quote.split())  # a line break inside the name of a market hides it from the list
+    if not EUROPEAN_MARKET.search(passage):
+        raise PdfImportError("pdf_country_not_supported", "the passage names no European market of the list")
+    return {"quote": passage, "page": page}
+
+
+def _company_for(store: Store, ref: str, header: dict, no_esef: bool, source: Path,
+                 listed: tuple[str, int] | None) -> tuple[Company, bool]:
     """The stored company the report is of (by its ISIN), or the PDF-only company to create; ``True``
     when it is new. ``Store.company`` may raise ``AmbiguousCompany``."""
     isin = header["isin"].strip().upper()
@@ -96,20 +141,45 @@ def _company_for(store: Store, ref: str, header: dict, no_esef: bool) -> tuple[C
         raise PdfImportError("report_of_another_company",
                              f"{ref} is {named.company_id}, whose ISIN is {named.isin or 'not stored'}, and "
                              f"the report is of {isin}{again}")
-    country = header["country"].strip().upper()
-    if not no_esef and (country in ESEF_COUNTRIES or isin[:2] in ESEF_COUNTRIES):
+    typed = header["country"].strip().upper()
+    country = COUNTRY_ALIASES.get(typed, typed)
+    if not re.fullmatch(r"[A-Z]{2}", country):
+        raise CandidateError("candidates_shape", "company: the country must be the two-letter ISO code (CH, "
+                                                 f"GB), not {header['country']!r}")
+    offshore = country in OFFSHORE_SEATS or (country not in SUPPORTED_SEATS and isin[:2] in OFFSHORE_SEATS)
+    if not no_esef and (country in ESEF_COUNTRIES or isin[:2] in ESEF_COUNTRIES or offshore):
+        if offshore:
+            raise PdfImportError("esef_not_fetched",
+                                 f"{header['name']} ({country}) has an offshore seat, which says nothing of "
+                                 f"its market: run `valor fetch {isin}` first; only if that answers "
+                                 "not_indexed, import with --no-esef and with --listed-quote and "
+                                 "--listed-page, the passage of the report that names the European market")
         raise PdfImportError("esef_not_fetched",
                              f"{header['name']} ({country}) is an issuer of the ESEF regime: run `valor "
                              f"fetch {isin}` before, so that its PDF years hang from the ESEF company (a "
                              "later fetch would make a second company with the same ISIN); --no-esef only "
                              "if it has no ESEF report at all")
+    detail = {"source": Source.PDF.value, "country": country, "tickers": [ticker]}
+    if offshore:
+        if listed is None:
+            raise PdfImportError("pdf_country_not_supported",
+                                 f"{country} is a seat, not a market: --listed-quote and --listed-page give "
+                                 "the passage of the report that names a European market")
+        detail["listed"] = _listed(source, *listed)
+    elif country not in SUPPORTED_SEATS:  # before ``usage``: with no passage it is refused all the same
+        raise PdfImportError("pdf_country_not_supported",
+                             f"PDF import covers the EU, the EEA, the United Kingdom and Switzerland, not "
+                             f"{country}")
+    elif listed is not None:
+        raise PdfImportError("usage", "--listed-quote is for a seat in Jersey, Guernsey, the Isle of Man, "
+                                      "Bermuda or the Cayman Islands")
     standard = header["standard"].strip()
     if standard not in STANDARDS:
         raise CandidateError("candidates_shape",
                              f"company: the standard must be one of {', '.join(STANDARDS)}, not {standard!r}")
     return Company(f"pdf:{isin}", header["name"].strip(), ticker=ticker, isin=isin,
                    accounting_standard=standard, currency=header["currency"],
-                   detail={"source": Source.PDF.value, "country": country, "tickers": [ticker]}), True
+                   detail=detail), True
 
 
 # ---- the file and its text --------------------------------------------------------------------------
@@ -295,10 +365,12 @@ def _changes(before: list[Fact], after: list[Fact]) -> tuple[list[dict], list[di
     return up, down
 
 
-def reassemble(ctx, company_id: str, reports: list[PdfReport]) -> dict[str, Any]:
+def reassemble(ctx, company_id: str, reports: list[PdfReport],
+               choice: realestate.Choice | None = None) -> dict[str, Any]:
     """Assemble ``reports`` (every report of the company, unless a caller is wrong) from the stored
-    candidates and replace the company's PDF figures, its quarantine and ``detail.pdf``. Runs inside the
-    caller's transaction (``atomic``): it opens none."""
+    candidates and replace the company's PDF figures, its quarantine and ``detail.pdf``. A PDF-only company
+    is asked here whether it is mostly stakes (``choice`` answers), and ``detail.kind`` says what came of it.
+    Runs inside the caller's transaction (``atomic``): it opens none."""
     store = ctx.store
     company = store.company(company_id)
     assert company is not None and company.company_id == company_id
@@ -329,12 +401,25 @@ def reassemble(ctx, company_id: str, reports: list[PdfReport]) -> dict[str, Any]
          "why": q.why, "body": q.body} for q in done.quarantine])
     made = versions(ctx, company)
     detail = {**(company.detail or {}), "pdf": made}
+    if detail.get("source") == Source.PDF.value:  # an ESEF or SEC company is asked at its fetch
+        evidence = stakes.pdf_evidence(done.balance)
+        found = realestate.Kind(realestate.GENERAL, None,
+                                {"kind": stakes.HOLDING} if evidence else None, evidence or {}, None)
+        kind = realestate.resolve(found, choice, realestate.kind_in(company), date.today().isoformat())
+        if kind.candidate or kind.set_by_hand:
+            detail["kind"] = kind.as_dict()
+        else:
+            detail.pop("kind", None)
+        if stakes.unchecked(done.balance) and not (kind.candidate or kind.set_by_hand):
+            notes = [*notes, KIND_UNCHECKED]
     if (company.detail or {}).get("source") == Source.PDF.value:  # its chart is the assembly's, not a fetch's
         detail.update(chart_version=made["chart_version"], mapping_version=made["mapping_version"])
     store.upsert_company(replace(company, detail=detail))
     up, down = _changes(before, facts)
     return {"assembled": done, "facts": facts, "upgraded": up, "downgraded": down, "notes": notes,
-            "versions": made}
+            "versions": made,
+            # the kind of a fetched company is asked and answered at its fetch: it is not said here
+            "kind": detail.get("kind") if detail.get("source") == Source.PDF.value else None}
 
 
 def _statuses(summary: dict, kind: str) -> dict[str, dict[str, int]]:
@@ -366,9 +451,12 @@ def _not_of_another(store: Store, company: Company, digest: str) -> None:
 
 
 def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
-                  base: Path | None = None) -> dict[str, Any]:
+                  base: Path | None = None, choice: realestate.Choice | None = None,
+                  listed: tuple[str, int] | None = None) -> dict[str, Any]:
     """``valor pdf-import``: the report of ``cand`` (its PDF beside the candidates file, ``base``) into its
-    company, and every PDF figure of that company assembled again."""
+    company, and every PDF figure of that company assembled again. ``choice`` answers the kind of a PDF-only
+    company. ``listed`` (a quotation and its PDF page) names the European market of a new company whose seat
+    is no market."""
     header = cand.report
     source = _source_file(header, base)
     digest = sha256_file(source)
@@ -379,7 +467,10 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
                              "it again")
     _pages_of_the_pdf(source, header)
     store = ctx.store
-    company, new = _company_for(store, company_ref, cand.company, no_esef)
+    company, new = _company_for(store, company_ref, cand.company, no_esef, source, listed)
+    if choice is not None and not new and (company.detail or {}).get("source") != Source.PDF.value:
+        raise PdfImportError("usage", f"{company.company_id} was fetched: its kind is answered with "
+                                      "`valor fetch <company> --kind ...`")
     notes = []
     if not new:
         notes.append(f"the report goes to {company.company_id} ({company.name}), the stored company of "
@@ -417,11 +508,11 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
                                        detail={"file": Path(header.file).name, "pages": pages,
                                                "url": header.url}))
         store.put_pdf_report(row, bodies)
-        result = reassemble(ctx, company.company_id, store.pdf_reports(company.company_id))
+        result = reassemble(ctx, company.company_id, store.pdf_reports(company.company_id), choice)
     done = result["assembled"]
     mine = [q for q in done.quarantine if q.report_id == digest]
     figures = _figures(result["facts"], digest)
-    return {
+    answer = {
         "company_id": company.company_id,
         "report": {"report_id": digest, "kind": header.kind, "fiscal_year": header.fiscal_year,
                    "candidates": len(bodies)},
@@ -440,6 +531,7 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
         "versions": result["versions"],
         "notes": [*notes, *result["notes"]],
     }
+    return _with_kind(answer, result["kind"])
 
 
 def recheck(ctx, company: Company) -> dict[str, Any]:
@@ -451,7 +543,15 @@ def recheck(ctx, company: Company) -> dict[str, Any]:
             f"{company.company_id} has no PDF report: nothing to assemble (`valor pdf-import` stores one)"]}
     with ctx.store.atomic():
         result = reassemble(ctx, company.company_id, reports)
-    return _answer(company.company_id, reports, result)
+    return _with_kind(_answer(company.company_id, reports, result), result["kind"])
+
+
+def _with_kind(answer: dict[str, Any], kind: dict | None) -> dict[str, Any]:
+    """``answer`` with the kind of the company and, while it is a question, the note that puts it."""
+    if not kind:
+        return answer
+    asked = [kind_candidate_sentence(kind["evidence"])] if kind["candidate"] else []
+    return {**answer, "notes": [*answer["notes"], *asked], "kind": kind}
 
 
 def _answer(company_id: str, reports: list[PdfReport], result: dict) -> dict[str, Any]:

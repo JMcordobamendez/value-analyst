@@ -23,6 +23,17 @@ you never make one pass.
   Switzerland. An SEC company has no ISIN stored, so `valor pdf-import` refuses its report
   (`report_of_another_company`): its figures come from the SEC alone. Never import a report of an SEC
   registrant.
+- The engine refuses any other seat (`pdf_country_not_supported`) when the company is new; one already
+  stored goes on. `company.country` is the two-letter ISO code of the issuer's country. After a refusal,
+  never change `company.country` to make the report go in.
+- Jersey, Guernsey, the Isle of Man, Bermuda and Cayman are seats of companies listed in London and in Hong
+  Kong: the seat decides nothing. Fetch such a company first, as step 2 of the workflow says, like one of
+  the European Union (the next item, its exception for a property company included). Only if the fetch
+  answers `not_indexed`, import it with
+  `valor pdf-import <company> "<candidates file>" --no-esef --listed-quote "<passage>" --listed-page <N>`.
+  The passage is the one of the report that says that the **shares** are listed **today** on a European
+  market, with its page of the PDF: not bonds or other securities, nor a listing that has ended. The engine
+  reads only the name of the market in it.
 - A company of the European Union (or Norway, Iceland, Liechtenstein, Great Britain) is fetched before, as
   step 2 of the workflow says: `valor pdf-import` refuses it with `esef_not_fetched` until its ESEF report
   is stored, so that its PDF years hang from that company. If the fetch answers `not_indexed` the company
@@ -192,6 +203,14 @@ roll-forward, which then fails by that amount: it is the engine saying so, not a
 `pdf_hash_differs` says the PDF is not the one you drew (draw it and read it again);
 `report_of_another_company` says the ISIN is not the company's (never force it); `pdf_unreadable` and
 `page_out_of_range`, a path or a page that is not there.
+
+**A PDF that is mostly stakes** is asked as an ESEF company is (the second question of the kind, step 2 of the
+workflow): the answer of `valor pdf-import`, and of `valor pdf-recheck`, says so in its `notes` and `kind`, and
+no report is printed until it is answered. Where the latest annual balance sheet has no total of assets the
+engine knows, `notes` says that it could not be checked: tell Josemi. Answer with `valor pdf-import <company> "<candidates file>" --kind general --kind-reason "…"`;
+`--kind holding` is `kind_not_ready`; a fund is answered nothing and the session stops. `--kind auto` takes an
+answer back, and `usage` says the company was fetched: it is answered at its fetch. A company imported before
+the labels 2026.5 needs `valor pdf-recheck <company>` once before its report.
 
 ## 7. Read the answer: what is in quarantine
 

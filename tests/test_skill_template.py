@@ -69,6 +69,9 @@ def fill(template: str, run: dict, *, step: int = 9) -> str:
     says of the template itself, before any analysis is written in it. At step 7 (SKILL.md) the holes
     that wait for the interrogation are left as they are."""
     present = {table_base(n) for n in run["tables"]}
+    if "sum_of_parts" not in present:  # SKILL.md step 7: the heading and its hole leave with the table
+        template, found = re.subn(r"(?ms)^### Las partes y lo que paga el precio\n.*?(?=^### )", "", template)
+        assert found == 1
     lines = [line for line in template.split("\n")
              if not ((m := TABLE.fullmatch(line)) and m[1] not in present)]
     text = "\n".join(lines)
@@ -143,7 +146,8 @@ def test_the_guides_say_what_rule_7_and_the_anchors_need():
     assert "<!--valor:...-->" in WRITING and "`anchor_not_in_note`" in WRITING
 
 
-HEADINGS = ["### Último periodo", "### Dirección y asignación de capital", "### Dirección y propiedad",
+HEADINGS = ["### Las partes y lo que paga el precio", "### Último periodo",
+            "### Dirección y asignación de capital", "### Dirección y propiedad",
             "### Voz del cliente y del empleado", "### Los quince puntos de Fisher"]
 
 

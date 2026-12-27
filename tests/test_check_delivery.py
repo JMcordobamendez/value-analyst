@@ -677,3 +677,25 @@ def test_the_judgements_of_its_kind_are_asked_of_a_note_that_says_its_kind(analy
     marked = text.replace("## 6. Fosos (Dorsey)\n", "## 6. Fosos (Dorsey)\n\n" + "".join(
         f"[juicio: {key}=no_lo_se]\n\n" for key in wanted))
     assert template_codes(marked, run) == []
+
+
+@pytest.mark.parametrize("phrase", [
+    "Prosegur valdría 3 € por acción.", "La acción vale 3,50 euros por acción.",
+    "Prosegur valdría 3 €/acción.", "La acción vale 3,5 EUR / acción.",
+    "El valor razonable de la acción es de 3 €.",
+    "Debería valer unos 3 € por acción.", "Hay un potencial alcista.",
+    "Un recorrido de revalorización.", "Un potencial del 30 % de revalorización.", "There is upside.",
+    "El valor intrínseco de la acción es mayor.", "Su valor justo por acción."])
+def test_a_value_per_share_of_the_sum_of_the_parts_is_a_verdict(analysis, phrase):
+    gap = template_gap(analysis, lambda t: t.replace("Datos de la SEC.", phrase, 1))
+    assert gap and set(gap) == {"verdict_in_note"}, phrase
+
+
+@pytest.mark.parametrize("phrase", [
+    "La marca vale mucho para sus clientes.", "Cada acción vale un voto.",
+    "El potencial de la cartera depende de las rentas.", "Las partes no dicen lo que vale la acción.",
+    "El dividendo fue de 0,20 €/acción.",
+    "El valor razonable de la acción en la fecha de concesión fue de 2,10 €.",
+    "En el plan de retribución en acciones se usa un valor razonable de la acción de 2,10 €."])
+def test_the_new_phrases_leave_ordinary_prose_alone(analysis, phrase):
+    assert template_gap(analysis, lambda t: t.replace("Datos de la SEC.", phrase, 1)) == [], phrase
