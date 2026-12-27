@@ -28,10 +28,11 @@ from typing import Any
 from valor.citations import ELLIPSIS, _whole_words, occurs
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
+from valor.kinds import spec as kind_spec
 from valor.model import Fact
 from valor.pagequote import figure_runs, fold, printed_values
 from valor.pdf import text as pdf_text
-from valor.realestate import GENERAL, kind_in
+from valor.realestate import kind_in
 from valor.runfile import sha256_file
 from valor.store import Company, Document, Store
 
@@ -589,7 +590,7 @@ def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordi
     company = store.company(company_id)
     assert company is not None
     # no auditor is asked about the diluted shares of an ordinary company: not a base of its cross-check
-    lets = kind_in(company).kind != GENERAL
+    lets = kind_spec(kind_in(company).kind).diluted_shares
     reference = cross_check(facts, latest[0], ordinary - treasury,
                             _recorded_diluted(store, company_id, latest[0]) if lets else None, way_out=lets)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")

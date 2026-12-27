@@ -107,7 +107,7 @@ def test_a_ticker_other_than_the_sec_one_names_the_20f_alone_and_the_texts_say_s
     assert code == 0 and out["company_id"] == f"sec:{SEC_CIK:010d}"
     assert run(capsys, env, "accounts", LEI, "--years", "3")[1]["company_id"] == f"lei:{LEI}"
     assert ("the SEC ticker names the 20-F company alone and answers without a warning" in SKILL)
-    for name in ("README.md", "docs/decisions/0010-esef-ifrs.md"):
+    for name in ("docs/engine.md", "docs/decisions/0010-esef-ifrs.md"):
         text = " ".join((root / name).read_text(encoding="utf-8").split())
         assert "the SEC ticker names the 20-F company alone" in text, name
         assert "`--ticker` of an ESEF company is the SEC ticker" in text or \
@@ -124,8 +124,8 @@ def test_the_skill_sends_the_gaps_of_a_sec_primary_to_the_20f(capsys, env, tmp_p
     assert "`--sec` fetches the 20-F again and keeps the primary source unless `--primary` is given" in SKILL
 
 
-def test_the_readme_does_not_claim_ifrs_candidates_for_all_four_empty_lines():
-    readme = " ".join((Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8").split())
+def test_the_engine_guide_does_not_claim_ifrs_candidates_for_all_four_empty_lines():
+    readme = " ".join((Path(__file__).parent.parent / "docs/engine.md").read_text(encoding="utf-8").split())
     assert "plan 5 gave them IFRS ones" not in readme
     assert "`other_finance_costs` has none in either standard" in readme
     assert "`client_funds_obligations` is an extension in both" in readme

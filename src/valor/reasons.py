@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
+from valor.breaks import BREAKS
+from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
 from valor.labels import labels_es
 from valor.marks import NO_VALUE
 
@@ -298,6 +300,10 @@ FAMILIES: tuple[Family, ...] = (
     _note("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
     _note("left_out:", "un año no significativo queda fuera de la media"),
     _note("basis_break:", "media a caballo de un cambio de base contable"),
+    _gap("accounting_break_", "a caballo de un cambio de norma contable o de perímetro: no se compara",
+         "a caballo de un cambio de norma o de perímetro"),
+    _gap("first_year_of_standard", "primer año de una norma contable nueva: no hay saldo de apertura "
+         "comparable", "primer año de la norma"),
     _gap("restated_basis", "a caballo de un cambio de criterio contable: la cifra anterior está como se "
          "publicó y la posterior, reexpresada"),
     _gap("paid_tagged_as_receipt", "el informe la etiqueta como dinero cobrado, no pagado: no se toma y no "
@@ -352,6 +358,9 @@ FAMILIES: tuple[Family, ...] = (
     _gap("item_not_recorded:", "partida sin copiar del informe anual: no consta "
          "ni su cifra ni que no la haya"),
     _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
+    _gap("record_without_qualifier:", "registrada sin decir su perímetro, antes de que la empresa fuese un "
+         "banco: no se usa hasta quitarla y registrarla de nuevo"),
+    _gap("recorded_as_absent", "el informe muestra que no la hay: no es una cifra que se pueda citar"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
     _gap("dividends_may_hold_minorities", "los dividendos pagados pueden incluir los de los socios "
@@ -368,6 +377,42 @@ FAMILIES: tuple[Family, ...] = (
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
+    # ---- tangible book value and payout (metrics/equity.py)
+    _gap("hybrid_capital_not_answered",
+         "falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) que hay "
+         "dentro del patrimonio, o que no lo hay",
+         "falta anotar el capital híbrido (deuda perpetua que cuenta como patrimonio)"),
+    _gap("hybrid_coupon_not_answered",
+         "falta anotar el cupón de los híbridos (deuda perpetua) cargado al patrimonio, o que no lo hay",
+         "falta anotar el cupón de los híbridos (deuda perpetua)"),
+    _gap("shares_outstanding_not_answered",
+         "faltan las acciones en circulación al cierre (emitidas menos autocartera)",
+         "faltan las acciones en circulación"),
+    _gap("dividends_paid_not_answered", "faltan los dividendos pagados a los accionistas en el año",
+         "faltan los dividendos pagados"),
+    _gap("minorities_not_tagged", "el patrimonio total y el de los accionistas no coinciden y los socios "
+         "minoritarios no están etiquetados: no se toman como cero. Si otra partida del informe recoge la "
+         "diferencia, se puede clasificar a mano como minoritarios",
+         "los minoritarios no están etiquetados: se puede clasificar a mano como minoritarios la partida que "
+         "recoja la diferencia, si el informe la etiqueta"),
+    _gap("intangibles_not_read",
+         "no se ha leído ni el fondo de comercio ni el resto del intangible: no se toman como cero",
+         "no se ha leído el intangible"),
+    _gap("intangibles_conflict", "el fondo de comercio y el resto del intangible etiquetados suman más que "
+         "el total del intangible: no se resta ninguno", "las cifras del intangible no casan"),
+    _gap("intangibles_total_disputed", "dos versiones del mismo informe dan un total del intangible "
+         "distinto: no se toma ninguno", "el total del intangible está en disputa"),
+    _note("intangibles_total_over_parts", "se resta el total del intangible, que es mayor que la suma del "
+          "fondo de comercio y del resto etiquetados"),
+    _note("intangibles_without_goodwill",
+          "el fondo de comercio no está etiquetado: solo se resta el resto del intangible"),
+    _note("intangibles_without_other",
+          "el resto del intangible no está etiquetado: solo se resta el fondo de comercio"),
+    _gap("hybrid_coupon_negative", "el cupón de los híbridos está anotado con signo contrario: no se suma "
+         "al beneficio", "el cupón anotado es negativo"),
+    _note("payout_dividends_from_tag", "el dividendo es el etiquetado en las cuentas: puede llevar dentro el "
+          "cupón de los híbridos o la parte de los minoritarios"),
+    _note("payout_dividends_only", "solo dividendos: no hay recompra de acciones anotada"),
     _gap("nav_measures_differ:", "el valor neto total y el valor por acción no son la misma medida (otra "
          "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),
     _gap("minority_property_not_recorded", "los socios minoritarios tienen más del 5 % del patrimonio (o no "
@@ -396,6 +441,11 @@ FAMILIES: tuple[Family, ...] = (
          "como liquidez, y se restaría dos veces"),
     _gap("part_of_subsidiary:", "falta una cifra de la deuda neta de una filial",
          "falta una cifra de una filial"),
+    _gap("part_of_financial", "una filial es un banco o una aseguradora y sus cuentas no dan ninguna cifra "
+         "a su matriz: esa parte se anota a mano, por su valor de mercado, su tasación o sus libros",
+         "sus cuentas no dan cifras a la matriz por ser banco o aseguradora"),
+    _gap("parts_of_financial_company", "la sociedad es un banco o una aseguradora: no se calcula la suma de "
+         "sus partes", "es un banco o una aseguradora"),
     _gap("part_goodwill_not_known", "no se sabe cuánto fondo de comercio de la filial lleva el grupo",
          "falta el fondo de comercio del grupo"),
     _gap("part_equity_not_tagged", "el patrimonio de los propietarios no está etiquetado y el total puede "
@@ -426,6 +476,8 @@ FAMILIES: tuple[Family, ...] = (
           shown=False),
     _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
           "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
+    _note("dividends_paid_differ_from_tag",
+          "el dividendo copiado del informe no coincide con el de las cuentas electrónicas"),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
     _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
@@ -448,6 +500,8 @@ FAMILIES: tuple[Family, ...] = (
          "falta en el almacén la fuente de contraste de la empresa: hay que descargar la empresa otra vez"),
     _gap("not_fetched", "no se ha descargado todavía"),
     _gap("no_data", "no tiene cifras anuales guardadas"),
+    _gap("bank_check_pending", "es candidata a banco: todavía no se calculan sus cifras"),
+    _gap("insurer_check_pending", "es candidata a aseguradora: todavía no se calculan sus cifras"),
     # ---- the criteria of Graham (``metrics/graham.py``: the ``why`` of a criterion; ``explain_graham``
     # reads each part with its own words, these are the sentences of the ``unknowns`` row)
     _gap("fails:", "el criterio no se cumple"),
@@ -474,6 +528,11 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
 
 # The Spanish name of a figure the engine derives (the lines of the chart are in ``labels_es``).
 DERIVED_NAMES_ES = {
+    "intangibles": "Fondo de comercio e intangible",
+    "owners_equity": "Patrimonio de los propietarios", "tangible_equity": "Patrimonio tangible",
+    "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
+    "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
+    "shares_outstanding": "Acciones en circulación",
     "accruals": "Devengos", "adjusted_ev": "VE ajustado", "capex": "Capex",
     "capex_floor": "Suelo del capex", "capex_revenue": "Capex / ventas",
     "capital_employed": "Capital empleado", "cash_conversion": "Conversión en caja",
@@ -636,7 +695,7 @@ POSSIBLE_SENTENCE = ("La empresa etiqueta {concept} con un concepto que el motor
 
 
 # The notes of `valor fetch` about the kind of a company (``realestate``).
-KIND_NAMES_ES = {"general": "general", "property_owner": "patrimonialista", "developer": "promotora"}
+KIND_NAMES_ES = {kind: spec.name_es for kind, spec in SPECS.items()}
 KIND_CHANGED = ("El tipo de empresa que dan las cifras ha cambiado: antes {before} ({before_shares}), ahora "
                 "{now} ({now_shares}).")
 KIND_TAKEN = " Se toma el del informe nuevo."
@@ -687,7 +746,33 @@ KIND_UNCHECKED = ("No se ha podido comprobar si la empresa es sobre todo partici
                   "anual no tiene un total de activo reconocido.")
 
 
-def kind_candidate_sentence(evidence: Mapping[str, Any]) -> str:
+# a candidate bank or insurer, named by a person: no figure until everything is answered
+KIND_CANDIDATE_FINANCIAL = ("Queda como candidata a {name}: hasta responder lo que falta no hay ninguna "
+                            "cifra, tabla ni informe.")
+KIND_PENDING = ("Candidata a {name}: no se calcula ninguna cifra hasta responder lo que falta: "
+                "{missing}.")
+# while the program has no check for the kind (``kinds.KIND_CHECKS``) there is nothing to answer
+KIND_CANDIDATE_NOT_YET = ("Queda como candidata a {name}: esta versión todavía no analiza {plural}, así que "
+                          "no hay ninguna cifra, tabla ni informe.")
+KIND_PENDING_NOT_YET = ("Candidata a {name}: esta versión todavía no analiza {plural}, así que no se calcula "
+                        "ninguna cifra.")
+KIND_UNDO = " Si no es {one}, vuelve a descargarla indicando qué clase de empresa es."
+ONE_OF_ES = {BANK: "un banco", INSURER: "una aseguradora"}
+
+
+def _financial_sentence(kind: str, checked: str, not_yet: str, missing: Sequence[str] = ()) -> str:
+    said = checked if kind in KIND_CHECKS else not_yet
+    return (said.format(name=KIND_NAMES_ES[kind], plural=SPECS[kind].plural_es, missing="; ".join(missing))
+            + KIND_UNDO.format(one=ONE_OF_ES[kind]))
+
+
+def kind_pending_sentence(kind: str, missing: Sequence[str] = ()) -> str:
+    return _financial_sentence(kind, KIND_PENDING, KIND_PENDING_NOT_YET, missing)
+
+
+def kind_candidate_sentence(evidence: Mapping[str, Any], candidate: Mapping[str, Any] | None = None) -> str:
+    if found := pending(candidate):
+        return _financial_sentence(found, KIND_CANDIDATE_FINANCIAL, KIND_CANDIDATE_NOT_YET)
     if "stakes" in evidence:
         out = KIND_CANDIDATE_HOLDING.format(stakes=percent_of_share(evidence["stakes"]))
     else:
@@ -719,6 +804,15 @@ _HISTORY = (
     (re.compile(r"^\w+_window(\d+)$"), "la ventana pide {0} años y la historia guardada es más corta"),
 )
 _NON_CONTIGUOUS = re.compile(r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$")
+# the changes of ``valor.breaks``, as a footnote names them; a perimeter keeps its family sentence
+STANDARDS = {
+    "ifrs9": "NIIF 9, en el deterioro de los préstamos",
+    "ifrs17": "NIIF 17, que sustituye a la NIIF 4 en los contratos de seguro y reexpresa el año anterior",
+    "crr3": "las nuevas reglas de capital, en los activos ponderados por riesgo",
+    "ifrs18": "NIIF 18, en la presentación de la cuenta de resultados",
+    "solvency2_review": "la revisión de Solvencia II"}
+_BREAK = re.compile(r"^accounting_break_(\w+):(\d{4})$")
+_NO_OPENING = re.compile(r"^first_year_of_standard:(\d{4}):(\w+)$")  # the mean of two closing balances
 _DENOMINATOR = re.compile(r"^denominator<=0:(\w+)$")
 _COMPONENT_UNUSABLE = re.compile(r"^component_unusable:(\w+)$")
 _FILING_MISSING = re.compile(r"^filing_missing:[^@]+@(\d{4})$")
@@ -732,6 +826,22 @@ UNPRINTED_LINES = {"wc_change_tagged": "la cifra con la que se comprueba la vari
 
 def _lines(raw: str) -> str:
     return " y ".join(UNPRINTED_LINES.get(part) or f"«{name_es(part)}»" for part in raw.split("+"))
+
+
+def _standard_change(code: str) -> str | None:
+    """One sentence for each change of standard, with the year it was adopted, whatever the figure and the
+    year of the cell: one footnote in a table. ``None`` for any other code."""
+    if found := _BREAK.match(code):
+        break_id = found[1]
+    elif found := _NO_OPENING.match(code):
+        break_id = found[2]
+    else:
+        return None
+    if break_id not in STANDARDS:  # a change of perimeter keeps its family sentence
+        return None
+    year = next(b.adopted_year for table in BREAKS.values() for b in table if b.id == break_id)
+    return (f"en {year} cambia la norma contable ({STANDARDS[break_id]}): no se comparan ni se mezclan "
+            "cifras de la norma anterior y de la nueva")
 
 
 def cell_text(code: str, *, nested: bool = False, dated: bool = False,
@@ -750,6 +860,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         if kind == "input_not_meaningful":  # the inside already says it is not meaningful
             text, inner_years = cell_text(inner or "", nested=True, dated=dated or bool(years))
             return text + (" en {years}" if years else ""), years or inner_years
+        if inner and _standard_change(inner):  # the figure is there: the change is why it is not used
+            return _standard_change(inner), ()
         head = "falta " + _lines(names) + (" del balance intermedio" if interim else "")
         if not inner:
             return head + (" de {years}" if years else ""), years
@@ -757,6 +869,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
         text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
         return f"{head}{' de {years}' if years else ''}: {text}", years
+    if said := _standard_change(code):
+        return said, ()
     if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
         inner, _, name = code.partition(":")[2].partition("||")
         text, years = cell_text(inner, nested=True, dated=dated)
@@ -782,6 +896,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         share = percent_of_share(code.split(":", 1)[1])
         return (f"los socios minoritarios tienen el {share} del patrimonio, no más del 5 %: todo el ajuste "
                 "se carga a la matriz"), ()
+    if code.startswith("dividends_paid_differ_from_tag:"):  # :<of the report>:<of the tags>:<currency>
+        return _dividends_apart(*code.split(":")[1:]), ()
     if found := _DENOMINATOR.match(code):
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
@@ -796,6 +912,14 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
     if family is None:
         return UNTRANSLATED.format(code=code), ()
     return (family.nested if nested and family.nested else family.cell), ()
+
+
+def _dividends_apart(copied: str, tagged: str, currency: str) -> str:
+    from valor.report import spanish  # it imports this module
+
+    said = [f"{spanish(Decimal(amount) / 1_000_000, 1)} M {currency}" for amount in (copied, tagged)]
+    return (f"el dividendo copiado del informe ({said[0]}) no coincide con el de las cuentas electrónicas "
+            f"({said[1]})")
 
 
 def cell_sentence(code: str) -> str:

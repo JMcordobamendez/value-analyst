@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import Any
 
 from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
+from valor.kinds import PROPERTY_RULE_OUT, RuleOut
 from valor.metrics import blocks
 from valor.metrics import market as mk
 from valor.model import (
@@ -35,26 +36,10 @@ MINORITY_FLOOR = Decimal("0.1")  # of their equity: under it the recorded proper
 # the figures of the company that the discount takes
 DISCOUNT_MEASURES = ("nav", "nav_per_share", "net_initial_yield")
 ITEMS = ("fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains")
-KIND_RULE = "kind_rule"
+KIND_RULE = PROPERTY_RULE_OUT.reason
 OTHER_DISTRIBUTIONS = "ifrs-full:PaymentsOfOtherEquityInstruments"
-# what is not shown for these kinds, by rule and not for lack of data (spec of real estate, D5)
-RULED_OUT = frozenset({
-    "fcf_before_split", "fcf_yield_ltm",  # the cash flow before leases, under the names of the interim one
-    "maintenance_capex", "growth_capex", "fcf", "fcf_before_leases", "fcf_minus_sbc", "cash_conversion",
-    "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
-    "fcf_normalised_total_capex_before_leases", "roce", "roic", "roic_with_leases", "ev_ebit",
-    # over an EBIT that holds the appraisals, and the block says them without it
-    "net_debt_ebit", "net_debt_leases_ebit", "net_debt_ebit_ex_leases", "net_debt_own_cash_ebit",
-    "interest_cover", "interest_cover_paid", "ebit_margin", "net_margin", "net_profit_attrib_margin",
-    # over a profit that holds them, or blind to distributions that are not dividends
-    "payout", "dps_over_eps",
-    # flows that take a development's or a building's spending for that of an ordinary business
-    "fcf_simple_before_leases", "accruals", "capex_revenue",
-    # changes of an EBIT and an earnings per share that hold the appraisals: they measure the revaluation
-    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
-    "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"})
-# the simple yields are shown, but those built on the flow before leases
-RULED_YIELDS = "fcf_simple_yield_conservative_"
+# what is not shown for these kinds, by rule and not for lack of data (``valor.kinds``)
+RULED_OUT = PROPERTY_RULE_OUT.measures
 # the three fixed steps of the required yield in «Qué descuenta el precio»: printed as such, none chosen
 YIELD_STEPS = (("nav_yield_up_025", Decimal("0.0025")), ("nav_yield_up_050", Decimal("0.005")),
                ("nav_yield_up_100", Decimal("0.01")))
@@ -468,50 +453,56 @@ def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
     found: dict[str, dict[str, Any]] = {}
     for y in shown:
         for measure, entry in printed.get(str(y), {}).items():
-            if g.real_estate or measure in blocks.GENERAL_MEASURES:
+            if g.spec.all_records or measure in blocks.GENERAL_MEASURES:
                 cell = blocks.recorded(g, measure, y, "")
-                if "at_most" in entry:  # the line only bounds it: no reader may print or quote a zero
+                left_out = blocks.unqualified(g, entry)
+                if "at_most" in entry and not left_out:  # only bounded: no reader may print or quote a zero
                     cell = missing(cell.name, blocks.TOTAL_LEASES_NO_AMOUNT)
                 found.setdefault(measure, {})[str(y)] = {
-                    **cell.as_dict(), "entry": entry, "checks": cross_checks(entry, g)}
+                    **cell.as_dict(), "entry": entry, "checks": [] if left_out else cross_checks(entry, g)}
     return found
 
 
-def _ruled(cells: dict[str, Any], key: str) -> None:
-    cells[key] = _not_meaningful(key, KIND_RULE).as_dict()
+def _ruled(cells: dict[str, Any], key: str, reason: str) -> None:
+    cells[key] = _not_meaningful(key, reason).as_dict()
 
 
-def rule_out(out: dict[str, Any]) -> None:
-    """Replaces, in the answer of ``analyse``, every figure of ``RULED_OUT`` and whatever is built on one:
+def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
+    """Replaces, in the answer of ``analyse``, every figure ``table`` rules out and whatever is built on one:
     the bridge and growth of the normalised FCF, their means, the windows of ROCE and ROIC, the stability of
-    what is refused and every yield but the simple one over the flow after leases."""
+    what is refused and every yield but the ones the table keeps (a property company: the simple one over the
+    flow after leases)."""
     series = out["series"]
     for group in series:
         for name, by_year in series[group].items():
-            if group == "fcf_bridge" or name in RULED_OUT or name.startswith("fcf_normalised"):
+            if group == "fcf_bridge" or name in table.measures or name.startswith("fcf_normalised"):
                 for year in by_year:
-                    _ruled(by_year, year)
+                    _ruled(by_year, year, table.reason)
     market = out["market"]
     groups = [*out["averages"].values(),
-              *(cells for name, cells in out["stability"].items() if name in RULED_OUT),
-              *(windows for name, windows in out["fcf_cash_means"].items() if name in RULED_OUT)]
+              *(cells for name, cells in out["stability"].items() if name in table.measures),
+              *(windows for name, windows in out["fcf_cash_means"].items() if name in table.measures)]
     own = market.get("own_cash")
     for block_ in (market, own) if own else (market,):
-        _ruled(block_["ratios"], "ev_ebit")
+        for ratio in table.ratios:
+            _ruled(block_["ratios"], ratio, table.reason)
         for key in block_["yields"]:
-            if not key.startswith("fcf_simple_") or key.startswith(RULED_YIELDS):
-                _ruled(block_["yields"], key)
+            kept = table.yields_kept is not None and key.startswith(table.yields_kept) and not (
+                table.yields_ruled is not None and key.startswith(table.yields_ruled))
+            if not kept:
+                _ruled(block_["yields"], key, table.reason)
     for cells in groups:
         for key in cells:
-            _ruled(cells, key)
+            _ruled(cells, key, table.reason)
     out["fcf_contrast"] = None
 
 
-def rule_out_lines(lines: dict[str, dict[str, Any]]) -> None:
+def rule_out_lines(lines: dict[str, dict[str, Any]], table: RuleOut = PROPERTY_RULE_OUT) -> None:
     """The same rule over the lines of a latest period (``latest.comparison``): its margins, and the change of
     its EBIT, whose two amounts stay."""
-    _ruled(lines["ebit"], "change")
+    if "ebit" in lines:
+        _ruled(lines["ebit"], "change", table.reason)
     for name, cells in lines.items():
-        if name in RULED_OUT:
+        if name in table.measures:
             for side in cells:
-                _ruled(cells, side)
+                _ruled(cells, side, table.reason)

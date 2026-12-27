@@ -771,3 +771,7 @@ Son la observación de entonces; lo que el Plan 9 resolvió de esto o dejó abie
   celdas vacías coinciden); la spec lo contó a mano (83 = 76 líneas «código:» más 7 códigos sueltos, según la
   revisión de los peritos). No se sabe de dónde salen las 28 y las 6 de diferencia. Valen las del contador y la spec
   lleva una nota en sus dos líneas base. Coste: ninguno, con la regla escrita.
+
+- **El último periodo no recibe los cortes por cambio de norma.** Qué: la rejilla de `latest.py` (línea 519, la de los
+  intermedios) se crea sin los informes, las condiciones ni la norma que sí reciben el análisis anual y Graham
+  (`breaks.grid_inputs`). Importa con la NIIF 18 en 2027. Coste hasta entonces: ninguno conocido.

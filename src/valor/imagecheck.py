@@ -169,6 +169,12 @@ def _above(reading: Reading, name: str) -> list[str]:
     return []
 
 
+def names_of_figure(reading: Reading, asked: Asked) -> list[str]:
+    """What the table says the figure is: its row, the heading of its block and its column."""
+    row, column = asked.cell
+    return [_label(reading, row), *_above(reading, row), _heading(reading, column)]
+
+
 def _days_and_months(said: str) -> list[tuple[int | None, int]]:
     """The dates a text writes, whole or in part, as (day, month); numbers as dd/mm, or mm/dd."""
     found: list[tuple[int | None, int]] = []

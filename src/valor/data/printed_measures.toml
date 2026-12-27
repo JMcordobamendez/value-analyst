@@ -4,6 +4,27 @@
 # read_by: the metric, row or sentence that reads it; scope: what the figure holds and leaves out, where it
 # could be read two ways.
 
+# The qualifiers a figure may carry, in the order they are printed. A measure says which it asks for
+# (``qualifiers``) or takes (``optional_qualifiers``); a kind of company may ask for one on all of its figures.
+[[qualifier]]
+id = "perimeter"
+help = "group or solo: the accounts the figure is of"
+kind = "choice"
+label_es = "{value}"
+choices = { group = "perímetro del grupo", solo = "perímetro individual" }
+
+[[qualifier]]
+id = "as_of"
+help = "YYYY-MM-DD: the date the figure is of"
+kind = "date"
+label_es = "a {value}"
+
+[[qualifier]]
+id = "excludes"
+help = "what the figure leaves out, in one line"
+kind = "text"
+label_es = "excluye: {value}"
+
 [[measure]]
 id = "total_debt"
 label_es = "Deuda financiera total"
@@ -212,10 +233,12 @@ id = "hybrid_coupon"
 label_es = "Cupón de los híbridos contabilizado en el patrimonio"
 unit = "money"
 group = "result"
+groups = { bank = "check_result", insurer = "capital" }
 needs_definition = false
 effect = true
-read_by = "metric ffo"
-scope = "the coupon of hybrids booked in equity, never one already charged to the profit"
+absent = true
+read_by = "metric ffo, metric per and payout"
+scope = "paid in the year on perpetual instruments and charged to equity, never to profit: every issue added, as the page charges it; it counts also when the principal is a liability"
 
 [[measure]]
 id = "trading_margin"
@@ -285,6 +308,7 @@ needs_definition = false
 effect = false
 read_by = "table price_discount"
 scope = "investment property at fair value of the non-controlling interests, as printed"
+image = true
 
 [[measure]]
 id = "net_initial_yield"
@@ -295,6 +319,8 @@ needs_definition = true
 effect = false
 read_by = "table price_discount"
 scope = "EPRA net initial yield when there is one; never the topped-up figure"
+image = true
+image_refuses = ["topped up"]
 
 [[measure]]
 id = "diluted_shares"
@@ -331,3 +357,64 @@ group = "value"
 needs_definition = true
 effect = false
 read_by = "section 4 of a mixed company"
+
+# Shared by banks and insurers. ``group`` is what any other kind reads; ``groups`` says it kind by kind.
+[[measure]]
+id = "insurance_liabilities"
+label_es = "Pasivos por contratos de seguro emitidos"
+unit = "money"
+group = "value"
+groups = { bank = "check_result", insurer = "underwriting" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "the check of a bank and of an insurer"
+scope = "on the balance sheet; investment contracts without insurance risk are out"
+
+[[measure]]
+id = "hybrid_capital"
+label_es = "Capital híbrido (deuda perpetua) dentro del patrimonio"
+unit = "money"
+group = "value"
+groups = { bank = "check_result", insurer = "capital" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric tangible_equity"
+scope = "principal at the close of the perpetual instruments booked inside equity, every issue added; one booked as a liability does not count: there is none here"
+
+[[measure]]
+id = "shares_outstanding"
+label_es = "Acciones en circulación al cierre"
+unit = "shares"
+group = "value"
+groups = { bank = "check_result", insurer = "capital" }
+needs_definition = false
+effect = false
+places = ["treasury"]
+read_by = "metric tbv_per_share"
+scope = "issued less treasury shares at the close (the latter as <N>@<page>/treasury); never the average"
+
+[[measure]]
+id = "dividends_paid"
+label_es = "Dividendos pagados en efectivo a las acciones ordinarias"
+unit = "money"
+group = "result"
+groups = { bank = "check_result", insurer = "capital" }
+needs_definition = false
+effect = false
+zero = true
+read_by = "metric payout"
+scope = "paid in the year to the owners' ordinary shares: no coupon of hybrids, no minorities' part"
+
+[[measure]]
+id = "share_repurchases"
+label_es = "Recompra de acciones para reducir capital o retribuir"
+unit = "money"
+group = "result"
+groups = { bank = "check_result", insurer = "capital" }
+needs_definition = false
+effect = false
+absent = true
+read_by = "metric payout"
+scope = "paid in the year under a programme to reduce capital or return cash; not for staff, a liquidity contract or trading; of a mixed programme, only what was paid for those two ends, if the split is printed"

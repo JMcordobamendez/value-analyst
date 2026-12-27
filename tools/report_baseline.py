@@ -61,6 +61,9 @@ class Frozen(NamedTuple):
     printed: tuple[tuple[str, int, str, str], ...] = ()
 
 
+# the answer the developer needs before any table is written
+INSUR_KIND = ("--kind", "developer", "--also", "property_owner", "--kind-reason", "baseline")
+
 COMPANIES: dict[str, Frozen] = {
     "AAPL": Frozen("AAPL", "AAPL", "USD", "250"),
     "KO": Frozen("KO", "KO", "USD", "70"),
@@ -79,10 +82,11 @@ COMPANIES: dict[str, Frozen] = {
                      overrides=(("plx:ValueInCirculationAndRelatedPayables", "client_funds_obligations"),
                                 ("plx:RestrictedCashRelatedToTheFloat", "client_funds_assets")),
                      own_cash=(2026, 548_000_000)),
-    # a property company with figures recorded from the text only: no record read in a picture
-    "INSUR": Frozen("esef/INSUR", "959800WGUAJ7RBWZRY77", "EUR", "12",
-                    ("--kind", "property_owner", "--kind-reason", "baseline"),
+    "MERLIN": Frozen("esef/MERLIN", "959800L8KD863DP30X04", "EUR", "12",
+                     shares=(563_724_899, "2025-12-31")),
+    "INSUR": Frozen("esef/INSUR", "959800WGUAJ7RBWZRY77", "EUR", "10", INSUR_KIND,
                     shares=(18_669_031, "2025-12-31"),
+                    # recorded from the text of a report only: no record read in a picture
                     printed=(("total_debt", 2025, "235110000", "235110"),
                              ("nav", 2025, "286000000", "286000"),
                              ("nav_per_share", 2025, "15.36", "15.36"),

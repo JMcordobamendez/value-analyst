@@ -11,10 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from valor import imageread
-from valor.imagetable import TABLE, ImageError, cut_record
-
-RETURNED = "returned.json"
-MODELS = ("sonnet", "opus")
+from valor.imagefolder import MODELS, RETURNED, cut_of, tries_of
+from valor.imagetable import ImageError
 
 
 def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -23,28 +21,6 @@ def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     if len(out) != len(pairs):
         raise ValueError("a key is given twice")
     return out
-
-
-def _cut_of(folder: Path, data_dir: Path) -> dict[str, Any]:
-    """The record of the cut that made ``folder``, if the folder still is as it was made."""
-    refused = ImageError("image_return_not_a_folder", f"{folder} is not a folder `valor image-table` made")
-    try:
-        record = json.loads(cut_record(data_dir, folder.name).read_text(encoding="utf-8"))
-        if record["folder"] != str(folder.resolve()) or not (folder / TABLE).is_file() \
-                or {p.name for p in folder.iterdir()} - {TABLE, RETURNED}:
-            raise refused
-        png = (folder / TABLE).read_bytes()
-    except (OSError, ValueError, KeyError) as exc:
-        raise refused from exc
-    if hashlib.sha256(png).hexdigest() != record["png_sha256"]:
-        raise ImageError("image_picture_changed", f"{folder / TABLE} is not the picture that was cut")
-    return record
-
-
-def _tries(data_dir: Path, record: dict[str, Any], model: str) -> list[Path]:
-    """Where the one try of ``model`` at this picture is remembered, under each of its two fingerprints."""
-    where = data_dir / "images" / "tries"
-    return [where / f"{kind}-{record[kind + '_sha256']}.{model}.json" for kind in ("pixels", "picture")]
 
 
 def _used(folder: Path) -> ImageError:
@@ -57,8 +33,8 @@ def save_return(folder: Path, data: bytes, model: str, data_dir: Path) -> dict[s
     anything that is read, kept or refused, was the try."""
     if model not in MODELS:
         raise ImageError("usage", f"--model is one of {', '.join(MODELS)}, not {model!r}")
-    record = _cut_of(folder, data_dir)
-    tries = _tries(data_dir, record, model)
+    record = cut_of(folder, data_dir)
+    tries = tries_of(data_dir, record, model)
     if any(t.exists() for t in tries):
         raise _used(folder)
     try:

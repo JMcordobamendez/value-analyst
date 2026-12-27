@@ -209,6 +209,14 @@ DEBT_LINES = ("st_debt", "lt_debt")  # the tagged ones
 TOTAL_DEBT_NOT_RECORDED = "total_debt_not_recorded"
 TOTAL_LEASES_NO_AMOUNT = "total_leases_no_own_amount"  # an at-most record, as a recorded figure
 PRINTED_NOTE = "printed_measure"
+UNQUALIFIED = "record_without_qualifier"  # made before the company was of a kind that asks for one
+
+
+def unqualified(g: Grid, entry: Mapping[str, Any]) -> str | None:
+    """Why a record is no figure of this company: it lacks a qualifier its kind asks of every record."""
+    given = entry.get("qualifiers") or {}
+    lacking = next((q for q in g.spec.qualifiers if q not in given), None)
+    return None if lacking is None else f"{UNQUALIFIED}:{lacking}"
 
 
 def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
@@ -219,8 +227,11 @@ def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
     entry = g.recorded(measure, y)
     if entry is None:
         return missing(name, reason)
+    if why := unqualified(g, entry):
+        return missing(name, why)
     return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset({Flag.JUDGEMENT}),
-               notes=(PRINTED_NOTE,), inputs=(name,), detail={"printed_measure_id": entry["id"]})
+               notes=(PRINTED_NOTE,), inputs=(name,), detail={"printed_measure_id": entry["id"]},
+               bases=g.bases(measure, y, entry.get("pdf_sha256")))
 
 
 def financial_debt(g: Grid, y: int) -> Val:
@@ -235,7 +246,7 @@ def financial_debt(g: Grid, y: int) -> Val:
     zero; so it is, whatever else is read, when the long-term debt shows in a concept no line reads
     (``unread_debt``), or when short-term borrowings are not read (``unread_short_debt``)."""
     name = f"financial_debt@{y}"
-    if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:
+    if not g.spec.tagged_debt or g.recorded(TOTAL_DEBT, y) is not None:
         return replace(recorded(g, TOTAL_DEBT, y, TOTAL_DEBT_NOT_RECORDED), name=name)
     if (unread := unread_debt(g, y) or unread_short_debt(g, y)) is not None:
         return missing(name, unread.reason)

@@ -24,6 +24,7 @@ from types import MappingProxyType
 from typing import Any
 
 from valor.calc import Grid
+from valor.kinds import spec as kind_spec
 from valor.metrics.blocks import CASH, ev_cash_lines
 from valor.model import Source
 from valor.pagequote import (
@@ -52,7 +53,7 @@ from valor.printed import (
     _quoted_on,
 )
 from valor.quote import PENCE
-from valor.realestate import GENERAL, Kind
+from valor.realestate import Kind
 from valor.runfile import sha256_file
 from valor.sharecount import quoted_marks
 from valor.stakes import INVESTMENT_PROPERTY, financial_ceiling, financial_line
@@ -219,7 +220,7 @@ class GroupPart:
         out = asdict(self)
         del out["created_at"], out["removed_at"]
         out["value"] = None if self.value is None else format(self.value, "f")
-        out["figures"] = {role: asdict(part) for role, part in self.figures.items()}
+        out["figures"] = {role: part.as_dict() for role, part in self.figures.items()}
         out["amounts"] = {role: format(amount(role, part), "f") for role, part in self.figures.items()}
         out["quotes"] = list(self.quotes)
         return out
@@ -820,10 +821,13 @@ def _line_ceiling(grid: Grid, signs: Mapping[str, str], year: int, line: str) ->
     return sum(held, Decimal(0)) if held else None
 
 
-def line_figure(grid: Grid, signs: Mapping[str, str], year: int, line: str) -> Decimal | None:
+def line_figure(grid: Grid | None, signs: Mapping[str, str], year: int, line: str) -> Decimal | None:
     """What the accounts give for that line; ``None`` when they give no figure. Of the tagged financial
     assets the prudent reading (``financial_line``): it is what a consolidated subsidiary holds there for
-    sure, and a part is refused only when it surely does not fit."""
+    sure, and a part is refused only when it surely does not fit. A bank or an insurer has no grid: none of
+    its figures is read."""
+    if grid is None:
+        return None
     if line == "associates":
         return grid.v("associates_investments", year).value
     if line == "noncurrent":
@@ -891,9 +895,9 @@ def _ceiling_in(grid: Grid, signs: Mapping[str, str], year: int, held: str,
 def _check_kind(kind: Kind) -> None:
     if kind.candidate is not None:
         raise PartError("kind_undecided", "the kind of this company is undecided: answer it first")
-    if kind.kind != GENERAL:
-        raise PartError("parts_not_for_kind", "the parts are of a general company: a property company or a "
-                                              "developer has its own measures")
+    if not kind_spec(kind.kind).has_parts:
+        raise PartError("parts_not_for_kind", "the parts are of a general company: this one has measures "
+                                              "of its own")
 
 
 def lender_for(store: Store, company_id: str) -> dict[str, Any] | None:
@@ -1265,7 +1269,7 @@ def add_group_part(
         company_id=company_id, fiscal_year=fiscal_year, name=name, own=int(own), method=method, held=held,
         line=line,
         value=None if total is None else format(total, "f"), currency=currency,
-        figures=json.dumps({r: asdict(p) for r, p in figures.items()}),
+        figures=json.dumps({r: p.as_dict() for r, p in figures.items()}),
         quotes=json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False),
         definition=None if definition is None else " ".join(definition.split()),
         definition_page=definition_page,
