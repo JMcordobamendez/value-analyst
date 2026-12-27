@@ -383,7 +383,8 @@ Each step names the command it runs; the fields and codes written after a comman
    not one of them: it is written now, so that the audit copies carry it and the auditors question it like
    the rest. Then `valor render-note "<note>" "<run
    file>"`; if it answers `render_failed`, fix every `issues[].code` it lists (`issues[].line` and
-   `issues[].text` say where).
+   `issues[].text` say where). Run it again after storing a source: it writes a pasted table of sources
+   again from the run, and no other pasted table.
 8. **Check the note.** `valor check-note "<note>" "<run file>"`. Until `ok` is true, read each
    `findings[]` (`rule`, `code`, `line`, `token`) and fix the note (a judgement marker the engine cannot
    read is `judgement_malformed`; one it reads and rejects has its own `judgement_*` code); then render and

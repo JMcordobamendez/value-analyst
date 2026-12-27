@@ -41656,3 +41656,35 @@ old = "enumerate(pages, 1)))"
 new = "enumerate(pages)))"
 tests = ["tests/test_audit_copy.py"]
 note = "the pages of the copy numbered from zero"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/notes.py"
+old = "    inserted.extend(again)\n"
+new = "    again = None\n"
+tests = ["tests/test_notes.py"]
+note = "a written table of sources is not told"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/notes.py"
+old = "out, again = _sources_again(out, run)"
+new = "again = []"
+tests = ["tests/test_notes.py"]
+note = "a pasted table of sources is left old"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/notes.py"
+old = "if table_base(name) == \"sources\"]\n    names"
+new = "if True]\n    names"
+tests = ["tests/test_notes.py"]
+note = "another pasted table replaced by the sources"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/notes.py"
+old = " or any(text[a[1]:b[0]].strip() for a, b in pairwise(pasted)):"
+new = ":"
+tests = ["tests/test_notes.py"]
+note = "the text between two parts of the sources removed"

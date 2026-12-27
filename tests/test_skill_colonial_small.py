@@ -25,3 +25,9 @@ def test_the_guides_say_how_to_know_the_page_of_a_passage():
     assert "`pages/<id>.txt`" in flat(REFERENCES / "interrogation.md")
     written = flat(REFERENCES / "writing.md", "## Quotations", "A quotation is for what matters")
     assert """`awk 'BEGIN{RS="\\f"} /words of one line/{print NR}' "<text>"`""" in written
+
+
+def test_the_skill_says_render_note_writes_a_changed_table_of_sources_again():
+    said = flat(SKILL / "SKILL.md")
+    assert ("Run it again after storing a source: it writes a pasted table of sources again from the run, "
+            "and no other pasted table.") in said
