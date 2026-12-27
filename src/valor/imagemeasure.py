@@ -294,7 +294,7 @@ def add_image_measure(
     try:
         created = printed._write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url,
                                  published=published, folder=folder,
-                                 companies={company_id, *own_companies}, report=report,
+                                 companies={company_id, *own_companies}, report=report, said=said,
                                  image=json.dumps(image, ensure_ascii=False))
         return replace(created, marks=marks)
     except BaseException:

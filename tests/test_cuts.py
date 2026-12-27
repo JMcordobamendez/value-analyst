@@ -296,6 +296,9 @@ def test_the_balances_that_a_later_report_opens_with_do_not_move_the_cut_of_the_
         seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(body), "2026-10-31")
     seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
     monkeypatch.setattr(kinds, "record_kind", lambda kind, candidate: "insurer")
+    # joined with the insurers: their fetch keeps one basis per year and would take no balance of 2022 from
+    # the report of 2024; the cut is what is looked at here, so the reports are read as they come
+    monkeypatch.setattr("valor.insurer.clean", lambda reports: [f for r in reports for f in r.facts])
     assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
     store = Store(tmp_path / "valor.sqlite")
     try:
