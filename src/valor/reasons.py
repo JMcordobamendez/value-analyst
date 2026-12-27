@@ -418,7 +418,9 @@ FAMILIES: tuple[Family, ...] = (
     _gap("solvency_measures_not_used", "la empresa no usa medidas transitorias ni de ajuste: no hay un "
          "segundo ratio", "no usa esas medidas"),
     _gap("solvency_qualifiers_differ", "los fondos propios y el capital obligatorio no son del mismo "
-         "perímetro, modelo o fecha", "perímetros distintos"),
+         "perímetro, modelo o fecha", "bases distintas"),
+    _gap("combined_ratio_of_the_new_standard", "el ratio combinado anotado de ese año sale de las cuentas "
+         "NIIF 17: no es de la norma antigua", "anotado con las cuentas NIIF 17"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",
          "falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) que hay "

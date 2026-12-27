@@ -2078,12 +2078,16 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
             extra += basis_extra((int(y) for y in years), analysis)
         elif name != "metrics_per_share":  # no figure per share is cut
             extra += perimeter_extra((int(y) for y in years), analysis)
+        ends: list[int] = []
         if name == "metrics_insurer" and entries:  # the notes on a column stay under every part
             tail = [*by_rule(refused), *closing, *without]
             row_extra, column = insurer_table_lines(analysis, rows_def, [e[0] for e in entries], years, tail)
             extra = [*column, *(line for line in extra if line not in tail)]
+            keys = {label: key for key, label, _ in rows_def}
+            shown = [keys[entry[0]] for entry in entries]
+            ends = [i for i in range(1, len(shown)) if (shown[i - 1], shown[i]) not in KEPT_TOGETHER]
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
-                     row_extra=row_extra, first_year=first_stored_year(analysis))
+                     ends=ends, row_extra=row_extra, first_year=first_stored_year(analysis))
     return out
 
 
@@ -2138,9 +2142,35 @@ BASIS_ROWS = (("combined_ratio", "combined_ratio", "Ratio combinado"),
                "Solvencia sin el ajuste por impuestos diferidos"),
               ("solvency_ratio_unadjusted", "solvency_ratio_unadjusted",
                "Solvencia sin medidas transitorias ni de ajuste"))
+# the two parts of the combined ratio, and the rows that a cut of a long table does not part
+PARTS = (("loss_ratio", "Siniestralidad"), ("expense_ratio", "Gastos"))
+KEPT_TOGETHER = (("loss_ratio", "expense_ratio"), ("past_claims_estimate", "past_claims_points"))
 FIRST_YEAR_NOTE = ("2022 sale de las cifras comparativas del informe de 2023. La norma de instrumentos "
                    "financieros (NIIF 9) no obliga a rehacerlas: las cifras de inversiones de 2022 pueden no "
                    "llevar la provisión por pérdidas esperadas.")
+
+
+def _parts_with_no_basis(block: Mapping[str, Any], years: Sequence[str],
+                         has: Callable[[str, str], bool]) -> list[tuple[str, str]]:
+    """The line of the loss and expense ratios recorded without a basis: they are parts of the combined
+    ratio and carry its basis, where that year has one."""
+    found: dict[bool, dict[str, list[int]]] = {}
+    for year in years:
+        based = has("combined_ratio", year) and bool(block["qualifiers"]["combined_ratio"].get(year))
+        for row, label in PARTS:
+            if has(row, year) and not block["qualifiers"][row].get(year):
+                found.setdefault(based, {}).setdefault(year, []).append(label)
+    said: dict[tuple[bool, str, str], list[int]] = {}
+    for based, by_year in found.items():
+        for year, labels in by_year.items():
+            row = "loss_ratio" if labels[0] == PARTS[0][1] else "expense_ratio"
+            label = " y ".join([labels[0], *(x.lower() for x in labels[1:])])
+            said.setdefault((based, row, label), []).append(int(year))
+    out = []
+    for (based, row, label), of in said.items():
+        what = "son partes del ratio combinado y llevan su base" if based else "sin base anotada"
+        out.append((row, f"{label}, {year_ranges(sorted(of))}: {what}."))
+    return out
 
 
 def insurer_row_lines(analysis: dict[str, Any], years: Sequence[str]) -> dict[str, list[str]]:
@@ -2167,6 +2197,8 @@ def insurer_row_lines(analysis: dict[str, Any], years: Sequence[str]) -> dict[st
         elif found:
             out[row] = [f"{label} cambia de base y las cifras de bases distintas no se comparan. "
                         + ". ".join(found) + "."]
+    for key, said in _parts_with_no_basis(block, years, has):
+        out.setdefault(key, []).append(said)
     if any(has("risk_adjustment_service_change", y) for y in years):
         out["risk_adjustment_service_change"] = [RISK_ADJUSTMENT_SIGN]
     return out
@@ -2228,6 +2260,8 @@ def insurer_table_lines(analysis: Mapping[str, Any], rows_def: Sequence[tuple[st
         said.setdefault(key, []).extend(lines)
     claims = next((key for key in shown if key in ("past_claims_estimate", "past_claims_points")), None)
     if claims:
+        if claims != "past_claims_estimate":  # its basis goes with the row that is printed
+            said.setdefault(claims, []).extend(said.pop("past_claims_estimate", []))
         said.setdefault(claims, []).append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
     under = [said.pop(key, []) for key in shown]
     rest = [line for lines in said.values() for line in lines]

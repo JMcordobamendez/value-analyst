@@ -572,16 +572,20 @@ def _old_standard(g: Grid) -> dict[str, dict[str, Any]]:
                for name, concept in (("earned_premiums", filed.OLD_PREMIUMS),
                                      ("technical_provisions", filed.OLD_PROVISIONS))}
         ratio = g.recorded("combined_ratio", y)
-        old = ratio is not None and ratio.get("qualifiers", {}).get("accounts") == "ifrs4"
+        # one of the local rules is of the old standard too; only one of IFRS 17 is not
+        new = ratio is not None and ratio.get("qualifiers", {}).get("accounts") == "ifrs17"
+        old = ratio is not None and not new
         out[str(y)] = {
             "earned_premiums": tag["earned_premiums"].as_dict(),
             "combined_ratio": (_recorded(g, "combined_ratio", y) if old else missing(
-                f"combined_ratio@{y}", "measure_not_recorded:combined_ratio")).as_dict(),
+                f"combined_ratio@{y}", "combined_ratio_of_the_new_standard" if new
+                else "measure_not_recorded:combined_ratio")).as_dict(),
             "technical_provisions": tag["technical_provisions"].as_dict(),
             # total equity and consolidated profit: the split with the minorities is not read back there
             "equity": g.v("total_equity", y).as_dict(),
             "profit": g.v("net_profit", y).as_dict()}
-        if old:  # what the ratio is and where it is printed: it is in no other table
+        if old and out[str(y)]["combined_ratio"]["value"] is not None:
+            # what the ratio is and where it is printed: it is in no other table
             out[str(y)]["combined_ratio_record"] = {
                 "qualifiers": dict(ratio.get("qualifiers", {})), "definition": ratio.get("definition"),
                 "definition_page": ratio.get("definition_page"),
