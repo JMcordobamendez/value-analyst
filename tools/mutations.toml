@@ -48347,3 +48347,43 @@ old = '"group": group_of(definition, kind), "label_es"'
 new = '"group": definition.group, "label_es"'
 tests = ["tests/test_printed_shared.py"]
 note = "the run files a record under the group of a general company"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'if _is_hybrid(total.value - attrib.value, hybrid):'
+new = 'if False:'
+tests = ["tests/test_equity.py"]
+note = "the hybrid capital is read as minorities nobody tagged"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'if _is_hybrid(total.value - attrib.value, hybrid):'
+new = 'if hybrid.value is not None:'
+tests = ["tests/test_equity.py"]
+note = "any difference is taken for the hybrid"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'if untagged in (NOT_TAGGED, NO_FILING_FOR_YEAR):'
+new = 'if untagged == NOT_TAGGED:'
+tests = ["tests/test_equity.py"]
+note = "a year from the report of the next one is left a gap"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'return abs(difference - hybrid.value) <= 3 * tolerance(difference, hybrid.value)'
+new = 'return same_value(difference, hybrid.value)'
+tests = ["tests/test_equity.py"]
+note = "the rounding of the three figures"
+
+[[mutation]]
+task = "base-hybrid"
+file = "src/valor/metrics/equity.py"
+old = 'return calc(name, lambda whole, _: whole, total, hybrid)  # no minorities: the hybrid'
+new = 'return calc(name, lambda whole, held: whole - held, total, hybrid)'
+tests = ["tests/test_equity.py"]
+note = "the hybrid is taken off twice"
