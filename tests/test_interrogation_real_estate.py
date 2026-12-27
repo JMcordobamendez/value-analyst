@@ -435,7 +435,8 @@ def test_the_theses_of_a_kind_are_in_the_three_files_and_conditional_on_it():
     found = {part(text, "When the run says the kind") for text in briefs()}
     assert len(found) == 1
     said = " ".join(found.pop().split())
-    assert "Only if the run file has `kind` and its `kind` is `bank`, `property_owner` or `developer`" in said
+    assert ("Only if the run file has `kind` and its `kind` is `bank`, `property_owner`, `developer` or "
+            "`insurer`") in said
     assert "nothing in it applies" in said
     for letter, model in (("A", "sonnet"), ("B", "opus"), ("C", "fable")):
         assert f"{letter} (`value-auditor-{model}`)" in said

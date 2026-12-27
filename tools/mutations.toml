@@ -55249,3 +55249,99 @@ old = '''its `kind` is `bank`, `property_owner` or'''
 new = '''its `kind` is `property_owner` or'''
 tests = ["tests/test_skill_bank.py"]
 note = 'the auditor skips the theses when the run is of a bank'
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = "3. The capital is weaker than its solvency ratio says, or cannot reach the shareholder."
+new = "3. The capital is weak."
+tests = ["tests/test_skill_insurer.py::test_each_auditor_has_the_theses_of_an_insurer[sonnet]"]
+note = "the third thesis of an insurer (H)"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/agents/value-auditor-opus.md"
+old = "1. The profit comes from new estimates of old claims or from a lower confidence level."
+new = "1. The profit does not repeat."
+tests = ["tests/test_skill_insurer.py::test_each_auditor_has_the_theses_of_an_insurer[opus]"]
+note = "the first thesis of an insurer (H)"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/agents/value-auditor-fable.md"
+old = "insurer are not those of the other companies: 1 is underwriting, 2 reserves, 3 capital."
+new = "insurer are those of the other companies."
+tests = ["tests/test_skill_insurer.py::test_each_auditor_has_the_theses_of_an_insurer[fable]"]
+note = "an auditor knows the three groups of an insurer"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = "again. Never write one of these questions yourself."
+new = "again."
+tests = ["tests/test_skill_insurer.py::test_the_interrogation_checks_that_the_six_of_an_insurer_are_asked"]
+note = "the six are asked by an auditor, never by the writer (H)"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/references/insurer.md"
+old = "do not record it as `past_claims_estimate`"
+new = "record it as `past_claims_estimate`"
+tests = ["tests/test_skill_insurer.py::test_the_guide_keeps_its_two_traps"]
+note = "the Italian row is not the change of past claims"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/references/insurer.md"
+old = "`scr_deferred_tax_adjustment`, `valuation_adjustments` |"
+new = "`scr_deferred_tax_adjustment` |"
+tests = ["tests/test_skill_insurer.py::test_the_guide_names_every_measure_of_an_insurer"]
+note = "the guide names every measure"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/references/insurer.md"
+old = "Never write «flujo de caja libre»,"
+new = "Do not write"
+tests = ["tests/test_skill_insurer.py::test_the_guide_says_what_the_note_never_says"]
+note = "the guide says what is never said"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = "answers `out_of_scope` until it is named: do not stop there, step 2"
+new = "answers `out_of_scope`: stop, step 2"
+tests = ["tests/test_skill_insurer.py::test_step_one_does_not_stop_at_the_refusal_an_esef_insurer_gets_before_it_is_named"]
+note = "the refusal before the kind is named does not end the run"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = "`insurer_mixed` (insurance is under half of its liabilities)"
+new = "a refusal (insurance is under half of its liabilities)"
+tests = ["tests/test_skill_insurer.py::test_step_two_confirms_the_kind_and_step_three_records_first"]
+note = "the refusals of an insurer are read by their code"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "`financial_company_not_by_pdf` when what is stored"
+new = "a refusal when what is stored"
+tests = ["tests/test_skill_insurer.py::test_an_insurer_with_no_esef_report_is_out_of_scope_and_the_skill_stops"]
+note = "an insurer is not imported from a PDF"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/templates/note-insurer.md"
+old = "### Los siniestros de otros años"
+new = "### Siniestros"
+tests = ["tests/test_skill_insurer.py::test_the_pieces_of_the_note_go_where_their_headings_say"]
+note = "the four parts of section 4 (H)"
+
+[[mutation]]
+task = "ins-15"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = "ESEF report and European non-life insurers with an ESEF report included,"
+new = "ESEF report included,"
+tests = ["tests/test_skill_insurer.py::test_the_description_covers_non_life_insurers[path0]"]
+note = "the description covers insurers (H)"
