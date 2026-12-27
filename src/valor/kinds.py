@@ -146,14 +146,14 @@ def pending(candidate: Mapping[str, Any] | None) -> str | None:
     return found if found in FINANCIAL else None
 
 
-def is_open(kind: str) -> bool:
-    """Can a company be asked as this kind today?"""
-    return kind not in NOT_READY
-
-
 def record_kind(kind: str, candidate: Mapping[str, Any] | None) -> str:
     """The kind a record is made for: a candidate bank or insurer records as one before it is accepted."""
     return pending(candidate) or kind
+
+
+def is_open(kind: str) -> bool:
+    """Whether some command answers this kind yet (``NOT_READY``)."""
+    return kind not in NOT_READY
 
 
 def keeps_property_signs(kind: str, candidate: Mapping[str, Any] | None) -> bool:

@@ -570,9 +570,10 @@ needs_definition = false
 effect = false
 negative = true
 signed_parts = true
+sign_asked = true
 qualifiers = ["rates"]
 read_by = "metric float_cost"
-scope = "in profit and loss, net of reinsurance; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined"
+scope = "in profit and loss, net of reinsurance; + adds to the result, - takes from it; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined. A charge is recorded as a negative figure"
 
 [[measure]]
 id = "combined_ratio"
@@ -762,8 +763,11 @@ group = "capital"
 needs_definition = false
 effect = false
 absent = true
+solo = true
+as_of_close = true
+optional_qualifiers = ["perimeter", "model", "as_of"]
 read_by = "metric solvency_without_deferred_tax"
-scope = "what the deferred taxes take off the SCR, as a positive figure"
+scope = "what the deferred taxes take off the SCR, as a positive figure; of the perimeter, model and date of the solvency_requirement it is taken from"
 
 [[measure]]
 id = "valuation_adjustments"
