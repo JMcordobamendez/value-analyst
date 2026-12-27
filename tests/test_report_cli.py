@@ -54,7 +54,7 @@ def test_report_tables_gives_every_table_in_order_and_the_same_bytes_twice(capsy
     assert [n for n in bases if n not in ("restatements", "sources", "identity")] == [
         n for n in TABLE_ORDER
         if n not in ("compare", "restatements", "overrides", "metrics_real_estate", "printed_measures",
-                     "price_discount")]
+                     "price_discount", "sum_of_parts")]
     assert bases[1] == "identity"  # the Ficha's table (Plan 5): after the summary and the overrides
     assert first["order"][-1] == "sources"  # the filing it stored, which a note may cite
     assert first["company"] == "Acme Corp"

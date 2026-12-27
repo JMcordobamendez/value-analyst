@@ -11,6 +11,7 @@ there (``—``), with the reason.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any
@@ -71,7 +72,7 @@ NO_VALUE = "—"
 TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
-    "metrics_real_estate", "printed_measures", "price_discount",
+    "metrics_real_estate", "printed_measures", "price_discount", "sum_of_parts",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
 # The tables of the run file that ``report_tables`` does not make: who the company is and where its
@@ -830,6 +831,186 @@ def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
              *_discount_checks(found, analysis["currency"])]
     title = f"Qué descuenta el precio (importes por acción en {analysis['currency']})"
     return {"price_discount": table("price_discount", title, ["Cifra", "Valor"], rows, notes, extra)}
+
+
+# ---- the sum of the parts -------------------------------------------------------------------
+
+PARTS_NOTICE = ("Es una cuenta con cifras publicadas y precios del día del cierre. No dice lo que vale "
+                "la acción ni lo que debería valer. El descuento de una sociedad de cartera puede durar "
+                "siempre.")
+PART_METHODS = {"market": "Precio de cierre", "appraised": "Tasación independiente",
+                "stated": "Valor declarado por la empresa", "several": "Varias"}
+PART_LINES = {"associates": "participaciones por puesta en equivalencia",
+              "financial": "otros activos financieros", "property": "inversiones inmobiliarias"}
+UNNAMED_LINES = ("Las cuentas leídas no dan las líneas de activos financieros ni de inversiones "
+                 "inmobiliarias: lo que quede de ellas dentro del resto no se puede nombrar.")
+ASSOCIATES_LINE = ("Las partes asociadas se restan del precio; su resultado puede seguir en el resultado de "
+                   "explotación del resto, si las cuentas lo incluyen en él.")
+# What would be read as Markdown, as a column of the table, as a mark or a citation of the note, or as the
+# place of the years in a footnote
+_NOT_IN_A_NAME = str.maketrans("[]<>⟦⟧{}|", "()‹›()()/")
+
+
+def _typed_name(text: str) -> str:
+    """A name a person typed, as it stands in a cell, in a footnote or in a line under the table: one line,
+    with nothing in it that would be read as anything but the letters of a name."""
+    shown = "".join(c for c in " ".join(text.split()) if unicodedata.category(c) not in ("Cc", "Cf"))
+    return cell_text(re.sub(r"([\\*_`~])", r"\\\1", shown.translate(_NOT_IN_A_NAME)))
+
+
+def _listed(names: Sequence[str]) -> str:
+    """«A», «A y B», «A, B y C»."""
+    shown = [_typed_name(name) for name in names]
+    return shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} y {shown[-1]}"
+
+
+def _whole_percent(fraction: str) -> str:
+    """A fraction as a percentage with no decimals; with one where that would say none or all of a part
+    that is neither."""
+    value = Decimal(fraction) * 100
+    return spanish(value, 1 if 0 < value < 1 or 99 < value < 100 else 0)
+
+
+def _closing_price(price: str | None, currency: str) -> str:
+    """The method of a value at market, with the price of the share and every decimal it was recorded with."""
+    if not price:
+        return PART_METHODS["market"]
+    value = Decimal(price).normalize()
+    places = max(2, -value.as_tuple().exponent)
+    return f"{PART_METHODS['market']}, {spanish(value, places)} {'€' if currency == 'EUR' else currency}"
+
+
+def parts_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    """``sum_of_parts``, for a company with a valued part in its latest year; nothing for any other."""
+    block = analysis.get("parts")
+    if not block:
+        return {}
+    notes = Notes(analysis["fiscal_years"][0])
+    currency, outside = block["currency"], block["outside"]
+
+    def printable(cell: dict[str, Any]) -> dict[str, Any]:
+        """The cell, with the name of a subsidiary inside its reason fit to be printed."""
+        reason = cell.get("reason")
+        for name in outside if reason else ():
+            reason = reason.replace(f"||{name}", f"||{_typed_name(name)}")
+        return {**cell, "reason": reason}
+
+    def money(cell: dict[str, Any]) -> str:
+        return figure(printable(cell), "millions", notes)
+
+    def bold(cell: dict[str, Any]) -> str:
+        return f"**{money(cell)}**"
+
+    cells = block["rows"]
+    rows = []
+    for part in block["parts"]:
+        name = _typed_name(part["name"])
+        if part["share"]:
+            name += f" ({spanish(Decimal(part['share']) * 100, 2)} %)"
+        how = (_closing_price(part["price"], part["price_currency"]) if part["method"] == "market"
+               else PART_METHODS[part["method"]])
+        rows.append([name, how, money(part["book"]), money(part["value"])])
+    own = _closing_price(block["own_price"], block["own_currency"])
+    debt = "Más deuda neta y minoritarios" + (f" fuera de {_listed(outside)}" if outside else "")
+    rows += [["**Partes con un valor de fuera**", "", bold(cells["parts_book"]), bold(cells["parts_value"])],
+             [f"Capitalización de {_typed_name(analysis['company'])}", own, "", money(cells["cap"])],
+             [debt, "Balance", "", money(cells["debt_minorities"])],
+             ["**Lo que el precio paga por el resto del grupo**", "Resta", bold(cells["book_rest"]),
+              bold(cells["paid"])]]
+    if block["shows_discount"]:
+        rows += [["Suma de las partes", "", "", money(cells["sum"])],
+                 ["Capitalización", "", "", money(cells["cap"])],
+                 ["Descuento (−) o prima (+) del precio", "", "",
+                  figure(printable(cells["discount"]), "pct", notes)]]
+    else:
+        read = "Cuentas" if not outside else "Cuentas de los dos" if len(outside) == 1 else "Cuentas de todos"
+        rows += [["Resultado de explotación del resto", read, "", money(cells["profit"])],
+                 ["Veces ese resultado", "", "", figure(printable(cells["times"]), "times", notes)]]
+    closing = _parts_lines(block, notes)  # before the table: its figures may add footnotes
+    day = "-".join(reversed(block["date"].split("-")))
+    return {"sum_of_parts": table(
+        "sum_of_parts", "Las partes y lo que el precio paga por el resto",
+        [f"{day}, M {currency}", "Cómo se valora", "En libros", "Valor"], rows, notes,
+        extra=closing, text_columns=(1,))}
+
+
+def _rest_profit_lines(block: dict[str, Any], notes: Notes) -> list[str]:
+    """What the profit of the rest is and is not; said only where the table prints it (no discount)."""
+    said = []
+    if len(block["outside"]) == 1:
+        said.append("Resultado del resto: las cifras de los dos informes, antes de eliminar las operaciones "
+                    "entre ellos.")
+    elif block["outside"]:
+        said.append("Resultado del resto: las cifras de los informes de la sociedad y de sus filiales, antes "
+                    "de eliminar las operaciones entre ellos.")
+    if adjusted := block["adjusted"]:
+        lead = "Con" if said else "El resultado del resto, con"
+        verb = " sería" if said else ", sería"
+        said.append(f"{lead} el resultado ajustado de la empresa ({_typed_name(adjusted['name'])}){verb} de "
+                    f"{figure(adjusted['value'], 'millions', notes)}.")
+    lines = [" ".join(said)] if said else []
+    if block["associates_in_rest"]:
+        lines.append(ASSOCIATES_LINE)
+    return lines
+
+
+def _leases_line(at_most: Mapping[str, Any]) -> str:
+    """The leases no report prints an amount of: the line that holds them, its amount, that they count as
+    zero and, where the book value of the rest is known, that the zero does not decide the discount."""
+    lines = at_most["lines"]
+    amounts = [(spanish(Decimal(x["amount"]) / MILLION, 1), x["of"]) for x in lines]
+    if len(lines) == 1:
+        amount, of = amounts[0]
+        whose = f" de {_typed_name(of)}" if of else ""
+        said = (f"Los arrendamientos{whose} no tienen un importe propio en las cuentas y aquí cuentan como "
+                f"cero; la línea del balance que los contiene es de {amount}.")
+        whole = "esa línea entera"
+    else:
+        each = "; ".join(f"{_typed_name(of)}, {amount}" for amount, of in amounts)
+        said = ("Los arrendamientos de varias filiales no tienen un importe propio en sus cuentas y aquí "
+                f"cuentan como cero; las líneas del balance que los contienen son de: {each}.")
+        whole = "esas líneas enteras"
+    if at_most["decided"]:
+        said += f" Aun contando {whole}, no cambiaría que haya o no descuento."
+    return said
+
+
+def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
+    """The closing lines, written by the engine."""
+    lines = [PARTS_NOTICE]
+    if by := block["by_method"]:
+        lines.append(f"De las partes, el {_whole_percent(by['market'])} % se valora con precio de mercado y "
+                     f"el {_whole_percent(by['appraised'])} % con tasación; el "
+                     f"{_whole_percent(by['stated'])} % con valor declarado por la empresa.")
+    if block["left"]:
+        held = "; ".join(f"{PART_LINES[x['line']]}, {spanish(Decimal(x['amount']) / MILLION, 1)}"
+                         for x in block["left"])
+        lines.append(f"Siguen en libros, dentro del resto: {held}.")
+    value, book = (block["rows"][name]["value"] for name in ("parts_value", "parts_book"))
+    if value is not None and book is not None:
+        gap = (Decimal(str(value)) - Decimal(str(book))) / MILLION
+        lines.append("No se descuentan los impuestos de vender: la diferencia entre valor y libros es de "
+                     f"{spanish(gap, 1)}.")
+    if not block["shows_discount"]:
+        lines += _rest_profit_lines(block, notes)
+    if block["unnamed"]:
+        lines.append(UNNAMED_LINES)
+    if block["other_class_share"]:
+        lines.append(f"El {_whole_percent(block['other_class_share'])} % del valor de las partes descansa en "
+                     "el precio de otra clase de acción.")
+    if block["own_other_class"]:
+        lines.append("La capitalización de la sociedad usa el precio de otra clase de acción.")
+    if block.get("unchecked"):
+        lines.append(f"En {_listed(block['unchecked'])} no hay un número de acciones cotejado con "
+                     "otros nombres de la página: queda sin comprobar que las cifras copiadas sean suyas y "
+                     "no de otra sociedad.")
+    if block["equity_from_total"]:
+        lines.append("El patrimonio es el total: la empresa no etiqueta minoritarios (criterio).")
+    if block["at_most"]:
+        lines.append(_leases_line(block["at_most"]))
+    if block.get("lender") == "unknown":
+        lines.append("No se sabe si el grupo consolida un negocio de préstamo de importancia.")
+    return lines
 
 
 # ---- tables that fit one page ----------------------------------------------------------------
@@ -2292,6 +2473,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
                              **printed_tables(analysis), **price_discount_tables(analysis),
+                             **parts_tables(analysis),
                              **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
                              **market_tables(analysis), **latest_tables(latest),
                              **latest_market_tables(latest, analysis),

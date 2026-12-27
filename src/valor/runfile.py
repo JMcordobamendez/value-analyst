@@ -26,16 +26,17 @@ RUN_FORMAT = "valor-run/1"
 # what the commands on a note read from the run, and the type each must have
 NOTE_KEYS = {"references": dict, "tables": dict, "order": list}
 # The tables a note cannot go without: the key figures and the mapping overrides (a judgement, J) the
-# figures were read with. ``check-note`` fails a note that lacks one the run has.
-REQUIRED_TABLES = ("summary_figures", "overrides")
+# figures were read with; the table of the parts. ``check-note`` fails a note that lacks one the run has.
+REQUIRED_TABLES = ("summary_figures", "overrides", "sum_of_parts")
 CHECK_SUFFIX = ".check.json"
 # What the note must answer for, beside its figures: the judgements the engine applied on the skill's
 # word (the mapping overrides, the readings of an accounting-basis change) and the figures a later
 # filing restated. The interrogation asks one mandatory question for each judgement (Plan 4).
 # The own cash of a company that keeps its clients' money is the fifth (Plan 8).
 # A property company adds its kind, answered by hand, and the figures recorded from its report (spec of real
-# estate, F). A run lists these two only when it has any: the run of any other company is as before.
-OPTIONAL_JUDGEMENT_KINDS = ("company_kind", "printed_measures")
+# estate, F); a company with parts recorded adds them (spec of the sum of the parts, F). A run lists these
+# three only when it has any: the run of any other company is as before.
+OPTIONAL_JUDGEMENT_KINDS = ("company_kind", "printed_measures", "group_parts")
 JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings", "share_counts", "own_cash",
                    *OPTIONAL_JUDGEMENT_KINDS)
 

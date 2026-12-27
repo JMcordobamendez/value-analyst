@@ -22,7 +22,7 @@ from valor.runfile import (
 def test_a_run_of_apple_lists_its_restated_figures_with_both_reports(aapl_world):
     judgements = judgements_of(aapl_world.run)
     every = ["overrides", "restatements", "basis_readings", "share_counts", "own_cash", "company_kind",
-             "printed_measures"]
+             "printed_measures", "group_parts"]
     assert list(judgements) == every and list(JUDGEMENT_KINDS) == every
     assert judgements["overrides"] == []
     restated = judgements["restatements"]

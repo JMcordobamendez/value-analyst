@@ -1577,7 +1577,8 @@ def full_analysis():
     return {**analysis_stub(), "series": series, "market": market, "stability": stability_stub()}
 
 
-PROPERTY_TABLES = ("metrics_real_estate", "printed_measures", "price_discount")  # a property company's only
+PROPERTY_TABLES = ("metrics_real_estate", "printed_measures", "price_discount",
+                   "sum_of_parts")  # only for a property company, or one with parts recorded
 
 
 def test_the_tables_come_in_report_order_and_are_the_same_every_time():

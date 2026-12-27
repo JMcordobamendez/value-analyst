@@ -57,6 +57,7 @@ from valor.interrogation import (
 from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, legend_entries, mark
+from valor.metrics import parts as parts_metrics
 from valor.metrics.blocks import (
     GENERAL_MEASURES,
     client_funds_lines,
@@ -1704,6 +1705,35 @@ def _measure_judgement(record: PrintedMeasure) -> dict[str, Any]:
             "unit": definition.unit, **({"scope": definition.scope} if definition.scope else {})}
 
 
+def _grid(ctx: Context, company: Company) -> Grid:
+    detail = company.detail or {}
+    return Grid(_facts(ctx, company), detail.get("basis_events", ()), standard=company.accounting_standard,
+                kind=kind_in(company), printed=detail.get("printed_measures", {}),
+                raw=detail.get("real_estate"))
+
+
+def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
+                 records: Sequence[parts.GroupPart]) -> dict[str, Any] | None:
+    """The sum of the parts of the latest year, or ``None``: the block of ``metrics.parts``, with what only
+    the records say (the parts whose shares no row was checked for, the answer on lending)."""
+    y = max(analysis["fiscal_years"])
+    used = [r for r in records if r.fiscal_year == y]
+    if not used:
+        return None
+    subs = {ref: _grid(ctx, _analysable(ctx, ref))
+            for ref in sorted({r.from_company for r in used if r.from_company})}
+    currency = analysis["currency"]
+    fx_book = fx.FxBook.load(ctx.store, sorted({currency, *(r.currency for r in used)}))
+    block = parts_metrics.compute(
+        _grid(ctx, company), y, [r.as_entry() for r in used], subs, fx_book, currency,
+        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}))
+    if block is None:
+        return None
+    lender = parts.lender_for(ctx.store, company.company_id)
+    return {**block, "unchecked": [r.name for r in used if parts.names_unchecked(r)],
+            "lender": lender["answer"] if lender else None}
+
+
 def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: every table of the report as Markdown, from the same calls as ``metrics``,
     ``graham``, ``latest`` and ``compare``, so that the note can be checked against it."""
@@ -1741,6 +1771,11 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         "standard": company.accounting_standard or "us-gaap",
         "events": list((company.detail or {}).get("basis_events", ())),
         "readings": {r["event"]: r for r in readings}}
+    group_parts = parts.group_parts_for(ctx.store, company.company_id)
+    if block := _parts_block(ctx, company, analysis, group_parts):
+        analysis["parts"] = block
+    # those of the year of the table: a judgement of the run, and their PDF a source
+    group_parts = [r for r in group_parts if block and r.fiscal_year == block["fiscal_year"]]
     in_force = sorted(
         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
          *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],
@@ -1753,7 +1788,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     records = printed_measures_for(ctx.store, company.company_id, include_removed=True)
     # any company but a property one can quote its debt and its leases alone
     printed = [r for r in records if r.active and (kind.kind != GENERAL or r.measure in GENERAL_MEASURES)]
-    documents = _with_count_pdfs(document_entries(_documents(ctx, company)), [*counts, *owns, *printed])
+    documents = _with_count_pdfs(document_entries(_documents(ctx, company)),
+                                 [*counts, *owns, *printed, *group_parts])
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     identity = _identity(ctx, company, analysis["fiscal_years"])
     made.update(identity_tables(without_tagged_identity(identity, kind), kind))
@@ -1781,7 +1817,9 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                             "share_counts": [c.as_entry() for c in counts],
                             "own_cash": [o.as_entry() for o in owns],
                             "company_kind": _kind_judgement(kind),
-                            "printed_measures": [_measure_judgement(r) for r in printed]},
+                            "printed_measures": [_measure_judgement(r) for r in printed],
+                            "group_parts": [{**r.as_entry(), "lender": block["lender"]}
+                                            for r in group_parts]},
                 kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,
                 removed_measures=[_measure_judgement(r)
                                   for r in records if r not in printed],

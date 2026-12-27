@@ -400,9 +400,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("part_own_value_missing", "falta la capitalización de la sociedad al cierre, leída en su informe",
          "falta la capitalización al cierre"),
     _gap("part_rest_profit_not_positive", "no aplicable: el resto del grupo no tiene resultado de "
-         "explotación positivo", "no aplicable"),
+         "explotación positivo",
+         "no aplicable: el resto no tiene resultado de explotación positivo"),
     _gap("part_rest_price_negative", "no aplicable: el precio paga menos que nada por el resto del grupo",
-         "no aplicable"),
+         "no aplicable: el precio paga menos que nada por el resto"),
     _gap("part_sum_not_positive", "no aplicable: la suma de las partes es cero o negativa", "no aplicable"),
     _gap("part_rest_not_small", "el resto del grupo pesa demasiado para dar un descuento", "resto grande"),
     _note("group_part", "cifra copiada del informe anual"),

@@ -318,7 +318,7 @@ def test_a_price_that_pays_less_than_nothing_for_the_rest_has_no_times():
     block = world(records=entries(own=1000))
     assert row(block, "paid") == -115 and row(block, "profit") == 60
     assert why(block, "times") == "part_rest_price_negative"
-    assert cell_sentence(why(block, "times")) == "no aplicable"
+    assert cell_sentence(why(block, "times")) == "no aplicable: el precio paga menos que nada por el resto"
 
 
 # ---- gaps: each one in the figures that depend on it, and in no other -------------------------

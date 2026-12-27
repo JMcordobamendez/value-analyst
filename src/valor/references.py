@@ -169,6 +169,16 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
     for key, label, kind, unit, cell in market_rows:
         refs[f"market.{key}"] = _entry(label, kind, unit, analysis["currency"], {CURRENT: cell},
                                        series=False)
+    if parts_block := analysis.get("parts"):
+        quoted = [("sum", "sum", "Suma de las partes", "millions", "currency"),
+                  ("paid_rest", "paid", "Lo que el precio paga por el resto", "millions", "currency"),
+                  ("book_rest", "book_rest", "Libros del resto", "millions", "currency"),
+                  ("times", "times", "Veces el resultado del resto", "times", "")]
+        if parts_block["shows_discount"]:  # over a large rest it is no figure to quote
+            quoted.append(("discount", "discount", "Descuento o prima de la suma de las partes", "pct", ""))
+        for name, key, label, kind, unit in quoted:
+            refs[f"parts.{name}"] = _entry(label, kind, unit, analysis["currency"],
+                                           {CURRENT: parts_block["rows"][key]}, series=False)
     for key in ("passed", "covered", "failed", "unknown", "of"):
         refs[f"graham.{key}"] = _entry(f"Graham: {key}", "int", "", currency,
                                        {CURRENT: _count(graham[key])}, series=False)

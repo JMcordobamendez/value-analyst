@@ -6850,8 +6850,8 @@ note = "a run that names no required table lets a note without its figures throu
 [[mutation]]
 task = "p3-9"
 file = "src/valor/runfile.py"
-old = "REQUIRED_TABLES = (\"summary_figures\", \"overrides\")"
-new = "REQUIRED_TABLES = (\"summary_figures\",)"
+old = "REQUIRED_TABLES = (\"summary_figures\", \"overrides\", \"sum_of_parts\")"
+new = "REQUIRED_TABLES = (\"summary_figures\", \"sum_of_parts\")"
 tests = ["tests/test_run_cli.py"]
 note = "the overrides table is not required: a note may leave out the judgements"
 
@@ -27475,8 +27475,8 @@ note = "report-tables forgets to list the own cash"
 [[mutation]]
 task = "p8-11"
 file = "src/valor/cli.py"
-old = '[*counts, *owns, *printed])'
-new = '[*counts, *printed])'
+old = "[*counts, *owns, *printed, *group_parts])"
+new = "[*counts, *printed, *group_parts])"
 tests = ["tests/test_own_cash_cli.py"]
 note = "the PDF of an own cash is not among the documents"
 
@@ -35304,8 +35304,8 @@ note = "a general company lists measures it cannot quote"
 [[mutation]]
 task = "re-7"
 file = "src/valor/cli.py"
-old = "[*counts, *owns, *printed])"
-new = "[*counts, *owns])"
+old = "[*counts, *owns, *printed, *group_parts])"
+new = "[*counts, *owns, *group_parts])"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "the pdf of a printed measure is no document of the run"
 
@@ -43964,7 +43964,7 @@ note = "the at-most line of the group is not tried"
 [[mutation]]
 task = "sotp-7"
 file = "src/valor/metrics/parts.py"
-old = "low += at_most_line(sub, y) or ZERO"
+old = "low += bound"
 new = "low += ZERO"
 tests = ["tests/test_parts_formulas.py"]
 note = "the at-most line of a subsidiary is not tried"
@@ -44568,3 +44568,235 @@ old = "\"outside\": [e[\"name\"] for e in consolidated],"
 new = "\"outside\": [],"
 tests = ["tests/test_parts_formulas.py"]
 note = "the subsidiaries taken out not named"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if block[\"shows_discount\"]:\n        rows += [[\"Suma de las partes\""
+new = "if True:\n        rows += [[\"Suma de las partes\""
+tests = ["tests/test_parts_acceptance.py"]
+note = "a discount printed over a large rest"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/cli.py"
+old = "for ref in sorted({r.from_company for r in used if r.from_company})}"
+new = "for ref in ()}"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the consolidated part never taken out"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "translate(_NOT_IN_A_NAME)"
+new = "translate({})"
+tests = ["tests/test_parts_report.py"]
+note = "a typed name breaks the table"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "reason = reason.replace(f\"||{name}\", f\"||{_typed_name(name)}\")"
+new = "pass"
+tests = ["tests/test_parts_report.py"]
+note = "the name of a subsidiary raw inside a reason"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "return spanish(value, 1 if 0 < value < 1 or 99 < value < 100 else 0)"
+new = "return spanish(value, 0)"
+tests = ["tests/test_parts_report.py"]
+note = "a share rounded to none or to all"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "places = max(2, -value.as_tuple().exponent)"
+new = "places = 2"
+tests = ["tests/test_parts_report.py"]
+note = "a price cut to two decimals"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "{'€' if currency == 'EUR' else currency}"
+new = "€"
+tests = ["tests/test_parts_report.py"]
+note = "a price in another currency shown in euros"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "\"Cuentas de los dos\" if len(outside) == 1 else \"Cuentas de todos\""
+new = "\"Cuentas de los dos\" if True else \"Cuentas de todos\""
+tests = ["tests/test_parts_report.py"]
+note = "two subsidiaries called the two reports"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if not block[\"shows_discount\"]:\n        lines += _rest_profit_lines(block, notes)"
+new = "if True:\n        lines += _rest_profit_lines(block, notes)"
+tests = ["tests/test_parts_report.py"]
+note = "lines on a profit the table does not print"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "figure(adjusted['value'], 'millions', notes)"
+new = "spanish(Decimal(str(adjusted['value']['value'])) / MILLION, 1)"
+tests = ["tests/test_parts_report.py"]
+note = "the adjusted result without its mark"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if at_most[\"decided\"]:"
+new = "if True:"
+tests = ["tests/test_parts_report.py"]
+note = "the leases said not to decide with the book unknown"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "whose = f\" de {_typed_name(of)}\" if of else \"\""
+new = "whose = \"\""
+tests = ["tests/test_parts_report.py"]
+note = "the line of leases of a subsidiary not named"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if block.get(\"unchecked\"):"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "the unchecked names not said"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if block.get(\"lender\") == \"unknown\":"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "an unknown lender not said"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if block[\"unnamed\"]:"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "what cannot be named not said"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if block[\"associates_in_rest\"]:"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "the profit of the associates not said"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if block[\"own_other_class\"]:"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "the own price of another class not said"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "\"price_discount\", \"sum_of_parts\","
+new = "\"price_discount\","
+tests = ["tests/test_parts_report.py"]
+note = "the table not in its place"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "**parts_tables(analysis),"
+new = ""
+tests = ["tests/test_parts_acceptance.py"]
+note = "the table not printed"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/cli.py"
+old = "\"unchecked\": [r.name for r in used if parts.names_unchecked(r)]"
+new = "\"unchecked\": []"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the unchecked names not passed"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/cli.py"
+old = "\"lender\": lender[\"answer\"] if lender else None}"
+new = "\"lender\": None}"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the answer on lending lost"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/cli.py"
+old = "[*counts, *owns, *printed, *group_parts])"
+new = "[*counts, *owns, *printed])"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the PDF of the parts not a source"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/cli.py"
+old = "for r in group_parts]},"
+new = "for r in []]},"
+tests = ["tests/test_parts_acceptance.py"]
+note = "no judgement of the parts in the run"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/runfile.py"
+old = "\"overrides\", \"sum_of_parts\")"
+new = "\"overrides\")"
+tests = ["tests/test_parts_acceptance.py"]
+note = "a note allowed to lack the table"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/references.py"
+old = "if parts_block[\"shows_discount\"]:"
+new = "if True:"
+tests = ["tests/test_parts_report.py"]
+note = "a discount over a large rest quotable"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/references.py"
+old = "if parts_block := analysis.get(\"parts\"):"
+new = "if parts_block := None:"
+tests = ["tests/test_parts_report.py"]
+note = "no figure of the table quotable"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/reasons.py"
+old = "\"no aplicable: el resto no tiene resultado de explotación positivo\"),"
+new = "\"no aplicable\"),"
+tests = ["tests/test_parts_report.py"]
+note = "which reason leaves no times not said (profit)"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/reasons.py"
+old = "\"no aplicable: el precio paga menos que nada por el resto\"),"
+new = "\"no aplicable\"),"
+tests = ["tests/test_parts_report.py"]
+note = "which reason leaves no times not said (price)"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/runfile.py"
+old = '"required": [name for name in REQUIRED_TABLES if name in tables],'
+new = '"required": list(REQUIRED_TABLES),'
+tests = ["tests/test_parts_acceptance.py"]
+note = "the table of the parts asked of a run without parts"
