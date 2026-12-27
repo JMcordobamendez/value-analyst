@@ -622,3 +622,73 @@ def test_the_note_of_a_ratio_of_the_bank_says_why_it_may_not_compare():
     for said in (printed.INSURER_INSIDE, printed.INSURER_UNKNOWN, printed.IFRS18_SAID):
         assert said.startswith("cifra que calcula el propio banco; puede no ser comparable con años "
                                "anteriores porque ")
+
+
+# ---- a sign the page prints wins: one is typed only with none, or in brackets that may mean either ----
+
+MINUS_CHARGE = "Impairment on financial assets of the year -500"
+NOTED_MINUS = "Impairment on financial assets, note 12 -500"
+PLUS_CHARGE = "Impairment on financial assets of the year +500"
+UNIT_BRACKETS = "Impairment on financial assets of the year (500 MEUR)"
+EUR_MINUS = "Impairment on financial assets of the year -EUR 500"
+
+
+def one_line(store, tmp_path, line, value="500", **changes):
+    """``loan_impairment`` of 500 thousands from a page that prints ``line``."""
+    pdf = make_pdf(tmp_path / "line.pdf", [Page(title="Income statement", years=None, note="Invented.",
+                                                  rows=((line, None, None), (ELSEWHERE, None, None)))])
+    args = dict(measure="loan_impairment", pdf=pdf, definition=None, definition_page=None, parts=[],
+                quotes=[line], value=value, scale="thousands", page=1)
+    return add(store, tmp_path, **(args | changes))
+
+
+@pytest.mark.parametrize(("line", "figure", "negative", "said"), [
+    (MINUS_CHARGE, "+500", None, "the other way"),
+    (NOTED_MINUS, "+500", None, "the other way"),
+    (PLUS_CHARGE, "500", True, "a plus")])
+def test_no_typed_sign_stands_against_a_printed_one(store, tmp_path, line, figure, negative, said):
+    with pytest.raises(printed.PrintedMeasureError, match=said) as caught:
+        one_line(store, tmp_path, line, figure, negative=negative)
+    assert caught.value.code == "printed_measure_negative"
+
+
+def test_a_charge_printed_with_a_minus_is_not_told_to_type_a_plus(store, tmp_path):
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        one_line(store, tmp_path, MINUS_CHARGE)
+    said = str(caught.value)
+    assert "--negative" in said and "=+" not in said
+    assert one_line(store, tmp_path, MINUS_CHARGE, negative=True).value == Decimal(-500_000)
+
+
+def test_brackets_with_a_unit_ask_which_they_are(store, tmp_path):
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        one_line(store, tmp_path, UNIT_BRACKETS)
+    assert "--value=+500" in str(caught.value)
+    held = one_line(store, tmp_path, UNIT_BRACKETS, "+500")
+    assert held.value == Decimal(500_000) and held.printed[0].typed_sign == "+"
+
+
+def test_brackets_with_a_unit_take_a_release(store, tmp_path):
+    held = one_line(store, tmp_path, UNIT_BRACKETS, negative=True)
+    assert held.value == Decimal(-500_000) and held.printed[0].typed_sign is None
+
+
+def test_a_dash_before_a_currency_is_noticed_in_an_impairment(store, tmp_path):
+    said: dict[str, str] = {}
+    one_line(store, tmp_path, EUR_MINUS, report=said)
+    assert "next to 500" in said["minus"]
+
+
+@pytest.mark.parametrize(("line", "part", "negative"), [
+    ("Temporary levy on the margin -95,001", "+95001@1:thousands/in_costs", None),
+    ("Temporary levy on the margin +95,001", "-95001@1:thousands/in_costs", True)])
+def test_no_sign_of_a_levy_is_typed_against_a_printed_one(store, tmp_path, line, part, negative):
+    pdf = make_pdf(tmp_path / "levy.pdf", [Page(title="Note 40", years=None, note="Invented.",
+                                                rows=((line, None, None), (COUNTED, None, None)))])
+    refused(store, tmp_path, code="printed_measure_negative", pdf=pdf, quotes=[line], parts=[part],
+            negative=negative)
+
+
+def test_the_catalogue_says_that_no_record_sets_right_the_sign_of_a_tag():
+    scope = printed.catalogue()["loan_impairment"].scope
+    assert "other sign" in scope and "neither is used" in scope and "missing or wrong" not in scope
