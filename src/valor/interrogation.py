@@ -61,7 +61,7 @@ from valor.metrics.real_estate import ITEMS
 from valor.pdf import text as pdf_text
 from valor.printed import catalogue, qualifiers_es
 from valor.references import PARTS_FIGURES, RefError, candidates, resolve
-from valor.report import ABSENT, ABSENT_ITEM
+from valor.report import ABSENT, ABSENT_ITEM, typed_signs_es
 from valor.runfile import judgements_of, sha256_file
 from valor.sharecount import DILUTED_BASIS
 from valor.tablesyntax import table_blocks
@@ -258,7 +258,7 @@ def _listed(entry: dict[str, Any]) -> str:
         figure = f"sin importe propio (no pasa de {entry['at_most']} {unit})"
     pages = ", ".join(map(str, cited_pages(entry)))
     label = entry["label_es"] + (f" de {entry['company']}" if entry.get("company") else "")
-    said = qualifiers_es(entry)
+    said = "; ".join(filter(None, (qualifiers_es(entry), typed_signs_es(entry))))
     return (f"id {entry['id']}: {label}, {figure}, ejercicio {entry['fiscal_year']}, "
             + (f"{said}, " if said else "") + f"PDF p. {pages}")
 

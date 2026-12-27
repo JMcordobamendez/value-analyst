@@ -26484,16 +26484,16 @@ note = "the typographic apostrophe is not folded"
 [[mutation]]
 task = "p8-7"
 file = "src/valor/pagequote.py"
-old = '''[*map(chr, range(0x2010, 0x2016)), "\u2212"]'''
-new = '''[*map(chr, range(0x2010, 0x2013)), "\u2212"]'''
+old = '[*map(chr, range(0x2010, 0x2016)), *OTHER_MINUSES, "\u2212"]'
+new = '[*map(chr, range(0x2010, 0x2013)), *OTHER_MINUSES, "\u2212"]'
 tests = ["tests/test_owncash.py"]
 note = "the en dash is not folded"
 
 [[mutation]]
 task = "p8-7"
 file = "src/valor/pagequote.py"
-old = '''[*map(chr, range(0x2010, 0x2016)), "\u2212"]'''
-new = '''[*map(chr, range(0x2010, 0x2016))]'''
+old = '[*map(chr, range(0x2010, 0x2016)), *OTHER_MINUSES, "\u2212"]'
+new = '[*map(chr, range(0x2010, 0x2016)), *OTHER_MINUSES]'
 tests = ["tests/test_owncash.py"]
 note = "the minus sign is not folded"
 
@@ -47478,3 +47478,107 @@ old = 'warnings = [*warnings, minus]'
 new = 'pass'
 tests = ["tests/test_printed_review.py"]
 note = "the command drops the warning of the minus"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/pagequote.py"
+old = '*OTHER_MINUSES, "\u2212"], "-")})'
+new = '"\u2212"], "-")})'
+tests = ["tests/test_printed_places.py"]
+note = "a minus of another width is read as positive"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = '[-\u2010-\u2015\u2212{OTHER_MINUSES}](?=\d)'
+new = '[-\u2010-\u2015\u2212](?=\d)'
+tests = ["tests/test_printed_places.py"]
+note = "a figure after a minus of another width is not found"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = 'typed_sign=sign or None)'
+new = 'typed_sign=None)'
+tests = ["tests/test_printed_places.py"]
+note = "a sign typed by hand leaves no trace"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/report.py"
+old = 'footnotes.append(by_hand)'
+new = 'pass'
+tests = ["tests/test_printed_places.py"]
+note = "the table does not say the sign was typed"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/interrogation.py"
+old = '(qualifiers_es(entry), typed_signs_es(entry))'
+new = '(qualifiers_es(entry),)'
+tests = ["tests/test_printed_places.py"]
+note = "the auditor is not told the sign was typed"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = 'if not first <= said["as_of"] <= today.isoformat():'
+new = 'if not said["as_of"] <= today.isoformat():'
+tests = ["tests/test_printed_places.py"]
+note = "a date before the report is taken"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = 'if not first <= said["as_of"] <= today.isoformat():'
+new = 'if not first <= said["as_of"]:'
+tests = ["tests/test_printed_places.py"]
+note = "a date after today is taken"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = '.endswith(tuple("0123456789%)")):'
+new = '.endswith(tuple("0123456789)")):'
+tests = ["tests/test_printed_places.py"]
+note = "a dash after a percentage is taken as a minus"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = '.endswith(tuple("0123456789%)")):'
+new = '.endswith(tuple("0123456789%")):'
+tests = ["tests/test_printed_places.py"]
+note = "a dash after a bracket is taken as a minus"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = 'if opened and closed and not before[:opened.start()].rstrip().endswith("-"):'
+new = 'if opened and closed:'
+tests = ["tests/test_printed_places.py"]
+note = "a minus of a bracketed figure is read as one minus"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = 'elif dash and not NEAR[1].match(folded, end):'
+new = 'elif dash:'
+tests = ["tests/test_printed_places.py"]
+note = "a bracket after a dashed figure is ignored"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = 'DASHED = re.compile(rf"(?<![^\s(€$£])-{CURRENCY}?$")'
+new = 'DASHED = re.compile(rf"-{CURRENCY}?$")'
+tests = ["tests/test_printed_places.py"]
+note = "a dash glued to a word is taken as a minus"
+
+[[mutation]]
+task = "fin-7e"
+file = "src/valor/printed.py"
+old = 'BRACKETED = re.compile(rf"(?<!\S)\( ?'
+new = 'BRACKETED = re.compile(rf"\( ?'
+tests = ["tests/test_printed_places.py"]
+note = "a bracket glued to a word is taken as a minus"
