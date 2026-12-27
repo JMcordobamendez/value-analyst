@@ -22,9 +22,12 @@ import shlex
 import shutil
 import sqlite3
 import tempfile
+from collections.abc import Callable
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from valor.imagemeasure import recheck
 from valor.interrogation import OTHER_PDFS, audited_path, cited_pages, page_source_text
 from valor.notecheck import check_note, note_hash
 from valor.pdf import text as pdf_text
@@ -110,7 +113,8 @@ def _count_name(entry: dict[str, Any], key: str = "share_counts") -> str:
     return f"{prefix}-{ident}"
 
 
-def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str], key: str) -> str:
+def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str], key: str,
+                     tagged: Callable[[str, int], Decimal | None] | None = None) -> str:
     """The text of the pages a share count, an own cash, a printed measure or a part cites, copied as a
     source: the auditor and the judge can only read the copy, and the judgement stands on those pages. A PDF
     that is gone, unreadable or no longer the one the run recorded is no copy."""
@@ -133,9 +137,37 @@ def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str], key: s
         raise AuditCopyError("audit_copy_source_missing", f"{label}: the cited page cannot be read "
                              f"({getattr(exc, 'strerror', None) or exc}): the PDF is gone "
                              "or unreadable") from exc
+    if entry.get("image"):
+        text += _copy_picture(entry, folder, name, label, tagged)
     data = text.encode("utf-8")
     (folder / f"{name}.txt").write_bytes(data)
     return _sha(data)
+
+
+IMAGE_HEADING = "Leído en una imagen, no es texto del informe"
+
+
+def _copy_picture(entry: dict[str, Any], folder: Path, name: str, label: str,
+                  tagged: Callable[[str, int], Decimal | None] | None) -> str:
+    """The picture a figure was read from, copied beside the text of its page after every check of the
+    record again, and what the auditor's source says of it: the two returns and the check."""
+    if problems := recheck(entry, tagged):
+        raise AuditCopyError("audit_copy_picture_failed", "; ".join(f"{c}: {m}" for c, m in problems))
+    image = entry["image"]
+    try:
+        (folder / f"{name}.png").write_bytes(Path(image["path"]).read_bytes())
+    except OSError as gone:
+        raise AuditCopyError("audit_copy_source_missing", f"{label}: the picture cannot be read "
+                             f"({gone.strerror or gone})") from gone
+    anchor = image["anchor"]
+    said = [f"\n\n{IMAGE_HEADING}", f"Imagen: {name}.png (p. {image['page']})"]
+    said += [f"Lectura de {r['model']}: {json.dumps(r['reading'], ensure_ascii=False)}"
+             for r in image["readings"]]
+    said.append(f"Comprobación: {'; '.join(image['equations'])}; admite de {image['range'][0]} a "
+                f"{image['range'][1]}")
+    said.append("Sin contraste con las cuentas" if anchor is None else
+                f"Contraste con las cuentas: {anchor['line']} {anchor['fiscal_year']} = {anchor['value']}")
+    return "\n".join(said) + "\n"
 
 
 def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> dict[str, Any]:
@@ -150,6 +182,9 @@ def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> d
             if kept.get(other):
                 kept[other] = {k: v for k, v in kept[other].items() if k != "pdf_path"}
         name = _count_name(entry, key)
+        if image := kept.get("image"):  # its picture is read in the copy, or nowhere
+            there = str(folder / "sources" / f"{name}.png") if name in hashes else None
+            kept["image"] = {**image, "path": there}
         if name not in hashes:  # a removed record whose page could not be copied
             return kept
         return {**kept, "text_path": str(folder / "sources" / f"{name}.txt"), "text_sha256": hashes[name]}
@@ -190,6 +225,9 @@ def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
             db.execute("UPDATE group_part SET settled_by = json_set(settled_by, '$.pdf_path', '') "
                        "WHERE settled_by IS NOT NULL")
             db.execute("UPDATE group_lender SET pdf_path = ''")
+        if "image" in {row[1] for row in db.execute("PRAGMA table_info(printed_measure)")}:
+            db.execute("UPDATE printed_measure SET image = json_set(image, '$.path', "
+                       "'sources/printed-measure-' || id || '.png') WHERE image IS NOT NULL")
         db.execute("COMMIT")
         db.execute("VACUUM")
     finally:
@@ -197,7 +235,8 @@ def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
 
 
 def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None,
-               follow_up: bool = False) -> dict[str, Any]:
+               follow_up: bool = False,
+               tagged: Callable[[str, int], Decimal | None] | None = None) -> dict[str, Any]:
     """Make the copy in ``out``; the manifest of what is in it. It is built in a temporary folder beside
     ``out`` and renamed at the end: whatever fails, nothing is left where the copy was to go. A
     ``follow_up`` copy, for what was recorded or answered after the panel, holds the note the auditors read,
@@ -241,12 +280,12 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None,
             _copy_text(entry, texts, seen)
         hashes = {}
         for key, entry in _cited(run):
-            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)
+            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key, tagged)
         for gone, key in REMOVED.items():
             for entry in run.get(gone, []):  # an answer already judged may stand on one
                 try:
                     name = _count_name(entry, key)
-                    hashes[name] = _copy_count_page(entry, texts, seen, key)
+                    hashes[name] = _copy_count_page(entry, texts, seen, key, tagged)
                 except AuditCopyError:
                     pass  # its PDF is gone or odd: nothing of it travels
         (work / note.name).write_bytes((audited_path(note) if follow_up else note).read_bytes())
