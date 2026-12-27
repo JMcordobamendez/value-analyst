@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from valor import banknote
+from valor import banknote, kinds
 from valor.citations import (
     CITA,
     QUOTE,
@@ -58,7 +58,6 @@ from valor.citations import (
 )
 from valor.judgements import check as check_judgements
 from valor.judgements import tiers_of
-from valor.kinds import BANK
 from valor.language import not_spanish
 from valor.notes import ANCHOR
 from valor.passages import STRAY, Seen, counted, figure_in, problem_of, read
@@ -79,6 +78,8 @@ from valor.tokens import (
 )
 
 CHECK_FORMAT = "valor-check/1"
+# rule 8: one module for each kind of financial company
+RULE_OF_KIND = {kinds.BANK: banknote}
 PARTS_HEADING = re.compile(r"(?m)^### +Las partes y lo que paga el precio[ \t]*$")
 FOREIGN_QUOTATIONS = 12  # a note may quote no more than these in another language (spec 2026-12-26)
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
@@ -353,7 +354,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     passages = _passages(live, run, result, counts, view, seen)
     _citations(live, run, result, counts)
     _judgements(live, run, result, counts, passages)
-    _kind_rules(live, run, result, passages)
+    _of_its_kind(live, run, result, passages)
     _parts_heading(live, run, result)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
@@ -476,6 +477,17 @@ def figures_in_words(text: str) -> list[str]:
 
 YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word like «de», «y», «en» "
              "(see tokens.FOLLOWERS)")
+
+
+def _of_its_kind(live: _Text, run: dict[str, Any], result: CheckResult, passages: list[int]) -> None:
+    """Rule 8: what the note of a financial company may not say, by the module of its kind; it blanks
+    nothing."""
+    module = RULE_OF_KIND.get((run.get("kind") or {}).get("kind"))
+    if module is None:
+        return
+    for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, passages):
+        result.findings.append(Finding(8, problem.code, live.line_of(problem.at), problem.token,
+                                       problem.message))
 
 
 def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int],
@@ -845,19 +857,6 @@ def _parts_heading(live: _Text, run: dict[str, Any], result: CheckResult) -> Non
         result.findings.append(Finding(1, "parts_heading_missing", 1, "###",
                                        "a run with parts puts its table under «### Las partes y lo que "
                                        "paga el precio», in section 4"))
-
-
-# rule 8, what the note of a financial company may not say: one module for each kind
-KIND_RULES = {BANK: banknote.problems}
-
-
-def _kind_rules(live: _Text, run: dict[str, Any], result: CheckResult, passages: list[int]) -> None:
-    rules = KIND_RULES.get((run.get("kind") or {}).get("kind"))
-    if rules is None:
-        return
-    for problem in rules(live.original, lambda at: not live.in_comment(at), run, passages):
-        result.findings.append(Finding(8, problem.code, live.line_of(problem.at), problem.token,
-                                       problem.message))
 
 
 def _addresses(snapshot: dict[str, Any]) -> list[Any]:

@@ -666,7 +666,7 @@ def test_check_note_applies_it_to_no_other_kind(kind):
 
 def test_check_note_gives_it_the_verified_passages(monkeypatch):
     given = []
-    monkeypatch.setitem(notecheck.KIND_RULES, "bank",
+    monkeypatch.setattr(banknote, "problems",
                         lambda text, visible, run_, passages: given.append((passages, visible(0))) or [])
     monkeypatch.setattr(notecheck, "_passages", lambda *a: [7])
     check_note("<!-- oculto -->", bank_run())

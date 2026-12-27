@@ -233,6 +233,8 @@ def test_every_formula_that_reads_a_moved_line_carries_its_standard(kind, monkey
             if not isinstance(value, Val) or value.value is None or not read & moved:
                 continue
             checked.add(name)
+            if name == "blocks.leases":  # reads the assets only to see that there is a balance sheet
+                continue
             if "ifrs17" not in {b for b, _, _ in value.bases}:
                 forgot.append((name, source, sorted(read & moved)))
     assert forgot == []

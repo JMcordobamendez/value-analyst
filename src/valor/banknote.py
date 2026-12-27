@@ -3,7 +3,7 @@
 Rule 8 is one rule, «what the note of a financial company may not say», with one module for each kind
 (``banknote``, and the insurers' ``insurernote``). Each answers ``problems(text, visible, ...)`` with the
 ``judgements.Problem`` of the note and codes of its own; ``check-note`` picks the module by the kind of the
-run (``notecheck.KIND_RULES``), so no module here asks what kind the company is.
+run (``notecheck.RULE_OF_KIND``), so no module here asks what kind the company is.
 
 It is a net, not a judge: it reads the references a note uses, and lets through what it cannot tell.
 
@@ -210,9 +210,9 @@ class _Company:
         references = run.get("references", {}).values()
         latest = max((int(y) for entry in references for y in entry["values"] if y.isdigit()), default=0)
         # what the engine says of the company; a run without it is read from its records
-        conditions = run.get("conditions")
-        if conditions is None:
-            conditions = ("insurer_inside",) if _insurer_inside(run, self.records) else ()
+        conditions = set(run["conditions"]) if "conditions" in run else set()
+        if "conditions" not in run and _insurer_inside(run, self.records):
+            conditions |= {"insurer_inside"}  # not ``add``: that word opens a finding code here
         self.changes = events_for(BANK, latest, conditions)
         self.mergers = [r["first_fiscal_year"] for r in run.get("judgements", {}).get("basis_readings", [])
                         if r.get("event") == PERIMETER]

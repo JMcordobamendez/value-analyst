@@ -58,12 +58,13 @@ SUBJECTS = {
     "direccion.vision": "Visión", "direccion.alineamiento": "Alineamiento con el accionista",
     "direccion.capital": "Asignación de capital", "inmuebles.valoracion": "Valoración de los inmuebles",
     "inmuebles.deuda": "Deuda de los inmuebles", "inmuebles.reparto": "Reparto al accionista",
+    "banca.provisiones": "Provisiones", "banca.depositos": "Depósitos",
     "promotora.ciclo": "Ciclo", "promotora.suelo": "Suelo", "promotora.caja": "Caja de la promoción",
     "propiedad": "Propiedad", "virtud.sabiduria": "Sabiduría", "virtud.justicia": "Justicia",
     "virtud.valor": "Valor", "virtud.templanza": "Templanza", "promesa": "Promesa",
     "voz.clientes": "Voz de los clientes", "voz.empleados": "Voz de los empleados",
     "limite.financiera_cautiva": "Financiera cautiva", "partes.valoracion": "Valoración de las partes"}
-VALUES = {"no_lo_se": "no lo sé", "si": "sí", "no_material": "no material",
+VALUES = {"volatiles": "volátiles", "no_lo_se": "no lo sé", "si": "sí", "no_material": "no material",
           "slow_grower": "crecimiento lento", "stalwart": "crecimiento estable",
           "fast_grower": "crecimiento rápido", "cyclical": "cíclica",
           "turnaround": "en recuperación", "asset_play": "activos ocultos"}

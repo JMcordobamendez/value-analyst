@@ -43,7 +43,7 @@ PROPERTY = {"plural_es": "empresas inmobiliarias", "plain": False, "tagged_debt"
             "intangibles_total": False, "bank_tags": False}
 FINANCE = {"plain": False, "tagged_debt": False, "all_records": True, "diluted_shares": False,
            "restates": False, "property_signs": False, "interim_from_filings": False, "comparable": False,
-           "has_parts": False, "by_pdf": False, "rule_out": None,
+           "has_parts": False, "by_pdf": False, "rule_out": None, "judgement_keys": (),
            "takes_perimeter": True, "intangibles_total": True}
 # the table of the plan, «Where the engine asks for the kind of a company», every field of every row
 TABLE = {
@@ -61,16 +61,16 @@ TABLE = {
         id="developer", name_es="promotora", **PROPERTY,
         judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     "bank": kinds.KindSpec(
-        id="bank", name_es="banco", plural_es="bancos", block="bank", **FINANCE,
+        id="bank", name_es="banco", plural_es="bancos", block="bank",
+        **FINANCE | {"judgement_keys": ("banca.provisiones", "banca.depositos")},
         groups=(("check_result", "resultado"), ("credit", "crédito"),
                 ("capital_funding", "capital y financiación")),
         qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
-        bank_tags=True, judgement_keys=("banca.provisiones", "banca.depositos")),
+        bank_tags=True),
     "insurer": kinds.KindSpec(
         id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer", **FINANCE,
         groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
-        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, bank_tags=False,
-        judgement_keys=()),
+        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, bank_tags=False),
 }
 
 

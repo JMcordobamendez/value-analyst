@@ -49544,16 +49544,16 @@ note = "the return is in the section of the price"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'conditions = ("insurer_inside",) if _insurer_inside(run, self.records) else ()'
-new = 'conditions = ()'
+old = 'conditions |= {"insurer_inside"}'
+new = 'pass'
 tests = ["tests/test_bank_note.py"]
 note = "an insurer inside has its break"
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'conditions = run.get("conditions")'
-new = 'conditions = None'
+old = 'conditions = set(run["conditions"]) if "conditions" in run else set()'
+new = 'conditions = set()'
 tests = ["tests/test_bank_note.py"]
 note = "the conditions of the run"
 
@@ -49616,32 +49616,32 @@ note = "parent compared with the group in words"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/notecheck.py"
-old = 'KIND_RULES = {BANK: banknote.problems}'
-new = 'KIND_RULES = {}'
+old = '    _of_its_kind(live, run, result, passages)'
+new = '    pass'
 tests = ["tests/test_bank_note.py"]
 note = "the rule of a bank is joined to check-note"
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/notecheck.py"
-old = 'rules = KIND_RULES.get((run.get("kind") or {}).get("kind"))'
-new = 'rules = banknote.problems'
+old = 'module = RULE_OF_KIND.get((run.get("kind") or {}).get("kind"))'
+new = 'module = banknote'
 tests = ["tests/test_bank_note.py"]
 note = "the rule of a bank is of a bank alone"
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/notecheck.py"
-old = 'for problem in rules(live.original, lambda at: not live.in_comment(at), run, passages):'
-new = 'for problem in rules(live.original, lambda at: True, run, passages):'
+old = 'for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, passages):'
+new = 'for problem in module.problems(live.original, lambda at: True, run, passages):'
 tests = ["tests/test_bank_note.py"]
 note = "the rule does not read a comment"
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/notecheck.py"
-old = 'for problem in rules(live.original, lambda at: not live.in_comment(at), run, passages):'
-new = 'for problem in rules(live.original, lambda at: not live.in_comment(at), run, ()):'
+old = 'for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, passages):'
+new = 'for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, ()):'
 tests = ["tests/test_bank_note.py"]
 note = "a verified passage gives the basis"
 
@@ -49676,3 +49676,11 @@ old = 'judgement_keys=("banca.provisiones", "banca.depositos")),'
 new = 'judgement_keys=()),'
 tests = ["tests/test_bank_note.py"]
 note = "the two judgements are of a bank"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/printrefs.py"
+old = '"volatiles": "volátiles", '
+new = ''
+tests = ["tests/test_printrefs.py"]
+note = "the word of the deposits is printed in Spanish"

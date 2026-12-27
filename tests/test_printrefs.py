@@ -74,6 +74,11 @@ def test_a_judgement_after_its_sentence_or_beside_a_figure_is_a_line_of_its_own(
         f"Es prudente. \nFoso: ninguno\n{after}")
 
 
+def test_the_judgements_of_a_bank_are_printed_in_words():
+    assert "Depósitos: volátiles" in plain("[juicio: banca.depositos=volatiles]", LABELS)
+    assert "Provisiones: justas" in plain("[juicio: banca.provisiones=justas]", LABELS)
+
+
 def test_every_judgement_a_note_may_make_has_words_for_its_subject_and_a_strange_one_stays():
     assert set(SUBJECTS) == set(KEYS)
     assert not [v for values in KEYS.values() for v in values if "_" in v and v not in VALUES]
