@@ -437,6 +437,10 @@ def _percent(value: str) -> str:
     return f"{Decimal(value) * 100:.1f}".replace(".", ",") + " %"
 
 
+# the lines of the income statement an insurer does not have: named here only to be left out
+SALES_LINES = ("revenue", "cost_of_sales", "gross_profit", "ebit")
+
+
 def basis_es(analysis: dict[str, Any], measure: str, given: dict[str, str]) -> str:
     """The qualifiers of a record as they are printed. A solo figure names the company it is of: the listed
     one, never a subsidiary."""

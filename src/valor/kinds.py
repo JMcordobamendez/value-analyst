@@ -85,10 +85,6 @@ INSURER_RULE_OUT = RuleOut(frozenset({
     reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True)
 
 
-# the lines of an income statement that read the sales of a company that sells: an insurer's has none
-SALES_LINES = ("revenue", "cost_of_sales", "gross_profit", "ebit")
-
-
 @dataclass(frozen=True)
 class KindSpec:
     """One kind, question by question. A field left at its default is what a company with measures of its own
