@@ -627,8 +627,8 @@ note = "ROCE misses the basis break on the current liabilities"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = '_judged(g.opt("lt_debt", y)))'
-new = 'g.opt("lt_debt", y))'
+old = '''_judged(g.opt("lt_debt", y)), flags='''
+new = '''g.opt("lt_debt", y), flags='''
 tests = ["tests/test_blocks.py"]
 note = "an assumed-zero long-term debt loses its judgement flag"
 
@@ -12314,8 +12314,10 @@ note = "check-note asks the printer only about comments: brackets and a report-l
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = '        at += len(line) + 1'
-new = '        at += len(line)'
+old = '''return at
+        at += len(line) + 1'''
+new = '''return at
+        at += len(line)'''
 tests = ["tests/test_notecheck.py"]
 note = "the finding of a summary variant is put on the wrong line (m8)"
 
@@ -14417,8 +14419,8 @@ note = "a quote status the engine gives is not in the list"
 [[mutation]]
 task = "p4-12"
 file = "src/valor/delivery.py"
-old = '''    for m in VERDICT.finditer(stated):'''
-new = '''    for m in VERDICT.finditer(""):'''
+old = '''for m in VERDICT.finditer(text)}'''
+new = '''for m in VERDICT.finditer("")}'''
 tests = ["tests/test_check_delivery.py"]
 note = "a recommendation or a price target in the note is not seen"
 
@@ -26922,26 +26924,32 @@ note = "own_companies emptied (the linked company's PDF is refused)"
 [[mutation]]
 task = "p8-8"
 file = "src/valor/cli.py"
-old = '''if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):'''
-new = '''if not (rest[2].isdecimal() and len(rest[2]) <= 18):'''
+old = '''            if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):
+                raise CliError("usage", OWN_CASH_USAGE)'''
+new = '''            if not (rest[2].isdecimal() and len(rest[2]) <= 18):
+                raise CliError("usage", OWN_CASH_USAGE)'''
 tests = ["tests/test_own_cash_cli.py"]
 note = "remove accepts a non-ASCII digit id"
 
 [[mutation]]
 task = "p8-8"
 file = "src/valor/cli.py"
-old = '''rest[2].isdecimal() and len(rest[2]) <= 18):
-                raise'''
-new = '''rest[2].isdecimal()):
-                raise'''
+old = '''            if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):
+                raise CliError("usage", OWN_CASH_USAGE)'''
+new = '''            if not (rest[2].isascii() and rest[2].isdecimal()):
+                raise CliError("usage", OWN_CASH_USAGE)'''
 tests = ["tests/test_own_cash_cli.py"]
 note = "the 18-digit bound of the remove id is dropped"
 
 [[mutation]]
 task = "p8-8"
 file = "src/valor/cli.py"
-old = '''if len(rest) == 3 and rest[1] == "remove":'''
-new = '''if len(rest) >= 2 and rest[1] == "remove":'''
+old = '''        if len(rest) == 3 and rest[1] == "remove":
+            if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):
+                raise CliError("usage", OWN_CASH_USAGE)'''
+new = '''        if len(rest) >= 2 and rest[1] == "remove":
+            if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18):
+                raise CliError("usage", OWN_CASH_USAGE)'''
 tests = ["tests/test_own_cash_cli.py"]
 note = "a bare remove is no longer a usage error"
 
@@ -28336,8 +28344,8 @@ note = "the own-cash market block is built from the unfiltered records"
 [[mutation]]
 task = "p8-final"
 file = "src/valor/metrics/blocks.py"
-old = '''    return any(g.v(line, year).value is not None for line in client_funds_lines())'''
-new = '''    return all(g.v(line, year).value is not None for line in client_funds_lines())'''
+old = '''return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''return client_money_in(g, year) or all(g.v(line, year).value is not None for line in client_funds_lines())'''
 tests = ["tests/test_analysis_own_cash.py", "tests/test_own_cash_cli.py", "tests/test_owncash.py"]
 note = "client funds in some line becomes client funds in every line (replaces p8-7's refusal row, whose text moved here)"
 
@@ -28370,8 +28378,8 @@ note = "a company with no client funds gets a client funds row anyway (replaces 
 [[mutation]]
 task = "p8-final"
 file = "src/valor/metrics/blocks.py"
-old = '''    return any(g.v(line, year).value is not None for line in client_funds_lines())'''
-new = '''    return any(g.v(line, year).value for line in client_funds_lines())'''
+old = '''return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''return client_money_in(g, year) or any(g.v(line, year).value for line in client_funds_lines())'''
 tests = ["tests/test_identity_table.py"]
 note = "a client funds line tagged zero counts as no client funds (replaces the p7-review-6 row whose text moved)"
 
@@ -32930,9 +32938,9 @@ note = "the skill puts a second concept on the client funds assets"
 [[mutation]]
 task = "debt-1"
 file = "src/valor/metrics/blocks.py"
-old = '''    if (unread := unread_debt(g, y)) is not None:
+old = '''    if (unread := unread_debt(g, y) or unread_short_debt(g, y)) is not None:
         return missing(name, unread.reason)'''
-new = '''    if (unread := unread_debt(g, y)) is not None and not unread:
+new = '''    if (unread := unread_short_debt(g, y)) is not None:
         return missing(name, unread.reason)'''
 tests = ["tests/test_untagged_debt.py"]
 note = "the financial debt takes an unread long-term debt as zero again"
@@ -34380,8 +34388,8 @@ note = "a quotation that starts inside the bracket"
 [[mutation]]
 task = "re-2"
 file = "src/valor/cli.py"
-old = '''"measure", "fiscal_year", "value", "scale", "page", "effect", "currency",'''
-new = '''"measure", "fiscal_year", "value", "scale", "page", "effect",'''
+old = '''"measure", "fiscal_year", "value", "at_most", "scale", "page", "effect", "currency",'''
+new = '''"measure", "fiscal_year", "value", "at_most", "scale", "page", "effect",'''
 tests = ["tests/test_printed_cli.py"]
 note = "--currency reaches the engine"
 
@@ -35216,8 +35224,8 @@ note = "what a record says against the tags is not said"
 [[mutation]]
 task = "re-6"
 file = "src/valor/metrics/real_estate.py"
-old = "if g.real_estate or measure == blocks.TOTAL_DEBT:"
-new = "if True:"
+old = '''if g.real_estate or measure in blocks.GENERAL_MEASURES:'''
+new = '''if True:'''
 tests = ["tests/test_report_real_estate.py"]
 note = "a general company refers to every record"
 
@@ -35296,8 +35304,8 @@ note = "the run does not say the kind"
 [[mutation]]
 task = "re-7"
 file = "src/valor/cli.py"
-old = "if r.active and (kind.kind != GENERAL or r.measure == TOTAL_DEBT)]"
-new = "if r.active]"
+old = '''if r.active and (kind.kind != GENERAL or r.measure in GENERAL_MEASURES)]'''
+new = '''if r.active]'''
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a general company lists measures it cannot quote"
 
@@ -40642,7 +40650,7 @@ note = "an interim total of lease liabilities is lost"
 [[mutation]]
 task = "UB2"
 file = "src/valor/latest.py"
-old = '''    rows = _carry_lease_gap([*at, *extra], last_year, chart)'''
+old = '''    rows = _carry_lease_gap([*at, *extra], last_year, chart, lease_record)'''
 new = '''    rows = [*at, *extra]'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a silent interim balance sheet reads as no leases"
@@ -40728,7 +40736,7 @@ note = "a year with no balance figure shows leases of zero"
 [[mutation]]
 task = "UB3"
 file = "src/valor/latest.py"
-old = '''(blocks.leases(annual, SYNTHETIC_YEAR).value or 0) > 0'''
+old = '''(found.value or 0) > 0'''
 new = '''False'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a silent interim after a year with leases reads zero"
@@ -40737,8 +40745,8 @@ note = "a silent interim after a year with leases reads zero"
 [[mutation]]
 task = "UB3"
 file = "src/valor/latest.py"
-old = '''(blocks.leases(annual, SYNTHETIC_YEAR).value or 0) > 0'''
-new = '''(blocks.leases(annual, SYNTHETIC_YEAR).value or 0) >= 0'''
+old = '''(found.value or 0) > 0'''
+new = '''(found.value or 0) >= 0'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a judged zero of leases makes a gap in the interim"
 
@@ -40972,8 +40980,12 @@ note = "the two fair value tags counted twice"
 [[mutation]]
 task = "sotp-2"
 file = "src/valor/stakes.py"
-old = "return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))"
-new = "return Decimal(signs[TOTAL_FINANCIAL])"
+old = '''return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))
+    if OTHER_FINANCIAL in signs:
+        held.append'''
+new = '''return Decimal(signs[TOTAL_FINANCIAL])
+    if OTHER_FINANCIAL in signs:
+        held.append'''
 tests = ["tests/test_holding.py"]
 note = "stakes at fair value larger than the total tagged are refused as parts"
 
