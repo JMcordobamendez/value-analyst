@@ -97,6 +97,15 @@ def test_a_stray_later_fact_does_not_move_the_balance_sheet_date():
     assert found == ("bank", "ifrs-full:DepositsFromCustomers tagged at 2025-12-31")
 
 
+INSURANCE_HELD = "ifrs-full:InsuranceContractsThatAreLiabilities"
+
+
+@pytest.mark.parametrize(("value", "found"), [
+    (100, ("insurer", f"{INSURANCE_HELD} is 10.0 % of Assets at 2025-12-31")), (99, None)])
+def test_an_insurer_tagged_only_with_what_it_holds_is_told_by_its_share(value, found):
+    assert financial_kind([*BASE, f(INSURANCE_HELD, value)]) == found
+
+
 # --- A bank by the share of its customers' deposits or loans in Assets (banks design, phase 0) ---
 
 
@@ -255,7 +264,6 @@ def test_the_frozen_companies_are_answered_as_before(name):
         assert financial_kind(read_report(body.read_bytes(), filing_id=body.name).facts) is None
 
 
-@pytest.mark.parametrize("concept", ["InsuranceContractsThatAreLiabilities",
-                                     "InsuranceServiceExpensesFromInsuranceContractsIssued"])
-def test_the_liabilities_of_all_contracts_and_the_expenses_alone_name_an_insurer(concept):
-    assert financial_kind([*BASE, f(f"ifrs-full:{concept}", 5)])[0] == "insurer"
+def test_the_expenses_of_insuring_alone_name_an_insurer():
+    concept = "ifrs-full:InsuranceServiceExpensesFromInsuranceContractsIssued"
+    assert financial_kind([*BASE, f(concept, 5)])[0] == "insurer"

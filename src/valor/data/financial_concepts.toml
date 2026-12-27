@@ -27,7 +27,13 @@ at_least = [1, 2]
 [insurer]
 concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",
             "LiabilitiesUnderInsuranceContractsAndReinsuranceContractsIssued",
-            "InsuranceContractsThatAreLiabilities", "InsuranceServiceExpensesFromInsuranceContractsIssued"]
+            "InsuranceServiceExpensesFromInsuranceContractsIssued"]
+
+# An insurer by share: it may tag only this name, which an industrial group with a captive insurer tags too.
+# The limit is a judgement: the insurers read for the design owe 25 to 88 % of their total liabilities.
+[[insurer.share]]  # what the insurance contracts owe: at least one tenth
+concepts = ["InsuranceContractsThatAreLiabilities"]
+at_least = [1, 10]
 
 # A small activity beside the rest. A judgement, with its reason: a person has named the kind of the company
 # and said why, and an activity under 5 % of the total assets cannot move the figures of the whole much.

@@ -219,6 +219,9 @@ the labels 2026.5 needs `valor pdf-recheck <company>` once before its report.
 The answer of `valor pdf-recheck` is that of `valor pdf-import`: it gives `read`, `quarantined`, `unverified`,
 `years`, `quarantine` (each with its `cid`, `line_item`, `check` and `why`), `label_not_mapped` (each with its
 `cid` and `label`), `upgraded` and `downgraded` (the figures that changed state with this report) and `notes`.
+With a label left unmapped it also gives `next`: the command that maps it, with the dates of the columns,
+and the recheck that takes it (section 8). For a label that the table marks for the company as no line, it
+says so and gives no command: leave it a gap.
 A year that only one report backs is `pdf_single`; the next report lifts it (`upgraded`), and a figure that
 falls is in `downgraded`. Say in «Lo que no sé» what stays in the quarantine or `unverified`. The code of each
 quarantined candidate is its `check`, with the reason in `why`; `pdf-import` gives them, and you do this with
