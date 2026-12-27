@@ -20,7 +20,7 @@ from valor.analysis import AnalysisError
 from valor.breaks import grid_inputs
 from valor.calc import Grid, Val, calc, div, missing
 from valor.fx import FxBook
-from valor.metrics import equity, eur
+from valor.metrics import equity, eur, insurer
 from valor.metrics import market as mk
 from valor.metrics.blocks import (
     TOTAL_DEBT,
@@ -35,6 +35,7 @@ from valor.realestate import kind_in
 from valor.store import Company, QuoteRow
 
 PASS, FAIL, UNKNOWN, COVERED = "pass", "fail", "unknown", "covered"
+NOT_APPLICABLE = "not_applicable"  # a criterion the kind of the company is not asked
 MIN_REVENUE_EUR = Decimal(2000)  # millions of euros
 EARNINGS_YEARS = 10
 DIVIDEND_YEARS = 20
@@ -70,13 +71,16 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
 
 
 def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
-    label = f"Tamaño: ventas de al menos {format(minimum, 'f')} millones de euros"
-    revenue = eur.flow_eur(g, last, g.v("revenue", last), company.currency, fx)
+    insured = g.spec.insurance  # its sales are the revenue of its insurance contracts
+    label = (f"Tamaño: {'ingresos por seguro' if insured else 'ventas'} de al menos "
+             f"{format(minimum, 'f')} millones de euros")
+    found = insurer.figure(g, "insurance_revenue", last) if insured else g.v("revenue", last)
+    revenue = eur.flow_eur(g, last, found, company.currency, fx)
+    figures = {"insurance_revenue_eur" if insured else "revenue_eur": revenue}  # each with its own name
     if revenue.value is None:
-        return _criterion("size", label, UNKNOWN, revenue.reason, years=[last],
-                          figures={"revenue_eur": revenue})
+        return _criterion("size", label, UNKNOWN, revenue.reason, years=[last], figures=figures)
     verdict = PASS if revenue.value >= minimum * MILLION else FAIL
-    return _criterion("size", label, verdict, years=[last], figures={"revenue_eur": revenue})
+    return _criterion("size", label, verdict, years=[last], figures=figures)
 
 
 def _long_term_debt(g: Grid, y: int) -> Val:
@@ -97,7 +101,13 @@ def _long_term_debt(g: Grid, y: int) -> Val:
     return _judged(g.opt("lt_debt", y))
 
 
+LIQUIDITY_LABEL = ("Liquidez: ratio corriente de al menos 2 y deuda a largo plazo no superior al activo "
+                   "corriente neto")
+
+
 def liquidity(g: Grid, last: int) -> dict[str, Any]:
+    if g.spec.insurance:  # spec of insurers, E: never «no cumple», its balance has no current part
+        return _criterion("liquidity", LIQUIDITY_LABEL, NOT_APPLICABLE, "insurer_kind_rule", years=[last])
     ratio = current_ratio(g, last)
     debt = _long_term_debt(g, last)
     net_current = calc(f"net_current_assets@{last}", lambda assets, debts: assets - debts,
@@ -108,8 +118,7 @@ def liquidity(g: Grid, last: int) -> dict[str, Any]:
             None if debt.value is None or net_current.value is None
             else debt.value <= net_current.value)}
     verdict, why = _all_hold(checks)
-    return _criterion("liquidity", "Liquidez: ratio corriente de al menos 2 y deuda a largo plazo "
-                      "no superior al activo corriente neto", verdict, why, years=[last],
+    return _criterion("liquidity", LIQUIDITY_LABEL, verdict, why, years=[last],
                       figures={"current_ratio": ratio, "long_term_debt": debt,
                                "net_current_assets": net_current}, checks=checks)
 
@@ -209,7 +218,7 @@ def per(per3: Val, last: int) -> dict[str, Any]:
 
 def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
     label = "Precio / valor contable no superior a 1,5, o PER x P/VC no superior a 22,5"
-    pb = mk.price_book(g, last, m)
+    pb = insurer.price_book(g, last, m) if g.spec.insurance else mk.price_book(g, last, m)
     figures = {"price_book": pb, "per3": per3}
     if pb.value is not None and pb.value <= PB_MAX:
         return _criterion("price_book", label, PASS, years=[last], figures=figures)
@@ -228,7 +237,8 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
            today: date, min_revenue_eur: Decimal = MIN_REVENUE_EUR) -> dict[str, Any]:
     g = Grid(facts, (company.detail or {}).get("basis_events", ()), kind=kind_in(company),
              printed=(company.detail or {}).get("printed_measures"), raw=equity.grid_raw(company.detail),
-             standard=company.accounting_standard, **grid_inputs(company.detail, facts))
+             standard=company.accounting_standard, **grid_inputs(company.detail, facts),
+             insurance=(company.detail or {}).get("insurance"))
     if not g.years:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
     last = g.years[-1]
@@ -249,6 +259,8 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
     # criteria without the years they ask for that hold in the years we do have
     count[COVERED] = sum(c["figures"].get("holds_in_available_years") is True for c in criteria)
     count[UNKNOWN] -= count[COVERED]
+    if ruled := sum(c["verdict"] == NOT_APPLICABLE for c in criteria):  # only a kind with a rule has it
+        count[NOT_APPLICABLE] = ruled
     lag = (company.detail or {}).get("xbrl_lag")
     return {"company": company.name, "ticker": company.ticker, "currency": company.currency,
             "last_fiscal_year": last, "period_end": g.period_end(last),
@@ -256,5 +268,6 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
             "price": m.price.as_dict(), "criteria": criteria,
             "passed": count[PASS], "covered": count[COVERED], "failed": count[FAIL],
             "unknown": count[UNKNOWN], "of": len(criteria), "xbrl_lag": lag,
+            **({NOT_APPLICABLE: count[NOT_APPLICABLE]} if NOT_APPLICABLE in count else {}),
             "warnings": ([f"data from the latest filing are missing: the {lag['form']} filed on "
                           f"{lag['filed']} is not in the XBRL facts yet"] if lag else [])}

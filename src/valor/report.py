@@ -2879,12 +2879,14 @@ def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> di
 
 # ---- Graham and the competition --------------------------------------------------------------
 
-VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido"}
+VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido",
+            "not_applicable": "No aplicable"}
 COVERED_VERDICT = "Cumple (cubierto)"
 # the figures each criterion rests on: (key in ``figures``, label, how it is shown); ``{c}`` is the
 # reporting currency
 GRAHAM_FIGURES: dict[str, tuple[tuple[str, str, str], ...]] = {
-    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),),
+    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),
+             ("insurance_revenue_eur", "Ingresos por seguro (M EUR)", "millions")),
     "liquidity": (("current_ratio", "Ratio corriente", "times"),
                   ("long_term_debt", "Deuda a largo plazo (M {c})", "millions"),
                   ("net_current_assets", "Activo corriente neto (M {c})", "millions")),
@@ -2930,6 +2932,8 @@ def graham_table(result: dict[str, Any]) -> str:
                      _years_text(criterion["years"])])
     extra = [f"Superados {result['passed']} de {result['of']}; cubiertos {result['covered']}; "
              f"no superados {result['failed']}; desconocidos {result['unknown']}"]
+    if skipped := result.get("not_applicable"):
+        extra = [f"{extra[0]}; no aplicables {skipped}"]
     lag = result.get("xbrl_lag")
     if price_valued or lag:  # PER and P/B rest on the stored price: say how it was obtained
         price = result.get("price") or {}

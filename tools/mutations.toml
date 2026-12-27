@@ -50307,3 +50307,67 @@ old = 'for key, label, kind in BALANCE_ROWS if not ruled_row([balance.get(key)])
 new = 'for key, label, kind in BALANCE_ROWS]'
 tests = ["tests/test_insurer_rule.py"]
 note = "a ruled row of the interim balance sheet is named below it, not printed"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'found = insurer.figure(g, "insurance_revenue", last) if insured else g.v("revenue", last)'
+new = 'found = g.v("revenue", last)'
+tests = ["tests/test_insurer_graham.py"]
+note = "the size of an insurer is its insurance revenue (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'if g.spec.insurance:  # spec of insurers, E: never'
+new = 'if False:  #'
+tests = ["tests/test_insurer_graham.py"]
+note = "financial strength is not applicable, not a fail (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = '("insurance_revenue_eur", "Ingresos por seguro (M EUR)", "millions")),'
+new = '),'
+tests = ["tests/test_insurer_graham.py"]
+note = "the table says the size of an insurer is its insurance revenue (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = 'if skipped := result.get("not_applicable"):'
+new = 'if skipped := None:'
+tests = ["tests/test_insurer_graham.py"]
+note = "the count of what does not apply is said (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'figures = {"insurance_revenue_eur" if insured else "revenue_eur": revenue}'
+new = 'figures = {"revenue_eur": revenue}'
+tests = ["tests/test_insurer_graham.py"]
+note = "the size says which revenue it is"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'pb = insurer.price_book(g, last, m) if g.spec.insurance else mk.price_book(g, last, m)'
+new = 'pb = mk.price_book(g, last, m)'
+tests = ["tests/test_insurer_graham.py"]
+note = "the price to book of an insurer is its own (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'insurance=(company.detail or {}).get("insurance"))'
+new = 'insurance=None)'
+tests = ["tests/test_insurer_graham.py"]
+note = "Graham reads the insurance account of an insurer"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/references.py"
+old = '*(["not_applicable"] if "not_applicable" in graham else [])'
+new = '*[]'
+tests = ["tests/test_insurer_graham.py"]
+note = "a note can quote the count of what does not apply"

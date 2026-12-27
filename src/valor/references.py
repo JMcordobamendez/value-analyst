@@ -215,7 +215,8 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
             key, label, kind, unit = PARTS_FIGURES[name]
             refs[f"parts.{name}"] = _entry(label, kind, unit, analysis["currency"],
                                            {CURRENT: parts_block["rows"][key]}, series=False)
-    for key in ("passed", "covered", "failed", "unknown", "of"):
+    for key in ("passed", "covered", "failed", "unknown", "of",
+                *(["not_applicable"] if "not_applicable" in graham else [])):
         refs[f"graham.{key}"] = _entry(f"Graham: {key}", "int", "", currency,
                                        {CURRENT: _count(graham[key])}, series=False)
     if latest.get("available"):
