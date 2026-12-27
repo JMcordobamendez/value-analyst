@@ -169,10 +169,11 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # stakes.py (sum of the parts) takes the lines that are not stakes from the total assets of a PDF's balance
 # sheet, to ask at the import whether the company is a holding: no figure of the report comes from it.
 # parts.py names the lines that can or cannot hold a part of a group, only to refuse a recorded part larger
-# than them: it computes no metric.
+# than them: it computes no metric. banktags.py takes the day each year closes from the total assets, at the
+# fetch, to read the tags of a bank: no figure of the report comes from it.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
-              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py")
+              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "banktags.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

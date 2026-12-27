@@ -340,9 +340,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     reports = dict(reversed(reports.items()))
     bank: dict[str, Any] = {}
     if bank_tags:  # only what closes on the day of the total assets of the accounts is read
-        closes = {date.fromisoformat(f.period_end): f.fiscal_year
-                  for f in facts if f.line_item == "total_assets" and f.period_end}
-        read = banktags.tagged([r.facts for r in reports_read], result.currency, closes,
+        read = banktags.tagged([r.facts for r in reports_read], result.currency, banktags.closes(facts),
                                {chosen[end].row.filing_id: [t.facts for t in chosen[end].others]
                                 for end in window})
         bank = {"bank": read[0], "bank_reports": read[1], "bank_notes": read.notes}
