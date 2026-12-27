@@ -42,8 +42,10 @@ GROUP_SPACES = re.compile(rf"(?<=\d)[{GROUP_SPACE_CHARS}](?=\d)")
 # typographic apostrophes and dashes are the ASCII ones
 OTHER_SPACES = re.compile(rf"[^\S{GROUP_SPACE_CHARS}]+")
 INVISIBLE = str.maketrans("", "", "\u200b\u00ad")
+# the minus signs of other widths and fonts: read as a minus, never as nothing
+OTHER_MINUSES = "\u2043\u207b\u2796\u2e3a\u2e3b\ufe58\ufe63\uff0d\uf02d"
 FOLD = str.maketrans({**dict.fromkeys("\u2019\u2018\u02bc\u2032\u00b4", "'"),
-                      **dict.fromkeys([*map(chr, range(0x2010, 0x2016)), "\u2212"], "-")})
+                      **dict.fromkeys([*map(chr, range(0x2010, 0x2016)), *OTHER_MINUSES, "\u2212"], "-")})
 LAST_GROUP = re.compile(r"(?<!\d)\d{1,3}$")
 FIRST_GROUP = re.compile(r"^\d{3}(?!\d)")
 JOINED = "\u2063"  # an invisible separator the normalisation leaves alone

@@ -63,7 +63,7 @@ from valor.metrics.real_estate import ITEMS
 from valor.pdf import text as pdf_text
 from valor.printed import catalogue, qualifiers_es
 from valor.references import PARTS_FIGURES, RefError, candidates, resolve
-from valor.report import ABSENT, ABSENT_ITEM
+from valor.report import ABSENT, ABSENT_ITEM, typed_signs_es
 from valor.runfile import judgements_of, sha256_file
 from valor.sharecount import DILUTED_BASIS
 from valor.tablesyntax import table_blocks
@@ -264,7 +264,7 @@ def _listed(entry: dict[str, Any]) -> str:
         figure = f"sin importe propio (no pasa de {entry['at_most']} {unit})"
     pages = ", ".join(map(str, cited_pages(entry)))
     label = entry["label_es"] + (f" de {entry['company']}" if entry.get("company") else "")
-    said = qualifiers_es(entry)
+    said = "; ".join(filter(None, (qualifiers_es(entry), typed_signs_es(entry))))
     return (f"id {entry['id']}: {label}, {figure}, ejercicio {entry['fiscal_year']}, "
             + (f"{said}, " if said else "") + f"PDF p. {pages}")
 
@@ -690,10 +690,12 @@ def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | No
 
 
 def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict, removed: bool = False,
-                      asked_parts: frozenset[int] = frozenset()) -> str | None:
+                      asked_parts: frozenset[int] = frozenset(),
+                      asked_measures: frozenset[int] = frozenset()) -> str | None:
     """What is wrong with one piece of evidence, or ``None`` if the run backs it. With ``removed``, a record
     that is no longer in the run backs it too: its page and its figure. A part that is no longer in the table
-    backs its page, and the figures of the table, when the panel saw it (``asked_parts``)."""
+    backs its page, and the figures of the table, when the panel saw it (``asked_parts``); so does a figure
+    a table did print and no longer does (``_left_the_table``)."""
     if not isinstance(item, dict):
         return "a piece of evidence is an object with its kind"
     kind = item.get("kind")
@@ -708,7 +710,9 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
                                for e in run.get("removed_measures", []) if not e.get("company")):
                 return None
             # the parts that fell took the table and its figures with them: the answers already judged stand
-            if gone_parts and item.get("year") is None and ref.removeprefix("parts.") in PARTS_FIGURES:
+            name = ref.removeprefix("parts.")
+            if (item.get("year") is None and name in PARTS_FIGURES
+                    and _left_the_table(run, name, bool(gone_parts), asked_measures)):
                 return None
             return f"the figure {item.get('ref')!r}: {exc}"
         return None
@@ -750,6 +754,20 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
     return f"{kind!r} is not a kind of evidence: valor, cita or command"
 
 
+def _left_the_table(run: dict[str, Any], name: str, parts_gone: bool,
+                    asked_measures: frozenset[int]) -> bool:
+    """Whether the figure ``name`` of the parts may be one an earlier table printed and a removal took: that
+    of a part the panel saw, or of a debt or a lease it was asked about, of the company or of a subsidiary.
+    The run says which figures its tables have printed; one that does not say is that of a run which never
+    had a table, where only the parts that are gone can tell."""
+    shown = run.get("parts_shown")
+    if shown is None:
+        return parts_gone
+    fallen = any(e.get("id") in asked_measures and e.get("measure") in ("total_debt", "total_leases")
+                 for e in run.get("removed_measures", []))
+    return name in shown and (parts_gone or fallen)
+
+
 def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> list[Problem]:
     """Each round of each question: an outcome, the evidence it needs (backed by the run), the judge's
     ruling where there is one to give, and a second round only after a «no respaldada»."""
@@ -759,16 +777,16 @@ def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> 
         return _check_answers(record, run, folder, {"_scratch": scratch})
 
 
-def _asked_parts(record: dict[str, Any]) -> frozenset[int]:
-    """The parts some question about the parts asked: those the panel saw."""
+def _asked(record: dict[str, Any], kind: str) -> frozenset[int]:
+    """The records some question of ``kind`` asked: those the panel saw."""
     return frozenset(i for q in record.get("questions", [])
-                     if isinstance(q.get("mandatory"), dict) and q["mandatory"].get("kind") == "group_parts"
+                     if isinstance(q.get("mandatory"), dict) and q["mandatory"].get("kind") == kind
                      for i in q["mandatory"].get("asked") or [])
 
 
 def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, cache: dict) -> list[Problem]:
     out: list[Problem] = []
-    asked_parts = _asked_parts(record)
+    asked_parts, asked_measures = _asked(record, "group_parts"), _asked(record, "printed_measures")
     for q in record.get("questions", []):
         rounds = q.get("rounds") if isinstance(q.get("rounds"), list) else []  # their number: the shape
         for n, r in enumerate(rounds, start=1):
@@ -790,7 +808,7 @@ def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, ca
             removed = n < len(rounds) or (outcome == "no_lo_se"
                                           or rounds[-1].get("verdict") == "no_respaldada")
             for item in evidence:
-                if why := _evidence_problem(item, run, folder, cache, removed, asked_parts):
+                if why := _evidence_problem(item, run, folder, cache, removed, asked_parts, asked_measures):
                     out.append(Problem("evidence_not_backed", where, why))
             if outcome == "corregida" and not (r.get("change") or "").strip():
                 out.append(Problem("change_missing", where, "a correction names the change made to the note"))

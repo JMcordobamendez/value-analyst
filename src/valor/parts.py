@@ -15,11 +15,12 @@ import sqlite3
 import unicodedata
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
 from itertools import groupby
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from valor.calc import Grid
@@ -55,7 +56,7 @@ from valor.quote import PENCE
 from valor.realestate import Kind
 from valor.runfile import sha256_file
 from valor.sharecount import quoted_marks
-from valor.stakes import INVESTMENT_PROPERTY, financial_ceiling
+from valor.stakes import INVESTMENT_PROPERTY, financial_ceiling, financial_line
 from valor.store import Company, Store
 
 METHODS = ("market", "appraised", "stated", "book")
@@ -78,6 +79,45 @@ SHORT_COUNT = 10_000_000
 # what follows, and what comes before, a price printed in pence. GBp is told from GBP by its small p
 _PENCE_AFTER = re.compile(r"\s*\(?(?:[pP](?!\w)|GBp(?!\w)|(?i:gbx|pence|penny)(?!\w))")
 _PENCE_BEFORE = re.compile(r"(?<!\w)(?:GBp|(?i:gbx|pence|penny)|[pP](?=\)))\)?\s*:?\s*$")
+# the codes and symbols a price may be quoted with, and the currencies each may be. A bare «$» is a
+# dollar or a peso, «¥» a yen or a yuan
+_DOLLARS = frozenset("USD CAD AUD HKD NZD SGD MXN ARS CLP COP".split())
+_YUAN = frozenset("CNY CNH".split())
+_SYMBOLS = {"US$": {"USD"}, "HK$": {"HKD"}, "CA$": {"CAD"}, "C$": {"CAD"}, "AU$": {"AUD"}, "A$": {"AUD"},
+            "NZ$": {"NZD"}, "S$": {"SGD"}, "R$": {"BRL"}, "$": _DOLLARS, "€": {"EUR"}, "£": {"GBP"},
+            "¥": {"JPY", *_YUAN}}
+_CODES = ("EUR USD GBP CHF SEK NOK DKK ISK JPY CNY CNH RMB HKD CAD AUD NZD SGD BRL MXN ARS CLP COP ZAR INR "
+          "KRW TWD PLN CZK HUF RON TRY ILS").split()
+_PREFIXED = "|".join(re.escape(s) for s in _SYMBOLS if s[0].isalpha())
+# the currencies a report may name in words, the longer names first
+_WORDS = tuple((re.compile(pattern, re.I), currencies) for pattern, currencies in (
+    (r"(?:US|U\.S\.) dollars?|d[óo]lar(?:es)? (?:estadounidenses?|americanos?)", {"USD"}),
+    (r"hong kong dollars?|d[óo]lar(?:es)? de hong kong", {"HKD"}),
+    (r"canadian dollars?|d[óo]lar(?:es)? canadienses?", {"CAD"}),
+    (r"australian dollars?|d[óo]lar(?:es)? australianos?", {"AUD"}),
+    (r"new zealand dollars?|d[óo]lar(?:es)? neozelandeses", {"NZD"}),
+    (r"singapore dollars?|d[óo]lar(?:es)? de singapur", {"SGD"}),
+    (r"dollars?|d[óo]lar(?:es)?", _DOLLARS),
+    (r"pounds?(?: sterling)?|libras?(?: esterlinas?)?|sterling", {"GBP"}),
+    (r"swiss francs?|francos? suizos?|francs?|francos?", {"CHF"}),
+    (r"euros?", {"EUR"}),
+    (r"swedish kron(?:or|a)|coronas? suecas?|kronor", {"SEK"}),
+    (r"norwegian kron(?:er|e)|coronas? noruegas?", {"NOK"}),
+    (r"danish kron(?:er|e)|coronas? danesas?", {"DKK"}),
+    (r"kron(?:er|e)|coronas?", {"NOK", "DKK", "SEK", "ISK", "CZK"}),
+    (r"yen(?:es)?", {"JPY"}),
+    (r"yuan(?:es)?|renminbi", _YUAN),
+    (r"pesos? (?:mexicanos?|argentinos?|chilenos?|colombianos?)", {"MXN", "ARS", "CLP", "COP"}),
+    (r"rupees?|rupias?", {"INR"}),
+    (r"zloty|zlotys|zlotis?", {"PLN"})))
+_MARK = (rf"(?:(?<![A-Za-z])(?:{_PREFIXED}|(?:{'|'.join(_CODES)})(?![A-Za-z]))|[$€£¥]"
+         rf"|(?<![\w$])(?i:{'|'.join(word.pattern for word, _ in _WORDS)})(?!\w))")
+_A_MARK = re.compile(_MARK)
+# what may stand between a figure and its currency: «400 millones de dólares», «USD m 400»
+_SCALE = (r"(?:(?i:millones|mill[óo]n|miles|millions?|thousands?|billions?|mn|bn|m|k)(?![A-Za-z])\.?"
+          r"\s*(?:(?i:de|of)(?![A-Za-z])\s*)?)?")
+_MARK_BEFORE = re.compile(rf"({_MARK})\)?\s*[:=]?\s*{_SCALE}$")
+_MARK_AFTER = re.compile(rf"\s*{_SCALE}\)?\s*\(?({_MARK})(?!\)?\s*\d)")  # before a figure it is that one's
 VALUE_IN_USE = re.compile(r"(?i)\b(?:value[- ]in[- ]use|valor en uso|nutzungswert|valeur d'utilité|"
                           r"valore d'uso)\b")
 
@@ -90,6 +130,9 @@ class Sub:
     currency: str | None
     period_end: str | None  # the close of the year of the record; None when it has no accounts of that year
     name: str  # as stored
+    # its accounts and the tagged lines of its balance sheet of that year: what it holds is no room for a part
+    grid: Grid | None = None
+    signs: Mapping[str, str] = field(default_factory=dict)
 
 
 class PartError(Exception):
@@ -247,6 +290,42 @@ def _factors(figures: Mapping[str, Part]) -> tuple[str, ...]:
     return ()
 
 
+def _is_of(mark: str, currency: str) -> bool:
+    if mark in _SYMBOLS:
+        return currency in _SYMBOLS[mark]
+    if mark in _CODES:
+        return currency in (_YUAN if mark in ("RMB", *_YUAN) else {mark})
+    return currency in next(of for word, of in _WORDS if word.fullmatch(mark))
+
+
+def _in_another_currency(role: str, figures: Mapping[str, Part], held: Mapping[int, Sequence[str]],
+                         marks: Mapping, currency: str) -> str | None:
+    """The code, symbol or name of a currency other than ``currency`` that the quotations give the figure of
+    ``role``, or ``None``. A mark of the figure's own, beside it, decides. With none, every currency of its
+    quotation has to be ``currency``: of several, nothing says which is the figure's. With none in it, the
+    same of the other quotations of its page that print no figure, a header. A page that names another
+    currency elsewhere says nothing.
+
+    Known limit: a currency named only in a passage that is not quoted is not seen."""
+    figure = figures[role]
+    of_ours = False
+    for folded, start, end in _runs(figure, held[figure.page], marks[figure.page]):
+        before, after = _MARK_BEFORE.search(folded, 0, start), _MARK_AFTER.match(folded, end)
+        beside = [m[1] for m in (before, after) if m]
+        if beside:
+            if not any(_is_of(mark, currency) for mark in beside):
+                return beside[0]
+        elif other := [mark for mark in _A_MARK.findall(folded) if not _is_of(mark, currency)]:
+            return other[0]
+        of_ours = of_ours or bool(beside) or bool(_A_MARK.search(folded))
+    if of_ours:
+        return None
+    others = [p for p in figures.values() if p.page == figure.page]
+    return next((mark for quote in held[figure.page]
+                 if not any(any(_runs(p, [quote], marks[p.page])) for p in others)
+                 for mark in _A_MARK.findall(fold(quote)) if not _is_of(mark, currency)), None)
+
+
 def agree(found: Decimal, figures: Mapping[str, Part], roles: Sequence[str], printed: str) -> bool:
     """Whether ``found``, computed from the figures of ``roles``, is the ``printed`` one up to the rounding
     of the digits of all of them."""
@@ -286,7 +365,8 @@ def _figure(role: str, text: str, page: int | None, scale: str | None) -> Part:
             check_typed(part.figure, option)
         except PageQuoteError as exc:
             raise PartError(exc.code, str(exc)) from exc
-    if _number(part) <= 0:
+    # no shares in treasury is a figure the report may print: recorded as such, with its passage
+    if _number(part) <= 0 and not (role == "treasury" and _number(part) == 0):
         raise _usage(f"{option} is more than 0")
     if role in COUNTS and amount(role, part) % 1:
         raise _usage(f"{option} is a whole number of shares, and {text} is not")
@@ -301,7 +381,7 @@ def _check_counts(texts: Mapping[str, str | None], figures: Mapping[str, Part], 
     if scale in (None, "units") and all(p.scale in (None, "units", "pence") for p in figures.values()):
         return
     for role in COUNTS:
-        if role in figures and ":" not in texts[role] and _number(figures[role]) < SHORT_COUNT:
+        if role in figures and ":" not in texts[role] and 0 < _number(figures[role]) < SHORT_COUNT:
             figure, page = figures[role].figure, figures[role].page
             raise _usage(f"--{role} {figure} is a count in units unless it says otherwise, and the record "
                          f"has figures under a scale: say its own, {figure}@{page}:thousands or "
@@ -741,35 +821,72 @@ def _line_ceiling(grid: Grid, signs: Mapping[str, str], year: int, line: str) ->
     return sum(held, Decimal(0)) if held else None
 
 
+def line_figure(grid: Grid | None, signs: Mapping[str, str], year: int, line: str) -> Decimal | None:
+    """What the accounts give for that line; ``None`` when they give no figure. Of the tagged financial
+    assets the prudent reading (``financial_line``): it is what a consolidated subsidiary holds there for
+    sure, and a part is refused only when it surely does not fit. A bank or an insurer has no grid: none of
+    its figures is read."""
+    if grid is None:
+        return None
+    if line == "associates":
+        return grid.v("associates_investments", year).value
+    if line == "noncurrent":
+        tagged = financial_line(signs)
+        return None if tagged is None else tagged + (grid.v("marketable_noncurrent", year).value or 0)
+    return _line_ceiling(grid, signs, year, line)
+
+
+def crowded(grid: Grid, signs: Mapping[str, str], year: int, held: str, line: str | None, carried: Decimal,
+            theirs: Sequence[tuple[str, Grid, Mapping[str, str]]]) -> list[str]:
+    """The subsidiaries with whose own lines counted the ``carried`` of the parts held that way would not fit
+    in that line of the group (``_check_fits`` lets it pass outside the equity method)."""
+    most, lines = _ceiling_in(grid, signs, year, held, line or "unknown")
+    inside = [(name, sum((line_figure(sub, sub_signs, year, one) or 0 for one in lines), Decimal(0)))
+              for name, sub, sub_signs in theirs]
+    if most is None or carried + sum(found for _, found in inside) <= most * FIT:
+        return []
+    return [name for name, found in inside if found]
+
+
 def ceiling(grid: Grid, signs: Mapping[str, str], year: int, held: str,
             line_of_balance: str = "unknown") -> Decimal | None:
     """What the balance sheet can hold of parts ``held`` that way: in the line they are said to be in, or in
     all that could hold them when that is not known or says nothing; ``None`` when nothing does."""
+    return _ceiling_in(grid, signs, year, held, line_of_balance)[0]
+
+
+def _ceiling_in(grid: Grid, signs: Mapping[str, str], year: int, held: str,
+                line_of_balance: str) -> tuple[Decimal | None, tuple[str, ...]]:
+    """``ceiling``, and the lines it is taken from, as ``line_figure`` names them."""
+    financial = ("noncurrent", "current", "liquid")
+    of_kind = {"associate": ("associates",), "financial": financial,
+               "property": ("investment_property", "plant")}[held]
+
     def line(name: str) -> Decimal:
         return grid.v(name, year).value or Decimal(0)
 
     if line_of_balance != "unknown":
         most = _line_ceiling(grid, signs, year, line_of_balance)
         if most is not None:
-            return most
+            return most, (line_of_balance,)
     if held == "associate" and grid.v("associates_investments", year).value is not None:
-        return line("associates_investments")
+        return line("associates_investments"), of_kind
     if held == "property":  # surplus property may also sit in the plant
         tagged_property = [Decimal(signs[INVESTMENT_PROPERTY])] if INVESTMENT_PROPERTY in signs else []
         plant = grid.v("ppe_net", year).value
         if tagged_property or plant is not None:
-            return sum(tagged_property, plant or Decimal(0))
+            return sum(tagged_property, plant or Decimal(0)), of_kind
     tagged = financial_ceiling(signs)
     if held == "financial" and tagged is not None:
         return tagged + sum(map(line, ("other_current_financial_assets", "liquid_investments",
-                                       "marketable_current", "marketable_noncurrent")), Decimal(0))
+                                       "marketable_current", "marketable_noncurrent")), Decimal(0)), of_kind
     total = grid.v("total_assets", year).value
     if total is None:
-        return None
+        return None, of_kind
     # deposits and money market funds may hold a financial part, never a property
     not_holders = NOT_A_HOLDER if held == "property" else (
         *(x for x in NOT_A_HOLDER if x != "liquid_investments"), "ppe_net")
-    return total - sum(map(line, not_holders), Decimal(0))
+    return total - sum(map(line, not_holders), Decimal(0)), of_kind
 
 
 # ---- the store -------------------------------------------------------------------------------
@@ -915,21 +1032,32 @@ def _booked(figures: Mapping[str, Part]) -> Decimal:
 
 
 def _check_fits(grid: Grid, signs: Mapping[str, str], year: int, held: str, line: str | None,
-                figures: Mapping[str, Part], in_year: Sequence[GroupPart]) -> None:
+                figures: Mapping[str, Part] | None, in_year: Sequence[GroupPart],
+                theirs: Sequence[Sub] = ()) -> None:
     """The parts held one way fit in the line each is said to be in, and all of them in the lines that could
-    hold them: whatever the order they are recorded in."""
+    hold them: whatever the order they are recorded in. ``theirs``: the consolidated subsidiaries with a value
+    of their own. What they hold by the equity method, whole, leaves less of that line for a part; in the
+    financial assets and the property it does not, since what a company of the group holds there may be of
+    another one of it (a loan), which goes away consolidating: there the block says so (``crowded``). With
+    ``figures`` as ``None``, the check is of the parts already recorded alone."""
     others = [(p.line, _booked(p.figures)) for p in in_year if p.held == held and "carrying" in p.figures]
-    every = [_booked(figures), *(booked for _, booked in others)]
+    new = [] if figures is None else [_booked(figures)]
+    every = [*new, *(booked for _, booked in others)]
     checks = [("unknown", sum(every), f"the {held} parts would carry {{}} in all and the balance sheet holds "
                                       "{} in the lines that could hold them")]
     if line not in (None, "unknown"):
-        in_line = [_booked(figures), *(booked for where, booked in others if where == line)]
+        in_line = [*new, *(booked for where, booked in others if where == line)]
         checks.insert(0, (line, sum(in_line), f"the {held} parts of the {line} line would carry {{}} and "
                                               "the balance sheet holds {}"))
     for where, carried, said in checks:
-        most = ceiling(grid, signs, year, held, where)
-        if most is not None and carried > most * FIT:
-            raise PartError("group_part_too_large", said.format(carried, most))
+        most, lines = _ceiling_in(grid, signs, year, held, where)
+        inside = Decimal(0) if held != "associate" else sum(
+            (line_figure(sub.grid, sub.signs, year, one) or 0
+             for sub in theirs if sub.grid is not None for one in lines), Decimal(0))
+        if most is not None and carried + inside > most * FIT:
+            raise PartError("group_part_too_large", said.format(carried, most) + (
+                f", {inside} of it in the accounts of the subsidiaries of --from, which are consolidated in "
+                "full" if inside else ""))
 
 
 def add_group_part(
@@ -943,11 +1071,13 @@ def add_group_part(
         other_class: str | None = None, other_class_page: int | None = None, own: bool = False,
         issued: str | None = None, treasury: str | None = None, group_goodwill: str | None = None,
         adjusted: str | None = None, adjusted_name: str | None = None, sub: Sub | None = None,
+        taken: Mapping[str, Sub] = MappingProxyType({}),
         created_by_group: str | None = None, created_by_group_page: int | None = None,
         settled_by: Path | None = None, settled_quote: str | None = None, settled_page: int | None = None,
         own_companies: Sequence[str] = (), now: datetime | None = None) -> GroupPart:
     """Record a part after every check; nothing is written if one fails. ``own`` is the market value of the
-    company itself; ``sub``, the subsidiary of a consolidated part; ``settled_by``, the document that says
+    company itself; ``sub``, the subsidiary of a consolidated part; ``taken``, those of the consolidated
+    parts already recorded, by company id; ``settled_by``, the document that says
     how many shares the part has issued, or, with ``settled_page``, prints the same number of shares beside
     the name of the group. That document names the part, and on more pages than any other name of the
     warning (``_check_whose``).
@@ -1092,6 +1222,12 @@ def add_group_part(
                                                  marks[figures["price"].page])):
             raise _usage("the quotation prints the price in pence: --price <N>@<page>:pence, with "
                          "--currency GBP")
+        for role in ("price", "value"):  # --carrying is of the books; a count has no currency
+            if role in figures and (other := _in_another_currency(role, figures, held_on, marks, currency)):
+                raise PartError("group_part_price_currency",
+                                f"the quotation of --{role} says {other!r} and the record is in {currency}: "
+                                f"give --currency <code> of the --{role}; if the mark is of another figure, "
+                                "quote the figure with its own beside it")
         if definition is not None:
             with _as_a_part():
                 _check_definition(definition, quotes, [p.figure for p in figures.values()])
@@ -1153,8 +1289,14 @@ def add_group_part(
                                        for c in (company_id, *own_companies)):
             raise _usage("--settled-by is a report of this company: give the part's own report, or its "
                          "exchange")
+        theirs = [taken[p.from_company] for p in in_year
+                  if p.held == "consolidated" and p.method in VALUED and p.from_company in taken]
         if not own and held != "consolidated":
-            _check_fits(grid, signs, fiscal_year, held, line, figures, in_year)
+            _check_fits(grid, signs, fiscal_year, held, line, figures, in_year, theirs)
+        elif held == "consolidated" and method in VALUED:  # the parts recorded before it, against it too
+            for where in sorted({(p.held, p.line) for p in in_year if "carrying" in p.figures},
+                                key=str):
+                _check_fits(grid, signs, fiscal_year, *where, None, in_year, [*theirs, sub])
         cur = db.execute(f"INSERT INTO group_part ({', '.join(row)}) VALUES "
                          f"({', '.join('?' * len(row))})", tuple(row.values()))
     return _row(store.conn.execute("SELECT * FROM group_part WHERE id = ?", (cur.lastrowid,)).fetchone())

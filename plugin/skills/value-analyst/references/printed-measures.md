@@ -30,6 +30,12 @@ and marks them as printed.
   the next three years, for one), each with its page and passage: `--part "31400@42"`. The engine adds; you do
   not. Where the tables use different units, each part says its own: `"205000@42:thousands"`,
   `"40@43:millions"`.
+  A few measures take parts of either sign (the hedge of the bonds, for one). The engine reads each sign from the
+  quotation where it leaves no doubt: brackets, or a dash stuck to the figure. Where it does not (a dash with a
+  space after it, which may only separate the words from the figure), it refuses, and you say the sign in the
+  part itself: `--part=-120@42` subtracts it and `--part=+120@42` adds it (with the `=`, so that the dash is not
+  taken as an option). Say only what the page shows: the record keeps that the sign was typed, and the report
+  and the auditors say so.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
   `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book` and

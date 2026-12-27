@@ -32,6 +32,7 @@ from valor.model import Fact, Source
 from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
     MAX_QUOTES,
+    OTHER_MINUSES,
     PageQuoteError,
     check_on_page,
     check_quoted,
@@ -69,7 +70,7 @@ FIGURE = re.compile(NUMBER)
 PLACED = re.compile(rf"({NUMBER})@(\d{{1,6}})(?::([a-z]+))?(?:/([a-z_]+))?")
 TREASURY = "treasury"  # the place of a part that is subtracted, with whatever sign it is printed
 # the minus of a figure: a dash glued before a digit that follows nothing, a space or an opening bracket
-MINUS = re.compile(r"(?<![^\s(\[])[-\u2010-\u2015\u2212](?=\d)")
+MINUS = re.compile(rf"(?<![^\s(\[])[-\u2010-\u2015\u2212{OTHER_MINUSES}](?=\d)")
 # what a folded quotation prints around a negative figure: a minus glued before it, or its parentheses
 SIGNED = re.compile(r"(?<![^\s(\[])-[€$£]?$")
 OPENED, CLOSED = re.compile(r"\(\s?[€$£]?\s?$"), re.compile(r"\s?%?\s?\)")
@@ -235,11 +236,12 @@ class Part:
     scale: str | None  # None for a percentage, a figure per share and "absent"
     place: str | None = None  # one of the measure's ``places``
     subtracted: bool = False  # the value holds it with a minus: the treasury shares, a part of the other sign
+    typed_sign: str | None = None  # "+" or "-" when whoever recorded it said the sign, over the page
 
     def as_dict(self) -> dict[str, Any]:
         """As stored and listed: a part says its place, and that it is subtracted, only when it has one and
         when it is."""
-        unsaid = {"place": None, "subtracted": False}
+        unsaid = {"place": None, "subtracted": False, "typed_sign": None}
         return {k: v for k, v in asdict(self).items() if k not in unsaid or v != unsaid[k]}
 
 
@@ -651,7 +653,8 @@ def add_printed_measure(
         # with signed parts, +<figure> or -<figure> says the sign the quotation does not settle
         given_parts = [(p[1:], p[0]) if found.signed_parts and p[:1] in ("+", "-") else (p, "")
                        for p in parts]
-        figures = [_placed(p, scale, "--part", found.places)[0] for p, _ in given_parts]
+        figures = [replace(_placed(p, scale, "--part", found.places)[0], typed_sign=sign or None)
+                   for p, sign in given_parts]
         if any(sign and f.place == TREASURY for f, (_, sign) in zip(figures, given_parts, strict=True)):
             raise _usage(f"a /{TREASURY} part is subtracted: it takes no sign")
         if found.place_required and any(f.place is None for f in figures):
@@ -806,7 +809,13 @@ def add_printed_measure(
         total = total.copy_abs()  # --effect says which way it goes
     if found.unit == "shares" and total is not None and total <= 0:
         raise _usage("the treasury shares are not fewer than the shares issued")
-    close = Grid(list(facts), basis_events).period_end(fiscal_year)
+    grid = Grid(list(facts), basis_events)
+    if "as_of" in said:
+        first = grid.period_start(years[0]) or f"{years[0]}-01-01"
+        if not first <= said["as_of"] <= today.isoformat():
+            raise _usage(f"--as-of is from {first}, the first year of the report, to today, {today}: not "
+                         f"{said['as_of']}")
+    close = grid.period_end(fiscal_year)
     if found.as_of_close and "as_of" in said and said["as_of"] != close:
         raise PrintedMeasureError("printed_measure_as_of_not_close",
                                   f"--as-of of {measure} is the close of fiscal {fiscal_year}, {close}")

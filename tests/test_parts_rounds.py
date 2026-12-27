@@ -8,7 +8,7 @@ import pytest
 import test_parts_acceptance as prosegur
 from interrogation_support import backed, question, record, write_record
 from pdf_support import make_pdf
-from test_parts_acceptance import CASH, CLOSE, PSG, parts_of_prosegur, run
+from test_parts_acceptance import CASH, CLOSE, MARKS_OF_PARTS, PSG, parts_of_prosegur, run
 from test_printed import page as pdf_page
 
 from valor import interrogation
@@ -186,6 +186,8 @@ def note_of(capsys, root, *lines):
     """The note with these lines, rendered and checked against the run."""
     folder = root / "analysis"
     note = folder / "note.md"
+    if "{{valor-table:sum_of_parts}}" in lines:
+        lines = (*lines, MARKS_OF_PARTS)
     note.write_text("{{valor-table:summary_figures}}\n\n### Las partes y lo que paga el precio\n\n"
                     + "\n\n".join(lines) + "\n\n## 10. Lo que no sé\n\n" + WITHDRAWN + ".\n",
                     encoding="utf-8")
@@ -223,7 +225,7 @@ def interrogated(capsys, root, falls):
     """Own value, Prosegur Cash and Telefónica (ids 1 to 3; the property is removed before the panel), the
     note, and the record saved with what the auditors and the judge left."""
     pdf = str(root / "passages.pdf")
-    parts_of_prosegur(capsys, root, pdf)
+    parts_of_prosegur(capsys, root, pdf, "unknown")
     run(capsys, root, "group-part", PSG, "remove", "4")
     made, _ = written(capsys, root)
     note = note_of(capsys, root, ANCHOR + ".", "{{valor-table:sum_of_parts}}")
