@@ -51210,8 +51210,8 @@ note = "a later line may name the company that files"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = "if AFTER_NAME.fullmatch(held[found.end():]):"
-new = "if True:"
+old = "        if after and not (form and said and"
+new = "        if True or not (form and said and"
 tests = ["tests/test_bank_register.py"]
 note = "a longer name is ours"
 
@@ -51432,8 +51432,8 @@ note = "a style may use an address outside the file"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "if inside and prelude.lower() != \"all\":"
-new = "if False:"
+old = "    raise _unknown(f\"the style has a rule only for «{query[:60]}»\")"
+new = "    return True"
 tests = ["tests/test_bank_register.py"]
 note = "a rule for screen or print alone passes"
 
@@ -51480,7 +51480,7 @@ note = "text that did not come out passes"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "        if not _seen(pixels, middle, page):"
+old = "        if not _seen(pixels, _band((x0, y0, x1, y1)), page):"
 new = "        if False:"
 tests = ["tests/test_bank_register.py"]
 note = "a word that cannot be seen passes"
@@ -51496,7 +51496,7 @@ note = "a picture that did not come out passes"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "if not _seen(pixels, rect, page) and ("
+old = "if _inside(rect, page.rect) and not _seen(pixels, rect, page) and ("
 new = "if False and ("
 tests = ["tests/test_bank_register.py"]
 note = "a picture that cannot be seen passes"
@@ -51536,8 +51536,8 @@ note = "a short year is read as it stands"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "TITLE.match(line) and not sentence"
-new = "not sentence"
+old = "TITLE.match(line) and first.isupper() and not sentence"
+new = "first.isupper() and not sentence"
 tests = ["tests/test_bank_register.py"]
 note = "the perimeter is taken from any line"
 
@@ -51752,8 +51752,8 @@ note = "any address is taken"
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "    _register_address(served)"
-new = "    pass"
+old = "    _register_address(served)\n    root"
+new = "    root"
 tests = ["tests/test_bank_register.py"]
 note = "the address that served is not looked at"
 
@@ -52620,8 +52620,8 @@ note = "a cover not read identifies the company"
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "for line in _lines(\"\" if block.not_read else block.text):"
-new = "for line in _lines(block.text):"
+old = "lines = _lines(\"\" if block.not_read else block.text)"
+new = "lines = _lines(block.text)"
 tests = ["tests/test_bank_register.py"]
 note = "a block not read says the perimeter"
 
@@ -52636,8 +52636,8 @@ note = "a drawing over text is drawn"
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "            if _touches(rect & page.rect, words):"
-new = "            if False:"
+old = "        if not _inside(rect, page.rect) and _touches(rect & page.rect, words):"
+new = "        if False:"
 tests = ["tests/test_bank_register.py"]
 note = "an image that sticks out over text is read"
 
@@ -53261,3 +53261,243 @@ old = '"end": end.isoformat()})'
 new = '"end": ""})'
 tests = ["tests/test_pdf_cli.py"]
 note = 'the row does not say its date'
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if any(one in (\"print\", \"all\") for one in queries):"
+new = "if any(one == \"all\" for one in queries):"
+tests = ["tests/test_bank_register.py"]
+note = "a rule for print is not applied"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if all(one == \"screen\" or one.startswith(\"screen \") for one in queries):"
+new = "    if True:"
+tests = ["tests/test_bank_register.py"]
+note = "a rule under any condition is ignored"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                          if _printed_media(s.get(\"media\") or \"all\"))"
+new = "                          )"
+tests = ["tests/test_bank_register.py"]
+note = "a style sheet for the screen is applied"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if after and not (form and said and"
+new = "if after and not (False and"
+tests = ["tests/test_bank_register.py"]
+note = "another legal form names the company"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "r\"(?: (?P<form>sa|sau|sl|slu|plc|nv)(?P<year> 20\\d\\d)?)?\""
+new = "r\"(?: (?P<form>sa|sau|sl|slu|plc|nv))?(?P<year> \\d+)?\""
+tests = ["tests/test_bank_register.py"]
+note = "a loose number after the name passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            below = ORDINAL.sub(\"\", below)\n"
+new = ""
+tests = ["tests/test_bank_register.py"]
+note = "an ordinal day is no date"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            found += _periods(below)\n"
+new = ""
+tests = ["tests/test_bank_register.py"]
+note = "a month or a financial year is no close"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if \",\" not in line[:m.start()]:"
+new = "        if True:"
+tests = ["tests/test_bank_register.py"]
+note = "the date of a signature is a close"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if not (len(line) <= TITLE_LINE and TITLE.match(line) and first.isupper() and not sentence"
+new = "    if not (len(line) <= TITLE_LINE and TITLE.match(line) and not sentence"
+tests = ["tests/test_bank_register.py"]
+note = "a wrapped sentence is a title"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if any(_dates(line)):\n        return True\n"
+new = "    return True\n"
+tests = ["tests/test_bank_register.py"]
+note = "a title with no date says the perimeter"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if STATEMENT.search(below):\n            return False"
+new = "        if False:\n            return False"
+tests = ["tests/test_bank_register.py"]
+note = "the date of the next title is taken"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            return _words_beside_dates(below) <= WORDS_OF_A_COLUMN"
+new = "            return True"
+tests = ["tests/test_bank_register.py"]
+note = "a date in a sentence dates a title"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            refuse(f\"«{text[:40]}» is covered by something painted over it\")"
+new = "            pass"
+tests = ["tests/test_bank_register.py"]
+note = "a covered figure passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if at > span[\"seqno\"] and"
+new = "if"
+tests = ["tests/test_bank_register.py"]
+note = "what is painted before a text covers it"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            if path and (path.get(\"fill_opacity\") or 0) < LEAST_ALPHA:"
+new = "            if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a transparent fill covers"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                    path[key] *= alpha"
+new = "                    pass"
+tests = ["tests/test_bank_register.py"]
+note = "the opacity of a group is not seen"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if (path.get(\"width\") or 0) <= WIDEST_STROKE / 2 and not light:"
+new = "if not light:"
+tests = ["tests/test_bank_register.py"]
+note = "a wide dark rule over a figure passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if (path.get(\"width\") or 0) <= WIDEST_STROKE / 2 and not light:"
+new = "if (path.get(\"width\") or 0) <= WIDEST_STROKE / 2:"
+tests = ["tests/test_bank_register.py"]
+note = "a white rule over a figure passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        elif kind not in (\"fill-image\", \"fill-shade\", \"fill-imgmask\"):"
+new = "        elif True:"
+tests = ["tests/test_bank_register.py"]
+note = "a picture over a figure passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if _contrast(pixels, _band((x0, y0, x1, y1))) < LEAST_CONTRAST:"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a nearly invisible text passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    least = PARTLY * sum(n for _, n in colours)"
+new = "    least = 0"
+tests = ["tests/test_bank_register.py"]
+note = "the darkest single pixel makes a contrast"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if span[\"size\"] < LEAST_SIZE:"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a tiny text passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    asked = only if only is not None else"
+new = "    asked = None if False else"
+tests = ["tests/test_bank_register.py"]
+note = "every block is printed when some are asked"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if not only or not only <= set(range(1, len(blocks) + 1)):"
+new = "        if not only:"
+tests = ["tests/test_bank_register.py"]
+note = "a block that is not there is asked"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if len(not_read) == len(asked):"
+new = "    if len(not_read) == len(blocks):"
+tests = ["tests/test_bank_register.py"]
+note = "a print of nothing but blocks not read is given"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if not wanted or len(wanted) < len(words):"
+new = "    if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a search with no words"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "and all(one in f\" {_searched(block.text)} \" for one in wanted)]"
+new = "and any(one in f\" {_searched(block.text)} \" for one in wanted)]"
+tests = ["tests/test_bank_register.py"]
+note = "one word of several is enough"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "return _words(re.sub(r\"(?<=\\d)[.,](?=\\d)\", \"\", text))"
+new = "return _words(text)"
+tests = ["tests/test_bank_register.py"]
+note = "a part of a figure is found"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "return line[start:start + CONTEXT].strip()"
+new = "return line"
+tests = ["tests/test_bank_register.py"]
+note = "the line of context is not cut"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "page.insert_text((36, 48), NOT_PRINTED.format(number), fontsize=11)"
+new = "pass"
+tests = ["tests/test_bank_register.py"]
+note = "a page not printed says nothing"
