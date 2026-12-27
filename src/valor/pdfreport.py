@@ -154,6 +154,8 @@ section.summary h2 {{ font: bold 7pt/1.3 {SANS}; letter-spacing: 1.2pt; text-tra
 .mk {{ font-size: 5.5pt; color: {FAINT}; }}
 .fn {{ font-size: 5.5pt; color: {MUTED}; }}
 .nil {{ color: {FAINT}; }}
+.t-ffo tr:has(td:first-child strong) > td {{ font-weight: bold; border-top: 0.9pt solid {ACCENT}; }}
+.t-ffo td .mk, .t-ffo td .fn {{ font-weight: normal; }}
 .figs {{ font-size: 7.8pt; color: {MUTED}; }}
 div.tbl {{ break-inside: avoid; margin: 4pt 0 11pt; }}
 div.keep {{ break-inside: avoid; }}

@@ -87,10 +87,14 @@ def merlin_entries():
     ]
 
 
-def merlin(*, kind=OWNER, without=(), add=(), raw=MERLIN_RAW, lines=()):
-    """The grid of Merlin less the entries ``without`` names as (measure, year) and the lines of ``lines``."""
+NO_MINORITIES = {"minorities_bs": {2025: 0}}
+
+
+def merlin(*, kind=OWNER, without=(), add=(), raw=MERLIN_RAW, lines=(), add_lines=None):
+    """The grid of Merlin less the entries ``without`` names as (measure, year) and the lines of ``lines``,
+    with the lines of ``add_lines``."""
     entries = [e for e in merlin_entries() if (e["measure"], e["fiscal_year"]) not in without]
-    facts = facts_of({k: v for k, v in MERLIN_LINES.items() if k not in lines})
+    facts = facts_of({**{k: v for k, v in MERLIN_LINES.items() if k not in lines}, **(add_lines or {})})
     return Grid(facts, kind=kind, printed=printed(*entries, *add), raw=raw)
 
 
@@ -139,12 +143,77 @@ def test_the_yield_of_an_owner_is_over_the_value_less_the_joint_ventures():
 
 def test_distributions_without_the_record():
     without = [("shareholder_distributions", 2025)]
-    g = merlin(without=without, raw={"2025": {OTHER_DISTRIBUTIONS: "-113065000"}})
+    g = merlin(without=without, raw={"2025": {OTHER_DISTRIBUTIONS: "-113065000"}}, add_lines=NO_MINORITIES)
     gap(re_.distributions(g, 2025), "other_distributions_tagged:PaymentsOfOtherEquityInstruments")
     assert re_.payout_epra(g, 2025).value is None
-    assert re_.distributions(merlin(without=without), 2025).value == D(123_316_000)
-    found = re_.distributions(merlin(without=without, lines=["dividends_paid"]), 2025)
+    assert re_.distributions(merlin(without=without, add_lines=NO_MINORITIES), 2025).value == D(123_316_000)
+    unpaid = merlin(without=without, lines=["dividends_paid"], add_lines=NO_MINORITIES)
+    found = re_.distributions(unpaid, 2025)
     assert found.value is None and "dividends_paid@2025" in found.reason, found
+
+
+MINORITIES_SHOWN_NONE = [
+    {"minorities_bs": {2025: 0}, "total_equity": {2025: 8_000_000_000}},
+    {"total_equity": {2025: 8_000_000_000}, "equity_attrib": {2025: 8_000_000_000}},
+    {"net_profit": {2025: 786_129_000}, "net_profit_attrib": {2025: 786_129_000}},
+    # apart by the rounding of the filer
+    {"minorities_bs": {2025: 0}, "net_profit": {2025: 786_000_000},
+     "net_profit_attrib": {2025: 786_129_000}},
+]
+MINORITIES_HELD_OR_UNKNOWN = [
+    {},  # nothing says whether there are any
+    {"total_equity": {2025: 8_000_000_000}},
+    {"net_profit": {2025: 786_129_000}},
+    {"net_profit": {2025: 796_000_000}, "net_profit_attrib": {2025: 786_129_000}},
+    # bought out during the year: none at the close, and a profit of theirs
+    {"minorities_bs": {2025: 0}, "net_profit": {2025: 796_000_000},
+     "net_profit_attrib": {2025: 786_129_000}},
+    {"minorities_bs": {2025: 1_000_000}, "total_equity": {2025: 8_000_000_000}},  # under 5 %, but not none
+    {"total_equity": {2025: 8_000_000_000}, "equity_attrib": {2025: 5_000_000_000}},
+]
+
+
+def test_two_profits_the_accounts_do_not_tag_are_not_two_equal_profits():
+    g = merlin(without=[("shareholder_distributions", 2025)], lines=("net_profit", "net_profit_attrib"))
+    assert g.v("net_profit", 2025).value is None and g.v("net_profit_attrib", 2025).value is None
+    gap(re_.distributions(g, 2025), "dividends_may_hold_minorities")
+
+
+@pytest.mark.parametrize("shown", MINORITIES_SHOWN_NONE)
+def test_the_dividends_stand_for_the_distributions_where_there_are_no_minorities(shown):
+    g = merlin(without=[("shareholder_distributions", 2025)], add_lines=shown)
+    assert re_.distributions(g, 2025).value == D(123_316_000)
+
+
+@pytest.mark.parametrize("shown", MINORITIES_HELD_OR_UNKNOWN)
+def test_the_dividends_paid_may_hold_those_of_the_minorities(shown):
+    g = merlin(without=[("shareholder_distributions", 2025)], add_lines=shown)
+    gap(re_.distributions(g, 2025), "dividends_may_hold_minorities")
+    gap(re_.payout_epra(g, 2025), "missing_input:distributions@2025(dividends_may_hold_minorities)")
+    assert reasons.cell_text("dividends_may_hold_minorities")[0] == (
+        "los dividendos pagados pueden incluir los de los socios minoritarios: sin la cifra copiada del "
+        "informe, el reparto a los accionistas de la matriz saldría de más")
+    # the figure of the report wins whatever the balance says
+    assert re_.distributions(merlin(add_lines=shown), 2025).value == D(236_000_000)
+
+
+@pytest.mark.parametrize("closes", [
+    {"minorities_bs": {2024: 1, 2025: 0}},
+    {"minorities_bs": {2025: 0}, "total_equity": {2024: 8_000_000_000},
+     "equity_attrib": {2024: 7_000_000_000}}])
+def test_the_dividends_may_hold_those_of_minorities_of_the_close_before(closes):
+    g = merlin(without=[("shareholder_distributions", 2025)], add_lines=closes)
+    gap(re_.distributions(g, 2025), "dividends_may_hold_minorities")
+    assert re_.distributions(merlin(add_lines=closes), 2025).value == D(236_000_000)
+
+
+@pytest.mark.parametrize("closes", [
+    {"minorities_bs": {2024: 0, 2025: 0}},
+    {"minorities_bs": {2025: 0}, "total_equity": {2024: 8_000_000_000}},  # the close before does not say
+    {"minorities_bs": {2025: 0}}])
+def test_a_close_before_with_no_minorities_or_not_saying_asks_nothing_more(closes):
+    g = merlin(without=[("shareholder_distributions", 2025)], add_lines=closes)
+    assert re_.distributions(g, 2025).value == D(123_316_000)
 
 
 # ---------------------------------------------------------------- a gap in any term is a gap
@@ -263,9 +332,9 @@ def analysed(insur, kind, entries=INSUR_ENTRIES):
     return analyse(of_kind(stored, kind, entries), facts, None, FxBook({}), today=TODAY)
 
 
-def insur_grid(insur, kind=MIXED, without=()):
+def insur_grid(insur, kind=MIXED, without=(), add=()):
     stored, facts = insur
-    entries = [e for e in INSUR_ENTRIES if (e["measure"], e["fiscal_year"]) not in without]
+    entries = [*(e for e in INSUR_ENTRIES if (e["measure"], e["fiscal_year"]) not in without), *add]
     return Grid(facts, kind=kind, printed=printed(*entries), raw=stored.detail["real_estate"])
 
 
@@ -289,7 +358,10 @@ def test_the_figures_of_insur_that_are_of_one_year(insur):
     percent(re_.development_return(g, 2025), "14.7")
     percent(re_.diluted_shares_growth(g, 2025), "-0.4")
     assert re_.diluted_shares_growth(g, 2025).detail == {"first_year": 2023, "last_year": 2025}
-    thousands(re_.distributions(g, 2025), 10_208)
+    # Insur has minorities: the 10,208 of dividends paid may hold theirs, until the report's figure is copied
+    gap(re_.distributions(g, 2025), "dividends_may_hold_minorities")
+    record = entry("shareholder_distributions", 2025, 10_208)
+    thousands(re_.distributions(insur_grid(insur, add=[record]), 2025), 10_208)
 
 
 def test_a_missing_year_of_shares_in_the_middle_does_not_matter(insur):
@@ -338,7 +410,7 @@ def test_the_analysis_carries_the_block_of_a_company_of_real_estate(insur):
     assert list(block["market"]) == ["price_nav", "operating_yield"]
     thousands_of = block["series"]["property_operating_result"]["2025"]["value"] / 1000
     assert thousands_of == D(34_058)
-    assert block["series"]["distributions"]["2025"]["value"] == D(10_208_000)
+    assert block["series"]["distributions"]["2025"]["reason"] == "dividends_may_hold_minorities"
     assert block["market"]["operating_yield"]["reason"] == "mixed_company"
     assert "quote_not_stored" in block["market"]["price_nav"]["reason"]
 

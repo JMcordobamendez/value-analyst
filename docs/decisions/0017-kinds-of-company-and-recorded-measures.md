@@ -17,7 +17,7 @@ Date: 2026-12-23 (phase 1: European property companies). Spec:
    tags and says the difference; a figure that reads in two ways is refused. A measure not recorded is a gap with
    its reason, never a zero and never a proxy.
 4. **The first page of a property company leads with the property**: value, debt over value, what the rents pay,
-   net asset value per share. No FCF yield, ROCE or FFO.
+   net asset value per share. No FCF yield, ROCE or FFO. (The FFO: amended on 2026-12-27, below.)
 5. **Phase 1 accepts a developer only when it also owns property**; alone it answers `kind_not_ready`.
 
 ## Left out, and why
@@ -25,8 +25,24 @@ Date: 2026-12-23 (phase 1: European property companies). Spec:
 - A NAV or a portfolio value at a yield of the engine's own, an NOI, and a profit at a mid-cycle margin: each is an
   opinion of the engine that would print as a fact.
 - FFO computed by the engine: there is no single definition, and under IFRS with fair value it is not needed.
+  (Amended on 2026-12-27, below.)
 - New chart lines and debt lines for property: recorded figures are right where the tags are not, and a new line
   would add a row to the report of companies that are not property companies.
 - Proportional consolidation and land banks by site: the engine does not rebuild the accounts.
 - Mortgage REITs, agencies, funds, hotel and care operators: other businesses, out of scope.
 - US property companies, pure developers and comparison: later phases, listed in `docs/PENDIENTES.md`.
+
+## Amendment, 2026-12-27: the FFO of a property owner
+
+Spec: `docs/superpowers/specs/2026-12-27-ffo-design.md`. The engine computes an FFO for European property companies:
+up from the attributable profit, it takes off what is not the year's rents, costs, interest or tax. The tax and the
+minorities' share **of what is removed** are terms of their own, each recorded from its page or recorded as absent; a
+term that is missing is a gap, never zero, and no partial sum is shown. It is set beside the EPRA Earnings and beside
+the company's own figure (`company_ffo`). It changes two things above:
+
+- **Point 4.** The first page of an owner that does not develop shows «Precio / FFO, calculado» and «Reparto / FFO,
+  calculado». A mixed company gets the table under another name, with the development inside, no multiple and no
+  page that says FFO. There is still no FCF yield or ROCE.
+- **«Left out».** The engine's FFO no longer stands there. The objection to taking a gross revaluation off a net
+  profit still holds, and is why the tax and the minorities are asked for. US property companies are still a later
+  phase.

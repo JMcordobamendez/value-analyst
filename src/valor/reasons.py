@@ -353,6 +353,9 @@ FAMILIES: tuple[Family, ...] = (
     _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
+    _gap("dividends_may_hold_minorities", "los dividendos pagados pueden incluir los de los socios "
+         "minoritarios: sin la cifra copiada del informe, el reparto a los accionistas de la matriz saldría "
+         "de más"),
     _gap("average_debt_cost_printed", "la empresa imprime su coste medio de la deuda: se usa ese"),
     _gap("not_mixed_company", "solo se calcula en una empresa que alquila y además promueve"),
     _gap("mixed_company", "en una empresa que además promueve, el resultado del conjunto no se compara con "
@@ -368,6 +371,8 @@ FAMILIES: tuple[Family, ...] = (
          "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),
     _gap("minority_property_not_recorded", "los socios minoritarios tienen más del 5 % del patrimonio (o no "
          "puede decirse cuánto): falta copiar «Inmuebles que corresponden a los socios minoritarios»"),
+    _gap("trading_margin_twice", "el margen de los edificios vendidos está copiado de dos formas, entero y "
+         "como ventas y coste: hay que quitar una"),
     _gap("minority_property_not_below_property", "lo que corresponde a los socios minoritarios no es menos "
          "que todos los inmuebles: no significativa"),
     _gap("nav_scale_against_shares", "el valor neto total entre el valor por acción da un número de "
@@ -413,6 +418,13 @@ FAMILIES: tuple[Family, ...] = (
     _note("total_leases_differ_from_tags",
           "el total de arrendamientos anotado y las líneas de arrendamiento etiquetadas no coinciden",
           shown=False),
+    _note("ffo_minorities_in_parent", "los socios minoritarios no pasan del 5 % del patrimonio: todo el "
+          "ajuste se carga a la matriz"),
+    _note("ffo_no_associates", "las participadas están a cero al cierre y las cuentas no etiquetan ningún "
+          "resultado suyo distinto de cero en el año: no se pide el ajuste de los negocios conjuntos",
+          shown=False),
+    _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
+          "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
     _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
@@ -546,6 +558,28 @@ DERIVED_NAMES_ES = {
     "development_one_off_sales": "Ventas extraordinarias de la promoción",
     "development_inventory": "Existencias de promoción", "nav": "Valor neto de los activos",
     "diluted_shares": "Acciones diluidas",
+    # from the profit to the FFO: the figures recorded for it and what the engine makes of them
+    "ffo_impairments": "Deterioros y cambios de valor que no son de inversiones inmobiliarias",
+    "financial_value_change": "Cambios de valor de instrumentos financieros y coste de cancelar deuda",
+    "tax_on_adjustments": "Impuestos ligados a las partidas que no son del año",
+    "jv_adjustments": "Las mismas partidas dentro de los negocios conjuntos",
+    "minority_adjustments": "Parte de los socios minoritarios en esas partidas",
+    "hybrid_coupon": "Cupón de los híbridos contabilizado en el patrimonio",
+    "trading_margin": "Margen de los edificios vendidos desde existencias (o sus ventas y su coste)",
+    "trading_sales": "Ventas de edificios que estaban en existencias",
+    "trading_cost": "Coste de los edificios vendidos desde existencias",
+    "company_ffo": "Resultado recurrente según la empresa",
+    "ffo": "Beneficio sin tasaciones ni ventas",
+    "ffo_per_share": "Beneficio sin tasaciones ni ventas, por acción",
+    "ffo_calculated": "FFO, calculado",  # an owner's, under its multiples
+    "ffo_tax_inside": "Impuesto sobre beneficios que queda dentro",
+    "vs_epra": "Diferencia con el beneficio EPRA",
+    "vs_epra_pct": "Diferencia con el beneficio EPRA, en porcentaje",
+    "vs_company": "Diferencia con la cifra de la empresa",
+    "vs_company_pct": "Diferencia con la cifra de la empresa, en porcentaje",
+    "company_over_epra": "Lo que la empresa añade a su beneficio EPRA",
+    "price_ffo": "Precio / beneficio sin tasaciones ni ventas",
+    "payout_ffo": "Reparto / beneficio sin tasaciones ni ventas",
     # the figures of the averages, of the twelve months and of the prior period (latest.py, returns.py)
     "average_capital_employed": "Capital empleado medio",
     "average_equity_attrib": "Patrimonio medio atribuido a la dominante",
@@ -743,6 +777,10 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
     if found := _NON_CONTIGUOUS.match(code):
         holes = found[1].replace(" ", "").replace(",", ", ")
         return f"faltan años en mitad de la ventana: {holes}", ()
+    if code.startswith("ffo_minorities_in_parent:"):
+        share = percent_of_share(code.split(":", 1)[1])
+        return (f"los socios minoritarios tienen el {share} del patrimonio, no más del 5 %: todo el ajuste "
+                "se carga a la matriz"), ()
     if found := _DENOMINATOR.match(code):
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
