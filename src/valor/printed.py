@@ -26,7 +26,7 @@ from valor.calc import Grid
 from valor.calc import signed as signed  # its callers import it from here
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
-from valor.metrics.blocks import tagged_debt
+from valor.metrics.blocks import LEASE_LINES, tagged_debt
 from valor.model import Fact, Source
 from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
@@ -165,6 +165,7 @@ class PrintedMeasure:
 
 
 CHECK_TOLERANCE = Decimal("0.005")
+LEASE_TAG_TOLERANCE = Decimal("0.01")
 FAIR_VALUE_TAG = "ifrs-full:GainsLossesOnFairValueAdjustmentInvestmentProperty"
 
 
@@ -176,6 +177,10 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
         tagged = tagged_debt(g, year)
         if tagged is not None and signed(entry) < tagged * (1 - CHECK_TOLERANCE):
             found.append("total_debt_below_tags")
+    if entry["measure"] == "total_leases" and "at_most" not in entry:
+        tagged = [v for line in LEASE_LINES if (v := g.v(line, year).value) is not None]
+        if tagged and abs(signed(entry) - sum(tagged)) > sum(tagged) * LEASE_TAG_TOLERANCE:
+            found.append("total_leases_differ_from_tags")
     if entry["measure"] == "fair_value_change" and (raw := g.raw.get(year, {}).get(FAIR_VALUE_TAG)):
         tag, value = Decimal(raw), signed(entry)
         if tag * value < 0:
@@ -460,6 +465,8 @@ def add_printed_measure(
                                       "record the figure in the reporting currency")
     if effect != "absent":
         total = Decimal(0) if zero else _value(found, figures)
+    if zero:  # the page says there are none and prints no figure
+        figures = [Part(None, page, None)]
 
     after = None
     if later is not None:
@@ -512,7 +519,7 @@ def add_printed_measure(
                                           f"the passage of the event does not print {after.until}")
         if definition is not None:
             check_quotes([definition], BACKS)
-            _check_definition(definition, quotes, [f.figure for f in figures])
+            _check_definition(definition, quotes, [f.figure for f in figures if f.figure is not None])
             check_on_page(pdf, definition_page, [definition], BACKS)
 
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:

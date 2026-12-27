@@ -432,6 +432,8 @@ def leases(g: Grid, y: int) -> Val:
         return missing(f"leases@{y}", "no_balance_sheet_figures")
     if (unread := unread_leases(g, y)) is not None:
         return unread
+    if entry is not None and _leases_untagged(g, y):  # an at-most record: there are leases, not how much
+        return missing(f"leases@{y}", TOTAL_LEASES_NO_AMOUNT)
     current, noncurrent = g.opt("lease_current", y), g.opt("lease_noncurrent", y)
     if leases_inside_debt(g, y):
         return calc(f"leases@{y}", lambda cur, non: Decimal(0), current, noncurrent,

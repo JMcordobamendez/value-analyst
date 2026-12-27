@@ -40912,3 +40912,51 @@ old = "if \"at_most\" in entry:  # the line only bounds it: no reader may print 
 new = "if False:"
 tests = ["tests/test_total_leases.py"]
 note = "a line that only bounds the leases is printed and quoted as a zero"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/metrics/blocks.py"
+old = "if entry is not None and _leases_untagged(g, y):"
+new = "if False:"
+tests = ["tests/test_total_leases.py"]
+note = "leases of no known amount read as zero where no sign shows them"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/printed.py"
+old = "if zero:  # the page says there are none and prints no figure"
+new = "if False:"
+tests = ["tests/test_total_leases.py"]
+note = "a zero stored as a figure the page prints"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/printed.py"
+old = "found.append(\"total_leases_differ_from_tags\")"
+new = "pass"
+tests = ["tests/test_total_leases.py"]
+note = "recorded leases that contradict the tags are not said"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/latest.py"
+old = "printed = {SYNTHETIC_YEAR: {blocks.TOTAL_LEASES: record}} if record else None"
+new = "printed = None"
+tests = ["tests/test_total_leases.py"]
+note = "a silent interim after recorded leases shows none"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/latest.py"
+old = "elif found.reason == blocks.TOTAL_LEASES_NO_AMOUNT:"
+new = "elif False:"
+tests = ["tests/test_total_leases.py"]
+note = "a silent interim after leases of no known amount shows none"
+
+[[mutation]]
+task = "sotp-1"
+file = "src/valor/latest.py"
+old = "blocks.unread_leases(annual, SYNTHETIC_YEAR)) and found.value is None:"
+new = "blocks.unread_leases(annual, SYNTHETIC_YEAR)):"
+tests = ["tests/test_total_leases.py"]
+note = "the signs of the annual close override its record"

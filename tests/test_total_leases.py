@@ -3,22 +3,28 @@ passage, and ``--at-most`` with the line that holds them."""
 
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
-from metric_support import facts_of
+from metric_support import C, facts_of
 from pdf_support import make_pdf
 from realestate_support import entry, printed
 from test_interrogation_real_estate import done, insur_store, report_run
+from test_latest import BALANCE, annual, company, quote, run
+from test_latest import TODAY as QUOTE_DAY
 from test_printed import LEI, TODAY, TOTAL, facts, page
 from test_printed import PAGES as ANNUAL_PAGES
 from test_realestate import INSUR_LEI
 
 from valor.calc import Grid
+from valor.debtsigns import LEASE_KEY
+from valor.fx import FxBook
 from valor.interrogation import _listed
+from valor.metrics import market as mk
 from valor.metrics.blocks import leases
 from valor.metrics.real_estate import recorded_figures
 from valor.model import Source
-from valor.printed import PrintedMeasureError, add_printed_measure, catalogue
+from valor.printed import PrintedMeasureError, add_printed_measure, catalogue, cross_checks
 from valor.reasons import cell_sentence
 from valor.references import RefError, resolve
 from valor.report import printed_tables
@@ -189,3 +195,146 @@ def test_a_general_company_records_at_most_by_command_and_the_run_lists_it(tmp_p
     shown = done(tmp_path, "metrics", INSUR_LEI)["recorded"]["total_leases"]["2025"]
     assert shown["value"] is None and shown["entry"]["at_most"] == "4967543000"
     assert "solo se imprime la línea que los contiene" in cell_sentence(shown["reason"])
+
+
+# ---- an at-most record says there are leases, of no known amount ----------------------------------
+
+SIGNS = [{"concept": "ifrs-full:RightofuseAssets", "value": "500", "kind": "asset"}]
+BOUNDED = {**entry("total_leases", 2025, value="0"), "at_most": "314000000"}
+
+
+def signed_line(year):
+    return {year: C(None, detail={LEASE_KEY: SIGNS})}
+
+
+def test_an_at_most_record_over_untagged_lines_is_a_gap_never_a_zero():
+    found = leases(grid([BOUNDED], lt_debt=[10]), 2025)
+    assert (found.value, found.reason) == (None, "total_leases_no_own_amount")
+
+
+def test_the_gaps_that_say_more_come_before_that_of_an_at_most_record():
+    lines = {"lease_noncurrent": signed_line(2025), "lt_debt": {2025: 10}}
+    signs = Grid(facts_of(lines), printed=printed(BOUNDED))
+    assert "lease_liabilities_not_tagged" in leases(signs, 2025).reason
+    empty = grid([BOUNDED], lt_debt=[None], total_assets=[None])
+    assert leases(empty, 2025).reason == "no_balance_sheet_figures"
+
+
+def test_the_ev_with_leases_of_an_at_most_record_is_a_gap():
+    sheet = {line: [value] for line, value in BALANCE.items()}
+    g = grid([BOUNDED], **sheet)
+    m = mk.build_market(company(), quote(), FxBook({}), QUOTE_DAY)
+    assert mk.adjusted_ev(g, 2025, m).value is not None
+    found = mk.ev_with_leases(g, 2025, m)
+    assert found.value is None and "total_leases_no_own_amount" in found.reason
+
+
+# ---- a recorded zero prints no figure -------------------------------------------------------------
+
+
+def test_a_zero_has_no_printed_figure(store, pdf):
+    row = add(store, pdf, value="0", scale="units", page=2, quotes=[NONE_SAID])
+    assert [(p.figure, p.page, p.scale) for p in row.printed] == [(None, 2, None)]
+    held = row.as_entry()
+    analysis = {"real_estate": {"mixed": False}, "currency": "EUR",
+                "recorded": recorded_figures(grid([held]), printed(held), [2025])}
+    (table,) = printed_tables(analysis).values()
+    (line,) = [x for x in table.splitlines() if x.startswith("| Pasivos por arrendamiento")]
+    assert [cell.strip() for cell in line.split("|")][4] == "—"  # «En el informe»
+
+
+def test_a_zero_may_carry_a_definition(store, pdf):
+    said = "No right of use asset is held by the group at all"
+    row = add(store, pdf, value="0", scale="units", page=2, quotes=[NONE_SAID], definition=said,
+              definition_page=2)
+    assert row.definition == said
+
+
+# ---- the record against the tagged lines ----------------------------------------------------------
+
+DIFFERS = ["total_leases_differ_from_tags"]
+
+
+@pytest.mark.parametrize("value, codes", [
+    ("3000", []), ("3030", []), ("2970", []), ("3031", DIFFERS), ("2969", DIFFERS), ("0", DIFFERS)])
+def test_a_record_that_contradicts_the_tagged_lease_lines_is_said(value, codes):
+    held = entry("total_leases", 2025, value=value)
+    g = grid([held], lease_current=[1000], lease_noncurrent=[2000])
+    assert cross_checks(held, g) == codes
+    assert recorded_figures(g, printed(held), [2025])["total_leases"]["2025"]["checks"] == codes
+
+
+def test_nothing_tagged_and_an_at_most_record_are_compared_with_nothing():
+    zero = entry("total_leases", 2025, value="0")
+    assert cross_checks(zero, grid([zero], lt_debt=[10])) == []
+    assert cross_checks(zero, grid([zero], lease_current=[0], lease_noncurrent=[0])) == []
+    assert cross_checks(BOUNDED, grid([BOUNDED], lease_noncurrent=[2000])) == []
+    assert "no coinciden" in cell_sentence(DIFFERS[0])
+
+
+# ---- a silent interim balance sheet after a recorded year ----------------------------------------
+
+
+def interim_market(record, *, signs=False, sheet=None):
+    """The interim market of a company whose last year, 2021, tags no lease line and has ``record``."""
+    yearly = annual()
+    if signs:
+        yearly += facts_of({"lease_noncurrent": signed_line(2021)})
+    comp = company(printed_measures=printed(record))
+    return run(yearly=yearly, comp=comp, sheet=sheet)["market"]
+
+
+def of_2021(value="500", **more):
+    return {**entry("total_leases", 2021, value=value), **more}
+
+
+@pytest.mark.parametrize("record, signs, why", [
+    (of_2021(), False, "lease_untagged_in_interim"),
+    (of_2021(), True, "lease_untagged_in_interim"),
+    (of_2021("0", at_most="314000000"), False, "total_leases_no_own_amount"),
+    (of_2021("0", at_most="314000000"), True, "lease_liabilities_not_tagged")],
+    ids=["amount", "amount-with-signs", "at-most", "at-most-with-signs"])
+def test_a_silent_interim_keeps_the_lease_gap_of_a_recorded_year(record, signs, why):
+    market = interim_market(record, signs=signs)
+    assert market["adjusted_ev"]["value"] is not None, market
+    found = market["ev_with_leases"]
+    assert found["value"] is None and why in found["reason"], found
+
+
+@pytest.mark.parametrize("record, signs", [
+    (of_2021("0"), False), (of_2021("0"), True), ({**of_2021(), "fiscal_year": 2020}, False)],
+    ids=["zero", "zero-with-signs", "another-year"])
+def test_a_silent_interim_stays_at_zero_after_a_recorded_zero_or_another_year(record, signs):
+    market = interim_market(record, signs=signs)
+    assert market["ev_with_leases"]["value"] == market["adjusted_ev"]["value"] is not None, market
+
+
+def test_an_interim_with_its_lease_lines_keeps_them_over_the_record():
+    market = interim_market(of_2021(), sheet={**BALANCE, "lease_noncurrent": 40})
+    assert market["ev_with_leases"]["value"] is not None, market
+
+
+# ---- what the guide and the auditors are told ------------------------------------------------------
+
+PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
+
+
+def flat(path):
+    return " ".join((PLUGIN / path).read_text(encoding="utf-8").split())
+
+
+def test_the_guide_says_what_the_debt_line_holds_and_what_an_ordinary_company_records():
+    guide = flat("skills/value-analyst/references/printed-measures.md")
+    for words in ("nor inside the debt the engine reads",
+                  "record `total_debt` without them",
+                  "An ordinary company records only `total_debt` and `total_leases`",
+                  "`total_leases_differ_from_tags`"):
+        assert words in guide, words
+
+
+@pytest.mark.parametrize("model", ["sonnet", "opus", "fable"])
+def test_the_auditors_know_the_two_records_with_no_amount_on_the_page(model):
+    body = flat(f"agents/value-auditor-{model}.md")
+    assert ("A `total_leases` of zero prints no figure: does its passage say that there are none?") in body
+    assert ("One with `at_most` has no amount of its own: does the page print that line, and does the note "
+            "keep from giving that figure as the leases?") in body

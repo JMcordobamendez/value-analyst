@@ -162,7 +162,9 @@ A group of printed measures (`printed_measures`) is one question for all the ent
 entry cites is in `sources/printed-measure-<id>.txt` (its `text_path`). Go through **every** measure of the
 group, and name in the text of your question, by its name (and its year in words), each one that fails: is
 the page of this company, consolidated, and of this year? does it print this figure under this name, in this
-unit? is the definition quoted the one that applies? if it has parts, are they all of it, and is none counted
+unit? A `total_leases` of zero prints no figure: does its passage say that there are none? One with `at_most`
+has no amount of its own: does the page print that line, and does the note keep from giving that figure as the
+leases? is the definition quoted the one that applies? if it has parts, are they all of it, and is none counted
 twice? does the same report print another value for it, and does the note say so? For the three items of the
 operating result: did it raise the result or lower it, and is an «absent» really outside it? For the net
 asset value: is the basis the one the page describes, and is the appraiser the one that signed? does the

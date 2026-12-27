@@ -378,6 +378,9 @@ FAMILIES: tuple[Family, ...] = (
     _gap("price_leaves_no_property", "el descuento es mayor que todo el valor de los inmuebles: no "
          "significativa"),
     _note("printed_measure", "cifra copiada del informe anual"),
+    _note("total_leases_differ_from_tags",
+          "el total de arrendamientos anotado y las líneas de arrendamiento etiquetadas no coinciden",
+          shown=False),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
     _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
