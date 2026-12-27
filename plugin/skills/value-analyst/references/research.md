@@ -104,6 +104,8 @@ The keys and their values (`valor.judgements.KEYS`):
   `desfavorable`, `mixta`, `no_lo_se`.
 - `partes.valoracion` (a run with parts only): `favorable`, `desfavorable`, `mixta`, `no_lo_se`. With parts,
   `limite.financiera_cautiva` is compulsory too and agrees with the answer given to `valor group-part`.
+- `banca.provisiones` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`) and `banca.depositos` (`estables`,
+  `mixtos`, `volatiles`, `no_lo_se`): the two of a bank's note and of no other.
 - `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
   leverage and EV; read in the segment note of the annual report, an A source).
 
