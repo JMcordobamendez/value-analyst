@@ -215,6 +215,8 @@ Tryg's return on equity (14.1 % without the 1,655 of hybrid capital) has no test
 
 **Cloud session:** yes.
 
+**As built:** `origin/claude/insurers-task-1` (`200b0b8`): one report for each year, the newest; a record with its page proves the sign of the reinsurance and wins over the tag. Where this text and the branch differ, the branch wins.
+
 **Files**
 
 - Create: `src/valor/insurer.py`
@@ -1649,6 +1651,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Cloud session:** yes.
 
+**As built:** `origin/claude/insurers-task-4` (`b29e391`): the refusal also covers split statements, more labels, rechecks and fetches, and is lifted with `--kind general` and its reason. Where this text and the branch differ, the branch wins.
+
 **Files**
 
 - Modify: `plugin/skills/value-analyst/contract.toml`
@@ -2806,6 +2810,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Cloud session:** yes.
 
+**Base:** Tasks 1–6 on the base of «The base of Tasks 2, 3, 5 and 6»; the diffs of Tasks 7 to 9b were taken from that tree.
+
 **Files**
 
 - Modify: `src/valor/metrics/insurer.py`
@@ -2957,7 +2963,7 @@ def test_the_two_parts_against_the_combined_ratio_within_what_the_three_round(ex
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_equity.py` — expected: `11 failed`
+Run: `$T tests/test_insurer_equity.py` — expected: `14 failed`
 
 - [ ] **Step 3: implement**
 
@@ -2976,7 +2982,7 @@ Modify `src/valor/metrics/insurer.py`:
  
  FIRST = filed.FIRST_COMPARABLE_YEAR
  UNPROVED = "underwriting_result_unproved"
-@@ -254,3 +255,181 @@ def investment_yield(g: Grid, y: int) -> Val:
+@@ -263,3 +264,181 @@ def investment_yield(g: Grid, y: int) -> Val:
                  _recorded(g, "investment_result", y),
                  _mean(g, f"invested_assets_mean@{y}", y, lambda year: _recorded(g, "invested_assets", year),
                        ("investment_yield",)))
@@ -3162,7 +3168,7 @@ Modify `src/valor/metrics/insurer.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_equity.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_equity.py && .venv/bin/ruff check src tests` — expected: `14 passed`, `All checks passed!`
 
 - [ ] **Step 5: mutation rows** (`--task ins-7`)
 
@@ -3249,12 +3255,13 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 - Modify: `src/valor/cli.py`
 - Modify: `src/valor/metrics/insurer.py`
 - Test: `tests/test_insurer_check.py` (new)
+- Test: `tests/test_kind_cli.py`
 - Test: `tests/test_kind_pending.py`
 
 **Interfaces**
 
-- Consumes: Task 7; `cli.KIND_CHECKS`, `cli._facts`, `cli.CliError`.
-- Produces: `acceptance(g) -> (missing: list[str], refusal: (code, message, extra) | None)`; `cli.KIND_CHECKS["insurer"]`. Refusals: `kind_refused` `insurer_mixed` (under 50 % of all liabilities), `kind_not_ready` (under 90 % under the PAA). The lines of the check are the spec's: total liabilities, insurance liabilities, PAA liabilities. Every other figure left out is a gap, not a block.
+- Consumes: Task 7; `cli.KIND_CHECKS` (on the base it is `kinds.KIND_CHECKS`, an empty table that each plan fills), `cli._facts`, `cli.CliError`.
+- Produces: `acceptance(g) -> (missing: list[str], refusal: (code, message, extra) | None)`; `cli.KIND_CHECKS[kinds.INSURER] = _check_insurer`, added under the base's line, which stays. The tests of the base that ask a candidate with no check of its own (`tests/test_kind_pending.py`, `tests/test_kind_cli.py`) now take the check out first. Refusals: `kind_refused` `insurer_mixed` (under 50 % of all liabilities), `kind_not_ready` (under 90 % under the PAA). The lines of the check are the spec's: total liabilities, insurance liabilities, PAA liabilities. Every other figure left out is a gap, not a block.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -3321,13 +3328,26 @@ def test_the_command_names_what_is_missing(capsys, tmp_path, monkeypatch):
     assert fetch(capsys, root, "insurer")[0] == 0
     code, out = run(capsys, root, "metrics", LEI)
     assert (code, out["error"]) == (1, "insurer_check_pending"), out
-    assert out["message"].endswith(f"{PAA}."), out["message"]
+    assert f"{PAA}. Si no es una aseguradora" in out["message"], out["message"]
+```
+
+Modify `tests/test_kind_cli.py`:
+
+```diff
+@@ -99,6 +99,7 @@ def test_a_bank_stays_out_of_scope_with_and_without_the_kind(capsys, tmp_path, o
+ @pytest.mark.parametrize("kind", ["bank", "insurer"])
+ def test_an_open_financial_kind_is_stored_as_a_candidate_and_kept(capsys, tmp_path, monkeypatch, kind):
+     monkeypatch.setattr(kinds, "NOT_READY", frozenset())
++    monkeypatch.delitem(cli.KIND_CHECKS, kind, raising=False)  # as a kind with no check of its own
+     property_company(tmp_path, owned=5, inventories=0)
+     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 12: it lends")
+     assert code == 0, out
 ```
 
 Modify `tests/test_kind_pending.py`:
 
 ```diff
-@@ -28,8 +28,9 @@ def candidate(request, capsys, tmp_path, monkeypatch):
+@@ -31,8 +31,9 @@ def candidate(request, capsys, tmp_path, monkeypatch):
  
  
  @pytest.mark.parametrize("command", FIGURES, ids=lambda command: command[0])
@@ -3337,19 +3357,19 @@ Modify `tests/test_kind_pending.py`:
 +    monkeypatch.delitem(cli.KIND_CHECKS, kind, raising=False)  # a kind with no check of its own yet
      code, out = run(capsys, root, *command)
      assert (code, out["error"]) == (1, f"{kind}_check_pending"), out
-     assert out["message"] == (
+     found = kinds.spec(kind)
 ```
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_check.py` — expected: the new refusals fail (6 on the trial copy)
+Run: `$T tests/test_insurer_check.py` — expected: `6 failed`
 
 - [ ] **Step 3: implement**
 
 Modify `src/valor/cli.py`:
 
 ```diff
-@@ -69,6 +69,7 @@ from valor.metrics.blocks import (
+@@ -72,6 +72,7 @@ from valor.metrics.blocks import (
      unread_concepts,
  )
  from valor.metrics.graham import MIN_REVENUE_EUR, graham
@@ -3357,11 +3377,10 @@ Modify `src/valor/cli.py`:
  from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, RESTATED_BASIS, Fact, Flag, Source
  from valor.normalise import NormaliseError
  from valor.notecheck import CHECK_FORMAT, check_note, note_hash
-@@ -581,7 +582,20 @@ def _analysable(ctx: Context, ref: str) -> Company:
+@@ -590,6 +591,22 @@ def _analysable(ctx: Context, ref: str) -> Company:
+ KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = kinds.KIND_CHECKS
  
- # What a candidate bank or insurer still has to answer: the plan of each kind puts its check here. It takes
- # the company as ``_analysable`` gives it and says what is missing, in Spanish; nothing missing accepts it.
--KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = {}
+ 
 +def _check_insurer(ctx: Context, company: Company) -> list[str]:
 +    """The acceptance test of an insurer: what is missing, or its refusal as the error it is."""
 +    detail = company.detail or {}
@@ -3375,16 +3394,18 @@ Modify `src/valor/cli.py`:
 +    return missing
 +
 +
-+KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = {kinds.INSURER: _check_insurer}
- 
- 
++KIND_CHECKS[kinds.INSURER] = _check_insurer
++
++
  def _answered(ctx: Context, company: Company) -> Company:
+     """The company as figures may be computed for it: a candidate bank or insurer has none until its check
+     misses nothing, and then it is of that kind."""
 ```
 
 Modify `src/valor/metrics/insurer.py`:
 
 ```diff
-@@ -433,3 +433,42 @@ def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
+@@ -442,3 +442,42 @@ def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
      allowed = sum(_half_unit(entry["printed"][0]["figure"]) for entry in entries)
      return {"sum": str(total), "printed": combined["value"],
              "agrees": abs(total - Decimal(combined["value"])) <= allowed}
@@ -3431,7 +3452,7 @@ Modify `src/valor/metrics/insurer.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_check.py tests/test_kind_pending.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_check.py tests/test_kind_pending.py tests/test_kind_cli.py && .venv/bin/ruff check src tests` — expected: `68 passed`, `All checks passed!`
 
 - [ ] **Step 5: mutation rows** (`--task ins-8`)
 
@@ -3471,8 +3492,8 @@ note = "a part larger than the whole is not an answer"
 [[mutation]]
 task = "ins-8"
 file = "src/valor/cli.py"
-old = "{kinds.INSURER: _check_insurer}"
-new = "{}"
+old = "KIND_CHECKS[kinds.INSURER] = _check_insurer"
+new = "assert _check_insurer"
 tests = ["tests/test_insurer_check.py"]
 note = "a pending insurer is asked its check (A)"
 ```
@@ -3480,7 +3501,7 @@ note = "a pending insurer is asked its check (A)"
 - [ ] **Step 6: commit**
 
 ```bash
-git add src/valor/cli.py src/valor/metrics/insurer.py tests/test_insurer_check.py tests/test_kind_pending.py tools/mutations.toml
+git add src/valor/cli.py src/valor/metrics/insurer.py tests/test_insurer_check.py tests/test_kind_cli.py tests/test_kind_pending.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "feat: the acceptance test of an insurer"
 ```
@@ -3499,7 +3520,7 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Interfaces**
 
-- Consumes: Tasks 5–8; `analysis.analyse`, `latest.py`.
+- Consumes: Tasks 5–8; `analysis.analyse`; `latest.py`, whose `Grid` this task gives the kind (if the bank plan merged first, it is already so: leave it).
 - Produces: `analysis["insurer"] = {years, series: {name: {year: cell}}, span, qualifiers, combined_checks, parts_checks, solvency_checks, tag_differences, price: {per, price_book, price_tbv}, confidence_fall, comparable_years, minorities, assets_held_for_sale, old_standard}`; `SERIES`, `comparable(years)`; `analysis["fiscal_years"]` of an insurer starts in 2022.
 
 - [ ] **Step 1: write the failing tests**
@@ -3637,28 +3658,39 @@ Modify `tests/test_printed.py`:
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_block.py tests/test_printed.py` — expected: ?
+Run: `$T tests/test_insurer_block.py tests/test_printed.py` — expected: `13 failed, 157 passed`
 
 - [ ] **Step 3: implement**
 
 Modify `src/valor/analysis.py`:
 
 ```diff
-@@ -16,7 +16,7 @@ from typing import Any
- from valor import discontinued
+@@ -17,7 +17,18 @@ from valor import discontinued
+ from valor.breaks import report_years
  from valor.calc import Grid, Val, missing
  from valor.fx import FxBook
--from valor.metrics import blocks, capex, contrast, growth, ratios, real_estate, returns
-+from valor.metrics import blocks, capex, contrast, growth, insurer, ratios, real_estate, returns
+-from valor.metrics import blocks, capex, contrast, equity, ffo, growth, ratios, real_estate, returns
++from valor.metrics import (
++    blocks,
++    capex,
++    contrast,
++    equity,
++    ffo,
++    growth,
++    insurer,
++    ratios,
++    real_estate,
++    returns,
++)
  from valor.metrics import market as mk
  from valor.metrics import normalised as figures
  from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
-@@ -223,11 +223,16 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
-              standard=company.accounting_standard,
+@@ -225,11 +236,16 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
               possible_adjustments=(company.detail or {}).get("possible_adjustments"),
               kind=kind_in(company), printed=(company.detail or {}).get("printed_measures"),
--             raw=(company.detail or {}).get("real_estate"))
-+             raw=(company.detail or {}).get("real_estate"),
+              reports=report_years(company.detail),
+-             raw=equity.grid_raw(company.detail))
++             raw=equity.grid_raw(company.detail),
 +             insurance=(company.detail or {}).get("insurance"))
      stored = g.years  # the windows, means, counts and stability look at all of them
      if not stored:
@@ -3672,10 +3704,10 @@ Modify `src/valor/analysis.py`:
      last = shown[-1]
      lag = (company.detail or {}).get("xbrl_lag")
  
-@@ -334,6 +339,9 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
-         real_estate.rule_out(out, g.spec.rule_out)
+@@ -337,6 +353,9 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
      if g.spec.block == "real_estate":
          out["real_estate"] = real_estate.block(g, shown, m)
+         out["warnings"] += ffo.epra_warnings(out["real_estate"])
 +    if insured:
 +        out["insurer"] = insurer.block(g, shown, m)
 +        out["market"]["ratios"].update({k: out["insurer"]["price"][k] for k in ("per", "price_book")})
@@ -3701,7 +3733,7 @@ Modify `src/valor/latest.py`:
 Modify `src/valor/metrics/insurer.py`:
 
 ```diff
-@@ -435,6 +435,113 @@ def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
+@@ -444,6 +444,113 @@ def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
              "agrees": abs(total - Decimal(combined["value"])) <= allowed}
  
  
@@ -3817,21 +3849,9 @@ Modify `src/valor/metrics/insurer.py`:
  LIMIT_MIXED = Decimal("0.5")  # insurance liabilities over all liabilities
 ```
 
-Two lines follow the corrected base and differ from the trial copy:
-
-- `analysis.py`: the base passes `raw=equity.grid_raw(company.detail)` to its `Grid`, where the diff shows `raw=(...).get("real_estate")`. Keep the base's and add `insurance=` after it.
-- `latest.py`: an opened kind gives its `Grid` the kind and the raw signs. The line is (not run with `raw=` on the trial copy), with `equity` added to `from valor.metrics import blocks, ratios`:
-
-```python
-    g = Grid(annual, (company.detail or {}).get("basis_events", ()), chart, kind=kind_in(company),
-             raw=equity.grid_raw(company.detail))
-```
-
-If the bank plan merged first, the line is already so: leave it.
-
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_block.py tests/test_printed.py tests/test_report_baseline.py tests/test_analysis.py tests/test_latest.py && .venv/bin/ruff check src tests` — expected: ?
+Run: `$T tests/test_insurer_block.py tests/test_printed.py tests/test_report_baseline.py tests/test_analysis.py tests/test_latest.py && .venv/bin/ruff check src tests` — expected: `341 passed`, `All checks passed!`
 
 - [ ] **Step 5: mutation rows** (`--task ins-9a`)
 
@@ -3903,11 +3923,13 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 - Modify: `src/valor/latest.py`
 - Modify: `src/valor/metrics/real_estate.py`
 - Test: `tests/test_insurer_rule.py` (new)
+- Test: `tests/test_chart_closure.py`
+- Test: `tests/test_kinds.py`
 
 **Interfaces**
 
 - Consumes: Task 9a; `kinds.RuleOut`, `metrics.real_estate.rule_out`, `latest.market_ltm`.
-- Produces: `kinds.INSURER_RULE_OUT` (free cash flow, capital employed, enterprise values, net debt, the generic equity ratios and the rows of sales), `RuleOut.ev_ruled`; the counts of a ruled out figure are ruled out too.
+- Produces: `kinds.INSURER_RULE_OUT` (free cash flow, capital employed, enterprise values, net debt, the generic equity ratios and the rows of sales), `RuleOut.evs` (the name the bank plan uses too: if it is already there, do not add it twice); the counts of a ruled out figure are ruled out too.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -3921,6 +3943,7 @@ from __future__ import annotations
 from insurer_support import analysis
 
 from valor import kinds
+from valor.metrics.real_estate import rule_out_lines
 from valor.reasons import explain
 
 RULE = "insurer_kind_rule"
@@ -3955,11 +3978,49 @@ def test_an_insurer_has_no_sales_to_grow_or_to_keep_stable():
         assert all(c["reason"] == RULE for c in series[group][name].values()), name
     assert all(part["reason"] == RULE for part in found["stability"]["revenue_growth"].values())
     assert found["counts"]["falling_revenue_years"]["reason"] == RULE
+
+
+def test_the_latest_period_of_an_insurer_has_no_sales_either():
+    lines = {name: {"current": None, "prior": None} for name in ("revenue", "gross_profit", "net_profit")}
+    rule_out_lines(lines, kinds.SPECS["insurer"].rule_out)
+    assert all(lines[name][side]["reason"] == RULE
+               for name in ("revenue", "gross_profit") for side in ("current", "prior"))
+    assert lines["net_profit"]["current"] is None
+```
+
+Modify `tests/test_chart_closure.py`:
+
+```diff
+@@ -175,7 +175,8 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
+ # breaks.py names the lines each accounting standard moves, only to cut a series there.
+ SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
+               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
+-              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py")
++              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py",
++              "kinds.py")  # it names lines only to rule their rows out for a kind
+ 
+ # Reads that name no line id: each entry says where, and the lines it reads.
+ DYNAMIC = {
+```
+
+Modify `tests/test_kinds.py`:
+
+```diff
+@@ -67,7 +67,8 @@ TABLE = {
+         qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
+         insurance=False),
+     "insurer": kinds.KindSpec(
+-        id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer", **FINANCE,
++        id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer",
++        **{**FINANCE, "rule_out": kinds.INSURER_RULE_OUT},
+         groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
+         qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, insurance=True),
+ }
 ```
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_rule.py` — expected: ?
+Run: `$T tests/test_insurer_rule.py` — expected: `4 failed`
 
 - [ ] **Step 3: implement**
 
@@ -3970,7 +4031,7 @@ Modify `src/valor/kinds.py`:
      ratios: tuple[str, ...] = ()  # the market ratios
      yields_kept: str | None = None  # a yield is still shown when its name starts so...
      yields_ruled: str | None = None  # ...and does not start so
-+    ev_ruled: bool = False  # the enterprise values too, not only what is divided by them
++    evs: bool = False  # the enterprise values too, not only what is divided by them
  
  
  # spec of real estate, D5
@@ -3997,18 +4058,17 @@ Modify `src/valor/kinds.py`:
 +    # no sales: the revenue of the insurance contracts has its own rows in the table of the insurer
 +    "revenue", "gross_profit", "ebit", "net_margin", "net_profit_attrib_margin", "revenue_yoy",
 +    "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth", "falling_revenue_years"}),
-+    reason="insurer_kind_rule", ratios=("ev_ebit",), ev_ruled=True)
++    reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True)
 +
 +
  @dataclass(frozen=True)
  class KindSpec:
      """One kind, question by question. A field left at its default is what a company with measures of its own
-@@ -104,7 +127,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
-     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
-              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False),
+@@ -107,6 +130,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
+              intangibles_total=True),
      KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
--             pending_code="insurer_check_pending", takes_perimeter=True,
-+             pending_code="insurer_check_pending", takes_perimeter=True, rule_out=INSURER_RULE_OUT,
+              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
++             rule_out=INSURER_RULE_OUT,
               insurance=True),
  )}
  
@@ -4021,7 +4081,7 @@ Modify `src/valor/latest.py`:
          "ev_with_leases": ev_leases,
          "fcf_yield_ltm": (missing("fcf_yield_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
                            mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases))}
-+    if ruled and ruled.ev_ruled:
++    if ruled and ruled.evs:
 +        for name in ("adjusted_ev", "ev_with_leases"):
 +            out[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL)
      price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
@@ -4032,7 +4092,7 @@ Modify `src/valor/latest.py`:
 Modify `src/valor/metrics/real_estate.py`:
 
 ```diff
-@@ -471,10 +471,14 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
+@@ -482,10 +482,14 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
      groups = [*out["averages"].values(),
                *(cells for name, cells in out["stability"].items() if name in table.measures),
                *(windows for name, windows in out["fcf_cash_means"].items() if name in table.measures)]
@@ -4042,7 +4102,7 @@ Modify `src/valor/metrics/real_estate.py`:
      for block_ in (market, own) if own else (market,):
          for ratio in table.ratios:
              _ruled(block_["ratios"], ratio, table.reason)
-+        for key in block_["ev"] if table.ev_ruled else ():
++        for key in block_["ev"] if table.evs else ():
 +            _ruled(block_["ev"], key, table.reason)
          for key in block_["yields"]:
              kept = table.yields_kept is not None and key.startswith(table.yields_kept) and not (
@@ -4051,7 +4111,9 @@ Modify `src/valor/metrics/real_estate.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_rule.py tests/test_insurer_block.py tests/test_report_baseline.py tests/test_analysis.py tests/test_latest.py && .venv/bin/ruff check src tests` — expected: ?
+Run: `$T tests/test_insurer_rule.py tests/test_kinds.py tests/test_insurer_block.py tests/test_report_baseline.py tests/test_analysis.py tests/test_latest.py && .venv/bin/ruff check src tests` — expected: `238 passed`, `All checks passed!`
+
+Run: `$T tests/test_chart_closure.py` — expected: `6 passed`. The rows of sales are chart lines, and `kinds.py` names them only to rule them out: it joins `SUPPORTERS` in that test.
 
 - [ ] **Step 5: mutation rows** (`--task ins-9b`)
 
@@ -4067,8 +4129,8 @@ note = "there is one return on equity, that of the table of the insurer (E)"
 [[mutation]]
 task = "ins-9b"
 file = "src/valor/kinds.py"
-old = "ratios=(\"ev_ebit\",), ev_ruled=True)"
-new = "ratios=(\"ev_ebit\",), ev_ruled=False)"
+old = "ratios=(\"ev_ebit\",), evs=True)"
+new = "ratios=(\"ev_ebit\",), evs=False)"
 tests = ["tests/test_insurer_rule.py"]
 note = "the enterprise values are ruled out too (E)"
 
@@ -4092,7 +4154,7 @@ note = "a count of a ruled out figure is ruled out too (E)"
 - [ ] **Step 6: commit**
 
 ```bash
-git add src/valor/kinds.py src/valor/latest.py src/valor/metrics/real_estate.py tests/test_insurer_rule.py tools/mutations.toml
+git add src/valor/kinds.py src/valor/latest.py src/valor/metrics/real_estate.py tests/test_chart_closure.py tests/test_insurer_rule.py tests/test_kinds.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "feat: what an insurer is not asked"
 ```
@@ -5564,6 +5626,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 This task writes no engine code. A figure that does not come out is a defect of an earlier task or a misread page: report it, never adjust the expected value to the engine.
 
+**The sign of the reinsurance (ruling 27).** Línea Directa prints its service result before reinsurance, so its records hold `reinsurance_result` for each of the four years (27 records for the first page, not 26): without them the underwriting result, the margin, the float cost and the checks are gaps. The figures are the ones the filing tags; take each from the page with its passage in the acceptance by hand.
+
 - [ ] **Step 1: write the tests**
 
 Create `tests/test_insurer_golden.py`:
@@ -5671,6 +5735,8 @@ def lda_records():
         2023: (31939, -4646, 23489, -30634, -6977, 973281, "104.1", "180"),
         2024: (34097, -8683, 24230, -2124, -88, 1019606, "94.7", "185"),
         2025: (29151, -4998, 27799, 18750, -1756, 1134670, "92.6", "183")}
+    # the service result is before reinsurance: its sign is read on the page (ruling 27)
+    reinsurance = {2022: -9404, 2023: -2914, 2024: -5399, 2025: -14163}
     out = []
     for y, (assets, finance, ceded, past, adjustment, written, combined, solvency) in rows.items():
         out += [
@@ -5679,6 +5745,7 @@ def lda_records():
             record("reinsurance_liabilities", y, effect="absent"),
             thousands("insurance_finance_result", y, finance, rates="excluded"),
             thousands("reinsurance_expense", y, ceded),
+            thousands("reinsurance_result", y, reinsurance[y]),
             thousands("past_claims_estimate", y, abs(past), effect="raises" if past > 0 else "lowers",
                       reinsurance="gross", reinsurers_part="not_given"),
             thousands("risk_adjustment_service_change", y, abs(adjustment), effect="lowers"),
@@ -5963,6 +6030,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 The rules read words, so they are narrow on purpose: they ask for «reaseguro» and the discounting («descont…», or the engine's own «con descuento» and «sin descuento») beside the combined ratio, and for «grupo» or «individual» and «estándar» or «interno» beside the solvency ratio. Growth across 2021/2022 is looked for in premiums, revenue, results, ratios, claims, provisions, float, profit, earnings per share, return on equity, equity and book value; not in dividends, shares or premiums written. They do not judge whether the words are true: the auditors do.
 
 In `judgements.check`, only the branch of a key of another kind changes; a branch added by the sum of the parts for `partes.valoracion` stays as it is.
+
+The names with digits that `check-note` lets through (NIIF 17, IFRS 17…; «Solvencia II» has none) are `tokens.FINANCIAL_NAMES`, already written on `claude/banks-register`: this task does not touch `tokens.py`. A note checked before that branch is merged would have «17» reported.
 
 - [ ] **Step 1: write the failing tests**
 
