@@ -62,7 +62,7 @@ SUBJECTS = {
     "propiedad": "Propiedad", "virtud.sabiduria": "Sabiduría", "virtud.justicia": "Justicia",
     "virtud.valor": "Valor", "virtud.templanza": "Templanza", "promesa": "Promesa",
     "voz.clientes": "Voz de los clientes", "voz.empleados": "Voz de los empleados",
-    "limite.financiera_cautiva": "Financiera cautiva"}
+    "limite.financiera_cautiva": "Financiera cautiva", "partes.valoracion": "Valoración de las partes"}
 VALUES = {"no_lo_se": "no lo sé", "si": "sí", "no_material": "no material",
           "slow_grower": "crecimiento lento", "stalwart": "crecimiento estable",
           "fast_grower": "crecimiento rápido", "cyclical": "cíclica",
