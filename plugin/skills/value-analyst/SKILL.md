@@ -1,6 +1,6 @@
 ---
 name: value-analyst
-description: Analyse a listed company that is not a bank, an insurer or a fund, European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, with value-investing criteria (Lynch, Graham, Dorsey, Buffett/Munger/Fisher, competition) on top of the deterministic `valor` engine, and deliver a checked Spanish note and PDF with no price target and no verdict. Use when Josemi asks to analyse a company, to interrogate an existing note, or to review the PDF of a report.
+description: Analyse a listed company that is not a bank or a fund, European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report and European non-life insurers with an ESEF report included, with value-investing criteria (Lynch, Graham, Dorsey, Buffett/Munger/Fisher, competition) on top of the deterministic `valor` engine, and deliver a checked Spanish note and PDF with no price target and no verdict. Use when Josemi asks to analyse a company, to interrogate an existing note, or to review the PDF of a report.
 ---
 
 # value-analyst
@@ -86,11 +86,16 @@ Each step names the command it runs; the fields and codes written after a comman
      LEI and ask. Never choose. If `more` is true GLEIF has more candidates than the list shows: say the
      list is not whole. A European company with a 20-F is often both: an SEC candidate and an ESEF one
      with the same name. (`fetch` of an ambiguous name answers the error `ambiguous` (exit code 2).)
+   - **An insurer with no ESEF report is out of scope: stop and tell Josemi.** Its figures are read from the tagged
+     statements and completed from the page: do not import it as PDF (`valor pdf-import` answers
+     `financial_company_not_by_pdf`).
    - Once Josemi has chosen an SEC registrant, run `valor find <TICKER>` of the chosen one: with three
      candidates or fewer, `candidates[].in_scope` comes. If it is false, or `fetch` answers
-     `out_of_scope` (exit code 3), stop and say why: banks, insurers, funds and US property companies are
-     out of scope, and `--kind` does not bring them in (for an ESEF filer `fetch` says it from the bank or
-     insurer elements of its own statements).
+     `out_of_scope` (exit code 3), stop and say why: banks, funds, US insurers and US property companies are
+     out of scope, and `--kind` does not bring them in.
+   - For an ESEF filer `fetch` reads this in the company's own statements. One with bank elements is out of
+     scope. One with insurance elements answers `out_of_scope` until it is named: do not stop there, step 2
+     says how to name it.
 2. **Fetch twelve years.** `valor fetch <TICKER> --years 12` for an SEC registrant. For an ESEF filer
    `valor fetch <LEI> --years 12 --ticker <exchange ticker>` the first time (by its LEI or by one of its
    ISINs; `--ticker` names the company in the report, `--isin` records the ISIN of the share and GLEIF
@@ -158,6 +163,16 @@ Each step names the command it runs; the fields and codes written after a comman
    `references/homebuilder.md` too; for either, `references/printed-measures.md`. Step 2 is done when the kind
    is answered and those files are read.
 
+   **An insurer.** The first `valor fetch` of an insurer answers `out_of_scope` (exit code 3) and stores nothing.
+   Read in the latest annual report what the company insures and by which model it measures its contracts. A
+   non-life insurer under the premium allocation approach is answered
+   `valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind insurer --kind-reason "<pasaje y página>"`.
+   A reinsurer, or one that also writes life, is `--kind reinsurer` or `--kind composite`, which answer
+   `kind_not_ready`: tell Josemi and stop. A group that only has a small insurance arm of its own is not an
+   insurer: `--kind general`, with its reason. `kind_refused` with `insurer_with_bank` is a bank too: say why
+   and stop. `no_ifrs17_report` is a company with no report on the present standard: stop and say so. Once it
+   is answered, read `references/insurer.md` and `references/printed-measures.md` before going on.
+
    A second question of the same kind, asked by `valor fetch`: when half the assets or more are stakes, or may
    be, the candidate is `holding`. It is a fund if the report calls it an alternative investment fund, a UCITS
    or an investment trust, if a manager outside the group runs it for a fee, or if holders can redeem at net
@@ -170,7 +185,13 @@ Each step names the command it runs; the fields and codes written after a comman
    gives a `latest_note` that, whatever its words, only means that none is stored. Look on the investors' page
    of the company for an interim report later than the last annual report, and import it as
    `references/pdf.md` says.
-3. **Resolve the gaps.** `valor gaps <TICKER>`. If the primary source in `cross_check.primary` is the
+3. **Resolve the gaps.** For an insurer, first record with `valor printed-measure` the figures that
+   `references/insurer.md` marks as needed. Until the lines of its check are answered `valor report-tables`
+   answers `insurer_check_pending` with what is missing; the other needed figures are gaps until they are
+   recorded. With them recorded, `valor report-tables` may still refuse the company: `kind_refused` with
+   `insurer_mixed` (insurance is under half of its liabilities) or `kind_not_ready` (under 90 % of them are
+   under the premium allocation approach). Then say why and stop. Then `valor gaps <TICKER>`.
+   If the primary source in `cross_check.primary` is the
    SEC one, the analysis reads the 20-F: `primary_gaps` of that answer names its company (`sec:<CIK>`), and
    the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name; an
    override on it takes effect when the LEI is fetched again together with its 20-F by the SEC ticker, as the
@@ -393,8 +414,9 @@ Each step names the command it runs; the fields and codes written after a comman
      segment note shows none, `no_material`; if you cannot tell, `no_lo_se`.
 7. **Assemble and render.** Copy `templates/note.md` to the note. For a property company add the pieces of
    `templates/note-property-owner.md`, and with a developer those of `templates/note-homebuilder.md` too, each
-   where its heading says and each table once. A run with no table `sum_of_parts` takes the heading «Las
-   partes y lo que paga el precio» and its hole out of the note. Fill every `<<...>>` except the ones
+   where its heading says and each table once; for an insurer add those of `templates/note-insurer.md`
+   instead. A run with no table `sum_of_parts` takes the heading
+   «Las partes y lo que paga el precio» and its hole out of the note. Fill every `<<...>>` except the ones
    that start «tras el interrogatorio»: those wait for step 9. The favourable reading of «Dos lecturas» is
    not one of them: it is written now, so that the audit copies carry it and the auditors question it like
    the rest. Then `valor render-note "<note>" "<run
