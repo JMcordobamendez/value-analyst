@@ -46466,8 +46466,8 @@ note = "a reinsurer is refused as if the kind did not exist"
 [[mutation]]
 task = "fin-4"
 file = "src/valor/cli.py"
-old = "    if missing:\n        raise CliError(kinds.spec(waiting).pending_code"
-new = "    if not missing:\n        raise CliError(kinds.spec(waiting).pending_code"
+old = "    if missing is None or missing:\n        raise CliError(kinds.spec(waiting).pending_code"
+new = "    if missing is None:\n        raise CliError(kinds.spec(waiting).pending_code"
 tests = ["tests/test_kind_pending.py"]
 note = "a candidate with everything missing gets its figures"
 
@@ -46574,3 +46574,19 @@ old = 'records_as = kinds.record_kind(kind.kind, kind.candidate)'
 new = 'records_as = kind.kind'
 tests = ["tests/test_parts_financial.py"]
 note = "a candidate bank is offered the sum of the parts"
+
+[[mutation]]
+task = "fin-4f"
+file = "src/valor/reasons.py"
+old = 'said = checked if kind in KIND_CHECKS else not_yet'
+new = 'said = checked'
+tests = ["tests/test_kind_pending.py", "tests/test_kind_cli.py"]
+note = "a candidate is told to answer what is missing when nothing can be answered"
+
+[[mutation]]
+task = "fin-4f"
+file = "src/valor/reasons.py"
+old = '+ KIND_UNDO.format(one=ONE_OF_ES[kind]))'
+new = ')'
+tests = ["tests/test_kind_pending.py", "tests/test_kind_cli.py"]
+note = "a company named a bank by mistake is not told how to undo it"

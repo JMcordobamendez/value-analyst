@@ -108,7 +108,7 @@ from valor.printed import (
 from valor.printrefs import name_problem, same_name
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.realestate import Kind, KindError, kind_in
-from valor.reasons import CHECK_NOT_BUILT, kind_candidate_sentence, kind_pending_sentence
+from valor.reasons import kind_candidate_sentence, kind_pending_sentence
 from valor.redact import redact
 from valor.references import build_references
 from valor.report import (
@@ -580,7 +580,7 @@ def _analysable(ctx: Context, ref: str) -> Company:
 
 # What a candidate bank or insurer still has to answer: the plan of each kind puts its check here. It takes
 # the company as ``_analysable`` gives it and says what is missing, in Spanish; nothing missing accepts it.
-KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = {}
+KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = kinds.KIND_CHECKS
 
 
 def _answered(ctx: Context, company: Company) -> Company:
@@ -591,9 +591,9 @@ def _answered(ctx: Context, company: Company) -> Company:
     if waiting is None:
         return company
     check = KIND_CHECKS.get(waiting)
-    missing = [CHECK_NOT_BUILT] if check is None else check(ctx, company)
-    if missing:
-        raise CliError(kinds.spec(waiting).pending_code, kind_pending_sentence(waiting, missing))
+    missing = None if check is None else check(ctx, company)  # no check: it cannot be accepted
+    if missing is None or missing:
+        raise CliError(kinds.spec(waiting).pending_code, kind_pending_sentence(waiting, missing or ()))
     accepted = replace(kind, kind=waiting, candidate=None).as_dict()
     return replace(company, detail={**(company.detail or {}), "kind": accepted})
 

@@ -9,7 +9,7 @@ import pytest
 from esef_support import LEI, fact
 from test_realestate import DEVELOPER_TOO, END, property_company
 
-from valor import kinds, realestate
+from valor import cli, kinds, realestate
 from valor.cli import main
 from valor.store import Store
 
@@ -103,8 +103,15 @@ def test_an_open_financial_kind_is_stored_as_a_candidate_and_kept(capsys, tmp_pa
     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 12: it lends")
     assert code == 0, out
     said = [n for n in out["notes"] if n.startswith("Queda como candidata a ")]
-    assert said == [f"Queda como candidata a {kinds.spec(kind).name_es}: hasta responder lo que falta no hay "
-                    "ninguna cifra, tabla ni informe."]
+    found = kinds.spec(kind)
+    undo = {"bank": "un banco", "insurer": "una aseguradora"}[kind]
+    assert said == [f"Queda como candidata a {found.name_es}: esta versión todavía no analiza "
+                    f"{found.plural_es}, así que no hay ninguna cifra, tabla ni informe. Si no es {undo}, "
+                    "vuelve a descargarla indicando qué clase de empresa es."]
+    monkeypatch.setitem(cli.KIND_CHECKS, kind, lambda ctx, company: ["x"])  # with a check, it can answer
+    code, out = run(capsys, tmp_path, "fetch", LEI)
+    [asked] = [n for n in out["notes"] if n.startswith("Queda como candidata a ")]
+    assert "hasta responder lo que falta" in asked and asked.endswith("qué clase de empresa es."), asked
     stored = stored_kind(tmp_path)
     assert (stored["kind"], stored["candidate"]) == ("general", {"kind": kind})
     assert stored["set_by_hand"]["reason"] == "p. 12: it lends"

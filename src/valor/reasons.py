@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
-from valor.kinds import SPECS, pending
+from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
 from valor.labels import labels_es
 from valor.marks import NO_VALUE
 
@@ -663,20 +663,30 @@ KIND_UNCHECKED = ("No se ha podido comprobar si la empresa es sobre todo partici
 # a candidate bank or insurer, named by a person: no figure until everything is answered
 KIND_CANDIDATE_FINANCIAL = ("Queda como candidata a {name}: hasta responder lo que falta no hay ninguna "
                             "cifra, tabla ni informe.")
-
-
-CHECK_NOT_BUILT = "la comprobación de esta clase de empresa, que todavía no está en el programa"
 KIND_PENDING = ("Candidata a {name}: no se calcula ninguna cifra hasta responder lo que falta: "
                 "{missing}.")
+# while the program has no check for the kind (``kinds.KIND_CHECKS``) there is nothing to answer
+KIND_CANDIDATE_NOT_YET = ("Queda como candidata a {name}: esta versión todavía no analiza {plural}, así que "
+                          "no hay ninguna cifra, tabla ni informe.")
+KIND_PENDING_NOT_YET = ("Candidata a {name}: esta versión todavía no analiza {plural}, así que no se calcula "
+                        "ninguna cifra.")
+KIND_UNDO = " Si no es {one}, vuelve a descargarla indicando qué clase de empresa es."
+ONE_OF_ES = {BANK: "un banco", INSURER: "una aseguradora"}
 
 
-def kind_pending_sentence(kind: str, missing: Sequence[str]) -> str:
-    return KIND_PENDING.format(name=KIND_NAMES_ES[kind], missing="; ".join(missing))
+def _financial_sentence(kind: str, checked: str, not_yet: str, missing: Sequence[str] = ()) -> str:
+    said = checked if kind in KIND_CHECKS else not_yet
+    return (said.format(name=KIND_NAMES_ES[kind], plural=SPECS[kind].plural_es, missing="; ".join(missing))
+            + KIND_UNDO.format(one=ONE_OF_ES[kind]))
+
+
+def kind_pending_sentence(kind: str, missing: Sequence[str] = ()) -> str:
+    return _financial_sentence(kind, KIND_PENDING, KIND_PENDING_NOT_YET, missing)
 
 
 def kind_candidate_sentence(evidence: Mapping[str, Any], candidate: Mapping[str, Any] | None = None) -> str:
     if found := pending(candidate):
-        return KIND_CANDIDATE_FINANCIAL.format(name=KIND_NAMES_ES[found])
+        return _financial_sentence(found, KIND_CANDIDATE_FINANCIAL, KIND_CANDIDATE_NOT_YET)
     if "stakes" in evidence:
         out = KIND_CANDIDATE_HOLDING.format(stakes=percent_of_share(evidence["stakes"]))
     else:

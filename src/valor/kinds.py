@@ -8,7 +8,7 @@ that compare kinds, and fails when a new one appears.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -108,6 +108,11 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
 def spec(kind: str | None) -> KindSpec:
     """The entry of a kind; ``None`` reads as general. ``holding`` is no kind and raises ``KeyError``."""
     return SPECS[kind or GENERAL]
+
+
+# The check of each financial kind, put here by its plan (``cli.KIND_CHECKS`` is this table). A kind with no
+# entry is not analysed yet, and what is said of its candidates says so.
+KIND_CHECKS: dict[str, Callable[..., list[str]]] = {}
 
 
 def pending(candidate: Mapping[str, Any] | None) -> str | None:

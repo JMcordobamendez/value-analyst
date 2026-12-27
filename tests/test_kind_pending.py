@@ -14,6 +14,8 @@ from test_realestate import property_company
 from valor import cli, kinds
 from valor.store import Store
 
+UNDO = {"bank": "Si no es un banco, vuelve a descargarla indicando qué clase de empresa es.",
+        "insurer": "Si no es una aseguradora, vuelve a descargarla indicando qué clase de empresa es."}
 FIGURES = [("metrics", LEI), ("latest", LEI), ("graham", LEI), ("compare", LEI, "AAPL"),
            ("report-tables", LEI)]
 
@@ -33,9 +35,10 @@ def test_no_figure_is_computed_for_a_candidate(capsys, candidate, command):
     root, kind = candidate
     code, out = run(capsys, root, *command)
     assert (code, out["error"]) == (1, f"{kind}_check_pending"), out
+    found = kinds.spec(kind)
     assert out["message"] == (
-        f"Candidata a {kinds.spec(kind).name_es}: no se calcula ninguna cifra hasta responder lo que falta: "
-        "la comprobación de esta clase de empresa, que todavía no está en el programa.")
+        f"Candidata a {found.name_es}: esta versión todavía no analiza {found.plural_es}, así que no se "
+        f"calcula ninguna cifra. {UNDO[kind]}")
 
 
 @pytest.mark.parametrize("command", ["accounts", "gaps"])
@@ -58,7 +61,9 @@ def test_what_is_missing_is_named_and_nothing_missing_accepts_the_company(capsys
     monkeypatch.setitem(cli.KIND_CHECKS, kind, check(["el margen de 2025", "los préstamos de 2024"]))
     code, out = run(capsys, root, "metrics", LEI)
     assert out["error"] == f"{kind}_check_pending", out
-    assert out["message"].endswith("lo que falta: el margen de 2025; los préstamos de 2024.")
+    assert out["message"] == (
+        f"Candidata a {kinds.spec(kind).name_es}: no se calcula ninguna cifra hasta responder lo que falta: "
+        f"el margen de 2025; los préstamos de 2024. {UNDO[kind]}")
     monkeypatch.setitem(cli.KIND_CHECKS, kind, check([]))
     code, out = run(capsys, root, "metrics", LEI)
     assert code == 0, out
