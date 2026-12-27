@@ -187,3 +187,36 @@ def test_coca_cola_net_debt_is_a_named_gap_until_the_override_and_then_the_store
     liquid = out["series"]["solidity"]["liquid"][str(y)]["value"]
     assert Decimal(liquid) == stored
     assert Decimal(out["series"]["solidity"]["net_debt"][str(y)]["value"]) == Decimal(debt) - stored
+
+
+def test_only_gives_the_parts_of_metrics_that_are_asked_for(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, whole = run(capsys, env, "metrics", "ACME")
+    code, out = run(capsys, env, "metrics", "ACME", "--only", "fiscal_years,series.growth.revenue_yoy")
+    assert code == 0 and out == {
+        "fiscal_years": whole["fiscal_years"],
+        "series": {"growth": {"revenue_yoy": whole["series"]["growth"]["revenue_yoy"]}}}
+    _, out = run(capsys, env, "metrics", "ACME", "--only", "series.growth.revenue_yoy, series.returns,series")
+    assert out == {"series": whole["series"]}
+
+
+@pytest.mark.parametrize("asked, there", [
+    ("serie", "series"), ("series.growht", "growth"), ("company.name", "nothing"), ("", "series"),
+    ("series,,market", "series"),
+])
+def test_a_part_that_metrics_does_not_have_is_refused_with_those_it_has(capsys, env, asked, there):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, out = run(capsys, env, "metrics", "ACME", "--only", asked)
+    assert code == 1 and out["error"] == "usage" and there in out["message"], out
+    assert out["message"].startswith("--only: "), out
+
+
+def test_only_gives_the_parts_of_gaps_that_are_asked_for(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, whole = run(capsys, env, "gaps", "ACME")
+    code, out = run(capsys, env, "gaps", "ACME", "--only", "not_tagged_by_line,overrides")
+    assert code == 0 and out == {"not_tagged_by_line": whole["not_tagged_by_line"], "overrides": []}
+    # the two lists that the full answer leaves out when empty are asked for all the same
+    assert "printed_measures" not in whole and "debt_concepts_unread" not in whole
+    _, out = run(capsys, env, "gaps", "ACME", "--only", "printed_measures,debt_concepts_unread")
+    assert out == {"printed_measures": [], "debt_concepts_unread": []}

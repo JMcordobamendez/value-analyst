@@ -918,3 +918,119 @@ def test_a_count_checked_against_a_tagged_figure_holds_no_diluted_shares(store, 
     except PrintedMeasureError as exc:
         pytest.fail(f"refused: {exc}")
     assert removed.removed_at
+
+
+# ---- a definition taken from a row of a table ----------------------------------------------------------
+
+APM_NET = "Net financial debt of the group 4,500 4,800"
+APM = Page(title="Alternative measures", years=None, note=NOTE, rows=tuple((t, None, None) for t in [
+    APM_NET,
+    "Gross financial debt of the group 5,100 5,300",
+    "Loan to value of all the assets (%) 31.5% 40.3%",
+    "Short term deposits of the group (1) - (250)",
+    "Net debt means the gross debt less cash at 31 December 2025",
+    "Net debt takes off the cash and deposits 4,500 4,800",
+    "Average balance of the two years 2025 2024",
+    "Reference dates of the balances of the group 31.12.2025 31.12.2024",
+    "The measure adds every loan of the group to it",
+    "500 1,000",
+    "Loans between 500 1,000 thousand are counted in the measure",
+    "Bank loans of the group at the year end 3,000",
+    "Bonds of the group at the year end 1,500",
+    "Total of the group in all 4,967,543",
+]))
+
+
+def net(definition):
+    return dict(value="4500", scale="thousands", page=1, quotes=[APM_NET], definition=definition,
+                definition_page=1)
+
+
+@pytest.fixture
+def apm(tmp_path):
+    return make_pdf(tmp_path / "apm.pdf", [APM, TOTALS_PAGE])
+
+
+@pytest.mark.parametrize("definition", [
+    "Gross financial debt of the group 5,100 5,300",           # another row, typed with its figures
+    "Loan to value of all the assets (%) 31.5% 40.3%",
+    "Gross financial debt of the group",                       # the label of another row, figures left out
+])
+def test_a_definition_that_is_another_row_of_a_table_is_refused(store, apm, definition):
+    said = refused(store, apm, "printed_measure_definition_not_text", "company_net_debt", **net(definition))
+    assert "row of a table" in said
+
+
+@pytest.mark.parametrize("definition", [
+    "Net debt means the gross debt less cash at 31 December 2025",  # a date is no column
+    "Net debt takes off the cash and deposits",                # the row of the figure recorded says it
+    "Average balance of the two years",                        # a heading of years is no row of figures
+    "Reference dates of the balances of the group",            # nor are dates written with points
+    "The measure adds every loan of the group to it",          # the figures of the next line are not its own
+    "Loans between 500 1,000 thousand are counted in the measure",  # two thresholds inside a sentence
+])
+def test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted(store, apm, definition):
+    assert add(store, apm, "company_net_debt", **net(definition)).definition == definition
+
+
+def test_the_row_of_a_measure_recorded_by_parts_prints_their_sum(store, apm):
+    definition = "Net debt takes off the cash and deposits"      # followed by 4,500, the sum of the parts
+    record = net(definition) | dict(value=None, page=None, parts=["3000@1", "1500@1"], quotes=[
+        "Bank loans of the group at the year end 3,000", "Bonds of the group at the year end 1,500"])
+    assert accepted(store, apm, "company_net_debt", **record).definition == definition
+
+
+def test_parts_of_two_scales_have_no_printed_sum(store, apm):
+    record = net("Net debt takes off the cash and deposits") | dict(
+        value=None, page=None, parts=["3000@1:thousands", "1500@1:millions"], quotes=[
+            "Bank loans of the group at the year end 3,000", "Bonds of the group at the year end 1,500"])
+    refused(store, apm, "printed_measure_definition_not_text", "company_net_debt", **record)
+
+
+def test_a_definition_beside_a_figure_typed_with_its_commas_is_checked(store, apm):
+    definition = "Net debt takes off the cash and deposits"
+    said = refused(store, apm, "printed_measure_definition_not_text", "company_net_debt",
+                   **net(definition) | dict(value="4,967,543",
+                                            quotes=["Total of the group in all 4,967,543"]))
+    assert "row of a table" in said
+
+
+def test_a_pdf_with_no_date_of_publication_is_stored_with_its_address_and_no_date(store, pdf, tmp_path):
+    folder, report = tmp_path / "docs", {}
+    folder.mkdir()
+    add(store, pdf, url="https://example.com/r.pdf", folder=folder, report=report)
+    row = store.conn.execute("SELECT filed, text_path FROM document").fetchone()
+    assert report == {"document": "stored"} and row["filed"] is None and Path(row["text_path"]).is_file()
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0"])
+def test_a_definition_beside_its_own_figure_with_spaced_thousands_is_accepted(store, tmp_path, space):
+    said = "Net debt takes off the cash and deposits"
+    row = f"Net financial debt of the group 4{space}500 4{space}800"
+    pdf = make_pdf(tmp_path / "spaced.pdf", [Page(title="Alternative measures", years=None, note=NOTE, rows=(
+        (row, None, None), (said, f"4{space}500", f"4{space}800"),
+        ("Gross debt of the whole group", f"5{space}100", f"5{space}300")))])
+    record = dict(value="4500", scale="thousands", page=1, definition_page=1,
+                  quotes=["Net financial debt of the group 4\u00a0500 4\u00a0800"])
+    assert accepted(store, pdf, "company_net_debt", **record, definition=said).definition == said
+    refused(store, pdf, "printed_measure_definition_not_text", "company_net_debt", **record,
+            definition="Gross debt of the whole group")
+
+
+@pytest.mark.parametrize("typed", ["", "."])
+def test_a_sentence_beside_the_table_of_another_column_is_accepted(store, tmp_path, typed):
+    said = "Net debt takes off the cash and deposits"
+    pdf = make_pdf(tmp_path / "columns.pdf", [Page(title="Alternative measures", years=None, note=NOTE, rows=(
+        (APM_NET, None, None), (said + ".", "5,100", "5,300"),
+        ("Gross debt of the whole group", "6,100", "6,300")))])
+    definition = said + typed
+    assert accepted(store, pdf, "company_net_debt", **net(definition)).definition == definition
+    refused(store, pdf, "printed_measure_definition_not_text", "company_net_debt",
+            **net("Gross debt of the whole group"))
+
+
+def test_a_row_the_page_closes_with_a_full_stop_is_no_definition_when_typed(store, tmp_path):
+    row = "Other debt of the group 5,100 5,300."
+    pdf = make_pdf(tmp_path / "stop.pdf", [Page(title="Alternative measures", years=None, note=NOTE, rows=(
+        (APM_NET, None, None), (row, None, None)))])
+    refused(store, pdf, "printed_measure_definition_not_text", "company_net_debt", **net(row))
