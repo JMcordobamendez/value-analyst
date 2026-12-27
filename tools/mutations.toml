@@ -43825,8 +43825,8 @@ note = "the own price of another class not said"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/report.py"
-old = "\"price_discount\", \"sum_of_parts\","
-new = "\"price_discount\","
+old = "    \"sum_of_parts\",\n"
+new = ''
 tests = ["tests/test_parts_report.py"]
 note = "the table not in its place"
 
@@ -48465,8 +48465,8 @@ note = "a bank with US GAAP is not told the merger"
 [[mutation]]
 task = "fin-12"
 file = "src/valor/report.py"
-old = '*basis_extra(years, analysis, gaps)])'
-new = '*basis_extra(years, analysis)])'
+old = '*basis_extra(years, analysis, gaps),'
+new = '*basis_extra(years, analysis),'
 tests = ["tests/test_basis_reading_perimeter.py"]
 note = "the table of stability does not say the merger"
 
@@ -50877,3 +50877,187 @@ old = '"end": end.isoformat()})'
 new = '"end": ""})'
 tests = ["tests/test_pdf_cli.py"]
 note = 'the row does not say its date'
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if not check[\"proven\"]:"
+new = "if False:"
+tests = ["tests/test_insurer_tables.py"]
+note = "an unproved definition is said (B)"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if not check[\"agrees\"]:\n            solvency.append("
+new = "if False:\n            solvency.append("
+tests = ["tests/test_insurer_tables.py"]
+note = "a solvency ratio that does not add up is said (B)"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "for item in block[\"tag_differences\"]:"
+new = "for item in []:"
+tests = ["tests/test_insurer_tables.py"]
+note = "a record that replaces a tag is said with both figures"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'del given["as_of"]  # the close of the year: the column says it'
+new = 'pass'
+tests = ["tests/test_insurer_tables.py"]
+note = "a date of its own each year is not a change of basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'return under, [FIRST_YEAR_NOTE] if'
+new = 'return under, [] if'
+tests = ["tests/test_insurer_tables.py"]
+note = "what the 2022 column is, is said"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if line[\"line_item\"] not in SALES_LINES],"
+new = "],"
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer's income statement has no line of sales"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "identity = {key: value for key, value in identity.items() if key != \"ev_cash\"}"
+new = "pass"
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer has no cash subtracted from an enterprise value"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "(\"valuation_adjustments\",\n         \"Plusvalías"
+new = "(\"float\",\n         \"Plusvalías"
+tests = ["tests/test_insurer_tables.py"]
+note = "the unrealised gains have their row"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = '("solvency_without_deferred_tax", "own_funds",'
+new = '("solvency_without_deferred_tax", "solvency_ratio",'
+tests = ["tests/test_insurer_tables.py"]
+note = "the ratio without the adjustment says its own basis, not the printed one"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'return {name: text.replace(property_line, insurer_line) for name, text in tables.items()}'
+new = 'return tables'
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer is named where a row goes by rule"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK)):'
+new = 'if not analysis.get(REAL_ESTATE):'
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer lists what was recorded"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "    built = named_by_kind(built, analysis)\n"
+new = ''
+tests = ["tests/test_insurer_tables.py"]
+note = "the rule line is not renamed"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "    if not found:\n        return {}\n    years = sorted(found, key=int)"
+new = "    if True:\n        return {}\n    years = sorted(found, key=int)"
+tests = ["tests/test_insurer_tables.py"]
+note = "the old standard has its table"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/cli.py"
+old = 'accounts = without_sales_lines(accounts, kind)'
+new = 'accounts = accounts'
+tests = ["tests/test_insurer_tables.py"]
+note = "the command prints no line of sales for an insurer"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/metrics/insurer.py"
+old = 'QUALIFIED = ("combined_ratio", "loss_ratio", "expense_ratio",'
+new = 'QUALIFIED = ("combined_ratio",'
+tests = ["tests/test_insurer_tables.py"]
+note = "the two parts of the combined ratio keep their basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "(\"loss_ratio\", \"loss_ratio\", \"Siniestralidad, según la empresa\"),\n"
+new = ''
+tests = ["tests/test_insurer_tables.py"]
+note = "the loss ratio says its basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "(\"expense_ratio\", \"expense_ratio\", \"Gastos, según la empresa\"),\n"
+new = ''
+tests = ["tests/test_insurer_tables.py"]
+note = "the expense ratio says its basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'if given.get("as_of") == block["closes"].get(year):'
+new = 'if "as_of" in given:'
+tests = ["tests/test_insurer_tables.py"]
+note = "a date that is not the close is said"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/metrics/insurer.py"
+old = 'if old:  # what the ratio is'
+new = 'if False:  # what the ratio is'
+tests = ["tests/test_insurer_tables.py"]
+note = "the old ratio keeps what it is"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'said.append(_old_ratio_line(analysis, year, record))'
+new = 'pass'
+tests = ["tests/test_insurer_tables.py"]
+note = "the old ratio is described under its table"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "parts.append(f\"la cifra está en la página {record['page']}\")"
+new = 'pass'
+tests = ["tests/test_insurer_tables.py"]
+note = "the page of the old ratio is said"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'under[-1] = [*under[-1], *rest, *tail]'
+new = 'under = [[*lines, *rest, *tail] for lines in under]'
+tests = ["tests/test_insurer_tables.py"]
+note = "the notes of the whole table are said once"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'extra = [*column, *(line for line in extra if line not in tail)]'
+new = 'extra = [*column, *extra]'
+tests = ["tests/test_insurer_tables.py"]
+note = "the closing lines are not repeated in every part"

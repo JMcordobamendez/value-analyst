@@ -544,8 +544,8 @@ SERIES: dict[str, Callable[[Grid, int], Val]] = {
     "valuation_adjustments": lambda g, y: _recorded(g, "valuation_adjustments", y),
 }
 # the rows that say their own basis: own_funds stands for the ratio without the adjustment by deferred taxes
-QUALIFIED = ("combined_ratio", "past_claims_estimate", "solvency_ratio", "solvency_ratio_unadjusted",
-             "own_funds")
+QUALIFIED = ("combined_ratio", "loss_ratio", "expense_ratio", "past_claims_estimate", "solvency_ratio",
+             "solvency_ratio_unadjusted", "own_funds")
 
 
 def comparable(years: list[int]) -> list[int]:
@@ -581,6 +581,11 @@ def _old_standard(g: Grid) -> dict[str, dict[str, Any]]:
             # total equity and consolidated profit: the split with the minorities is not read back there
             "equity": g.v("total_equity", y).as_dict(),
             "profit": g.v("net_profit", y).as_dict()}
+        if old:  # what the ratio is and where it is printed: it is in no other table
+            out[str(y)]["combined_ratio_record"] = {
+                "qualifiers": dict(ratio.get("qualifiers", {})), "definition": ratio.get("definition"),
+                "definition_page": ratio.get("definition_page"),
+                "page": next((p["page"] for p in ratio.get("printed", ())), None)}
     return out
 
 
@@ -626,6 +631,7 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
         "series": series,
         "solvency_basis_differs": _basis_differs(series),
         "span": margin_span(g, every),
+        "closes": {str(y): g.period_end(y) for y in shown},
         "qualifiers": {measure: {str(y): _qualifiers(g, measure, y) for y in shown} for measure in QUALIFIED},
         "combined_checks": checks,
         "solvency_checks": {str(y): found for y in shown if (found := solvency_check(g, y)) is not None},
