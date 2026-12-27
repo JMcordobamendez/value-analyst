@@ -50656,7 +50656,7 @@ note = "a finding does not say how to remove the record"
 [[mutation]]
 task = "img-7b"
 file = "src/valor/reasons.py"
-old = "se quita con \"\n         \"valor printed-measure EMPRESA remove ID y solo"
+old = "se quita su \"\n         \"anotación y solo"
 new = "solo"
 tests = ["tests/test_image_recheck.py"]
 note = "the gap of the note does not say how to remove"
