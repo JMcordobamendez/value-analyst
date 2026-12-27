@@ -701,7 +701,14 @@ def with_lines(**values):
     ("property", {}, {"goodwill": 16}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 16),
     ("financial", {}, {"ppe_net": 1000}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 1000),
     ("financial", {TOTAL_TAG: "100"}, {"other_current_financial_assets": 1, "marketable_current": 20,
-                                       "marketable_noncurrent": 300}, 421)])
+                                       "marketable_noncurrent": 300}, 421),
+    # deposits may hold a part too, with tags and without them; a property cannot be there
+    ("financial", {TOTAL_TAG: "100"}, {"other_current_financial_assets": 1, "liquid_investments": 5000},
+     5101),
+    ("financial", {}, {"liquid_investments": 5000, "ppe_net": 1000},
+     4_911_685_000 - 1_180_348_000 - 260_716_000 - 1000),
+    ("property", {}, {"goodwill": 16, "liquid_investments": 5000},
+     4_911_685_000 - 1_180_348_000 - 260_716_000 - 16 - 5000)])
 def test_the_ceiling_of_each_way_of_holding(held, signs, lines, most):
     assert parts.ceiling(with_lines(**lines), signs, 2025, held) == most
 
@@ -712,14 +719,15 @@ CURRENT_LINES = {"other_current_financial_assets": 1, "marketable_current": 20, 
 
 @pytest.mark.parametrize(("held", "line", "signs", "lines", "most"), [
     ("financial", "noncurrent", {TOTAL_TAG: "100"}, CURRENT_LINES, 400),
-    # what liquid() reads may hold it too
-    ("financial", "current", {TOTAL_TAG: "100"}, CURRENT_LINES, 5021),
-    ("financial", "unknown", {TOTAL_TAG: "100"}, CURRENT_LINES, 421),
+    ("financial", "liquid", {TOTAL_TAG: "100"}, CURRENT_LINES, 5020),  # what liquid() reads besides the cash
+    ("financial", "current", {TOTAL_TAG: "100"}, CURRENT_LINES, 1),  # which no net debt takes off
+    ("financial", "unknown", {TOTAL_TAG: "100"}, CURRENT_LINES, 5421),  # all of the above
     ("property", "investment_property", SIGNS, {"ppe_net": 1000}, 49_368_000),
     ("property", "plant", SIGNS, {"ppe_net": 1000}, 1000),
     ("property", "unknown", SIGNS, {"ppe_net": 1000}, 49_369_000),
     # nothing says what is in the line: as much as for a line that is not known
     ("financial", "noncurrent", {}, {"ppe_net": 1000}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 1000),
+    ("financial", "liquid", {}, {"ppe_net": 1000}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 1000),
     ("financial", "current", {}, {"ppe_net": 1000}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 1000),
     ("property", "investment_property", {}, {"ppe_net": 1000}, 1000),
     ("property", "plant", SIGNS, {}, 49_368_000)])
@@ -744,14 +752,34 @@ def test_the_parts_of_one_line_fit_together_in_it(store, pdf):
     assert caught.value.code == "group_part_too_large"
     grid = with_lines(marketable_current=30_000_000)
     with pytest.raises(parts.PartError) as caught:
-        other(store, pdf, signs=signs, grid=grid, line="current")  # 36,000 thousands
-    assert caught.value.code == "group_part_too_large"
-    other(store, pdf, signs=signs, grid=with_lines(marketable_current=40_000_000), line="current")
+        other(store, pdf, signs=signs, grid=grid, line="liquid")  # 36,000 thousands
+    assert caught.value.code == "group_part_too_large" and "of the liquid line" in str(caught.value)
+    other(store, pdf, signs=signs, grid=with_lines(marketable_current=40_000_000), line="liquid")
+
+
+@pytest.mark.parametrize("first", ["noncurrent", "unknown"])
+def test_all_the_parts_of_one_way_fit_whatever_the_order_they_are_recorded_in(store, pdf, first):
+    lend(store, pdf)
+    signs = {TOTAL_TAG: "200000000"}  # 172,812 fits and 36,000 fits, the two do not
+    two = {"noncurrent": lambda: add(store, pdf, signs=signs),
+           "unknown": lambda: other(store, pdf, signs=signs, line="unknown")}
+    two.pop(first)()
+    with pytest.raises(parts.PartError) as caught:
+        two.popitem()[1]()
+    assert caught.value.code == "group_part_too_large" and "in all" in str(caught.value)
+
+
+def test_a_part_that_does_not_fit_its_own_line_says_that_line(store, pdf):
+    lend(store, pdf)
+    with pytest.raises(parts.PartError) as caught:
+        add(store, pdf, line="current", grid=with_lines(other_current_financial_assets=1_000_000))
+    assert "of the current line" in str(caught.value)
 
 
 @pytest.mark.parametrize(("held", "line"), [
     ("financial", None), ("financial", "plant"), ("financial", "investment_property"),
     ("financial", "Current"), ("property", None), ("property", "current"), ("property", "noncurrent"),
+    ("property", "liquid"),
     ("associate", "noncurrent"), ("associate", "unknown"), ("consolidated", "unknown")])
 def test_the_line_of_the_balance_is_asked_where_two_hold_it_and_only_there(store, pdf, held, line):
     lend(store, pdf)
@@ -767,11 +795,13 @@ def test_the_own_value_has_no_line(store, pdf):
     assert caught.value.code == "usage"
 
 
-@pytest.mark.parametrize(("held", "line"), [("financial", "current"), ("financial", "unknown"),
-                                            ("property", "plant"), ("associate", None)])
+@pytest.mark.parametrize(("held", "line"), [("financial", "current"), ("financial", "liquid"),
+                                            ("financial", "unknown"), ("property", "plant"),
+                                            ("associate", None)])
 def test_the_line_is_stored_with_the_record(store, pdf, held, line):
     lend(store, pdf)
-    grid = with_lines(marketable_current=200_000_000, ppe_net=200_000_000)
+    grid = with_lines(marketable_current=200_000_000, other_current_financial_assets=200_000_000,
+                      ppe_net=200_000_000)
     row = add(store, pdf, held=held, line=line, grid=grid, signs={})
     assert row.line == line and row.as_entry()["line"] == line
     assert [p.line for p in parts.group_parts_for(store, LEI)] == [line]

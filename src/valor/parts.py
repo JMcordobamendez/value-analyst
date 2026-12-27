@@ -70,7 +70,7 @@ NOT_A_HOLDER = ("cash", "liquid_investments", "restricted_cash", "client_funds_a
                 "inventories", "rou_assets", "goodwill", "other_intangibles", "associates_investments")
 FIT = Decimal("1.005")  # the rounding of several printed figures
 # Where the balance sheet has a part that more than one line can hold: asked, never guessed
-LINES = {"financial": ("noncurrent", "current", "unknown"),
+LINES = {"financial": ("noncurrent", "liquid", "current", "unknown"),
          "property": ("investment_property", "plant", "unknown")}
 # a number of shares below this, under a scale of money, may well be in thousands or millions: it says which
 SHORT_COUNT = 10_000_000
@@ -733,9 +733,10 @@ def _line_ceiling(grid: Grid, signs: Mapping[str, str], year: int, line: str) ->
         return None if of_tags is None else sum(found("marketable_noncurrent"), of_tags)
     if line == "investment_property":
         return Decimal(signs[INVESTMENT_PROPERTY]) if INVESTMENT_PROPERTY in signs else None
-    # current: the other financial assets and whatever the net debt reads as liquid besides cash
-    held = found("ppe_net") if line == "plant" else found(
-        "other_current_financial_assets", *(x for x in ev_cash_lines() if x != CASH))
+    if line == "liquid":  # what the net debt reads as liquid besides cash
+        held = found(*(x for x in ev_cash_lines() if x != CASH))
+    else:  # in the plant, or among the current financial assets the net debt does not take off
+        held = found("ppe_net" if line == "plant" else "other_current_financial_assets")
     return sum(held, Decimal(0)) if held else None
 
 
@@ -759,12 +760,14 @@ def ceiling(grid: Grid, signs: Mapping[str, str], year: int, held: str,
             return sum(tagged_property, plant or Decimal(0))
     tagged = financial_ceiling(signs)
     if held == "financial" and tagged is not None:
-        return tagged + sum(map(line, ("other_current_financial_assets", "marketable_current",
-                                       "marketable_noncurrent")), Decimal(0))
+        return tagged + sum(map(line, ("other_current_financial_assets", "liquid_investments",
+                                       "marketable_current", "marketable_noncurrent")), Decimal(0))
     total = grid.v("total_assets", year).value
     if total is None:
         return None
-    not_holders = (*NOT_A_HOLDER, *(("ppe_net",) if held == "financial" else ()))
+    # deposits and money market funds may hold a financial part, never a property
+    not_holders = NOT_A_HOLDER if held == "property" else (
+        *(x for x in NOT_A_HOLDER if x != "liquid_investments"), "ppe_net")
     return total - sum(map(line, not_holders), Decimal(0))
 
 
@@ -904,6 +907,30 @@ def _read_figures(pdf: Path, figures: Mapping[str, Part], quotes: Sequence[str]
     return read, held_on, marks
 
 
+def _booked(figures: Mapping[str, Part]) -> Decimal:
+    """What the books have of a part: its carrying amount less what is taken off it."""
+    return amount("carrying", figures["carrying"]) - (
+        amount("less", figures["less"]) if "less" in figures else 0)
+
+
+def _check_fits(grid: Grid, signs: Mapping[str, str], year: int, held: str, line: str | None,
+                figures: Mapping[str, Part], in_year: Sequence[GroupPart]) -> None:
+    """The parts held one way fit in the line each is said to be in, and all of them in the lines that could
+    hold them: whatever the order they are recorded in."""
+    others = [(p.line, _booked(p.figures)) for p in in_year if p.held == held and "carrying" in p.figures]
+    every = [_booked(figures), *(booked for _, booked in others)]
+    checks = [("unknown", sum(every), f"the {held} parts would carry {{}} in all and the balance sheet holds "
+                                      "{} in the lines that could hold them")]
+    if line not in (None, "unknown"):
+        in_line = [_booked(figures), *(booked for where, booked in others if where == line)]
+        checks.insert(0, (line, sum(in_line), f"the {held} parts of the {line} line would carry {{}} and "
+                                              "the balance sheet holds {}"))
+    for where, carried, said in checks:
+        most = ceiling(grid, signs, year, held, where)
+        if most is not None and carried > most * FIT:
+            raise PartError("group_part_too_large", said.format(carried, most))
+
+
 def add_group_part(
         store: Store, *, company_id: str, fiscal_year: int, pdf: Path, quotes: Sequence[str], reason: str,
         grid: Grid, signs: Mapping[str, str], kind: Kind, reporting_currency: str | None, name: str | None,
@@ -944,9 +971,9 @@ def add_group_part(
     elif held not in HELD:
         raise _usage(f"--held is {'|'.join(HELD)}")
     if line not in LINES.get(held, (None,)):
-        raise _usage("--line says where the balance sheet has the part: noncurrent|current|unknown with "
-                     "--held financial, investment_property|plant|unknown with --held property, and none "
-                     "otherwise")
+        raise _usage("--line says where the balance sheet has the part: noncurrent|liquid|current|unknown "
+                     "with --held financial, investment_property|plant|unknown with --held property, and "
+                     "none otherwise")
     _check_kind(kind)
     _check_lender(store, company_id)  # said first; read again under the write lock
     subsidiary = None if sub is None else sub.company_id
@@ -1126,18 +1153,7 @@ def add_group_part(
             raise _usage("--settled-by is a report of this company: give the part's own report, or its "
                          "exchange")
         if not own and held != "consolidated":
-            booked = [amount("carrying", p.figures["carrying"])
-                      - (amount("less", p.figures["less"]) if "less" in p.figures else 0)
-                      for p in in_year if p.held == held and "carrying" in p.figures
-                      and line in (None, "unknown", p.line)]
-            mine = amount("carrying", figures["carrying"]) - (
-                amount("less", figures["less"]) if "less" in figures else 0)
-            most = ceiling(grid, signs, fiscal_year, held, line or "unknown")
-            if most is not None and sum(booked, mine) > most * FIT:
-                raise PartError("group_part_too_large",
-                                f"the {held} parts{f' of the {line} line' if line else ''} would carry "
-                                f"{sum(booked, mine)} and the balance sheet "
-                                f"holds {most}")
+            _check_fits(grid, signs, fiscal_year, held, line, figures, in_year)
         cur = db.execute(f"INSERT INTO group_part ({', '.join(row)}) VALUES "
                          f"({', '.join('?' * len(row))})", tuple(row.values()))
     return _row(store.conn.execute("SELECT * FROM group_part WHERE id = ?", (cur.lastrowid,)).fetchone())

@@ -1231,8 +1231,8 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
 
 GROUP_PART_USAGE = ('usage: valor group-part <company> --name "<name>" --fiscal-year <Y> '
                     '--method market|appraised|stated|book --held consolidated|associate|financial|property '
-                    '[--line noncurrent|current|unknown (financial) | investment_property|plant|unknown '
-                    '(property)] '
+                    '[--line noncurrent|liquid|current|unknown (financial) | '
+                    'investment_property|plant|unknown (property)] '
                     '[--value <N>] [--shares <N> --price <N>] [--issued <N>] [--share <N>] --carrying <N> '
                     '[--less <N>] --page <N> [--scale <s>] [--currency <code>] --pdf <path> --quote "<text>" '
                     '[...] '

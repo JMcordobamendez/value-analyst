@@ -91,7 +91,7 @@ options `--fiscal-year`, `--pdf`, `--page`, `--quote`, `--scale`, `--currency` a
 | `--name` | The part, as the report calls it. The date is the close of the fiscal year: a figure of another day is refused |
 | `--method` | `market`, `appraised`, `stated` or `book` (below) |
 | `--held` | `consolidated`, `associate`, `financial` or `property` |
-| `--line` | Where the balance sheet has it, asked and never guessed. With `financial`, required: `noncurrent` (non-current financial assets), `current` (current financial assets) or `unknown`. With `property`, required: `investment_property`, `plant` or `unknown`. Refused with the others |
+| `--line` | Where the balance sheet has it, asked and never guessed. With `financial`, required: `noncurrent` (non-current financial assets), `liquid` (among the deposits and securities the net debt takes off as liquid), `current` (the other current financial assets, which the net debt does not take off) or `unknown`. With `property`, required: `investment_property`, `plant` or `unknown`. Refused with the others |
 | `--share` | Share of the capital owned, with its page. Required for `consolidated` |
 | `--value`, or `--shares` with `--price` | Printed amount, or both factors. With all three, they must agree to the rounding of the digits printed |
 | `--carrying`, `--less` | What the balance sheet has for it, with its page, and a printed amount to take off it. Not for `consolidated`: the engine computes it |
@@ -146,10 +146,12 @@ in the table, with every cost that the group does not allocate.
 - **`D` = financial debt + lease liabilities − liquid assets**, by one function for the owner, the subsidiary and the
   peer: `blocks.net_debt` + `blocks.leases`, the terms of `ev_with_leases`. Liquid are `cash`, `liquid_investments`
   (deposits, money market funds) and `marketable_current`, and nothing else. A printed net debt is never used.
-- **A stake is not taken off twice.** A `financial` part with a value, said to be `current`, may be among the liquid
-  lines that `D` subtracts besides cash: its carrying amount comes out of them, up to what they hold outside the
-  subsidiaries taken with `--from`. With `unknown` and such a line holding something, `D` is a gap
-  (`part_liquid_may_hold`). A subsidiary's own records are never read, so they cannot do this.
+- **A stake is not taken off twice.** A `financial` part with a value, said to be `liquid`, is among the lines that
+  `D` subtracts besides cash: its carrying amount goes back into `D`, up to what those lines hold outside the
+  subsidiaries taken with `--from`. A `current` or `noncurrent` one is in no such line, and nothing goes back. With
+  `unknown`, `D` is a gap (`part_liquid_may_hold`) only if those lines, outside the subsidiaries, could hold that part
+  whole (its carrying amount, within `FIT`); with several unknown parts one that fits is enough. A subsidiary's own
+  records are never read, so they cannot do this.
 - **A debt or a lease that nobody tagged is a gap, never zero.** Today `blocks.leases` gives a judged 0 there, and
   `financial_debt` for one of its halves: `D` does not take them. The way out is a record: `total_debt`, which exists
   and wins over the tags, and **`total_leases`, new**, read by `blocks.leases` in the same way ("current and non-current
@@ -176,16 +178,22 @@ in the table, with every cost that the group does not allocate.
   business at book, so "discount" would be a claim with no support; the rows of the rest are printed instead.
 
 **What the engine checks.** The carrying amounts, one by one and together, fit in the balance line of their `--held`
-and `--line`; with `unknown`, or when no figure says what that line holds, in all the lines that could hold them.
-The subsidiary has the same closing date and currency. If a part that is not consolidated also has a result in the
-group's total, a closing line says so. **Every balance line that could hold a part and is not covered by records is
+and `--line`. The `unknown` ceiling covers every line a named one covers, tagged or not, `liquid_investments`
+included; with no figure for the named line it is the one used. And always, besides the ceiling of the line, the sum
+of all the parts of that `--held` fits in the `unknown` ceiling, so the order of recording does not matter; the message
+says which of the two did not fit. The subsidiary has the same closing date and currency. If a part that is not
+consolidated also has a result in the group's total, a closing line says so. **Every balance line that could hold a part and is not covered by records is
 named with its amount in a closing line**: a session that records only the parts worth more than their books shows it.
-A part is taken off only the line it is said to be in; with `unknown` the line is given whole, «inversiones
-inmobiliarias, 49,4 en balance (parte de lo valorado puede estar dentro)». When the financial line is the total of the
-non-current ones and is not below `associates_investments`, it says «(esta línea puede incluir las participaciones por
-puesta en equivalencia)». A remainder within `FIT` (0.5 %) of what the parts cover, or that prints below 0.1, is not
-listed. A line that was not read (`not_read_in_pdf`, conflict) is named as unknown; one nobody tagged says nothing.
-The warning on the associates stays when `associates_share` has no value.
+A part is taken off only the line it is said to be in. Beside a part of `unknown` line, a line nothing was taken off
+is given whole, «inversiones inmobiliarias, 49,4 en balance (parte de lo valorado puede estar dentro)»; one something
+was taken off reads «otros activos financieros, 47,3, descontado lo valorado que está en esa línea (otra parte valorada
+puede estar dentro)». When the financial line is the total of the non-current ones and is not below
+`associates_investments`, it says «(esta línea puede incluir las participaciones por puesta en equivalencia)», or adds
+«y la línea puede incluir …» inside the bracket it already has: never two brackets in a row. A remainder within `FIT`
+(0.5 %) of what the parts cover, or that prints below 0.1, is not listed. Associates that were not read
+(`not_read_in_pdf`, conflict) get their own sentence, «No se ha leído cuánto suman las participaciones por puesta en
+equivalencia: no se sabe cuánto queda de ellas dentro del resto»; a line nobody tagged says nothing. The warning on
+the associates stays when `associates_share` has no value.
 
 **Not in the figures, and said**: tax on the difference between value and book, if it is not in the balance; the
 parent's costs; premiums for control; loans between group and subsidiary (Prosegur Cash owes 12, net); pensions.
@@ -282,7 +290,8 @@ unknown.
 
 ## E. What is printed
 In section 4, under «### Las partes y lo que paga el precio», one table, `sum_of_parts`, and a paragraph. Twelve parts
-at most: the smallest are joined, under their method when they share it; a part of unknown value keeps its own row.
+at most: the smallest are joined, under their method when they share it (at market, «Valor a precio de cierre»);
+a part with no value or no book value keeps its own row.
 **Nothing on the first page** for a `general` company. A price has no decimals in a currency that has none (JPY, KRW);
 a part at market recorded by its amount says «Valor a precio de cierre»; a premium carries its «+». For Prosegur:
 
@@ -339,7 +348,8 @@ Closing lines, always, written by the engine:
 
 The sentence of the methods leaves out those at zero; a share that would round to 100 or to 0 reads «más del 99,9 %»
 or «menos del 0,1 %», and whole percentages that would not add up to 100 take one decimal. With no total of the parts,
-the sentence on another class of share names the parts. No sentence on taxes when value and book print the same; with
+the sentence on another class of share names the parts that have a value in the table.
+No sentence on taxes when value and book print the same; with
 the value below the book, «El valor de las partes queda N por debajo de su importe en libros». A table with a discount
 adds: «La suma es el valor de las partes, menos la deuda neta y los minoritarios, más el resto a su valor en libros».
 «El patrimonio es el total» is said only when the equity has a figure. The note may quote what the table prints and

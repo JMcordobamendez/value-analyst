@@ -975,10 +975,22 @@ def test_parts_of_unknown_value_are_all_listed_even_beyond_twelve_rows():
     assert rows[-1]["name"] == "P0" and len(rows) == 13
 
 
+def test_a_part_with_no_book_value_keeps_its_own_row():
+    sub_lines = dict(equity_attrib=100, minorities_bs=0, total_equity=100, cash=0, st_debt=0, lt_debt=0,
+                     lease_current=0, lease_noncurrent=0, ebit=10, goodwill=0)
+    bare = part("Sub", 1, held="consolidated", share="1", sub="lei:S")  # the goodwill is not known
+    records = [bare, *(part(f"P{i}", 10 + i, carrying=1, ident=i + 2) for i in range(12))]
+    rows = parts.compute(grid(**OWNER), 2025, records, {"lei:S": grid("lei:S", **sub_lines)}, NONE,
+                         "EUR")["parts"]
+    assert [r["name"] for r in rows] == ["Sub", *(f"P{i}" for i in range(2, 12)), "Otras partes (2)"]
+    assert rows[0]["book"]["value"] is None and rows[-1]["book"]["value"] == 2
+
+
 def test_without_a_total_the_parts_at_the_price_of_another_class_are_named():
     records = [part("A", 30, carrying=1, ident=2, other_class="B shares"),
-               part("Abroad", 5, carrying=1, ident=3, currency="USD")]
+               part("Abroad", 5, carrying=1, ident=3, currency="USD", other_class="B shares")]
     block = parts.compute(grid(**OWNER), 2025, records, {}, NONE, "EUR")
+    # Abroad has no value in the table: no sentence on what its value rests on
     assert block["other_class_share"] is None and block["other_class_parts"] == ["A"]
     assert parts.compute(grid(**OWNER), 2025, records[:1], {}, NONE, "EUR")["other_class_parts"] == []
 
@@ -1025,7 +1037,7 @@ def test_with_a_book_value_of_the_rest_unknown_the_line_claims_nothing_of_the_di
 # ---- a part is in one line of the balance sheet -------------------------------------------------
 
 
-def telefonica(line="current", ident=3, **more):
+def telefonica(line="liquid", ident=3, **more):
     return part("Telefonica", 172812, carrying=172812, ident=ident, line=line, **more)
 
 
@@ -1055,7 +1067,7 @@ def test_only_what_the_record_has_in_books_leaves_the_liquid_assets():
     netted = telefonica(amounts={"less": "2812"})
     assert row(alone([PROSEGUR[0], netted], marketable_current=500000), "debt_minorities") == (
         1684071 - 500000 + 170000)
-    two = [PROSEGUR[0], telefonica(), part("Other", 100000, carrying=100000, ident=5, line="current")]
+    two = [PROSEGUR[0], telefonica(), part("Other", 100000, carrying=100000, ident=5, line="liquid")]
     assert row(alone(two, marketable_current=250000), "debt_minorities") == 1684071
 
 
@@ -1082,7 +1094,45 @@ def test_a_stake_of_no_known_line_leaves_the_net_debt_unknown_beside_a_liquid_li
     assert "part_debt_not_tagged" in why(block, "debt_minorities")
 
 
-@pytest.mark.parametrize("line", ["current", "unknown"])
+def test_a_stake_among_the_other_current_assets_takes_nothing_back_into_the_net_debt():
+    """They were never taken off: 172,8 of them beside 500 of deposits."""
+    held = dict(other_current_financial_assets=172812, liquid_investments=500000)
+    block = alone([PROSEGUR[0], telefonica("current")], **held)
+    assert millions(row(block, "debt_minorities")) == "1184.1"
+    block = alone([PROSEGUR[0], telefonica("liquid")], **held)
+    assert millions(row(block, "debt_minorities")) == "1356.9"
+
+
+@pytest.mark.parametrize(("deposits", "debt"), [
+    (1000, 1684071 - 1000),  # 1,0 of deposits cannot hold 172,8
+    (171952, 1684071 - 171952),  # nor can a shade less than it, beyond the rounding of printed figures
+    (171953, None), (172812, None), (500000, None)])
+def test_an_unknown_line_is_a_gap_only_if_the_liquid_lines_could_hold_the_part_whole(deposits, debt):
+    block = alone([PROSEGUR[0], telefonica("unknown")], liquid_investments=deposits)
+    if debt is None:
+        assert "part_liquid_may_hold" in why(block, "debt_minorities")
+    else:
+        assert row(block, "debt_minorities") == debt
+
+
+def test_a_property_of_no_known_line_is_in_no_liquid_line():
+    block = alone([PROSEGUR[0], PROSEGUR[3] | {"line": "unknown"}], liquid_investments=500000)
+    assert row(block, "debt_minorities") == 1684071 - 500000
+
+
+def test_one_unknown_part_that_fits_is_enough_for_the_gap():
+    small = part("Small", 1000, carrying=1000, ident=5, line="unknown")
+    for two in ([small, telefonica("unknown")], [telefonica("unknown"), small]):
+        block = alone([PROSEGUR[0], *two], liquid_investments=5000)
+        assert "part_liquid_may_hold" in why(block, "debt_minorities")
+
+
+def test_a_part_said_to_be_liquid_still_goes_back_beside_an_unknown_one_that_cannot_be_there():
+    two = [PROSEGUR[0], telefonica("unknown"), part("Fund", 100000, carrying=100000, ident=5, line="liquid")]
+    assert row(alone(two, marketable_current=150000), "debt_minorities") == 1684071 - 150000 + 100000
+
+
+@pytest.mark.parametrize("line", ["liquid", "unknown"])
 def test_what_a_subsidiary_holds_among_its_liquid_assets_is_out_already(line):
     """The debt of the rest is that of the group less the subsidiary's: its liquid assets are in neither."""
     held = dict(marketable_current=172812)
@@ -1104,7 +1154,8 @@ def test_a_line_that_may_hold_some_of_the_parts_is_given_whole_and_says_so():
                                         {"line": "financial", "amount": "220084", "maybe": True},
                                         {"line": "property", "amount": "49368", "maybe": True}]
     mixed = [*PROSEGUR, part("Other", 5, carrying=5, ident=6, line="unknown")]
-    assert closing(mixed)["left"][1] == {"line": "financial", "amount": "47272", "maybe": True}
+    # something was taken off it, so it is not the whole line
+    assert closing(mixed)["left"][1] == {"line": "financial", "amount": "47272", "maybe": True, "taken": True}
 
 
 @pytest.mark.parametrize(("associates", "signs", "may"), [

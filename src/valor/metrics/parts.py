@@ -88,23 +88,27 @@ def _liquid_beside_cash(g: Grid, y: int) -> Val:
 
 def _without_the_stakes(debt: Val, g: Grid, y: int, valued: Sequence[Mapping[str, Any]],
                         books: Sequence[Val], theirs: Sequence[Grid]) -> Val:
-    """The net debt of the rest when a stake with a value of its own may be among the liquid assets it
-    subtracts: there and as a part, it would be taken from the price twice. A stake said to be a current
-    asset comes out of them, up to what their lines hold; one of no known line leaves the figure unknown.
-    ``theirs``: the consolidated subsidiaries, whose liquid assets are in no figure of the rest."""
-    stakes = [(e, book) for e, book in zip(valued, books, strict=True)
-              if e["held"] == "financial" and e["line"] != "noncurrent"]
-    if not stakes or debt.value is None:
+    """The net debt of the rest when a stake with a value of its own is among the liquid assets it
+    subtracts: there and as a part, it would be taken from the price twice. A stake said to be there comes out
+    of them, up to what their lines hold; one of no known line leaves the figure unknown if those lines could
+    hold it whole. ``theirs``: the consolidated subsidiaries, whose liquid assets are in no figure of the
+    rest."""
+    def of(line: str) -> list[Val]:
+        return [book for e, book in zip(valued, books, strict=True)
+                if e["held"] == "financial" and e["line"] == line]
+
+    said, unsaid = of("liquid"), of("unknown")
+    if not (said or unsaid) or debt.value is None:
         return debt
     liquid_outside = calc("part_liquid_outside",
                           lambda own, *inside: max(own - sum(inside, ZERO), ZERO),
                           _liquid_beside_cash(g, y), *(_liquid_beside_cash(sub, y) for sub in theirs))
-    if liquid_outside.value == 0:
-        return debt
-    if any(e["line"] == "unknown" for e, _ in stakes):
+    if any(book.value <= liquid_outside.value * FIT for book in unsaid):
         return missing("part_debt_outside", "part_liquid_may_hold")
+    if not said or liquid_outside.value == 0:
+        return debt
     return calc("part_debt_outside", lambda net, held, *booked: net + min(held, sum(booked, ZERO)),
-                debt, liquid_outside, *(book for _, book in stakes))
+                debt, liquid_outside, *said)
 
 
 def _of_subsidiary(found: Val, name: str) -> Val:
@@ -259,6 +263,8 @@ def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[s
         entry = {"line": line, "amount": format(total - covered, "f")}
         if any(e["line"] == "unknown" for e in of_kind):
             entry["maybe"] = True
+            if covered:
+                entry["taken"] = True
         if (line == "financial" and associates.value and total >= associates.value
                 and TOTAL_FINANCIAL in signs and total == Decimal(signs[TOTAL_FINANCIAL])):
             entry["with_associates"] = True
@@ -267,13 +273,13 @@ def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[s
 
 
 def _joined(rows: list[dict], values: Sequence[Val], books: Sequence[Val]) -> list[dict]:
-    """``MAX_ROWS`` rows at most: every part of unknown value and the largest of the others, in the order of
-    the records, then the rest added up. With more unknown ones than that the table is longer: none of them
-    is hidden in a sum."""
+    """``MAX_ROWS`` rows at most: every part with no value or no book value and the largest of the others, in
+    the order of the records, then the rest added up. With more of those than that the table is longer: none
+    of them is hidden in a sum."""
     if len(rows) <= MAX_ROWS:
         return rows
-    unknown = [i for i, value in enumerate(values) if value.value is None]
-    known = sorted((i for i, value in enumerate(values) if value.value is not None),
+    unknown = [i for i, value in enumerate(values) if value.value is None or books[i].value is None]
+    known = sorted((i for i in range(len(values)) if i not in unknown),
                    key=lambda i: values[i].value, reverse=True)
     slots = max(MAX_ROWS - 1 - len(unknown), 0)
     keep, rest = sorted([*unknown, *known[:slots]]), sorted(known[slots:])
@@ -399,7 +405,8 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             "other_class_share": (format(other / parts_value.value, "f")
                                   if other and parts_value.value else None),
             # with no total to give a percentage of, the parts are named
-            "other_class_parts": ([e["name"] for e in valued if e.get("other_class")]
+            "other_class_parts": ([e["name"] for e, v in zip(valued, values, strict=True)
+                                   if e.get("other_class") and v.value is not None]
                                   if parts_value.value is None else []),
             "own_price": None if own is None else own["amounts"].get("price"),
             "own_currency": None if own is None else own["currency"],

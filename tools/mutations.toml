@@ -41812,7 +41812,7 @@ note = "a price of another day is taken"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "if most is not None and sum(booked, mine) > most * FIT:"
+old = "if most is not None and carried > most * FIT:"
 new = "if False:"
 tests = ["tests/test_parts_record.py"]
 note = "a part larger than its balance line"
@@ -41932,8 +41932,8 @@ note = "goodwill can hold an untagged part"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "not_holders = (*NOT_A_HOLDER, *((\"ppe_net\",) if held == \"financial\" else ()))"
-new = "not_holders = NOT_A_HOLDER"
+old = "*(x for x in NOT_A_HOLDER if x != \"liquid_investments\"), \"ppe_net\")"
+new = "*(x for x in NOT_A_HOLDER if x != \"liquid_investments\"),)"
 tests = ["tests/test_parts_record.py"]
 note = "plant can hold a financial part"
 
@@ -41956,8 +41956,8 @@ note = "the parts of every way of holding are added in one line"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "(amount(\"less\", p.figures[\"less\"]) if \"less\" in p.figures else 0)"
-new = "0"
+old = "amount(\"less\", figures[\"less\"]) if \"less\" in figures else 0)"
+new = "0)"
 tests = ["tests/test_parts_record.py"]
 note = "what was taken off a part in force counts"
 
@@ -45620,8 +45620,8 @@ note = "a part measured against every line when its own is known"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/parts.py"
-old = "and line in (None, \"unknown\", p.line)]"
-new = "]"
+old = "if where == line)]"
+new = ")]"
 tests = ["tests/test_parts_record.py"]
 note = "the parts of another line added to this one"
 
@@ -45660,7 +45660,7 @@ note = "--line not passed by the command"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/metrics/parts.py"
-old = "if liquid_outside.value == 0:"
+old = "if not said or liquid_outside.value == 0:"
 new = "if True:"
 tests = ["tests/test_parts_formulas.py"]
 note = "a stake among the liquid assets taken off twice"
@@ -45668,7 +45668,7 @@ note = "a stake among the liquid assets taken off twice"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/metrics/parts.py"
-old = "if any(e[\"line\"] == \"unknown\" for e, _ in stakes):"
+old = "if any(book.value <= liquid_outside.value * FIT for book in unsaid):"
 new = "if False:"
 tests = ["tests/test_parts_formulas.py"]
 note = "a stake of no known line given a figure"
@@ -45692,8 +45692,8 @@ note = "the liquid assets of a subsidiary counted again"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/metrics/parts.py"
-old = "if e[\"held\"] == \"financial\" and e[\"line\"] != \"noncurrent\"]"
-new = "if e[\"held\"] == \"financial\"]"
+old = "said, unsaid = of(\"liquid\"), of(\"unknown\")"
+new = "said, unsaid = of(\"liquid\") + of(\"noncurrent\"), of(\"unknown\")"
 tests = ["tests/test_parts_formulas.py"]
 note = "a non-current stake taken out of the liquid assets"
 
@@ -45756,7 +45756,7 @@ note = "no warning on associates when their result is not known"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/metrics/parts.py"
-old = "unknown = [i for i, value in enumerate(values) if value.value is None]"
+old = "unknown = [i for i, value in enumerate(values) if value.value is None or books[i].value is None]"
 new = "unknown = []"
 tests = ["tests/test_parts_formulas.py"]
 note = "a part of unknown value hidden"
@@ -45932,8 +45932,8 @@ note = "the years of the footnotes counted from the window"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/report.py"
-old = "and part[\"id\"] is not None"
-new = "and True"
+old = "if part[\"method\"] == \"market\" else PART_METHODS[part[\"method\"]])"
+new = "if part[\"method\"] == \"market\" and part[\"id\"] is not None else PART_METHODS[part[\"method\"]])"
 tests = ["tests/test_parts_report.py"]
 note = "a sum of parts given as an amount"
 
@@ -45968,3 +45968,131 @@ old = "of_tags = financial_ceiling(signs)"
 new = "of_tags = __import__(\"valor.stakes\").stakes.financial_line(signs)"
 tests = ["tests/test_parts_record.py"]
 note = "the non-current line measured by the prudent one"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "if line == \"liquid\":"
+new = "if line in (\"liquid\", \"current\"):"
+tests = ["tests/test_parts_record.py"]
+note = "the current line measured by the deposits"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "said, unsaid = of(\"liquid\"), of(\"unknown\")"
+new = "said, unsaid = of(\"liquid\") + of(\"current\"), of(\"unknown\")"
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake among the other current assets taken back into the net debt"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "if e[\"held\"] == \"financial\" and e[\"line\"] == line]"
+new = "if e[\"line\"] == line]"
+tests = ["tests/test_parts_formulas.py"]
+note = "a property taken for a stake among the liquid assets"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "if any(book.value <= liquid_outside.value * FIT for book in unsaid):"
+new = "if unsaid and liquid_outside.value:"
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake that cannot be among the liquid assets left unknown"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "if any(book.value <= liquid_outside.value * FIT for book in unsaid):"
+new = "if unsaid and all(book.value <= liquid_outside.value * FIT for book in unsaid):"
+tests = ["tests/test_parts_formulas.py"]
+note = "every unknown stake asked to fit for the gap"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "book.value <= liquid_outside.value * FIT"
+new = "book.value <= liquid_outside.value"
+tests = ["tests/test_parts_formulas.py"]
+note = "the rounding forgotten in what a liquid line could hold"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "map(line, (\"other_current_financial_assets\", \"liquid_investments\","
+new = "map(line, (\"other_current_financial_assets\","
+tests = ["tests/test_parts_record.py"]
+note = "the deposits left out of the unknown ceiling"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "*(x for x in NOT_A_HOLDER if x != \"liquid_investments\"), \"ppe_net\")"
+new = "*NOT_A_HOLDER, \"ppe_net\")"
+tests = ["tests/test_parts_record.py"]
+note = "with no tags the deposits hold no part"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "checks = [(\"unknown\", sum(every),"
+new = "checks = [(\"unknown\", Decimal(0),"
+tests = ["tests/test_parts_record.py"]
+note = "the parts of one way not added up over their lines"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/parts.py"
+old = "if line not in (None, \"unknown\"):"
+new = "if False:"
+tests = ["tests/test_parts_record.py"]
+note = "a line not checked on its own"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "entry[\"taken\"] = True"
+new = "entry[\"taken\"] = False"
+tests = ["tests/test_parts_report.py"]
+note = "a line something was taken off given whole"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "if line.get(\"taken\"):"
+new = "if False:"
+tests = ["tests/test_parts_report.py"]
+note = "a line something was taken off said to be in balance"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "' y '.join(inside)"
+new = "') ('.join(inside)"
+tests = ["tests/test_parts_report.py"]
+note = "two brackets in a row"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "lines.append(ASSOCIATES_UNREAD)"
+new = "pass"
+tests = ["tests/test_parts_report.py"]
+note = "associates nobody read not named"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = " or books[i].value is None]"
+new = "]"
+tests = ["tests/test_parts_formulas.py"]
+note = "a part with no book value hidden"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/metrics/parts.py"
+old = "if e.get(\"other_class\") and v.value is not None]"
+new = "if e.get(\"other_class\")]"
+tests = ["tests/test_parts_formulas.py"]
+note = "a part with no value named for its class of share"

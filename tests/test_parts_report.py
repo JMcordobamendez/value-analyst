@@ -231,7 +231,7 @@ def many(count, name="Participación número {} en una sociedad de nombre muy la
 
 def test_past_twelve_parts_the_smallest_are_one_row():
     text = table_of(block_of(many(14, "P{}")))
-    assert "| Otras partes (3) | Precio de cierre | 6,0 " in text
+    assert "| Otras partes (3) | Valor a precio de cierre | 6,0 " in text
     assert len(html_rows(text)) == 12 + 6
     records = many(14, "P{}")
     records[1] = records[1] | {"method": "appraised"}
@@ -409,6 +409,30 @@ def left_line(block):
                 None)
 
 
+NOT_READ = ("- No se ha leído cuánto suman las participaciones por puesta en equivalencia: no se sabe cuánto "
+            "queda de ellas dentro del resto.")
+INCLUDES = "la línea puede incluir las participaciones por puesta en equivalencia"
+
+
+def test_a_line_something_was_taken_off_is_not_said_to_be_the_whole_of_it():
+    other_one = part("Other", 1_000_000, carrying=1_000_000, ident=9, line="unknown")
+    said = left_line(block_of([own(), cash(), TELEFONICA, other_one, BUENOS]))
+    assert ("; otros activos financieros, 47,3, descontado lo valorado que está en esa línea (otra parte "
+            "valorada puede estar dentro)") in said
+    assert "en balance" not in said
+
+
+@pytest.mark.parametrize(("records", "said"), [
+    ([TELEFONICA | {"line": "unknown"}],
+     f"otros activos financieros, 220,1 en balance (parte de lo valorado puede estar dentro y {INCLUDES})"),
+    ([TELEFONICA, part("Other", 1_000_000, carrying=1_000_000, ident=9, line="unknown")],
+     "otros activos financieros, 47,3, descontado lo valorado que está en esa línea (otra parte valorada "
+     f"puede estar dentro y {INCLUDES})")])
+def test_the_two_things_said_of_a_line_share_one_bracket(records, said):
+    line = left_line(block_of([own(), *records], owner={"associates_investments": 30_000_000}))
+    assert said in line and ") (" not in line
+
+
 def test_a_line_that_may_hold_a_part_is_given_whole():
     unknown = [own(), cash(), TELEFONICA | {"line": "unknown"}, BUENOS | {"line": "unknown"}]
     assert left_line(block_of(unknown)) == (
@@ -437,8 +461,11 @@ def test_a_remainder_that_prints_as_nothing_is_not_listed():
 def test_associates_nobody_read_are_named_as_unknown():
     block = prosegur() | {"left": [{"line": "associates", "amount": None},
                                    {"line": "financial", "amount": "47272000"}]}
-    assert left_line(block) == ("participaciones por puesta en equivalencia, sin un importe leído en las "
-                                "cuentas; otros activos financieros, 47,3.")
+    assert left_line(block) == "otros activos financieros, 47,3."
+    assert NOT_READ in plain(table_of(block)).splitlines()
+    block["left"] = block["left"][:1]  # nothing else stays: no empty list, and the sentence all the same
+    assert left_line(block) is None and NOT_READ in plain(table_of(block)).splitlines()
+    assert NOT_READ not in plain(table_of(prosegur()))
 
 
 def test_the_gap_of_a_stake_of_no_known_line_says_why():
@@ -502,7 +529,8 @@ def test_a_table_with_a_discount_says_what_the_sum_is():
 def test_without_a_total_the_parts_of_another_class_are_named():
     a = part("A", 30_000_000, carrying=30_000_000, ident=2, other_class="B shares")
     b = part("B", 30_000_000, carrying=30_000_000, ident=5, other_class="B shares")
-    abroad = part("Abroad", 5_000_000, carrying=1_000_000, ident=3, currency="USD")
+    abroad = part("Abroad", 5_000_000, carrying=1_000_000, ident=3, currency="USD", other_class="B shares")
+    assert "descansa en el precio" not in table_of(block_of([own(), TELEFONICA, abroad]))
     text = table_of(block_of([own(), a, abroad]))
     assert "- El valor de A descansa en el precio de otra clase de acción." in text
     text = table_of(block_of([own(), a, b, abroad]))

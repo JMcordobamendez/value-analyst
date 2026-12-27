@@ -847,6 +847,8 @@ PART_LINES = {"associates": "participaciones por puesta en equivalencia",
               "financial": "otros activos financieros", "property": "inversiones inmobiliarias"}
 UNNAMED_LINES = ("Las cuentas leídas no dan las líneas de activos financieros ni de inversiones "
                  "inmobiliarias: lo que quede de ellas dentro del resto no se puede nombrar.")
+ASSOCIATES_UNREAD = ("No se ha leído cuánto suman las participaciones por puesta en equivalencia: no se sabe "
+                     "cuánto queda de ellas dentro del resto.")
 ASSOCIATES_LINE = ("Las partes asociadas se restan del precio; su resultado puede seguir en el resultado de "
                    "explotación del resto, si las cuentas lo incluyen en él.")
 # What would be read as Markdown, as a column of the table, as a mark or a citation of the note, or as the
@@ -930,9 +932,8 @@ def parts_tables(analysis: dict[str, Any]) -> dict[str, str]:
         name = _typed_name(part["name"])
         if part["share"]:
             name += f" ({spanish(Decimal(part['share']) * 100, 2)} %)"
-        how = (_closing_price(part["price"], part["price_currency"])
-               if part["method"] == "market" and part["id"] is not None  # a sum of parts has no price
-               else PART_METHODS[part["method"]])
+        how = (_closing_price(part["price"], part["price_currency"])  # a sum of parts has no price
+               if part["method"] == "market" else PART_METHODS[part["method"]])
         rows.append([name, how, money(part["book"]), money(part["value"])])
     own = _closing_price(block["own_price"], block["own_currency"])
     debt = "Más deuda neta y minoritarios" + (f" fuera de {_listed(outside)}" if outside else "")
@@ -1001,19 +1002,25 @@ def _leases_line(at_most: Mapping[str, Any]) -> str:
 
 
 def _left_line(line: Mapping[str, Any]) -> str | None:
-    """A line of the balance sheet that stays in the rest; ``None`` for one that would print as nothing."""
-    name = PART_LINES[line["line"]]
+    """A line of the balance sheet that stays in the rest, with what may be inside it in one bracket;
+    ``None`` for one that would print as nothing or whose amount nobody read."""
     if line["amount"] is None:
-        return f"{name}, sin un importe leído en las cuentas"
+        return None
     amount = spanish(Decimal(line["amount"]) / MILLION, 1)
     if amount.startswith("<"):
         return None
-    said = f"{name}, {amount}"
-    if line.get("maybe"):
-        said += " en balance (parte de lo valorado puede estar dentro)"
+    said = f"{PART_LINES[line['line']]}, {amount}"
+    inside = []
+    if line.get("taken"):
+        said += ", descontado lo valorado que está en esa línea"
+        inside.append("otra parte valorada puede estar dentro")
+    elif line.get("maybe"):
+        said += " en balance"
+        inside.append("parte de lo valorado puede estar dentro")
     if line.get("with_associates"):
-        said += " (esta línea puede incluir las participaciones por puesta en equivalencia)"
-    return said
+        whose = "la línea" if inside else "esta línea"
+        inside.append(f"{whose} puede incluir las participaciones por puesta en equivalencia")
+    return f"{said} ({' y '.join(inside)})" if inside else said
 
 
 def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
@@ -1023,6 +1030,8 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
         lines.append(_methods_line(block["by_method"]))
     if left := [said for said in map(_left_line, block["left"]) if said]:
         lines.append(f"Siguen en libros, dentro del resto: {'; '.join(left)}.")
+    if any(line["amount"] is None for line in block["left"]):  # only the associates can be so
+        lines.append(ASSOCIATES_UNREAD)
     value, book = (block["rows"][name]["value"] for name in ("parts_value", "parts_book"))
     if value is not None and book is not None:
         gap = (Decimal(str(value)) - Decimal(str(book))) / MILLION
