@@ -351,6 +351,9 @@ FAMILIES: tuple[Family, ...] = (
     _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
+    _gap("dividends_may_hold_minorities", "los dividendos pagados pueden incluir los de los socios "
+         "minoritarios: sin la cifra copiada del informe, el reparto a los accionistas de la matriz saldría "
+         "de más"),
     _gap("average_debt_cost_printed", "la empresa imprime su coste medio de la deuda: se usa ese"),
     _gap("not_mixed_company", "solo se calcula en una empresa que alquila y además promueve"),
     _gap("mixed_company", "en una empresa que además promueve, el resultado del conjunto no se compara con "

@@ -171,12 +171,15 @@ def diluted_shares_growth(g: Grid, y: int) -> Val:
 
 def distributions(g: Grid, y: int) -> Val:
     """What the shareholders received: the recorded figure; without it the dividends paid, unless the filer
-    also tags another distribution, which would be left out."""
+    also tags another distribution, which would be left out, or may have minorities, whose dividends the
+    tagged cash includes."""
     name = f"distributions@{y}"
     if g.recorded("shareholder_distributions", y) is not None:
         return replace(_measure(g, "shareholder_distributions", y), name=name)
     if OTHER_DISTRIBUTIONS in g.raw.get(y, {}):
         return missing(name, f"other_distributions_tagged:{OTHER_DISTRIBUTIONS.split(':')[-1]}")
+    if not no_minorities(g, y):
+        return missing(name, "dividends_may_hold_minorities")
     return calc(name, lambda paid: -paid, g.v("dividends_paid", y))
 
 
