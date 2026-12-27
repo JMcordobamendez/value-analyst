@@ -62,11 +62,15 @@ SUBJECTS = {
     "propiedad": "Propiedad", "virtud.sabiduria": "Sabiduría", "virtud.justicia": "Justicia",
     "virtud.valor": "Valor", "virtud.templanza": "Templanza", "promesa": "Promesa",
     "voz.clientes": "Voz de los clientes", "voz.empleados": "Voz de los empleados",
-    "limite.financiera_cautiva": "Financiera cautiva"}
+    "limite.financiera_cautiva": "Financiera cautiva",
+    "partes.valoracion": "Fiabilidad de los valores de las partes"}
 VALUES = {"no_lo_se": "no lo sé", "si": "sí", "no_material": "no material",
           "slow_grower": "crecimiento lento", "stalwart": "crecimiento estable",
           "fast_grower": "crecimiento rápido", "cyclical": "cíclica",
           "turnaround": "en recuperación", "asset_play": "activos ocultos"}
+# A judgement whose scale would read otherwise under its subject: «favorable» beside the parts and their price
+# reads as a verdict on the price, and what it judges is how far the outside values can be relied on.
+KEY_VALUES = {"partes.valoracion": {"favorable": "alta", "desfavorable": "baja", "mixta": "desigual"}}
 
 
 @dataclass(frozen=True)
@@ -146,7 +150,8 @@ def _judgement(inner: str, labels: Mapping[str, Label]) -> Segment | None:
     key, _, value = (p.strip() for p in parts[0].partition("="))
     if not value or key not in SUBJECTS:
         return None
-    said = [f"{SUBJECTS[key]}: {VALUES.get(value, value.replace('_', ' '))}"]
+    word = KEY_VALUES.get(key, {}).get(value) or VALUES.get(value, value.replace("_", " "))
+    said = [f"{SUBJECTS[key]}: {word}"]
     for part in parts[1:]:
         if part.startswith("fuentes:"):
             ids = [i.strip() for i in part.removeprefix("fuentes:").split(",")]

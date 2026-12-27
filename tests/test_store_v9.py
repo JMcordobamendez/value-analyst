@@ -18,7 +18,7 @@ def test_a_store_of_schema_8_is_migrated_and_its_count_keeps_working(tmp_path, m
     old.close()
     monkeypatch.undo()
     new = Store(path)
-    assert new.schema_version == len(store_module.MIGRATIONS) == 9
+    assert new.schema_version == len(store_module.MIGRATIONS)
     count = active_share_count(new, LEI)
     assert (count.pdf_page, count.treasury_page) == (1, None)
     assert "treasury_page" not in count.as_entry()

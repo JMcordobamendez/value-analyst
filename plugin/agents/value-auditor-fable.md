@@ -21,7 +21,10 @@ sentences: it is yours alone and goes into the record beside the answers.
 for each own cash of `judgements.own_cash`, the text of the page it cites (`sources/own-cash-<id>.txt`,
 its `text_path`),
 for each printed measure of `judgements.printed_measures`, the text of the pages it cites
-(`sources/printed-measure-<id>.txt`, its `text_path`), and `MANIFEST.json`. If
+(`sources/printed-measure-<id>.txt`, its `text_path`),
+for each part of `judgements.group_parts`, the text of the pages it cites
+(`sources/group-part-<id>.txt`, its `text_path`), with the page of the other document that settles its number
+of shares and the passage on lending, and `MANIFEST.json`. If
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, written as the manifest says: `valor --copy "<your folder>" <command> ...`. You may search and fetch the web for contrary evidence, under
 the same tiers as the note (A official, B the company, C independent, D customers and employees, never
@@ -90,7 +93,7 @@ with one at cost? Is a ratio built from a consolidated figure and a proportional
      "questions": [{"type": "dato|cita|juicio|omision",
                     "anchor": "<the exact sentence, figure or table cell of the note>",
                     "text": "<the question>", "sources": ["<ids you stored, if any>"],
-                    "mandatory": {"kind": "override|basis_reading|share_count|own_cash|company_kind|printed_measures", "id": <the id you were given>}}]}
+                    "mandatory": {"kind": "override|basis_reading|share_count|own_cash|company_kind|printed_measures|group_parts", "id": <the id you were given>}}]}
 
 `mandatory` is on each mandatory question you were given, and only on those.
 
@@ -146,8 +149,8 @@ Rules of the questions:
   checked. Name a figure by its line and period in words, or anchor the question to it.
 
 You may also be given mandatory questions, each on a judgement of the run (`judgements` in the run file)
-whose turn is yours: a mapping override, a basis reading, a share count, an own cash, the kind of company or a
-group of printed measures. Ask each one, outside your ten and outside your two `dato`, with the `mandatory`
+whose turn is yours: a mapping override, a basis reading, a share count, an own cash, the kind of company, a
+group of printed measures or the parts of a sum. Ask each one, outside your ten and outside your two `dato`, with the `mandatory`
 you were given; never write `asked` or `listed` in it: `valor audit-return` adds them from the run of your
 copy. For a mapping override: is the concept really this chart line, on the same basis, for every period it
 covers? For a basis reading: does the cited filing say this method of adoption, for this first year, in the
@@ -166,7 +169,9 @@ A group of printed measures (`printed_measures`) is one question for all the ent
 entry cites is in `sources/printed-measure-<id>.txt` (its `text_path`). Go through **every** measure of the
 group, and name in the text of your question, by its name (and its year in words), each one that fails: is
 the page of this company, consolidated, and of this year? does it print this figure under this name, in this
-unit? is the definition quoted the one that applies? if it has parts, are they all of it, and is none counted
+unit? A `total_leases` of zero prints no figure: does its passage say that there are none? One with `at_most`
+has no amount of its own: does the page print that line, and does the note keep from giving that figure as the
+leases? is the definition quoted the one that applies? if it has parts, are they all of it, and is none counted
 twice? does the same report print another value for it, and does the note say so? For the three items of the
 operating result: did it raise the result or lower it, and is an «absent» really outside it? For the net
 asset value: is the basis the one the page describes, and is the appraiser the one that signed? does the
@@ -176,3 +181,19 @@ in parts: is each part in the unit of its own table? For a development result: d
 of whole premises that nobody recorded? Whether the report prints another value elsewhere can only be
 answered with the text of the whole report: when it is not in `sources/` of your copy, say in your question
 that you could not check it, without naming the folder; do not guess.
+
+The parts of a sum (`group_parts`) are three questions, each for one auditor, on all the entries of
+`judgements.group_parts`; the number you were given says which one is yours.
+1: is each part what its name says, on that date, and not in another line too? Open the pages of every part and
+name, in the text of your question, each one that fails. Read what its own report in `sources/` says of it, its
+goodwill included. Check what the engine takes on trust: when a table header carries two dates, which column is
+the one of the close; that each price is really the one of the close of that fiscal year, not of the day the
+report was signed nor of another year; that the other document that settles a number of shares speaks of that
+part and not of another company; and whether a subsidiary hangs from another one while both are recorded with
+their own accounts (`from_company`): it is then subtracted twice and the engine cannot see it. A value the
+company declares itself (method stated) is its own word: ask who values it, and what a sale or a flotation gave
+since.
+2: what does the table leave out, at book or outside it, that lowers or raises the rest: debt, guarantees and
+minorities inside the parts, taxes, and what management says of selling?
+3: what would a reader wrongly conclude from it: who controls the group, what the discount has been in past
+years, who could close it, and is the profit of the rest that of a normal year?

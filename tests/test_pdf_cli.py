@@ -600,7 +600,7 @@ def test_pdf_import_needs_no_network_and_no_sec_contact(capsys, tmp_path):
 def test_every_error_code_of_import_and_recheck_is_in_the_error_vocabulary(capsys, tmp_path):
     codes = {"candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived",
              "candidates_months", "candidates_year", "pdf_hash_differs", "esef_not_fetched",
-             "report_of_another_company", "pdf_unreadable", "page_out_of_range"}
+             "report_of_another_company", "pdf_unreadable", "page_out_of_range", "pdf_country_not_supported"}
     assert codes <= set(valor.cli.PDF_IMPORT_ERROR_CODES)
     assert codes <= set(CONTRACT["commands"]["pdf-import"]["errors"])
     assert {"pdf_unreadable", "not_fetched"} <= set(CONTRACT["commands"]["pdf-recheck"]["errors"])

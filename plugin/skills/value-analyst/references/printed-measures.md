@@ -80,8 +80,8 @@ Two examples, of an invented company:
 
 ## The order
 
-This is the order of a property company. An ordinary company records only `total_debt`, and only where step 3
-of the workflow says.
+This is the order of a property company. An ordinary company records only `total_debt` and `total_leases`: the
+debt where step 3 of the workflow says or `total_leases` below asks for it, the leases as below.
 
 1. **`total_debt`**, for the latest year and the one before. It is the only debt the engine will use here. Take the
    total of the note of financial liabilities, **without lease liabilities**: bank loans, bonds, notes, credit
@@ -106,6 +106,15 @@ of the workflow says.
 Often more than one page prints something that could be taken.
 
 - `total_debt`: at amortised cost, from the note of the accounts.
+- `total_leases`: current and non-current lease liabilities, **not inside `total_debt`**, nor inside the debt
+  the engine reads. Look at the debt line first: if it already includes the leases, record `total_debt` without
+  them, or they count twice. Record `total_leases` only when the filing tags no lease line (the metrics show the
+  gap). Three forms:
+  - the amount: `--value <N> --page <N>`;
+  - there are none: `--value 0 --scale units` with the passage that says so;
+  - they are printed inside another line with no amount of their own: `--at-most <N>` with that line. It counts
+    as zero only in the sum of the parts, and only when the whole of it would not change whether a discount is
+    printed; everywhere else the leases are a gap.
 - `debt_due_3y`: principal by year of maturity, from the note of the debt. Its table by year often starts in
   the second year: the first is the current debt that really falls due within twelve months (not loans shown as
   current that fall due later). A table of undiscounted contractual flows includes interest: use it only when
@@ -183,7 +192,8 @@ that it adds is `--effect lowers`.
 - `{{valor:printed.<id>:<year>}}` writes the figure. The table `printed_measures` shows them all.
 - The answer of `valor printed-measure` may carry `checks`, which block nothing. `tag_sign_differs` and
   `tag_amount_differs`: the tagged accounts and the page disagree. `total_debt_below_tags`: the total you recorded is below the tagged
-  debt, so a line may be missing. Read the page again; if it is right, it stands: with `tag_sign_differs`,
+  debt, so a line may be missing. `total_leases_differ_from_tags`: the leases you recorded and the tagged lease
+  lines differ by more than 1 %. Read the page again; if it is right, it stands: with `tag_sign_differs`,
   when the effect you typed is the one the page shows, change nothing.
 - A total of debt due that is larger than `total_debt` of the same year stops as `due_exceeds_total`: one of
   the two was read from another perimeter or year.

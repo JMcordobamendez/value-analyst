@@ -37,7 +37,7 @@ from valor.debtsigns import (
     load_current,
     load_split,
 )
-from valor.model import NOT_TAGGED, Flag, Status
+from valor.model import NOT_READ_IN_PDF, NOT_TAGGED, Flag, Status
 from valor.numbers import unit_of
 
 _LEASE_LINES = LEASE_LINES
@@ -203,8 +203,11 @@ def _no_balance_sheet(g: Grid, y: int) -> bool:
 
 
 TOTAL_DEBT = "total_debt"
+TOTAL_LEASES = "total_leases"
+GENERAL_MEASURES = (TOTAL_DEBT, TOTAL_LEASES)  # what a general company may record from a page
 DEBT_LINES = ("st_debt", "lt_debt")  # the tagged ones
 TOTAL_DEBT_NOT_RECORDED = "total_debt_not_recorded"
+TOTAL_LEASES_NO_AMOUNT = "total_leases_no_own_amount"  # an at-most record, as a recorded figure
 PRINTED_NOTE = "printed_measure"
 
 
@@ -357,6 +360,18 @@ def _leases_untagged(g: Grid, y: int) -> bool:
     return all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)
 
 
+def at_most_line(g: Grid, y: int) -> Decimal | None:
+    """The amount of the line that holds the leases, from an ``--at-most`` record, in a year where such a
+    record stands: neither lease line has a figure of its own, untagged or not read in its PDF. With one,
+    the report does print an amount, and the record says nothing."""
+    entry = g.recorded(TOTAL_LEASES, y)
+    if entry is None or "at_most" not in entry:
+        return None
+    if any(g.v(line, y).reason not in (NOT_TAGGED, NOT_READ_IN_PDF) for line in _LEASE_LINES):
+        return None
+    return Decimal(entry["at_most"])
+
+
 def leases_inside_debt(g: Grid, y: int) -> bool:
     """The debt of the year holds the finance leases. Never with a recorded total, which is financial debt
     without lease liabilities (``printed_measures.toml``); without one, what the tags say."""
@@ -422,10 +437,15 @@ def leases(g: Grid, y: int) -> Val:
     disclosure of a part of the debt and adding them on top would count them twice. Then the
     figure is 0, judged (J) with the note ``leases_inside_debt``: the
     filer says so only through the concept."""
+    entry = g.recorded(TOTAL_LEASES, y)
+    if entry is not None and "at_most" not in entry:  # an at-most record counts only in the parts
+        return replace(recorded(g, TOTAL_LEASES, y, ""), name=f"leases@{y}")
     if _no_balance_sheet(g, y):
         return missing(f"leases@{y}", "no_balance_sheet_figures")
     if (unread := unread_leases(g, y)) is not None:
         return unread
+    if at_most_line(g, y) is not None:  # there are leases, not how much
+        return missing(f"leases@{y}", TOTAL_LEASES_NO_AMOUNT)
     current, noncurrent = g.opt("lease_current", y), g.opt("lease_noncurrent", y)
     if leases_inside_debt(g, y):
         return calc(f"leases@{y}", lambda cur, non: Decimal(0), current, noncurrent,

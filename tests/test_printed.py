@@ -130,7 +130,7 @@ def cost(**changes):
 # ---- the catalogue -----------------------------------------------------------------------------------
 
 GROUPS = {
-    "debt": ["total_debt", "company_net_debt", "debt_due_3y", "average_debt_cost", "ltv",
+    "debt": ["total_debt", "total_leases", "company_net_debt", "debt_due_3y", "average_debt_cost", "ltv",
              "jv_net_debt_share"],
     "result": ["fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains",
                "epra_earnings", "shareholder_distributions", "rent_result", "development_result",
@@ -150,9 +150,9 @@ EFFECTS = {"fair_value_change", "jv_result_in_operating_result", "disposal_and_b
 FRACTIONS = {"average_debt_cost", "ltv", "occupancy", "development_margin", "net_initial_yield"}
 
 
-def test_the_catalogue_is_the_33_measures_of_the_specs():
+def test_the_catalogue_is_the_34_measures_of_the_specs():
     found = catalogue()
-    assert len(found) == 33 and list(found) == [m for group in GROUPS.values() for m in group]
+    assert len(found) == 34 and list(found) == [m for group in GROUPS.values() for m in group]
     for group, ids in GROUPS.items():
         assert [m for m, d in found.items() if d.group == group] == ids
     assert {m for m, d in found.items() if d.needs_definition} == DEFINED

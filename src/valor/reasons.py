@@ -341,9 +341,12 @@ FAMILIES: tuple[Family, ...] = (
     _note("xbrl_lag:", "el último informe aún no está en los datos XBRL", shown=False),
     _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
     _note("assumed_zero:", "tratada como 0", shown=False),
+    _note("part_zero_of_subsidiary:", "una línea de una filial que cuenta como 0", shown=False),
     # ---- property owners and mixed companies (realestate.py, metrics/real_estate.py, printed.py)
     _gap("total_debt_not_recorded", "falta la deuda financiera total de esa fecha o "
          "ejercicio: no se ha copiado del informe"),
+    _gap("total_leases_no_own_amount", "el informe no imprime el importe de los arrendamientos: solo se "
+         "imprime la línea que los contiene"),
     _gap("only_total_debt_recorded",
          "solo está copiada del informe la deuda total, que no separa la de largo plazo"),
     _gap("item_not_recorded:", "partida sin copiar del informe anual: no consta "
@@ -380,7 +383,42 @@ FAMILIES: tuple[Family, ...] = (
     _gap("yield_not_positive", "la rentabilidad inicial no es positiva: no significativa"),
     _gap("price_leaves_no_property", "el descuento es mayor que todo el valor de los inmuebles: no "
          "significativa"),
+    # ---- the sum of the parts
+    _gap("part_debt_not_tagged", "falta una parte de la deuda financiera sin etiquetar: con la deuda total "
+         "anotada de su página se calcula", "falta parte de la deuda"),
+    _gap("part_leases_not_tagged", "faltan los pasivos por arrendamiento sin etiquetar: con su importe "
+         "anotado de su página se calculan", "faltan los arrendamientos"),
+    _gap("total_leases_at_most_decides", "los arrendamientos no tienen importe propio y, según lo que sean, "
+         "cambia que se pueda dar un descuento o no"),
+    _gap("part_leases_below_subsidiaries", "la línea que contiene los arrendamientos del grupo es menor que "
+         "los arrendamientos de sus filiales: los dos datos no encajan", "arrendamientos que no encajan"),
+    _gap("part_liquid_may_hold", "no se sabe si una participación está entre los activos que ya se restan "
+         "como liquidez, y se restaría dos veces"),
+    _gap("part_of_subsidiary:", "falta una cifra de la deuda neta de una filial",
+         "falta una cifra de una filial"),
+    _gap("part_goodwill_not_known", "no se sabe cuánto fondo de comercio de la filial lleva el grupo",
+         "falta el fondo de comercio del grupo"),
+    _gap("part_equity_not_tagged", "el patrimonio de los propietarios no está etiquetado y el total puede "
+         "llevar dentro minoritarios",
+         "falta el patrimonio de los propietarios"),
+    _gap("part_minorities_unknown", "no se sabe qué parte del patrimonio es de los minoritarios",
+         "faltan los minoritarios"),
+    _gap("rest_minorities_too_large", "los minoritarios que quedan en el resto pasan del 5 % del patrimonio",
+         "minoritarios demasiado grandes"),
+    _gap("part_own_value_missing", "falta la capitalización de la sociedad al cierre, leída en su informe",
+         "falta la capitalización al cierre"),
+    _gap("part_rest_profit_not_positive", "no aplicable: el resto del grupo no tiene resultado de "
+         "explotación positivo",
+         "no aplicable: el resto no tiene resultado de explotación positivo"),
+    _gap("part_rest_price_negative", "no aplicable: el precio paga menos que nada por el resto del grupo",
+         "no aplicable: el precio paga menos que nada por el resto"),
+    _gap("part_sum_not_positive", "no aplicable: la suma de las partes es cero o negativa", "no aplicable"),
+    _gap("part_rest_not_small", "el resto del grupo pesa demasiado para dar un descuento", "resto grande"),
+    _note("group_part", "cifra copiada del informe anual"),
     _note("printed_measure", "cifra copiada del informe anual"),
+    _note("total_leases_differ_from_tags",
+          "el total de arrendamientos anotado y las líneas de arrendamiento etiquetadas no coinciden",
+          shown=False),
     _note("ffo_minorities_in_parent", "los socios minoritarios no pasan del 5 % del patrimonio: todo el "
           "ajuste se carga a la matriz"),
     _note("ffo_no_associates", "las participadas están a cero al cierre y las cuentas no etiquetan ningún "
@@ -552,6 +590,19 @@ DERIVED_NAMES_ES = {
     "fcf_yield_ltm": "Rentabilidad del FCF de los últimos doce meses",
     "net_profit_ltm": "Beneficio neto de los últimos doce meses",
     "per_cap_ltm": "PER sobre la capitalización de los últimos doce meses",
+    # the sum of the parts
+    "part_adjusted": "Resultado ajustado", "parts_adjusted": "Resultado ajustado del resto",
+    "part_debt": "Deuda financiera", "part_leases": "Arrendamientos", "part_net_debt": "Deuda neta",
+    "part_liquid": "Depósitos y valores entre la liquidez",
+    "part_liquid_outside": "Depósitos y valores entre la liquidez, fuera de las filiales",
+    "part_equity": "Patrimonio de los propietarios", "part_minorities": "Minoritarios",
+    "part_value": "Valor de la parte", "part_book": "Importe en libros de la parte",
+    "part_debt_outside": "Deuda neta del resto", "part_minorities_outside": "Minoritarios del resto",
+    "part_rest_profit": "Resultado del resto", "parts_value": "Valor de las partes",
+    "parts_book": "Libros de las partes", "parts_cap": "Capitalización al cierre",
+    "parts_sum": "Suma de las partes", "parts_debt_minorities": "Deuda neta y minoritarios",
+    "parts_paid": "Lo que el precio paga por el resto", "parts_book_rest": "Libros del resto",
+    "parts_times": "Veces el resultado del resto", "parts_discount": "Descuento o prima",
 }
 
 
@@ -595,12 +646,17 @@ KIND_CANDIDATE = ('El tipo de esta empresa está sin decidir: los inmuebles en a
                   '--kind-reason "…" y una de estas opciones: --kind property_owner --also none (solo '
                   'patrimonialista); --kind property_owner --also developer, o --kind developer --also '
                   'property_owner (las dos actividades); --kind general (empresa corriente).')
+KIND_CANDIDATE_HOLDING = (
+    'El tipo de esta empresa está sin decidir: sus participaciones son el {stakes} del activo, o pueden '
+    'serlo. Responde con --kind-reason "…" y una de estas opciones: --kind holding (sociedad de cartera; '
+    'todavía no se puede analizar) o --kind general (sus participaciones sirven a su propio negocio). Si es '
+    'un fondo, no respondas: no se guarda nada y el análisis para.')
 KIND_TOTALS = (" El informe da {how_many} totales de activo distintos ({totals}): las proporciones se "
                "calculan con el menor.")
 KIND_EDGES = (Decimal(10), Decimal(50))  # the shares, in per cent, from which the rule says something
 
 
-def _percent(share: str) -> str:
+def percent_of_share(share: str) -> str:
     percent = Decimal(share) * 100
     shown = percent.quantize(Decimal("0.1"))
     if shown in KIND_EDGES and percent < shown:  # never up to an edge that was not reached
@@ -609,9 +665,11 @@ def _percent(share: str) -> str:
 
 
 def _kind_shares(evidence: Mapping[str, Any]) -> str:
+    if "stakes" in evidence:
+        return f"participaciones {percent_of_share(evidence['stakes'])} del activo"
     if "owned" not in evidence:
         return "sin cifras guardadas"
-    owned, development = _percent(evidence["owned"]), _percent(evidence["development"])
+    owned, development = (percent_of_share(evidence[share]) for share in ("owned", "development"))
     return f"alquiler {owned} y promoción {development} del activo"
 
 
@@ -624,9 +682,17 @@ def kind_changed_sentence(before: str | None, before_evidence: Mapping[str, Any]
     return out if now is None else out + KIND_TAKEN
 
 
+# a company of PDF reports alone whose latest annual balance sheet has no total of assets (stakes.unchecked)
+KIND_UNCHECKED = ("No se ha podido comprobar si la empresa es sobre todo participaciones: su último balance "
+                  "anual no tiene un total de activo reconocido.")
+
+
 def kind_candidate_sentence(evidence: Mapping[str, Any]) -> str:
-    out = KIND_CANDIDATE.format(owned=_percent(evidence["owned"]),
-                                development=_percent(evidence["development"]))
+    if "stakes" in evidence:
+        out = KIND_CANDIDATE_HOLDING.format(stakes=percent_of_share(evidence["stakes"]))
+    else:
+        out = KIND_CANDIDATE.format(owned=percent_of_share(evidence["owned"]),
+                                    development=percent_of_share(evidence["development"]))
     if totals := evidence.get("two_totals_of_assets"):
         figures = [f"{Decimal(t):,.0f}".replace(",", ".") for t in totals]
         out += KIND_TOTALS.format(how_many="dos" if len(figures) == 2 else "varios",
@@ -691,6 +757,10 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
         text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
         return f"{head}{' de {years}' if years else ''}: {text}", years
+    if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
+        inner, _, name = code.partition(":")[2].partition("||")
+        text, years = cell_text(inner, nested=True, dated=dated)
+        return f"en la filial «{name}», {text}", years
     if code.startswith("insufficient_history:"):
         rest = code.split(":", 1)[1]
         for pattern, template in _HISTORY:
@@ -709,7 +779,7 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         holes = found[1].replace(" ", "").replace(",", ", ")
         return f"faltan años en mitad de la ventana: {holes}", ()
     if code.startswith("ffo_minorities_in_parent:"):
-        share = _percent(code.split(":", 1)[1])
+        share = percent_of_share(code.split(":", 1)[1])
         return (f"los socios minoritarios tienen el {share} del patrimonio, no más del 5 %: todo el ajuste "
                 "se carga a la matriz"), ()
     if found := _DENOMINATOR.match(code):

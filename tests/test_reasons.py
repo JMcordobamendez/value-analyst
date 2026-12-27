@@ -384,6 +384,49 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'own_cash_not_recorded': (
         'no se ha registrado la caja propia de ese año'
     ),
+    'part_debt_not_tagged': (
+        'falta una parte de la deuda financiera sin etiquetar: con la deuda total '
+        'anotada de su página se calcula'
+    ),
+    'part_leases_not_tagged': (
+        'faltan los pasivos por arrendamiento sin etiquetar: con su importe '
+        'anotado de su página se calculan'
+    ),
+    'part_goodwill_not_known': (
+        'no se sabe cuánto fondo de comercio de la filial lleva el grupo'
+    ),
+    'part_equity_not_tagged': (
+        'el patrimonio de los propietarios no está etiquetado y el total puede llevar dentro minoritarios'
+    ),
+    'part_minorities_unknown': (
+        'no se sabe qué parte del patrimonio es de los minoritarios'
+    ),
+    'rest_minorities_too_large': (
+        'los minoritarios que quedan en el resto pasan del 5 % del patrimonio'
+    ),
+    'part_own_value_missing': (
+        'falta la capitalización de la sociedad al cierre, leída en su informe'
+    ),
+    'part_rest_profit_not_positive': (
+        'no aplicable: el resto del grupo no tiene resultado de '
+        'explotación positivo'
+    ),
+    'part_rest_price_negative': (
+        'no aplicable: el precio paga menos que nada por el resto del grupo'
+    ),
+    'part_sum_not_positive': (
+        'no aplicable: la suma de las partes es cero o negativa'
+    ),
+    'part_leases_below_subsidiaries': (
+        'la línea que contiene los arrendamientos del grupo es menor que los arrendamientos de sus '
+        'filiales: los dos datos no encajan'
+    ),
+    'part_of_subsidiary:': (
+        'falta una cifra de la deuda neta de una filial'
+    ),
+    'part_rest_not_small': (
+        'el resto del grupo pesa demasiado para dar un descuento'
+    ),
 }
 
 def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():
