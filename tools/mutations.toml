@@ -48475,7 +48475,7 @@ note = "every report read is kept"
 
 [[mutation]]
 task = "bank-1"
-file = "src/valor/esef/pipeline.py"
+file = "src/valor/banktags.py"
 old = 'for f in facts if f.line_item == "total_assets" and f.period_end}'
 new = 'for f in facts if f.line_item == "total_assets" and f.period_end} | {date(2025, 1, 1): 2024}'
 tests = ["tests/test_bank_tags.py"]

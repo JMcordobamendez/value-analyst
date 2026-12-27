@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from valor.esef.report import fiscal_year_label
+from valor.model import Fact
 from valor.numbers import same_value, unit_of
 from valor.periods import is_annual_duration
 from valor.sec.facts import RawFact
@@ -84,6 +85,12 @@ def _figure(tags: dict[str, str]) -> bool:
 
 def _zeros(tags: dict[str, str]) -> bool:
     return all(v != CONFLICT and Decimal(v) == 0 for v in tags.values())
+
+
+def closes(facts: Iterable[Fact]) -> dict[date, int]:
+    """The day each fiscal year of the accounts closes -> that year, read from their total assets."""
+    return {date.fromisoformat(f.period_end): f.fiscal_year
+            for f in facts if f.line_item == "total_assets" and f.period_end}
 
 
 def tagged(reports: Iterable[Sequence[RawFact]], currency: str, closes: Mapping[date, int],
