@@ -379,6 +379,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("customer_loans_not_answered",
          "falta anotar los préstamos a clientes de ese cierre, netos y sin bonos",
          "faltan los préstamos anotados"),
+    _gap("no_average:", "no se puede hacer la media con el año anterior: los dos saldos no son "
+         "comparables"),
     _gap("bank_tag_missing:deposits",
          "el informe no etiqueta los depósitos de clientes y no hay forma de copiarlos a mano",
          "sin depósitos etiquetados"),
@@ -588,7 +590,13 @@ DERIVED_NAMES_ES = {
     "cet1_headroom_amount": "Margen sobre el CET1 exigido, en importe", "cet1_ratio": "Ratio CET1",
     "cost_of_risk": "Coste del riesgo", "coverage": "Cobertura",
     "credit_provisions": "Provisiones de crédito", "customer_loans": "Préstamos a clientes",
-    "deposits": "Depósitos de clientes", "depreciation": "Amortizaciones",
+    "deposits": "Depósitos de clientes",
+    "hybrid_capital": "Capital híbrido dentro del patrimonio",
+    "share_repurchases": "Recompra de acciones",
+    "insurance_liabilities": "Pasivos por contratos de seguro", "held_for_sale": "Activos en venta",
+    "discontinued": "Resultado de actividades interrumpidas", "loans": "Préstamos a clientes",
+    "owners_profit": "Beneficio de la dominante",
+    "book_per_share": "Valor contable por acción", "depreciation": "Amortizaciones",
     "administrative_expense": "Gastos de administración", "efficiency": "Eficiencia",
     "efficiency_without_charges": "Eficiencia sin tasas ni fondos", "gross_income": "Margen bruto",
     "loans_to_deposits": "Créditos / depósitos",
@@ -917,6 +925,9 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
         text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
         return f"{head}{' de {years}' if years else ''}: {text}", years
+    if code.startswith("no_average:"):  # the two balances are there: the mean is what cannot be done
+        text, years = cell_text(code.partition(":")[2], nested=True, dated=dated)
+        return f"no se puede hacer la media con el año anterior: {text}", years
     if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
         inner, _, name = code.partition(":")[2].partition("||")
         text, years = cell_text(inner, nested=True, dated=dated)

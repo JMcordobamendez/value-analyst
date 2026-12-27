@@ -23,6 +23,8 @@ FOR_SALE_GAP = "bank_business_for_sale"
 CONFLICT_GAP = "bank_tag_conflict"
 NO_TAG_GAP = "bank_tag_missing"
 SIGN_GAP = "bank_tag_sign"
+NO_AVERAGE_GAP = "no_average"  # the two balances are there and cannot be averaged
+CUTS = ("accounting_break_", "first_year_of_standard", "restated_basis")
 AT_LEAST = "bank_charges_at_least"  # notes: a charge with no amount, or no place, is not inside the sum
 AT_MOST = "bank_charges_at_most"
 TOLD_APART = "bank_charges_not_added"
@@ -92,17 +94,20 @@ def operating_costs(g: Grid, y: int) -> Val:
 
 def _for_sale(g: Grid, y: int) -> str | None:
     """Why no income of the continuing business is put over an average balance in ``y``."""
-    figures = g.raw.get(y, {})
-    for key in ("held_for_sale", "discontinued"):
+    for key, year in (("held_for_sale", y - 1), ("held_for_sale", y), ("discontinued", y)):
         concept = banktags.TAGS[key][0]
+        figures = g.raw.get(year, {})
         if figures.get(concept) == banktags.CONFLICT:
             return f"{CONFLICT_GAP}:{key}"
     if Decimal(figures.get(banktags.TAGS["discontinued"][0], 0)) != 0:
         return FOR_SALE_GAP
-    held = Decimal(figures.get(banktags.TAGS["held_for_sale"][0], 0))
-    assets = g.v("total_assets", y).value
-    if held and (assets is None or held > assets * FOR_SALE_SHARE):
-        return FOR_SALE_GAP
+    for year in (y - 1, y):  # an average has two ends
+        held = Decimal(g.raw.get(year, {}).get(banktags.TAGS["held_for_sale"][0], 0))
+        assets = g.v("total_assets", year).value
+        if held and assets is None and year < y:  # say what is missing: nothing is known to be large
+            return f"missing_input:total_assets@{year}({g.v('total_assets', year).reason})"
+        if held and (assets is None or held > assets * FOR_SALE_SHARE):
+            return FOR_SALE_GAP
     return None
 
 
@@ -119,24 +124,33 @@ def _mean(g: Grid, name: str, y: int, series: Callable[[Grid, int], Val], lines:
     return g.average(f"{name}@{y}", y, lambda year: series(g, year), lines)
 
 
+def _over(name: str, fn: Callable[..., Decimal], *inputs: Val) -> Val:
+    """``calc`` for a ratio over an average: an average that a change of the accounts forbids is said as
+    such, not as a balance that is missing."""
+    for mean in inputs:
+        if mean.value is None and (mean.reason or "").startswith(CUTS):
+            return missing(name, f"{NO_AVERAGE_GAP}:{mean.reason}")
+    return calc(name, fn, *inputs)
+
+
 def _assets(g: Grid, y: int) -> Val:
     return g.v("total_assets", y)
 
 
 def rote(g: Grid, y: int) -> Val:
-    return calc(f"rote@{y}", lambda profit, book: div(profit, book, "tangible_equity"),
+    return _over(f"rote@{y}", lambda profit, book: div(profit, book, "tangible_equity"),
                 equity.owners_profit_after_coupon(g, y),
                 _mean(g, "tangible_equity", y, tangible_equity, ("total_equity",)))
 
 
 def return_on_assets(g: Grid, y: int) -> Val:
-    return calc(f"return_on_assets@{y}", lambda profit, assets: div(profit, assets, "total_assets"),
+    return _over(f"return_on_assets@{y}", lambda profit, assets: div(profit, assets, "total_assets"),
                 equity.owners_profit_after_coupon(g, y),
                 _mean(g, "total_assets", y, _assets, ("total_assets",)))
 
 
 def asset_leverage(g: Grid, y: int) -> Val:
-    return calc(f"asset_leverage@{y}", lambda assets, book: div(assets, book, "tangible_equity"),
+    return _over(f"asset_leverage@{y}", lambda assets, book: div(assets, book, "tangible_equity"),
                 _mean(g, "total_assets", y, _assets, ("total_assets",)),
                 _mean(g, "tangible_equity", y, tangible_equity, ("total_equity",)))
 
@@ -151,10 +165,13 @@ def tbv_growth_with_dividends(g: Grid, y: int) -> Val:
     if reason:
         return missing(name, reason)
 
-    def growth(now: Decimal, before: Decimal, paid: Decimal, shares: Decimal) -> Decimal:
+    def growth(_: Decimal, __: Decimal, now: Decimal, before: Decimal, paid: Decimal,
+               shares: Decimal) -> Decimal:
         return div(now + div(paid, shares, "shares_outstanding"), before, "tbv_per_share") - 1
 
-    return calc(name, growth, equity.tbv_per_share(g, y), equity.tbv_per_share(g, y - 1),
+    # a book at or below zero grows by no percentage: the two tangible equities say so before anything else
+    return calc(name, growth, tangible_equity(g, y), tangible_equity(g, y - 1),
+                equity.tbv_per_share(g, y), equity.tbv_per_share(g, y - 1),
                 equity.dividends(g, y), blocks.recorded(g, "shares_outstanding", y, equity.SHARES_GAP))
 
 
@@ -162,9 +179,9 @@ def net_interest_on_assets(g: Grid, y: int) -> Val:
     name = f"net_interest_on_assets@{y}"
     if reason := _for_sale(g, y):
         return missing(name, reason)
-    return calc(name, lambda income, assets: div(income, assets, "total_assets"),
-                figure(g, "net_interest_income", y),
-                _mean(g, "total_assets", y, _assets, ("total_assets", "net_interest_income")))
+    return _over(name, lambda income, assets: div(income, assets, "total_assets"),
+                 figure(g, "net_interest_income", y),
+                 _mean(g, "total_assets", y, _assets, ("total_assets",)))
 
 
 def cost_of_risk(g: Grid, y: int) -> Val:
@@ -173,8 +190,8 @@ def cost_of_risk(g: Grid, y: int) -> Val:
         return missing(name, reason)
     loans = _mean(g, "customer_loans", y, lambda g_, year: figure(g_, "customer_loans", year),
                   ("cost_of_risk", "loan_impairment"))
-    return calc(name, lambda losses, mean: div(losses, mean, "customer_loans"),
-                figure(g, "loan_impairment", y), loans)
+    return _over(name, lambda losses, mean: div(losses, mean, "customer_loans"),
+                 figure(g, "loan_impairment", y), loans)
 
 
 def losses_over_margin(g: Grid, y: int) -> Val:

@@ -48868,3 +48868,105 @@ old = '''if in_equity is not None and in_equity > 0 else None,'''
 new = '''if in_equity is not None else None,'''
 tests = ["tests/test_bank_traps.py"]
 note = 'a refund to equity is no charge'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''for year in (y - 1, y):  # an average has two ends'''
+new = '''for year in (y,):  # an average has two ends'''
+tests = ["tests/test_bank_traps.py"]
+note = 'an asset for sale at the opening counts'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''(("held_for_sale", y - 1), ("held_for_sale", y), ("discontinued", y))'''
+new = '''(("held_for_sale", y), ("discontinued", y))'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a conflict at the opening counts'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''return calc(name, growth, tangible_equity(g, y), tangible_equity(g, y - 1),'''
+new = '''return calc(name, growth, equity.tangible_equity(g, y), equity.tangible_equity(g, y - 1),'''
+tests = ["tests/test_bank_traps.py"]
+note = 'no growth of a book below zero'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''if mean.value is None and (mean.reason or "").startswith(CUTS):'''
+new = '''if False:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a forbidden average is not a missing figure'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''_mean(g, "total_assets", y, _assets, ("total_assets",)))
+
+
+def cost_of_risk'''
+new = '''_mean(g, "total_assets", y, _assets, ("total_assets", "net_interest_income")))
+
+
+def cost_of_risk'''
+tests = ["tests/test_bank_traps.py"]
+note = 'IFRS 18 does not cut the assets'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''("cost_of_risk", "loan_impairment"))'''
+new = '''("loan_impairment",))'''
+tests = ["tests/test_bank_traps.py"]
+note = 'the average of the loans asks cost_of_risk'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''("cost_of_risk", "loan_impairment"))'''
+new = '''("cost_of_risk",))'''
+tests = ["tests/test_bank_traps.py"]
+note = 'the average of the loans asks loan_impairment'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''if held and (assets is None or held > assets * FOR_SALE_SHARE):'''
+new = '''if held and assets is not None and held > assets * FOR_SALE_SHARE:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'with no total assets nothing for sale is small'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/equity.py"
+old = '''and owners_equity(g, y).reason != MINORITIES_GAP)'''
+new = '''and True)'''
+tests = ["tests/test_bank_traps.py"]
+note = 'minorities that only the equity shows'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/breaks.py"
+old = '''"total_equity", "total_assets", *_ON_EQUITY),'''
+new = '''"total_equity", *_ON_EQUITY),'''
+tests = ["tests/test_bank_traps.py"]
+note = 'IFRS 17 with an insurer cuts the assets'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/reasons.py"
+old = '''"hybrid_capital": "Capital híbrido dentro del patrimonio",'''
+new = '''"hybrid_capital_x": "Capital híbrido dentro del patrimonio",'''
+tests = ["tests/test_bank_traps.py"]
+note = 'the hybrid capital is said in Spanish'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''if held and assets is None and year < y:'''
+new = '''if False:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'an opening with no total assets says so'
