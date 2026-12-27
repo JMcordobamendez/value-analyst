@@ -724,6 +724,10 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     return row
 
 
+def _without_definition(row: Row) -> Row:
+    return lambda notes: [cell for i, cell in enumerate(row(notes)) if i != 4]
+
+
 def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
     """Every recorded figure of a property company, an insurer or a bank with what the page prints, in the
     order of the catalogue. A general company has no such table."""
@@ -736,10 +740,15 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
             for year, cell in sorted((recorded.get(measure) or {}).items())]
     if not rows:
         return {}
+    header, words = ["Cifra", "Año", "Valor", "En el informe", "Definición", "Página"], (3, 4, 5)
+    # a bank or an insurer quotes few definitions, and an empty column takes the width of the others
+    defined = any(cell["entry"]["definition"] for years in recorded.values() for cell in years.values())
+    if not analysis.get(REAL_ESTATE) and not defined:
+        header, words = [*header[:4], header[5]], (3, 4)
+        rows = [_without_definition(row) for row in rows]
     return paged("printed_measures",
                  f"Cifras copiadas del informe anual (importes en millones de {analysis['currency']})",
-                 ["Cifra", "Año", "Valor", "En el informe", "Definición", "Página"], rows,
-                 text_columns=(3, 4, 5), wrap=PRINTED_WRAP)
+                 header, rows, text_columns=words, wrap=PRINTED_WRAP)
 
 
 CYCLE_SENTENCE = "Con menos de cinco años comparables no se puede hablar de un ciclo."
@@ -1746,10 +1755,11 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
 def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
     """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
     other measures of them, which carry figures."""
+    ruled = kind_spec(kind.kind).rule_out
+    if ruled is not None and ruled.evs and "ev_cash" in identity:  # no EV, so no cash is taken from it
+        identity = {key: value for key, value in identity.items() if key != "ev_cash"}
     if not kind_spec(kind.kind).debt_lines_hidden:
         return identity
-    if kind_spec(kind.kind).insurance:  # no enterprise value, so nothing is taken from it as cash
-        identity = {key: value for key, value in identity.items() if key != "ev_cash"}
     return {**identity, **{key: {line: v for line, v in identity[key].items() if line not in TAGGED_DEBT}
                            for key in ("concept_changes", "also_reported") if key in identity}}
 

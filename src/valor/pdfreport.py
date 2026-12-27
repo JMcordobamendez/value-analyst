@@ -209,6 +209,7 @@ td.partnotes ul.notes {{ margin: 0; }}
 .t-printed_measures th:nth-child(1) {{ width: 22%; }} .t-printed_measures th:nth-child(2) {{ width: 6%; }}
 .t-printed_measures th:nth-child(3) {{ width: 13%; }} .t-printed_measures th:nth-child(4) {{ width: 13%; }}
 .t-printed_measures th:nth-child(6) {{ width: 8%; }}
+.t-printed_measures th:nth-child(5):last-child {{ width: 8%; }}
 .t-graham th:nth-child(1) {{ width: 31%; }} .t-graham th:nth-child(2) {{ width: 13%; }}
 .t-graham th:nth-child(5) {{ width: 12%; }}
 .theses + ul.notes {{ margin-bottom: 8pt; }}
