@@ -1176,6 +1176,20 @@ def _not_printed_page(doc, at: int, number: int, block: Block) -> None:
     page.insert_text((36, 48), NOT_PRINTED.format(number), fontsize=11)
 
 
+@contextlib.contextmanager
+def _undated() -> Iterator[None]:
+    """No time of day in the fonts written, so that the same page printed twice gives the same bytes."""
+    before = os.environ.get("SOURCE_DATE_EPOCH")
+    os.environ["SOURCE_DATE_EPOCH"] = "0"
+    try:
+        yield
+    finally:
+        if before is None:
+            del os.environ["SOURCE_DATE_EPOCH"]
+        else:
+            os.environ["SOURCE_DATE_EPOCH"] = before
+
+
 def _print(style: str, blocks: list[Block], chunk: int,
            only: frozenset[int] | None = None) -> tuple[bytes, dict[int, tuple[str, str]]]:
     """One PDF page per block, in order, and the blocks that are not read, by their number. Laid out ``chunk``
@@ -1209,7 +1223,7 @@ def _print(style: str, blocks: list[Block], chunk: int,
 
     def take(numbers: list[int], document) -> None:
         drawings = [list(_boxes(page._page_box)) for page in document.pages]
-        with pymupdf.open(stream=document.write_pdf(), filetype="pdf") as pages:
+        with _undated(), pymupdf.open(stream=document.write_pdf(), filetype="pdf") as pages:
             for at, number in enumerate(numbers):
                 page, block = pages[at], blocks[number - 1]
                 try:
@@ -1246,7 +1260,7 @@ def _print(style: str, blocks: list[Block], chunk: int,
     if len(not_read) == len(asked):
         raise RegisterError(*not_read[min(not_read)])
     out.set_metadata({"keywords": MARK})
-    return out.tobytes(garbage=4, deflate=True), not_read
+    return out.tobytes(garbage=4, deflate=True, no_new_id=True), not_read
 
 
 def print_blocks(style: str, blocks: list[Block], *, chunk: int = CHUNK) -> bytes:
