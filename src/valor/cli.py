@@ -45,6 +45,7 @@ from valor.evidence import VerbatimError, read_manifest
 from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.identifiers import is_isin, is_lei
+from valor.imagetable import ImageError, page_pictures, scratch
 from valor.interrogation import (
     RecordError,
     audited_path,
@@ -89,6 +90,7 @@ from valor.pdf import merge as pdf_merge
 from valor.pdf import text as pdf_text
 from valor.pdf.candidates import CandidateError
 from valor.pdf.candidates import load as load_candidates
+from valor.pdf.text import TextError
 from valor.pdfcheck import PdfCheckError, check_pdf
 from valor.pdfmap import is_valor_pdf, read_page_map
 from valor.pdfpages import PAGE_DPI, PagesError, render_pages
@@ -1184,6 +1186,20 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
 PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "at_most", "scale", "page", "effect", "currency",
                    "reason", "definition", "definition_page", "basis", "appraiser", "holders", "later",
                    "later_quote", "later_page", "later_until", "negative")
+
+
+def cmd_image_table(ctx: Context, args: argparse.Namespace) -> None:
+    """The pictures of a page and, with ``--image`` and ``--out``, the folder one blind reader gets."""
+    try:
+        if (args.image is None) != (args.out is None):
+            raise CliError("usage", "--image and --out go together")
+        if args.image is None:
+            _emit({"page": args.page,
+                   "pictures": [asdict(p) for p in page_pictures(Path(args.pdf), args.page)]})
+            return
+        _emit(scratch(Path(args.pdf), args.page, args.image, Path(args.out)))
+    except (ImageError, TextError) as exc:
+        raise CliError(exc.code, str(exc)) from exc
 
 
 def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
@@ -2684,6 +2700,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--url", help="the address the PDF came from (http or https): stored with its text")
     s.add_argument("--published", help="the date the report was published, YYYY-MM-DD (with --url)")
     s.set_defaults(func=cmd_printed_measure)
+    s = sub.add_parser("image-table", help="list the pictures of a page, or cut one for a blind reader")
+    s.add_argument("pdf", help="the filed document")
+    s.add_argument("--page", type=int, required=True)
+    s.add_argument("--image", type=int, help="the number of the picture on the page")
+    s.add_argument("--out", help="a new or empty folder: it will hold table.png alone")
+    s.set_defaults(func=cmd_image_table, on_files=True, no_config=True)
     s = sub.add_parser("group-part", help="record a part of the sum of the parts, read on a page")
     s.add_argument("rest", nargs="+",
                    help="<company> | <company> lender none|material|unknown | <company> remove <id>")

@@ -46510,3 +46510,91 @@ old = 'others = (1 - Decimal(entry["amounts"]["share"])) * inside'
 new = 'others = inside'
 tests = ["tests/test_parts_group.py"]
 note = "the goodwill said is all of it, not the share of others"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "elif _words_inside(words, box):"
+new = "elif False:"
+tests = ["tests/test_image_table.py"]
+note = "a table with text over it is read as a picture"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "elif not MIN_SHARE <= share <= MAX_SHARE or"
+new = "elif not share <= MAX_SHARE or"
+tests = ["tests/test_image_table.py"]
+note = "a logo is read as a table"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "or min(info[\"width\"], info[\"height\"]) < MIN_PIXELS:"
+new = "or False:"
+tests = ["tests/test_image_table.py"]
+note = "a coloured band stretched over the page is read as a table"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "if any(_continues(box, other) for _, other in infos):"
+new = "if False:"
+tests = ["tests/test_image_table.py"]
+note = "a strip of a picture is read alone, without its heading or its notes"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "* page.rotation_matrix) & page.rect"
+new = "* 1) & page.rect"
+tests = ["tests/test_image_table.py"]
+note = "the box of a turned page is the unrotated one"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "alpha=False, annots=False)"
+new = "alpha=False, annots=True)"
+tests = ["tests/test_image_table.py"]
+note = "a note pinned over a cell is read as the company's figure"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "pymupdf.Matrix(1, 0, 0, 1, -box.x0, -box.y0) * pymupdf.Matrix(zoom, zoom)"
+new = "pymupdf.Matrix(zoom, zoom)"
+tests = ["tests/test_image_table.py"]
+note = "the same picture placed elsewhere gives other pixels, and a second try"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "if not doc.is_pdf:"
+new = "if False:"
+tests = ["tests/test_image_table.py"]
+note = "a loose image file is taken for a filed report"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "tools.mupdf_display_errors(False)"
+new = "tools.mupdf_display_errors(True)"
+tests = ["tests/test_image_table.py"]
+note = "the complaints of a damaged file break the JSON answer"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "if any(folder.iterdir()):"
+new = "if False:"
+tests = ["tests/test_image_table.py"]
+note = "a reader gets a folder with other files"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/pdf/text.py"
+old = "if doc.needs_pass:"
+new = "if False:"
+tests = ["tests/test_image_table.py"]
+note = "a PDF that asks for a password ends in an internal error"
