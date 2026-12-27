@@ -55142,3 +55142,110 @@ old = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empre
 new = "id = \"loss_ratio\"\nlabel_es = \"Ratio de siniestralidad según la empresa\"\nunit = \"fraction\"\ngroup = \"underwriting\"\n"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a ratio of an insurer is taken in any company"
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''read `references/bank.md` now'''
+new = '''read the guide of banks'''
+tests = ["tests/test_skill_bank.py"]
+note = 'the skill no longer sends the session to the guide of a bank'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''- **A bank, before `valor report-tables`.**'''
+new = '''- **Before the tables.**'''
+tests = ["tests/test_skill_bank.py"]
+note = 'step 3 no longer asks a bank for its records'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/references/bank.md"
+old = '''`refinanced_loans`, `foreclosed_net`.'''
+new = '''refinanced and foreclosed.'''
+tests = ["tests/test_skill_bank.py"]
+note = 'a measure of a bank is not named in its guide'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/references/bank.md"
+old = '''--value 61500 --scale millions'''
+new = '''--value 80675874 --scale thousands'''
+tests = ["tests/test_skill_bank.py"]
+note = 'an example holds the figure of a real bank'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/references/bank.md"
+old = '''--rules transitional --as-of 2025-12-31'''
+new = '''--as-of 2025-12-31'''
+tests = ["tests/test_skill_bank.py"]
+note = 'a worked example the engine refuses: capital without its rules'
+
+[[mutation]]
+task = "bank-11"
+file = "plugin/skills/value-analyst/references/bank.md"
+old = '''## What never to say'''
+new = '''## Also'''
+tests = ["tests/test_skill_bank.py"]
+note = 'the guide loses what is never said'
+
+[[mutation]]
+task = "bank-12"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''`templates/note-bank.md`'''
+new = '''the pieces of a bank'''
+tests = ["tests/test_skill_bank.py"]
+note = 'the skill no longer names the pieces of a bank'
+
+[[mutation]]
+task = "bank-12"
+file = "plugin/skills/value-analyst/templates/note-bank.md"
+old = '''{{valor-table:metrics_bank}}'''
+new = ''''''
+tests = ["tests/test_skill_bank.py"]
+note = 'the note of a bank has no table of its figures'
+
+[[mutation]]
+task = "bank-12"
+file = "plugin/skills/value-analyst/templates/note-bank.md"
+old = '''[juicio: banca.depositos='''
+new = '''[deposits: '''
+tests = ["tests/test_skill_bank.py"]
+note = 'the note of a bank does not judge its deposits'
+
+[[mutation]]
+task = "bank-13"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = '''3. The capital or the funding is weaker than its ratio says.
+'''
+new = ''''''
+tests = ["tests/test_skill_bank.py"]
+note = 'the auditor sonnet loses a thesis against a bank'
+
+[[mutation]]
+task = "bank-13"
+file = "plugin/agents/value-auditor-opus.md"
+old = '''3. The capital or the funding is weaker than its ratio says.
+'''
+new = ''''''
+tests = ["tests/test_skill_bank.py"]
+note = 'the auditor opus loses a thesis against a bank'
+
+[[mutation]]
+task = "bank-13"
+file = "plugin/agents/value-auditor-fable.md"
+old = '''3. The capital or the funding is weaker than its ratio says.
+'''
+new = ''''''
+tests = ["tests/test_skill_bank.py"]
+note = 'the auditor fable loses a thesis against a bank'
+
+[[mutation]]
+task = "bank-13"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = '''its `kind` is `bank`, `property_owner` or'''
+new = '''its `kind` is `property_owner` or'''
+tests = ["tests/test_skill_bank.py"]
+note = 'the auditor skips the theses when the run is of a bank'

@@ -268,7 +268,7 @@ that it adds is `--effect lowers`.
 
 ## Shared by banks and insurers
 
-A bank and an insurer are not analysed yet. Their six shared measures are already in the catalogue. For a bank, each of
+An insurer is not analysed yet. The six shared measures are already in the catalogue. For a bank, each of
 the six needs `--perimeter group`: the parent company's own figure is refused. For an insurer, none of the six
 takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
 
@@ -285,7 +285,7 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
   record only the first part, and only if the split of what was paid is printed; if it is not, record nothing and say so
   in the note. The name of a programme decides nothing.
 - `shares_outstanding`: the shares at the close less the treasury ones. Either the figure the report prints, or two parts, the
-  treasury one ending in `/treasury`, which is subtracted: `--part "901549@210:thousands" --part "2310@233:thousands/treasury"`.
+  treasury one ending in `/treasury`, which is subtracted: `--part "512000@210:thousands" --part "1500@233:thousands/treasury"`.
 - `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
   When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
   tagged accounts differ: the code carries both figures, the one of the report first, and the currency.
@@ -335,7 +335,7 @@ read both on their pages, the scale first, and record again the one that is wron
 looked at too: check its sign. A record of the insurance liabilities does not beat a tag it does not round to (0.5 %):
 the larger of the two counts, so where the tag is the wrong one, say so to Josemi.
 
-Every one of them takes `--perimeter group`. A figure that only a bank has is refused in a company of another kind:
+What each means and where it is printed is in `references/bank.md`. Every one of them takes `--perimeter group`. A figure that only a bank has is refused in a company of another kind:
 
 - Check and result: `customer_loans` (net, without bonds), `net_interest_income`, `gross_income`, `loan_impairment` (only
   when the tag is missing or gives another amount), `operating_costs`, `regulatory_charges`, `rote_printed`, `efficiency_printed`.
@@ -347,7 +347,7 @@ Every one of them takes `--perimeter group`. A figure that only a bank has is re
 
 `regulatory_charges` is one record per year with one `--part` per amount, ending in the place where it was booked
 (`in_income`, `in_costs`, `separate`, `in_tax`, `in_equity`, `unknown`):
-`--part "29563@93:thousands/in_income" --part "123@94:thousands/in_tax"`. A place that holds part of it and prints no
+`--part "8200@93:thousands/in_income" --part "150@94:thousands/in_tax"`. A place that holds part of it and prints no
 amount goes in `--unquantified in_income@93`, with a `--quote` of that page. `refinanced_loans`, `foreclosed_net`,
 `bond_hedges` and `regulatory_charges` take `--absent`.
 A charge is typed without a sign, printed in brackets or not; the place is said as the page shows it, `unknown`
