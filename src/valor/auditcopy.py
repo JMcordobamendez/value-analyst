@@ -95,6 +95,20 @@ def _copy_text(entry: dict[str, Any], folder: Path, seen: set[str]) -> dict[str,
     return dict(entry)
 
 
+def _number_pages(texts: Path, folder: Path) -> None:
+    """Every text of ``texts`` that marks its pages with form feeds (the text of a PDF), once more in
+    ``folder`` with the page written before each one: a reader does not see a form feed. The sources
+    themselves stay as the run recorded them."""
+    for path in texts.iterdir():
+        data = path.read_bytes()
+        if b"\f" not in data:
+            continue
+        pages = data.removesuffix(b"\n").split(b"\f")
+        folder.mkdir(exist_ok=True)
+        (folder / path.name).write_bytes(b"".join(b"[PDF p. %d]\n%s\n" % (n, page)
+                                                  for n, page in enumerate(pages, 1)))
+
+
 def _count_name(entry: dict[str, Any], key: str = "share_counts") -> str:
     prefix, label = PAGE_JUDGEMENTS[key]
     ident = entry.get("id")
@@ -223,6 +237,7 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None,
                 _checked_id(entry, seen)  # one entry, once, like any source; its page is copied below
                 continue
             _copy_text(entry, texts, seen)
+        _number_pages(texts, work / "pages")  # before the page sources, which number their own
         hashes = {}
         for key, entry in _cited(run):
             hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)

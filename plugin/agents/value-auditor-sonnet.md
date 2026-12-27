@@ -21,7 +21,9 @@ sentences: it is yours alone and goes into the record beside the answers.
 for each own cash of `judgements.own_cash`, the text of the page it cites (`sources/own-cash-<id>.txt`,
 its `text_path`),
 for each printed measure of `judgements.printed_measures`, the text of the pages it cites
-(`sources/printed-measure-<id>.txt`, its `text_path`), and `MANIFEST.json`. If
+(`sources/printed-measure-<id>.txt`, its `text_path`), and `MANIFEST.json`. A stored PDF is also in
+`pages/<id>.txt`, the same text with `[PDF p. N]` before each page: find a passage there to cite its `p. N`,
+and quote it as `sources/` has it. If
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, written as the manifest says: `valor --copy "<your folder>" <command> ...`. You may search and fetch the web for contrary evidence, under
 the same tiers as the note (A official, B the company, C independent, D customers and employees, never

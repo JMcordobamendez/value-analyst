@@ -41632,3 +41632,27 @@ old = "to that page; it may be left empty."
 new = "to that page."
 tests = ["tests/test_skill_colonial_small.py"]
 note = "the guide loses that the locator may be empty"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/auditcopy.py"
+old = "_number_pages(texts, work / \"pages\")  # before"
+new = "None  # before"
+tests = ["tests/test_audit_copy.py"]
+note = "the copy has no numbered pages"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/auditcopy.py"
+old = "if b\"\\f\" not in data:"
+new = "if False:"
+tests = ["tests/test_audit_copy.py"]
+note = "a text with no pages numbered too"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/auditcopy.py"
+old = "enumerate(pages, 1)))"
+new = "enumerate(pages)))"
+tests = ["tests/test_audit_copy.py"]
+note = "the pages of the copy numbered from zero"

@@ -66,7 +66,8 @@ readings of `judgements.basis_readings`, the share counts of `judgements.share_c
 of `judgements.own_cash`. Its turn is fixed by its id: override 1 goes to auditor A, 2 to B, 3 to C, 4 to A again, and so on; reading 1 goes
 to B, 2 to C, 3 to A; share count 1 goes to C, 2 to A, 3 to B; own cash 1 goes to B, 2 to C, 3 to A.
 Removing one judgement never moves the turn of the others. Each is a question with `"mandatory": {"kind": "override", "id": <id>}` (or
-`"basis_reading"`, `"share_count"` or `"own_cash"`), asked by that auditor alone, outside its cap. The
+`"basis_reading"`, `"share_count"` or `"own_cash"`), asked by that auditor alone, outside its cap. Each copy also holds, for every
+stored text of a PDF, `pages/<id>.txt` with the page written before each one, to cite `p. N`. The
 page a share count cites is in each copy as `sources/share-count-<id>.txt` (its `text_path` in
 `judgements.share_counts`): an answer may quote it as `"kind": "cita"` with `"source":
 "share-count-<id>"`, and the quotation must be in that text (two pages, when the treasury shares are on another). The page an own cash cites is in each copy

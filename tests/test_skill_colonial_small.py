@@ -15,3 +15,13 @@ def test_the_guide_says_a_page_source_is_quoted_with_the_page_of_the_pdf():
     assert ('`"locator": "p. N"`, the page of the PDF, holds the quotation of any of these page sources '
             "(`share-count-<id>`, "
             "`own-cash-<id>`, `printed-measure-<id>`) to that page; it may be left empty") in said
+
+
+def test_the_guides_say_how_to_know_the_page_of_a_passage():
+    for name in ("sonnet", "opus", "fable"):
+        said = flat(SKILL.parent.parent / "agents" / f"value-auditor-{name}.md")
+        assert ("A stored PDF is also in `pages/<id>.txt`, the same text with `[PDF p. N]` before each page: "
+                "find a passage there to cite its `p. N`") in said, name
+    assert "`pages/<id>.txt`" in flat(REFERENCES / "interrogation.md")
+    written = flat(REFERENCES / "writing.md", "## Quotations", "A quotation is for what matters")
+    assert """`awk 'BEGIN{RS="\\f"} /words of one line/{print NR}' "<text>"`""" in written
