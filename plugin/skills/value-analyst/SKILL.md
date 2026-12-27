@@ -388,7 +388,9 @@ Each step names the command it runs; the fields and codes written after a comman
      analysing: the company is in scope, but its leverage and EV figures include that arm's debt until phase
      3. State it in the paragraph that discusses leverage and EV with `[juicio:
      limite.financiera_cautiva=material; fuentes: <accession of the filing>]` and in «Lo que no sé». If the
-     segment note shows none, `no_material`; if you cannot tell, `no_lo_se`.
+     segment note shows none, `no_material`; if you cannot tell, `no_lo_se`. With parts, the marker goes in the
+     subsection of the parts and nowhere else (the template has its sentence there), as `no_material` or
+     `no_lo_se`: a group with a material lender has no parts.
 7. **Assemble and render.** Copy `templates/note.md` to the note. For a property company add the pieces of
    `templates/note-property-owner.md`, and with a developer those of `templates/note-homebuilder.md` too, each
    where its heading says and each table once. A run with no table `sum_of_parts` takes the heading «Las

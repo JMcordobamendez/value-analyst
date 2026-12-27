@@ -70,7 +70,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 <<Qué paga el precio por el resto del grupo, a cuántas veces su resultado, qué partes pesan y de quién es su valor, y qué deja fuera la cuenta. Sin cifra por acción ni cifra intermedia. Si el run no tiene la tabla, fuera este apartado entero.>> [juicio: partes.valoracion=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
 
-<<Una frase: si el grupo consolida un banco, una aseguradora o un negocio de préstamo de peso, según la nota de segmentos.>> [juicio: limite.financiera_cautiva=<<material|no_material|no_lo_se>>; fuentes: <<ids>>]
+<<Una frase: si el grupo consolida un banco, una aseguradora o un negocio de préstamo de peso, según la nota de segmentos.>> [juicio: limite.financiera_cautiva=<<no_material|no_lo_se>>; fuentes: <<ids>>]
 
 ### Último periodo
 

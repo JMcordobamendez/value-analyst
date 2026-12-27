@@ -107,7 +107,8 @@ The keys and their values (`valor.judgements.KEYS`):
   company itself), when, and what the closing lines of the table leave out. Never whether the price paid for the
   rest of the group is high or low. `favorable`: they can be relied on; `desfavorable`: they cannot; `mixta`:
   some can and some cannot. The PDF prints it as «Fiabilidad de los valores de las partes: alta, baja o
-  desigual». With parts,
+  desigual». When every value is declared by the company,
+  `favorable` also carries «según la empresa». With parts,
   `limite.financiera_cautiva` is compulsory too and agrees with the answer given to `valor group-part`.
 - `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
   leverage and EV; read in the segment note of the annual report, an A source).

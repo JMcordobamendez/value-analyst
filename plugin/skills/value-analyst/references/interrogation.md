@@ -233,7 +233,9 @@ question that an auditor did not ask.
 **Recorded or answered after the panel.** A printed measure recorded after the panel (one that fell and is
 recorded again has a new id) and a kind set by hand other than the one asked were asked of nobody
 (`printed_measure_not_asked`, `company_kind_not_asked`); an own cash or a share count recorded then has no
-question either (`mandatory_missing`). Each needs a question of its own, from the auditor whose turn it is:
+question either (`mandatory_missing`). Nor has a part removed and recorded again, which has a new id
+(`group_part_not_asked`): that is another round for it. Each needs a question of its own, from the auditor
+whose turn it is (the error names it):
 
 1. `valor report-tables` again if the run does not hold it yet, fix the note, `valor render-note` and
    `valor check-note`.
@@ -315,7 +317,10 @@ each printed number. Then:
    those figures no longer exist; after a part, where it cites a figure of the parts that the table no
    longer gives, and with no part left there is no table, so its subsection goes; with a part left,
    `render-note` does not write again a table the note already holds and `check-note` answers `table_changed`:
-   put `{{valor-table:sum_of_parts}}` back in place of the old block), `render-note`, `check-note`, and `valor interrogation` once more.
+   put `{{valor-table:sum_of_parts}}` back in place of the old block; if it was the own market value that
+   fell, `render-note` gives `reference_without_value`, not `unknown_reference`; with no part left the table
+   `sources` changes too: put `{{valor-table:sources}}` back in place of its old block), `render-note`,
+   `check-note`, and `valor interrogation` once more.
    **The diluted shares a share count rested on.** When the judge makes `diluted_shares` fall and the share
    count was checked against it (`printed:diluted_shares`), `valor printed-measure` will not remove the
    measure first (`printed_measure_backs_share_count`). In this order: `valor share-count remove <id>`, then `valor

@@ -94,3 +94,36 @@ def test_each_command_of_the_guide_runs_as_written(tmp_path):
         if "id" in out:  # each on an empty sheet: the commands print the same figures
             code, gone = run(env, *filled(undo, pdf, out["id"]))
             assert code == 0, (undo, gone)
+
+
+def said(name):
+    text = (GUIDE.parents[1] / name).read_text(encoding="utf-8")
+    return " ".join(text.split())
+
+
+def test_the_judgement_of_the_parts_is_never_of_the_price():
+    assert "judges how far the outside values can be relied on, never the price" in said(
+        "references/sum-of-parts.md")
+    assert "Never whether the price paid for the rest of the group is high or low." in said(
+        "references/research.md")
+
+
+def test_a_holding_is_what_step_2_says():
+    assert "most of its value" not in said("references/sum-of-parts.md")
+    assert "the test of step 2 of `SKILL.md`" in said("references/sum-of-parts.md")
+
+
+def test_what_the_guide_says_of_scale_and_of_a_removal():
+    assert all(f"`--{name.replace('_', '-')}`" in said("references/sum-of-parts.md").split(
+        "is compulsory when the command has")[1][:100] for name in ("value", "carrying", "group_goodwill",
+                                                                     "adjusted"))
+    after = said("references/interrogation.md")
+    assert "`group_part_not_asked`" in after
+    assert "`reference_without_value`" in after and "`{{valor-table:sources}}`" in after
+
+
+def test_the_lender_is_judged_in_one_place():
+    skill, note = said("SKILL.md"), said("templates/note.md")
+    assert "[juicio: limite.financiera_cautiva=<<no_material|no_lo_se>>" in note
+    assert "With parts, the marker goes in the subsection of the parts and nowhere else" in skill
+    assert "material|no_material" not in said("references/sum-of-parts.md")

@@ -18,7 +18,7 @@ Record nothing in these cases:
 - A property company: its net asset value is its sum of the parts.
 - A fund (the report calls it an alternative investment fund, a UCITS or an investment trust, a manager
   outside the group runs it for a fee, or holders redeem at net asset value): stop, as with any fund.
-- A holding (most of its value is stakes in other companies): the engine does not take it yet. Tell Josemi.
+- A holding, by the test of step 2 of `SKILL.md`: the engine does not take it yet. Tell Josemi.
 - A company that files with the SEC (US GAAP or a 20-F): the engine takes no parts of it.
 - Segments that are one business in several countries, or no part with a value from outside.
 
@@ -80,8 +80,8 @@ The `limite.financiera_cautiva` of the note says the same: `none` goes with `no_
 One command per part, with `--method market|appraised|stated|book` and
 `--held consolidated|associate|financial|property`.
 
-`--scale <units|thousands|millions|billions>` is compulsory when the command has `--value`, `--carrying` or
-`--group-goodwill`.
+`--scale <units|thousands|millions|billions>` is compulsory when the command has `--value`, `--carrying`,
+`--group-goodwill` or `--adjusted`.
 
 A listed stake that is not consolidated:
 
@@ -224,7 +224,8 @@ again. Any other gap of the table is «no lo sé»: leave it.
 
 It makes the table `sum_of_parts`. After any record or removal, run it again. `valor render-note` does not
 write again a table the note already holds, and `valor check-note` then answers `table_changed`: put
-`{{valor-table:sum_of_parts}}` back in place of the old block and render again. No table: nothing is valued for
+`{{valor-table:sum_of_parts}}` back in place of the old block and render again. After a removal see also
+step 1 of section 5 of `references/interrogation.md`. No table: nothing is valued for
 `<Y>`; take the subsection out of the note.
 
 In section 4, under «### Las partes y lo que paga el precio», put the table and one paragraph: what the price
@@ -243,10 +244,13 @@ No value per share, no total in words, no discount that the table does not print
 
 Mark the paragraph `[juicio: partes.valoracion=<favorable|desfavorable|mixta|no_lo_se>; fuentes: <ids>]`. It
 judges how far the outside values can be relied on, never the price (`references/research.md`, section 4).
+When every value is one the company declares itself (method `stated`), `favorable` carries the qualifier:
+`[juicio: partes.valoracion=favorable; fuentes: <ids>; según la empresa]` (`judgement_company_only`).
 
 The note also needs the judgement on lenders. The template has its sentence under that paragraph, in the same
-subsection: `[juicio: limite.financiera_cautiva=<material|no_material|no_lo_se>; fuentes: <ids>]`. It says what
-section 3 answered. In a note with the table, `valor check-note` refuses a missing one of the two judgements
+subsection: `[juicio: limite.financiera_cautiva=<no_material|no_lo_se>; fuentes: <ids>]`. It says what
+section 3 answered (with a material lender there are no parts), and it goes there only. In a note with the table, `valor check-note` refuses a
+missing one of the two judgements
 (`judgement_missing`), as `valor check-delivery` does.
 
 The `<ids>` are ids of the table of sources. A PDF marked «texto no guardado» there is not a source: store
