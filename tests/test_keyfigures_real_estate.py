@@ -70,6 +70,30 @@ def merlin_analysis(entries=MERLIN_PRINTED, without=(), lines=None, raw=MERLIN_R
     return analyse(merlin_company(kept, raw=raw), facts, price, FxBook({}), today=TODAY)
 
 
+# Merlin with every term of the FFO of 2025 (the annex of the spec of 2026-12-27). Its balance shows
+# minorities of 1 % and no buildings in inventories: what the FFO does not ask for has to be seen in them.
+FFO_LINES = {**MERLIN_LINES, "net_profit_attrib": {2024: 283_759_000, 2025: 786_129_000},
+             "total_equity": {2024: 8_000_000_000, 2025: 8_000_000_000},
+             "equity_attrib": {2024: 7_920_000_000, 2025: 7_920_000_000},
+             "inventories": {2024: 0, 2025: 0}}
+FFO_PRINTED = [
+    *(e for e in MERLIN_PRINTED if e["measure"] != "disposal_and_bargain_gains"),
+    entry("disposal_and_bargain_gains", 2025, 9_313, effect="raises"),
+    entry("impairments", 2025, effect="absent"),
+    entry("financial_value_change", 2025, 7_264, effect="lowers"),
+    entry("tax_on_adjustments", 2025, 19_806, effect="lowers"),
+    entry("jv_adjustments", 2025, 12_147, effect="raises"),
+    entry("hybrid_coupon", 2025, effect="absent"),
+    entry("company_ffo", 2025, 326_677),
+]
+PRICE_FFO, PAYOUT_FFO = "Precio / FFO, calculado", "Reparto / FFO, calculado"
+LIKE_EPRA = "El FFO calculado sigue un criterio cercano al del EPRA Earnings"
+
+
+def ffo_analysis(without=(), lines=FFO_LINES, entries=FFO_PRINTED):
+    return merlin_analysis(entries=entries, without=without, lines=lines)
+
+
 def rows(block):
     out = {}
     for line in block.splitlines():
@@ -117,9 +141,9 @@ def test_the_first_page_of_a_mixed_company(insur):
 def test_the_first_page_of_an_owner():
     page = summary_figures(merlin_analysis())
     assert list(rows(page)) == [
-        NTA, *SHARED,
+        NTA, PRICE_FFO, *SHARED,
         "Rentabilidad operativa sobre VE (tras gastos generales)", "Resultado operativo / inmuebles",
-        "Reparto / beneficio EPRA", "Ocupación",
+        PAYOUT_FFO, "Ocupación",
         "Acciones diluidas, variación anual (2024-2025)",
         "Valor neto de los activos por acción, según la empresa"]
     shown = figures(page)
@@ -128,7 +152,7 @@ def test_the_first_page_of_an_owner():
     assert shown["Deuda que vence en tres años"].startswith("41,7 %")
     assert shown["Coste medio de la deuda"].startswith("2,7 %")
     assert shown["Resultado operativo / inmuebles"].startswith("3,5 %")
-    assert shown["Reparto / beneficio EPRA"].startswith("79,4 %")
+    assert shown[PRICE_FFO] == shown[PAYOUT_FFO] == "—"  # the terms of the FFO are not copied
     assert shown["Ocupación"].startswith("95,6 %")
     assert shown["Acciones diluidas, variación anual (2024-2025)"].startswith("10,4 %")
     assert shown["Valor neto de los activos por acción, según la empresa"].startswith("15,36")
@@ -136,9 +160,50 @@ def test_the_first_page_of_an_owner():
         "así la mide la empresa: «Leased area over lettable area»"]
 
 
-def test_every_row_is_there_without_a_single_record_and_the_twelfth_is_not():
+def test_the_price_and_the_payout_over_the_ffo_of_an_owner():
+    page = summary_figures(ffo_analysis())
+    shown = figures(page)
+    assert shown[PRICE_FFO] == "22,7x"  # 562,702,000 shares at 12 over 297,893 thousand
+    assert shown[PAYOUT_FFO] == "79,2 %"
+    assert footnote(page, PRICE_FFO) == [
+        "FFO de 2025, calculado: 297,9 M EUR P½J; EPRA Earnings según la empresa: 297,2 M EUR P½J",
+        LIKE_EPRA]
+    assert footnote(page, PAYOUT_FFO) == []
+    marks = quality_marks(page)
+    assert (marks["Precio / FFO"], marks["Reparto / FFO"]) == ("QP½J", "P½J")
+
+
+def test_without_an_epra_earnings_the_footnote_gives_only_the_ffo():
+    page = summary_figures(ffo_analysis(without={("epra_earnings", 2025)}))
+    # nothing to be close to: neither the figure of the company nor the sentence
+    assert footnote(page, PRICE_FFO) == ["FFO de 2025, calculado: 297,9 M EUR P½J"]
+
+
+def test_a_negative_ffo_is_said_with_its_amount_and_has_no_multiple():
+    entries = [e for e in FFO_PRINTED if e["measure"] != "fair_value_change"]
+    page = summary_figures(ffo_analysis(entries=[*entries, entry("fair_value_change", 2025, 2_000_000,
+                                                                   effect="raises")]))
+    assert figures(page)[PRICE_FFO] == "—"
+    why, ours, like = footnote(page, PRICE_FFO)
+    assert ours.startswith("FFO de 2025, calculado: -1.208,3 M EUR P½J; EPRA Earnings según la empresa: 297,")
+    assert like == LIKE_EPRA and why == "no significativa: «FFO, calculado» es cero o negativo"
+
+
+def test_a_missing_term_of_the_ffo_is_said_beside_its_two_rows():
+    page = summary_figures(ffo_analysis(without={("impairments", 2025)}))
+    for label in (PRICE_FFO, PAYOUT_FFO):
+        assert figures(page)[label] == "—"
+        said, = footnote(page, label)
+        assert said.startswith("falta «Deterioros y cambios de valor que no son de inversiones")
+
+
+def test_a_mixed_company_has_no_word_of_an_ffo_on_its_first_page(insur):
+    assert "FFO" not in summary_figures(insur_analysis(insur))
+
+
+def test_every_row_is_there_without_a_single_record_and_the_thirteenth_is_not():
     page = summary_figures(merlin_analysis(entries=[]))
-    assert len(rows(page)) == 11
+    assert len(rows(page)) == 12
     assert "Precio / valor neto de los activos, según la empresa" in rows(page)
     assert "Acciones diluidas, variación anual media" in rows(page)
     assert all(v.startswith("—") and footnote(page, k) for k, v in rows(page).items())

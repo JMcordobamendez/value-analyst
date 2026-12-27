@@ -281,7 +281,8 @@ Each step names the command it runs; the fields and codes written after a comman
      override, a share count, an own cash) could close, and each item of your reference's list that the report
      prints is recorded for the two latest years. In the earlier of the two, a figure that needs a third year
      stays a gap, as do earlier gaps: `debt_cost` and `development_return` (means of two balances) and
-     `diluted_shares_growth`. They are said, not closed.
+     `diluted_shares_growth`. They are said, not closed. Each `warnings` of a record or of `valor metrics`
+     about the FFO is read and settled before `valor report-tables`.
    - Every override, every reading, every share count, every own cash, every group of printed figures, a
      kind set by hand and the parts of the sum will be asked in the interrogation, always. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
      `valor share-count remove <id>`, `valor own-cash <TICKER> remove <id>` or
