@@ -883,3 +883,14 @@ def test_a_cut_figure_a_note_number_or_the_rest_of_a_sentence_is_no_row(tmp_path
 ])
 def test_a_whole_figure_of_a_row_is_still_accepted(tmp_path, quote):
     assert verify(quote, source(tmp_path, CUT), "p. 2") is None
+
+
+def test_a_row_cited_on_another_page_is_refused_with_the_page_that_holds_it(tmp_path):
+    src = source(tmp_path, TABLE)
+    refused_as, said = verify("Net debt 1.500", src, "p. 1")
+    assert refused_as == "citation_quote_too_short" and "that row is on p. 2" in said
+
+
+@pytest.mark.parametrize("quote", ["FFO 500", "Net debt 9.999", "Net debt"])
+def test_what_is_no_row_anywhere_is_given_no_page(tmp_path, quote):
+    assert "that row is on" not in verify(quote, source(tmp_path, TABLE), "p. 1")[1]

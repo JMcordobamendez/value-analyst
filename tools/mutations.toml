@@ -41487,3 +41487,19 @@ old = "Decimal(p.figure.replace(\",\", \"\"))"
 new = "Decimal(p.figure)"
 tests = ["tests/test_printed.py"]
 note = "a figure typed with its commas breaks the row check"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "+ _row_elsewhere(pieces, source, cache))"
+new = ")"
+tests = ["tests/test_citations.py"]
+note = "a row cited on another page refused without its page"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = " if _quoted_row(pieces, source, f\"p. {n}\", cache)]"
+new = "]"
+tests = ["tests/test_citations.py"]
+note = "a page named for what is no row there"

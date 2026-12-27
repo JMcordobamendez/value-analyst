@@ -440,6 +440,12 @@ def _quoted_row(pieces: list[str], source: Source, locator: str, cache: dict) ->
     return any(_is_row(words, page) for page in printed_places(source, locator, cache))
 
 
+def _row_elsewhere(pieces: list[str], source: Source, cache: dict) -> str:
+    """For the refusal of a short quotation: the pages where it is a whole row, if it is one somewhere."""
+    pages = [n for n in _on_pages(source, pieces, cache) if _quoted_row(pieces, source, f"p. {n}", cache)]
+    return f"; that row is on p. {', '.join(map(str, pages[:PAGES_NAMED]))}: cite it there" if pages else ""
+
+
 def verify(quote: str, source: Source, locator: str, cache: dict | None = None, *,
            min_words: int = MIN_QUOTE_WORDS) -> tuple[str, str] | None:
     """``None`` if the quotation is in the cited place; otherwise ``(code, message)``. ``cache`` (any
@@ -458,7 +464,8 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None, 
             return "citation_quote_too_short", (
                 f"a quotation has {MIN_QUOTE_WORDS} words of text at least, not counting figures: a short "
                 "phrase is found anywhere and proves nothing about the figure next to it (a row of a table "
-                "is quoted whole, its label and figure as the page prints them, with p. N)")
+                "is quoted whole, its label and figure as the page prints them, with p. N)"
+                + _row_elsewhere(pieces, source, cache))
         place = places(source, locator, cache)
         _, whole = _cached(cache, ("document", source), lambda: _document(source))
     except SourceProblem as exc:
