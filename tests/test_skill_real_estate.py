@@ -204,10 +204,10 @@ def test_the_summary_of_a_property_company_and_its_untagged_leases():
 
 def test_a_property_company_is_reported_without_peers_and_section_8_is_still_written():
     step = flat(SKILL / "SKILL.md", "5. **The figures.**", "6. **The qualitative part.**")
-    for words in ("A property company is not compared yet", "without `--peers`", "no `valor compare`",
-                  "`kind_not_comparable`", "three to five competitors",
+    for words in ("A property company or an insurer is not compared yet", "without `--peers`",
+                  "no `valor compare`",                  "`kind_not_comparable`", "three to five competitors",
                   "write section 8 from quoted passages", "delete the `compare` marker",
-                  "do not give a property company to `valor report-tables`"):
+                  "do not give a property company or an insurer to `valor report-tables`"):
         assert words in step, words
     head = PIECES["note-property-owner"].read_text(encoding="utf-8").split("**Resumen**")[0]
     assert "`compare` markers are deleted" in " ".join(head.split())

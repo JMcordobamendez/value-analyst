@@ -184,7 +184,7 @@ Each step names the command it runs; the fields and codes written after a comman
    **A later half-year.** The register of an ESEF company holds annual reports, and `valor report-tables`
    gives a `latest_note` that, whatever its words, only means that none is stored. Look on the investors' page
    of the company for an interim report later than the last annual report, and import it as
-   `references/pdf.md` says.
+   `references/pdf.md` says. Not for an insurer: `references/insurer.md` says what to do with its half-year.
 3. **Resolve the gaps.** For an insurer, first record with `valor printed-measure` the figures that
    `references/insurer.md` marks as needed. Until the lines of its check are answered `valor report-tables`
    answers `insurer_check_pending` with what is missing; the other needed figures are gaps until they are
@@ -322,8 +322,8 @@ Each step names the command it runs; the fields and codes written after a comman
    in step 5 with `--fcf-window` and `--lynch cyclical`. The window widens the range printed beside the
    yield on the first page, adds to that row a note that says the company was analysed as a cyclical (the
    range cells carry J) and sets the window of `fcf_cash_means`; it no longer chooses the figure the yield
-   is made of. For a property company pass neither `--fcf-window` nor `--lynch` (one is refused without the
-   other): its free cash flow is not used, and the category goes only in the note.
+   is made of. For a property company or an insurer pass neither `--fcf-window` nor `--lynch` (one is refused
+   without the other): its free cash flow is not used, and the category goes only in the note.
    - The «FCF normalizado» is one figure per fiscal year. It starts from the consolidated net profit;
      adds back the depreciation and amortisation and the impairments of non-current assets; takes out the
      gains on disposals (a loss is added back), the result of discontinued operations and the
@@ -382,11 +382,12 @@ Each step names the command it runs; the fields and codes written after a comman
    look at them first-hand: `valor graham <TICKER>` (`criteria`, `passed` out of `of`; the criteria it
    cannot cover are «no lo sé») and `valor compare <TICKER> <PEER>...` (`rows`; a peer in `not_covered` has no
    data: say so and replace it).
-   A property company is not compared yet: with `property_owner` or `developer` in the kind, run
+   A property company or an insurer is not compared yet: with `property_owner`, `developer` or `insurer` in the
+   kind, run
    `valor report-tables <TICKER> --run "<run file>"` without `--peers`, and no `valor compare` (both answer
    `kind_not_comparable`). Still name three to five competitors and why, and write section 8 from quoted
    passages of their reports, with no figure of theirs from the engine; delete the `compare` marker. For an
-   ordinary company, do not give a property company to `valor report-tables` as one of `--peers`: one is enough
+   ordinary company, do not give a property company or an insurer to `valor report-tables` as one of `--peers`: one is enough
    for the command to refuse them all.
    - **A group with parts of their own.** If the company is not a property one and owns a listed subsidiary,
      a listed stake, an appraised property or a stake at fair value, follow `references/sum-of-parts.md`

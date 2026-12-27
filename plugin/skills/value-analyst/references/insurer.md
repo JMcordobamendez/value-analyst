@@ -17,7 +17,11 @@ reach the shareholder.
 
 `printed-measures.md` says the options of each. The company stays pending, with no figure at all, until the engine has
 its total liabilities, `insurance_liabilities` and `paa_liabilities`. Every other needed one that is left out is a gap
-on the first page.
+on the first page. Record every needed measure for each year from 2022, and at the very least for the two latest.
+
+One needed measure is asked even where a tag gives its line: `reinsurance_result`, when the account prints the result
+of the insurance service before reinsurance. No identity proves its sign there, and the record from the page is the
+proof.
 
 | | |
 |---|---|
@@ -45,6 +49,12 @@ time: a year left out is a gap, never a zero.
 - **Solvency and financial condition report (SFCR)**, a separate PDF of the company's website, fetched with
   `valor pdf-fetch` and recorded from it: eligible own funds, the capital requirement, the ratio, what transitional
   and adjustment measures add, what deferred taxes take off the requirement, and the dividends already deducted.
+
+## The half-year
+
+`valor pdf-import` answers `financial_company_not_by_pdf` for any report of an insurer, a half-year too: do not
+import it, and no table of the latest period will come. Read the interim report, store it with `valor snapshot` and
+quote from it what changed.
 
 ## Traps
 

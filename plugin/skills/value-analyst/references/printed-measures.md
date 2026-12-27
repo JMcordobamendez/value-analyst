@@ -41,8 +41,8 @@ and marks them as printed.
   and the auditors say so.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
-  `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book` and
-  `company_ffo`.
+  `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book`,
+  `company_ffo` and `combined_ratio`.
 - `nav` and `nav_per_share` require `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`; `nav`
   also requires `--holders parent|all`, and no other measure takes it. The price buys the parent's part: record
   the figure attributable to the parent when it is printed, often in a footnote.
@@ -200,7 +200,7 @@ that it adds is `--effect lowers`.
 
 ## Shared by banks and insurers
 
-A bank and an insurer are not analysed yet. Their six shared measures are already in the catalogue. For a bank, each of
+A bank is not analysed yet; an insurer is, as `insurer.md` says. Their six shared measures are in the catalogue. For a bank, each of
 the six needs `--perimeter group`: the parent company's own figure is refused. For an insurer, none of the six
 takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
 
