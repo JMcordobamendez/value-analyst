@@ -233,7 +233,8 @@ table prints the discount; the times, only when it does not. Each value is print
 No value per share, no total in words, no discount that the table does not print, no middle figure
 (`references/writing.md`).
 
-Mark the paragraph `[juicio: partes.valoracion=<favorable|desfavorable|mixta|no_lo_se>; fuentes: <ids>]`.
+Mark the paragraph `[juicio: partes.valoracion=<favorable|desfavorable|mixta|no_lo_se>; fuentes: <ids>]`. It
+judges how far the outside values can be relied on, never the price (`references/research.md`, section 4).
 
 The note also needs the judgement on lenders. The template has its sentence under that paragraph, in the same
 subsection: `[juicio: limite.financiera_cautiva=<material|no_material|no_lo_se>; fuentes: <ids>]`. It says what

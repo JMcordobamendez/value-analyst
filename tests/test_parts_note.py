@@ -101,10 +101,14 @@ def test_the_note_carries_the_heading_of_the_parts():
     assert "parts_heading_missing" not in findings("Texto.\n", without_parts())
 
 
-def test_the_judgement_of_the_parts_is_printed_in_words():
+@pytest.mark.parametrize("value, said", [("favorable", "alta"), ("desfavorable", "baja"),
+                                         ("mixta", "desigual"), ("no_lo_se", "no lo sé")])
+def test_the_judgement_of_the_parts_prints_what_it_judges_and_no_verdict_on_the_price(value, said):
     labels = {FILING: Label("Cuentas 2025")}
-    said = plain(f"[juicio: partes.valoracion=mixta; fuentes: {FILING}]", labels)
-    assert said.strip() == "Valoración de las partes: mixta. Fuentes: Cuentas 2025"
+    printed = plain(f"[juicio: partes.valoracion={value}; fuentes: {FILING}]", labels)
+    assert printed.strip() == f"Fiabilidad de los valores de las partes: {said}. Fuentes: Cuentas 2025"
+    other = plain(f"[juicio: inmuebles.valoracion=favorable; fuentes: {FILING}]", labels)
+    assert "favorable" in other  # only the parts print their scale otherwise
 
 
 @pytest.mark.parametrize("fence", ["```", "~~~"])
