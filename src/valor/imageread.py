@@ -20,7 +20,8 @@ from valor.pagequote import RUN, _run_values, fold
 
 UNREADABLE = "?"
 # the ways a table prints no figure
-BLANK = {"", "-", "--", "na", "n/a", "n.a.", "n.a", "nm", "n.m.", "n.m"}
+BLANK = {"", "-", "--", "na", "n/a", "n.a.", "n.a", "nm", "n.m.", "n.m", "n.d.", "n.d", "n.s.", "n.s", "x",
+         "*", "-%"}
 # a note mark after a name or a figure: [1], [(1)], (1), a superscript digit, an asterisk or a dagger
 _SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 NAME_MARK = re.compile(r"\s*(?:\[\(?(\d{1,2})\)?\]|\((\d{1,2})\)|([⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2})|(\*{1,3}|[†‡]))$")
@@ -163,7 +164,7 @@ def split_cell(text: str) -> tuple[str, str | None]:
 
 def figure(text: str) -> Figure:
     said, _ = split_cell(text)
-    if said.casefold() in BLANK:
+    if said.replace(" ", "").casefold() in BLANK:
         return Figure(said, None, False, False, True)
     body = said.strip(CURRENCY).strip()
     negative = percent = False
@@ -201,10 +202,16 @@ def _named(printed: str, typed: str) -> bool:
     return name == want and want_mark in (None, mark)
 
 
+def index_of(names: Sequence[str], name: str) -> int | None:
+    """Which of ``names`` is ``name``, note mark included (``_named``): None if none, and
+    ``image_cell_ambiguous`` if two. The one way a typed name is found."""
+    return _only([n for n, x in enumerate(names) if _named(x, name)], name)
+
+
 def place(reading: Reading, row: str, column: str) -> tuple[int, int] | None:
     """Where the cell of these names is, or None. A note mark that is typed must be the one printed."""
-    r = _only([n for n, x in enumerate(reading.rows) if _named(x.label, row)], row)
-    c = _only([n for n, x in enumerate(reading.columns) if _named(x, column)], column)
+    r = index_of([x.label for x in reading.rows], row)
+    c = index_of(reading.columns, column)
     return None if r is None or c is None else (r, c)
 
 
