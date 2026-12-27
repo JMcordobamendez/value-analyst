@@ -153,8 +153,9 @@ def test_the_sentences_of_the_engine_pass():
 @pytest.mark.parametrize(("name", "label"), [row[:2] for row in report.METRIC_GROUPS["metrics_insurer"][2]])
 def test_a_row_of_the_table_typed_with_its_label_passes(name, label):
     said = codes(f"{label}: 5 % en 2025.")
-    # the two ratios say what they are when a note types them, as any mention of them
-    assert said == ([RATIO] if name in ("combined_ratio", "solvency_ratio") else [])
+    # the ratios say what they are when a note types them, as any mention of them
+    assert said == ([RATIO] if name in ("combined_ratio", "loss_ratio", "expense_ratio",
+                                        "solvency_ratio") else [])
 
 
 @pytest.mark.parametrize("text", [
@@ -235,3 +236,64 @@ def test_one_rule_eight_picks_the_module_by_the_kind_of_the_run():
     assert [(f.rule, f.code, f.line) for f in found if f.rule == 8] == [(8, "insurer_ratio_unqualified", 1)]
     assert [f for f in check_note(text, {"kind": {"kind": "bank"}}).findings
             if f.code.startswith("insurer_")] == []
+
+
+# ---- the second review: forty sentences written before reading the rule ---------------------------
+
+def anchor(ref, year, text):
+    return f"<!--valor:{ref}@{year}-->{text}<!--/valor-->"
+
+
+RESERVES, PARENT, PERIOD = "insurer_reserves_unproved", "basis_mixed", "period_mixed"
+NET = "neto de reaseguro y sin descontar"
+SECOND_GOOD = [
+    "No publica el ratio combinado, así que no podemos juzgar su suscripción.",
+    "Un ratio combinado por debajo del 100 % indica que la suscripción gana dinero.",
+    "Con un ratio combinado por encima del 100 % la suscripción pierde dinero.",
+    f"El ratio combinado, {NET}, fue del 91,8 %.",
+    f"La siniestralidad, {NET}, fue del 63 %.",
+    f"El ratio de gastos, {NET}, fue del 29,4 %.",
+    "La siniestralidad por catástrofes fue alta ese año.",
+    "La deuda neta sobre EBITDA es de 1,5 veces.",
+    "La solvencia individual de la matriz, del 320 %, no es comparable con el 210 % del grupo.",
+    "La matriz aporta un 30 % de las primas del grupo y un 40 % del beneficio.",
+    "En el primer trimestre de 2026 ganó 100 millones, un 5 % más que en el primer trimestre de 2025.",
+    "No sabemos si las reservas son prudentes.",
+    "La dirección dice que sus reservas son prudentes.",
+    "¿Son prudentes las reservas?",
+    "Las reservas son prudentes: liberaron 120 millones de siniestros de años anteriores.",
+    "Las reservas parecen prudentes. [juicio: seguros.reservas=prudentes; fuentes: A1]",
+    "Las reservas son prudentes. [juicio: seguros.reservas=prudentes; fuentes: A1]",
+    f"Las primas crecieron de {anchor('metric.insurer_revenue', 2023, '4.000 millones')} a "
+    f"{anchor('metric.insurer_revenue', 2025, '5.200 millones')}.",
+]
+SECOND_BAD = [
+    (GROWTH, f"El ratio combinado, {NET}, pasó del 96,0 % en 2021 al 92,3 % en 2025."),
+    (GROWTH, f"Las primas crecieron de {anchor('metric.insurer_revenue', 2021, '4.000 millones')} a "
+             f"{anchor('metric.insurer_revenue', 2025, '5.200 millones')}."),
+    (GROWTH, "El resultado del seguro se ha duplicado desde 2021."),
+    (RESERVES, "Las reservas son prudentes."),
+    (RESERVES, "La compañía reserva con prudencia."),
+    (RESERVES, "Tiene un colchón de reservas que protege el beneficio de los próximos años."),
+    (RESERVES, "Sus provisiones son prudentes desde 2015."),
+    (RATIO, "Su siniestralidad fue del 63 % en 2025."),
+    (RATIO, "El ratio de gastos se situó en el 29,4 % en 2025."),
+    (RATIO, "El ratio combinado neto, sin descontar, fue del 91,8 %."),
+    (RATIO, "Su ratio combinado fue del 100 % en 2025."),
+    (PARENT, "La solvencia del grupo es del 210 % y la de la matriz del 320 %, ambas con fórmula estándar."),
+    (PARENT, "La matriz tiene una solvencia mejor que la del grupo: un 320 %."),
+    (PERIOD, "Las primas del tercer trimestre de 2025 ascienden a 1.300 millones, frente a 5.000 millones "
+             "en 2024."),
+    (RULED, "El ROIC de la aseguradora fue del 14 % en 2025."),
+    (RULED, "Su margen bruto creció hasta el 38 % en 2025."),
+]
+
+
+@pytest.mark.parametrize("text", SECOND_GOOD)
+def test_a_good_sentence_of_the_second_review_passes(text):
+    assert codes(text) == []
+
+
+@pytest.mark.parametrize(("code", "text"), SECOND_BAD)
+def test_a_bad_sentence_of_the_second_review_is_caught(code, text):
+    assert codes(text) == [code]

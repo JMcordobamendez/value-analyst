@@ -32,7 +32,7 @@ computed figure comes from: it goes by its year.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -276,9 +276,10 @@ def _blocks(text: str) -> list[tuple[int, int]]:
     return out
 
 
-def _parent_and_group(said: str, start: int, held: Sequence[re.Match[str]]) -> re.Match[str] | None:
-    """The first figure of a sentence of ``said`` (the block, as read) that names the parent and the group
-    and holds two figures."""
+def parent_beside_group(said: str, start: int, held: Sequence[re.Match[str]]
+                        ) -> Iterator[tuple[int, list[re.Match[str]], int, bool]]:
+    """The sentences of ``said`` (a block, as read) that name the parent and the group: where each starts in
+    the block, its anchored figures, how many figures it holds, and whether it compares the two in words."""
     prose = list(said)
     for m in [*held, *MARKER.finditer(said)]:
         a = m.start() - start if m.re is ANCHOR else m.start()
@@ -291,14 +292,24 @@ def _parent_and_group(said: str, start: int, held: Sequence[re.Match[str]]) -> r
         inside = [m for m in held if a <= m.start() - start < b]
         quoted = sum(1 for m in MARKER.finditer(said) if a <= m.start() < b)
         figures = len(inside) + quoted + len(TYPED.findall(sentence))
-        if inside and (figures >= 2 or COMPARED.search(sentence)):
+        yield a, inside, figures, bool(COMPARED.search(sentence))
+
+
+def says_not_comparable(said: str) -> bool:
+    return any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said))
+
+
+def _parent_and_group(said: str, start: int, held: Sequence[re.Match[str]]) -> re.Match[str] | None:
+    """The first figure of a sentence of ``said`` with two figures of the parent and the group."""
+    for _, inside, figures, compared in parent_beside_group(said, start, held):
+        if inside and (figures >= 2 or compared):
             return inside[0]
     return None
 
 
 def _compared(company: _Company, said: str, start: int, held: Sequence[re.Match[str]]) -> list[Problem]:
     """What a block compares that cannot be compared: one problem of each sort for a concept."""
-    if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):
+    if says_not_comparable(said):
         return []
     concepts: dict[str, list[re.Match[str]]] = {}
     for m in held:

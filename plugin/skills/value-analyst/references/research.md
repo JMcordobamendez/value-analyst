@@ -110,7 +110,8 @@ The keys and their values (`valor.judgements.KEYS`):
   desigual». When every value is declared by the company,
   `favorable` also carries «según la empresa». With parts,
   `limite.financiera_cautiva` is compulsory too and agrees with the answer given to `valor group-part`.
-- `seguros.reservas` (an insurer): `prudentes`, `justas`, `insuficientes`, `no_lo_se`.
+- `seguros.reservas` (an insurer): `prudentes`, `justas`, `insuficientes`, `no_lo_se`. In the note, «reservas
+  prudentes» goes with this judgement and its sources, with a figure that shows it, or as a doubt.
 - `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
   leverage and EV; read in the segment note of the annual report, an A source).
 
