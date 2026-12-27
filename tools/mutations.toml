@@ -47217,7 +47217,7 @@ note = "a sum of other cells checks the figure"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if one_year and years_in(said) - {fiscal_year}:"
+old = "if (years_in(said, fiscal_year) if one_year else short) - {fiscal_year}:"
 new = "if False:"
 tests = ["tests/test_image_check.py"]
 note = "a column of another year is read"
@@ -47225,7 +47225,7 @@ note = "a column of another year is read"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if CHANGE.search(heading) and not years_in(heading) - {fiscal_year}:"
+old = "if CHANGE.search(heading) and not years_in(heading, fiscal_year) - {fiscal_year}:"
 new = "if False:"
 tests = ["tests/test_image_check.py"]
 note = "a column of changes is read as a figure"
@@ -47313,7 +47313,7 @@ note = "an anchor outside the check ties the figure"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "enumerate([reading.rows[at].label, *_above(reading, at)]):"
+old = "enumerate([reading.rows[at].label, *_above(reading, at, fiscal_year)]):"
 new = "enumerate([reading.rows[at].label]):"
 tests = ["tests/test_image_check.py"]
 note = "the year over a block of rows is not read"
@@ -47361,8 +47361,8 @@ note = "an unread year is saved by the title"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if MONTH_NUMBER.search(said):"
-new = "if False:"
+old = "if doubtful or MONTH_NUMBER.search(said):"
+new = "if doubtful:"
 tests = ["tests/test_image_check.py"]
 note = "a heading such as Dec 24 is saved by the title"
 
@@ -47425,7 +47425,7 @@ note = "a title of two years dates the column of a row sum"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "or not years_in(total) and not title:"
+old = "or not years_in(total, fiscal_year) and not title:"
 new = "or False:"
 tests = ["tests/test_image_check.py"]
 note = "a row sum with no year anywhere passes"
@@ -47449,7 +47449,7 @@ note = "no heading of a block is found"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "            if _dated(row.label):\n                break"
+old = "            if _dated(row.label, fiscal_year):\n                break"
 new = "            break"
 tests = ["tests/test_image_check.py"]
 note = "a row of dashes hides the heading of the year"
@@ -47465,7 +47465,7 @@ note = "an opening balance is the year"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "r\"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\\w*)\\b\""
+old = "r\"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\\w*\""
 new = "r\")\\b\""
 tests = ["tests/test_image_check.py"]
 note = "an opening balance in other words is the year"
@@ -47481,8 +47481,8 @@ note = "a row of the year before is read"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "forecasts=bool(n or years_in(label)))"
-new = "forecasts=True)"
+old = "_of_the_year(label, fiscal_year, close, \"row\", forecasts=dated)"
+new = "_of_the_year(label, fiscal_year, close, \"row\")"
 tests = ["tests/test_image_check.py"]
 note = "a row of estimated costs is taken for a forecast"
 
@@ -47505,16 +47505,16 @@ note = "the unit may be of another year"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "[*SHORT_YEAR.findall(said), *DAY_MONTH_YEAR.findall(said)]"
-new = "SHORT_YEAR.findall(said)"
+old = "years = {2000 + int(y) for y in SHORT_DATE.findall(rest)}"
+new = "years = set()"
 tests = ["tests/test_image_check.py"]
 note = "31 Dec 24 is no year"
 
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "| {int(y) if len(y) == 4 else 2000 + int(y) for _, y in MONTH_YEAR.findall(said)})"
-new = ")"
+old = "| {int(y) if len(y) == 4 else 2000 + int(y) for _, y in MONTH_YEAR.findall(said)}\n"
+new = "\n"
 tests = ["tests/test_image_check.py"]
 note = "12/24 is no year"
 
@@ -47529,7 +47529,7 @@ note = "a month with a year in figures passes"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if not (down and titled and not any(years_in(c) for c in reading.columns)):"
+old = "if not (down and titled and not any(years_in(c, fiscal_year) for c in reading.columns)):"
 new = "if not (down and titled):"
 tests = ["tests/test_image_check.py"]
 note = "the title dates a column beside a dated one"
@@ -47593,16 +47593,16 @@ note = "a white box over a figure is cut with the table"
 [[mutation]]
 task = "img-1"
 file = "src/valor/imagetable.py"
-old = "path[\"seqno\"] > drawn and"
-new = ""
+old = "path[\"seqno\"] > drawn\n               and"
+new = "True and"
 tests = ["tests/test_image_table.py"]
 note = "the paper painted first hides the picture"
 
 [[mutation]]
 task = "img-1"
 file = "src/valor/imagetable.py"
-old = ">= OPAQUE and"
-new = ">= 0 and"
+old = "(path.get(\"fill_opacity\") or 0) >= OPAQUE"
+new = "(path.get(\"fill_opacity\") or 0) >= 0"
 tests = ["tests/test_image_table.py"]
 note = "a faint tint refuses a table"
 
@@ -47653,3 +47653,99 @@ old = "        if not same:\n            raise _used(folder)\n"
 new = ""
 tests = ["tests/test_image_return.py"]
 note = "another reader takes the place of the one that slipped"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "years |= {2000 + int(y) for y in SURE_YEAR.findall(rest)}"
+new = "pass"
+tests = ["tests/test_image_dates.py"]
+note = "FY-24, Dec24 and YE 24 are no years"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "years |= {2000 + int(y) for found in NEAR_YEAR.findall(rest) for y in found if y and near(y)}"
+new = "pass"
+tests = ["tests/test_image_dates.py"]
+note = "24A and XII/24 are no years"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "return fiscal_year is None or abs(2000 + int(digits) - fiscal_year) <= 10"
+new = "return True"
+tests = ["tests/test_image_dates.py"]
+note = "any number beside a month is a year, however far"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "years |= {2000 + int(one), 2000 + int(other)}"
+new = "pass"
+tests = ["tests/test_image_dates.py"]
+note = "24/25 is no year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if fiscal_year is not None and near(y) and 2000 + int(y) != fiscal_year]"
+new = "if False]"
+tests = ["tests/test_image_dates.py"]
+note = "a number that may be a year or a note passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "rest = LONG_DATE.sub(\" | \", said)"
+new = "rest = said"
+tests = ["tests/test_image_dates.py"]
+note = "the day and month of a whole date are read as years"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "rest = DAY_MONTH.sub(\" | \", SHORT_DATE.sub(\" | \", rest))"
+new = "rest = SHORT_DATE.sub(\" | \", rest)"
+tests = ["tests/test_image_dates.py"]
+note = "31/12 is read as two years"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "|{_MONTH}\\s*[-/. ]\\s*{_DAY})"
+new = ")"
+tests = ["tests/test_image_dates.py"]
+note = "a date written month first with spaces passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "found += [(int(day), int(month)) for day, month in DAY_MONTH.findall(undated)]"
+new = "pass"
+tests = ["tests/test_image_dates.py"]
+note = "30/06 with no year is the year that closes in December"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "r\"|vorjahr\\w*|vorperiode\\w*|précédente?s?|antérieure?s?|balance forward\""
+new = "r\"|balance forward\""
+tests = ["tests/test_image_dates.py"]
+note = "the year before in German or French is the year"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "if path.get(\"color\") is None or width < WIDE or (path.get(\"stroke_opacity\") or 0) < OPAQUE:"
+new = "if True:"
+tests = ["tests/test_image_table.py"]
+note = "a white stroke over a figure is cut with the table"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "width < WIDE or"
+new = "width <= 0 or"
+tests = ["tests/test_image_table.py"]
+note = "a rule over a picture refuses it"
