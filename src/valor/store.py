@@ -327,7 +327,8 @@ CREATE TABLE document_mark (
     mark TEXT NOT NULL CHECK (mark IN ('register_page', 'parent_only', 'replaced')),
     address TEXT,  -- of a page we printed: where the register gives it
     created_at TEXT NOT NULL,
-    PRIMARY KEY (pdf_sha256, mark));
+    removed_at TEXT);
+CREATE UNIQUE INDEX document_mark_active ON document_mark (pdf_sha256, mark) WHERE removed_at IS NULL;
 ALTER TABLE printed_measure ADD COLUMN group_page INTEGER;
 """
 

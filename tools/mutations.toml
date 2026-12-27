@@ -49312,10 +49312,11 @@ note = 'a missing figure says how to record it'
 [[mutation]]
 task = "bank-7"
 file = "src/valor/printed.py"
-old = 'if parent_only and "perimeter" in said and group_quote is None:'
-new = 'if False:'
+old = '''if parent_only and group_quote is None:'''
+new = '''if False:'''
 tests = ["tests/test_bank_marks.py"]
-note = '''a group figure in the parent's document needs its passage'''
+note = "a group figure in the parent's document needs its passage"
+
 
 [[mutation]]
 task = "bank-7"
@@ -49336,10 +49337,11 @@ note = 'pdf-fetch --accounts parent marks'
 [[mutation]]
 task = "bank-7"
 file = "src/valor/metrics/blocks.py"
-old = 'and entry.get("group_page") is None):'
-new = 'and False):'
+old = '''and entry.get("group_page") is None:'''
+new = '''and False:'''
 tests = ["tests/test_bank_marks.py"]
-note = '''a record made before the parent's mark is not used'''
+note = "a record made before the parent's mark is not used"
+
 
 [[mutation]]
 task = "bank-7"
@@ -49352,10 +49354,11 @@ note = 'a printed page gives its address to what is recorded from it'
 [[mutation]]
 task = "bank-7"
 file = "src/valor/docmarks.py"
-old = 'AND removed_at IS NULL AND group_page IS NULL'
-new = 'AND removed_at IS NULL'
+old = '''return _records(store, digest, "AND group_page IS NULL ")'''
+new = '''return _records(store, digest, "")'''
 tests = ["tests/test_bank_marks.py"]
-note = 'a record with its passage is not asked again'
+note = "a record with its passage is not asked again"
+
 
 [[mutation]]
 task = "bank-7"
@@ -50248,32 +50251,33 @@ note = 'offline downloads nothing'
 [[mutation]]
 task = "bank-6"
 file = "src/valor/cli.py"
-old = '_mark(config, digest, docmarks.REGISTER_PAGE, printed.url)'
-new = 'pass'
+old = '''docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE, printed.url)'''
+new = '''pass'''
 tests = ["tests/test_bank_cli.py"]
-note = 'the page it prints is marked as ours, with its address'
+note = "the page it prints is marked as ours, with its address"
+
 
 [[mutation]]
 task = "bank-6"
 file = "src/valor/cli.py"
-old = """    if args.accounts == "parent":
-        _mark(config, digest, docmarks.PARENT_ONLY)
-    _emit({"path": str(path), "sha256": digest"""
-new = """    _emit({"path": str(path), "sha256": digest"""
+old = '''            docmarks.add_mark(store, digest, docmarks.PARENT_ONLY)
+    finally:'''
+new = '''            pass
+    finally:'''
 tests = ["tests/test_bank_cli.py"]
 note = "the parent's page is marked so"
 
+
 [[mutation]]
 task = "bank-6"
 file = "src/valor/cli.py"
-old = """        if not exc.final:
-            raise
-        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page,"""
-new = """        if False:
-            raise
-        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page,"""
+old = '''        if exc.final:
+            todo = ('''
+new = '''        if True:
+            todo = ('''
 tests = ["tests/test_bank_cli.py"]
-note = 'only a final refusal says so'
+note = "only a final refusal says so"
+
 
 [[mutation]]
 task = "bank-7"
@@ -50418,3 +50422,160 @@ old = "return re.sub(r\" ?\\(?«[^»]*»\\)?\", \"\", reason)"
 new = "return reason"
 tests = ["tests/test_bank_register.py"]
 note = "a block not read is quoted"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''    if any(own in q or q in own for q in figures) or not GROUP_SAID.search(passage):'''
+new = '''    if not GROUP_SAID.search(passage):'''
+tests = ["tests/test_bank_marks.py"]
+note = "the passage of the group is not the figure's"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''    if any(own in q or q in own for q in figures) or not GROUP_SAID.search(passage):'''
+new = '''    if any(own in q or q in own for q in figures):'''
+tests = ["tests/test_bank_marks.py"]
+note = "the passage names the group"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''consolid|dependientes|subsidiar'''
+new = '''consolid|subsidiar'''
+tests = ["tests/test_bank_marks.py"]
+note = "each word that says group"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''    if (group_quote is None) != (group_page is None):'''
+new = '''    if False:'''
+tests = ["tests/test_bank_marks.py"]
+note = "the passage and its page go together"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = '''    if url is None and folder is not None:  # a page we printed'''
+new = '''    if folder is not None:  # a page we printed'''
+tests = ["tests/test_bank_marks.py"]
+note = "the address of the user beats that of the page"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = '''"SELECT id, company_id, measure, fiscal_year FROM printed_measure WHERE pdf_sha256 = ? "'''
+new = '''"SELECT id, company_id, measure, fiscal_year FROM printed_measure WHERE ? IS NOT NULL "'''
+tests = ["tests/test_bank_marks.py"]
+note = "only the records of the document marked"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = '''held = {row[0] for row in rows}'''
+new = '''held = {row[0] for row in rows} | set()
+    held |= {r[0] for r in store.conn.execute("SELECT mark FROM document_mark WHERE pdf_sha256 = ?", (digest,))}'''
+tests = ["tests/test_bank_marks.py"]
+note = "a mark removed is no longer read"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = '''        if done.rowcount and mark == PARENT_ONLY:'''
+new = '''        if False:'''
+tests = ["tests/test_bank_cli.py"]
+note = "the parent's mark goes from every copy of the page"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/cli.py"
+old = '''            out["to_record_again"] = again(store, digest)'''
+new = '''            pass'''
+tests = ["tests/test_bank_cli.py"]
+note = "the records to make again are answered"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/cli.py"
+old = '''again = docmarks.unproven if mark == docmarks.PARENT_ONLY else docmarks.records_of'''
+new = '''again = docmarks.unproven'''
+tests = ["tests/test_bank_cli.py"]
+note = "a replaced document asks for every record"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/cli.py"
+old = '''    if not is_pdf:
+'''
+new = '''    if False:
+'''
+tests = ["tests/test_bank_cli.py"]
+note = "a file that is no PDF is not marked"
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/pdf/importer.py"
+old = '''    if docmarks.PARENT_ONLY in docmarks.marks_of(store, digest):'''
+new = '''    if False:'''
+tests = ["tests/test_bank_cli.py"]
+note = "the parent's accounts are not imported"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''no_new_id=True'''
+new = '''no_new_id=False'''
+tests = ["tests/test_bank_cli.py"]
+note = "no random id in the PDF printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    os.environ["SOURCE_DATE_EPOCH"] = "0"'''
+new = '''    os.environ.pop("SOURCE_DATE_EPOCH", None)'''
+tests = ["tests/test_bank_cli.py"]
+note = "no time of day in the PDF printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''parent = args.accounts == "parent" or docmarks.parents_page(store, printed.url)'''
+new = '''parent = args.accounts == "parent"'''
+tests = ["tests/test_bank_cli.py"]
+note = "a new copy of the parent's page is the parent's"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''    if printed.perimeter == "solo" and args.accounts != "parent":'''
+new = '''    if False:'''
+tests = ["tests/test_bank_cli.py"]
+note = "a solo page is said to be the parent's"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''REGISTER_TODO = {"register_unreadable": SAVE_IT, "register_offline": SAVE_IT,'''
+new = '''REGISTER_TODO = {"register_offline": SAVE_IT,'''
+tests = ["tests/test_bank_cli.py"]
+note = "a failed download says what to do"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''        todo = SAVE_IT
+        if exc.final:'''
+new = '''        todo = ""
+        if exc.final:'''
+tests = ["tests/test_bank_cli.py"]
+note = "a refused redirect says what to do"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '''"register_wrong_close": LOOK_AT_IT, '''
+new = ''''''
+tests = ["tests/test_bank_cli.py"]
+note = "a wrong close says what to look at"

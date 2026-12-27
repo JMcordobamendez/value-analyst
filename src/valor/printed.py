@@ -64,6 +64,7 @@ HOLDERS = ("parent", "all")
 NAV = ("nav", "nav_per_share")
 MIN_PARTS, MAX_PARTS = 2, 8
 BACKS = "a printed figure"
+GROUP_SAID = re.compile(r"\b(?:grup|group|consolid|dependientes|subsidiar)", re.I)
 AT_LEAST = "al menos"
 # digits, or groups of three marked by commas as ``--part 42,462@70`` writes them; a decimal point
 NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
@@ -665,6 +666,18 @@ def _minus_unread(figure: str, quotes: Sequence[str], marks: Collection[str]) ->
                for folded, start, end in _printings(figure, quotes, marks))
 
 
+def _check_group_passage(passage: str, quotes: Sequence[str]) -> None:
+    """The passage is one that says the figures are the group's: not the figure's own quotation."""
+    own = " ".join(passage.split()).casefold()
+    figures = [" ".join(q.split()).casefold() for q in quotes]
+    if any(own in q or q in own for q in figures) or not GROUP_SAID.search(passage):
+        raise PrintedMeasureError("printed_measure_no_group_passage",
+                                  "--group-quote is the passage that says the figure is the group's: not "
+                                  "the quotation of the figure, and naming the group, what is consolidated "
+                                  "or the subsidiaries (grupo, group, consolidado, dependientes, "
+                                  "subsidiarias)")
+
+
 def add_printed_measure(
         store: Store, *, company_id: str, measure: str, fiscal_year: int, pdf: Path, quotes: Sequence[str],
         reason: str, facts: Sequence[Fact], today: date, reporting_currency: str | None,
@@ -740,9 +753,9 @@ def add_printed_measure(
     parent_only = docmarks.PARENT_ONLY in docmarks.marks_of(store, digest)
     if (group_quote is None) != (group_page is None):
         raise _usage("--group-quote and --group-page go together")
-    if parent_only and "perimeter" in said and group_quote is None:
+    if parent_only and group_quote is None:
         raise PrintedMeasureError("printed_measure_no_group_passage",
-                                  "the document holds the parent company's accounts: a group figure in it "
+                                  "the document holds the parent company's accounts: a figure read in it "
                                   "needs the passage that says it is the group's (--group-quote, "
                                   "--group-page)")
 
@@ -907,6 +920,7 @@ def add_printed_measure(
                                           f"the passage of the event does not print {after.until}")
         if group_quote is not None:
             check_quotes([group_quote], BACKS)
+            _check_group_passage(group_quote, quotes)
             check_on_page(pdf, group_page, [group_quote], BACKS)
         if definition is not None:
             check_quotes([definition], BACKS)

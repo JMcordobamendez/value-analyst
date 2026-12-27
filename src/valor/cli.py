@@ -6,6 +6,7 @@ Exit codes: 0 ok, 1 error, 2 ambiguous company, 3 out of scope.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -204,7 +205,7 @@ PDF_ERROR_CODES = ("pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline
 PDF_IMPORT_ERROR_CODES = ("candidates_format", "candidates_shape", "candidates_duplicate_id",
                           "candidates_derived", "candidates_months", "candidates_year", "pdf_hash_differs",
                           "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company",
-                          "pdf_unreadable",
+                          "pdf_unreadable", "pdf_of_parent_accounts",
                           "page_out_of_range", "not_fetched", "ambiguous")
 
 
@@ -2351,49 +2352,87 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
            "text_layer_pages": got.text_layer_pages, "url": got.url})
 
 
+# what to do after a refusal of ``register-print``
+SAVE_IT = "save the page and give it with --file"
+LOOK_AT_IT = "look at the address and at --close"
+REGISTER_TODO = {"register_unreadable": SAVE_IT, "register_offline": SAVE_IT,
+                 "register_address": "look at the address: it is the one the register gives the page at",
+                 "register_wrong_company": f"{LOOK_AT_IT}, and at --lei or --name with --tax-id",
+                 "register_wrong_close": LOOK_AT_IT, "register_close_unknown": LOOK_AT_IT}
+
+
 def cmd_register_print(config: Config, args: argparse.Namespace) -> None:
     """Print the tagged page a register publishes (the CNMV's) to ``<docs_dir>/pdf/<sha256>.pdf``, one PDF
     page for each page block, only if the company asked files it and the close asked closes its period. The
-    PDF is marked as ours, with the address of the page. A 403 or a 429 is final."""
+    PDF is marked as ours, with the address of the page, before it is written. A 403 or a 429 is final."""
     if not (args.lei or (args.name and args.tax_id)):
         raise CliError("usage", "say whose page it is: --lei, or --name with --tax-id")
     try:
         printed = pdf_register.print_page(args.address, args.file, close=args.close, lei=args.lei,
                                           name=args.name, tax_id=args.tax_id, offline=config.offline)
     except pdf_register.RegisterError as exc:
-        raise CliError(exc.code, str(exc)) from exc
+        todo = REGISTER_TODO.get(exc.code)
+        raise CliError(exc.code, str(exc) if todo is None else f"{exc}; {todo}") from exc
     except pdf_fetch.PdfFetchError as exc:
-        if not exc.final:
-            raise
-        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page, ask Josemi for the "
-                                 "file and give it with --file") from exc
+        todo = SAVE_IT
+        if exc.final:
+            todo = ("stop here: do not try another way to the page, ask Josemi for the file and give it "
+                    "with --file")
+        raise CliError(exc.code, f"{exc}; {todo}") from exc
+    if printed.perimeter == "solo" and args.accounts != "parent":
+        raise CliError("register_solo", "the page says its accounts are the parent company's own, not the "
+                                        "group's: repeat it with --accounts parent")
+    digest = hashlib.sha256(printed.pdf).hexdigest()
+    store = Store(config.db_path)
+    try:
+        parent = args.accounts == "parent" or docmarks.parents_page(store, printed.url)
+        docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE, printed.url)
+        if parent:
+            docmarks.add_mark(store, digest, docmarks.PARENT_ONLY)
+    finally:
+        store.close()
     path = pdf_register.store_pdf(printed.pdf, config.docs_dir / "pdf")
-    digest = sha256_file(path)
-    _mark(config, digest, docmarks.REGISTER_PAGE, printed.url)
-    if args.accounts == "parent":
-        _mark(config, digest, docmarks.PARENT_ONLY)
     _emit({"path": str(path), "sha256": digest, "bytes": len(printed.pdf), "pages": printed.pages,
            "url": printed.url, "perimeter": printed.perimeter})
 
 
-def _mark(config: Config, digest: str, mark: str, address: str | None = None) -> list[dict[str, object]]:
-    """Mark a document, and give the records in force that the mark leaves unproven."""
+def _mark(config: Config, digest: str, mark: str) -> None:
     store = Store(config.db_path)
     try:
-        docmarks.add_mark(store, digest, mark, address)
-        return docmarks.unproven(store, digest) if mark == docmarks.PARENT_ONLY else []
+        docmarks.add_mark(store, digest, mark)
     finally:
         store.close()
 
 
 def cmd_pdf_mark(config: Config, args: argparse.Namespace) -> None:
     """Say of a PDF on disk that it holds the parent company's own accounts, or that a later version has
-    replaced it: every figure recorded from it then says so, and one that claims to be the group's with no
-    passage saying so is no longer used."""
-    digest = sha256_file(Path(args.pdf))
+    replaced it, or take that back (``--remove``). Every figure recorded from a marked document says so, and
+    one of a parent's document with no passage saying it is the group's is no longer used."""
+    pdf = Path(args.pdf)
+    digest = sha256_file(pdf)
+    try:
+        pdf_text.page_count(pdf)
+        with pdf.open("rb") as held:
+            is_pdf = b"%PDF-" in held.read(1024)
+    except pdf_text.TextError:
+        is_pdf = False
+    if not is_pdf:
+        raise CliError("pdf_not_a_pdf", f"{pdf.name} cannot be read as a PDF")
     mark = {"parent": docmarks.PARENT_ONLY, "replaced": docmarks.REPLACED}[args.mark]
-    again = _mark(config, digest, mark)
-    _emit({"sha256": digest, "mark": mark, "to_record_again": again})
+    out: dict[str, object] = {"sha256": digest, "mark": mark, "to_record_again": []}
+    store = Store(config.db_path)
+    try:
+        if args.remove:
+            if (stamp := docmarks.remove_mark(store, digest, mark)) is None:
+                raise CliError("document_mark_not_found", "the document has no such mark in force")
+            out["removed_at"] = stamp
+        else:
+            docmarks.add_mark(store, digest, mark)
+            again = docmarks.unproven if mark == docmarks.PARENT_ONLY else docmarks.records_of
+            out["to_record_again"] = again(store, digest)
+    finally:
+        store.close()
+    _emit(out)
 
 
 def _printed_page_arg(value: str) -> pdf_text.Page:
@@ -2927,6 +2966,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("pdf-mark", help="say that a PDF holds the parent's accounts or was replaced")
     s.add_argument("pdf", help="the PDF")
     s.add_argument("mark", choices=["parent", "replaced"], help="what it is")
+    s.add_argument("--remove", action="store_true", help="take the mark back (kept with its date)")
     s.set_defaults(func=cmd_pdf_mark, on_files=True)
     s = sub.add_parser("pdf-locate", help="the PDF pages that print a page number of the report")
     s.add_argument("pdf", help="the PDF")

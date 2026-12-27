@@ -26,7 +26,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from valor import realestate, stakes
+from valor import docmarks, realestate, stakes
 from valor.identifiers import is_isin
 from valor.model import Fact, Flag, Source, Status
 from valor.overrides import overrides_for
@@ -467,6 +467,10 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
                              "it again")
     _pages_of_the_pdf(source, header)
     store = ctx.store
+    if docmarks.PARENT_ONLY in docmarks.marks_of(store, digest):
+        raise PdfImportError("pdf_of_parent_accounts",
+                             "the document is marked as the parent company's own accounts: its figures are "
+                             "not the group's; import the consolidated accounts")
     company, new = _company_for(store, company_ref, cand.company, no_esef, source, listed)
     if choice is not None and not new and (company.detail or {}).get("source") != Source.PDF.value:
         raise PdfImportError("usage", f"{company.company_id} was fetched: its kind is answered with "

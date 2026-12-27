@@ -192,13 +192,14 @@ reads = ["path", "sha256", "bytes", "pages", "url", "perimeter"]
 errors = ["register_address", "register_close_unknown", "register_hidden", "register_no_blocks",
           "register_not_a_page", "register_not_printed", "register_not_understood", "register_offline",
           "register_page_count", "register_page_size", "register_text_outside_blocks",
-          "register_too_deep", "register_unreadable", "register_wrong_close", "register_wrong_company",
+          "register_too_deep", "register_unreadable", "register_wrong_close", "register_solo", "register_wrong_company",
           "pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "usage", "io"]
 modules = ["pdf/register.py", "pdf/fetch.py"]
 
 [commands.pdf-mark]
 reads = ["sha256", "mark", "to_record_again"]
-errors = ["io"]
+optional_reads = ["removed_at"]  # with --remove
+errors = ["io", "pdf_not_a_pdf", "document_mark_not_found"]
 
 [commands.pdf-locate]
 reads = ["pdf_pages", "text_layer", "pdf_sha256"]
@@ -218,7 +219,7 @@ modules = ["pdf/text.py"]
 [commands.pdf-import]
 reads = ["company_id", "report.report_id", "read", "quarantined", "unverified", "years", "quarantine", "label_not_mapped", "upgraded", "downgraded", "notes"]
 optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year", "kind"]  # lists: empty until a report has one; kind: a PDF-only company asked or answered
-errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "candidates_invalid", "pdf_hash_differs", "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company", "pdf_unreadable", "page_out_of_range", "not_fetched", "ambiguous", "io", "kind_refused", "kind_not_ready", "usage"]
+errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "candidates_invalid", "pdf_hash_differs", "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company", "pdf_unreadable", "pdf_of_parent_accounts", "page_out_of_range", "not_fetched", "ambiguous", "io", "kind_refused", "kind_not_ready", "usage"]
 modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py", "realestate.py"]
 
 [commands.pdf-recheck]
