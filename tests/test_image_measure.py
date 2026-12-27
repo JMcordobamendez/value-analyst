@@ -93,7 +93,7 @@ def test_the_two_figures_are_recorded(world, tmp_path):
     assert code == 0, out
     assert out["value"] == "986000000" and out["image"]["range"] == ["984", "988"]
     assert out["image"]["equations"] == ["11.392 + 387 − 986 = 10.793"]
-    assert out["image"]["close"] == "2025-12-31"
+    assert out["image"]["close"] == "2025-12-31" and out["image"]["heading_differs"] == []
     assert [(r["model"], r["png_sha256"]) for r in out["image"]["readings"]] == [
         (model, out["image"]["png_sha256"]) for model in ("sonnet", "opus")]
     taken = cut(pdf, 3, 1)  # what was read, and what the document holds
@@ -367,3 +367,10 @@ def test_a_sum_that_leaves_out_a_part_of_the_table_records_nothing(world, tmp_pa
                                      check="Group as reported 2025; "
                                      "Non controlling interest = Combined 2025"))
     assert (status, out["error"]) == (1, "image_check_invalid"), out
+
+
+def test_other_words_of_the_heading_that_one_reader_has_are_recorded_and_shown(world, tmp_path):
+    env, pdf = world
+    other = {**BALANCE.reading(), "title": "Proportionate balance sheet by scope, December 2025"}
+    status, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE, two=other)))
+    assert status == 0 and out["image"]["heading_differs"] == ["proportionate"], out

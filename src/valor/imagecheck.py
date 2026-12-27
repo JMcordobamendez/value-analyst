@@ -208,7 +208,8 @@ def _above(reading: Reading, at: int) -> list[str]:
 def names_of_figure(reading: Reading, asked: Asked) -> list[str]:
     """What the table says the figure is: its row, the heading of its block and its column."""
     row, column = asked.cell
-    return [_label(reading, row), *_above(reading, row), _heading(reading, column)]
+    at = _row(reading, row)
+    return [reading.rows[at].label, *_above(reading, at), reading.columns[_column(reading, column)]]
 
 
 def _days_and_months(said: str) -> list[tuple[int | None, int]]:

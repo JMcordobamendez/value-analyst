@@ -263,7 +263,9 @@ def add_image_measure(
         "pixels_sha256": taken.pixels_sha256, "picture_sha256": taken.picture_sha256,
         "png_sha256": one.png_sha256, "close": close.isoformat(),
         "page_text_sha256": taken.page_text_sha256, "path": str(target.resolve()),
-        "readings": [one.stored(), two.stored()], "cell": list(want.cell),
+        "readings": [one.stored(), two.stored()],
+        "heading_differs": imageread.compare(one.reading, two.reading, imagecheck.cells_of(want)),
+        "cell": list(want.cell),
         "checks": [{"kind": c.kind, "spec": c.spec} for c in want.checks],
         "anchor": None if want.anchor is None else {
             "cell": list(want.anchor[:2]), "line": want.anchor[2], "fiscal_year": fiscal_year,
