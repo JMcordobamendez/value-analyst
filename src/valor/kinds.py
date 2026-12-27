@@ -70,6 +70,8 @@ INSURER_RULE_OUT = RuleOut(frozenset({
     "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc", "fcf_yield_ltm",
     "fcf_before_split", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
     "fcf_normalised_total_capex_before_leases", "cash_conversion", "accruals", "capex_revenue", "sbc_revenue",
+    # nor the operating cash flow of a latest period: it is mostly money of the insured
+    "cfo",
     # investments are part of the business, and there is no capital employed apart from customers' money
     "gross_margin", "ebit_margin", "roce", "roic", "roic_with_leases", "ev_ebit",
     "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
@@ -85,7 +87,7 @@ INSURER_RULE_OUT = RuleOut(frozenset({
     "revenue", "gross_profit", "gross_profit_margin", "ebit", "net_margin", "net_profit_attrib_margin",
     "revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth",
     "falling_revenue_years"}),
-    reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True)
+    reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True, quoted=False)
 
 
 # banks design, F: lending and taking deposits are the operating cash flow, deposits are raw material and

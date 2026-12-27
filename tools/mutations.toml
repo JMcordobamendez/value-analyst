@@ -50671,8 +50671,8 @@ note = "there is one return on equity, that of the table of the insurer (E)"
 [[mutation]]
 task = "ins-9b"
 file = "src/valor/kinds.py"
-old = "ratios=(\"ev_ebit\",), evs=True)"
-new = "ratios=(\"ev_ebit\",), evs=False)"
+old = '''reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True, quoted=False)'''
+new = '''reason="insurer_kind_rule", ratios=("ev_ebit",), evs=False, quoted=False)'''
 tests = ["tests/test_insurer_rule.py"]
 note = "the enterprise values are ruled out too (E)"
 
@@ -51985,8 +51985,8 @@ note = "the interim balance of a bank"
 [[mutation]]
 task = "bank-8b"
 file = "src/valor/kinds.py"
-old = """evs=True, quoted=False)"""
-new = """evs=True)"""
+old = '''reason="bank_rule", ratios=("ev_ebit",), evs=True, quoted=False)'''
+new = '''reason="bank_rule", ratios=("ev_ebit",), evs=True)'''
 tests = ["tests/test_bank_latest.py"]
 note = "no reference of what is ruled out"
 
@@ -52045,3 +52045,20 @@ old = '''rule_out=INSURER_RULE_OUT, insurance=True, debt_lines_hidden=True'''
 new = '''rule_out=INSURER_RULE_OUT, insurance=True'''
 tests = ["tests/test_kinds.py"]
 note = "an insurer still hides its tagged debt lines"
+
+[[mutation]]
+task = "ins-latest"
+file = "src/valor/kinds.py"
+old = """    "cfo",
+    # investments"""
+new = """    # investments"""
+tests = ["tests/test_insurer_latest.py"]
+note = "the operating cash flow of an insurer is not shown"
+
+[[mutation]]
+task = "ins-latest"
+file = "src/valor/kinds.py"
+old = 'reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True, quoted=False)'
+new = 'reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True)'
+tests = ["tests/test_insurer_latest.py"]
+note = "nothing refused of an insurer can be quoted"
