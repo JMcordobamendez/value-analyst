@@ -47881,3 +47881,27 @@ old = '''    if args.price is None and (kept := _hand_price_to_keep(ctx, company
 new = '''    if args.price is None and (kept := _hand_price_to_keep(ctx, company, decision, adr)) is not None and not any(str(day) > kept.price_date for day in market.figures_by_session(detail)):'''
 tests = ["tests/test_quote_cli.py"]
 note = "a newer session of the source with no price hides again the price given by hand"
+
+[[mutation]]
+task = "fin-4h"
+file = "src/valor/cli.py"
+old = 'if exc.code == "stale_data":  # that comes first'
+new = 'if False:  # that comes first'
+tests = ["tests/test_parts_financial.py"]
+note = "--from a bank with old data says nothing of fetching it again"
+
+[[mutation]]
+task = "fin-4h"
+file = "src/valor/cli.py"
+old = 'at its book value. {_how_to_undo_kind(stored)}"))'
+new = 'at its book value"))'
+tests = ["tests/test_parts_financial.py"]
+note = "--from a bank does not say how to take the name back"
+
+[[mutation]]
+task = "fin-4h"
+file = "src/valor/cli.py"
+old = 'f"again. {_how_to_undo_kind(found)}"))'
+new = '"again"))'
+tests = ["tests/test_kind_delivery.py"]
+note = "a refused run does not say how to take the name back"

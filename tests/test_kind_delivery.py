@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 from test_parts_acceptance import CASH, PSG, parts_of_prosegur, run
 from test_parts_acceptance import world as world  # a fixture
-from test_parts_financial import name_it, refused
+from test_parts_financial import name_it, refused, undo_told
 
 NOTE = "# Nota\n\n{{valor-table:sources}}\n"
 DELIVERS = ("render-note", "check-delivery", "render-pdf")
@@ -35,6 +35,18 @@ def test_a_run_of_before_the_company_was_named_delivers_nothing(capsys, world, m
     run(capsys, root, "render-note", note, path)
     name_it(capsys, root, monkeypatch, PSG, kind, accepted)
     assert_nothing_is_delivered(capsys, root, note, path, kind)
+
+
+@pytest.mark.parametrize("named", [PSG, CASH])
+def test_the_refusal_says_how_to_take_the_name_back_and_the_run_is_then_delivered(capsys, world, monkeypatch,
+                                                                                named):
+    root, _ = world
+    note, path = made(capsys, root, "--peers", CASH)
+    name_it(capsys, root, monkeypatch, named, "bank", False)
+    told = refused(capsys, root, "render-note", note, path)["message"]
+    assert named in told, told
+    run(capsys, root, *undo_told(told))
+    run(capsys, root, "render-note", note, path)
 
 
 def test_a_run_of_an_accepted_bank_is_delivered(capsys, world, monkeypatch):
