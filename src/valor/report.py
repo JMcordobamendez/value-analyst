@@ -614,8 +614,13 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
         value += f" {currency}" if unit == "per_share" else " M acc." if unit == "shares" else ""
         value += f" {cell['mark']}"
     parts = entry["printed"]
-    typed = " + ".join(f"{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
-                       for p in parts if p["figure"] is not None) or NO_VALUE
+    typed = ""
+    for p in parts:
+        if p["figure"] is not None:
+            less = p.get("subtracted")
+            sign = (" − " if less else " + ") if typed else "−" if less else ""
+            typed += f"{sign}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
+    typed = typed or NO_VALUE
     if entry["effect"] == "lowers" and typed != NO_VALUE:  # the page prints no sign
         typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE

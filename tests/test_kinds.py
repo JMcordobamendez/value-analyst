@@ -118,7 +118,8 @@ WORDS = {"general", "property_owner", "developer", "bank", "insurer"}
 # the modules that are the rules of the kinds themselves
 OWN = ("kinds.py", "realestate.py", "esef/scope.py")
 # a rule of one business alone, which no field of the registry stands for
-ALLOWED = {("metrics/real_estate.py", 'g.kind.kind != "property_owner"')}
+ALLOWED = {("metrics/ffo.py", 'g.kind.kind == "property_owner"'),
+           ("metrics/real_estate.py", 'g.kind.kind != "property_owner"')}
 
 
 def compared(source: str) -> list[str]:

@@ -34065,14 +34065,6 @@ note = "a percentage is stored as a fraction"
 [[mutation]]
 task = "re-2"
 file = "src/valor/printed.py"
-old = '''if typed > 100:'''
-new = '''if typed > 1000:'''
-tests = ["tests/test_printed.py"]
-note = "269 per cent is out of range"
-
-[[mutation]]
-task = "re-2"
-file = "src/valor/printed.py"
 old = '''if not later_until > fiscal_year + 3:'''
 new = '''if not later_until >= fiscal_year + 3:'''
 tests = ["tests/test_printed.py"]
@@ -34117,14 +34109,6 @@ old = '''[MINUS.sub("(", q) for q in held[part.page]]'''
 new = '''list(held[part.page])'''
 tests = ["tests/test_printed.py"]
 note = "the minus is not the sign"
-
-[[mutation]]
-task = "re-2"
-file = "src/valor/printed.py"
-old = '''if not MIN_PARTS <= len(parts) <= MAX_PARTS:'''
-new = '''if not parts:'''
-tests = ["tests/test_printed.py"]
-note = "from 2 to 8 parts"
 
 [[mutation]]
 task = "re-2"
@@ -34269,22 +34253,6 @@ note = "the tail of a word heads no figure"
 [[mutation]]
 task = "re-2"
 file = "src/valor/printed.py"
-old = '''return bool(printings) and all(printings)'''
-new = '''return False'''
-tests = ["tests/test_printed.py"]
-note = "a figure printed only as negative asks for --negative"
-
-[[mutation]]
-task = "re-2"
-file = "src/valor/printed.py"
-old = '''return bool(printings) and all(printings)'''
-new = '''return any(printings)'''
-tests = ["tests/test_printed.py"]
-note = "one printing without a minus is enough"
-
-[[mutation]]
-task = "re-2"
-file = "src/valor/printed.py"
 old = '''or (opened and (closed or ends))'''
 new = '''or False'''
 tests = ["tests/test_printed.py"]
@@ -34329,14 +34297,6 @@ old = '''check_typed(amount, "--amount")'''
 new = '''pass'''
 tests = ["tests/test_owncash.py"]
 note = "own-cash does not guess either"
-
-[[mutation]]
-task = "re-2"
-file = "src/valor/printed.py"
-old = '''if parts and any(signs) and not all(signs):'''
-new = '''if False:'''
-tests = ["tests/test_printed.py"]
-note = "parts of mixed signs are not added"
 
 [[mutation]]
 task = "re-2"
@@ -47046,3 +47006,131 @@ old = 'block="bank", '
 new = 'block="bank", all_records=False, '
 tests = ["tests/test_kinds.py"]
 note = "a bank reads only its debt and leases"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'if typed > definition.maximum:'
+new = 'if typed > 1000:'
+tests = ["tests/test_printed.py"]
+note = "269 per cent is out of range"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'if not least <= len(parts) <= MAX_PARTS:'
+new = 'if not parts:'
+tests = ["tests/test_printed.py"]
+note = "from 2 to 8 parts"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'return _printed_signs(figure, quotes, marks) == {True}'
+new = 'return False'
+tests = ["tests/test_printed.py"]
+note = "a figure printed only as negative asks for --negative"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'return _printed_signs(figure, quotes, marks) == {True}'
+new = 'return True in _printed_signs(figure, quotes, marks)'
+tests = ["tests/test_printed.py"]
+note = "one printing without a minus is enough"
+
+[[mutation]]
+task = "re-2"
+file = "src/valor/printed.py"
+old = 'elif parts and any(added) and not all(added):'
+new = 'elif False:'
+tests = ["tests/test_printed.py"]
+note = "parts of mixed signs are not added"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'TREASURY = "treasury"'
+new = 'TREASURY = "own_shares"'
+tests = ["tests/test_printed_places.py"]
+note = "the treasury shares are added instead of subtracted"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if not held or len(figures) - held != 1:'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "two figures of the shares issued are added up"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if part.place != TREASURY and len(_printed_signs('
+new = 'if False and len(_printed_signs('
+tests = ["tests/test_printed_places.py"]
+note = "a figure quoted with both signs takes one in silence"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'total is not None and total < 0 and not (found.effect'
+new = 'total is not None and False and not (found.effect'
+tests = ["tests/test_printed_places.py"]
+note = "a measure that cannot be below zero keeps a negative sum of signed parts"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'total = total.copy_abs()  # --effect says which way it goes'
+new = 'pass  # --effect says which way it goes'
+tests = ["tests/test_printed_places.py"]
+note = "a signed sum with an effect keeps its sign"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if typed > definition.maximum:'
+new = 'if typed > 100:'
+tests = ["tests/test_printed_places.py"]
+note = "every percentage is held to 100"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if k not in unsaid or v != unsaid[k]}'
+new = 'if True}'
+tests = ["tests/test_printed_places.py"]
+note = "a part without a place stores an empty one and the bytes of every record change"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if found.place_required and any(f.place is None for f in figures):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a part of a measure that requires a place goes without one"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'turned = found.signed_parts and found.effect is True and total < 0'
+new = 'turned = False'
+tests = ["tests/test_printed_places.py"]
+note = "the parts of a signed effect add up to the opposite of the size the row shows"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = '(f.place == TREASURY or (found.signed_parts and below)) != turned'
+new = '(f.place == TREASURY) != turned'
+tests = ["tests/test_printed_places.py"]
+note = "a part of the other sign is kept as one that adds"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/report.py"
+old = 'sign = (" − " if less else " + ") if typed else "−" if less else ""'
+new = 'sign = " + " if typed else ""'
+tests = ["tests/test_printed_places.py"]
+note = "a part that is subtracted reads as added"
