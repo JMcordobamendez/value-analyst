@@ -47,16 +47,42 @@ def test_liabilities_that_do_not_fit_the_balance_are_dropped():
         "ifrs-full:EquityAndLiabilities", "ifrs-full:Equity"]
 
 
-def test_two_different_values_of_one_year_leave_that_year_without_one():
+def test_two_different_values_are_a_conflict_and_the_newest_filing_wins():
     facts = [flow(filed.REVENUE, 10, 2025, accession="a"), flow(filed.REVENUE, 11, 2025, accession="a"),
-             fact(filed.LIABILITIES, 7, accession="a"),  # two filings, two values: neither is taken
+             fact(filed.LIABILITIES, 7, accession="a"),
              fact(filed.LIABILITIES, 8, accession="b", filed_on=date(2026, 4, 1)),
-             fact(filed.ASSETS, "1.2", accession="a"),
-             fact(filed.ASSETS, "1.20", accession="b", filed_on=date(2026, 4, 1)),  # the same value
-             fact(filed.HELD_FOR_SALE, 1, start=date(2025, 1, 1)),  # a duration is not a balance
-             fact(filed.REINSURANCE, 9)]  # a balance is not a flow
-    assert filed.tagged(facts, "EUR") == {
-        "2025": {filed.REVENUE: None, filed.LIABILITIES: None, filed.ASSETS: "1.2"}}
+             fact(filed.ASSETS, 1, start=date(2025, 1, 1)),  # a duration is not a balance
+             fact(filed.REVENUE, 9)]  # a balance is not a flow
+    assert filed.tagged(facts, "EUR") == {"2025": {filed.REVENUE: None, filed.LIABILITIES: "8"}}
+
+
+@pytest.mark.parametrize("first, second, expected", [
+    (1_234_567_000, 1_235_000_000, "1234567000"),  # the same figure, in thousands and in millions
+    (1_235_000_000, 1_234_567_000, "1234567000"),  # in either order, the finer one is read
+    (1_234_567_000, 1_234_000_000, None),  # more than the rounding of the coarser one
+    ("1.2", "1.20", "1.2"),
+    (0, 400_000, None),  # a zero says nothing about its rounding
+    (10, 11, None),  # below thousands nothing is taken for a rounding
+    (7, 8, None)])
+def test_two_values_inside_one_report_must_agree_within_their_rounding(first, second, expected):
+    facts = [fact(filed.LIABILITIES, first), fact(filed.LIABILITIES, second)]
+    assert filed.tagged(facts, "EUR") == {"2025": {filed.LIABILITIES: expected}}
+
+
+def test_a_conflict_in_the_newest_report_is_not_filled_from_an_older_one():
+    facts = [fact(filed.LIABILITIES, 6), fact(filed.LIABILITIES, 7, accession="b", filed_on=date(2026, 4, 1)),
+             fact(filed.LIABILITIES, 8, accession="b", filed_on=date(2026, 4, 1))]
+    assert filed.tagged(facts, "EUR") == {"2025": {filed.LIABILITIES: None}}
+
+
+def test_the_ifrs17_restatement_of_2022_stands_alone():
+    close = date(2022, 12, 31)
+    old = report(2022, flow(filed.OLD_PREMIUMS, 50, 2022), fact(filed.LIABILITIES, 900, close),
+                 fact(filed.REINSURANCE_ASSETS, 5, close))
+    later = {"accession": "b", "filed_on": date(2024, 3, 1)}
+    new = report(2023, flow(filed.REVENUE, 60, 2022, **later), fact(filed.LIABILITIES, 800, close, **later))
+    assert filed.tagged(filed.clean([old, new]), "EUR") == {
+        "2022": {filed.LIABILITIES: "800", filed.REVENUE: "60"}}
 
 
 def test_the_latest_close_of_the_year_is_the_one_read():
@@ -74,6 +100,12 @@ def test_the_identity_says_whether_the_result_is_before_reinsurance(result, expe
     assert found == (None if expected is None else (expected[0] * M, expected[1]))
 
 
+def test_liabilities_said_twice_within_their_rounding_are_one_figure():
+    facts = balance(4_469 * M) + [fact("ifrs-full:Liabilities", 4_469 * M + 1000)]
+    assert [f.concept for f in filed.fit_liabilities(facts)] == [
+        "ifrs-full:EquityAndLiabilities", "ifrs-full:Equity"]
+
+
 @pytest.mark.parametrize("values", [(4_469, 22_000), (22_000, 4_469)])
 def test_a_total_of_liabilities_in_conflict_stays_in_conflict(values):
     """Neither value is dropped, whatever their order: the normaliser sees the two and takes none."""
@@ -87,6 +119,13 @@ def test_the_three_definitions_and_which_of_them_the_printed_figure_fits():
     assert filed.reproduces(D("0.797"), "79.7 %", formulas) == [filed.NET]
     assert filed.reproduces(D("0.95"), "95", formulas) == []
     assert set(filed.combined_formulas(D(1), D(10), None, None)) == {filed.COSTS}
+
+
+@pytest.mark.parametrize("base, expense, expected", [
+    (0, 5, set()), (-10, -20, set()),
+    (10, 10, {filed.COSTS, filed.GROSS}), (10, 12, {filed.COSTS, filed.GROSS})])
+def test_a_denominator_of_zero_or_less_gives_no_figure(base, expense, expected):
+    assert set(filed.combined_formulas(D(1), D(base), D(expense), D(-1))) == expected
 
 
 def test_tryg_the_reading_trap():

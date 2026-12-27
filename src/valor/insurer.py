@@ -5,7 +5,6 @@ Nothing here is asked for any other company: an ordinary company reads as it did
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import date
 from decimal import Decimal
 
 from valor.esef.report import EsefReport, fiscal_year_label
@@ -59,10 +58,20 @@ def rounding_unit(values: Iterable[Decimal]) -> Decimal:
     return Decimal(10) ** max(0, min(places))
 
 
+def one_value(values: set[Decimal]) -> Decimal | None:
+    """The one figure the values of a concept in one report say, the finest of them, or ``None`` when two
+    differ by more than half of the last digit of the rounder one. A raw fact keeps no ``decimals``, so the
+    last digit is read from the figure, and only as thousands or more, what reports round to: below that,
+    and for a zero, two values agree only when they are the same."""
+    steps = {v: unit if v and (unit := rounding_unit((v,))) >= 1000 else Decimal(0) for v in values}
+    best = min(values, key=lambda v: (steps[v], v))
+    return best if all(abs(v - best) <= steps[v] / 2 for v in values) else None
+
+
 def fit_liabilities(facts: Sequence[RawFact]) -> list[RawFact]:
     """``Liabilities`` left out where it is not equity and liabilities less equity: Alm. Brand tags under it
     what it prints as "Payables" (4,469 of 22,032). ``derive`` then reads the total by the identity. A
-    balance with two values of one of the three is left as it is: the conflict has to be seen."""
+    balance with two figures of one of the three is left as it is: the conflict has to be seen."""
     balance: dict[tuple, dict[str, set[Decimal]]] = {}
     for f in facts:
         if f.start is None and f.concept in ("ifrs-full:EquityAndLiabilities", "ifrs-full:Equity",
@@ -71,8 +80,8 @@ def fit_liabilities(facts: Sequence[RawFact]) -> list[RawFact]:
             found.setdefault(f.concept.split(":")[1], set()).add(f.value)
     wrong = set()
     for key, found in balance.items():
-        if len(found) == 3 and all(len(values) == 1 for values in found.values()):
-            one = {name: next(iter(values)) for name, values in found.items()}
+        one = {name: one_value(values) for name, values in found.items()}
+        if len(one) == 3 and None not in one.values():
             gap = one["EquityAndLiabilities"] - one["Equity"] - one["Liabilities"]
             if abs(gap) > 3 * rounding_unit(one.values()):
                 wrong.add(key)
@@ -81,19 +90,20 @@ def fit_liabilities(facts: Sequence[RawFact]) -> list[RawFact]:
 
 
 def tagged(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str, str | None]]:
-    """Fiscal year -> {concept: value} at the latest close of the year. ``None`` where the filings give two
-    different values of it, within one of them or between two: a figure in conflict is absent."""
-    found: dict[tuple[str, str], dict[date, set[Decimal]]] = {}
+    """Fiscal year -> {concept: value}: the latest close of the year and, at the same date, the newest
+    filing, so a restated comparative stands. ``None`` where that filing gives two different figures
+    (``one_value``): a figure in conflict is absent."""
+    found: dict[tuple[str, str], dict[tuple, set[Decimal]]] = {}
     for f in facts:
         flow = f.concept in FLOWS and is_annual_duration(f.start, f.end)
         if f.unit != currency or not (flow or (f.concept in INSTANTS and f.start is None)):
             continue
         key = (str(fiscal_year_label(f.end)), f.concept)
-        found.setdefault(key, {}).setdefault(f.end, set()).add(f.value)
+        found.setdefault(key, {}).setdefault((f.end, f.filed, f.accession), set()).add(f.value)
     out: dict[str, dict[str, str | None]] = {}
-    for (year, concept), closes in sorted(found.items()):
-        values = closes[max(closes)]
-        out.setdefault(year, {})[concept] = str(next(iter(values))) if len(values) == 1 else None
+    for (year, concept), filings in sorted(found.items()):
+        value = one_value(filings[max(filings)])
+        out.setdefault(year, {})[concept] = None if value is None else str(value)
     return out
 
 
@@ -117,9 +127,12 @@ def combined_formulas(t: Decimal, base: Decimal, expense: Decimal | None,
                       result: Decimal | None) -> dict[str, Decimal]:
     """The ratio each definition gives: ``t`` the underwriting result (less the non-attributable expenses
     when they are in), ``base`` the denominator, ``expense`` the premiums ceded, ``result`` the
-    reinsurance result. A definition with a term missing is left out."""
+    reinsurance result. A definition with a term missing, or with a denominator of zero or less, is left
+    out."""
+    if base <= 0:
+        return {}
     out = {COSTS: 1 - t / base}
-    if expense is not None and base != expense:
+    if expense is not None and base > expense:
         out[NET] = 1 - t / (base - expense)
     if result is not None:
         out[GROSS] = 1 - (t - result) / base
