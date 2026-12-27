@@ -4278,7 +4278,7 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Interfaces**
 
-- Consumes: Task 9b; `keyfigures.Choice`, `keyfigures.FIRST_PAGES`, `printed.qualifiers_es`, `report.summary_figures`.
+- Consumes: Tasks 9b and 12; `keyfigures.Choice`, `keyfigures.FIRST_PAGES`, `printed.qualifiers_es`, `report.summary_figures`.
 - Produces: `FIRST_PAGES["insurer"]`, the twelve rows of spec D, each there even when it is a gap; `report.INSURER_BLOCK = "insurer"`; `keyfigures.basis_es(analysis, measure, given)` (a solo figure names the listed company); the fixed sentences under the table, the two of solvency only on the basis of the ratio of the page, and the words of `_insurer_glosses`, each only beside its figure.
 
 - [ ] **Step 1: write the failing tests**
@@ -4337,7 +4337,10 @@ def test_the_sentences_are_there_only_when_true():
     for absent in (report.OLD_STANDARD_SENTENCE, report.MINORITIES_SENTENCE, "nivel de confianza",
                    "medidas transitorias", "impuestos diferidos"):
         assert absent not in text, absent
-    loss = page(entries=records(extra=[record("insurance_finance_result", 2025, 200, rates="excluded")]),
+    # the loss is proved by the recorded figure of the reinsurance: there is none that year
+    extra = [record("insurance_finance_result", 2025, 200, rates="excluded"),
+             record("reinsurance_result", 2025, 0)]
+    loss = page(entries=records(extra=extra),
                 changed={"ifrs-full:InsuranceServiceResult": {2025: -20},
                          "ifrs-full:InsuranceServiceExpensesFromInsuranceContractsIssued": {2025: 1320}})
     assert report.NEGATIVE_COST_SENTENCE not in loss  # negative cost, but no profit of underwriting
@@ -4421,7 +4424,7 @@ def test_a_solo_ratio_names_its_company_and_a_group_one_does_not():
 Modify `tests/test_kinds.py`:
 
 ```diff
-@@ -142,7 +142,7 @@ def test_the_ficha_names_a_bank():
+@@ -230,7 +230,7 @@ def test_the_ficha_names_a_bank():
  
  
  def test_the_first_page_is_chosen_by_the_block_of_the_analysis(monkeypatch):
@@ -4434,7 +4437,7 @@ Modify `tests/test_kinds.py`:
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_first_page.py` — expected: `10 failed`
+Run: `$T tests/test_insurer_first_page.py` — expected: `13 failed, 4 passed`
 
 - [ ] **Step 3: implement**
 
@@ -4451,7 +4454,7 @@ Modify `src/valor/keyfigures.py`:
  from valor.reasons import year_ranges
  
  FALLBACK_NOTE = "{preferred} no está disponible ({why}): se muestra {shown}"
-@@ -427,8 +429,74 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
+@@ -431,8 +433,74 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
      return rows
  
  
@@ -4532,7 +4535,7 @@ Modify `src/valor/keyfigures.py`:
 Modify `src/valor/report.py`:
 
 ```diff
-@@ -35,6 +35,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
+@@ -37,6 +37,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
      WHOLE_CASH,
      WINDOW_NOMINAL,
      _float_cells,
@@ -4540,7 +4543,7 @@ Modify `src/valor/report.py`:
      ev_dates_note,
      first_stored_year,
      has_client_funds,
-@@ -662,6 +663,108 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
+@@ -702,6 +703,108 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
                   text_columns=(3, 4, 5), wrap=PRINTED_WRAP)
  
  
@@ -4649,17 +4652,17 @@ Modify `src/valor/report.py`:
  def summary_figures(analysis: dict[str, Any]) -> str:
      last = str(analysis["latest_balance"]["fiscal_year"])
      choices = key_rows(analysis, lambda cell: _amount(cell, analysis["currency"]),
-@@ -685,7 +788,8 @@ def summary_figures(analysis: dict[str, Any]) -> str:
+@@ -725,7 +828,8 @@ def summary_figures(analysis: dict[str, Any]) -> str:
      extra = [*([QUALITY_LINE + quality] if quality else []),
               *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
-              *basis_extra(years, analysis),
+              *basis_extra(years, analysis, (c.cell for c in choices)),
 -             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]
 +             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis),
 +             *_insurer_sentences(analysis), *_insurer_glosses(analysis)]
      return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                   notes, extra)
  
-@@ -1330,6 +1434,7 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
+@@ -1631,6 +1735,7 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
  
  # (id in the answer of ``analyse``, label, how it is shown)
  REAL_ESTATE = "real_estate"
@@ -4671,7 +4674,7 @@ Modify `src/valor/report.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_first_page.py tests/test_kinds.py tests/test_keyfigures.py tests/test_report_baseline.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_first_page.py tests/test_kinds.py tests/test_keyfigures.py tests/test_report_baseline.py && .venv/bin/ruff check src tests` — expected: `123 passed`, `All checks passed!`
 
 - [ ] **Step 5: mutation rows** (`--task ins-10`)
 
