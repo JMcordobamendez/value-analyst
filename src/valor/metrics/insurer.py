@@ -448,6 +448,113 @@ def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
             "agrees": abs(total - Decimal(combined["value"])) <= allowed}
 
 
+# ---- the block of the analysis ---------------------------------------------------------------------------
+
+SERIES: dict[str, Callable[[Grid, int], Val]] = {
+    "insurance_revenue": lambda g, y: figure(g, "insurance_revenue", y),
+    "insurance_revenue_growth": revenue_growth,
+    "gross_written_premiums": lambda g, y: _recorded(g, "gross_written_premiums", y),
+    "written_premiums_growth": written_growth,
+    "underwriting_result": underwriting_result,
+    "underwriting_margin": underwriting_margin,
+    "underwriting_margin_after_other": underwriting_margin_after_other,
+    "combined_ratio": lambda g, y: _recorded(g, "combined_ratio", y),
+    "loss_ratio": lambda g, y: _recorded(g, "loss_ratio", y),
+    "expense_ratio": lambda g, y: _recorded(g, "expense_ratio", y),
+    "float": float_,
+    "float_cost": float_cost,
+    "past_claims_estimate": lambda g, y: _recorded(g, "past_claims_estimate", y),
+    "past_claims_points": past_claims_points,
+    "risk_adjustment_service_change": lambda g, y: _recorded(g, "risk_adjustment_service_change", y),
+    "investment_yield": investment_yield,
+    "owners_equity": owners_equity,
+    "insurer_roe": roe,
+    "book_per_share": book_per_share,
+    "tbv_per_share": equity.tbv_per_share,
+    "insurer_dividends": equity.dividends,
+    "insurer_payout": equity.payout,
+    "shares_outstanding_growth": share_growth,
+    "book_growth_with_dividends": book_growth_with_dividends,
+    "revenue_to_equity": revenue_to_equity,
+    "solvency_ratio": lambda g, y: _recorded(g, "solvency_ratio", y),
+    "solvency_ratio_unadjusted": solvency_ratio_unadjusted,
+    "solvency_without_deferred_tax": solvency_without_deferred_tax,
+    "valuation_adjustments": lambda g, y: _recorded(g, "valuation_adjustments", y),
+}
+# the rows that say their own basis: own_funds stands for the ratio without the adjustment by deferred taxes
+QUALIFIED = ("combined_ratio", "past_claims_estimate", "solvency_ratio", "solvency_ratio_unadjusted",
+             "own_funds")
+
+
+def comparable(years: list[int]) -> list[int]:
+    return [y for y in years if y >= FIRST]
+
+
+def _old_standard(g: Grid) -> dict[str, dict[str, Any]]:
+    """The years before the new standard, each figure as it was published then."""
+    out = {}
+    for y in (y for y in g.years if y < FIRST):
+        found = g.insurance.get(y, {})
+        premiums, provisions = found.get(filed.OLD_PREMIUMS), found.get(filed.OLD_PROVISIONS)
+        if (premiums is None and provisions is None
+                and g.v("total_equity", y).value is None and g.v("net_profit", y).value is None):
+            continue  # a year with none of the four: nothing to say of it
+        tag = {name: (Val(f"{name}@{y}", Decimal(raw), Status.OFFICIAL) if raw is not None
+                      else missing(f"{name}@{y}", NOT_TAGGED))
+               for name, raw in (("earned_premiums", premiums), ("technical_provisions", provisions))}
+        ratio = g.recorded("combined_ratio", y)
+        old = ratio is not None and ratio.get("qualifiers", {}).get("accounts") == "ifrs4"
+        out[str(y)] = {
+            "earned_premiums": tag["earned_premiums"].as_dict(),
+            "combined_ratio": (_recorded(g, "combined_ratio", y) if old else missing(
+                f"combined_ratio@{y}", "measure_not_recorded:combined_ratio")).as_dict(),
+            "technical_provisions": tag["technical_provisions"].as_dict(),
+            # total equity and consolidated profit: the split with the minorities is not read back there
+            "equity": g.v("total_equity", y).as_dict(),
+            "profit": g.v("net_profit", y).as_dict()}
+    return out
+
+
+def _minorities(g: Grid, y: int) -> bool:
+    total, owners = g.v("net_profit", y).value, equity.owners_profit(g, y).value
+    if total is None or owners is None or total <= 0:
+        return False
+    return total - owners > total * MINORITY_SHARE
+
+
+def _assets_for_sale(g: Grid, y: int) -> bool:
+    """Assets for sale at the closing; two filings that differ are not a zero."""
+    found = g.insurance.get(y, {})
+    name = filed.ASSETS_HELD_FOR_SALE
+    return name in found and (found[name] is None or Decimal(found[name]) != 0)
+
+
+def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
+    """``analysis["insurer"]``. ``shown``: the comparable years the report shows."""
+    every = comparable(g.years)
+    last = shown[-1]
+    checks = {str(y): found for y in shown if (found := combined_check(g, y)) is not None}
+    before, now = (g.recorded("risk_adjustment_confidence", y) for y in (last - 1, last))
+    fell = before is not None and now is not None and Decimal(now["value"]) < Decimal(before["value"])
+    return {
+        "years": [str(y) for y in shown],
+        "series": {name: {str(y): fn(g, y).as_dict() for y in shown} for name, fn in SERIES.items()},
+        "span": margin_span(g, every),
+        "qualifiers": {measure: {str(y): _qualifiers(g, measure, y) for y in shown} for measure in QUALIFIED},
+        "combined_checks": checks,
+        "solvency_checks": {str(y): found for y in shown if (found := solvency_check(g, y)) is not None},
+        "parts_checks": {str(y): found for y in shown if (found := parts_check(g, y)) is not None},
+        "tag_differences": tag_differences(g, shown),
+        "price": {"per": equity.per(g, last, m).as_dict(), "price_book": price_book(g, last, m).as_dict(),
+                  "price_tbv": equity.price_tbv(g, last, m).as_dict()},
+        "confidence_fall": {"from": before["value"], "to": now["value"]} if fell else None,
+        "comparable_years": len(every),
+        "minorities": _minorities(g, last),
+        "assets_held_for_sale": _assets_for_sale(g, last),
+        "old_standard": _old_standard(g),
+    }
+
+
 # ---- the acceptance test ---------------------------------------------------------------------------------
 
 LIMIT_MIXED = Decimal("0.5")  # insurance liabilities over all liabilities

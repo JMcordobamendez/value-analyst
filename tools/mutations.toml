@@ -48334,3 +48334,51 @@ old = "KIND_CHECKS[kinds.INSURER] = _check_insurer"
 new = "assert _check_insurer"
 tests = ["tests/test_insurer_check.py"]
 note = "a pending insurer is asked its check (A)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "fell = before is not None and now is not None and Decimal(now[\"value\"]) < Decimal(before[\"value\"])"
+new = "fell = before is not None and now is not None and Decimal(now[\"value\"]) <= Decimal(before[\"value\"])"
+tests = ["tests/test_insurer_block.py"]
+note = "the sentence of the confidence level only when it falls (D)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "return total - owners > total * MINORITY_SHARE"
+new = "return total - owners > 0"
+tests = ["tests/test_insurer_block.py"]
+note = "the sentence of the minorities only above 10 % (D)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "old = ratio is not None and ratio.get(\"qualifiers\", {}).get(\"accounts\") == \"ifrs4\""
+new = "old = ratio is not None"
+tests = ["tests/test_insurer_block.py"]
+note = "a ratio of the new standard is not a figure of the old one (F)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "return name in found and (found[name] is None or Decimal(found[name]) != 0)"
+new = "return name in found and found[name] is not None and Decimal(found[name]) != 0"
+tests = ["tests/test_insurer_block.py"]
+note = "assets for sale in conflict are not a zero"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/latest.py"
+old = "chart, kind=kind_in(company)"
+new = "chart"
+tests = ["tests/test_insurer_block.py"]
+note = "the Grid of latest is given the kind of an insurer"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "and g.v(\"total_equity\", y).value is None and g.v(\"net_profit\", y).value is None):"
+new = "):"
+tests = ["tests/test_insurer_block.py"]
+note = "a year with equity and profit is printed without the old tags (F)"
