@@ -96,9 +96,13 @@ def _open(pdf: Path):
     import pymupdf  # a second to load: only a PDF needs it
 
     try:
-        return pymupdf.open(pdf)
+        doc = pymupdf.open(pdf)
     except Exception as exc:  # pymupdf raises its own FileDataError and RuntimeError
         raise TextError("pdf_unreadable", f"cannot open {pdf}: {exc}") from None
+    if doc.needs_pass:  # restrictions of an owner alone ask for none
+        doc.close()
+        raise TextError("pdf_unreadable", f"cannot open {pdf}: it asks for a password")
+    return doc
 
 
 def _page(doc, page: int):

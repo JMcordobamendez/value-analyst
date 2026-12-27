@@ -70,6 +70,18 @@ optional_reads = ["checks", "warnings"]
 errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
 modules = ["printed.py"]
 
+[commands.image-table]
+reads = ["page", "pictures", "pictures.refused", "folder", "png_sha256"]
+errors = ["usage", "image_not_found", "image_has_text", "image_size_out_of_range", "image_in_pieces",
+          "image_off_page", "image_covered", "image_folder_unusable", "pdf_unreadable", "page_out_of_range"]
+modules = ["imagetable.py", "pdf/text.py"]
+
+[commands.image-return]
+reads = ["folder", "rows", "columns", "png_sha256", "returned_sha256"]
+errors = ["usage", "image_return_not_a_folder", "image_picture_changed", "image_already_returned",
+          "image_reading_invalid"]
+modules = ["imagereturn.py"]
+
 [commands.group-part]
 reads = ["id", "fiscal_year", "name", "value", "amounts", "next"]
 errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_not_for_kind",
