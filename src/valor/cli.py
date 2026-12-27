@@ -24,7 +24,7 @@ from urllib.parse import unquote, urlsplit
 
 import valor.fx as fx
 import valor.quote as market
-from valor import __version__, discontinued, kinds, parts, realestate
+from valor import __version__, bank, discontinued, kinds, parts, realestate
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
@@ -331,7 +331,7 @@ def _merged(company: Company, own: list[Fact], theirs: list[Fact], primary: str
     if primary != _source_of(company).value:
         return merge(theirs, own)
     reports = ((company.detail or {}).get("esef") or {}).get("reports")
-    return merge(own, theirs, None if reports is None else [int(y) for y in reports])
+    return merge(own, theirs, None if reports is None else [int(y) for y in reports if y.isdigit()])
 
 
 def _pdf_own_years(company: Company) -> list[int] | None:
@@ -342,7 +342,7 @@ def _pdf_own_years(company: Company) -> list[int] | None:
     reports = ((company.detail or {}).get("esef") or {}).get("reports")
     if primary != _source_of(company).value or reports is None:
         return None
-    return [int(y) for y in reports]
+    return [int(y) for y in reports if y.isdigit()]
 
 
 def _facts_and_pdf(ctx: Context, company: Company) -> tuple[list[Fact], dict[str, Any] | None]:
@@ -634,6 +634,21 @@ def _check_insurer(ctx: Context, company: Company) -> list[str]:
 
 
 KIND_CHECKS[kinds.INSURER] = _check_insurer
+
+
+def _check_bank(ctx: Context, company: Company) -> list[str]:
+    """What a candidate bank still has to answer: the four figures and the two closings (``valor.bank``)."""
+    detail = company.detail or {}
+    g = Grid(_facts(ctx, company), detail.get("basis_events", ()),
+             kind=replace(kind_in(company), kind=kinds.BANK, candidate=None),
+             printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
+    try:
+        return bank.check(g)
+    except bank.Refused as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+KIND_CHECKS[kinds.BANK] = _check_bank
 
 
 def _answered(ctx: Context, company: Company) -> Company:
