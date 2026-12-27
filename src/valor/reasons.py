@@ -397,6 +397,8 @@ FAMILIES: tuple[Family, ...] = (
          "falta un año"),
     _gap("fewer_than_three_ifrs17_years", "hay menos de tres años con la norma nueva de seguros",
          "menos de tres años"),
+    _gap("insurer_with_bank", "un banco que además asegura no se analiza como aseguradora"),
+    _gap("insurer_mixed", "los pasivos por seguro no llegan a la mitad del pasivo: empresa mixta"),
     _gap("solvency_measures_not_used", "la empresa no usa medidas transitorias ni de ajuste: no hay un "
          "segundo ratio", "no usa esas medidas"),
     _gap("solvency_qualifiers_differ", "los fondos propios y el capital obligatorio no son del mismo "

@@ -88,6 +88,9 @@ class KindSpec:
     takes_perimeter: bool = False  # the ``perimeter`` reading of ``valor basis-reading``
     dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
     intangibles_total: bool = False  # the fetch keeps the tagged total of its intangibles
+    # its account is the insurance one: ``--kind`` passes the financial test of the fetch, which keeps the
+    # figures of that account; its analysis has the insurer block, and Graham asks it its own way
+    insurance: bool = False
 
 
 SPECS: dict[str, KindSpec] = {s.id: s for s in (
@@ -103,7 +106,8 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
              intangibles_total=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
-             pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True),
+             pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
+             insurance=True),
 )}
 
 
