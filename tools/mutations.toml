@@ -48703,8 +48703,8 @@ note = "the session chooses the sign of a term"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "or places[-1] not in (min(places), max(places)):"
-new = "and False:"
+old = "or total not in (min(used), max(used)):"
+new = "or False:"
 tests = ["tests/test_image_check.py"]
 note = "the total of a sum may sit among its terms"
 
@@ -48727,23 +48727,23 @@ note = "percentages and amounts add up together"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if percentages or fold_name(row)[0] in {"
-new = "if fold_name(row)[0] in {"
+old = "if any(found.percent for _, found in operands):"
+new = "if False:"
 tests = ["tests/test_image_check.py"]
 note = "a ratio divides percentages"
 
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if percentages or fold_name(row)[0] in {fold_name(name)[0] for name in names}:"
-new = "if percentages:"
+old = "if _row(reading, row) in [_row(reading, name) for name in names]:"
+new = "if False:"
 tests = ["tests/test_image_check.py"]
 note = "a ratio uses the row of the figure"
 
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if fold_name(column)[0] not in {fold_name(n)[0] for n in _check_columns(asked)}:"
+old = "if at[1] not in {_column(reading, name) for name in _check_columns(asked)}:"
 new = "if False:"
 tests = ["tests/test_image_check.py"]
 note = "an anchor outside the check ties the figure"
@@ -48751,8 +48751,8 @@ note = "an anchor outside the check ties the figure"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "for label in [_label(reading, name), *_above(reading, name)]:"
-new = "for label in [_label(reading, name)]:"
+old = "enumerate([reading.rows[at].label, *_above(reading, at)]):"
+new = "enumerate([reading.rows[at].label]):"
 tests = ["tests/test_image_check.py"]
 note = "the year over a block of rows is not read"
 
@@ -48767,7 +48767,7 @@ note = "the rows of the checks may be of another year"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if NOT_ANNUAL.search(said) or any("
+old = "if PART_YEAR.search(said) or (forecasts and FORECAST.search(said)) or any("
 new = "if any("
 tests = ["tests/test_image_check.py"]
 note = "an interim or a forecast passes as the year"
@@ -48799,7 +48799,7 @@ note = "an unread year is saved by the title"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if MONTH_NUMBER.search(heading):"
+old = "if MONTH_NUMBER.search(said):"
 new = "if False:"
 tests = ["tests/test_image_check.py"]
 note = "a heading such as Dec 24 is saved by the title"
@@ -48815,7 +48815,7 @@ note = "a column of differences is read as a figure"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if n not in places and not _no_term(cells[n])]"
+old = "if n not in used and not _no_term(cells[n])]"
 new = "if False]"
 tests = ["tests/test_image_check.py"]
 note = "a sum may leave a number of the table out"
@@ -48839,40 +48839,40 @@ note = "an unread cell is left out of a sum as a dash is"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if left or places[-1]"
-new = "if places[-1]"
+old = "if left or total"
+new = "if total"
 tests = ["tests/test_image_check.py"]
 note = "a sum with a term left out passes"
 
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if anchor is None or any(check.kind != \"row\" for check in about):"
-new = "if anchor is None:"
+old = "down = bool(about) and all(check.kind != \"row\" for check in about)"
+new = "down = bool(about)"
 tests = ["tests/test_image_check.py"]
-note = "a column with no year is taken down a column"
+note = "the title dates the column of a sum along the row"
 
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if years_in(reading.title) - {fiscal_year}:"
-new = "if False:"
+old = "if title - {fiscal_year} or not"
+new = "if not"
 tests = ["tests/test_image_check.py"]
-note = "a title of another year dates the column of a row sum"
+note = "a title of two years dates the column of a row sum"
 
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if not years_in(total) and not years_in(reading.title):"
-new = "if False:"
+old = "or not years_in(total) and not title:"
+new = "or False:"
 tests = ["tests/test_image_check.py"]
 note = "a row sum with no year anywhere passes"
 
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if check.kind != \"ratio\" and _about(asked, check):"
-new = "if False:"
+old = "            if check.kind != \"ratio\":\n                _run("
+new = "            if False:\n                _run("
 tests = ["tests/test_image_check.py"]
 note = "the runs are never looked at"
 
@@ -49499,3 +49499,123 @@ old = "        if not same:\n            raise _used(folder)\n"
 new = ""
 tests = ["tests/test_image_return.py"]
 note = "another reader takes the place of the one that slipped"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if all(figure(c).blank for c in row.cells):\n            found.append"
+new = "if False:\n            found.append"
+tests = ["tests/test_image_check.py"]
+note = "no heading of a block is found"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "            if _dated(row.label):\n                break"
+new = "            break"
+tests = ["tests/test_image_check.py"]
+note = "a row of dashes hides the heading of the year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "|opening|beginning|brought forward|b/f\""
+new = "|brought forward|b/f\""
+tests = ["tests/test_image_check.py"]
+note = "an opening balance is the year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "r\"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\\w*)\\b\""
+new = "r\")\\b\""
+tests = ["tests/test_image_check.py"]
+note = "an opening balance in other words is the year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if PREVIOUS.search(label):"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a row of the year before is read"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "forecasts=bool(n or years_in(label)))"
+new = "forecasts=True)"
+tests = ["tests/test_image_check.py"]
+note = "a row of estimated costs is taken for a forecast"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "return ASIDE.sub(\" \", fold(reading.title))"
+new = "return fold(reading.title)"
+tests = ["tests/test_image_check.py"]
+note = "a title with an outlook or a date of publication is refused"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "_of_the_year(reading.unit_text, fiscal_year, close, \"unit\")"
+new = "pass"
+tests = ["tests/test_image_check.py"]
+note = "the unit may be of another year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "[*SHORT_YEAR.findall(said), *DAY_MONTH_YEAR.findall(said)]"
+new = "SHORT_YEAR.findall(said)"
+tests = ["tests/test_image_check.py"]
+note = "31 Dec 24 is no year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "| {int(y) if len(y) == 4 else 2000 + int(y) for _, y in MONTH_YEAR.findall(said)})"
+new = ")"
+tests = ["tests/test_image_check.py"]
+note = "12/24 is no year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "found += [(None, int(month)) for month, _ in MONTH_YEAR.findall(said)]"
+new = "pass"
+tests = ["tests/test_image_check.py"]
+note = "a month with a year in figures passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if not (down and titled and not any(years_in(c) for c in reading.columns)):"
+new = "if not (down and titled):"
+tests = ["tests/test_image_check.py"]
+note = "the title dates a column beside a dated one"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if figures > 1 and not any(_is_term(reading, asked, check) for check in about):"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "one of several columns with no year holds any figure"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "return own in _places(reading, check)[0]"
+new = "return True"
+tests = ["tests/test_image_check.py"]
+note = "the total counts as a term"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imageread.py"
+old = "if said.replace(\" \", \"\").casefold() in BLANK:"
+new = "if said.casefold() in BLANK:"
+tests = ["tests/test_image_check.py"]
+note = "- % is read as a number"

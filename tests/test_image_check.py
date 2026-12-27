@@ -117,8 +117,8 @@ def test_every_check_must_hold():
     ((Check("row", "Share of associates; Non controlling interest = Non controlling interest"),),
      "image_check_invalid"),
     ((Check("row", "Group as reported 2025; Share of associates = Combined 2025"),),
-     "image_check_not_about_figure"),
-    ((Check("column", "Cash; Net debt = Cash and more"),), "image_check_not_about_figure"),
+     "image_check_invalid"),
+    ((Check("column", "Cash; Net debt = Cash and more"),), "image_cell_not_found"),
     ((Check("ratio", "Cash / Cash"),), "image_check_invalid"),
 ])
 def test_a_check_must_be_a_check_of_the_figure(checks, found):
@@ -272,7 +272,7 @@ def test_the_operands_of_a_ratio_are_two_amounts_and_neither_is_the_figure():
     percents = [("Net rents", ["37.5%"]), ("Property", ["1,000%"]), ("Yield", ["3.75%"])]
     assert code(**of(percents)) == "image_check_invalid"
     own = [("Yield", ["3.75"]), ("Property", ["100.00"])]
-    assert code(**of(own, "Yield / Property", "%")) == "image_check_invalid"
+    assert code(**of(own, "Yield / Property", "%")) == "image_check_not_about_figure"
 
 
 @pytest.mark.parametrize("before", ["150000000", "150499999"])
@@ -305,7 +305,7 @@ def test_the_row_of_the_anchor_is_of_the_year_too():
 
 @pytest.mark.parametrize("heading, found", [
     ("9M24", "image_year_mismatch"), ("12M 24", "image_year_mismatch"), ("2S24", "image_year_mismatch"),
-    ("'24", "image_year_mismatch"), ("Dec 24", "image_year_not_named"), ("31 dic 24", "image_year_not_named"),
+    ("'24", "image_year_mismatch"), ("Dec 24", "image_year_not_named"), ("31 dic 24", "image_year_mismatch"),
     ("202?", "image_year_not_named"), ("Market value", None),
 ])
 def test_a_heading_that_may_name_another_year_is_not_saved_by_the_title(heading, found):
@@ -334,7 +334,7 @@ def yields(heading="2025", title="Yields, December 2025", cell="3.75", rows=NII,
 @pytest.mark.parametrize("heading", ["Previous", "Prior year", "Comparative", "N-1", "Current", "Amount"])
 def test_refused_1_a_yield_under_a_heading_that_gives_no_year(heading):
     wanted = yields(columns=["2025", heading], asked=heading, cell="3.28")
-    assert code(**wanted) == "image_year_not_named"
+    assert code(**wanted) == ("image_year_not_named" if heading == "Amount" else "image_year_mismatch")
 
 
 def test_refused_2_the_minorities_of_the_year_before_under_no_year():
@@ -342,7 +342,7 @@ def test_refused_2_the_minorities_of_the_year_before_under_no_year():
     rows = [("Property", ["10,000", "300", "(700)", "9,600"]), ROWS[1]]
     check = Check("row", "Group; Share; Minorities N-1 = Combined")
     assert code(table=reading(rows, columns), cell=("Property", "Minorities N-1"), checks=[check],
-                anchor=("Cash", "Group", "cash"), typed="700") == "image_year_not_named"
+                anchor=("Cash", "Group", "cash"), typed="700") == "image_year_mismatch"
     plain = ["Group", "Share", "Minorities", "Combined"]
     assert code(table=reading(rows, plain), cell=("Property", "Minorities"), anchor=None, typed="700",
                 checks=[Check("row", "Group; Share; Minorities = Combined")]) == "image_year_not_named"
@@ -382,8 +382,8 @@ def test_refused_5_a_quotient_through_the_row_of_the_figure_or_a_percentage():
     rows = [("Ownership (100%)", ["100"]), ("Yield", ["3.15"])]
     for check in ("Yield / Ownership (100%)", "Ownership (100%) / Yield"):
         assert code(**yields(rows=rows, checks=[Check("ratio", check)], columns=["2025"], cell="3.15")) \
-            == "image_check_invalid"
-    named = [("Occupancy %", ["75"]), ("Base", ["2,000"]), ("Yield", ["3.75%"])]
+            == "image_check_not_about_figure"
+    named = [("Occupancy %", ["75%"]), ("Base", ["2,000"]), ("Yield", ["3.75%"])]
     assert code(**yields(rows=named, checks=[Check("ratio", "Occupancy % / Base")], columns=["2025"])) \
         == "image_check_invalid"
 
@@ -422,7 +422,7 @@ def test_refused_9_an_anchor_in_a_column_the_check_does_not_use():
     columns = [*COLUMNS, "Memo 2025"]
     rows = [(label, [*cells, "150"]) for label, cells in ROWS]
     assert code(table=reading(rows, columns), anchor=("Cash", "Memo 2025", "cash")) \
-        == "image_check_invalid"
+        == "image_check_not_about_figure"
 
 
 def test_refused_10_a_year_the_reader_could_not_read():
@@ -469,14 +469,14 @@ def test_the_anchor_is_in_a_column_of_the_check_even_under_a_heading_that_names_
     rows = [("A", ["1,000", "150"]), ("B", ["2,000", "7"]), ("Total", ["3,000", "157"])]
     assert code(table=reading(rows, ["2025", "Memo 2025"]), cell=("A", "2025"), typed="1000",
                 checks=[Check("column", "A; B = Total")], anchor=("A", "Memo 2025", "cash")) \
-        == "image_check_invalid"
+        == "image_check_not_about_figure"
 
 
 @pytest.mark.parametrize("heading", ["Prior year", "Previous", "N-1", "Current"])
 def test_a_column_of_another_year_is_refused_even_with_the_anchor_in_it(heading):
     rows = [("A", ["986"]), ("B", ["14"]), ("Total", ["1,000"]), ("Cash", ["150"])]
     assert code(table=reading(rows, [heading]), cell=("A", heading), anchor=("Cash", heading, "cash"),
-                checks=[Check("column", "A; B = Total")]) == "image_year_not_named"
+                checks=[Check("column", "A; B = Total")]) == "image_year_mismatch"
 
 
 # The real shape: a row sum whose figure stands in a column with no year, beside a printed dash.
@@ -528,10 +528,10 @@ def test_the_year_of_a_row_sum_is_that_of_its_total_or_else_of_the_title():
     assert judged(**shape(undated, check=check)).value == 986
     assert judged(**shape(title="Balance sheet")).value == 986  # the total says it
     assert code(**shape(undated, check=check, title="Balance sheet")) == "image_year_not_named"
-    assert code(**shape(title="December 2024")) == "image_year_mismatch"
+    assert code(**shape(title="December 2024")) == "image_year_not_named"
     anchored_elsewhere = shape(undated, check=check)
     anchored_elsewhere["anchor"] = ("Cash", "Share of joint venture", "cash")
-    assert code(**anchored_elsewhere) == "image_check_invalid"
+    assert code(**anchored_elsewhere) == "image_check_not_about_figure"
     assert code(**{**shape(), "anchor": None}) == "image_year_not_named"
 
 
@@ -539,14 +539,15 @@ def test_a_column_of_the_sum_under_a_refused_word_refuses_the_row_sum():
     columns = [SHAPE_COLUMNS[0], "Prior year", *SHAPE_COLUMNS[2:]]
     check = Check("row", "Group as reported 2025; Prior year; Non controlling interest = Combined 2025")
     rows = [(SHAPE_ROWS[0][0], ["11,392", "387", "(986)", "10,793"]), SHAPE_ROWS[1]]
-    assert code(**shape(columns, rows, check=check)) == "image_year_not_named"
+    assert code(**shape(columns, rows, check=check)) == "image_year_mismatch"
 
 
 def test_down_a_column_the_column_gives_the_year_itself():
     rows = [("Own use", ["986"]), ("Land", ["14"]), ("Total", ["1,000"]), ("Cash", ["150"])]
     want = dict(cell=("Own use", "Amount"), anchor=("Cash", "Amount", "cash"),
                 checks=[Check("column", "Own use; Land = Total")])
-    assert code(table=reading(rows, ["Amount"]), **want) == "image_year_not_named"
+    beside = [(label, [*cells, "1"]) for label, cells in rows]
+    assert code(table=reading(beside, ["Amount", "2024"]), **want) == "image_year_not_named"
 
 
 def test_a_dash_or_a_zero_between_the_rows_of_a_column_sum_is_no_term():
@@ -554,3 +555,174 @@ def test_a_dash_or_a_zero_between_the_rows_of_a_column_sum_is_no_term():
             ("Total", ["300"])]
     want = dict(table=reading(rows, ["2025"]), cell=("A", "2025"), anchor=None, typed="100")
     assert judged(checks=[Check("column", "A; B = Total")], **want).value == 100
+
+
+# The second review: figures of the year before that still got in, and good tables that were refused.
+
+def refused(table, want, fiscal_year=2025):
+    with pytest.raises(ImageError) as said:
+        check_year((table, table), want, fiscal_year, CLOSE)
+    return said.value.code
+
+
+@pytest.mark.parametrize("date_", ["31 Dec 24", "Dec 24", "31 December 24", "12/24", "31.12.24",
+                                   "At 31 de diciembre de 24", "12/2024"])
+def test_a_year_of_two_digits_in_a_row_or_in_its_heading_is_read(date_):
+    assert code(**yields(rows=[(f"Net rents {date_}", ["377", "330"]), *NII[1:]],
+                         checks=[Check("ratio", f"Net rents {date_} / Property")])).startswith("image_year")
+    block = [(date_, ["", ""]), *NII]
+    assert code(**yields(rows=block)).startswith("image_year")
+
+
+OPENING = ["Opening", "Opening balance", "At start of year", "LY", "Restated opening", "Beginning",
+           "Apertura", "Saldo inicial", "Ouverture", "Anfang", "Anfangsbestand", "Brought forward"]
+
+
+@pytest.mark.parametrize("word", OPENING)
+def test_an_opening_balance_is_refused_in_a_column_and_in_a_row(word):
+    columns = [word, "Additions", "Closing 2025"]
+    rows = [("Property", ["986", "14", "1,000"]), ("Cash", ["150", "7", "157"])]
+    check = Check("row", f"{word}; Additions = Closing 2025")
+    assert code(table=reading(rows, columns), cell=("Property", word), checks=[check],
+                anchor=("Cash", "Closing 2025", "cash")) == "image_year_mismatch"
+    down = [(word, ["986"]), ("Additions", ["14"]), ("Closing", ["1,000"])]
+    assert code(table=reading(down, ["2025"]), cell=(word, "2025"), anchor=None,
+                checks=[Check("column", f"{word}; Additions = Closing")]) == "image_year_mismatch"
+
+
+def test_the_initial_yield_is_no_opening_balance():
+    rows = [NII[0], NII[1], ("Rentabilidad inicial neta", ["3.75%", "3.28%"])]
+    table = reading(rows, ["2025", "Other"], "Yields", "")
+    assert judged(table=table, cell=("Rentabilidad inicial neta", "2025"), checks=[RATIO], anchor=None,
+                  typed="3.75", scale=1).value == Decimal("3.75")
+
+
+def test_of_several_columns_the_one_with_no_year_holds_only_a_term_of_a_proven_sum():
+    columns = ["Part 2025", "Rest 2025", "Start"]
+    rows = [("Property", ["986", "14", "1,000"]), ("Cash", ["150", "7", "157"])]
+    total = dict(cell=("Property", "Start"), anchor=("Cash", "Part 2025", "cash"), typed="1000",
+                 checks=[Check("row", "Part 2025; Rest 2025 = Start")])
+    assert code(table=reading(rows, columns), **total) == "image_year_not_named"
+    by_city = reading([("Rents", ["377", "8"]), ("Value", ["10,056", "9"]), ("Yield", ["3.75%", "3.10%"])],
+                      ["Paris", "Madrid"], "Yields, December 2025", "")
+    assert code(table=by_city, cell=("Yield", "Paris"), checks=[Check("ratio", "Rents / Value")],
+                anchor=None, typed="3.75", scale=1) == "image_year_not_named"
+
+
+TOTALS = [("Paris", ["100"]), ("Madrid", ["5"]), ("Barcelona", ["200"]), ("Total (1)", ["305"]),
+          ("Total (2)", ["300"])]
+
+
+def test_a_typed_note_tells_two_totals_apart_and_the_sum_is_still_looked_at():
+    table = reading(TOTALS, ["2025"])
+    left_out = Check("column", "Paris; Barcelona = Total (1)")
+    assert code(table=table, cell=("Paris", "2025"), checks=[left_out], anchor=None, typed="100") \
+        == "image_check_invalid"
+    assert code(table=table, cell=("Paris", "2025"), anchor=None, typed="100",
+                checks=[Check("column", "Paris; Barcelona = Total")]) == "image_cell_ambiguous"
+
+
+@pytest.mark.parametrize("asked", [
+    Asked(("Nowhere", "2025"), (), None), Asked(("Paris", "Nowhere"), (), None),
+    Asked(("Paris", "2025"), (Check("column", "Paris; Nowhere = Total (1)"),), None),
+    Asked(("Paris", "2025"), (), ("Nowhere", "2025", "cash")),
+])
+def test_a_name_that_is_not_there_once_fails_and_is_never_passed_unchecked(asked):
+    table = reading(TOTALS, ["2025"])
+    with pytest.raises(ImageError) as said:
+        check_year((table, table), asked, 2025, CLOSE)
+        check_blocks((table, table), asked)
+    assert said.value.code == "image_cell_not_found"
+
+
+def test_the_heading_of_the_block_of_any_row_of_a_check_counts():
+    rows = [("December 2025", [""]), ("Net rents", ["377"]), ("December 2024", [""]),
+            ("Property", ["10,056"]),
+            ("Yield", ["3.75%"])]
+    table = reading(rows, ["Amount"], "Yields, December 2025", "")
+    assert refused(table, Asked(("Yield", "Amount"), (RATIO,), None)) == "image_year_mismatch"
+
+
+@pytest.mark.parametrize("between", [("-", ["-"]), ("Offices", [""])])
+def test_dashes_or_a_sub_heading_do_not_replace_the_heading_of_the_year(between):
+    rows = [("December 2024", [""]), between, ("Net rents", ["377"]), ("Property", ["10,056"]),
+            ("Yield", ["3.75%"])]
+    table = reading(rows, ["2025"], "Yields", "")
+    assert refused(table, Asked(("Yield", "2025"), (RATIO,), None)) == "image_year_mismatch"
+    later = [rows[0], ("Yield 2024 basis", [""]), ("December 2025", [""]), *rows[2:]]
+    check_year((reading(later[2:], ["2025"], "Yields", ""),) * 2, Asked(("Yield", "2025"), (), None), 2025,
+               CLOSE)
+
+
+@pytest.mark.parametrize("unit", ["June 2025", "H1 2025", "At 31 December 2024", "€m, forecast"])
+def test_the_unit_text_is_of_the_year_and_of_the_period(unit):
+    table = reading([("Yield", ["3.75%"])], ["2025"], "Yields", unit)
+    assert refused(table, Asked(("Yield", "2025"), (), None)) == "image_year_mismatch"
+
+
+def test_passes_5_a_row_of_estimated_costs_and_a_table_with_a_change_and_a_basis_of_100_per_cent():
+    rows = [("Net rents (100% basis)", ["377", "14.2%"]),
+            ("Allowance for estimated purchasers' costs", ["56", "1.0%"]),
+            ("Property", ["10,000", "0.6%"]), ("Property with costs", ["10,056", "0.6%"]),
+            ("Yield", ["3.75%", "-"])]
+    table = reading(rows, ["2025", "% change"], "Yields", "")
+    want = dict(table=table, cell=("Yield", "2025"), anchor=None, typed="3.75", scale=1,
+                checks=[Check("ratio", "Net rents (100% basis) / Property with costs")])
+    assert judged(**want).value == Decimal("3.75")
+    costs = [("Property", ["10,000"]), ("Allowance for estimated purchasers' costs", ["56"]),
+             ("Total", ["10,056"])]
+    check_year((reading(costs, ["2025"]),) * 2, Asked(
+        ("Property", "2025"),
+        (Check("column", "Property; Allowance for estimated purchasers' costs = Total"),), None), 2025, CLOSE)
+
+
+def test_a_forecast_row_of_a_named_year_is_still_refused():
+    assert code(**yields(rows=[("Net rents 2025E", ["377", "330"]), *NII[1:]],
+                         checks=[Check("ratio", "Net rents 2025E / Property")])) == "image_year_mismatch"
+
+
+@pytest.mark.parametrize("empty", ["n.d.", "n.s.", "x", "*", "-%", "– %"])
+def test_more_ways_of_printing_no_number(empty):
+    rows = [(SHAPE_ROWS[0][0], ["11,779", empty, "(986)", "10,793"]), SHAPE_ROWS[1]]
+    assert judged(**shape(rows=rows)).value == 986
+
+
+@pytest.mark.parametrize("title", [
+    "Results at 31 December 2025 and outlook", "Yields 2025, published 19 February 2026",
+    "Yields 2025 (published: February 19, 2026)", "Yields 2025, published 19/02/26",
+])
+def test_passes_6_a_title_with_an_outlook_or_the_day_it_was_published(title):
+    assert judged(**yields(title=title)).value == Decimal("3.75")
+    assert judged(**shape(title=title)).value == 986
+
+
+@pytest.mark.parametrize("title, found", [
+    ("Yields, December 2025", None), ("Yields", "image_year_not_named"),
+    ("Yields 2025 and 2024", "image_year_not_named"),
+])
+def test_passes_7_down_a_column_the_year_of_the_title_when_no_column_has_one(title, found):
+    rows = [("Paris", ["200"]), ("Madrid", ["100"]), ("Total", ["300"])]
+    want = dict(table=reading(rows, ["Value"], title), cell=("Paris", "Value"), typed="200", anchor=None,
+                checks=[Check("column", "Paris; Madrid = Total")])
+    if found is None:
+        assert judged(**want).value == 200
+    else:
+        assert code(**want) == found
+
+
+def test_the_title_gives_no_year_to_a_column_beside_one_that_has_it():
+    rows = [("Paris", ["200", "190"]), ("Madrid", ["100", "90"]), ("Total", ["300", "280"])]
+    assert code(table=reading(rows, ["Value", "2024"], "Yields, December 2025"), cell=("Paris", "Value"),
+                typed="200", anchor=None, checks=[Check("column", "Paris; Madrid = Total")]) \
+        == "image_year_not_named"
+
+
+@pytest.mark.parametrize("heading", ["Target 2025", "Objetivo 2025", "HY 2025", "06/2025"])
+def test_the_words_and_dates_of_the_plan(heading):
+    assert code(**yields(heading=heading)) == "image_year_mismatch"
+
+
+def test_a_whole_block_that_does_not_hold_the_figure_checks_nothing_of_it():
+    rows = [("Paris", ["200"]), ("Madrid", ["100"]), ("Total", ["300"]), ("Cash", ["150"])]
+    assert code(table=reading(rows, ["2025"]), cell=("Cash", "2025"), anchor=None, typed="150",
+                checks=[Check("column", "Paris; Madrid = Total")]) == "image_check_not_about_figure"
