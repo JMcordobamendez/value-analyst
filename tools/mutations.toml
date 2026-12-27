@@ -47064,8 +47064,8 @@ note = "printing fetches nothing"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''if pages.page_count != len(piece):'''
-new = '''if False:'''
+old = "        if document is not None and len(wanted) == len(span) == len(document.pages):"
+new = "        if document is not None:"
 tests = ["tests/test_bank_register.py"]
 note = "one page per block"
 
@@ -47200,10 +47200,8 @@ note = "the tagged periods are not read"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''        own = _heading_close("\n".join(block.text for block in blocks))
-'''
-new = '''        own = _heading_close("\n".join(block.text for block in blocks)) or close
-'''
+old = "                             \"\\n\".join(block.text for block in blocks))\n"
+new = "                             \"\\n\".join(block.text for block in blocks)) or close\n"
 tests = ["tests/test_bank_register.py"]
 note = "a close that cannot be told is taken as asked"
 
@@ -47314,7 +47312,7 @@ note = "the lines below a dated heading move its close"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = "if own is None or any(day > own for day in columns + _later_closes(_lines(text))):"
+old = "if own is None or any(day > own for day in columns + _later_closes(_lines(everything))):"
 new = "if own is None:"
 tests = ["tests/test_bank_register.py"]
 note = "a later column header is ignored"
@@ -47374,16 +47372,16 @@ note = "the parent named on the second line files"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = "if (any(hides for hides, _ in matched) or "
-new = "if (False or "
+old = "if hides and match[2] is None:"
+new = "if False:"
 tests = ["tests/test_bank_register.py"]
 note = "what the stylesheet hides is read"
 
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = ''' or element.get("hidden") is not None'''
-new = ''''''
+old = "if element.get(\"hidden\") is not None:"
+new = "if False:"
 tests = ["tests/test_bank_register.py"]
 note = "the hidden attribute is not read"
 
@@ -47431,8 +47429,8 @@ note = "a page of another size is kept"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''len(blocks), served, _perimeter'''
-new = '''len(blocks), url, _perimeter'''
+old = "return Printed(pdf, len(blocks), served, perimeter,"
+new = "return Printed(pdf, len(blocks), url, perimeter,"
 tests = ["tests/test_bank_register.py"]
 note = "the address asked is recorded"
 
@@ -47602,8 +47600,8 @@ note = "an element it does not know passes"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "                _check_printed(pages, page, block, number)\n"
-new = "                pass\n"
+old = "                    _check_printed(pages, page, block, number, drawings[at])\n"
+new = "                    pass\n"
 tests = ["tests/test_bank_register.py"]
 note = "the printed page is not looked at"
 
@@ -47642,7 +47640,7 @@ note = "a picture that cannot be seen passes"
 [[mutation]]
 task = "bank-review-2"
 file = "src/valor/pdf/register.py"
-old = "if own is None or any(day > own for day in columns + _later_closes(_lines(text))):"
+old = "if own is None or any(day > own for day in columns + _later_closes(_lines(everything))):"
 new = "if own is None or any(day > own for day in columns):"
 tests = ["tests/test_bank_register.py"]
 note = "a later close among words or far below is ignored"
@@ -47746,7 +47744,7 @@ note = "content outside head and body is dropped"
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "        if not _only_lines(_decoded(source, DRAWING)):"
+old = "        if paints is None:"
 new = "        if False:"
 tests = ["tests/test_bank_register.py"]
 note = "any drawing passes"
@@ -47754,24 +47752,24 @@ note = "any drawing passes"
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "return (said.get(\"fill\") in (\"none\", \"transparent\") and"
-new = "return (True and"
+old = "    if shape != \"line\" and fill not in"
+new = "    if False and fill not in"
 tests = ["tests/test_bank_register.py"]
 note = "a filled shape passes"
 
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "said.get(\"stroke\", \"none\") != \"none\""
-new = "True"
+old = "if stroke in (\"none\", \"transparent\") or"
+new = "if stroke in () or"
 tests = ["tests/test_bank_register.py"]
 note = "a shape with no stroke passes"
 
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = " and width is not None and float(width[1]) <= WIDEST_STROKE)"
-new = ")"
+old = " or float(width[1]) > WIDEST_STROKE"
+new = ""
 tests = ["tests/test_bank_register.py"]
 note = "a stroke wide enough to cover passes"
 
@@ -47786,56 +47784,56 @@ note = "a filter in a style passes"
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "                or not set(element.attrib) <= SVG_ATTRIBUTES[name]):"
-new = "                or False):"
+old = "            if (local.startswith(\"on\") or"
+new = "            if (False and local.startswith(\"on\") or"
 tests = ["tests/test_bank_register.py"]
 note = "any attribute of a drawing passes"
 
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "if root.getroottree().docinfo.doctype or root.getprevious() is not None or root.getnext() is not None:"
-new = "if False:"
+old = "    if info.internalDTD is not None and any(True for _ in info.internalDTD.iterentities()):"
+new = "    if False:"
 tests = ["tests/test_bank_register.py"]
 note = "entities or an instruction pass"
 
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "if root.tag != f\"{{{SVG}}}svg\" or any((e.text or \"\").strip() or (e.tail or \"\").strip()"
-new = "if root.tag != f\"{{{SVG}}}svg\" or any(False"
+old = "        elif name not in (\"title\", \"desc\") and (element.text or \"\").strip():"
+new = "        elif False:"
 tests = ["tests/test_bank_register.py"]
 note = "text in a drawing passes"
 
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "if images > 1 or level >= SVG_LEVELS or not"
-new = "if level >= SVG_LEVELS or not"
+old = "(None if images > 1 or level >= SVG_LEVELS"
+new = "(None if level >= SVG_LEVELS"
 tests = ["tests/test_bank_register.py"]
 note = "a drawing with two pictures passes"
 
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "if images > 1 or level >= SVG_LEVELS or not"
-new = "if images > 1 or not"
+old = "(None if images > 1 or level >= SVG_LEVELS"
+new = "(None if images > 1"
 tests = ["tests/test_bank_register.py"]
 note = "three levels of drawings pass"
 
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "not _only_lines(_decoded(inner, DRAWING), level + 1):"
-new = "False:"
+old = "else _drawing(_decoded(inner, DRAWING), level + 1))"
+new = "else False)"
 tests = ["tests/test_bank_register.py"]
 note = "the drawing inside is not looked at"
 
 [[mutation]]
 task = "bank-review-3"
 file = "src/valor/pdf/register.py"
-old = "            images += _check_image(element, where)"
-new = "            _check_image(element, where)\n            images += 1"
+old = "        return 0, int(paints)"
+new = "        return 1, int(paints)"
 tests = ["tests/test_bank_register.py"]
 note = "a drawing counts as a picture that is missing"
 
@@ -47894,3 +47892,139 @@ old = "    _register_address(served)"
 new = "    pass"
 tests = ["tests/test_bank_register.py"]
 note = "the address that served is not looked at"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        except RegisterError as exc:\n            blocks.append("
+new = "        except ZeroDivisionError as exc:\n            blocks.append("
+tests = ["tests/test_bank_register.py"]
+note = "one block spoils the document"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if all(block.not_read for block in blocks):"
+new = "    if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a document with no block read is taken"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                if element in faulty:\n                    raise faulty[element]"
+new = "                pass"
+tests = ["tests/test_bank_register.py"]
+note = "a declaration it does not understand is read over"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if len(matched_faults) < len(wrong):"
+new = "    if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a rule that touches nothing it can name is taken"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "text = \"\\n\".join(block.text for block in blocks if not block.not_read)\n    key"
+new = "text = \"\\n\".join(block.text for block in blocks)\n    key"
+tests = ["tests/test_bank_register.py"]
+note = "a block not read identifies the company"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if blocks[0].not_read:  # a cover"
+new = "    if False:  # a cover"
+tests = ["tests/test_bank_register.py"]
+note = "a cover not read identifies the company"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "for line in _lines(\"\" if block.not_read else block.text):"
+new = "for line in _lines(block.text):"
+tests = ["tests/test_bank_register.py"]
+note = "a block not read says the perimeter"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if _touches(page.rect if box is None else pymupdf.Rect(box), words):"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a drawing over text is drawn"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            if _touches(rect & page.rect, words):"
+new = "            if False:"
+tests = ["tests/test_bank_register.py"]
+note = "an image that sticks out over text is read"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                    pages.delete_page(at)\n"
+new = "                    pass\n"
+tests = ["tests/test_bank_register.py"]
+note = "the text of a block not read stays in the PDF"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    return scaled or width is None"
+new = "    return width is None"
+tests = ["tests/test_bank_register.py"]
+note = "a scaled stroke is taken for thin"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    if _zero(said.get(\"opacity\")):\n        return False"
+new = "    if False:\n        return False"
+tests = ["tests/test_bank_register.py"]
+note = "what paints nothing counts as paint"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "opaque = opaque or styled or _opaque_paint"
+new = "opaque = opaque or _opaque_paint"
+tests = ["tests/test_bank_register.py"]
+note = "a style sheet of a drawing is not counted as paint"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if rule.type != \"qualified-rule\" or \"url(\" in"
+new = "if \"url(\" in"
+tests = ["tests/test_bank_register.py"]
+note = "an at-rule in a drawing's style passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if (d.type != \"declaration\" or d.lower_name not in PAINT"
+new = "if (d.type != \"declaration\""
+tests = ["tests/test_bank_register.py"]
+note = "a drawing's style says anything"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                   unread=tuple((n, block.unread)"
+new = "                   unread=() and tuple((n, block.unread)"
+tests = ["tests/test_bank_register.py"]
+note = "the pictures not read are not said"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "return re.sub(r\" ?\\(?«[^»]*»\\)?\", \"\", reason)"
+new = "return reason"
+tests = ["tests/test_bank_register.py"]
+note = "a block not read is quoted"
