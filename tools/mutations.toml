@@ -46739,3 +46739,116 @@ old = "if unsaid := [name for name, found in held_by if found is None or (found 
 new = "if unsaid := [name for name, found in held_by if found is None]:"
 tests = ["tests/test_parts_group.py"]
 note = "what stays in the books beside a loan inside the group is not said to be maybe theirs"
+
+
+[[mutation]]
+task = "test-guard"
+file = "tests/conftest.py"
+old = '''netguard.install()
+
+
+def _isolate'''
+new = '''
+
+def _isolate'''
+tests = ["tests/test_network_guard.py"]
+note = "the tests run with no guard of their own"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = 'if host and host != "localhost" and _address(host) is None:'
+new = 'if False:'
+tests = ["tests/test_network_guard.py"]
+note = "a name is resolved by getaddrinfo"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = '''if host != "localhost" and _address(host) is None:
+            _refuse'''
+new = '''if False:
+            _refuse'''
+tests = ["tests/test_network_guard.py"]
+note = "a name is resolved by gethostbyname"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = 'if not _loopback(args[0]):'
+new = 'if False:'
+tests = ["tests/test_network_guard.py"]
+note = "an address is looked up backwards"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = 'if not _loopback(args[0][0]):'
+new = 'if False:'
+tests = ["tests/test_network_guard.py"]
+note = "getnameinfo asks the name server"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = 'guarded("connect", lambda args: args[0])'
+new = 'pass'
+tests = ["tests/test_network_guard.py"]
+note = "a name in connect is looked up before the refusal"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = 'guarded("sendto", lambda args: args[-1] if len(args) > 1 else None)'
+new = 'pass'
+tests = ["tests/test_network_guard.py"]
+note = "a name in sendto is looked up before the refusal"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = '    sys.addaudithook(_audit)'
+new = '    pass'
+tests = ["tests/test_network_guard.py"]
+note = "no backstop under the socket module"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = 'if not os.fsdecode(k).lower().endswith("_proxy")}'
+new = '}'
+tests = ["tests/test_network_guard.py"]
+note = "a proxy variable is left to the children"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = '        del os.environ[name]'
+new = '        pass'
+tests = ["tests/test_network_guard.py"]
+note = "a proxy variable is left to the tests"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = '''    _guard_children()
+'''
+new = ''
+tests = ["tests/test_network_guard.py"]
+note = "a child given its own environment is not cleaned"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = 'out["PYTHONPATH"] = os.pathsep.join([HERE, *path])'
+new = 'out["PYTHONPATH"] = os.pathsep.join(path)'
+tests = ["tests/test_network_guard.py"]
+note = "a child does not find the guard"
+
+[[mutation]]
+task = "test-guard"
+file = "tests/netguard/netguard.py"
+old = 'args[position] = clean(os.environ if args[position] is None else args[position])'
+new = 'pass'
+tests = ["tests/test_network_guard.py"]
+note = "an environment given by position is not cleaned"
