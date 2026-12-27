@@ -53,7 +53,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from valor.citations import Source, sources_of, verify
+from valor.citations import PAGE, Source, SourceProblem, load_text, sources_of, verify
 from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
 from valor.judgements import parse as parse_marker
 from valor.labels import label_es
@@ -576,7 +576,25 @@ PAGE_SOURCES = {"share-count": "share_counts", "own-cash": "own_cash",
                 "printed-measure": "printed_measures"}
 
 
-def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | None:
+PAGE_MARK = re.compile(r"^\[PDF p\. (\d+)\]\n", re.M)  # before each page in a text of ``page_source_text``
+
+
+def _paged(source: Source, entry: dict[str, Any], cache: dict) -> Source:
+    """A judgement's source where ``p. N`` finds the pages it holds: page N of the PDF as the N-th of the
+    text, the others empty."""
+    try:
+        text = load_text(source)
+    except SourceProblem:
+        return source  # verify says why
+    parts = PAGE_MARK.split(text)
+    held = {int(n): page for n, page in zip(parts[1::2], parts[2::2], strict=True)}
+    held = held or {cited_pages(entry)[0]: text}  # a text of one page has no number written
+    path = Path(cache["_scratch"]) / f"{source.id}-paged.txt"
+    path.write_text("\f".join(held.get(n, "") for n in range(1, max(held) + 1)), encoding="utf-8")
+    return Source(source.id, "web", str(path), sha256_file(path))
+
+
+def _judgement_page(run: dict[str, Any], ident: str, cache: dict, locator: str = "") -> Source | None:
     """The pages a judgement of the run cites, as a source an answer may quote: ``share-count-<id>``,
     ``own-cash-<id>`` or ``printed-measure-<id>``. In the audit copy the entry has the text of the page
     (``text_path``); in the analyst's run it has the PDF, whose page is read here, once, into a file of the
@@ -587,6 +605,11 @@ def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | No
                   if type(c.get("id")) is int and ident == f"{prefix}-{c['id']}"), None)
     if entry is None:
         return None
+    source = _page_source(entry, ident, cache)
+    return _paged(source, entry, cache) if PAGE.fullmatch(locator) else source
+
+
+def _page_source(entry: dict[str, Any], ident: str, cache: dict) -> Source:
     if entry.get("text_path"):
         return Source(ident, "web", entry["text_path"], entry.get("text_sha256"))
 
@@ -630,12 +653,13 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
         return None
     if kind == "cita":
         source = sources_of(run).get(str(item.get("source")))
+        place = str(item.get("locator") or "").strip()
         if source is None:
-            source = _judgement_page(run, str(item.get("source")), cache)
+            source = _judgement_page(run, str(item.get("source")), cache, place)
         if source is None and removed:
             gone = {"judgements": {"printed_measures": run.get("removed_measures", [])}}
             source = _judgement_page(gone, str(item.get("source")),
-                                     cache.setdefault("_removed", {"_scratch": cache["_scratch"]}))
+                                     cache.setdefault("_removed", {"_scratch": cache["_scratch"]}), place)
         if source is None:
             return f"{item.get('source')!r} is neither a document nor a snapshot of this run"
         problem = verify(str(item.get("quote") or ""), source, str(item.get("locator") or ""), cache)

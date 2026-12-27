@@ -71,7 +71,8 @@ page a share count cites is in each copy as `sources/share-count-<id>.txt` (its 
 `judgements.share_counts`): an answer may quote it as `"kind": "cita"` with `"source":
 "share-count-<id>"`, and the quotation must be in that text (two pages, when the treasury shares are on another). The page an own cash cites is in each copy
 as `sources/own-cash-<id>.txt` (its `text_path` in `judgements.own_cash`), and an answer quotes it with
-`"source": "own-cash-<id>"` in the same way. Each entry of `judgements.share_counts` says whose count it is, by the id of its
+`"source": "own-cash-<id>"` in the same way. A `"locator": "p. N"`, the page of the PDF, holds the quotation of any of these page sources
+(`share-count-<id>`, `own-cash-<id>`, `printed-measure-<id>`) to that page; it may be left empty. Each entry of `judgements.share_counts` says whose count it is, by the id of its
 company: the company's own or a competitor's, whose count gives its shares in the table of comparables
 (an entry written by an older run has no company, and is the company's). The mandatory question about a
 competitor's count names the competitor, so that a reader of section 11 knows whose shares it asks about.

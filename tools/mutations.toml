@@ -41600,3 +41600,35 @@ old = " and any(re.search(r\"[^\\W\\d_]{2}\", word) for word in words)"
 new = ""
 tests = ["tests/test_citations.py"]
 note = "figures with no label quoted as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = "return _paged(source, entry, cache) if PAGE.fullmatch(locator) else source"
+new = "return source"
+tests = ["tests/test_interrogation_answers.py"]
+note = "a page source refuses its page number"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = "held = held or {cited_pages(entry)[0]: text}"
+new = "held = held or {1: text}"
+tests = ["tests/test_interrogation_answers.py"]
+note = "the only page of a count numbered one"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/interrogation.py"
+old = "\"\\f\".join(held.get(n, \"\") for n in range(1, max(held) + 1))"
+new = "\"\\f\".join(held.values())"
+tests = ["tests/test_interrogation_answers.py"]
+note = "the pages of a measure numbered in order and not as the PDF does"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = "to that page; it may be left empty."
+new = "to that page."
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the guide loses that the locator may be empty"
