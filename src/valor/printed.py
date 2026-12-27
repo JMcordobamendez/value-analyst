@@ -115,10 +115,13 @@ class Part:
     page: int
     scale: str | None  # None for a percentage, a figure per share and "absent"
     place: str | None = None  # one of the measure's ``places``
+    subtracted: bool = False  # the value holds it with a minus: the treasury shares, a part of the other sign
 
     def as_dict(self) -> dict[str, Any]:
-        """As stored and listed: a part without a place says nothing about it."""
-        return {k: v for k, v in asdict(self).items() if k != "place" or v is not None}
+        """As stored and listed: a part says its place, and that it is subtracted, only when it has one and
+        when it is."""
+        unsaid = {"place": None, "subtracted": False}
+        return {k: v for k, v in asdict(self).items() if k not in unsaid or v != unsaid[k]}
 
 
 @dataclass(frozen=True)
@@ -486,6 +489,7 @@ def add_printed_measure(
         raise _usage("the page is 1 or more")
 
     total = None
+    signs: list[bool] = []  # figure by figure, printed only as negative
     stored_currency = None
     if currency is not None and found.unit not in ("money", "per_share"):
         raise _usage("--currency is of money and figures per share")
@@ -584,6 +588,10 @@ def add_printed_measure(
                                                                                 or found.negative):
         raise PrintedMeasureError("printed_measure_negative",
                                   f"the parts add up to less than zero and {measure} cannot be below zero")
+    if parts:  # as the value holds each one; the size kept with an effect turns a sum below zero round
+        turned = found.signed_parts and found.effect is True and total < 0
+        figures = [replace(f, subtracted=(f.place == TREASURY or (found.signed_parts and below)) != turned)
+                   for f, below in zip(figures, signs, strict=True)]
     if parts and found.signed_parts and found.effect and total is not None:
         total = total.copy_abs()  # --effect says which way it goes
         if total == 0:

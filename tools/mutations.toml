@@ -46410,7 +46410,7 @@ note = "every percentage is held to 100"
 [[mutation]]
 task = "fin-5"
 file = "src/valor/printed.py"
-old = 'if k != "place" or v is not None}'
+old = 'if k not in unsaid or v != unsaid[k]}'
 new = 'if True}'
 tests = ["tests/test_printed_places.py"]
 note = "a part without a place stores an empty one and the bytes of every record change"
@@ -46422,3 +46422,27 @@ old = 'if found.place_required and any(f.place is None for f in figures):'
 new = 'if False:'
 tests = ["tests/test_printed_places.py"]
 note = "a part of a measure that requires a place goes without one"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'turned = found.signed_parts and found.effect is True and total < 0'
+new = 'turned = False'
+tests = ["tests/test_printed_places.py"]
+note = "the parts of a signed effect add up to the opposite of the size the row shows"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = '(f.place == TREASURY or (found.signed_parts and below)) != turned'
+new = '(f.place == TREASURY) != turned'
+tests = ["tests/test_printed_places.py"]
+note = "a part of the other sign is kept as one that adds"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/report.py"
+old = 'sign = (" − " if less else " + ") if typed else "−" if less else ""'
+new = 'sign = " + " if typed else ""'
+tests = ["tests/test_printed_places.py"]
+note = "a part that is subtracted reads as added"

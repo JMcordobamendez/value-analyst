@@ -9,7 +9,7 @@ from decimal import Decimal
 import pytest
 from printed_support import COSTS, INCOME, measure, recording
 
-from valor import printed
+from valor import printed, report
 
 
 @pytest.fixture
@@ -148,3 +148,41 @@ def test_signed_parts_with_an_effect_that_add_up_to_nothing_are_refused(record):
     with pytest.raises(printed.PrintedMeasureError, match="add up to nothing"):
         record(replace(measure(signed_parts=True), effect=True), [hedge],
                parts=["30@1:millions", "10@1:millions", "20@1:millions"], effect="lowers")
+
+
+def shown(made, definition):
+    """The cell «En el informe» of the row the report prints for that record."""
+    cell = {"entry": made.as_entry(), "mark": "[C]", "value": format(made.value, "f"), "checks": []}
+    return report._printed_row({"currency": "EUR"}, definition, "2025", cell)(None)[3]
+
+
+def test_the_report_reads_the_treasury_shares_as_subtracted(record):
+    definition = measure(unit="shares", places=("treasury",))
+    made = record(definition, [SHARES], parts=["20@1:units/treasury", "1000@1:units"])
+    assert shown(made, definition) == "−20 + 1.000"
+    made = record(measure("other", unit="shares", places=("treasury",)), [SHARES],
+                  parts=["1000@1:units", "20@1:units/treasury"])
+    assert shown(made, definition) == "1.000 − 20"
+
+
+def test_the_report_reads_a_part_of_the_opposite_sign_as_subtracted(record):
+    definition = measure(signed_parts=True)
+    made = record(definition, [HEDGE], parts=["30@1:millions", "12@1:millions"])
+    assert shown(made, definition) == "30 millones − 12 millones"
+    assert [p.get("subtracted") for p in made.as_entry()["printed"]] == [None, True]
+
+
+@pytest.mark.parametrize(("quote", "effect", "cell"), [
+    (HEDGE, "raises", "30 millones − 12 millones"),
+    ("Resultado de cobertura 12 y (30) millones", "lowers", "30 millones − 12 millones (resta)")])
+def test_the_parts_of_a_signed_effect_add_up_to_the_size_the_row_shows(record, quote, effect, cell):
+    definition = replace(measure(signed_parts=True), effect=True)
+    made = record(definition, [quote], parts=["30@1:millions", "12@1:millions"], effect=effect)
+    assert shown(made, definition) == cell
+
+
+def test_the_parts_that_are_added_read_as_before(record):
+    definition = measure()
+    made = record(definition, [INCOME, COSTS], parts=["29.5@1:millions", "4.0@1:millions"])
+    assert shown(made, definition) == "29,5 millones + 4,0 millones"
+    assert all("subtracted" not in p for p in made.as_entry()["printed"])
