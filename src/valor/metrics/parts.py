@@ -14,7 +14,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Any
 
-from valor.calc import Grid, NotMeaningful, Val, calc, missing
+from valor.calc import ASSUMED_ZERO, Grid, NotMeaningful, Val, calc, missing
 from valor.fx import FxBook, convert
 from valor.metrics.blocks import (
     CASH,
@@ -37,6 +37,7 @@ VALUED = ("market", "appraised", "stated")
 PART_NOTE = "group_part"
 REST_LIMIT = Decimal("0.05")  # of the sum: above it no discount
 ZERO = Decimal(0)
+ZERO_OF_SUBSIDIARY = "part_zero_of_subsidiary:"
 GOODWILL_LIMIT = Decimal("0.01")  # of the sum: from here the goodwill of a subsidiary of its own is said
 MAX_ROWS = 12  # of the table: the smallest parts beyond it are added up in one row
 
@@ -126,6 +127,14 @@ def _of_subsidiary(found: Val, name: str) -> Val:
     if found.value is not None:
         return found
     return replace(found, reason=f"part_of_subsidiary:{found.reason}||{name}")
+
+
+def _marked_theirs(found: Val) -> Val:
+    """The same figure, saying which of its zeros are of a subsidiary: what such a line held would move the
+    net debt outside them the other way."""
+    zeros = [note.removeprefix(ASSUMED_ZERO).partition("@")[0] for note in found.notes
+             if note.startswith(ASSUMED_ZERO)]
+    return replace(found, notes=(*found.notes, *(f"{ZERO_OF_SUBSIDIARY}{line}" for line in zeros)))
 
 
 def _equity(g: Grid, y: int) -> tuple[Val, bool]:
@@ -256,8 +265,9 @@ def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[s
     """What the balance sheet holds in lines a part may come from, beyond what the parts said to be in each
     one cover: it stays in the rest, at its book value. A part of no known line is taken off none, and the
     line says it may be inside (``maybe``). What a consolidated subsidiary holds in the line is inside its own
-    value: it is taken off too, and where its accounts give no figure the line says whose may be inside
-    (``of_subs``). A remainder within the rounding of what is taken off is no remainder."""
+    value: by the equity method it is taken off too; in the other lines, where it may be with another company
+    of the group, and where its accounts give no figure, the line says whose may be inside (``of_subs``). A
+    remainder within the rounding of what is taken off is no remainder."""
     associates = g.v("associates_investments", y)
     held = Decimal(signs[INVESTMENT_PROPERTY]) if INVESTMENT_PROPERTY in signs else None
     left = []
@@ -273,11 +283,15 @@ def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[s
         held_by = [(name, financial_line(sub_signs) if where == "noncurrent"
                     else line_figure(sub, sub_signs, y, where or "associates"))
                    for name, sub, sub_signs in theirs]
-        covered_by = covered + sum((found or ZERO for _, found in held_by), ZERO)
+        # by the equity method what a subsidiary holds comes off the line; in the financial assets and the
+        # property it may be with another company of the group (a loan), gone consolidating: named, with whose
+        # it may be
+        apart = line == "associates"
+        covered_by = covered + (sum((found or ZERO for _, found in held_by), ZERO) if apart else ZERO)
         if total is None or total - covered_by <= covered_by * (FIT - 1):
             continue
         entry = {"line": line, "amount": format(total - covered_by, "f")}
-        if unsaid := [name for name, found in held_by if found is None]:
+        if unsaid := [name for name, found in held_by if found is None or (found and not apart)]:
             entry["of_subs"] = unsaid
         if any(e["line"] == "unknown" for e in of_kind):
             entry["maybe"] = True
@@ -407,7 +421,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             added = ZERO if unprinted is None else Decimal(1)
             debt = calc("part_debt_outside",
                         lambda group, inside, theirs, added=added: group - inside + added * theirs,
-                        debt, _of_subsidiary(_net_debt(sub, y), entry["name"]), lease)
+                        debt, _of_subsidiary(_marked_theirs(_net_debt(sub, y)), entry["name"]), lease)
             minority = calc("part_minorities_outside",
                             lambda group, inside, eq, owned: group - inside - (1 - owned) * eq,
                             minority, _minority(sub, y, sub_total), sub_equity, share)

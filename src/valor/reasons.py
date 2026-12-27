@@ -341,6 +341,7 @@ FAMILIES: tuple[Family, ...] = (
     _note("xbrl_lag:", "el último informe aún no está en los datos XBRL", shown=False),
     _note("fiscal_year_change:", "el ejercicio cambió de duración", shown=False),
     _note("assumed_zero:", "tratada como 0", shown=False),
+    _note("part_zero_of_subsidiary:", "una línea de una filial que cuenta como 0", shown=False),
     # ---- property owners and mixed companies (realestate.py, metrics/real_estate.py, printed.py)
     _gap("total_debt_not_recorded", "falta la deuda financiera total de esa fecha o "
          "ejercicio: no se ha copiado del informe"),

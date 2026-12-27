@@ -14,6 +14,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
+from functools import partial
 from typing import Any
 
 from valor import reasons
@@ -50,6 +51,7 @@ from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
 from valor.metrics.blocks import DEBT_LINES, TOTAL_DEBT, ev_cash_lines
 from valor.metrics.normalised import ADJUSTMENT_LINES
+from valor.metrics.parts import ZERO_OF_SUBSIDIARY
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 from valor.printed import MeasureDef, catalogue
@@ -920,13 +922,16 @@ def _closing_price(price: str | None, currency: str) -> str:
     return f"{PART_METHODS['market']}, {spanish(value, places)} {'€' if currency == 'EUR' else currency}"
 
 
-def _parts_zero_note(lines: list[str]) -> str:
+def _parts_zero_note(lines: list[str], theirs: Collection[str] = ()) -> str:
     """The footnote of a zero in the table of the parts, for a reader with no experience: which lines the
-    accounts do not tag, and which way the net debt would move if they held something."""
+    accounts do not tag, and which way the net debt would move if they held something. ``theirs``: the lines
+    a subsidiary does not tag, where that way is the other one."""
     named = _listed(list(dict.fromkeys(f"«{name_es(line)}»" for line in lines)))
     cash = {*ev_cash_lines(), "marketable_noncurrent"}
     owed = {*DEBT_LINES, "minorities_bs", "temporary_equity"}
     said = f"las cuentas no etiquetan {named}: aquí cuenta{'n' if len(lines) > 1 else ''} como 0"
+    if set(lines) & set(theirs) & (cash | owed):
+        return f"{said}, y la deuda neta podría ser distinta"
     if all(line in cash for line in lines):
         return f"{said}, y la deuda neta podría ser menor"
     if all(line in owed for line in lines):
@@ -952,7 +957,9 @@ def parts_tables(analysis: dict[str, Any]) -> dict[str, str]:
         return {**cell, "reason": reason}
 
     def money(cell: dict[str, Any], kind: str = "millions") -> str:
-        return figure(printable(cell), kind, notes, zero_note=_parts_zero_note)
+        theirs = {note.removeprefix(ZERO_OF_SUBSIDIARY) for note in cell.get("notes", ())
+                  if note.startswith(ZERO_OF_SUBSIDIARY)}
+        return figure(printable(cell), kind, notes, zero_note=partial(_parts_zero_note, theirs=theirs))
 
     def bold(cell: dict[str, Any]) -> str:
         return f"**{money(cell)}**"
@@ -1081,8 +1088,8 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
         if spanish(abs(gap), 1) not in ("0,0", "<0,1"):  # equal as printed: nothing to say
             unit = f"M {block['currency']}"
             lines.append("No se descuentan los impuestos de vender: la diferencia entre valor y libros es "
-                         f"de {spanish(gap, 1)} {unit}, y al vender habría que pagar impuestos sobre ella."
-                         if gap > 0 else
+                         f"de {spanish(gap, 1)} {unit}, y al vender podría haber que pagar impuestos sobre "
+                         "ella." if gap > 0 else
                          f"El valor de las partes queda {spanish(-gap, 1)} {unit} por debajo de su importe "
                          "en libros.")
     if block["shows_discount"]:

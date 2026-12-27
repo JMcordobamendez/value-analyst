@@ -132,7 +132,7 @@ def test_the_closing_lines_of_prosegur_2025():
             "- Siguen en libros, dentro del resto: participaciones por puesta en equivalencia, 260,7; otros "
             "activos financieros, 47,3.",
             "- No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 637,2 M "
-            "EUR, y al vender habría que pagar impuestos sobre ella.",
+            "EUR, y al vender podría haber que pagar impuestos sobre ella.",
             "- Resultado del resto: las cifras de los dos informes, antes de eliminar las operaciones entre "
             "ellos. Con el resultado ajustado de la empresa (EBITA ajustado) sería de 118,5."):
         assert line in said, line
@@ -510,7 +510,7 @@ def test_the_line_of_the_methods(given, said):
     ("100000000", "100040000", None),
     ("150000000", "100000000",
      "- No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 50,0 M EUR, "
-     "y al vender habría que pagar impuestos sobre ella."),
+     "y al vender podría haber que pagar impuestos sobre ella."),
     ("100000000", "112300000",
       "- El valor de las partes queda 12,3 M EUR por debajo de su importe en libros.")])
 def test_the_line_of_value_against_books(value, book, said):
@@ -577,8 +577,8 @@ def test_the_holding_discount_is_spoken_of_only_beside_a_discount():
 def test_a_line_counted_as_zero_says_which_way_the_net_debt_would_move():
     text = table_of(prosegur(owner={"marketable_current": None}))
     [said] = [note_ for note_ in footnotes(text).values() if "no etiquetan" in note_]
-    assert f"«{name_es('marketable_current')}»" in said and said.endswith("la deuda neta podría ser menor")
-    assert "tratada como 0" not in text
+    assert f"«{name_es('marketable_current')}»" in said and said.endswith("la deuda neta podría ser distinta")
+    assert "tratada como 0" not in text  # «distinta»: the subsidiary tags no deposits either
 
 
 @pytest.mark.parametrize(("lines", "end"), [

@@ -554,3 +554,43 @@ def test_the_subsidiaries_are_not_listed_twice_in_one_line():
     [line] = [line for line in table_of_block(block).split("\n") if line.startswith("- Uno puede ser")]
     assert line == ("- Uno puede ser de A, B, C y 2 más y estar ya en su valor: las cuentas de esas filiales "
                     "no dicen cuánto tienen en esa línea del balance.")
+
+
+# ---- re-review: a zero of the subsidiary, a sale's tax, and a loan inside the group ------------
+
+
+def net_debt_said(group=None, sub=None):
+    block = block_of([OWN, FILIAL], group=group, sub=sub)
+    return block, [line for line in table_of_block(block).split("\n") if "no etiquetan" in line]
+
+
+def test_a_zero_of_the_subsidiary_says_the_net_debt_could_be_different():
+    deposits = dict(liquid_investments=None)
+    block, [said] = net_debt_said(sub=sub_grid(**deposits))
+    assert said.endswith("la deuda neta podría ser distinta"), said
+    # with 100 of deposits of its own, the net debt left outside it is higher, not lower
+    with_them, _ = net_debt_said(sub=sub_grid(liquid_investments=m(100) // 10**6))
+    assert Decimal(with_them["rows"]["debt_minorities"]["value"]) > Decimal(
+        block["rows"]["debt_minorities"]["value"])
+
+
+def test_a_zero_of_the_group_alone_says_the_net_debt_could_be_lower():
+    tagged = dict(liquid_investments=0, marketable_current=0)
+    _, [said] = net_debt_said(group=group_grid(liquid_investments=None, marketable_current=0),
+                              sub=sub_grid(**tagged))
+    assert said.endswith("la deuda neta podría ser menor"), said
+
+
+def test_the_tax_of_a_sale_is_not_said_to_be_sure():
+    table = table_of_block(block_of([OWN, FILIAL]))
+    assert "al vender podría haber que pagar impuestos" in table
+    assert "habría que pagar" not in table
+
+
+@pytest.mark.parametrize(("held", "line", "tag"), [
+    ("financial", "noncurrent", TOTAL_TAG), ("property", "investment_property", PROPERTY_TAG)])
+def test_what_stays_in_the_books_is_named_beside_a_loan_inside_the_group(held, line, tag):
+    stake = part("Participada", m(90), held=held, carrying=m(80), ident=3, line=line)
+    block = block_of([OWN, FILIAL, stake], signs={tag: str(m(160))}, sub_signs={tag: str(m(80))})
+    [left] = [entry for entry in block["left"] if entry["line"] == held]
+    assert left["amount"] == str(m(80)) and left["of_subs"] == ["Filial"]
