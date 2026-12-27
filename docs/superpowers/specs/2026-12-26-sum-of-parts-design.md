@@ -282,12 +282,14 @@ unknown.
 
 ## E. What is printed
 In section 4, under «### Las partes y lo que paga el precio», one table, `sum_of_parts`, and a paragraph. Twelve parts
-at most: the smallest are joined. **Nothing on the first page** for a `general` company. For Prosegur:
+at most: the smallest are joined, under their method when they share it; a part of unknown value keeps its own row.
+**Nothing on the first page** for a `general` company. A price has no decimals in a currency that has none (JPY, KRW);
+a part at market recorded by its amount says «Valor a precio de cierre»; a premium carries its «+». For Prosegur:
 
-| 31-12-2025, M EUR | Cómo se valora | En libros | Valor |
+| 31-12-2025, M EUR | Cómo se valora | En libros | Valor o precio |
 |---|---|---|---|
 | Prosegur Cash (81,45 %) | Precio de cierre, 0,63 € | 143,2 | 762,0 |
-| Telefónica (0,87 %) | Precio de cierre | 172,8 | 172,8 |
+| Telefónica (0,87 %) | Valor a precio de cierre | 172,8 | 172,8 |
 | Inmuebles de Buenos Aires | Tasación independiente | 49,4 | 67,8 |
 | **Partes con un valor de fuera** | | **365,4** | **1.002,5** |
 | Capitalización de Prosegur | Precio de cierre, 2,60 € | | 1.385,1 |
@@ -328,13 +330,21 @@ Closing lines, always, written by the engine:
 
 > Es una cuenta con cifras publicadas y precios del día del cierre. No dice lo que vale la acción ni lo que debería
 > valer. El descuento de una sociedad de cartera puede durar siempre.
-> De las partes, el 93 % se valora con precio de mercado y el 7 % con tasación; el 0 % con valor declarado por la
-> empresa.
+> De las partes, el 93 % se valora con precio de mercado y el 7 % con tasación.
 > Siguen en libros, dentro del resto: participaciones por puesta en equivalencia, 260,7; otros activos financieros,
 > 47,3.
 > No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 637,2.
 > Resultado del resto: las cifras de los dos informes, antes de eliminar las operaciones entre ellos. Con el resultado
 > ajustado de la empresa (EBITA ajustado) sería de 118,5.
+
+The sentence of the methods leaves out those at zero; a share that would round to 100 or to 0 reads «más del 99,9 %»
+or «menos del 0,1 %», and whole percentages that would not add up to 100 take one decimal. With no total of the parts,
+the sentence on another class of share names the parts. No sentence on taxes when value and book print the same; with
+the value below the book, «El valor de las partes queda N por debajo de su importe en libros». A table with a discount
+adds: «La suma es el valor de las partes, menos la deuda neta y los minoritarios, más el resto a su valor en libros».
+«El patrimonio es el total» is said only when the equity has a figure. The note may quote what the table prints and
+nothing else: `parts.paid_rest` and `parts.book_rest`; `parts.sum` and `parts.discount` with a discount; `parts.times`
+without one.
 
 The first line changes with the case. With peers: «precios del cierre de cada empresa; los de los comparables van del
 28-12-2025 al 31-03-2026». With phase 4: «precios de dos días, el del cierre y el que dice la columna».

@@ -933,7 +933,7 @@ def test_no_more_than_twelve_rows():
     rows = block["parts"]
     assert len(rows) == 12 and [r["name"] for r in rows[:-1]] == [f"P{i}" for i in range(3, 14)]
     last = rows[-1]
-    assert last["name"] == "Otras partes (3)" and last["id"] is None and last["method"] == "several"
+    assert last["name"] == "Otras partes (3)" and last["id"] is None and last["method"] == "market"
     assert last["value"]["value"] == 33 and last["book"]["value"] == 6
     assert last["share"] is None and last["price"] is None and last["other_class"] is True
     assert sum(r["value"]["value"] for r in rows) == row(block, "parts_value")
@@ -945,14 +945,48 @@ def test_twelve_parts_are_all_listed():
     assert [r["name"] for r in block["parts"]] == [f"P{i}" for i in range(12)]
 
 
-def test_a_part_of_unknown_value_leaves_the_other_parts_row_unknown():
+def test_the_other_parts_row_says_the_method_they_share():
+    records = [part(f"P{i}", 10 + i, carrying=1, ident=i + 2, method="appraised" if i < 3 else "market")
+               for i in range(14)]
+    last = parts.compute(grid(**OWNER), 2025, records, {}, NONE, "EUR")["parts"][-1]
+    assert last["method"] == "appraised"
+    records[0] = part("P0", 10, carrying=1, ident=2, method="stated")
+    last = parts.compute(grid(**OWNER), 2025, records, {}, NONE, "EUR")["parts"][-1]
+    assert last["method"] == "several"
+
+
+def test_a_part_of_unknown_value_keeps_its_own_row():
     records = [part(f"P{i}", 10 + i, carrying=1, ident=i + 2) for i in range(12)]
     records.append(part("Abroad", 5, carrying=1, ident=30, currency="USD"))
     block = parts.compute(grid(**OWNER), 2025, records, {}, NONE, "EUR")
-    last = block["parts"][-1]
-    assert last["name"] == "Otras partes (2)" and last["value"]["value"] is None
-    assert "fx_unavailable" in last["value"]["reason"]
+    rows = block["parts"]
+    assert [r["name"] for r in rows] == [*(f"P{i}" for i in range(2, 12)), "Abroad", "Otras partes (2)"]
+    assert "fx_unavailable" in rows[-2]["value"]["reason"] and rows[-1]["value"]["value"] == 21
     assert block["by_method"] is None and block["other_class_share"] is None
+
+
+def test_parts_of_unknown_value_are_all_listed_even_beyond_twelve_rows():
+    records = [part(f"U{i}", 5, carrying=1, ident=i + 30, currency="USD") for i in range(12)]
+    known = [part(f"P{i}", 10 + i, carrying=1, ident=i + 2) for i in range(2)]
+    rows = parts.compute(grid(**OWNER), 2025, records + known, {}, NONE, "EUR")["parts"]
+    assert [r["name"] for r in rows] == [*(f"U{i}" for i in range(12)), "Otras partes (2)"]
+    # one part is no sum of others: it keeps its name
+    rows = parts.compute(grid(**OWNER), 2025, records + known[:1], {}, NONE, "EUR")["parts"]
+    assert rows[-1]["name"] == "P0" and len(rows) == 13
+
+
+def test_without_a_total_the_parts_at_the_price_of_another_class_are_named():
+    records = [part("A", 30, carrying=1, ident=2, other_class="B shares"),
+               part("Abroad", 5, carrying=1, ident=3, currency="USD")]
+    block = parts.compute(grid(**OWNER), 2025, records, {}, NONE, "EUR")
+    assert block["other_class_share"] is None and block["other_class_parts"] == ["A"]
+    assert parts.compute(grid(**OWNER), 2025, records[:1], {}, NONE, "EUR")["other_class_parts"] == []
+
+
+def test_an_equity_with_no_figure_is_not_said_to_be_the_total():
+    block = prosegur([PROSEGUR[0], PROSEGUR[2]], OWNER | dict(equity_attrib=None, total_equity=None,
+                                                             minorities_bs=None))
+    assert why(block, "sum") and not block["equity_from_total"]
 
 
 def standing(block):

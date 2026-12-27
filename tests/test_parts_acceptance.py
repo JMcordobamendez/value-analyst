@@ -2,6 +2,8 @@
 (thousands of euros) and a synthetic PDF with the passages."""
 
 import json
+from datetime import date
+from decimal import Decimal
 
 import pytest
 from esef_support import fact, filing_item, lei_record, page, xbrl_json, year
@@ -13,6 +15,7 @@ from valor.esef.client import BASE as REGISTER
 from valor.esef.client import URL_FILINGS
 from valor.gleif import URL_RECORD
 from valor.http import seed_cache
+from valor.store import Store
 from valor.tablesyntax import open_tag
 
 PSG = "529900PROSEGURTEST08"
@@ -69,6 +72,8 @@ PAGES = [
              ("Share of Telefonica held in per cent", "0.87")),
     pdf_page("Buenos Aires", (f"Appraised value of the property {CLOSE}", "67,759"),
              ("Carrying amount of the Buenos Aires property", "49,368")),
+    pdf_page("Other figures", ("Telefonica stake valued at 31 December 2024", "150,000"),
+             (f"Telefonica stake in dollars {CLOSE}", "200,000")),
 ]
 # the debt notes, in a file of their own: the PDF of the parts has to reach the run by them alone
 DEBT = [pdf_page("Debt", ("Total financial debt of the group", "2,646,812"),
@@ -175,3 +180,32 @@ def test_prosegur_2025_gets_its_table(capsys, world):
     cited = entries[0]["pdf_sha256"]
     assert cited in [d["id"] for d in written["documents"]]  # a figure of the run traces to its source
     assert written["references"]["parts.times"]["values"]["current"]["text"].startswith("10,0")
+
+
+def judged(capsys, root):
+    out = run(capsys, root, "report-tables", PSG, "--run", str(root / "run.json"))
+    written = json.loads((root / "run.json").read_text(encoding="utf-8"))
+    return out["tables"]["sum_of_parts"], written["judgements"]["group_parts"]
+
+
+def test_the_judgements_of_the_run_are_the_parts_of_the_year_of_the_table(capsys, world):
+    root, pdf = world
+    parts_of_prosegur(capsys, root, pdf)
+    record(capsys, root, pdf, "--fiscal-year", "2024", "--name", "Telefónica", "--method", "market",
+           "--held", "financial", "--line", "noncurrent", "--value", "150,000", "--carrying", "150,000",
+           "--page", "7", quotes=["Telefonica stake valued at 31 December 2024 150,000"])
+    table, entries = judged(capsys, root)
+    assert [e["fiscal_year"] for e in entries] == [2025] * 4
+    assert "150,0" not in table
+
+
+def test_a_part_in_another_currency_is_converted_at_the_rate_of_the_close(capsys, world):
+    root, pdf = world
+    Store(root / "valor.sqlite").replace_fx("USD", [(date(2025, 12, 31), Decimal("1.25"))], "2026-10-31")
+    run(capsys, root, "group-part", PSG, "lender", "none", "--pdf", pdf, "--page", "1", "--quote", NO_LENDER)
+    record(capsys, root, pdf, "--name", "Telefónica", "--method", "market", "--held", "financial",
+           "--line", "noncurrent", "--value", "200,000", "--currency", "USD", "--carrying", "172,812@5",
+           "--page", "7", quotes=[f"Telefonica stake in dollars {CLOSE} 200,000",
+                                  f"Telefonica stake valued {CLOSE} 172,812"])
+    table, entries = judged(capsys, root)
+    assert "160,0" in table and [e["currency"] for e in entries] == ["USD"]

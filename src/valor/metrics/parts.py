@@ -267,12 +267,21 @@ def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[s
 
 
 def _joined(rows: list[dict], values: Sequence[Val], books: Sequence[Val]) -> list[dict]:
-    """``MAX_ROWS`` rows at most: the largest parts in the order of the records, then the others added up."""
+    """``MAX_ROWS`` rows at most: every part of unknown value and the largest of the others, in the order of
+    the records, then the rest added up. With more unknown ones than that the table is longer: none of them
+    is hidden in a sum."""
     if len(rows) <= MAX_ROWS:
         return rows
-    order = sorted(range(len(rows)), key=lambda i: values[i].value or ZERO, reverse=True)
-    keep, rest = sorted(order[:MAX_ROWS - 1]), sorted(order[MAX_ROWS - 1:])
-    other = {"id": None, "name": f"Otras partes ({len(rest)})", "method": "several", "held": None,
+    unknown = [i for i, value in enumerate(values) if value.value is None]
+    known = sorted((i for i, value in enumerate(values) if value.value is not None),
+                   key=lambda i: values[i].value, reverse=True)
+    slots = max(MAX_ROWS - 1 - len(unknown), 0)
+    keep, rest = sorted([*unknown, *known[:slots]]), sorted(known[slots:])
+    if len(rest) < 2:  # one part is no sum of others
+        return rows
+    methods = {rows[i]["method"] for i in rest}
+    other = {"id": None, "name": f"Otras partes ({len(rest)})",
+             "method": methods.pop() if len(methods) == 1 else "several", "held": None,
              "share": None, "price": None, "price_currency": None,
              "value": _sum("part_value", [values[i] for i in rest]).as_dict(),
              "book": _sum("part_book", [books[i] for i in rest]).as_dict(),
@@ -384,11 +393,14 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
     return {"fiscal_year": y, "date": end.isoformat(), "currency": currency,
             "parts": _joined(rows, values, books),
             "rows": {name: value.as_dict() for name, value in figures.items()},
-            "shows_discount": small, "equity_from_total": from_total,
+            "shows_discount": small, "equity_from_total": from_total and equity.value is not None,
             "adjusted": _adjusted(own, consolidated),
             "by_method": _by_method(valued, values, parts_value),
             "other_class_share": (format(other / parts_value.value, "f")
                                   if other and parts_value.value else None),
+            # with no total to give a percentage of, the parts are named
+            "other_class_parts": ([e["name"] for e in valued if e.get("other_class")]
+                                  if parts_value.value is None else []),
             "own_price": None if own is None else own["amounts"].get("price"),
             "own_currency": None if own is None else own["currency"],
             "own_other_class": bool(own and own.get("other_class")),
