@@ -218,7 +218,7 @@ modules = ["pdf/text.py"]
 
 [commands.pdf-import]
 reads = ["company_id", "report.report_id", "read", "quarantined", "unverified", "years", "quarantine", "label_not_mapped", "upgraded", "downgraded", "notes"]
-optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year", "kind"]  # lists: empty until a report has one; kind: a PDF-only company asked or answered
+optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year", "kind", "next"]  # lists: empty until a report has one; kind: a PDF-only company asked or answered; next: only with a label_not_mapped
 errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "candidates_invalid", "pdf_hash_differs", "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company", "pdf_unreadable", "page_out_of_range", "not_fetched", "ambiguous", "io", "kind_refused", "kind_not_ready", "usage"]
 modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py", "realestate.py"]
 
@@ -227,7 +227,7 @@ modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py", "realestate.py
 # `findings.pdf-import` are words of this command too
 findings = "pdf-import"
 reads = ["company_id", "reports", "read", "quarantined", "unverified", "years", "upgraded", "downgraded", "label_not_mapped", "notes"]
-optional_reads = ["kind"]  # a PDF-only company asked or answered
+optional_reads = ["kind", "next"]  # kind: a PDF-only company asked or answered; next: only with a label_not_mapped
 errors = ["pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/text.py"]
 

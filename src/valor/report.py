@@ -59,7 +59,7 @@ from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.parts import ZERO_OF_SUBSIDIARY
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
-from valor.printed import MeasureDef, bound_of, catalogue, crossing_notes, qualifiers_es
+from valor.printed import MeasureDef, bound_of, catalogue, crossing_notes, qualifiers_es, typed_value
 from valor.realestate import INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
@@ -635,7 +635,7 @@ PRINTED_KINDS = {"money": ("millions", "currency"), "fraction": ("pct", ""), "sh
 
 def _typed(figure: str) -> str:
     """A figure as it was typed, with the separators of Spanish."""
-    value = Decimal(figure)
+    value = typed_value(figure)
     return spanish(value, max(0, -value.as_tuple().exponent))
 
 
