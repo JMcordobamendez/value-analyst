@@ -476,6 +476,7 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'first_year_of_standard': (
         'primer año de una norma contable nueva: no hay saldo de apertura comparable'
     ),
+    'ltm_coupon_unknown': 'no se conoce el cupón de los AT1 de los últimos doce meses',
     'customer_loans_not_answered': (
         'falta anotar los préstamos a clientes de ese cierre, netos y sin bonos'
     ),

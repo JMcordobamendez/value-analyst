@@ -179,7 +179,7 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
               "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py",
-              "banktags.py")
+              "banktags.py", "kinds.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

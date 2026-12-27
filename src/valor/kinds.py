@@ -38,6 +38,7 @@ class RuleOut:
     ratios: tuple[str, ...] = ()  # the market ratios
     yields_kept: str | None = None  # a yield is still shown when its name starts so...
     yields_ruled: str | None = None  # ...and does not start so
+    evs: bool = False  # the enterprise values, and the note on the assets they do not take off
 
 
 # spec of real estate, D5
@@ -59,6 +60,28 @@ PROPERTY_RULE_OUT = RuleOut(frozenset({
     reason="kind_rule", ratios=("ev_ebit",),
     # the simple yields are shown, but those built on the flow before leases
     yields_kept="fcf_simple_", yields_ruled="fcf_simple_yield_conservative_")
+
+
+# banks design, F: lending and taking deposits are the operating cash flow, deposits are raw material and
+# interest is the cost of sales. ``roe``, the revenue growth and the goodwill ratios still say something.
+BANK_RULE_OUT = RuleOut(frozenset({
+    "roce", "roic", "roic_with_leases", "gross_margin", "ebit_margin", "net_margin",
+    "net_profit_attrib_margin",
+    "capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases", "fcf_before_split",
+    "fcf_simple", "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc",
+    "cash_conversion", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+    "fcf_normalised_total_capex_before_leases", "accruals", "capex_revenue", "sbc_revenue",
+    "financial_debt", "liquid", "net_debt", "net_debt_with_noncurrent_securities", "leases",
+    "net_debt_ebit", "net_debt_leases_ebit", "ebit_without_leases", "net_debt_ebit_ex_leases",
+    "net_debt_own_cash", "net_debt_own_cash_ebit", "interest_cover", "interest_cover_paid",
+    "current_ratio", "client_float",
+    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10", "fcf_normalised_yoy", "fcf_normalised_cagr3",
+    "fcf_normalised_cagr5", "fcf_normalised_cagr10", "fcf_yield_ltm", "ev_ebit",
+    # over the tagged earnings per share, which a bank's filing may give in another unit and which holds
+    # the coupon of the AT1
+    "eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10",
+    "payout", "dps_over_eps"}),
+    reason="bank_rule", ratios=("ev_ebit",), evs=True)
 
 
 @dataclass(frozen=True)
@@ -90,6 +113,10 @@ class KindSpec:
     dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
     intangibles_total: bool = False  # the fetch keeps the tagged total of its intangibles
     bank_tags: bool = False  # the fetch keeps the tagged figures of a bank in ``detail["bank"]``
+    debt_lines_hidden: bool = False  # the report does not print its tagged debt lines: they may hold a part
+    # valued on its equity: PER on the owners' profit after the coupon over the shares at the close, the
+    # tangible book, and no size, current ratio or long-term debt in Graham
+    valued_on_equity: bool = False
 
 
 SPECS: dict[str, KindSpec] = {s.id: s for s in (
@@ -97,13 +124,15 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              comparable=True, has_parts=True, by_pdf=True),
     KindSpec(PROPERTY_OWNER, "patrimonialista", "empresas inmobiliarias", block="real_estate",
              diluted_shares=True, restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT,
+             debt_lines_hidden=True,
              judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
     KindSpec(DEVELOPER, "promotora", "empresas inmobiliarias", block="real_estate", diluted_shares=True,
-             restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT,
+             restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT, debt_lines_hidden=True,
              judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
-             capital_names=True, intangibles_total=True, bank_tags=True),
+             capital_names=True, intangibles_total=True, bank_tags=True, rule_out=BANK_RULE_OUT,
+             valued_on_equity=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True, capital_names=True,
              intangibles_total=True),
