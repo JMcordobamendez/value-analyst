@@ -557,7 +557,10 @@ def test_a_note_can_quote_the_ffo_and_its_multiples(mixed_run):
 def test_the_unknowns_name_the_terms_that_are_not_copied():
     stubs = accounts_stub()
     said = block(unknowns_tables(ffo_analysis(without={("impairments", 2025)}), stubs), "unknowns")
-    assert "Deterioros y otros cambios de valor" in said and "FFO, calculado" in said
+    # each row of the table names its figures apart, one after another
+    named = {name for line in said.splitlines() if line.startswith("| ")
+             for name in line.strip("| ").split(" | ")[1].split("; ")}
+    assert {"Deterioros y otros cambios de valor", "FFO, calculado"} <= named
 
 
 def test_a_table_that_does_not_fit_is_cut_between_the_ffo_and_what_is_compared_with_it():
@@ -566,3 +569,9 @@ def test_a_table_that_does_not_fit_is_cut_between_the_ffo_and_what_is_compared_w
     first, second = (list(grid_rows(t))[1:] for t in parts.values())
     assert first[-1] == "Impuesto sobre beneficios que queda dentro (gasto en positivo)"
     assert second[0] == "EPRA Earnings, según la empresa" and second[-1] == "Reparto / FFO, calculado"
+
+
+def test_a_balance_without_minorities_says_there_are_none_without_a_mark():
+    none_held = {**FFO_LINES, "minorities_bs": {2024: 0, 2025: 0}}
+    found = block(ffo_tables(ffo_analysis(lines=none_held)), "ffo")
+    assert grid_rows(found)["Parte de los socios minoritarios en esas partidas"] == ["no hay", "no hay"]

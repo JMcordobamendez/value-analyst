@@ -527,6 +527,56 @@ def test_criterion_8_no_first_page_shows_a_fcf_yield_or_a_roce_and_only_an_owner
     assert "Precio / FFO, calculado" in owner and "Reparto / FFO, calculado" in owner
 
 
+# ---- the FFO (spec of 2026-12-27) -----------------------------------------------------------------
+
+# the passages of the annex, at their pages of Merlin's consolidated accounts and directors' report 2025; the
+# row of the company's FFO with the line above it, as the command asks for three words
+INSTRUMENTS = "Changes in the fair value of financial instruments- Note 10 y 14 (7,264) (1,076)"
+GOODWILL = "(v) Negative goodwill / goodwill impairment n.a. -"
+DEFERRED = "(x) Deferred tax in respect of EPRA adjustments n.a. (19,806)"
+VENTURE_ITEMS = "(xii) Non-controlling interests in respect of the above90 12,147"
+TRADING = "sales of of trading trading properties properties. including -"
+THEIR_FFO = "Current taxes (2) n.a (7,316) (6,288) FFO 326,677 310,833"
+HYBRIDS = "i) Hybrid instruments - - -"
+FFO_MEANS = "FFO is calculated by deducting the company's non-overhead expenses from the accounting FFO"
+FFO_PAGES = {**ACCOUNTS, 9: [*ACCOUNTS[9], INSTRUMENTS], 360: [*ACCOUNTS[360], FFO_MEANS], 362: [THEIR_FFO],
+             364: [*ACCOUNTS[364], HYBRIDS], 368: [GOODWILL, DEFERRED, VENTURE_ITEMS, TRADING]}
+
+
+def merlin_ffo_records(root, pdfs, accounts):
+    """The terms of the FFO of 2025, on top of the records of criterion 1."""
+    merlin_records(root, pdfs)
+    both = {"accounts": accounts}
+
+    def absent(page):
+        return ["--effect", "absent", "--page", str(page)]
+
+    for measure, options, quote in (
+            ("impairments", absent(368), GOODWILL),
+            ("financial_value_change", [*one("7264", 9), "--effect", "lowers"], INSTRUMENTS),
+            ("tax_on_adjustments", [*one("19806", 368), "--effect", "lowers"], DEFERRED),
+            ("jv_adjustments", [*one("12147", 368), "--effect", "raises"], VENTURE_ITEMS),
+            ("hybrid_coupon", absent(364), HYBRIDS),
+            ("trading_margin", absent(368), TRADING),
+            ("company_ffo", [*one("326677", 362), *defined(360, FFO_MEANS)], THEIR_FFO)):
+        record(root, MERLIN, both, measure, 2025, *options, quotes=[quote], pdf="accounts")
+
+
+def test_the_ffo_of_merlin_fy2025_from_its_pages(merlin, pdfs, tmp_path_factory):
+    accounts = document(tmp_path_factory.mktemp("ffo_pdf") / "accounts.pdf", FFO_PAGES)
+    merlin_ffo_records(merlin, pdfs, accounts)
+    m = done(merlin, "metrics", MERLIN)
+    found = m["real_estate"]["ffo"]
+    held = {name: series["2025"]["value"] for name, series in found["series"].items()}
+    assert D(held["ffo"]) == D(297_893_000)
+    assert D(held["vs_epra"]) == D(658_000) and D(held["vs_company"]) == D(-28_784_000)
+    assert D(held["ffo_per_share"]).quantize(D("0.01")) == D("0.53")
+    shows(figure(m, "payout_epra"), "79", 100, 0)  # it stays in its table
+    page = first_page_of(merlin, MERLIN)
+    assert "Precio / FFO, calculado" in page and "Reparto / FFO, calculado" in page
+    assert "Reparto / beneficio EPRA" not in page
+
+
 # The share count of a property company (final review, I1): its tagged accounts print neither the weighted
 # average shares nor the basic EPS, so the count is checked against the diluted shares recorded for the year.
 def merlin_count(root, pdfs):

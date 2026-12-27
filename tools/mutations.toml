@@ -40872,3 +40872,363 @@ old = "return any(not _closed(after + timedelta(days=n)) for n in range(1, (toda
 new = "return any((after + timedelta(days=n)).weekday() < 5 for n in range(1, (today - after).days))"
 tests = ["tests/test_price_age.py"]
 note = "only the weekends are closed"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "return found if found.value is None else replace(found, value=Decimal(0) - found.value)"
+new = "return found"
+tests = ["tests/test_ffo.py"]
+note = "a term is added when the profit already holds it"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "found = replace(found, name=f\"ffo_{measure}@{y}\")"
+new = "pass"
+tests = ["tests/test_ffo.py"]
+note = "the gap of the impairments takes the name of the cash flow line"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if own.value is None and held is not None and not held[0]:"
+new = "if own.value is None:"
+tests = ["tests/test_ffo.py"]
+note = "the consolidated profit stands for the parent's with minorities inside"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if entry and entry[\"effect\"] == \"absent\":  # the property may be at cost"
+new = "if False:  # the property may be at cost"
+tests = ["tests/test_ffo.py"]
+note = "property at cost is taken as with no change of value"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if not tagged and g.recorded(\"jv_adjustments\", y) is None:"
+new = "if False:"
+tests = ["tests/test_ffo.py"]
+note = "joint ventures are asked without associates"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if not tagged and g.recorded(\"jv_adjustments\", y) is None:"
+new = "if g.recorded(\"jv_adjustments\", y) is None:"
+tests = ["tests/test_ffo.py"]
+note = "joint ventures are not asked with associates"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if g.recorded(\"minority_adjustments\", y) is None and not owners._large(held):"
+new = "if g.recorded(\"minority_adjustments\", y) is None:"
+tests = ["tests/test_ffo.py"]
+note = "minorities above the limit are charged to the parent"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if g.recorded(\"minority_adjustments\", y) is None and not owners._large(held):"
+new = "if False:"
+tests = ["tests/test_ffo.py"]
+note = "minorities under the limit are asked"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "notes = () if held is not None and not held[0] else (MINORITIES_IN_PARENT,)"
+new = "notes = ()"
+tests = ["tests/test_ffo.py"]
+note = "the adjustment charged whole to the parent is not said"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "for t in (y, y - 1))"
+new = "for t in (y,))"
+tests = ["tests/test_ffo.py"]
+note = "buildings all sold in the year are not asked for"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "return y - 1 not in g.years or any("
+new = "return any("
+tests = ["tests/test_ffo.py"]
+note = "with no earlier year nothing is asked"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if whole and pair:"
+new = "if False:"
+tests = ["tests/test_ffo.py"]
+note = "the margin recorded twice is counted once, silently"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "lambda sales, cost: cost - sales"
+new = "lambda sales, cost: sales - cost"
+tests = ["tests/test_ffo.py"]
+note = "the margin of the pair has the wrong sign"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if _owner(g):  # for a mixed company"
+new = "if True:  # for a mixed company"
+tests = ["tests/test_ffo.py"]
+note = "a mixed company is asked for the margin of its homes"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "return g.kind.kind == \"property_owner\" and g.kind.also is None"
+new = "return g.kind.kind == \"property_owner\""
+tests = ["tests/test_ffo.py"]
+note = "a mixed company declared owner first gets multiples"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "sum(parts, Decimal(0)), profit, *terms.values())"
+new = "sum(parts, Decimal(0)), profit, *(t for t in terms.values() if t.value is not None))"
+tests = ["tests/test_ffo.py"]
+note = "a partial sum is shown as the FFO"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "lambda a, n: div(a, n, \"diluted_shares\")"
+new = "lambda a, n: div(a, n * 1000, \"diluted_shares\")"
+tests = ["tests/test_ffo.py"]
+note = "the figure per share is in another unit"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "lambda tax, added: tax - added"
+new = "lambda tax, added: tax + added"
+tests = ["tests/test_ffo.py"]
+note = "the tax left inside is added to what was taken out"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "return calc(f\"{name}@{y}\", lambda a, b: a - b, ours, theirs)"
+new = "return calc(f\"{name}@{y}\", lambda a, b: b - a, ours, theirs)"
+tests = ["tests/test_ffo.py"]
+note = "the difference is theirs less ours"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "lambda a, b: div(a - b, b, what), ffo, theirs)"
+new = "lambda a, b: (a - b) / abs(b) if b else Decimal(0), ffo, theirs)"
+tests = ["tests/test_ffo.py"]
+note = "a percentage on a base of 0 or below"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if len(chosen) < YEARS_SHOWN and complete(y):"
+new = "if len(chosen) < YEARS_SHOWN:"
+tests = ["tests/test_ffo.py"]
+note = "years with a term missing take columns"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "YEARS_SHOWN = 5"
+new = "YEARS_SHOWN = 6"
+tests = ["tests/test_ffo.py"]
+note = "one column too many"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "return chosen, [y for y in shown if chosen[0] < y < chosen[-1] and y not in chosen]"
+new = "return chosen, []"
+tests = ["tests/test_ffo.py"]
+note = "a year left out is not named"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "return calc(name, lambda a, b: div(a, b, \"ffo\"), amount, ffo)"
+new = "return calc(name, lambda a, b: div(a, abs(b), \"ffo\"), amount, ffo)"
+tests = ["tests/test_ffo.py"]
+note = "a multiple over a loss"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "if why := next((code for code in codes if code in FFO_NOT_ASKED), None):"
+new = "if why := None:"
+tests = ["tests/test_report_real_estate.py"]
+note = "a term that is not asked reads as none"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "elif \"printed_measure\" not in codes:  # the balance shows no minorities"
+new = "elif False:  # the balance shows no minorities"
+tests = ["tests/test_report_real_estate.py"]
+note = "a term nobody recorded reads as a recorded zero"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "elif record and record[\"entry\"][\"effect\"] == \"absent\":"
+new = "elif False:"
+tests = ["tests/test_report_real_estate.py"]
+note = "an absent term reads as a figure of zero"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "left_out |= {\"epra_earnings\", \"vs_epra\", \"vs_epra_pct\", \"company_over_epra\"}"
+new = "left_out |= set()"
+tests = ["tests/test_report_real_estate.py"]
+note = "empty rows of an EPRA Earnings that is not published"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "left_out |= {\"company_ffo\", \"vs_company\", \"vs_company_pct\", \"company_over_epra\"}"
+new = "left_out |= set()"
+tests = ["tests/test_report_real_estate.py"]
+note = "empty rows of a company figure that is not published"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "elif not theirs[\"epra_earnings\"]:"
+new = "elif False:"
+tests = ["tests/test_report_real_estate.py"]
+note = "that nothing of the company is recorded is not said"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "if theirs[\"company_ffo\"]:"
+new = "if True:"
+tests = ["tests/test_report_real_estate.py"]
+note = "the company's figure is spoken of when there is none"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "ventas de inmovilizado (incluye la promoción)\" if mixed"
+new = "ventas de inmovilizado (incluye la promoción)\" if False"
+tests = ["tests/test_report_real_estate.py"]
+note = "a mixed company's table is called the one of the FFO"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "ours = \"Beneficio sin tasaciones ni ventas, calculado\" if mixed else \"FFO, calculado\""
+new = "ours = \"FFO, calculado\""
+tests = ["tests/test_report_real_estate.py"]
+note = "a mixed company's figure is called an FFO"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "subject, development = (\"Es\", \"; incluye la promoción\") if mixed else (\"El FFO es\", \"\")"
+new = "subject, development = (\"El FFO es\", \"\")"
+tests = ["tests/test_report_real_estate.py"]
+note = "the sentence of a mixed company speaks of an FFO"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "if skipped := found[\"skipped\"]:"
+new = "if skipped := []:"
+tests = ["tests/test_report_real_estate.py"]
+note = "the table hides that a year is left out"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "before = [f\"{NO_VALUE} [{notes.ref(FFO_LAST_ONLY)}]\" for _ in range(columns - 1)]"
+new = "before = [NO_VALUE for _ in range(columns - 1)]"
+tests = ["tests/test_report_real_estate.py"]
+note = "a dash of the multiples says nothing"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "rows, extra, ends=ends, first_year"
+new = "rows, extra, first_year"
+tests = ["tests/test_report_real_estate.py"]
+note = "the table is cut wherever the page ends"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "read(labels[\"ffo\"][0], year, ffo[\"series\"][\"ffo\"][year])"
+new = "pass"
+tests = ["tests/test_report_real_estate.py"]
+note = "a missing FFO is not among the unknowns"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/references.py"
+old = "if key not in (\"epra_earnings\", \"company_ffo\"):"
+new = "if False:"
+tests = ["tests/test_report_real_estate.py"]
+note = "a note cannot quote the FFO"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/keyfigures.py"
+old = "if not mixed:  # beside the other price ratio"
+new = "if True:  # beside the other price ratio"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a mixed company gets a price over FFO on its first page"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/keyfigures.py"
+old = "[figures + (FFO_EPRA_NOTE.format(epra=money(epra)) if has_value(epra) else \"\"),"
+new = "[figures,"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the footnote leaves the EPRA Earnings out"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/keyfigures.py"
+old = "FFO_LIKE_EPRA_NOTE]"
+new = "]"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the footnote does not say what the figure is like"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/keyfigures.py"
+old = "block[\"ffo\"][\"market\"][\"payout_ffo\"]),"
+new = "computed(\"payout_epra\")),"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the payout over the EPRA Earnings keeps the place"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/data/printed_measures.toml"
+old = "effect = true\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
+new = "effect = false\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
+tests = ["tests/test_printed.py"]
+note = "the coupon is recorded without saying its sign"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/data/printed_measures.toml"
+old = "needs_definition = true\neffect = false\nnegative = true\nread_by = \"table ffo\""
+new = "needs_definition = false\neffect = false\nnegative = true\nread_by = \"table ffo\""
+tests = ["tests/test_printed.py"]
+note = "the company's FFO is recorded without what it counts"
