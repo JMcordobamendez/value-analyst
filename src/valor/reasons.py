@@ -441,6 +441,8 @@ FAMILIES: tuple[Family, ...] = (
          "falta en el almacén la fuente de contraste de la empresa: hay que descargar la empresa otra vez"),
     _gap("not_fetched", "no se ha descargado todavía"),
     _gap("no_data", "no tiene cifras anuales guardadas"),
+    _gap("bank_check_pending", "es candidata a banco: todavía no se calculan sus cifras"),
+    _gap("insurer_check_pending", "es candidata a aseguradora: todavía no se calculan sus cifras"),
     # ---- the criteria of Graham (``metrics/graham.py``: the ``why`` of a criterion; ``explain_graham``
     # reads each part with its own words, these are the sentences of the ``unknowns`` row)
     _gap("fails:", "el criterio no se cumple"),

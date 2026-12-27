@@ -46542,3 +46542,19 @@ old = 'if r.company_id in read_ids'
 new = 'if True'
 tests = ["tests/test_parts_financial.py"]
 note = "the debt recorded for a bank is a judgement of a sum that never read it"
+
+[[mutation]]
+task = "fin-4c"
+file = "src/valor/reasons.py"
+old = '_gap("bank_check_pending", "es candidata'
+new = '_gap("bank_check_pendin_", "es candidata'
+tests = ["tests/test_kind_pending.py"]
+note = "a candidate bank among the peers prints an internal code"
+
+[[mutation]]
+task = "fin-4c"
+file = "src/valor/reasons.py"
+old = '_gap("insurer_check_pending", "es candidata'
+new = '_gap("insurer_check_pendin_", "es candidata'
+tests = ["tests/test_kind_pending.py"]
+note = "a candidate insurer among the peers prints an internal code"

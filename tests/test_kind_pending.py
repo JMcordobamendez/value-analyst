@@ -64,17 +64,37 @@ def test_what_is_missing_is_named_and_nothing_missing_accepts_the_company(capsys
     assert seen == [f"lei:{LEI}"] * 2
 
 
-def test_a_candidate_peer_is_not_covered(capsys, tmp_path):
-    property_company(tmp_path, owned=5, inventories=0)
-    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
-    store = Store(tmp_path / "valor.sqlite")
+def add_candidate_peer(root, kind):
+    """A second stored company, with the figures of the first left out, named a bank or an insurer."""
+    store = Store(root / "valor.sqlite")
     own = store.company(f"lei:{LEI}")
-    waiting = {"kind": "general", "also": None, "candidate": {"kind": "bank"}, "evidence": {},
+    waiting = {"kind": "general", "also": None, "candidate": {"kind": kind}, "evidence": {},
                "set_by_hand": {"reason": "r", "at": "2026-12-27"}}
     store.upsert_company(replace(own, company_id="lei:PEER", lei="PEER", name="Otra", ticker="PEER",
                                  isin=None, detail={**own.detail, "kind": waiting}))
     store.close()
+
+
+def test_a_candidate_peer_is_not_covered(capsys, tmp_path):
+    property_company(tmp_path, owned=5, inventories=0)
+    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    add_candidate_peer(tmp_path, "bank")
     code, out = run(capsys, tmp_path, "compare", LEI, "PEER")
     assert code == 0, out
     [left_out] = out["not_covered"]
     assert left_out["company"] == "PEER" and left_out["reason"].startswith("bank_check_pending: "), left_out
+
+
+@pytest.mark.parametrize(("kind", "said"), [("bank", "banco"), ("insurer", "aseguradora")])
+def test_a_candidate_peer_is_said_in_words(capsys, tmp_path, kind, said):
+    property_company(tmp_path, owned=5, inventories=0)
+    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    add_candidate_peer(tmp_path, kind)
+    code, out = run(capsys, tmp_path, "report-tables", LEI, "--peers", "PEER")
+    assert code == 0, out
+    lines = [x for name, table in out["tables"].items() if name.startswith("compare")
+             for x in table.splitlines() if "No cubierta" in x]
+    assert lines, sorted(out["tables"])
+    [line] = set(lines)
+    assert f"PEER (es candidata a {said}: todavía no se calculan sus cifras)" in line, line
+    assert "`" not in line
