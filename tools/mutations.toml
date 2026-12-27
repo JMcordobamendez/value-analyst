@@ -40175,8 +40175,8 @@ note = "what was taken out is not said"
 [[mutation]]
 task = "reader-fix2"
 file = "src/valor/metrics/real_estate.py"
-old = "\"share\": str(taken / whole)}"
-new = "\"share\": str(whole / taken)}"
+old = "\"share\": str(taken / whole),"
+new = "\"share\": str(whole / taken),"
 tests = ["tests/test_price_discount.py"]
 note = "the share taken out is upside down"
 
@@ -50384,8 +50384,8 @@ note = "the notes of the picture are not shown"
 [[mutation]]
 task = "img-6"
 file = "src/valor/report.py"
-old = "high=high + (\" %\" if fraction else \"\"))"
-new = "high=high)"
+old = "high=high + (\" %\" if fraction else SCALE_NAMES"
+new = "high=high + (\"\" if fraction else SCALE_NAMES"
 tests = ["tests/test_report_image.py"]
 note = "the range of a yield has no unit"
 
@@ -50592,14 +50592,6 @@ note = "the words one reader alone gave the title are not checked again"
 [[mutation]]
 task = "img-7b"
 file = "src/valor/imagemeasure.py"
-old = '''if fresh or target.read_bytes() != taken.png:'''
-new = '''if fresh:'''
-tests = ["tests/test_image_recheck.py"]
-note = "a damaged picture stays damaged"
-
-[[mutation]]
-task = "img-7b"
-file = "src/valor/imagemeasure.py"
 old = '''places.append(data_dir / "images" / f"{image['png_sha256']}.png")'''
 new = '''pass'''
 tests = ["tests/test_image_recheck.py"]
@@ -50665,7 +50657,7 @@ note = "a finding does not say how to remove the record"
 task = "img-7b"
 file = "src/valor/reasons.py"
 old = "se quita con \"\n         \"valor printed-measure EMPRESA remove ID y solo"
-new = '''solo'''
+new = "solo"
 tests = ["tests/test_image_recheck.py"]
 note = "the gap of the note does not say how to remove"
 
@@ -50788,3 +50780,27 @@ old = '''            raise CliError("not_fetched", f"{store_path} does not hold 
 new = '''            return None'''
 tests = ["tests/test_image_recheck.py"]
 note = "a store without the company is taken as no store"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if fresh or target.read_bytes() != taken.png:"
+new = "if fresh:"
+tests = ["tests/test_image_measure.py"]
+note = "an altered picture stays in the data folder"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/metrics/real_estate.py"
+old = "**({\"image\": True} if recorded.get(\"image\") else {})}"
+new = "}"
+tests = ["tests/test_report_image.py"]
+note = "what is taken out of the property is not said to be read in a picture"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/report.py"
+old = "else SCALE_NAMES.get(image.get(\"scale\"), \"\")))"
+new = "else \"\"))"
+tests = ["tests/test_report_image.py"]
+note = "the range of a footnote has no scale"

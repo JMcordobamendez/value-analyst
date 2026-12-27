@@ -386,3 +386,17 @@ def test_the_label_of_a_row_of_a_table_defines_no_figure_of_a_picture(world, tmp
     status, out = run(env, *argv)
     assert (status, out["error"]) == (1, "printed_measure_definition_not_text"), out
     assert not list((Path(env["VALOR_DATA_DIR"]) / "images").glob("*.png"))  # nothing was left behind
+
+
+@pytest.mark.parametrize("altered", [b"another picture", b""])
+def test_a_stored_picture_that_was_altered_is_written_again(world, tmp_path, altered):
+    env, pdf = world
+    folders = readers(tmp_path, env, pdf, 3, BALANCE)
+    status, out = run(env, *minority(pdf, folders))
+    assert status == 0, out
+    stored = Path(out["image"]["path"])
+    stored.write_bytes(altered)
+    assert run(env, "printed-measure", "MRL", "remove", str(out["id"]))[0] == 0
+    status, again = run(env, *minority(pdf, folders))
+    assert status == 0, again
+    assert hashlib.sha256(stored.read_bytes()).hexdigest() == again["image"]["png_sha256"]
