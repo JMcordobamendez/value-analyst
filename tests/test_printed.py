@@ -580,7 +580,7 @@ def margin(**changes):
 def test_the_measures_that_can_be_below_zero():
     assert {m.id for m in catalogue().values() if m.negative} == {
         "company_net_debt", "epra_earnings", "rent_result", "development_result", "development_margin",
-        "company_ffo", "rote_printed", "bond_hedges"}
+        "company_ffo", "rote_printed", "bond_hedges", "loan_impairment"}
 
 
 @pytest.mark.parametrize("measure", FFO_EFFECTS)

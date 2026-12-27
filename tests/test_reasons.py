@@ -290,6 +290,10 @@ def test_a_window_with_several_holes_names_every_year_it_lacks():
 
 
 FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family whose cell sentence differs
+    'record_against_tag:': (
+        'la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: '
+        'no se usa ninguna'
+    ),
     'insufficient_history': (
         'historia insuficiente: no hay años bastantes para calcularla'
     ),

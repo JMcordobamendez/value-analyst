@@ -218,7 +218,7 @@ UNQUALIFIED = "record_without_qualifier"  # made before the company was of a kin
 def against_tag(g: Grid, entry: Mapping[str, Any]) -> str | None:
     """A record of the other sign than every figure the filing tags for it: which of the two is right cannot
     be told, so neither is read."""
-    if (key := SIGNED_TAGS.get(entry["measure"])) is None:
+    if (key := SIGNED_TAGS.get(entry.get("measure", ""))) is None:
         return None
     figures = g.raw.get(entry["fiscal_year"], {})
     tags = [Decimal(value) for concept in banktags.TAGS[key]
