@@ -148,9 +148,12 @@ that it adds is `--effect lowers`.
   above it: add nothing for the margin of buildings sold.
 - `hybrid_coupon`: the coupon of hybrid or perpetual instruments booked in equity; with none, `absent` with the passage of equity
   that shows it. The tax credited on that coupon is not added.
-- `minority_adjustments` and `jv_adjustments` are asked unless the accounts show there are none: minorities at 0, or a
-  consolidated profit equal to the parent's (up to 5 % of total equity the whole adjustment is the parent's); associates tagged
-  at 0 and no result of them other than 0. A missing tag is not a 0: with none to show, `absent` with the passage.
+- `minority_adjustments` and `jv_adjustments` are asked unless the accounts show there are none. Minorities: none at the close,
+  or a consolidated profit equal to the parent's, and in either case no profit of theirs (two profits that differ by more than
+  rounding are theirs, even with none left at the close); up to 5 % of total equity the whole adjustment is the parent's.
+  Associates: tagged at 0 at the close with the result of the year tagged at 0, or, with that result not tagged, at 0 at the close
+  before too; and no result of them recorded inside the operating one. A missing tag is not a 0: with none to show, `absent` with
+  the passage.
 - `trading_margin`: what the buildings sold from inventories left, before tax and with any write-down of them. Take it from the
   income statement, never from line (ii) of the EPRA table, which also holds sales of investment property and would count them
   twice. With sales and cost printed but no margin, record `trading_sales` and `trading_cost` instead: both forms in one year are
@@ -185,6 +188,8 @@ that it adds is `--effect lowers`.
 - A total of debt due that is larger than `total_debt` of the same year stops as `due_exceeds_total`: one of
   the two was read from another perimeter or year.
 - It may carry `warnings` too, which block nothing either: the same amount of the same page already stands under another term
-  of the FFO, or a part of minorities is recorded where the accounts show none. Read the page again and remove what is wrong.
+  of the FFO (if it is the same line, remove the one that is over), or a part of minorities is recorded where the accounts show
+  none. Read the page again.
   `valor metrics` warns when the FFO of a company that does not develop is over 5 % away from the EPRA Earnings of the year:
-  check the sign and the year of each term and that no figure is recorded twice. A difference that stands is explained in the note.
+  check the sign and the year of each term and that no figure is recorded twice. A difference that stands is explained in the
+  note; the coupon of the hybrids is a usual reason.

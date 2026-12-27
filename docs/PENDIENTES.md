@@ -540,6 +540,12 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
   raíz del servidor MCP (fase 2).
 - **Sin lectura humana independiente:** la comparación a ciegas de Pluxee no se hizo (sección 4).
 
+## Límites conocidos del FFO (2026-12-27)
+
+- **Sin beneficio atribuido no hay FFO.** Un emisor que solo etiqueta el beneficio consolidado y el patrimonio total
+  no puede tener FFO: ninguna respuesta de la guía aporta `net_profit_attrib`, y el consolidado solo vale por él cuando
+  el balance muestra que no hay socios minoritarios. Arreglarlo pide una medida copiada para ese beneficio.
+
 ## Límites conocidos del Plan 8
 
 Ninguno rompe una cifra impresa. Cada entrada dice dónde, qué, por qué se aparca y qué cuesta dejarlo. Las

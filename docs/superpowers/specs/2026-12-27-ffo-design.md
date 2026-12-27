@@ -22,7 +22,7 @@ accounts show there is nothing to ask (below).
 | 5 | − value changes of derivatives and other instruments, cost of cancelling debt | **new** `financial_value_change` | always, or `absent` |
 | 6 | − tax tied to terms 2-5 and 10 | **new** `tax_on_adjustments` | always, or `absent` |
 | 7 | − the same adjustments inside the joint ventures | **new** `jv_adjustments` | unless the accounts show none |
-| 8 | − the minorities' share of terms 2-7 and 10 | **new** `minority_adjustments` | if minorities are over 5 % of total equity, or unknown |
+| 8 | − the minorities' share of terms 2-7 and 10 | **new** `minority_adjustments` | if minorities are over 5 % of total equity, unknown, or gone at the close with a profit of theirs |
 | 9 | − coupon of hybrids booked in equity | **new** `hybrid_coupon` | always, or `absent` |
 | 10 | − margin on buildings sold from inventories | **new** `trading_margin`; or **new** `trading_sales` and `trading_cost` | pure owners, unless the accounts show no inventories (below) |
 
@@ -44,9 +44,13 @@ accounts show there is nothing to ask (below).
   so nothing is added; without that table, only if the note prints it apart. The minorities' line of the table covers every line above it: nothing is
   added in term 8 either.
 - **Term 8.** The accounts show **no minorities** when the balance leaves them at 0 (`minorities_bs`, or total equity equal to the parent's) or,
-  where the balance does not say, `net_profit` and `net_profit_attrib` are tagged and equal: nothing is asked. At 5 % of total equity or less and not
-  recorded, the whole adjustment is charged to the parent, with a note that gives their part (the rule of `price_discount`). Unknown: asked.
-- **Term 7** is left out only when `associates_investments` is tagged 0 and `associates_share`, the result of the year, is 0 or not tagged.
+  where the balance does not say, `net_profit` and `net_profit_attrib` are tagged and equal: nothing is asked. When both profits are tagged and
+  differ by more than rounding (`numbers.same_value`, as for two tagged figures of a line), there were minorities whatever the close says (bought
+  out during the year): asked. At 5 % of total equity or less, with some at the close, and not recorded, the whole adjustment is charged to the
+  parent, with a note that gives their part (the rule of `price_discount`). Unknown, or none at the close and a profit of theirs: asked.
+- **Term 7** is left out only when `associates_investments` is tagged 0 and `associates_share`, the result of the year, is tagged 0, or is not
+  tagged and the balance of the close before is tagged 0 too (they may have been sold in the year). A `jv_result_in_operating_result` recorded and
+  not `absent` asks for it. So the first stored year asks for it unless its result is tagged 0.
 - **What it is.** The parent shareholder's, after interest and tax. **Not cash**: it follows accruals, before the works on the buildings. No
   depreciation is added back: rented property at fair value has none; what is left is offices and systems, which neither EPRA nor Nareit adds. So it
   is like EPRA Earnings, not like a company's «FFO».
@@ -93,8 +97,8 @@ company's own table: a small difference proves the arithmetic, not that its spli
   in Merlin, Colonial, Castellum and Insur (under its other name). **With what the guide records today: 0 of 8.** **Years shown**: always the two
   last, and before them the nearest ones with every term recorded, up to five in all; a line under the table names any year skipped. No average.
 - **Distributions** (the payouts over the FFO and over the EPRA Earnings): without the recorded `shareholder_distributions` the dividends paid stand
-  only where the accounts show no minorities, since the tagged cash includes theirs (Colonial 2025: 120.7 % instead of 92.2 %). Otherwise a gap,
-  `dividends_may_hold_minorities`, in owners and mixed companies alike.
+  only where the accounts show no minorities in the year and the close before does not show them above 0, since the tagged cash includes theirs
+  (Colonial 2025: 120.7 % instead of 92.2 %). Otherwise a gap, `dividends_may_hold_minorities`, in owners and mixed companies alike.
 - Cost per year: from four to eight new figures, plus the company's own FFO; many are `absent`, the rest come mostly from the EPRA table. The engine's
   page check takes every passage of the annex. No tag finds a hybrid safely: Castellum's EPS does not deduct the coupon, and Merlin tags its premium
   refund as `PaymentsOfOtherEquityInstruments`.
