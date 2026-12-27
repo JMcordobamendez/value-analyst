@@ -272,8 +272,8 @@ INSURER_LABELS = (
     "résultat des activités d'assurance", "passifs liés à des contrats d'assurance",
     "passifs des contrats d'assurance",
     "versicherungstechnisches ergebnis", "verbindlichkeiten aus versicherungsverträgen")
-# a whole label, though the number of a footnote may stick to it, and never «social insurance»: that is what an
-# employer owes for its staff
+# a whole label, though the number of a footnote may stick to it, and never «social insurance»: that is
+# what an employer owes for its staff
 _INSURER_LABEL = re.compile(rf"(?<![^\W\d_])(?<!social[ -])(?:{'|'.join(map(re.escape, INSURER_LABELS))})"
                             r"(?![^\W\d_])")
 _HOW_TO_SAY_SO = "`valor fetch <company> --kind general --kind-reason \"why\"`"
