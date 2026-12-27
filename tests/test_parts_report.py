@@ -27,8 +27,9 @@ from valor.marks import marks_in_table
 from valor.metrics import parts
 from valor.pdfmap import read_page_map
 from valor.pdfreport import render_pdf
+from valor.reasons import name_es
 from valor.references import build_references
-from valor.report import TABLE_ORDER, parts_tables
+from valor.report import TABLE_ORDER, _parts_zero_note, parts_tables
 
 SIGNS = {"ifrs-full:NoncurrentFinancialAssets": "220084000", "ifrs-full:InvestmentProperty": "49368000"}
 
@@ -116,7 +117,7 @@ def test_the_table_of_prosegur_2025():
         "| Lo que el precio paga por el resto del grupo | Resta | 1.078,7 | 1.106,1 |",
         "| Resultado de explotación del resto | Cuentas de los dos |  | 110,5 |",
         "| Veces ese resultado |  |  | 10,0x |"])
-    assert "**Las partes y lo que el precio paga por el resto**" in text
+    assert "**La cuenta, parte a parte**" in text
     assert "762,0 P½J" in text and "10,0x P½J" in text  # the marks, as in the other tables
     assert "| **Lo que el precio paga por el resto del grupo** | Resta | **1.078,7" in text
 
@@ -126,11 +127,12 @@ def test_the_closing_lines_of_prosegur_2025():
     said = plain(text)
     for line in (
             "- Es una cuenta con cifras publicadas y precios del día del cierre. No dice lo que vale la "
-            "acción ni lo que debería valer. El descuento de una sociedad de cartera puede durar siempre.",
+            "acción ni lo que debería valer.",
             "- De las partes, el 93 % se valora con precio de mercado y el 7 % con tasación.",
             "- Siguen en libros, dentro del resto: participaciones por puesta en equivalencia, 260,7; otros "
             "activos financieros, 47,3.",
-            "- No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 637,2.",
+            "- No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 637,2 M "
+            "EUR, y al vender habría que pagar impuestos sobre ella.",
             "- Resultado del resto: las cifras de los dos informes, antes de eliminar las operaciones entre "
             "ellos. Con el resultado ajustado de la empresa (EBITA ajustado) sería de 118,5."):
         assert line in said, line
@@ -507,8 +509,10 @@ def test_the_line_of_the_methods(given, said):
     ("100000000", "100000000", None),
     ("100000000", "100040000", None),
     ("150000000", "100000000",
-     "- No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 50,0."),
-    ("100000000", "112300000", "- El valor de las partes queda 12,3 por debajo de su importe en libros.")])
+     "- No se descuentan los impuestos de vender: la diferencia entre valor y libros es de 50,0 M EUR, "
+     "y al vender habría que pagar impuestos sobre ella."),
+    ("100000000", "112300000",
+      "- El valor de las partes queda 12,3 M EUR por debajo de su importe en libros.")])
 def test_the_line_of_value_against_books(value, book, said):
     block = prosegur()
     block["rows"] |= {"parts_value": block["rows"]["parts_value"] | {"value": value},
@@ -560,3 +564,29 @@ def test_the_footnotes_count_the_years_from_the_first_stored_one():
                 "parts": block}
     text = parts_tables(analysis)["sum_of_parts"]
     assert "no están guardadas todas las líneas de 2023: la historia guardada es más corta" in text
+
+
+HOLDING_SENTENCE = "El descuento de una sociedad de cartera puede durar siempre."
+
+
+def test_the_holding_discount_is_spoken_of_only_beside_a_discount():
+    assert HOLDING_SENTENCE not in table_of(prosegur())
+    assert HOLDING_SENTENCE in table_of(world())
+
+
+def test_a_line_counted_as_zero_says_which_way_the_net_debt_would_move():
+    text = table_of(prosegur(owner={"marketable_current": None}))
+    [said] = [note_ for note_ in footnotes(text).values() if "no etiquetan" in note_]
+    assert f"«{name_es('marketable_current')}»" in said and said.endswith("la deuda neta podría ser menor")
+    assert "tratada como 0" not in text
+
+
+@pytest.mark.parametrize(("lines", "end"), [
+    (["marketable_current"], "aquí cuenta como 0, y la deuda neta podría ser menor"),
+    (["st_debt"], "aquí cuenta como 0, y la deuda neta podría ser mayor"),
+    (["minorities_bs", "temporary_equity"], "aquí cuentan como 0, y la deuda neta podría ser mayor"),
+    (["st_debt", "marketable_current"], "aquí cuentan como 0, y la deuda neta podría ser distinta"),
+    (["ebit"], "aquí cuenta como 0")])
+def test_the_words_of_a_zero_of_the_parts(lines, end):
+    said = _parts_zero_note(lines)
+    assert said.startswith("las cuentas no etiquetan «") and said.endswith(end)
