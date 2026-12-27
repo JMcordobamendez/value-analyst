@@ -138,7 +138,9 @@ a machine with Claude Code yet.
 
 An ESEF company that owns property (Merlin), or that builds homes and also rents (Grupo Insur), has its own kind:
 `valor fetch` tells it by the balance, or `--kind developer --also property_owner` sets it. Its first page shows the
-value of the property, its debt over that value and what the rents pay, and no FCF yield, ROCE or FFO. The figures
+value of the property, its debt over that value and what the rents pay, and no FCF yield or ROCE. The engine computes
+an FFO from the profit, without appraisals or sales and without their tax and minorities, and sets it beside the EPRA
+Earnings and the company's own; an owner that does not develop has it on the first page too. The figures
 the tags do not carry are recorded from the page of the accounts with `valor printed-measure`, each with its
 quotation. US property companies, pure developers and comparisons between them are later phases
 (`docs/decisions/0017-kinds-of-company-and-recorded-measures.md`).

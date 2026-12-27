@@ -77,6 +77,10 @@ For `developer`:
 3. The profit is appraisal and work for its own joint ventures, not homes sold to third parties.
 4. The debt fell because it is not buying land.
 
+And ask of an owner, where the note is silent: do the cited pages allot to the items taken off the profit
+the tax and the share of the minorities tied to what was removed, or more than that? Is the company's own recurring
+figure read as the same measure as the engine's, when it leaves out what the company chooses?
+
 And ask of a developer, where the note is silent: who pays the appraiser; what base the occupancy has; what
 the joint ventures owe and who guarantees it; how much of the debt the parent answers for; whose are the
 buyers' advances; which years of the series are on another accounting basis. Of either kind: are there more

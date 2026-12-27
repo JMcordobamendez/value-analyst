@@ -16,7 +16,7 @@ from typing import Any
 from valor import discontinued
 from valor.calc import Grid, Val, missing
 from valor.fx import FxBook
-from valor.metrics import blocks, capex, contrast, growth, ratios, real_estate, returns
+from valor.metrics import blocks, capex, contrast, ffo, growth, ratios, real_estate, returns
 from valor.metrics import market as mk
 from valor.metrics import normalised as figures
 from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
@@ -333,6 +333,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     if g.real_estate:
         real_estate.rule_out(out)
         out["real_estate"] = real_estate.block(g, shown, m)
+        out["warnings"] += ffo.epra_warnings(out["real_estate"])
     printed = (company.detail or {}).get("printed_measures") or {}
     if recorded := real_estate.recorded_figures(g, printed, shown):
         out["recorded"] = recorded

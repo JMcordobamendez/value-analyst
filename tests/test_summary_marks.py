@@ -31,14 +31,14 @@ def test_the_line_says_what_it_is():
 def test_no_cell_of_the_key_figures_of_a_property_company_has_a_mark():
     page = summary_figures(merlin_analysis())
     assert not [w for w in words_of_cells(page) if CELL_MARK.fullmatch(w) and w != "—"]
-    assert rows(page)["Ocupación"] == "95,6 % [6]"
+    assert rows(page)["Ocupación"] == "95,6 % [7]"
 
 
 def test_the_closing_line_groups_the_rows_by_equal_marks_in_the_order_they_come():
     assert quality(summary_figures(merlin_analysis())) == (
         "Precio / valor neto, Rentabilidad sobre VE, QP½J; "
         "Deuda / inmuebles, Deuda / resultado operativo, Cobertura de intereses, Deuda a tres años, "
-        "Coste de la deuda, Resultado / inmuebles, Reparto EPRA, Ocupación, Acciones diluidas, "
+        "Coste de la deuda, Resultado / inmuebles, Ocupación, Acciones diluidas, "
         "Valor neto por acción, P½J")
 
 
@@ -62,8 +62,8 @@ def test_the_cells_of_a_general_company_have_no_mark_and_the_line_keeps_each_one
 def test_nothing_else_about_a_figure_is_lost():
     analysis = merlin_analysis()
     page = summary_figures(analysis)
-    assert rows(page)["Coste medio de la deuda"] == "2,7 % [4]"
-    assert "[4] según la empresa" in notes(page)
+    assert rows(page)["Coste medio de la deuda"] == "2,7 % [5]"
+    assert "[5] según la empresa" in notes(page)
 
 
 def test_with_no_figure_at_all_there_is_no_line():
@@ -105,7 +105,8 @@ def test_no_other_sentence_under_a_table_is_read_for_marks():
 
 def test_the_legend_of_a_run_is_the_same_with_the_marks_in_the_line():
     page = summary_figures(merlin_analysis(entries=MERLIN_PRINTED))
-    assert [e["mark"] for e in legend_entries([page])] == ["Q", "P½", "J"]
+    # the two rows of the FFO are dashes here, since its terms are not copied
+    assert [e["mark"] for e in legend_entries([page])] == ["Q", "P½", "J", "—"]
 
 
 def test_a_stored_cell_with_its_mark_is_still_read():  # an older run keeps its table as written
