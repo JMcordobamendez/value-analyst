@@ -47138,16 +47138,16 @@ note = "a Liabilities tag that does not add up is not the total (B)"
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "for concept, closes in sorted(reports[max(reports)].items()):"
-new = "for concept, closes in sorted(reports[min(reports)].items()):"
+old = "read.update(reports[max(bringing or reports)])"
+new = "read.update(reports[min(bringing or reports)])"
 tests = ["tests/test_insurer_filed.py"]
 note = "the newest report wins"
 
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "for concept, closes in sorted(reports[max(reports)].items()):"
-new = "for concept, closes in sorted({k: v for r in sorted(reports) for k, v in reports[r].items()}.items()):"
+old = "read.update(reports[max(bringing or reports)])"
+new = "read.update({k: v for r in sorted(reports) for k, v in reports[r].items()})"
 tests = ["tests/test_insurer_filed.py"]
 note = "a year is read from one report only"
 
@@ -47957,3 +47957,19 @@ old = 'for year, figures in (insurance or {}).items()}'
 new = 'for year, figures in {}.items()}'
 tests = ["tests/test_insurer_fetch.py"]
 note = "a grid keeps the insurance figures it is given"
+
+[[mutation]]
+task = "ins-rr-a"
+file = "src/valor/insurer.py"
+old = 'any(c in concepts for c in main)'
+new = 'True'
+tests = ["tests/test_insurer_filed.py"]
+note = "a balance alone does not take the account of a year"
+
+[[mutation]]
+task = "ins-rr-a"
+file = "src/valor/insurer.py"
+old = 'reports[max(bringing or reports)]'
+new = 'reports[max(bringing)] if bringing else {}'
+tests = ["tests/test_insurer_filed.py"]
+note = "a year with no main line is still read"

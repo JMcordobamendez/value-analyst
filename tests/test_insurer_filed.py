@@ -64,7 +64,8 @@ def test_two_different_values_are_a_conflict_and_the_newest_filing_wins():
              fact(filed.LIABILITIES, 8, accession="b", filed_on=date(2026, 4, 1)),
              fact(filed.ASSETS, 1, start=date(2025, 1, 1)),  # a duration is not a balance
              fact(filed.REVENUE, 9)]  # a balance is not a flow
-    assert filed.tagged(facts, "EUR") == {"2025": {filed.LIABILITIES: "8"}}
+    # the newest balance, and the account of the only report that gives one, in conflict within it
+    assert filed.tagged(facts, "EUR") == {"2025": {filed.REVENUE: None, filed.LIABILITIES: "8"}}
     assert filed.tagged(facts[:3], "EUR") == {"2025": {filed.REVENUE: None, filed.LIABILITIES: "7"}}
 
 
@@ -201,3 +202,26 @@ def test_tryg_the_reading_trap():
     assert filed.reproduces(printed, "80.3", with_base) == [filed.COSTS]
     without = filed.combined_formulas(underwriting, revenue, ceded, reinsurance)
     assert filed.reproduces(printed, "80.3", without) == [filed.NET]
+
+
+def test_flows_and_balances_of_a_year_are_each_read_from_the_newest_report_that_brings_their_main_line():
+    """The report of 2025 gives 2023 a balance alone: the account of 2023 is still read."""
+    old = {"accession": "a", "filed_on": date(2024, 3, 1)}
+    new = {"accession": "b", "filed_on": date(2026, 3, 1)}
+    facts = [flow(filed.REVENUE, 60, 2023, **old), flow(filed.RESULT, 6, 2023, **old),
+             fact(filed.LIABILITIES, 800, date(2023, 12, 31), **old),
+             fact(filed.LIABILITIES, 810, date(2023, 12, 31), **new)]
+    assert filed.tagged(facts, "EUR") == {
+        "2023": {filed.REVENUE: "60", filed.RESULT: "6", filed.LIABILITIES: "810"}}
+
+
+def test_a_report_without_the_main_line_does_not_take_a_year_from_one_with_it():
+    old = {"accession": "a", "filed_on": date(2024, 3, 1)}
+    new = {"accession": "b", "filed_on": date(2026, 3, 1)}
+    close = date(2023, 12, 31)
+    facts = [flow(filed.REVENUE, 60, 2023, **old), fact(filed.ISSUED_LIABILITIES, 800, close, **old),
+             flow(filed.REINSURANCE, -5, 2023, **new), fact(filed.ASSETS, 3, close, **new)]
+    assert filed.tagged(facts, "EUR") == {
+        "2023": {filed.REVENUE: "60", filed.ISSUED_LIABILITIES: "800"}}
+    # where no report brings the main line, what there is is still read
+    assert filed.tagged(facts[2:], "EUR") == {"2023": {filed.REINSURANCE: "-5", filed.ASSETS: "3"}}

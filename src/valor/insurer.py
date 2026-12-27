@@ -33,6 +33,9 @@ OLD_PROVISIONS = "ifrs-full:LiabilitiesArisingFromInsuranceContracts"
 FLOWS = (REVENUE, EXPENSES, RESULT, REINSURANCE, OLD_PREMIUMS)
 INSTANTS = (LIABILITIES, ISSUED_LIABILITIES, ASSETS, ISSUED_ASSETS, REINSURANCE_ASSETS, HELD_FOR_SALE,
             ASSETS_HELD_FOR_SALE, OLD_PROVISIONS)
+# the line each half of a report is known by: what an account brings, and what a balance sheet does
+MAIN_FLOWS = (REVENUE, OLD_PREMIUMS)
+MAIN_BALANCES = (LIABILITIES, ISSUED_LIABILITIES, OLD_PROVISIONS)
 # The lines that do not break with IFRS 17: an old filing still gives them for 2022 (spec F).
 UNBROKEN = ("ifrs-full:DividendsPaid", "ifrs-full:DividendsPaidClassifiedAsFinancingActivities",
             "ifrs-full:DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities")
@@ -100,21 +103,28 @@ def fit_liabilities(facts: Sequence[RawFact]) -> list[RawFact]:
 
 
 def tagged(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str, str | None]]:
-    """Fiscal year -> {concept: value}, each year from one report only: the newest that gives any of these
-    concepts for it, so a restated comparative stands. What that report does not give is a gap: an older
-    figure beside the restated ones would be another base. The latest close of the year is read, and
-    ``None`` stands where the report gives two different figures (``one_value``)."""
-    found: dict[str, dict[tuple, dict[str, dict[date, set[Decimal]]]]] = {}
+    """Fiscal year -> {concept: value}. The flows of a year come from one report and its balances from one
+    report: of each, the newest that brings its main line, so a restated comparative stands and a report
+    that repeats a balance alone does not take the account with it (with no main line anywhere, the
+    newest that gives any of them). What that report does not give is a gap: an older figure beside the
+    restated ones would be another base. The latest close of the year is read, and ``None`` stands where
+    the report gives two different figures (``one_value``)."""
+    found: dict[str, dict[bool, dict[tuple, dict[str, dict[date, set[Decimal]]]]]] = {}
     for f in facts:
         flow = f.concept in FLOWS and is_annual_duration(f.start, f.end)
         if f.unit != currency or not (flow or (f.concept in INSTANTS and f.start is None)):
             continue
-        reports = found.setdefault(str(fiscal_year_label(f.end)), {})
+        reports = found.setdefault(str(fiscal_year_label(f.end)), {}).setdefault(flow, {})
         concepts = reports.setdefault((f.filed, f.accession), {})  # filed: the close of the report's year
         concepts.setdefault(f.concept, {}).setdefault(f.end, set()).add(f.value)
     out: dict[str, dict[str, str | None]] = {}
-    for year, reports in sorted(found.items()):
-        for concept, closes in sorted(reports[max(reports)].items()):
+    for year, halves in sorted(found.items()):
+        read: dict[str, dict[date, set[Decimal]]] = {}
+        for is_flow, reports in halves.items():
+            main = MAIN_FLOWS if is_flow else MAIN_BALANCES
+            bringing = [key for key, concepts in reports.items() if any(c in concepts for c in main)]
+            read.update(reports[max(bringing or reports)])
+        for concept, closes in sorted(read.items()):
             value = one_value(closes[max(closes)])
             out.setdefault(year, {})[concept] = None if value is None else str(value)
     return out
