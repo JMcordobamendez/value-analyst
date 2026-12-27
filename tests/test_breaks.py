@@ -191,5 +191,6 @@ def test_a_mistyped_line_raises_and_never_reads_as_no_cut(kind):
     with pytest.raises(KeyError, match="equity_atrib"):
         g.average("m@2023", 2023, lambda y: g.v("equity_attrib", y), ["equity_atrib"])
     # a figure of a formula, of the catalogue or still to come is a name
-    named = ["tbv_per_share", "nav", "insurance_liabilities", "shares_outstanding"]
+    named = ["tbv_per_share", "nav", "insurance_liabilities", "shares_outstanding",
+             "ifrs-full:InvestmentProperty"]
     assert g.crossed(2023, 2024, named) is None

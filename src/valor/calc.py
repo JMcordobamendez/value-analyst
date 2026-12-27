@@ -331,11 +331,12 @@ class Grid:
 
     def _known(self, lines: Sequence[str]) -> None:
         """A mistyped name must fail loudly, as in ``v``: here it would read as a series nothing cuts."""
-        from valor.printed import catalogue  # it imports this module
+        from valor.printed import catalogue  # both import this module
+        from valor.realestate import RAW_SIGNS  # the tags a restatement may name, with no chart line
 
         if self._chart is None:
             self._chart = load_chart()
-        if unknown := set(lines) - set(self._chart.ids()) - NAMED - set(catalogue()):
+        if unknown := set(lines) - set(self._chart.ids()) - NAMED - set(catalogue()) - RAW_SIGNS:
             raise KeyError(f"unknown line: {', '.join(sorted(unknown))}")
 
     def crossed(self, start: int, end: int, lines: Sequence[str]) -> str | None:
