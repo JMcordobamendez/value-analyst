@@ -167,6 +167,12 @@ MINORITIES_HELD_OR_UNKNOWN = [
 ]
 
 
+def test_two_profits_the_accounts_do_not_tag_are_not_two_equal_profits():
+    g = merlin(without=[("shareholder_distributions", 2025)], lines=("net_profit", "net_profit_attrib"))
+    assert g.v("net_profit", 2025).value is None and g.v("net_profit_attrib", 2025).value is None
+    gap(re_.distributions(g, 2025), "dividends_may_hold_minorities")
+
+
 @pytest.mark.parametrize("shown", MINORITIES_SHOWN_NONE)
 def test_the_dividends_stand_for_the_distributions_where_there_are_no_minorities(shown):
     g = merlin(without=[("shareholder_distributions", 2025)], add_lines=shown)

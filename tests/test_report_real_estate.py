@@ -619,5 +619,10 @@ def test_an_ffo_far_from_the_epra_earnings_is_warned():
 
 
 def test_a_mixed_company_is_not_warned_about_the_epra_earnings(insur):
-    analysis = insur_analysis(insur, [*INSUR_PRINTED, entry("epra_earnings", 2025, 1)])
+    absent = ("impairments", "financial_value_change", "tax_on_adjustments", "jv_adjustments",
+              "hybrid_coupon")  # so that its FFO is computed
+    analysis = insur_analysis(insur, [*INSUR_PRINTED, entry("epra_earnings", 2025, 1),
+                                      *(entry(m, 2025, effect="absent") for m in absent)])
+    far = analysis["real_estate"]["ffo"]["series"]["vs_epra_pct"]["2025"]["value"]
+    assert float(far) > 1  # far more than 5 % from the EPRA Earnings
     assert [w for w in analysis["warnings"] if "EPRA" in w] == []

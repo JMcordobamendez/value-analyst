@@ -40908,7 +40908,7 @@ note = "property at cost is taken as with no change of value"
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "if not tagged and g.recorded(\"jv_adjustments\", y) is None:"
+old = "if g.recorded(\"jv_adjustments\", y) is None and _no_ventures(g, y):"
 new = "if False:"
 tests = ["tests/test_ffo.py"]
 note = "joint ventures are asked without associates"
@@ -40916,7 +40916,7 @@ note = "joint ventures are asked without associates"
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "if not tagged and g.recorded(\"jv_adjustments\", y) is None:"
+old = "if g.recorded(\"jv_adjustments\", y) is None and _no_ventures(g, y):"
 new = "if g.recorded(\"jv_adjustments\", y) is None:"
 tests = ["tests/test_ffo.py"]
 note = "joint ventures are not asked with associates"
@@ -40924,15 +40924,15 @@ note = "joint ventures are not asked with associates"
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "if g.recorded(\"minority_adjustments\", y) is None and not owners._large(held):"
-new = "if g.recorded(\"minority_adjustments\", y) is None:"
+old = "if held is not None and not owners._large(held):"
+new = "if held is not None:"
 tests = ["tests/test_ffo.py"]
 note = "minorities above the limit are charged to the parent"
 
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "if g.recorded(\"minority_adjustments\", y) is None and not owners._large(held):"
+old = "if held is not None and not owners._large(held):"
 new = "if False:"
 tests = ["tests/test_ffo.py"]
 note = "minorities under the limit are asked"
@@ -40940,24 +40940,24 @@ note = "minorities under the limit are asked"
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "notes = () if held is not None and not held[0] else (MINORITIES_IN_PARENT,)"
-new = "notes = ()"
+old = "notes=(f\"{MINORITIES_IN_PARENT}:{share}\",))"
+new = "notes=())"
 tests = ["tests/test_ffo.py"]
 note = "the adjustment charged whole to the parent is not said"
 
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "for t in (y, y - 1))"
-new = "for t in (y,))"
+old = "return g.v(\"inventories\", y - 1).value == 0 and _zero_or_untagged(g.v(\"inventories\", y))"
+new = "return _zero_or_untagged(g.v(\"inventories\", y))"
 tests = ["tests/test_ffo.py"]
 note = "buildings all sold in the year are not asked for"
 
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "return y - 1 not in g.years or any("
-new = "return any("
+old = "g.v(\"inventories\", y - 1).value == 0"
+new = "not g.v(\"inventories\", y - 1).value"
 tests = ["tests/test_ffo.py"]
 note = "with no earlier year nothing is asked"
 
@@ -41068,7 +41068,7 @@ note = "a multiple over a loss"
 [[mutation]]
 task = "ffo"
 file = "src/valor/report.py"
-old = "if why := next((code for code in codes if code in FFO_NOT_ASKED), None):"
+old = "if why := next((code for code in codes if code.split(\":\")[0] in FFO_NOT_ASKED), None):"
 new = "if why := None:"
 tests = ["tests/test_report_real_estate.py"]
 note = "a term that is not asked reads as none"
@@ -41196,8 +41196,8 @@ note = "a mixed company gets a price over FFO on its first page"
 [[mutation]]
 task = "ffo"
 file = "src/valor/keyfigures.py"
-old = "[figures + (FFO_EPRA_NOTE.format(epra=money(epra)) if has_value(epra) else \"\"),"
-new = "[figures,"
+old = "said = [figures + (FFO_EPRA_NOTE.format(epra=signed(epra)) if beside else \"\"),"
+new = "said = [figures,"
 tests = ["tests/test_keyfigures_real_estate.py"]
 note = "the footnote leaves the EPRA Earnings out"
 
@@ -41232,3 +41232,179 @@ old = "needs_definition = true\neffect = false\nnegative = true\nread_by = \"tab
 new = "needs_definition = false\neffect = false\nnegative = true\nread_by = \"table ffo\""
 tests = ["tests/test_printed.py"]
 note = "the company's FFO is recorded without what it counts"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "return found.value == 0 or (found.value is None and found.reason == NOT_TAGGED)"
+new = "return found.value == 0 or found.value is None"
+tests = ["tests/test_ffo.py"]
+note = "a conflict counts as not tagged"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "return g.v(\"associates_investments\", y).value == 0 and _zero_or_untagged(g.v(\"associates_share\", y))"
+new = "return g.v(\"associates_investments\", y).value == 0"
+tests = ["tests/test_ffo.py"]
+note = "a result of associates with a balance of 0 is not looked at"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "g.v(\"associates_investments\", y).value == 0 and"
+new = "not g.v(\"associates_investments\", y).value and"
+tests = ["tests/test_ffo.py"]
+note = "an untagged balance of associates counts as 0"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if g.recorded(\"jv_adjustments\", y) is None and _no_ventures(g, y):"
+new = "if g.recorded(\"jv_adjustments\", y) is None and _no_ventures(g, max(g.years)):"
+tests = ["tests/test_ffo.py"]
+note = "the associates looked at are those of the last year"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/real_estate.py"
+old = "return whole is not None and whole == own"
+new = "return whole == own"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "minorities the accounts do not show count as none"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/real_estate.py"
+old = "return whole is not None and whole == own"
+new = "return False"
+tests = ["tests/test_ffo.py"]
+note = "a consolidated profit equal to the attributable one is not looked at"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/real_estate.py"
+old = "if not no_minorities(g, y):"
+new = "if False:"
+tests = ["tests/test_real_estate_metrics.py"]
+note = "the dividends paid to the minorities count"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/reasons.py"
+old = "share = _percent(code.split(\":\", 1)[1])"
+new = "share = code.split(\":\", 1)[1]"
+tests = ["tests/test_ffo.py"]
+note = "the part of the minorities is printed as a fraction"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/keyfigures.py"
+old = "return (\"-\" if Decimal(str(cell[\"value\"])) < 0 else \"\") + money(cell)"
+new = "return money(cell)"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a negative FFO reads as a profit"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/keyfigures.py"
+old = "*([FFO_LIKE_EPRA_NOTE] if beside else [])]"
+new = "FFO_LIKE_EPRA_NOTE]"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "the closeness to the EPRA Earnings is said without one"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/keyfigures.py"
+old = "tuple((note, ()) for note in said), short=\"Precio / FFO\"))"
+new = "tuple((note, ()) for note in said if has_value(block[\"ffo\"][\"market\"][\"price_ffo\"])), short=\"Precio / FFO\"))"
+tests = ["tests/test_keyfigures_real_estate.py"]
+note = "a negative FFO does not show its amount"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "if key in left_out or key in FFO_PAIRS.values():"
+new = "if key in left_out:"
+tests = ["tests/test_report_real_estate.py"]
+note = "the percentage of a comparison has a row of its own too"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "f\"**{label}**\" if key in FFO_TOTALS else label"
+new = "label"
+tests = ["tests/test_report_real_estate.py"]
+note = "the FFO is not in bold"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/report.py"
+old = "row_extra=[*([] for _ in rows[1:]), closing])"
+new = "row_extra=[closing, *([] for _ in rows[1:])])"
+tests = ["tests/test_report_real_estate.py"]
+note = "the fixed sentences close the first part"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/pdfreport.py"
+old = ".t-ffo tr:has(td:first-child strong) > td {{ font-weight: bold;"
+new = ".t-ffo tr:has(td:first-child strong) > td {{ font-weight: normal;"
+tests = ["tests/test_report_real_estate.py"]
+note = "the row of the FFO is light in the PDF"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "and abs(other.value) == abs(entry.value)"
+new = ""
+tests = ["tests/test_printed_cli.py"]
+note = "any amount of the page is a duplicate"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "and (shared := pages & {part.page for part in other.printed})):"
+new = "and (shared := pages)):"
+tests = ["tests/test_printed_cli.py"]
+note = "the same amount of another page is a duplicate"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if entry.measure == \"minority_adjustments\" and owners.no_minorities(g, year):"
+new = "if False:"
+tests = ["tests/test_printed_cli.py"]
+note = "a part of minorities that are not there is not warned"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if entry.measure not in adjustments or entry.value is None:"
+new = "if entry.measure not in adjustments:"
+tests = ["tests/test_printed_cli.py"]
+note = "a term recorded as absent is warned"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if block[\"mixed\"]:"
+new = "if False:"
+tests = ["tests/test_report_real_estate.py"]
+note = "a mixed company is set against the EPRA Earnings"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/metrics/ffo.py"
+old = "if cell[\"value\"] is not None and abs(cell[\"value\"]) > EPRA_APART]"
+new = "if cell[\"value\"] is not None and cell[\"value\"] > EPRA_APART]"
+tests = ["tests/test_report_real_estate.py"]
+note = "an FFO under the EPRA Earnings is never far"
+
+[[mutation]]
+task = "ffo"
+file = "src/valor/analysis.py"
+old = "out[\"warnings\"] += ffo.epra_warnings(out[\"real_estate\"])"
+new = "pass"
+tests = ["tests/test_report_real_estate.py"]
+note = "the distance to the EPRA Earnings is not warned"
