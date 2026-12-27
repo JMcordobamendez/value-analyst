@@ -24170,7 +24170,7 @@ note = "an address that does not parse crashes the run file"
 [[mutation]]
 task = "p7-review-3b"
 file = "src/valor/auditcopy.py"
-old = '''{d["url"]: d["id"] for d in run.get("documents", []) if d.get("url")})'''
+old = '''{d["url"]: d["id"] for d in run.get("documents", []) if d.get("url")},'''
 new = '''{d["url"]: d["id"] for d in run.get("documents", [])
                            if d.get("url") and d.get("kind") != "pdf_report"})'''
 tests = ["tests/test_audit_copy.py"]
@@ -55029,7 +55029,8 @@ note = "a count of a ruled out figure is ruled out too (E)"
 [[mutation]]
 task = "p8-11"
 file = "src/valor/auditcopy.py"
-old = '''            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key, tagged)'''
+old = '''            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key, tagged, data_dir,
+                                                               company)'''
 new = '''            hashes[_count_name(entry, key)] = "0" * 64'''
 tests = ["tests/test_audit_copy.py"]
 note = "the copy does not hold the page of a share count or of an own cash"
@@ -55037,8 +55038,8 @@ note = "the copy does not hold the page of a share count or of an own cash"
 [[mutation]]
 task = "p8-12"
 file = "src/valor/cli.py"
-old = "    run = _known_template(load_run(run_path))\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
-new = "    run = load_run(run_path)\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
+old = "    run = _known_template(load_run(run_path))\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run), args.db_path.parent)"
+new = "    run = load_run(run_path)\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run), args.db_path.parent)"
 tests = ["tests/test_template_version.py"]
 note = "check-delivery reads a run of an unknown version"
 
@@ -55071,8 +55072,8 @@ note = "the share taken out is upside down"
 [[mutation]]
 task = "fin-4g"
 file = "src/valor/cli.py"
-old = "    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
-new = "    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
+old = "    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run), args.db_path.parent)"
+new = "    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run), args.db_path.parent)"
 tests = ["tests/test_kind_delivery.py"]
 note = "check-delivery says nothing of a company named a bank since"
 
@@ -55303,8 +55304,8 @@ note = "a changed PDF goes unseen"
 [[mutation]]
 task = "img-7"
 file = "src/valor/delivery.py"
-old = "for code, message in recheck(entry, tagged):"
-new = "for code, message in []:"
+old = '''for code, message in recheck(entry, tagged, data_dir, company):'''
+new = '''for code, message in []:'''
 tests = ["tests/test_image_recheck.py"]
 note = "check-delivery does not look again"
 
@@ -55319,16 +55320,16 @@ note = "an anchor nobody looked at is delivered"
 [[mutation]]
 task = "img-7"
 file = "src/valor/auditcopy.py"
-old = "        text += _copy_picture(entry, folder, name, label, tagged)"
-new = "        pass"
+old = '''        _copy_picture(entry, folder, name, label, tagged, data_dir, company)'''
+new = '''        pass'''
 tests = ["tests/test_image_recheck.py"]
 note = "the auditors get no picture"
 
 [[mutation]]
 task = "img-7"
 file = "src/valor/auditcopy.py"
-old = "|| id || '.png') WHERE image IS NOT NULL"
-new = "|| id || '.png') WHERE 0"
+old = '''"SELECT id FROM printed_measure WHERE image IS NOT NULL"'''
+new = '''"SELECT id FROM printed_measure WHERE 0"'''
 tests = ["tests/test_image_recheck.py"]
 note = "the copied database keeps the path of this machine"
 
@@ -55359,8 +55360,8 @@ note = "one reader twice passes for two"
 [[mutation]]
 task = "img-7"
 file = "src/valor/cli.py"
-old = "_picture_tags(args.db_path, run))"
-new = "None)"
+old = '''_picture_tags(args.db_path, run), args.db_path.parent)'''
+new = '''None)'''
 tests = ["tests/test_image_recheck.py"]
 note = "check-delivery does not open the accounts of today"
 
@@ -60528,3 +60529,203 @@ old = '''f"dice qué contiene: {_redo(entry, y)}; si el informe'''
 new = '''f"dice qué contiene; si el informe'''
 tests = ["tests/test_bank_door.py"]
 note = "the question says how to answer it"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/imagemeasure.py"
+old = '''if fresh or target.read_bytes() != taken.png:'''
+new = '''if fresh:'''
+tests = ["tests/test_image_recheck.py"]
+note = "a damaged picture stays damaged"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/imagemeasure.py"
+old = '''places.append(data_dir / "images" / f"{image['png_sha256']}.png")'''
+new = '''pass'''
+tests = ["tests/test_image_recheck.py"]
+note = "a moved data folder loses the picture"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/imagemeasure.py"
+old = '''if p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest() == image["png_sha256"]), None)'''
+new = '''if p.is_file()), None)'''
+tests = ["tests/test_image_recheck.py"]
+note = "any file at the path passes for the picture"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/imagemeasure.py"
+old = '''    if picture_of(image, data_dir) is None:'''
+new = '''    if False:'''
+tests = ["tests/test_image_recheck.py"]
+note = "a picture deleted goes unseen"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/imagemeasure.py"
+old = '''        if list(now.picture.box) != image["box"]:'''
+new = '''        if False:'''
+tests = ["tests/test_image_recheck.py"]
+note = "the place of the picture in the page is not checked"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/imagemeasure.py"
+old = '''        if now.page_text_sha256 != image["page_text_sha256"]:'''
+new = '''        if False:'''
+tests = ["tests/test_image_recheck.py"]
+note = "the text of the page is not checked"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/imagemeasure.py"
+old = '''        failed("image_picture_gone", str(exc))'''
+new = '''        pass'''
+tests = ["tests/test_image_recheck.py"]
+note = "a failure to cut the picture is swallowed"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/imagemeasure.py"
+old = '''AGAIN_AFTER_ANCHOR if code in ANCHOR_CODES else AGAIN'''
+new = '''AGAIN'''
+tests = ["tests/test_image_recheck.py"]
+note = "a restated figure is told it can be recorded again with the same folders"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/imagemeasure.py"
+old = '''f"{why}; {remove}. '''
+new = '''f"{why}. '''
+tests = ["tests/test_image_recheck.py"]
+note = "a finding does not say how to remove the record"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/reasons.py"
+old = "se quita con \"\n         \"valor printed-measure EMPRESA remove ID y solo"
+new = '''solo'''
+tests = ["tests/test_image_recheck.py"]
+note = "the gap of the note does not say how to remove"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/delivery.py"
+old = '''recheck(entry, tagged, data_dir, company)'''
+new = '''recheck(entry, tagged, None, company)'''
+tests = ["tests/test_image_recheck.py"]
+note = "check-delivery does not look in the data folder of today"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/auditcopy.py"
+old = '''    found = picture_of(image, data_dir)'''
+new = '''    found = image["path"]'''
+tests = ["tests/test_image_recheck.py"]
+note = "the copy does not look in the data folder of today"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/auditcopy.py"
+old = '''problems := recheck(entry, tagged, data_dir, company):'''
+new = '''problems := recheck(entry, tagged, None, company):'''
+tests = ["tests/test_image_recheck.py"]
+note = "the copy refuses a moved data folder"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/auditcopy.py"
+old = '''readings = folder.parent / "readings"'''
+new = '''readings = folder'''
+tests = ["tests/test_image_recheck.py"]
+note = "what the readers copied can be quoted as the report"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/auditcopy.py"
+old = '''                kept["not_in_copy"] = NOT_IN_COPY'''
+new = '''                pass'''
+tests = ["tests/test_image_recheck.py"]
+note = "a removed figure with no picture travels as if backed"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/auditcopy.py"
+old = '''None if theirs else tagged,'''
+new = '''None,'''
+tests = ["tests/test_image_recheck.py"]
+note = "a removed figure is not held to the accounts of today"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/auditcopy.py"
+old = '''None if theirs else tagged,'''
+new = '''tagged,'''
+tests = ["tests/test_image_recheck.py"]
+note = "a competitor's removed figure is held to these accounts"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/auditcopy.py"
+old = '''(name if name in pictures else "", ident))'''
+new = '''(name, ident))'''
+tests = ["tests/test_image_recheck.py"]
+note = "the copied database names a picture the copy does not hold"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/cli.py"
+old = '''*(e for e in run.get("removed_measures", []) if not e.get("company"))]'''
+new = ''']'''
+tests = ["tests/test_image_recheck.py"]
+note = "removed figures do not open the accounts of today"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/cli.py"
+old = '''                          args.db_path.parent)'''
+new = '''                          None)'''
+tests = ["tests/test_image_recheck.py"]
+note = "audit-copy is not told the data folder of today"
+
+[[mutation]]
+task = "img-7b"
+file = "src/valor/cli.py"
+old = '''_picture_tags(args.db_path, run), args.db_path.parent)'''
+new = '''_picture_tags(args.db_path, run), None)'''
+tests = ["tests/test_image_recheck.py"]
+note = "check-delivery is not told the data folder of today"
+
+[[mutation]]
+task = "img-7c"
+file = "src/valor/imagemeasure.py"
+old = '''[c["spec"] for c in image["checks"] if c["kind"] == "column"],'''
+new = '''[],'''
+tests = ["tests/test_image_recheck.py"]
+note = "a sum down a column is not made again"
+
+[[mutation]]
+task = "img-7c"
+file = "src/valor/imagemeasure.py"
+old = '''[c["spec"] for c in image["checks"] if c["kind"] == "ratio"],'''
+new = '''[],'''
+tests = ["tests/test_image_recheck.py"]
+note = "a ratio is not made again"
+
+[[mutation]]
+task = "img-7c"
+file = "src/valor/auditcopy.py"
+old = '''"Sin contraste con las cuentas" if anchor is None else'''
+new = '''"" if anchor is None else'''
+tests = ["tests/test_image_recheck.py"]
+note = "a percentage is not said to have no anchor"
+
+[[mutation]]
+task = "img-7c"
+file = "src/valor/cli.py"
+old = '''            raise CliError("not_fetched", f"{store_path} does not hold the company of the run")'''
+new = '''            return None'''
+tests = ["tests/test_image_recheck.py"]
+note = "a store without the company is taken as no store"

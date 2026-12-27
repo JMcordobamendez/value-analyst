@@ -386,8 +386,9 @@ FAMILIES: tuple[Family, ...] = (
     _gap("record_of_parent_document", "leída en las cuentas de la matriz sin el pasaje que dice que es la "
          "del grupo: no se usa hasta quitarla y registrarla de nuevo con ese pasaje"),
     _gap("recorded_as_absent", "el informe muestra que no la hay: no es una cifra que se pueda citar"),
-    _gap("image_anchor_broken:", "la cifra leída en una imagen ya no cuadra con las cuentas: hay que "
-          "anotarla de nuevo"),
+    _gap("image_anchor_broken:", "la cifra leída en una imagen ya no cuadra con las cuentas: se quita con "
+         "valor printed-measure EMPRESA remove ID y solo se anota de nuevo desde un informe que dé la cifra "
+         "de las cuentas de hoy, en su texto o en otra imagen; la misma imagen no se lee otra vez"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
     _gap("dividends_may_hold_minorities", "los dividendos pagados pueden incluir los de los socios "
