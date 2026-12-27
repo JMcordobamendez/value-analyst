@@ -360,7 +360,7 @@ def test_a_sign_typed_by_hand_stays_in_the_record_and_is_shown(monkeypatch, tmp_
     assert made.value == Decimal(620_000_000)
     entry = made.as_entry()
     assert [p.get("typed_sign") for p in entry["printed"]] == [None, "+"]
-    said = "signo puesto a mano al registrar, no leído de la página: +120 millones"
+    said = "signo puesto a mano al registrar: +120 millones"
     cell = {"entry": entry, "mark": "[C]", "value": entry["value"], "checks": []}
     notes = report.Notes()
     report._printed_row({"currency": "EUR"}, measure(), "2025", cell)(notes)

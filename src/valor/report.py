@@ -605,7 +605,7 @@ def typed_signs_es(entry: Mapping[str, Any]) -> str:
     """The signs whoever recorded the figure typed, which the page alone did not give; "" with none."""
     typed = [f"{'−' if p['typed_sign'] == '-' else '+'}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
              for p in entry["printed"] if p.get("typed_sign")]
-    return f"signo puesto a mano al registrar, no leído de la página: {', '.join(typed)}" if typed else ""
+    return f"signo puesto a mano al registrar: {', '.join(typed)}" if typed else ""
 
 
 def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
