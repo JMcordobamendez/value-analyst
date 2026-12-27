@@ -241,11 +241,13 @@ def _by_method(valued: Sequence[Mapping[str, Any]], values: Sequence[Val], total
                                 if e["method"] == method), ZERO) / total.value, "f") for method in VALUED}
 
 
-def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[str, str]) -> list[dict]:
+def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[str, str],
+          theirs: Sequence[tuple[str, Grid, Mapping[str, str]]] = ()) -> list[dict]:
     """What the balance sheet holds in lines a part may come from, beyond what the parts said to be in each
     one cover: it stays in the rest, at its book value. A part of no known line is taken off none, and the
-    line says it may be inside (``maybe``). A remainder within the rounding of what the parts cover is no
-    remainder."""
+    line says it may be inside (``maybe``). What a consolidated subsidiary holds in the line is inside its own
+    value: it is taken off too, and where its accounts give no figure the line says whose may be inside
+    (``of_subs``). A remainder within the rounding of what is taken off is no remainder."""
     associates = g.v("associates_investments", y)
     held = Decimal(signs[INVESTMENT_PROPERTY]) if INVESTMENT_PROPERTY in signs else None
     left = []
@@ -258,9 +260,15 @@ def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[s
         of_kind = [e for e in valued if e["held"] == kind]
         covered = sum((Decimal(e["amounts"]["carrying"]) - Decimal(e["amounts"].get("less", "0"))
                        for e in of_kind if e["line"] == where), ZERO)
-        if total is None or total - covered <= covered * (FIT - 1):
+        held_by = [(name, financial_line(sub_signs) if where == "noncurrent"
+                    else their_line(sub, sub_signs, y, where or "associates"))
+                   for name, sub, sub_signs in theirs]
+        covered_by = covered + sum((found or ZERO for _, found in held_by), ZERO)
+        if total is None or total - covered_by <= covered_by * (FIT - 1):
             continue
-        entry = {"line": line, "amount": format(total - covered, "f")}
+        entry = {"line": line, "amount": format(total - covered_by, "f")}
+        if unsaid := [name for name, found in held_by if found is None]:
+            entry["of_subs"] = unsaid
         if any(e["line"] == "unknown" for e in of_kind):
             entry["maybe"] = True
             if covered:
@@ -432,7 +440,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             "own_currency": None if own is None else own["currency"],
             "own_other_class": bool(own and own.get("other_class")),
             "outside": [e["name"] for e in consolidated],
-            "left": _left(g, y, valued, signs),
+            "left": _left(g, y, valued, signs, theirs),
             "maybe_theirs": _maybe_theirs(valued, theirs, y),
             # neither a line of financial assets nor one of investment property: nothing to name them by
             "unnamed": financial_line(signs) is None and INVESTMENT_PROPERTY not in signs,

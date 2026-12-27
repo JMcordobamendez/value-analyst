@@ -47,7 +47,11 @@ def part(name, value=None, *, method="market", held="financial", carrying=None, 
 OWNER = dict(equity_attrib=720544, minorities_bs=81555, total_equity=802099, cash=1180348, st_debt=1217789,
              lt_debt=1429023, lease_current=47504, lease_noncurrent=88548, ebit=326722)
 CASH = dict(equity_attrib=175806, minorities_bs=44298, total_equity=220104, cash=1019741, st_debt=1098651,
-            lt_debt=705701, lease_current=34371, lease_noncurrent=64603, ebit=216236, goodwill=467840)
+            lt_debt=705701, lease_current=34371, lease_noncurrent=64603, ebit=216236, goodwill=467840,
+            associates_investments=0)
+# the subsidiary says that it holds nothing in the lines a part may come from
+NOTHING_THERE = {"lei:CASH": {"ifrs-full:NoncurrentFinancialAssets": "0",
+                              "ifrs-full:InvestmentProperty": "0"}}
 PROSEGUR = [
     part("Prosegur", 1385102, own=True, ident=1),
     part("Prosegur Cash", 761961, held="consolidated", share="0.8145", sub="lei:CASH", ident=2,
@@ -848,7 +852,7 @@ SIGNS = {"ifrs-full:NoncurrentFinancialAssets": "220084", "ifrs-full:InvestmentP
 
 def closing(entries=PROSEGUR, signs=SIGNS, owner=OWNER | dict(associates_investments=260716), cash=CASH):
     return parts.compute(grid(**owner), 2025, entries, {"lei:CASH": grid("lei:CASH", **cash)}, NONE, "EUR",
-                         signs=signs)
+                         signs=signs, sub_signs=NOTHING_THERE)
 
 
 def test_what_stays_in_the_books_of_the_rest_is_named():

@@ -186,3 +186,17 @@ def test_with_no_figure_of_the_subsidiary_the_part_says_it_could_be_its_own(stor
     block = block_of([OWN, FILIAL, stake], sub=sub_grid(associates_investments=None))
     assert block["maybe_theirs"] == [{"part": "Asociada", "of": ["Filial"]}]
     assert block_of([OWN, FILIAL, stake])["maybe_theirs"] == []
+
+
+# ---- 2. what stays in the books of the rest ---------------------------------------------------
+
+
+def test_the_lines_of_a_subsidiary_are_not_left_in_the_books_of_the_rest():
+    assert block_of([OWN, FILIAL])["left"] == []  # it named the 150 of the subsidiary
+    group = group_grid(associates_investments=210)
+    assert block_of([OWN, FILIAL], group=group)["left"] == [{"line": "associates", "amount": str(m(60))}]
+
+
+def test_a_line_the_subsidiary_gives_no_figure_for_may_include_its_own():
+    block = block_of([OWN, FILIAL], sub=sub_grid(associates_investments=None))
+    assert block["left"] == [{"line": "associates", "amount": str(m(150)), "of_subs": ["Filial"]}]

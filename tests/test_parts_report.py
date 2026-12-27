@@ -7,6 +7,7 @@ from test_parts_formulas import (
     CASH,
     GROUP,
     NONE,
+    NOTHING_THERE,
     OWNER,
     SECOND,
     SUB,
@@ -60,7 +61,7 @@ ADJUSTED_CASH = dict(amounts={"price": "0.63", "adjusted": 238_200_000}, adjuste
 def block_of(records, owner=None, cash_lines=None, fx=NONE, signs=SIGNS, printed=None):
     g = grid(printed=printed, **OWNER_UNITS | (owner or {}))
     subs = {"lei:CASH": grid("lei:CASH", **CASH_UNITS | (cash_lines or {}))}
-    return parts.compute(g, 2025, records, subs, fx, "EUR", signs=signs)
+    return parts.compute(g, 2025, records, subs, fx, "EUR", signs=signs, sub_signs=NOTHING_THERE)
 
 
 def prosegur(**more):

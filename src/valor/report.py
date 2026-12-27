@@ -1020,6 +1020,9 @@ def _left_line(line: Mapping[str, Any]) -> str | None:
     if line.get("with_associates"):
         whose = "la línea" if inside else "esta línea"
         inside.append(f"{whose} puede incluir las participaciones por puesta en equivalencia")
+    if of := line.get("of_subs"):
+        those = "los" if line["line"] == "financial" else "las"
+        inside.append(f"puede incluir {those} de {_listed([_typed_name(name) for name in of])}")
     return f"{said} ({' y '.join(inside)})" if inside else said
 
 
