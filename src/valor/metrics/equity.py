@@ -16,26 +16,37 @@ from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
 from valor.model import NOT_TAGGED, Status
-from valor.numbers import tolerance
-from valor.stakes import INTANGIBLES_TOTAL
+from valor.numbers import same_value, tolerance
+from valor.stakes import DISPUTED, INTANGIBLES_TOTAL
 
 HYBRID_CAPITAL_GAP = "hybrid_capital_not_answered"
 HYBRID_COUPON_GAP = "hybrid_coupon_not_answered"
 SHARES_GAP = "shares_outstanding_not_answered"
 DIVIDENDS_GAP = "dividends_paid_not_answered"
+MINORITIES_GAP = "minorities_not_tagged"
 INTANGIBLES_GAP = "intangibles_not_read"
 CONFLICT_GAP = "intangibles_conflict"
+DISPUTED_GAP = "intangibles_total_disputed"
 NEGATIVE_COUPON_GAP = "hybrid_coupon_negative"
 # notes: one of the two lines is not tagged and no total is, so only the other is taken off
 ONE_LINE = {"goodwill": "intangibles_without_goodwill", "other_intangibles": "intangibles_without_other"}
+OVER_PARTS = "intangibles_total_over_parts"  # a note: the total holds more than the two tagged lines
+FROM_TAG = "payout_dividends_from_tag"  # a note: the tagged dividends, whatever they hold
 ONLY_DIVIDENDS = "payout_dividends_only"  # a note: no share repurchase is recorded
 
 
 def owners_equity(g: Grid, y: int) -> Val:
-    """Total equity less the minorities. Never ``equity_attrib``, which not every filer tags as the whole of
-    the owners' part."""
-    return calc(f"owners_equity@{y}", lambda total, minorities: total - minorities, g.v("total_equity", y),
-                g.opt("minorities_bs", y))
+    """Total equity less the minorities. The figure is never ``equity_attrib``, which not every filer tags as
+    the whole of the owners' part; it only says that minorities no tag gives are not zero."""
+    name = f"owners_equity@{y}"
+    total = g.v("total_equity", y)
+    if g.v("minorities_bs", y).reason == NOT_TAGGED:
+        attrib = g.v("equity_attrib", y)
+        if total.value is not None and attrib.value is None and attrib.reason != NOT_TAGGED:
+            return calc(name, lambda whole, _: whole, total, attrib)  # nothing to set the total against
+        if total.value is not None and attrib.value is not None and not same_value(total.value, attrib.value):
+            return missing(name, MINORITIES_GAP)
+    return calc(name, lambda whole, minorities: whole - minorities, total, g.opt("minorities_bs", y))
 
 
 def grid_raw(detail: Mapping[str, Any] | None) -> dict[str, dict[str, str]]:
@@ -55,12 +66,17 @@ def intangibles(g: Grid, y: int) -> Val:
     name = f"intangibles@{y}"
     lines = {line: g.v(line, y) for line in ONE_LINE}
     total = g.raw.get(y, {}).get(INTANGIBLES_TOTAL)
+    if total == DISPUTED:  # two versions of one report give other totals: neither is read
+        return missing(name, DISPUTED_GAP)
     if total is not None:
         whole = Decimal(total)
-        parts = sum((found.value for found in lines.values() if found.value is not None), Decimal(0))
-        if parts - whole > 3 * tolerance(parts, whole):  # each of the three figures was rounded on its own
+        valued = [found.value for found in lines.values() if found.value is not None]
+        parts = sum(valued, Decimal(0))
+        rounding = 3 * tolerance(parts, whole)  # each of the three figures was rounded on its own
+        if parts - whole > rounding:
             return missing(name, CONFLICT_GAP)
-        return Val(name, whole, Status.OFFICIAL)
+        over = len(valued) == len(lines) and whole - parts > rounding  # one part alone is expected to be less
+        return Val(name, whole, Status.OFFICIAL, notes=(OVER_PARTS,) if over else ())
     untagged = [line for line, found in lines.items() if found.reason == NOT_TAGGED]
     if len(untagged) == len(lines):
         return missing(name, INTANGIBLES_GAP)
@@ -132,7 +148,8 @@ def per(g: Grid, y: int, m: mk.Market) -> Val:
 def dividends(g: Grid, y: int) -> Val:
     """The cash dividends to the owners' shares: the record, or for an insurer without one the tag."""
     if g.recorded("dividends_paid", y) is None and g.spec.dividends_from_tag:
-        return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y))
+        return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y),
+                    notes=[FROM_TAG])
     return blocks.recorded(g, "dividends_paid", y, DIVIDENDS_GAP)
 
 

@@ -356,6 +356,9 @@ FAMILIES: tuple[Family, ...] = (
     _gap("item_not_recorded:", "partida sin copiar del informe anual: no consta "
          "ni su cifra ni que no la haya"),
     _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
+    _gap("record_without_qualifier:", "registrada sin decir su perímetro, antes de que la empresa fuese un "
+         "banco: no se usa hasta quitarla y registrarla de nuevo"),
+    _gap("recorded_as_absent", "el informe muestra que no la hay: no es una cifra que se pueda citar"),
     _gap("other_distributions_tagged:", "la empresa etiqueta además otro reparto a los accionistas: sin la "
          "cifra copiada del informe, los dividendos pagados se quedarían cortos"),
     _gap("dividends_may_hold_minorities", "los dividendos pagados pueden incluir los de los socios "
@@ -384,17 +387,28 @@ FAMILIES: tuple[Family, ...] = (
          "faltan las acciones en circulación"),
     _gap("dividends_paid_not_answered", "faltan los dividendos pagados a los accionistas en el año",
          "faltan los dividendos pagados"),
+    _gap("minorities_not_tagged", "el patrimonio total y el de los accionistas no coinciden y los socios "
+         "minoritarios no están etiquetados: no se toman como cero. Si otra partida del informe recoge la "
+         "diferencia, se puede clasificar a mano como minoritarios",
+         "los minoritarios no están etiquetados: se puede clasificar a mano como minoritarios la partida que "
+         "recoja la diferencia, si el informe la etiqueta"),
     _gap("intangibles_not_read",
          "no se ha leído ni el fondo de comercio ni el resto del intangible: no se toman como cero",
          "no se ha leído el intangible"),
     _gap("intangibles_conflict", "el fondo de comercio y el resto del intangible etiquetados suman más que "
          "el total del intangible: no se resta ninguno", "las cifras del intangible no casan"),
+    _gap("intangibles_total_disputed", "dos versiones del mismo informe dan un total del intangible "
+         "distinto: no se toma ninguno", "el total del intangible está en disputa"),
+    _note("intangibles_total_over_parts", "se resta el total del intangible, que es mayor que la suma del "
+          "fondo de comercio y del resto etiquetados"),
     _note("intangibles_without_goodwill",
           "el fondo de comercio no está etiquetado: solo se resta el resto del intangible"),
     _note("intangibles_without_other",
           "el resto del intangible no está etiquetado: solo se resta el fondo de comercio"),
     _gap("hybrid_coupon_negative", "el cupón de los híbridos está anotado con signo contrario: no se suma "
          "al beneficio", "el cupón anotado es negativo"),
+    _note("payout_dividends_from_tag", "el dividendo es el etiquetado en las cuentas: puede llevar dentro el "
+          "cupón de los híbridos o la parte de los minoritarios"),
     _note("payout_dividends_only", "solo dividendos: no hay recompra de acciones anotada"),
     _gap("nav_measures_differ:", "el valor neto total y el valor por acción no son la misma medida (otra "
          "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),
@@ -454,6 +468,9 @@ FAMILIES: tuple[Family, ...] = (
           shown=False),
     _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
           "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
+    _note("dividends_paid_differ_from_tag",
+          "los dividendos anotados difieren de los etiquetados, que pueden llevar el cupón de los híbridos o "
+          "la parte de los minoritarios"),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
     _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
@@ -752,6 +769,15 @@ _HISTORY = (
     (re.compile(r"^\w+_window(\d+)$"), "la ventana pide {0} años y la historia guardada es más corta"),
 )
 _NON_CONTIGUOUS = re.compile(r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$")
+# the changes of ``valor.breaks``, as a footnote names them; a perimeter keeps its family sentence
+STANDARDS = {
+    "ifrs9": "NIIF 9, que sustituye a la NIC 39 en el deterioro de los préstamos",
+    "ifrs17": "NIIF 17, que sustituye a la NIIF 4 en los contratos de seguro y reexpresa el año anterior",
+    "crr3": "CRR3, en los activos ponderados por riesgo",
+    "ifrs18": "NIIF 18, en la presentación de la cuenta de resultados",
+    "solvency2_review": "la revisión de Solvencia II"}
+_BREAK = re.compile(r"^accounting_break_(\w+):(\d{4})$")
+_NO_OPENING = re.compile(r"^first_year_of_standard:(\d{4}):(\w+)$")  # the mean of two closing balances
 _DENOMINATOR = re.compile(r"^denominator<=0:(\w+)$")
 _COMPONENT_UNUSABLE = re.compile(r"^component_unusable:(\w+)$")
 _FILING_MISSING = re.compile(r"^filing_missing:[^@]+@(\d{4})$")
@@ -790,6 +816,16 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
         text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
         return f"{head}{' de {years}' if years else ''}: {text}", years
+    if (found := _BREAK.match(code)) and found[1] in STANDARDS:
+        break_id, broken, said = found[1], found[2], ("las cifras en la norma anterior no se comparan ni se "
+                                                      "mezclan con las de la nueva")
+    elif (found := _NO_OPENING.match(code)) and found[2] in STANDARDS:
+        break_id, broken, said = found[2], found[1], "no hay saldo de apertura en la misma norma"
+    else:
+        break_id = broken = said = ""
+    if break_id:
+        text = f"cambia la norma contable ({STANDARDS[break_id]}): {said}"
+        return (text, ()) if dated else (f"en {{years}} {text}", (int(broken),))
     if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
         inner, _, name = code.partition(":")[2].partition("||")
         text, years = cell_text(inner, nested=True, dated=dated)
