@@ -137,6 +137,7 @@ class Choice:
     footnotes: tuple[tuple[str, tuple[int, ...]], ...] = ()  # (template with {years}, years)
     ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | None = None  # the range of the cell shown
     short: str = ""  # the row in a few words, for the line of quality marks: no comma and no semicolon
+    then: tuple[str, dict[str, Any], str] | None = None  # (text with {x}, a second cell, its format)
 
 
 def has_value(cell: dict[str, Any] | None) -> bool:
@@ -431,8 +432,71 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     return rows
 
 
+# what the printed bases are called, and the two readings of an LCR (``data/printed_measures.toml``)
+BASE_NAMES = {"loans": "sobre los préstamos", "loans_and_guarantees": "sobre préstamos y garantías",
+              "all_exposures": "sobre toda la exposición"}
+RULES_NAMES = {"transitional": "reglas transitorias", "full": "reglas completas"}
+AVERAGE_NAMES = {"closing": "al cierre", "twelve_months": "media de doce meses"}
+BANK_NOTES = ("bank_", "payout_")  # what the engine notes on a figure of a bank: said under it
+
+
+def bank_notes(*cells: dict[str, Any] | None) -> list[str]:
+    """The sentences of the notes on the figures shown («al menos», «solo dividendos», a coverage of ours)."""
+    codes = [c for cell in cells if has_value(cell) for c in cell.get("notes", ())
+             if c.startswith(BANK_NOTES)]
+    return [reasons.cell_sentence(code) for code in dict.fromkeys(codes)]
+
+
+def _noted(label: str, short: str, kind: str, cell: dict[str, Any], **more: Any) -> Choice:
+    """A row of a bank: under its figures, what the engine noted on them."""
+    second = more["then"][1] if more.get("then") else None
+    return Choice(label, kind, cell, tuple((text, ()) for text in bank_notes(cell, second)), short=short,
+                  **more)
+
+
+def bank_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
+              ratio: Callable[[Any], str], shares: Callable[[Any], str]) -> list[Choice]:
+    """The first page of a bank (banks design, E): thirteen rows, every one there whatever is missing."""
+    last = str(analysis["latest_balance"]["fiscal_year"])
+    block = analysis["bank"]
+    series, facts = block["series"], block["sentences"]
+
+    def cell(name: str, year: str = last) -> dict[str, Any]:
+        return series[name][year]
+
+    def said(table: dict[str, str], key: str) -> str:
+        return f" ({table[facts[key]]})" if facts[key] in table else ""
+
+    values = [(Decimal(c["value"]), year) for year, c in series["cost_of_risk"].items() if has_value(c)]
+    worst = (" (peor año de la serie: {x})", series["cost_of_risk"][max(values)[1]], "pct_two") \
+        if values else None
+    capital = [w for w in (RULES_NAMES.get(facts["rules"]), facts["capital_date"]) if w]
+    return [
+        _noted("Precio / valor contable tangible", "Precio / valor tangible", "times_two",
+               block["market"]["price_tbv"]),
+        _noted("ROTE, tras el cupón de los AT1", "ROTE", "pct", cell("rote")),
+        _noted("…de dónde sale: rentabilidad de los activos × apalancamiento", "Activos por apalancamiento",
+               "pct_two", cell("return_on_assets"), then=(" × {x}", cell("asset_leverage"), "times")),
+        _noted("PER, con el beneficio del accionista", "PER", "times", block["market"]["per"]),
+        _noted("Margen de intereses / activos medios", "Margen de intereses", "pct_two",
+               cell("net_interest_on_assets")),
+        _noted("Eficiencia, con tasas y fondos de garantía", "Eficiencia", "pct", cell("efficiency")),
+        _noted("Coste del riesgo", "Coste del riesgo", "pct_two", cell("cost_of_risk"), then=worst),
+        _noted(f"Morosidad, según el banco{said(BASE_NAMES, 'base')}", "Morosidad", "pct_two",
+               cell("bad_loan_ratio")),
+        _noted("CET1 y margen sobre lo exigido" + (f" ({', '.join(capital)})" if capital else ""), "CET1",
+               "pct", cell("cet1_ratio"), then=("; margen {x}", cell("cet1_headroom"), "points")),
+        _noted(f"Liquidez: LCR{said(AVERAGE_NAMES, 'average')} y créditos / depósitos", "Liquidez", "pct",
+               cell("lcr"), then=("; créditos / depósitos {x}", cell("loans_to_deposits"), "pct")),
+        _noted("Pérdida latente en bonos / CET1", "Bonos / CET1", "pct", cell("bond_gap")),
+        _noted("Valor contable tangible por acción más dividendos", "Valor tangible más dividendos", "pct",
+               cell("tbv_growth_with_dividends")),
+        _noted("Pagado en el año / beneficio", "Pagado / beneficio", "pct", cell("payout")),
+    ]
+
+
 # a kind with a first page of its own: the key of its block in the analysis -> the rows of that page
-FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estate_rows}
+FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estate_rows, "bank": bank_rows}
 
 
 def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,
