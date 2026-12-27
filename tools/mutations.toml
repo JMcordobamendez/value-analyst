@@ -34065,8 +34065,8 @@ note = "a percentage is stored as a fraction"
 [[mutation]]
 task = "re-2"
 file = "src/valor/printed.py"
-old = '''if typed > 100:'''
-new = '''if typed > 1000:'''
+old = 'if typed > definition.maximum:'
+new = 'if typed > 1000:'
 tests = ["tests/test_printed.py"]
 note = "269 per cent is out of range"
 
@@ -34121,8 +34121,8 @@ note = "the minus is not the sign"
 [[mutation]]
 task = "re-2"
 file = "src/valor/printed.py"
-old = '''if not MIN_PARTS <= len(parts) <= MAX_PARTS:'''
-new = '''if not parts:'''
+old = 'if not least <= len(parts) <= MAX_PARTS:'
+new = 'if not parts:'
 tests = ["tests/test_printed.py"]
 note = "from 2 to 8 parts"
 
@@ -34269,16 +34269,16 @@ note = "the tail of a word heads no figure"
 [[mutation]]
 task = "re-2"
 file = "src/valor/printed.py"
-old = '''return bool(printings) and all(printings)'''
-new = '''return False'''
+old = 'return _printed_signs(figure, quotes, marks) == {True}'
+new = 'return False'
 tests = ["tests/test_printed.py"]
 note = "a figure printed only as negative asks for --negative"
 
 [[mutation]]
 task = "re-2"
 file = "src/valor/printed.py"
-old = '''return bool(printings) and all(printings)'''
-new = '''return any(printings)'''
+old = 'return _printed_signs(figure, quotes, marks) == {True}'
+new = 'return True in _printed_signs(figure, quotes, marks)'
 tests = ["tests/test_printed.py"]
 note = "one printing without a minus is enough"
 
@@ -34333,8 +34333,8 @@ note = "own-cash does not guess either"
 [[mutation]]
 task = "re-2"
 file = "src/valor/printed.py"
-old = '''if parts and any(signs) and not all(signs):'''
-new = '''if False:'''
+old = 'elif parts and any(added) and not all(added):'
+new = 'elif False:'
 tests = ["tests/test_printed.py"]
 note = "parts of mixed signs are not added"
 
@@ -46422,43 +46422,3 @@ old = 'if found.place_required and any(f.place is None for f in figures):'
 new = 'if False:'
 tests = ["tests/test_printed_places.py"]
 note = "a part of a measure that requires a place goes without one"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if typed > definition.maximum:'
-new = 'if typed > 1000:'
-tests = ["tests/test_printed.py"]
-note = "269 per cent is out of range (re-2, on the code of today)"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'if not least <= len(parts) <= MAX_PARTS:'
-new = 'if not parts:'
-tests = ["tests/test_printed.py"]
-note = "from 2 to 8 parts (re-2, on the code of today)"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'return _printed_signs(figure, quotes, marks) == {True}'
-new = 'return False'
-tests = ["tests/test_printed.py"]
-note = "a figure printed only as negative asks for --negative (re-2, on the code of today)"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'return _printed_signs(figure, quotes, marks) == {True}'
-new = 'return True in _printed_signs(figure, quotes, marks)'
-tests = ["tests/test_printed.py"]
-note = "one printing without a minus is enough (re-2, on the code of today)"
-
-[[mutation]]
-task = "fin-5"
-file = "src/valor/printed.py"
-old = 'elif parts and any(added) and not all(added):'
-new = 'elif False:'
-tests = ["tests/test_printed.py"]
-note = "parts of mixed signs are not added (re-2, on the code of today)"
