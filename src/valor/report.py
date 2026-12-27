@@ -840,6 +840,9 @@ FFO_TERM_ROWS = (
     ("trading_margin", "Margen de los edificios vendidos desde existencias"))
 FFO_MULTIPLES = (("price_ffo", "Precio / FFO, calculado", "times"),
                  ("payout_ffo", "Reparto / FFO, calculado", "pct"))
+# a comparison is one row: its amount and what it is of the other figure
+FFO_PAIRS = {"vs_epra": "vs_epra_pct", "vs_company": "vs_company_pct"}
+FFO_TOTALS = ("ffo", "ffo_per_share")  # in bold, under a rule in the PDF
 # why a term is 0 without a record (``metrics.ffo``): the cell says it is not asked
 FFO_NOT_ASKED = ("ffo_minorities_in_parent", "ffo_no_associates", "ffo_no_trading")
 FFO_SENTENCE = ("{subject} el beneficio de los accionistas de la matriz sin tasaciones, ventas de "
@@ -895,6 +898,20 @@ def _ffo_row(label: str, kind: str, cells: Sequence[dict[str, Any]]) -> Row:
     return lambda notes: [label, *(figure(cell, kind, notes) for cell in cells)]
 
 
+def _ffo_pair(label: str, amounts: Sequence[dict[str, Any]], shares: Sequence[dict[str, Any]]) -> Row:
+    def row(notes: Notes) -> list[str]:
+        texts = []
+        for amount, share in zip(amounts, shares, strict=True):
+            if not has_value(amount):  # one gap: the percentage hangs on it
+                texts.append(figure(amount, "millions", notes))
+                continue
+            first = figure(amount, "millions", notes, marked=not has_value(share))
+            texts.append(f"{first}{' ·' if has_value(share) else ';'} {figure(share, 'pct', notes)}")
+        return [label, *texts]
+
+    return row
+
+
 def _ffo_last(label: str, kind: str, cell: dict[str, Any], columns: int) -> Row:
     def row(notes: Notes) -> list[str]:
         before = [f"{NO_VALUE} [{notes.ref(FFO_LAST_ONLY)}]" for _ in range(columns - 1)]
@@ -926,29 +943,34 @@ def ffo_tables(analysis: dict[str, Any]) -> dict[str, str]:
              for key, label in FFO_TERM_ROWS if key in series]
     ends: set[int] = set()  # a table too long for a page is cut before what is compared with the FFO
     for key, (label, kind) in ffo_rows(mixed).items():
-        if key in left_out:
+        if key in left_out or key in FFO_PAIRS.values():
             continue
         if key in ("epra_earnings", "company_ffo"):
             ends = ends or {len(rows)}
-        rows.append(_ffo_row(label, kind, cells(key)))
+        if key in FFO_PAIRS:
+            rows.append(_ffo_pair(label, cells(key), cells(FFO_PAIRS[key])))
+        else:
+            rows.append(_ffo_row(f"**{label}**" if key in FFO_TOTALS else label, kind, cells(key)))
     rows += [_ffo_last(label, kind, found["market"][key], len(years))
              for key, label, kind in FFO_MULTIPLES if key in found["market"]]
 
     subject, development = ("Es", "; incluye la promoción") if mixed else ("El FFO es", "")
-    extra = [FFO_SENTENCE.format(subject=subject, development=development), FFO_COPIED]
+    closing = [FFO_SENTENCE.format(subject=subject, development=development), FFO_COPIED]
     if theirs["company_ffo"]:
         pair = "La cifra de la empresa y esta" if mixed else "El FFO de la empresa y el nuestro"
-        extra.append(FFO_THEIRS.format(pair=pair))
+        closing.append(FFO_THEIRS.format(pair=pair))
     elif not theirs["epra_earnings"]:
-        extra.append(FFO_NOTHING)
-    if skipped := found["skipped"]:
+        closing.append(FFO_NOTHING)
+    extra = []
+    if skipped := found["skipped"]:  # under every part: it is about the columns
         verb = "muestra" if len(skipped) == 1 else "muestran"
         extra.append(FFO_SKIPPED.format(verb=verb, years=year_ranges(skipped)))
     currency = analysis["currency"]
     title = ("Beneficio sin tasaciones ni ventas de inmovilizado (incluye la promoción)" if mixed
              else "Del beneficio al FFO")
     return paged("ffo", f"{title} (millones de {currency}; por acción en {currency})", ["Término", *years],
-                 rows, extra, ends=ends, first_year=first_stored_year(analysis))
+                 rows, extra, ends=ends, first_year=first_stored_year(analysis),
+                 row_extra=[*([] for _ in rows[1:]), closing])  # once, under the part with the last row
 
 
 # ---- tables that fit one page ----------------------------------------------------------------

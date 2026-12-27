@@ -9,6 +9,7 @@ import re
 import shutil
 from contextlib import redirect_stdout
 from datetime import date
+from functools import partial
 
 import pytest
 import test_keyfigures_real_estate as first_page
@@ -27,13 +28,15 @@ from test_printed import page
 from test_real_estate_metrics import MERLIN_RAW
 from test_realestate import INSUR_LEI, _cache
 from test_report import accounts_stub, graham_stub
+from weasyprint import HTML
 
-from valor import reasons
+from valor import reasons, report
 from valor.analysis import AnalysisError
 from valor.cli import main
 from valor.compare import Entry, compare
 from valor.fx import FxBook
 from valor.labels import label_es
+from valor.pdfreport import stylesheet
 from valor.printed import catalogue
 from valor.references import build_references
 from valor.report import (
@@ -446,20 +449,19 @@ def test_the_table_takes_the_profit_to_the_ffo():
         ("Parte de los socios minoritarios en esas partidas", "no se pide"),
         ("Cupón de los híbridos", "no hay P½J"),
         ("Margen de los edificios vendidos desde existencias", "no se pide"),
-        ("FFO, calculado", "297,9 P½J"),
-        ("Por acción (diluida)", "0,53 P½J"),
+        ("**FFO, calculado**", "297,9 P½J"),
+        ("**Por acción (diluida)**", "0,53 P½J"),
         ("Impuesto sobre beneficios que queda dentro (gasto en positivo)", "—"),
         ("EPRA Earnings, según la empresa", "297,2 P½J"),
-        ("El calculado menos el EPRA Earnings", "0,7 P½J"),
-        ("El calculado menos el EPRA Earnings, en porcentaje", "0,2 % P½J"),
+        ("El calculado menos el EPRA Earnings", "0,7 · 0,2 % P½J"),
         ("FFO o resultado recurrente, según la empresa", "326,7 P½J"),
-        ("El calculado menos el de la empresa", "-28,8 P½J"),
-        ("El calculado menos el de la empresa, en porcentaje", "-8,8 % P½J"),
+        ("El calculado menos el de la empresa", "-28,8 · -8,8 % P½J"),
         ("Lo que la empresa añade: su cifra menos el EPRA Earnings", "29,5 P½J"),
         ("Precio / FFO, calculado", "22,7x QP½J"),
         ("Reparto / FFO, calculado", "79,2 % P½J")]
     said = notes_of(found)
     assert FFO_SAID in said and COPIED in said and THEIRS in said and NOTHING not in found
+    assert [found.count(sentence) for sentence in (FFO_SAID, COPIED, THEIRS)] == [1, 1, 1]
 
 
 def notes_of(block):
@@ -486,8 +488,8 @@ def test_the_table_says_why_a_term_is_not_asked_and_the_multiples_are_of_the_las
 def test_a_missing_term_is_a_dash_that_says_why_and_the_ffo_names_it():
     found = block(ffo_tables(ffo_analysis(without={("jv_adjustments", 2025)})), "ffo")
     assert last(found)["Las mismas partidas en los negocios conjuntos"] == "—"
-    assert last(found)["FFO, calculado"] == "—"
-    said, = footnotes_of(found, "FFO, calculado")
+    assert last(found)["**FFO, calculado**"] == "—"
+    said, = footnotes_of(found, "**FFO, calculado**")
     assert said.startswith("falta «Las mismas partidas dentro de los negocios conjuntos»")
     said, = footnotes_of(found, "Las mismas partidas en los negocios conjuntos")
     assert said.startswith("partida sin copiar del informe anual")
@@ -512,7 +514,7 @@ def test_a_mixed_company_has_the_table_under_its_own_name_and_no_multiple(insur)
     found = block(ffo_tables(insur_analysis(insur)), "ffo")
     assert "**Beneficio sin tasaciones ni ventas de inmovilizado (incluye la promoción)" in found
     assert "FFO" not in found and "Precio /" not in found and "Margen de los edificios" not in found
-    assert "Beneficio sin tasaciones ni ventas, calculado" in grid_rows(found)
+    assert "**Beneficio sin tasaciones ni ventas, calculado**" in grid_rows(found)
     assert NOTHING in notes_of(found) and COPIED in notes_of(found)
     assert any(n.endswith("incluye la promoción. No es caja: no descuenta las obras en los edificios.")
                for n in notes_of(found))
@@ -563,15 +565,43 @@ def test_the_unknowns_name_the_terms_that_are_not_copied():
     assert {"Deterioros y otros cambios de valor", "FFO, calculado"} <= named
 
 
-def test_a_table_that_does_not_fit_is_cut_between_the_ffo_and_what_is_compared_with_it():
+def test_a_table_that_does_not_fit_is_cut_between_the_ffo_and_what_is_compared_with_it(monkeypatch):
+    monkeypatch.setattr(report, "paged", partial(report.paged, budget=30))  # a shorter page
     parts = ffo_tables(ffo_analysis())
     assert list(parts) == ["ffo_1", "ffo_2"]
     first, second = (list(grid_rows(t))[1:] for t in parts.values())
     assert first[-1] == "Impuesto sobre beneficios que queda dentro (gasto en positivo)"
     assert second[0] == "EPRA Earnings, según la empresa" and second[-1] == "Reparto / FFO, calculado"
+    # the fixed sentences close the table once: in its last part
+    head, tail = parts.values()
+    assert not [s for s in (FFO_SAID, COPIED, THEIRS) if s in head]
+    assert all(s in tail for s in (FFO_SAID, COPIED, THEIRS))
+
+
+def test_a_comparison_with_no_figure_of_ours_says_why_once():
+    found = block(ffo_tables(ffo_analysis(without={("jv_adjustments", 2025)})), "ffo")
+    for label in ("El calculado menos el EPRA Earnings", "El calculado menos el de la empresa"):
+        assert last(found)[label] == "—"
+        assert len(footnotes_of(found, label)) == 1
 
 
 def test_a_balance_without_minorities_says_there_are_none_without_a_mark():
     none_held = {**FFO_LINES, "minorities_bs": {2024: 0, 2025: 0}}
     found = block(ffo_tables(ffo_analysis(lines=none_held)), "ffo")
     assert grid_rows(found)["Parte de los socios minoritarios en esas partidas"] == ["no hay", "no hay"]
+
+
+def test_the_ffo_stands_out_in_the_pdf_like_a_total():
+    """Its row in bold under a rule, with the marks and the numbers of the notes left light."""
+    row = "<tr><td>{}</td><td>1,0 <span class='mk'>P</span></td></tr>"
+    html = (f"<style>{stylesheet({'company': 'x'}, 'y')}</style><div class='tbl t-ffo'><table><tbody>"
+            + row.format("Parte") + row.format("<strong>FFO, calculado</strong>") + "</tbody></table></div>")
+    sheet, = HTML(string=html).render().pages
+    found = list(sheet._page_box.descendants())
+    plain, total = ([c for c in r.descendants() if type(c).__name__ == "TableCellBox"]
+                    for r in found if type(r).__name__ == "TableRowBox")
+    assert [c.style["font_weight"] for c in plain] == [400, 400]
+    assert [c.style["font_weight"] for c in total] == [700, 700]
+    assert total[1].style["border_top_width"] > plain[1].style["border_top_width"]
+    marks = [b for c in total for b in c.descendants() if getattr(b, "element_tag", "") == "span"]
+    assert marks and {b.style["font_weight"] for b in marks} == {400}
