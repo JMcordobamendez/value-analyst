@@ -75,6 +75,6 @@ def test_the_summary_argues_from_own_cash_and_no_text_calls_it_a_second_basis():
     both = "the tables show both bases, and the first page and the prose of the summary use own cash"
     assert both in flat(SKILL / "SKILL.md")
     assert both in flat(SKILL / "references" / "esef.md", "## Own cash", "## The share count")
-    for path in [ROOT / "README.md", *sorted((ROOT / "plugin").rglob("*.md"))]:
+    for path in [ROOT / "README.md", ROOT / "docs/engine.md", *sorted((ROOT / "plugin").rglob("*.md"))]:
         text = flat(path).lower()
         assert "second basis" not in text and "never a replacement" not in text, path.name
