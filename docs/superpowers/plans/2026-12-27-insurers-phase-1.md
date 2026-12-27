@@ -5745,13 +5745,15 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Files**
 
+- Modify: `src/valor/metrics/equity.py`
 - Test: `tests/test_insurer_golden.py` (new)
+- Test: `tests/test_equity.py`
 - Create: `tests/golden/esef/{LINEADIRECTA,ALMBRAND,COFACE,GJENSIDIGE,MAPFRE,REVO}/cache`
 - Modify: `tests/golden/esef/SOURCES.md`
 
 **Cloud session:** only with network access to filings.xbrl.org for step 2; without it, do this task on the owner's machine.
 
-This task writes no engine code. A figure that does not come out is a defect of an earlier task or a misread page: report it, never adjust the expected value to the engine.
+This task writes no engine code but the one fix of Step 3, which the frozen filings showed. Any other figure that does not come out is a defect of an earlier task or a misread page: report it, never adjust the expected value to the engine.
 
 **The sign of the reinsurance (ruling 27).** Línea Directa prints its service result before reinsurance, so its records hold `reinsurance_result` for each of the four years (27 records for the first page, not 26): without them the underwriting result, the margin, the float cost and the checks are gaps. The figures are the ones the filing tags; take each from the page with its passage in the acceptance by hand.
 
@@ -6091,6 +6093,39 @@ def test_revo_is_taken_for_an_insurer_and_waits_for_its_figures(tmp_path, monkey
     near({"value": str(owed / total), "reason": None}, "0.869", points=True)
 ```
 
+Modify `tests/test_equity.py`:
+
+```diff
+@@ -17,7 +17,7 @@ from valor.esef.client import URL_FILINGS
+ from valor.http import seed_cache
+ from valor.metrics import equity
+ from valor.metrics import market as mk
+-from valor.model import Flag, Status
++from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Status
+ from valor.realestate import Kind
+ from valor.reasons import FAMILIES
+ from valor.stakes import INTANGIBLES_TOTAL
+@@ -243,6 +243,18 @@ def test_minorities_untagged_are_no_zero_when_the_owners_equity_is_not_the_total
+         assert found.reason == "minorities_not_tagged"
+ 
+ 
++@pytest.mark.parametrize("why", [NOT_TAGGED, NO_FILING_FOR_YEAR])
++@pytest.mark.parametrize(("hybrid", "expected"), [(1000, D(6000)), (900, None)])
++def test_the_recorded_hybrid_capital_explains_an_owners_equity_below_the_total(why, hybrid, expected):
++    """Alm. Brand: its equity of the owners is below the total by its hybrid capital, and it tags no
++    minorities. There are none: the difference is the recorded figure."""
++    g = grid(lines={"minorities_bs": [C(None, reason=why)], "equity_attrib": [5000]},
++             records={"hybrid_capital": hybrid})
++    assert equity.owners_equity(g, YEAR).value == expected
++    if expected is not None:
++        assert equity.tangible_equity(g, YEAR).value == D(4500)  # 6000 - 1000 - 500
++
++
+ @pytest.mark.parametrize(("total", "said_too"), [
+     (500, ("intangibles_total_over_parts",)), (50, ())])
+ def test_a_total_far_over_the_sum_of_its_two_parts_is_taken_and_said(total, said_too):
+```
+
 - [ ] **Step 2: capture the fixtures**
 
 Read the terms of use of filings.xbrl.org on the day (they said on 2026-12-26, at `filings.xbrl.org/docs/about`: «At present, there are no restrictions on the ways that the data can be used.») and pass them in `--terms`, with the date of the capture in `--as-of`:
@@ -6105,15 +6140,59 @@ done
 
 A download that fails with a timeout is retried; a 403 is final: stop and report. Check `du -sh tests/golden/esef/*` against the other fixtures before committing.
 
-- [ ] **Step 3: write the sources** — append to `tests/golden/esef/SOURCES.md`, under a heading `## Insurers (tests/test_insurer_golden.py)`, the reports read (title, address on the company's site, date of download) and the two page tables of «Acceptance figures and where they come from» of this plan. The reports: Línea Directa, integrated annual report 2025 and its SFCR 2025, integrated annual report 2023 and 2022 (Spanish); Alm. Brand, annual reports 2024 and 2025. None of the PDFs goes into git.
+- [ ] **Step 3: the hybrid capital is no minority** (a fix of the shared base, found on Alm. Brand)
 
-- [ ] **Step 4: run**
+The base takes a difference between total equity and `EquityAttributableToOwnersOfParent`, with no minorities tagged, for minorities nobody tagged, and leaves a gap. At Alm. Brand that difference is its hybrid capital (397 million in 2023 and in 2024; spec, A: the tag is already without it). Until this step, `test_alm_brand_figures` fails on `insurer_roe` with `insufficient_history:minorities_bs@2023`, and the book value per share is a gap too. When the difference is the recorded `hybrid_capital` there are no minorities; any other difference stays the gap it was. It goes in `metrics/equity.py`, so banks get it too.
 
-Run: `VALOR_REQUIRE_ESEF_GOLDEN=1 $T tests/test_insurer_golden.py` — expected: `7 passed`, none skipped (on the trial copy, which lacked the base's subtraction of `IntangibleAssetsAndGoodwill`, the tangible book value of Alm. Brand was the one failure; it passed with that rule simulated). Without the fixtures every test is skipped, or fails with that variable.
+Run: `$T tests/test_equity.py -k hybrid_capital_explains` — expected: `2 failed, 2 passed` before the change.
 
-- [ ] **Step 5: mutation rows** (`--task ins-13`; only with the fixtures in place, a skipped test kills nothing)
+Modify `src/valor/metrics/equity.py`:
+
+```diff
+@@ -15,7 +15,7 @@ from typing import Any
+ from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
+ from valor.metrics import blocks
+ from valor.metrics import market as mk
+-from valor.model import NOT_TAGGED, Status
++from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Status
+ from valor.numbers import same_value, tolerance
+ from valor.stakes import DISPUTED, INTANGIBLES_TOTAL
+ 
+@@ -40,7 +40,14 @@ def owners_equity(g: Grid, y: int) -> Val:
+     the whole of the owners' part; it only says that minorities no tag gives are not zero."""
+     name = f"owners_equity@{y}"
+     total = g.v("total_equity", y)
+-    if g.v("minorities_bs", y).reason == NOT_TAGGED:
++    untagged = g.v("minorities_bs", y).reason
++    if untagged in (NOT_TAGGED, NO_FILING_FOR_YEAR):
++        attrib = g.v("equity_attrib", y)
++        if total.value is not None and attrib.value is not None and not same_value(total.value, attrib.value):
++            hybrid = blocks.recorded(g, "hybrid_capital", y, HYBRID_CAPITAL_GAP)
++            if hybrid.value is not None and same_value(total.value - attrib.value, hybrid.value):
++                return calc(name, lambda whole, _: whole, total, hybrid)  # it is the hybrid, not minorities
++    if untagged == NOT_TAGGED:
+         attrib = g.v("equity_attrib", y)
+         if total.value is not None and attrib.value is None and attrib.reason != NOT_TAGGED:
+             return calc(name, lambda whole, _: whole, total, attrib)  # nothing to set the total against
+```
+
+- [ ] **Step 4: write the sources** — append to `tests/golden/esef/SOURCES.md`, under a heading `## Insurers (tests/test_insurer_golden.py)`, the reports read (title, address on the company's site, date of download) and the two page tables of «Acceptance figures and where they come from» of this plan. The reports: Línea Directa, integrated annual report 2025 and its SFCR 2025, integrated annual report 2023 and 2022 (Spanish); Alm. Brand, annual reports 2024 and 2025. None of the PDFs goes into git.
+
+- [ ] **Step 5: run**
+
+Run: `VALOR_REQUIRE_ESEF_GOLDEN=1 $T tests/test_insurer_golden.py tests/test_equity.py tests/test_insurer_equity.py && .venv/bin/ruff check src tests` — expected: `62 passed`, `All checks passed!`. Without the fixtures the golden tests are skipped, or fail with that variable.
+
+- [ ] **Step 6: mutation rows** (`--task ins-13`; with the fixtures in place, a skipped test kills nothing)
 
 ```toml
+[[mutation]]
+task = "ins-13"
+file = "src/valor/metrics/equity.py"
+old = "if hybrid.value is not None and same_value(total.value - attrib.value, hybrid.value):"
+new = "if False:"
+tests = ["tests/test_equity.py"]
+note = "the hybrid capital outside the owners' equity is no minority"
+
 [[mutation]]
 task = "ins-13"
 file = "src/valor/cli.py"
@@ -6123,10 +6202,10 @@ tests = ["tests/test_insurer_golden.py"]
 note = "report-tables of an insurer drops the lines of sales"
 ```
 
-- [ ] **Step 6: commit**
+- [ ] **Step 7: commit**
 
 ```bash
-git add tests/test_insurer_golden.py tools/mutations.toml tests/golden/esef
+git add src/valor/metrics/equity.py tests/test_equity.py tests/test_insurer_golden.py tools/mutations.toml tests/golden/esef
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "test: acceptance figures of the insurers on frozen filings"
 ```
