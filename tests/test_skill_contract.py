@@ -644,8 +644,12 @@ def test_the_skill_teaches_the_sum_of_the_parts():
     assert PARTS_HEADING.search(note)
     research = (SKILL / "references" / "research.md").read_text(encoding="utf-8")
     assert "`partes.valoracion`" in research
-    # the template has no hole for the captive finance judgement, and with parts the delivery asks for it
-    assert "limite.financiera_cautiva=" not in note and "[juicio: limite.financiera_cautiva=" in guide
+    # both judgements have their slot inside the subsection of the parts, so they go away with it
+    subsection = note.split("### Las partes y lo que paga el precio")[1].split("\n### ")[0]
+    for key in ("partes.valoracion", "limite.financiera_cautiva"):
+        assert f"[juicio: {key}=<<" in subsection, key
+        assert note.count(f"[juicio: {key}=") == 1, key
+    assert "[juicio: limite.financiera_cautiva=" in guide and "no hole" not in guide
     for command in ("valor group-part", "valor gaps", "valor report-tables"):
         assert command in guide, command
     for found in parts.LINES.values():  # where a stake or a property is in the balance sheet

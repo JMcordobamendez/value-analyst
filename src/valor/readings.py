@@ -10,17 +10,29 @@ lists it, and the interrogation asks one mandatory question about it. It takes e
 ``report-tables`` (no ``fetch``): the ASC 606 line of the tables says what was read, and a modified
 retrospective adoption becomes an event of the basis register, so that an average whose opening
 balance is on the old basis carries M.
+
+A change of ``perimeter`` (a merger, a purchase or a sale) of a bank or an insurer is read the same way. It
+has no method: it names the other company, a company may have several, and it cuts every total
+of its year from the year before and from the year after. It counts only while the company, or its candidate,
+is of a kind that takes it.
 """
 
 from __future__ import annotations
 
 import re
 import sqlite3
+import unicodedata
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Any
 
+from valor.breaks import PERIMETER
 from valor.citations import Source, verify
+from valor.documents import normalise_for_match
+from valor.kinds import record_kind
+from valor.kinds import spec as kind_spec
+from valor.realestate import kind_in
 from valor.store import Company, Store
 
 # The fiscal years an adoption can fall in (early adoption: 2017; a year that starts in 2018 and ends in
@@ -29,6 +41,7 @@ EVENTS = {"asc606": (2017, 2019), "ifrs15": (2017, 2019), "ifrs9": (2017, 2019)}
 # Which events a company may read, by its accounting standard: an IFRS filer has no ASC 606 to read.
 STANDARD_READINGS = {"us-gaap": ("asc606",), "ifrs-full": ("ifrs15", "ifrs9")}
 METHODS = ("full_retrospective", "modified_retrospective", "not_material")
+NO_METHOD = "none"  # what a reading of a change of perimeter stores: it has no method
 # What the quotation must say, by words (the engine reads no meaning: what the passage means in its
 # context, and whether it is the filer's own adoption, is the interrogation's to attack). It must name
 # the standard (a quotation of the lease standard backs nothing here), name the method, and not deny it
@@ -63,6 +76,14 @@ NOT_MATERIAL = re.compile(
     r"\bnot\s+(?:have\s+)?(?:a\s+)?(?:material|significant)\s+(?:effect|impact|change|adjustment|difference)"
     r"|\bno\s+(?:material|significant)\s+(?:effect|impact|change|adjustment|difference)"
     r"|\bnot\s+(?:be\s+)?materially\b|\b(?:was|were|is|are)\s+not\s+material\b|\bimmaterial\b", re.I)
+# What says nothing of which company it is: articles, the words that join a name, and legal forms, each as
+# its letters alone («S.A.» is ``sa``). A name needs a word more.
+NOT_A_NAME = frozenset(
+    "the an el la los las un una unos unas le les il lo gli der die das den dem ein eine os as um uma els "
+    "of and de del du des da do di y e et und "
+    "sa sau sad sl slu slne sc sca sccl scoop se spa srl sapa sarl sas sasu sgps ag kg kgaa gmbh nv bv plc "
+    "ltd limited inc incorporated corp corporation co company llc llp lp ab as asa aps oy oyj cv rl sab "
+    "sociedad societe societa sociedade anonima anonyme anonimo limitada limitee responsabilidad".split())
 DENIAL = re.compile(r"\b(?:not|no|never|neither|nor|without|unless|if|would|could)\b|n't", re.I)
 CLAUSE_END = re.compile(r"[.;:]")
 
@@ -114,48 +135,71 @@ class BasisReading:
     reason: str
     created_at: str
     removed_at: str | None = None
+    other_name: str | None = None  # of a change of perimeter: the other company or business
 
     @property
     def active(self) -> bool:
         return self.removed_at is None
 
+    def as_row(self) -> dict[str, Any]:
+        """Every field, as the command answers it and ``gaps`` lists it; ``name`` only where there is one."""
+        row = {k: v for k, v in self.__dict__.items() if k != "other_name"}
+        return row if self.other_name is None else {**row, "name": self.other_name}
+
     def as_entry(self) -> dict[str, Any]:
         """What the run file lists of it (``judgements.basis_readings``)."""
-        return {"id": self.id, "event": self.event, "first_fiscal_year": self.first_fiscal_year,
-                "method": self.method, "document": self.document, "section": self.section,
-                "quote": self.quote, "reason": self.reason}
+        entry = {"id": self.id, "event": self.event, "first_fiscal_year": self.first_fiscal_year,
+                 "method": self.method, "document": self.document, "section": self.section,
+                 "quote": self.quote, "reason": self.reason}
+        return entry if self.other_name is None else {**entry, "name": self.other_name}
 
 
 def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, event: str,
-                first_fiscal_year: int, method: str, document: str, section: str, quote: str,
-                reason: str, filed: str | None = None, now: datetime | None = None,
-                standard: str = "us-gaap") -> BasisReading:
-    """Record a reading after checking its quotation against the stored filing it cites."""
-    if event not in EVENTS:
-        raise ReadingError("usage", f"unknown event {event!r}: one of {', '.join(EVENTS)}")
-    if event not in STANDARD_READINGS.get(standard, ()):
-        raise ReadingError("reading_wrong_standard", f"{event} is not a change of {standard}: read one of "
-                           f"{', '.join(STANDARD_READINGS.get(standard, ())) or 'none'}")
-    if method not in METHODS:
-        raise ReadingError("usage", f"--method must be one of {', '.join(METHODS)}, not {method!r}")
-    low, high = EVENTS[event]
-    if not low <= first_fiscal_year <= high:
-        raise ReadingError("usage", f"{event} cannot be first applied in fiscal year {first_fiscal_year} "
-                                    f"(only {low} to {high})")
+                first_fiscal_year: int, document: str, section: str, quote: str, reason: str,
+                method: str | None = None, filed: str | None = None, now: datetime | None = None,
+                standard: str = "us-gaap", kind: str = "general",
+                name: str | None = None) -> BasisReading:
+    """Record a reading after checking its quotation against the stored filing it cites. A change of
+    standard has a ``method``; a change of ``perimeter`` has the ``name`` of the other company instead, and
+    only a company of a ``kind`` that takes it records one."""
+    if event == PERIMETER:
+        name = _perimeter_name(kind, name, method, quote)
+        method = NO_METHOD
+    else:
+        if event not in EVENTS:
+            raise ReadingError("usage", f"unknown event {event!r}: one of {', '.join([*EVENTS, PERIMETER])}")
+        if name is not None:
+            raise ReadingError("usage", "--name is of a reading of the perimeter alone")
+        if event not in STANDARD_READINGS.get(standard, ()):
+            raise ReadingError("reading_wrong_standard", f"{event} is not a change of {standard}: read one "
+                               f"of {', '.join(STANDARD_READINGS.get(standard, ())) or 'none'}")
+        if method not in METHODS:
+            raise ReadingError("usage", f"--method must be one of {', '.join(METHODS)}, not {method!r}")
+        low, high = EVENTS[event]
+        if not low <= first_fiscal_year <= high:
+            raise ReadingError("usage", f"{event} cannot be first applied in fiscal year "
+                                        f"{first_fiscal_year} (only {low} to {high})")
     if not reason.strip() or not section.strip():
         raise ReadingError("usage", "a reading needs the section it was read in and a justification")
-    if not STANDARDS[event].search(quote):
-        raise ReadingError("reading_quote_standard", f"the quotation does not name {STANDARD_NAMES[event]}: "
-                           "quote the sentence that says which standard it is about")
-    if not names_method(quote, method, event):
-        raise ReadingError("reading_quote_method", f"the quotation does not say {method.replace('_', ' ')}, "
-                                                   "or it denies it: quote the sentence of the filing "
-                                                   "that names the method the company used")
+    if event != PERIMETER:
+        if not STANDARDS[event].search(quote):
+            raise ReadingError("reading_quote_standard", f"the quotation does not name "
+                               f"{STANDARD_NAMES[event]}: quote the sentence that says which standard it is "
+                               "about")
+        if not names_method(quote, method, event):
+            raise ReadingError("reading_quote_method",
+                               f"the quotation does not say {method.replace('_', ' ')}, or it denies it: "
+                               "quote the sentence of the filing that names the method the company used")
     source = sources.get(document)
     if source is None or source.kind == "web":
         raise ReadingError("reading_unknown_document", f"{document!r} is not a filing stored for this "
                                                        "company: cite the filing the policy is in")
-    if not _filed_in_time(filed, first_fiscal_year):
+    if event == PERIMETER:
+        if not _filed_since(filed, first_fiscal_year):
+            raise ReadingError("reading_filing_year", f"{document} was filed {filed or '(no date)'}: "
+                               f"a change of perimeter of {first_fiscal_year} is cited from a filing that "
+                               f"reports it, one filed from June {first_fiscal_year} on")
+    elif not _filed_in_time(filed, first_fiscal_year):
         raise ReadingError("reading_filing_year", f"{document} was filed {filed or '(no date)'}: cite the "
                            f"filing of fiscal year {first_fiscal_year} (the adoption) or the next, filed "
                            f"between June {first_fiscal_year} and June {first_fiscal_year + 2}")
@@ -165,16 +209,63 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     try:
         with store.transaction() as db:
+            if taken := _taken(store, company_id, event, first_fiscal_year, name):
+                of = f"{event} of {taken.other_name!r}" if taken.other_name else event
+                raise ReadingError("reading_exists", f"there is already a reading of {of} in "
+                                   f"{taken.first_fiscal_year} for this company: remove it first (`valor "
+                                   f"basis-reading remove {taken.id}`)")
             cur = db.execute(
                 """INSERT INTO basis_reading (company_id, event, first_fiscal_year, method, document,
-                       section, quote, reason, created_at) VALUES (?,?,?,?,?,?,?,?,?)""",
+                       section, quote, reason, created_at, other_name) VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (company_id, event, first_fiscal_year, method, document, section.strip(),
-                 " ".join(quote.split()), reason.strip(), stamp))
-    except sqlite3.IntegrityError as exc:
+                 " ".join(quote.split()), reason.strip(), stamp, name))
+    except sqlite3.IntegrityError as exc:  # another process wrote it since
         raise ReadingError("reading_exists", f"there is already a reading of {event} for this company: "
                                              "remove it first (`valor basis-reading remove <id>`)") from exc
     assert cur.lastrowid is not None
     return get_reading(store, cur.lastrowid)
+
+
+def _perimeter_name(kind: str, name: str | None, method: str | None, quote: str) -> str:
+    """The name of the other company or business, once the reading of a change of perimeter may be made."""
+    if not kind_spec(kind).takes_perimeter:
+        raise ReadingError("reading_wrong_kind", "a change of perimeter is read for a bank or an insurer: "
+                           "this company is neither")
+    name = " ".join((name or "").split())
+    if not name or method is not None:
+        raise ReadingError("usage", "a reading of the perimeter has --name (the other company or business) "
+                                    "and no --method")
+    if not _is_a_name(name):
+        raise ReadingError("reading_quote_name", f"{name!r} names no company: give the name of the other "
+                                                 "company or business, not an article, a letter or a legal "
+                                                 "form")
+    # whole words: «ING» is not named by «during», nor «M» by «M&G» or «Duero» by «España-Duero»
+    if not re.search(rf"(?<![\w&-]){re.escape(normalise_for_match(name))}(?![\w&-])",
+                     normalise_for_match(quote)):
+        raise ReadingError("reading_quote_name", f"the quotation does not name {name!r}: quote the sentence "
+                                                 "that says what was merged, bought or sold")
+    return name
+
+
+def _is_a_name(name: str) -> bool:
+    """Has it a word of two letters or more that is no article and no legal form?"""
+    plain = unicodedata.normalize("NFD", name.casefold())  # an accent is then a mark apart, and no letter
+    words = ("".join(c for c in word if c.isalpha()) for word in plain.split())
+    return any(len(word) >= 2 and word not in NOT_A_NAME for word in words)
+
+
+def _taken(store: Store, company_id: str, event: str, year: int, name: str | None) -> BasisReading | None:
+    """The reading in force that a new one would repeat: of its event or, for the perimeter, of the same year
+    and name in any letters (the index of the store folds only those without an accent)."""
+    for r in readings_for(store, company_id):
+        same = r.first_fiscal_year == year and _folded(r.other_name) == _folded(name)
+        if r.event == event and (event != PERIMETER or same):
+            return r
+    return None
+
+
+def _folded(name: str | None) -> str:
+    return unicodedata.normalize("NFC", (name or "").casefold())
 
 
 def _filed_in_time(filed: str | None, first_fiscal_year: int) -> bool:
@@ -185,6 +276,25 @@ def _filed_in_time(filed: str | None, first_fiscal_year: int) -> bool:
     except ValueError:
         return False
     return date(first_fiscal_year, 6, 1) <= day <= date(first_fiscal_year + 2, 6, 30)
+
+
+def _filed_since(filed: str | None, first_fiscal_year: int) -> bool:
+    """Any later filing may tell of a merger of years before, and the series of filings starts late: only a
+    filing from before the year could have happened is refused."""
+    try:
+        day = date.fromisoformat(filed or "")
+    except ValueError:
+        return False
+    return day >= date(first_fiscal_year, 6, 1)
+
+
+def by_event(entries: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The readings in force as the run keeps them: one per event, and for the perimeter, which a company
+    may have several of, the list of them."""
+    out: dict[str, Any] = {e["event"]: e for e in entries if e["event"] != PERIMETER}
+    if perimeters := [e for e in entries if e["event"] == PERIMETER]:
+        out[PERIMETER] = perimeters
+    return out
 
 
 def get_reading(store: Store, reading_id: int) -> BasisReading:
@@ -216,17 +326,35 @@ def basis_events_of(readings: list[BasisReading]) -> list[dict[str, Any]]:
     """The events of the basis register a set of readings adds: an adoption by the modified method
     adjusted the opening balances of its first year, so the average of that year and the one before
     straddles the change. The full method restated the comparatives and adds none here (the restated
-    values come from the later filing, marked R); no material effect adds none."""
-    return [{"id": r.event, "first_fiscal_year": r.first_fiscal_year, "lines": list(EVENT_LINES[r.event]),
-             "evidence": f"basis reading {r.id}: {r.document}, {r.section}"}
-            for r in readings if r.active and r.method == "modified_retrospective"]
+    values come from the later filing, marked R); no material effect adds none. A change of perimeter adds an
+    event that cuts every total (``valor.breaks``)."""
+    out = []
+    for r in readings:
+        evidence = f"basis reading {r.id}: {r.document}, {r.section}"
+        if r.active and r.event == PERIMETER:
+            out.append({"id": PERIMETER, "first_fiscal_year": r.first_fiscal_year, "lines": [], "cut": True,
+                        "every_total": True, "evidence": evidence})
+        elif r.active and r.method == "modified_retrospective":
+            out.append({"id": r.event, "first_fiscal_year": r.first_fiscal_year,
+                        "lines": list(EVENT_LINES[r.event]), "evidence": evidence})
+    return out
+
+
+def that_count(company: Company, readings: list[BasisReading]) -> list[BasisReading]:
+    """The readings that count for the company as it is now: one of the perimeter stays recorded, and cuts
+    nothing, when the company or its candidate is no longer of a kind that takes it."""
+    kind = kind_in(company)
+    takes = kind_spec(record_kind(kind.kind, kind.candidate)).takes_perimeter
+    return [r for r in readings if takes or r.event != PERIMETER]
 
 
 def with_readings(company: Company, readings: list[BasisReading]) -> Company:
     """The company with the events of its readings added to its basis register (an event the tags
     already showed is not added twice)."""
+    readings = that_count(company, readings)
     detail = dict(company.detail or {})
     events = list(detail.get("basis_events", ()))
     known = {e["id"] for e in events}
-    events += [e for e in basis_events_of(readings) if e["id"] not in known]
+    events += [e for e in basis_events_of(readings)
+               if e["id"] == PERIMETER or e["id"] not in known]  # two mergers are two breaks
     return replace(company, detail={**detail, "basis_events": events})

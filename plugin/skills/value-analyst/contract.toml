@@ -50,7 +50,7 @@ errors = ["override", "not_fetched", "usage", "ambiguous"]
 
 [commands.basis-reading]
 reads = ["id", "next"]
-errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
+errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "reading_wrong_kind", "reading_quote_name", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
 modules = ["readings.py", "citations.py"]
 
 [commands.share-count]
@@ -65,7 +65,7 @@ modules = ["owncash.py"]
 
 [commands.printed-measure]
 reads = ["id", "next"]
-# only when the page and the tagged accounts disagree, or a term of the FFO looks wrong
+# only when the page and the tagged accounts disagree, a term of the FFO looks wrong or a minus was not read
 optional_reads = ["checks", "warnings"]
 errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
 modules = ["printed.py"]
@@ -74,15 +74,16 @@ modules = ["printed.py"]
 reads = ["id", "fiscal_year", "name", "value", "amounts", "next"]
 errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_not_for_kind",
           "parts_not_for_sec_filer", "group_part_negative", "group_part_definition_not_text",
-          "group_part_pdf_of_another_company", "ambiguous", "not_fetched",
+          "group_part_pdf_of_another_company", "group_part_from_financial", "ambiguous", "not_fetched",
+          "bank_check_pending", "insurer_check_pending",
           "kind_undecided", "group_part_exists", "group_part_not_found", "group_part_year_not_stored",
           "group_part_currency", "group_part_date_not_close", "group_part_figures_disagree",
-          "group_part_value_in_use", "group_part_too_large", "page_unreadable", "page_no_text_layer",
+          "group_part_value_in_use", "group_part_too_large", "group_part_price_currency", "page_unreadable", "page_no_text_layer",
           "page_quote_not_on_page", "page_figure_not_quoted", "stale_data", "shares_under_two_names",
           "group_part_shares_against_stake", "group_part_from_not_stored", "group_part_from_other_date",
           "group_part_from_other_currency",
           "group_part_settled_without_group", "group_part_settled_by_other_company"]
-modules = ["parts.py", "pagequote.py"]
+modules = ["parts.py", "pagequote.py", "kinds.py"]
 
 [commands.quote]
 reads = ["quote.status", "quote.detail.reason", "hint"]
@@ -135,7 +136,8 @@ modules = ["printrefs.py"]
 
 [commands.render-note]
 reads = ["references_rendered", "tables_inserted", "issues", "issues.code", "issues.line", "issues.text"]
-errors = ["render_failed", "io"]
+errors = ["bank_check_pending", "insurer_check_pending", "render_failed", "io"]
+modules = ["kinds.py"]
 
 [commands.check-note]
 reads = ["ok", "findings", "findings.rule", "findings.code", "findings.line", "findings.token", "warnings", "external_unregistered", "check"]
@@ -168,8 +170,8 @@ modules = ["interrogation.py"]
 
 [commands.render-pdf]
 reads = ["pdf", "pages", "landscape_pages", "tables"]
-errors = ["note_not_checked", "note_changed_since_check", "run_changed_since_check", "output_not_ours", "output_is_note", "empty_note", "note_without_report", "note_without_summary", "reserved_marker", "table_in_comment", "unclosed_comment", "template_version_unknown", "io"]
-modules = ["pdfreport.py"]
+errors = ["bank_check_pending", "insurer_check_pending", "note_not_checked", "note_changed_since_check", "run_changed_since_check", "output_not_ours", "output_is_note", "empty_note", "note_without_report", "note_without_summary", "reserved_marker", "table_in_comment", "unclosed_comment", "template_version_unknown", "io"]
+modules = ["kinds.py", "pdfreport.py"]
 
 [commands.check-pdf]
 reads = ["ok", "pages", "findings", "findings.code", "findings.message", "check"]
@@ -219,11 +221,12 @@ modules = ["pdf/text.py"]
 [commands.check-delivery]
 reads = ["ok", "notes", "findings", "findings.code", "findings.message"]
 optional_reads = ["findings.cause"]  # only on interrogation_not_held: the code of the record's rule
-errors = ["not_deliverable", "io", "run_file", "internal", "template_version_unknown"]
+errors = ["bank_check_pending", "insurer_check_pending", "not_deliverable", "io", "run_file", "internal", "template_version_unknown"]
 
 # The codes of the findings and problems the skill branches on, by the command that reports them (each in
 # the `findings[].code`, `issues[].code` or `problems[].code` of that command's answer), and the modules that
 # define them. A code the engine gains later is one word in `codes`.
+modules = ["kinds.py"]
 
 [findings.render-note]
 modules = ["notes.py", "references.py"]
@@ -231,7 +234,7 @@ codes = ["reference_without_value", "unknown_reference", "unknown_table", "table
 
 [findings.check-note]
 modules = ["notecheck.py", "judgements.py", "citations.py", "passages.py"]
-codes = ["passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words", "parts_heading_missing", "judgement_lender_disagrees"]
+codes = ["passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words", "parts_heading_missing", "judgement_lender_disagrees", "judgement_missing"]
 
 [findings.interrogation]
 modules = ["interrogation.py", "verbatim.py"]
@@ -272,9 +275,10 @@ candidates = ["company.name", "company.isin", "company.standard", "company.curre
 # Added by Task 11 of Plan 7: the lines and the note the guide of ESEF and the share count names.
 esef = ["client_funds_assets", "client_funds_obligations", "stale_share_count", "official_count_older_than_annual"]
 
-# The chart lines the guide of the gaps names (Plan 10).
 # the answers of `valor group-part` and the lines of the balance sheet a part may be in
 parts = ["market", "appraised", "stated", "book", "consolidated", "associate", "financial", "property", "none", "material", "unknown", "noncurrent", "liquid", "current", "investment_property", "plant"]
+
+# The chart lines the guide of the gaps names (Plan 10).
 chart = ["other_current_financial_assets", "liquid_investments", "marketable_current"]
 
 # Added by Task 16 of Plan 9: the note of a year whose debt holds the leases and the second pair of the contrast.
