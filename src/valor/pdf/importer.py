@@ -276,9 +276,11 @@ INSURER_LABELS = (
     "provisiones técnicas", "technical provisions", "liabilities for insurance contracts",
     "passifs relatifs aux contrats d'assurance", "passività per contratti assicurativi")
 # a whole label, though it may be in the plural or the number of a footnote may stick to it, and never
-# «social insurance»: that is what an employer owes for its staff. «Reinsurance» before it is insurance too.
+# «social insurance» (what an employer owes for its staff) nor «self-insurance» (the risk a company keeps).
+# «Reinsurance» is insurance too.
 _INSURER_LABEL = re.compile(
-    rf"(?<![^\W\d_])(?<!social[ -])(?:re(?=insurance))?(?:{'|'.join(map(re.escape, INSURER_LABELS))})"
+    rf"(?<![^\W\d_])(?<!social[ -])(?<!self[ -])(?:re(?=insurance))?"
+    rf"(?:{'|'.join(map(re.escape, INSURER_LABELS))})"
     r"s?(?![^\W\d_])")
 _HOW_TO_SAY_SO = "`valor fetch <company> --kind general --kind-reason \"why\"`"
 

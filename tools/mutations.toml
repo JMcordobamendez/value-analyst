@@ -47290,8 +47290,8 @@ note = "a refused recheck is not asked for"
 [[mutation]]
 task = "ins-4"
 file = "src/valor/pdf/importer.py"
-old = '(?<!social[ -])(?:'
-new = '(?:'
+old = '(?<!social[ -])'
+new = ''
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "social insurance is no insurance"
 
@@ -47993,8 +47993,8 @@ note = "between two starts as frequent, the later one"
 [[mutation]]
 task = "ins-rr-e"
 file = "src/valor/pdf/importer.py"
-old = '(?:re(?=insurance))?(?:'
-new = '(?:'
+old = '(?:re(?=insurance))?'
+new = ''
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "reinsurance is insurance"
 
@@ -48053,3 +48053,11 @@ old = "        _take_out(ctx, company)\n        box[\"pdf\"]"
 new = "        pass\n        box[\"pdf\"]"
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "a fetch takes the figures of a refused report out"
+
+[[mutation]]
+task = "ins-rr-g"
+file = "src/valor/pdf/importer.py"
+old = '(?<!self[ -])'
+new = ''
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "self-insurance is no insurance"

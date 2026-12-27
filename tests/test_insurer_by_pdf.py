@@ -124,6 +124,7 @@ def test_the_last_statement_is_looked_at_two_pages_on_and_no_further(capsys, tmp
 @pytest.mark.parametrize("label", [
     "Social insurance liabilities", "Social-insurance liabilities",
     "Geotechnical provisions",  # «technical provisions» is the end of a longer word there
+    "Self-insurance liabilities", "Self insurance liabilities",  # what a company keeps of its own risk
     "Pasivos por seguros sociales", "Dettes d\u2019assurances sociales",
     "Verbindlichkeiten aus Sozialversicherung"])
 def test_social_security_is_no_insurance(capsys, tmp_path, label):
