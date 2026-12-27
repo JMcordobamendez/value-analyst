@@ -235,7 +235,7 @@ def financial_debt(g: Grid, y: int) -> Val:
     zero; so it is, whatever else is read, when the long-term debt shows in a concept no line reads
     (``unread_debt``), or when short-term borrowings are not read (``unread_short_debt``)."""
     name = f"financial_debt@{y}"
-    if g.real_estate or g.recorded(TOTAL_DEBT, y) is not None:
+    if not g.spec.tagged_debt or g.recorded(TOTAL_DEBT, y) is not None:
         return replace(recorded(g, TOTAL_DEBT, y, TOTAL_DEBT_NOT_RECORDED), name=name)
     if (unread := unread_debt(g, y) or unread_short_debt(g, y)) is not None:
         return missing(name, unread.reason)

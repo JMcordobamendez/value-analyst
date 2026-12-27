@@ -1,8 +1,23 @@
 """The registry of the kinds of company (``valor.kinds``): every kind answers every question."""
 
+import ast
+from datetime import date
+from pathlib import Path
+
 import pytest
+import realestate_support as support
+from metric_support import facts_of
 
 from valor import kinds
+from valor.analysis import AnalysisError
+from valor.calc import Grid
+from valor.compare import Entry, compare
+from valor.keyfigures import FIRST_PAGES, key_rows
+from valor.metrics.real_estate import recorded_figures, rule_out_lines
+from valor.realestate import Kind
+from valor.reasons import explain
+from valor.report import _kind_rows
+from valor.store import Company
 
 
 def test_every_kind_the_engine_knows_has_its_entry():
@@ -48,3 +63,108 @@ def test_a_candidate_records_as_the_kind_it_waits_for():
     ("general", {"kind": "bank"}, False), ("general", {"kind": "insurer"}, False)])
 def test_the_property_figures_are_kept_for_a_property_business_only(kind, candidate, kept):
     assert kinds.keeps_property_signs(kind, candidate) is kept
+
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "valor"
+NAMES = {"GENERAL", "PROPERTY_OWNER", "DEVELOPER", "HOLDING", "BANK", "INSURER", "BUSINESSES", "FINANCIAL"}
+WORDS = {"general", "property_owner", "developer", "bank", "insurer"}
+# the modules that are the rules of the kinds themselves
+OWN = ("kinds.py", "realestate.py", "esef/scope.py")
+# a rule of one business alone, which no field of the registry stands for
+ALLOWED = {("metrics/ffo.py", 'g.kind.kind == "property_owner"'),
+           ("metrics/real_estate.py", 'g.kind.kind != "property_owner"')}
+
+
+def compared(source: str) -> list[str]:
+    """The comparisons of ``source`` that name a kind."""
+    def names_a_kind(node):
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return any(map(names_a_kind, node.elts))
+        if isinstance(node, ast.Name):
+            return node.id in NAMES
+        if isinstance(node, ast.Attribute):
+            return node.attr in NAMES
+        return isinstance(node, ast.Constant) and node.value in WORDS
+
+    return [ast.get_source_segment(source, node) for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.Compare) and any(map(names_a_kind, [node.left, *node.comparators]))]
+
+
+def test_no_module_compares_a_kind_on_its_own():
+    found = {(path.relative_to(SRC).as_posix(), segment)
+             for path in SRC.rglob("*.py") if path.relative_to(SRC).as_posix() not in OWN
+             for segment in compared(path.read_text(encoding="utf-8"))}
+    # a module of an allowance that is not there (metrics/ffo.py, before its branch is merged) asks nothing
+    allowed = {(path, segment) for path, segment in ALLOWED if (SRC / path).exists()}
+    assert found == allowed, f"ask a field of valor.kinds.spec(kind) instead: {sorted(found ^ allowed)}"
+
+
+@pytest.mark.parametrize("source", ["x = kind.kind != GENERAL", 'x = kind == "general"',
+                                    "x = kind in realestate.BUSINESSES", 'x = kind not in ("bank", other)',
+                                    "x = found.kind == kinds.INSURER"])
+def test_the_scan_sees_each_way_a_kind_is_compared(source):
+    assert compared(source) == [source.removeprefix("x = ")]
+
+
+def of(kind):
+    return Kind(kind, None, None, {}, None)
+
+
+def company(name, kind):
+    return Company(f"lei:{name}", name, detail={"kind": of(kind).as_dict()})
+
+
+def test_the_grid_answers_with_the_entry_of_its_kind():
+    assert Grid([]).spec is kinds.spec("general")
+    assert Grid([], kind=of("bank")).spec is kinds.spec("bank")
+
+
+@pytest.mark.parametrize(("kind", "plural"), [("bank", "bancos"), ("insurer", "aseguradoras"),
+                                              ("developer", "empresas inmobiliarias")])
+def test_compare_refuses_a_company_of_another_kind_by_its_name(kind, plural):
+    entries = [Entry(company("Uno", "general"), [], None, None), Entry(company("Dos", kind), [], None, None)]
+    with pytest.raises(AnalysisError) as refused:
+        compare(entries, [], today=date(2026, 12, 27))
+    assert refused.value.code == "kind_not_comparable"
+    assert str(refused.value) == f"`valor compare` no compara todavía {plural}: Dos"
+
+
+def test_compare_names_each_kind_once():
+    entries = [Entry(company(name, kind), [], None, None)
+               for name, kind in (("A", "bank"), ("B", "property_owner"), ("C", "developer"), ("D", "bank"))]
+    with pytest.raises(AnalysisError) as refused:
+        compare(entries, [], today=date(2026, 12, 27))
+    assert str(refused.value) == ("`valor compare` no compara todavía bancos ni empresas inmobiliarias: "
+                                  "A, B, C, D")
+
+
+def test_the_ficha_names_a_bank():
+    assert _kind_rows(of("bank")) == [["Tipo de empresa", "banco"]]
+    assert _kind_rows(of("general")) == []
+
+
+def test_the_first_page_is_chosen_by_the_block_of_the_analysis(monkeypatch):
+    assert set(FIRST_PAGES) == {"real_estate"}
+    monkeypatch.setitem(FIRST_PAGES, "bank", lambda analysis, money, ratio, shares: ["the bank's page"])
+    assert key_rows({"bank": {"rows": 1}}) == ["the bank's page"]
+
+
+def test_a_rule_table_rules_its_own_measures_with_its_own_reason():
+    lines = {name: {"current": {"value": "1"}, "change": {"value": "2"}} for name in ("ebit", "capex", "fcf")}
+    table = kinds.RuleOut(frozenset({"capex"}), "kind_rule")
+    rule_out_lines(lines, table)
+    assert lines["capex"]["current"]["reason"] == "kind_rule" and lines["fcf"]["current"] == {"value": "1"}
+
+
+def test_an_open_kind_with_a_block_of_its_own_says_what_it_rules_out_and_has_its_first_page():
+    for key, entry in kinds.SPECS.items():
+        if entry.block and key not in kinds.NOT_READY:
+            assert entry.rule_out and entry.rule_out.measures and explain(entry.rule_out.reason), key
+            assert entry.block in FIRST_PAGES, key
+
+
+def test_a_property_company_reads_every_recorded_measure_and_a_general_one_its_debt():
+    held = support.printed(support.entry("ltv", 2025, value="0.315"), support.entry("total_debt", 2025, 9))
+    for kind, listed in ((support.OWNER, ["ltv", "total_debt"]), (support.GENERAL, ["total_debt"])):
+        g = Grid(facts_of({}, years=(2025,)), kind=kind, printed=held)
+        assert sorted(recorded_figures(g, held, [2025])) == listed, kind.kind

@@ -413,14 +413,20 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     return rows
 
 
+# a kind with a first page of its own: the key of its block in the analysis -> the rows of that page
+FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estate_rows}
+
+
 def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,
              ratio: Callable[[Any], str] | None = None,
              shares: Callable[[Any], str] | None = None) -> list[Choice]:
-    """The rows of the key-figures table, in order, each one chosen from its measures. A property company
-    has a first page of its own, whose footnotes need ``money``, ``ratio`` and ``shares``."""
-    if analysis.get("real_estate"):
-        return real_estate_rows(analysis, money or (lambda cell: str(cell["value"])),
-                                ratio or (lambda value: f"{value}x"), shares or str)
+    """The rows of the key-figures table, in order, each one chosen from its measures. A company of some
+    kinds has a first page of its own (``FIRST_PAGES``), whose footnotes need ``money``, ``ratio`` and
+    ``shares``."""
+    for block, rows in FIRST_PAGES.items():
+        if analysis.get(block):
+            return rows(analysis, money or (lambda cell: str(cell["value"])),
+                        ratio or (lambda value: f"{value}x"), shares or str)
     last = str(analysis["latest_balance"]["fiscal_year"])
     series, avg = analysis.get("series") or {}, analysis.get("averages") or {}
     yields = (analysis.get("market") or {}).get("yields") or {}

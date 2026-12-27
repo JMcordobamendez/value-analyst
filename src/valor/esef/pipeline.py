@@ -32,7 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from valor import realestate, stakes
+from valor import kinds, realestate, stakes
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
@@ -235,7 +235,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                ) -> EsefFetchReport:
     reports_read = [chosen[end].report for end in window]
     # decided from the plain facts: only a property company reads the restated balances
-    restates = kind.kind != realestate.GENERAL
+    restates = kinds.spec(kind.kind).restates
     raw = restated.merged(reports_read) if restates else [f for r in reports_read for f in r.facts]
     evidence: dict[str, dict[str, Any]] = {}
     documents = 0
@@ -309,9 +309,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     if unread:
         notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")
     # A general company with nothing to say keeps the detail it had before there were kinds.
-    said = kind.kind != realestate.GENERAL or kind.candidate is not None or kind.set_by_hand is not None
-    signs = kind.kind != realestate.GENERAL or (
-        kind.candidate is not None and kind.candidate.get("kind") != stakes.HOLDING)
+    said = not kinds.spec(kind.kind).plain or kind.candidate is not None or kind.set_by_hand is not None
+    signs = kinds.keeps_property_signs(kind.kind, kind.candidate)
     if moved is not None:
         # a candidate of ``also`` alone leaves the kind taken: only the second business is open
         open_now = "kind" in (kind.candidate or {})

@@ -24,7 +24,7 @@ from urllib.parse import unquote, urlsplit
 
 import valor.fx as fx
 import valor.quote as market
-from valor import __version__, discontinued, parts, realestate
+from valor import __version__, discontinued, kinds, parts, realestate
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
@@ -107,7 +107,7 @@ from valor.printed import (
 )
 from valor.printrefs import name_problem, same_name
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
-from valor.realestate import GENERAL, Kind, KindError, kind_in
+from valor.realestate import Kind, KindError, kind_in
 from valor.reasons import kind_candidate_sentence
 from valor.redact import redact
 from valor.references import build_references
@@ -916,7 +916,7 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         year = latest[0]  # ``(fiscal year, period end)``
         held = grid.v("associates_investments", year).value
         lines = {**({"associates_investments": str(held)} if held else {}), **signs.get(str(year), {})}
-    if lines and not parts.sec_filer(company) and realestate.kind_in(company).kind == realestate.GENERAL:
+    if lines and not parts.sec_filer(company) and kinds.spec(realestate.kind_in(company).kind).has_parts:
         of_parts["may_hold_a_part"] = lines
     if recorded := parts.group_parts_for(ctx.store, company.company_id):
         of_parts["group_parts"] = [p.as_entry() for p in recorded]
@@ -1808,7 +1808,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     owns = own_cash_for(ctx.store, company.company_id)  # the main company's, not a peer's
     records = printed_measures_for(ctx.store, company.company_id, include_removed=True)
     # any company but a property one can quote its debt and its leases alone
-    printed = [r for r in records if r.active and (kind.kind != GENERAL or r.measure in GENERAL_MEASURES)]
+    every = kinds.spec(kind.kind).all_records
+    printed = [r for r in records if r.active and (every or r.measure in GENERAL_MEASURES)]
     theirs = [(sub.name, r) for sub in subsidiaries
               for r in printed_measures_for(ctx.store, sub.company_id, include_removed=True)
               if r.measure in GENERAL_MEASURES]
@@ -1862,7 +1863,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                                 *({**_measure_judgement(r), "company": name} for name, r in their_printed)],
                             "group_parts": [{**_part_judgement(r, lender), "lender": block["lender"]}
                                             for r in group_parts]},
-                kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,
+                kind=kind.as_dict() if not kinds.spec(kind.kind).plain or kind.set_by_hand else None,
                 removed_measures=[
                     *(_measure_judgement(r) for r in records if r not in printed),
                     *({**_measure_judgement(r), "company": name} for name, r in theirs
@@ -2282,7 +2283,7 @@ def cmd_pdf_text(config: Config, args: argparse.Namespace) -> None:
 def cmd_pdf_import(ctx: Context, args: argparse.Namespace) -> None:
     """A report's candidates (the JSON the skill wrote) into the store, and every PDF figure of its company
     assembled again: check 2 and check 3 cross reports, so the state of report N changes with report N+1."""
-    if args.kind in realestate.BUSINESSES:  # the property kinds need tagged figures a PDF has not
+    if args.kind in kinds.SPECS and not kinds.SPECS[args.kind].by_pdf:  # they need tagged figures
         raise CliError("kind_refused", "a PDF-only company is answered general, holding or auto")
     choice = realestate.choose(args.kind, None, args.kind_reason)  # a bad answer reads nothing
     if (args.listed_quote is None) != (args.listed_page is None):

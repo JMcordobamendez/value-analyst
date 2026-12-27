@@ -29,11 +29,12 @@ from valor.debtsigns import (
 )
 from valor.fx import FxBook
 from valor.integrity import check_integrity
+from valor.kinds import spec as kind_spec
 from valor.metrics import blocks, ratios
 from valor.metrics import market as mk
 from valor.metrics.blocks import DEBT_LINES
 from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
-from valor.metrics.real_estate import KIND_RULE, RULED_OUT, rule_out_lines
+from valor.metrics.real_estate import rule_out_lines
 from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
 from valor.realestate import Kind, kind_in
 from valor.store import Company, QuoteRow
@@ -476,6 +477,8 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
     ev_leases = (_interim(mk.ev_with_leases(grid, SYNTHETIC_YEAR, m)) if grid is not None
                  else missing("ev_with_leases", "no_interim_balance_sheet"))
 
+    ruled = kind_spec(kind_in(company).kind).rule_out
+
     def multiple(value: Any, ebit: Any) -> Any:
         if value <= 0:  # a negative multiple would read as a bargain
             raise NotMeaningful("denominator<=0:adjusted_ev")
@@ -486,12 +489,10 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
         "per_cap_ltm": calc("per_cap_ltm", lambda cap, profit: div(cap, profit, "net_profit_ltm"),
                             m.cap, ltm["net_profit_attrib"]),
         "adjusted_ev": ev,
-        "ev_ebit_ltm": (missing("ev_ebit_ltm", KIND_RULE, Status.NOT_MEANINGFUL)
-                        if kind_in(company).kind != "general" else
+        "ev_ebit_ltm": (missing("ev_ebit_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
                         _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev)),
         "ev_with_leases": ev_leases,
-        "fcf_yield_ltm": (missing("fcf_yield_ltm", KIND_RULE, Status.NOT_MEANINGFUL)
-                          if kind_in(company).kind != "general" else
+        "fcf_yield_ltm": (missing("fcf_yield_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
                           mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases))}
     price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
     return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(), **price,
@@ -524,7 +525,7 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     valued = [f for f in interim if f.period_start is not None and f.value is not None
               and "months" in f.detail]  # a figure that does not say its length cannot be placed
     if not valued:
-        note = NO_INTERIM if kind_in(company).kind == "general" else NO_INTERIM_STORED
+        note = NO_INTERIM if kind_spec(kind_in(company).kind).interim_from_filings else NO_INTERIM_STORED
         return {**head, "available": False, "note": note,
                 **({"xbrl_lag": lag, "warnings": _warnings(company, None)} if lag else {})}
     end = max(_day(f.period_end) for f in valued)
@@ -597,9 +598,10 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     ltm["fcf_before_split"] = calc("fcf_before_split[ltm]", lambda cfo, spent: cfo - spent,
                                    ltm["cfo"], ltm["capex"],
                                    detail=_sources_of(ltm["cfo"], ltm["capex"]))
-    if kind_in(company).kind != "general":
-        for name in RULED_OUT & ltm.keys():
-            ltm[name] = missing(name, KIND_RULE, Status.NOT_MEANINGFUL)
+    ruled = kind_spec(kind_in(company).kind).rule_out
+    if ruled is not None:
+        for name in ruled.measures & ltm.keys():
+            ltm[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL)
     last_year = {line: f for (line, year), f in annual_by.items() if year == last}
     records = (company.detail or {}).get("printed_measures") or {}
     grid = _balance(interim, end, chart, ytd, last_year, kind_in(company),
@@ -607,10 +609,10 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     market = market_ltm(company, quote, fx, today, grid, ltm)
     quarter = comparison(now_q, before_q)
     year_to_date = comparison(now_y, before_y) if ytd > QUARTER else None
-    if kind_in(company).kind != "general":
+    if ruled is not None:
         for block in (quarter, year_to_date):
             if block is not None:
-                rule_out_lines(block["lines"])
+                rule_out_lines(block["lines"], ruled)
     return {
         **head, "available": True,
         "report": {"period_end": end.isoformat(), "fiscal_year": report.fiscal_year,

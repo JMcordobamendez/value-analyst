@@ -20,11 +20,12 @@ from typing import Any
 
 from valor import stakes
 from valor.esef.report import fiscal_year_label
+from valor.kinds import DEVELOPER, GENERAL, PROPERTY_OWNER
 from valor.periods import is_annual_duration
 from valor.sec.facts import RawFact
 from valor.store import Company
 
-GENERAL, PROPERTY_OWNER, DEVELOPER, AUTO = "general", "property_owner", "developer", "auto"
+AUTO = "auto"
 BUSINESSES = (PROPERTY_OWNER, DEVELOPER)
 
 OWNER_SHARE = Decimal("0.50")  # owned from here: a property owner
