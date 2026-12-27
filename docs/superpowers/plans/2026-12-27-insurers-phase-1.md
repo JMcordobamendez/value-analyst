@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `valor` analyses a European non-life insurer that measures its contracts under the premium allocation approach (PAA), from its ESEF filing and figures recorded from the page: underwriting margin, float and its cost, past claims, equity, solvency, a first page and tables of its own, and three rules for its note. Delivered in two unions: **1a** (Tasks 1–13: the engine, with the kind closed outside the tests) and **1b** (Tasks 14–15: note rules, guide, template and auditors, which open it).
+**Goal:** `valor` analyses a European non-life insurer that measures its contracts under the premium allocation approach (PAA), from its ESEF filing and figures recorded from the page: underwriting margin, float and its cost, past claims, equity, solvency, a first page and tables of its own, and three rules for its note. Delivered in two unions: **1a** (Tasks 1–13, with Task 9 in two halves, 9a and 9b: the engine, with the kind closed outside the tests) and **1b** (Tasks 14–15: note rules, guide, template and auditors, which open it).
 
 **Architecture:** the shared base of banks and insurers gives the registry of kinds, the candidate mechanism, the check hook, the qualifiers, the breaks and the equity formulas. This plan adds two modules that only an insurer reaches (`valor/insurer.py`, what is read from the filings; `valor/metrics/insurer.py`, its formulas and its check), one for the note (`valor/insurernote.py`), 26 printed measures, and small branches, each behind `KindSpec.insurance` or `analysis["insurer"]`, in the report, the first page, Graham and the CLI. A company that is not an insurer does not change by one byte.
 
@@ -12,12 +12,14 @@
 
 ## How the code of this plan was obtained
 
-The diffs and files below are not sketches: they were written and run on a trial copy where the first version of the shared base plan had been applied, then split per task. The plan was then adjusted to the corrected base (`feat/banks`, commit `f7be934`); where a line below follows the corrected base and could not be run on the trial copy, the task says so. Each task was checked red (its tests over the code of the task before) and green. Two things follow:
+The diffs and files below are not sketches: they were written and run on a trial copy where the first version of the shared base plan had been applied, then split per task. The plan was then adjusted to the corrected base (`feat/banks`, commit `058ba40`); where a line below follows the corrected base and could not be run on the trial copy, the task says so. Each task was checked red (its tests over the code of the task before) and green. Two things follow:
 
 - Context lines and line numbers come from that trial copy, so a hunk may not apply with `git apply`: **apply it by hand; the `+` and `-` lines are what matters**. If the base already does what a hunk does, keep the base's code, keep the test, and say so in the report.
-- The golden fixtures (`tests/golden/esef/<NAME>/cache`) did not exist on the trial copy; Task 13 captures them.
+- **Hunks go by their meaning.** Lists that grow (`contract.toml`, `reasons.FAMILIES`, the catalogue, `TABLE_ORDER`, `breaks.PLANNED`, `judgements.KEYS`) are added to, never replaced: the bank plan and the FFO and sum-of-the-parts work write on the same lines. For `contract.toml` the tasks say in words what to add.
+- The integration branch of the FFO and the sum of the parts (`integ/ffo-sotp`, `f538229`) was compared with the hunks of `check-note`, `TABLE_ORDER` and the catalogue: it adds the codes `parts_heading_missing` and `judgement_lender_disagrees` to `check-note`, a second `judgement_wrong_kind` (for `partes.valoracion`) in `judgements.check`, and `sum_of_parts` to `TABLE_ORDER`; its only new measure, `total_leases`, is already in the count of 39. Nothing there changes a task.
+- The golden fixtures (`tests/golden/esef/<NAME>/cache`) did not exist in the repository when this was written; Task 13 captures them. Its tests were run over temporary fixtures made from local copies of the same filings, deleted afterwards.
 
-Every mutation row below (54) was run with `tools/mutate.py` on the trial copy and killed.
+Every mutation row below (80) was run with `tools/mutate.py` on the trial copy and killed.
 
 ## Before the first task
 
@@ -34,13 +36,32 @@ PYTHONPATH=$PWD/src .venv/bin/python -c "from valor.printed import catalogue; pr
 
 If the last one is not 39, something else added measures: the count in `tests/test_printed.py` (Task 3) is that number plus 26.
 
+**Cloud sessions.** Each task says whether a cloud session can do it: it has the repository and its committed caches, but not `tests/golden/pdf` (git-ignored) nor anything under `~/.cache`. No task reads either; only Task 13 needs the network.
+
 `$T` below is `PYTHONPATH=$PWD/src .venv/bin/python -m pytest -q --basetemp=$HOME/.cache/fin-test`. The machine is small: one test process at a time, and never the full suite inside a task (the controller runs it at the end of each union).
+
+## The base of Tasks 2, 3, 5 and 6
+
+Their text was corrected against the base as it is in code, not as its plan describes it. Until it is all in `main`, a session builds that base first, from `origin/claude/base-task-9` (it holds the base's `lane-a` and `lane-c`), by merging in this order:
+
+```bash
+git switch -c <your branch> origin/claude/base-task-9
+for b in origin/claude/base origin/claude/base-lane-b origin/claude/base-task-10 origin/claude/base-task-12 \
+         origin/main origin/claude/insurers-task-1 origin/claude/insurers-task-4; do
+  git merge --no-edit "$b"   # resolve before the next one
+done
+```
+
+Every conflict is in a list that several pieces add to: **keep both sides**. `tools/mutations.toml` is append-only (mind that each row keeps its own `[[mutation]]` header), and in `contract.toml` the list of errors of `commands.metrics` takes both. `main` here means the commit this branch was made from (`930e001`) or later.
+
+The tasks go in the order 2, 3, 5, 6, each on top of the one before: 5 needs 2 and 3, and 6 needs 5. Sessions that start them at once work on the same base and are merged in that order.
 
 ## Global Constraints
 
 From the spec and the house rules; every task carries them.
 
 - **A company that is not an insurer changes by not one byte** (`tests/test_report_baseline.py` and the real estate tests say so).
+- **Conflicts (the controller's rules, over the whole plan):** within one filing, two values that differ by more than their rounding leave the year without a figure; between filings the newest wins, with one basis per year (`filed.clean`); `combined_formulas` gives no ratio for a denominator of zero or less. They are applied to what the insurer code reads itself; the lines of the chart follow the engine, as for every company.
 - **What is missing is a gap with its reason in Spanish, never a zero. A figure in conflict counts as absent.** `absent` recorded with a page and a passage is an answer (zero where a sum needs it); a year not answered is a gap.
 - **Figures of the old standard (IFRS 4) and the balances of 1 January 2022 never enter a line of the new one.** No growth, mean or chart line crosses 2021/2022.
 - Until the last task, `valor fetch --kind insurer` answers `kind_not_ready` outside the tests (`kinds.NOT_READY`). Tests open it with `monkeypatch.setattr(kinds, "NOT_READY", frozenset())`.
@@ -57,10 +78,12 @@ From the spec and the house rules; every task carries them.
 Inputs the spec implies that are easy to get wrong. Each has its test in the task named.
 
 1. **A printed ratio that a formula reproduces with the wrong definition** (Tryg: with its own base only «costs only» fits, 80.31 %; without it «net on both sides» fits too, 80.28 %). Task 1, `test_tryg_the_reading_trap`; Task 7, the `proven` cases.
-2. **A solvency ratio of another date** (Mapfre prints September beside December). Task 3, `test_a_solvency_figure_is_that_of_the_close_of_the_year_and_of_no_other_date`; the refusal itself is the base's.
-3. **Fewer columns than comparable years** (`--years 2`): the mean margin and the worst year still cover every comparable year. Task 9, `test_fewer_columns_do_not_shorten_the_years_of_the_mean_margin`.
-4. **A figure in conflict where a zero would pass** (two filings, two values: discontinued operations, liabilities and assets held for sale, a tag). Tasks 1, 6 and 9, with their mutation rows.
+2. **A solvency figure of another perimeter, model or date beside the ratio of the first page** (Mapfre prints September beside December; a solo ratio beside a group requirement). Task 3 for the date; Task 10, the mixed-basis sentences; Task 11, the figure that stays in the table with its own words.
+3. **Fewer columns than comparable years** (`--years 2`): the mean margin and the worst year still cover every comparable year. Task 9a, `test_fewer_columns_do_not_shorten_the_years_of_the_mean_margin`.
+4. **A figure in conflict where a zero would pass** (two filings, two values: discontinued operations, liabilities and assets held for sale, a tag). Tasks 1, 6 and 9a, with their mutation rows.
 5. **Intangibles hidden in assets held for sale** (Alm. Brand 2024: 563 M DKK outside the tagged total). Task 10, `test_what_is_for_sale_is_said_beside_the_tangible_book_value`.
+6. **«No data» where the data is two tables away**: the sales rows of an insurer. Task 9b (rule table), Task 11 (income statement, growth, stability), Task 13 (the real tables of Línea Directa).
+7. **A sentence of the note that crosses 2021/2022 with a word that is not «primas» or «ratio»** (profit, return on equity, book value). Task 14, the thirteen sentences.
 
 ## Rulings needed
 
@@ -81,8 +104,18 @@ Each is decided in this plan the prudent way; say otherwise before the task name
 13. **Sentences that the spec does not word** (Tasks 10, 11): the one on minorities, the two under the first table (solvency without deferred taxes, unrealised gains), the one on intangibles held for sale, the lines «Ratio combinado AAAA: la cifra sale con…», the solvency ratio that does not add up and «… cuenta la cifra anotada, X millones de EUR; la etiqueta del informe dice Y.».
 14. **«Customers' deposits and loans, only when the filing has a bank tag»** (spec A) needs no code: a filing with a bank tag is refused first.
 15. **Tangible book value of Alm. Brand is 2.36 DKK a share**, as the shared base rules (its ruling 6: the tagged total of intangibles, 9,457 M DKK, is subtracted). The spec's gap is superseded. **The owner should know** that 563 M DKK more of intangibles sit inside assets held for sale (note 35, p. 155): without them it would be 2,986 M DKK, a fifth less. The report says so under the first page. To make it a gap instead whenever there are assets held for sale: one line in `equity.tangible_equity`'s caller.
-16. **Línea Directa takes 26 records for its first page, not 23** (the shared base records one `--absent` per year).
+16. **Línea Directa takes 27 records for its first page, not 23** (Task 13): the shared base records one `--absent` per year, and its service result is before reinsurance, so `reinsurance_result` is copied from the page (ruling 27).
 17. **A combined ratio recorded with `--denominator accounts` is believed**: for Tryg, net on both sides over the accounts' revenue reproduces 80.3 while the company divides by its own base. The arithmetic cannot catch a wrong `--denominator`; the auditors are told to ask.
+18. **A tagged zero of insurance assets stays unanswered** (Task 6): `InsuranceContractsIssuedThatAreAssets` = 0 in the filing does not answer `insurance_assets`; the float waits for the record (`--absent` with its page). Reason: one rule for every line, a figure in the float is a tag or a record that a person looked at, and a zero in a tag is how some tools fill a line that is not there. Cost: one more record for a company that has none, and a float gap until it is made.
+19. **A solo figure is the listed company's own**, never a subsidiary's: said in the scope of `solvency_ratio` (Task 3) and printed «perímetro individual, de <company>» (Task 10). Nothing in the engine can check it: the auditors do.
+20. **Every measure of a bank or an insurer is named in Spanish wherever a gap names it** (Task 5, `labels.measure_labels_es`, one source: the catalogue's `label_es`). The measures of the other companies keep printing as they did, ids included: changing them would change the report of companies that are not insurers.
+21. **`loss_ratio` and `expense_ratio` take the qualifiers of the combined ratio, none compulsory** (Task 3). Their sum is checked against the combined ratio only when the three are recorded and no part says a qualifier the combined ratio does not (Task 7); the tolerance is half a unit of the last digit of each of the three.
+22. **A solvency sentence only on the basis of the ratio of the first page** (Task 10): another perimeter, model or date, no sentence; the figure stays in the table, with its own words under it (Task 11).
+23. **2022 is kept and marked, not cut** (Task 11): a note under the table of the insurer, for every insurer with that column, says that IFRS 9 does not require it to be restated.
+24. **`judgement_wrong_kind` keeps its sentence byte for byte for a property company** (Task 14); only the key of another kind (`seguros.reservas`) gets a sentence that names its kind.
+25. **The sales of an insurer are dropped, not «sin dato»** (Tasks 9b, 11): the rows of sales, their growth, their counts and their lines in the income statement go by rule, with one note that points to the table of the insurer. The size in Graham says «Ingresos por seguro».
+26. **Words under the first page** (Task 10): what the mean margin, the combined ratio, «neto en los dos lados», the sign of the past claims and the solvency ratio mean, each only when its figure is there, with no verdict.
+27. **The sign of the reinsurance is read on the page** (controller, Task 5): where the service result is before reinsurance and no other tag proves the sign, `reinsurance_result` recorded with its sign and quotation is the proof and the figure is `S + C`; without it the gap asks for that figure (`reinsurance_sign_unproved`). Premiums ceded that a filing gives below zero are answered the same way: `reinsurance_expense` is only typed from the page, as a positive figure.
 
 ## What this plan assumes of the shared base
 
@@ -95,7 +128,7 @@ If one of these is not so, stop and report before writing the task.
 - `Grid.crossed(start, end, lines)` gives `restated_basis:<y>` or `accounting_break_<id>:<y>`; `Grid.average(..., across_perimeter=)`; `breaks.PERIMETER`, `breaks.PLANNED`; perimeter readings reach `Grid.events`, and `basis["readings"]["perimeter"]` is a list. A perimeter reading takes any report filed from June of its first year.
 - The base's window means do not look at breaks: what an insurer averages over several years (`margin_span`) calls `Grid.crossed` itself.
 - `metrics/equity.py`: `owners_equity`, `owners_profit`, `owners_profit_after_coupon`, `intangibles`, `tbv_per_share`, `price_tbv`, `per`, `payout`, `dividends`, `HYBRID_CAPITAL_GAP`, `SHARES_GAP`, `ONLY_DIVIDENDS`, and `grid_raw(company.detail)`, the `raw=` of a `Grid`.
-- Intangibles: the tagged total is subtracted when there is one; parts above it are the gap `intangibles_conflict`; with one line and no total, the note `intangibles_without_goodwill` or `intangibles_without_other`. A hybrid coupon below zero is `hybrid_coupon_negative`. These gaps reach a reader nested (`missing_input:intangibles@AAAA(...)`): compare them with `in`.
+- Intangibles: the tagged total is subtracted when there is one; parts above it by more than rounding (`parts - whole > 3 * tolerance(parts, whole)`) are the gap `intangibles_conflict`; with one line and no total, the note `intangibles_without_goodwill` or `intangibles_without_other`. A hybrid coupon below zero is `hybrid_coupon_negative`. These gaps reach a reader nested (`missing_input:intangibles@AAAA(...)`): compare them with `in`.
 - `FIRST_PAGES` in `keyfigures.py`, `judgement_keys` in `KindSpec`, the contract group `vocabulary.financials`, the section «Shared by banks and insurers» of `printed-measures.md`.
 
 ## Files
@@ -106,6 +139,7 @@ If one of these is not so, stop and report before writing the task.
 | `src/valor/metrics/insurer.py` (new) | every figure of an insurer, its block and its acceptance test |
 | `src/valor/insurernote.py` (new) | the three rules of `check-note` |
 | `src/valor/data/printed_measures.toml`, `printed.py` | 26 measures; the reinsurers' part |
+| `labels.py`, `reasons.py` | the Spanish name of every measure; the gaps of an insurer |
 | `esef/pipeline.py`, `realestate.py`, `calc.py`, `cli.py`, `kinds.py` | fetch, the grid, the check, the rule table |
 | `pdf/importer.py` | the refusal by PDF |
 | `analysis.py`, `latest.py`, `keyfigures.py`, `report.py`, `metrics/graham.py`, `metrics/real_estate.py`, `reasons.py`, `breaks.py`, `judgements.py`, `notecheck.py` | small branches |
@@ -114,13 +148,13 @@ If one of these is not so, stop and report before writing the task.
 ## Order and parallel work
 
 ```
-T1 ── T2 ── T5 ── T6 ── T7 ── T8 ── T9 ── T10 ── T11 ── T12 ── T13      (1a)
- │                        T3 ──┘                                  │
- │          T4 (after T1)                                          └── T14 ── T15   (1b)
+T1 ── T2 ── T5 ── T6 ── T7 ── T8 ── T9a ── T9b ── T10 ── T11 ── T12 ── T13      (1a)
+ │                        T3 ──┘                                         │
+ │          T4 (after T1)                                                 └── T14 ── T15   (1b)
 ```
 
 - **T1, T3 and T4 can be written at the same time** by three programmers: they share no file except `contract.toml` (T3 and T4 touch different lines) and `tools/mutations.toml` (append-only).
-- T2 needs T1. T5–T7 need T1, T2 and T3. T8 needs T7. T9 needs T8. T10, T11, T12 go in that order (they share `report.py`). T13 needs T12. T14 can start after T9 (it touches `kinds.py`, `judgements.py`, `notecheck.py`, `contract.toml`: not the files of T10–T13). T15 is last and alone: it opens the kind.
+- T2 needs T1. T5–T7 need T1, T2 and T3. T8 needs T7. T9a needs T8, and T9b needs T9a. T10, T11, T12 go in that order (they share `report.py`). T13 needs T12. T14 can start after T9b (it touches `kinds.py`, `judgements.py`, `notecheck.py`, `contract.toml`: not the files of T10–T13). T15 is last and alone: it opens the kind.
 
 ## Where this plan and the bank plan will collide
 
@@ -171,11 +205,15 @@ Also: mean margin 2022–2025 3.23 %; revenue growth 2023 3.76 %; yield 2025 3.6
 
 **Revo 2025** (detection only, from tags): insurance liabilities 86.9 % of all liabilities; `insurer_check_pending` naming the PAA liabilities.
 
+Tryg's return on equity (14.1 % without the 1,655 of hybrid capital) has no test: the spec gives the result and the hybrid capital but neither the profit nor the equity. Its float, float cost, ratios and past claims are tested by hand (Tasks 1 and 6), and the sentence «from 75 % to 65 %» in Task 9a.
+
 **Refused:** Mapfre 2025 (48 % under the PAA: liabilities of the PAA 19,345.0 of 40,540.5 M€), Coface 2025 (25 % insurance, `insurer_mixed`), Gjensidige 2024 (37 %, `insurer_mixed`), Tryg by PDF. **Tryg 2025** has no ESEF report: typed by hand in Task 1.
 
 ---
 
 ## Task 1: What is read from the filings of an insurer
+
+**Cloud session:** yes.
 
 **Files**
 
@@ -484,6 +522,10 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 ## Task 2: An insurer can be asked as one at fetch
 
+**Cloud session:** yes.
+
+**Base:** see «The base of Tasks 2, 3, 5 and 6» above. The diffs below were taken from a trial copy of that base.
+
 **Files**
 
 - Modify: `src/valor/calc.py`
@@ -494,10 +536,11 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 - Modify: `src/valor/reasons.py`
 - Test: `tests/test_insurer_fetch.py` (new)
 - Test: `tests/test_kind_cli.py`
+- Test: `tests/test_kinds.py`
 
 **Interfaces**
 
-- Consumes: Task 1; `kinds.SPECS`, `kinds.pending`, `kinds.record_kind`, `realestate.kind_in`, `esef.scope.financial_kind`.
+- Consumes: Task 1 as built (`valor.insurer`: `clean(reports)`, `fit_liabilities(facts)`, `tagged(facts, currency)`, one report per year; where this plan's text of Task 1 and its branch differ, the branch wins); `kinds.SPECS`, `kinds.pending`, `kinds.record_kind`, `realestate.kind_in`, `esef.scope.financial_kind`.
 - Produces: `KindSpec.insurance: bool` (true for `insurer`); `KindError(code, message, **extra)`, `extra` reaching the JSON of the error; refusals `kind_refused` with `reason: insurer_with_bank`; `company.detail["insurance"]` (`filed.tagged`); `Grid(..., insurance=)` and `Grid.insurance: {int year: {concept: str | None}}`; reasons `insurer_with_bank`, `insurer_mixed`.
 
 - [ ] **Step 1: write the failing tests**
@@ -607,7 +650,7 @@ def test_a_total_of_liabilities_that_does_not_add_up_is_read_by_the_identity(cap
 Modify `tests/test_kind_cli.py`:
 
 ```diff
-@@ -98,9 +98,10 @@ def test_a_bank_the_tags_show_is_kept_as_a_candidate_when_a_person_names_it_one(
+@@ -138,9 +138,10 @@ def test_a_bank_the_tags_show_is_kept_as_a_candidate_when_a_person_names_it_one(
      assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
      code, out = run(capsys, tmp_path, "fetch", LEI)  # the answer kept lets it in again
      assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
@@ -623,26 +666,64 @@ Modify `tests/test_kind_cli.py`:
  
 ```
 
+Modify `tests/test_kinds.py`:
+
+```diff
+@@ -40,7 +40,7 @@ PROPERTY = {"plural_es": "empresas inmobiliarias", "plain": False, "tagged_debt"
+             "by_pdf": False, "rule_out": kinds.PROPERTY_RULE_OUT,
+             "groups": (("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
+             "qualifiers": (), "pending_code": None, "takes_perimeter": False, "dividends_from_tag": True,
+-            "intangibles_total": False}
++            "intangibles_total": False, "insurance": False}
+ FINANCE = {"plain": False, "tagged_debt": False, "all_records": True, "diluted_shares": False,
+            "restates": False, "property_signs": False, "interim_from_filings": False, "comparable": False,
+            "has_parts": False, "by_pdf": False, "rule_out": None, "judgement_keys": (),
+@@ -53,7 +53,7 @@ TABLE = {
+         interim_from_filings=True, comparable=True, has_parts=True, by_pdf=True, rule_out=None,
+         judgement_keys=(), groups=(("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
+         qualifiers=(), pending_code=None, takes_perimeter=False, dividends_from_tag=True,
+-        intangibles_total=False),
++        intangibles_total=False, insurance=False),
+     "property_owner": kinds.KindSpec(
+         id="property_owner", name_es="patrimonialista", **PROPERTY,
+         judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
+@@ -64,11 +64,12 @@ TABLE = {
+         id="bank", name_es="banco", plural_es="bancos", block="bank", **FINANCE,
+         groups=(("check_result", "resultado"), ("credit", "crédito"),
+                 ("capital_funding", "capital y financiación")),
+-        qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False),
++        qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
++        insurance=False),
+     "insurer": kinds.KindSpec(
+         id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer", **FINANCE,
+         groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
+-        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True),
++        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, insurance=True),
+ }
+ 
+ 
+```
+
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_fetch.py tests/test_kind_cli.py` — expected: `4 failed` on the trial copy: three tests of the new file and the changed test of `tests/test_kind_cli.py`
+Run: `$T tests/test_insurer_fetch.py tests/test_kind_cli.py` — expected: ?
 
 - [ ] **Step 3: implement**
 
 Modify `src/valor/calc.py`:
 
 ```diff
-@@ -206,7 +206,8 @@ class Grid:
-                  chart: Chart | None = None, *, standard: str | None = None,
+@@ -207,7 +207,8 @@ class Grid:
                   possible_adjustments: Mapping[str, Sequence[Mapping[str, str]]] | None = None,
                   kind: Kind | None = None, printed: Printed | None = None,
--                 raw: Mapping[str, Mapping[str, str]] | None = None, conditions: Collection[str] = ()):
-+                 raw: Mapping[str, Mapping[str, str]] | None = None, conditions: Collection[str] = (),
+                  raw: Mapping[str, Mapping[str, str]] | None = None, conditions: Collection[str] = (),
+-                 reports: Mapping[str, int] | None = None):
++                 reports: Mapping[str, int] | None = None,
 +                 insurance: Mapping[str, Mapping[str, str | None]] | None = None):
          annual = [f for f in facts if Flag.INTERIM not in f.flags]
          self._facts: dict[tuple[str, int], Fact] = {}
          for f in annual:
-@@ -220,6 +221,8 @@ class Grid:
+@@ -221,6 +222,8 @@ class Grid:
          self._printed = {int(year): entries for year, entries in (printed or {}).items()}
          # ``company.detail["real_estate"]``: year -> concept -> figure, tags no chart line holds
          self.raw = {int(year): figures for year, figures in (raw or {}).items()}
@@ -656,7 +737,7 @@ Modify `src/valor/calc.py`:
 Modify `src/valor/cli.py`:
 
 ```diff
-@@ -2459,8 +2459,8 @@ def build_parser() -> argparse.ArgumentParser:
+@@ -2612,8 +2612,8 @@ def build_parser() -> argparse.ArgumentParser:
      s.add_argument("--isin", help="ESEF only, fetched by LEI: the ISIN of its share (checked in GLEIF)")
      s.add_argument("--ticker", help="ESEF only: the exchange ticker of its share, a name for the report")
      # no choices: the engine judges the three (``realestate.choose``), so that a wrong one has its own code
@@ -667,7 +748,7 @@ Modify `src/valor/cli.py`:
      s.add_argument("--also", help="ESEF only, with --kind: the second business (property_owner, developer "
                                    "or none)")
      s.add_argument("--kind-reason", help="ESEF only, with --kind: why (a judgement, kept by later fetches)")
-@@ -2866,7 +2866,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
+@@ -3021,7 +3021,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
      except NoAnnualReports as exc:
          return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
      except (ClientError, GleifError, KindError) as exc:  # filings.xbrl.org, GLEIF or --kind, by its code
@@ -689,7 +770,7 @@ Modify `src/valor/esef/pipeline.py`:
  from valor import kinds, realestate, stakes
  from valor.adjustments import possible_adjustments
  from valor.basis import basis_coverage, detect_basis_events
-@@ -205,6 +206,10 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
+@@ -211,6 +212,10 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
      asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)
      financial = financial_kind(latest)
      if financial is not None and financial[0] != asked:
@@ -700,7 +781,7 @@ Modify `src/valor/esef/pipeline.py`:
          raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
                           "and insurers are out of scope in phase 1")
      found = realestate.resolve(realestate.kind_of(latest), choice, stored,
-@@ -239,7 +244,11 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
+@@ -245,7 +250,11 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
      reports_read = [chosen[end].report for end in window]
      # decided from the plain facts: only a property company reads the restated balances
      restates = kinds.spec(kind.kind).restates
@@ -713,7 +794,7 @@ Modify `src/valor/esef/pipeline.py`:
      evidence: dict[str, dict[str, Any]] = {}
      documents = 0
      combined: dict[str, tuple[set[tuple[str, int]], int]] = {}  # filing -> its combined years, phrases unread
-@@ -349,7 +358,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
+@@ -361,7 +370,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
              "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                       "carve_out": carve_out_years},
              "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
@@ -728,22 +809,22 @@ Modify `src/valor/esef/pipeline.py`:
 Modify `src/valor/kinds.py`:
 
 ```diff
-@@ -87,6 +87,9 @@ class KindSpec:
-     pending_code: str | None = None  # the error of a candidate that has not answered everything
+@@ -88,6 +88,9 @@ class KindSpec:
      takes_perimeter: bool = False  # the ``perimeter`` reading of ``valor basis-reading``
      dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
+     intangibles_total: bool = False  # the fetch keeps the tagged total of its intangibles
 +    # its account is the insurance one: ``--kind`` passes the financial test of the fetch, which keeps the
 +    # figures of that account; its analysis has the insurer block, and Graham asks it its own way
 +    insurance: bool = False
  
  
  SPECS: dict[str, KindSpec] = {s.id: s for s in (
-@@ -101,7 +104,8 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
-     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
-              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False),
+@@ -103,7 +106,8 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
+              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
+              intangibles_total=True),
      KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
--             pending_code="insurer_check_pending", takes_perimeter=True),
-+             pending_code="insurer_check_pending", takes_perimeter=True,
+-             pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True),
++             pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
 +             insurance=True),
  )}
  
@@ -774,7 +855,7 @@ Modify `src/valor/realestate.py`:
 Modify `src/valor/reasons.py`:
 
 ```diff
-@@ -369,6 +369,9 @@ FAMILIES: tuple[Family, ...] = (
+@@ -375,6 +375,9 @@ FAMILIES: tuple[Family, ...] = (
      _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
           "importe"),
      _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
@@ -788,7 +869,7 @@ Modify `src/valor/reasons.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_fetch.py tests/test_kind_cli.py tests/test_kinds.py tests/test_realestate.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_fetch.py tests/test_kind_cli.py tests/test_kinds.py tests/test_realestate.py && .venv/bin/ruff check src tests` — expected: ?
 
 - [ ] **Step 5: mutation rows** (`--task ins-2`)
 
@@ -813,12 +894,16 @@ note = "the total of liabilities of an insurer is checked (B)"
 - [ ] **Step 6: commit**
 
 ```bash
-git add src/valor/calc.py src/valor/cli.py src/valor/esef/pipeline.py src/valor/kinds.py src/valor/realestate.py src/valor/reasons.py tests/test_insurer_fetch.py tests/test_kind_cli.py tools/mutations.toml
+git add src/valor/calc.py src/valor/cli.py src/valor/esef/pipeline.py src/valor/kinds.py src/valor/realestate.py src/valor/reasons.py tests/test_insurer_fetch.py tests/test_kind_cli.py tests/test_kinds.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "feat: an insurer can be asked as one at fetch"
 ```
 
 ## Task 3: The printed measures of an insurer
+
+**Cloud session:** yes.
+
+**Base:** this task needs the base's Task 9 (the six figures that banks and insurers share: `MeasureDef.groups`, `printed.group_of`, `tests/test_printed_shared.py`), which is on `origin/claude/base-task-9`.
 
 **Files**
 
@@ -832,10 +917,10 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Interfaces**
 
-- Consumes: the catalogue machinery of the base (`groups`, `absent`, `signed_parts`, `qualifiers`, `as_of_close`, `_qualified`).
-- Produces: the 26 ids of `INSURER_MEASURES` in `tests/test_insurer_catalogue.py`, by group `underwriting`, `reserves`, `capital`; qualifiers `reinsurance`, `discounted`, `accounts`, `denominator`, `other_expenses`, `excludes`, `rates`, `reinsurers_part`, `perimeter`, `model`, `as_of`; no measure left in `breaks.PLANNED` that the catalogue now holds.
+- Consumes: the catalogue machinery of the base (`groups`, `absent`, `signed_parts`, `negative`, `qualifiers`, `as_of_close`, `_qualified`).
+- Produces: the 26 ids of `INSURER_MEASURES` in `tests/test_insurer_catalogue.py`, by group `underwriting`, `reserves`, `capital`; `optional_qualifiers` of `loss_ratio` and `expense_ratio`; qualifiers `reinsurance`, `discounted`, `accounts`, `denominator`, `other_expenses`, `excludes`, `rates`, `reinsurers_part`, `perimeter`, `model`, `as_of`; in `breaks.PLANNED`, no name that the catalogue now holds; in the guide, when `reinsurance_result` is asked for.
 
-The ids enter `tests/test_printed.py` before anything reads them, so they are listed in `READ_LATER`; Task 9 empties the set.
+The ids enter `tests/test_printed.py` before anything reads them, so they are listed in `READ_LATER`; Task 9a empties the set. `reinsurance_result` can be below zero and is typed with its sign (`--negative`); `reinsurance_expense` cannot, so premiums ceded never enter with a sign the page does not give.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -876,6 +961,11 @@ def test_which_may_be_absent_and_which_take_parts_of_both_signs():
     mine = {m: catalogue()[m] for ids in INSURER_MEASURES.values() for m in ids}
     assert {m for m, d in mine.items() if d.absent} == ABSENT
     assert {m for m, d in mine.items() if d.signed_parts} == SIGNED_PARTS
+
+
+def test_the_sign_of_the_reinsurance_is_read_on_the_page():
+    assert catalogue()["reinsurance_result"].negative
+    assert not catalogue()["reinsurance_expense"].negative  # premiums ceded: never typed below zero
 
 
 def test_no_break_still_calls_a_measure_of_the_catalogue_planned():
@@ -1004,23 +1094,15 @@ Modify `tests/test_printed.py`:
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_catalogue.py tests/test_printed.py` — expected: failures in the new file and in the counts of `tests/test_printed.py` (14 on the trial copy)
+Run: `$T tests/test_insurer_catalogue.py tests/test_printed.py` — expected: ?
 
 - [ ] **Step 3: implement**
 
-Modify `plugin/skills/value-analyst/contract.toml`:
+`breaks.PLANNED`: take out every name that the catalogue now holds (the diff shows the result on the base as it is today; if the bank plan got there first, keep its removals too).
 
-```diff
-@@ -267,7 +267,7 @@ fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagge
- real_estate = ["kind.kind", "kind.also", "kind.candidate", "property_owner", "developer", "total_debt", "company_net_debt", "debt_due_3y", "average_debt_cost", "ltv", "jv_net_debt_share", "fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains", "epra_earnings", "shareholder_distributions", "rent_result", "development_result", "development_one_off_sales", "development_margin", "impairments", "financial_value_change", "tax_on_adjustments", "jv_adjustments", "minority_adjustments", "hybrid_coupon", "trading_margin", "trading_sales", "trading_cost", "company_ffo", "nav", "nav_per_share", "minority_property", "net_initial_yield", "diluted_shares", "occupancy", "development_inventory", "order_book", "property_operating_result", "operating_yield", "result_on_property", "net_debt_operating_result", "interest_cover_property", "debt_due_3y_share", "fair_value_share", "payout_epra", "diluted_shares_growth", "distributions", "shares_diluted", "rent_yield", "debt_cost", "development_return", "mixed_company", "absent", "lowers", "total_debt_below_tags", "tag_sign_differs", "tag_amount_differs"]
- 
- # the measures and the check that banks and insurers share
--financials = ["insurance_liabilities", "hybrid_capital", "hybrid_coupon", "shares_outstanding", "dividends_paid", "share_repurchases", "dividends_paid_differ_from_tag", "treasury", "absent"]
-+financials = ["insurance_liabilities", "hybrid_capital", "hybrid_coupon", "shares_outstanding", "dividends_paid", "share_repurchases", "dividends_paid_differ_from_tag", "treasury", "absent", "gross", "insurance_service_expenses", "insurance_service_result", "reinsurance_result", "reinsurance_assets", "insurance_assets", "reinsurance_liabilities", "paa_liabilities", "non_attributable_expenses", "insurance_finance_result", "combined_ratio", "reinsurance_expense", "combined_ratio_base", "loss_ratio", "expense_ratio", "gross_written_premiums", "past_claims_estimate", "risk_adjustment_confidence", "risk_adjustment_service_change", "invested_assets", "investment_result", "solvency_ratio", "own_funds", "solvency_requirement", "solvency_ratio_unadjusted", "scr_deferred_tax_adjustment", "valuation_adjustments", "insurer_with_bank", "insurer_mixed"]
- 
- # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
- interrogation = ["auditors.model", "change", "reason", "verdict", "seen", "falls", "group", "asked", "listed"]
-```
+Modify `plugin/skills/value-analyst/contract.toml`. **Add the entries to each list as it is in your tree; never replace the line** with another copy of it (the bank plan and the FFO and sum-of-the-parts work add to the same lines):
+
+- `[vocabulary]` `financials`: add to the list (create it if it is not there) `"insurance_liabilities"`, `"hybrid_capital"`, `"hybrid_coupon"`, `"shares_outstanding"`, `"dividends_paid"`, `"share_repurchases"`, `"dividends_paid_differ_from_tag"`, `"treasury"`, `"absent"`, `"gross"`, `"insurance_service_expenses"`, `"insurance_service_result"`, `"reinsurance_result"`, `"reinsurance_assets"`, `"insurance_assets"`, `"reinsurance_liabilities"`, `"paa_liabilities"`, `"non_attributable_expenses"`, `"insurance_finance_result"`, `"combined_ratio"`, `"reinsurance_expense"`, `"combined_ratio_base"`, `"loss_ratio"`, `"expense_ratio"`, `"gross_written_premiums"`, `"past_claims_estimate"`, `"risk_adjustment_confidence"`, `"risk_adjustment_service_change"`, `"invested_assets"`, `"investment_result"`, `"solvency_ratio"`, `"own_funds"`, `"solvency_requirement"`, `"solvency_ratio_unadjusted"`, `"scr_deferred_tax_adjustment"`, `"valuation_adjustments"`, `"insurer_with_bank"`, `"insurer_mixed"`
 
 Modify `plugin/skills/value-analyst/references/printed-measures.md`:
 
@@ -1035,19 +1117,31 @@ Modify `plugin/skills/value-analyst/references/printed-measures.md`:
    3.15 for «3.15 %», and takes no `--scale`; `nav_per_share` takes none either.
  - `--negative` when the figure is a loss or a net cash (`company_net_debt`, `epra_earnings`, `rent_result`,
    `development_result`, `development_margin`, `company_ffo`).
-@@ -162,7 +163,7 @@ that it adds is `--effect lowers`.
+@@ -186,6 +187,55 @@ that it adds is `--effect lowers`.
+    `--reason` and in the note.
+ 5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé».
  
- ## Shared by banks and insurers
- 
--A bank and an insurer are not analysed yet. Their shared measures are already in the catalogue:
++## Shared by banks and insurers
++
 +A bank is not analysed yet. Banks and insurers record these with the same words:
- 
- - `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
-   passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
-@@ -172,6 +173,30 @@ A bank and an insurer are not analysed yet. Their shared measures are already in
-   When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
-   tagged accounts differ.
- 
++
++- `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
++  passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
++- `hybrid_capital`: the principal, at the close, of the perpetual instruments booked inside equity, every issue added.
++  One booked as a liability is `--absent` here.
++- `hybrid_coupon`: what was paid in the year on perpetual instruments and charged to equity and not to profit, every issue
++  added, as the page charges it. It counts also when the principal is a liability. Record it with `--effect raises` and its
++  amount; with none, `--absent`. A coupon recorded with `--effect lowers` leaves the PER and the payout as a gap.
++- `share_repurchases`: what was paid in the year under a programme whose stated purpose is to reduce capital or to return
++  cash to shareholders. Out: shares to deliver to staff, a liquidity contract, trading. Of a programme that mixes both,
++  record only the first part, and only if the split of what was paid is printed; if it is not, record nothing and say so
++  in the note. The name of a programme decides nothing.
++- `shares_outstanding`: the shares at the close less the treasury ones. Either the figure the report prints, or two parts, the
++  treasury one ending in `/treasury`, which is subtracted: `--part "901549@210:thousands" --part "2310@233:thousands/treasury"`.
++- `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
++  When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
++  tagged accounts differ.
++
 +## Insurers
 +
 +Only a non-life insurer under the premium allocation approach. A line of the accounts is recorded when no standard
@@ -1057,6 +1151,10 @@ Modify `plugin/skills/value-analyst/references/printed-measures.md`:
 +- Underwriting: `insurance_service_expenses`, `insurance_service_result`, `reinsurance_result`, `reinsurance_assets`,
 +  `insurance_assets`, `reinsurance_liabilities`, `paa_liabilities`, `non_attributable_expenses`,
 +  `reinsurance_expense`, `gross_written_premiums`.
++- `reinsurance_result`, when the service result is printed before reinsurance: record it with the sign of the page
++  (`--negative` when it lowers the result), even if the filing tags it. No identity holds its sign then, so the record
++  is the proof; without it the underwriting result is a gap that asks for the figure. Premiums ceded that a filing
++  gives below zero are answered the same way: `reinsurance_expense` is typed from the page, as a positive figure.
 +- `insurance_finance_result`: `--rates excluded` when the figure is the interest alone, `--rates joined` when the
 +  account joins it with the effect of a change of rates.
 +- `combined_ratio`: `--reinsurance net|costs|gross|unknown`, `--discounted yes|no|unknown`,
@@ -1080,21 +1178,20 @@ Modify `plugin/skills/value-analyst/references/printed-measures.md`:
 Modify `src/valor/breaks.py`:
 
 ```diff
-@@ -60,12 +60,8 @@ BREAKS: dict[str, tuple[Break, ...]] = {
- PLANNED = frozenset({
+@@ -65,11 +65,8 @@ PLANNED = frozenset({
      "loan_impairment", "credit_provisions", "bad_loans", "bad_loan_ratio", "coverage_printed", "cost_of_risk",
      "gross_income", "operating_costs", "efficiency", "risk_weighted_assets", "cet1_ratio_printed",
--    "cet1_ratio", "rwa_density", "cet1_headroom", "net_interest_income", "insurance_revenue",
+     "cet1_ratio", "rwa_density", "cet1_headroom", "net_interest_income", "insurance_revenue",
 -    "insurance_service_expenses", "insurance_service_result", "reinsurance_result", "insurance_assets",
 -    "reinsurance_assets", "reinsurance_liabilities", "float", "combined_ratio", "loss_ratio",
 -    "expense_ratio", "past_claims_estimate", "underwriting_margin", "roe", "float_cost", "investment_yield",
 -    "investment_result", "insurance_finance_result", "solvency_ratio", "solvency_ratio_unadjusted",
--    "solvency_requirement", "own_funds"})
-+    "cet1_ratio", "rwa_density", "cet1_headroom", "net_interest_income", "insurance_revenue", "float",
-+    "underwriting_margin", "roe", "float_cost", "investment_yield"})
- 
- 
- def events_for(kind: str, latest_year: int, conditions: Collection[str] = ()) -> list[dict[str, Any]]:
+-    "solvency_requirement", "own_funds",
++    "float",
++    "underwriting_margin", "roe", "float_cost", "investment_yield",
+     *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")})
+ # every name a cut may be asked about besides the chart lines and the printed measures
+ NAMED = PER_SHARE_LINES | {line for table in BREAKS.values() for b in table for line in b.lines}
 ```
 
 Modify `src/valor/data/printed_measures.toml`:
@@ -1163,10 +1260,12 @@ Modify `src/valor/data/printed_measures.toml`:
  [[measure]]
  id = "total_debt"
  label_es = "Deuda financiera total"
-@@ -415,3 +471,304 @@ effect = false
+@@ -414,4 +470,307 @@ needs_definition = false
+ effect = false
  absent = true
  read_by = "metric payout"
- scope = "paid under a programme to reduce capital or return cash; not for staff, liquidity or trading"
+-scope = "paid in the year under a programme to reduce capital or return cash; not for staff, a liquidity contract or trading; of a mixed programme, only what was paid for those two ends, if the split is printed"
++scope = "paid under a programme to reduce capital or return cash; not for staff, liquidity or trading"
 +
 +[[measure]]
 +id = "insurance_service_expenses"
@@ -1313,6 +1412,7 @@ Modify `src/valor/data/printed_measures.toml`:
 +maximum = 300
 +read_by = "the table by year"
 +scope = "the part of the printed combined ratio; both add up to it"
++optional_qualifiers = ["reinsurance", "discounted", "accounts", "denominator", "other_expenses"]
 +
 +[[measure]]
 +id = "expense_ratio"
@@ -1323,6 +1423,7 @@ Modify `src/valor/data/printed_measures.toml`:
 +effect = false
 +read_by = "the table by year"
 +scope = "the part of the printed combined ratio; both add up to it"
++optional_qualifiers = ["reinsurance", "discounted", "accounts", "denominator", "other_expenses"]
 +
 +[[measure]]
 +id = "gross_written_premiums"
@@ -1404,7 +1505,7 @@ Modify `src/valor/data/printed_measures.toml`:
 +solo = true
 +as_of_close = true
 +read_by = "first page row 10"
-+scope = "eligible own funds over the solvency capital requirement, at the close of the year"
++scope = "eligible own funds over the solvency capital requirement, at the close of the year; solo is the listed company's own figure, never a subsidiary's"
 +
 +[[measure]]
 +id = "own_funds"
@@ -1473,8 +1574,8 @@ Modify `src/valor/data/printed_measures.toml`:
 Modify `src/valor/printed.py`:
 
 ```diff
-@@ -144,9 +144,24 @@ def qualifiers_es(entry: Mapping[str, Any]) -> str:
-     return "; ".join(said)
+@@ -161,9 +161,24 @@ def _is_date(text: str) -> bool:
+         return False
  
  
 -def _qualified(definition: MeasureDef, kind: str, given: Mapping[str, str]) -> dict[str, str]:
@@ -1501,12 +1602,12 @@ Modify `src/valor/printed.py`:
      if stray := sorted(given.keys() - needed - set(definition.optional_qualifiers)):
          raise _usage(f"{qualifier_defs()[stray[0]].option} is not of {definition.id}")
      out = {}
-@@ -544,7 +559,7 @@ def add_printed_measure(
+@@ -600,7 +615,7 @@ def add_printed_measure(
              raise _usage("--at-most is of total_leases, with --page and --scale, in place of --value")
          value = at_most
  
 -    said = _qualified(found, kind, qualifiers or {})
-+    said = _qualified(found, kind, qualifiers or {}, absent=bool(absent))
++    said = _qualified(found, kind, qualifiers or {}, absent=effect == "absent")
  
      # the figure and its pages
      scaled = found.unit in ("money", "shares")
@@ -1514,7 +1615,7 @@ Modify `src/valor/printed.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_catalogue.py tests/test_printed.py tests/test_printed_qualifiers.py tests/test_chart_closure.py tests/test_skill_real_estate.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_catalogue.py tests/test_printed.py tests/test_printed_shared.py tests/test_printed_qualifiers.py tests/test_chart_closure.py tests/test_skill_real_estate.py && .venv/bin/ruff check src tests` — expected: ?
 
 - [ ] **Step 5: mutation rows** (`--task ins-3`)
 
@@ -1545,6 +1646,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 ```
 
 ## Task 4: An insurer is not imported from a PDF
+
+**Cloud session:** yes.
 
 **Files**
 
@@ -1730,9 +1833,12 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 ## Task 5: The underwriting result and margin
 
+**Cloud session:** yes.
+
 **Files**
 
 - Create: `src/valor/metrics/insurer.py`
+- Modify: `src/valor/labels.py`
 - Modify: `src/valor/reasons.py`
 - Test: `tests/insurer_support.py` (new)
 - Test: `tests/test_insurer_underwriting.py` (new)
@@ -1740,10 +1846,12 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Interfaces**
 
-- Consumes: Tasks 1–3; `Grid.recorded`, `Grid.crossed`, `metrics.blocks.recorded`, `calc.calc`, `calc.div`, `calc.missing`.
-- Produces (`valor.metrics.insurer`): `figure(g, line, y) -> Val` (record, else tag, else gap), `tag_differences(g, years)`, `underwriting_result`, `underwriting_margin`, `underwriting_margin_after_other`, `margin_span(g, years) -> {first, last, worst_year, margin, worst}`, `revenue_growth`, `written_growth`; all the reason codes of an insurer, with their sentences. `tests/insurer_support.py`: `grid(...)`, `company(...)`, `analysis(...)`, `record(...)`, `records(...)`, `facts(...)`, used by every later test.
+- Consumes: Tasks 1–3 (`filed.underwriting(revenue, expenses, result, reinsurance, proof=)` returns `None` when neither identity holds, `(None, True)` when the result is before reinsurance and nothing proves its sign, else `(figure after reinsurance, was it before)`); `Grid.recorded`, `Grid.crossed`, `metrics.blocks.recorded`, `calc.calc`, `calc.div`, `calc.missing`.
+- Produces (`valor.metrics.insurer`): `figure(g, line, y) -> Val` (record, else tag, else gap), `tag_differences(g, years)`, `underwriting_result`, `underwriting_margin`, `underwriting_margin_after_other`, `margin_span(g, years) -> {first, last, worst_year, margin, worst}`, `revenue_growth`, `written_growth`, `UNPROVED`, `UNSIGNED`; all the reason codes of an insurer, with their sentences; `labels.measure_labels_es()`, which `reasons.name_es` asks last, so that no gap names a measure by its id. `tests/insurer_support.py`: `grid(...)`, `company(...)`, `analysis(...)`, `record(...)`, `records(...)`, `facts(...)`, used by every later test.
 
 `reasons.py` gets the whole family at once, so that later tasks do not touch it.
+
+**The sign of the reinsurance.** Where the service result is printed before reinsurance and no other tag proves the sign (`R − E = S`), the engine asks for `reinsurance_result` copied from the page, with its sign and its quotation. That record is the proof and then the underwriting result is `S + C`. Without it there is no figure: the gap is `reinsurance_sign_unproved`, or `measure_not_recorded:reinsurance_result` when the filing gives no reinsurance at all. A tag never proves its own sign. A page that shows there is no reinsurance (`--absent`) leaves nothing to add.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -1779,7 +1887,7 @@ LINES = {"total_equity": [400, 450, 500, 550], "minorities_bs": [0, 0, 0, 0],
          "discontinued_ops": [0, 0, 0, 0]}
 # revenue - expenses = result, so the result is before reinsurance: T = result - 20 = 80, -70, 100, 120
 TAGS = {filed.REVENUE: [1000, 1100, 1200, 1300], filed.EXPENSES: [900, 1150, 1080, 1160],
-        filed.RESULT: [100, -50, 120, 140], filed.REINSURANCE: [-20, -20, -20, -20],
+        filed.RESULT: [80, -70, 100, 120], filed.REINSURANCE: [-20, -20, -20, -20],
         filed.LIABILITIES: [500, 600, 700, 800]}
 CEDED = [50, 60, 70, 80]  # reinsurance assets, so the float is 450, 540, 630, 720
 INTEREST = [-5, -5, -5, -5]
@@ -1870,6 +1978,7 @@ from insurer_support import YEARS, grid, record, records
 
 from valor import insurer as filed
 from valor.metrics import insurer
+from valor.reasons import name_es
 
 
 def value(found):
@@ -1901,10 +2010,11 @@ def test_a_year_with_no_revenue_leaves_the_span_without_a_mean():
 
 
 def test_a_missing_or_conflicting_figure_is_never_a_zero():
-    for changed in ({filed.REINSURANCE: {2025: "drop"}}, {filed.REINSURANCE: {2025: None}},
-                    {filed.EXPENSES: {2025: None}}, {filed.RESULT: {2025: 50}}):
+    for changed in ({filed.EXPENSES: {2025: None}}, {filed.RESULT: {2025: 50}}):
         found = insurer.underwriting_result(grid(changed=changed), 2025)
         assert (found.value, found.reason) == (None, insurer.UNPROVED), changed
+    found = insurer.underwriting_result(grid(changed={filed.REINSURANCE: {2025: None}}), 2025)
+    assert (found.value, found.reason) == (None, insurer.TAG_CONFLICT)
     assert insurer.figure(grid(changed={filed.LIABILITIES: {2025: None}}), "insurance_liabilities",
                           2025).reason == insurer.TAG_CONFLICT
 
@@ -1912,6 +2022,25 @@ def test_a_missing_or_conflicting_figure_is_never_a_zero():
 def test_a_result_already_after_reinsurance_is_not_reduced_twice():
     g = grid(changed={filed.RESULT: {2025: 120}})
     assert insurer.underwriting_result(g, 2025).value == 120
+
+
+def test_a_result_before_reinsurance_counts_only_with_a_reinsurance_sign_somebody_read():
+    before = {filed.RESULT: {2025: 140}}  # revenue less expenses: the reinsurance is not in it
+    found = insurer.underwriting_result(grid(changed=before), 2025)
+    assert (found.value, found.reason) == (None, insurer.UNSIGNED)
+    entries = records(extra=[record("reinsurance_result", 2025, -20)])
+    assert insurer.underwriting_result(grid(entries=entries, changed=before), 2025).value == 120
+
+
+def test_with_no_reinsurance_at_all_the_gap_names_the_figure_to_copy():
+    found = insurer.underwriting_result(grid(changed={filed.REINSURANCE: {2025: "drop"}}), 2025)
+    assert (found.value, found.reason) == (None, "measure_not_recorded:reinsurance_result")
+
+
+def test_a_year_the_page_shows_without_reinsurance_has_nothing_to_add():
+    entries = records(extra=[record("reinsurance_result", 2025, effect="absent")])
+    found = insurer.underwriting_result(grid(entries=entries, changed={filed.RESULT: {2025: 140}}), 2025)
+    assert (found.value, found.reason) == (140, None)
 
 
 def test_revenue_comes_from_its_tag_or_from_nowhere():
@@ -1923,19 +2052,30 @@ def test_revenue_comes_from_its_tag_or_from_nowhere():
 
 def test_a_record_replaces_the_tag_and_the_difference_is_said():
     entries = records(extra=[record("insurance_service_expenses", 2025, 1200)])
-    g = grid(entries=entries, changed={filed.RESULT: {2025: 100}})
+    g = grid(entries=entries, changed={filed.RESULT: {2025: 80}})
     assert insurer.underwriting_result(g, 2025).value == 80
     assert insurer.tag_differences(g, [2025]) == [
         {"line": "insurance_service_expenses", "year": "2025", "tagged": "1160", "recorded": "1200"}]
 
 
 def test_a_few_payables_are_not_the_insurance_liability():
-    changed = {filed.LIABILITIES: {2025: "drop"}, filed.ISSUED_LIABILITIES: {2025: 3}}
-    g = grid(changed=changed)
+    """Línea Directa tags under this name 2,752 thousand of payables to policyholders, where the liability is
+    853.5 million; the total liabilities of this test are invented."""
+    total = {"total_liabilities": [1_000_000_000] * 4}
+    changed = {filed.LIABILITIES: {2025: "drop"}, filed.ISSUED_LIABILITIES: {2025: 2_752_000}}
+    g = grid(lines=total, changed=changed)
     assert insurer.figure(g, "insurance_liabilities", 2025).value is None
     assert insurer.tag_differences(g, [2025]) == []
-    whole = grid(changed={**changed, filed.ISSUED_LIABILITIES: {2025: 800}})
-    assert insurer.figure(whole, "insurance_liabilities", 2025).value == 800
+    whole = grid(lines=total, changed={**changed, filed.ISSUED_LIABILITIES: {2025: 853_500_000}})
+    assert insurer.figure(whole, "insurance_liabilities", 2025).value == 853_500_000
+
+
+def test_a_service_result_that_holds_the_investments_proves_nothing():
+    """The label of p. 18 of Línea Directa covers insurance and investments: typed as the result of the
+    service, no identity closes. The 41,785 of investments is invented."""
+    revenue, expenses, reinsurance = D(1_076_705_000), D(985_120_000), D(-14_163_000)
+    assert filed.underwriting(revenue, expenses, D(77_422_000 + 41_785_000), reinsurance) is None
+    assert filed.underwriting(revenue, expenses, D(77_422_000), reinsurance) == (D(77_422_000), False)
 
 
 def test_the_first_year_of_the_standard_has_no_growth_and_the_next_one_has():
@@ -1963,17 +2103,27 @@ def test_a_merger_cuts_the_growth_and_the_mean_of_the_years_around_it():
     assert found["margin"]["value"] is None and found["margin"]["reason"] == "accounting_break_perimeter:2024"
     assert found["worst_year"] is None
     assert insurer.margin_span(grid(), list(YEARS))["margin"]["value"] is not None
+
+
+def test_a_measure_of_the_catalogue_is_named_in_spanish_wherever_a_gap_names_it():
+    for measure in ("investment_result", "own_funds", "non_attributable_expenses", "insurance_finance_result",
+                    "past_claims_estimate", "gross_written_premiums", "hybrid_capital"):
+        assert name_es(measure) != measure and "_" not in name_es(measure), measure
 ```
 
 Modify `tests/test_reasons.py`:
 
 ```diff
-@@ -449,6 +449,33 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
+@@ -470,6 +470,37 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
      'first_year_of_standard': (
          'primer año de una norma contable nueva: no hay saldo de apertura comparable'
      ),
 +    'underwriting_result_unproved': (
 +        'no se puede probar el resultado técnico con las cuatro cifras de la cuenta de seguros'
++    ),
++    'reinsurance_sign_unproved': (
++        'el resultado del servicio viene antes de reaseguro y nada prueba el signo del reaseguro: falta el '
++        'resultado del reaseguro copiado de la página, con su signo'
 +    ),
 +    'non_attributable_absent': (
 +        'la cuenta no tiene gastos de asegurar fuera del resultado del servicio'
@@ -2006,7 +2156,7 @@ Modify `tests/test_reasons.py`:
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_underwriting.py` — expected: an error at collection, `valor.metrics.insurer` does not exist
+Run: `$T tests/test_insurer_underwriting.py` — expected: ?
 
 - [ ] **Step 3: implement**
 
@@ -2035,6 +2185,7 @@ from valor.model import Status
 
 FIRST = filed.FIRST_COMPARABLE_YEAR
 UNPROVED = "underwriting_result_unproved"
+UNSIGNED = "reinsurance_sign_unproved"
 NO_REVENUE = "insurance_revenue_not_tagged"
 TAG_CONFLICT = "insurance_tag_conflict"
 NO_OTHER = "non_attributable_absent"
@@ -2123,15 +2274,23 @@ def tag_differences(g: Grid, years: list[int]) -> list[dict[str, Any]]:
 
 
 def underwriting_result(g: Grid, y: int) -> Val:
-    """The insurance service result after reinsurance, only where the four figures prove it (spec B)."""
+    """The insurance service result after reinsurance, only where the four figures prove it (spec B).
+    Where the service result is before reinsurance no identity holds the sign of the reinsurance: the engine
+    asks for ``reinsurance_result`` copied from the page, with its sign and quotation, and that record is the
+    proof. A gap says which figure is missing."""
     name = f"underwriting_result@{y}"
     terms = [figure(g, line, y) for line in UNDERWRITING_TERMS]
-    if any(term.value is None for term in terms):
+    if any(term.value is None for term in terms[:3]):
         return missing(name, UNPROVED)
-    found = filed.underwriting(*(term.value for term in terms))
+    if terms[3].value is None:
+        return missing(name, terms[3].reason)  # says which figure to copy
+    read = terms[3].value if g.recorded("reinsurance_result", y) is not None else None
+    found = filed.underwriting(*(term.value for term in terms), proof=read)
     if found is None:
         return missing(name, UNPROVED)
-    before = found[1]
+    value, before = found
+    if value is None:
+        return missing(name, UNSIGNED)
     return calc(name, lambda r, e, s, c: s + c if before else s, *terms)
 
 
@@ -2195,16 +2354,59 @@ def _growth(g: Grid, line: str, y: int, series: Callable[[int], Val]) -> Val:
     return calc(name, lambda new, old: div(new, old, "previous_year") - 1, series(y), series(y - 1))
 ```
 
+Modify `src/valor/labels.py`:
+
+```diff
+@@ -6,6 +6,8 @@ import functools
+ import tomllib
+ from importlib import resources
+ 
++from valor.kinds import PLAIN_GROUPS
++
+ 
+ @functools.cache
+ def labels_es() -> dict[str, str]:
+@@ -15,6 +17,16 @@ def labels_es() -> dict[str, str]:
+     return dict(data["labels"])
+ 
+ 
++@functools.cache
++def measure_labels_es() -> dict[str, str]:
++    """The catalogue's Spanish name of every measure only a financial company records, so that no screen
++    prints its id. The measures of the other companies print as they did."""
++    path = resources.files("valor.data").joinpath("printed_measures.toml")
++    plain = {key for key, _ in PLAIN_GROUPS}
++    return {m["id"]: m["label_es"] for m in tomllib.loads(path.read_text(encoding="utf-8"))["measure"]
++            if m["group"] not in plain or m.get("groups")}
++
++
+ def label_es(line_item: str, label: str) -> str:
+     """The Spanish label of a line of the chart; a line the table does not know keeps ``label``."""
+     return labels_es().get(line_item, label)
+```
+
 Modify `src/valor/reasons.py`:
 
 ```diff
-@@ -370,8 +370,30 @@ FAMILIES: tuple[Family, ...] = (
+@@ -16,7 +16,7 @@ from decimal import ROUND_DOWN, Decimal
+ from typing import Any
+ 
+ from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
+-from valor.labels import labels_es
++from valor.labels import labels_es, measure_labels_es
+ from valor.marks import NO_VALUE
+ 
+ UNTRANSLATED = "motivo del motor: `{code}`"
+@@ -376,8 +376,33 @@ FAMILIES: tuple[Family, ...] = (
           "importe"),
      _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
      # ---- an insurer (metrics/insurer.py)
 +    _gap("insurer_kind_rule", "no se muestra, por regla, en una aseguradora: no es falta de datos"),
 +    _gap("underwriting_result_unproved", "no se puede probar el resultado técnico con las cuatro cifras de "
 +         "la cuenta de seguros", "resultado técnico sin probar"),
++    _gap("reinsurance_sign_unproved", "el resultado del servicio viene antes de reaseguro y nada prueba "
++         "el signo del reaseguro: falta el resultado del reaseguro copiado de la página, con su signo",
++         "falta el resultado del reaseguro"),
 +    _gap("insurance_revenue_not_tagged", "los ingresos por contratos de seguro no vienen etiquetados"),
 +    _gap("insurance_tag_conflict", "dos etiquetas del informe dan cifras distintas: se toma como no leída"),
 +    _gap("non_attributable_absent", "la cuenta no tiene gastos de asegurar fuera del resultado del servicio",
@@ -2229,10 +2431,10 @@ Modify `src/valor/reasons.py`:
      # ---- tangible book value and payout (metrics/equity.py)
      _gap("hybrid_capital_not_answered",
           "falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay",
-@@ -494,6 +516,22 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
- 
+@@ -527,6 +552,22 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
  # The Spanish name of a figure the engine derives (the lines of the chart are in ``labels_es``).
  DERIVED_NAMES_ES = {
+     "intangibles": "Fondo de comercio e intangible",
 +    "book_equity": "Patrimonio sin el capital híbrido", "book_per_share": "Valor contable por acción",
 +    "book_growth_with_dividends": "Crecimiento del valor contable por acción con dividendos",
 +    "combined_ratio": "Ratio combinado", "equity": "Patrimonio", "float": "Dinero de los asegurados",
@@ -2252,11 +2454,20 @@ Modify `src/valor/reasons.py`:
      "owners_equity": "Patrimonio de los propietarios", "tangible_equity": "Patrimonio tangible",
      "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
      "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
+@@ -672,7 +713,7 @@ def name_es(name: str) -> str:
+         return f"{name_es(base[:-4])} en euros"
+     if base.endswith("_prior"):
+         return f"{name_es(base[:-6])} del periodo anterior"
+-    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base)
++    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base) or measure_labels_es().get(base)
+     if found and bracket and period.startswith("ltm]"):
+         return f"{found} (últimos doce meses)"
+     return found or base
 ```
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_underwriting.py tests/test_reasons.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_underwriting.py tests/test_reasons.py && .venv/bin/ruff check src tests` — expected: ?
 
 - [ ] **Step 5: mutation rows** (`--task ins-5`)
 
@@ -2300,17 +2511,43 @@ old = "if reason := g.crossed(y - 1, y, (line,)):"
 new = "if reason := None:"
 tests = ["tests/test_insurer_underwriting.py"]
 note = "no growth across a merger"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "    value, before = found\n    if value is None:"
+new = "    value, before = found\n    if False:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no figure after reinsurance while nothing proves its sign (B)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "read = terms[3].value if g.recorded(\"reinsurance_result\", y) is not None else None"
+new = "read = terms[3].value"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a tag does not prove its own sign: the figure read on the page does"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/labels.py"
+old = "if m[\"group\"] not in plain or m.get(\"groups\")}"
+new = "if False}"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a measure is named in Spanish, never by its id"
 ```
 
 - [ ] **Step 6: commit**
 
 ```bash
-git add src/valor/metrics/insurer.py src/valor/reasons.py tests/insurer_support.py tests/test_insurer_underwriting.py tests/test_reasons.py tools/mutations.toml
+git add src/valor/labels.py src/valor/metrics/insurer.py src/valor/reasons.py tests/insurer_support.py tests/test_insurer_underwriting.py tests/test_reasons.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "feat: the underwriting result and margin of an insurer"
 ```
 
 ## Task 6: The float, its cost, past claims and the yield
+
+**Cloud session:** yes.
 
 **Files**
 
@@ -2392,11 +2629,23 @@ def test_the_yield_over_the_mean_invested():
     assert values(insurer.investment_yield, grid()) == ["first_year_of_standard:2022", 0.0314, 0.0313, 0.0312]
     g = grid(entries=records(without=[("invested_assets", 2024)]))
     assert insurer.investment_yield(g, 2025).value is None
+
+
+def test_tryg_the_float_cost_with_the_interest_only():
+    """Tryg 2025, typed by hand (spec of insurers, «Acceptance»): a result of 7,945, a finance result of the
+    insurance contracts of -1,016 and +42, and a float of 44,959 at the close and 44,477 on average."""
+    extra = [record("insurance_finance_result", 2025, -1016 + 42, rates="excluded")]
+    extra += [record("reinsurance_assets", y, effect="absent") for y in (2024, 2025)]
+    changed = {filed.LIABILITIES: {2024: 43995, 2025: 44959}, filed.REVENUE: {2025: 41515},
+               filed.EXPENSES: {2025: 32795}, filed.RESULT: {2025: 7945}, filed.REINSURANCE: {2025: -775}}
+    g = grid(entries=records(extra=extra), changed=changed)
+    assert insurer.float_(g, 2025).value == 44959
+    assert f"{insurer.float_cost(g, 2025).value * 100:.1f}" == "-15.7"
 ```
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_float.py` — expected: `6 failed`
+Run: `$T tests/test_insurer_float.py` — expected: ?
 
 - [ ] **Step 3: implement**
 
@@ -2416,7 +2665,7 @@ Modify `src/valor/metrics/insurer.py`:
  
  FIRST = filed.FIRST_COMPARABLE_YEAR
  UNPROVED = "underwriting_result_unproved"
-@@ -178,3 +179,78 @@ def _growth(g: Grid, line: str, y: int, series: Callable[[int], Val]) -> Val:
+@@ -187,3 +188,78 @@ def _growth(g: Grid, line: str, y: int, series: Callable[[int], Val]) -> Val:
      if reason := g.crossed(y - 1, y, (line,)):
          return missing(name, reason)
      return calc(name, lambda new, old: div(new, old, "previous_year") - 1, series(y), series(y - 1))
@@ -2499,7 +2748,7 @@ Modify `src/valor/metrics/insurer.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_float.py tests/test_insurer_underwriting.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_float.py tests/test_insurer_underwriting.py && .venv/bin/ruff check src tests` — expected: ?
 
 - [ ] **Step 5: mutation rows** (`--task ins-6`)
 
@@ -2555,6 +2804,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 ## Task 7: Equity, solvency and the checks of the printed ratios
 
+**Cloud session:** yes.
+
 **Files**
 
 - Modify: `src/valor/metrics/insurer.py`
@@ -2563,7 +2814,7 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 **Interfaces**
 
 - Consumes: Tasks 5, 6; `metrics.equity`.
-- Produces: `owners_equity`, `book_equity`, `roe`, `book_per_share`, `price_book(g, y, market)`, `share_growth`, `book_growth_with_dividends`, `revenue_to_equity`, `solvency_without_deferred_tax`, `solvency_ratio_unadjusted`, `solvency_check(g, y) -> {printed, computed, agrees} | None`, `combined_check(g, y) -> {reproduce, untried, tried, proven, declared_differs} | None`.
+- Produces: `owners_equity`, `book_equity`, `roe`, `book_per_share`, `price_book(g, y, market)`, `share_growth`, `book_growth_with_dividends`, `revenue_to_equity`, `solvency_without_deferred_tax`, `solvency_ratio_unadjusted`, `solvency_check(g, y) -> {printed, computed, agrees} | None`, `combined_check(g, y) -> {reproduce, untried, tried, proven, declared_differs} | None`, `parts_check(g, y) -> {sum, printed, agrees} | None`.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -2689,6 +2940,19 @@ def test_the_coupon_of_a_hybrid_comes_out_of_the_profit_of_the_owners():
     mean = (insurer.book_equity(plain, 2024).value + insurer.book_equity(plain, 2025).value) / 2
     less = insurer.roe(plain, 2025).value - insurer.roe(paid, 2025).value
     assert round(float(less), 6) == round(float(10 / mean), 6) > 0
+
+@pytest.mark.parametrize(("expense", "agrees"), [("21.0", True), ("21.1", True), ("21.2", False)])
+def test_the_two_parts_against_the_combined_ratio_within_what_the_three_round(expense, agrees):
+    def printed_pct(measure, figure, **qualifiers):
+        return record(measure, 2025, D(figure) / 100, figure=figure, **qualifiers)
+
+    parts = [printed_pct("combined_ratio", "92.6", reinsurance="net"), printed_pct("loss_ratio", "71.6"),
+             printed_pct("expense_ratio", expense)]
+    found = insurer.parts_check(grid(entries=records(extra=parts)), 2025)
+    assert (found["agrees"], D(found["printed"])) == (agrees, D("0.926"))
+    other = [parts[0], parts[1], printed_pct("expense_ratio", expense, reinsurance="gross")]
+    assert insurer.parts_check(grid(entries=records(extra=other)), 2025) is None
+    assert insurer.parts_check(grid(entries=records(extra=parts[:2])), 2025) is None
 ```
 
 - [ ] **Step 2: see them fail**
@@ -2712,7 +2976,7 @@ Modify `src/valor/metrics/insurer.py`:
  
  FIRST = filed.FIRST_COMPARABLE_YEAR
  UNPROVED = "underwriting_result_unproved"
-@@ -254,3 +255,156 @@ def investment_yield(g: Grid, y: int) -> Val:
+@@ -254,3 +255,181 @@ def investment_yield(g: Grid, y: int) -> Val:
                  _recorded(g, "investment_result", y),
                  _mean(g, f"invested_assets_mean@{y}", y, lambda year: _recorded(g, "invested_assets", year),
                        ("investment_yield",)))
@@ -2856,10 +3120,8 @@ Modify `src/valor/metrics/insurer.py`:
 +        names = (filed.COSTS,)
 +    formulas = {}
 +    if base is not None and result is not None and base > 0:
-+        formulas = filed.combined_formulas(result, base, ceded, reinsurance)
-+        if ceded == 0 and filed.NET not in formulas and filed.NET in names:
-+            formulas[filed.NET] = formulas[filed.COSTS]
-+        formulas = {name: value for name, value in formulas.items() if name in names}
++        every = filed.combined_formulas(result, base, ceded, reinsurance)
++        formulas = {name: value for name, value in every.items() if name in names}
 +    printed = entry["printed"][0]["figure"]
 +    reproduce = filed.reproduces(Decimal(entry["value"]), printed, formulas)
 +    declared = DECLARED.get(qualifiers.get("reinsurance"))
@@ -2869,6 +3131,33 @@ Modify `src/valor/metrics/insurer.py`:
 +            "tried": list(formulas), "proven": proven,
 +            "declared_differs": bool(reproduce) and declared is not None and len(names) > 1
 +            and declared not in reproduce}
++
++
++PARTS = ("loss_ratio", "expense_ratio")
++
++
++def _half_unit(printed: str) -> Decimal:
++    """Half a unit of the last digit of a percentage as it was typed, as a fraction."""
++    text = printed.strip().rstrip("%").strip().replace(",", ".")
++    decimals = len(text.split(".")[1]) if "." in text else 0
++    return Decimal(5) / Decimal(10) ** (decimals + 3)
++
++
++def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
++    """The two printed parts against the printed combined ratio, within the rounding of the three (spec of
++    insurers, B: «they must add up to it»). None where one of the three is not recorded, or a part says a
++    qualifier that is not the combined ratio's. A difference is said, and no figure is corrected."""
++    entries = [g.recorded(measure, y) for measure in ("combined_ratio", *PARTS)]
++    if any(entry is None or entry["value"] is None or not entry["printed"] for entry in entries):
++        return None
++    combined, *parts = entries
++    said = combined.get("qualifiers", {})
++    if any(said.get(key) != value for part in parts for key, value in part.get("qualifiers", {}).items()):
++        return None
++    total = sum(Decimal(part["value"]) for part in parts)
++    allowed = sum(_half_unit(entry["printed"][0]["figure"]) for entry in entries)
++    return {"sum": str(total), "printed": combined["value"],
++            "agrees": abs(total - Decimal(combined["value"])) <= allowed}
 ```
 
 - [ ] **Step 4: see them pass**
@@ -2925,6 +3214,22 @@ old = "proven = len(names) == 1 or (len(reproduce) <= 1 and ("
 new = "proven = len(names) == 1 or (len(reproduce) <= 9 and ("
 tests = ["tests/test_insurer_equity.py"]
 note = "two formulas that fit prove nothing (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if any(said.get(key) != value for part in parts for key, value in part.get(\"qualifiers\", {}).items()):"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "a part on another basis is not added up"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "\"agrees\": abs(total - Decimal(combined[\"value\"])) <= allowed}"
+new = "\"agrees\": True}"
+tests = ["tests/test_insurer_equity.py"]
+note = "two parts that do not make the combined ratio are said (B)"
 ```
 
 - [ ] **Step 6: commit**
@@ -2936,6 +3241,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 ```
 
 ## Task 8: The acceptance test
+
+**Cloud session:** yes.
 
 **Files**
 
@@ -3077,10 +3384,10 @@ Modify `src/valor/cli.py`:
 Modify `src/valor/metrics/insurer.py`:
 
 ```diff
-@@ -408,3 +408,42 @@ def combined_check(g: Grid, y: int) -> dict[str, Any] | None:
-             "tried": list(formulas), "proven": proven,
-             "declared_differs": bool(reproduce) and declared is not None and len(names) > 1
-             and declared not in reproduce}
+@@ -433,3 +433,42 @@ def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
+     allowed = sum(_half_unit(entry["printed"][0]["figure"]) for entry in entries)
+     return {"sum": str(total), "printed": combined["value"],
+             "agrees": abs(total - Decimal(combined["value"])) <= allowed}
 +
 +
 +# ---- the acceptance test ---------------------------------------------------------------------------------
@@ -3178,32 +3485,33 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
   commit -m "feat: the acceptance test of an insurer"
 ```
 
-## Task 9: The block of the analysis and what an insurer is not asked
+## Task 9a: The block of the analysis
+
+**Cloud session:** yes.
 
 **Files**
 
 - Modify: `src/valor/analysis.py`
-- Modify: `src/valor/kinds.py`
 - Modify: `src/valor/latest.py`
 - Modify: `src/valor/metrics/insurer.py`
-- Modify: `src/valor/metrics/real_estate.py`
-- Test: `tests/test_insurer_rule.py` (new)
+- Test: `tests/test_insurer_block.py` (new)
 - Test: `tests/test_printed.py`
 
 **Interfaces**
 
-- Consumes: Tasks 5–8; `analysis.analyse`, `metrics.real_estate`'s ruled-out keys, `latest.py`, `kinds.RuleOut`.
-- Produces: `analysis["insurer"] = {years, series: {name: {year: cell}}, span, qualifiers, combined_checks, solvency_checks, tag_differences, price: {per, price_book, price_tbv}, confidence_fall, comparable_years, minorities, assets_held_for_sale, old_standard}`; `SERIES`, `comparable(years)`; `kinds.INSURER_RULE_OUT`, `RuleOut.ev_ruled`; `analysis["fiscal_years"]` of an insurer starts in 2022.
+- Consumes: Tasks 5–8; `analysis.analyse`, `latest.py`.
+- Produces: `analysis["insurer"] = {years, series: {name: {year: cell}}, span, qualifiers, combined_checks, parts_checks, solvency_checks, tag_differences, price: {per, price_book, price_tbv}, confidence_fall, comparable_years, minorities, assets_held_for_sale, old_standard}`; `SERIES`, `comparable(years)`; `analysis["fiscal_years"]` of an insurer starts in 2022.
 
 - [ ] **Step 1: write the failing tests**
 
-Create `tests/test_insurer_rule.py`:
+Create `tests/test_insurer_block.py`:
 
 ```python
-"""What an insurer is not asked, and the block of its analysis (spec of insurers, E and F)."""
+"""The block of an insurer's analysis (spec of insurers, D and F)."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -3213,30 +3521,12 @@ from metric_support import facts_of
 from realestate_support import printed
 
 from valor import insurer as filed
-from valor import kinds, latest
+from valor import latest
 from valor.analysis import analyse
 from valor.calc import Grid
 from valor.fx import FxBook
 from valor.metrics import insurer
-from valor.reasons import explain
-
-RULE = "insurer_kind_rule"
-
-
-def test_the_free_cash_flow_the_enterprise_value_and_net_debt_are_refused_by_rule():
-    found = analysis(price="10")
-    series = found["series"]
-    for group, name in (("cash", "fcf"), ("cash", "accruals"), ("returns", "roce"), ("returns", "roe"),
-                        ("returns", "ebit_margin"), ("solidity", "net_debt"), ("solidity", "current_ratio"),
-                        ("per_share", "payout")):
-        cells = series[group][name].values()
-        assert cells and all(c["reason"] == RULE and c["value"] is None for c in cells), name
-    market = found["market"]
-    assert all(c["reason"] == RULE for c in market["ev"].values()) and market["ev"]
-    assert market["ratios"]["ev_ebit"]["reason"] == RULE
-    assert all(c["reason"] == RULE for c in market["yields"].values())
-    assert found["fcf_contrast"] is None
-    assert "no es falta de datos" in explain(RULE) and "aseguradora" in explain(RULE)
+from valor.store import QuoteRow
 
 
 def test_the_years_of_an_insurer_are_the_comparable_ones_and_its_ratios_replace_the_generic():
@@ -3255,12 +3545,6 @@ def test_a_fall_of_the_confidence_level_is_kept_and_a_rise_is_not():
     assert confidence("0.75", "0.65") == {"from": "0.75", "to": "0.65"}
     assert confidence("0.65", "0.75") is None and confidence("0.75", "0.75") is None
     assert analysis()["insurer"]["confidence_fall"] is None
-
-
-def test_every_kind_with_a_rule_table_has_a_reason_the_report_reads():
-    ruled = [s for s in kinds.SPECS.values() if s.rule_out is not None]
-    assert kinds.SPECS["insurer"] in ruled
-    assert all(explain(s.rule_out.reason) != s.rule_out.reason for s in ruled)
 
 
 def test_fewer_columns_do_not_shorten_the_years_of_the_mean_margin():
@@ -3304,6 +3588,28 @@ def test_latest_builds_its_grid_with_the_kind_of_the_insurer(monkeypatch):
     monkeypatch.setattr(latest, "Grid", spy)
     latest.latest(company(), facts(), [], None, FxBook({}), None, None, today=date(2026, 12, 27))
     assert seen[0]["kind"] == INSURER
+
+
+def test_an_old_year_with_equity_and_profit_is_printed_without_the_old_tags():
+    years = [2021, *YEARS]
+    lines = {"total_equity": [350, 400, 450, 500, 550], "net_profit": [40, 60, -10, 80, 90]}
+    g = Grid(facts_of(lines, years=years), (), printed=printed(), kind=INSURER, insurance={})
+    old = insurer._old_standard(g)["2021"]
+    assert Decimal(old["equity"]["value"]) == 350 and Decimal(old["profit"]["value"]) == 40
+    assert old["earned_premiums"]["value"] is None and old["earned_premiums"]["reason"]
+    empty = Grid(facts_of({"revenue": [1, 1, 1, 1, 1]}, years=years), (), printed=printed(), kind=INSURER,
+                 insurance={})
+    assert insurer._old_standard(empty) == {}
+
+
+def test_the_price_of_an_insurer_over_its_book_value():
+    mine = company()
+    mine = replace(mine, detail={**mine.detail, "share_count_check": "ok"})
+    quote = QuoteRow("t", "2026-12-21T10:00:00", "agreed", Decimal("10"), "EUR", "2026-12-21", None,
+                     {"reason": None})
+    found = analyse(mine, facts(), quote, FxBook({}), today=date(2026, 12, 27))
+    price_book = found["market"]["ratios"]["price_book"]
+    assert f"{Decimal(price_book['value']):.4f}" == "1.8364"  # 10 over a book value per share of 5.4455
 ```
 
 Modify `tests/test_printed.py`:
@@ -3331,7 +3637,7 @@ Modify `tests/test_printed.py`:
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_rule.py tests/test_printed.py` — expected: failures, among them `test_every_measure_of_the_catalogue_is_read_by_the_code` (13 on the trial copy)
+Run: `$T tests/test_insurer_block.py tests/test_printed.py` — expected: ?
 
 - [ ] **Step 3: implement**
 
@@ -3378,67 +3684,10 @@ Modify `src/valor/analysis.py`:
          out["recorded"] = recorded
 ```
 
-Modify `src/valor/kinds.py`:
-
-```diff
-@@ -38,6 +38,7 @@ class RuleOut:
-     ratios: tuple[str, ...] = ()  # the market ratios
-     yields_kept: str | None = None  # a yield is still shown when its name starts so...
-     yields_ruled: str | None = None  # ...and does not start so
-+    ev_ruled: bool = False  # the enterprise values too, not only what is divided by them
- 
- 
- # spec of real estate, D5
-@@ -61,6 +62,24 @@ PROPERTY_RULE_OUT = RuleOut(frozenset({
-     yields_kept="fcf_simple_", yields_ruled="fcf_simple_yield_conservative_")
- 
- 
-+# spec of insurers, E: what an insurer is not asked, and the two figures it gives on its own basis
-+INSURER_RULE_OUT = RuleOut(frozenset({
-+    # no free cash flow: the cash is premiums collected for claims not yet paid
-+    "capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases", "fcf_simple",
-+    "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc", "fcf_yield_ltm",
-+    "fcf_before_split", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
-+    "fcf_normalised_total_capex_before_leases", "cash_conversion", "accruals", "capex_revenue", "sbc_revenue",
-+    # investments are part of the business, and there is no capital employed apart from customers' money
-+    "gross_margin", "ebit_margin", "roce", "roic", "roic_with_leases", "ev_ebit",
-+    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
-+    # the investments are not spare cash, and the balance sheet is not split current and not current
-+    "net_debt", "net_debt_with_noncurrent_securities", "net_debt_ebit", "net_debt_leases_ebit",
-+    "ebit_without_leases", "net_debt_ebit_ex_leases", "net_debt_own_cash", "net_debt_own_cash_ebit",
-+    "interest_cover", "interest_cover_paid", "current_ratio",
-+    # one figure of each: these are in the table of the insurer, on its own equity and with its coupon
-+    "roe", "payout", "dps_over_eps"}), reason="insurer_kind_rule", ratios=("ev_ebit",), ev_ruled=True)
-+
-+
- @dataclass(frozen=True)
- class KindSpec:
-     """One kind, question by question. A field left at its default is what a company with measures of its own
-@@ -104,7 +123,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
-     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
-              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False),
-     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
--             pending_code="insurer_check_pending", takes_perimeter=True,
-+             pending_code="insurer_check_pending", takes_perimeter=True, rule_out=INSURER_RULE_OUT,
-              insurance=True),
- )}
- 
-```
-
 Modify `src/valor/latest.py`:
 
 ```diff
-@@ -494,6 +494,9 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
-         "ev_with_leases": ev_leases,
-         "fcf_yield_ltm": (missing("fcf_yield_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
-                           mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases))}
-+    if ruled and ruled.ev_ruled:
-+        for name in ("adjusted_ev", "ev_with_leases"):
-+            out[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL)
-     price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
-     return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(), **price,
-                      **{k: v.as_dict() for k, v in out.items()}})
-@@ -516,7 +519,7 @@ def _warnings(company: Company, market: dict[str, Any] | None) -> list[str]:
+@@ -516,7 +516,7 @@ def _warnings(company: Company, market: dict[str, Any] | None) -> list[str]:
  
  def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: QuoteRow | None,
             fx: FxBook, chart: Chart, mapping: Mapping, *, today: date) -> dict[str, Any]:
@@ -3452,8 +3701,8 @@ Modify `src/valor/latest.py`:
 Modify `src/valor/metrics/insurer.py`:
 
 ```diff
-@@ -410,6 +410,109 @@ def combined_check(g: Grid, y: int) -> dict[str, Any] | None:
-             and declared not in reproduce}
+@@ -435,6 +435,113 @@ def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
+             "agrees": abs(total - Decimal(combined["value"])) <= allowed}
  
  
 +# ---- the block of the analysis ---------------------------------------------------------------------------
@@ -3489,7 +3738,9 @@ Modify `src/valor/metrics/insurer.py`:
 +    "solvency_without_deferred_tax": solvency_without_deferred_tax,
 +    "valuation_adjustments": lambda g, y: _recorded(g, "valuation_adjustments", y),
 +}
-+QUALIFIED = ("combined_ratio", "past_claims_estimate", "solvency_ratio")
++# the rows that say their own basis: own_funds stands for the ratio without the adjustment by deferred taxes
++QUALIFIED = ("combined_ratio", "past_claims_estimate", "solvency_ratio", "solvency_ratio_unadjusted",
++             "own_funds")
 +
 +
 +def comparable(years: list[int]) -> list[int]:
@@ -3502,8 +3753,9 @@ Modify `src/valor/metrics/insurer.py`:
 +    for y in (y for y in g.years if y < FIRST):
 +        found = g.insurance.get(y, {})
 +        premiums, provisions = found.get(filed.OLD_PREMIUMS), found.get(filed.OLD_PROVISIONS)
-+        if premiums is None and provisions is None:
-+            continue
++        if (premiums is None and provisions is None
++                and g.v("total_equity", y).value is None and g.v("net_profit", y).value is None):
++            continue  # a year with none of the four: nothing to say of it
 +        tag = {name: (Val(f"{name}@{y}", Decimal(raw), Status.OFFICIAL) if raw is not None
 +                      else missing(f"{name}@{y}", NOT_TAGGED))
 +               for name, raw in (("earned_premiums", premiums), ("technical_provisions", provisions))}
@@ -3548,6 +3800,7 @@ Modify `src/valor/metrics/insurer.py`:
 +        "qualifiers": {measure: {str(y): _qualifiers(g, measure, y) for y in shown} for measure in QUALIFIED},
 +        "combined_checks": checks,
 +        "solvency_checks": {str(y): found for y in shown if (found := solvency_check(g, y)) is not None},
++        "parts_checks": {str(y): found for y in shown if (found := parts_check(g, y)) is not None},
 +        "tag_differences": tag_differences(g, shown),
 +        "price": {"per": equity.per(g, last, m).as_dict(), "price_book": price_book(g, last, m).as_dict(),
 +                  "price_tbv": equity.price_tbv(g, last, m).as_dict()},
@@ -3564,20 +3817,6 @@ Modify `src/valor/metrics/insurer.py`:
  LIMIT_MIXED = Decimal("0.5")  # insurance liabilities over all liabilities
 ```
 
-Modify `src/valor/metrics/real_estate.py`:
-
-```diff
-@@ -475,6 +475,8 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
-     for block_ in (market, own) if own else (market,):
-         for ratio in table.ratios:
-             _ruled(block_["ratios"], ratio, table.reason)
-+        for key in block_["ev"] if table.ev_ruled else ():
-+            _ruled(block_["ev"], key, table.reason)
-         for key in block_["yields"]:
-             kept = table.yields_kept is not None and key.startswith(table.yields_kept) and not (
-                 table.yields_ruled is not None and key.startswith(table.yields_ruled))
-```
-
 Two lines follow the corrected base and differ from the trial copy:
 
 - `analysis.py`: the base passes `raw=equity.grid_raw(company.detail)` to its `Grid`, where the diff shows `raw=(...).get("real_estate")`. Keep the base's and add `insurance=` after it.
@@ -3592,53 +3831,241 @@ If the bank plan merged first, the line is already so: leave it.
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_rule.py tests/test_printed.py tests/test_report_baseline.py tests/test_analysis.py tests/test_latest.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_block.py tests/test_printed.py tests/test_report_baseline.py tests/test_analysis.py tests/test_latest.py && .venv/bin/ruff check src tests` — expected: ?
 
-- [ ] **Step 5: mutation rows** (`--task ins-9`)
+- [ ] **Step 5: mutation rows** (`--task ins-9a`)
 
 ```toml
 [[mutation]]
-task = "ins-9"
+task = "ins-9a"
 file = "src/valor/metrics/insurer.py"
 old = "fell = before is not None and now is not None and Decimal(now[\"value\"]) < Decimal(before[\"value\"])"
 new = "fell = before is not None and now is not None and Decimal(now[\"value\"]) <= Decimal(before[\"value\"])"
-tests = ["tests/test_insurer_rule.py"]
+tests = ["tests/test_insurer_block.py"]
 note = "the sentence of the confidence level only when it falls (D)"
 
 [[mutation]]
-task = "ins-9"
+task = "ins-9a"
 file = "src/valor/metrics/insurer.py"
 old = "return total - owners > total * MINORITY_SHARE"
 new = "return total - owners > 0"
-tests = ["tests/test_insurer_rule.py"]
+tests = ["tests/test_insurer_block.py"]
 note = "the sentence of the minorities only above 10 % (D)"
 
 [[mutation]]
-task = "ins-9"
+task = "ins-9a"
 file = "src/valor/metrics/insurer.py"
 old = "old = ratio is not None and ratio.get(\"qualifiers\", {}).get(\"accounts\") == \"ifrs4\""
 new = "old = ratio is not None"
-tests = ["tests/test_insurer_rule.py"]
+tests = ["tests/test_insurer_block.py"]
 note = "a ratio of the new standard is not a figure of the old one (F)"
 
 [[mutation]]
-task = "ins-9"
+task = "ins-9a"
 file = "src/valor/metrics/insurer.py"
 old = "return name in found and (found[name] is None or Decimal(found[name]) != 0)"
 new = "return name in found and found[name] is not None and Decimal(found[name]) != 0"
-tests = ["tests/test_insurer_rule.py"]
+tests = ["tests/test_insurer_block.py"]
 note = "assets for sale in conflict are not a zero"
 
 [[mutation]]
-task = "ins-9"
+task = "ins-9a"
+file = "src/valor/latest.py"
+old = "chart, kind=kind_in(company)"
+new = "chart"
+tests = ["tests/test_insurer_block.py"]
+note = "the Grid of latest is given the kind of an insurer"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "and g.v(\"total_equity\", y).value is None and g.v(\"net_profit\", y).value is None):"
+new = "):"
+tests = ["tests/test_insurer_block.py"]
+note = "a year with equity and profit is printed without the old tags (F)"
+```
+
+- [ ] **Step 6: commit**
+
+```bash
+git add src/valor/analysis.py src/valor/latest.py src/valor/metrics/insurer.py tests/test_insurer_block.py tests/test_printed.py tools/mutations.toml
+git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
+  commit -m "feat: the analysis of an insurer"
+```
+
+## Task 9b: What an insurer is not asked
+
+**Cloud session:** yes.
+
+**Files**
+
+- Modify: `src/valor/kinds.py`
+- Modify: `src/valor/latest.py`
+- Modify: `src/valor/metrics/real_estate.py`
+- Test: `tests/test_insurer_rule.py` (new)
+
+**Interfaces**
+
+- Consumes: Task 9a; `kinds.RuleOut`, `metrics.real_estate.rule_out`, `latest.market_ltm`.
+- Produces: `kinds.INSURER_RULE_OUT` (free cash flow, capital employed, enterprise values, net debt, the generic equity ratios and the rows of sales), `RuleOut.ev_ruled`; the counts of a ruled out figure are ruled out too.
+
+- [ ] **Step 1: write the failing tests**
+
+Create `tests/test_insurer_rule.py`:
+
+```python
+"""What an insurer is not asked (spec of insurers, E)."""
+
+from __future__ import annotations
+
+from insurer_support import analysis
+
+from valor import kinds
+from valor.reasons import explain
+
+RULE = "insurer_kind_rule"
+
+
+def test_the_free_cash_flow_the_enterprise_value_and_net_debt_are_refused_by_rule():
+    found = analysis(price="10")
+    series = found["series"]
+    for group, name in (("cash", "fcf"), ("cash", "accruals"), ("returns", "roce"), ("returns", "roe"),
+                        ("returns", "ebit_margin"), ("solidity", "net_debt"), ("solidity", "current_ratio"),
+                        ("per_share", "payout")):
+        cells = series[group][name].values()
+        assert cells and all(c["reason"] == RULE and c["value"] is None for c in cells), name
+    market = found["market"]
+    assert all(c["reason"] == RULE for c in market["ev"].values()) and market["ev"]
+    assert market["ratios"]["ev_ebit"]["reason"] == RULE
+    assert all(c["reason"] == RULE for c in market["yields"].values())
+    assert found["fcf_contrast"] is None
+    assert "no es falta de datos" in explain(RULE) and "aseguradora" in explain(RULE)
+
+
+def test_every_kind_with_a_rule_table_has_a_reason_the_report_reads():
+    ruled = [s for s in kinds.SPECS.values() if s.rule_out is not None]
+    assert kinds.SPECS["insurer"] in ruled
+    assert all(explain(s.rule_out.reason) != s.rule_out.reason for s in ruled)
+
+
+def test_an_insurer_has_no_sales_to_grow_or_to_keep_stable():
+    found = analysis()
+    series = found["series"]
+    for group, name in (("returns", "net_margin"), ("growth", "revenue_yoy"), ("growth", "revenue_cagr3")):
+        assert all(c["reason"] == RULE for c in series[group][name].values()), name
+    assert all(part["reason"] == RULE for part in found["stability"]["revenue_growth"].values())
+    assert found["counts"]["falling_revenue_years"]["reason"] == RULE
+```
+
+- [ ] **Step 2: see them fail**
+
+Run: `$T tests/test_insurer_rule.py` — expected: ?
+
+- [ ] **Step 3: implement**
+
+Modify `src/valor/kinds.py`:
+
+```diff
+@@ -38,6 +38,7 @@ class RuleOut:
+     ratios: tuple[str, ...] = ()  # the market ratios
+     yields_kept: str | None = None  # a yield is still shown when its name starts so...
+     yields_ruled: str | None = None  # ...and does not start so
++    ev_ruled: bool = False  # the enterprise values too, not only what is divided by them
+ 
+ 
+ # spec of real estate, D5
+@@ -61,6 +62,28 @@ PROPERTY_RULE_OUT = RuleOut(frozenset({
+     yields_kept="fcf_simple_", yields_ruled="fcf_simple_yield_conservative_")
+ 
+ 
++# spec of insurers, E: what an insurer is not asked, and the two figures it gives on its own basis
++INSURER_RULE_OUT = RuleOut(frozenset({
++    # no free cash flow: the cash is premiums collected for claims not yet paid
++    "capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases", "fcf_simple",
++    "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc", "fcf_yield_ltm",
++    "fcf_before_split", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
++    "fcf_normalised_total_capex_before_leases", "cash_conversion", "accruals", "capex_revenue", "sbc_revenue",
++    # investments are part of the business, and there is no capital employed apart from customers' money
++    "gross_margin", "ebit_margin", "roce", "roic", "roic_with_leases", "ev_ebit",
++    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
++    # the investments are not spare cash, and the balance sheet is not split current and not current
++    "net_debt", "net_debt_with_noncurrent_securities", "net_debt_ebit", "net_debt_leases_ebit",
++    "ebit_without_leases", "net_debt_ebit_ex_leases", "net_debt_own_cash", "net_debt_own_cash_ebit",
++    "interest_cover", "interest_cover_paid", "current_ratio",
++    # one figure of each: these are in the table of the insurer, on its own equity and with its coupon
++    "roe", "payout", "dps_over_eps",
++    # no sales: the revenue of the insurance contracts has its own rows in the table of the insurer
++    "revenue", "gross_profit", "ebit", "net_margin", "net_profit_attrib_margin", "revenue_yoy",
++    "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth", "falling_revenue_years"}),
++    reason="insurer_kind_rule", ratios=("ev_ebit",), ev_ruled=True)
++
++
+ @dataclass(frozen=True)
+ class KindSpec:
+     """One kind, question by question. A field left at its default is what a company with measures of its own
+@@ -104,7 +127,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
+     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
+              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False),
+     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
+-             pending_code="insurer_check_pending", takes_perimeter=True,
++             pending_code="insurer_check_pending", takes_perimeter=True, rule_out=INSURER_RULE_OUT,
+              insurance=True),
+ )}
+ 
+```
+
+Modify `src/valor/latest.py`:
+
+```diff
+@@ -494,6 +494,9 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
+         "ev_with_leases": ev_leases,
+         "fcf_yield_ltm": (missing("fcf_yield_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
+                           mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases))}
++    if ruled and ruled.ev_ruled:
++        for name in ("adjusted_ev", "ev_with_leases"):
++            out[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL)
+     price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
+     return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(), **price,
+                      **{k: v.as_dict() for k, v in out.items()}})
+```
+
+Modify `src/valor/metrics/real_estate.py`:
+
+```diff
+@@ -471,10 +471,14 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
+     groups = [*out["averages"].values(),
+               *(cells for name, cells in out["stability"].items() if name in table.measures),
+               *(windows for name, windows in out["fcf_cash_means"].items() if name in table.measures)]
++    for name in table.measures & out["counts"].keys():
++        _ruled(out["counts"], name, table.reason)
+     own = market.get("own_cash")
+     for block_ in (market, own) if own else (market,):
+         for ratio in table.ratios:
+             _ruled(block_["ratios"], ratio, table.reason)
++        for key in block_["ev"] if table.ev_ruled else ():
++            _ruled(block_["ev"], key, table.reason)
+         for key in block_["yields"]:
+             kept = table.yields_kept is not None and key.startswith(table.yields_kept) and not (
+                 table.yields_ruled is not None and key.startswith(table.yields_ruled))
+```
+
+- [ ] **Step 4: see them pass**
+
+Run: `$T tests/test_insurer_rule.py tests/test_insurer_block.py tests/test_report_baseline.py tests/test_analysis.py tests/test_latest.py && .venv/bin/ruff check src tests` — expected: ?
+
+- [ ] **Step 5: mutation rows** (`--task ins-9b`)
+
+```toml
+[[mutation]]
+task = "ins-9b"
 file = "src/valor/kinds.py"
-old = "\"roe\", \"payout\", \"dps_over_eps\"}), reason=\"insurer_kind_rule\""
-new = "\"payout\", \"dps_over_eps\"}), reason=\"insurer_kind_rule\""
+old = "\"roe\", \"payout\", \"dps_over_eps\","
+new = "\"payout\", \"dps_over_eps\","
 tests = ["tests/test_insurer_rule.py"]
 note = "there is one return on equity, that of the table of the insurer (E)"
 
 [[mutation]]
-task = "ins-9"
+task = "ins-9b"
 file = "src/valor/kinds.py"
 old = "ratios=(\"ev_ebit\",), ev_ruled=True)"
 new = "ratios=(\"ev_ebit\",), ev_ruled=False)"
@@ -3646,23 +4073,33 @@ tests = ["tests/test_insurer_rule.py"]
 note = "the enterprise values are ruled out too (E)"
 
 [[mutation]]
-task = "ins-9"
-file = "src/valor/latest.py"
-old = "chart, kind=kind_in(company)"
-new = "chart"
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = "\"revenue\", \"gross_profit\", \"ebit\", \"net_margin\","
+new = "\"gross_profit\", \"ebit\", \"net_margin\","
 tests = ["tests/test_insurer_rule.py"]
-note = "the Grid of latest is given the kind of an insurer"
+note = "an insurer has no row of sales (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/metrics/real_estate.py"
+old = "_ruled(out[\"counts\"], name, table.reason)"
+new = "pass"
+tests = ["tests/test_insurer_rule.py"]
+note = "a count of a ruled out figure is ruled out too (E)"
 ```
 
 - [ ] **Step 6: commit**
 
 ```bash
-git add src/valor/analysis.py src/valor/kinds.py src/valor/latest.py src/valor/metrics/insurer.py src/valor/metrics/real_estate.py tests/test_insurer_rule.py tests/test_printed.py tools/mutations.toml
+git add src/valor/kinds.py src/valor/latest.py src/valor/metrics/real_estate.py tests/test_insurer_rule.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
-  commit -m "feat: the analysis of an insurer and what it is not asked"
+  commit -m "feat: what an insurer is not asked"
 ```
 
 ## Task 10: The first page
+
+**Cloud session:** yes.
 
 **Files**
 
@@ -3673,8 +4110,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Interfaces**
 
-- Consumes: Task 9; `keyfigures.Choice`, `keyfigures.FIRST_PAGES`, `printed.qualifiers_es`, `report.summary_figures`.
-- Produces: `FIRST_PAGES["insurer"]`, the twelve rows of spec D, each there even when it is a gap; `report.INSURER_BLOCK = "insurer"`; the fixed sentences under the table.
+- Consumes: Task 9b; `keyfigures.Choice`, `keyfigures.FIRST_PAGES`, `printed.qualifiers_es`, `report.summary_figures`.
+- Produces: `FIRST_PAGES["insurer"]`, the twelve rows of spec D, each there even when it is a gap; `report.INSURER_BLOCK = "insurer"`; `keyfigures.basis_es(analysis, measure, given)` (a solo figure names the listed company); the fixed sentences under the table, the two of solvency only on the basis of the ratio of the page, and the words of `_insurer_glosses`, each only beside its figure.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -3694,7 +4131,8 @@ from valor import report
 
 LABELS = ["Precio / valor contable", "Rentabilidad sobre el patrimonio",
           "PER, con el beneficio entre las acciones", "Margen técnico, neto de reaseguro",
-          "Margen técnico de 2022–2025 (el peor año, 2023: -6,4 %)", "Ratio combinado, según la empresa",
+          "Margen técnico medio de 2022–2025 (el peor año, 2023: -6,4 %)",
+          "Ratio combinado, según la empresa",
           "Coste del dinero de los asegurados",
           "Siniestros de años anteriores: cambio de la estimación, en puntos de los ingresos",
           "Rentabilidad de las inversiones", "Ratio de solvencia", "Pagado en el año / beneficio",
@@ -3713,7 +4151,7 @@ def test_every_row_is_there_whatever_is_missing():
     found = rows(page(entries=[], changed={"ifrs-full:InsuranceRevenue": {y: "drop" for y in YEARS}}))
     # thirteen: nobody has said whether there are costs of insuring outside the service result
     assert len(found) == 13 and found[0] == LABELS[0]
-    assert found[5] == "Margen técnico de los años comparables, y el peor"
+    assert found[5] == "Margen técnico medio de los años comparables, y el peor"
 
 
 def test_the_rows_of_the_spec_in_order_with_the_qualifiers_beside_the_figure():
@@ -3768,6 +4206,48 @@ def test_what_is_for_sale_is_said_beside_the_tangible_book_value(held, said):
 def test_minorities_above_a_tenth_of_the_profit_are_said():
     lines = {"net_profit": [60, -10, 80, 120]}  # the owners keep 90 of 120
     assert report.MINORITIES_SENTENCE in page(lines=lines)
+
+
+@pytest.mark.parametrize(("page_basis", "other"), [
+    ({"perimeter": "solo"}, {"perimeter": "group"}), ({"perimeter": "group"}, {"perimeter": "solo"}),
+    ({}, {"model": "internal"}), ({}, {"as_of": "2024-12-31"})])
+def test_a_solvency_figure_of_another_basis_gets_no_sentence(page_basis, other):
+    header = {**SOLO, "as_of": "2025-12-31", **page_basis}
+    figures = {**header, **other}
+    extra = [record("solvency_ratio", 2025, D(2), figure="200", **header),
+             record("solvency_ratio_unadjusted", 2025, D("1.5"), **figures),
+             record("own_funds", 2025, 300, **figures), record("solvency_requirement", 2025, 150, **figures),
+             record("scr_deferred_tax_adjustment", 2025, 30)]
+    text = page(entries=records(extra=extra))
+    assert "medidas transitorias" not in text and "impuestos diferidos" not in text
+
+
+def test_the_words_of_the_page_are_explained_only_beside_their_figures():
+    glosses = (report.MARGIN_GLOSS, f"Siniestros de años anteriores, {report.PAST_CLAIMS_SIGN}.",
+               report.SOLVENCY_GLOSS)
+    text = page()
+    for line in glosses:
+        assert line in text, line
+    assert report.COMBINED_GLOSS not in text  # nobody recorded a combined ratio
+    empty = page(entries=[], changed={"ifrs-full:InsuranceRevenue": {y: "drop" for y in YEARS}})
+    for line in glosses:
+        assert line not in empty, line
+
+
+@pytest.mark.parametrize(("reinsurance", "said"), [("net", True), ("costs", False)])
+def test_net_on_both_sides_is_explained_where_the_ratio_says_it(reinsurance, said):
+    ratio = record("combined_ratio", 2025, D("0.908"), figure="90.8", reinsurance=reinsurance,
+                   discounted="yes", accounts="ifrs17", denominator="accounts", other_expenses="out")
+    text = page(entries=records(extra=[ratio]))
+    assert report.COMBINED_GLOSS in text and (report.NET_GLOSS in text) is said
+
+
+def test_a_solo_ratio_names_its_company_and_a_group_one_does_not():
+    assert "perímetro individual, de Aseguradora Ejemplo" in page()
+    group = record("solvency_ratio", 2025, D(2), figure="200", perimeter="group", model="standard",
+                   as_of="2025-12-31")
+    text = page(entries=records(extra=[group]))
+    assert "perímetro del grupo" in text and "de Aseguradora Ejemplo" not in text
 ```
 
 Modify `tests/test_kinds.py`:
@@ -3799,11 +4279,11 @@ Modify `src/valor/keyfigures.py`:
  from valor.marks import split_mark
 +from valor.metrics.equity import ONLY_DIVIDENDS
  from valor.model import Status
-+from valor.printed import qualifiers_es
++from valor.printed import qualifier_defs, qualifiers_es
  from valor.reasons import year_ranges
  
  FALLBACK_NOTE = "{preferred} no está disponible ({why}): se muestra {shown}"
-@@ -427,8 +429,66 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
+@@ -427,8 +429,74 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
      return rows
  
  
@@ -3811,10 +4291,18 @@ Modify `src/valor/keyfigures.py`:
 +    return f"{Decimal(value) * 100:.1f}".replace(".", ",") + " %"
 +
 +
++def basis_es(analysis: dict[str, Any], measure: str, given: dict[str, str]) -> str:
++    """The qualifiers of a record as they are printed. A solo figure names the company it is of: the listed
++    one, never a subsidiary."""
++    said = qualifiers_es({"measure": measure, "qualifiers": given})
++    solo = qualifier_defs()["perimeter"].choices["solo"]
++    return said.replace(solo, f"{solo}, de {analysis['company']}")
++
++
 +def _said_so(analysis: dict[str, Any], measure: str, year: str) -> str:
 +    """The qualifiers of a record as they are printed, in brackets; nothing without a record."""
 +    given = analysis["insurer"]["qualifiers"].get(measure, {}).get(year) or {}
-+    said = qualifiers_es({"measure": measure, "qualifiers": given}) if given else ""
++    said = basis_es(analysis, measure, given) if given else ""
 +    return f" ({said})" if said else ""
 +
 +
@@ -3828,10 +4316,10 @@ Modify `src/valor/keyfigures.py`:
 +
 +    span, price = block["span"], block["price"]
 +    if span["worst_year"] is not None:
-+        span_label = (f"Margen técnico de {span['first']}–{span['last']} (el peor año, {span['worst_year']}: "
-+                      f"{_percent(span['worst']['value'])})")
++        span_label = (f"Margen técnico medio de {span['first']}–{span['last']} (el peor año, "
++                      f"{span['worst_year']}: {_percent(span['worst']['value'])})")
 +    else:
-+        span_label = "Margen técnico de los años comparables, y el peor"
++        span_label = "Margen técnico medio de los años comparables, y el peor"
 +    payout = cell("insurer_payout")
 +    only = payout is not None and ONLY_DIVIDENDS in payout.get("notes", ())
 +    rows = [
@@ -3876,7 +4364,15 @@ Modify `src/valor/keyfigures.py`:
 Modify `src/valor/report.py`:
 
 ```diff
-@@ -662,6 +662,62 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
+@@ -35,6 +35,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
+     WHOLE_CASH,
+     WINDOW_NOMINAL,
+     _float_cells,
++    basis_es,
+     ev_dates_note,
+     first_stored_year,
+     has_client_funds,
+@@ -662,6 +663,108 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
                   text_columns=(3, 4, 5), wrap=PRINTED_WRAP)
  
  
@@ -3922,13 +4418,19 @@ Modify `src/valor/report.py`:
 +    if block["old_standard"]:
 +        out.append(OLD_STANDARD_SENTENCE)
 +    ratio, without = number("solvency_ratio"), number("solvency_ratio_unadjusted")
-+    if ratio is not None and without is not None and without != ratio:
++
++    def same_basis(measure: str) -> bool:
++        """The perimeter, the model and the date of ``measure`` are those of the ratio of the page."""
++        said = block["qualifiers"]
++        return ratio is not None and said[measure].get(last) == said["solvency_ratio"].get(last)
++
++    if without is not None and same_basis("solvency_ratio_unadjusted") and without != ratio:
 +        out.append(TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0)))
 +    if block["minorities"]:
 +        out.append(MINORITIES_SENTENCE)
 +    if block["assets_held_for_sale"] and number("tbv_per_share") is not None:
 +        out.append(FOR_SALE_SENTENCE)
-+    if (taxed := number("solvency_without_deferred_tax")) is not None:
++    if (taxed := number("solvency_without_deferred_tax")) is not None and same_basis("own_funds"):
 +        out.append(DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0)))
 +    if (unrealised := number("valuation_adjustments")) is not None:
 +        out.append(UNREALISED_SENTENCE.format(amount=spanish(unrealised / 1_000_000, 1),
@@ -3936,20 +4438,60 @@ Modify `src/valor/report.py`:
 +    return out
 +
 +
++PAST_CLAIMS_SIGN = ("positivo: se había reservado de más y suma al resultado; negativo: se reservó de menos "
++                    "y resta")
++RISK_ADJUSTMENT_SIGN = "Ajuste por riesgo, positivo: suma al resultado; negativo: resta."
++# what a reader who does not know insurance needs under each figure of the first page: no verdict in them
++MARGIN_GLOSS = ("Margen técnico: lo que queda de cada 100 de ingresos por seguro después de los siniestros, "
++                "los gastos del servicio y el reaseguro, sin contar las inversiones; el medio divide el "
++                "resultado de todos esos años entre sus ingresos.")
++COMBINED_GLOSS = ("Ratio combinado: siniestros y gastos por cada 100 de ingresos, con la definición de la "
++                  "empresa; por debajo del 100 %, asegurar deja margen antes de las inversiones.")
++NET_GLOSS = ("«Neto de reaseguro en los dos lados»: la parte del reaseguro se descuenta de los ingresos y de "
++             "los siniestros.")
++SOLVENCY_GLOSS = ("Ratio de solvencia: fondos propios entre el capital que exige la norma; el 100 % es el "
++                  "mínimo.")
++
++
++def _insurer_glosses(analysis: dict[str, Any]) -> list[str]:
++    """What the words of the first page of an insurer mean, each only when its figure is there."""
++    block = analysis.get(INSURER_BLOCK)
++    if not block:
++        return []
++    last = str(analysis["latest_balance"]["fiscal_year"])
++
++    def there(name: str) -> bool:
++        return (block["series"][name].get(last) or {}).get("value") is not None
++
++    out = []
++    if there("underwriting_margin") or block["span"]["margin"].get("value") is not None:
++        out.append(MARGIN_GLOSS)
++    if there("combined_ratio"):
++        out.append(COMBINED_GLOSS)
++        if block["qualifiers"]["combined_ratio"].get(last, {}).get("reinsurance") == "net":
++            out.append(NET_GLOSS)
++    if there("past_claims_points"):
++        out.append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
++    if there("solvency_ratio"):
++        out.append(SOLVENCY_GLOSS)
++    return out
++
++
++# the rows whose basis is said under the table: (row of the table, measure it takes its qualifiers from)
  def summary_figures(analysis: dict[str, Any]) -> str:
      last = str(analysis["latest_balance"]["fiscal_year"])
      choices = key_rows(analysis, lambda cell: _amount(cell, analysis["currency"]),
-@@ -685,7 +741,8 @@ def summary_figures(analysis: dict[str, Any]) -> str:
+@@ -685,7 +788,8 @@ def summary_figures(analysis: dict[str, Any]) -> str:
      extra = [*([QUALITY_LINE + quality] if quality else []),
               *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
               *basis_extra(years, analysis),
 -             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]
 +             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis),
-+             *_insurer_sentences(analysis)]
++             *_insurer_sentences(analysis), *_insurer_glosses(analysis)]
      return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                   notes, extra)
  
-@@ -1330,6 +1387,7 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
+@@ -1330,6 +1434,7 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
  
  # (id in the answer of ``analyse``, label, how it is shown)
  REAL_ESTATE = "real_estate"
@@ -3997,6 +4539,38 @@ old = "if block[\"assets_held_for_sale\"] and number(\"tbv_per_share\") is not N
 new = "if False:"
 tests = ["tests/test_insurer_first_page.py"]
 note = "intangibles held for sale are not subtracted, and it is said"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "return ratio is not None and said[measure].get(last) == said[\"solvency_ratio\"].get(last)"
+new = "return True"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a solvency sentence only on the basis of the ratio of the page"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if block[\"qualifiers\"][\"combined_ratio\"].get(last, {}).get(\"reinsurance\") == \"net\":"
+new = "if True:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a gloss of net on both sides only when the ratio is so"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if there(\"past_claims_points\"):"
+new = "if True:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a gloss only beside its figure"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/keyfigures.py"
+old = "return said.replace(solo, f\"{solo}, de {analysis['company']}\")"
+new = "return said"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a solo figure names the listed company"
 ```
 
 - [ ] **Step 6: commit**
@@ -4009,16 +4583,19 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 ## Task 11: The tables
 
+**Cloud session:** yes.
+
 **Files**
 
+- Modify: `src/valor/cli.py`
 - Modify: `src/valor/report.py`
 - Test: `tests/test_insurer_tables.py` (new)
 - Test: `tests/test_report.py`
 
 **Interfaces**
 
-- Consumes: Tasks 9, 10; `report.metric_groups`, `paged`, `table`, `Notes`.
-- Produces: tables `metrics_insurer` (with the lines of `insurer_check_lines(analysis)` under it: each recorded figure that replaced a different tag, with both amounts, and what the arithmetic says of the printed ratios) and `old_standard`, both in `TABLE_ORDER`; `old_standard_tables(analysis)`; `named_by_kind`, which names the rule of an insurer where the property one was named.
+- Consumes: Tasks 9b, 10; `report.metric_groups`, `paged` (its `row_extra` keeps a row's basis with the part that holds it), `table`, `Notes`.
+- Produces: tables `metrics_insurer` (with the lines of `insurer_check_lines(analysis)` under it: each recorded figure that replaced a different tag, with both amounts, and what the arithmetic says of the printed ratios) and `old_standard`, both in `TABLE_ORDER`; `old_standard_tables(analysis)`; `named_by_kind`, which names the rule of an insurer where the property one was named; `insurer_row_lines(analysis, years)` (the basis of each row, year by year; the sign of the risk adjustment), the note of what 2022 is, `without_sales_lines(accounts, kind)` with `NO_SALES_NOTE`, and an identity without the cash of an enterprise value.
 
 - [ ] **Step 1: write the failing tests** (the last hunk pins the new rows in `tests/test_report.py`)
 
@@ -4029,18 +4606,28 @@ Create `tests/test_insurer_tables.py`:
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal as D
 
-from insurer_support import SOLO, analysis, record, records
+import pytest
+from insurer_support import INSURER, SOLO, YEARS, analysis, record, records
 
 from valor import insurer as filed
 from valor import report
+from valor.realestate import Kind
 
 
 def tables(**given):
     found = analysis(**given)
-    return {**report.metrics_tables(found), **report.old_standard_tables(found),
-            **report.market_tables(found), **report.printed_tables(found)}
+    out = {**report.metrics_tables(found), **report.old_standard_tables(found),
+           **report.market_tables(found), **report.printed_tables(found)}
+    out["metrics_insurer"] = whole(out)
+    return out
+
+
+def whole(found: dict[str, str]) -> str:
+    """The table of the insurer, all its parts together."""
+    return "\n".join(text for name, text in found.items() if name.startswith("metrics_insurer"))
 
 
 def test_the_table_of_the_insurer_has_a_column_for_each_comparable_year():
@@ -4083,6 +4670,90 @@ def test_a_ratio_over_a_base_nobody_recorded_is_said_to_be_unproved():
                    accounts="ifrs17", denominator="own", other_expenses="out")  # its own base, not recorded
     text = tables(entries=records(extra=[ratio]))["metrics_insurer"]
     assert "La aritmética no demuestra qué definición usa la empresa (2025)." in text
+
+
+def combined(year: int, reinsurance: str = "net"):
+    return record("combined_ratio", year, D("0.908"), figure="90.8", reinsurance=reinsurance, discounted="no",
+                  accounts="ifrs17", denominator="accounts", other_expenses="out")
+
+
+def test_a_row_says_its_basis_once_and_a_change_of_basis_year_by_year():
+    constant = tables(entries=records(extra=[combined(y) for y in YEARS]))["metrics_insurer"]
+    assert "Ratio combinado, 2022-2025: neto de reaseguro en los dos lados; sin descuento" in constant
+    assert "Siniestros de años anteriores, 2022-2025: antes de reaseguro" in constant
+    changed = tables(entries=records(extra=[combined(2022, "gross"), combined(2025)]))["metrics_insurer"]
+    assert ("Ratio combinado cambia de base y las cifras de bases distintas no se comparan. 2022: bruto de "
+            "reaseguro") in changed
+    assert ". 2025: neto de reaseguro en los dos lados" in changed
+
+
+def test_a_solvency_figure_of_another_perimeter_stays_in_the_table_with_its_own():
+    header = {**SOLO, "as_of": "2025-12-31"}
+    group = {**header, "perimeter": "group"}
+    extra = [record("solvency_ratio", 2025, D(2), figure="200", **header),
+             record("solvency_ratio_unadjusted", 2025, D("1.5"), **group),
+             record("own_funds", 2025, 300, **group), record("solvency_requirement", 2025, 150, **group),
+             record("scr_deferred_tax_adjustment", 2025, 30)]
+    table = tables(entries=records(extra=extra))["metrics_insurer"]
+    assert "150,0 %" in table and "166,7 %" in table
+    assert "Solvencia sin medidas transitorias ni de ajuste, 2025: perímetro del grupo" in table
+    assert "Solvencia sin el ajuste por impuestos diferidos, 2025: perímetro del grupo" in table
+
+
+def test_under_the_table_the_signs_and_what_2022_is():
+    text = tables()["metrics_insurer"]
+    assert f"Siniestros de años anteriores, {report.PAST_CLAIMS_SIGN}." in text
+    assert report.FIRST_YEAR_NOTE in text
+    assert report.RISK_ADJUSTMENT_SIGN not in text  # nobody recorded it
+    adjusted = records(extra=[record("risk_adjustment_service_change", 2025, 5, effect="raises")])
+    assert report.RISK_ADJUSTMENT_SIGN in tables(entries=adjusted)["metrics_insurer"]
+
+
+@pytest.mark.parametrize(("expense", "said"), [("21.0", False), ("21.2", True)])
+def test_the_two_parts_that_do_not_add_to_the_combined_ratio_are_said(expense, said):
+    parts = [record("combined_ratio", 2025, D("0.926"), figure="92.6", reinsurance="net", discounted="no",
+                    accounts="ifrs17", denominator="accounts", other_expenses="out"),
+             record("loss_ratio", 2025, D("0.716"), figure="71.6"),
+             record("expense_ratio", 2025, D(expense) / 100, figure=expense)]
+    text = tables(entries=records(extra=parts))["metrics_insurer"]
+    assert ("La siniestralidad y los gastos de 2025 suman" in text) is said
+    if said:
+        assert "suman 92,8 % y el ratio combinado impreso es 92,6 %: no cuadran." in text
+
+
+def test_a_part_on_another_basis_is_not_added_up():
+    parts = [combined(2025), record("loss_ratio", 2025, D("0.5"), figure="50.0", reinsurance="gross"),
+             record("expense_ratio", 2025, D("0.2"), figure="20.0")]
+    assert "no cuadran" not in tables(entries=records(extra=parts))["metrics_insurer"]
+
+
+def test_no_screen_of_an_insurer_prints_the_id_of_a_measure():
+    gone = ("investment_result", "invested_assets", "insurance_finance_result", "past_claims_estimate",
+            "insurance_assets", "hybrid_capital", "non_attributable_expenses", "shares_outstanding",
+            "solvency_ratio", "dividends_paid", "reinsurance_assets")
+    found = tables(entries=records(without=[(m, y) for m in gone for y in YEARS]))
+    text = "\n".join(found.values())
+    assert not re.findall(r"«[a-z0-9]+(?:_[a-z0-9]+)+»", text)
+    assert "«Resultado de las inversiones»" in text
+
+
+def test_an_insurer_has_no_sales_rows_and_each_table_says_where_its_revenue_is():
+    lines = [{"line_item": item, "statement": "is", "label": label, "unit": "currency", "values": {}}
+             for item, label in (("revenue", "Ingresos"), ("ebit", "EBIT"), ("pretax_income", "Antes"))]
+    accounts = {"lines": lines, "fiscal_years": YEARS, "currency": "EUR"}
+    shown = report.accounts_tables(report.without_sales_lines(accounts, INSURER))["accounts_is"]
+    assert "Ingresos;" not in shown and "EBIT" not in shown and report.NO_SALES_NOTE in shown
+    assert report.without_sales_lines(accounts, Kind("general", None, None, {}, None)) is accounts
+    found = report.metrics_tables(analysis())
+    for name in ("metrics_returns", "metrics_growth"):
+        assert report.NO_SALES_NOTE in found[name], name
+    assert report.NO_SALES_NOTE in report.stability_table(analysis())
+
+
+def test_the_identity_of_an_insurer_takes_nothing_from_an_enterprise_value():
+    identity = {"ev_cash": {"year": 2025, "lines": []}, "concept_changes": {}}
+    assert "ev_cash" not in report.without_tagged_identity(identity, INSURER)
+    assert "ev_cash" in report.without_tagged_identity(identity, Kind("general", None, None, {}, None))
 ```
 
 Modify `tests/test_report.py`:
@@ -4103,9 +4774,9 @@ Modify `tests/test_report.py`:
          ("development_return", "Rentabilidad de la promoción, sin ventas de suelo ni locales", "pct")]),
 +    "metrics_insurer": ("Asegurar, reservas, inversiones y solvencia", "insurer", [
 +        ("insurance_revenue", "Ingresos por contratos de seguro", "millions"),
-+        ("insurance_revenue_growth", "Su crecimiento", "pct"),
++        ("insurance_revenue_growth", "Crecimiento de los ingresos por seguro", "pct"),
 +        ("gross_written_premiums", "Primas devengadas brutas", "millions"),
-+        ("written_premiums_growth", "Su crecimiento", "pct"),
++        ("written_premiums_growth", "Crecimiento de las primas", "pct"),
 +        ("underwriting_result", "Resultado técnico, neto de reaseguro", "millions"),
 +        ("underwriting_margin", "Margen técnico", "pct"),
 +        ("underwriting_margin_after_other", "Margen técnico tras los gastos de fuera del servicio", "pct"),
@@ -4115,7 +4786,7 @@ Modify `tests/test_report.py`:
 +        ("float", "Dinero de los asegurados", "millions"),
 +        ("float_cost", "Coste de ese dinero", "pct"),
 +        ("past_claims_estimate", "Siniestros de años anteriores: cambio de la estimación", "millions"),
-+        ("past_claims_points", "El mismo cambio, en puntos de los ingresos", "pct"),
++        ("past_claims_points", "Cambio de siniestros anteriores, en puntos de los ingresos", "pct"),
 +        ("risk_adjustment_service_change", "Ajuste por riesgo: cambio en el resultado", "millions"),
 +        ("investment_yield", "Rentabilidad de las inversiones", "pct"),
 +        ("owners_equity", "Patrimonio de los accionistas", "millions"),
@@ -4128,8 +4799,8 @@ Modify `tests/test_report.py`:
 +        ("book_growth_with_dividends", "Valor contable por acción más dividendos, crecimiento", "pct"),
 +        ("revenue_to_equity", "Ingresos por seguro / patrimonio", "times"),
 +        ("solvency_ratio", "Ratio de solvencia", "pct"),
-+        ("solvency_without_deferred_tax", "Sin el ajuste por impuestos diferidos", "pct"),
-+        ("solvency_ratio_unadjusted", "Sin medidas transitorias ni de ajuste", "pct")]),
++        ("solvency_without_deferred_tax", "Solvencia sin el ajuste por impuestos diferidos", "pct"),
++        ("solvency_ratio_unadjusted", "Solvencia sin medidas transitorias ni de ajuste", "pct")]),
  }
  
  
@@ -4178,10 +4849,39 @@ Run: `$T tests/test_insurer_tables.py` — expected: the new file and the pinned
 
 - [ ] **Step 3: implement**
 
+Modify `src/valor/cli.py`:
+
+```diff
+@@ -120,6 +120,7 @@ from valor.report import (
+     report_tables,
+     restrict_years,
+     with_sources,
++    without_sales_lines,
+     without_tagged_debt,
+     without_tagged_identity,
+ )
+@@ -1785,6 +1786,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
+     accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))
+     # a property company's tagged debt is in no table, reference or restatement
+     accounts = without_tagged_debt(accounts, kind, (company.detail or {}).get("printed_measures", {}))
++    accounts = without_sales_lines(accounts, kind)  # an insurer's revenue is in the table of the insurer
+     readings = [r.as_entry() for r in readings_for(ctx.store, company.company_id)]
+     asc606 = next((r for r in readings if r["event"] == "asc606"), None)
+     if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
+```
+
 Modify `src/valor/report.py`:
 
 ```diff
-@@ -45,12 +45,13 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
+@@ -19,6 +19,7 @@ from valor import reasons
+ from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
+ from valor.chart import load_chart
+ from valor.debtsigns import TAGGED_DEBT
++from valor.insurer import FIRST_COMPARABLE_YEAR
+ from valor.keyfigures import (  # noqa: F401  (re-exported)
+     AMOUNT_KIND,
+     BASIS_NAMES,
+@@ -46,12 +47,13 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
      window_label,
      years_text,
  )
@@ -4196,7 +4896,7 @@ Modify `src/valor/report.py`:
  from valor.model import INSUFFICIENT_HISTORY, Flag, Status
  from valor.printed import MeasureDef, catalogue, qualifiers_es
  from valor.realestate import INVESTMENT_PROPERTY, Kind
-@@ -72,7 +73,7 @@ NO_VALUE = "—"
+@@ -73,7 +75,7 @@ NO_VALUE = "—"
  TABLE_ORDER = (
      "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
      "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
@@ -4205,7 +4905,7 @@ Modify `src/valor/report.py`:
      "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
      "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
  # The tables of the run file that ``report_tables`` does not make: who the company is and where its
-@@ -646,10 +647,32 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
+@@ -647,10 +649,32 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
      return row
  
  
@@ -4241,10 +4941,50 @@ Modify `src/valor/report.py`:
          return {}
      recorded = analysis.get("recorded") or {}
      rows = [_printed_row(analysis, definition, year, cell) for measure, definition in catalogue().items()
-@@ -718,6 +741,38 @@ def _insurer_sentences(analysis: dict[str, Any]) -> list[str]:
-     return out
+@@ -765,6 +789,87 @@ def _insurer_glosses(analysis: dict[str, Any]) -> list[str]:
  
  
+ # the rows whose basis is said under the table: (row of the table, measure it takes its qualifiers from)
++BASIS_ROWS = (("combined_ratio", "combined_ratio", "Ratio combinado"),
++              ("past_claims_estimate", "past_claims_estimate", "Siniestros de años anteriores"),
++              ("solvency_ratio", "solvency_ratio", "Ratio de solvencia"),
++              ("solvency_without_deferred_tax", "own_funds",
++               "Solvencia sin el ajuste por impuestos diferidos"),
++              ("solvency_ratio_unadjusted", "solvency_ratio_unadjusted",
++               "Solvencia sin medidas transitorias ni de ajuste"))
++FIRST_YEAR_NOTE = ("2022 sale de las cifras comparativas del informe de 2023. La norma de instrumentos "
++                   "financieros (NIIF 9) no obliga a rehacerlas: las cifras de inversiones de 2022 pueden no "
++                   "llevar la provisión por pérdidas esperadas.")
++
++
++def insurer_row_lines(analysis: dict[str, Any], years: Sequence[str]) -> dict[str, list[str]]:
++    """What a row of the table says of itself, under the part that holds it: its basis year by year, and
++    what the sign of the risk adjustment means (spec of insurers, B and F)."""
++    block = analysis[INSURER_BLOCK]
++    series = block["series"]
++
++    def has(name: str, year: str) -> bool:
++        return (series[name].get(year) or {}).get("value") is not None
++
++    out: dict[str, list[str]] = {}
++    for row, measure, label in BASIS_ROWS:
++        by_basis: dict[str, list[int]] = {}
++        for year in years:
++            given = dict(block["qualifiers"][measure].get(year) or {})
++            given.pop("as_of", None)  # each year has its own date
++            if given and has(row, year):
++                by_basis.setdefault(basis_es(analysis, measure, given), []).append(int(year))
++        found = [f"{year_ranges(found_years)}: {clean(said)}" for said, found_years in by_basis.items()]
++        if len(found) == 1:
++            out[row] = [f"{label}, {found[0]}."]
++        elif found:
++            out[row] = [f"{label} cambia de base y las cifras de bases distintas no se comparan. "
++                        + ". ".join(found) + "."]
++    if any(has("risk_adjustment_service_change", y) for y in years):
++        out["risk_adjustment_service_change"] = [RISK_ADJUSTMENT_SIGN]
++    return out
++
++
 +def insurer_check_lines(analysis: dict[str, Any]) -> list[str]:
 +    """Where a record replaced a tag, and what the arithmetic says of the printed ratios (spec B)."""
 +    block = analysis[INSURER_BLOCK]
@@ -4254,6 +4994,8 @@ Modify `src/valor/report.py`:
 +        label = catalogue()[item["line"]].label_es
 +        out.append(f"{label} {item['year']}: cuenta la cifra anotada, {recorded} millones de "
 +                   f"{analysis['currency']}; la etiqueta del informe dice {tagged}.")
++    said: dict[str, list[int]] = {}  # what was found -> the years it was found in
++    differs = []
 +    for year, check in sorted(block["combined_checks"].items()):
 +        if check["reproduce"]:
 +            found = f"la cifra sale con: {'; '.join(check['reproduce'])}"
@@ -4262,13 +5004,20 @@ Modify `src/valor/report.py`:
 +        else:
 +            found = "no se puede probar ninguna fórmula"
 +        untried = f" (sin probar: {'; '.join(check['untried'])})" if check["untried"] else ""
-+        out.append(f"Ratio combinado {year}: {found}{untried}.")
++        said.setdefault(f"{found}{untried}", []).append(int(year))
 +        if check["declared_differs"]:
-+            out.append(f"Ratio combinado {year}: la definición anotada no es la que da la cifra.")
++            differs.append(f"Ratio combinado {year}: la definición anotada no es la que da la cifra.")
 +        if not check["proven"]:
 +            unproven.append(int(year))
++    out += [f"Ratio combinado {year_ranges(years)}: {found}." for found, years in said.items()]
++    out += differs
 +    if unproven:
 +        out.append(f"La aritmética no demuestra qué definición usa la empresa ({year_ranges(unproven)}).")
++    for year, check in sorted(block["parts_checks"].items()):
++        if not check["agrees"]:
++            out.append(f"La siniestralidad y los gastos de {year} suman "
++                       f"{spanish(Decimal(check['sum']) * 100, 1)} % y el ratio combinado impreso es "
++                       f"{spanish(Decimal(check['printed']) * 100, 1)} %: no cuadran.")
 +    for year, check in sorted(block["solvency_checks"].items()):
 +        if not check["agrees"]:
 +            out.append(f"El ratio de solvencia de {year} no sale de los fondos propios entre el capital "
@@ -4280,15 +5029,68 @@ Modify `src/valor/report.py`:
  def summary_figures(analysis: dict[str, Any]) -> str:
      last = str(analysis["latest_balance"]["fiscal_year"])
      choices = key_rows(analysis, lambda cell: _amount(cell, analysis["currency"]),
-@@ -1452,6 +1507,35 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
+@@ -1199,8 +1304,8 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
+                                   for line in lines]}
+ 
+ 
+-TAGGED_DEBT_NOTE = ("No se muestran las líneas de deuda de las cuentas: en una inmobiliaria pueden recoger "
+-                    "solo una parte. La deuda financiera total {totals}")
++TAGGED_DEBT_NOTE = ("No se muestran las líneas de deuda de las cuentas: en una {kind} pueden recoger solo "
++                    "una parte. La deuda financiera total {totals}")
+ 
+ 
+ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
+@@ -1225,7 +1330,22 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
+     else:
+         totals = f"se copia del informe y no está copiada: {year_ranges(sorted(lacking))}"
+     return {**accounts, "lines": [line for line in accounts["lines"] if line["line_item"] not in TAGGED_DEBT],
+-            "tagged_debt_note": TAGGED_DEBT_NOTE.format(totals=totals)}
++            "tagged_debt_note": TAGGED_DEBT_NOTE.format(
++                kind="aseguradora" if kind_spec(kind.kind).insurance else "inmobiliaria", totals=totals)}
++
++
++SALES_LINES = ("revenue", "cost_of_sales", "gross_profit", "ebit")
++NO_SALES_NOTE = ("Una aseguradora no tiene ventas: sus ingresos por seguro y su crecimiento están en "
++                 "la tabla «Asegurar, reservas, inversiones y solvencia».")
++
++
++def without_sales_lines(accounts: dict[str, Any], kind: Kind) -> dict[str, Any]:
++    """The income statement of an insurer without the lines that read the sales of a company that sells:
++    neither their figures nor «sin dato», and a note that says where its revenue is."""
++    if not kind_spec(kind.kind).insurance:
++        return accounts
++    return {**accounts, "lines": [line for line in accounts["lines"] if line["line_item"] not in SALES_LINES],
++            "no_sales_note": NO_SALES_NOTE}
+ 
+ 
+ def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
+@@ -1233,6 +1353,8 @@ def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, A
+     other measures of them, which carry figures."""
+     if kind_spec(kind.kind).tagged_debt:
+         return identity
++    if kind_spec(kind.kind).insurance:  # no enterprise value, so nothing is taken from it as cash
++        identity = {key: value for key, value in identity.items() if key != "ev_cash"}
+     return {**identity, **{key: {line: v for line, v in identity[key].items() if line not in TAGGED_DEBT}
+                            for key in ("concept_changes", "also_reported") if key in identity}}
+ 
+@@ -1285,6 +1407,8 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
+                 extra.append(SPLIT_WARNING_ES.format(
+                     why=clean(reasons.cell_sentence(f"share_count_check:{check}"))))
+             extra += basis_extra((int(y) for y in years), accounts)
++        if statement == "is" and accounts.get("no_sales_note"):
++            extra.append(accounts["no_sales_note"])
+         if statement == "bs" and accounts.get("tagged_debt_note"):
+             extra.append(accounts["tagged_debt_note"])
+         out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
+@@ -1499,6 +1623,35 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
          ("result_on_property", "Resultado operativo / inmuebles", "pct"),
          ("rent_yield", "Rentabilidad de los inmuebles alquilados", "pct"),
          ("development_return", DEVELOPMENT_LABEL, "pct")]),
 +    "metrics_insurer": ("Asegurar, reservas, inversiones y solvencia", "insurer", [
 +        ("insurance_revenue", "Ingresos por contratos de seguro", "millions"),
-+        ("insurance_revenue_growth", "Su crecimiento", "pct"),
++        ("insurance_revenue_growth", "Crecimiento de los ingresos por seguro", "pct"),
 +        ("gross_written_premiums", "Primas devengadas brutas", "millions"),
-+        ("written_premiums_growth", "Su crecimiento", "pct"),
++        ("written_premiums_growth", "Crecimiento de las primas", "pct"),
 +        ("underwriting_result", "Resultado técnico, neto de reaseguro", "millions"),
 +        ("underwriting_margin", "Margen técnico", "pct"),
 +        ("underwriting_margin_after_other", "Margen técnico tras los gastos de fuera del servicio", "pct"),
@@ -4298,7 +5100,7 @@ Modify `src/valor/report.py`:
 +        ("float", "Dinero de los asegurados", "millions"),
 +        ("float_cost", "Coste de ese dinero", "pct"),
 +        ("past_claims_estimate", "Siniestros de años anteriores: cambio de la estimación", "millions"),
-+        ("past_claims_points", "El mismo cambio, en puntos de los ingresos", "pct"),
++        ("past_claims_points", "Cambio de siniestros anteriores, en puntos de los ingresos", "pct"),
 +        ("risk_adjustment_service_change", "Ajuste por riesgo: cambio en el resultado", "millions"),
 +        ("investment_yield", "Rentabilidad de las inversiones", "pct"),
 +        ("owners_equity", "Patrimonio de los accionistas", "millions"),
@@ -4311,12 +5113,12 @@ Modify `src/valor/report.py`:
 +        ("book_growth_with_dividends", "Valor contable por acción más dividendos, crecimiento", "pct"),
 +        ("revenue_to_equity", "Ingresos por seguro / patrimonio", "times"),
 +        ("solvency_ratio", "Ratio de solvencia", "pct"),
-+        ("solvency_without_deferred_tax", "Sin el ajuste por impuestos diferidos", "pct"),
-+        ("solvency_ratio_unadjusted", "Sin medidas transitorias ni de ajuste", "pct")]),
++        ("solvency_without_deferred_tax", "Solvencia sin el ajuste por impuestos diferidos", "pct"),
++        ("solvency_ratio_unadjusted", "Solvencia sin medidas transitorias ni de ajuste", "pct")]),
  }
  # The rows of the working capital: they are part of the report only when some year has a figure (few filers
  # tag the lines they are read from).
-@@ -1668,11 +1752,15 @@ def _without_empty_rows(entries: list[Entry], years: Sequence[str],
+@@ -1715,11 +1868,15 @@ def _without_empty_rows(entries: list[Entry], years: Sequence[str],
  BY_RULE_LINE = "No se muestran, por regla, en una empresa inmobiliaria: {rows}"
  
  
@@ -4333,7 +5135,7 @@ Modify `src/valor/report.py`:
  
  
  def by_rule(labels: Sequence[str]) -> list[str]:
-@@ -1705,7 +1793,10 @@ def metric_groups(analysis: Mapping[str, Any]
+@@ -1752,7 +1909,10 @@ def metric_groups(analysis: Mapping[str, Any]
      """``(name, title, group, rows, series)`` of the metric tables this company has. The table of the
      ``real_estate`` block is a property company's only, with the returns of its kind."""
      for name, (title, group, rows) in METRIC_GROUPS.items():
@@ -4345,16 +5147,58 @@ Modify `src/valor/report.py`:
              yield name, title, group, rows, (analysis.get("series") or {}).get(group, {})
          elif block := analysis.get(REAL_ESTATE):
              not_its = OWNER_RETURNS if block["mixed"] else MIXED_RETURNS
-@@ -1738,6 +1829,8 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
+@@ -1783,17 +1943,29 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
+         backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
+         extra = [*backup_notes,
                   *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]
++        row_extra: list[list[str]] = []  # the lines that go only with the part that holds their row
          if name == "metrics_solidity" and _obligations_missing(analysis):
              extra.append(NO_OBLIGATIONS_NOTE)
 +        if name == "metrics_insurer":
++            keys = {label: key for key, label, _ in rows_def}
++            said = insurer_row_lines(analysis, years)
++            row_extra = [said.get(keys[label], []) for label, _, _ in entries]
++            if {"past_claims_estimate", "past_claims_points"} & {keys[label] for label, _, _ in entries}:
++                extra.append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
++            if str(FIRST_COMPARABLE_YEAR) in years:
++                extra.append(FIRST_YEAR_NOTE)
 +            extra += insurer_check_lines(analysis)
          if name == "metrics_per_share" and guard:
              extra.append(SHARES_WARNING.format(guard=clean(reasons.cell_sentence(guard))))
          extra += by_rule(refused) + closing + without
-@@ -2472,13 +2565,23 @@ def bridge_tables(analysis: dict[str, Any]) -> dict[str, str]:
++        if name in REVENUE_TABLES and analysis.get(INSURER_BLOCK):
++            extra.append(NO_SALES_NOTE)
+         if name == "metrics_cash":
+             extra += contrast_line(analysis)
+         if name in REVENUE_TABLES:
+             extra += basis_extra((int(y) for y in years), analysis)
+         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
+-                     first_year=first_stored_year(analysis))
++                     row_extra=row_extra, first_year=first_stored_year(analysis))
+     return out
+ 
+ 
+@@ -1815,7 +1987,8 @@ def stability_table(analysis: dict[str, Any]) -> str:
+     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
+                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
+                  [*by_rule(refused), *closing, *without, *([STDEV_NOTE] if rows else []),
+-                  *basis_extra(years, analysis)])
++                  *basis_extra(years, analysis),
++                  *([NO_SALES_NOTE] if analysis.get(INSURER_BLOCK) else [])])
+ 
+ 
+ EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
+@@ -2301,7 +2474,8 @@ COVERED_VERDICT = "Cumple (cubierto)"
+ # the figures each criterion rests on: (key in ``figures``, label, how it is shown); ``{c}`` is the
+ # reporting currency
+ GRAHAM_FIGURES: dict[str, tuple[tuple[str, str, str], ...]] = {
+-    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),),
++    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),
++             ("insurance_revenue_eur", "Ingresos por seguro (M EUR)", "millions")),
+     "liquidity": (("current_ratio", "Ratio corriente", "times"),
+                   ("long_term_debt", "Deuda a largo plazo (M {c})", "millions"),
+                   ("net_current_assets", "Activo corriente neto (M {c})", "millions")),
+@@ -2519,13 +2693,23 @@ def bridge_tables(analysis: dict[str, Any]) -> dict[str, str]:
                   [BRIDGE_TEXT], first_year=first_stored_year(analysis))
  
  
@@ -4379,7 +5223,7 @@ Modify `src/valor/report.py`:
                               **price_discount_tables(analysis),
                               **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
                               **market_tables(analysis), **latest_tables(latest),
-@@ -2489,6 +2592,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
+@@ -2536,6 +2720,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
      built.update(unknowns_tables(analysis, accounts, graham, latest))
      if comparison is not None:
          built.update(compare_tables(comparison))
@@ -4407,8 +5251,8 @@ note = "an unproved definition is said (B)"
 [[mutation]]
 task = "ins-11"
 file = "src/valor/report.py"
-old = "if not check[\"agrees\"]:"
-new = "if False:"
+old = "if not check[\"agrees\"]:\n            out.append(f\"El ratio de solvencia"
+new = "if False:\n            out.append(f\"El ratio de solvencia"
 tests = ["tests/test_insurer_tables.py"]
 note = "a solvency ratio that does not add up is said (B)"
 
@@ -4419,17 +5263,51 @@ old = "for item in block[\"tag_differences\"]:"
 new = "for item in []:"
 tests = ["tests/test_insurer_tables.py"]
 note = "a record that replaces a tag is said with both figures"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "given.pop(\"as_of\", None)  # each year has its own date"
+new = "pass"
+tests = ["tests/test_insurer_tables.py"]
+note = "a date of its own each year is not a change of basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if str(FIRST_COMPARABLE_YEAR) in years:"
+new = "if False:"
+tests = ["tests/test_insurer_tables.py"]
+note = "what the 2022 column is, is said"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if line[\"line_item\"] not in SALES_LINES],"
+new = "],"
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer's income statement has no line of sales"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "identity = {key: value for key, value in identity.items() if key != \"ev_cash\"}"
+new = "pass"
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer has no cash subtracted from an enterprise value"
 ```
 
 - [ ] **Step 6: commit**
 
 ```bash
-git add src/valor/report.py tests/test_insurer_tables.py tests/test_report.py tools/mutations.toml
+git add src/valor/cli.py src/valor/report.py tests/test_insurer_tables.py tests/test_report.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "feat: the tables of an insurer"
 ```
 
 ## Task 12: Graham
+
+**Cloud session:** yes.
 
 **Files**
 
@@ -4439,8 +5317,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Interfaces**
 
-- Consumes: Task 9; `metrics.graham`.
-- Produces: the verdict `not_applicable` (financial strength), its count only when there is one; size by insurance revenue; price to book of the insurer. With years of the old standard, the ten-year growth of profit is unknown, never measured across the break (the base's `Grid.crossed`).
+- Consumes: Task 9b; `metrics.graham`.
+- Produces: the verdict `not_applicable` (financial strength), its count only when there is one; size by insurance revenue, under its own key (`insurance_revenue_eur`, «Ingresos por seguro»); price to book of the insurer. With years of the old standard, the ten-year growth of profit is unknown, never measured across the break (the base's `Grid.crossed`).
 
 - [ ] **Step 1: write the failing tests**
 
@@ -4455,6 +5333,7 @@ from datetime import date
 from decimal import Decimal as D
 
 from insurer_support import company, facts
+from metric_support import facts_of
 
 from valor import report
 from valor.fx import FxBook
@@ -4478,13 +5357,25 @@ def test_financial_strength_is_not_applicable_and_is_not_a_fail():
 
 def test_the_size_is_the_revenue_of_the_insurance_contracts():
     _, criteria = answer()
-    assert D(criteria["size"]["figures"]["revenue_eur"]["value"]) == 1300
+    assert D(criteria["size"]["figures"]["insurance_revenue_eur"]["value"]) == 1300
     assert criteria["size"]["label"].startswith("Tamaño: ingresos por seguro")
+    table = report.graham_table(answer()[0])
+    assert "Ingresos por seguro (M EUR)" in table and "Ventas" not in table
 
 
 def test_growth_over_ten_years_is_unknown():
     _, criteria = answer()
     assert criteria["eps_growth"]["verdict"] == "unknown"
+
+
+def test_growth_over_ten_years_is_unknown_because_of_the_change_of_standard():
+    years = list(range(2014, 2026))
+    lines = {"eps_diluted": [D(n) / 10 for n in range(10, 22)], "net_profit": [50] * 12,
+             "total_equity": [400] * 12}
+    found = graham(company(), facts_of(lines, years=years), None, FxBook({}), today=date(2026, 12, 27))
+    criterion = {c["id"]: c for c in found["criteria"]}["eps_growth"]
+    assert criterion["verdict"] == "unknown" and len(criterion["years"]) == 12
+    assert criterion["why"].startswith("accounting_break_") and criterion["why"].endswith(":2022")
 ```
 
 - [ ] **Step 2: see them fail**
@@ -4513,7 +5404,7 @@ Modify `src/valor/metrics/graham.py`:
  MIN_REVENUE_EUR = Decimal(2000)  # millions of euros
  EARNINGS_YEARS = 10
  DIVIDEND_YEARS = 20
-@@ -69,8 +70,11 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
+@@ -69,13 +70,16 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
  
  
  def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
@@ -4524,9 +5415,17 @@ Modify `src/valor/metrics/graham.py`:
 +             f"{format(minimum, 'f')} millones de euros")
 +    found = insurer.figure(g, "insurance_revenue", last) if insured else g.v("revenue", last)
 +    revenue = eur.flow_eur(g, last, found, company.currency, fx)
++    figures = {"insurance_revenue_eur" if insured else "revenue_eur": revenue}  # each with its own name
      if revenue.value is None:
-         return _criterion("size", label, UNKNOWN, revenue.reason, years=[last],
-                           figures={"revenue_eur": revenue})
+-        return _criterion("size", label, UNKNOWN, revenue.reason, years=[last],
+-                          figures={"revenue_eur": revenue})
++        return _criterion("size", label, UNKNOWN, revenue.reason, years=[last], figures=figures)
+     verdict = PASS if revenue.value >= minimum * MILLION else FAIL
+-    return _criterion("size", label, verdict, years=[last], figures={"revenue_eur": revenue})
++    return _criterion("size", label, verdict, years=[last], figures=figures)
+ 
+ 
+ def _long_term_debt(g: Grid, y: int) -> Val:
 @@ -96,7 +100,13 @@ def _long_term_debt(g: Grid, y: int) -> Val:
      return _judged(g.opt("lt_debt", y))
  
@@ -4591,7 +5490,7 @@ Modify `src/valor/metrics/graham.py`:
 Modify `src/valor/report.py`:
 
 ```diff
-@@ -2342,7 +2342,8 @@ def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> di
+@@ -2469,7 +2469,8 @@ def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> di
  
  # ---- Graham and the competition --------------------------------------------------------------
  
@@ -4601,7 +5500,7 @@ Modify `src/valor/report.py`:
  COVERED_VERDICT = "Cumple (cubierto)"
  # the figures each criterion rests on: (key in ``figures``, label, how it is shown); ``{c}`` is the
  # reporting currency
-@@ -2392,7 +2393,8 @@ def graham_table(result: dict[str, Any]) -> str:
+@@ -2520,7 +2521,8 @@ def graham_table(result: dict[str, Any]) -> str:
                       "; ".join(shown) or NO_VALUE, clean(reasons.explain_graham(why)) or NO_VALUE,
                       _years_text(criterion["years"])])
      extra = [f"Superados {result['passed']} de {result['of']}; cubiertos {result['covered']}; "
@@ -4635,6 +5534,14 @@ old = "return _criterion(\"liquidity\", LIQUIDITY_LABEL, NOT_APPLICABLE, \"insur
 new = "return _criterion(\"liquidity\", LIQUIDITY_LABEL, verdict, why, years=[last])"
 tests = ["tests/test_insurer_graham.py"]
 note = "financial strength is not applicable, not a fail (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = "figures = {\"insurance_revenue_eur\" if insured else \"revenue_eur\": revenue}"
+new = "figures = {\"revenue_eur\": revenue}"
+tests = ["tests/test_insurer_graham.py"]
+note = "the size says which revenue it is"
 ```
 
 - [ ] **Step 6: commit**
@@ -4653,6 +5560,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 - Create: `tests/golden/esef/{LINEADIRECTA,ALMBRAND,COFACE,GJENSIDIGE,MAPFRE,REVO}/cache`
 - Modify: `tests/golden/esef/SOURCES.md`
 
+**Cloud session:** only with network access to filings.xbrl.org for step 2; without it, do this task on the owner's machine.
+
 This task writes no engine code. A figure that does not come out is a defect of an earlier task or a misread page: report it, never adjust the expected value to the engine.
 
 - [ ] **Step 1: write the tests**
@@ -4669,6 +5578,7 @@ expected figure was worked out by hand from the same pages. Without the fixtures
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import replace
 from datetime import date
@@ -4679,7 +5589,8 @@ import pytest
 from insurer_support import record
 from realestate_support import printed
 
-from valor import kinds, realestate
+from valor import cli, kinds, realestate, report
+from valor import insurer as filed
 from valor.analysis import analyse
 from valor.calc import Grid
 from valor.chart import load_ifrs
@@ -4687,6 +5598,7 @@ from valor.esef.client import EsefClient
 from valor.esef.pipeline import fetch_esef
 from valor.fx import FxBook
 from valor.http import CachedFetcher
+from valor.metrics import equity
 from valor.metrics.insurer import acceptance
 from valor.store import QuoteRow, Store
 
@@ -4823,13 +5735,12 @@ def test_linea_directa_figures(lda):
             assert series["insurer_roe"][y]["reason"].startswith("first_year_of_standard")
         else:
             near(series["insurer_roe"][y], roe, points=True)
-        assert block["combined_checks"][y]["reproduce"], y
     amounts = {"2022": (37130, 588326, 300331), "2023": (-38225, 683372, 313035),
                "2024": (51226, 733369, 358317), "2025": (77422, 824371, 404455)}
-    for y, (result, held, equity) in amounts.items():
+    for y, (result, held, capital) in amounts.items():
         near(series["underwriting_result"][y], str(result * 1000))
         near(series["float"][y], str(held * 1000))
-        near(series["owners_equity"][y], str(equity * 1000))
+        near(series["owners_equity"][y], str(capital * 1000))
     for y, cost in (("2023", "0.0674"), ("2024", "-0.0601"), ("2025", "-0.0930")):
         near(series["float_cost"][y], cost, points=True)
     assert series["float_cost"]["2022"]["reason"].startswith("first_year_of_standard")
@@ -4844,6 +5755,53 @@ def test_linea_directa_figures(lda):
     near(series["solvency_without_deferred_tax"]["2025"], "1.369", points=True)
     assert block["confidence_fall"] is None and block["comparable_years"] == 4
     assert block["old_standard"], "the years before 2022 stay in their own table"
+
+
+def percents(series: dict, years=YEARS) -> list[str | None]:
+    """A ratio of each year as a percentage with one decimal; None where it has no figure."""
+    found = (series.get(str(y), {}).get("value") for y in years)
+    return [None if value is None else f"{Decimal(value) * 100:.1f}" for value in found]
+
+
+def test_linea_directa_printed_figures(lda):
+    store, company = lda
+    block = analysed(store, recorded(company, lda_records()))["insurer"]
+    series = block["series"]
+    # the printed ratio comes out net of reinsurance on both sides, in the four years and in that way only
+    ceded = {e["fiscal_year"]: Decimal(e["value"]) for e in lda_records()
+             if e["measure"] == "reinsurance_expense"}
+    formulas = []
+    for y in YEARS:
+        assert block["combined_checks"][str(y)]["reproduce"] == [filed.NET], y
+        result = Decimal(series["underwriting_result"][str(y)]["value"])
+        revenue = Decimal(series["insurance_revenue"][str(y)]["value"])
+        formulas.append(f"{(1 - result / (revenue - ceded[y])) * 100:.2f}")
+    assert formulas == ["95.87", "104.08", "94.70", "92.62"]
+    assert percents(series["combined_ratio"]) == ["95.9", "104.1", "94.7", "92.6"]
+    assert percents(series["loss_ratio"]) == [None, None, "72.6", "71.6"]
+    assert percents(series["expense_ratio"]) == [None, None, "22.1", "21.0"]
+    assert {y: check["agrees"] for y, check in block["parts_checks"].items()} == {"2024": True, "2025": True}
+    assert percents(series["written_premiums_growth"]) == [None, "2.8", "4.8", "11.3"]
+    assert percents(series["insurance_revenue_growth"]) == [None, "3.8", "3.2", "8.6"]
+    assert percents(series["solvency_ratio"]) == ["188.0", "180.0", "185.0", "183.0"]
+    g = Grid(store.facts(company.company_id))
+    for y, profit in zip(YEARS, (63126, -4390, 64217, 85710), strict=True):
+        near(equity.owners_profit(g, y).as_dict(), str(profit * 1000))
+
+
+def test_the_tables_of_linea_directa_never_miss_its_sales(lda, monkeypatch, capsys):
+    store, company = lda
+    monkeypatch.setattr(cli, "with_printed", lambda company, rows: recorded(company, lda_records()))
+    monkeypatch.setattr(cli, "printed_measures_for", lambda *args, **kwargs: [])
+    env = {"VALOR_DATA_DIR": str(Path(store.path).parent), "VALOR_OFFLINE": "1"}
+    assert cli.main(["report-tables", company.company_id], env=env) == 0
+    out = json.loads(capsys.readouterr().out)
+    tables = out.get("tables", out)
+    assert report.NO_SALES_NOTE in tables["accounts_is"] and "Ingresos;" not in tables["accounts_is"]
+    assert "en una aseguradora pueden recoger" in tables["accounts_bs"]
+    everything = "".join(text for text in tables.values() if isinstance(text, str))
+    for absent in ("Ventas (M", "en una inmobiliaria", "Restado del VE"):
+        assert absent not in everything, absent
 
 
 # ---- Alm. Brand: millions of Danish kroner, annual report 2024 ---------------------------------------------
@@ -4895,9 +5853,14 @@ def test_alm_brand_figures(tmp_path, monkeypatch):
     near(series["book_per_share"]["2024"], "8.647")
     near(series["tbv_per_share"]["2024"], "2.3595")
     assert block["confidence_fall"] == {"from": "0.71", "to": "0.69"}
-    assert block["combined_checks"]["2024"]["reproduce"]
+    assert block["combined_checks"]["2024"]["reproduce"] == [filed.COSTS]
+    # without its own base no definition gives 87.2 %: costs only over the revenue gives 89.0 %
     without = analysed(store, recorded(company, alm_records(base=False)))["insurer"]
-    assert without["combined_checks"]["2024"]["declared_differs"] is not None
+    check = without["combined_checks"]["2024"]
+    assert (check["reproduce"], check["declared_differs"], check["proven"]) == ([], False, False)
+    result = Decimal(without["series"]["underwriting_result"]["2024"]["value"])
+    revenue = Decimal(without["series"]["insurance_revenue"]["2024"]["value"])
+    assert f"{(1 - result / revenue) * 100:.1f}" == "89.0"
 
 
 # The four that give no analysis. Liabilities under the premium allocation approach: none is recorded but
@@ -4954,17 +5917,31 @@ A download that fails with a timeout is retried; a 403 is final: stop and report
 
 Run: `VALOR_REQUIRE_ESEF_GOLDEN=1 $T tests/test_insurer_golden.py` — expected: `7 passed`, none skipped (on the trial copy, which lacked the base's subtraction of `IntangibleAssetsAndGoodwill`, the tangible book value of Alm. Brand was the one failure; it passed with that rule simulated). Without the fixtures every test is skipped, or fails with that variable.
 
-- [ ] **Step 5: commit**
+- [ ] **Step 5: mutation rows** (`--task ins-13`; only with the fixtures in place, a skipped test kills nothing)
+
+```toml
+[[mutation]]
+task = "ins-13"
+file = "src/valor/cli.py"
+old = "accounts = without_sales_lines(accounts, kind)"
+new = "pass"
+tests = ["tests/test_insurer_golden.py"]
+note = "report-tables of an insurer drops the lines of sales"
+```
+
+- [ ] **Step 6: commit**
 
 ```bash
-git add tests/test_insurer_golden.py tests/golden/esef
+git add tests/test_insurer_golden.py tools/mutations.toml tests/golden/esef
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "test: acceptance figures of the insurers on frozen filings"
 ```
 
-**End of union 1a.** The controller runs the whole suite with `VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1`, and `tools/mutate.py --task ins-N` for N from 1 to 12, before the merge.
+**End of union 1a.** The controller runs the whole suite with `VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1`, and `tools/mutate.py --task ins-N` for N from 1 to 13 (9a and 9b), before the merge.
 
 ## Task 14: The judgement and the three rules of the note
+
+**Cloud session:** yes.
 
 **Files**
 
@@ -4983,7 +5960,9 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 - Consumes: `notecheck` (`_Text`, `Finding`, `CheckResult`), `judgements.KEYS`, `KindSpec.judgement_keys`.
 - Produces: the key `seguros.reservas` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`); `insurernote.problems(text, visible) -> list[Problem]`; findings of rule 8 `insurer_ratio_unqualified`, `insurer_growth_across_break`, `insurer_measure_ruled_out`.
 
-The rules read words, so they are narrow on purpose: they ask for «reaseguro» and «descont…» beside the combined ratio, and for «grupo» or «individual» and «estándar» or «interno» beside the solvency ratio. They do not judge whether the words are true: the auditors do.
+The rules read words, so they are narrow on purpose: they ask for «reaseguro» and the discounting («descont…», or the engine's own «con descuento» and «sin descuento») beside the combined ratio, and for «grupo» or «individual» and «estándar» or «interno» beside the solvency ratio. Growth across 2021/2022 is looked for in premiums, revenue, results, ratios, claims, provisions, float, profit, earnings per share, return on equity, equity and book value; not in dividends, shares or premiums written. They do not judge whether the words are true: the auditors do.
+
+In `judgements.check`, only the branch of a key of another kind changes; a branch added by the sum of the parts for `partes.valoracion` stays as it is.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -5012,6 +5991,16 @@ def test_an_insurer_answers_the_judgement_of_its_reserves_on_its_own_scale():
     assert problems("favorable", INSURER) != []
 
 
+def test_the_refusal_says_which_kind_the_judgement_is_of():
+    mine = check(MARKER.format("justas"), {**INSURER, "kind": None}, lambda at: True)[1]
+    assert [p.message for p in mine] == [
+        "seguros.reservas is a judgement of the kind insurer: the run does not say this company is one"]
+    other = check("[juicio: inmuebles.valoracion=favorable; fuentes: A1] x", INSURER, lambda at: True)[1]
+    said = [p.message for p in other if p.code == "judgement_wrong_kind"]
+    assert said == ["inmuebles.valoracion is a judgement of a property company: the run does not say "
+                    "this company has that business"]
+
+
 def test_it_is_refused_in_the_note_of_another_company():
     for run in ({}, {"kind": {"kind": "property_owner"}}):
         assert "judgement_wrong_kind" in problems("justas", {**INSURER, "kind": run.get("kind")})
@@ -5028,6 +6017,7 @@ import pytest
 
 from valor import insurernote
 from valor.notecheck import check_note
+from valor.printed import qualifier_defs
 
 
 def codes(text: str) -> list[str]:
@@ -5050,6 +6040,10 @@ SOLVENCY = "El ratio de solvencia del grupo, con la fórmula estándar, es del 1
     "El flujo de caja libre no aplica en una aseguradora.",
     "La empresa dice: [dato: A1, p. 3; «el ratio combinado mejora»]",
     "La reserva ve un valor de eventos.",
+    "Entre 2019 y 2023 las primas devengadas crecieron un 5 %.",
+    "Las primas brutas emitidas crecieron un 40 % desde 2018.",
+    "Las acciones en circulación bajaron un 3 % desde 2019.",
+    "El beneficio creció un 8 % de 2022 a 2025.",
 ])
 def test_nothing_to_say(text):
     assert codes(text) == []
@@ -5070,6 +6064,32 @@ def test_nothing_to_say(text):
 ])
 def test_what_fails(text, code):
     assert codes(text) == [code]
+
+
+@pytest.mark.parametrize("sentence", [
+    "El beneficio creció un 80 % desde 2018.",
+    "Las ganancias se multiplicaron por 2 puntos desde 2019.",
+    "El ROE subió del 10 % en 2021 al 22 % en 2025.",
+    "La rentabilidad sobre el patrimonio subió 4 puntos desde 2021.",
+    "La siniestralidad bajó 5 puntos de 2021 a 2025.",
+    "El ratio de gastos bajó 3 puntos desde 2020.",
+    "El BPA creció un 40 % desde 2019.",
+    "El dinero de los asegurados creció un 30 % desde 2021.",
+    "El float creció un 30 % desde 2021.",
+    "El valor contable por acción aumentó un 25 % entre 2020 y 2024.",
+    "El reaseguro cedido creció un 30 % desde 2020.",
+    "Los siniestros bajaron un 3 % desde 2020.",
+    "El resultado neto creció un 12 % desde 2019.",
+])
+def test_every_line_that_changed_with_the_standard_is_read(sentence):
+    assert codes(sentence) == ["insurer_growth_across_break"]
+
+
+def test_the_words_the_engine_prints_for_the_discount_qualify_the_combined_ratio():
+    words = qualifier_defs()["discounted"].choices
+    assert set(words) == {"yes", "no", "unknown"}
+    for said in words.values():
+        assert codes(f"El ratio combinado, neto de reaseguro y {said}, fue del 92,6 %.") == [], said
 
 
 def test_check_note_asks_it_of_an_insurer_only():
@@ -5120,11 +6140,19 @@ from valor.judgements import PARAGRAPH_BREAK, Problem
 from valor.tablesyntax import table_blocks
 
 # what a ratio must say beside it, the first time a section names it: each group needs one of its words
-QUALIFIED = {"ratio combinado": (("reaseguro",), ("descont",)),
+# the second group of the combined ratio takes the words the engine itself prints for its qualifier
+QUALIFIED = {"ratio combinado": (("reaseguro",),
+                                 ("descont", "con descuento", "sin descuento", "descuento: no se sabe")),
              "ratio de solvencia": (("grupo", "individual"), ("estándar", "interno"))}
-# lines that are another figure under IFRS 17 than before it (dividends and shares are not)
-BROKEN_LINES = re.compile(r"\b(primas?|ingresos por seguro|resultado técnico|margen técnico|ratio combinado|"
-                          r"provisiones|patrimonio)\b", re.IGNORECASE)
+# lines that are another figure under IFRS 17 than before it, and what is computed from them (spec F).
+# Dividends, shares and buybacks are not, nor are written premiums, which are not a line of the accounts.
+BROKEN_LINES = re.compile(
+    r"\b(primas?(?! (?:brutas )?(?:devengadas|escritas|emitidas|suscritas))|ingresos (?:por|de) seguros?|"
+    r"gastos del servicio|resultado (?:técnico|de suscripción|del servicio|neto|del ejercicio)|"
+    r"margen técnico|"
+    r"ratio combinado|siniestralidad|ratio de gastos|reaseguro|siniestros|provisiones|pasivos por seguro|"
+    r"dinero de los asegurados|float|beneficios?|ganancias?|BPA|ROE|rentabilidad sobre (?:el )?patrimonio|"
+    r"patrimonio|valor contable)\b", re.IGNORECASE)
 GROWTH = re.compile(r"\b(crec\w+|aument\w+|sub(?:e|ió|en|ida)\w*|c(?:ae|ayó|aen|aída)\w*|descen\w+|baj\w+|"
                     r"reduc\w+|redujo|multiplic\w+)\b", re.IGNORECASE)
 AMOUNT = re.compile(r"\d\s*%|\bveces\b|\bpuntos\b")
@@ -5213,21 +6241,10 @@ def problems(text: str, visible) -> list[Problem]:
     return found
 ```
 
-Modify `plugin/skills/value-analyst/contract.toml`:
+Modify `plugin/skills/value-analyst/contract.toml`. **Add the entries to each list as it is in your tree; never replace the line** with another copy of it (the bank plan and the FFO and sum-of-the-parts work add to the same lines):
 
-```diff
-@@ -214,8 +214,8 @@ modules = ["notes.py", "references.py"]
- codes = ["reference_without_value", "unknown_reference", "unknown_table", "table_not_alone", "duplicate_table", "malformed_reference", "year_required", "year_not_applicable", "year_not_available", "ambiguous_reference"]
- 
- [findings.check-note]
--modules = ["notecheck.py", "judgements.py", "citations.py", "passages.py"]
--codes = ["passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words"]
-+modules = ["notecheck.py", "judgements.py", "citations.py", "passages.py", "insurernote.py"]
-+codes = ["insurer_ratio_unqualified", "insurer_growth_across_break", "insurer_measure_ruled_out", "passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words"]
- 
- [findings.interrogation]
- modules = ["interrogation.py", "verbatim.py"]
-```
+- `[findings.check-note]` `modules`: add `"insurernote.py"`
+- `[findings.check-note]` `codes`: add `"insurer_ratio_unqualified"`, `"insurer_growth_across_break"`, `"insurer_measure_ruled_out"`
 
 Modify `plugin/skills/value-analyst/references/research.md`:
 
@@ -5253,14 +6270,30 @@ Modify `src/valor/judgements.py`:
      "propiedad": ("fundador", "familiar", "estado", "financiero", "dispersa", UNKNOWN),
      **{f"virtud.{v}": ASSESSMENT for v in VIRTUES},
      "promesa": ("cumplida", "incumplida", "parcial", "pendiente"),
-@@ -197,8 +198,8 @@ def check(text: str, run: dict[str, Any], visible,
+@@ -176,6 +177,15 @@ def _strong(tiers: list[tuple[str, str]]) -> bool:
+     return len(hosts) >= 2 and any(t == "C" for t, _ in tiers)
+ 
+ 
++def _wrong_kind(key: str) -> str:
++    """Why a judgement of another kind is refused; the sentence of a property company is the one it had."""
++    owner = next(spec for spec in SPECS.values() if key in spec.judgement_keys)
++    if owner.block == "real_estate":
++        return (f"{key} is a judgement of a property company: the run does not say this company has that "
++                "business")
++    return f"{key} is a judgement of the kind {owner.id}: the run does not say this company is one"
++
++
+ def check(text: str, run: dict[str, Any], visible,
+           passages: Sequence[int] = ()) -> tuple[list[Marker], list[Problem]]:
+     """Every marker of the note that the reader sees (``visible(offset)``), and the problems of each;
+@@ -196,9 +206,7 @@ def check(text: str, run: dict[str, Any], visible,
+             continue
          markers.append(found)
          if found.key in of_a_business and found.key not in theirs:
-             problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
+-            problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
 -                                    f"{found.key} is a judgement of a property company: the run does not "
 -                                    "say this company has that business"))
-+                                    f"{found.key} is a judgement of another kind of company: the run "
-+                                    "does not say this company has that business"))
++            problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80], _wrong_kind(found.key)))
          problems += _problems(found, m[0], text, known)
          if found.key.startswith("fisher.") and found.value in KEYS.get(found.key, ()) \
                  and found.value != UNKNOWN:
@@ -5269,7 +6302,7 @@ Modify `src/valor/judgements.py`:
 Modify `src/valor/kinds.py`:
 
 ```diff
-@@ -124,7 +124,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
+@@ -128,7 +128,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
               pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False),
      KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
               pending_code="insurer_check_pending", takes_perimeter=True, rule_out=INSURER_RULE_OUT,
@@ -5364,6 +6397,30 @@ old = "    _insurer(live, run, result)\n"
 new = ""
 tests = ["tests/test_insurer_note.py"]
 note = "the three rules run on the note of an insurer"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "float|beneficios?|ganancias?|BPA|ROE|"
+new = "float|"
+tests = ["tests/test_insurer_note.py"]
+note = "profit and return on equity do not grow across the two standards either (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "(\"descont\", \"con descuento\", \"sin descuento\", \"descuento: no se sabe\")"
+new = "(\"descont\",)"
+tests = ["tests/test_insurer_note.py"]
+note = "the words the engine prints are accepted (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/judgements.py"
+old = "if owner.block == \"real_estate\":"
+new = "if False:"
+tests = ["tests/test_insurer_judgement.py"]
+note = "the sentence of a property judgement is the one it had"
 ```
 
 - [ ] **Step 6: commit**
@@ -5376,6 +6433,8 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 ## Task 15: The skill, and the kind is open
 
+**Cloud session:** yes.
+
 **Files**
 
 - Create: `plugin/skills/value-analyst/references/insurer.md`
@@ -5387,6 +6446,7 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 - Modify: `plugin/agents/value-auditor-sonnet.md`
 - Modify: `plugin/skills/value-analyst/SKILL.md`
 - Modify: `plugin/skills/value-analyst/contract.toml`
+- Modify: `plugin/skills/value-analyst/references/interrogation.md`
 - Modify: `plugin/skills/value-analyst/references/pdf.md`
 - Modify: `src/valor/kinds.py`
 - Test: `tests/test_skill_insurer.py` (new)
@@ -5399,7 +6459,7 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 **Interfaces**
 
 - Consumes: everything before.
-- Produces: `references/insurer.md`, `templates/note-insurer.md`, the steps of `SKILL.md`, three theses for each auditor, plugin 0.6.0, contract 2026.10, and `kinds.NOT_READY == {"bank"}` (if the bank plan opened its kind first, the empty set). The base's list of answers that cannot be taken loses its `insurer` line (`tests/test_realestate.py`).
+- Produces: `references/insurer.md`, `templates/note-insurer.md`, the steps of `SKILL.md`, three theses for each auditor, a guide by school in `references/insurer.md`, the six compulsory questions of an insurer in `references/interrogation.md`, plugin 0.6.0, contract 2026.10, and `kinds.NOT_READY == {"bank"}` (if the bank plan opened its kind first, the empty set). The base's list of answers that cannot be taken loses its `insurer` line (`tests/test_realestate.py`).
 
 If the bank plan moved the versions first, take the next ones. No example of the skill holds a figure of a company of the acceptance.
 
@@ -5465,6 +6525,23 @@ def test_the_guide_keeps_its_two_traps():
     text = flat(GUIDE)
     assert "Variazioni della passività per sinistri accaduti" in text and "do not record it" in text
     assert "record the one that a formula reproduces" in text
+
+
+def test_the_guide_reads_an_insurer_by_school():
+    text = flat(GUIDE, "## By school", "## Comparisons that are not valid")
+    for school in ("Graham.", "Lynch.", "Dorsey.", "Buffett, Munger and Fisher."):
+        assert school in text, school
+    assert "«no aplicable»" in text and "the change of standard in 2022 cuts it" in text
+
+
+def test_the_interrogation_checks_that_the_six_of_an_insurer_are_asked():
+    text = flat(SKILL / "references" / "interrogation.md")
+    for words in ("does the definition match the ratio", "is the good year the cycle",
+                  "did the confidence level change", "before or after reinsurance",
+                  "without transitional measures and adjustments", "without deferred taxes",
+                  "one more point of combined ratio", "`valor audit-return --append`",
+                  "Never write one of these questions yourself"):
+        assert words in text, words
 
 
 def test_the_pieces_of_the_note_go_where_their_headings_say():
@@ -5681,6 +6758,21 @@ adjustments, and without what deferred taxes take off the requirement. Own funds
 compare one with the other, and never a solo ratio with the equity of the group. What can be paid is limited also by
 what the subsidiaries may send to the parent. The sensitivities two companies publish are not made the same way: they
 say what moves each one, not which is safer.
+
+## By school
+
+What each of the four ways of looking asks of an insurer, when the note reaches its part.
+
+- **Graham.** Size is the insurance revenue; profit and dividends without a gap, PER and price to book are asked as
+  of any company. The criterion of financial strength answers «no aplicable» with its reason, which is not a fail.
+  Growth over ten years is unknown: the change of standard in 2022 cuts it.
+- **Lynch.** Say what type of company it is and set its growth against its price. Ask whether the growth was bought
+  by cutting prices: written premiums beside the loss ratio. A PEG only where every year it uses is on the new
+  standard.
+- **Dorsey.** A cost advantage shows in the expense ratio; then habit and distribution. Claim no switching cost in
+  motor cover without a proof.
+- **Buffett, Munger and Fisher.** What the float costs, whether the company keeps its discipline when prices fall,
+  and whether its reserves are honest. An underwriting loss is the price paid for the float.
 
 ## Comparisons that are not valid
 
@@ -5931,18 +7023,28 @@ Modify `plugin/skills/value-analyst/SKILL.md`:
     the rest. Then `valor render-note "<note>" "<run
 ```
 
-Modify `plugin/skills/value-analyst/contract.toml`:
+Modify `plugin/skills/value-analyst/contract.toml`. **Add the entries to each list as it is in your tree; never replace the line** with another copy of it (the bank plan and the FFO and sum-of-the-parts work add to the same lines):
+
+- `version`: the next one after the one you find (the trial copy went from `"2026.9"` to `"2026.10"`)
+
+Modify `plugin/skills/value-analyst/references/interrogation.md`:
 
 ```diff
-@@ -9,7 +9,7 @@
- # codes of that entry: a code is looked for in them and nowhere else, so to add a code the engine gains
- # later it is one word in `errors` (or in `codes` below).
+@@ -90,6 +90,14 @@ it out, dispatch another judge, and never put `[]` in its place. A question none
+ force any more stays in the record. When the figures of a question are gone and its last answer quotes their
+ page (`evidence_not_backed`), change that evidence and give the answer to a new judge.
  
--version = "2026.9"
-+version = "2026.10"
- 
- # A global option, given before the command (`valor --copy <audit copy> <command> ...`): the auditors' way to the
- # read-only commands, because the permission rule of a headless session only covers commands that start with
++**An insurer asks six things**, whoever asks them: does the definition match the ratio; is the good year the
++cycle; did the confidence level change, and what does the company say of why; are past claims before or after
++reinsurance; what is the solvency ratio without transitional measures and adjustments, and without deferred taxes;
++what would one more point of combined ratio cost. When the three returns are in, check each: it is in a question of
++some auditor, or the note already answers it with its source. For one that is neither, dispatch auditor C again with
++its folder and the points that are missing; it adds them with `valor audit-return --append`, and you collect it
++again. Never write one of these questions yourself.
++
+ **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
+ question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor
+ snapshot`) and cite that id. A new snapshot changes the run: run `valor check-note` again, and before
 ```
 
 Modify `plugin/skills/value-analyst/references/pdf.md`:
@@ -5994,7 +7096,7 @@ note = "the kind is open"
 - [ ] **Step 6: commit**
 
 ```bash
-git add .claude-plugin/marketplace.json plugin/.claude-plugin/plugin.json plugin/agents/value-auditor-fable.md plugin/agents/value-auditor-opus.md plugin/agents/value-auditor-sonnet.md plugin/skills/value-analyst/SKILL.md plugin/skills/value-analyst/contract.toml plugin/skills/value-analyst/references/insurer.md plugin/skills/value-analyst/references/pdf.md plugin/skills/value-analyst/templates/note-insurer.md src/valor/kinds.py tests/test_kind_cli.py tests/test_kinds.py tests/test_realestate.py tests/test_skill_insurer.py tests/test_skill_pdf.py tests/test_skill_real_estate.py tools/mutations.toml
+git add .claude-plugin/marketplace.json plugin/.claude-plugin/plugin.json plugin/agents/value-auditor-fable.md plugin/agents/value-auditor-opus.md plugin/agents/value-auditor-sonnet.md plugin/skills/value-analyst/SKILL.md plugin/skills/value-analyst/contract.toml plugin/skills/value-analyst/references/insurer.md plugin/skills/value-analyst/references/interrogation.md plugin/skills/value-analyst/references/pdf.md plugin/skills/value-analyst/templates/note-insurer.md src/valor/kinds.py tests/test_kind_cli.py tests/test_kinds.py tests/test_realestate.py tests/test_skill_insurer.py tests/test_skill_pdf.py tests/test_skill_real_estate.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "feat: open the insurer kind with its guide and note pieces"
 ```
@@ -6003,7 +7105,7 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 Run by the controller, not by a task:
 
-1. The whole suite with the three golden variables, and `tools/mutate.py` for `ins-1` to `ins-15`.
+1. The whole suite with the three golden variables, and `tools/mutate.py` for `ins-1` to `ins-15` (with `ins-9a` and `ins-9b`).
 2. `tests/test_report_baseline.py` passes with no baseline rewritten: the other companies did not change.
 3. By hand, with the installed skill: fetch Línea Directa as an insurer in a scratch store, record the figures from its reports, render the tables and a note, `check-note` it and look at the PDF. No automated test renders a whole note of an insurer.
 4. `claude plugin validate` if the repository's release steps ask for it.
