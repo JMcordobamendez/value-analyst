@@ -47134,3 +47134,43 @@ old = 'sign = (" − " if less else " + ") if typed else "−" if less else ""'
 new = 'sign = " + " if typed else ""'
 tests = ["tests/test_printed_places.py"]
 note = "a part that is subtracted reads as added"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/printed.py"
+old = 'effect = "absent"'
+new = 'effect = None'
+tests = ["tests/test_printed_absent.py"]
+note = "an absent answer is stored without saying it"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/printed.py"
+old = 'if not found.absent:'
+new = 'if False:'
+tests = ["tests/test_printed_absent.py"]
+note = "a measure that takes no absent answer is recorded as none"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/printed.py"
+old = 'if effect not in (None, "absent"):'
+new = 'if False:'
+tests = ["tests/test_printed_absent.py"]
+note = "an effect that says there is one is dropped in silence"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/printed.py"
+old = 'raise _usage("--absent says there is none: it goes with no --negative")'
+new = 'pass'
+tests = ["tests/test_printed_absent.py"]
+note = "a sign typed with no figure is dropped in silence"
+
+[[mutation]]
+task = "fin-6"
+file = "src/valor/cli.py"
+old = '"later_quote", "later_page", "later_until", "negative", "absent")'
+new = '"later_quote", "later_page", "later_until", "negative")'
+tests = ["tests/test_printed_absent.py"]
+note = "the command drops --absent"

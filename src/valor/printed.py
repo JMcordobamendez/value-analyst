@@ -91,6 +91,7 @@ class MeasureDef:
     places: tuple[str, ...] = ()  # where a part was booked, or what it is; one part alone is then enough
     place_required: bool = False  # every figure says its place, so --value is refused
     signed_parts: bool = False  # parts of opposite sign add up, each with the sign it is printed with
+    absent: bool = False  # --absent: there is none in that year, with the page and the passage that show it
 
 
 @lru_cache(maxsize=1)
@@ -411,7 +412,7 @@ def add_printed_measure(
         basis_events: Sequence[Any] = (), now: datetime | None = None, url: str | None = None,
         published: str | None = None, folder: Path | None = None, own_companies: Sequence[str] = (),
         negative: bool | None = None, report: dict[str, str] | None = None,
-        at_most: str | None = None) -> PrintedMeasure:
+        at_most: str | None = None, absent: bool | None = None) -> PrintedMeasure:
     """Record a measure after every check; nothing is written if one fails (a refused command leaves no
     row, no document and no file)."""
     found = catalogue().get(measure)
@@ -426,7 +427,15 @@ def add_printed_measure(
         _check_typed_text(option, text)
 
     # what the measure is, and what it asks for
-    if found.effect != (effect is not None) or effect not in (None, *EFFECTS):
+    if absent:  # an answer, not an effect: it is stored as the effect "absent", which counts as 0
+        if not found.absent:
+            raise _usage(f"--absent is of {', '.join(m.id for m in catalogue().values() if m.absent)} only")
+        if effect not in (None, "absent"):
+            raise _usage(f"--absent says there is none: it goes with no --effect {effect}")
+        if negative:
+            raise _usage("--absent says there is none: it goes with no --negative")
+        effect = "absent"
+    elif found.effect != (effect is not None) or effect not in (None, *EFFECTS):
         raise _usage(f"--effect {'|'.join(EFFECTS)} is compulsory for the measures that have one and for "
                      f"no other; {measure} {'has' if found.effect else 'has not'} one")
     if measure in NAV:

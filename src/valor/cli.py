@@ -1183,7 +1183,7 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
 # the options of the command that are arguments of ``add_printed_measure`` under the same name
 PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "at_most", "scale", "page", "effect", "currency",
                    "reason", "definition", "definition_page", "basis", "appraiser", "holders", "later",
-                   "later_quote", "later_page", "later_until", "negative")
+                   "later_quote", "later_page", "later_until", "negative", "absent")
 
 
 def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
@@ -2643,6 +2643,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--effect", help="raises, lowers or absent: what the item did to the result")
     s.add_argument("--negative", action="store_const", const=True,
                    help="the figure is a loss or a net cash (only the measures that can be below zero)")
+    s.add_argument("--absent", action="store_const", const=True,
+                   help="there is none in that year: --page and the --quote that shows it, and no figure "
+                        "(only the measures the catalogue marks)")
     s.add_argument("--currency", help="the currency the figure is printed in (default: the reporting one)")
     s.add_argument("--pdf", help="the filed document, a PDF with a text layer")
     s.add_argument("--page", type=int, help="the page of the PDF that prints the figure")
