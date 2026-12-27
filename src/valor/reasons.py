@@ -566,12 +566,17 @@ KIND_CANDIDATE = ('El tipo de esta empresa está sin decidir: los inmuebles en a
                   '--kind-reason "…" y una de estas opciones: --kind property_owner --also none (solo '
                   'patrimonialista); --kind property_owner --also developer, o --kind developer --also '
                   'property_owner (las dos actividades); --kind general (empresa corriente).')
+KIND_CANDIDATE_HOLDING = (
+    'El tipo de esta empresa está sin decidir: sus participaciones son el {stakes} del activo, o pueden '
+    'serlo. Responde con --kind-reason "…" y una de estas opciones: --kind holding (sociedad de cartera; '
+    'todavía no se puede analizar) o --kind general (sus participaciones sirven a su propio negocio). Si es '
+    'un fondo, no respondas: no se guarda nada y el análisis para.')
 KIND_TOTALS = (" El informe da {how_many} totales de activo distintos ({totals}): las proporciones se "
                "calculan con el menor.")
 KIND_EDGES = (Decimal(10), Decimal(50))  # the shares, in per cent, from which the rule says something
 
 
-def _percent(share: str) -> str:
+def percent_of_share(share: str) -> str:
     percent = Decimal(share) * 100
     shown = percent.quantize(Decimal("0.1"))
     if shown in KIND_EDGES and percent < shown:  # never up to an edge that was not reached
@@ -580,9 +585,11 @@ def _percent(share: str) -> str:
 
 
 def _kind_shares(evidence: Mapping[str, Any]) -> str:
+    if "stakes" in evidence:
+        return f"participaciones {percent_of_share(evidence['stakes'])} del activo"
     if "owned" not in evidence:
         return "sin cifras guardadas"
-    owned, development = _percent(evidence["owned"]), _percent(evidence["development"])
+    owned, development = (percent_of_share(evidence[share]) for share in ("owned", "development"))
     return f"alquiler {owned} y promoción {development} del activo"
 
 
@@ -596,8 +603,11 @@ def kind_changed_sentence(before: str | None, before_evidence: Mapping[str, Any]
 
 
 def kind_candidate_sentence(evidence: Mapping[str, Any]) -> str:
-    out = KIND_CANDIDATE.format(owned=_percent(evidence["owned"]),
-                                development=_percent(evidence["development"]))
+    if "stakes" in evidence:
+        out = KIND_CANDIDATE_HOLDING.format(stakes=percent_of_share(evidence["stakes"]))
+    else:
+        out = KIND_CANDIDATE.format(owned=percent_of_share(evidence["owned"]),
+                                    development=percent_of_share(evidence["development"]))
     if totals := evidence.get("two_totals_of_assets"):
         figures = [f"{Decimal(t):,.0f}".replace(",", ".") for t in totals]
         out += KIND_TOTALS.format(how_many="dos" if len(figures) == 2 else "varios",

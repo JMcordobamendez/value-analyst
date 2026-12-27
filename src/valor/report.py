@@ -2569,6 +2569,10 @@ def _cash_rows(identity: dict[str, Any]) -> list[list[str]]:
     return rows
 
 
+HOLDING_AS_GENERAL = ("Las participaciones son, o pueden ser, el {share} del activo; se analiza como una "
+                      "empresa corriente: {reason}")
+
+
 def _kind_rows(kind: Kind | None) -> list[list[str]]:
     """The kind of the company, when it is not an ordinary one or a person answered it; a judgement (J) in
     the second case (spec of real estate, B3)."""
@@ -2635,6 +2639,9 @@ def identity_tables(identity: dict[str, Any], kind: Kind | None = None) -> dict[
                                for year, amount in sorted(identity["discontinued"].items()))])
     extra = (["Una cifra en conflicto entre las dos fuentes sale «—» con sus dos valores en su nota"]
              if check else [])
+    if kind is not None and kind.kind == GENERAL and kind.set_by_hand and "stakes" in kind.evidence:
+        extra.append(HOLDING_AS_GENERAL.format(share=reasons.percent_of_share(kind.evidence["stakes"]),
+                                               reason=cell_text(kind.set_by_hand["reason"])))
     # always: the absence of the row is when the reader needs it, the engine says nothing of a year
     # whose line is not tagged
     extra.append("El motor solo ve las actividades interrumpidas que la empresa etiqueta en su "

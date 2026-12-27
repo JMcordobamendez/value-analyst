@@ -158,6 +158,14 @@ Each step names the command it runs; the fields and codes written after a comman
    `references/homebuilder.md` too; for either, `references/printed-measures.md`. Step 2 is done when the kind
    is answered and those files are read.
 
+   A second question of the same kind, asked by `valor fetch`: when half the assets or more are stakes, or may
+   be, the candidate is `holding`. It is a fund if the report calls it an alternative investment fund, a UCITS
+   or an investment trust, if a manager outside the group runs it for a fee, or if holders can redeem at net
+   asset value: then answer nothing and stop, as with any fund. Otherwise it is a holding, also as an
+   investment entity under IFRS 10 or for the taxman: `--kind holding --kind-reason "…"` answers
+   `kind_not_ready` today, so stop and say so. Answer `--kind general --kind-reason "…"` only for a group whose
+   stakes serve its own business.
+
    **A later half-year.** The register of an ESEF company holds annual reports, and `valor report-tables`
    gives a `latest_note` that, whatever its words, only means that none is stored. Look on the investors' page
    of the company for an interim report later than the last annual report, and import it as

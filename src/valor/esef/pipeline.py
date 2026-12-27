@@ -32,7 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from valor import realestate
+from valor import realestate, stakes
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
@@ -310,7 +310,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
         notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")
     # A general company with nothing to say keeps the detail it had before there were kinds.
     said = kind.kind != realestate.GENERAL or kind.candidate is not None or kind.set_by_hand is not None
-    signs = kind.kind != realestate.GENERAL or kind.candidate is not None
+    signs = kind.kind != realestate.GENERAL or (
+        kind.candidate is not None and kind.candidate.get("kind") != stakes.HOLDING)
     if moved is not None:
         # a candidate of ``also`` alone leaves the kind taken: only the second business is open
         open_now = "kind" in (kind.candidate or {})
@@ -351,6 +352,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             **({"kind": kind.as_dict()} if said else {}),
             **({"real_estate": restated.signs(reports_read, result.currency) if restates
                 else realestate.raw_signs(raw, result.currency)} if signs else {}),
+            **({"balance_signs": held} if (held := stakes.balance_signs(raw, result.currency)) else {}),
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)

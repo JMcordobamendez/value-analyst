@@ -34662,8 +34662,8 @@ note = "zero tags are kept among the raw figures"
 [[mutation]]
 task = "re-3"
 file = "src/valor/esef/pipeline.py"
-old = '''signs = kind.kind != realestate.GENERAL or kind.candidate is not None'''
-new = '''signs = True'''
+old = '''signs = kind.kind != realestate.GENERAL or ('''
+new = '''signs = True or ('''
 tests = ["tests/test_realestate.py"]
 note = "a general company gets the raw real-estate figures"
 
@@ -34688,8 +34688,8 @@ note = "the currencies are mixed in the shares"
 [[mutation]]
 task = "re-3"
 file = "src/valor/realestate.py"
-old = "        kind = GENERAL\n    # cut"
-new = "    # cut"
+old = "        kind = GENERAL\n    held = "
+new = "    held = "
 tests = ["tests/test_realestate.py"]
 note = "two totals of assets still give a kind"
 
@@ -40960,3 +40960,35 @@ old = "blocks.unread_leases(annual, SYNTHETIC_YEAR)) and found.value is None:"
 new = "blocks.unread_leases(annual, SYNTHETIC_YEAR)):"
 tests = ["tests/test_total_leases.py"]
 note = "the signs of the annual close override its record"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = "+ max(balance.get(concept, zero) for concept in FVTPL))"
+new = "+ sum(balance.get(concept, zero) for concept in FVTPL))"
+tests = ["tests/test_holding.py"]
+note = "the two fair value tags counted twice"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = "return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))"
+new = "return Decimal(signs[TOTAL_FINANCIAL])"
+tests = ["tests/test_holding.py"]
+note = "stakes at fair value larger than the total tagged are refused as parts"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/realestate.py"
+old = "holding = kind == GENERAL and candidate is None and held >= stakes.STAKE_SHARE"
+new = "holding = False"
+tests = ["tests/test_holding.py"]
+note = "a holding is never asked about"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/esef/pipeline.py"
+old = "kind.candidate is not None and kind.candidate.get(\"kind\") != stakes.HOLDING)"
+new = "kind.candidate is not None)"
+tests = ["tests/test_holding.py"]
+note = "a candidate holding gets the raw figures of a property company"
