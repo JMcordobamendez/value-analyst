@@ -523,4 +523,7 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
                                                       ("coverage", "base", COVERED[1:]),
                                                       ("lcr", "average", ("lcr",)))},
             "worst_cost_of_risk": _worst_cost_of_risk(g, shown),
+            # the line of its income statement that the chart of accounts does not have
+            "accounts": {"net_interest_income": {str(y): figure(g, "net_interest_income", y).as_dict()
+                                                 for y in shown}},
             "first_year": g.first_year, "sentences": _sentence_facts(g, last)}

@@ -1752,6 +1752,25 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
                 kind="aseguradora" if kind_spec(kind.kind).insurance else "inmobiliaria", totals=totals)}
 
 
+# what a bank calls the lines of the chart that are named after an ordinary business
+# «Margen bruto» alone is the name of the ratio, which a bank is not shown
+BANK_LINE_NAMES = {"gross_profit": "Margen bruto (ingresos netos totales)",
+                   "interest_expense_debt": "Gasto por intereses (depósitos y demás)"}
+
+
+def bank_accounts(accounts: dict[str, Any], analysis: Mapping[str, Any]) -> dict[str, Any]:
+    """The accounts of a bank: its own names, and the interest margin at the head of its income statement
+    (the figure of its block). Those of another kind come back as they are."""
+    block = analysis.get(BANK_BLOCK)
+    if not block:
+        return accounts
+    margin = {"line_item": "net_interest_income", "label": "Margen de intereses", "statement": "is",
+              "unit": "currency", "values": block["accounts"]["net_interest_income"]}
+    named = [{**line, "label": BANK_LINE_NAMES.get(line["line_item"], line["label"])}
+             for line in accounts["lines"] if line["line_item"] != margin["line_item"]]
+    return {**accounts, "lines": [margin, *named]}
+
+
 def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
     """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
     other measures of them, which carry figures."""
@@ -3357,7 +3376,8 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
                              **printed_tables(analysis),
                              **price_discount_tables(analysis), **parts_tables(analysis),
                              **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
-                             **market_tables(analysis), **latest_tables(latest),
+                             **market_tables(analysis),
+                             **latest_tables(latest),
                              **latest_market_tables(latest, analysis),
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))

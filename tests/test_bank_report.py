@@ -344,7 +344,9 @@ def test_the_table_of_the_years_says_the_basis_even_when_it_does_not_change(line
 def test_the_roe_beside_the_rote_says_what_it_is_before_and_what_it_holds():
     with_roe = {**lines(), "equity_attrib": lines()["total_equity"]}
     assert report.BANK_ROE in yearly(tables(company(), chart_lines=with_roe))
-    assert report.BANK_ROE not in yearly(tables(company()))  # no ROE, nothing to tell apart
+    assert report.BANK_ROE in yearly(tables(company()))  # total equity alone gives the ROE too
+    bare = {line: values for line, values in lines().items() if line != "total_equity"}
+    assert report.BANK_ROE not in yearly(tables(company(), chart_lines=bare))  # no ROE, nothing to say
 
 
 def test_the_growth_with_dividends_of_a_merger_year_says_it_is_not_comparable():
