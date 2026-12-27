@@ -3133,9 +3133,643 @@ git add src tests tools/mutations.toml
 git commit -m "feat: the levies of a bank, and its efficiency with and without them"
 ```
 
-## Task 4c: bad loans, capital, the crosses and `block()`
+## Task 4c: Bad loans, capital, the crosses and `block()`
 
-Being rewritten; it follows in the next commit. There is nothing to execute here yet.
+**Where to start.** On the commit of Task 4b.
+
+**Decided here.**
+
+- **The three bad loan figures share one base.** Amount, base and ratio are compared; an earlier draft left the
+  amount out.
+- **The rules and the date of the capital are read from any of the three records** (`cet1_capital`,
+  `risk_weighted_assets`, `cet1_ratio_printed`). A bank may record only the two amounts, and transitional capital
+  must still be said. If two records say otherwise, neither is said and `cet1_ratio` is already a gap.
+- **Coverage without a printed one is the division of its two amounts.** With a printed one, it is checked
+  against them.
+- **A record without its perimeter is skipped wherever the block reads more than the figure** (`_entry`).
+
+**Files:**
+- Modify: `src/valor/metrics/bank.py`
+- Modify: `src/valor/reasons.py`
+- Test (modify): `tests/test_bank_acceptance.py`
+- Test (modify): `tests/test_bank_metrics.py`
+- Test (modify): `tests/test_printed.py`
+- Test (modify): `tests/test_reasons.py`
+- Modify: `tools/mutations.toml` (rows `bank-4c`)
+
+**Interfaces:**
+- Consumes: `printed.half_unit`, `metrics.equity` (`price_tbv`, `per`), `metrics.market.Market`,
+  `Grid.first_year`, and `figure`, `deposits`, `_entry`, `_charges`, `FOR_SALE_SHARE` of 4a and 4b.
+- Produces, in `valor.metrics.bank`: `bad_loan_ratio`, `bad_loans`, `coverage`, `credit_provisions`,
+  `uncovered_bad_loans`, `cet1_ratio`, `cet1_headroom` (in points), `cet1_headroom_amount`, `rwa_density`, `lcr`,
+  `bond_gap`; `SERIES` is now complete, in the order of the tables; `CAPITAL`;
+  `block(g, shown: list[int], m: Market) -> {"series", "market": {"price_tbv", "per"}, "first_year",
+  "sentences"}`, the sentence facts being `compares_years`, `discontinued`, `held_for_sale`, `held_over_limit`,
+  `equity_charges`, `rules`, `average`, `base`, `capital_date`, `hedges`.
+- Gap codes: `bad_loan_bases_differ`, `bad_loans_disagree`, `coverage_disagrees`, `cet1_bases_differ`,
+  `cet1_disagrees`.
+
+- [ ] **Step 1: The failing tests**
+
+Modify `tests/test_bank_metrics.py`:
+
+```diff
+@@ -2,14 +2,22 @@
+ 
+ from __future__ import annotations
+ 
++from datetime import date
+ from decimal import ROUND_HALF_UP
+ from decimal import Decimal as D
+ 
+ import pytest
+-from bank_support import bank_grid, record, records, tagged
++from bank_support import bank_grid, qualifiers_of, record, records, tagged
++from pdf_support import Page, make_pdf
+ 
++from valor import printed as printed_command
+ from valor.banktags import HELD_FOR_SALE
+ from valor.metrics import bank, equity
++from valor.metrics import market as mk
++from valor.model import Fact, Source, Status
++from valor.store import Company, Store
++
++LEI = "lei:959800TEST0000000000"
+ 
+ # name: (2024, 2025, scale, places), as the spec prints them
+ ACCEPTANCE = {
+@@ -19,6 +27,9 @@ ACCEPTANCE = {
+     "efficiency": ("38.4", "36.2", 100, 1), "efficiency_without_charges": ("35.1", "36.0", 100, 1),
+     "loans_to_deposits": ("89", "84", 100, 0), "payout": ("50", "49", 100, 0),
+     "tbv_growth_with_dividends": (None, "18.0", 100, 1),
++    "bad_loan_ratio": ("2.11", "1.94", 100, 2), "cet1_ratio": ("12.4", "12.7", 100, 1),
++    "cet1_headroom": ("4.4", "4.4", 100, 1), "bond_gap": ("-5.4", "-0.8", 100, 1),
++    "lcr": (None, "181", 100, 0),
+ }
+ 
+ 
+@@ -39,7 +50,8 @@ def test_the_figures_of_the_acceptance_case(name):
+ @pytest.mark.parametrize(("gone", "gap", "blocked"), [
+     ("customer_loans", "customer_loans_not_answered", ("cost_of_risk", "loans_to_deposits")),
+     ("regulatory_charges", "measure_not_recorded:regulatory_charges",
+-     ("efficiency", "efficiency_without_charges"))])
++     ("efficiency", "efficiency_without_charges")),
++    ("cet1_requirement", "measure_not_recorded:cet1_requirement", ("cet1_headroom",))])
+ def test_a_missing_record_is_a_gap(gone, gap, blocked):
+     g = bank_grid(entries=records(without=(gone,)))
+     for name in blocked:
+@@ -59,6 +71,15 @@ def test_a_record_without_perimeter_is_not_read():
+     assert (got.value, got.reason) == (None, "record_without_qualifier:perimeter")
+ 
+ 
++def test_a_printed_ratio_that_does_not_follow_from_its_amounts():
++    entries = [*records(without=(("bad_loan_ratio", 2025),)),
++               record("bad_loan_ratio", 2025, percent="1.95", base="loans_and_guarantees")]
++    g = bank_grid(entries=entries)
++    assert bank.bad_loan_ratio(g, 2025).reason == "bad_loans_disagree"
++    assert bank.bad_loans(g, 2025).reason == "bad_loans_disagree"
++    assert bank.uncovered_bad_loans(g, 2025).value is None
++
++
+ def test_two_tags_that_disagree_are_a_gap():
+     raw = tagged(ImpairmentLossImpairmentGainAndReversalOfImpairmentLossDeterminedInAccordanceWithIFRS9=(
+         None, 1, 1))
+@@ -93,6 +114,12 @@ def test_a_discontinued_result():
+     assert bank.return_on_assets(g, 2025).value is not None
+ 
+ 
++def instead(measure, year, **said):
++    """The records with that of ``measure`` and ``year`` replaced by one that says ``said``."""
++    said = {**qualifiers_of(measure, year), **said}
++    return bank_grid(entries=[*records(without=((measure, year),)), record(measure, year, **said)])
++
++
+ def test_the_grid_of_a_company_holds_the_tags_of_a_bank():
+     detail = {"bank": {"2025": {"GrossProfit": "1"}}, "intangibles_total": {"2025": {"Total": "2"}}}
+     assert equity.grid_raw(detail) == {"2025": {"GrossProfit": "1", "Total": "2"}}
+@@ -106,3 +133,100 @@ def test_costs_without_the_depreciation_tag_are_a_gap_not_the_expenses_alone():
+ def test_a_held_for_sale_figure_in_conflict_stops_the_ratio():
+     g = bank_grid(raw=tagged(**{HELD_FOR_SALE: (None, None, "conflict")}))
+     assert bank.cost_of_risk(g, 2025).reason == "bank_tag_conflict:held_for_sale"
++
++
++def test_a_ratio_and_a_base_on_different_exposures():
++    g = instead("bad_loan_base", 2025, thousands=93_184_129, base="loans")
++    assert bank.bad_loan_ratio(g, 2025).reason == "bad_loan_bases_differ"
++    assert bank.bad_loans(g, 2025).reason == "bad_loan_bases_differ"
++
++
++def test_a_base_of_zero_agrees_with_no_ratio():
++    g = instead("bad_loan_base", 2025, thousands=0)
++    assert bank.bad_loan_ratio(g, 2025).reason == "bad_loans_disagree"
++
++
++@pytest.mark.parametrize(("percent", "agrees"), [("67.89", True), ("70.00", False)])
++def test_the_printed_coverage_against_its_amounts(percent, agrees):
++    g = bank_grid(entries=[*records(), record("coverage_printed", 2025, percent=percent)])
++    for formula in (bank.coverage, bank.credit_provisions):
++        got = formula(g, 2025)
++        assert (got.value is not None) is agrees, got
++        assert agrees or got.reason == "coverage_disagrees", got
++
++
++def test_capital_and_weighted_assets_of_two_sets_of_rules():
++    g = instead("risk_weighted_assets", 2025, thousands=45_453_891, rules="transitional")
++    assert bank.cet1_ratio(g, 2025).reason == "cet1_bases_differ"
++
++
++def test_a_printed_capital_ratio_that_does_not_follow_from_its_amounts():
++    g = instead("cet1_ratio_printed", 2025, percent="13.00")
++    assert bank.cet1_ratio(g, 2025).reason == "cet1_disagrees"
++
++
++@pytest.mark.parametrize("measure", ["bad_loans", "bad_loan_base", "bad_loan_ratio"])
++def test_any_of_the_three_bad_loan_figures_on_another_exposure(measure):
++    said = {"percent": "1.94"} if measure == "bad_loan_ratio" else {"thousands": 1_811_685}
++    g = instead(measure, 2025, base="loans", **said)
++    assert bank.bad_loan_ratio(g, 2025).reason == "bad_loan_bases_differ"
++
++
++def test_the_coverage_of_a_bank_that_prints_none_comes_from_its_amounts():
++    got = bank.coverage(bank_grid(), 2025)
++    assert got.value.quantize(D("0.001")) == D("0.679")  # 1,230,032 / 1,811,685
++    assert bank.coverage(bank_grid(entries=records(without=(("credit_provisions", 2025),))), 2025).value \
++        is None
++
++
++def without_the_printed_ratio(rules, capital_rules=None):
++    """2025 with capital and weighted assets recorded and no printed CET1 ratio."""
++    said = {"as_of": "2025-12-31"}
++    return bank_grid(entries=[
++        *records(without=(("cet1_ratio_printed", 2025), ("cet1_capital", 2025),
++                          ("risk_weighted_assets", 2025))),
++        record("cet1_capital", 2025, thousands=5_781_431, rules=capital_rules or rules, **said),
++        record("risk_weighted_assets", 2025, thousands=45_453_891, rules=rules, **said)])
++
++
++def sentences(g):
++    value = mk.Val("price", D(10), Status.OFFICIAL)
++    return bank.block(g, [2024, 2025], mk.Market(value, value, value, None, None))["sentences"]
++
++
++def test_transitional_capital_is_said_even_with_no_printed_ratio():
++    said = sentences(without_the_printed_ratio("transitional"))
++    assert (said["rules"], said["capital_date"]) == ("transitional", "2025-12-31")
++
++
++def test_two_sets_of_rules_say_neither_and_give_no_ratio():
++    g = without_the_printed_ratio("transitional", capital_rules="full")
++    assert sentences(g)["rules"] is None
++    assert bank.cet1_ratio(g, 2025).reason == "cet1_bases_differ"
++
++
++def test_the_command_takes_a_liquidity_ratio_of_958_per_cent(tmp_path):
++    """FinecoBank prints 958 %: a percentage over 100 is not an error for this measure."""
++    line = "The liquidity coverage ratio of the group was 958% at the close"
++    pages = [Page(title="Liquidity", years=None, note="Invented.",
++                  rows=((line, None, None), ("The accounts were drawn up by the board and audited", None,
++                                             None)))]
++    facts = [Fact(LEI, "revenue", 2025, "2025-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=D(1))]
++    store = Store(tmp_path / "valor.sqlite")
++    try:
++        store.upsert_company(Company(company_id=LEI, name="Banco", ticker="BCO", currency="EUR"))
++        held = printed_command.add_printed_measure(
++            store, company_id=LEI, measure="lcr", fiscal_year=2025, value="958", scale=None, page=1,
++            pdf=make_pdf(tmp_path / "annual.pdf", pages), quotes=[line], reason="printed in the report",
++            definition=None, definition_page=None, facts=facts, today=date(2026, 12, 27),
++            reporting_currency="EUR", kind="bank",
++            qualifiers={"perimeter": "group", "average": "closing"})
++    finally:
++        store.close()
++    assert held.value == D("9.58")
++
++
++@pytest.mark.parametrize(("group", "said"), [(True, True), (False, False)])
++def test_hedges_are_said_only_from_a_record_of_the_group(group, said):
++    hedges = record("bond_hedges", 2025, thousands=-366_800, group=group)
++    assert sentences(bank_grid(entries=[*records(), hedges]))["hedges"] is said
+```
+
+Modify `tests/test_bank_acceptance.py`:
+
+```diff
+@@ -104,12 +104,16 @@ EXPECTED = {
+           "asset_leverage": ("21.4", "0.1"), "net_interest_on_assets": ("0.0142", "0.001"),
+           "efficiency": ("0.546", "0.001"), "efficiency_without_charges": ("0.509", "0.001"),
+           "cost_of_risk": ("0.0019", "0.0001"), "loans_to_deposits": ("1.00", "0.005"),
+-          "tbv_growth_with_dividends": ("0.130", "0.001"), "payout": ("1.17", "0.005")},
++          "tbv_growth_with_dividends": ("0.130", "0.001"), "payout": ("1.17", "0.005"),
++          "bad_loan_ratio": ("0.012", "0.001"), "cet1_ratio": ("0.131", "0.001"),
++          "cet1_headroom": ("0.021", "0.001"), "bond_gap": ("-0.024", "0.001"), "lcr": ("1.40", "0.001")},
+     unicaja: {"rote": ("0.096", "0.001"), "return_on_assets": ("0.0061", "0.001"),
+               "asset_leverage": ("15.6", "0.1"), "net_interest_on_assets": ("0.0153", "0.001"),
+               "efficiency": ("0.465", "0.001"), "cost_of_risk": ("0.0026", "0.0001"),
+               "loans_to_deposits": ("0.64", "0.005"),
+-              "tbv_growth_with_dividends": ("0.111", "0.001"), "payout": ("0.60", "0.005")},
++              "tbv_growth_with_dividends": ("0.111", "0.001"), "payout": ("0.60", "0.005"),
++              "bad_loan_ratio": (None, None), "cet1_ratio": ("0.160", "0.001"),
++              "cet1_headroom": ("0.073", "0.001"), "lcr": ("3.01", "0.001")},
+ }
+ 
+ 
+@@ -118,6 +122,9 @@ EXPECTED = {
+ def test_the_figures_of_the_acceptance_case(make, name):
+     value, tolerance = EXPECTED[make][name]
+     got = bank.SERIES[name](make(), 2025)
++    if value is None:  # no printed ratio recorded: the amounts alone give none
++        assert got.value is None and "bad_loan_ratio" in got.reason, got
++        return
+     assert got.value is not None and abs(got.value - D(value)) <= D(tolerance), got
+ 
+ 
+```
+
+- [ ] **Step 2: Run them and see them fail**
+
+Run: `$T tests/test_bank_metrics.py tests/test_bank_acceptance.py`
+
+Expected: FAIL, `AttributeError: module 'valor.metrics.bank' has no attribute 'bad_loan_ratio'` and
+`KeyError: 'bad_loan_ratio'`.
+
+- [ ] **Step 3: The formulas and the block**
+
+Modify `src/valor/metrics/bank.py`:
+
+```diff
+@@ -15,8 +15,9 @@ from valor import banktags
+ from valor.breaks import PERIMETER
+ from valor.calc import Grid, Val, calc, div, missing
+ from valor.metrics import blocks, equity
++from valor.metrics import market as mk
+ from valor.model import Status
+-from valor.printed import place_amounts, unquantified_places
++from valor.printed import half_unit, place_amounts, unquantified_places
+ 
+ FOR_SALE_GAP = "bank_business_for_sale"
+ CONFLICT_GAP = "bank_tag_conflict"
+@@ -222,25 +223,170 @@ def efficiency_without_charges(g: Grid, y: int) -> Val:
+     return _with_notes(value, *([AT_MOST] if unquantified & LOWERS_IT_WITHOUT else []))
+ 
+ 
++def _qualifiers(g: Grid, y: int, measures: tuple[str, ...], keys: tuple[str, ...]) -> bool:
++    """Whether the records there are of ``measures`` in ``y`` agree on the qualifiers ``keys``."""
++    said = {tuple((entry.get("qualifiers") or {}).get(k) for k in keys)
++            for m in measures if (entry := _entry(g, m, y)) is not None}
++    return len(said) <= 1
++
++
++def _agree(g: Grid, y: int, ratio: str, part: str, whole: str) -> bool:
++    """Whether the printed ratio and the division of its two printed amounts can be the same figure, given the
++    rounding of the three. True when one of them is not recorded: there is nothing to check."""
++    entries = [_entry(g, m, y) for m in (ratio, part, whole)]
++    if any(e is None for e in entries):
++        return True
++    r, a, b = (Decimal(e["value"]) for e in entries)
++    dr, da, db = (half_unit(e) for e in entries)
++    if b - db <= 0:
++        return False
++    return (a - da) / (b + db) <= r + dr and (a + da) / (b - db) >= r - dr
++
++
++def bad_loan_ratio(g: Grid, y: int) -> Val:
++    name = f"bad_loan_ratio@{y}"
++    if not _qualifiers(g, y, ("bad_loan_ratio", "bad_loans", "bad_loan_base"), ("base",)):
++        return missing(name, "bad_loan_bases_differ")
++    if not _agree(g, y, "bad_loan_ratio", "bad_loans", "bad_loan_base"):
++        return missing(name, "bad_loans_disagree")
++    return replace(figure(g, "bad_loan_ratio", y), name=name)
++
++
++def bad_loans(g: Grid, y: int) -> Val:
++    ratio = bad_loan_ratio(g, y)
++    if ratio.reason in ("bad_loan_bases_differ", "bad_loans_disagree"):
++        return missing(f"bad_loans@{y}", ratio.reason)
++    return figure(g, "bad_loans", y)
++
++
++def _provisions_agree(g: Grid, y: int) -> bool:
++    return _agree(g, y, "coverage_printed", "credit_provisions", "bad_loans")
++
++
++def coverage(g: Grid, y: int) -> Val:
++    """The printed one, or else that of the two amounts."""
++    name = f"coverage@{y}"
++    if not _provisions_agree(g, y):
++        return missing(name, "coverage_disagrees")
++    if g.recorded("coverage_printed", y) is not None:
++        return replace(figure(g, "coverage_printed", y), name=name)
++    return calc(name, lambda held, bad: div(held, bad, "bad_loans"), figure(g, "credit_provisions", y),
++                bad_loans(g, y))
++
++
++def credit_provisions(g: Grid, y: int) -> Val:
++    if not _provisions_agree(g, y):
++        return missing(f"credit_provisions@{y}", "coverage_disagrees")
++    return figure(g, "credit_provisions", y)
++
++
++def uncovered_bad_loans(g: Grid, y: int) -> Val:
++    def uncovered(bad: Decimal, provisions: Decimal, foreclosed: Decimal, book: Decimal) -> Decimal:
++        return div(bad - provisions + foreclosed, book, "tangible_equity")
++
++    return calc(f"uncovered_bad_loans@{y}", uncovered, bad_loans(g, y), credit_provisions(g, y),
++                figure(g, "foreclosed_net", y), tangible_equity(g, y))
++
++
++CAPITAL = ("cet1_capital", "risk_weighted_assets", "cet1_ratio_printed")
++
++
++def cet1_ratio(g: Grid, y: int) -> Val:
++    name = f"cet1_ratio@{y}"
++    if not _qualifiers(g, y, CAPITAL, ("rules", "as_of")):
++        return missing(name, "cet1_bases_differ")
++    if not _agree(g, y, "cet1_ratio_printed", "cet1_capital", "risk_weighted_assets"):
++        return missing(name, "cet1_disagrees")
++    return calc(name, lambda capital, rwa: div(capital, rwa, "risk_weighted_assets"),
++                figure(g, "cet1_capital", y), figure(g, "risk_weighted_assets", y))
++
++
++def cet1_headroom(g: Grid, y: int) -> Val:
++    """In points over the requirement."""
++    return calc(f"cet1_headroom@{y}", lambda ratio, required: ratio - required, cet1_ratio(g, y),
++                figure(g, "cet1_requirement", y))
++
++
++def cet1_headroom_amount(g: Grid, y: int) -> Val:
++    return calc(f"cet1_headroom_amount@{y}", lambda headroom, rwa: headroom * rwa, cet1_headroom(g, y),
++                figure(g, "risk_weighted_assets", y))
++
++
++def rwa_density(g: Grid, y: int) -> Val:
++    return calc(f"rwa_density@{y}", lambda rwa, assets: div(rwa, assets, "total_assets"),
++                figure(g, "risk_weighted_assets", y), _assets(g, y))
++
++
+ def loans_to_deposits(g: Grid, y: int) -> Val:
+     return calc(f"loans_to_deposits@{y}", lambda loans, held: div(loans, held, "deposits"),
+                 figure(g, "customer_loans", y), deposits(g, y))
+ 
+ 
++def bond_gap(g: Grid, y: int) -> Val:
++    return calc(f"bond_gap@{y}", lambda fair, book, capital: div(fair - book, capital, "cet1_capital"),
++                figure(g, "bonds_fair_value", y), figure(g, "bonds_book", y), figure(g, "cet1_capital", y))
++
++
+ def payout(g: Grid, y: int) -> Val:
+     return equity.payout(g, y)
+ 
+ 
++def lcr(g: Grid, y: int) -> Val:
++    return figure(g, "lcr", y)
++
++
+ # name -> formula, in the order of the tables
+ SERIES: dict[str, Callable[[Grid, int], Val]] = {
+     "tangible_equity": tangible_equity, "tbv_per_share": equity.tbv_per_share, "rote": rote,
+     "return_on_assets": return_on_assets, "asset_leverage": asset_leverage,
+     "net_interest_on_assets": net_interest_on_assets, "efficiency": efficiency,
+     "efficiency_without_charges": efficiency_without_charges, "cost_of_risk": cost_of_risk,
+-    "losses_over_margin": losses_over_margin, "loans_to_deposits": loans_to_deposits,
++    "losses_over_margin": losses_over_margin, "bad_loan_ratio": bad_loan_ratio, "coverage": coverage,
++    "uncovered_bad_loans": uncovered_bad_loans, "cet1_ratio": cet1_ratio, "cet1_headroom": cet1_headroom,
++    "cet1_headroom_amount": cet1_headroom_amount, "rwa_density": rwa_density, "lcr": lcr,
++    "loans_to_deposits": loans_to_deposits, "bond_gap": bond_gap,
+     "tbv_growth_with_dividends": tbv_growth_with_dividends, "payout": payout,
+ }
+ 
+ 
+ def series(g: Grid, years: list[int]) -> dict[str, dict[str, Val]]:
+     return {name: {str(y): formula(g, y) for y in years} for name, formula in SERIES.items()}
++
++
++def _said(g: Grid, measures: tuple[str, ...], y: int, key: str) -> str | None:
++    """The qualifier ``key`` of the records of ``measures``: None where none says it or two say otherwise."""
++    said = {value for m in measures
++            if (value := ((_entry(g, m, y) or {}).get("qualifiers") or {}).get(key)) is not None}
++    return said.pop() if len(said) == 1 else None
++
++
++def _sentence_facts(g: Grid, y: int) -> dict[str, Any]:
++    """What the fixed sentences of the report need of the last year and no series says."""
++    figures = g.raw.get(y, {})
++
++    def tagged_amount(key: str) -> str | None:
++        value = figures.get(banktags.TAGS[key][0])
++        return None if value in (None, banktags.CONFLICT) else value
++
++    held, assets = tagged_amount("held_for_sale"), g.v("total_assets", y).value
++    in_equity, hedges = _charges(g, y)[1].get("in_equity"), _entry(g, "bond_hedges", y)
++    return {"compares_years": g.crossed(y - 1, y, ("efficiency", "bonds_book")) is None,
++            "discontinued": tagged_amount("discontinued"), "held_for_sale": held,
++            "held_over_limit": bool(held and assets and Decimal(held) > assets * FOR_SALE_SHARE),
++            "equity_charges": None if in_equity is None else str(in_equity),
++            "rules": _said(g, CAPITAL, y, "rules"),
++            "average": _said(g, ("lcr",), y, "average"),
++            "base": _said(g, ("bad_loan_ratio", "bad_loans", "bad_loan_base"), y, "base"),
++            "capital_date": _said(g, CAPITAL, y, "as_of"),
++            "hedges": hedges is not None and hedges["effect"] != "absent"}
++
++
++def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
++    """The ``bank`` block of ``valor metrics``: the yearly series, the two figures at today's price and what
++    the fixed sentences of the report ask."""
++    last = shown[-1]
++    return {"series": {name: {year: value.as_dict() for year, value in by_year.items()}
++                       for name, by_year in series(g, shown).items()},
++            "market": {"price_tbv": equity.price_tbv(g, last, m).as_dict(),
++                       "per": equity.per(g, last, m).as_dict()},
++            "first_year": g.first_year, "sentences": _sentence_facts(g, last)}
+```
+
+- [ ] **Step 4: The reasons, and the list of measures nothing reads yet**
+
+Modify `src/valor/reasons.py`:
+
+```diff
+@@ -386,6 +386,17 @@ FAMILIES: tuple[Family, ...] = (
+          "etiqueta con el signo contrario"),
+     _gap("bank_business_for_sale", "hay un negocio en venta o interrumpido: la renta del que sigue no se "
+          "pone sobre saldos que lo incluyen", "hay negocio en venta"),
++    _gap("bad_loan_bases_differ",
++         "los dudosos, su base y la morosidad no están anotados sobre la misma exposición",
++         "bases distintas"),
++    _gap("bad_loans_disagree", "la morosidad que publica el banco no sale de dividir sus dos importes",
++         "la morosidad no cuadra con sus importes"),
++    _gap("coverage_disagrees", "la cobertura que publica el banco no sale de sus provisiones y sus dudosos",
++         "la cobertura no cuadra con sus importes"),
++    _gap("cet1_bases_differ", "el capital, los activos ponderados y la ratio no son de las mismas reglas "
++         "y fecha", "reglas o fechas distintas"),
++    _gap("cet1_disagrees", "la ratio CET1 que publica el banco no sale de dividir sus dos importes",
++         "el CET1 no cuadra con sus importes"),
+     _gap("charge_place_unknown", "hay un cargo que no se sabe dónde se contabilizó",
+          "hay un cargo sin lugar"),
+     _note("bank_charges_at_least", "al menos: hay un cargo sin importe o sin lugar que no está sumado"),
+```
+
+Modify `tests/test_reasons.py`:
+
+```diff
+@@ -476,6 +476,13 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
+     'bank_tag_missing:': 'el informe no etiqueta esta cifra y no está anotada',
+     'bank_tag_conflict:': 'el informe etiqueta dos cifras distintas y no se usa ninguna',
+     'bank_tag_sign:': 'el informe etiqueta esta cifra con el signo contrario al esperado y no se usa',
++    'bad_loan_bases_differ': (
++        'los dudosos, su base y la morosidad no están anotados sobre la misma exposición'
++    ),
++    'bad_loans_disagree': 'la morosidad que publica el banco no sale de dividir sus dos importes',
++    'coverage_disagrees': 'la cobertura que publica el banco no sale de sus provisiones y sus dudosos',
++    'cet1_bases_differ': 'el capital, los activos ponderados y la ratio no son de las mismas reglas y fecha',
++    'cet1_disagrees': 'la ratio CET1 que publica el banco no sale de dividir sus dos importes',
+     'charge_place_unknown': 'hay un cargo que no se sabe dónde se contabilizó',
+     'bank_business_for_sale': (
+         'hay un negocio en venta o interrumpido: la renta del que sigue no se pone sobre saldos que lo '
+```
+
+Modify `tests/test_printed.py`:
+
+```diff
+@@ -147,10 +147,7 @@ GROUPS = {
+               "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr",
+               "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges"]}
+ # read by a later task of the banks plan (the check, the block or the tables of a bank)
+-READ_LATER = {"rote_printed", "efficiency_printed", "bad_loans", "bad_loan_base", "bad_loan_ratio",
+-              "credit_provisions", "coverage_printed", "refinanced_loans", "foreclosed_net",
+-              "cet1_capital", "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr",
+-              "nsfr", "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges"}
++READ_LATER = {"rote_printed", "efficiency_printed", "refinanced_loans", "nsfr", "insured_deposits"}
+ DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
+            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
+            "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo"}
+```
+
+- [ ] **Step 5: Run everything this task touches**
+
+Run: `$T tests/test_bank_metrics.py tests/test_bank_traps.py tests/test_bank_acceptance.py tests/test_bank_records.py tests/test_printed.py tests/test_printed_cli.py tests/test_reasons.py tests/test_equity.py tests/test_kinds.py tests/test_no_commands_printed.py tests/test_skill_contract.py tests/test_report_baseline.py && .venv/bin/ruff check src tests`
+
+Expected: all pass (1169 on the starting point of 4a), ruff clean.
+
+- [ ] **Step 6: Mutation rows**
+
+Append to `tools/mutations.toml`:
+
+```toml
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "bad_loan_bases_differ")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'ratio and base on different bases'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '("bad_loan_ratio", "bad_loans", "bad_loan_base"), ("base",)'
+new = '("bad_loan_ratio", "bad_loan_base"), ("base",)'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'the three bad loan figures are on one base'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "bad_loans_disagree")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'printed ratio against its amounts'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if b - db <= 0:
+        return False'''
+new = '''if b - db <= 0:
+        return True'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'a base of zero agrees with nothing'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'if ratio.reason in ("bad_loan_bases_differ", "bad_loans_disagree"):'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'bad loans that disagree are not used'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "coverage_disagrees")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'printed coverage against its amounts'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'if g.recorded("coverage_printed", y) is not None:'
+new = 'if True:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'a bank that prints no coverage still has one'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'if not _qualifiers(g, y, CAPITAL, ("rules", "as_of")):'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'capital and RWA of one basis and date'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "cet1_disagrees")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'printed CET1 ratio against its amounts'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '"rules": _said(g, CAPITAL, y, "rules"),'
+new = '"rules": _said(g, ("cet1_ratio_printed",), y, "rules"),'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'transitional capital is said with no printed ratio'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '"capital_date": _said(g, CAPITAL, y, "as_of"),'
+new = '"capital_date": _said(g, ("cet1_ratio_printed",), y, "as_of"),'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'the date of the capital is said with no printed ratio'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return said.pop() if len(said) == 1 else None'
+new = 'return said.pop() if said else None'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'two sets of rules say neither'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'hedges = _charges(g, y)[1].get("in_equity"), _entry(g, "bond_hedges", y)'
+new = 'hedges = _charges(g, y)[1].get("in_equity"), g.recorded("bond_hedges", y)'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'hedges are said only from a record of the group'
+```
+
+Run: `PYTHONPATH=$PWD/src .venv/bin/python tools/mutate.py --task bank-4c`
+
+Expected: 13 of 13 rows KILLED.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src tests tools/mutations.toml
+git commit -m "feat: the bad loans and the capital of a bank, and its block"
+```
 
 ## Task 5: The check that accepts a candidate
 
