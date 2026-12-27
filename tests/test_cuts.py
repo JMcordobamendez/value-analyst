@@ -6,12 +6,26 @@ import importlib
 import inspect
 import json
 import pkgutil
+import re
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal as D
 from types import SimpleNamespace
 
 import pytest
-from esef_support import LEI, fact, filing_item, page, statements, xbrl_json, year
+from esef_support import (
+    LEI,
+    SEC_CIK,
+    fact,
+    filing_item,
+    page,
+    sec_20f_rows,
+    seed_esef_world,
+    seed_gleif,
+    statements,
+    xbrl_json,
+    year,
+)
 from metric_support import C, facts_of
 from test_equity import YEAR, market
 from test_equity import grid as equity_grid
@@ -23,9 +37,11 @@ from test_sec_ifrs import run as sec_run
 from valor import breaks, cli, kinds, metrics
 from valor.calc import Grid, Val, calc, div
 from valor.chart import load_chart
+from valor.config import load_config
 from valor.esef.client import URL_FILINGS
+from valor.fx import FxBook
 from valor.http import seed_cache
-from valor.metrics import blocks, equity, growth
+from valor.metrics import blocks, equity, graham, growth
 from valor.model import Status
 from valor.realestate import Kind
 from valor.reasons import cell_sentence, cell_text
@@ -445,3 +461,173 @@ def test_the_report_of_a_recorded_document_is_told_by_its_publication_date(monke
     finally:
         store.close()
     assert found.detail["record_reports"] == {"ab": 2022}
+
+
+# ---- the review of aff33f7
+
+CLOSES = ["2021-12-31", "2022-12-31"]
+
+
+def test_only_an_annual_report_published_soon_after_its_close_is_given_a_year():
+    published = {"annual": "2023-04-28", "half_year": "2023-08-30", "of_a_year_not_stored": "2024-03-01"}
+    assert breaks.published_years(published, CLOSES) == {"annual": 2022}
+
+
+def test_an_imported_interim_report_is_no_annual_report(monkeypatch, tmp_path):
+    company = Company("lei:x", "X", detail={})
+    store = Store(tmp_path / "v.sqlite")
+    try:
+        store.upsert_company(company)
+        store.upsert_document(Document("pdf:q1", company.company_id, "pdf", "r", "t", "q1", "2024-01-01",
+                                       filed="2023-04-28"))
+        monkeypatch.setattr(cli, "_facts", lambda ctx, c: stored("total_assets", [1, 2, 3, 4], EQUITY_FROM))
+        held = SimpleNamespace(conn=store.conn,
+                               pdf_reports=lambda ident: [SimpleNamespace(report_id="q1", kind="interim")])
+        records = [SimpleNamespace(pdf_sha256="q1", measure="insurance_liabilities")]
+        found = cli._with_record_reports(SimpleNamespace(store=held), company, records)
+    finally:
+        store.close()
+    assert "record_reports" not in found.detail
+
+
+def liabilities_recorded(documents, reports):
+    records = {str(y): {"insurance_liabilities": {"id": y, "value": "5", "effect": None, "pdf_sha256": d}}
+               for y, d in documents.items()}
+    return Grid(stored("cash", [1, 2, 3, 4], EQUITY_FROM), printed=records, reports=reports,
+                kind=Kind("insurer", None, None, {}, None))
+
+
+@pytest.mark.parametrize(("documents", "cut"), [
+    ({2021: "new", 2022: "new"}, False), ({2021: "old", 2022: "new"}, True)])
+def test_two_recorded_figures_are_cut_by_their_documents(documents, cut):
+    g = liabilities_recorded(documents, {"old": 2021, "new": 2023})
+    assert (g.crossed(2021, 2022, ["insurance_liabilities"]) is not None) is cut
+
+
+def test_a_line_with_no_figure_is_missing_and_not_a_change_of_standard():
+    g = grid()
+    assert g.crossed(2022, 2023, ["ebit"]) is None
+    assert "standard" not in mean(g, "ebit", 2023).reason
+    assert g.crossed(2021, 2022, ["tbv_per_share"]) is not None  # the name of a metric goes by the years
+
+
+def test_the_sentence_of_each_change_says_one_year():
+    for break_id in ("ifrs9", "ifrs17", "crr3", "ifrs18", "solvency2_review"):
+        said = cell_sentence(f"accounting_break_{break_id}:2030")
+        assert len(re.findall(r"\b\d{4}\b", said)) == 1, said
+
+
+def tags_at(*ends):
+    return {"insurance_tags": {end: {"liabilities": "50", "assets": "1000"} for end in ends}}
+
+
+@pytest.mark.parametrize(("end", "inside"), [
+    ("2020-12-31", False), ("2021-12-31", True), ("2021-06-30", False), ("2022-06-30", True)])
+def test_an_insurer_inside_counts_from_the_close_before_ifrs17(end, inside):
+    assert breaks.conditions(tags_at(end), []) == ({"insurer_inside"} if inside else set())
+
+
+@pytest.mark.parametrize(("year_", "inside"), [(2020, False), (2021, True)])
+def test_a_record_of_a_year_before_ifrs17_cuts_nothing(year_, inside):
+    detail = {"printed_measures": {str(year_): {"insurance_liabilities": {"value": "50", "effect": None}}}}
+    facts = facts_of({"total_assets": [1000]}, years=[year_])
+    assert breaks.conditions(detail, facts) == ({"insurer_inside"} if inside else set())
+
+
+def test_a_june_year_begun_in_2022_of_a_report_nobody_knows_is_not_taken_as_new():
+    facts = [replace(f, period_end=f"{f.fiscal_year}-06-30", document="unknown")
+             for f in facts_of({"total_equity": [1, 2]}, years=[2022, 2023])]
+    g = Grid(facts, kind=Kind("insurer", None, None, {}, None))
+    g.events = breaks.events_for("insurer", 2024)
+    assert {side for _, _, side, _ in g.bases("total_equity", 2023, "unknown")} == {None}
+
+
+@pytest.mark.parametrize("line_", ["revenue", "pretax_profit"])
+def test_an_insurer_inside_cuts_the_revenue_and_the_profit_before_tax(line_):
+    g = Grid(stored(line_, [1, 2, 3, 4], PROFIT_FROM), kind=Kind("general", None, None, {}, None),
+             reports=REPORTS, conditions=("insurer_inside",))
+    assert g.crossed(2022, 2023, [line_]) is not None
+    assert line_ in next(b for b in breaks.BREAKS["insurer"] if b.id == "ifrs17").lines
+
+
+def stored_of(tmp_path, ref):
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    try:
+        return store.company(ref)
+    finally:
+        store.close()
+
+
+def seed_foreign(tmp_path, rows, filings=()):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "FORE", "Foreign Plc")])
+    seed_sec(cache, cik=ACME_CIK, name="Foreign Plc", ticker="FORE", sic="2080", filings=list(filings),
+             facts=facts_payload(ACME_CIK, "Foreign Plc", rows))
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+def filing(accn, year_, form):
+    return {"accessionNumber": accn, "filingDate": f"{year_ + 1}-03-01", "reportDate": f"{year_}-12-31",
+            "form": form, "primaryDocument": "f.htm"}
+
+
+def test_a_sec_filer_keeps_its_insurance_and_counts_an_amendment_as_its_report(capsys, tmp_path):
+    held = dict(rows_for(2020)[-1], concept="InsuranceContractsIssuedThatAreLiabilities", val=40_000_000)
+    env = seed_foreign(tmp_path, [*rows_for(2019), *rows_for(2020), held],
+                       [filing("a-19", 2019, "20-F/A"), filing("a-20", 2020, "20-F")])
+    assert sec_run(capsys, env, "fetch", "FORE")[0] == 0
+    company = stored_of(tmp_path, "FORE")
+    assert company.detail["insurance_tags"] == {
+        "2020-12-31": {"liabilities": "40000000", "assets": "500000000"}}
+    assert breaks.report_years(company.detail) == {"a-19": 2019, "a-20": 2020}
+
+
+def test_an_ifrs_company_stored_with_no_insurance_figure_is_fetched_again(capsys, tmp_path):
+    env = seed_foreign(tmp_path, [*rows_for(2019), *rows_for(2020)])
+    assert sec_run(capsys, env, "fetch", "FORE")[0] == 0
+    company = stored_of(tmp_path, "FORE")
+    assert company.detail["insurance_tags"] == {}  # kept when there is none
+    assert sec_run(capsys, env, "metrics", "FORE")[0] == 0
+    del company.detail["insurance_tags"]
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    store.upsert_company(company)
+    store.close()
+    code, out = sec_run(capsys, env, "metrics", "FORE")
+    assert code == 1 and out["error"] == "stale_data" and "fetch" in out["message"]
+
+
+def test_the_insurance_of_the_20f_counts_for_a_company_of_two_sources(capsys, tmp_path):
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    seed_esef_world(tmp_path / "data" / "cache")
+    seed_gleif(tmp_path / "data" / "cache")
+    seed_tickers(tmp_path / "data" / "cache", [(SEC_CIK, "EJM", "Ejemplo Industrial SA")])
+    rows = sec_20f_rows()
+    held = dict(next(r for r in rows if r["concept"] == "Assets" and r["fy"] == 2022),
+                concept="InsuranceContractsIssuedThatAreLiabilities", val=900_000_000)
+    seed_sec(tmp_path / "data" / "cache", cik=SEC_CIK, name="Ejemplo Industrial SA", ticker="EJM",
+             sic="2300", filings=[], facts=facts_payload(SEC_CIK, "Ejemplo Industrial SA", [*rows, held]))
+    code, out = sec_run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    assert code == 0, out
+    ctx = cli.build_context(load_config(env))
+    try:
+        company = cli._analysable(ctx, f"lei:{LEI}")
+    finally:
+        ctx.store.close()
+    assert "2022-12-31" in company.detail["insurance_tags"]
+    assert breaks.conditions(company.detail, []) == {"insurer_inside"}
+
+
+@pytest.mark.parametrize(("standard", "cut"), [("ifrs-full", True), ("us-gaap", False)])
+def test_graham_is_given_the_standard(monkeypatch, standard, cut):
+    company = Company("x", "X", accounting_standard=standard, currency="USD", detail=tags_at("2022-12-31"))
+    made = []
+
+    class Seen(Grid):
+        def __init__(self, *args, **kw):
+            super().__init__(*args, **kw)
+            made.append(self)
+
+    monkeypatch.setattr(graham, "Grid", Seen)
+    facts = facts_of({"eps_diluted": [1, 2, 3, 4]}, years=YEARS)
+    graham.graham(company, facts, None, FxBook({}), today=date(2025, 4, 5))
+    assert bool(made[0].events) is cut

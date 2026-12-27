@@ -548,8 +548,9 @@ def _with_record_reports(ctx: Context, company: Company, records: Sequence[Print
     rows = ctx.store.conn.execute(
         f"SELECT sha256, filed FROM document WHERE sha256 IN ({','.join('?' * len(digests))})",
         sorted(digests)).fetchall()
+    interim = {r.report_id for r in ctx.store.pdf_reports(company.company_id) if r.kind == "interim"}
     closes = {f.period_end for f in _facts(ctx, company)}
-    found = published_years({row["sha256"]: row["filed"] for row in rows}, closes)
+    found = published_years({r["sha256"]: r["filed"] for r in rows if r["sha256"] not in interim}, closes)
     return replace(company, detail={**(company.detail or {}), "record_reports": found}) if found else company
 
 
@@ -569,6 +570,10 @@ def _analysable(ctx: Context, ref: str) -> Company:
         raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
                                      f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
                                      f"/ mapping {mapping.version})")
+    if not pdf_only and any(one is not None and one.accounting_standard == "ifrs-full"
+                            and "insurance_tags" not in (one.detail or {}) for one in (company, other)):
+        raise CliError("stale_data", f"run valor fetch {ref} again (data stored with no figure of insurance, "
+                                     "which the changes of standard need)")
     if pdf_only or ctx.store.pdf_reports(company.company_id):
         made = (company.detail or {}).get("pdf") or {}
         running = pdf_importer.versions(ctx, company)
@@ -595,7 +600,8 @@ def _analysable(ctx: Context, ref: str) -> Company:
                 first[key] = event  # the adoption is the first year either source shows it
         company = replace(company, detail={**detail, "basis_events": list(first.values())})
         for key in ("filings", "insurance_tags"):  # the reports and the insurance of either source
-            if both := {**others.get(key, {}), **detail.get(key, {})}:
+            if key in detail or key in others:
+                both = {**others.get(key, {}), **detail.get(key, {})}
                 company = replace(company, detail={**company.detail, key: both})
     company = with_readings(company, readings_for(ctx.store, company.company_id))
     count = active_share_count(ctx.store, company.company_id)

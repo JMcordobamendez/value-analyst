@@ -808,7 +808,7 @@ _NON_CONTIGUOUS = re.compile(r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$")
 STANDARDS = {
     "ifrs9": "NIIF 9, en el deterioro de los préstamos",
     "ifrs17": "NIIF 17, que sustituye a la NIIF 4 en los contratos de seguro y reexpresa el año anterior",
-    "crr3": "las reglas de capital de 2025, en los activos ponderados por riesgo",
+    "crr3": "las nuevas reglas de capital, en los activos ponderados por riesgo",
     "ifrs18": "NIIF 18, en la presentación de la cuenta de resultados",
     "solvency2_review": "la revisión de Solvencia II"}
 _BREAK = re.compile(r"^accounting_break_(\w+):(\d{4})$")
