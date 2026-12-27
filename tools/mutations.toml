@@ -48746,3 +48746,125 @@ old = '''if any(p.get("subtracted") and p.get("place") == "unknown" for p in par
 new = '''if False:'''
 tests = ["tests/test_bank_traps.py"]
 note = 'a refund with no line gives no floor'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "bad_loan_bases_differ")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'ratio and base on different bases'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '("bad_loan_ratio", "bad_loans", "bad_loan_base"), ("base",)'
+new = '("bad_loan_ratio", "bad_loan_base"), ("base",)'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'the three bad loan figures are on one base'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "bad_loans_disagree")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'printed ratio against its amounts'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if b - db <= 0:
+        return False'''
+new = '''if b - db <= 0:
+        return True'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'a base of zero agrees with nothing'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'if ratio.reason in ("bad_loan_bases_differ", "bad_loans_disagree"):'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'bad loans that disagree are not used'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "coverage_disagrees")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'printed coverage against its amounts'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'if g.recorded("coverage_printed", y) is not None:'
+new = 'if True:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'a bank that prints no coverage still has one'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'if not _qualifiers(g, y, CAPITAL, ("rules", "as_of")):'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'capital and RWA of one basis and date'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "cet1_disagrees")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'printed CET1 ratio against its amounts'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '"rules": _said(g, CAPITAL, y, "rules"),'
+new = '"rules": _said(g, ("cet1_ratio_printed",), y, "rules"),'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'transitional capital is said with no printed ratio'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '"capital_date": _said(g, CAPITAL, y, "as_of"),'
+new = '"capital_date": _said(g, ("cet1_ratio_printed",), y, "as_of"),'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'the date of the capital is said with no printed ratio'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return said.pop() if len(said) == 1 else None'
+new = 'return said.pop() if said else None'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'two sets of rules say neither'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'hedges = _charges(g, y)[1].get("in_equity"), _entry(g, "bond_hedges", y)'
+new = 'hedges = _charges(g, y)[1].get("in_equity"), g.recorded("bond_hedges", y)'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'hedges are said only from a record of the group'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''_assets(g, y), notes=[TWO_PERIMETERS])'''
+new = '''_assets(g, y))'''
+tests = ["tests/test_bank_traps.py"]
+note = 'capital over the accounting balance says so'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if in_equity is not None and in_equity > 0 else None,'''
+new = '''if in_equity is not None else None,'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a refund to equity is no charge'

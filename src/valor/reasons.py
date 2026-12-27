@@ -395,6 +395,17 @@ FAMILIES: tuple[Family, ...] = (
          "etiqueta con el signo contrario"),
     _gap("bank_business_for_sale", "hay un negocio en venta o interrumpido: la renta del que sigue no se "
          "pone sobre saldos que lo incluyen", "hay negocio en venta"),
+    _gap("bad_loan_bases_differ",
+         "los dudosos, su base y la morosidad no están anotados sobre la misma exposición",
+         "bases distintas"),
+    _gap("bad_loans_disagree", "la morosidad que publica el banco no sale de dividir sus dos importes",
+         "la morosidad no cuadra con sus importes"),
+    _gap("coverage_disagrees", "la cobertura que publica el banco no sale de sus provisiones y sus dudosos",
+         "la cobertura no cuadra con sus importes"),
+    _gap("cet1_bases_differ", "el capital, los activos ponderados y la ratio no son de las mismas reglas "
+         "y fecha", "reglas o fechas distintas"),
+    _gap("cet1_disagrees", "la ratio CET1 que publica el banco no sale de dividir sus dos importes",
+         "el CET1 no cuadra con sus importes"),
     _gap("charge_place_unknown", "hay un cargo que no se sabe dónde se contabilizó",
          "hay un cargo sin lugar"),
     _gap("refund_place_unknown",
@@ -406,6 +417,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("charges_over_costs",
          "los cargos anotados como incluidos en los gastos no son menores que los gastos: hay un error en lo "
          "anotado", "los cargos anotados superan a los gastos"),
+    _note("bank_two_perimeters", "divide una cifra de capital, del grupo a efectos de solvencia, entre el "
+          "balance contable: no abarcan las mismas sociedades"),
     _note("bank_charges_at_least", "al menos: hay un cargo sin importe o sin lugar que no está sumado"),
     _note("bank_charges_at_most", "como mucho: hay un cargo sin importe propio que no está restado"),
     _note("bank_charges_not_added", "hay cargos llevados al patrimonio, o sin lugar, que no están en la "

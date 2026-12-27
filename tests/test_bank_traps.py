@@ -13,6 +13,8 @@ from realestate_support import printed
 from valor.banktags import HELD_FOR_SALE
 from valor.calc import Grid
 from valor.metrics import bank, equity
+from valor.metrics import market as mk
+from valor.model import Status
 from valor.printed import cross_checks
 from valor.reasons import cell_sentence, explain
 
@@ -332,3 +334,41 @@ def test_a_refund_with_its_line_is_subtracted():
     less = bank.efficiency(refunded(("10,000", "separate"), ("-4,000", "separate")), 2025)
     assert less.value < plain and not {bank.AT_LEAST, bank.AT_MOST} & set(less.notes)
     assert less.value == bank.efficiency(refunded(("6,000", "separate")), 2025).value
+
+
+def test_the_weighted_assets_over_the_total_say_they_are_two_perimeters():
+    """Capital covers the prudential group and the balance the accounting one (spec of banks, D)."""
+    got = bank.rwa_density(bank_grid(), 2025)
+    assert got.value is not None and bank.TWO_PERIMETERS in got.notes
+    assert bank.TWO_PERIMETERS not in bank.cet1_ratio(bank_grid(), 2025).notes
+    assert "contable" in cell_sentence(bank.TWO_PERIMETERS)
+
+
+def facts_of_the_last_year(g):
+    price = mk.Val("price", D(10), Status.OFFICIAL)
+    return bank.block(g, [2024, 2025], mk.Market(price, price, price, None, None))["sentences"]
+
+
+@pytest.mark.parametrize(("figure", "said"), [("8,400", "8400000"), ("-8,400", None)])
+def test_only_a_charge_to_equity_is_said_to_be_one(figure, said):
+    """A net refund taken to equity is not «N were charged to equity» with a negative N."""
+    g = refunded(("4,335", "in_income"), (figure, "in_equity"))
+    assert facts_of_the_last_year(g)["equity_charges"] == said
+
+
+def test_provisions_over_the_bad_loans_cover_more_than_all_of_them():
+    entries = [*records(without=(("credit_provisions", 2025),)),
+               record("credit_provisions", 2025, thousands=2_500_000)]
+    g = bank_grid(entries=entries)
+    assert bank.coverage(g, 2025).value > 1
+    assert "foreclosed_net" in bank.uncovered_bad_loans(g, 2025).reason  # not answered: never taken as none
+    g = bank_grid(entries=[*entries, record("foreclosed_net", 2025, absent=True)])
+    assert bank.uncovered_bad_loans(g, 2025).value < 0
+
+
+def test_capital_under_the_requirement_is_a_negative_headroom():
+    entries = [*records(without=(("cet1_requirement", 2025),)), record("cet1_requirement", 2025,
+                                                                       percent="14.00")]
+    g = bank_grid(entries=entries)
+    assert bank.cet1_headroom(g, 2025).value < 0
+    assert bank.cet1_headroom_amount(g, 2025).value < 0

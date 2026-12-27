@@ -15,8 +15,9 @@ from valor import banktags
 from valor.breaks import PERIMETER
 from valor.calc import Grid, Val, calc, div, missing
 from valor.metrics import blocks, equity
+from valor.metrics import market as mk
 from valor.model import Status
-from valor.printed import place_amounts, unquantified_places
+from valor.printed import half_unit, place_amounts, unquantified_places
 
 FOR_SALE_GAP = "bank_business_for_sale"
 CONFLICT_GAP = "bank_tag_conflict"
@@ -25,6 +26,7 @@ SIGN_GAP = "bank_tag_sign"
 AT_LEAST = "bank_charges_at_least"  # notes: a charge with no amount, or no place, is not inside the sum
 AT_MOST = "bank_charges_at_most"
 TOLD_APART = "bank_charges_not_added"
+TWO_PERIMETERS = "bank_two_perimeters"  # a note: prudential capital over the accounting balance
 CHARGED_TO_RATIO = ("in_income", "separate", "in_tax")  # added to the costs; in_costs are already inside
 # where a charge with no amount would move each ratio: up the one with charges, down the one without them
 RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown"})
@@ -237,16 +239,116 @@ def efficiency_without_charges(g: Grid, y: int) -> Val:
     return _with_notes(value, *([AT_MOST] if unquantified & LOWERS_IT_WITHOUT else []))
 
 
+def _qualifiers(g: Grid, y: int, measures: tuple[str, ...], keys: tuple[str, ...]) -> bool:
+    """Whether the records there are of ``measures`` in ``y`` agree on the qualifiers ``keys``."""
+    said = {tuple((entry.get("qualifiers") or {}).get(k) for k in keys)
+            for m in measures if (entry := _entry(g, m, y)) is not None}
+    return len(said) <= 1
+
+
+def _agree(g: Grid, y: int, ratio: str, part: str, whole: str) -> bool:
+    """Whether the printed ratio and the division of its two printed amounts can be the same figure, given the
+    rounding of the three. True when one of them is not recorded: there is nothing to check."""
+    entries = [_entry(g, m, y) for m in (ratio, part, whole)]
+    if any(e is None for e in entries):
+        return True
+    r, a, b = (Decimal(e["value"]) for e in entries)
+    dr, da, db = (half_unit(e) for e in entries)
+    if b - db <= 0:
+        return False
+    return (a - da) / (b + db) <= r + dr and (a + da) / (b - db) >= r - dr
+
+
+def bad_loan_ratio(g: Grid, y: int) -> Val:
+    name = f"bad_loan_ratio@{y}"
+    if not _qualifiers(g, y, ("bad_loan_ratio", "bad_loans", "bad_loan_base"), ("base",)):
+        return missing(name, "bad_loan_bases_differ")
+    if not _agree(g, y, "bad_loan_ratio", "bad_loans", "bad_loan_base"):
+        return missing(name, "bad_loans_disagree")
+    return replace(figure(g, "bad_loan_ratio", y), name=name)
+
+
+def bad_loans(g: Grid, y: int) -> Val:
+    ratio = bad_loan_ratio(g, y)
+    if ratio.reason in ("bad_loan_bases_differ", "bad_loans_disagree"):
+        return missing(f"bad_loans@{y}", ratio.reason)
+    return figure(g, "bad_loans", y)
+
+
+def _provisions_agree(g: Grid, y: int) -> bool:
+    return _agree(g, y, "coverage_printed", "credit_provisions", "bad_loans")
+
+
+def coverage(g: Grid, y: int) -> Val:
+    """The printed one, or else that of the two amounts."""
+    name = f"coverage@{y}"
+    if not _provisions_agree(g, y):
+        return missing(name, "coverage_disagrees")
+    if g.recorded("coverage_printed", y) is not None:
+        return replace(figure(g, "coverage_printed", y), name=name)
+    return calc(name, lambda held, bad: div(held, bad, "bad_loans"), figure(g, "credit_provisions", y),
+                bad_loans(g, y))
+
+
+def credit_provisions(g: Grid, y: int) -> Val:
+    if not _provisions_agree(g, y):
+        return missing(f"credit_provisions@{y}", "coverage_disagrees")
+    return figure(g, "credit_provisions", y)
+
+
+def uncovered_bad_loans(g: Grid, y: int) -> Val:
+    def uncovered(bad: Decimal, provisions: Decimal, foreclosed: Decimal, book: Decimal) -> Decimal:
+        return div(bad - provisions + foreclosed, book, "tangible_equity")
+
+    return calc(f"uncovered_bad_loans@{y}", uncovered, bad_loans(g, y), credit_provisions(g, y),
+                figure(g, "foreclosed_net", y), tangible_equity(g, y))
+
+
+CAPITAL = ("cet1_capital", "risk_weighted_assets", "cet1_ratio_printed")
+
+
+def cet1_ratio(g: Grid, y: int) -> Val:
+    name = f"cet1_ratio@{y}"
+    if not _qualifiers(g, y, CAPITAL, ("rules", "as_of")):
+        return missing(name, "cet1_bases_differ")
+    if not _agree(g, y, "cet1_ratio_printed", "cet1_capital", "risk_weighted_assets"):
+        return missing(name, "cet1_disagrees")
+    return calc(name, lambda capital, rwa: div(capital, rwa, "risk_weighted_assets"),
+                figure(g, "cet1_capital", y), figure(g, "risk_weighted_assets", y))
+
+
+def cet1_headroom(g: Grid, y: int) -> Val:
+    """In points over the requirement."""
+    return calc(f"cet1_headroom@{y}", lambda ratio, required: ratio - required, cet1_ratio(g, y),
+                figure(g, "cet1_requirement", y))
+
+
+def cet1_headroom_amount(g: Grid, y: int) -> Val:
+    return calc(f"cet1_headroom_amount@{y}", lambda headroom, rwa: headroom * rwa, cet1_headroom(g, y),
+                figure(g, "risk_weighted_assets", y))
+
+
+def rwa_density(g: Grid, y: int) -> Val:
+    return calc(f"rwa_density@{y}", lambda rwa, assets: div(rwa, assets, "total_assets"),
+                figure(g, "risk_weighted_assets", y), _assets(g, y), notes=[TWO_PERIMETERS])
+
+
 def loans_to_deposits(g: Grid, y: int) -> Val:
     return calc(f"loans_to_deposits@{y}", lambda loans, held: div(loans, held, "deposits"),
                 figure(g, "customer_loans", y), deposits(g, y))
+
+
+def bond_gap(g: Grid, y: int) -> Val:
+    return calc(f"bond_gap@{y}", lambda fair, book, capital: div(fair - book, capital, "cet1_capital"),
+                figure(g, "bonds_fair_value", y), figure(g, "bonds_book", y), figure(g, "cet1_capital", y))
 
 
 def payout(g: Grid, y: int) -> Val:
     return equity.payout(g, y)
 
 
-# Task 4c adds bad loans, capital, the crosses and ``block()`` here.
+def lcr(g: Grid, y: int) -> Val:
+    return figure(g, "lcr", y)
 
 
 # name -> formula, in the order of the tables
@@ -255,10 +357,52 @@ SERIES: dict[str, Callable[[Grid, int], Val]] = {
     "return_on_assets": return_on_assets, "asset_leverage": asset_leverage,
     "net_interest_on_assets": net_interest_on_assets, "efficiency": efficiency,
     "efficiency_without_charges": efficiency_without_charges, "cost_of_risk": cost_of_risk,
-    "losses_over_margin": losses_over_margin, "loans_to_deposits": loans_to_deposits,
+    "losses_over_margin": losses_over_margin, "bad_loan_ratio": bad_loan_ratio, "coverage": coverage,
+    "uncovered_bad_loans": uncovered_bad_loans, "cet1_ratio": cet1_ratio, "cet1_headroom": cet1_headroom,
+    "cet1_headroom_amount": cet1_headroom_amount, "rwa_density": rwa_density, "lcr": lcr,
+    "loans_to_deposits": loans_to_deposits, "bond_gap": bond_gap,
     "tbv_growth_with_dividends": tbv_growth_with_dividends, "payout": payout,
 }
 
 
 def series(g: Grid, years: list[int]) -> dict[str, dict[str, Val]]:
     return {name: {str(y): formula(g, y) for y in years} for name, formula in SERIES.items()}
+
+
+def _said(g: Grid, measures: tuple[str, ...], y: int, key: str) -> str | None:
+    """The qualifier ``key`` of the records of ``measures``: None where none says it or two say otherwise."""
+    said = {value for m in measures
+            if (value := ((_entry(g, m, y) or {}).get("qualifiers") or {}).get(key)) is not None}
+    return said.pop() if len(said) == 1 else None
+
+
+def _sentence_facts(g: Grid, y: int) -> dict[str, Any]:
+    """What the fixed sentences of the report need of the last year and no series says."""
+    figures = g.raw.get(y, {})
+
+    def tagged_amount(key: str) -> str | None:
+        value = figures.get(banktags.TAGS[key][0])
+        return None if value in (None, banktags.CONFLICT) else value
+
+    held, assets = tagged_amount("held_for_sale"), g.v("total_assets", y).value
+    in_equity, hedges = _charges(g, y)[1].get("in_equity"), _entry(g, "bond_hedges", y)
+    return {"compares_years": g.crossed(y - 1, y, ("efficiency", "bonds_book")) is None,
+            "discontinued": tagged_amount("discontinued"), "held_for_sale": held,
+            "held_over_limit": bool(held and assets and Decimal(held) > assets * FOR_SALE_SHARE),
+            "equity_charges": str(in_equity) if in_equity is not None and in_equity > 0 else None,
+            "rules": _said(g, CAPITAL, y, "rules"),
+            "average": _said(g, ("lcr",), y, "average"),
+            "base": _said(g, ("bad_loan_ratio", "bad_loans", "bad_loan_base"), y, "base"),
+            "capital_date": _said(g, CAPITAL, y, "as_of"),
+            "hedges": hedges is not None and hedges["effect"] != "absent"}
+
+
+def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
+    """The ``bank`` block of ``valor metrics``: the yearly series, the two figures at today's price and what
+    the fixed sentences of the report ask."""
+    last = shown[-1]
+    return {"series": {name: {year: value.as_dict() for year, value in by_year.items()}
+                       for name, by_year in series(g, shown).items()},
+            "market": {"price_tbv": equity.price_tbv(g, last, m).as_dict(),
+                       "per": equity.per(g, last, m).as_dict()},
+            "first_year": g.first_year, "sentences": _sentence_facts(g, last)}

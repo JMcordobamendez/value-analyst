@@ -104,12 +104,16 @@ EXPECTED = {
           "asset_leverage": ("21.4", "0.1"), "net_interest_on_assets": ("0.0142", "0.001"),
           "efficiency": ("0.546", "0.001"), "efficiency_without_charges": ("0.509", "0.001"),
           "cost_of_risk": ("0.0019", "0.0001"), "loans_to_deposits": ("1.00", "0.005"),
-          "tbv_growth_with_dividends": ("0.130", "0.001"), "payout": ("1.17", "0.005")},
+          "tbv_growth_with_dividends": ("0.130", "0.001"), "payout": ("1.17", "0.005"),
+          "bad_loan_ratio": ("0.012", "0.001"), "cet1_ratio": ("0.131", "0.001"),
+          "cet1_headroom": ("0.021", "0.001"), "bond_gap": ("-0.024", "0.001"), "lcr": ("1.40", "0.001")},
     unicaja: {"rote": ("0.096", "0.001"), "return_on_assets": ("0.0061", "0.001"),
               "asset_leverage": ("15.6", "0.1"), "net_interest_on_assets": ("0.0153", "0.001"),
               "efficiency": ("0.465", "0.001"), "cost_of_risk": ("0.0026", "0.0001"),
               "loans_to_deposits": ("0.64", "0.005"),
-              "tbv_growth_with_dividends": ("0.111", "0.001"), "payout": ("0.60", "0.005")},
+              "tbv_growth_with_dividends": ("0.111", "0.001"), "payout": ("0.60", "0.005"),
+              "bad_loan_ratio": (None, None), "cet1_ratio": ("0.160", "0.001"),
+              "cet1_headroom": ("0.073", "0.001"), "lcr": ("3.01", "0.001")},
 }
 
 
@@ -118,6 +122,9 @@ EXPECTED = {
 def test_the_figures_of_the_acceptance_case(make, name):
     value, tolerance = EXPECTED[make][name]
     got = bank.SERIES[name](make(), 2025)
+    if value is None:  # no printed ratio recorded: the amounts alone give none
+        assert got.value is None and "bad_loan_ratio" in got.reason, got
+        return
     assert got.value is not None and abs(got.value - D(value)) <= D(tolerance), got
 
 

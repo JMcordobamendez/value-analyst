@@ -476,6 +476,13 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'bank_tag_missing:deposits': (
         'el informe no etiqueta los depósitos de clientes y no hay forma de copiarlos a mano'
     ),
+    'bad_loan_bases_differ': (
+        'los dudosos, su base y la morosidad no están anotados sobre la misma exposición'
+    ),
+    'bad_loans_disagree': 'la morosidad que publica el banco no sale de dividir sus dos importes',
+    'coverage_disagrees': 'la cobertura que publica el banco no sale de sus provisiones y sus dudosos',
+    'cet1_bases_differ': 'el capital, los activos ponderados y la ratio no son de las mismas reglas y fecha',
+    'cet1_disagrees': 'la ratio CET1 que publica el banco no sale de dividir sus dos importes',
     'bank_tag_conflict:held_for_sale': (
         'el informe etiqueta dos cifras distintas de los activos en venta: no se sabe lo que pesan'
     ),
