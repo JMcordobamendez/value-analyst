@@ -10,18 +10,21 @@ share **of what is removed** are terms of the formula, and without them there is
 
 `ffo(y)` = profit attributable to the parent − everything the profit holds that is not the year's rents, costs, interest or tax:
 
+A line of the accounts that is missing (not tagged, or in conflict between two tags) is never a zero: a term is left out only where the
+accounts show there is nothing to ask (below).
+
 | # | Term | Source | Needed when |
 |---|---|---|---|
 | 1 | Attributable profit | tag `net_profit_attrib`; `net_profit` if the accounts show no minorities | always |
 | 2 | − change of value of the rented property | `fair_value_change` (recorded today) | always; `absent` = the property is at cost: gap `valuation_basis_not_shown` |
 | 3 | − gains on sales of fixed assets, bargain purchases | `disposal_and_bargain_gains` (recorded today) | always |
-| 4 | − impairment and value changes of goodwill, holdings, property at cost and, in a pure owner, buildings held for sale; never of receivables | **new** `impairments` | always, or `absent` |
+| 4 | − impairment and value changes of goodwill, holdings, property at cost and, in a pure owner, buildings held for sale, only what neither term 2 nor term 10 holds; never of receivables | **new** `impairments` | always, or `absent` |
 | 5 | − value changes of derivatives and other instruments, cost of cancelling debt | **new** `financial_value_change` | always, or `absent` |
 | 6 | − tax tied to terms 2-5 and 10 | **new** `tax_on_adjustments` | always, or `absent` |
-| 7 | − the same adjustments inside the joint ventures | **new** `jv_adjustments` | only if the accounts tag associates |
-| 8 | − the minorities' share of terms 2-7 and 10 | **new** `minority_adjustments` | only if minorities are over 5 % of total equity |
+| 7 | − the same adjustments inside the joint ventures | **new** `jv_adjustments` | unless the accounts show none |
+| 8 | − the minorities' share of terms 2-7 and 10 | **new** `minority_adjustments` | if minorities are over 5 % of total equity, or unknown |
 | 9 | − coupon of hybrids booked in equity | **new** `hybrid_coupon` | always, or `absent` |
-| 10 | − margin on buildings sold from inventories | **new** `trading_margin`; or **new** `trading_sales` and `trading_cost` | pure owners with inventories (below) |
+| 10 | − margin on buildings sold from inventories | **new** `trading_margin`; or **new** `trading_sales` and `trading_cost` | pure owners, unless the accounts show no inventories (below) |
 
 - **Sign.** The existing `--effect`: `raises` (the profit stands higher because of it: subtracted), `lowers` (added), `absent` (with its passage). In
   an EPRA table, a line it subtracts is `raises` and a line it adds is `lowers`.
@@ -29,9 +32,10 @@ share **of what is removed** are terms of the formula, and without them there is
   note, plus any tax on sales or on entry to a tax-exempt regime the note prints. Never «all the deferred tax» when the year has an entry tax:
   Colonial 2025 has 93.5 m of deferred income against current tax that is mostly the French entry tax, and that rule gives 133 m instead of 199. The
   table prints the tax left inside, so such a mistake shows.
-- **Term 10.** Asked when the owner does not develop and the chart line `inventories` (`ifrs-full:Inventories`, `InventoriesTotal`) is over 0 at the
-  close of the year **or of the year before**: Colonial sold all of its own in 2024 and closed at 0. No earlier year stored: asked. There is no floor
-  for small ones: Colonial's were 0.8 % of its assets and moved the FFO by 7 %. If they are not buildings, or none was sold, `absent` with the passage
+- **Term 10.** Asked when the owner does not develop, unless the chart line `inventories` (`ifrs-full:Inventories`, `InventoriesTotal`) is tagged 0 at
+  the close of the year before **and** is 0 or not tagged at the close of the year (Colonial 2025). A conflict at either close, no earlier year stored
+  or no tag on the year before: asked, since Colonial sold all of its own in 2024 and closed at 0. A company with no inventories on its balance
+  (Castellum) records `absent`. There is no floor for small ones: Colonial's were 0.8 % of its assets and moved the FFO by 7 %. If they are not buildings, or none was sold, `absent` with the passage
   that says so. A mixed company is never asked: its figure says it includes development. `trading_margin` takes `--effect` and is the margin as
   printed. Colonial prints sales and cost but no margin, and the engine refuses to add parts of opposite sign: hence the pair (margin = sales − cost).
   Both forms recorded in a year: gap `trading_margin_twice`.
@@ -39,7 +43,10 @@ share **of what is removed** are terms of the formula, and without them there is
   both. The margin goes in whole, with any write-down of those buildings, before tax. Its tax is in term 6: EPRA line (iv) holds it by its definition,
   so nothing is added; without that table, only if the note prints it apart. The minorities' line of the table covers every line above it: nothing is
   added in term 8 either.
-- **Term 8 at 5 % or less** and not recorded: the whole adjustment is charged to the parent, with a note (the rule of `price_discount`).
+- **Term 8.** The accounts show **no minorities** when the balance leaves them at 0 (`minorities_bs`, or total equity equal to the parent's) or,
+  where the balance does not say, `net_profit` and `net_profit_attrib` are tagged and equal: nothing is asked. At 5 % of total equity or less and not
+  recorded, the whole adjustment is charged to the parent, with a note that gives their part (the rule of `price_discount`). Unknown: asked.
+- **Term 7** is left out only when `associates_investments` is tagged 0 and `associates_share`, the result of the year, is 0 or not tagged.
 - **What it is.** The parent shareholder's, after interest and tax. **Not cash**: it follows accruals, before the works on the buildings. No
   depreciation is added back: rented property at fair value has none; what is left is offices and systems, which neither EPRA nor Nareit adds. So it
   is like EPRA Earnings, not like a company's «FFO».
@@ -58,7 +65,7 @@ EUR thousand (Castellum: SEK million); + raises our figure. Colonial prints its 
 | Property value | −493,846 | +1,067 | −132,705 | −102,399 | +2,450 | +1,627 | −14,322 | −8,587 |
 | Sales | −9,313 | −5,351 | −2,571 | −15,063 | 0 | 0 | −96 | +406 |
 | Impairments | 0 | 0 | +2,886 | +1,343 | +145 | +193 | 0 | 0 |
-| Buildings sold from inventories | 0 | 0 | not asked | −14,491 | not asked | not asked | mixed | mixed |
+| Buildings sold from inventories | 0 | 0 | not asked | −14,491 | absent | absent | mixed | mixed |
 | Instruments | +7,264 | +1,076 | +6,000 | +3,000 | +945 | −451 | −22 | −92 |
 | Tax on the above | +19,806 | +5,907 | −27,000 | −37,000 | +139 | +232 | +4,918 | +1,411 |
 | Joint ventures | −12,147 | +6,326 | −1,000 | −1,000 | −268 | +689 | 0 | 0 |
@@ -85,6 +92,9 @@ company's own table: a small difference proves the arithmetic, not that its spli
 - Any needed term that is missing is a gap, `item_not_recorded:<measure>`; nothing is zero without a passage. With the two last years recorded: 2 of 2
   in Merlin, Colonial, Castellum and Insur (under its other name). **With what the guide records today: 0 of 8.** **Years shown**: always the two
   last, and before them the nearest ones with every term recorded, up to five in all; a line under the table names any year skipped. No average.
+- **Distributions** (the payouts over the FFO and over the EPRA Earnings): without the recorded `shareholder_distributions` the dividends paid stand
+  only where the accounts show no minorities, since the tagged cash includes theirs (Colonial 2025: 120.7 % instead of 92.2 %). Otherwise a gap,
+  `dividends_may_hold_minorities`, in owners and mixed companies alike.
 - Cost per year: from four to eight new figures, plus the company's own FFO; many are `absent`, the rest come mostly from the EPRA table. The engine's
   page check takes every passage of the annex. No tag finds a hybrid safely: Castellum's EPS does not deduct the coupon, and Merlin tags its premium
   refund as `PaymentsOfOtherEquityInstruments`.
@@ -98,14 +108,18 @@ company's own table: a small difference proves the arithmetic, not that its spli
 - The template asks the prose for the items the company adds, each with its page; the engine does not guess them.
 - Names to look for: FFO, FFO I/II, recurring net income, resultado recurrente. AFFO takes off works: prose only.
 - Nothing recorded: «No se ha anotado ninguna cifra de la empresa con la que compararlo». The note says if it publishes none.
+- **Warnings, never a refusal.** `printed-measure` answers with `warnings` when the same amount of the same page already stands under another of
+  terms 2-10, and when a part of minorities is recorded where the accounts show none. `metrics` warns when the FFO of a pure owner is more than 5 %
+  away from the EPRA Earnings of the year: sign, year and duplicates are to be checked.
 
 ## 5. What is shown
 
 - **New table `ffo`** («Del beneficio al FFO»): the terms, FFO, per share (over the recorded `diluted_shares`), the tax left inside, EPRA Earnings,
   `company_ffo` and the differences of section 4. Last year also: price/FFO (market value over FFO) and payout/FFO. Merlin 2025: 298 m, 0.53 € per
-  share, 23.5x at 12.43 €, 79 % paid out. Zero or negative FFO: not meaningful.
-- **First page**, pure owners only: «Precio / FFO, calculado» (footnote: the amount, the EPRA Earnings and «se parece más al EPRA Earnings que al FFO
-  que publica la empresa») and «Reparto / FFO, calculado», which takes the place of «Reparto / beneficio EPRA»; that one stays in its table. One row
+  share, 23.5x at 12.43 €, 79 % paid out. Zero or negative FFO: not meaningful. The FFO and the figure per share are in bold under a rule; each
+  comparison is one row, amount and percentage; the three fixed sentences stand once, in the last part when the table is cut.
+- **First page**, pure owners only: «Precio / FFO, calculado» (footnote: the amount, also of a negative FFO with no multiple; with a recorded EPRA
+  Earnings, its amount and «El FFO calculado sigue un criterio cercano al del EPRA Earnings») and «Reparto / FFO, calculado», which takes the place of «Reparto / beneficio EPRA»; that one stays in its table. One row
   more. No grade, no target price.
 - **Fixed sentences** under the table: «El FFO es el beneficio de los accionistas de la matriz sin tasaciones, ventas de inmuebles ni otros cambios de
   valor, y sin los impuestos y la parte de los socios minoritarios que van con ellos. No es caja: no descuenta las obras en los edificios.» «Los
@@ -131,7 +145,8 @@ branch also changes `printed.py` and `pagequote.py`: run the passages of the ann
 **Acceptance**
 1. The eight columns of section 2 come out to the unit, with their differences and percentages.
 2. The case of the old review (100 of recurring profit, a revaluation, its deferred tax and minorities) gives 100.
-3. Removing any needed term gives a gap naming it; `absent` counts as 0; minorities at 5 % compute with the note, above it are a gap. Term 10:
+3. Removing any needed term, or a line of the accounts that would spare asking for it, gives a gap; `absent` counts as 0; minorities at 5 %
+   compute with the note, above it are a gap. Term 10:
    Colonial 2024 without the sales or the cost is a gap, 2025 is not asked; Merlin is asked in both years, Insur in none.
 4. Insur shows no «FFO» and no multiple on any page. A general company does not change by one byte.
 5. Merlin's first page has the two rows and still fits; `payout_epra` still reads 79 %.
@@ -142,6 +157,7 @@ branch also changes `printed.py` and `pagequote.py`: run the passages of the ann
 2. **Tax of the hybrid coupon**: Castellum credits 72 a year in equity. Left out: EPRA says to deduct the interest payments and nothing of their tax,
    and note 8 already takes the coupon off the taxable income. With it, ours would be 4,072 and 4,368.
 3. **A building bought and sold from inventories in one year** leaves both closes at 0 and is not asked for: the guide has to say it.
+4. **Tax lines of opposite sign** typed with `--part` are refused, and the year stays a gap: left out on purpose.
 
 ## 8. Sources and what was not checked
 
