@@ -28,6 +28,12 @@ and marks them as printed.
   the next three years, for one), each with its page and passage: `--part "31400@42"`. The engine adds; you do
   not. Where the tables use different units, each part says its own: `"205000@42:thousands"`,
   `"40@43:millions"`.
+  A few measures take parts of either sign (the hedge of the bonds, for one). The engine reads each sign from the
+  quotation where it leaves no doubt: brackets, or a dash stuck to the figure. Where it does not (a dash with a
+  space after it, which may only separate the words from the figure), it refuses, and you say the sign in the
+  part itself: `--part=-120@42` subtracts it and `--part=+120@42` adds it (with the `=`, so that the dash is not
+  taken as an option). Say only what the page shows: the record keeps that the sign was typed, and the report
+  and the auditors say so.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
   `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book` and
@@ -212,12 +218,12 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
 
 ## A bank's figures
 
-Every one of them takes `--perimeter group`:
+Every one of them takes `--perimeter group`. A figure that only a bank has is refused in a company of another kind:
 
 - Check and result: `customer_loans` (net, without bonds), `net_interest_income`, `gross_income`, `loan_impairment` (only
   when the tag is missing or wrong), `operating_costs`, `regulatory_charges`, `rote_printed`, `efficiency_printed`.
-- Credit: `bad_loans`, `bad_loan_base` and `bad_loan_ratio` (each with `--base`), `credit_provisions`, `coverage_printed`,
-  `refinanced_loans`, `foreclosed_net`.
+- Credit: `bad_loans`, `bad_loan_base`, `bad_loan_ratio`, `credit_provisions` and `coverage_printed` (each of those five with
+  `--base`), `refinanced_loans`, `foreclosed_net`.
 - Capital and funding: `cet1_capital`, `risk_weighted_assets` and `cet1_ratio_printed` (each with `--rules` and `--as-of`),
   `cet1_requirement`, `lcr` (`--average`), `nsfr` (`--as-of`), `insured_deposits`, `bonds_book`, `bonds_fair_value`,
   `bond_hedges`.
@@ -231,8 +237,12 @@ A charge is typed without a sign, printed in brackets or not; the place is said 
 when it cannot be told. The page of an `--unquantified` needs a `--quote` of its own.
 
 - A refund of a fee or a levy is a part with a minus, which is subtracted: `--part=-123@93:thousands/in_income`. The sign is
-  said by whoever records it, never read from the page, which may print every charge in parentheses. The charges of a
-  year never end at zero or below: that is refused.
+  said by whoever records it, never read from the page, which may print every charge in parentheses. A year that ends in
+  a net refund is recorded with `--negative` (with no part typed `-`, every part is taken as a refund). Without it a sum
+  below zero is refused, and a sum of nothing always is.
+- `loan_impairment` is the charge of the year. A net release is recorded with `--negative`. A P&L often prints its charges
+  in parentheses: there the figure is typed with a plus, `--value=+312500` or `--part=+312500@93:thousands`, which says it is a
+  charge. A record of the other sign than the tagged figure is a conflict: neither is used.
 - `--unquantified` is of a charge, never of a refund with no amount: a refund with none is told in `--reason` and the note.
 - With a place unquantified the sum is a floor: `{{valor:printed.regulatory_charges:<year>}}` writes «al menos» itself. Do
   not type it before the reference, and never type the number without it: the check of the note refuses it.

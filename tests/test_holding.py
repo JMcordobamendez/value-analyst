@@ -11,7 +11,8 @@ from test_realestate import balance, detail, f, fetch, property_company
 
 from valor import realestate, stakes
 from valor.cli import main
-from valor.realestate import KindError, kind_of
+from valor.realestate import Kind, KindError, kind_of
+from valor.report import identity_tables
 
 END = year(2025)[1]
 FVTPL = "ifrs-full:NoncurrentFinancialAssetsAtFairValueThroughProfitOrLoss"
@@ -221,3 +222,10 @@ def test_report_tables_waits_for_the_answer_and_general_says_the_share(capsys, t
     identity = out["tables"]["identity"]
     assert "participaciones son, o pueden ser, el 60,0 %" in identity
     assert "the stakes serve its business" in identity
+
+
+def test_the_note_of_a_majority_of_stakes_is_of_an_ordinary_company_alone():
+    held = ({"stakes": "0.6000"}, {"reason": "they serve its business"})
+    said = "participaciones son, o pueden ser"
+    assert said in identity_tables({}, Kind("general", None, None, *held))["identity"]
+    assert said not in identity_tables({}, Kind("property_owner", None, None, *held))["identity"]

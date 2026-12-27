@@ -49,7 +49,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
 from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
-from valor.metrics.blocks import TOTAL_DEBT, UNQUALIFIED
+from valor.metrics.blocks import AGAINST_TAG, TOTAL_DEBT, UNQUALIFIED
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
@@ -603,12 +603,19 @@ def _typed(figure: str) -> str:
     return spanish(value, max(0, -value.as_tuple().exponent))
 
 
+def typed_signs_es(entry: Mapping[str, Any]) -> str:
+    """The signs whoever recorded the figure typed, which the page alone did not give; "" with none."""
+    typed = [f"{'−' if p['typed_sign'] == '-' else '+'}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
+             for p in entry["printed"] if p.get("typed_sign")]
+    return f"signo puesto a mano al registrar: {', '.join(typed)}" if typed else ""
+
+
 def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
                  cell: Mapping[str, Any], crossing: Sequence[str] = ()) -> Row:
     entry, currency = cell["entry"], analysis["currency"]
     kind, unit = PRINTED_KINDS[definition.unit]
     scale, places, suffix = KINDS[kind]
-    left_out = str(cell.get("reason") or "").startswith(UNQUALIFIED)
+    left_out = str(cell.get("reason") or "").startswith((UNQUALIFIED, AGAINST_TAG))
     if left_out:
         value = NOT_USED
     elif entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
@@ -634,7 +641,7 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     typed = typed or NO_VALUE
     if blank:  # something is not in the sum: the value is a floor
         typed += f"; {BLANK_PLACE}: {', '.join(dict.fromkeys(blank))}"
-        value = f"{bound_of(entry)} {value}"
+        value = value if left_out else f"{bound_of(entry)} {value}"
     if entry["effect"] == "lowers" and typed != NO_VALUE:  # the page prints no sign
         typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE
@@ -642,6 +649,8 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     said = f"«{cell_text(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
 
     footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []
+    if by_hand := typed_signs_es(entry):
+        footnotes.append(by_hand)
     if later := entry.get("later"):
         footnotes.append(LATER_NOTE.format(amount=_million_text(Decimal(later["amount"]), currency),
                                            until=later["until"], page=later["page"]))

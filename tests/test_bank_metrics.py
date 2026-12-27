@@ -92,11 +92,11 @@ def test_a_tag_in_conflict_is_a_gap():
     assert "bank_tag_conflict:gross_income" in bank.losses_over_margin(g, 2025).reason
 
 
-def test_a_tagged_impairment_below_zero_is_a_gap():
+def test_a_tagged_impairment_below_zero_is_a_net_release():
     g = bank_grid(raw=tagged(ImpairmentLossOnFinancialAssets=(None, 359_100, -312_500)))
     val = bank.figure(g, "loan_impairment", 2025)
-    assert (val.value, val.reason) == (None, "bank_tag_sign:loan_impairment")
-    assert "bank_tag_sign" in bank.cost_of_risk(g, 2025).reason
+    assert val.value == D(-312_500_000) and bank.NET_RELEASE in val.notes
+    assert bank.cost_of_risk(g, 2025).value < 0
     assert bank.figure(g, "loan_impairment", 2024).value == D(359_100_000)
 
 

@@ -391,7 +391,7 @@ scope = "on the balance sheet; investment contracts without insurance risk are o
 
 [[measure]]
 id = "hybrid_capital"
-label_es = "Capital híbrido dentro del patrimonio"
+label_es = "Capital híbrido (deuda perpetua) dentro del patrimonio"
 unit = "money"
 group = "value"
 groups = { bank = "check_result", insurer = "capital" }
@@ -479,8 +479,10 @@ group = "result"
 groups = { bank = "check_result" }
 needs_definition = false
 effect = false
+negative = true
+charge = true
 read_by = "the bank block"
-scope = "the charge of the year, as a positive figure; only when the tag is missing or wrong"
+scope = "the charge of the year, or a net release below zero; only when the tag is missing or wrong"
 
 [[measure]]
 id = "operating_costs"
@@ -505,6 +507,7 @@ places = ["in_income", "in_costs", "separate", "in_tax", "in_equity", "unknown"]
 place_required = true
 absent = true
 magnitudes = true
+negative = true
 unquantified = true
 place_labels = { in_income = "entre los ingresos", in_costs = "dentro de los gastos", separate = "en una línea aparte", in_tax = "en la línea del impuesto sobre beneficios", in_equity = "cargado al patrimonio, fuera del resultado", unknown = "sin saber en qué línea está" }
 read_by = "the bank block"
@@ -577,6 +580,7 @@ unit = "money"
 group = "value"
 groups = { bank = "credit" }
 needs_definition = true
+qualifiers = ["base"]
 effect = false
 read_by = "the bank block"
 scope = "all the credit provisions, of the three stages"
@@ -588,6 +592,7 @@ unit = "fraction"
 group = "value"
 groups = { bank = "credit" }
 needs_definition = true
+qualifiers = ["base"]
 effect = false
 maximum = 2000
 read_by = "the bank block"

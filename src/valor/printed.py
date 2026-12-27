@@ -29,11 +29,12 @@ from valor.calc import signed as signed  # its callers import it from here
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.kinds import spec as kind_spec
-from valor.metrics.blocks import LEASE_LINES, UNQUALIFIED, tagged_debt
+from valor.metrics.blocks import LEASE_LINES, UNQUALIFIED, against_tag, tagged_debt
 from valor.model import Fact, Source
 from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
     MAX_QUOTES,
+    OTHER_MINUSES,
     PageQuoteError,
     check_on_page,
     check_quoted,
@@ -72,7 +73,7 @@ FIGURE = re.compile(NUMBER)
 PLACED = re.compile(rf"({NUMBER})@(\d{{1,6}})(?::([a-z]+))?(?:/([a-z_]+))?")
 TREASURY = "treasury"  # the place of a part that is subtracted, with whatever sign it is printed
 # the minus of a figure: a dash glued before a digit that follows nothing, a space or an opening bracket
-MINUS = re.compile(r"(?<![^\s(\[])[-\u2010-\u2015\u2212](?=\d)")
+MINUS = re.compile(rf"(?<![^\s(\[])[-\u2010-\u2015\u2212{OTHER_MINUSES}](?=\d)")
 # what a folded quotation prints around a negative figure: a minus glued before it, or its parentheses
 SIGNED = re.compile(r"(?<![^\s(\[])-[€$£]?$")
 OPENED, CLOSED = re.compile(r"\(\s?[€$£]?\s?$"), re.compile(r"\s?%?\s?\)")
@@ -110,6 +111,7 @@ class MeasureDef:
     magnitudes: bool = False  # parts add up whatever sign each is printed with: they are all charges
     unquantified: bool = False  # --unquantified: a place that holds some of it and prints no amount
     place_labels: dict[str, str] = field(default_factory=dict)  # a place as the table says it
+    charge: bool = False  # +<figure>: a charge the page prints in parentheses; --negative: a release
     absent: bool = False  # --absent: there is none in that year, with the page and the passage that show it
     qualifiers: tuple[str, ...] = ()  # compulsory
     optional_qualifiers: tuple[str, ...] = ()
@@ -171,7 +173,12 @@ def _is_date(text: str) -> bool:
 
 
 def _qualified(definition: MeasureDef, kind: str, given: Mapping[str, str]) -> dict[str, str]:
-    """The qualifiers of a record, checked, in the order of the catalogue."""
+    """The qualifiers of a record, checked, in the order of the catalogue. A figure that only a bank has is
+    refused first in a company of another kind."""
+    if len(definition.groups) == 1 and kind not in definition.groups:  # only one kind has this figure
+        raise PrintedMeasureError("printed_measure_of_another_kind",
+                                  f"{definition.id} is a figure of a {next(iter(definition.groups))}: this "
+                                  f"company is recorded as {kind.replace('_', ' ')}")
     needed = {*definition.qualifiers, *kind_spec(kind).qualifiers}
     if stray := sorted(given.keys() - needed - set(definition.optional_qualifiers)):
         raise _usage(f"{qualifier_defs()[stray[0]].option} is not of {definition.id}")
@@ -225,11 +232,12 @@ class Part:
     scale: str | None  # None for a percentage, a figure per share and "absent"
     place: str | None = None  # one of the measure's ``places``
     subtracted: bool = False  # the value holds it with a minus: the treasury shares, a part of the other sign
+    typed_sign: str | None = None  # "+" or "-" when whoever recorded it said the sign, over the page
 
     def as_dict(self) -> dict[str, Any]:
         """As stored and listed: a part says its place, and that it is subtracted, only when it has one and
         when it is."""
-        unsaid = {"place": None, "subtracted": False}
+        unsaid = {"place": None, "subtracted": False, "typed_sign": None}
         return {k: v for k, v in asdict(self).items() if k not in unsaid or v != unsaid[k]}
 
 
@@ -298,7 +306,11 @@ def _figure_amounts(entry: Mapping[str, Any]) -> list[tuple[str | None, Decimal,
         if part.get("figure") is None:
             continue
         typed = Decimal(part["figure"].replace(",", ""))
-        scale = SCALES[part["scale"]] if part.get("scale") else Decimal("0.01")  # no scale: a percentage
+        if part.get("scale"):
+            scale = SCALES[part["scale"]]
+        else:  # typed as printed: a percentage, or a figure per share
+            found = catalogue().get(entry.get("measure", ""))
+            scale = Decimal(1) if found is not None and found.unit == "per_share" else Decimal("0.01")
         half = Decimal(5).scaleb(typed.as_tuple().exponent - 1)
         amount = -typed * scale if part.get("subtracted") else typed * scale
         out.append((part.get("place"), amount, half * scale))
@@ -358,9 +370,11 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
             found.append("tag_sign_differs")
         if abs(abs(value) - abs(tag)) > abs(tag) * CHECK_TOLERANCE:
             found.append("tag_amount_differs")
+    if opposite := against_tag(g, entry):
+        found.append(opposite)
     if entry["measure"] == "dividends_paid" and (paid := g.v("dividends_paid", year).value) is not None:
         if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:  # the tag is negative: cash out
-            found.append("dividends_paid_differ_from_tag")
+            found.append(f"dividends_paid_differ_from_tag:{signed(entry)}:{-paid}:{entry['currency']}")
     if key := REPLACES_TAG.get(entry["measure"]):
         figures = g.raw.get(year, {})
         tags = [Decimal(value) for concept in banktags.TAGS[key]
@@ -379,16 +393,14 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
     return found
 
 
-IFRS17_SAID = ("puede cruzar el cambio a la norma de contratos de seguro (NIIF 17, que rige desde 2022 y "
-               "aparece por primera vez en las cuentas de 2023)")
-INSURER_INSIDE = ("cifra calculada por el propio banco, que " + IFRS17_SAID + ": el banco tiene una "
-                  "aseguradora dentro, así que puede no ser comparable con la de años anteriores")
-INSURER_UNKNOWN = ("cifra calculada por el propio banco, que " + IFRS17_SAID + ": no se sabe si el banco "
-                   "tiene una aseguradora dentro; si la tiene, puede no ser comparable con la de años "
-                   "anteriores")
-IFRS18_SAID = ("cifra calculada por el propio banco, que puede cruzar el cambio a la norma de presentación "
-               "de las cuentas (NIIF 18, desde 2026): cambia las líneas con las que se calcula, así que "
-               "puede no ser comparable con la de años anteriores")
+NOT_COMPARABLE = "cifra que calcula el propio banco; puede no ser comparable con años anteriores porque "
+IFRS17_SAID = ("la norma de contratos de seguro cambió entre medias (NIIF 17, que rige desde 2022 y aparece "
+               "por primera vez en las cuentas de 2023)")
+INSURER_INSIDE = NOT_COMPARABLE + IFRS17_SAID + " y el banco tiene una aseguradora dentro"
+INSURER_UNKNOWN = (NOT_COMPARABLE + IFRS17_SAID + ": no se sabe si el banco tiene una aseguradora dentro, y "
+                   "solo en ese caso le afecta")
+IFRS18_SAID = (NOT_COMPARABLE + "la norma de presentación de las cuentas (NIIF 18, desde 2026) cambia las "
+               "líneas con las que se calcula")
 
 
 def _insurer_inside(recorded: Mapping[str, Any], years: Collection[int]) -> bool | None:
@@ -730,6 +742,15 @@ def add_printed_measure(
 
     said = _qualified(found, kind, qualifiers or {})
 
+    plus: set[int] = set()  # the figures said to be a charge: +<figure>
+    if found.charge:
+        if value is not None and value.startswith("+"):
+            value, plus = value[1:], {0}
+        plus |= {i for i, p in enumerate(parts) if p.startswith("+")}
+        parts = [p.removeprefix("+") for p in parts]
+        if plus and negative:
+            raise _usage("+<figure> says it is a charge and --negative that it is a release: give one")
+
     # the figure and its pages
     scaled = found.unit in ("money", "shares")
     if effect == "absent":
@@ -747,7 +768,8 @@ def add_printed_measure(
                        for p in parts]
         if found.magnitudes:  # a refund of a charge is -<figure>
             given_parts = [(p[1:], p[0]) if p[:1] in ("+", "-") else (p, "") for p in parts]
-        figures = [_placed(p, scale, "--part", found.places)[0] for p, _ in given_parts]
+        figures = [replace(_placed(p, scale, "--part", found.places)[0], typed_sign=sign or None)
+                   for p, sign in given_parts]
         if any(sign and f.place == TREASURY for f, (_, sign) in zip(figures, given_parts, strict=True)):
             raise _usage(f"a /{TREASURY} part is subtracted: it takes no sign")
         if found.place_required and any(f.place is None for f in figures):
@@ -840,12 +862,25 @@ def add_printed_measure(
                 if part.figure is not None:
                     _check_figure(pdf, part, held, marks[part.page])
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
+            if found.charge:  # keep what was said over the page, and only that
+                said_sign = ["+" if below and i in plus else "-" if negative and not below else None
+                             for i, below in enumerate(signs)]
+                figures = [replace(f, typed_sign=s) for f, s in zip(figures, said_sign, strict=True)]
+                signs = [below and i not in plus for i, below in enumerate(signs)]
             added = [below for f, below in zip(figures, signs, strict=True)
                      if f.place != TREASURY and not found.magnitudes]  # charges add up with either sign
             if parts and found.magnitudes:  # the page may bracket every charge: a refund is said, not read
                 if len(set(signs)) > 1 and not any(sign == "-" for _, sign in given_parts):
                     mixed = True
-                signs = [sign == "-" for _, sign in given_parts]
+                refunds = [sign == "-" for _, sign in given_parts]
+                if negative and not any(refunds):  # as with a release: with no refund typed, all of it is one
+                    if any(sign == "+" for _, sign in given_parts):
+                        raise _usage("+<figure> says it is a charge and --negative that the year is a net "
+                                     "refund: give one")
+                    figures = [replace(f, typed_sign=None if below else "-")
+                               for f, below in zip(figures, signs, strict=True)]
+                    refunds = [True] * len(figures)
+                signs = refunds
                 total = _value(found, figures, signs)
             if parts and found.signed_parts:
                 signs = []
@@ -872,9 +907,17 @@ def add_printed_measure(
                                           "some parts are printed with a minus or in parentheses and others "
                                           "are not: they cannot be added; record the total the document "
                                           "prints (--value), or leave it out")
-            if found.negative and not negative and not (parts and found.signed_parts):
+            own_signs = found.magnitudes or (parts and found.signed_parts)  # the sign is not the page's alone
+            if found.negative and not negative and not own_signs:
                 lone = [f for f, below in zip(figures, signs, strict=True)
                         if below and f.place != TREASURY]
+                if lone and found.charge:
+                    way = "--part=+" if parts else "--value=+"
+                    raise PrintedMeasureError(
+                        "printed_measure_negative",
+                        f"{lone[0].figure} is printed only with a minus or in parentheses: if it is a net "
+                        f"release, add --negative; if it is a charge that the page prints that way, say "
+                        f"{way}{lone[0].figure}")
                 if lone:
                     raise PrintedMeasureError("printed_measure_negative",
                                               f"{lone[0].figure} is printed only with a minus or in "
@@ -907,11 +950,20 @@ def add_printed_measure(
         found.signed_parts or any(f.place == TREASURY for f in figures)
         or (found.magnitudes and any(signs)))
     turns = found.signed_parts and found.effect  # the size is kept, and --effect says which way it goes
+    if found.magnitudes and negative and total >= 0:
+        raise _usage("--negative is of a year that ends in a net refund: the parts do not add up to less "
+                     "than zero")
+    if summed and found.magnitudes and total < 0 and not negative:
+        raise PrintedMeasureError("printed_measure_negative",
+                                  "the parts add up to less than zero: if the year ends in a net refund, add "
+                                  "--negative")
     if summed and total < 0 and not (found.negative or turns):
         raise PrintedMeasureError("printed_measure_negative",
                                   f"the parts add up to less than zero and {measure} cannot be below zero")
     if summed and total == 0 and found.effect:
         raise _usage("the parts add up to nothing: that is --effect absent")
+    if summed and total == 0 and found.magnitudes:  # a year of charges and refunds that cancel is none
+        raise _usage("the parts add up to nothing: a figure is more than 0")
     if summed and total == 0 and not (found.zero or found.negative):
         raise _usage("the parts add up to nothing: a figure is more than 0")
     if parts:  # as the value holds each one; the size kept with an effect turns a sum below zero round
@@ -923,12 +975,18 @@ def add_printed_measure(
         total = total.copy_abs()  # --effect says which way it goes
     if found.unit == "shares" and total is not None and total <= 0:
         raise _usage("the treasury shares are not fewer than the shares issued")
-    close = Grid(list(facts), basis_events).period_end(fiscal_year)
+    grid = Grid(list(facts), basis_events)
+    if "as_of" in said:
+        first = grid.period_start(years[0]) or f"{years[0]}-01-01"
+        if not first <= said["as_of"] <= today.isoformat():
+            raise _usage(f"--as-of is from {first}, the first year of the report, to today, {today}: not "
+                         f"{said['as_of']}")
+    close = grid.period_end(fiscal_year)
     if found.as_of_close and "as_of" in said and said["as_of"] != close:
         raise PrintedMeasureError("printed_measure_as_of_not_close",
                                   f"--as-of of {measure} is the close of fiscal {fiscal_year}, {close}")
 
-    if negative and total is not None:
+    if negative and total is not None and not found.magnitudes:  # charges are added up with their signs
         total = total.copy_negate()
 
     bound = None

@@ -377,6 +377,9 @@ FAMILIES: tuple[Family, ...] = (
          "operativo: no se ha copiado su importe"),
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
+    _gap("record_against_tag:",
+         "la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: "
+         "no se usa ninguna", "la cifra copiada y la etiquetada tienen signo contrario"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
     # ---- a bank (metrics/bank.py): a figure that is not there is a gap, and two that disagree are none
     _gap("customer_loans_not_answered",
@@ -429,6 +432,7 @@ FAMILIES: tuple[Family, ...] = (
           "balance contable: no abarcan las mismas sociedades"),
     _note("bank_refunds_not_added", "hay devoluciones llevadas al patrimonio, o sin lugar, que no están en "
           "la ratio"),
+    _note("bank_net_release", "la dotación es negativa: se etiqueta una liberación neta de provisiones"),
     _note("bank_ratio_unchecked", "es la que publica el banco: no se ha podido comprobar con sus importes, "
           "porque falta uno"),
     _note("bank_coverage_computed", "la calculamos con las provisiones y los dudosos anotados: no es una "
@@ -443,11 +447,12 @@ FAMILIES: tuple[Family, ...] = (
           "ratio"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",
-         "falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay",
-         "falta anotar el capital híbrido"),
+         "falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) que hay "
+         "dentro del patrimonio, o que no lo hay",
+         "falta anotar el capital híbrido (deuda perpetua que cuenta como patrimonio)"),
     _gap("hybrid_coupon_not_answered",
-         "falta anotar el cupón de los híbridos cargado al patrimonio, o que no lo hay",
-         "falta anotar el cupón de los híbridos"),
+         "falta anotar el cupón de los híbridos (deuda perpetua) cargado al patrimonio, o que no lo hay",
+         "falta anotar el cupón de los híbridos (deuda perpetua)"),
     _gap("shares_outstanding_not_answered",
          "faltan las acciones en circulación al cierre (emitidas menos autocartera)",
          "faltan las acciones en circulación"),
@@ -540,8 +545,7 @@ FAMILIES: tuple[Family, ...] = (
     _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
           "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
     _note("dividends_paid_differ_from_tag",
-          "los dividendos anotados difieren de los etiquetados, que pueden llevar el cupón de los híbridos o "
-          "la parte de los minoritarios"),
+          "el dividendo copiado del informe no coincide con el de las cuentas electrónicas"),
     _note("record_differs_from_tag",
           "la cifra copiada del informe sustituye a la etiquetada en las cuentas electrónicas, "
           "que es distinta"),
@@ -969,6 +973,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         share = percent_of_share(code.split(":", 1)[1])
         return (f"los socios minoritarios tienen el {share} del patrimonio, no más del 5 %: todo el ajuste "
                 "se carga a la matriz"), ()
+    if code.startswith("dividends_paid_differ_from_tag:"):  # :<of the report>:<of the tags>:<currency>
+        return _dividends_apart(*code.split(":")[1:]), ()
     if found := _DENOMINATOR.match(code):
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
@@ -983,6 +989,14 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
     if family is None:
         return UNTRANSLATED.format(code=code), ()
     return (family.nested if nested and family.nested else family.cell), ()
+
+
+def _dividends_apart(copied: str, tagged: str, currency: str) -> str:
+    from valor.report import spanish  # it imports this module
+
+    said = [f"{spanish(Decimal(amount) / 1_000_000, 1)} M {currency}" for amount in (copied, tagged)]
+    return (f"el dividendo copiado del informe ({said[0]}) no coincide con el de las cuentas electrónicas "
+            f"({said[1]})")
 
 
 def cell_sentence(code: str) -> str:

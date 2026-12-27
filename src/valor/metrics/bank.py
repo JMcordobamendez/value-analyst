@@ -34,6 +34,7 @@ UNCHECKED = "bank_ratio_unchecked"  # the published ratio, with no two amounts t
 COMPUTED = "bank_coverage_computed"  # a coverage of ours, not of the bank
 BASE_CHANGED = "bank_base_changed"  # over another base, or other capital rules, than the year before
 RULES_CHANGED = "bank_rules_changed"
+NET_RELEASE = "bank_net_release"  # impairment below zero: more was released than provided
 CHARGED_TO_RATIO = ("in_income", "separate", "in_tax")  # added to the costs; in_costs are already inside
 # where a charge with no amount would move each ratio: up the one with charges, down the one without them
 RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown"})
@@ -41,8 +42,9 @@ LOWERS_IT_WITHOUT = frozenset({"in_costs", "in_income"})
 # netted in income, or maybe: added to costs and income alike, it moves a ratio towards 1 and not always up
 MAY_BE_NETTED = frozenset({"in_income", "unknown"})
 FOR_SALE_SHARE = Decimal("0.01")
-# tags of a charge, added or taken out with their sign: below zero it cannot be told what the filing means
-CHARGES_TAGS = frozenset({"loan_impairment", "administrative_expense", "depreciation"})
+# tags of a cost, added up with their sign: below zero it cannot be told what the filing means. Impairment
+# is not one: below zero it is a net release, as its record is (``blocks.against_tag``)
+CHARGES_TAGS = frozenset({"administrative_expense", "depreciation"})
 
 
 def _tag(g: Grid, key: str, y: int) -> Val:
@@ -66,8 +68,10 @@ def _tag(g: Grid, key: str, y: int) -> Val:
             return missing(name, f"{CONFLICT_GAP}:{key}")
     if key in CHARGES_TAGS and values[0] < 0:  # a net release, or an expense tagged the wrong way round
         return missing(name, f"{SIGN_GAP}:{key}")
-    return Val(name, max(values), Status.OFFICIAL, inputs=(name,),
-               notes=(banktags.PART_ONLY,) if note == banktags.PART_ONLY else ())
+    notes = (banktags.PART_ONLY,) if note == banktags.PART_ONLY else ()
+    if key == "loan_impairment" and values[0] < 0:
+        notes = (*notes, NET_RELEASE)
+    return Val(name, max(values), Status.OFFICIAL, inputs=(name,), notes=notes)
 
 
 def figure(g: Grid, measure: str, y: int) -> Val:
