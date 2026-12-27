@@ -44432,3 +44432,139 @@ old = "beyond = total.value <= 0 or least > limit or most < -limit"
 new = "beyond = least > limit or most < -limit"
 tests = ["tests/test_parts_formulas.py"]
 note = "an unknown lease decides over a sum of zero or less"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "if total is not None and total - covered > 0:"
+new = "if total is not None and total > 0:"
+tests = ["tests/test_parts_formulas.py"]
+note = "what the valued parts cover said to stay in the books"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "if len(rows) <= MAX_ROWS:\n        return rows"
+new = "if True:\n        return rows"
+tests = ["tests/test_parts_formulas.py"]
+note = "more than twelve rows"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "keep, rest = sorted(order[:MAX_ROWS - 1]), sorted(order[MAX_ROWS - 1:])"
+new = "keep, rest = sorted(order[1 - MAX_ROWS:]), sorted(order[:1 - MAX_ROWS])"
+tests = ["tests/test_parts_formulas.py"]
+note = "the largest parts joined instead of the smallest"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "\"other_class\": any(rows[i][\"other_class\"] for i in rest)"
+new = "\"other_class\": all(rows[i][\"other_class\"] for i in rest)"
+tests = ["tests/test_parts_formulas.py"]
+note = "another class inside the joined row not said"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "(\"financial\", \"financial\", financial_line(signs)),"
+new = "(\"financial\", \"financial\", None),"
+tests = ["tests/test_parts_formulas.py"]
+note = "the financial assets left in the books not named"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "- Decimal(e[\"amounts\"].get(\"less\", \"0\"))\n                       for e in valued"
+new = "\n                       for e in valued"
+tests = ["tests/test_parts_formulas.py"]
+note = "what a part takes off its line not left in the books"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "\"left\": _left(g, y, valued, signs),"
+new = "\"left\": _left(g, y, [e for e in year if not e[\"own\"]], signs),"
+tests = ["tests/test_parts_formulas.py"]
+note = "a part kept at book taken out of what stays in the books"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "and any(e[\"held\"] == \"associate\" for e in valued),"
+new = ","
+tests = ["tests/test_parts_formulas.py"]
+note = "the result of the associates mentioned with no associate part"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "\"own_other_class\": bool(own and own.get(\"other_class\")),"
+new = "\"own_other_class\": False,"
+tests = ["tests/test_parts_formulas.py"]
+note = "the other class of the company itself not said"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "if e.get(\"other_class\")), ZERO)"
+new = "if True), ZERO)"
+tests = ["tests/test_parts_formulas.py"]
+note = "every part said to rest on another class"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "\"unnamed\": financial_line(signs) is None and INVESTMENT_PROPERTY not in signs,"
+new = "\"unnamed\": not signs,"
+tests = ["tests/test_parts_formulas.py"]
+note = "lines the accounts do not give said to be named"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "\"own_price\": None if own is None else own[\"amounts\"].get(\"price\"),"
+new = "\"own_price\": None,"
+tests = ["tests/test_parts_formulas.py"]
+note = "the price of the company not given"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "if lines and outside.value is not None else None)"
+new = "if lines else None)"
+tests = ["tests/test_parts_formulas.py"]
+note = "unknown leases said to count as zero where they leave the debt unknown"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "\"decided\": book_rest.value is not None and total.value is not None}"
+new = "\"decided\": True}"
+tests = ["tests/test_parts_formulas.py"]
+note = "the discount said to be settled with a book value unknown"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "lines = theirs_unprinted if unprinted is None else"
+new = "lines = theirs_unprinted if unprinted is None or theirs_unprinted else"
+tests = ["tests/test_parts_formulas.py"]
+note = "the line of a subsidiary given over that of the group"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "if (bound := at_most_line(sub, y)) is not None:"
+new = "if (bound := at_most_line(sub, y)) is not None and unprinted is None and False:"
+tests = ["tests/test_parts_formulas.py"]
+note = "the line of a subsidiary not given"
+
+[[mutation]]
+task = "sotp-8"
+file = "src/valor/metrics/parts.py"
+old = "\"outside\": [e[\"name\"] for e in consolidated],"
+new = "\"outside\": [],"
+tests = ["tests/test_parts_formulas.py"]
+note = "the subsidiaries taken out not named"

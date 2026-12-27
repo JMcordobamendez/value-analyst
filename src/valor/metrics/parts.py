@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from types import MappingProxyType
 from typing import Any
 
 from valor.calc import Grid, NotMeaningful, Val, calc, missing
@@ -26,11 +27,13 @@ from valor.metrics.blocks import (
 )
 from valor.metrics.real_estate import MINORITY_LIMIT, _minorities
 from valor.model import NOT_TAGGED, Flag, Status
+from valor.stakes import INVESTMENT_PROPERTY, financial_line
 
 VALUED = ("market", "appraised", "stated")
 PART_NOTE = "group_part"
 REST_LIMIT = Decimal("0.05")  # of the sum: above it no discount
 ZERO = Decimal(0)
+MAX_ROWS = 12  # of the table: the smallest parts beyond it are added up in one row
 
 
 def _read(name: str, value: Decimal) -> Val:
@@ -193,10 +196,54 @@ def _adjusted(own: Mapping[str, Any] | None, consolidated: Sequence[Mapping[str,
     return {"name": name, "value": value.as_dict()}
 
 
+# ---- what the closing lines say --------------------------------------------------------------
+
+
+def _by_method(valued: Sequence[Mapping[str, Any]], values: Sequence[Val], total: Val) -> dict | None:
+    """The fraction of the value of the parts that rests on each method."""
+    if not total.value:
+        return None
+    return {method: format(sum((v.value for e, v in zip(valued, values, strict=True)
+                                if e["method"] == method), ZERO) / total.value, "f") for method in VALUED}
+
+
+def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[str, str]) -> list[dict]:
+    """What the balance sheet holds in lines a part may come from, beyond what the valued parts cover: it
+    stays in the rest, at its book value."""
+    held = Decimal(signs[INVESTMENT_PROPERTY]) if INVESTMENT_PROPERTY in signs else None
+    left = []
+    for line, kind, total in (("associates", "associate", g.v("associates_investments", y).value),
+                              ("financial", "financial", financial_line(signs)),
+                              ("property", "property", held)):
+        covered = sum((Decimal(e["amounts"]["carrying"]) - Decimal(e["amounts"].get("less", "0"))
+                       for e in valued if e["held"] == kind), ZERO)
+        if total is not None and total - covered > 0:
+            left.append({"line": line, "amount": format(total - covered, "f")})
+    return left
+
+
+def _joined(rows: list[dict], values: Sequence[Val], books: Sequence[Val]) -> list[dict]:
+    """``MAX_ROWS`` rows at most: the largest parts in the order of the records, then the others added up."""
+    if len(rows) <= MAX_ROWS:
+        return rows
+    order = sorted(range(len(rows)), key=lambda i: values[i].value or ZERO, reverse=True)
+    keep, rest = sorted(order[:MAX_ROWS - 1]), sorted(order[MAX_ROWS - 1:])
+    other = {"id": None, "name": f"Otras partes ({len(rest)})", "method": "several", "held": None,
+             "share": None, "price": None, "price_currency": None,
+             "value": _sum("part_value", [values[i] for i in rest]).as_dict(),
+             "book": _sum("part_book", [books[i] for i in rest]).as_dict(),
+             "other_class": any(rows[i]["other_class"] for i in rest)}
+    return [*(rows[i] for i in keep), other]
+
+
+# ---- the block -------------------------------------------------------------------------------
+
+
 def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping[str, Grid], fx: FxBook,
-            currency: str) -> dict[str, Any] | None:
+            currency: str, signs: Mapping[str, str] = MappingProxyType({})) -> dict[str, Any] | None:
     """The block of year ``y``, or ``None`` when no part has a value from outside. A part recorded at book
-    enters nothing: it stays in the rest, with its debt and its profit if it is a subsidiary."""
+    enters nothing: it stays in the rest, with its debt and its profit if it is a subsidiary. ``signs``: the
+    tagged lines of the year's balance sheet (``stakes.balance_signs``)."""
     year = [e for e in entries if e["fiscal_year"] == y]
     valued = [e for e in year if not e["own"] and e["method"] in VALUED]
     if not valued:
@@ -211,6 +258,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
     unprinted = at_most_line(g, y)  # the group's line, when its leases are unknown and count as zero
     low, high = ZERO, ZERO  # how far the rest may be below or above, by the leases nobody printed
     inside_leases = ZERO  # what the subsidiaries tag or record as theirs
+    theirs_unprinted = []  # the subsidiaries whose own leases count as zero, with the line that holds them
     values, books, rows = [], [], []
     for entry in valued:
         amounts = entry["amounts"]
@@ -222,7 +270,9 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             book = _consolidated_book(entry, share, sub, sub_equity, y)
             lease = _leases(sub, y)
             inside_leases += lease.value or ZERO
-            low += at_most_line(sub, y) or ZERO
+            if (bound := at_most_line(sub, y)) is not None:
+                theirs_unprinted.append({"of": entry["name"], "amount": format(bound, "f")})
+                low += bound
             # with the group's leases unknown none is counted outside: the subsidiary's are not taken off
             added = ZERO if unprinted is None else Decimal(1)
             debt = calc("part_debt_outside",
@@ -275,11 +325,31 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
     small = (total.value is not None and book_rest.value is not None and total.value > 0
              and abs(book_rest.value) <= REST_LIMIT * total.value)
     consolidated = [e for e in valued if e["held"] == "consolidated"]
+    # the line of the group holds the leases of every subsidiary: with it, it is the only one to give
+    lines = theirs_unprinted if unprinted is None else [{"of": None, "amount": format(unprinted, "f")}]
+    # nothing is said of them where they leave the net debt unknown: no figure counts them as zero then
+    at_most = ({"lines": lines, "decided": book_rest.value is not None and total.value is not None}
+               if lines and outside.value is not None else None)
+    other = sum((v.value or ZERO for e, v in zip(valued, values, strict=True) if e.get("other_class")), ZERO)
     figures = {"parts_value": parts_value, "parts_book": parts_book, "cap": cap, "debt_minorities": outside,
                "paid": paid, "book_rest": book_rest, "profit": profit,
                "times": calc("parts_times", _times, paid, profit), "sum": total,
                "discount": _discount(cap, total, book_rest)}
-    return {"fiscal_year": y, "date": end.isoformat(), "currency": currency, "parts": rows,
+    return {"fiscal_year": y, "date": end.isoformat(), "currency": currency,
+            "parts": _joined(rows, values, books),
             "rows": {name: value.as_dict() for name, value in figures.items()},
             "shows_discount": small, "equity_from_total": from_total,
-            "adjusted": _adjusted(own, consolidated)}
+            "adjusted": _adjusted(own, consolidated),
+            "by_method": _by_method(valued, values, parts_value),
+            "other_class_share": (format(other / parts_value.value, "f")
+                                  if other and parts_value.value else None),
+            "own_price": None if own is None else own["amounts"].get("price"),
+            "own_currency": None if own is None else own["currency"],
+            "own_other_class": bool(own and own.get("other_class")),
+            "outside": [e["name"] for e in consolidated],
+            "left": _left(g, y, valued, signs),
+            # neither a line of financial assets nor one of investment property: nothing to name them by
+            "unnamed": financial_line(signs) is None and INVESTMENT_PROPERTY not in signs,
+            "associates_in_rest": bool(g.v("associates_share", y).value)
+                                  and any(e["held"] == "associate" for e in valued),
+            "at_most": at_most}

@@ -11,6 +11,7 @@ from valor.metrics import parts
 from valor.model import Fact, Source, Status
 from valor.realestate import Kind
 from valor.reasons import RAW_CODE, cell_sentence, explain
+from valor.stakes import OCI_EQUITY
 
 NONE = FxBook({})
 USD = FxBook({"USD": [(date(2025, 12, 31), Decimal("1.25"))]})
@@ -835,3 +836,147 @@ def test_a_weak_figure_of_a_report_stays_weak_in_the_result():
 def test_a_zero_of_an_at_most_record_is_marked_as_a_judgement():
     block = at_most_world(group=11)
     assert "J" in block["rows"]["paid"]["mark"] and "printed_measure" in block["rows"]["paid"]["notes"]
+
+
+# ---- what the closing lines say ---------------------------------------------------------------
+
+SIGNS = {"ifrs-full:NoncurrentFinancialAssets": "220084", "ifrs-full:InvestmentProperty": "49368"}
+
+
+def closing(entries=PROSEGUR, signs=SIGNS, owner=OWNER | dict(associates_investments=260716), cash=CASH):
+    return parts.compute(grid(**owner), 2025, entries, {"lei:CASH": grid("lei:CASH", **cash)}, NONE, "EUR",
+                         signs=signs)
+
+
+def test_what_stays_in_the_books_of_the_rest_is_named():
+    block = closing()
+    # the Telefonica part covers its 172812 of the financial line, Buenos Aires the whole of its property
+    assert block["left"] == [{"line": "associates", "amount": "260716"},
+                             {"line": "financial", "amount": "47272"}]
+    assert block["unnamed"] is False
+    assert block["outside"] == ["Prosegur Cash"]
+    assert round(Decimal(block["by_method"]["market"]), 2) == Decimal("0.93")
+    assert round(Decimal(block["by_method"]["appraised"]), 2) == Decimal("0.07")
+    assert Decimal(block["by_method"]["stated"]) == 0
+
+
+def test_a_part_kept_at_book_stays_in_what_is_left_in_the_books():
+    book = part("Other stake", method="book", carrying=30000, ident=5)
+    assert closing([*PROSEGUR, book])["left"] == closing()["left"]
+    assert [p["name"] for p in closing([*PROSEGUR, book])["parts"]] == [
+        "Prosegur Cash", "Telefonica", "Buenos Aires"]
+
+
+def test_what_a_part_takes_off_its_line_stays_in_the_books():
+    netted = part("Telefonica", 172812, carrying=172812, ident=3, amounts={"less": "2812"})
+    signs = {"ifrs-full:NoncurrentFinancialAssets": "220084"}
+    left = closing([PROSEGUR[0], netted], signs=signs, owner=OWNER)
+    assert left["left"] == [{"line": "financial", "amount": "50084"}]
+
+
+def test_a_stake_kept_at_fair_value_is_in_the_named_line():
+    signs = {"ifrs-full:OtherNoncurrentFinancialAssets": "5000", OCI_EQUITY: "172800"}
+    block = closing([PROSEGUR[0], PROSEGUR[2]], signs=signs, owner=OWNER)
+    assert block["left"] == [{"line": "financial", "amount": "4988"}]
+    assert block["unnamed"] is False
+
+
+@pytest.mark.parametrize(("signs", "unnamed"), [
+    ({}, True),
+    ({"ifrs-full:InvestmentAccountedForUsingEquityMethod": "9"}, True),
+    ({"ifrs-full:InvestmentProperty": "9"}, False),
+    ({"ifrs-full:NoncurrentFinancialAssets": "9"}, False)])
+def test_lines_the_accounts_do_not_give_cannot_be_named(signs, unnamed):
+    assert closing(signs=signs)["unnamed"] is unnamed
+
+
+def test_the_signs_may_be_left_out():
+    block = prosegur()
+    assert block["unnamed"] is True and block["left"] == []
+
+
+def test_the_result_of_the_associates_is_mentioned_only_with_an_associate_part():
+    owner = OWNER | dict(associates_share=13000, associates_investments=260716)
+    stake = part("Stake", 300000, held="associate", carrying=260000, ident=5)
+    assert closing([PROSEGUR[0], stake], owner=owner)["associates_in_rest"] is True
+    assert closing(owner=owner)["associates_in_rest"] is False
+    assert closing([PROSEGUR[0], stake])["associates_in_rest"] is False  # the income statement gives none
+
+
+def test_another_class_of_share_in_a_part_and_in_the_company_itself():
+    own = part("Prosegur", 100, own=True, other_class="B shares", amounts={"price": "2.60"}, currency="USD")
+    a = part("A", 30, carrying=30, ident=2, other_class="B shares")
+    b = part("B", 30, carrying=30, ident=3)
+    block = parts.compute(grid(**OWNER), 2025, [own, a, b], {}, USD, "EUR")
+    assert Decimal(block["other_class_share"]) == Decimal("0.5") and block["own_other_class"] is True
+    assert block["own_price"] == "2.60" and block["own_currency"] == "USD"
+
+
+def test_shares_of_the_class_that_is_quoted_say_nothing():
+    block = prosegur()
+    assert block["other_class_share"] is None and block["own_other_class"] is False
+    assert block["own_price"] is None and block["own_currency"] == "EUR"
+    without = prosegur(PROSEGUR[1:])
+    assert without["own_price"] is None and without["own_currency"] is None
+
+
+def test_no_more_than_twelve_rows():
+    records = [part(f"P{i}", 10 + i, carrying=1 + i, ident=i + 2, other_class="B" if i == 0 else None)
+               for i in range(14)]
+    block = parts.compute(grid(**OWNER), 2025, records, {}, NONE, "EUR")
+    rows = block["parts"]
+    assert len(rows) == 12 and [r["name"] for r in rows[:-1]] == [f"P{i}" for i in range(3, 14)]
+    last = rows[-1]
+    assert last["name"] == "Otras partes (3)" and last["id"] is None and last["method"] == "several"
+    assert last["value"]["value"] == 33 and last["book"]["value"] == 6
+    assert last["share"] is None and last["price"] is None and last["other_class"] is True
+    assert sum(r["value"]["value"] for r in rows) == row(block, "parts_value")
+
+
+def test_twelve_parts_are_all_listed():
+    records = [part(f"P{i}", 10 + i, carrying=1, ident=i + 2) for i in range(12)]
+    block = parts.compute(grid(**OWNER), 2025, records, {}, NONE, "EUR")
+    assert [r["name"] for r in block["parts"]] == [f"P{i}" for i in range(12)]
+
+
+def test_a_part_of_unknown_value_leaves_the_other_parts_row_unknown():
+    records = [part(f"P{i}", 10 + i, carrying=1, ident=i + 2) for i in range(12)]
+    records.append(part("Abroad", 5, carrying=1, ident=30, currency="USD"))
+    block = parts.compute(grid(**OWNER), 2025, records, {}, NONE, "EUR")
+    last = block["parts"][-1]
+    assert last["name"] == "Otras partes (2)" and last["value"]["value"] is None
+    assert "fx_unavailable" in last["value"]["reason"]
+    assert block["by_method"] is None and block["other_class_share"] is None
+
+
+def standing(block):
+    return block["at_most"] and (block["at_most"]["lines"], block["at_most"]["decided"])
+
+
+def test_the_line_that_holds_leases_nobody_printed_is_given_with_its_amount():
+    group, sub = [{"of": None, "amount": "55"}], [{"of": "Sub", "amount": "55"}]
+    assert standing(at_most_world(group=55)) == (group, True)
+    assert standing(at_most_world(sub=55)) == (sub, True)
+    # the line of the group holds those of every subsidiary: it is the one to give
+    assert standing(at_most_world(group=55, sub=60)) == (group, True)
+    assert standing(at_most_world(rest=100, sub=35)) == ([{"of": "Sub", "amount": "35"}], True)
+
+
+@pytest.mark.parametrize("case", [dict(group=75), dict(sub=60), dict(group=9)])
+def test_nothing_is_said_of_leases_that_leave_the_price_unknown(case):
+    block = at_most_world(**case)
+    assert why(block, "paid") and block["at_most"] is None
+
+
+def test_nothing_is_said_of_leases_that_are_tagged_or_of_a_debt_that_is_missing():
+    assert prosegur()["at_most"] is None
+    assert world(group_printed=at_most(1000), sub_printed=at_most(1000))["at_most"] is None
+    block = world(group=NO_LEASES | {"st_debt": None}, group_printed=at_most(5))
+    assert block["at_most"] is None
+
+
+def test_with_a_book_value_of_the_rest_unknown_the_line_claims_nothing_of_the_discount():
+    block = world(group=NO_LEASES | {"equity_attrib": None}, group_printed=at_most(55))
+    assert why(block, "book_rest") and row(block, "debt_minorities") is not None
+    assert standing(block) == ([{"of": None, "amount": "55"}], False)
+
