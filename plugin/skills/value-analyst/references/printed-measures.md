@@ -30,6 +30,12 @@ and marks them as printed.
   the next three years, for one), each with its page and passage: `--part "31400@42"`. The engine adds; you do
   not. Where the tables use different units, each part says its own: `"205000@42:thousands"`,
   `"40@43:millions"`.
+  A few measures take parts of either sign (the hedge of the bonds, for one). The engine reads each sign from the
+  quotation where it leaves no doubt: brackets, or a dash stuck to the figure. Where it does not (a dash with a
+  space after it, which may only separate the words from the figure), it refuses, and you say the sign in the
+  part itself: `--part=-120@42` subtracts it and `--part=+120@42` adds it (with the `=`, so that the dash is not
+  taken as an option). Say only what the page shows: the record keeps that the sign was typed, and the report
+  and the auditors say so.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
   `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book` and
@@ -196,7 +202,8 @@ the six needs `--perimeter group`: the parent company's own figure is refused. F
 takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
 
 - `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
-  passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
+  passage that shows there is none, one fiscal year at a time; a bank says `--perimeter group` here too. A year not
+  answered is a gap, never a zero.
 - `hybrid_capital`: the principal, at the close, of the perpetual instruments booked inside equity, every issue added.
   One booked as a liability is `--absent` here.
 - `hybrid_coupon`: what was paid in the year on perpetual instruments and charged to equity and not to profit, every issue
@@ -226,7 +233,9 @@ does not give is not recorded: it stays a gap.
   is the proof; without it the underwriting result is a gap that asks for the figure. Premiums ceded that a filing
   gives below zero are answered the same way: `reinsurance_expense` is typed from the page, as a positive figure.
 - `insurance_finance_result`: `--rates excluded` when the figure is the interest alone, `--rates joined` when the
-  account joins it with the effect of a change of rates.
+  account joins it with the effect of a change of rates. Its parts take the sign they have in the result (`+` adds,
+  `-` takes): where the page prints none, type it (`--part=-1016@42 --part=+42@42`); the record says it was typed.
+  A printed sign stands: a typed one against it is refused.
 - `combined_ratio`: `--reinsurance net|costs|gross|unknown`, `--discounted yes|no|unknown`,
   `--accounts ifrs17|ifrs4|local`, `--denominator accounts|own|unknown`, `--other-expenses in|out|unknown`, and
   `--excludes` with what it leaves out. `combined_ratio_base` only when it divides by a figure that is not in the
@@ -238,7 +247,8 @@ does not give is not recorded: it stays a gap.
 - Solvency: `solvency_ratio`, `own_funds`, `solvency_requirement` and `solvency_ratio_unadjusted`, each with
   `--perimeter group|solo`, `--model standard|standard_usp|partial|internal` and `--as-of`, the close of the year.
   `solvency_ratio_unadjusted --absent` when the company uses no transitional nor adjustment.
-  `scr_deferred_tax_adjustment` and `valuation_adjustments`.
+  `scr_deferred_tax_adjustment` may say the same three, which must be those of the `solvency_requirement` it is
+  taken from. And `valuation_adjustments`.
 
 ## Using one
 
@@ -253,7 +263,8 @@ does not give is not recorded: it stays a gap.
   the two was read from another perimeter or year.
 - It may carry `warnings` too, which block nothing either: the same amount of the same page already stands under another term
   of the FFO (if it is the same line, remove the one that is over), or a part of minorities is recorded where the accounts show
-  none. Read the page again.
+  none. Read the page again. One also says that the page prints a minus sign next to a figure recorded as positive (a dash
+  with a space after it, for one): if the dash only separates, nothing changes.
   `valor metrics` warns when the FFO of a company that does not develop is over 5 % away from the EPRA Earnings of the year:
   check the sign and the year of each term and that no figure is recorded twice. A difference that stands is explained in the
   note; the coupon of the hybrids is a usual reason.
