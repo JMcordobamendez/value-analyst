@@ -282,9 +282,8 @@ Each step names the command it runs; the fields and codes written after a comman
      prints is recorded for the two latest years. In the earlier of the two, a figure that needs a third year
      stays a gap, as do earlier gaps: `debt_cost` and `development_return` (means of two balances) and
      `diluted_shares_growth`. They are said, not closed.
-   - Every override, every reading, every share count, every own cash, every group of printed figures and a
-     kind set by hand will be a mandatory question of the
-     interrogation. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
+   - Every override, every reading, every share count, every own cash, every group of printed figures, a
+     kind set by hand and the parts of the sum will be asked in the interrogation, always. To take one back: `valor override remove <id>`, `valor basis-reading remove <id>`,
      `valor share-count remove <id>`, `valor own-cash <TICKER> remove <id>` or
      `valor printed-measure <TICKER> remove <id>`; after an override or a reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
      that ticker), and after any of them `valor report-tables` again.
@@ -411,10 +410,11 @@ Each step names the command it runs; the fields and codes written after a comman
    note for every `problems[].code` (`problems[].where` says which entry): `record_shape` is a field of the
    wrong type, `audited_note_missing` and `section_10_missing` are files or sections that must exist before
    the record is checked, `override_not_removed`, `basis_reading_not_removed`,
-   `share_count_not_removed`, `own_cash_not_removed`, `printed_measure_not_removed` and
-   `company_kind_not_removed` need the removal (`valor share-count remove <id>`
+   `share_count_not_removed`, `own_cash_not_removed`, `printed_measure_not_removed`,
+   `company_kind_not_removed` and `group_part_not_removed` need the removal (`valor share-count remove <id>`
    needs no `valor fetch`, and neither does `valor own-cash <TICKER> remove <id>` or `valor printed-measure
-   <TICKER> remove <id>`; for the kind, `references/interrogation.md` says which `valor fetch`; the
+   <TICKER> remove <id>`; for a part, `valor group-part <company> remove <id>`, with no `valor fetch`; for the
+   kind, `references/interrogation.md` says which `valor fetch`; the
    others need `valor fetch <TICKER>`) and then a new `valor report-tables <TICKER> --run "<run
    file>"`: over the same run file it keeps the `--peers`, `--fcf-window` and `--lynch` of step 5 and says which in `kept_from_run`
    (check them; give one again only to change it). Then fill the holes

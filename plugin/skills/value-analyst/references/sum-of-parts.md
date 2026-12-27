@@ -211,7 +211,8 @@ debt or the leases of one of them are not tagged, record `total_debt` or `total_
 `<Y>` with `valor printed-measure`, as `references/printed-measures.md` says. A gap that says «en la filial»
 is of that subsidiary, any other of the company. That command types its figures with no mark of thousands
 (`2646812`), unlike `valor group-part`. Never record `total_leases` where the accounts tag the lease lines.
-Any other gap of the table is «no lo sé»: leave it.
+A part in another currency whose rate is not stored closes with `valor fx <CCY>`, then `valor report-tables`
+again. Any other gap of the table is «no lo sé»: leave it.
 
 ## 8. The note
 
@@ -229,6 +230,9 @@ the table prints the times, `{{valor:parts.times}}`. When it prints a discount i
 `{{valor:parts.sum}}` and `{{valor:parts.discount}}`. The sum and the discount can be cited only when the
 table prints the discount; the times, only when it does not. Each value is printed with its unit («M EUR»,
 «10,0x»): write no «millones» and no «veces» after it.
+
+A cell with «—» is never cited: say in words that the figure is not known, with the reason its footnote gives,
+and take it to «Lo que no sé».
 
 No value per share, no total in words, no discount that the table does not print, no middle figure
 (`references/writing.md`).
