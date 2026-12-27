@@ -47164,3 +47164,61 @@ new = '''url = address
     except'''
 tests = ["tests/test_bank_register.py"]
 note = "an address with credentials is kept"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''r"\bCET(1)\b"'''
+new = '''r"CET(1)\b"'''
+tests = ["tests/test_bank_names.py"]
+note = "XCET1 passes for CET1"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''r"\bAT(1)\b"'''
+new = '''r"AT(1)\b"'''
+tests = ["tests/test_bank_names.py"]
+note = "XAT1 passes for AT1"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''(?:NIIF|IFRS){_SPACE}(9|17)\b'''
+new = '''(?:NIIF|IFRS){_SPACE}(\d+)\b'''
+tests = ["tests/test_bank_names.py"]
+note = "any standard passes"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''(?:[Ff]ase|[Pp]ilar){_SPACE}([123])\b'''
+new = '''(?:[Ff]ase|[Pp]ilar){_SPACE}(\d+)\b'''
+tests = ["tests/test_bank_names.py"]
+note = "any phase or pillar passes"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''rf"\b(?:[Ff]ase'''
+new = '''rf"(?:[Ff]ase'''
+tests = ["tests/test_bank_names.py"]
+note = "desfase 3 passes for fase 3"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''_SPACE = r"(?=\s)[ \t]*\n?[ \t]*"'''
+new = '''_SPACE = r" "'''
+tests = ["tests/test_bank_names.py"]
+note = "a wrapped name is not read"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''         *FINANCIAL_NAMES)
+'''
+new = '''         )
+'''
+tests = ["tests/test_bank_names.py"]
+note = "the names are not on the list"
