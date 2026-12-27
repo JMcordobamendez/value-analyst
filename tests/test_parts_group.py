@@ -3,6 +3,7 @@ at 10, capitalisation 800; debt 500, cash 200, minorities 40; a subsidiary held 
 of 1,000, equity 200, debt 100, cash 50 and an associate of 150 on its own balance sheet. The price pays 250
 for the rest."""
 
+import json
 from decimal import Decimal
 
 import pytest
@@ -287,6 +288,10 @@ def test_euros_elsewhere_on_the_page_do_not_save_a_price_in_dollars(store, tmp_p
                          quotes=[f"Closing price {CLOSE} US$ 20.00"])
 
 
+def test_nor_euros_in_the_quotation_of_the_price_itself(store, tmp_path):
+    refused_for_currency(store, tmp_path, (f"Figures in EUR, closing price {CLOSE} US$", "20.00"))
+
+
 def test_a_header_quoted_apart_says_the_currency_too(store, tmp_path):
     header = f"Figures in USD {CLOSE}"
     refused_for_currency(store, tmp_path, (header, None), ("Closing price of the share", "20.00"),
@@ -299,7 +304,8 @@ def test_a_header_quoted_apart_says_the_currency_too(store, tmp_path):
     (f"Closing price {CLOSE} CHF", "20.00", "CHF"), (f"Closing price {CLOSE} €", "20.00", None),
     (f"Closing price {CLOSE} EUR", "20.00 (USD 23.40)", None),
     (f"Closing price {CLOSE} €", "20.00 (USD 23.40)", None),
-    (f"Closing price in EUR, not USD, {CLOSE}", "20.00", None)])
+    (f"Closing price in EUR, not USD, {CLOSE}", "20.00", None),
+    (f"Closing price in EUR {CLOSE} per share", "20.00 (USD 23.40)", None)])
 def test_a_price_in_the_currency_of_the_record_is_taken(store, tmp_path, label, figure, currency):
     priced(store, tmp_path, (label, figure), currency=currency)
 
@@ -324,6 +330,18 @@ def test_the_figures_a_fallen_debt_took_still_back_an_answer(capsys, world):
         assert gone(made, ref, root, asked_measures=frozenset({1, 2})) is None, ref
         assert gone(made, ref, root)  # the panel was not asked about that debt
     assert gone(made, "parts.discount", root, asked_measures=frozenset({1, 2}))  # never in a table
+    again, _ = written(capsys, root)  # the run before this one had the figure with no value
+    assert again["parts_shown"] == before["parts_shown"]
+
+
+def test_a_run_that_does_not_say_what_it_printed_is_read_by_its_figures(capsys, world):
+    root, pdf = world
+    parts_of_prosegur(capsys, root, pdf)
+    before, _ = written(capsys, root)
+    path = root / "analysis" / "run.json"
+    path.write_text(json.dumps({k: v for k, v in before.items() if k != "parts_shown"}), encoding="utf-8")
+    acceptance_run(capsys, root, "printed-measure", CASH, "remove", "2")
+    assert written(capsys, root)[0]["parts_shown"] == before["parts_shown"]
 
 
 @pytest.mark.parametrize("shown", [["book_rest", "paid_rest", "times"], ["discount", "paid_rest", "sum"]])

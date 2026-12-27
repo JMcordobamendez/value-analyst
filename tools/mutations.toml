@@ -46358,3 +46358,277 @@ old = "return f\" of {entry['company']}\" if entry.get(\"company\") else \"\""
 new = "return \"\""
 tests = ["tests/test_parts_rounds.py"]
 note = "a message about a figure of a subsidiary does not say whose"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'if most is not None and carried + inside > most * FIT:'
+new = 'if most is not None and carried > most * FIT:'
+tests = ["tests/test_parts_group.py"]
+note = "what a subsidiary holds leaves the whole line of the group for a part"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = '_check_fits(grid, signs, fiscal_year, *where, None, in_year, [*theirs, sub])'
+new = 'pass'
+tests = ["tests/test_parts_group.py"]
+note = "a subsidiary recorded after its associate is not checked against it"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/cli.py"
+old = 'sub=subsidiary, taken=taken, **given,'
+new = 'sub=subsidiary, **given,'
+tests = ["tests/test_parts_group.py"]
+note = "the command forgets the subsidiaries already recorded"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'found.append({"part": entry["name"], "of": of})'
+new = 'pass'
+tests = ["tests/test_parts_group.py"]
+note = "a part that may be a subsidiary's own is not said"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'covered_by = covered + sum((found or ZERO for _, found in held_by), ZERO)'
+new = 'covered_by = covered'
+tests = ["tests/test_parts_group.py"]
+note = "the lines of the subsidiaries stay in the books of the rest"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'entry["of_subs"] = unsaid'
+new = 'pass'
+tests = ["tests/test_parts_group.py"]
+note = "an unknown line of a subsidiary is not said"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'return {**entry, "line": "unknown"}'
+new = 'return entry'
+tests = ["tests/test_parts_group.py"]
+note = "a declared line with no figure is believed"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = '"no_treasury": bool(own and "shares" in own["amounts"] and "treasury" not in own["amounts"]),'
+new = '"no_treasury": False,'
+tests = ["tests/test_parts_group.py"]
+note = "treasury shares nobody recorded count as none in silence"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'if _number(part) <= 0 and not (role == "treasury" and _number(part) == 0):'
+new = 'if _number(part) <= 0:'
+tests = ["tests/test_parts_group.py"]
+note = "a treasury of none cannot be recorded"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = '''if found and not any(_is_of(mark, currency) for mark in found):
+            return found[0]'''
+new = '''if False:
+            return found[0]'''
+tests = ["tests/test_parts_group.py"]
+note = "a price in dollars passes as euros"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'found = beside or _A_MARK.findall(folded)'
+new = 'found = _A_MARK.findall(folded)'
+tests = ["tests/test_parts_group.py"]
+note = "a currency elsewhere in the quotation saves the one beside the price"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'return headers[0] if headers and not any(_is_of(mark, currency) for mark in headers) else None'
+new = 'return None'
+tests = ["tests/test_parts_group.py"]
+note = "a header quoted apart says nothing of the currency"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = '({_MARK})(?!\s*\d)")'
+new = '({_MARK})")'
+tests = ["tests/test_parts_group.py"]
+note = "the mark of the next figure is read as that of the price"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/interrogation.py"
+old = 'return name in shown and (parts_gone or fallen)'
+new = 'return name in shown and parts_gone'
+tests = ["tests/test_parts_group.py"]
+note = "a debt that falls leaves its answers with no evidence"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/interrogation.py"
+old = 'return name in shown and (parts_gone or fallen)'
+new = 'return parts_gone or fallen'
+tests = ["tests/test_parts_group.py"]
+note = "a figure that never was in a table is excused"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/cli.py"
+old = 'shown = set(before) if isinstance(before, list) else set()'
+new = 'shown = set()'
+tests = ["tests/test_parts_group.py"]
+note = "what an earlier table printed is forgotten"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/cli.py"
+old = 'for run_references in ((found or {}).get("references"), references):'
+new = 'for run_references in (references,):'
+tests = ["tests/test_parts_group.py"]
+note = "the figures of the table before are not read"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'if others > 0 and (total.value is None or others > GOODWILL_LIMIT * total.value):'
+new = 'if False:'
+tests = ["tests/test_parts_group.py"]
+note = "the goodwill a subsidiary had is not said"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'others = (1 - Decimal(entry["amounts"]["share"])) * inside'
+new = 'others = inside'
+tests = ["tests/test_parts_group.py"]
+note = "the goodwill said is all of it, not the share of others"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'if most is not None and carried + inside > most * FIT:'
+new = 'if False:'
+tests = ["tests/test_parts_record.py"]
+note = "a part larger than its balance line (re-seed of sotp-5)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'if _number(part) <= 0 and not (role == "treasury" and _number(part) == 0):'
+new = 'if False:'
+tests = ["tests/test_parts_record.py"]
+note = "a figure of zero is recorded (re-seed of sotp-5)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'and 0 < _number(figures[role]) < SHORT_COUNT:'
+new = 'and False:'
+tests = ["tests/test_parts_record.py"]
+note = "49,545 thousands is a count in units (re-seed of sotp-5)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/parts.py"
+old = 'and 0 < _number(figures[role]) < SHORT_COUNT:'
+new = 'and 0 < _number(figures[role]) <= SHORT_COUNT:'
+tests = ["tests/test_parts_record.py"]
+note = "ten million shares ask for a scale (re-seed of sotp-5)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/cli.py"
+old = 'sub=subsidiary, taken=taken, **given,'
+new = 'sub=None, taken=taken, **given,'
+tests = ["tests/test_parts_checks.py"]
+note = "--from reaches the record (re-seed of sotp-6)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/cli.py"
+old = 'settled_by=None if args.settled_by is None else Path(args.settled_by))'
+new = 'settled_by=None)'
+tests = ["tests/test_parts_checks.py"]
+note = "--settled-by reaches the record (re-seed of sotp-6)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/cli.py"
+old = 'grid.period_end(fiscal_year), found.name, grid, signs)'
+new = 'grid.period_end(fiscal_year), "", grid, signs)'
+tests = ["tests/test_parts_checks.py"]
+note = "the command gives the subsidiary's name (re-seed of sotp-6)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = '"left": _left(g, y, valued, signs, theirs),'
+new = '"left": _left(g, y, [e for e in year if not e["own"]], signs, theirs),'
+tests = ["tests/test_parts_formulas.py"]
+note = "a part kept at book taken out of what stays in the books (re-seed of sotp-8)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
+new = 'if False:'
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake of no known line given a figure (re-seed of sotp-9)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
+new = 'if unsaid and liquid_outside.value:'
+tests = ["tests/test_parts_formulas.py"]
+note = "a stake that cannot be among the liquid assets left unknown (re-seed of sotp-9)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):'
+new = 'if liquid_outside.value > 0 and unsaid and all(book.value <= liquid_outside.value * FIT for book in unsaid):'
+tests = ["tests/test_parts_formulas.py"]
+note = "every unknown stake asked to fit for the gap (re-seed of sotp-9)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/metrics/parts.py"
+old = 'total - covered_by <= covered_by * (FIT - 1)'
+new = 'total - covered_by <= 0'
+tests = ["tests/test_parts_formulas.py"]
+note = "a rounding listed as left (re-seed of sotp-9)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/interrogation.py"
+old = 'if (item.get("year") is None and name in PARTS_FIGURES'
+new = 'if (False and item.get("year") is None and name in PARTS_FIGURES'
+tests = ["tests/test_interrogation_parts.py"]
+note = "an answer on a removed part blocks the note (re-seed of sotp-11)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/interrogation.py"
+old = 'if (item.get("year") is None and name in PARTS_FIGURES'
+new = 'if (name in PARTS_FIGURES'
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of the parts of any year stands (re-seed of sotp-11)"
+
+[[mutation]]
+task = "sotp-final"
+file = "src/valor/interrogation.py"
+old = "name = ref.removeprefix(\"parts.\")\n"
+new = "name = ref.removeprefix(\"parts.\") if ref.startswith(\"parts.\") else \"\"\n"
+tests = ["tests/test_parts_rounds.py"]
+note = "the short forms of a figure of the parts do not stand (re-seed of sotp-11)"
