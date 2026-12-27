@@ -1007,12 +1007,12 @@ def test_a_document_error_that_carries_an_email_is_redacted_in_the_run_and_in_ga
     assert "host.example" not in stored
 
 
-def test_the_legend_explains_the_n_mark_and_the_readme_lists_exactly_the_marks():
+def test_the_legend_explains_the_n_mark_and_the_engine_guide_lists_exactly_the_marks():
     from valor.marks import LEGEND, legend
     line = legend(["✓N"])
     assert "N not re-reported, under this line's concepts, by the latest filing that presents" in line
     assert "inside another line, or be tagged under another concept" in line
-    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent / "docs/engine.md").read_text(encoding="utf-8")
     block = readme.split("Marks, as printed beside each figure", 1)[1].split("\n\n", 1)[0]
     listed = re.findall(r"`([^`]+)`", block.split("used):", 1)[1])
     assert [m for m in listed if m != "valor gaps"] == list(LEGEND)  # same marks, same order
@@ -1730,15 +1730,16 @@ def test_a_stale_peer_is_not_covered_and_the_comparison_goes_on(capsys, env):
     assert out["not_covered"][0]["reason"].startswith("stale_data: run valor fetch")
 
 
-def test_every_example_command_of_the_readme_parses():
-    """Final review m4: an example of the README the parser refuses (``pdf-pages`` takes the PDF alone)."""
+@pytest.mark.parametrize(("guide", "at_least"), [("README.md", 5), ("docs/engine.md", 20)])
+def test_every_example_command_of_the_guides_parses(guide, at_least):
+    """Final review m4: an example of a guide the parser refuses (``pdf-pages`` takes the PDF alone)."""
     import shlex
 
     from valor.cli import CliError, build_parser
 
-    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (Path(__file__).resolve().parent.parent / guide).read_text(encoding="utf-8")
     lines = [line.strip() for line in readme.splitlines() if line.startswith("    valor ")]
-    assert len(lines) > 20
+    assert len(lines) > at_least
     parser = build_parser()
     for line in lines:
         command = re.sub(r"<[^>]*>", "x", line.split("   #")[0]).replace("[", "").replace("]", "")
