@@ -6,16 +6,24 @@ as one XHTML file. Its pages are ``div.pageView`` blocks with their own size in 
 only if the company asked is the one that files it and the close asked is that of its own period, not of a
 comparative.
 
-The reader does not guess. It takes a page made of the few things it knows (``ELEMENTS``, pictures and fonts
-inside the file, rules that hold for every medium) with nothing hidden in it, and it looks at the PDF that
-comes out: every letter and picture of a block is on its page, and can be seen. Anything else refuses the
-page, with the reason and the place. So the text the checks read is the text that is printed. Nothing is
-fetched while printing."""
+The reader does not guess. It reads a block made of the few things it knows (``ELEMENTS``, pictures,
+drawings and fonts inside the file) with nothing hidden in it, and it looks at the PDF that comes out: every
+letter of a block is on its page, and can be seen. A block that is not so is not read: its page only says so,
+no text of it is printed, and the result lists it with the reason. The whole document is refused only for what
+makes all of it doubtful (its address, company, close, a rule of style it cannot apply to one block, a script)
+or when no block can be read. So the text the checks read is the text that is printed. Nothing is fetched
+while printing.
+
+Limit: the reader does not read what a picture or a drawing shows (a table as an image or as outlines looks
+like a logo). The result counts them by page so that whoever reads the report looks at them."""
 
 from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
+import ctypes
+import gc
 import hashlib
 import os
 import re
@@ -47,16 +55,14 @@ ELEMENTS = frozenset("""a abbr address article aside b big blockquote br caption
 IMAGE = re.compile(r"data:image/(?:png|jpe?g|gif);base64,", re.I)
 DRAWING = re.compile(r"data:image/svg\+xml;base64,", re.I)
 SVG, XLINK = "http://www.w3.org/2000/svg", "{http://www.w3.org/1999/xlink}"
-STROKED = frozenset(("style", "fill", "stroke", "stroke-width"))
-# what a drawing of lines may hold, element by element. No ``viewBox`` nor ``transform``: either would
-# make a thin line wide enough to cover a figure
-SVG_ATTRIBUTES = {"svg": {"style", "width", "height", "preserveAspectRatio", "version"},
-                  "image": {"x", "y", "width", "height", "preserveAspectRatio", "href", XLINK + "href"},
-                  "path": STROKED | {"d"}, "line": STROKED | {"x1", "y1", "x2", "y2"},
-                  "rect": STROKED | {"x", "y", "width", "height"}}
-SVG_STYLE = frozenset(("fill", "stroke", "stroke-width", "pointer-events"))
-STROKE_WIDTH = re.compile(r"(\d+(?:\.\d+)?)(?:pt|px)?")
-WIDEST_STROKE = 4  # points: a rule of a table is one or two
+# what a drawing may hold: shapes, their groups and clips, a style of their paint, another drawing
+SVG_SHAPES = frozenset(("path", "line", "rect", "circle", "ellipse", "polygon", "polyline"))
+SVG_UNPAINTED = frozenset(("defs", "clipPath", "title", "desc", "style"))
+SVG_ELEMENTS = SVG_SHAPES | SVG_UNPAINTED | {"svg", "g", "image"}
+PAINT = ("fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity")
+SVG_STYLE = frozenset((*PAINT, "pointer-events"))  # what a ``style`` or a style sheet of a drawing may say
+NUMBER = re.compile(r"\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?:pt|px|%)?\s*")
+WIDEST_STROKE = 2  # points: a rule of a table is one or two
 SVG_LEVELS = 2  # a drawing and the one it shows
 SIGNATURES = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8")
 SIDES = tuple(re.compile(rf"(?<![-\w]){side}:\s*(\d+(?:\.\d+)?)pt") for side in ("width", "height"))
@@ -65,6 +71,8 @@ MAX_PAGE_BYTES = 150_000_000  # a tagged annual report carries its fonts and pic
 MAX_DEPTH = 100  # elements inside elements: a real page has a few dozen, and printing recurses on each
 SIZE_TOLERANCE = 1  # points between a block and its page
 SCALE = 2  # pixels to a point when a page is looked at
+POINTS = 0.75  # of a CSS pixel
+DRAWN = "data-valor-drawing"  # on a drawing that paints something opaque: its box is looked for
 REGISTERS = ("cnmv.es",)  # the registers a page is taken from, each with its subdomains
 MARK = "valor:printed-from-tagged-page"  # in the PDF's keywords: we printed it, the company did not
 OVERRIDE = ("html,body{margin:0;padding:0;background:none !important}"
@@ -173,6 +181,8 @@ class Block:
     height: str
     text: str  # what the block prints, one run of text on each line
     images: int = 0  # the pictures it prints
+    unread: int = 0  # its pictures and the drawings that paint something: nothing of what they show is read
+    not_read: tuple[str, str] | None = None  # why it is not read: the code and the reason
 
 
 @dataclass(frozen=True)
@@ -181,6 +191,8 @@ class Printed:
     pages: int
     url: str  # the address that served the page (of a file, the one given): recorded with its figures
     perimeter: str | None  # «group» or «solo» as its cover and headings say; None when it cannot be told
+    not_read: tuple[tuple[int, str, str], ...] = ()  # the page of each block not read, the code, the reason
+    unread: tuple[tuple[int, int], ...] = ()  # the page and how many drawings or images it has, of those read
 
 
 def _get(address: str, file: str | None, offline: bool,
@@ -295,35 +307,56 @@ HIDES = {("display", "none"), ("visibility", "hidden"), ("visibility", "collapse
 MATTERS = re.compile(r"url|content|display|visib|@|\\", re.I)
 
 
-def _styled(root: etree._Element, style: str) -> tuple[set[etree._Element], set[etree._Element]]:
-    """The elements the stylesheet or their own attributes hide, and those the stylesheet puts a picture on.
-    The whole stylesheet is checked."""
+def _styled(root: etree._Element, style: str) -> tuple[set, set, dict]:
+    """The elements the stylesheet or their own attributes hide, those the stylesheet puts a picture on, and
+    those a declaration it does not understand applies to, with what it says. A rule like that which cannot be
+    tied to elements refuses the page."""
     matcher = cssselect2.Matcher()
+    wrong: list[RegisterError] = []
     for rule in _rules(tinycss2.parse_stylesheet(style, skip_comments=True, skip_whitespace=True)):
-        declared = _check_declarations(rule.content, "the style")
+        fault = None
+        try:
+            declared = _check_declarations(rule.content, "the style")
+        except RegisterError as exc:
+            declared, fault = set(), len(wrong)
+            wrong.append(exc)
         hides = bool(declared & HIDES)
         draws = ("background", "url") in declared
-        if not (hides or draws):
+        if not (hides or draws or fault is not None):
             continue
         try:
             selectors = cssselect2.compile_selector_list(rule.prelude)
         except cssselect2.SelectorError:
+            if fault is not None:
+                raise wrong[fault] from None
             continue  # a selector the printer cannot read hides nothing there either
         for selector in selectors:
-            if selector.pseudo_element is None:
-                matcher.add_selector(selector, (hides, draws))
-    found, pictured = set(), set()
+            if fault is not None or selector.pseudo_element is None:
+                matcher.add_selector(selector, (hides, draws, fault))
+    found, pictured, faulty, matched_faults = set(), set(), {}, set()
     for wrapper in cssselect2.ElementWrapper.from_xml_root(root).iter_subtree():
         element = wrapper.etree_element
         own = element.get("style")
-        matched = [match[-1] for match in matcher.match(wrapper)]
-        if (any(hides for hides, _ in matched) or element.get("hidden") is not None
-                or own and MATTERS.search(own)
-                and _check_declarations(own, "a style attribute") & HIDES):
+        if own and MATTERS.search(own):
+            try:
+                if _check_declarations(own, "a style attribute") & HIDES:
+                    found.add(element)
+            except RegisterError as exc:
+                faulty[element] = exc
+        if element.get("hidden") is not None:
             found.add(element)
-        if any(draws for _, draws in matched):
-            pictured.add(element)
-    return found, pictured
+        for match in matcher.match(wrapper):
+            hides, draws, fault = match[-1]
+            if hides and match[2] is None:
+                found.add(element)
+            if draws and match[2] is None:
+                pictured.add(element)
+            if fault is not None:
+                faulty[element] = wrong[fault]
+                matched_faults.add(fault)
+    if len(matched_faults) < len(wrong):  # a rule that touches no element the reader can name
+        raise next(exc for at, exc in enumerate(wrong) if at not in matched_faults)
+    return found, pictured, faulty
 
 
 def _name(element: etree._Element) -> str:
@@ -368,68 +401,137 @@ def _decoded(source: str, form: re.Pattern) -> bytes:
         return b""
 
 
-def _strokes(element: etree._Element) -> bool:
-    """Whether a shape is a thin line and nothing else: no fill, and a stroke. What its ``style`` says wins
-    over its attributes."""
-    said = {name: element.get(name) for name in ("fill", "stroke", "stroke-width") if element.get(name)}
+def _paint_of(element: etree._Element) -> dict[str, str] | None:
+    """What an element says of its paint, its ``style`` winning over its attributes; None if its ``style``
+    says anything else."""
+    said = {name: element.get(name) for name in PAINT if element.get(name) is not None}
     for d in tinycss2.parse_declaration_list(element.get("style") or "", skip_comments=True,
                                              skip_whitespace=True):
         if d.type != "declaration" or d.lower_name not in SVG_STYLE:
-            return False
+            return None
         said[d.lower_name] = tinycss2.serialize(d.value).strip()
     said = {name: value.strip().lower() for name, value in said.items()}
-    width = STROKE_WIDTH.fullmatch(said.get("stroke-width", "1"))
-    return (said.get("fill") in ("none", "transparent") and said.get("stroke", "none") != "none"
-            and "url(" not in said["stroke"] and width is not None and float(width[1]) <= WIDEST_STROKE)
+    return None if any("url(" in value for value in said.values()) else said
 
 
-def _only_lines(raw: bytes, level: int = 1) -> bool:
-    """Whether the SVG is a drawing of lines: ``svg``, at most one ``image`` of another such drawing, and
-    shapes that are only their stroke. No text, style sheet, script, link outside, or anything else."""
+def _plain_style(css: str) -> bool:
+    """Whether the style sheet of a drawing only says how its shapes are painted."""
+    for rule in tinycss2.parse_stylesheet(css, skip_comments=True, skip_whitespace=True):
+        if rule.type != "qualified-rule" or "url(" in tinycss2.serialize(rule.prelude).lower():
+            return False
+        for d in tinycss2.parse_declaration_list(rule.content, skip_comments=True, skip_whitespace=True):
+            if (d.type != "declaration" or d.lower_name not in PAINT
+                    or "url(" in tinycss2.serialize(d.value).lower()):
+                return False
+    return True
+
+
+def _zero(value: str | None) -> bool:
+    found = NUMBER.fullmatch(value or "")
+    return found is not None and float(found[1]) <= 0
+
+
+def _opaque_paint(shape: str, said: dict[str, str], scaled: bool) -> bool:
+    """Whether a shape paints a fill, or a stroke too wide to be a rule, that can be seen through nothing.
+    In doubt it does. ``scaled``: its widths are not those of the page."""
+    if _zero(said.get("opacity")):
+        return False
+    fill = said.get("fill", "black")
+    if shape != "line" and fill not in ("none", "transparent") and not _zero(said.get("fill-opacity")):
+        return True
+    stroke = said.get("stroke", "none")
+    if stroke in ("none", "transparent") or _zero(said.get("stroke-opacity")):
+        return False
+    width = NUMBER.fullmatch(said.get("stroke-width", "1"))
+    return scaled or width is None or float(width[1]) > WIDEST_STROKE
+
+
+def _drawing(raw: bytes, level: int = 1) -> bool | None:
+    """Whether the SVG paints something opaque that could cover a figure; None if it is not a drawing the
+    reader takes: it has text, a script, a picture that is no such drawing, a link outside or a filter."""
     parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
     try:
         root = etree.fromstring(raw, parser)
     except (etree.XMLSyntaxError, ValueError):
-        return False
-    if root.getroottree().docinfo.doctype or root.getprevious() is not None or root.getnext() is not None:
-        return False  # a declaration of entities or a processing instruction
-    if root.tag != f"{{{SVG}}}svg" or any((e.text or "").strip() or (e.tail or "").strip()
-                                          for e in root.iter()):
-        return False
-    images = 0
+        return None
+    info = root.getroottree().docinfo
+    if info.internalDTD is not None and any(True for _ in info.internalDTD.iterentities()):
+        return None
+    if any(isinstance(e, etree._ProcessingInstruction) for e in (root.getprevious(), root.getnext())):
+        return None
+    if root.tag != f"{{{SVG}}}svg":
+        return None
+    styled = scaled = False
+    elements = []
     for element in root.iter():
+        if isinstance(element, etree._Comment):
+            continue
         if not isinstance(element.tag, str):
-            return False  # a comment or an instruction: none is needed to draw a line
+            return None
         tag = etree.QName(element)
         name = tag.localname
-        if (tag.namespace != SVG or name not in SVG_ATTRIBUTES or (name == "svg") != (element is root)
-                or not set(element.attrib) <= SVG_ATTRIBUTES[name]):
-            return False
-        if name == "svg" and element.get("style", "").replace(" ", "") not in ("", "pointer-events:none"):
-            return False
+        if tag.namespace != SVG or name not in SVG_ELEMENTS:
+            return None
+        for key, value in element.attrib.items():
+            local = key.rpartition("}")[2].lower()
+            if (local.startswith("on") or local in ("filter", "mask")
+                    or local == "href" and name != "image"
+                    or "url(" in value.lower() and not value.strip().lower().startswith("url(#")):
+                return None
+        if name == "style":
+            if len(element) or not _plain_style(element.text or ""):
+                return None
+            styled = True
+        elif name not in ("title", "desc") and (element.text or "").strip():
+            return None
+        if element is not root and (element.tail or "").strip():
+            return None
+        scaled = scaled or element.get("viewBox") is not None or element.get("transform") is not None
+        elements.append((name, element))
+    opaque = False
+    images = 0
+    said: dict[etree._Element, dict[str, str]] = {}
+    for name, element in elements:
+        own = _paint_of(element)
+        if own is None:
+            return None
+        parent = element.getparent()
+        said[element] = {**said.get(parent, {}), **own}
+        if parent is not None and "opacity" in said.get(parent, {}) and _zero(said[parent]["opacity"]):
+            said[element]["opacity"] = "0"
         if name == "image":
             images += 1
             inner = element.get("href") or element.get(XLINK + "href") or ""
-            if images > 1 or level >= SVG_LEVELS or not _only_lines(_decoded(inner, DRAWING), level + 1):
-                return False
-        if name in ("path", "line", "rect") and (len(element) or not _strokes(element)):
-            return False
-    return True
+            found = (None if images > 1 or level >= SVG_LEVELS
+                     else _drawing(_decoded(inner, DRAWING), level + 1))
+            if found is None:
+                return None
+            opaque = opaque or found
+        elif name in SVG_SHAPES and not any(etree.QName(a).localname in SVG_UNPAINTED
+                                            for a in element.iterancestors()):
+            opaque = opaque or styled or _opaque_paint(name, said[element], scaled)
+    return opaque
 
 
-def _check_image(element: etree._Element, where: str) -> bool:
-    """Whether the picture is one that prints as such in the PDF: a drawing of lines prints as lines."""
+def _check_image(element: etree._Element, where: str) -> tuple[int, int]:
+    """Whether the element is a picture inside the file or a drawing the reader takes: the pictures it prints
+    as such, and those whose content is not read. A drawing that paints something opaque is marked."""
     source = element.get("src") or ""
+    element.attrib.pop(DRAWN, None)
     if element.get("srcset") is not None:
         raise _unknown(f"{where} has an image with srcset, which may be one from outside")
     if DRAWING.match(source):
-        if not _only_lines(_decoded(source, DRAWING)):
-            raise _unknown(f"{where} has a drawing that is not only thin lines with no fill")
-        return False
+        paints = _drawing(_decoded(source, DRAWING))
+        if paints is None:
+            raise _unknown(f"{where} has a drawing with something a drawing has not (text, a script, a "
+                           "picture, a link outside or a filter)")
+        if paints:
+            element.set(DRAWN, "1")
+        return 0, int(paints)
     if not _decoded(source, IMAGE).startswith(SIGNATURES):
         raise _unknown(f"{where} has an image that is not inside the file as a PNG, JPEG, GIF or a drawing "
-                       f"of lines («{source[:40]}»)")
-    return True
+                       f"(«{source[:40]}»)")
+    return 1, 1
 
 
 def _empty(element: etree._Element, pictured: set[etree._Element]) -> bool:
@@ -444,10 +546,10 @@ def _empty(element: etree._Element, pictured: set[etree._Element]) -> bool:
 
 
 def _check_elements(block: etree._Element, hidden: set[etree._Element], pictured: set[etree._Element],
-                    where: str) -> int:
-    """Only elements it knows, nothing hidden that holds content, pictures inside the file. How many
-    pictures."""
-    images = 0
+                    where: str) -> tuple[int, int]:
+    """Only elements it knows, nothing hidden that holds content, pictures inside the file. How many pictures
+    it prints, and how many pictures and drawings are not read."""
+    images = unread = 0
     for element in _walk(block):
         if not (_is_ix(element) or etree.QName(element).namespace == XHTML[1:-1]
                 and _name(element) in ELEMENTS):
@@ -457,8 +559,9 @@ def _check_elements(block: etree._Element, hidden: set[etree._Element], pictured
             raise RegisterError("register_hidden",
                                 f"{where} hides {held}: a page is not printed by halves")
         if _name(element) == "img":
-            images += _check_image(element, where)
-    return images
+            printed, shown = _check_image(element, where)
+            images, unread = images + printed, unread + shown
+    return images, unread
 
 
 def _printed_text(element: etree._Element) -> Iterator[str]:
@@ -504,7 +607,10 @@ def _read(raw: bytes) -> tuple[etree._Element, str, list[Block]]:
     if any((s.get("media") or "all").strip().lower() != "all" for s in root.iter(XHTML + "style")):
         raise _unknown("a style of the page is only for some medium")
     style_sheet = "".join(s.text or "" for s in root.iter(XHTML + "style"))
-    hidden, pictured = _styled(root, style_sheet)
+    hidden, pictured, faulty = _styled(root, style_sheet)
+    for element in (root, body):
+        if element in faulty:
+            raise faulty[element]
     if any(isinstance(c.tag, str) and c.tag not in (XHTML + "head", XHTML + "body") for c in root) or any(
             (c.tail or "").strip() for c in root):
         raise RegisterError("register_text_outside_blocks",
@@ -520,18 +626,31 @@ def _read(raw: bytes) -> tuple[etree._Element, str, list[Block]]:
                                     "halves")
             continue
         where = f"block {len(blocks) + 1}"
-        if {child, body, root} & hidden:
+        if {body, root} & hidden:
             raise RegisterError("register_hidden", f"{where} is hidden: a page is not printed by halves")
-        images = _check_elements(child, hidden, pictured, where)
         style = child.get("style") or ""
         sides = [side.search(style) for side in SIDES]
         if not all(sides):
             raise RegisterError("register_no_blocks", "a page block does not say its size in points")
+        width, height = sides[0][1], sides[1][1]
+        text = "".join(_printed_text(child))
+        try:
+            if child in hidden:
+                raise RegisterError("register_hidden", f"{where} is hidden")
+            for element in _walk(child):
+                if element in faulty:
+                    raise faulty[element]
+            images, unread = _check_elements(child, hidden, pictured, where)
+        except RegisterError as exc:
+            blocks.append(Block("", width, height, text, not_read=(exc.code, str(exc))))
+            continue
         html = etree.tostring(child, encoding="unicode", method="html", with_tail=False)
-        blocks.append(Block(html, sides[0][1], sides[1][1], "".join(_printed_text(child)), images))
+        blocks.append(Block(html, width, height, text, images, unread))
     if not blocks:
         raise RegisterError("register_no_blocks",
                             "the page has no page blocks (div.pageView): this helper does not print it")
+    if all(block.not_read for block in blocks):
+        raise RegisterError(*blocks[0].not_read)
     return root, style_sheet, blocks
 
 
@@ -617,6 +736,8 @@ def _files(root: etree._Element, blocks: list[Block], name: str) -> bool:
     cover = _lines(blocks[0].text)[:COVER_LINES]
     if _of_another(name, [_title(root), *cover]):
         return False
+    if blocks[0].not_read:  # a cover that is not read may only deny
+        return _names(name, _title(root))
     joined = [(line, cover[at - 1] if at else "") for at, line in enumerate(cover)]
     joined += [(f"{cover[at]} {cover[at + 1]}", cover[at - 1] if at else "") for at in range(len(cover) - 1)]
     for at, line in enumerate(cover):
@@ -637,7 +758,7 @@ def _check_company(root: etree._Element, blocks: list[Block], lei: str | None, n
     tagged = sorted({(e.text or "").strip() for e in root.iter(XBRLI + "identifier")
                      if LEI_SCHEME in (e.get("scheme") or "")} - {""})
     title = _title(root)
-    text = "\n".join(block.text for block in blocks)
+    text = "\n".join(block.text for block in blocks if not block.not_read)
     key, wanted = _key(text), _key(lei or "")
     named, numbered = _key(name or ""), _key(tax_id or "")
     files = bool(named) and _files(root, blocks, name)
@@ -693,16 +814,17 @@ def _is_dates_alone(line: str) -> bool:
     return bool(starts) and not re.search(r"[^\W\d_]", line)
 
 
-def _heading_close(text: str) -> date | None:
+def _heading_close(text: str, everything: str) -> date | None:
     """The latest closing date in a heading of a statement: the one printed as current, the comparative's
     being earlier. A heading with no date on its line has it on one of the two below. None when there is
-    none, or when a column header under a heading has a later date."""
+    none, or when a column header under a heading has a later date, in ``everything``: the blocks not read
+    too."""
     found, columns = [], []
     for lines, window in _headings(text):
         found += _closing_dates(lines[0]) or _closing_dates(window)
         columns += [day for line in lines if _is_dates_alone(line) for _, day in _dates(line)]
     own = max(found, default=None)
-    if own is None or any(day > own for day in columns + _later_closes(_lines(text))):
+    if own is None or any(day > own for day in columns + _later_closes(_lines(everything))):
         return None
     return own
 
@@ -739,8 +861,9 @@ def _closing_dates(heading: str) -> list[date]:
 
 def _front(root: etree._Element, blocks: list[Block]) -> list[str]:
     """The title, the first lines of the first page and the headings of the statements."""
-    text = "\n".join(block.text for block in blocks)
-    return [_title(root), *_lines(blocks[0].text)[:COVER_LINES], *(window for _, window in _headings(text))]
+    text = "\n".join(block.text for block in blocks if not block.not_read)
+    cover = "" if blocks[0].not_read else blocks[0].text
+    return [_title(root), *_lines(cover)[:COVER_LINES], *(window for _, window in _headings(text))]
 
 
 def _check_close(root: etree._Element, blocks: list[Block], close: date) -> None:
@@ -755,7 +878,8 @@ def _check_close(root: etree._Element, blocks: list[Block], close: date) -> None
             raise RegisterError("register_close_unknown",
                                 "the close of a year cannot be told: the page calls itself "
                                 f"an interim report. Asked: {close.isoformat()}")
-        own = _heading_close("\n".join(block.text for block in blocks))
+        own = _heading_close("\n".join(block.text for block in blocks if not block.not_read),
+                             "\n".join(block.text for block in blocks))
     if own is None:
         raise RegisterError("register_close_unknown",
                             "the close of the page's own period cannot be told: it has no tagged period, and "
@@ -773,7 +897,7 @@ def _perimeter(root: etree._Element, blocks: list[Block]) -> str | None:
     said = {MEMBERS.get((e.text or "").strip().rpartition(":")[2])
             for e in root.iter(XBRLDI + "explicitMember") if (e.get("dimension") or "").endswith(AXIS)}
     for block in blocks:
-        for line in _lines(block.text):
+        for line in _lines("" if block.not_read else block.text):
             sentence = line.endswith(".") and not LEGAL.search(line[-8:])
             if (len(line) <= TITLE_LINE and TITLE.match(line) and not sentence
                     and not NOT_DRAWN_UP.search(line)):
@@ -786,14 +910,18 @@ def _perimeter(root: etree._Element, blocks: list[Block]) -> str | None:
 
 
 def _sheets(blocks: list[Block]) -> tuple[str, list[str]]:
-    """The ``@page`` rules of the sizes of ``blocks`` and each block wrapped in a sheet of its size."""
+    """The ``@page`` rules of the sizes of ``blocks`` and the name of each block's."""
     names: dict[tuple[str, str], str] = {}
-    sheets = []
-    for block in blocks:
-        name = names.setdefault((block.width, block.height), f"valor-p{len(names)}")
-        sheets.append(f'<div class="valor-sheet" style="page:{name}">{block.html}</div>')
+    sheets = [names.setdefault((block.width, block.height), f"valor-p{len(names)}") for block in blocks]
     rules = "".join(f"@page {name} {{ size: {w}pt {h}pt; margin: 0 }}" for (w, h), name in names.items())
     return rules, sheets
+
+
+def _give_back() -> None:
+    """Give freed memory back to the system where the C library can: a page of 80 MB leaves hundreds."""
+    gc.collect()
+    with contextlib.suppress(AttributeError, OSError, TypeError):
+        ctypes.CDLL(None).malloc_trim(0)
 
 
 def _seen(pixels, rect, page) -> bool:
@@ -808,17 +936,21 @@ def _inside(rect, page) -> bool:
             and rect.x1 <= page.width + SIZE_TOLERANCE and rect.y1 <= page.height + SIZE_TOLERANCE)
 
 
+def _touches(rect, words) -> bool:
+    return any(_key(word[4]) and rect.intersects(word[:4]) for word in words)
+
+
 def _letters(text: str) -> Counter:
     return Counter(_key(text))
 
 
-def _check_printed(doc, page, block: Block, number: int) -> None:
-    """Every letter and picture of the block is on its page, and shows."""
+def _check_printed(doc, page, block: Block, number: int, drawings: list) -> None:
+    """Every letter and picture of the block is on its page, and shows; no drawing that paints something
+    opaque lies where there is text. ``drawings``: the box of each of those, None when it cannot be told."""
     import pymupdf
 
     def refuse(what: str):
-        raise RegisterError("register_not_printed",
-                            f"block {number}: {what}; the page would be read by halves and is not printed")
+        raise RegisterError("register_not_printed", f"block {number}: {what}; it is not read")
 
     flags = pymupdf.TEXT_PRESERVE_LIGATURES | pymupdf.TEXT_PRESERVE_WHITESPACE  # what is off the page too
     pixels = page.get_pixmap(matrix=pymupdf.Matrix(SCALE, SCALE), alpha=False)
@@ -841,15 +973,45 @@ def _check_printed(doc, page, block: Block, number: int) -> None:
         refuse("an image did not come out")
     for image in images:
         rect = pymupdf.Rect(image["bbox"])
-        if not _inside(rect, page.rect):
-            refuse("an image is outside the page")
-        if not _seen(pixels, rect, page) and (not image["xref"]
-                                              or pymupdf.Pixmap(doc, image["xref"]).color_count() > 1):
+        if not rect.intersects(page.rect):
+            continue  # wholly outside: nothing of it is drawn
+        if not _inside(rect, page.rect):  # cut at the edge of the page, as a browser does
+            if _touches(rect & page.rect, words):
+                refuse("an image that sticks out of the page lies on its text")
+        elif not _seen(pixels, rect, page) and (not image["xref"]
+                                                or pymupdf.Pixmap(doc, image["xref"]).color_count() > 1):
             refuse("an image cannot be seen")
+    for box in drawings:
+        if _touches(page.rect if box is None else pymupdf.Rect(box), words):
+            refuse("a drawing that paints something opaque lies on its text")
 
 
-def print_blocks(style: str, blocks: list[Block], *, chunk: int = CHUNK) -> bytes:
-    """One PDF page per block, in order. Laid out ``chunk`` blocks at a time and joined."""
+def _boxes(box, turned: bool = False) -> Iterator[tuple | None]:
+    """Where each marked drawing of a laid out page is, in points; None if a transformation or a fit of its
+    picture may put it elsewhere."""
+    style = getattr(box, "style", None)
+    turned = turned or bool(style and style["transform"])
+    element = getattr(box, "element", None)
+    if element is not None and element.get(DRAWN) and getattr(box, "element_tag", "") == "img":
+        if turned or style["object_fit"] not in ("fill", "contain"):
+            yield None
+        else:
+            x, y = box.content_box_x(), box.content_box_y()
+            yield tuple(v * POINTS for v in (x, y, x + box.width, y + box.height))
+    for child in getattr(box, "children", ()):
+        yield from _boxes(child, turned)
+
+
+def _not_read_page(doc, at: int, number: int, block: Block) -> None:
+    """The page of a block that is not read, at its size: it says so and nothing of the block."""
+    page = doc.new_page(at, width=float(block.width), height=float(block.height))
+    page.insert_text((36, 48), f"Bloque {number} no leído.", fontsize=11)
+    page.insert_text((36, 64), "Ninguna cifra se toma de esta página.", fontsize=11)
+
+
+def _print(style: str, blocks: list[Block], chunk: int) -> tuple[bytes, dict[int, tuple[str, str]]]:
+    """One PDF page per block, in order, and the blocks that are not read, by their number. Laid out ``chunk``
+    blocks at a time and joined."""
     import pymupdf  # a second or two to load each: only this helper needs them
     from weasyprint import CSS, HTML
     from weasyprint.text.fonts import FontConfiguration
@@ -866,28 +1028,63 @@ def print_blocks(style: str, blocks: list[Block], *, chunk: int = CHUNK) -> byte
     rules, sheets = _sheets(blocks)
     # apart: a comment or a brace left open in the page's style must not swallow the sizes of the pages
     css = [CSS(string=sheet, font_config=fonts, url_fetcher=fetcher) for sheet in (style, OVERRIDE + rules)]
-    out = pymupdf.open()
-    for start in range(0, len(sheets), chunk):
-        piece = sheets[start:start + chunk]
+
+    def laid_out(numbers: list[int]):
         html = ("<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>"
-                + "".join(piece) + "</body></html>")
-        part = HTML(string=html, url_fetcher=fetcher).write_pdf(stylesheets=css, font_config=fonts)
-        with pymupdf.open(stream=part, filetype="pdf") as pages:
-            if pages.page_count != len(piece):
-                raise RegisterError("register_page_count",
-                                    f"blocks {start + 1}-{start + len(piece)} printed as {pages.page_count} "
-                                    "pages: a page would no longer be a block")
-            for number, (page, block) in enumerate(zip(pages, blocks[start:start + chunk], strict=True),
-                                                   start=start + 1):
-                if (abs(page.rect.width - float(block.width)) > SIZE_TOLERANCE
-                        or abs(page.rect.height - float(block.height)) > SIZE_TOLERANCE):
-                    raise RegisterError("register_page_size",
-                                        "a page printed at another size than its block: the style of the "
-                                        "page changes it")
-                _check_printed(pages, page, block, number)
+                + "".join(f'<div class="valor-sheet" style="page:{sheets[n - 1]}">{blocks[n - 1].html}</div>'
+                          for n in numbers) + "</body></html>")
+        return HTML(string=html, url_fetcher=fetcher).render(stylesheets=css, font_config=fonts)
+
+    not_read = {n: block.not_read for n, block in enumerate(blocks, start=1) if block.not_read}
+    out = pymupdf.open()
+
+    def take(numbers: list[int], document) -> None:
+        drawings = [list(_boxes(page._page_box)) for page in document.pages]
+        with pymupdf.open(stream=document.write_pdf(), filetype="pdf") as pages:
+            for at, number in enumerate(numbers):
+                page, block = pages[at], blocks[number - 1]
+                try:
+                    if (abs(page.rect.width - float(block.width)) > SIZE_TOLERANCE
+                            or abs(page.rect.height - float(block.height)) > SIZE_TOLERANCE):
+                        raise RegisterError("register_page_size", f"block {number} printed at another size "
+                                            "than its own: the style of the page changes it")
+                    _check_printed(pages, page, block, number, drawings[at])
+                except RegisterError as exc:
+                    not_read[number] = (exc.code, str(exc))
+                    pages.delete_page(at)
+                    _not_read_page(pages, at, number, block)
             out.insert_pdf(pages)
+
+    for start in range(1, len(blocks) + 1, chunk):
+        span = range(start, min(start + chunk, len(blocks) + 1))
+        wanted = [n for n in span if n not in not_read]
+        document = laid_out(wanted) if wanted else None
+        if document is not None and len(wanted) == len(span) == len(document.pages):
+            take(wanted, document)
+            continue
+        for number in span:  # one by one: a page is put where its block is
+            alone = None if number in not_read else laid_out([number])
+            if alone is not None and len(alone.pages) == 1:
+                take([number], alone)
+                continue
+            if alone is not None:
+                not_read[number] = ("register_page_count",
+                                    f"block {number} printed as {len(alone.pages)} pages")
+            _not_read_page(out, -1, number, blocks[number - 1])
+    if len(not_read) == len(blocks):
+        raise RegisterError(*not_read[min(not_read)])
     out.set_metadata({"keywords": MARK})
-    return out.tobytes(garbage=4, deflate=True)
+    return out.tobytes(garbage=4, deflate=True), not_read
+
+
+def print_blocks(style: str, blocks: list[Block], *, chunk: int = CHUNK) -> bytes:
+    """One PDF page per block, in order; the page of a block not read only says so."""
+    return _print(style, blocks, chunk)[0]
+
+
+def _unquoted(reason: str) -> str:
+    """``reason`` without what it quotes of the block: nothing is quoted from a block not read."""
+    return re.sub(r" ?\(?«[^»]*»\)?", "", reason)
 
 
 def _register_address(address: str) -> str:
@@ -919,4 +1116,11 @@ def print_page(address: str, file: str | None, *, close: date, lei: str | None =
     root, style, blocks = _read(raw)
     _check_company(root, blocks, lei, name, tax_id)
     _check_close(root, blocks, close)
-    return Printed(print_blocks(style, blocks), len(blocks), served, _perimeter(root, blocks))
+    perimeter = _perimeter(root, blocks)
+    del root, raw  # the tree of a page of 80 MB is not held while it is printed
+    _give_back()
+    pdf, not_read = _print(style, blocks, CHUNK)
+    return Printed(pdf, len(blocks), served, perimeter,
+                   not_read=tuple((n, code, _unquoted(why)) for n, (code, why) in sorted(not_read.items())),
+                   unread=tuple((n, block.unread) for n, block in enumerate(blocks, start=1)
+                                if block.unread and n not in not_read))
