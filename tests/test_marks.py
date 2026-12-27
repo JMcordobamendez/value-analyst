@@ -145,4 +145,4 @@ def test_legend_explains_only_the_pdf_marks_that_appear(marks, keys):
 
 
 def test_the_legend_keeps_the_order_of_the_marks():
-    assert list(LEGEND) == ["✓", "✓!", "Q", "P", "P½", "P¹", "E", "J", "R", "G", "S", "N", "M", "C", "—"]
+    assert list(LEGEND) == ["✓", "✓!", "Q", "P", "P½", "P¹", "E", "J", "I", "R", "G", "S", "N", "M", "C", "—"]

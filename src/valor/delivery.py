@@ -72,7 +72,7 @@ _MONEY = (r"(?:€|\$|£|(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|HKD|JPY|PLN)\b|euros?\b|
           r"|peniques\b|coronas?\b(?:\s+(?:suecas|noruegas|danesas)\b)?|francos?\b(?:\s+suizos\b)?"
           r"|c[ée]ntimos?\b)")
 _AMOUNT = rf"(?:[€$£] ?)?{_NUM}"
-_MARK = r"(?:✓!?|(?-i:[QPEJRGSNMC]{1,3}[½¹]?!?)(?![A-Za-zÁÉÍÓÚáéíóú]))"  # what the engine puts after it
+_MARK = r"(?:✓!?|(?-i:[QPEJIRGSNMC]{1,3}[½¹]?!?)(?![A-Za-zÁÉÍÓÚáéíóú]))"  # what the engine puts after it
 _SHARE = r"(?:acci[óo]n|t[íi]tulo)"
 _AFTER = rf"(?: ?(?:{_MONEY}|{_MARK}|netos?\b|brutos?\b|de\s+valor\b|y\s+pico\b|o\s+m[áa]s\b)){{0,4}}"
 _PER = (rf"(?:(?:\s{{0,4}}/\s{{0,4}}|\s+(?:por|cada|en\s+cada)\s+(?:cada\s+)?){_SHARE}\b"

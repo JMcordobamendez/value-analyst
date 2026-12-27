@@ -42,7 +42,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from valor.marks import LEGEND_ES
+from valor.marks import LEGEND_ES_V1
 from valor.passages import ANNEX_TITLE
 from valor.pdfmap import Line, PageMap, read_lines, read_page_map
 from valor.pdfreport import (
@@ -67,7 +67,7 @@ MM = 72 / 25.4
 TOLERANCE_PT = 1.0  # rounding of the layout engine, not a licence to overflow
 
 # The legend as the renderer writes it (``pdfreport.legend_html``): a line that only says «Marcas.» is not it.
-LEGEND_LINE = legend_text(LEGEND_ES.items())
+LEGEND_LINE = legend_text(LEGEND_ES_V1.items())
 
 
 def legend_line(run: dict[str, Any]) -> str:
