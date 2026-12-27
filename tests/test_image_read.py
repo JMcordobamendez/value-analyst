@@ -8,6 +8,7 @@ from valor.imageread import (
     figure,
     fold_name,
     parse_reading,
+    reading_sha256,
     split_cell,
     table_marks,
 )
@@ -141,7 +142,7 @@ def test_two_cells_that_are_not_printed_alike_differ(one, other):
     ("11\u00a0392", "11 392"), ("986 [(1)]", "986 (1)"), ("986*", "986 *"),
 ])
 def test_the_same_print_in_other_blanks_or_glyphs_is_the_same(one, other):
-    compare(reading((one, "1")), reading((other, "1")), CELL)
+    compare(reading((one, "1 000")), reading((other, "1 000")), CELL)
 
 
 @pytest.mark.parametrize("one, other", [
@@ -182,3 +183,93 @@ def test_two_readers_who_doubt_the_same_name_do_not_agree(change):
     with pytest.raises(ImageError) as refused:
         compare(reading(**change), reading(**change), cells)
     assert refused.value.code == "image_readings_differ"
+
+
+@pytest.mark.parametrize("one, other", [
+    ("Shift -25 bp", "Shift 25 bp"), ("Shift - 25 bp", "Shift 25 bp"), ("Shift −25 bp", "Shift +25 bp"),
+    ("1-5 years", "1.5 years"), ("1-5 years", "1 5 years"), ("Shift (25) bp", "Shift 25 bp"),
+    ("Margin (-3%) case", "Margin 3% case"), ("31/12 2025", "31.12 2025"),
+])
+def test_a_minus_and_the_mark_between_digits_stay_in_a_name(one, other):
+    differ({"label": one}, {"label": other}, [(one, "NCI")])
+
+
+@pytest.mark.parametrize("one, other", [
+    ("Shift −25 bp", "Shift -25 bp"), ("Shift - 25 bp", "Shift -25 bp"), ("1–5 years", "1 - 5 years"),
+    ("Group - 2025", "Group 2025"), ("Dec-25", "Dec 25"), ("Non-controlling", "Non controlling"),
+])
+def test_a_dash_that_is_no_minus_still_folds(one, other):
+    compare(reading(label=one), reading(label=other), [(one, "NCI")])
+
+
+def test_one_decimal_mark_serves_both_readings():
+    one = reading(("1,384", "3.75%"))
+    two = reading(("1,384", "3,75%"))
+    for a, b in ((one, two), (two, one)):
+        with pytest.raises(ImageError) as refused:
+            compare(a, b, CELL)
+        assert refused.value.code == "image_readings_differ"
+    compare(reading(("1,384", "3.75%")), reading(("1,384", "-")), CELL)  # one of them says nothing of it
+
+
+@pytest.mark.parametrize("change", [
+    {"unit_text": "In thousand euros"}, {"unit_text": ""}, {"title": "Balance December 2024"},
+    {"title": "Balance December 2025 (1)"}, {"unit_text": "In million dollars"},
+])
+def test_the_unit_and_the_title_are_compared(change):
+    differ({}, change)
+
+
+def test_a_doubt_in_the_title_or_the_unit_is_no_agreement():
+    for change in ({"unit_text": "In ? euros"}, {"title": "Balance December 202?"}):
+        with pytest.raises(ImageError) as refused:
+            compare(reading(**change), reading(**change), CELL)
+        assert refused.value.code == "image_readings_differ"
+
+
+def test_a_mark_that_is_typed_must_be_the_one_of_the_row():
+    table = reading(label="Net debt (25)", columns=("2025 (1)", "x"))
+    assert cell_at(table, "Net debt", "2025") == cell_at(table, "Net debt (25)", "2025 (1)") == "(986)"
+    for row, column in (("Net debt (24)", "2025"), ("Net debt", "2025 (2)")):
+        with pytest.raises(ImageError) as refused:
+            cell_at(table, row, column)
+        assert refused.value.code == "image_cell_not_found"
+
+
+@pytest.mark.parametrize("cells", [
+    ("986 387", "10,793"), ("986 387", "154"), ("986 387", "1,5"), ("(11 392)", "1.000"),
+    ("986 387", "-"),
+])
+def test_a_figure_with_a_blank_may_be_two_columns(cells):
+    other = ("1 000", cells[1]) if cells[1] in ("10,793", "1.000") else None
+    extra = [{"label": "Other", "cells": list(other or cells[1:] + cells[1:])}]
+    rows = [{"label": "Investment properties", "cells": list(cells)}, *extra]
+    table = parse_reading({"title": "t", "unit_text": "", "columns": ["NCI", "Combined"], "rows": rows,
+                           "notes": []})
+    with pytest.raises(ImageError) as refused:
+        compare(table, table, CELL)
+    assert refused.value.code == "image_cell_ambiguous"
+
+
+def test_a_table_that_groups_with_blanks_elsewhere_is_read():
+    compare(reading(("986 387", "11 000")), reading(("986 387", "11 000")), CELL)
+    compare(reading(("986 387", "1 000")), reading(("986 387", "1 000")),
+            [*CELL, ("Investment properties", "Combined")])
+
+
+def test_a_number_keeps_its_sign_and_its_marks():
+    assert figure("(986)").under(".") == Decimal(-986) and figure("-3,5%").under(",") == Decimal("-3.5")
+    assert figure("1.234 567").under(",") is None and figure("1.234 567").under(".") is None
+    assert figure("0,384").under(".") is None and figure("0,384").under(",") == Decimal("0.384")
+
+
+def test_a_row_with_fewer_cells_than_columns_is_refused():
+    with pytest.raises(ImageError) as refused:
+        reading(("1",))
+    assert refused.value.code == "image_reading_invalid"
+
+
+def test_the_fingerprint_of_a_reading_is_of_what_it_says():
+    one = {"title": "a", "notes": []}
+    assert reading_sha256(one) == reading_sha256({"notes": [], "title": "a"})
+    assert reading_sha256(one) != reading_sha256({"title": "b", "notes": []})

@@ -1,8 +1,8 @@
 """What a blind reader returned of a picture, and how two returns are compared (spec, printed images §3 and
 §5). Rows and columns are found by their names, never by position; anything that differs in a cell that
 counts records nothing. Two readings that agree on a wrong thing are the danger, so only what cannot change
-a meaning is folded: the kind of blank or of dash, and in names case and punctuation. Pure: no store, no
-PDF."""
+a meaning is folded: the kind of blank or of dash, and in names case and the punctuation that is no minus
+and stands between no digits. Pure: no store, no PDF."""
 
 from __future__ import annotations
 
@@ -31,6 +31,14 @@ CURRENCY = "€$£"
 # the blanks of a cell that are layout: after an opening sign, before a closing one. Any other, above all
 # between two digits, is something the reader saw
 LAYOUT_BLANK = re.compile(r"(?<=[(€$£+\-]) | (?=[)%€$£])")
+# in a name: a minus right before a number (not the hyphen of «Dec-25»), or set apart from one that is no
+# year; brackets round a number; a mark between two digits
+MINUS = re.compile(r"(?<![^\W_])-\s*(?!(?<=- )(?:19|20)\d\d\b)(?<!\d-)(?=\d)|(?<![^\W_])-(?=\d)")
+BRACKETED = re.compile(r"\(\s*-?\s*\d[\d.,]*\s*%?\s*\)")
+BETWEEN_DIGITS = re.compile(r"(?<=\d)\s*[^\w\s%‰]\s*(?=\d)")
+# a blank, a point, a comma or an apostrophe with three digits after it: how thousands are grouped
+MARKED_GROUP = re.compile(r"\d[.,']\d{3}(?!\d)")
+BLANK_GROUP = "\u00a0"
 DIGIT_GROUPS = re.compile(r"(?<=\d) (?=\d{3}(?!\d))")  # inside one cell a space only groups thousands
 
 
@@ -115,18 +123,34 @@ def reading_sha256(data: Any) -> str:
                                      separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def _meaningful(said: str) -> set[int]:
+    """Where the punctuation of a name says something: its place in ``said``."""
+    kept = {found.start() for found in MINUS.finditer(said)}
+    for found in BETWEEN_DIGITS.finditer(said):
+        kept |= {n for n in range(*found.span()) if not said[n].isspace()}
+    for found in BRACKETED.finditer(said):
+        kept |= {found.start(), found.end() - 1}
+    return kept
+
+
 def fold_name(name: str) -> tuple[str, str | None]:
     """A row label or a column heading as two readers are compared on it (case, blanks and punctuation
-    apart; a symbol such as <, €, + or % says something and stays), and its note mark, apart."""
+    apart; a symbol such as <, €, + or %, a minus, brackets round a number and a mark between digits say
+    something and stay), and its note mark, apart."""
     said = fold(name).strip()
     mark = NAME_MARK.search(said)
     if mark and mark.start():
         said, found = said[:mark.start()], next(g for g in mark.groups() if g).translate(_SUPER)
     else:
         found = None
-    words = "".join(c if c.isalnum() else f" {c} " if c in "%‰" or unicodedata.category(c)[0] == "S" else " "
-                    for c in said.casefold())
-    return " ".join(words.split()), found
+    said = said.casefold()
+    kept = _meaningful(said)
+    words = "".join(c if c.isalnum() or n in kept
+                    else f" {c} " if c in "%‰" or unicodedata.category(c)[0] == "S" else " "
+                    for n, c in enumerate(said))
+    words = " ".join(words.split())
+    words = re.sub(r"(?<![^\W_])- (?=\d)", "-", words)  # «- 25» is «-25»
+    return re.sub(r"(?<=\d) ?([^\w\s%‰]) ?(?=\d)", r"\1", words), found
 
 
 def split_cell(text: str) -> tuple[str, str | None]:
@@ -173,10 +197,15 @@ def _only(found: Sequence[int], name: str) -> int | None:
     return found[0] if found else None
 
 
+def _named(printed: str, typed: str) -> bool:
+    (name, mark), (want, want_mark) = fold_name(printed), fold_name(typed)
+    return name == want and want_mark in (None, mark)
+
+
 def place(reading: Reading, row: str, column: str) -> tuple[int, int] | None:
-    """Where the cell of these names is, or None."""
-    r = _only([n for n, x in enumerate(reading.rows) if fold_name(x.label)[0] == fold_name(row)[0]], row)
-    c = _only([n for n, x in enumerate(reading.columns) if fold_name(x)[0] == fold_name(column)[0]], column)
+    """Where the cell of these names is, or None. A note mark that is typed must be the one printed."""
+    r = _only([n for n, x in enumerate(reading.rows) if _named(x.label, row)], row)
+    c = _only([n for n, x in enumerate(reading.columns) if _named(x, column)], column)
     return None if r is None or c is None else (r, c)
 
 
@@ -206,13 +235,38 @@ def _doubted(reading: Reading, row: str, column: str) -> bool:
     return any(UNREADABLE in text for text in (found.label, reading.columns[at[1]], found.cells[at[1]]))
 
 
+def _blank_is_thousands(reading: Reading, row: str, column: str) -> bool:
+    """A cell such as «986 387» is one number only if the table groups with blanks elsewhere and with no
+    other mark: else it may be two columns read as one."""
+    at = place(reading, row, column)
+    if at is None or BLANK_GROUP not in (figure(reading.rows[at[0]].cells[at[1]]).run or ""):
+        return True
+    runs = {(r, c): figure(cell).run or "" for r, x in enumerate(reading.rows)
+            for c, cell in enumerate(x.cells)}
+    return (any(BLANK_GROUP in run for where, run in runs.items() if where != at)
+            and not any(MARKED_GROUP.search(run) for run in runs.values()))
+
+
+def _differ(what: str) -> ImageError:
+    return ImageError("image_readings_differ", f"the two readings do not give the same {what}: nothing is "
+                      "recorded")
+
+
 def compare(a: Reading, b: Reading, cells: Sequence[tuple[str, str]]) -> None:
-    """``image_readings_differ`` unless both readings have every cell, the same: no third vote."""
+    """``image_readings_differ`` unless both readings have every cell, the same, under the same title and
+    unit and with a decimal mark that serves both: no third vote."""
     for row, column in cells:
         one, two = _seen(a, row, column), _seen(b, row, column)
         if one is None and two is None:
             raise ImageError("image_cell_not_found", f"the readings have no cell {row!r} | {column!r}")
         if one != two or _doubted(a, row, column) or _doubted(b, row, column):
-            raise ImageError("image_readings_differ",
-                             f"the two readings do not give the same cell {row!r} | {column!r}: "
-                             "nothing is recorded")
+            raise _differ(f"cell {row!r} | {column!r}")
+        if not (_blank_is_thousands(a, row, column) and _blank_is_thousands(b, row, column)):
+            raise ImageError("image_cell_ambiguous", f"the cell {row!r} | {column!r} has a blank that may "
+                             "part thousands or two columns")
+    for what, one, two in (("title", a.title, b.title), ("unit", a.unit_text, b.unit_text)):
+        if fold_name(one) != fold_name(two) or UNREADABLE in one + two:
+            raise _differ(what)
+    marks, others = table_marks(a), table_marks(b)
+    if marks != others and not set(marks) & set(others):
+        raise _differ("decimal mark")

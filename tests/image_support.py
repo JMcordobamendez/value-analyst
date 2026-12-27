@@ -111,10 +111,10 @@ def reader(tmp_path: Path, run, env, pdf: Path, page: int, name: str, model: str
     """A reader's folder, made and filled through the commands."""
     import sys
 
-    folder = tmp_path / name
     code, out = run(env, "image-table", str(pdf), "--page", str(page), "--image", str(image), "--out",
-                    str(folder))
+                    str(tmp_path / name))
     assert code == 0, out
+    folder = Path(out["folder"])  # the engine names it
     old = sys.stdin
     sys.stdin = io.TextIOWrapper(io.BytesIO(json.dumps(answer).encode("utf-8")))
     try:

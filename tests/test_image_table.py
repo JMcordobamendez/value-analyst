@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import replace
@@ -80,13 +81,14 @@ def test_the_command_lists_then_writes_only_the_picture(tmp_path, capsys):
     assert main(["image-table", str(report), "--page", "1"], env=env) == 0
     listed = json.loads(capsys.readouterr().out)
     assert listed["pictures"][0]["number"] == 1
-    out = tmp_path / "reader"
-    assert main(["image-table", str(report), "--page", "1", "--image", "1", "--out", str(out)], env=env) == 0
-    assert [p.name for p in out.iterdir()] == ["table.png"]
+    argv = ["image-table", str(report), "--page", "1", "--image", "1", "--out", str(tmp_path / "out")]
+    assert main(argv, env=env) == 0
     said = json.loads(capsys.readouterr().out)
-    assert hashlib.sha256((out / "table.png").read_bytes()).hexdigest() in json.dumps(said)
-    assert main(["image-table", str(report), "--page", "1", "--image", "1", "--out", str(out)], env=env) == 1
-    assert json.loads(capsys.readouterr().out)["error"] == "image_folder_not_empty"
+    folder = Path(said["folder"])
+    assert [p.name for p in folder.iterdir()] == ["table.png"] and folder.parent == tmp_path / "out"
+    assert hashlib.sha256((folder / "table.png").read_bytes()).hexdigest() == said["png_sha256"]
+    assert main(argv, env=env) == 0  # another reader, another folder
+    assert json.loads(capsys.readouterr().out)["folder"] != str(folder)
     assert main(["image-table", str(report), "--page", "1", "--image", "1"], env=env) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "usage"
 
@@ -126,7 +128,7 @@ def test_each_picture_of_a_page_has_its_own_number(tmp_path):
 
 
 def test_the_same_picture_twice_is_two_pictures_of_the_same_pixels(tmp_path):
-    report = pasted(tmp_path, (45, 80, 545, 216), (45, 500, 545, 636))
+    report = pasted(tmp_path, (45, 80, 545, 216), (45.11, 500.07, 545.11, 636.07))
     first, second = cut(report, 1, 1), cut(report, 1, 2)
     assert first.pixels_sha256 == second.pixels_sha256
     assert cut(report, 1, 1).png == first.png
@@ -134,8 +136,13 @@ def test_the_same_picture_twice_is_two_pictures_of_the_same_pixels(tmp_path):
 
 @pytest.mark.parametrize("places", [
     ((45, 100, 545, 180), (45, 180, 545, 260)),  # one above the other
-    ((45, 100, 545, 180), (45, 180.6, 545, 260), (45, 260.8, 545, 340)),  # with a hairline between them
-    ((45, 100, 295, 300), (295, 100, 545, 300)),  # side by side
+    ((45, 100, 545, 180), (45, 181.5, 545, 260)),  # a header and a body apart
+    ((45, 100, 545, 180), (47.5, 180.5, 545, 260)),  # of another width
+    ((45, 100, 545, 180), (45, 183.5, 545, 260)),
+    ((45, 100, 400, 180), (200, 181, 545, 260)),  # more than half of a side in common
+    ((45, 100, 545, 120), (45, 121, 545, 260)),  # a heading too thin to be anything alone
+    ((45, 100, 545, 300), (60, 303, 400, 318)),  # a small one under most of a side of the other
+    ((45, 100, 295, 300), (298, 100, 545, 300)),  # side by side
     ((45, 100, 545, 180), (45, 178, 545, 260)),  # lapped
 ])
 def test_a_strip_of_a_picture_is_not_read_alone(tmp_path, places):
@@ -144,13 +151,97 @@ def test_a_strip_of_a_picture_is_not_read_alone(tmp_path, places):
     refused("image_in_pieces", report, 1, 1)
 
 
-def test_two_pictures_apart_or_one_drawn_twice_in_place_are_not_strips(tmp_path):
-    apart = pasted(tmp_path, (45, 100, 545, 200), (45, 205, 545, 305), name="a.pdf")
-    twice = pasted(tmp_path, (45, 100, 545, 250), (45, 100, 545, 250), name="t.pdf")
-    assert [p.refused for p in page_pictures(apart, 1)] == [None, None]
-    assert [p.refused for p in page_pictures(twice, 1)] == [None, None]
+def test_a_patch_on_a_picture_is_a_piece_of_what_is_seen(tmp_path):
+    report = pasted(tmp_path, (45, 100, 545, 300), (200, 150, 260, 170))
+    assert page_pictures(report, 1)[0].refused == "image_in_pieces"
 
 
+@pytest.mark.parametrize("places", [
+    ((45, 100, 545, 200), (45, 205, 545, 305)),  # further than a few points
+    ((45, 100, 345, 200), (250, 202, 545, 300)),  # close, a third of a side in common
+    ((45, 100, 545, 250), (45, 100, 545, 250)),  # one picture drawn twice in place
+    ((45, 100, 295, 210), (297, 212, 545, 320)),  # corner to corner: no side in common
+    ((100, 100, 500, 300), (0, 0, 595, 842)),  # on a background
+])
+def test_pictures_that_are_not_pieces(tmp_path, places):
+    assert page_pictures(pasted(tmp_path, *places), 1)[0].refused is None
+
+
+@pytest.mark.parametrize("place", [(-20, 300, 480, 436), (45, 780, 545, 916), (120, 300, 620, 436)])
+def test_a_picture_that_goes_out_of_the_page_is_refused(tmp_path, place):
+    report = pasted(tmp_path, place)
+    assert page_pictures(report, 1)[0].refused == "image_off_page"
+    refused("image_off_page", report, 1, 1)
+
+
+@pytest.mark.parametrize("place, size", [
+    ((45, 100, 545, 500), (2200, 1760)),  # drawn tall: the width needs more
+    ((45, 100, 545, 200), (3000, 600)),  # drawn flat: the height needs more
+    ((45, 100, 545, 160), (4000, 480)),  # and never past the longest side
+])
+def test_a_picture_stretched_unevenly_is_enlarged_by_the_side_that_needs_more(tmp_path, place, size):
+    found = cut(pasted(tmp_path, place), 1, 1)
+    drawn_size = Image.open(io.BytesIO(found.png)).size
+    assert drawn_size == pytest.approx(size, abs=2)
+
+
+def test_text_of_a_layer_that_is_off_is_text(tmp_path):
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    off = doc.add_ocg("hidden", on=False)
+    page.insert_image(pymupdf.Rect(45, 300, 545, 436), stream=drawn(), keep_proportion=False)
+    page.insert_text((100, 350), "986", oc=off)
+    doc.save(tmp_path / "l.pdf")
+    assert page_pictures(tmp_path / "l.pdf", 1)[0].refused == "image_has_text"
+
+
+@pytest.mark.parametrize("share, refused_as", [
+    (0.03, "image_size_out_of_range"), (0.07, None), (0.58, None), (0.62, "image_size_out_of_range"),
+])
+def test_the_share_of_the_page_a_table_covers(tmp_path, share, refused_as):
+    height = share * 595 * 842 / 500
+    report = pasted(tmp_path, (45, 100, 545, 100 + height))
+    assert page_pictures(report, 1)[0].refused == refused_as
+
+
+def test_the_picture_cut_is_the_one_asked(tmp_path):
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    tables = (drawn(table=BALANCE), drawn(table=YIELDS))
+    places = (pymupdf.Rect(45, 80, 545, 216), pymupdf.Rect(45, 500, 545, 636))
+    for place, data in zip(places, tables, strict=True):
+        page.insert_image(place, stream=data, keep_proportion=False)
+    doc.save(tmp_path / "two.pdf")
+    found = [cut(tmp_path / "two.pdf", 1, n) for n in (1, 2)]
+    for one, place in zip(found, places, strict=True):
+        shown = Image.open(io.BytesIO(one.png)).convert("L")
+        assert one.picture.box == pytest.approx(tuple(place), abs=0.1)
+        assert distance(shown, seen(tmp_path / "two.pdf", tuple(place), shown)) < 3
+    assert found[0].pixels_sha256 != found[1].pixels_sha256
+    assert found[0].picture_sha256 != found[1].picture_sha256
+
+
+def test_the_original_picture_is_known_wherever_and_however_it_is_placed(tmp_path):
+    one = cut(pasted(tmp_path, (45, 300, 545, 436), name="a.pdf"), 1, 1)
+    other = cut(pasted(tmp_path, (80, 100, 480, 209), name="b.pdf"), 1, 1)
+    assert one.pixels_sha256 != other.pixels_sha256 and one.picture_sha256 == other.picture_sha256
+    with pymupdf.open(tmp_path / "a.pdf") as doc:
+        doc.save(tmp_path / "again.pdf", garbage=4, deflate=True, clean=True)
+    assert cut(tmp_path / "again.pdf", 1, 1).picture_sha256 == one.picture_sha256
+
+
+def test_two_pictures_that_differ_in_their_mask_alone_are_two(tmp_path):
+    c = canvas.Canvas(str(tmp_path / "m.pdf"), pagesize=A4)
+    for y, wide in ((500, 100), (200, 180)):
+        ink = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+        ink.paste((0, 0, 0, 255), (10, 40, wide, 60))
+        data = io.BytesIO()
+        ink.save(data, "PNG")
+        data.seek(0)
+        c.drawImage(ImageReader(data), 45, y, 400, 200, mask="auto")
+    c.showPage()
+    c.save()
+    assert cut(tmp_path / "m.pdf", 1, 1).picture_sha256 != cut(tmp_path / "m.pdf", 1, 2).picture_sha256
 def test_a_turned_picture_is_cut_as_the_page_shows_it(tmp_path):
     report = pasted(tmp_path, (100, 100, 236, 600), rotate=90)
     found = cut(report, 1, 1)
@@ -259,6 +350,7 @@ def test_a_damaged_file_is_refused_and_leaves_nothing(tmp_path, capsys, content)
     out = tmp_path / "reader"
     code, said = command(tmp_path, capsys, report, "--page", 1, "--image", 1, "--out", out)
     assert code == 1 and said["error"] in {"pdf_unreadable", "page_out_of_range", "image_not_found"}
+    assert "not a PDF" in said["message"] or not content.startswith(b"\x89PNG")
     assert not out.exists()
 
 
@@ -266,9 +358,23 @@ def test_nothing_is_written_but_the_picture_in_the_folder_asked(tmp_path, capsys
     report = pasted(tmp_path, (45, 300, 545, 436))
     monkeypatch.chdir(tmp_path)
     before = set(tmp_path.rglob("*"))
-    assert command(tmp_path, capsys, report, "--page", 1, "--image", 1, "--out", "deep/reader")[0] == 0
+    code, said = command(tmp_path, capsys, report, "--page", 1, "--image", 1, "--out", "deep/reader")
+    assert code == 0
+    name = Path(said["folder"]).name
+    assert re.fullmatch(r"read-[0-9a-f]{16}", name)  # nothing of the company or of the figure
     assert {p.relative_to(tmp_path).as_posix() for p in set(tmp_path.rglob("*")) - before} == {
-        "deep", "deep/reader", "deep/reader/table.png"}
+        "deep", "deep/reader", f"deep/reader/{name}", f"deep/reader/{name}/table.png",
+        "data", "data/images", "data/images/cuts", f"data/images/cuts/{name}.json"}
+
+
+@pytest.mark.parametrize("target", ["there", "nowhere"])
+def test_a_link_given_as_the_place_is_refused(tmp_path, capsys, target):
+    report = pasted(tmp_path, (45, 300, 545, 436))
+    (tmp_path / "there").mkdir()
+    (tmp_path / "out").symlink_to(tmp_path / target)
+    code, said = command(tmp_path, capsys, report, "--page", 1, "--image", 1, "--out", tmp_path / "out")
+    assert (code, said["error"]) == (1, "image_folder_unusable")
+    assert not list((tmp_path / "there").iterdir()) and not (tmp_path / "nowhere").exists()
 
 
 @pytest.mark.parametrize("out", ["a-file", "a-file/below", "dangling"])

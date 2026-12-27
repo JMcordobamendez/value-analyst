@@ -1,93 +1,146 @@
+import hashlib
 import io
 import json
 import sys
+from pathlib import Path
 
 import pytest
+from image_support import BALANCE, YIELDS, Sheet, image_pdf
 
 from valor.cli import main
+from valor.imagereturn import MODELS
 
 GOOD = {"title": "Yields 2025", "unit_text": "", "columns": ["2025"],
         "rows": [{"label": "Net initial yield", "cells": ["3.75%"]}], "notes": []}
 
 
+class Desk:
+    """A data folder, a report with two pictures and the folders cut from it."""
+
+    def __init__(self, tmp_path, monkeypatch, capsys):
+        self.path, self.monkeypatch, self.capsys = tmp_path, monkeypatch, capsys
+        self.env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+        self.report = image_pdf(tmp_path / "r.pdf", [Sheet(table=BALANCE), Sheet(table=YIELDS)])
+
+    def cut(self, page=1) -> Path:
+        assert main(["image-table", str(self.report), "--page", str(page), "--image", "1", "--out",
+                     str(self.path / "readers")], env=self.env) == 0
+        return Path(json.loads(self.capsys.readouterr().out)["folder"])
+
+    def give(self, folder, text=None, model="opus"):
+        text = json.dumps(GOOD) if text is None else text
+        self.monkeypatch.setattr(sys, "stdin",
+                                 io.TextIOWrapper(io.BytesIO(text.encode()), encoding="utf-8"))
+        code = main(["image-return", "--copy", str(folder), "--model", model], env=self.env)
+        return code, json.loads(self.capsys.readouterr().out)
+
+    def refused(self, code, folder, text=None, model="opus"):
+        status, said = self.give(folder, text, model)
+        assert status == 1 and said["error"] == code, said
+
+
 @pytest.fixture
-def folder(tmp_path):
-    found = tmp_path / "reader"
-    found.mkdir()
-    (found / "table.png").write_bytes(b"\x89PNG not read here")
-    return found
+def desk(tmp_path, monkeypatch, capsys):
+    return Desk(tmp_path, monkeypatch, capsys)
 
 
-def give(monkeypatch, capsys, folder, text, model="opus"):
-    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(text.encode()), encoding="utf-8"))
-    code = main(["image-return", "--copy", str(folder), "--model", model],
-                env={"VALOR_DATA_DIR": str(folder.parent / "data"), "VALOR_OFFLINE": "1"})
-    return code, json.loads(capsys.readouterr().out)
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def test_a_return_is_saved_once_with_its_model(monkeypatch, capsys, folder):
-    code, said = give(monkeypatch, capsys, folder, json.dumps(GOOD))
+def test_a_return_is_saved_once_with_its_model_and_both_fingerprints(desk):
+    folder = desk.cut()
+    code, said = desk.give(folder)
     assert code == 0 and said["model"] == "opus"
     saved = json.loads((folder / "returned.json").read_text(encoding="utf-8"))
     assert saved["reading"] == GOOD and saved["model"] == "opus"
-    code, said = give(monkeypatch, capsys, folder, json.dumps(GOOD))
-    assert code == 1 and said["error"] == "image_already_returned"
+    assert saved["png_sha256"] == said["png_sha256"] == sha(folder / "table.png")
+    assert said["returned_sha256"] == sha(folder / "returned.json")
+    desk.refused("image_already_returned", folder)
 
 
-@pytest.mark.parametrize("text", ["not json", "{}", json.dumps({**GOOD, "extra": 1}),
-                                  f"```json\n{json.dumps(GOOD)}\n```"])
-def test_a_return_of_another_shape_is_not_saved(monkeypatch, capsys, folder, text):
-    code, said = give(monkeypatch, capsys, folder, text)
-    assert code == 1 and said["error"] == "image_reading_invalid"
+def test_an_answer_is_not_replaced_even_if_its_file_is_deleted(desk):
+    folder = desk.cut()
+    desk.give(folder)
+    (folder / "returned.json").unlink()
+    desk.refused("image_already_returned", folder, json.dumps({**GOOD, "title": "another"}))
     assert not (folder / "returned.json").exists()
 
 
-def test_a_folder_without_a_picture_takes_no_return(monkeypatch, capsys, tmp_path):
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    code, said = give(monkeypatch, capsys, empty, json.dumps(GOOD))
-    assert code == 1 and said["error"] == "image_return_not_a_folder"
+def test_a_picture_is_read_once_by_each_model_whatever_the_folder(desk):
+    first, second, third = desk.cut(), desk.cut(), desk.cut()
+    assert desk.give(first)[0] == 0
+    desk.refused("image_already_returned", second)  # the same model again: a second try
+    assert desk.give(second, model="sonnet")[0] == 0
+    desk.refused("image_already_returned", third, model="sonnet")  # and no third reader
+    assert desk.give(desk.cut(page=2))[0] == 0  # another picture
+
+
+def test_the_same_original_picture_placed_otherwise_is_the_same_try(desk):
+    desk.give(desk.cut())
+    desk.report = image_pdf(desk.path / "s.pdf", [Sheet(table=BALANCE, width=420, at=(80, 200))])
+    desk.refused("image_already_returned", desk.cut())
+
+
+@pytest.mark.parametrize("text", ["not json", "", f"```json\n{json.dumps(GOOD)}\n```", "[" * 100_000])
+def test_what_is_no_json_at_all_may_be_sent_again(desk, text):
+    folder = desk.cut()
+    desk.refused("image_reading_invalid", folder, text)
+    assert desk.give(folder)[0] == 0
 
 
 @pytest.mark.parametrize("text", [
+    "{}", "[]", json.dumps({**GOOD, "extra": 1}),
     json.dumps(GOOD)[:-1] + ', "rows": []}',  # the second would silently win
     json.dumps(GOOD).replace('"cells": ["3.75%"]', '"cells": ["3.74%"], "cells": ["3.75%"]'),
     json.dumps(GOOD).replace("Yields 2025", "\\ud800"),
-    "[" * 100_000,
 ])
-def test_a_return_that_would_have_to_be_repaired_is_not_saved(monkeypatch, capsys, folder, text):
-    code, said = give(monkeypatch, capsys, folder, text)
-    assert code == 1 and said["error"] == "image_reading_invalid"
+def test_an_answer_that_is_read_and_refused_was_the_try(desk, text):
+    folder = desk.cut()
+    desk.refused("image_reading_invalid", folder, text)
+    assert [p.name for p in folder.iterdir()] == ["table.png"]
+    desk.refused("image_already_returned", folder)
+    desk.refused("image_already_returned", desk.cut())
+
+
+@pytest.mark.parametrize("content", [b"", b"\x89PNG another", None])
+def test_a_picture_changed_since_the_cut_takes_no_return(desk, content):
+    folder = desk.cut()
+    picture = folder / "table.png"
+    picture.write_bytes(picture.read_bytes() + b"\0" if content is None else content)
+    desk.refused("image_picture_changed", folder)
+    assert not (folder / "returned.json").exists()
+
+
+def test_a_link_in_the_place_of_the_return_writes_nothing_elsewhere(desk):
+    folder = desk.cut()
+    (folder / "returned.json").symlink_to(desk.path / "elsewhere.json")
+    desk.refused("image_already_returned", folder)
+    assert not (desk.path / "elsewhere.json").exists()
+
+
+@pytest.mark.parametrize("model", ["haiku", "fable", "Opus"])
+def test_only_the_two_models_read(desk, model):
+    assert MODELS == ("sonnet", "opus")
+    folder = desk.cut()
+    desk.refused("usage", folder, model=model)
     assert [p.name for p in folder.iterdir()] == ["table.png"]
 
 
-def test_a_second_answer_leaves_the_first_as_it_was(monkeypatch, capsys, folder):
-    give(monkeypatch, capsys, folder, json.dumps(GOOD))
-    first = (folder / "returned.json").read_bytes()
-    give(monkeypatch, capsys, folder, json.dumps({**GOOD, "title": "another"}), model="sonnet")
-    assert (folder / "returned.json").read_bytes() == first
-
-
-def test_a_link_in_the_place_of_the_return_writes_nothing_elsewhere(monkeypatch, capsys, folder):
-    (folder / "returned.json").symlink_to(folder.parent / "elsewhere.json")
-    code, said = give(monkeypatch, capsys, folder, json.dumps(GOOD))
-    assert code == 1 and said["error"] == "image_already_returned"
-    assert not (folder.parent / "elsewhere.json").exists()
-
-
-def test_only_the_two_models_read(monkeypatch, capsys, folder):
-    code, said = give(monkeypatch, capsys, folder, json.dumps(GOOD), model="haiku")
-    assert code == 1 and said["error"] == "usage"
-    assert [p.name for p in folder.iterdir()] == ["table.png"]
-
-
-@pytest.mark.parametrize("name", ["a-file", "with-more"])
-def test_a_folder_that_is_not_a_readers_takes_no_return(monkeypatch, capsys, folder, name):
-    where = folder.parent / name
-    if name == "a-file":
+@pytest.mark.parametrize("how", ["empty", "a-file", "with-more", "copied", "made-by-hand"])
+def test_a_folder_the_engine_did_not_make_takes_no_return(desk, how):
+    folder = desk.cut()
+    where = desk.path / how / folder.name
+    where.parent.mkdir()
+    if how == "empty":
+        where.mkdir()
+    elif how == "a-file":
         where.write_text("x")
-    else:
-        folder.rename(where)
-        (where / "report.pdf").write_bytes(b"%PDF")
-    code, said = give(monkeypatch, capsys, where, json.dumps(GOOD))
-    assert code == 1 and said["error"] == "image_return_not_a_folder"
+    elif how == "with-more":
+        (folder / "report.pdf").write_bytes(b"%PDF")
+        where = folder
+    else:  # the right picture in a folder of another place or name
+        where = where if how == "copied" else desk.path / "made-by-hand" / "reader"
+        where.mkdir()
+        (where / "table.png").write_bytes((folder / "table.png").read_bytes())
+    desk.refused("image_return_not_a_folder", where)
