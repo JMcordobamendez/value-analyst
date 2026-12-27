@@ -88,10 +88,35 @@ _SYMBOLS = {"US$": {"USD"}, "HK$": {"HKD"}, "CA$": {"CAD"}, "C$": {"CAD"}, "AU$"
 _CODES = ("EUR USD GBP CHF SEK NOK DKK ISK JPY CNY CNH RMB HKD CAD AUD NZD SGD BRL MXN ARS CLP COP ZAR INR "
           "KRW TWD PLN CZK HUF RON TRY ILS").split()
 _PREFIXED = "|".join(re.escape(s) for s in _SYMBOLS if s[0].isalpha())
-_MARK = (rf"(?:(?<![A-Za-z])(?:{_PREFIXED}|(?:{'|'.join(_CODES)})(?![A-Za-z]))|[$€£¥])")
+# the currencies a report may name in words, the longer names first
+_WORDS = tuple((re.compile(pattern, re.I), currencies) for pattern, currencies in (
+    (r"(?:US|U\.S\.) dollars?|d[óo]lar(?:es)? (?:estadounidenses?|americanos?)", {"USD"}),
+    (r"hong kong dollars?|d[óo]lar(?:es)? de hong kong", {"HKD"}),
+    (r"canadian dollars?|d[óo]lar(?:es)? canadienses?", {"CAD"}),
+    (r"australian dollars?|d[óo]lar(?:es)? australianos?", {"AUD"}),
+    (r"new zealand dollars?|d[óo]lar(?:es)? neozelandeses", {"NZD"}),
+    (r"singapore dollars?|d[óo]lar(?:es)? de singapur", {"SGD"}),
+    (r"dollars?|d[óo]lar(?:es)?", _DOLLARS),
+    (r"pounds?(?: sterling)?|libras?(?: esterlinas?)?|sterling", {"GBP"}),
+    (r"swiss francs?|francos? suizos?|francs?|francos?", {"CHF"}),
+    (r"euros?", {"EUR"}),
+    (r"swedish kron(?:or|a)|coronas? suecas?|kronor", {"SEK"}),
+    (r"norwegian kron(?:er|e)|coronas? noruegas?", {"NOK"}),
+    (r"danish kron(?:er|e)|coronas? danesas?", {"DKK"}),
+    (r"kron(?:er|e)|coronas?", {"NOK", "DKK", "SEK", "ISK", "CZK"}),
+    (r"yen(?:es)?", {"JPY"}),
+    (r"yuan(?:es)?|renminbi", _YUAN),
+    (r"pesos? (?:mexicanos?|argentinos?|chilenos?|colombianos?)", {"MXN", "ARS", "CLP", "COP"}),
+    (r"rupees?|rupias?", {"INR"}),
+    (r"zloty|zlotys|zlotis?", {"PLN"})))
+_MARK = (rf"(?:(?<![A-Za-z])(?:{_PREFIXED}|(?:{'|'.join(_CODES)})(?![A-Za-z]))|[$€£¥]"
+         rf"|(?<![\w$])(?i:{'|'.join(word.pattern for word, _ in _WORDS)})(?!\w))")
 _A_MARK = re.compile(_MARK)
-_MARK_BEFORE = re.compile(rf"({_MARK})\)?\s*[:=]?\s*$")
-_MARK_AFTER = re.compile(rf"\s*\)?\s*\(?({_MARK})(?!\s*\d)")  # before a figure it is that one's
+# what may stand between a figure and its currency: «400 millones de dólares», «USD m 400»
+_SCALE = (r"(?:(?i:millones|mill[óo]n|miles|millions?|thousands?|billions?|mn|bn|m|k)(?![A-Za-z])\.?"
+          r"\s*(?:(?i:de|of)(?![A-Za-z])\s*)?)?")
+_MARK_BEFORE = re.compile(rf"({_MARK})\)?\s*[:=]?\s*{_SCALE}$")
+_MARK_AFTER = re.compile(rf"\s*{_SCALE}\)?\s*\(?({_MARK})(?!\)?\s*\d)")  # before a figure it is that one's
 VALUE_IN_USE = re.compile(r"(?i)\b(?:value[- ]in[- ]use|valor en uso|nutzungswert|valeur d'utilité|"
                           r"valore d'uso)\b")
 
@@ -265,32 +290,39 @@ def _factors(figures: Mapping[str, Part]) -> tuple[str, ...]:
 
 
 def _is_of(mark: str, currency: str) -> bool:
-    return currency in _SYMBOLS.get(mark, _YUAN if mark in ("RMB", *_YUAN) else {mark})
+    if mark in _SYMBOLS:
+        return currency in _SYMBOLS[mark]
+    if mark in _CODES:
+        return currency in (_YUAN if mark in ("RMB", *_YUAN) else {mark})
+    return currency in next(of for word, of in _WORDS if word.fullmatch(mark))
 
 
-def _price_in_another_currency(figures: Mapping[str, Part], held: Mapping[int, Sequence[str]],
-                               marks: Mapping, currency: str) -> str | None:
-    """The code or symbol by the quoted price that is not of ``currency``, or ``None``. The mark beside the
-    figure decides; with none there, those of the quotation; and then those of the other quotations of its
-    page that print no figure, a header. A page that names another currency elsewhere says nothing.
+def _in_another_currency(role: str, figures: Mapping[str, Part], held: Mapping[int, Sequence[str]],
+                         marks: Mapping, currency: str) -> str | None:
+    """The code, symbol or name of a currency other than ``currency`` that the quotations give the figure of
+    ``role``, or ``None``. A mark of the figure's own, beside it, decides. With none, every currency of its
+    quotation has to be ``currency``: of several, nothing says which is the figure's. With none in it, the
+    same of the other quotations of its page that print no figure, a header. A page that names another
+    currency elsewhere says nothing.
 
     Known limit: a currency named only in a passage that is not quoted is not seen."""
-    price = figures["price"]
-    beside_ours = False
-    for folded, start, end in _runs(price, held[price.page], marks[price.page]):
+    figure = figures[role]
+    of_ours = False
+    for folded, start, end in _runs(figure, held[figure.page], marks[figure.page]):
         before, after = _MARK_BEFORE.search(folded, 0, start), _MARK_AFTER.match(folded, end)
         beside = [m[1] for m in (before, after) if m]
-        found = beside or _A_MARK.findall(folded)
-        if found and not any(_is_of(mark, currency) for mark in found):
-            return found[0]
-        beside_ours = beside_ours or bool(beside)
-    if beside_ours:
+        if beside:
+            if not any(_is_of(mark, currency) for mark in beside):
+                return beside[0]
+        elif other := [mark for mark in _A_MARK.findall(folded) if not _is_of(mark, currency)]:
+            return other[0]
+        of_ours = of_ours or bool(beside) or bool(_A_MARK.search(folded))
+    if of_ours:
         return None
-    others = [p for p in figures.values() if p.page == price.page]
-    headers = [mark for quote in held[price.page]
-               if not any(any(_runs(p, [quote], marks[p.page])) for p in others)
-               for mark in _A_MARK.findall(fold(quote))]
-    return headers[0] if headers and not any(_is_of(mark, currency) for mark in headers) else None
+    others = [p for p in figures.values() if p.page == figure.page]
+    return next((mark for quote in held[figure.page]
+                 if not any(any(_runs(p, [quote], marks[p.page])) for p in others)
+                 for mark in _A_MARK.findall(fold(quote)) if not _is_of(mark, currency)), None)
 
 
 def agree(found: Decimal, figures: Mapping[str, Part], roles: Sequence[str], printed: str) -> bool:
@@ -1186,11 +1218,12 @@ def add_group_part(
                                                  marks[figures["price"].page])):
             raise _usage("the quotation prints the price in pence: --price <N>@<page>:pence, with "
                          "--currency GBP")
-        if price is not None and (other := _price_in_another_currency(figures, held_on, marks, currency)):
-            raise PartError("group_part_price_currency",
-                            f"the quotation of the price says {other!r} and the record is in {currency}: "
-                            "give --currency <code> of the price; if the mark is of another figure, quote "
-                            "the price with its own")
+        for role in ("price", "value"):  # --carrying is of the books; a count has no currency
+            if role in figures and (other := _in_another_currency(role, figures, held_on, marks, currency)):
+                raise PartError("group_part_price_currency",
+                                f"the quotation of --{role} says {other!r} and the record is in {currency}: "
+                                f"give --currency <code> of the --{role}; if the mark is of another figure, "
+                                "quote the figure with its own beside it")
         if definition is not None:
             with _as_a_part():
                 _check_definition(definition, quotes, [p.figure for p in figures.values()])

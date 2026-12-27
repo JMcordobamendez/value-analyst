@@ -304,8 +304,9 @@ def test_a_header_quoted_apart_says_the_currency_too(store, tmp_path):
     (f"Closing price {CLOSE} CHF", "20.00", "CHF"), (f"Closing price {CLOSE} €", "20.00", None),
     (f"Closing price {CLOSE} EUR", "20.00 (USD 23.40)", None),
     (f"Closing price {CLOSE} €", "20.00 (USD 23.40)", None),
-    (f"Closing price in EUR, not USD, {CLOSE}", "20.00", None),
-    (f"Closing price in EUR {CLOSE} per share", "20.00 (USD 23.40)", None)])
+    (f"Closing price {CLOSE} in millions of euros", "20.00", None),
+    (f"Closing price {CLOSE} US dollars", "20.00", "USD"), (f"Closing price {CLOSE}", "20.00 euros", None),
+    (f"Closing price {CLOSE} in Hong Kong dollars", "20.00", "HKD")])
 def test_a_price_in_the_currency_of_the_record_is_taken(store, tmp_path, label, figure, currency):
     priced(store, tmp_path, (label, figure), currency=currency)
 
@@ -426,3 +427,41 @@ def test_a_part_that_only_fits_with_the_subsidiary_counted_gets_a_closing_line()
     silent = block_of([OWN, FILIAL, stake], signs={"ifrs-full:NoncurrentFinancialAssets": "300000"},
                       sub_signs=LOAN)
     assert silent["crowded"] == []
+
+
+@pytest.mark.parametrize(("label", "figure", "price"), [
+    (f"Closing price {CLOSE}", "23.50 USD 20.00 EUR", "23.50"),
+    (f"Closing price {CLOSE}", "(USD) 23.50 (EUR) 20.00", "23.50"),
+    (f"Closing price {CLOSE} in US dollars", "23.50", "23.50"),
+    (f"Closing price {CLOSE} en dólares", "23.50", "23.50"),
+    (f"Closing price {CLOSE} in pounds sterling", "23.50", "23.50"),
+    (f"Closing price in EUR, not USD, {CLOSE}", "20.00", "20.00"),
+    (f"Closing price in EUR {CLOSE} per share", "20.00 (USD 23.40)", "20.00")])
+def test_several_currencies_or_one_in_words_do_not_pass_as_euros(store, tmp_path, label, figure, price):
+    refused_for_currency(store, tmp_path, (label, figure), price=price)
+
+
+@pytest.mark.parametrize("figure", ["23.50 USD 20.00 EUR", "(USD) 23.50 (EUR) 20.00"])
+def test_of_two_columns_the_one_of_the_record_is_taken(store, tmp_path, figure):
+    priced(store, tmp_path, (f"Closing price {CLOSE}", figure))
+
+
+def valued_at(store, tmp_path, label, figure, value, **more):
+    rows = [(label, figure), ("Stake carrying amount in EUR", "150")]
+    pdf = make_pdf(tmp_path / "value.pdf", [page("Value", (NONE_LENDS, None), *rows)])
+    return add(store, pdf, name="Participada", held="associate", method="market", value=value, carrying="150",
+               quotes=[" ".join(row) for row in rows], **more)
+
+
+@pytest.mark.parametrize(("label", "figure", "value"), [
+    (f"Stake value {CLOSE}", "$300,000", "300,000"), (f"Stake value {CLOSE} in US dollars", "400", "400"),
+    (f"Stake value {CLOSE}", "400 millones de dólares", "400")])
+def test_a_value_in_another_currency_is_refused_as_a_price_is(store, tmp_path, label, figure, value):
+    with pytest.raises(parts.PartError) as caught:
+        valued_at(store, tmp_path, label, figure, value)
+    assert caught.value.code == "group_part_price_currency", str(caught.value)
+    assert "--value" in str(caught.value)
+
+
+def test_a_value_with_its_currency_is_taken(store, tmp_path):
+    valued_at(store, tmp_path, f"Stake value {CLOSE}", "$300,000", "300,000", currency="USD")
