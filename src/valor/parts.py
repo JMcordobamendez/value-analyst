@@ -289,7 +289,8 @@ def _figure(role: str, text: str, page: int | None, scale: str | None) -> Part:
             check_typed(part.figure, option)
         except PageQuoteError as exc:
             raise PartError(exc.code, str(exc)) from exc
-    if _number(part) <= 0:
+    # no shares in treasury is a figure the report may print: recorded as such, with its passage
+    if _number(part) <= 0 and not (role == "treasury" and _number(part) == 0):
         raise _usage(f"{option} is more than 0")
     if role in COUNTS and amount(role, part) % 1:
         raise _usage(f"{option} is a whole number of shares, and {text} is not")
@@ -304,7 +305,7 @@ def _check_counts(texts: Mapping[str, str | None], figures: Mapping[str, Part], 
     if scale in (None, "units") and all(p.scale in (None, "units", "pence") for p in figures.values()):
         return
     for role in COUNTS:
-        if role in figures and ":" not in texts[role] and _number(figures[role]) < SHORT_COUNT:
+        if role in figures and ":" not in texts[role] and 0 < _number(figures[role]) < SHORT_COUNT:
             figure, page = figures[role].figure, figures[role].page
             raise _usage(f"--{role} {figure} is a count in units unless it says otherwise, and the record "
                          f"has figures under a scale: say its own, {figure}@{page}:thousands or "

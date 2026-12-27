@@ -448,6 +448,8 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             "own_price": None if own is None else own["amounts"].get("price"),
             "own_currency": None if own is None else own["currency"],
             "own_other_class": bool(own and own.get("other_class")),
+            # shares with no count of those in treasury: they count in the market value as if there were none
+            "no_treasury": bool(own and "shares" in own["amounts"] and "treasury" not in own["amounts"]),
             "outside": [e["name"] for e in consolidated],
             "left": _left(g, y, valued, signs, theirs),
             "maybe_theirs": _maybe_theirs(valued, theirs, y),

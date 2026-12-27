@@ -851,6 +851,8 @@ ASSOCIATES_UNREAD = ("No se ha leído cuánto suman las participaciones por pues
                      "cuánto queda de ellas dentro del resto.")
 ASSOCIATES_LINE = ("Las partes asociadas se restan del precio; su resultado puede seguir en el resultado de "
                    "explotación del resto, si las cuentas lo incluyen en él.")
+NO_TREASURY = ("No se han anotado las acciones propias: la capitalización las cuenta como las demás. Si las "
+               "hay, sería menor.")
 # What would be read as Markdown, as a column of the table, as a mark or a citation of the note, or as the
 # place of the years in a footnote
 _NOT_IN_A_NAME = str.maketrans("[]<>⟦⟧{}|", "()‹›()()/")
@@ -1073,6 +1075,8 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
                      "de acción.")
     if block["own_other_class"]:
         lines.append("La capitalización de la sociedad usa el precio de otra clase de acción.")
+    if block.get("no_treasury"):
+        lines.append(NO_TREASURY)
     if block.get("unchecked"):
         lines.append(f"En {_listed(block['unchecked'])} no hay un número de acciones cotejado con "
                      "otros nombres de la página: queda sin comprobar que las cifras copiadas sean suyas y "

@@ -65,7 +65,8 @@ The `limite.financiera_cautiva` of the note says the same: `none` goes with `no_
   price may tell another date, an average or «at the date of exercise» (`group_part_date_not_close`). If one
   row gives the price of two dates, quote the figure alone, add a second `--quote` with the header that
   names the close, and say in `--reason` which column is the close. The engine cannot tell the columns.
-- `--treasury`: the own shares, taken off `--shares`.
+- `--treasury`: the own shares, taken off `--shares`. When the report says there are none, `--treasury 0`
+  with the passage that prints the 0. Without `--treasury` a closing line says that they were not recorded.
 - A company with several classes of shares prints its market value: `--value <N>` instead of `--shares`,
   `--treasury` and `--price`.
 - A price in pence is `<N>@<page>:pence` with `--currency GBP`. A price or a `--value` in another currency

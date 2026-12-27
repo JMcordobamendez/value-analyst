@@ -221,3 +221,27 @@ def test_a_line_with_its_figure_is(line, more, signs):
     stake = part("Cartera", m(80), carrying=m(80), ident=3, line=line)
     block = block_of([OWN, stake], group=group_grid(marketable_current=80, **AMPLE, **more), signs=signs)
     assert block["rows"]["paid"]["value"] == m(980)
+
+
+# ---- 4. treasury shares -----------------------------------------------------------------------
+
+
+def own_record(**amounts):
+    return part("Grupo", m(800), own=True, ident=1, amounts={"shares": "80000000", "price": "10"} | amounts)
+
+
+def test_with_no_treasury_recorded_the_block_says_so():
+    assert block_of([own_record(), FILIAL])["no_treasury"] is True
+    assert block_of([own_record(treasury="0"), FILIAL])["no_treasury"] is False
+    assert block_of([OWN, FILIAL])["no_treasury"] is False  # a printed value, no shares
+
+
+def test_a_treasury_of_zero_is_recorded_with_its_passage(store, tmp_path):
+    pdf = make_pdf(tmp_path / "own.pdf", [page(
+        "Shares", (NONE_LENDS, None), (f"Shares issued {CLOSE}", "80,000,000"),
+        (f"Treasury shares held {CLOSE}", "0"), (f"Share price {CLOSE}", "10.00"))])
+    row = add(store, pdf, own=True, name="Grupo", method="market", shares="80,000,000", treasury="0",
+              price="10.00",
+              quotes=[f"Shares issued {CLOSE} 80,000,000", f"Treasury shares held {CLOSE} 0",
+                      f"Share price {CLOSE} 10.00"])
+    assert row.value == Decimal(m(800)) and row.as_entry()["amounts"]["treasury"] == "0"
