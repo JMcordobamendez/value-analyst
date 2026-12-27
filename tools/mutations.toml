@@ -46574,3 +46574,19 @@ old = "if expense is not None and base > expense:"
 new = "if expense is not None and base != expense:"
 tests = ["tests/test_insurer_filed.py"]
 note = "no net ratio over a denominator below zero"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = "    _refuse_financial_by_pdf(company, header, source)\n"
+new = ""
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "an insurer is never imported from a PDF (A)"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = "if kinds.spec(kind.kind).pending_code or kinds.pending(kind.candidate):"
+new = "if False:"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a stored financial company is refused whatever its pages say (A)"

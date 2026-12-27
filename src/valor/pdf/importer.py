@@ -26,7 +26,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from valor import realestate, stakes
+from valor import kinds, realestate, stakes
 from valor.identifiers import is_isin
 from valor.model import Fact, Flag, Source, Status
 from valor.overrides import overrides_for
@@ -262,6 +262,34 @@ def _header_of(row: PdfReport) -> ReportHeader | None:
         return None  # assemble quarantines every candidate of a header that does not parse
 
 
+# spec of insurers, A: an insurer is analysed from its ESEF filing only. A short closed list of labels, lower
+# case and with single spaces; it is looked for on the pages of the statements, never on the notes.
+INSURER_LABELS = (
+    "pasivos por contratos de seguro", "resultado del servicio de seguro",
+    "insurance service result", "insurance contract liabilities", "insurance contracts liabilities",
+    "liabilities under insurance contracts",
+    "résultat des activités d'assurance", "passifs liés à des contrats d'assurance",
+    "versicherungstechnisches ergebnis", "verbindlichkeiten aus versicherungsverträgen")
+
+
+def _refuse_financial_by_pdf(company: Company, header: ReportHeader, source: Path) -> None:
+    """A bank or an insurer is not imported as a PDF: a stored company of a financial kind, or a report
+    whose statement pages carry the label of an insurer's account or balance sheet."""
+    kind = realestate.kind_in(company)
+    if kinds.spec(kind.kind).pending_code or kinds.pending(kind.candidate):  # only a financial kind has one
+        raise PdfImportError("financial_company_not_by_pdf",
+                             f"{company.company_id} is a bank or an insurer: its figures come from its "
+                             "ESEF filing, not from a PDF")
+    pages = _text_layer(source)[0].split("\f")
+    for number in sorted({s.pdf_page for s in header.statements.values()}):
+        page = pages[number - 1] if number <= len(pages) else ""
+        text = " ".join(page.lower().replace("\u2019", "'").split())
+        if found := next((label for label in INSURER_LABELS if label in text), None):
+            raise PdfImportError("financial_company_not_by_pdf",
+                                 f'PDF page {number} of the statements says "{found}": an insurer is '
+                                 "analysed from its ESEF filing only, never from a PDF")
+
+
 def _pages_of_the_pdf(pdf: Path, header: ReportHeader) -> None:
     """The pages the header cites besides its statements' (a scale note, a change of currency) must be
     pages of the PDF (final review, A5): a citation of no page vouches for nothing."""
@@ -471,6 +499,7 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
     if choice is not None and not new and (company.detail or {}).get("source") != Source.PDF.value:
         raise PdfImportError("usage", f"{company.company_id} was fetched: its kind is answered with "
                                       "`valor fetch <company> --kind ...`")
+    _refuse_financial_by_pdf(company, header, source)
     notes = []
     if not new:
         notes.append(f"the report goes to {company.company_id} ({company.name}), the stored company of "
