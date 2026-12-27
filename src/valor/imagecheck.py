@@ -269,12 +269,86 @@ def _above(reading: Reading, at: int, fiscal_year: int) -> list[str]:
     return found
 
 
-def names_of_figure(reading: Reading, asked: Asked, fiscal_year: int) -> list[str]:
-    """What the table says the figure is: its row, the heading of its block and its column."""
-    row, column = asked.cell
-    at = _row(reading, row)
-    over = _above(reading, at, fiscal_year)
-    return [reading.rows[at].label, *over, reading.columns[_column(reading, column)]]
+def _block(reading: Reading, at: int, fiscal_year: int) -> list[str]:
+    """Every heading that may say what a row is: the rows with no number in any cell above it (a heading may
+    carry the unit in them), up to the stack that holds a year or a date. That one is taken whole: what heads
+    the date heads the block."""
+    found, dated = [], False
+    for row in reversed(reading.rows[:at]):
+        if any(figure(c).run for c in row.cells):
+            if dated:
+                break
+            continue
+        found.append(row.label)
+        dated = dated or _dated(row.label, fiscal_year)
+    return found
+
+
+def _words(text: str) -> str:
+    """A name as its words are looked for: no case, accents or punctuation, and «100 %» as «100%»."""
+    said = unicodedata.normalize("NFKD", fold(text)).casefold()
+    said = "".join(c for c in said if not unicodedata.combining(c))
+    said = re.sub(r"[^\w%]+", " ", re.sub(r"[&/+]", " and ", said))  # «NIY & topped-up» is a list
+    return " ".join(re.sub(r"(?<=\d) (?=%)", "", said).split())
+
+
+def _pattern(term: str) -> str:
+    stem = term.endswith("*")
+    return r"(?<![\w])" + re.escape(term.rstrip("*")) + (r"\w*" if stem else r"(?![\w])")
+
+
+def _said(terms: Sequence[str], text: str) -> str | None:
+    return next((t for t in terms if re.search(_pattern(t), text)), None)
+
+
+def _lists_it_too(text: str, needs: Sequence[Sequence[str]], siblings: Sequence[str]) -> bool:
+    """Whether a title names the figure itself besides its sibling: what is left without «topped up net
+    initial yield» (or «net initial yield, topped up») still names it. «… and topped up» joins two."""
+    names = [need for group in needs for need in group]
+    # «topped up niy» first: in «niy, topped up niy» the first «niy» stays
+    for pairs in (((o, n) for o in siblings for n in names), ((n, o) for n in names for o in siblings)):
+        for one, two in pairs:
+            text = re.sub(_pattern(one) + r"(?: epra)? " + _pattern(two), " ", text)
+    return all(_said(group, text) for group in needs)
+
+
+def check_names(readings: Sequence[Reading], asked: Asked, fiscal_year: int, measure: str,
+                needs: Sequence[Sequence[str]], refuses: Sequence[str], title_refuses: Sequence[str],
+                siblings: Sequence[str]) -> None:
+    """Nothing the table says of the figure makes it another one: its row, the headings of its block, its
+    column, and the title and unit of the table, in both readings."""
+    for reading in readings:
+        row, column = asked.cell
+        at = _row(reading, row)
+        names = [reading.rows[at].label, *_block(reading, at, fiscal_year),
+                 reading.columns[_column(reading, column)]]
+        for name in names:
+            if word := _said(refuses, _words(name)):
+                raise ImageError("image_row_refused", f"{measure} is never a {word!r} figure, and the table "
+                                 f"says {name!r} of this cell: another cell is not tried until one passes")
+        for text in (reading.title, reading.unit_text):
+            said = _words(text)
+            word = _said(title_refuses, said)
+            if word is None and not _lists_it_too(said, needs, siblings):
+                word = _said(siblings, said)
+            if word:
+                raise ImageError("image_row_refused", f"{measure} is never a {word!r} figure, and the table "
+                                 f"is headed {text!r}: another cell is not tried until one passes")
+
+
+def check_needs(readings: Sequence[Reading], asked: Asked, measure: str,
+                needs: Sequence[Sequence[str]]) -> None:
+    """The row or the column of the figure says what the measure is, in both readings: the arithmetic proves
+    that the cell exists and the sums hold, never that it is that figure."""
+    for reading in readings:
+        row, column = asked.cell
+        names = [reading.rows[_row(reading, row)].label, reading.columns[_column(reading, column)]]
+        missing = [group for group in needs if not any(_said(group, _words(n)) for n in names)]
+        if missing:
+            wanted = "; and none of ".join(", ".join(repr(t.rstrip("*")) for t in g) for g in missing)
+            raise ImageError("image_row_refused", f"{measure}: neither the row nor the column of "
+                             f"{names[0]!r} | {names[1]!r} says any of {wanted}. It may be another figure: "
+                             "another cell is not tried until one passes, the figure stays a gap")
 
 
 def _days_and_months(said: str) -> list[tuple[int | None, int]]:

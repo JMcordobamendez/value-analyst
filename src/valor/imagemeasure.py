@@ -134,12 +134,8 @@ def judge(measure: printed.MeasureDef, one: imageread.Reading, two: imageread.Re
     """Every gate that needs only the two readings, the names and the accounts: the one the record passes
     and the one it is checked against again."""
     imageread.compare(one, two, imagecheck.cells_of(want))
-    said = [fold(name).casefold().replace("-", " ") for reading in (one, two)
-            for name in imagecheck.names_of_figure(reading, want, fiscal_year)]
-    for word in measure.image_refuses:
-        if any(word in name for name in said):
-            raise ImageError("image_row_refused", f"{measure.id} is never a {word!r} figure: "
-                             f"{want.cell[0]!r} | {want.cell[1]!r}")
+    imagecheck.check_names((one, two), want, fiscal_year, measure.id, measure.image_needs,
+                           measure.image_refuses, measure.image_title_refuses, measure.image_siblings)
     text = imageread.cell_at(one, *want.cell)
     if measure.unit == "fraction" and imageread.figure(text).negative:
         raise ImageError("image_figure_zero", "a zero or negative figure is not read in a picture")
@@ -156,6 +152,8 @@ def judge(measure: printed.MeasureDef, one: imageread.Reading, two: imageread.Re
     marks = [m for m in imageread.table_marks(one) if m in imageread.table_marks(two)]
     first, second = (imagecheck.judge(reading, want, marks=marks, typed=typed, scale=scale,
                                       fiscal_year=fiscal_year, tagged=tagged) for reading in (one, two))
+    # after every other gate, so each wrong figure keeps its own code
+    imagecheck.check_needs((one, two), want, measure.id, measure.image_needs)
     # a number one reader saw beside the sum and the other did not is left out all the same
     return replace(first, left_out=tuple(dict.fromkeys((*first.left_out, *second.left_out))))
 

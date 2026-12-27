@@ -118,7 +118,15 @@ class MeasureDef:
     as_of_close: bool = False  # --as-of is the close of the fiscal year
     groups: dict[str, str] = field(default_factory=dict)  # the group of a kind of company, in place of group
     image: bool = False  # it may be read in a picture (``imagemeasure``)
-    image_refuses: tuple[str, ...] = ()  # words of a row or column that make it another figure
+    # read in a picture, the arithmetic proves that a cell exists, never that it is the figure: its words do
+    image_needs: tuple[tuple[str, ...], ...] = ()  # one of each group in the row or the column of the cell
+    image_refuses: tuple[str, ...] = ()  # words of a row, column or heading that make it another figure
+    image_title_refuses: tuple[str, ...] = ()  # words of the title or the unit that do
+    image_siblings: tuple[str, ...] = ()  # other figures a title may list beside this one, not in its stead
+
+    def __post_init__(self) -> None:
+        if self.image and not (self.image_needs and all(self.image_needs)):
+            raise ValueError(f"measure {self.id}: image = true needs image_needs, the words of its cell")
 
 
 @dataclass(frozen=True)
