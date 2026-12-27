@@ -9,7 +9,8 @@ from test_notecheck import run
 from valor.tokens import allowed_spans
 
 NAMED = ("CET1", "AT1", "NIIF 9", "IFRS 9", "NIIF 17", "IFRS 17", "CRR3", "fase 1", "fase 2", "fase 3",
-         "Fase 3", "Pilar 1", "Pilar 2", "Pilar 3", "pilar 2", "KM1", "Tier 1", "Tier 2", "Solvencia II", "CR1", "LIQ1", "IRRBB1", "CC1", "Stage 3")
+         "Fase 3", "Pilar 1", "Pilar 2", "Pilar 3", "pilar 2", "KM1", "Tier 1", "Tier 2", "Solvencia II",
+         "CR1", "LIQ1", "IRRBB1", "CC1", "Stage 3")
 
 
 def flagged(text, kind="bank"):
