@@ -7070,129 +7070,112 @@ git commit -m "feat: the report of a bank"
 
 ## Task 10: What a bank's note may not say
 
-`check-note` rule 8, on the references a paragraph uses, never on its words (ruling 17).
+`check-note` rule 8. The rule is written and tested (`claude/banks-note-rule`, `src/valor/banknote.py`,
+`problems(text, visible, run, passages)`): this task only connects it, and gives the note of a bank its two
+judgements. Rows of the rule itself are on that branch.
+
+**Where to start.** On the commit of Task 9, with `claude/banks-note-rule` merged.
+
+**Shared with the insurers' plan** (their Task 14): `RULE_OF_KIND` and `_of_its_kind` are written with their
+words, so there is one call and not two. If theirs is merged, add `kinds.BANK: banknote` to the dictionary; if
+their `_wrong_kind` is there, keep it and leave the message of `judgements.py` alone.
 
 **Files:**
 - Modify: `plugin/skills/value-analyst/contract.toml`
-- Create: `src/valor/banknote.py`
+- Modify: `plugin/skills/value-analyst/references/research.md`
+- Modify: `src/valor/banknote.py`
 - Modify: `src/valor/judgements.py`
 - Modify: `src/valor/kinds.py`
 - Modify: `src/valor/notecheck.py`
-- Test (create): `tests/test_bank_note.py`
+- Test (create): `tests/test_bank_check_note.py`
+- Test (modify): `tests/test_kinds.py`
 - Test (modify): `tests/test_skill_real_estate.py`
 - Modify: `tools/mutations.toml` (rows `bank-10`)
 
 **Interfaces:**
-- Consumes: `notecheck.ANCHOR` matches, the offsets of the verified `[dato:]` markers, `judgements.CITED`,
-  `judgements.paragraph_bounds`, `breaks.events_for`, `run["judgements"]["basis_readings"]`, `run["kind"]`.
-- Produces: `banknote.check(text, run, anchors, passages, visible) -> list[Problem]` with codes
-  `figure_without_basis`, `price_without_rote`, `break_crossed`; `notecheck` code `metric_ruled_out`; judgement
-  keys `banca.provisiones` and `banca.depositos`; `KindSpec.judgement_keys` of the bank.
+- Consumes: `banknote.problems(text, visible, run, passages) -> list[judgements.Problem]`, `run["kind"]["kind"]`.
+- Produces: `notecheck.RULE_OF_KIND`, findings of rule 8 (`figure_without_basis`, `price_without_rote`,
+  `break_crossed`, `basis_mixed`, `period_mixed`) and `metric_ruled_out`; judgement keys `banca.provisiones` and
+  `banca.depositos`; `KindSpec.judgement_keys` of the bank.
+
+One line of `banknote.py` changes: the contract test reads every `add("...")` of a listed module as a finding
+code, and `conditions.add("insurer_inside")` made it ask for that code once `banknote.py` is listed.
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `tests/test_bank_note.py`:
+Create `tests/test_bank_check_note.py`:
 
 ```python
-"""Rule 8 of ``check-note``, one failing case for each thing a bank's note may not say, and its two
-judgements."""
+"""Rule 8 of a bank inside ``check-note``, and the two judgements of its note. The rule itself is tested
+in ``test_bank_note.py``."""
 
 from __future__ import annotations
 
-import pytest
+from test_bank_note import anchor, ref, run
 
-from valor.judgements import check as check_judgements
+from valor.judgements import KEYS
+from valor.kinds import SPECS
 from valor.notecheck import check_note
-from valor.references import _entry
 
 
-def cell(value, mark=""):
-    return {"value": value, "mark": mark}
+def eighth(text, run_):
+    return [f.code for f in check_note(text, run_).findings if f.rule == 8]
 
 
-def ref(label, kind, years):
-    return _entry(label, kind, "currency", "EUR", years, series=True)
+def test_check_note_applies_the_rule_of_a_bank():
+    text = f"La cifra fue {anchor('metric.bank_lcr')}."
+    assert eighth(text, run()) == ["figure_without_basis"]
 
 
-def run(kind="bank", **judgements):
-    refs = {
-        "metric.bank_rote": ref("ROTE", "pct", {"2025": cell("0.181")}),
-        "metric.bank_efficiency": ref("Eficiencia", "pct", {"2025": cell("0.362")}),
-        "metric.bank_cet1_ratio": ref("CET1", "pct", {"2024": cell("0.124"), "2025": cell("0.127")}),
-        "metric.roce": ref("ROCE", "pct", {"2025": {"value": None, "reason": "bank_rule"}}),
-    }
-    refs["market.price_book"] = _entry("P/VC", "times", "", "EUR", {"current": cell("1.5")}, series=False)
-    return {"references": refs, "kind": {"kind": kind}, **judgements}
+def test_a_company_that_is_no_bank_is_not_held_to_it():
+    text = f"La cifra fue {anchor('metric.bank_lcr')}."
+    assert eighth(text, {**run(), "kind": {"kind": "general"}}) == []
+    assert eighth(text, {**run(), "kind": None}) == []
 
 
-def anchor(run_, ref_id, year=None):
-    values = run_["references"][ref_id]["values"]
-    shown = values[year or "current"]["text"]
-    return f"<!--valor:{ref_id}{'@' + year if year else ''}-->{shown}<!--/valor-->"
-
-
-def found(text, run_):
-    return [(f.rule, f.code) for f in check_note(text, run_).findings if f.rule == 8]
-
-
-def test_a_figure_on_a_basis_quotes_it():
+def test_a_figure_ruled_out_is_told_apart_from_a_missing_one():
     r = run()
-    bare = f"La eficiencia fue {anchor(r, 'metric.bank_efficiency', '2025')}."
-    assert found(bare, r) == [(8, "figure_without_basis")]
-    quoted = bare + " «costes entre margen» [cita: doc, p. 3]"
-    assert found(quoted, r) == []
-    assert found(bare, run(kind="general")) == []
+    r["references"]["metric.ev_ebit"] = ref("EV/EBIT", "times",
+                                            {"2025": {"value": None, "mark": "", "reason": "bank_rule"}})
+    r["references"]["metric.roic"] = ref("ROIC", "pct",
+                                         {"2025": {"value": None, "mark": "", "reason": "not_tagged"}})
+    assert eighth(f"Fue {anchor('metric.ev_ebit')}.", r) == ["metric_ruled_out"]
+    assert [f.code for f in check_note(f"Fue {anchor('metric.roic')}.", r).findings
+            if f.rule == 2] == ["anchor_unknown"]
 
 
-def test_a_price_is_read_beside_the_return():
-    r = run()
-    alone = f"Se paga {anchor(r, 'market.price_book')} el valor tangible."
-    assert found(alone, r) == [(8, "price_without_rote")]
-    both = alone + f" Rinde {anchor(r, 'metric.bank_rote', '2025')}."
-    assert found(both, r) == []
-    assert found(alone + "\n\n" + f"Rinde {anchor(r, 'metric.bank_rote', '2025')}.", r) == [
-        (8, "price_without_rote")]
+def test_a_bank_has_two_judgements_with_their_own_words():
+    assert SPECS["bank"].judgement_keys == ("banca.provisiones", "banca.depositos")
+    assert KEYS["banca.provisiones"] == ("prudentes", "justas", "insuficientes", "no_lo_se")
+    assert KEYS["banca.depositos"] == ("estables", "mixtos", "volatiles", "no_lo_se")
 
 
-def test_two_years_across_a_break_are_not_compared():
-    r = run()
-    text = (f"El capital pasó de {anchor(r, 'metric.bank_cet1_ratio', '2024')} a "
-            f"{anchor(r, 'metric.bank_cet1_ratio', '2025')}. «reglas completas» [cita: doc, p. 3]")
-    assert found(text, r) == [(8, "break_crossed")]
+def test_a_judgement_of_a_bank_is_refused_to_another_company():
+    text = "[juicio: banca.depositos=estables; fuentes: x]"
+    codes = [f.code for f in check_note(text, {**run(), "kind": {"kind": "general"}}).findings]
+    assert "judgement_wrong_kind" in codes
+    assert "judgement_wrong_kind" not in [f.code for f in check_note(text, run()).findings]
+```
 
+Modify `tests/test_kinds.py`:
 
-def test_a_merger_cuts_every_total():
-    r = run(judgements={"basis_readings": [{"event": "perimeter", "first_fiscal_year": 2025}]})
-    r["references"]["metric.bank_rote"] = ref("ROTE", "pct", {"2024": cell("0.17"), "2025": cell("0.18")})
-    text = f"{anchor(r, 'metric.bank_rote', '2024')} y {anchor(r, 'metric.bank_rote', '2025')}."
-    assert found(text, r) == [(8, "break_crossed")]
-
-
-def test_a_figure_ruled_out_is_said_to_be_ruled_out():
-    text = "El ROCE fue <!--valor:metric.roce@2025-->9,0 %<!--/valor-->."
-    assert found(text, run()) == [(8, "metric_ruled_out")]
-
-
-@pytest.mark.parametrize(("key", "value", "ok"), [
-    ("banca.provisiones", "justas", True), ("banca.depositos", "mixtos", True),
-    ("banca.provisiones", "estables", False), ("banca.depositos", "favorable", False)])
-def test_the_two_judgements_of_a_bank_have_their_own_words(key, value, ok):
-    text = f"[juicio: {key}={value}; fuentes: doc]"
-    the_run = {"kind": {"kind": "bank"}, "documents": [{"id": "doc", "url": "https://a.example"}]}
-    problems = check_judgements(text, the_run, lambda at: True)[1]
-    assert [p.code for p in problems] == ([] if ok else ["judgement_unknown"])
-
-
-def test_a_judgement_of_a_bank_is_refused_in_another_note():
-    text = "[juicio: banca.depositos=estables; fuentes: doc]"
-    the_run = {"documents": [{"id": "doc", "url": "https://a.example"}]}
-    assert [p.code for p in check_judgements(text, the_run, lambda at: True)[1]] == ["judgement_wrong_kind"]
+```diff
+@@ -63,7 +63,8 @@ TABLE = {
+         id="developer", name_es="promotora", **PROPERTY,
+         judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
+     "bank": kinds.KindSpec(
+-        id="bank", name_es="banco", plural_es="bancos", block="bank", **FINANCE,
++        id="bank", name_es="banco", plural_es="bancos", block="bank",
++        **FINANCE | {"judgement_keys": ("banca.provisiones", "banca.depositos")},
+         groups=(("check_result", "resultado"), ("credit", "crédito"),
+                 ("capital_funding", "capital y financiación")),
+         qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
 ```
 
 Modify `tests/test_skill_real_estate.py`:
 
 ```diff
-@@ -326,7 +326,7 @@ def test_a_note_made_of_the_template_and_its_pieces_passes_the_checks_of_a_mixed
+@@ -329,7 +329,7 @@ def test_a_note_made_of_the_template_and_its_pieces_passes_the_checks_of_a_mixed
      for piece in PIECES.values():
          note = with_pieces(note, piece.read_text(encoding="utf-8"))
      written = fill(note, run)
@@ -7205,125 +7188,11 @@ Modify `tests/test_skill_real_estate.py`:
 
 - [ ] **Step 2: Run them and see them fail**
 
-Run: `$T tests/test_bank_note.py`
+Run: `$T tests/test_bank_check_note.py`
 
-Expected: FAIL, `assert [] == [(8, 'figure_without_basis')]`: `check-note` lets a bank's figure go with no basis.
+Expected: 4 failed, 1 passed: `check-note` lets a bank's figure go with no basis (`assert [] == ['figure_without_basis']`).
 
-- [ ] **Step 3: The rules**
-
-Create `src/valor/banknote.py`:
-
-```python
-"""Rule 8 of ``check-note``: what a bank's note may not say (spec of banks, H). Each check reads the
-references a paragraph uses, never its words. The fourth of the spec, a figure ruled out by rule, is read
-where an anchor is (``notecheck.check_anchor``); a candidate has no run to check against."""
-
-from __future__ import annotations
-
-import re
-from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
-from typing import Any
-
-from valor.breaks import PER_SHARE_LINES, PERIMETER, events_for
-from valor.judgements import CITED, paragraph_bounds
-from valor.kinds import BANK
-
-# figures that mean nothing without the definition or the basis the bank gives them on
-NEEDS_BASIS = frozenset({
-    "metric.bank_efficiency", "metric.bank_efficiency_without_charges", "metric.bank_bad_loan_ratio",
-    "metric.bank_cet1_ratio", "metric.bank_lcr", "printed.efficiency_printed", "printed.rote_printed",
-    "printed.bad_loan_ratio", "printed.cet1_ratio_printed", "printed.lcr"})
-PRICE_TO_BOOK = "market.price_book"  # of a bank: on tangible book
-ROTE = "metric.bank_rote"
-PREFIXES = ("metric.bank_", "printed.", "line.")
-
-
-@dataclass(frozen=True)
-class Problem:
-    code: str
-    at: int
-    token: str
-    message: str
-
-
-def _cuts(run: dict[str, Any]) -> list[tuple[int, Callable[[str], bool]]]:
-    """(first year on the new basis, which figures it cuts) of each break the run's company has."""
-    years = [int(year) for entry in run["references"].values() for year in entry["values"] if year.isdigit()]
-    out = []
-    for event in events_for(BANK, max(years, default=0)):
-        lines = frozenset(event["lines"])
-        out.append((event["first_fiscal_year"], lines.__contains__))
-    for reading in run.get("judgements", {}).get("basis_readings", []):
-        if reading.get("event") == PERIMETER:  # a merger or a sale cuts every total, no figure per share
-            out.append((reading["first_fiscal_year"], lambda name: name not in PER_SHARE_LINES))
-    return out
-
-
-def _name(ref: str) -> str:
-    return next((ref[len(prefix):] for prefix in PREFIXES if ref.startswith(prefix)), ref)
-
-
-def _paragraphs(text: str, anchors: Sequence[re.Match[str]]) -> Iterator[tuple[int, int, list]]:
-    found: dict[tuple[int, int], list] = {}
-    for m in anchors:
-        found.setdefault(paragraph_bounds(text, m.start()), []).append(m)
-    for (start, end), held in found.items():
-        yield start, end, held
-
-
-def check(text: str, run: dict[str, Any], anchors: Sequence[re.Match[str]], passages: Sequence[int],
-          visible: Callable[[int], bool]) -> list[Problem]:
-    """``anchors``: the matches of the figure anchors the reader sees; ``passages``: the offsets of the
-    verified ``[dato: ...]`` markers. Empty for a company of a kind that has no rules of its own."""
-    rules = RULES.get((run.get("kind") or {}).get("kind"))
-    return [] if rules is None else rules(text, run, anchors, passages, visible)
-
-
-def _bank(text: str, run: dict[str, Any], anchors: Sequence[re.Match[str]], passages: Sequence[int],
-          visible: Callable[[int], bool]) -> list[Problem]:
-    problems = []
-    cuts = _cuts(run)
-    for start, end, held in _paragraphs(text, anchors):
-        refs = {m[1] for m in held}
-        sourced = any(visible(c.start()) for c in CITED.finditer(text, start, end)) \
-            or any(start <= at < end for at in passages)
-        if not sourced:
-            for m in held:
-                if m[1] in NEEDS_BASIS:
-                    problems.append(Problem("figure_without_basis", m.start(), m[1],
-                                            f"{m[1]} is said with the definition or the basis the bank gives "
-                                            "it: quote it in the same paragraph, with its [cita: ...] or "
-                                            "[dato: ...]"))
-        if PRICE_TO_BOOK in refs and ROTE not in refs:
-            at = next(m.start() for m in held if m[1] == PRICE_TO_BOOK)
-            problems.append(Problem("price_without_rote", at, PRICE_TO_BOOK,
-                                    f"a price to tangible book is read beside the return on it: use {ROTE} "
-                                    "in the same paragraph"))
-        problems += _crossed(held, cuts)
-    return problems
-
-
-def _crossed(held: list, cuts: list[tuple[int, Callable[[str], bool]]]) -> list[Problem]:
-    years: dict[str, list[tuple[int, int]]] = {}
-    for m in held:
-        if m[2] and m[2].isdigit():
-            years.setdefault(m[1], []).append((int(m[2]), m.start()))
-    out = []
-    for ref, seen in years.items():
-        for first, cut in cuts:
-            if cut(_name(ref)) and min(seen)[0] < first <= max(seen)[0]:
-                out.append(Problem("break_crossed", max(seen)[1], ref,
-                                   f"{ref} changes basis in {first}: the two years are not compared"))
-                break
-    return out
-
-
-# the kinds whose note has rules of its own
-RULES = {BANK: _bank}
-```
-
-- [ ] **Step 4: Join them to `check-note`, the judgements and the contract**
+- [ ] **Step 3: Connect the rule**
 
 Modify `src/valor/notecheck.py`:
 
@@ -7332,11 +7201,20 @@ Modify `src/valor/notecheck.py`:
  from decimal import Decimal
  from typing import Any
  
-+from valor import banknote
++from valor import banknote, kinds
  from valor.citations import (
      CITA,
      QUOTE,
-@@ -308,6 +309,9 @@ def check_anchor(references: dict[str, Any], ref_id: str, year: str | None, show
+@@ -75,6 +76,8 @@ from valor.tokens import (
+ )
+ 
+ CHECK_FORMAT = "valor-check/1"
++# rule 8: one module for each kind of financial company
++RULE_OF_KIND = {kinds.BANK: banknote}
+ PARTS_HEADING = re.compile(r"(?m)^### +Las partes y lo que paga el precio[ \t]*$")
+ FOREIGN_QUOTATIONS = 12  # a note may quote no more than these in another language (spec 2026-12-26)
+ STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
+@@ -313,6 +316,9 @@ def check_anchor(references: dict[str, Any], ref_id: str, year: str | None, show
          return Finding(2, "anchor_unknown", line, token_text,
                         f"{ref_id} has no value for {year or 'today'} in this run")
      cell = entry["values"][key]
@@ -7346,46 +7224,48 @@ Modify `src/valor/notecheck.py`:
      if cell["value"] is None:
          return Finding(2, "anchor_unknown", line, token_text,
                         f"{ref_id} has no value for {year or 'today'} ({cell['reason']})")
-@@ -341,6 +345,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
+@@ -346,6 +352,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
      passages = _passages(live, run, result, counts, view, seen)
      _citations(live, run, result, counts)
      _judgements(live, run, result, counts, passages)
-+    _bank(live, run, result, passages)
++    _of_its_kind(live, run, result, passages)
+     _parts_heading(live, run, result)
      markers = _externals(live, run, result, counts)
      if live.unclosed is not None:
-         result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",
-@@ -804,6 +809,15 @@ def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: d
-             live.blank(problem.at, stop)
+@@ -470,6 +477,17 @@ YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word l
+              "(see tokens.FOLLOWERS)")
  
  
-+def _bank(live: _Text, run: dict[str, Any], result: CheckResult, passages: list[int]) -> None:
-+    """Rule 8: what a bank's note may not say (``banknote``)."""
-+    anchors = [m for m in ANCHOR.finditer(live.original) if not live.in_comment(m.start(3))]
-+    for problem in banknote.check(live.original, run, anchors, passages,
-+                                  lambda at: not live.in_comment(at)):
++def _of_its_kind(live: _Text, run: dict[str, Any], result: CheckResult, passages: list[int]) -> None:
++    """Rule 8: what the note of a financial company may not say, by the module of its kind; it blanks
++    nothing."""
++    module = RULE_OF_KIND.get((run.get("kind") or {}).get("kind"))
++    if module is None:
++        return
++    for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, passages):
 +        result.findings.append(Finding(8, problem.code, live.line_of(problem.at), problem.token,
 +                                       problem.message))
 +
 +
- def _addresses(snapshot: dict[str, Any]) -> list[Any]:
-     """Every address that gave the bytes of a snapshot (``urls``; ``url`` is the first of them)."""
-     urls = snapshot.get("urls")
+ def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int],
+           clauses: list[tuple[int, int]]) -> None:
+     """Every numeric token of the printed view: whose it is, or what frees it, or a finding."""
 ```
 
 Modify `src/valor/judgements.py`:
 
 ```diff
-@@ -63,6 +63,9 @@ KEYS: dict[str, tuple[str, ...]] = {
-     **{f"fisher.{p}": ("si", "no", UNKNOWN) for p in FISHER_POINTS},
+@@ -64,6 +64,9 @@ KEYS: dict[str, tuple[str, ...]] = {
      **{f"direccion.{m}": ASSESSMENT for m in MANAGEMENT},
      **{key: ASSESSMENT for keys in BUSINESS_KEYS.values() for key in keys},
+     "partes.valoracion": ASSESSMENT,
 +    # a bank's two judgements have words of their own
 +    "banca.provisiones": ("prudentes", "justas", "insuficientes", UNKNOWN),
 +    "banca.depositos": ("estables", "mixtos", "volatiles", UNKNOWN),
      "propiedad": ("fundador", "familiar", "estado", "financiero", "dispersa", UNKNOWN),
      **{f"virtud.{v}": ASSESSMENT for v in VIRTUES},
      "promesa": ("cumplida", "incumplida", "parcial", "pendiente"),
-@@ -197,8 +200,8 @@ def check(text: str, run: dict[str, Any], visible,
+@@ -208,8 +211,8 @@ def check(text: str, run: dict[str, Any], visible,
          markers.append(found)
          if found.key in of_a_business and found.key not in theirs:
              problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
@@ -7393,45 +7273,78 @@ Modify `src/valor/judgements.py`:
 -                                    "say this company has that business"))
 +                                    f"{found.key} is a judgement of another kind of company: the run "
 +                                    "does not say this company has that business"))
-         problems += _problems(found, m[0], text, known)
-         if found.key.startswith("fisher.") and found.value in KEYS.get(found.key, ()) \
-                 and found.value != UNKNOWN:
+         if found.key == "partes.valoracion" and found.key not in theirs:
+             problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
+                                     f"{found.key} has nothing to judge: the run has no parts"))
 ```
 
 Modify `src/valor/kinds.py`:
 
 ```diff
-@@ -130,7 +130,8 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
-              judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
+@@ -132,7 +132,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
      KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
               pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
--             intangibles_total=True, bank_tags=True, rule_out=BANK_RULE_OUT, valued_on_equity=True),
-+             intangibles_total=True, bank_tags=True, rule_out=BANK_RULE_OUT, valued_on_equity=True,
-+             judgement_keys=("banca.provisiones", "banca.depositos")),
+              intangibles_total=True, bank_tags=True, capital_names=True, rule_out=BANK_RULE_OUT,
+-             valued_on_equity=True),
++             valued_on_equity=True, judgement_keys=("banca.provisiones", "banca.depositos")),
      KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
-              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True),
- )}
+              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
+              capital_names=True),
 ```
+
+Modify `src/valor/banknote.py`:
+
+```diff
+@@ -212,7 +212,7 @@ class _Company:
+         # what the engine says of the company; a run without it is read from its records
+         conditions = set(run["conditions"]) if "conditions" in run else set()
+         if "conditions" not in run and _insurer_inside(run, self.records):
+-            conditions.add("insurer_inside")
++            conditions |= {"insurer_inside"}  # not ``add``: that word opens a finding code here
+         self.changes = events_for(BANK, latest, conditions)
+         self.mergers = [r["first_fiscal_year"] for r in run.get("judgements", {}).get("basis_readings", [])
+                         if r.get("event") == PERIMETER]
+```
+
+- [ ] **Step 4: The contract and the list of judgements**
+
+In `contract.toml` add to the lists as they are in your tree (other plans add to the same lines): `"banknote.py"`
+to `modules` of `[findings.check-note]`, and `"figure_without_basis"`, `"price_without_rote"`, `"break_crossed"`,
+`"basis_mixed"`, `"period_mixed"`, `"metric_ruled_out"` to its `codes`.
 
 Modify `plugin/skills/value-analyst/contract.toml`:
 
 ```diff
-@@ -241,8 +241,8 @@ modules = ["notes.py", "references.py"]
+@@ -245,8 +245,8 @@ modules = ["notes.py", "references.py"]
  codes = ["reference_without_value", "unknown_reference", "unknown_table", "table_not_alone", "duplicate_table", "malformed_reference", "year_required", "year_not_applicable", "year_not_available", "ambiguous_reference"]
  
  [findings.check-note]
 -modules = ["notecheck.py", "judgements.py", "citations.py", "passages.py"]
--codes = ["passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words"]
+-codes = ["passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words", "parts_heading_missing", "judgement_lender_disagrees"]
 +modules = ["notecheck.py", "judgements.py", "citations.py", "passages.py", "banknote.py"]
-+codes = ["figure_without_basis", "price_without_rote", "break_crossed", "metric_ruled_out", "passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words"]
++codes = ["figure_without_basis", "price_without_rote", "break_crossed", "basis_mixed", "period_mixed", "metric_ruled_out", "passage_malformed", "passage_misplaced", "passage_unknown_document", "passage_opinion", "passage_characters", "passage_ellipsis", "passage_too_short", "passage_number_missing", "passage_scale", "passage_no_figure", "passage_unit_after", "passage_year", "passage_unit", "passage_source_unit", "passage_currency", "passage_sign", "passage_value", "passage_precision", "quotation_is_a_row", "quotation_not_in_spanish", "too_many_foreign_quotations", "uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "fisher_uncited", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "judgement_wrong_kind", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words", "parts_heading_missing", "judgement_lender_disagrees"]
  
  [findings.interrogation]
  modules = ["interrogation.py", "verbatim.py"]
 ```
 
+Modify `plugin/skills/value-analyst/references/research.md`:
+
+```diff
+@@ -104,6 +104,8 @@ The keys and their values (`valor.judgements.KEYS`):
+   `desfavorable`, `mixta`, `no_lo_se`.
+ - `partes.valoracion` (a run with parts only): `favorable`, `desfavorable`, `mixta`, `no_lo_se`. With parts,
+   `limite.financiera_cautiva` is compulsory too and agrees with the answer given to `valor group-part`.
++- `banca.provisiones` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`) and `banca.depositos` (`estables`,
++  `mixtos`, `volatiles`, `no_lo_se`): the two of a bank's note and of no other.
+ - `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
+   leverage and EV; read in the segment note of the annual report, an A source).
+ 
+```
+
 - [ ] **Step 5: Run the tests and ruff**
 
-Run: `$T tests/test_bank_note.py tests/test_notecheck.py tests/test_judgements.py tests/test_skill_contract.py tests/test_skill_real_estate.py && .venv/bin/ruff check src tests`
+Run: `$T tests/test_bank_check_note.py tests/test_bank_note.py tests/test_notecheck.py tests/test_judgements.py tests/test_skill_contract.py tests/test_skill_real_estate.py tests/test_skill_template.py tests/test_kinds.py && .venv/bin/ruff check src tests`
 
 Expected: PASS. **2a ends here**: the controller runs the whole suite, and `--kind bank` still answers
 `kind_not_ready`.
@@ -7443,46 +7356,48 @@ Append to `tools/mutations.toml`:
 ```toml
 [[mutation]]
 task = "bank-10"
-file = "src/valor/banknote.py"
-old = 'if not sourced:'
-new = 'if False:'
-tests = ["tests/test_bank_note.py"]
-note = "a ratio without its basis"
-
-[[mutation]]
-task = "bank-10"
-file = "src/valor/banknote.py"
-old = 'if PRICE_TO_BOOK in refs and ROTE not in refs:'
-new = 'if False:'
-tests = ["tests/test_bank_note.py"]
-note = "price to book without ROTE"
-
-[[mutation]]
-task = "bank-10"
-file = "src/valor/banknote.py"
-old = 'if cut(_name(ref)) and min(seen)[0] < first <= max(seen)[0]:'
-new = 'if False:'
-tests = ["tests/test_bank_note.py"]
-note = "two years across a break"
-
-[[mutation]]
-task = "bank-10"
-file = "src/valor/banknote.py"
-old = 'out.append((reading["first_fiscal_year"], lambda name: name not in PER_SHARE_LINES))'
-new = 'pass'
-tests = ["tests/test_bank_note.py"]
-note = "a merger cuts the totals"
+file = "src/valor/notecheck.py"
+old = '''    _of_its_kind(live, run, result, passages)
+'''
+new = ''
+tests = ["tests/test_bank_check_note.py"]
+note = 'check-note asks the rule of the kind'
 
 [[mutation]]
 task = "bank-10"
 file = "src/valor/notecheck.py"
-old = 'if cell["value"] is None and cell.get("reason") == "bank_rule":'
-new = 'if False:'
-tests = ["tests/test_bank_note.py"]
-note = "a ruled-out figure is said as ruled out"
+old = 'module = RULE_OF_KIND.get((run.get("kind") or {}).get("kind"))'
+new = 'module = banknote'
+tests = ["tests/test_bank_check_note.py"]
+note = 'a company that is no bank is not held to the rule of a bank'
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/notecheck.py"
+old = 'cell.get("reason") == "bank_rule":'
+new = 'cell.get("reason") == "bank_rules":'
+tests = ["tests/test_bank_check_note.py"]
+note = 'a figure ruled out is told apart from a missing one'
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/judgements.py"
+old = '''    "banca.depositos": ("estables", "mixtos", "volatiles", UNKNOWN),
+'''
+new = ''
+tests = ["tests/test_bank_check_note.py"]
+note = 'a judgement of a bank has words of its own'
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/kinds.py"
+old = 'judgement_keys=("banca.provisiones", "banca.depositos")),'
+new = 'judgement_keys=()),'
+tests = ["tests/test_bank_check_note.py"]
+note = 'a bank has its two judgements'
 ```
 
-Run: `.venv/bin/python tools/mutate.py --task bank-10`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python tools/mutate.py --task bank-10`
 
 Expected: 5 of 5 rows KILLED.
 
