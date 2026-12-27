@@ -50955,8 +50955,8 @@ note = "nothing says why the discount figures went"
 [[mutation]]
 task = "img-7"
 file = "src/valor/imagemeasure.py"
-old = "or imageread.reading_sha256(one[\"reading\"]) != one[\"sha256\"]):"
-new = "or False):"
+old = '''r["png_sha256"] != image["png_sha256"] or imageread.reading_sha256(r["reading"]) != r["sha256"]'''
+new = '''r["png_sha256"] != image["png_sha256"]'''
 tests = ["tests/test_image_recheck.py"]
 note = "a changed return goes unseen"
 
@@ -51011,10 +51011,18 @@ note = "--store is never compared"
 [[mutation]]
 task = "img-7"
 file = "src/valor/imagemeasure.py"
-old = "(one[\"png_sha256\"] != image[\"png_sha256\"]"
-new = "(False"
+old = '''r["png_sha256"] != image["png_sha256"] or imageread'''
+new = '''False or imageread'''
 tests = ["tests/test_image_recheck.py"]
 note = "a return of another picture is taken"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''changed = sorted(r["model"] for r in image["readings"]) != sorted(MODELS) or any('''
+new = '''changed = any('''
+tests = ["tests/test_image_recheck.py"]
+note = "one reader twice passes for two"
 
 [[mutation]]
 task = "img-7"
@@ -51034,17 +51042,65 @@ note = "a database that is not there is opened"
 
 [[mutation]]
 task = "img-7"
+file = "src/valor/cli.py"
+old = '''None, None, chart, mapping, load_ifrs(chart)[1]), company)'''
+new = '''None, None, None, mapping, load_ifrs(chart)[1]), company)'''
+tests = ["tests/test_image_recheck.py"]
+note = "the accounts of a company with unread PDF rows are read with no chart"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/cli.py"
+old = '''            run = {}  # the copy says it, after what it says first'''
+new = '''            raise'''
+tests = ["tests/test_image_recheck.py"]
+note = "--store changes which error a broken run gives first"
+
+[[mutation]]
+task = "img-7"
 file = "src/valor/imagemeasure.py"
-old = "if anchor is not None and verdict.anchor_value != stored:"
-new = "if False:"
+old = '''if other := [key for key, value in said.items() if image[key] != value]:'''
+new = '''if other := []:'''
+tests = ["tests/test_image_recheck.py"]
+note = "a check edited by hand in the record goes unseen"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = "except printed.PrintedMeasureError as exc:\n        failed("
+new = "except KeyError as exc:\n        failed("
+tests = ["tests/test_image_recheck.py"]
+note = "a typed figure edited by hand is a crash, not a finding"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/auditcopy.py"
+old = '''there = str(folder / "sources" / f"{name}.png") if name in hashes else None'''
+new = '''there = image["path"]'''
+tests = ["tests/test_image_recheck.py"]
+note = "the copied run keeps the picture's path of this machine"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''"heading_differs": imageread.compare(one, two, imagecheck.cells_of(want))}'''
+new = '''"heading_differs": image["heading_differs"]}'''
+tests = ["tests/test_image_recheck.py"]
+note = "the words one reader alone gave the title are not checked again"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''if anchor is not None and verdict.anchor_value != Decimal(anchor["value"]):'''
+new = '''if False:'''
 tests = ["tests/test_image_recheck.py"]
 note = "a restatement within the rounding passes, and the next report drops the figure"
 
 [[mutation]]
 task = "img-7"
 file = "src/valor/imagemeasure.py"
-old = "if said != (image[\"equations\"], image[\"range\"], image[\"notes\"]):"
-new = "if False:"
+old = '''said = {"equations": list(verdict.equations), '''
+new = '''said = {"equations": image["equations"], '''
 tests = ["tests/test_image_recheck.py"]
 note = "a footnote edited by hand is delivered"
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy as copying
 import json
 import sqlite3
 from pathlib import Path
@@ -19,6 +20,7 @@ from valor.cli import _picture_tags, _tagged_of_run, build_context
 from valor.config import load_config
 from valor.delivery import Delivery, check_delivery
 from valor.imagemeasure import recheck
+from valor.model import Source
 from valor.printed import printed_measures_for
 
 
@@ -69,6 +71,30 @@ def test_a_return_of_another_picture_is_seen(recorded):
     assert codes(entry) == ["image_reading_changed"]
 
 
+def test_one_reader_twice_is_no_longer_two_readers(recorded):
+    entry = recorded[2]
+    entry["image"]["readings"][1] = entry["image"]["readings"][0]
+    assert codes(entry) == ["image_reading_changed"]
+
+
+@pytest.mark.parametrize("key, value", [
+    ("equations", ["11.392 + 387 − 986 = 10.794"]), ("range", ["986", "986"]), ("left_out", ["Combined"]),
+    ("decimal", ","), ("notes", ["A note nobody printed"]), ("heading_differs", ["pro", "forma"])])
+def test_what_the_note_says_of_the_check_is_what_the_check_says(recorded, key, value):
+    entry = recorded[2]
+    entry["image"] = {**entry["image"], key: value}
+    assert codes(entry) == ["image_record_changed"]
+
+
+@pytest.mark.parametrize("edit, code", [
+    (lambda image: image.update(typed="nine"), "usage"),
+    (lambda image: image["readings"][0].update(reading={}), "image_reading_changed")])
+def test_a_record_broken_by_hand_is_a_finding_and_no_crash(recorded, edit, code):
+    entry = copying.deepcopy(recorded[2])
+    edit(entry["image"])
+    assert code in codes(entry)
+
+
 def test_a_restated_cash_is_seen(recorded):
     entry = recorded[2]
     assert codes(entry, tagged=lambda line, year: 149000000 if year == 2025 else None) == [
@@ -115,6 +141,8 @@ def test_the_auditors_get_the_picture_and_what_was_read(recorded, tmp_path):
     made = {"judgements": {"printed_measures": [entry]}, "documents": [], "snapshots": []}
     pointed = auditcopy._pointing_at(made, tmp_path, {name: "x"})["judgements"]["printed_measures"][0]
     assert pointed["image"]["path"] == str(folder / f"{name}.png") and "pdf_path" not in pointed
+    gone = auditcopy._pointing_at(made, tmp_path, {})["judgements"]["printed_measures"][0]
+    assert gone["image"]["path"] is None
 
 
 def test_a_changed_picture_stops_the_copy(recorded, tmp_path):
@@ -145,6 +173,18 @@ def test_the_accounts_of_today_are_read_from_the_store(world):  # noqa: F811
     assert today("cash", 2025) == 150391000 and today("cash", 1990) is None
 
 
+def test_the_accounts_of_a_company_with_rows_of_a_pdf_unread_have_a_chart(world, monkeypatch):  # noqa: F811
+    database = Path(world[0]["VALOR_DATA_DIR"]) / "valor.sqlite"
+    with sqlite3.connect(database) as db:  # a company only in PDF: its figures go through the unread gaps
+        db.execute("UPDATE company SET detail = json_set(detail, '$.source', ?)", (Source.PDF.value,))
+    charts = []
+    monkeypatch.setattr(cli.pdf_merge, "unmapped_periods", lambda *given: [("balance", 2025)])
+    monkeypatch.setattr(cli.pdf_merge, "with_unread_gaps",
+                        lambda facts, unmapped, chart: charts.append(chart) or facts)
+    _tagged_of_run(database, {"company_id": LEI})
+    assert charts and charts[0] is not None
+
+
 def test_only_a_run_with_a_picture_opens_the_store(world):  # noqa: F811
     database = str(Path(world[0]["VALOR_DATA_DIR"]) / "valor.sqlite")
     assert _picture_tags(database, {"company_id": LEI}) is None
@@ -167,6 +207,23 @@ def test_check_delivery_gives_the_accounts_of_its_database(world, tmp_path, monk
     cli.cmd_check_delivery(None, argparse.Namespace(note=str(note), run=str(tmp_path / "run.json"),
                                                     db_path=database))
     assert seen[0]("cash", 2025) == 150391000
+
+
+def test_a_store_says_nothing_of_a_run_before_the_copy_reads_it(world, tmp_path, capsys):  # noqa: F811
+    """A run that is no run is said by the copy, after what the copy says first, as without pictures."""
+    note, run_path = tmp_path / "analysis" / "n.md", tmp_path / "analysis" / "run.json"
+    note.parent.mkdir()
+    note.write_text("x\n", encoding="utf-8")
+    run_path.write_text("not json", encoding="utf-8")
+    database = str(Path(world[0]["VALOR_DATA_DIR"]) / "valor.sqlite")
+    full = tmp_path / "full"
+    full.mkdir()
+    (full / "x").write_text("x", encoding="utf-8")
+    for extra in ((), ("--store", database)):
+        code, made = copy(note, run_path, full, capsys, *extra)
+        assert (code, made["error"]) == (1, "audit_copy_not_empty"), made
+        code, made = copy(note, run_path, tmp_path / "empty", capsys, *extra)
+        assert (code, made["error"]) == (1, "run_file"), made
 
 
 def test_the_whole_copy_holds_the_picture_and_no_path_of_this_machine(recorded, aapl_world, tmp_path,

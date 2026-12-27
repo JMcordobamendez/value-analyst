@@ -2482,8 +2482,14 @@ def cmd_check_pdf(config: Config | None, args: argparse.Namespace) -> None:
 def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
     """The copy of the run the auditors work on: the note, the run with its stored texts, the check
     result and, with ``--store``, a copy of the database. Never the configuration."""
+    tagged = None
+    if args.store:
+        try:
+            run = load_run(Path(args.run))
+        except RunFileError:
+            run = {}  # the copy says it, after what it says first
+        tagged = _picture_tags(args.store, run)
     try:
-        tagged = _picture_tags(args.store, load_run(Path(args.run))) if args.store else None
         made = audit_copy(Path(args.note), Path(args.run), Path(args.out),
                           Path(args.store) if args.store else None, args.follow_up, tagged)
     except AuditCopyError as exc:

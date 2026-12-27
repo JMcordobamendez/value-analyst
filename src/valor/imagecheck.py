@@ -269,11 +269,12 @@ def _above(reading: Reading, at: int, fiscal_year: int) -> list[str]:
     return found
 
 
-def names_of_figure(reading: Reading, asked: Asked) -> list[str]:
+def names_of_figure(reading: Reading, asked: Asked, fiscal_year: int) -> list[str]:
     """What the table says the figure is: its row, the heading of its block and its column."""
     row, column = asked.cell
     at = _row(reading, row)
-    return [reading.rows[at].label, *_above(reading, at), reading.columns[_column(reading, column)]]
+    over = _above(reading, at, fiscal_year)
+    return [reading.rows[at].label, *over, reading.columns[_column(reading, column)]]
 
 
 def _days_and_months(said: str) -> list[tuple[int | None, int]]:
