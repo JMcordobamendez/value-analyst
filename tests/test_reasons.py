@@ -392,12 +392,6 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'faltan los pasivos por arrendamiento sin etiquetar: con su importe '
         'anotado de su página se calculan'
     ),
-    'bank_check_pending': (
-        'es candidata a banco: todavía no se calculan sus cifras'
-    ),
-    'insurer_check_pending': (
-        'es candidata a aseguradora: todavía no se calculan sus cifras'
-    ),
     'part_of_financial': (
         'una filial es un banco o una aseguradora y sus cuentas no dan ninguna cifra '
         'a su matriz: esa parte se anota a mano, por su valor de mercado, su tasación o sus libros'
