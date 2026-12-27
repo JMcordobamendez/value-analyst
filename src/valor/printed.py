@@ -64,7 +64,9 @@ BACKS = "a printed figure"
 # digits, or groups of three marked by commas as ``--part 42,462@70`` writes them; a decimal point
 NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 FIGURE = re.compile(NUMBER)
-PLACED = re.compile(rf"({NUMBER})@(\d{{1,6}})(?::([a-z]+))?")
+# <figure>@<page>[:<scale>][/<place>]
+PLACED = re.compile(rf"({NUMBER})@(\d{{1,6}})(?::([a-z]+))?(?:/([a-z_]+))?")
+TREASURY = "treasury"  # the place of a part that is subtracted, with whatever sign it is printed
 # the minus of a figure: a dash glued before a digit that follows nothing, a space or an opening bracket
 MINUS = re.compile(r"(?<![^\s(\[])[-\u2010-\u2015\u2212](?=\d)")
 # what a folded quotation prints around a negative figure: a minus glued before it, or its parentheses
@@ -85,13 +87,18 @@ class MeasureDef:
     scope: str = ""  # what the figure holds and leaves out, where it could be read two ways
     zero: bool = False  # "there is none" can be recorded: value 0, with its passage and no figure
     at_most: bool = False  # --at-most: the line that holds it, when the report prints no amount of its own
+    maximum: int = 100  # of a percentage, as typed
+    places: tuple[str, ...] = ()  # where a part was booked, or what it is; one part alone is then enough
+    place_required: bool = False  # every figure says its place, so --value is refused
+    signed_parts: bool = False  # parts of opposite sign add up, each with the sign it is printed with
 
 
 @lru_cache(maxsize=1)
 def catalogue() -> dict[str, MeasureDef]:
     """The measures that can be recorded, in the order of the file."""
     data = tomllib.loads(CATALOGUE.read_text(encoding="utf-8"))
-    return {row["id"]: MeasureDef(**row) for row in data["measure"]}
+    return {row["id"]: MeasureDef(**{k: tuple(v) if isinstance(v, list) else v for k, v in row.items()})
+            for row in data["measure"]}
 
 
 class PrintedMeasureError(ValueError):
@@ -107,6 +114,11 @@ class Part:
     figure: str | None  # as the command was given, in the scale; None when the effect is "absent"
     page: int
     scale: str | None  # None for a percentage, a figure per share and "absent"
+    place: str | None = None  # one of the measure's ``places``
+
+    def as_dict(self) -> dict[str, Any]:
+        """As stored and listed: a part without a place says nothing about it."""
+        return {k: v for k, v in asdict(self).items() if k != "place" or v is not None}
 
 
 @dataclass(frozen=True)
@@ -156,7 +168,7 @@ class PrintedMeasure:
             later = {**asdict(self.later), "amount": format(self.later.amount, "f")}
         return {"id": self.id, "measure": self.measure, "fiscal_year": self.fiscal_year,
                 "value": None if self.value is None else format(self.value, "f"), "effect": self.effect,
-                "currency": self.currency, "printed": [asdict(p) for p in self.printed],
+                "currency": self.currency, "printed": [p.as_dict() for p in self.printed],
                 "quotes": list(self.quotes), "definition": self.definition,
                 "definition_page": self.definition_page, "basis": self.basis, "appraiser": self.appraiser,
                 "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
@@ -262,18 +274,23 @@ def _number(figure: str, definition: MeasureDef) -> Decimal:
     return Decimal(figure.replace(",", ""))
 
 
-def _placed(text: str, scale: str | None, option: str) -> tuple[Part, str]:
-    """``<N>@<page>[:<scale>]`` as a part; the scale is the command's when the part has none."""
+def _placed(text: str, scale: str | None, option: str,
+            places: Sequence[str] = ()) -> tuple[Part, str]:
+    """``<N>@<page>[:<scale>][/<place>]`` as a part; the scale is the command's when the part has none, and
+    the place one of ``places``."""
     found = PLACED.fullmatch(text) if text.isascii() else None
     if found is None:
         raise _usage(f"{option} is <figure>@<page> or <figure>@<page>:<scale>, not {text!r}")
-    figure, page, own = found.groups()
+    figure, page, own, place = found.groups()
+    if place is not None and place not in places:
+        raise _usage(f"{option} {text!r}: " + (f"the place is one of {', '.join(places)}" if places
+                                               else "it takes no place"))
     chosen = own or scale
     if chosen not in SCALES:
         raise _usage(f"{option} {text!r} needs a scale, its own or --scale: one of {', '.join(SCALES)}")
     if int(page) < 1:
         raise _usage("the page is 1 or more")
-    return Part(figure, int(page), chosen), chosen
+    return Part(figure, int(page), chosen, place), chosen
 
 
 def _units(figure: str, scale: str, definition: MeasureDef) -> Decimal:
@@ -287,20 +304,23 @@ def _units(figure: str, scale: str, definition: MeasureDef) -> Decimal:
     return units.to_integral_value()
 
 
-def _value(definition: MeasureDef, parts: Sequence[Part]) -> Decimal:
+def _value(definition: MeasureDef, parts: Sequence[Part], below: Sequence[bool] = ()) -> Decimal:
+    """``below`` says, part by part, which are printed as negative: it is given for ``signed_parts`` only."""
     if definition.unit in ("money", "shares"):
         amounts = [_units(p.figure, p.scale, definition) for p in parts]
+        less = [p.place == TREASURY or negative
+                for p, negative in zip(parts, below or [False] * len(parts), strict=True)]
         with localcontext(Context(prec=max(len(format(a, "f")) for a in amounts) + 5)):
-            return sum(amounts, Decimal(0))
+            return sum((-a if n else a for a, n in zip(amounts, less, strict=True)), Decimal(0))
     typed = _number(parts[0].figure, definition)
     if typed <= 0:
         raise _usage("a figure is more than 0")
     if definition.unit == "per_share":
         return typed
-    if typed > 100:
+    if typed > definition.maximum:
         raise PrintedMeasureError("printed_measure_out_of_range",
                                   f"{definition.id} is a percentage typed as printed (2.69 for 2.69 %): "
-                                  f"{parts[0].figure} is over 100")
+                                  f"{parts[0].figure} is over {definition.maximum}")
     with localcontext(Context(prec=len(parts[0].figure) + 10)):
         return typed / 100
 
@@ -356,6 +376,12 @@ def _check_figure(pdf: Path, part: Part, held: Mapping[int, Sequence[str]], mark
 
 def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
     """Every printing of the figure in the quotations has a minus before it or is in parentheses."""
+    return _printed_signs(figure, quotes, marks) == {True}
+
+
+def _printed_signs(figure: str, quotes: Sequence[str], marks: Collection[str]) -> set[bool]:
+    """How the figure is printed in the quotations: ``True`` for a printing with a minus before it or in
+    parentheses, ``False`` for one without."""
     wanted = Decimal(figure.replace(",", ""))
     printings = []
     for quote in quotes:
@@ -368,7 +394,7 @@ def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -
                 starts, ends = not before.strip(" €$£"), not folded[end:].strip(" %")
                 printings.append(bool(SIGNED.search(before) or (opened and (closed or ends))
                                       or (closed and starts)))
-    return bool(printings) and all(printings)
+    return set(printings)
 
 
 def add_printed_measure(
@@ -433,10 +459,22 @@ def add_printed_measure(
     elif parts:
         if not scaled or value is not None or page is not None:
             raise _usage("--part is for money and shares, in place of --value and --page")
-        if not MIN_PARTS <= len(parts) <= MAX_PARTS:
-            raise _usage(f"give from {MIN_PARTS} to {MAX_PARTS} parts, not {len(parts)}")
-        figures = [_placed(p, scale, "--part")[0] for p in parts]
+        least = 1 if found.places else MIN_PARTS
+        if not least <= len(parts) <= MAX_PARTS:
+            raise _usage(f"give from {least} to {MAX_PARTS} parts, not {len(parts)}")
+        figures = [_placed(p, scale, "--part", found.places)[0] for p in parts]
+        if found.place_required and any(f.place is None for f in figures):
+            raise _usage(f"every part of {measure} says its place: /{'|'.join(found.places)}")
+        if found.signed_parts and negative:
+            raise _usage("a part takes the sign it is printed with: no --negative with --part")
+        if found.unit == "shares" and TREASURY in found.places:
+            held = sum(f.place == TREASURY for f in figures)
+            if not held or len(figures) - held != 1:  # two issued ones would be added up in silence
+                raise _usage(f"the parts of {measure} are one figure of the shares issued (no place) and "
+                             f"the /{TREASURY} ones; the number outstanding alone is --value")
     else:
+        if found.place_required:
+            raise _usage(f"{measure} says where each figure was booked: --part, not --value")
         if value is None or page is None:
             raise _usage("give --value and --page, or --part")
         if scaled and scale not in SCALES:
@@ -500,13 +538,24 @@ def add_printed_measure(
             for part in placed:
                 _check_figure(pdf, part, held, marks[part.page])
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
-            if parts and any(signs) and not all(signs):
+            added = [below for f, below in zip(figures, signs, strict=True) if f.place != TREASURY]
+            if parts and found.signed_parts:
+                for part in figures:
+                    if part.place != TREASURY and len(_printed_signs(part.figure, held[part.page],
+                                                                     marks[part.page])) > 1:
+                        raise PrintedMeasureError(
+                            "printed_measure_negative",
+                            f"{part.figure} is quoted both with and without a minus, so its sign cannot be "
+                            "told: quote a narrower passage, one that prints it once")
+                total = _value(found, figures, signs)
+            elif parts and any(added) and not all(added):
                 raise PrintedMeasureError("printed_measure_negative",
                                           "some parts are printed with a minus or in parentheses and others "
                                           "are not: they cannot be added; record the total the document "
                                           "prints (--value), or leave it out")
-            if found.negative and not negative:
-                lone = [f for f, below in zip(figures, signs, strict=True) if below]
+            if found.negative and not negative and not (parts and found.signed_parts):
+                lone = [f for f, below in zip(figures, signs, strict=True)
+                        if below and f.place != TREASURY]
                 if lone:
                     raise PrintedMeasureError("printed_measure_negative",
                                               f"{lone[0].figure} is printed only with a minus or in "
@@ -531,6 +580,16 @@ def add_printed_measure(
                                   f"fiscal year {fiscal_year} is not stored for this company (stored: "
                                   f"{', '.join(map(str, years))})")
 
+    if parts and found.signed_parts and total is not None and total < 0 and not (found.effect
+                                                                                or found.negative):
+        raise PrintedMeasureError("printed_measure_negative",
+                                  f"the parts add up to less than zero and {measure} cannot be below zero")
+    if parts and found.signed_parts and found.effect and total is not None:
+        total = total.copy_abs()  # --effect says which way it goes
+        if total == 0:
+            raise _usage("the parts add up to nothing: that is --effect absent")
+    if found.unit == "shares" and total is not None and total <= 0:
+        raise _usage("the treasury shares are not fewer than the shares issued")
     if negative and total is not None:
         total = total.copy_negate()
 
@@ -539,7 +598,7 @@ def add_printed_measure(
         bound, total = total, Decimal(0)
 
     row = (company_id, measure, fiscal_year, None if total is None else format(total, "f"), effect,
-           stored_currency, json.dumps([asdict(f) for f in figures]),
+           stored_currency, json.dumps([f.as_dict() for f in figures]),
            json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False),
            None if definition is None else " ".join(definition.split()), definition_page, basis,
            None if appraiser is None else appraiser.strip(), holders,

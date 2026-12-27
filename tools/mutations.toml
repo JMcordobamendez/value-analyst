@@ -46358,3 +46358,107 @@ old = "return f\" of {entry['company']}\" if entry.get(\"company\") else \"\""
 new = "return \"\""
 tests = ["tests/test_parts_rounds.py"]
 note = "a message about a figure of a subsidiary does not say whose"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'TREASURY = "treasury"'
+new = 'TREASURY = "own_shares"'
+tests = ["tests/test_printed_places.py"]
+note = "the treasury shares are added instead of subtracted"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if not held or len(figures) - held != 1:'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "two figures of the shares issued are added up"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if part.place != TREASURY and len(_printed_signs('
+new = 'if False and len(_printed_signs('
+tests = ["tests/test_printed_places.py"]
+note = "a figure quoted with both signs takes one in silence"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'total is not None and total < 0 and not (found.effect'
+new = 'total is not None and False and not (found.effect'
+tests = ["tests/test_printed_places.py"]
+note = "a measure that cannot be below zero keeps a negative sum of signed parts"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'total = total.copy_abs()  # --effect says which way it goes'
+new = 'pass  # --effect says which way it goes'
+tests = ["tests/test_printed_places.py"]
+note = "a signed sum with an effect keeps its sign"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if typed > definition.maximum:'
+new = 'if typed > 100:'
+tests = ["tests/test_printed_places.py"]
+note = "every percentage is held to 100"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if k != "place" or v is not None}'
+new = 'if True}'
+tests = ["tests/test_printed_places.py"]
+note = "a part without a place stores an empty one and the bytes of every record change"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if found.place_required and any(f.place is None for f in figures):'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a part of a measure that requires a place goes without one"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if typed > definition.maximum:'
+new = 'if typed > 1000:'
+tests = ["tests/test_printed.py"]
+note = "269 per cent is out of range (re-2, on the code of today)"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if not least <= len(parts) <= MAX_PARTS:'
+new = 'if not parts:'
+tests = ["tests/test_printed.py"]
+note = "from 2 to 8 parts (re-2, on the code of today)"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'return _printed_signs(figure, quotes, marks) == {True}'
+new = 'return False'
+tests = ["tests/test_printed.py"]
+note = "a figure printed only as negative asks for --negative (re-2, on the code of today)"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'return _printed_signs(figure, quotes, marks) == {True}'
+new = 'return True in _printed_signs(figure, quotes, marks)'
+tests = ["tests/test_printed.py"]
+note = "one printing without a minus is enough (re-2, on the code of today)"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'elif parts and any(added) and not all(added):'
+new = 'elif False:'
+tests = ["tests/test_printed.py"]
+note = "parts of mixed signs are not added (re-2, on the code of today)"
