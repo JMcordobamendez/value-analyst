@@ -109,6 +109,7 @@ class MeasureDef:
     places: tuple[str, ...] = ()  # where a part was booked, or what it is; one part alone is then enough
     place_required: bool = False  # every figure says its place, so --value is refused
     signed_parts: bool = False  # parts of opposite sign add up, each with the sign it is printed with
+    sign_asked: bool = False  # where the page prints no sign, each figure's is typed; one --part is enough
     absent: bool = False  # --absent: there is none in that year, with the page and the passage that show it
     qualifiers: tuple[str, ...] = ()  # compulsory
     optional_qualifiers: tuple[str, ...] = ()
@@ -573,7 +574,33 @@ def _goes_against(sign: str, read: set[bool | None], figure: str, quotes: Sequen
     """Is a typed sign against one the page prints? A figure printed with none takes either."""
     if sign == "+":
         return True in read
+    return _printed_plus(figure, quotes, marks)
+
+
+def _printed_plus(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
     return any(PLUSSED.search(folded[:start]) for folded, start, _ in _printings(figure, quotes, marks))
+
+
+def _ask_signs(definition: MeasureDef, figures: Sequence[Part], given: Sequence[tuple[str, str]] | None,
+               negative: bool | None, held: Mapping[int, Sequence[str]],
+               marks: Mapping[int, Collection[str]]) -> None:
+    """Where the page prints no sign next to any figure, the order of the account says nothing of which adds
+    and which takes: each one is typed, with --part, or --negative for one --value. ``given`` is each part as
+    typed, and its sign."""
+    for f in figures:
+        quotes, seen = held[f.page], marks[f.page]
+        if True in _certain_signs(f.figure, quotes, seen) or _printed_plus(f.figure, quotes, seen):
+            return
+    if given is None:
+        missing = [] if negative else [f"{figures[0].figure}@{figures[0].page}"]
+    else:
+        missing = [text for text, sign in given if not sign]
+    if missing:
+        ways = "; ".join(f"--part=+{text} or --part=-{text}" for text in missing)
+        raise PrintedMeasureError("printed_measure_negative",
+                                  f"the page prints no sign next to any figure of {definition.id}, so each "
+                                  "one's is typed (+ adds to the result, - takes from it): say it for "
+                                  f"{ways}")
 
 
 def _minus_unread(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
@@ -662,7 +689,7 @@ def add_printed_measure(
     elif parts:
         if not scaled or value is not None or page is not None:
             raise _usage("--part is for money and shares, in place of --value and --page")
-        least = 1 if found.places else MIN_PARTS
+        least = 1 if found.places or found.sign_asked else MIN_PARTS
         if not least <= len(parts) <= MAX_PARTS:
             raise _usage(f"give from {least} to {MAX_PARTS} parts, not {len(parts)}")
         # with signed parts, +<figure> or -<figure> says the sign the quotation does not settle
@@ -750,6 +777,8 @@ def add_printed_measure(
                 _check_figure(pdf, part, held, marks[part.page])
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
             added = [below for f, below in zip(figures, signs, strict=True) if f.place != TREASURY]
+            if found.sign_asked:
+                _ask_signs(found, figures, given_parts if parts else None, negative, held, marks)
             if parts and found.signed_parts:
                 signs = []
                 for part, (text, sign) in zip(figures, given_parts, strict=True):

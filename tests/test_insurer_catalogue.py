@@ -238,6 +238,50 @@ def test_a_typed_sign_is_refused_against_a_printed_one(add, part, quote):
     assert error.value.code == "printed_measure_negative"
 
 
+@pytest.mark.parametrize(("parts", "missing"), [
+    (("1016@1", "42@1"), ["1016", "42"]), (("-1016@1", "42@1"), ["42"]), (("1016@1", "+42@1"), ["1016"])])
+def test_parts_of_the_finance_result_with_no_printed_sign_are_all_typed(add, parts, missing):
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        finance(add, *parts)
+    said = str(error.value)
+    assert error.value.code == "printed_measure_negative" and "+ adds to the result" in said
+    for figure in ("1016", "42"):
+        assert (f"--part=+{figure}@1" in said) == (figure in missing)
+
+
+@pytest.mark.parametrize(("part", "value"), [("+42@1", 42_000), ("-42@1", -42_000)])
+def test_one_part_of_the_finance_result_is_typed_with_its_sign(add, part, value):
+    with pytest.raises(printed.PrintedMeasureError, match="adds to the result"):
+        finance(add, "42@1", quotes=(FINANCE_INCOME,))
+    made = finance(add, part, quotes=(FINANCE_INCOME,))
+    assert made.value == Decimal(value) and made.printed[0].typed_sign == part[0]
+
+
+def test_the_finance_result_as_one_value_needs_its_sign_too(add):
+    given = {"scale": "thousands", "page": 1, "qualifiers": {"rates": "excluded"}}
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        add("insurance_finance_result", FINANCE_INCOME, value="42", **given)
+    assert error.value.code == "printed_measure_negative" and "--part=+42@1" in str(error.value)
+    made = add("insurance_finance_result", FINANCE_INCOME, value="42", negative=True, **given)
+    assert made.value == Decimal(-42_000) and made.printed[0].typed_sign == "-"
+
+
+@pytest.mark.parametrize(("quote", "figure", "value"), [(PLUS, "7", 7_000), (BRACKETS, "9", -9_000)])
+def test_nothing_is_asked_where_the_page_prints_the_sign(add, quote, figure, value):
+    made = finance(add, f"{figure}@1", quotes=(quote,))
+    assert made.value == Decimal(value) and made.printed[0].typed_sign is None
+
+
+def test_a_part_with_no_sign_beside_one_that_prints_it_is_added_as_before(add):
+    made = finance(add, "9@1", "42@1", quotes=(BRACKETS, FINANCE_INCOME))
+    assert made.value == Decimal(33_000)
+
+
+def test_the_reinsurance_result_keeps_taking_two_parts_or_more(add):
+    with pytest.raises(printed.PrintedMeasureError, match="from 2 to 8 parts"):
+        add("reinsurance_result", NET_COST, scale="thousands", parts=["500@1"])
+
+
 def test_a_loss_said_of_a_figure_printed_with_no_sign_is_shown_as_typed(add):
     given = {"scale": "thousands", "page": 1, "negative": True}
     made = add("reinsurance_result", NET_COST, value="500", **given)
