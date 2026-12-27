@@ -46,7 +46,7 @@ _ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "e
 # IFRS 17 measures again what is owed to the insured, so the profit and every part of the equity with it
 _MINORITIES = ("minorities_bs", "minorities_pl")
 # the totals of the balance sheet and the result they are set against, which the insurance contracts move
-_TOTALS = ("total_assets", "total_liabilities", "ebit", "income_tax")
+_TOTALS = ("total_assets", "total_liabilities", "ebit", "pretax_profit", "income_tax")
 INSIDE = "insurer_inside"  # the condition of a company that is no insurer and holds one
 INSURANCE_RECORD = "insurance_liabilities"  # the printed measure that shows one
 # A company has an insurer inside when its insurance liabilities are over this share of its total assets, the
@@ -61,7 +61,7 @@ _IFRS17_INSURER = (
     "investment_yield", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES, *_TOTALS)
 
 # what it moves in a company with an insurer inside, a bank or any other
-_IFRS17_INSIDE = ("gross_income", "operating_costs", "efficiency", "equity_attrib", "total_equity",
+_IFRS17_INSIDE = ("revenue", "gross_income", "operating_costs", "efficiency", "equity_attrib", "total_equity",
                   "net_profit", "net_profit_attrib", "eps_diluted", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES,
                   *_TOTALS)
 
@@ -106,13 +106,13 @@ def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:
     figures of; the document of a recorded figure, by what ``record_reports`` found."""
     out: dict[str, int] = {}
     for filing, end in ((detail or {}).get("filings") or {}).items():
-        out[filing] = _began(end)
+        out[filing] = began(end)
     for year, entry in (((detail or {}).get("esef") or {}).get("reports") or {}).items():
         end = entry.get("period_end")
         if end is None:
             out[entry["filing"]] = int(year)
         else:
-            out[entry["filing"]] = _began(end)
+            out[entry["filing"]] = began(end)
     for year, entry in (((detail or {}).get("pdf") or {}).get("years") or {}).items():
         for report in entry.get("reports", ()):
             out[report] = max(out.get(report, 0), int(year))
@@ -121,32 +121,47 @@ def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:
     return out
 
 
-def _began(end: str) -> int:
+def began(end: str) -> int:
     """The year in which the fiscal year that closed on ``end`` began, twelve months before."""
     return (date.fromisoformat(end) + timedelta(days=1)).year - 1
 
 
+# an annual report is out within six months of its close, and a report on the next half year cannot be
+_ANNUAL_REPORT_DAYS = 183
+
+
 def published_years(published: Mapping[str, str | None], closes: Collection[str]) -> dict[str, int]:
-    """Document -> the year its report began in, for those with a publication date: an annual report is that
-    of the last close before it. ``closes``: the closing days of the stored years."""
+    """Document -> the year its report began in, where its publication date says it is an annual report: that
+    of the last close before it, no more than six months before. ``closes``: the closing days of the stored
+    years."""
     out = {}
     for document, day in published.items():
         before = [end for end in closes if day and end < day]
-        if before:
-            out[document] = _began(max(before))
+        if before and (date.fromisoformat(day) - date.fromisoformat(max(before))).days <= _ANNUAL_REPORT_DAYS:
+            out[document] = began(max(before))
     return out
+
+
+# the first fiscal year whose balances IFRS 17 opens with: an insurer gone before it cuts nothing
+_FIRST_YEAR_COUNTED = 2021
 
 
 def conditions(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> frozenset[str]:
     """What of a company its changes of standard need: whether at some closing its insurance liabilities,
     tagged (``insurance_tags``) or recorded, are over ``INSURER_INSIDE_SHARE`` of its total assets.
-    Liabilities with no total assets to set them against count as over."""
+    Liabilities with no total assets to set them against count as over. The closings are those of the years
+    begun from 2021: the last one before the comparative year of IFRS 17 and those after."""
+    facts = list(facts)
     assets = {str(f.fiscal_year): f.value for f in facts
               if f.line_item == "total_assets" and f.value is not None}
+    closes = {str(f.fiscal_year): f.period_end for f in facts}
     found = [(tag["liabilities"], tag.get("assets"))
-             for tag in ((detail or {}).get("insurance_tags") or {}).values()]
+             for end, tag in ((detail or {}).get("insurance_tags") or {}).items()
+             if began(end) >= _FIRST_YEAR_COUNTED]
     for year, entries in ((detail or {}).get("printed_measures") or {}).items():
-        if (entry := entries.get(INSURANCE_RECORD)) and entry.get("effect") != "absent":
+        begun = began(closes[year]) if year in closes else int(year)
+        entry = entries.get(INSURANCE_RECORD)
+        if begun >= _FIRST_YEAR_COUNTED and entry and entry.get("effect") != "absent":
             found.append((entry.get("value"), assets.get(year)))
     for liabilities, total in found:
         held = Decimal(liabilities or 0)
@@ -155,23 +170,31 @@ def conditions(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> froze
     return frozenset()
 
 
+def cut_by_kind(kind: str) -> bool:
+    """IFRS 17 cuts a company of ``kind`` whatever it holds: no figure of insurance changes that."""
+    return any(b.id == "ifrs17" and b.condition is None for b in BREAKS.get(kind, ()))
+
+
 def grid_inputs(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> dict[str, Any]:
     """What a ``Grid`` of an annual analysis is given of the company for its changes of standard."""
     return {"reports": report_years(detail), "conditions": conditions(detail, facts)}
 
 
-def on_new_basis(b: Break, fiscal_year: int, begun: int | None, reaches: int | None = None) -> bool | None:
+def on_new_basis(b: Break, fiscal_year: int, begun: int | None, reaches: int | None = None,
+                 opened: int | None = None) -> bool | None:
     """Is a figure of ``fiscal_year`` on the standard of ``b``, read in a report whose year began in
     ``begun``? A report on the new standard prints its earlier years restated on it. A change that restates no
     earlier year goes by the year of the figure. Of a report nobody knows (``begun`` is ``None``),
-    ``reaches`` is the last year it gives figures of; ``None`` when the figure may be on either."""
+    ``reaches`` is the year in which the last one it gives figures of began, and ``opened`` that of the
+    figure (by default its label, as in a calendar year); ``None`` when the figure may be on either."""
     if not b.restates:
         return fiscal_year >= b.first_fiscal_year
     if begun is not None:
         return begun >= b.adopted_year
-    if max(reaches or fiscal_year, fiscal_year) >= b.adopted_year:
+    opened = fiscal_year if opened is None else opened
+    if max(opened if reaches is None else reaches, opened) >= b.adopted_year:
         return True
-    return False if fiscal_year < b.first_fiscal_year - 1 else None
+    return False if opened < b.first_fiscal_year - 1 else None
 
 
 def events_for(kind: str, latest_year: int, conditions: Collection[str] = ()) -> list[dict[str, Any]]:

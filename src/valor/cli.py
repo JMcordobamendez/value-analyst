@@ -29,7 +29,7 @@ from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, ana
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
 from valor.auditreturn import append_return, audit_return
-from valor.breaks import INSURANCE_RECORD, PERIMETER, conditions, published_years
+from valor.breaks import INSURANCE_RECORD, PERIMETER, conditions, cut_by_kind, published_years
 from valor.calc import ASSUMED_ZERO, Grid
 from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
@@ -548,8 +548,9 @@ def _with_record_reports(ctx: Context, company: Company, records: Sequence[Print
     rows = ctx.store.conn.execute(
         f"SELECT sha256, filed FROM document WHERE sha256 IN ({','.join('?' * len(digests))})",
         sorted(digests)).fetchall()
+    interim = {r.report_id for r in ctx.store.pdf_reports(company.company_id) if r.kind == "interim"}
     closes = {f.period_end for f in _facts(ctx, company)}
-    found = published_years({row["sha256"]: row["filed"] for row in rows}, closes)
+    found = published_years({r["sha256"]: r["filed"] for r in rows if r["sha256"] not in interim}, closes)
     return replace(company, detail={**(company.detail or {}), "record_reports": found}) if found else company
 
 
@@ -595,7 +596,8 @@ def _analysable(ctx: Context, ref: str) -> Company:
                 first[key] = event  # the adoption is the first year either source shows it
         company = replace(company, detail={**detail, "basis_events": list(first.values())})
         for key in ("filings", "insurance_tags"):  # the reports and the insurance of either source
-            if both := {**others.get(key, {}), **detail.get(key, {})}:
+            if key in detail or key in others:
+                both = {**others.get(key, {}), **detail.get(key, {})}
                 company = replace(company, detail={**company.detail, key: both})
     company = with_readings(company, readings_for(ctx.store, company.company_id))
     count = active_share_count(ctx.store, company.company_id)
@@ -628,10 +630,34 @@ def _answered(ctx: Context, company: Company) -> Company:
     return replace(company, detail={**(company.detail or {}), "kind": accepted})
 
 
-def _figures(ctx: Context, ref: str) -> Company:
+def _insurance_read(ctx: Context, ref: str, company: Company) -> None:
+    """A company stored before its insurance liabilities were read cannot be compared across IFRS 17: whether
+    it has an insurer inside is not known. Nothing is missing where that changes nothing: an insurer is cut by
+    its kind, one that its records already show inside needs no tag, and one with no year on each side of the
+    change has nothing to set against it."""
+    stored = [_resolve_stored(ctx, ref), _linked(ctx, company)]
+    if _source_of(company) == Source.PDF or all(
+            one is None or one.accounting_standard != "ifrs-full" or "insurance_tags" in (one.detail or {})
+            for one in stored):
+        return
+    facts = _facts(ctx, company)
+    years = [f.fiscal_year for f in facts if f.value is not None]
+    if (cut_by_kind(kind_in(company).kind) or conditions(company.detail, facts)
+            or not years or not min(years) < 2023 <= max(years)):
+        return
+    raise CliError("stale_data", f"run valor fetch {ref} again: what is stored was read before the engine "
+                                 "looked for insurance contracts, and without that it cannot tell whether "
+                                 "the figures of 2022 and of 2023 may be compared (IFRS 17)")
+
+
+def _figures(ctx: Context, ref: str, *, compares: bool = True) -> Company:
     """A company whose figures may be computed: what ``metrics``, ``latest``, ``graham``, ``compare``,
-    ``report-tables`` and each of their peers take. Recording and document commands take ``_analysable``."""
-    return _answered(ctx, _analysable(ctx, ref))
+    ``report-tables`` and each of their peers take. Recording and document commands take ``_analysable``.
+    ``compares``: whether it sets figures of one year against those of another, over a change of standard."""
+    company = _answered(ctx, _analysable(ctx, ref))
+    if compares:
+        _insurance_read(ctx, ref, company)
+    return company
 
 
 def _resolve_remote(ctx: Context, ref: str) -> CompanyMatch:
@@ -1390,7 +1416,7 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
         parts.check_filer(company)
         # figures of an older mapping would be read against this chart; a candidate bank or insurer records
         # no part, and one its check accepts has none either (``parts._check_kind``)
-        company = _figures(ctx, rest[0])
+        company = _figures(ctx, rest[0], compares=False)
         kind = realestate.kind_in(company)
         other = _linked(ctx, company)
         linked = [other.company_id] if other is not None else []
@@ -1730,7 +1756,7 @@ def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
 
 def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the latest interim period of a fetched company, from stored data only."""
-    company = _figures(ctx, args.company)
+    company = _figures(ctx, args.company, compares=False)
     annual = _facts(ctx, company)
     interim = _facts(ctx, company, interim=True)
     quote = ctx.store.latest_quote(company.company_id)

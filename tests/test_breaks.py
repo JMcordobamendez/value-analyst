@@ -100,7 +100,7 @@ def test_a_change_of_standard_wins_over_the_kept_mean_of_a_change_of_perimeter()
     both = grid("insurer", [{**PERIMETER, "first_fiscal_year": 2022}])
     found = mean(both, 2022, across_perimeter=True)
     assert (found.value, found.reason) == (None, "first_year_of_standard:2022:ifrs17")
-    assert both.crossed(2021, 2022, ["eps_diluted"]) == "accounting_break_ifrs17:2022"
+    assert both.crossed(2021, 2022, ["tbv_per_share"]) == "accounting_break_ifrs17:2022"
 
 
 def from_reports(documents):

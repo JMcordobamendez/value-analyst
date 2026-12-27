@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, between, events_for, on_new_basis
+from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, began, between, events_for, on_new_basis
 from valor.chart import Chart, load_chart
 from valor.kinds import KindSpec
 from valor.kinds import spec as kind_spec
@@ -262,13 +262,6 @@ class Grid:
         self.first_year: int | None = self.years[0] if self.years else None
         self.events = [dict(e) for e in basis_events]
         self._reports = dict(reports or {})  # report -> the year its fiscal year began (``breaks``)
-        self._reaches: dict[str, int] = {}  # report -> the last year a figure or a record of it is of
-        read = [(f.document, f.fiscal_year) for f in annual if f.value is not None]
-        read += [(entry.get("pdf_sha256"), year) for year, entries in self._printed.items()
-                 for entry in entries.values()]
-        for document, year in read:
-            for report in (document or "").split(", "):
-                self._reaches[report] = max(year, self._reaches.get(report, year))
         if self.years and kind is not None:  # ``conditions``: what of the company a change needs to move it
             self.events += [e for e in events_for(kind.kind, self.years[-1], conditions)
                             # a filer under US GAAP has none of the changes of IFRS
@@ -282,6 +275,14 @@ class Grid:
             if f.period_start is not None:
                 self._starts[f.fiscal_year] = min(self._starts.get(f.fiscal_year, f.period_start),
                                                   f.period_start)
+        self._reaches: dict[str, int] = {}  # report -> when the last of its years began
+        read = [(f.document, f.fiscal_year) for f in annual if f.value is not None]
+        read += [(entry.get("pdf_sha256"), year) for year, entries in self._printed.items()
+                 for entry in entries.values()]
+        for document, year in read:
+            opened = self._opened(year)
+            for report in (document or "").split(", "):
+                self._reaches[report] = max(opened, self._reaches.get(report, opened))
 
     def _absent(self, line: str, year: int) -> Val:
         outside = self.first_year is None or not self.years[0] <= year <= self.years[-1]
@@ -310,6 +311,11 @@ class Grid:
             return missing(found.name, reason)
         return replace(found, bases=bases)
 
+    def _opened(self, year: int) -> int:
+        """The year in which the fiscal year ``year`` began: its label, unless its close says otherwise."""
+        end = self._ends.get(year)
+        return year if end is None else began(end)
+
     def bases(self, line: str, year: int, document: str | None = None
               ) -> frozenset[tuple[str, int, bool | None, str]]:
         """On which side of each change of standard that moves ``line`` a figure read in ``document`` is. A
@@ -317,8 +323,10 @@ class Grid:
         reports = document.split(", ") if document else [f"{line}@{year}"]
         moved = [e for e in self.events if "standard" in e and line in e["lines"]]
         begun, reaches = self._reports.get, self._reaches.get
-        return frozenset((e["id"], year, on_new_basis(e["standard"], year, begun(of), reaches(of)), of)
-                         for e in moved for of in reports)
+        opened = self._opened(year)
+        return frozenset(
+            (e["id"], year, on_new_basis(e["standard"], year, begun(of), reaches(of), opened), of)
+            for e in moved for of in reports)
 
     def period_end(self, year: int) -> str | None:
         """The balance sheet date of a fiscal year, as the filer's own label gives it."""
@@ -396,10 +404,24 @@ class Grid:
             return f"accounting_break_{e['id']}:{first}"
         return None
 
+    def _read(self, line: str, year: int) -> tuple[bool, str | None]:
+        """Whether ``line`` has a figure of ``year``, recorded or stored, and the document it was read in."""
+        if (entry := self.recorded(line, year)) is not None:
+            return True, entry.get("pdf_sha256")
+        fact = self._facts.get((line, year))
+        given = fact is not None and fact.value is not None
+        return given, fact.document if given else None
+
+    def _storable(self, line: str) -> bool:
+        """A line of the chart or a printed measure, as against the name of a metric."""
+        from valor.printed import catalogue  # imports this module
+
+        return line in set(self._chart.ids()) | set(catalogue())
+
     def _cuts(self, start: int, end: int, lines: Sequence[str]) -> list[tuple[dict[str, Any], int]]:
         """The events that leave the figures of ``start`` to ``end`` on two bases, each with the first year
         that is all on the new one. A change of standard is asked of every stored figure of ``lines``; a name
-        no figure is stored under goes by the years."""
+        nothing is stored under goes by the years."""
         touched = set(lines)
         out = []
         for e in self.events:
@@ -408,11 +430,13 @@ class Grid:
             if "standard" in e:
                 sides: set[tuple[str, int, bool | None, str]] = set()
                 for line in touched & set(e["lines"]):
-                    found = [(y, f) for y in range(start, end + 1)
-                             if (f := self._facts.get((line, y))) is not None and f.value is not None]
-                    for y, f in found:
-                        sides |= {s for s in self.bases(line, y, f.document) if s[0] == e["id"]}
-                    if not found:  # a name no figure is stored under: the years alone
+                    read = [(y, document) for y in range(start, end + 1)
+                            for given, document in [self._read(line, y)] if given]
+                    for y, document in read:
+                        sides |= {s for s in self.bases(line, y, document) if s[0] == e["id"]}
+                    # a name no figure is stored under goes by the years; a line with no figure is missing,
+                    # which its own reason says
+                    if not read and not self._storable(line):
                         sides |= {(e["id"], y, y >= e["first_fiscal_year"], "") for y in (start, end)}
                 if reason := mixed(sides):
                     out.append((e, int(reason.rpartition(":")[2])))

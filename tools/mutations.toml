@@ -1415,8 +1415,8 @@ note = "the missing quote loses its reason"
 [[mutation]]
 task = 10
 file = "src/valor/calc.py"
-old = '''self._ends.get(year)'''
-new = '''self._ends.get(year - 1)'''
+old = "        return self._ends.get(year)\n"
+new = "        return self._ends.get(year - 1)\n"
 tests = ["tests/test_market.py"]
 note = "the balance sheet date is of the wrong year"
 
@@ -5659,7 +5659,7 @@ note = "I1: metrics reads stale data"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = "    company = _figures(ctx, args.company)\n    annual ="
+old = "    company = _figures(ctx, args.company, compares=False)\n    annual ="
 new = "    company = _resolve_stored(ctx, args.company)\n    annual ="
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: latest reads stale data"
@@ -35129,14 +35129,6 @@ note = "a newer sign flip replaces the outflow"
 [[mutation]]
 task = "re-9"
 file = "src/valor/normalise.py"
-old = "    left_out += [*flipped, *apart]\n"
-new = "    left_out += apart\n"
-tests = ["tests/test_normalise_ifrs.py"]
-note = "a receipt set aside leaves no trace"
-
-[[mutation]]
-task = "re-9"
-file = "src/valor/normalise.py"
 old = "o.value == -paid.value and"
 new = "o.value > 0 and"
 tests = ["tests/test_normalise_ifrs.py"]
@@ -41994,7 +41986,7 @@ note = "a figure printed with a minus is not dated"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/cli.py"
-old = "company = _figures(ctx, rest[0])"
+old = "company = _figures(ctx, rest[0], compares=False)"
 new = "pass"
 tests = ["tests/test_parts_record.py"]
 note = "a part is recorded against figures of an older mapping"
@@ -46482,8 +46474,8 @@ note = "a candidate with everything missing gets its figures"
 [[mutation]]
 task = "fin-4"
 file = "src/valor/cli.py"
-old = 'return _answered(ctx, _analysable(ctx, ref))'
-new = 'return _analysable(ctx, ref)'
+old = "company = _answered(ctx, _analysable(ctx, ref))"
+new = "company = _analysable(ctx, ref)"
 tests = ["tests/test_kind_pending.py"]
 note = "the figures of a candidate are computed as a general company's"
 
@@ -46538,7 +46530,7 @@ note = "an accepted bank gets the sum of its parts"
 [[mutation]]
 task = "fin-4b"
 file = "src/valor/cli.py"
-old = "        company = _figures(ctx, rest[0])\n        kind = realestate.kind_in(company)"
+old = "        company = _figures(ctx, rest[0], compares=False)\n        kind = realestate.kind_in(company)"
 new = "        company = _analysable(ctx, rest[0])\n        kind = realestate.kind_in(company)"
 tests = ["tests/test_parts_financial.py"]
 note = "a candidate bank is told its kind is undecided when it records a part"
@@ -47757,8 +47749,8 @@ note = "a figure derived from two standards is a figure"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = 'return False if fiscal_year < b.first_fiscal_year - 1 else None'
-new = 'return False if fiscal_year < b.adopted_year else None'
+old = 'return False if opened < b.first_fiscal_year - 1 else None'
+new = 'return False if opened < b.adopted_year else None'
 tests = ["tests/test_cuts.py"]
 note = "a figure with no report known is old until the year of adoption"
 
@@ -47797,8 +47789,8 @@ note = "restated equity less the minorities as first published is a figure"
 [[mutation]]
 task = "cuts"
 file = "src/valor/calc.py"
-old = '                             if (f := self._facts.get((line, y))) is not None and f.value is not None]'
-new = '                             if (f := None) is not None]'
+old = '        given = fact is not None and fact.value is not None'
+new = '        given = False'
 tests = ["tests/test_cuts.py"]
 note = "a series is cut by its years and not by the figures stored"
 
@@ -48063,8 +48055,8 @@ note = "a currency elsewhere in the quotation saves the one beside the price"
 [[mutation]]
 task = "sotp-final"
 file = "src/valor/parts.py"
-old = "for mark in _A_MARK.findall(fold(quote)) if not _is_of(mark, currency)), None)"
-new = "for mark in ()), None)"
+old = "for m in _A_MARK.finditer(_without_names(fold(quote), names))"
+new = "for m in ()"
 tests = ["tests/test_parts_group.py"]
 note = "a header quoted apart says nothing of the currency"
 
@@ -48199,7 +48191,7 @@ note = "a filer of the SEC under IFRS keeps no report of its filings"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = '        out[filing] = _began(end)'
+old = '        out[filing] = began(end)'
 new = '        pass'
 tests = ["tests/test_cuts.py"]
 note = "the filings of the SEC are no reports"
@@ -48207,8 +48199,8 @@ note = "the filings of the SEC are no reports"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = '    return False if fiscal_year < b.first_fiscal_year - 1 else None'
-new = '    return fiscal_year >= b.first_fiscal_year'
+old = '    return False if opened < b.first_fiscal_year - 1 else None'
+new = '    return opened >= b.first_fiscal_year'
 tests = ["tests/test_cuts.py"]
 note = "a report nobody knows goes by the year of the figure"
 
@@ -48223,7 +48215,7 @@ note = "two reports nobody knows are mixed in one figure"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = '_TOTALS = ("total_assets", "total_liabilities", "ebit", "income_tax")'
+old = '_TOTALS = ("total_assets", "total_liabilities", "ebit", "pretax_profit", "income_tax")'
 new = '_TOTALS = ()'
 tests = ["tests/test_cuts.py"]
 note = "IFRS 17 moves neither the balance sheet nor the result"
@@ -48247,8 +48239,8 @@ note = "a recorded figure says no report of its document"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = '            out[document] = _began(max(before))'
-new = '            out[document] = _began(min(before))'
+old = '            out[document] = began(max(before))'
+new = '            out[document] = began(min(before))'
 tests = ["tests/test_cuts.py"]
 note = "the report of a document is read from the first close"
 
@@ -48311,7 +48303,7 @@ note = "the analysis passes no conditions"
 [[mutation]]
 task = "cuts"
 file = "src/valor/esef/pipeline.py"
-old = '**({"insurance_tags": shown} if (shown := insurance_tags(raw)) else {}),'
+old = '"insurance_tags": insurance_tags(raw),'
 new = ''
 tests = ["tests/test_cuts.py"]
 note = "an ESEF fetch keeps no insurance tags"
@@ -48499,6 +48491,502 @@ old = 'args[position] = clean(os.environ if args[position] is None else args[pos
 new = 'pass'
 tests = ["tests/test_network_guard.py"]
 note = "an environment given by position is not cleaned"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_ANNUAL_REPORT_DAYS = 183'
+new = '_ANNUAL_REPORT_DAYS = 9999'
+tests = ["tests/test_cuts.py"]
+note = "a half-year report counts as the annual one"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = 'if r["sha256"] not in interim}'
+new = '}'
+tests = ["tests/test_cuts.py"]
+note = "an imported interim report is given a year"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '        if (entry := self.recorded(line, year)) is not None:'
+new = '        if (entry := None) is not None:'
+tests = ["tests/test_cuts.py"]
+note = "the documents of recorded figures are not looked at"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '            return True, entry.get("pdf_sha256")'
+new = '            return True, None'
+tests = ["tests/test_cuts.py"]
+note = "a recorded figure is cut with its document taken off"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '                    if not read and not self._storable(line):'
+new = '                    if not read:'
+tests = ["tests/test_cuts.py"]
+note = "a line with no figure is said to change standard"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_FIRST_YEAR_COUNTED = 2021'
+new = '_FIRST_YEAR_COUNTED = 0'
+tests = ["tests/test_cuts.py"]
+note = "an insurer gone before IFRS 17 counts as inside"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '    opened = fiscal_year if opened is None else opened'
+new = '    opened = fiscal_year'
+tests = ["tests/test_cuts.py"]
+note = "a June year goes by its label"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_IFRS17_INSIDE = ("revenue", "gross_income", '
+new = '_IFRS17_INSIDE = ("gross_income", '
+tests = ["tests/test_cuts.py"]
+note = "the revenue of a company with an insurer inside is not cut"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '"ebit", "pretax_profit", "income_tax")'
+new = '"ebit", "income_tax")'
+tests = ["tests/test_cuts.py"]
+note = "the profit before tax is not cut"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/pipeline.py"
+old = 'f.form.removesuffix("/A") in ANNUAL_FORMS'
+new = 'f.form in ANNUAL_FORMS'
+tests = ["tests/test_cuts.py"]
+note = "an amendment of a 20-F is no report"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/pipeline.py"
+old = '"insurance_tags": insurance_tags(raw_all)}'
+new = '}'
+tests = ["tests/test_cuts.py"]
+note = "the SEC gives no figure of insurance"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = '        for key in ("filings", "insurance_tags"):'
+new = '        for key in ("filings",):'
+tests = ["tests/test_cuts.py"]
+note = "the insurance of the second source is lost"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/metrics/graham.py"
+old = 'standard=company.accounting_standard, '
+new = ''
+tests = ["tests/test_cuts.py"]
+note = "Graham is not given the standard"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = 'one is None or one.accounting_standard != "ifrs-full" or "insurance_tags" in (one.detail or {})'
+new = 'True'
+tests = ["tests/test_cuts.py"]
+note = "a company stored with no figure of insurance is analysed"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = '            or not years or not min(years) < 2023 <= max(years)):'
+new = '            or not years):'
+tests = ["tests/test_cuts.py"]
+note = "a company with no year on each side of IFRS 17 is stale"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = "    if compares:\n        _insurance_read(ctx, ref, company)\n"
+new = "    _insurance_read(ctx, ref, company)\n"
+tests = ["tests/test_cuts.py"]
+note = "a command that compares nothing across IFRS 17 is stopped"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = "    if compares:\n        _insurance_read(ctx, ref, company)\n"
+new = ''
+tests = ["tests/test_cuts.py"]
+note = "no command asks for the figure of insurance"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = 'b.id == "ifrs17" and b.condition is None'
+new = 'b.id == "ifrs17"'
+tests = ["tests/test_cuts.py"]
+note = "a bank with no figure of insurance is not stale"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "folded = _without_names(_without_other_digits(folded, start, end), names, (start, end))"
+new = "folded = _without_other_digits(folded, start, end)"
+tests = ["tests/test_parts_currency.py"]
+note = "a word of the name is read as the currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "_A_MARK.finditer(_without_names(fold(quote), names))"
+new = "_A_MARK.finditer(fold(quote))"
+tests = ["tests/test_parts_currency.py"]
+note = "a name in a header is read as the currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "names = [name, store.company(company_id).name,"
+new = "names = [name,"
+tests = ["tests/test_parts_currency.py"]
+note = "the name of the company is read as a currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "len(core) - 1, 1, -1"
+new = "len(core) - 1, len(core), -1"
+tests = ["tests/test_parts_currency.py"]
+note = "a name printed by its first words is not known"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "core and (core[-1] in LEGAL or len(core[-1]) == 1)"
+new = "False"
+tests = ["tests/test_parts_currency.py"]
+note = "a name printed without its legal form is not known"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if len(run) == 1 and (not text[m.start()].isupper()"
+new = "if len(run) == 1 and (False"
+tests = ["tests/test_parts_currency.py"]
+note = "a word in small letters is taken for the name"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "(?i)\\b(?:in|en|of|de|british)$"
+new = "(?!)"
+tests = ["tests/test_parts_currency.py"]
+note = "the currency said after «in» is taken for the name"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if said := [mark for m in converted if m for mark in m.groups() if mark]:"
+new = "if False:"
+tests = ["tests/test_parts_currency.py"]
+note = "a converted figure beside ours says nothing"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if found and currency != reporting and all(map(_stuck_elsewhere, found)):"
+new = "if False:"
+tests = ["tests/test_parts_currency.py"]
+note = "the mark of another figure shows the currency of this one"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "and currency != reporting and all("
+new = "and all("
+tests = ["tests/test_parts_currency.py"]
+note = "in the currency of the accounts a mark elsewhere refuses"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "return bool(_THEN_A_FIGURE.match(text, mark.end()) or "
+new = "return bool("
+tests = ["tests/test_parts_currency.py"]
+note = "a mark before another figure is not stuck to it"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "r\"(?<![\\d.,])(?:19|20)\\d\\d(?!\\d|[.,]\\d)\""
+new = "r\"(?!)\""
+tests = ["tests/test_parts_currency.py"]
+note = "a year is taken for another figure"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "_KRONOR = frozenset(\"SEK NOK DKK ISK\".split())"
+new = "_KRONOR = frozenset(\"EUR SEK NOK DKK ISK\".split())"
+tests = ["tests/test_parts_currency.py"]
+note = "kr passes as euros"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "_UNCLEAR_WORDS = (rf\"(?:{_COUNTED_IN}|"
+new = "_UNCLEAR_WORDS = (_PESOS, rf\"(?:{_COUNTED_IN}|"
+tests = ["tests/test_parts_currency.py"]
+note = "real assets and weights are read as a currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "unclear = \", which does not say which currency\" if other.casefold() in _UNCLEAR else \"\""
+new = "unclear = \"\""
+tests = ["tests/test_parts_currency.py"]
+note = "the refusal does not say the currency is not clear"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if word.isupper() and word in _CODES:"
+new = "if False:"
+tests = ["tests/test_parts_currency.py"]
+note = "a code of the name is wiped with it"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if before.endswith(\"(\") or "
+new = "if "
+tests = ["tests/test_parts_currency.py"]
+note = "a word in brackets is taken for the name"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "return bool((last <= start and"
+new = "return False and bool((last <= start and"
+tests = ["tests/test_parts_currency.py"]
+note = "a word stuck to the figure is taken for the name"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "if last <= start or first >= end:"
+new = "if False:"
+tests = ["tests/test_parts_currency.py"]
+note = "a date or a «000» is another figure"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "dates = (rf\""
+new = "dates = () and (rf\""
+tests = ["tests/test_parts_currency.py"]
+note = "a date with its month in words is another figure"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "spans += [m.span(1) for m in _ONE_OF_A_UNIT.finditer(text)]"
+new = "spans += []"
+tests = ["tests/test_parts_currency.py"]
+note = "the 1 of «in USD 1» is another figure"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "(?!\\s*:?\\s*\\d[\\d.,]*\\s*%|"
+new = "(?!"
+tests = ["tests/test_parts_currency.py"]
+note = "a weight in per cent is a currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "(?:cartera|portfolio))\")"
+new = "(?:nada))\")"
+tests = ["tests/test_parts_currency.py"]
+note = "a peso of the portfolio is a currency"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"(?:bn|[MTkm])?('''
+new = '''rf"('''
+tests = ["tests/test_parts_currency.py"]
+note = "a code with its unit before is not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''r"[Dd]kk|[Jj]py|[Cc]ad|[Aa]ud|[Hh]kd|[Cc]ny))(?:mn|bn|[mMk])?")'''
+new = '''r"[Dd]kk|[Jj]py|[Cc]ad|[Aa]ud|[Hh]kd|[Cc]ny))")'''
+tests = ["tests/test_parts_currency.py"]
+note = "a code with its unit after is not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''|(?:[Uu]sd|[Ee]ur|[Gg]bp|[Cc]hf|[Ss]ek|[Nn]ok|"'''
+new = '''|(?:[Ee]ur|"'''
+tests = ["tests/test_parts_currency.py"]
+note = "a code in small letters is not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "(?:mexican|argentin(?:e|ian)|chilean|"
+new = "(?:mexican|chilean|"
+tests = ["tests/test_parts_currency.py"]
+note = "Argentine pesos in a header are not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "|brazilian reals?"
+new = ""
+tests = ["tests/test_parts_currency.py"]
+note = "Brazilian reals are not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "r\"(?-i:Ps\\.)\")"
+new = "r\"(?!)\")"
+tests = ["tests/test_parts_currency.py"]
+note = "«Ps.» enters as euros"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"|\s*[,;(\[]?\s*(?:{_JOINED}\s*{_ABOUT}|(?=(?i:approximately|approx|circa)){_ABOUT})"'''
+new = '''rf"|(?!)"'''
+tests = ["tests/test_parts_currency.py"]
+note = "an equivalent in words says nothing"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "any(not _stuck_elsewhere(m) for m in _A_MARK.finditer(folded))"
+new = "bool(_A_MARK.search(folded))"
+tests = ["tests/test_parts_currency.py"]
+note = "the mark of another figure silences the header"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = "_MARK_BEFORE.search(folded, 0, start + 1)"
+new = "_MARK_BEFORE.search(folded, 0, start)"
+tests = ["tests/test_parts_currency.py"]
+note = "«pesos» before the figure is not seen beside it"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''PHP UYU DOP CUP BOB PEN RUB AED SAR THB IDR MYR VND").split()'''
+new = '''").split()'''
+tests = ["tests/test_parts_currency.py"]
+note = "the codes of other currencies are not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''(r"kron(?:er|e|a)|coronas?"'''
+new = '''(r"kron(?:er|e)|coronas?"'''
+tests = ["tests/test_parts_currency.py"]
+note = "a krona in the singular is not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''(r"(?:philippine|filipino) pesos?|pesos? filipinos?", {"PHP"}),'''
+new = '''(r"(?!)", {"PHP"}),'''
+tests = ["tests/test_parts_currency.py"]
+note = "Philippine pesos are not read"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"\s*[(\[/]\s*{_ABOUT}(?:'''
+new = '''rf"\s*[(\[/]\s*(?:'''
+tests = ["tests/test_parts_currency.py"]
+note = "a word between the bracket and the figure converted hides it"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''_JOINED = rf"(?:{_EQUIVALENT}|(?i:representing|or)(?![A-Za-z]))"'''
+new = '''_JOINED = rf"(?:{_EQUIVALENT})"'''
+tests = ["tests/test_parts_currency.py"]
+note = "representing and or join no conversion"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''_PRICE = rf"(?!{_TOTAL})\d(?![\d.,]*\s*{_TOTAL})"'''
+new = '''_PRICE = r"\d"'''
+tests = ["tests/test_parts_currency.py"]
+note = "a total in millions in brackets taken for the price converted"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"({_MARK})(?!\s*(?:{_TOTAL}|\d[\d.,]*\s*{_TOTAL}))")'''
+new = '''rf"({_MARK})")'''
+tests = ["tests/test_parts_currency.py"]
+note = "a total in millions in words taken for the price converted"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''r"(?<=[A-Za-z]\()\d{1,2}(?=\))", '''
+new = ''''''
+tests = ["tests/test_parts_currency.py"]
+note = "the number of a footnote read as an amount"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"(?<=\bFY)\d\d{_NUMBERED}",'''
+new = '''r"(?!)",'''
+tests = ["tests/test_parts_currency.py"]
+note = "the year of account read as an amount"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''rf"(?<=\b(?i:level) )\d{_NUMBERED}", rf"(?<=\b(?i:note) )\d{{1,2}}{_NUMBERED}",'''
+new = '''r"(?!)",'''
+tests = ["tests/test_parts_currency.py"]
+note = "the number of a level or of a note read as an amount"
+
+[[mutation]]
+task = "currency-names"
+file = "src/valor/parts.py"
+old = '''if re.match(r"\s*,?\s*(?i:per|por)\s+(?i:share|acci[óo]n)", text[last:]):'''
+new = '''if False:'''
+tests = ["tests/test_parts_currency.py"]
+note = "a currency word per share read as the name of the part"
+
+[[mutation]]
+task = "re-9"
+file = "src/valor/normalise.py"
+old = "    left_out += [*flipped, *apart]\n"
+new = "    left_out += apart\n"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a receipt set aside leaves no trace"
 
 [[mutation]]
 task = "rents"
