@@ -306,7 +306,7 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
             found.append("tag_amount_differs")
     if entry["measure"] == "dividends_paid" and (paid := g.v("dividends_paid", year).value) is not None:
         if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:  # the tag is negative: cash out
-            found.append("dividends_paid_differ_from_tag")
+            found.append(f"dividends_paid_differ_from_tag:{signed(entry)}:{-paid}:{entry['currency']}")
     return found
 
 

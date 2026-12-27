@@ -47686,3 +47686,11 @@ old = 'g.v("dividends_paid", year).value) is not None:'
 new = 'g.opt("dividends_paid", year).value) is not None:'
 tests = ["tests/test_printed_shared.py"]
 note = "an untagged dividend is read as zero and the record is said to differ"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/reasons.py"
+old = 'return _dividends_apart(*code.split(":")[1:]), ()'
+new = 'pass'
+tests = ["tests/test_printed_shared.py"]
+note = "the notice of the dividend gives no figure"

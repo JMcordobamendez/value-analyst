@@ -370,7 +370,7 @@ scope = "on the balance sheet; investment contracts without insurance risk are o
 
 [[measure]]
 id = "hybrid_capital"
-label_es = "Capital híbrido dentro del patrimonio"
+label_es = "Capital híbrido (deuda perpetua) dentro del patrimonio"
 unit = "money"
 group = "value"
 groups = { bank = "check_result", insurer = "capital" }

@@ -15,7 +15,7 @@ from pdf_support import NOTE, Page, make_pdf
 from test_kind_cli import run
 from test_realestate import property_company
 
-from valor import cli, printed
+from valor import cli, printed, reasons
 from valor.calc import Grid
 from valor.store import Company, Store
 
@@ -73,7 +73,10 @@ def test_the_shares_outstanding_are_those_issued_less_the_treasury_ones(add):
 def test_dividends_that_differ_from_the_tag_are_said(add):
     made = add("dividends_paid", PAID, value="300", scale="millions", page=1)
     g = Grid(add.facts)
-    assert printed.cross_checks(made.as_entry(), g) == ["dividends_paid_differ_from_tag"]
+    code = "dividends_paid_differ_from_tag:300000000:280000000:EUR"
+    assert printed.cross_checks(made.as_entry(), g) == [code]
+    said = "el dividendo copiado del informe (300,0 M EUR) no coincide con el de las cuentas electrónicas"
+    assert reasons.cell_sentence(code) == f"{said} (280,0 M EUR)"
     assert printed.cross_checks({**made.as_entry(), "value": "281000000"}, g) == []
 
 
