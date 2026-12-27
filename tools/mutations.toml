@@ -46462,3 +46462,19 @@ old = 'if kind in (*kinds.FINANCIAL, *kinds.LATER_INSURERS):'
 new = 'if kind in kinds.FINANCIAL:'
 tests = ["tests/test_kind_cli.py"]
 note = "a reinsurer is refused as if the kind did not exist"
+
+[[mutation]]
+task = "fin-4"
+file = "src/valor/cli.py"
+old = "    if missing:\n        raise CliError(kinds.spec(waiting).pending_code"
+new = "    if not missing:\n        raise CliError(kinds.spec(waiting).pending_code"
+tests = ["tests/test_kind_pending.py"]
+note = "a candidate with everything missing gets its figures"
+
+[[mutation]]
+task = "fin-4"
+file = "src/valor/cli.py"
+old = 'return _answered(ctx, _analysable(ctx, ref))'
+new = 'return _analysable(ctx, ref)'
+tests = ["tests/test_kind_pending.py"]
+note = "the figures of a candidate are computed as a general company's"

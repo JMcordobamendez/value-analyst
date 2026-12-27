@@ -658,6 +658,15 @@ KIND_CANDIDATE_FINANCIAL = ("Queda como candidata a {name}: hasta responder lo q
                             "cifra, tabla ni informe.")
 
 
+CHECK_NOT_BUILT = "la comprobación de esta clase de empresa, que todavía no está en el programa"
+KIND_PENDING = ("Candidata a {name}: no se calcula ninguna cifra hasta responder lo que falta: "
+                "{missing}.")
+
+
+def kind_pending_sentence(kind: str, missing: Sequence[str]) -> str:
+    return KIND_PENDING.format(name=KIND_NAMES_ES[kind], missing="; ".join(missing))
+
+
 def kind_candidate_sentence(evidence: Mapping[str, Any], candidate: Mapping[str, Any] | None = None) -> str:
     if found := pending(candidate):
         return KIND_CANDIDATE_FINANCIAL.format(name=KIND_NAMES_ES[found])
