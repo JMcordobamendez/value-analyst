@@ -4,7 +4,8 @@ answers it."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
+from datetime import date
 from decimal import Decimal
 
 from valor.esef.report import fiscal_year_label
@@ -21,7 +22,7 @@ FVTPL = ("ifrs-full:NoncurrentFinancialAssetsAtFairValueThroughProfitOrLoss",
 STAKES = (EQUITY_METHOD, OCI_EQUITY, *FVTPL)
 INVESTMENT_PROPERTY = "ifrs-full:InvestmentProperty"
 FINANCIAL_NONCURRENT = ("ifrs-full:NoncurrentFinancialAssets", "ifrs-full:OtherNoncurrentFinancialAssets")
-TOTAL_FINANCIAL = FINANCIAL_NONCURRENT[0]
+TOTAL_FINANCIAL, OTHER_FINANCIAL = FINANCIAL_NONCURRENT
 # every line that can hold a part, raw: ``financial_line`` puts them together without counting one twice
 BALANCE_SIGNS = (INVESTMENT_PROPERTY, *FINANCIAL_NONCURRENT, OCI_EQUITY, *FVTPL)
 
@@ -35,22 +36,27 @@ def stakes_of(balance: Mapping[str, Decimal]) -> Decimal:
 
 def financial_line(signs: Mapping[str, str]) -> Decimal | None:
     """What the balance sheet holds in financial assets that can be a part; ``None`` when no tag says. The
-    total of the non-current ones already holds the stakes at fair value, so the larger of the two counts;
-    "other" non-current financial assets are what is left beside them, so the two are added."""
-    fair = [Decimal(signs[c]) for c in FVTPL if c in signs]
-    held = [*([Decimal(signs[OCI_EQUITY])] if OCI_EQUITY in signs else []), *([max(fair)] if fair else [])]
+    total of the non-current ones already holds the stakes at fair value, so the larger of the two counts.
+    Without it, "other" non-current financial assets are added to the stakes only while they are smaller:
+    from there on the line may be the one that holds them. The mandatory fair value tag is left out: it holds
+    current assets too (money market funds), which the parts already count as cash."""
+    held = [Decimal(signs[c]) for c in (OCI_EQUITY, FVTPL[0]) if c in signs]
     if TOTAL_FINANCIAL in signs:
         return max(Decimal(signs[TOTAL_FINANCIAL]), sum(held, Decimal(0)))
-    held += [Decimal(signs[c]) for c in FINANCIAL_NONCURRENT[1:] if c in signs]
-    return sum(held, Decimal(0)) if held else None
+    at_fair_value = sum(held, Decimal(0))
+    if OTHER_FINANCIAL in signs:
+        other = Decimal(signs[OTHER_FINANCIAL])
+        return at_fair_value + other if other < at_fair_value else other
+    return at_fair_value if held else None
 
 
-def balance_signs(facts: Iterable[RawFact], currency: str) -> dict[str, dict[str, str]]:
-    """Fiscal year -> {concept: value} of ``BALANCE_SIGNS`` at the close, zeros left out; the latest close of
-    the year wins, and at the same date the newest report."""
+def balance_signs(facts: Iterable[RawFact], currency: str,
+                  closes: Collection[date]) -> dict[str, dict[str, str]]:
+    """Fiscal year -> {concept: value} of ``BALANCE_SIGNS`` at ``closes``, the closing days of the reports
+    read, zeros left out; the latest close of the year wins, and at the same date the newest report."""
     figures: dict[tuple[str, str], Decimal] = {}
     for f in sorted(facts, key=lambda f: (f.end, f.filed)):
-        if f.concept in BALANCE_SIGNS and f.unit == currency and f.start is None:
+        if f.concept in BALANCE_SIGNS and f.unit == currency and f.start is None and f.end in closes:
             figures[str(fiscal_year_label(f.end)), f.concept] = f.value
     out: dict[str, dict[str, str]] = {}
     for (year, concept), value in sorted(figures.items()):

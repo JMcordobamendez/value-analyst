@@ -7,11 +7,11 @@ from decimal import Decimal
 
 import pytest
 from esef_support import LEI, fact, year
-from test_realestate import detail, f, fetch, property_company
+from test_realestate import balance, detail, f, fetch, property_company
 
 from valor import realestate, stakes
 from valor.cli import main
-from valor.realestate import KindError
+from valor.realestate import KindError, kind_of
 
 END = year(2025)[1]
 FVTPL = "ifrs-full:NoncurrentFinancialAssetsAtFairValueThroughProfitOrLoss"
@@ -47,6 +47,32 @@ def test_the_two_fair_value_tags_are_not_added_together(tmp_path):
     assert "kind" not in detail(store)
 
 
+def test_exactly_half_in_stakes_is_asked_about():
+    assert kind_of(balance(jv="5000")).candidate == {"kind": "holding"}
+
+
+def test_the_share_of_the_stakes_is_cut_never_rounded_up():
+    facts = [f("ifrs-full:Assets", "100000"), f(FVTPL, "59999")]
+    assert kind_of(facts).evidence["stakes"] == "0.5999"
+
+
+def test_the_tags_of_the_stakes_are_in_the_evidence():
+    held = {ASSOCIATES: "2000", OCI: "1000", FVTPL: "2500", MANDATORY: "1500"}
+    facts = [f("ifrs-full:Assets", "10000"), *(f(concept, value) for concept, value in held.items())]
+    assert kind_of(facts).evidence["concepts"] == {"ifrs-full:Assets": "10000", **held}
+
+
+def test_the_mandatory_tag_alone_still_asks_the_question(tmp_path):
+    store, _ = fetch(company(tmp_path, fvtpl=10, mandatory=60), tmp_path)
+    assert detail(store)["kind"]["evidence"]["stakes"] == "0.6000"
+
+
+def test_a_mixed_property_candidate_is_not_turned_into_a_holding():
+    found = kind_of(balance(owned="2000", jv="5500"))  # the joint ventures are development too
+    assert (found.kind, found.candidate) == ("general", {"kind": "property_owner", "also": "developer"})
+    assert "stakes" not in found.evidence
+
+
 def test_below_half_nothing_new_is_stored(tmp_path):
     store, report = fetch(company(tmp_path, fvtpl=45), tmp_path)
     assert "kind" not in detail(store) and "kind" not in report.as_dict()
@@ -65,21 +91,66 @@ def test_a_holding_candidate_that_goes_away_unanswered_is_said_with_its_share(tm
     assert "antes sin decidir (participaciones 60,0 % del activo)" in change and "ahora general" in change
 
 
+@pytest.mark.parametrize("owned", [30, 5])  # "general" said to the property question, or to none
+def test_general_answered_to_another_question_does_not_answer_the_stakes(tmp_path, owned):
+    store, _ = fetch(property_company(tmp_path, owned=owned), tmp_path, kind="general",
+                     kind_reason="an old answer")
+    fetcher = company(tmp_path, fvtpl=60, name="next")
+    for _ in range(2):  # asked again, and still asked while nobody answers
+        _, report = fetch(fetcher, tmp_path, store)
+        kind = detail(store)["kind"]
+        assert (kind["kind"], kind["candidate"]) == ("general", {"kind": "holding"})
+        assert kind["set_by_hand"] is None
+        assert any("participaciones son el 60,0 %" in n for n in report.notes)
+        assert not [n for n in report.notes if "an old answer" in n]
+
+
+def test_general_answered_to_the_stakes_is_kept(tmp_path):
+    store, _ = fetch(company(tmp_path, fvtpl=60), tmp_path, kind="general", kind_reason="they serve it")
+    fetcher = company(tmp_path, fvtpl=70, name="next")
+    for _ in range(2):
+        fetch(fetcher, tmp_path, store)
+        kind = detail(store)["kind"]
+        assert (kind["candidate"], kind["set_by_hand"]["reason"]) == (None, "they serve it")
+        assert kind["evidence"]["stakes"] == "0.7000"
+
+
+def test_another_kind_answered_by_hand_is_kept_when_the_stakes_grow(tmp_path):
+    store, _ = fetch(property_company(tmp_path, owned=30), tmp_path, kind="property_owner", kind_reason="r")
+    fetch(company(tmp_path, fvtpl=60, name="next"), tmp_path, store)
+    kind = detail(store)["kind"]
+    assert (kind["kind"], kind["candidate"], kind["set_by_hand"]["reason"]) == ("property_owner", None, "r")
+
+
 def test_the_balance_lines_no_chart_line_holds_are_kept(tmp_path):
-    extra = [fact("ifrs-full:InvestmentProperty", 49 * 10**6, END),
+    extra = [fact("ifrs-full:InvestmentProperty", 10**6, date(2026, 2, 28)),  # after the close: no
+             fact("ifrs-full:InvestmentProperty", 49 * 10**6, END),
              fact("ifrs-full:NoncurrentFinancialAssets", 220 * 10**6, END), fact(OCI, 172 * 10**6, END)]
     store, _ = fetch(property_company(tmp_path, owned=0, inventories=0, extra=extra), tmp_path)
     held = detail(store)["balance_signs"]["2025"]
     assert held["ifrs-full:NoncurrentFinancialAssets"] == "220000000" and held[OCI] == "172000000"
+    assert held["ifrs-full:InvestmentProperty"] == "49000000"
 
 
-def test_the_balance_signs_are_the_close_of_each_year_in_the_currency_of_the_report():
+def test_only_the_closes_of_the_reports_read_are_balance_signs():
     property_ = "ifrs-full:InvestmentProperty"
-    facts = [f(property_, "900"), f(property_, "100", end=date(2025, 6, 30)),
-             f(property_, "800", end=date(2024, 12, 31)), f(OCI, "7", unit="USD"),
-             f(FVTPL, "0"), f(MANDATORY, "5", start=date(2025, 1, 1)), f("ifrs-full:Assets", "10000")]
+    closes = [date(2024, 4, 30), date(2024, 12, 31), date(2025, 12, 31)]
+    facts = [f(property_, "900"), f(property_, "50", end=date(2026, 2, 28)),  # the same fiscal year, later
+             f(OCI, "4", end=date(2025, 6, 30)),  # an interim is no close
+             f(property_, "700", end=date(2024, 4, 30)), f(property_, "800", end=date(2024, 12, 31)),
+             f(OCI, "7", unit="USD"), f(FVTPL, "0"), f(MANDATORY, "6"),
+             f("ifrs-full:NoncurrentFinancialAssets", "5", start=date(2025, 1, 1)),
+             f("ifrs-full:Assets", "10000")]
     for given in (facts, facts[::-1]):
-        assert stakes.balance_signs(given, "EUR") == {"2024": {property_: "800"}, "2025": {property_: "900"}}
+        assert stakes.balance_signs(given, "EUR", closes) == {
+            "2024": {property_: "800"}, "2025": {property_: "900", MANDATORY: "6"}}
+
+
+def test_at_the_same_date_the_newest_report_gives_the_balance_sign():
+    property_ = "ifrs-full:InvestmentProperty"
+    older, newer = f(property_, "900", filed=date(2026, 3, 1)), f(property_, "950", filed=date(2027, 3, 1))
+    for given in ([older, newer], [newer, older]):
+        assert stakes.balance_signs(given, "EUR", [date(2025, 12, 31)]) == {"2025": {property_: "950"}}
 
 
 @pytest.mark.parametrize(("signs", "held"), [
@@ -87,6 +158,15 @@ def test_the_balance_signs_are_the_close_of_each_year_in_the_currency_of_the_rep
     ({"ifrs-full:NoncurrentFinancialAssets": "100", OCI: "172"}, Decimal(172)),
     ({"ifrs-full:OtherNoncurrentFinancialAssets": "5", OCI: "172"}, Decimal(177)),
     ({OCI: "172", FVTPL: "10", MANDATORY: "8"}, Decimal(182)),
+    # "other" as large as the stakes of the note may hold them already
+    ({"ifrs-full:OtherNoncurrentFinancialAssets": "87400000", OCI: "5000000"}, Decimal(87400000)),
+    ({"ifrs-full:OtherNoncurrentFinancialAssets": "172", OCI: "172"}, Decimal(172)),
+    ({"ifrs-full:OtherNoncurrentFinancialAssets": "5"}, Decimal(5)),
+    # the mandatory tag holds current assets, cash for the parts: never a financial line
+    ({OCI: "172", MANDATORY: "300"}, Decimal(172)),
+    ({FVTPL: "10", MANDATORY: "25"}, Decimal(10)),
+    ({"ifrs-full:NoncurrentFinancialAssets": "100", MANDATORY: "300"}, Decimal(100)),
+    ({MANDATORY: "8"}, None),
     ({"ifrs-full:InvestmentProperty": "49"}, None),
     ({}, None)])
 def test_the_financial_line_counts_nothing_twice(signs, held):

@@ -41000,3 +41000,107 @@ old = "if \"stakes\" in evidence:\n        return f\"participaciones"
 new = "if False:\n        return f\"participaciones"
 tests = ["tests/test_holding.py"]
 note = "a holding candidate that goes is told with the shares of a property company"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = "return at_fair_value + other if other < at_fair_value else other"
+new = "return at_fair_value + other"
+tests = ["tests/test_holding.py"]
+note = "the other financial assets that may hold the stakes are added to them"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = "if other < at_fair_value else other"
+new = "if other <= at_fair_value else other"
+tests = ["tests/test_holding.py"]
+note = "other financial assets as large as the stakes are added to them"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = "return at_fair_value + other if other < at_fair_value else other"
+new = "return max(at_fair_value, other)"
+tests = ["tests/test_holding.py"]
+note = "smaller other financial assets are not added to the stakes"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = "held = [Decimal(signs[c]) for c in (OCI_EQUITY, FVTPL[0]) if c in signs]"
+new = "held = [Decimal(signs[c]) for c in (OCI_EQUITY, *FVTPL) if c in signs]"
+tests = ["tests/test_holding.py"]
+note = "the mandatory tag, with its current assets, is a financial line"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = "and f.start is None and f.end in closes:"
+new = "and f.start is None:"
+tests = ["tests/test_holding.py"]
+note = "a balance of another day passes for the close"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/stakes.py"
+old = "key=lambda f: (f.end, f.filed)):"
+new = "key=lambda f: f.end):"
+tests = ["tests/test_holding.py"]
+note = "at the same date an older report may give the balance sign"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/realestate.py"
+old = "if stored.kind == GENERAL and \"stakes\" in found.evidence and \"stakes\" not in stored.evidence:"
+new = "if False:"
+tests = ["tests/test_holding.py"]
+note = "general said to another question answers the stakes too"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/realestate.py"
+old = "if stored.kind == GENERAL and \"stakes\" in found.evidence and \"stakes\" not in stored.evidence:"
+new = "if \"stakes\" in found.evidence and \"stakes\" not in stored.evidence:"
+tests = ["tests/test_holding.py"]
+note = "a property answer is dropped when the stakes grow"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/realestate.py"
+old = "if stored.kind == GENERAL and \"stakes\" in found.evidence and \"stakes\" not in stored.evidence:"
+new = "if stored.kind == GENERAL and \"stakes\" in found.evidence:"
+tests = ["tests/test_holding.py"]
+note = "general said to the stakes is asked again at every fetch"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/realestate.py"
+old = "holding = kind == GENERAL and candidate is None and held >= stakes.STAKE_SHARE"
+new = "holding = kind == GENERAL and held >= stakes.STAKE_SHARE"
+tests = ["tests/test_holding.py"]
+note = "a mixed property candidate is turned into a holding"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/realestate.py"
+old = "candidate is None and held >= stakes.STAKE_SHARE"
+new = "candidate is None and held > stakes.STAKE_SHARE"
+tests = ["tests/test_holding.py"]
+note = "exactly half in stakes is not asked about"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/realestate.py"
+old = "used += [c for c in stakes.STAKES if c in balance and c not in used]"
+new = "used += []"
+tests = ["tests/test_holding.py"]
+note = "the tags of the stakes are not in the evidence"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/realestate.py"
+old = "str(held.quantize(Decimal(\"0.0001\"), rounding=ROUND_DOWN))"
+new = "str(held.quantize(Decimal(\"0.0001\")))"
+tests = ["tests/test_holding.py"]
+note = "the share of the stakes is rounded up"

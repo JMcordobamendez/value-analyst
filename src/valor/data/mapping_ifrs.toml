@@ -19,7 +19,8 @@
 # 2026.12: borrowings and leases that no line reads are gaps. The signs of them are read at ingestion, so every
 # stored IFRS company needs `valor fetch` again (and `valor pdf-recheck` where it has PDF figures).
 # 2026.13: the fetch asks whether a balance sheet that is mostly stakes is a holding, and keeps the balance
-# lines the sum of the parts reads. Neither is in the store of an older company: `valor fetch` again.
+# lines the sum of the parts reads. Neither is in the store of an older company: `valor fetch` again (and
+# `valor pdf-recheck` where it has PDF figures).
 version = "2026.13"
 taxonomy = "ifrs-full"
 net_change_cash_includes_fx = true

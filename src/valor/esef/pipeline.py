@@ -352,7 +352,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             **({"kind": kind.as_dict()} if said else {}),
             **({"real_estate": restated.signs(reports_read, result.currency) if restates
                 else realestate.raw_signs(raw, result.currency)} if signs else {}),
-            **({"balance_signs": held} if (held := stakes.balance_signs(raw, result.currency)) else {}),
+            **({"balance_signs": held}
+               if (held := stakes.balance_signs(raw, result.currency, window)) else {}),
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)

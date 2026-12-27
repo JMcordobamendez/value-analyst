@@ -167,9 +167,12 @@ def kind_of(facts: Iterable[RawFact]) -> Kind:
 
 def resolve(found: Kind, choice: Choice | None, stored: Kind | None, at: str) -> Kind:
     """What the company is: the answer of this fetch, else the one an earlier fetch kept, else the rule.
-    The evidence is always the one read now; ``--kind auto`` drops the answer."""
+    The evidence is always the one read now; ``--kind auto`` drops the answer. A ``general`` kept from
+    before the stakes were asked about (its evidence gave none) does not answer that question."""
     if choice is None:
         if stored is None or stored.set_by_hand is None:
+            return found
+        if stored.kind == GENERAL and "stakes" in found.evidence and "stakes" not in stored.evidence:
             return found
         return replace(found, kind=stored.kind, also=stored.also, candidate=None,
                        set_by_hand=stored.set_by_hand)
