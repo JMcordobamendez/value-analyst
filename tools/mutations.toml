@@ -47502,3 +47502,147 @@ old = 'if k not in unsaid or v != unsaid[k]}'
 new = 'if k != "subtracted" or v}'
 tests = ["tests/test_parts_record.py"]
 note = "a record of today says it has no place"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not any(_is_of(record, run, one) for record in own for one in cited):'
+new = 'if not cited:'
+tests = ["tests/test_bank_note.py"]
+note = "any citation of the paragraph is the basis"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if document not in same or not pages:'
+new = 'if not pages:'
+tests = ["tests/test_bank_note.py"]
+note = "a citation of another document"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'return any(first <= page <= last and _within(quote, text) for page, text in passages)'
+new = 'return any(_within(quote, text) for page, text in passages)'
+tests = ["tests/test_bank_note.py"]
+note = "the passage on another page"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'return any(first <= page <= last and _within(quote, text) for page, text in passages)'
+new = 'return any(first <= page <= last for page, text in passages)'
+tests = ["tests/test_bank_note.py"]
+note = "another passage of the same page"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'passages.append((record["definition_page"], record["definition"]))'
+new = 'pass'
+tests = ["tests/test_bank_note.py"]
+note = "the definition is a passage too"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'own = [r for r in records if r["measure"] in BASIS[ref] and r["fiscal_year"] in years]'
+new = 'own = [r for r in records if r["measure"] in BASIS[ref]]'
+tests = ["tests/test_bank_note.py"]
+note = "the record of another year"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if "company" not in r]'
+new = ']'
+tests = ["tests/test_bank_note.py"]
+note = "the record of another company"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if visible(m.start("cita"))]'
+new = ']'
+tests = ["tests/test_bank_note.py"]
+note = "a commented citation"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if start <= at < end and (marker := MARKER.match(text, at)):'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "a verified passage is a citation"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if prices and not any(m[1] == ROTE and _has_value(run, m) for m in held):'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "price to book without ROTE"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if prices and not any(m[1] == ROTE and _has_value(run, m) for m in held):'
+new = 'if prices and not any(m[1] == ROTE for m in held):'
+tests = ["tests/test_bank_note.py"]
+note = "a ROTE with no value is absent"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'seen.setdefault(_concept_of(m[1]), []).append((int(m[2]), m.start(), m[1]))'
+new = 'seen.setdefault(m[1], []).append((int(m[2]), m.start(), m[1]))'
+tests = ["tests/test_bank_note.py"]
+note = "a break is crossed by concept, not by reference"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if cut(concept) and first_year < first <= latest[0]:'
+new = 'if False:'
+tests = ["tests/test_bank_note.py"]
+note = "two years across a break"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if r.get("event") == PERIMETER]'
+new = 'if False]'
+tests = ["tests/test_bank_note.py"]
+note = "a merger cuts the totals"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'UNCUT_BY_PERIMETER = PER_SHARE_LINES | {"tbv_growth_with_dividends"}'
+new = 'UNCUT_BY_PERIMETER = PER_SHARE_LINES'
+tests = ["tests/test_bank_note.py"]
+note = "growth of book value per share is per share"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'for e in events_for(BANK, latest)]'
+new = 'for e in events_for(BANK, 9999)]'
+tests = ["tests/test_bank_note.py"]
+note = "a change not yet reported cuts nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if visible(m.start(3)):'
+new = 'if True:'
+tests = ["tests/test_bank_note.py"]
+note = "an anchor the reader does not see"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'return lambda concept: bool(moved & {concept, *BUILT_ON.get(concept, ())})'
+new = 'return lambda concept: concept in moved'
+tests = ["tests/test_bank_note.py"]
+note = "a ratio moves with the lines it is built on"
