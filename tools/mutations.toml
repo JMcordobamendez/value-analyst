@@ -48538,3 +48538,11 @@ old = "    if compares:\n        _insurance_read(ctx, ref, company)\n"
 new = ''
 tests = ["tests/test_cuts.py"]
 note = "no command asks for the figure of insurance"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = 'b.id == "ifrs17" and b.condition is None'
+new = 'b.id == "ifrs17"'
+tests = ["tests/test_cuts.py"]
+note = "a bank with no figure of insurance is not stale"

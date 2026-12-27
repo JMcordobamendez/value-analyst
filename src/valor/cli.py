@@ -29,7 +29,7 @@ from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, ana
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
 from valor.auditreturn import append_return, audit_return
-from valor.breaks import INSURANCE_RECORD, PERIMETER, conditions, published_years
+from valor.breaks import INSURANCE_RECORD, PERIMETER, conditions, cut_by_kind, published_years
 from valor.calc import ASSUMED_ZERO, Grid
 from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
@@ -642,7 +642,7 @@ def _insurance_read(ctx: Context, ref: str, company: Company) -> None:
         return
     facts = _facts(ctx, company)
     years = [f.fiscal_year for f in facts if f.value is not None]
-    if (kind_in(company).kind == kinds.INSURER or conditions(company.detail, facts)
+    if (cut_by_kind(kind_in(company).kind) or conditions(company.detail, facts)
             or not years or not min(years) < 2023 <= max(years)):
         return
     raise CliError("stale_data", f"run valor fetch {ref} again: what is stored was read before the engine "

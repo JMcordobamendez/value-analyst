@@ -669,3 +669,8 @@ def test_graham_is_given_the_standard(monkeypatch, standard, cut):
     facts = facts_of({"eps_diluted": [1, 2, 3, 4]}, years=YEARS)
     graham.graham(company, facts, None, FxBook({}), today=date(2025, 4, 5))
     assert bool(made[0].events) is cut
+
+
+def test_only_an_insurer_is_cut_whatever_it_holds():
+    assert [k for k in ("general", "property_owner", "developer", "bank", "insurer")
+            if breaks.cut_by_kind(k)] == ["insurer"]
