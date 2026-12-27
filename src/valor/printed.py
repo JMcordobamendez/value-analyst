@@ -112,6 +112,8 @@ class MeasureDef:
     solo: bool = False  # the parent company's figure is accepted: --perimeter solo
     as_of_close: bool = False  # --as-of is the close of the fiscal year
     groups: dict[str, str] = field(default_factory=dict)  # the group of a kind of company, in place of group
+    image: bool = False  # it may be read in a picture (``imagemeasure``)
+    image_refuses: tuple[str, ...] = ()  # words of a row or column that make it another figure
 
 
 @dataclass(frozen=True)
@@ -266,6 +268,7 @@ class PrintedMeasure:
     removed_at: str | None = None
     at_most: Decimal | None = None  # in units of the currency; the value is then 0
     qualifiers: dict[str, str] | None = None
+    image: dict[str, Any] | None = None  # how it was read in a picture; None: from the text
 
     @property
     def active(self) -> bool:
@@ -283,7 +286,9 @@ class PrintedMeasure:
                 "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
                 "pdf_path": self.pdf_path, "reason": self.reason,
                 **({} if self.at_most is None else {"at_most": format(self.at_most, "f")}),
-                **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {})}
+                **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {}),
+                # only when there is one: an entry from the text keeps every byte
+                **({} if self.image is None else {"image": self.image})}
 
 
 CHECK_TOLERANCE = Decimal("0.005")
@@ -324,6 +329,8 @@ def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:
     for row in rows:
         entry = row.as_entry()
         del entry["pdf_path"]
+        if image := entry.get("image"):
+            entry["image"] = {k: v for k, v in image.items() if k != "path"}
         years.setdefault(str(row.fiscal_year), {})[row.measure] = entry
     return replace(company, detail={**(company.detail or {}), "printed_measures": years})
 
@@ -845,7 +852,7 @@ def _check_store(store: Store, company_id: str, measure: str, fiscal_year: int,
 
 def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today: date, url: str | None,
            published: str | None, folder: Path | None, companies: set[str],
-           report: dict[str, str] | None) -> PrintedMeasure:
+           report: dict[str, str] | None, image: str | None = None) -> PrintedMeasure:
     """The row and, with ``url``, the PDF as a document; on a refusal no file this call wrote remains."""
     company_id, measure, fiscal_year, value = row[:4]
     digest = sha256_file(pdf)
@@ -867,9 +874,10 @@ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today:
                 cur = db.execute(
                     """INSERT INTO printed_measure (company_id, measure, fiscal_year, value, effect,
                            currency, printed, quotes, definition, definition_page, basis, appraiser,
-                           holders, later, at_most, qualifiers, pdf_sha256, pdf_path, reason, created_at)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (*row, digest, str(pdf.resolve()), *tail))
+                           holders, later, at_most, qualifiers, pdf_sha256, pdf_path, reason, created_at,
+                           image)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (*row, digest, str(pdf.resolve()), *tail, image))
         except sqlite3.IntegrityError as exc:
             raise PrintedMeasureError("printed_measure_exists",
                                       f"there is already a {measure} in force for {fiscal_year}") from exc
@@ -897,7 +905,8 @@ def _row(row: sqlite3.Row) -> PrintedMeasure:
         "printed": tuple(Part(**p) for p in json.loads(data["printed"])),
         "quotes": tuple(json.loads(data["quotes"])), "later": later,
         "at_most": None if data.get("at_most") is None else Decimal(data["at_most"]),
-        "qualifiers": None if data.get("qualifiers") is None else json.loads(data["qualifiers"])})
+        "qualifiers": None if data.get("qualifiers") is None else json.loads(data["qualifiers"]),
+        "image": None if data.get("image") is None else json.loads(data["image"])})
 
 
 def _get(store: Store, ident: int) -> PrintedMeasure:

@@ -308,6 +308,7 @@ needs_definition = false
 effect = false
 read_by = "table price_discount"
 scope = "investment property at fair value of the non-controlling interests, as printed"
+image = true
 
 [[measure]]
 id = "net_initial_yield"
@@ -318,6 +319,8 @@ needs_definition = true
 effect = false
 read_by = "table price_discount"
 scope = "EPRA net initial yield when there is one; never the topped-up figure"
+image = true
+image_refuses = ["topped up"]
 
 [[measure]]
 id = "diluted_shares"

@@ -319,8 +319,19 @@ CREATE UNIQUE INDEX basis_reading_event ON basis_reading (company_id, event,
     WHERE removed_at IS NULL;
 """
 
+# Figures printed as images: what a recorded figure was read from, and the pictures whose two readings
+# disagreed (no second try).
+SCHEMA_IMAGES = """
+ALTER TABLE printed_measure ADD COLUMN image TEXT;
+CREATE TABLE IF NOT EXISTS image_refusal (
+    company_id TEXT NOT NULL REFERENCES company(company_id), pixels_sha256 TEXT NOT NULL,
+    picture_sha256 TEXT NOT NULL, pdf_sha256 TEXT NOT NULL, page INTEGER NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY (company_id, pixels_sha256));
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]
+                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13,
+                         SCHEMA_IMAGES]
 
 
 def _code(value: str | None) -> str | None:
