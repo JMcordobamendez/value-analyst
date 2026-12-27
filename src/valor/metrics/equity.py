@@ -12,10 +12,11 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
+from valor import banktags
 from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
-from valor.model import NOT_TAGGED, Status
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Status
 from valor.numbers import same_value, tolerance
 from valor.stakes import DISPUTED, INTANGIBLES_TOTAL
 
@@ -24,6 +25,7 @@ HYBRID_COUPON_GAP = "hybrid_coupon_not_answered"
 SHARES_GAP = "shares_outstanding_not_answered"
 DIVIDENDS_GAP = "dividends_paid_not_answered"
 MINORITIES_GAP = "minorities_not_tagged"
+MINORITIES_PROFIT_GAP = "minorities_profit_not_tagged"
 INTANGIBLES_GAP = "intangibles_not_read"
 CONFLICT_GAP = "intangibles_conflict"
 DISPUTED_GAP = "intangibles_total_disputed"
@@ -35,25 +37,46 @@ FROM_TAG = "payout_dividends_from_tag"  # a note: the tagged dividends, whatever
 ONLY_DIVIDENDS = "payout_dividends_only"  # a note: no share repurchase is recorded
 
 
+def _is_hybrid(difference: Decimal, hybrid: Val) -> bool:
+    """The total equity less the owners' is the recorded hybrid capital, up to rounding: the two tags and the
+    record were each rounded on their own, as the three figures of ``intangibles``."""
+    if hybrid.value is None or hybrid.value <= 0:
+        return False
+    return abs(difference - hybrid.value) <= 3 * tolerance(difference, hybrid.value)
+
+
 def owners_equity(g: Grid, y: int) -> Val:
     """Total equity less the minorities. The figure is never ``equity_attrib``, which not every filer tags as
-    the whole of the owners' part; it only says that minorities no tag gives are not zero."""
+    the whole of the owners' part; it only says that minorities no tag gives are not zero, unless what sets it
+    apart from the total is the recorded hybrid capital (``_is_hybrid``)."""
     name = f"owners_equity@{y}"
     total = g.v("total_equity", y)
-    if g.v("minorities_bs", y).reason == NOT_TAGGED:
+    untagged = g.v("minorities_bs", y).reason
+    if untagged in (NOT_TAGGED, NO_FILING_FOR_YEAR):
         attrib = g.v("equity_attrib", y)
+        if total.value is not None and attrib.value is not None and not same_value(total.value, attrib.value):
+            hybrid = blocks.recorded(g, "hybrid_capital", y, HYBRID_CAPITAL_GAP)
+            if _is_hybrid(total.value - attrib.value, hybrid):
+                return calc(name, lambda whole, _: whole, total, hybrid)  # no minorities: the hybrid
+    if untagged == NOT_TAGGED:
+        attrib = g.v("equity_attrib", y)
+        if total.value is not None and attrib.value is None and attrib.reason != NOT_TAGGED:
+            return calc(name, lambda whole, _: whole, total, attrib)  # nothing to set the total against
         if total.value is not None and attrib.value is not None and not same_value(total.value, attrib.value):
             return missing(name, MINORITIES_GAP)
     return calc(name, lambda whole, minorities: whole - minorities, total, g.opt("minorities_bs", y))
 
 
 def grid_raw(detail: Mapping[str, Any] | None) -> dict[str, dict[str, str]]:
-    """The raw signs a ``Grid`` is given from the detail of a company: those of its property and the tagged
-    total of its intangibles."""
+    """The raw signs a ``Grid`` is given from the detail of a company: those of its property, the tagged
+    total of its intangibles and the tagged figures of a bank, with what the fetch said of each."""
     out: dict[str, dict[str, str]] = {}
     for key in ("real_estate", "intangibles_total", "bank"):
         for year, figures in (detail or {}).get(key, {}).items():
             out.setdefault(year, {}).update(figures)
+    for year, noted in (detail or {}).get("bank_notes", {}).items():
+        said = {f"{banktags.NOTE}{figure}": n["reason"] for figure, n in noted.items()}
+        out.setdefault(year, {}).update(said)
     return out
 
 
@@ -109,10 +132,18 @@ def price_tbv(g: Grid, y: int, m: mk.Market) -> Val:
 
 
 def owners_profit(g: Grid, y: int) -> Val:
-    """The profit of the owners of the parent: the tag, or the profit less the minorities' part."""
+    """The profit of the owners of the parent: the tag, or the profit less the minorities' part. With
+    minorities in the balance and their part of the profit untagged it is a gap: the whole profit over the
+    owners' equity alone would be a ratio of two perimeters."""
     tagged = g.v("net_profit_attrib", y)
     if tagged.reason != NOT_TAGGED:
         return tagged
+    if g.v("minorities_pl", y).reason == NOT_TAGGED:
+        held = g.v("minorities_bs", y)
+        none = held.value == 0 or (held.reason == NOT_TAGGED
+                                   and owners_equity(g, y).reason != MINORITIES_GAP)
+        if not none:
+            return missing(f"net_profit_attrib@{y}", MINORITIES_PROFIT_GAP)
     return calc(f"net_profit_attrib@{y}", lambda profit, minorities: profit - minorities,
                 g.v("net_profit", y), g.opt("minorities_pl", y))
 

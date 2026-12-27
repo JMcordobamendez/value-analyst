@@ -24,6 +24,8 @@ FIGURES = [("metrics", LEI), ("latest", LEI), ("graham", LEI), ("compare", LEI, 
 def candidate(request, capsys, tmp_path, monkeypatch):
     """(data directory, kind) of a company a person has just named."""
     monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    for written in list(cli.KIND_CHECKS):  # the door alone, as for a kind whose check is not written
+        monkeypatch.delitem(cli.KIND_CHECKS, written)
     property_company(tmp_path, owned=5, inventories=0)
     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", request.param, "--kind-reason", "p. 12")
     assert code == 0, out

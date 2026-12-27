@@ -129,3 +129,24 @@ def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
         if kind == "bank" and (share := bank_by_share(facts)):
             return kind, share
     return None
+
+
+# the liabilities of the insurance contracts: that of IFRS 17, the one of those issued, and the name of IFRS 4
+_INSURANCE_LIABILITIES = tuple(f"ifrs-full:{c}" for c in (
+    "InsuranceContractsThatAreLiabilities", "InsuranceContractsIssuedThatAreLiabilities",
+    "LiabilitiesUnderInsuranceContractsAndReinsuranceContractsIssued"))
+
+
+def insurance_tags(facts: Iterable[RawFact]) -> dict[str, dict[str, str | None]]:
+    """Each closing at which the filings tag insurance liabilities, with the largest of the concepts and the
+    ``Assets`` of that day in the same unit (``None``: not tagged): at any date, unlike ``financial_kind``,
+    which asks what the company is now."""
+    plain = [f for f in facts if f.start is None and f.value != 0]
+    assets = {(f.end, f.unit): f.value for f in plain if f.concept == "ifrs-full:Assets"}
+    held: dict = {}
+    for f in plain:
+        if f.concept in _INSURANCE_LIABILITIES:
+            held[f.end, f.unit] = max(abs(f.value), held.get((f.end, f.unit), 0))
+    return {end.isoformat(): {"liabilities": str(value),
+                              "assets": str(assets[end, unit]) if (end, unit) in assets else None}
+            for (end, unit), value in sorted(held.items())}

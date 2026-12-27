@@ -43,6 +43,21 @@ def default_config_file() -> Path:
     return Path.home() / ".config" / "valor" / "config.toml"
 
 
+def db_path_of(env: Mapping[str, str] | None = None) -> Path:
+    """Where the store is, for a command that reads no configuration: it never fails, and a configuration
+    that cannot be read says nothing."""
+    env = os.environ if env is None else env
+    named = env.get("VALOR_DATA_DIR")
+    try:
+        path = default_config_file()
+        named = named or (tomllib.loads(path.read_text(encoding="utf-8")).get("data_dir")
+                          if path.is_file() else None)
+    except (OSError, ValueError):  # a broken file
+        pass
+    data_dir = Path(str(named)).expanduser() if named else Path.home() / ".local" / "share" / "valor"
+    return Config(alpha_vantage_key=None, data_dir=data_dir, sec_user_agent=None, offline=True).db_path
+
+
 def load_config(env: Mapping[str, str] | None = None, config_file: Path | None = None) -> Config:
     """Environment wins over the config file. Keys: sec_user_agent, data_dir, offline,
     alpha_vantage_key (environment: ``VALOR_ALPHAVANTAGE_KEY``)."""

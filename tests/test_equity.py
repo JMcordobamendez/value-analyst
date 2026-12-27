@@ -17,7 +17,7 @@ from valor.esef.client import URL_FILINGS
 from valor.http import seed_cache
 from valor.metrics import equity
 from valor.metrics import market as mk
-from valor.model import Flag, Status
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Status
 from valor.realestate import Kind
 from valor.reasons import FAMILIES
 from valor.stakes import INTANGIBLES_TOTAL
@@ -241,6 +241,58 @@ def test_minorities_untagged_are_no_zero_when_the_owners_equity_is_not_the_total
     assert found.value == expected
     if expected is None:
         assert found.reason == "minorities_not_tagged"
+
+
+def below_total(attrib, *, total=6000, why=NOT_TAGGED, **changes):
+    """A company whose owners' equity is tagged below its total equity, with no minorities tagged."""
+    return grid(lines={"total_equity": [total], "minorities_bs": [C(None, reason=why)],
+                       "equity_attrib": [attrib]}, **changes)
+
+
+@pytest.mark.parametrize("why", [NOT_TAGGED, NO_FILING_FOR_YEAR])
+@pytest.mark.parametrize(("hybrid", "expected"), [(1000, D(6000)), (900, None)])
+def test_the_recorded_hybrid_capital_explains_an_owners_equity_below_the_total(why, hybrid, expected):
+    """Alm. Brand: its equity of the owners is below the total by its hybrid capital, and it tags no
+    minorities. There are none: the difference is the recorded figure, taken off once."""
+    g = below_total(5000, why=why, records={"hybrid_capital": hybrid})
+    assert equity.owners_equity(g, YEAR).value == expected
+    if expected is not None:
+        assert equity.tangible_equity(g, YEAR).value == D(4500)  # 6000 - 1000 - 500
+        assert Flag.JUDGEMENT in equity.owners_equity(g, YEAR).flags  # it rests on the record
+
+
+def test_hybrid_capital_and_minorities_at_once_are_told_apart_or_not_at_all():
+    both = below_total(4800, records={"hybrid_capital": 1000})  # 1,000 of hybrid and 200 of others
+    assert equity.owners_equity(both, YEAR).reason == "minorities_not_tagged"
+    tagged = grid(lines={"total_equity": [6000], "minorities_bs": [200], "equity_attrib": [4800]},
+                  records={"hybrid_capital": 1000})
+    assert equity.owners_equity(tagged, YEAR).value == D(5800)
+    assert equity.tangible_equity(tagged, YEAR).value == D(4300)  # 6000 - 200 - 1000 - 500
+
+
+@pytest.mark.parametrize("records", [{}, {"hybrid_capital": None}])
+def test_without_a_hybrid_that_year_the_difference_stays_a_gap(records):
+    """Not answered (the record of another year says nothing of this one), or answered that there is none."""
+    g = below_total(5000, without=("hybrid_capital",))
+    if records:
+        g = below_total(5000, records=records)
+    else:
+        other = {**entry("hybrid_capital", YEAR - 1, value=1000), "qualifiers": {"perimeter": "group"}}
+        g = Grid(facts_of({"total_equity": [6000], "equity_attrib": [5000]}, years=[YEAR]),
+                 printed=printed(other), kind=Kind("bank", None, None, {}, None))
+    assert equity.owners_equity(g, YEAR).reason == "minorities_not_tagged"
+
+
+M = 10**6
+
+
+@pytest.mark.parametrize(("hybrid", "explained"), [
+    (397 * M, True), (397_400_000, True),
+    (396 * M, True),   # the two tags and the record are each rounded on their own: a million apart
+    (398 * M, True), (395 * M, False), (399 * M, False), (300 * M, False)])
+def test_the_difference_is_compared_up_to_the_rounding_of_the_three_figures(hybrid, explained):
+    g = below_total(13_006 * M, total=13_403 * M, records={"hybrid_capital": hybrid})
+    assert (equity.owners_equity(g, YEAR).value == D(13_403 * M)) is explained
 
 
 @pytest.mark.parametrize(("total", "said_too"), [
