@@ -67,6 +67,7 @@ from valor.metrics.blocks import (
     short_unread_concepts,
     unread_concepts,
 )
+from valor.metrics.ffo import entry_warnings
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, RESTATED_BASIS, Fact, Flag, Source
 from valor.normalise import NormaliseError
@@ -1203,9 +1204,11 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     except PrintedMeasureError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
-    checks = cross_checks(created.as_entry(),
-                          Grid(_facts(ctx, company), raw=detail.get("real_estate")))
+    g = Grid(_facts(ctx, company), raw=detail.get("real_estate"))
+    checks = cross_checks(created.as_entry(), g)
+    warnings = entry_warnings(created, printed_measures_for(ctx.store, company.company_id), g)
     _emit({**created.as_entry(), **report, **({"checks": checks} if checks else {}),
+           **({"warnings": warnings} if warnings else {}),
            "next": "recorded; it takes effect at the next `valor metrics` or `valor report-tables`; undo "
                    f"with `valor printed-measure {name} remove {created.id}`"})
 

@@ -605,3 +605,19 @@ def test_the_ffo_stands_out_in_the_pdf_like_a_total():
     assert total[1].style["border_top_width"] > plain[1].style["border_top_width"]
     marks = [b for c in total for b in c.descendants() if getattr(b, "element_tag", "") == "span"]
     assert marks and {b.style["font_weight"] for b in marks} == {400}
+
+
+def test_an_ffo_far_from_the_epra_earnings_is_warned():
+    assert [w for w in ffo_analysis()["warnings"] if "EPRA" in w] == []  # 0.2 % away
+    entries = [e for e in FFO_PRINTED if e["measure"] != "epra_earnings"]
+    far = ffo_analysis(entries=[*entries, entry("epra_earnings", 2025, 270_000)])
+    said, = [w for w in far["warnings"] if "EPRA" in w]
+    assert said.startswith("2025: the FFO computed is 10.3 % over the EPRA Earnings")
+    assert "sign" in said and "year" in said and "twice" in said
+    under = ffo_analysis(entries=[*entries, entry("epra_earnings", 2025, 320_000)])
+    assert [w for w in under["warnings"] if "6.9 % under" in w]
+
+
+def test_a_mixed_company_is_not_warned_about_the_epra_earnings(insur):
+    analysis = insur_analysis(insur, [*INSUR_PRINTED, entry("epra_earnings", 2025, 1)])
+    assert [w for w in analysis["warnings"] if "EPRA" in w] == []

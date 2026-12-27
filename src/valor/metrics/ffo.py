@@ -9,7 +9,7 @@ multiple of it.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any
@@ -18,6 +18,7 @@ from valor.calc import Grid, Val, calc, div, missing
 from valor.metrics import market as mk
 from valor.metrics import real_estate as owners
 from valor.model import NOT_TAGGED, Status
+from valor.printed import PrintedMeasure
 
 # The recorded figures the profit is taken through, in the order of the table: each says by its effect
 # whether the profit stands higher (taken off) or lower (put back) because of it.
@@ -29,6 +30,8 @@ COMPANY = "company_ffo"
 # a measure that is also the id of a chart line: its gap is named as the term, not as the line
 NAMED_APART = ("impairments",)
 YEARS_SHOWN = 5  # columns of the table, at most
+# an FFO further than this from the EPRA Earnings of the report is worth a second look at what was recorded
+EPRA_APART = Decimal("0.05")
 # why a term is 0 without a record
 MINORITIES_IN_PARENT = "ffo_minorities_in_parent"
 NO_ASSOCIATES = "ffo_no_associates"
@@ -186,3 +189,35 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
             "series": {name: {str(y): by_year[y][name].as_dict() for y in shown}
                        for name in by_year[shown[-1]]},
             "market": {name: found.as_dict() for name, found in market.items()}}
+
+
+def epra_warnings(block: dict[str, Any]) -> list[str]:
+    """For the warnings of ``valor metrics``: the years an owner's FFO is far from the EPRA Earnings. None
+    for a company that also develops, whose figure holds its development."""
+    if block["mixed"]:
+        return []
+    return [f"{year}: the FFO computed is {abs(cell['value']) * 100:.1f} % "
+            f"{'over' if cell['value'] > 0 else 'under'} the EPRA Earnings of the report: check the sign and "
+            "the year of each recorded term, and that no figure is recorded twice"
+            for year, cell in block["ffo"]["series"]["vs_epra_pct"].items()
+            if cell["value"] is not None and abs(cell["value"]) > EPRA_APART]
+
+
+def entry_warnings(entry: PrintedMeasure, recorded: Sequence[PrintedMeasure], g: Grid) -> list[str]:
+    """What looks wrong in a term just recorded, as sentences; nothing is refused. ``recorded`` are the
+    measures in force of the company and ``g`` its tagged accounts."""
+    adjustments = (*TERMS, MARGIN, *PAIR)
+    if entry.measure not in adjustments or entry.value is None:
+        return []
+    year, pages, found = entry.fiscal_year, {part.page for part in entry.printed}, []
+    for other in recorded:
+        if (other.fiscal_year == year and other.measure in adjustments and other.measure != entry.measure
+                and other.pdf_sha256 == entry.pdf_sha256 and other.value is not None
+                and abs(other.value) == abs(entry.value)
+                and (shared := pages & {part.page for part in other.printed})):
+            found.append(f"the same amount on page {min(shared)} is already recorded as `{other.measure}` of "
+                         f"{year} (id {other.id}): a line of the report counts once; remove the wrong one")
+    if entry.measure == "minority_adjustments" and owners.no_minorities(g, year):
+        found.append(f"the accounts show no minorities in {year}: record `minority_adjustments` with "
+                     "`--effect absent` unless the report prints a part of theirs")
+    return found
