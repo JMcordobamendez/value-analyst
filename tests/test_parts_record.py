@@ -1,6 +1,7 @@
 """``valor group-part`` (spec of the sum of the parts, A and B): the lender answer first, then each part with
 its figures and passages checked against the page."""
 
+import json
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -1527,3 +1528,12 @@ def test_a_period_or_a_day_and_month_of_the_close_names_it(text):
 
 def test_a_month_after_a_preposition_does_not_name_the_close():
     assert not parts.names_close("in December", DEC)
+
+
+def test_a_part_of_today_writes_no_place_and_no_sign_of_its_own(store, pdf):
+    lend(store, pdf)
+    row = add(store, pdf)
+    stored = json.loads(store.conn.execute("SELECT figures FROM group_part").fetchone()["figures"])
+    for figures in (stored, row.as_entry()["figures"]):
+        assert {role: sorted(part) for role, part in figures.items()} == {
+            role: ["figure", "page", "scale"] for role in ("shares", "price", "carrying")}
