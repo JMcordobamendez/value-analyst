@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from metric_support import facts_of
@@ -17,6 +18,7 @@ SHARED = ["insurance_liabilities", "hybrid_capital", "hybrid_coupon", "shares_ou
           "share_repurchases"]
 ISSUED = "Acciones emitidas al cierre 901.549 miles"
 HELD = "Acciones en autocartera al cierre (2.310) miles"
+ROOT = Path(__file__).resolve().parents[1]
 PAID = "Dividendos pagados a las acciones ordinarias 300 millones"
 NONE = "No hay recompras de acciones en el ejercicio 2025"
 
@@ -79,3 +81,20 @@ def test_the_record_the_auditors_read_is_in_the_group_of_the_companys_kind(add):
     made = add("share_repurchases", NONE, absent=True, page=1)
     assert cli._measure_judgement(made, "bank")["group"] == "check_result"
     assert cli._measure_judgement(made, "insurer")["group"] == "capital"
+
+
+def test_the_guide_says_what_each_kind_must_say_of_the_perimeter(add, tmp_path):
+    """Only a bank says it, and of these six only the group's figure is recorded."""
+    guide = (ROOT / "plugin/skills/value-analyst/references/printed-measures.md").read_text(encoding="utf-8")
+    section = " ".join(guide.split("## Shared by banks and insurers")[1].split("\n## ")[0].split())
+    assert "For a bank, each of the six needs `--perimeter group`" in section
+    assert "For an insurer, none of the six takes `--perimeter`" in section
+    for measure in SHARED:
+        definition = printed.catalogue()[measure]
+        assert printed._qualified(definition, "bank", {"perimeter": "group"}) == {"perimeter": "group"}
+        for kind, given, code in (("bank", {}, "printed_measure_no_qualifier"),
+                                  ("bank", {"perimeter": "solo"}, "perimeter_not_group"),
+                                  ("insurer", {"perimeter": "group"}, "usage")):
+            with pytest.raises(printed.PrintedMeasureError) as refused:
+                printed._qualified(definition, kind, given)
+            assert refused.value.code == code
