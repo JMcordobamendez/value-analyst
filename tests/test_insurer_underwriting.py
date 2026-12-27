@@ -68,6 +68,18 @@ def test_a_result_before_reinsurance_counts_only_with_a_reinsurance_sign_somebod
     assert insurer.underwriting_result(grid(entries=entries, changed=before), 2025).value == 120
 
 
+def test_the_unproved_sign_never_comes_back_and_the_figure_read_proves_it():
+    """``filed.underwriting`` answers ``(None, True)``: adding the tag anyway would give 160 here, and the
+    figure read on the page, of the other sign than the tag, gives 120."""
+    before = {filed.RESULT: {2025: 140}, filed.REINSURANCE: {2025: 20}}
+    g = grid(changed=before)
+    for found in (insurer.underwriting_result(g, 2025), insurer.underwriting_margin(g, 2025)):
+        assert found.value is None and insurer.UNSIGNED in found.reason
+    assert insurer.margin_span(g, YEARS)["margin"]["reason"] == "span_year_missing:2025"
+    entries = records(extra=[record("reinsurance_result", 2025, -20)])
+    assert insurer.underwriting_result(grid(entries=entries, changed=before), 2025).value == 120
+
+
 def test_with_no_reinsurance_at_all_the_gap_names_the_figure_to_copy():
     found = insurer.underwriting_result(grid(changed={filed.REINSURANCE: {2025: "drop"}}), 2025)
     assert (found.value, found.reason) == (None, "measure_not_recorded:reinsurance_result")

@@ -48143,3 +48143,11 @@ old = "if portfolio_moved(g, y):\n        return missing(name, MOVED)\n    retur
 new = "if False:\n        return missing(name, MOVED)\n    return calc(name, lambda result,"
 tests = ["tests/test_insurer_float.py"]
 note = "no yield when the portfolio moved (C)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "found = filed.underwriting(*(term.value for term in terms), proof=read)"
+new = "found = filed.underwriting(*(term.value for term in terms))"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "the figure read on the page is handed over as the proof of its sign"
