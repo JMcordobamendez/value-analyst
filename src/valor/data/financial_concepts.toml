@@ -27,3 +27,9 @@ at_least = [1, 2]
 [insurer]
 concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",
             "LiabilitiesUnderInsuranceContractsAndReinsuranceContractsIssued"]
+
+# An insurer by share: it may tag only this name, which an industrial group with a captive insurer tags too.
+# The limit is a judgement: the insurers read for the design owe 25 to 88 % of their total liabilities.
+[[insurer.share]]  # what the insurance contracts owe: at least one tenth
+concepts = ["InsuranceContractsThatAreLiabilities"]
+at_least = [1, 10]

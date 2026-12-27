@@ -15836,22 +15836,6 @@ tests = ["tests/test_esef_scope.py"]
 note = "a filing with no Assets gets a share"
 
 [[mutation]]
-task = "bank-0"
-file = "src/valor/esef/scope.py"
-old = '''        if kind == "bank" and (share := bank_by_share(facts)):'''
-new = '''        if kind == "insurer" and (share := bank_by_share(facts)):'''
-tests = ["tests/test_esef_scope.py"]
-note = "the share is asked after the insurers"
-
-[[mutation]]
-task = "bank-0"
-file = "src/valor/esef/scope.py"
-old = '''        if kind == "bank" and (share := bank_by_share(facts)):'''
-new = '''        if False and (share := bank_by_share(facts)):'''
-tests = ["tests/test_esef_scope.py"]
-note = "the share is never asked: FinecoBank passes"
-
-[[mutation]]
 task = "p5-8"
 file = "src/valor/basis.py"
 old = 'STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ("ifrs16",)}'
@@ -49489,3 +49473,87 @@ old = "if (v := series(g, t)).value is not None]"
 new = "if (v := series(g, t)) is not None]"
 tests = ["tests/test_rental_income.py"]
 note = "a year with no figure between stops the CAGR of the rents"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''        if share := by_share(facts, kind):'''
+new = '''        if kind == "insurer" and (share := by_share(facts, "bank")):'''
+tests = ["tests/test_esef_scope.py"]
+note = "the share is asked after the insurers"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''        if share := by_share(facts, kind):'''
+new = '''        if False and (share := by_share(facts, kind)):'''
+tests = ["tests/test_esef_scope.py"]
+note = "the share is never asked: FinecoBank passes"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/breaks.py"
+old = 'tag.get("assets") or _assets_of_the_year_of(facts, end))'
+new = 'tag.get("assets"))'
+tests = ["tests/test_cuts.py"]
+note = "a tag with no assets of its day counts whatever its size"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/breaks.py"
+old = 'if 0 <= (close - on).days < 365'
+new = 'if 0 <= (close - on).days'
+tests = ["tests/test_cuts.py"]
+note = "the assets of a later year stand for a year that is not stored"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/esef/scope.py"
+old = 'rank = (True, value / total)'
+new = 'rank = (True, value)'
+tests = ["tests/test_cuts.py"]
+note = "of two currencies the larger figure is kept, not the larger share"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/esef/scope.py"
+old = 'if end not in kept or rank > kept[end][0]:'
+new = 'if True:'
+tests = ["tests/test_cuts.py"]
+note = "of two currencies the last one read is kept"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/report.py"
+old = 'value = typed_value(figure)'
+new = 'value = Decimal(figure)'
+tests = ["tests/test_printed_cli.py"]
+note = "a figure typed with thousands separators stops the report"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/cli.py"
+old = 'if exc.version < FIRST_SCHEMA_WITH_KINDS:'
+new = 'if False:'
+tests = ["tests/test_kind_delivery.py"]
+note = "a store of before the banks blocks a delivery"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/cli.py"
+old = 'if exc.version < FIRST_SCHEMA_WITH_KINDS:'
+new = 'if True:'
+tests = ["tests/test_kind_delivery.py"]
+note = "a store that may hold a bank and cannot be read delivers"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/data/financial_concepts.toml"
+old = '''
+concepts = ["InsuranceContractsThatAreLiabilities"]
+at_least = [1, 10]'''
+new = '''
+concepts = ["InsuranceContractsThatAreLiabilities"]
+at_least = [1, 2]'''
+tests = ["tests/test_esef_scope.py"]
+note = "an insurer tagged only with what it holds gets in as general"

@@ -97,6 +97,15 @@ def test_a_stray_later_fact_does_not_move_the_balance_sheet_date():
     assert found == ("bank", "ifrs-full:DepositsFromCustomers tagged at 2025-12-31")
 
 
+INSURANCE_HELD = "ifrs-full:InsuranceContractsThatAreLiabilities"
+
+
+@pytest.mark.parametrize(("value", "found"), [
+    (100, ("insurer", f"{INSURANCE_HELD} is 10.0 % of Assets at 2025-12-31")), (99, None)])
+def test_an_insurer_tagged_only_with_what_it_holds_is_told_by_its_share(value, found):
+    assert financial_kind([*BASE, f(INSURANCE_HELD, value)]) == found
+
+
 # --- A bank by the share of its customers' deposits or loans in Assets (banks design, phase 0) ---
 
 
