@@ -70,7 +70,7 @@ ELLIPSIS = re.compile(r"\[?\s*(?:\.\.\.|…)\s*\]?")
 # a figure of a column of a table, without the signs, the currency and the brackets around it
 COLUMN_FIGURE = re.compile(r"\d(?:[\d.,']*\d)?")
 AROUND_FIGURE = "()[]%€$£+-*"
-NOTE_LIKE = re.compile(r"\d{1,3}(?:[.,]\d{1,2})*")  # the number of a note (4, 4.1, 4.1.2), or a small figure
+NOTE_LIKE = re.compile(r"\d{1,3}(?:[.,]\d{1,2})?")  # the number of a note (4, 4.1), or a small figure
 AROUND_NOTE = "()[]*"  # ``(4.1)``, ``4.1*``, ``(note 4.1)``
 NOTE_WORDS = frozenset({"note", "notes", "nota", "notas"})  # the heading of a column of notes, or a mention
 SECTION = re.compile(r"\d{1,2}(?:[.,]\d{1,2})+")  # ``4.1``, the number of a section of the notes
@@ -450,11 +450,8 @@ def _years_above(flat: list[tuple[str, int]], start: int) -> int:
     return together if together > 1 else 0
 
 
-def _note_not_figure(figure: str, cells: int, years: int, notes: bool) -> str:
+def _note_not_figure(cells: int, years: int, notes: bool) -> str:
     """Why ``4.1``, followed by ``cells`` minus one other cells, may be the number of a note; or nothing."""
-    core = figure.strip("()[]")
-    if core.endswith("*") or len(re.findall(r"[.,]", core)) > 1:
-        return "it is written as the number of a section"
     if notes:
         return "the page speaks of notes"
     if not years:
@@ -472,7 +469,7 @@ def _goes_on_below(lines: list[tuple[list[str], str]], last: int) -> str:
     tokens, text = lines[under]
     if _runs_on(text) or text[:1] in tuple(FOOTNOTE) or _bracketed(text):
         return text
-    if text[:1] not in ASIDE or _table_line(tokens):
+    if text[:1] not in ASIDE:
         return ""
     # each cell on its own line: the figures of the row follow its label
     cells = takewhile(lambda line: all(map(_cell, line[0])), lines[under + 1:])
@@ -526,10 +523,12 @@ def _row_on(words: list[str], row: int, page: str) -> bool | str:
                             "sentence")
             continue
         core = figure.strip("()[]")
-        if SECTION.fullmatch(core.rstrip("*")) and not _cell(before):  # no note number stands before it
-            starred = core.endswith("*") or len(re.findall(r"[.,]", core)) > 1
-            why = (_note_not_figure(figure, 1 + len(after), _years_above(flat, start), notes)
-                   if after or starred else "")
+        if SECTION.fullmatch(core.rstrip("*")):
+            why = ""
+            if core.endswith("*") or len(re.findall(r"[.,]", core)) > 1:  # ``4.1*``, ``4.1.2``: never one
+                why = "it is written as the number of a section"
+            elif after and not _cell(before):  # no note number stands before it
+                why = _note_not_figure(1 + len(after), _years_above(flat, start), notes)
             if why:
                 held = held or (f"; here «{figure}» may be the number of a note and not a figure of the row "
                                 f"({why}): quote the sentence")

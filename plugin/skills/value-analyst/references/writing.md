@@ -109,7 +109,7 @@ The definition of `printed-measure` is no row of a table either. Beside the figu
 page it is read as a sentence only if it ends with its full stop and has eight words or more, a colon or a
 verb that says what is counted: a sentence with no full stop, or a shorter one with neither («Deuda bruta
 menos la caja.»), is refused. A definition of two lines with a table at its right is not found on the page
-(`page_quote_not_on_page`): the lines of both read as one. And a label with a colon, or with an abbreviation
+(`printed_measure_quote_not_on_page`): the lines of both read as one. And a label with a colon, or with an abbreviation
 in its middle («excl. IFRS16»), may pass, so quote the sentence that defines the measure.
 
 The stored text of a PDF separates its pages with form

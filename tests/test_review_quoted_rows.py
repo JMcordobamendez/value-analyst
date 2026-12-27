@@ -240,6 +240,22 @@ rows_table.append(limit([HEAD, ("Rentas brutas", None, "377")], "Rentas brutas 3
                         id="empty-cell-of-the-year"))
 
 
+# ---- what the mutations of the branch asked for --------------------------------------------------------
+
+NOTES = ("Concept", "Note", "2025", "2024")
+for name, note in (("levels", "4.1.2"), ("starred", "4.1*")):  # never a figure, after another note too
+    rows_table.append(case([NOTES, ("Investment property", "7", note, "950")],
+                           f"Investment property 7 {note}", REFUSED, id=f"second-note-{name}"))
+for name, note in (("bare", "101"), ("bracketed", "(101)"), ("starred", "101*")):
+    rows_table.append(case([HEAD, ("Rentas brutas", note, "4 700", "4 500")], f"Rentas brutas {note}",
+                           REFUSED, id=f"three-digit-note-{name}-spaced"))
+rows_table += [
+    case([NOTES, ("Margin", "5", "35.2", "33.0")], "Margin 5 35.2", ACCEPTED, id="figure-after-its-note"),
+    case([HEAD, BRUTAS, ("(Losses) on disposals (450) (380)",)], "Rentas brutas 396", ACCEPTED,
+         id="over-a-row-that-opens-and-closes-with-brackets"),
+]
+
+
 @pytest.mark.parametrize("rows, quote, verdict", rows_table)
 def test_a_quoted_row(tmp_path, rows, quote, verdict):
     draw(tmp_path / "page.pdf", rows)
