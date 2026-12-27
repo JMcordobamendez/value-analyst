@@ -5343,6 +5343,14 @@ git commit -m "feat: a figure says what its document is, and a group figure in t
 `valor metrics` of a bank now holds its block, refuses by rule the figures that mean nothing (spec, F), prices
 it on tangible book and on the profit after the AT1 coupon, and asks Graham what a bank can be asked.
 
+**Where to start.** On the commit of Task 7.
+
+**Shared with the insurers' plan** (finding 12 of the plan's review). `RuleOut.evs`, its loop in
+`metrics.real_estate.rule_out`, the two enterprise values of `latest.market_ltm`, `NOT_APPLICABLE`,
+`LIQUIDITY_LABEL` and the `not_applicable` count of Graham are written **with the words of their Tasks 9b and
+12**. If one of those is merged, the lines are there: add the bank's condition next to the insurer's and do not
+write them twice.
+
 **Files:**
 - Modify: `src/valor/analysis.py`
 - Modify: `src/valor/kinds.py`
@@ -5355,6 +5363,7 @@ it on tangible book and on the profit after the AT1 coupon, and asks Graham what
 - Modify: `src/valor/report.py`
 - Test (create): `tests/test_bank_analysis.py`
 - Test (create): `tests/test_bank_report.py`
+- Test (modify): `tests/test_kinds.py`
 - Test (modify): `tests/test_reasons.py`
 - Modify: `tools/mutations.toml` (rows `bank-8`)
 
@@ -5368,6 +5377,32 @@ it on tangible book and on the profit after the AT1 coupon, and asks Graham what
 - Also: `latest.market_ltm` gives a kind `valued_on_equity` the gap `ltm_coupon_unknown` for `per_cap_ltm` (no
   half-year gives the AT1 coupon), and the grid of `latest.latest` takes `kind=` and `raw=` as the base asks.
 
+- [ ] **Step 0: Freeze `latest` of the frozen companies, before any change of code** (finding 10)
+
+`tools/report_baseline.py` compares `accounts`, `metrics`, `graham` and `report-tables`; this task changes the
+grid of `latest`. Add it, on the untouched code:
+
+```diff
+-        for command in ("accounts", "metrics", "graham", "report-tables"):
+-            years = () if command == "graham" else ("--years", "10")
++        for command in ("accounts", "metrics", "latest", "graham", "report-tables"):
++            years = () if command in ("latest", "graham") else ("--years", "10")
+```
+
+Name `latest` too in the module docstring, then:
+
+```bash
+PYTHONPATH=$PWD/src .venv/bin/python tools/report_baseline.py --write
+git diff tests/golden/report_baseline.json | grep '^-[^-]'
+```
+
+Expected: the second command prints nothing: the file only gains `latest/...` lines.
+
+```bash
+git add tools/report_baseline.py tests/golden/report_baseline.json
+git commit -m "test: the frozen reports compare latest too"
+```
+
 - [ ] **Step 1: Write the failing tests**
 
 Create `tests/test_bank_analysis.py`:
@@ -5379,7 +5414,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from bank_support import YEARS, lines
+from bank_support import BANK, YEARS, lines
 from metric_support import facts_of
 from test_bank_report import ACCOUNTS, TODAY, answers, company
 
@@ -5387,8 +5422,12 @@ from valor.analysis import analyse
 from valor.calc import missing
 from valor.fx import FxBook
 from valor.latest import market_ltm
+from valor.metrics.graham import graham
 from valor.references import build_references
+from valor.report import without_tagged_debt, without_tagged_identity
 from valor.store import QuoteRow
+
+QUOTE = QuoteRow("lei:BANK", "2026-12-27T09:00:00", "manual", D("10"), "EUR", "2026-12-23")
 
 
 def test_graham_does_not_fail_a_bank_for_what_it_is_not_asked():
@@ -5415,19 +5454,38 @@ def test_what_graham_does_not_ask_of_a_bank_can_be_quoted():
 
 
 def test_the_market_ratios_are_over_the_profit_after_the_coupon_and_the_tangible_book():
-    quote = QuoteRow("lei:BANK", "2026-12-27T09:00:00", "manual", D("10"), "EUR", "2026-12-23")
-    firm = company()
-    firm.detail["share_count_check"] = "ok"  # without it no figure per share meets a price
-    analysis = analyse(firm, facts_of(lines(), years=YEARS), quote, FxBook({}), today=TODAY)
+    analysis, checked = priced(lines())
     ratios, block = analysis["market"]["ratios"], analysis["bank"]["market"]
     assert ratios["per"]["value"] == block["per"]["value"] is not None
     assert ratios["price_book"]["value"] == block["price_tbv"]["value"] is not None
     assert D(ratios["per"]["value"]).quantize(D("0.01")) == D("8.57")  # 10 x 898.866 M / 1,048,626 k
+    asked = next(c for c in checked["criteria"] if c["id"] == "price_book")["figures"]["price_tbv"]
+    assert asked["value"] == D(block["price_tbv"]["value"])
+
+
+def test_the_accounts_of_a_bank_keep_their_tagged_lines():
+    accounts, identity = {"fiscal_years": ["2025"]}, {"concept_changes": {"lt_debt": []}}
+    assert without_tagged_debt(accounts, BANK, {}) is accounts
+    assert without_tagged_identity(identity, BANK) is identity
 
 
 def test_the_tagged_earnings_per_share_are_ruled_out():
     analysis, _ = answers(company())
     assert analysis["series"]["per_share"]["eps_diluted"]["2025"]["reason"] == "bank_rule"
+
+
+def priced(chart_lines):
+    """The company with a price that its figures per share can meet, through both commands."""
+    firm, facts = company(), facts_of(chart_lines, years=YEARS)
+    firm.detail["share_count_check"] = "ok"  # without it no figure per share meets a price
+    return (analyse(firm, facts, QUOTE, FxBook({}), today=TODAY),
+            graham(firm, facts, QUOTE, FxBook({}), today=TODAY))
+
+
+def test_a_tagged_earnings_per_share_of_1050_reaches_no_figure():
+    """Renta 4 tags 1,050.0 where its accounts print 1.050: the tag of a bank is never read."""
+    tagged_eps = {**lines(), "eps_diluted": [D("1050")] * len(YEARS)}
+    assert priced(tagged_eps) == priced(lines())
 
 
 def test_graham_reads_the_dividends_a_bank_recorded_not_a_tag():
@@ -5441,6 +5499,7 @@ def test_no_twelve_months_per_of_a_bank_without_the_coupon():
                "fcf_before_split": missing("fcf", "no_interim"), "ebit": missing("ebit", "no_interim")}
     out = market_ltm(company(), None, FxBook({}), TODAY, None, nothing)
     assert out["per_cap_ltm"]["reason"] == "ltm_coupon_unknown"
+    assert out["adjusted_ev"]["reason"] == out["ev_with_leases"]["reason"] == "bank_rule"
 ```
 
 Create `tests/test_bank_report.py`:
@@ -5483,12 +5542,73 @@ ACCOUNTS = {"currency": "EUR", "fiscal_years": YEARS, "lines": []}
 
 `tests/test_bank_report.py` starts with its helpers only: its tests come with Task 9.
 
+Modify `tests/test_kinds.py`:
+
+```diff
+@@ -40,10 +40,11 @@ PROPERTY = {"plural_es": "empresas inmobiliarias", "plain": False, "tagged_debt"
+             "by_pdf": False, "rule_out": kinds.PROPERTY_RULE_OUT,
+             "groups": (("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
+             "qualifiers": (), "pending_code": None, "takes_perimeter": False, "dividends_from_tag": True,
+-            "intangibles_total": False, "bank_tags": False, "capital_names": False}
++            "intangibles_total": False, "bank_tags": False, "capital_names": False,
++            "debt_lines_hidden": True, "valued_on_equity": False}
+ FINANCE = {"plain": False, "tagged_debt": False, "all_records": True, "diluted_shares": False,
+            "restates": False, "property_signs": False, "interim_from_filings": False, "comparable": False,
+-           "has_parts": False, "by_pdf": False, "rule_out": None, "judgement_keys": (),
++           "has_parts": False, "by_pdf": False, "judgement_keys": (), "debt_lines_hidden": False,
+            "takes_perimeter": True, "intangibles_total": True, "capital_names": True}
+ # the table of the plan, «Where the engine asks for the kind of a company», every field of every row
+ TABLE = {
+@@ -53,7 +54,8 @@ TABLE = {
+         interim_from_filings=True, comparable=True, has_parts=True, by_pdf=True, rule_out=None,
+         judgement_keys=(), groups=(("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
+         qualifiers=(), pending_code=None, takes_perimeter=False, dividends_from_tag=True,
+-        intangibles_total=False, bank_tags=False, capital_names=False),
++        intangibles_total=False, bank_tags=False, capital_names=False, debt_lines_hidden=False,
++        valued_on_equity=False),
+     "property_owner": kinds.KindSpec(
+         id="property_owner", name_es="patrimonialista", **PROPERTY,
+         judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
+@@ -65,11 +67,12 @@ TABLE = {
+         groups=(("check_result", "resultado"), ("credit", "crédito"),
+                 ("capital_funding", "capital y financiación")),
+         qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
+-        bank_tags=True),
++        bank_tags=True, rule_out=kinds.BANK_RULE_OUT, valued_on_equity=True),
+     "insurer": kinds.KindSpec(
+         id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer", **FINANCE,
+         groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
+-        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, bank_tags=False),
++        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, bank_tags=False,
++        rule_out=None, valued_on_equity=False),
+ }
+ 
+ 
+```
+
+Modify `tests/test_reasons.py`:
+
+```diff
+@@ -472,6 +472,7 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
+     'first_year_of_standard': (
+         'primer año de una norma contable nueva: no hay saldo de apertura comparable'
+     ),
++    'ltm_coupon_unknown': 'no se conoce el cupón de los AT1 de los últimos doce meses',
+     'customer_loans_not_answered': (
+         'falta anotar los préstamos a clientes de ese cierre, netos y sin bonos'
+     ),
+```
+
+In `tests/test_chart_closure.py`, add `"kinds.py"` to `SUPPORTERS`, keeping what the tuple already holds:
+`BANK_RULE_OUT` names the line `eps_diluted`, to rule it out, and nothing else reads it there. Without it
+`test_the_role_of_each_line_matches_who_reads_it` fails once Step 3 is in.
+
 - [ ] **Step 2: Run them and see them fail**
 
 Run: `$T tests/test_bank_analysis.py`
 
-Expected: FAIL, `assert ('unknown' == 'not_applicable'`: Graham still asks a bank for its size and its current
-ratio.
+Expected: FAIL: Graham still asks a bank for its size and its current ratio (`'unknown' == 'not_applicable'`),
+`KeyError: 'bank'` where the block is missing.
 
 - [ ] **Step 3: The table of the kind**
 
@@ -5499,7 +5619,7 @@ Modify `src/valor/kinds.py`:
      ratios: tuple[str, ...] = ()  # the market ratios
      yields_kept: str | None = None  # a yield is still shown when its name starts so...
      yields_ruled: str | None = None  # ...and does not start so
-+    evs: bool = False  # the enterprise values, and the note on the assets they do not take off
++    evs: bool = False  # the enterprise values too, not only what is divided by them
  
  
  # spec of real estate, D5
@@ -5532,10 +5652,10 @@ Modify `src/valor/kinds.py`:
  @dataclass(frozen=True)
  class KindSpec:
      """One kind, question by question. A field left at its default is what a company with measures of its own
-@@ -89,6 +112,10 @@ class KindSpec:
+@@ -90,6 +113,10 @@ class KindSpec:
      dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
      intangibles_total: bool = False  # the fetch keeps the tagged total of its intangibles
-     bank_tags: bool = False  # the bank tags let it through the fetch, which keeps them in ``detail["bank"]``
+     bank_tags: bool = False  # the fetch keeps the tagged figures of a bank in ``detail["bank"]``
 +    debt_lines_hidden: bool = False  # the report does not print its tagged debt lines: they may hold a part
 +    # valued on its equity: PER on the owners' profit after the coupon over the shares at the close, the
 +    # tangible book, and no size, current ratio or long-term debt in Graham
@@ -5543,7 +5663,7 @@ Modify `src/valor/kinds.py`:
  
  
  SPECS: dict[str, KindSpec] = {s.id: s for s in (
-@@ -96,13 +123,14 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
+@@ -97,13 +124,15 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
               comparable=True, has_parts=True, by_pdf=True),
      KindSpec(PROPERTY_OWNER, "patrimonialista", "empresas inmobiliarias", block="real_estate",
               diluted_shares=True, restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT,
@@ -5555,28 +5675,43 @@ Modify `src/valor/kinds.py`:
               judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
      KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
               pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
--             intangibles_total=True, bank_tags=True),
-+             intangibles_total=True, bank_tags=True, rule_out=BANK_RULE_OUT, valued_on_equity=True),
+-             intangibles_total=True, bank_tags=True, capital_names=True),
++             intangibles_total=True, bank_tags=True, capital_names=True, rule_out=BANK_RULE_OUT,
++             valued_on_equity=True),
      KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
-              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True),
- )}
+              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
+              capital_names=True),
 ```
 
 - [ ] **Step 4: The analysis, Graham and the references**
 
+In `analysis.py` the `if` of `real_estate` stays as it is, with its `ffo.epra_warnings` inside: the bank's
+block is a branch of its own (finding 1 of the plan's review).
+
 Modify `src/valor/analysis.py`:
 
 ```diff
-@@ -16,7 +16,7 @@ from typing import Any
- from valor import discontinued
+@@ -17,7 +17,18 @@ from valor import discontinued
+ from valor.breaks import report_years
  from valor.calc import Grid, Val, missing
  from valor.fx import FxBook
--from valor.metrics import blocks, capex, contrast, equity, growth, ratios, real_estate, returns
-+from valor.metrics import bank, blocks, capex, contrast, equity, growth, ratios, real_estate, returns
+-from valor.metrics import blocks, capex, contrast, equity, ffo, growth, ratios, real_estate, returns
++from valor.metrics import (
++    bank,
++    blocks,
++    capex,
++    contrast,
++    equity,
++    ffo,
++    growth,
++    ratios,
++    real_estate,
++    returns,
++)
  from valor.metrics import market as mk
  from valor.metrics import normalised as figures
  from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
-@@ -301,7 +301,8 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
+@@ -303,7 +314,8 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
              "falling_revenue_years": _d(growth.falling_years(
                  g, stored, growth.revenue, "falling_revenue_years")),
              "falling_eps_years": _d(growth.falling_years(
@@ -5586,16 +5721,14 @@ Modify `src/valor/analysis.py`:
          "stability": {
              "revenue_growth": {k: _d(v) for k, v in growth.stability("revenue_growth", [
                  (y, growth.yoy(g, y, growth.revenue, "revenue")) for y in stored]).items()},
-@@ -332,8 +333,11 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
-     }
-     if g.spec.rule_out is not None:
-         real_estate.rule_out(out, g.spec.rule_out)
--    if g.spec.block == "real_estate":
--        out["real_estate"] = real_estate.block(g, shown, m)
+@@ -337,6 +349,11 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
+     if g.spec.block == "real_estate":
+         out["real_estate"] = real_estate.block(g, shown, m)
+         out["warnings"] += ffo.epra_warnings(out["real_estate"])
 +    if g.spec.valued_on_equity:  # after the rule: these two are the ones such a company is priced on
 +        out["market"]["ratios"]["per"] = _d(equity.per(g, last, m))
 +        out["market"]["ratios"]["price_book"] = _d(equity.price_tbv(g, last, m))
-+    if build := {"real_estate": real_estate.block, "bank": bank.block}.get(g.spec.block):
++    if build := {"bank": bank.block}.get(g.spec.block):
 +        out[g.spec.block] = build(g, shown, m)
      printed = (company.detail or {}).get("printed_measures") or {}
      if recorded := real_estate.recorded_figures(g, printed, shown):
@@ -5605,7 +5738,7 @@ Modify `src/valor/analysis.py`:
 Modify `src/valor/metrics/equity.py`:
 
 ```diff
-@@ -129,6 +129,15 @@ def per(g: Grid, y: int, m: mk.Market) -> Val:
+@@ -158,6 +158,15 @@ def per(g: Grid, y: int, m: mk.Market) -> Val:
      return mk.judged_by_official_count(value, m)
  
  
@@ -5626,23 +5759,29 @@ Modify `src/valor/metrics/equity.py`:
 Modify `src/valor/metrics/real_estate.py`:
 
 ```diff
-@@ -443,7 +443,7 @@ def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
+@@ -453,7 +453,7 @@ def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
      found: dict[str, dict[str, Any]] = {}
      for y in shown:
          for measure, entry in printed.get(str(y), {}).items():
 -            if g.spec.all_records or measure in blocks.GENERAL_MEASURES:
 +            if (g.spec.all_records or measure in blocks.GENERAL_MEASURES) and g.recorded(measure, y):
                  cell = blocks.recorded(g, measure, y, "")
-                 if "at_most" in entry:  # the line only bounds it: no reader may print or quote a zero
-                     cell = missing(cell.name, blocks.TOTAL_LEASES_NO_AMOUNT)
-@@ -483,6 +483,11 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
+                 left_out = blocks.unqualified(g, entry)
+                 if "at_most" in entry and not left_out:  # only bounded: no reader may print or quote a zero
+@@ -486,6 +486,8 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
+     for block_ in (market, own) if own else (market,):
+         for ratio in table.ratios:
+             _ruled(block_["ratios"], ratio, table.reason)
++        for key in block_["ev"] if table.evs else ():
++            _ruled(block_["ev"], key, table.reason)
+         for key in block_["yields"]:
+             kept = table.yields_kept is not None and key.startswith(table.yields_kept) and not (
+                 table.yields_ruled is not None and key.startswith(table.yields_ruled))
+@@ -494,6 +496,8 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
      for cells in groups:
          for key in cells:
              _ruled(cells, key, table.reason)
 +    if table.evs:
-+        for block_ in (market, own) if own else (market,):
-+            for key in block_["ev"]:
-+                _ruled(block_["ev"], key, table.reason)
 +        out.pop("unread_financial_assets", None)
      out["fcf_contrast"] = None
  
@@ -5652,15 +5791,15 @@ Modify `src/valor/metrics/real_estate.py`:
 Modify `src/valor/metrics/graham.py`:
 
 ```diff
-@@ -34,6 +34,7 @@ from valor.realestate import kind_in
+@@ -35,6 +35,7 @@ from valor.realestate import kind_in
  from valor.store import Company, QuoteRow
  
  PASS, FAIL, UNKNOWN, COVERED = "pass", "fail", "unknown", "covered"
-+NOT_APPLICABLE = "not_applicable"  # a criterion the kind of the company is not asked
++NOT_APPLICABLE = "not_applicable"  # a criterion the rule of the kind does not ask
  MIN_REVENUE_EUR = Decimal(2000)  # millions of euros
  EARNINGS_YEARS = 10
  DIVIDEND_YEARS = 20
-@@ -70,6 +71,8 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
+@@ -71,6 +72,8 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
  
  def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
      label = f"Tamaño: ventas de al menos {format(minimum, 'f')} millones de euros"
@@ -5669,7 +5808,7 @@ Modify `src/valor/metrics/graham.py`:
      revenue = eur.flow_eur(g, last, g.v("revenue", last), company.currency, fx)
      if revenue.value is None:
          return _criterion("size", label, UNKNOWN, revenue.reason, years=[last],
-@@ -96,7 +99,13 @@ def _long_term_debt(g: Grid, y: int) -> Val:
+@@ -97,7 +100,13 @@ def _long_term_debt(g: Grid, y: int) -> Val:
      return _judged(g.opt("lt_debt", y))
  
  
@@ -5683,7 +5822,7 @@ Modify `src/valor/metrics/graham.py`:
      ratio = current_ratio(g, last)
      debt = _long_term_debt(g, last)
      net_current = calc(f"net_current_assets@{last}", lambda assets, debts: assets - debts,
-@@ -107,8 +116,7 @@ def liquidity(g: Grid, last: int) -> dict[str, Any]:
+@@ -108,8 +117,7 @@ def liquidity(g: Grid, last: int) -> dict[str, Any]:
              None if debt.value is None or net_current.value is None
              else debt.value <= net_current.value)}
      verdict, why = _all_hold(checks)
@@ -5693,7 +5832,7 @@ Modify `src/valor/metrics/graham.py`:
                        figures={"current_ratio": ratio, "long_term_debt": debt,
                                 "net_current_assets": net_current}, checks=checks)
  
-@@ -148,15 +156,22 @@ def every_year(id_: str, label: str, g: Grid, last: int, need: int,
+@@ -149,15 +157,22 @@ def every_year(id_: str, label: str, g: Grid, last: int, need: int,
  
  
  def _dividends(g: Grid, y: int) -> Val:
@@ -5717,7 +5856,7 @@ Modify `src/valor/metrics/graham.py`:
  
  
  def _average(total: Val, name: str) -> Val:
-@@ -208,8 +223,10 @@ def per(per3: Val, last: int) -> dict[str, Any]:
+@@ -209,8 +224,10 @@ def per(per3: Val, last: int) -> dict[str, Any]:
  
  def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
      label = "Precio / valor contable no superior a 1,5, o PER x P/VC no superior a 22,5"
@@ -5730,26 +5869,30 @@ Modify `src/valor/metrics/graham.py`:
      if pb.value is not None and pb.value <= PB_MAX:
          return _criterion("price_book", label, PASS, years=[last], figures=figures)
      if pb.value is None:
-@@ -248,7 +265,9 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
+@@ -250,11 +267,14 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
      count[COVERED] = sum(c["figures"].get("holds_in_available_years") is True for c in criteria)
      count[UNKNOWN] -= count[COVERED]
      lag = (company.detail or {}).get("xbrl_lag")
--    return {"company": company.name, "ticker": company.ticker, "currency": company.currency,
-+    skipped = sum(c["verdict"] == NOT_APPLICABLE for c in criteria)
-+    return {**({NOT_APPLICABLE: skipped} if skipped else {}),
-+            "company": company.name, "ticker": company.ticker, "currency": company.currency,
++    if ruled := sum(c["verdict"] == NOT_APPLICABLE for c in criteria):  # only a kind with a rule has it
++        count[NOT_APPLICABLE] = ruled
+     return {"company": company.name, "ticker": company.ticker, "currency": company.currency,
              "last_fiscal_year": last, "period_end": g.period_end(last),
              "minimum_revenue_eur_millions": format(min_revenue_eur, "f"),
              "price": m.price.as_dict(), "criteria": criteria,
+             "passed": count[PASS], "covered": count[COVERED], "failed": count[FAIL],
+             "unknown": count[UNKNOWN], "of": len(criteria), "xbrl_lag": lag,
++            **({NOT_APPLICABLE: count[NOT_APPLICABLE]} if NOT_APPLICABLE in count else {}),
+             "warnings": ([f"data from the latest filing are missing: the {lag['form']} filed on "
+                           f"{lag['filed']} is not in the XBRL facts yet"] if lag else [])}
 ```
 
 Modify `src/valor/references.py`:
 
 ```diff
-@@ -181,7 +181,8 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
-     for key, label, kind, unit, cell in market_rows:
-         refs[f"market.{key}"] = _entry(label, kind, unit, analysis["currency"], {CURRENT: cell},
-                                        series=False)
+@@ -225,7 +225,8 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
+             key, label, kind, unit = PARTS_FIGURES[name]
+             refs[f"parts.{name}"] = _entry(label, kind, unit, analysis["currency"],
+                                            {CURRENT: parts_block["rows"][key]}, series=False)
 -    for key in ("passed", "covered", "failed", "unknown", "of"):
 +    for key in ("passed", "covered", "failed", "unknown", "of",
 +                *(["not_applicable"] if "not_applicable" in graham else [])):
@@ -5761,7 +5904,7 @@ Modify `src/valor/references.py`:
 Modify `src/valor/reasons.py`:
 
 ```diff
-@@ -370,6 +370,9 @@ FAMILIES: tuple[Family, ...] = (
+@@ -381,6 +381,9 @@ FAMILIES: tuple[Family, ...] = (
           "importe"),
      _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
      # ---- a bank (metrics/bank.py): a figure that is not there is a gap, and two that disagree are none
@@ -5771,20 +5914,20 @@ Modify `src/valor/reasons.py`:
      _gap("customer_loans_not_answered",
           "falta anotar los préstamos a clientes de ese cierre, netos y sin bonos",
           "faltan los préstamos anotados"),
-@@ -532,6 +535,7 @@ DERIVED_NAMES_ES = {
+@@ -591,6 +594,7 @@ DERIVED_NAMES_ES = {
      "owners_equity": "Patrimonio de los propietarios", "tangible_equity": "Patrimonio tangible",
      "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
      "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
 +    "eps_after_coupon": "BPA con el beneficio del accionista",
      "shares_outstanding": "Acciones en circulación",
      "asset_leverage": "Activos / patrimonio tangible", "bad_loans": "Dudosos",
-     "bond_gap": "Pérdida latente en bonos / CET1", "cet1_capital": "Capital CET1",
+     "bond_gap": "Ganancia (+) o pérdida (−) latente en bonos / CET1", "cet1_capital": "Capital CET1",
 ```
 
 Modify `src/valor/report.py`:
 
 ```diff
-@@ -1110,7 +1110,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
+@@ -1422,7 +1422,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
      """The accounts of a property owner or a mixed company without the tagged lines of its debt, and with
      the note that the balance sheet carries in their place: the recorded total of each year
      (``detail.printed_measures``). A general company's come back as they are."""
@@ -5793,7 +5936,7 @@ Modify `src/valor/report.py`:
          return accounts
      copied, lacking = [], []
      for year in sorted(accounts["fiscal_years"], key=int, reverse=True):
-@@ -1133,7 +1133,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
+@@ -1445,7 +1445,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
  def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
      """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
      other measures of them, which carry figures."""
@@ -5804,7 +5947,7 @@ Modify `src/valor/report.py`:
                             for key in ("concept_changes", "also_reported") if key in identity}}
 ```
 
-- [ ] **Step 4b: No PER on twelve months without the coupon**
+- [ ] **Step 4b: The twelve months**
 
 Modify `src/valor/latest.py`:
 
@@ -5818,7 +5961,7 @@ Modify `src/valor/latest.py`:
  from valor.metrics import market as mk
  from valor.metrics.blocks import DEBT_LINES
  from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
-@@ -484,10 +484,13 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
+@@ -484,16 +484,22 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
              raise NotMeaningful("denominator<=0:adjusted_ev")
          return div(value, ebit, "ebit_ltm")
  
@@ -5834,7 +5977,16 @@ Modify `src/valor/latest.py`:
          "adjusted_ev": ev,
          "ev_ebit_ltm": (missing("ev_ebit_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
                          _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev)),
-@@ -516,7 +519,8 @@ def _warnings(company: Company, market: dict[str, Any] | None) -> list[str]:
+         "ev_with_leases": ev_leases,
+         "fcf_yield_ltm": (missing("fcf_yield_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
+                           mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases))}
++    if ruled and ruled.evs:
++        for name in ("adjusted_ev", "ev_with_leases"):
++            out[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL)
+     price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
+     return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(), **price,
+                      **{k: v.as_dict() for k, v in out.items()}})
+@@ -516,7 +522,8 @@ def _warnings(company: Company, market: dict[str, Any] | None) -> list[str]:
  
  def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: QuoteRow | None,
             fx: FxBook, chart: Chart, mapping: Mapping, *, today: date) -> dict[str, Any]:
@@ -5846,24 +5998,11 @@ Modify `src/valor/latest.py`:
      head: dict[str, Any] = {"company": company.name, "currency": company.currency}
 ```
 
-Modify `tests/test_reasons.py`:
-
-```diff
-@@ -456,6 +456,7 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
-     'first_year_of_standard': (
-         'primer año de una norma contable nueva: no hay saldo de apertura comparable'
-     ),
-+    'ltm_coupon_unknown': 'no se conoce el cupón de los AT1 de los últimos doce meses',
-     'customer_loans_not_answered': (
-         'falta anotar los préstamos a clientes de ese cierre, netos y sin bonos'
-     ),
-```
-
 - [ ] **Step 5: Run the tests and ruff**
 
-Run: `$T tests/test_bank_analysis.py tests/test_reasons.py tests/test_latest.py tests/test_graham.py tests/test_real_estate_metrics.py tests/test_kinds.py tests/test_report_baseline.py && .venv/bin/ruff check src tests`
+Run: `$T tests/test_bank_analysis.py tests/test_reasons.py tests/test_latest.py tests/test_graham.py tests/test_real_estate_metrics.py tests/test_kinds.py tests/test_report_baseline.py tests/test_references.py tests/test_report.py tests/test_analysis.py tests/test_chart_closure.py && .venv/bin/ruff check src tests`
 
-Expected: PASS, the baseline of the non-banks included.
+Expected: PASS, the baseline of the non-banks included, `latest` and all.
 
 - [ ] **Step 6: Mutation rows**
 
@@ -5876,7 +6015,7 @@ file = "src/valor/kinds.py"
 old = '"eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3"'
 new = '"eps_diluted_yoy", "eps_diluted_cagr3"'
 tests = ["tests/test_bank_analysis.py"]
-note = "the tagged EPS is ruled out"
+note = 'the tagged EPS is ruled out'
 
 [[mutation]]
 task = "bank-8"
@@ -5884,7 +6023,7 @@ file = "src/valor/kinds.py"
 old = 'reason="bank_rule", ratios=("ev_ebit",), evs=True)'
 new = 'reason="bank_rule", ratios=("ev_ebit",), evs=False)'
 tests = ["tests/test_bank_analysis.py"]
-note = "no enterprise value for a bank"
+note = 'no enterprise value for a bank'
 
 [[mutation]]
 task = "bank-8"
@@ -5892,7 +6031,7 @@ file = "src/valor/analysis.py"
 old = 'out["market"]["ratios"]["per"] = _d(equity.per(g, last, m))'
 new = 'pass'
 tests = ["tests/test_bank_analysis.py"]
-note = "PER after the AT1 coupon"
+note = 'PER after the AT1 coupon'
 
 [[mutation]]
 task = "bank-8"
@@ -5900,7 +6039,7 @@ file = "src/valor/analysis.py"
 old = 'out["market"]["ratios"]["price_book"] = _d(equity.price_tbv(g, last, m))'
 new = 'pass'
 tests = ["tests/test_bank_analysis.py"]
-note = "price to tangible book"
+note = 'price to tangible book'
 
 [[mutation]]
 task = "bank-8"
@@ -5908,7 +6047,7 @@ file = "src/valor/latest.py"
 old = 'coupon_unknown = kind_spec(kind_in(company).kind).valued_on_equity'
 new = 'coupon_unknown = False'
 tests = ["tests/test_bank_analysis.py"]
-note = "no PER on twelve months without the coupon"
+note = 'no PER on twelve months without the coupon'
 
 [[mutation]]
 task = "bank-8"
@@ -5916,7 +6055,7 @@ file = "src/valor/metrics/graham.py"
 old = 'return _criterion("size", label, NOT_APPLICABLE, "bank_rule", years=[last])'
 new = 'pass'
 tests = ["tests/test_bank_analysis.py"]
-note = "size is not asked of a bank"
+note = 'size is not asked of a bank'
 
 [[mutation]]
 task = "bank-8"
@@ -5924,7 +6063,7 @@ file = "src/valor/metrics/graham.py"
 old = 'return _criterion("liquidity", LIQUIDITY_LABEL, NOT_APPLICABLE, "bank_rule", years=[last])'
 new = 'pass'
 tests = ["tests/test_bank_analysis.py"]
-note = "liquidity is never failed by a bank"
+note = 'liquidity is never failed by a bank'
 
 [[mutation]]
 task = "bank-8"
@@ -5932,12 +6071,54 @@ file = "src/valor/metrics/graham.py"
 old = 'return equity.dividends(g, y)'
 new = 'pass'
 tests = ["tests/test_bank_analysis.py"]
-note = "dividends from the record"
+note = 'dividends from the record'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/latest.py"
+old = 'if ruled and ruled.evs:'
+new = 'if False:'
+tests = ["tests/test_bank_analysis.py"]
+note = 'no enterprise value of the twelve months for a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/analysis.py"
+old = 'equity.eps_after_coupon if g.spec.valued_on_equity else growth.eps_diluted,'
+new = 'growth.eps_diluted,'
+tests = ["tests/test_bank_analysis.py"]
+note = 'the years of falling earnings do not read the tag'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'return equity.eps_after_coupon(g, y) if g.spec.valued_on_equity else g.v("eps_diluted", y)'
+new = 'return g.v("eps_diluted", y)'
+tests = ["tests/test_bank_analysis.py"]
+note = 'Graham does not read the tagged EPS of a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'pb = equity.price_tbv(g, last, m) if g.spec.valued_on_equity else mk.price_book(g, last, m)'
+new = 'pb = mk.price_book(g, last, m)'
+tests = ["tests/test_bank_analysis.py"]
+note = 'Graham asks the tangible book'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/report.py"
+old = '''if not kind_spec(kind.kind).debt_lines_hidden:
+        return accounts'''
+new = '''if kind_spec(kind.kind).tagged_debt:
+        return accounts'''
+tests = ["tests/test_bank_analysis.py"]
+note = 'a bank keeps its tagged debt lines'
 ```
 
-Run: `.venv/bin/python tools/mutate.py --task bank-8`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python tools/mutate.py --task bank-8`
 
-Expected: 8 of 8 rows KILLED.
+Expected: 13 of 13 rows KILLED.
 
 - [ ] **Step 7: Commit**
 
