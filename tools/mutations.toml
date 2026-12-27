@@ -41156,16 +41156,16 @@ note = "the oldest balance sheet is the one asked"
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "if r.reading is not None and not r.interim:"
-new = "if r.reading is not None and r.failed is None and not r.interim:"
+old = "and r.failed in (None, total.failed, *PAGE_FAILURES)\n"
+new = "\n"
 tests = ["tests/test_holding_pdf.py"]
-note = "a line whose reading failed counts as a stake and an ordinary report is asked"
+note = "a reading that fails a check the total passes is taken away"
 
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "if r.reading is not None and not r.interim:"
-new = "if r.reading is not None:"
+old = "for r in reads if r.reading is not None and not r.interim and r.line in wanted]"
+new = "for r in reads if r.reading is not None and r.line in wanted]"
 tests = ["tests/test_holding_pdf.py"]
 note = "an interim balance sheet is asked about"
 
@@ -41196,7 +41196,7 @@ note = "a PDF-only company is taken as a property company"
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "if mapped is None and (found := _no_stake(rep, cand)) is not None:"
+old = "if mapped is None and (row := _listed(rep, cand)) is not None:"
 new = "if False:"
 tests = ["tests/test_holding_pdf.py"]
 note = "no row without a line is taken away and Nestlé is taken for a holding"
@@ -41204,16 +41204,16 @@ note = "no row without a line is taken away and Nestlé is taken for a holding"
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "line = stakes.line_of_no_stake(cand.label, language=header.language)\n"
-new = "line = next((x for x in (stakes.line_of_no_stake(\" \".join(cand.label.split()[:n]), language=header.language)\n                             for n in (1, 2, 9)) if x), None)\n"
+old = "line = stakes.question_line(cand.label, language=header.language)\n"
+new = "line = next((x for x in (stakes.question_line(\" \".join(cand.label.split()[:n]), language=header.language)\n                             for n in (1, 2, 9)) if x), None)\n"
 tests = ["tests/test_holding_pdf.py"]
 note = "a part of a label is matched: stakes named like intangibles are taken away"
 
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/stakes.py"
-old = "return _labels_of_no_stake().get((language, normalise(label)))"
-new = "return {k: v for (_, k), v in _labels_of_no_stake().items()}.get(normalise(label))"
+old = "return _question_labels().get((language, normalise(label)))"
+new = "return {k: v for (_, k), v in _question_labels().items()}.get(normalise(label))"
 tests = ["tests/test_holding_pdf.py"]
 note = "a label of another language than the report's is matched"
 
@@ -41236,48 +41236,48 @@ note = "a row of a half-year balance sheet is taken away"
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "    except printed.PrintedError:\n        return None\n    return line, abs("
-new = "    except ZeroDivisionError:\n        return None\n    return line, abs("
+old = "    except printed.PrintedError:\n        return None\n    return _Row("
+new = "    except ZeroDivisionError:\n        return None\n    return _Row("
 tests = ["tests/test_holding_pdf.py"]
 note = "a row that is no figure stops the import"
 
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "if (total is None or line in balance[cand.year]\n"
-new = "if (total is None\n"
+old = "if read := [r for r in same if r.read]:"
+new = "if read := [r for r in same if not r.read]:"
 tests = ["tests/test_holding_pdf.py"]
 note = "a line already read is replaced by a row with no line"
 
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "or (cand.scale, cand.currency) != (total.candidate.scale, total.candidate.currency)\n"
-new = "\n"
+old = "and (r.read or (r.cand.scale, r.cand.currency) == (total.cand.scale, total.cand.currency))]"
+new = "]"
 tests = ["tests/test_holding_pdf.py"]
 note = "a row in another unit than the total of assets is taken away"
 
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "or (not _borne_out(rep, cand) and _borne_out(total.report, total.candidate))):"
-new = "):"
+old = "and (unreadable or _borne_out(r))\n"
+new = "\n"
 tests = ["tests/test_holding_pdf.py"]
 note = "a row of the parent company is taken away"
 
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "(not _borne_out(rep, cand) and _borne_out(total.report, total.candidate))"
-new = "not _borne_out(rep, cand)"
+old = "and (unreadable or _borne_out(r))\n"
+new = "and _borne_out(r)\n"
 tests = ["tests/test_holding_pdf.py"]
 note = "a layout that defeats the page checks is asked about for its layout"
 
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "max(amount, largest.get((cand.year, line), amount))"
-new = "amount + largest.get((cand.year, line), Decimal(0))"
+old = "sheet[line] = max(r.amount for r in same)"
+new = "sheet[line] = sum(r.amount for r in same)"
 tests = ["tests/test_holding_pdf.py"]
 note = "a total and its breakdown are taken away twice"
 
@@ -41288,3 +41288,91 @@ old = "return _with_kind(_answer(company.company_id, reports, result), result[\"
 new = "return _answer(company.company_id, reports, result)"
 tests = ["tests/test_holding_pdf.py"]
 note = "pdf-recheck does not say the question"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/assemble.py"
+old = "total = max(totals, key=lambda r: (_borne_out(r), r.failed is None, r.read, r.rep.order, r.amount))"
+new = "total = totals[-1]"
+tests = ["tests/test_holding_pdf.py"]
+note = "the last total read wins: a parent's or a misread one replaces the group's"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/assemble.py"
+old = "return not (checks.consolidated(row.rep.pdf, row.rep.header, row.cand).ok\n                or "
+new = "return not (checks.consolidated(row.rep.pdf, row.rep.header, row.cand).ok\n                and "
+tests = ["tests/test_holding_pdf.py"]
+note = "a parent's page or a misread total passes for a page nothing can read"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/assemble.py"
+old = "            and checks.text_lookup(row.rep.pdf, row.rep.header, row.cand).ok)"
+new = "            and True)"
+tests = ["tests/test_holding_pdf.py"]
+note = "a row with no line that the page does not print is taken away"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/assemble.py"
+old = "    rows += listed\n"
+new = "    rows += [r for r in listed if r.line != \"total_assets\"]\n"
+tests = ["tests/test_holding_pdf.py"]
+note = "a total of assets the label table does not know is no total"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/assemble.py"
+old = "for year in sheets | {row.cand.year for row in rows}}"
+new = "for year in {row.cand.year for row in rows}}"
+tests = ["tests/test_holding_pdf.py"]
+note = "a balance sheet with no label it knows is not said to be unchecked"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/assemble.py"
+old = "if cand.statement == \"balance\" and header.kind != \"interim\":\n            sheets.add"
+new = "if cand.statement == \"balance\":\n            sheets.add"
+tests = ["tests/test_holding_pdf.py"]
+note = "a half-year balance sheet with no annual total is said to be unchecked"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/importer.py"
+old = "if stakes.unchecked(done.balance) and not (kind.candidate or kind.set_by_hand):"
+new = "if False:"
+tests = ["tests/test_holding_pdf.py"]
+note = "a balance sheet with no total is not said to be unchecked"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/stakes.py"
+old = "not balance[max(balance)].get("
+new = "not balance[min(balance)].get("
+tests = ["tests/test_holding_pdf.py"]
+note = "the oldest balance sheet says whether the company was checked"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/importer.py"
+old = "if detail.get(\"source\") == Source.PDF.value:  # an ESEF or SEC company is asked at its fetch"
+new = "if True:"
+tests = ["tests/test_holding_pdf.py"]
+note = "an import or a recheck overwrites the kind of a fetched company"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/importer.py"
+old = "\"kind\": detail.get(\"kind\") if detail.get(\"source\") == Source.PDF.value else None}"
+new = "\"kind\": detail.get(\"kind\")}"
+tests = ["tests/test_holding_pdf.py"]
+note = "a fetched company is asked for its kind by an order that says usage"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/data/not_stakes_pdf.toml"
+old = "en = [\"Total assets\", \"Total of assets\"]"
+new = "en = [\"Total assets\", \"Total of assets\", \"Total\"]"
+tests = ["tests/test_holding_pdf.py"]
+note = "the list changes and the version of the labels does not"

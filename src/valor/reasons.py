@@ -602,6 +602,11 @@ def kind_changed_sentence(before: str | None, before_evidence: Mapping[str, Any]
     return out if now is None else out + KIND_TAKEN
 
 
+# a company of PDF reports alone whose latest annual balance sheet has no total of assets (stakes.unchecked)
+KIND_UNCHECKED = ("No se ha podido comprobar si la empresa es sobre todo participaciones: su último balance "
+                  "anual no tiene un total de activo reconocido.")
+
+
 def kind_candidate_sentence(evidence: Mapping[str, Any]) -> str:
     if "stakes" in evidence:
         out = KIND_CANDIDATE_HOLDING.format(stakes=percent_of_share(evidence["stakes"]))

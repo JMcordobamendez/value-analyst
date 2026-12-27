@@ -86,6 +86,7 @@ PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "unit_disagrees", "d
 # the statement of each line derive() can fill (a derived figure is refused when that statement of
 # the period holds a row with no line)
 CHART_STATEMENT = {"st_debt": "bs", "total_liabilities": "bs", "net_profit": "is", "gross_profit": "is"}
+PAGE_FAILURES = ("not_consolidated", "text_lookup")  # what checks 0b and 0 say of a reading
 VOUCHED = ("direct", "design", "tied_to_official")  # the esef_overlap that lets a figure be pdf_checked
 
 
@@ -104,7 +105,7 @@ class Assembled:
     facts: list[Fact]
     quarantine: list[QuarantineRow]
     summary: dict
-    balance: dict = field(default_factory=dict)  # year -> line -> a reading, quarantined or not
+    balance: dict = field(default_factory=dict)  # year -> line -> amount, for the question of stakes
 
 
 @dataclass
@@ -149,6 +150,19 @@ class _Read:
     def fail(self, check: str, why: str) -> None:
         if self.failed is None or PRECEDENCE.index(check) < PRECEDENCE.index(self.failed[0]):
             self.failed = (check, why)
+
+
+@dataclass(frozen=True)
+class _Row:
+    """A row of an annual balance sheet as the question of stakes takes it: a reading, or a row with no line
+    that its own list knows."""
+
+    rep: _Report
+    cand: Candidate
+    line: str
+    amount: Decimal
+    read: bool  # a reading of the label table, not a row of the list
+    failed: str | None  # the check a reading failed
 
 
 @dataclass
@@ -236,7 +250,7 @@ def _esef_years(company: Company, esef_facts: Sequence[Fact]) -> set[int]:
 def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, chart: Chart,
                  overrides: Sequence[Override], quarantine: list, not_mapped: list,
                  unmapped: set, refused: Lookup[tuple[str, str], tuple[str, str]],
-                 no_stake: list) -> list[_Read]:
+                 listed: list[_Row], sheets: set[int]) -> list[_Read]:
     """Steps 1 and 2 for one report: map, parse, checks 0b and 0, and the readings read twice."""
     header, ids = rep.header, set(chart.ids())
     own: list[_Read] = []
@@ -263,6 +277,8 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             refuse(exc.code, str(exc))
             continue
         seen.add(cid)
+        if cand.statement == "balance" and header.kind != "interim":
+            sheets.add(cand.year)
 
         def unread(cand=cand, cid=cid) -> None:
             """A row of no known statement: none of its period derives a line without it."""
@@ -319,8 +335,8 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             refuse("label_not_mapped", why)
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
                                "period": _row_period(header, cand)})
-            if mapped is None and (found := _no_stake(rep, cand)) is not None:
-                no_stake.append((rep, cand, *found))
+            if mapped is None and (row := _listed(rep, cand)) is not None:
+                listed.append(row)
             continue
         instant = chart.line(mapped.line).kind == "instant"
         start = header.period_start if current else header.comparative_start
@@ -373,11 +389,11 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
     return own
 
 
-def _no_stake(rep: _Report, cand: Candidate) -> tuple[str, Decimal] | None:
-    """(line, amount) of a row of an annual balance sheet that the table gives no line and that is surely no
-    stake, for the question of stakes alone: it is never a figure."""
+def _listed(rep: _Report, cand: Candidate) -> _Row | None:
+    """A row of an annual balance sheet that the table gives no line and that the list of the question of
+    stakes knows, for that question alone: it is never a figure."""
     header = rep.header
-    line = stakes.line_of_no_stake(cand.label, language=header.language)
+    line = stakes.question_line(cand.label, language=header.language)
     if line is None or cand.statement != "balance" or header.kind == "interim":
         return None
     try:
@@ -385,13 +401,20 @@ def _no_stake(rep: _Report, cand: Candidate) -> tuple[str, Decimal] | None:
                               negative=header.negative)
     except printed.PrintedError:
         return None
-    return line, abs(printed.absolute(shown, cand.scale))
+    return _Row(rep, cand, line, abs(printed.absolute(shown, cand.scale)), False, None)
 
 
-def _borne_out(rep: _Report, cand: Candidate) -> bool:
+def _borne_out(row: _Row) -> bool:
     """The page says the row is the group's (check 0b) and prints its figure on its label's row (check 0)."""
-    return (checks.consolidated(rep.pdf, rep.header, cand).ok
-            and checks.text_lookup(rep.pdf, rep.header, cand).ok)
+    return (checks.consolidated(row.rep.pdf, row.rep.header, row.cand).ok
+            and checks.text_lookup(row.rep.pdf, row.rep.header, row.cand).ok)
+
+
+def _unreadable(row: _Row) -> bool:
+    """The page fails the row on both counts: a layout the checks cannot read (a spread of two statements),
+    which a parent's page or a misread figure does not look like."""
+    return not (checks.consolidated(row.rep.pdf, row.rep.header, row.cand).ok
+                or checks.text_lookup(row.rep.pdf, row.rep.header, row.cand).ok)
 
 
 ROW_STATEMENT = {"balance": "bs", "income": "is", "cash_flow": "cf"}  # a note is no statement's
@@ -594,10 +617,11 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
     # steps 1-3 ----------------------------------------------------------------------------------
     reads: list[_Read] = []
     per_report = []
-    no_stake: list[tuple[_Report, Candidate, str, Decimal]] = []  # rows with no line that are surely no stake
+    listed: list[_Row] = []  # rows with no line that the list of the question of stakes knows
+    sheets: set[int] = set()  # the years of the annual balance sheets
     for rep, (_, _, bodies) in zip(reps, parsed, strict=True):
         own = _read_report(rep, bodies, company, labels, chart, overrides, quarantine, not_mapped,
-                           unmapped, refused, no_stake)
+                           unmapped, refused, listed, sheets)
         per_report.append((rep, own))
         reads.extend(own)
     want_fx = bool(mapping.options.get("net_change_cash_includes_fx", False))
@@ -758,34 +782,49 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
                               Flag.INTERIM in f.flags, f.document or ""))
     quarantine.sort(key=lambda q: (q.report_id, q.cid or "", q.check_failed, q.why))
     summary = _summary(facts, groups, reps, not_mapped, mode, first_esef, overlap_year, outcome)
-    return Assembled(facts, quarantine, summary, _balance(reads, no_stake))
+    return Assembled(facts, quarantine, summary, _balance(reads, listed, sheets))
 
 
-def _balance(reads: list[_Read], no_stake: list[tuple[_Report, Candidate, str, Decimal]]) -> dict[int, dict]:
-    """The lines of each annual balance sheet for the question of stakes: every reading, quarantined or
-    not, and the rows with no line that are surely no stake. One of those rows counts only where its line
-    was not read that year, it is in the unit and currency of the total of assets, and the page bears it out
-    as much as it does that total: a layout that defeats the checks for every row is no reason to ask. Of
-    the rows of one line the largest counts alone, so that a total and its breakdown are not taken away
-    twice."""
-    balance: dict[int, dict] = {}
-    totals: dict[int, _Read] = {}  # year -> the reading of its total of assets
-    for r in reads:
-        if r.reading is not None and not r.interim:
-            balance.setdefault(r.candidate.year, {})[r.line] = r.reading.value
-            if r.line == "total_assets":
-                totals[r.candidate.year] = r
-    largest: dict[tuple[int, str], Decimal] = {}
-    for rep, cand, line, amount in no_stake:
-        total = totals.get(cand.year)
-        if (total is None or line in balance[cand.year]
-                or (cand.scale, cand.currency) != (total.candidate.scale, total.candidate.currency)
-                or (not _borne_out(rep, cand) and _borne_out(total.report, total.candidate))):
-            continue
-        largest[cand.year, line] = max(amount, largest.get((cand.year, line), amount))
-    for (year, line), amount in largest.items():
-        balance[year][line] = amount
-    return balance
+def _balance(reads: list[_Read], listed: list[_Row], sheets: set[int]) -> dict[int, dict]:
+    """The lines of each annual balance sheet for the question of stakes: the total of assets and the lines
+    that are not stakes, from the readings and from the rows of the list. A year of ``sheets`` with no total
+    keeps an empty entry, so that it can be said it was not checked."""
+    wanted = ("total_assets", *stakes.NOT_STAKES)
+    rows = [_Row(r.report, r.candidate, r.line, abs(r.reading.value), True, r.failed[0] if r.failed else None)
+            for r in reads if r.reading is not None and not r.interim and r.line in wanted]
+    rows += listed
+    return {year: _sheet([row for row in rows if row.cand.year == year])
+            for year in sheets | {row.cand.year for row in rows}}
+
+
+def _sheet(rows: list[_Row]) -> dict[str, Decimal]:
+    """One balance sheet of ``_balance``. The total is the one the page bears out, whatever the order of the
+    candidates. A line that is not a stake counts only if its row fails nothing the total passes; unless the
+    page cannot be read at all, it must bear the row out, so a parent's page or a misread figure takes
+    nothing away and the question is asked too often rather than too little. A reading of a line outranks the
+    rows of the list, which count only in the unit and currency of the total and, of one line, the largest
+    alone, so that a total and its breakdown are not taken away twice.
+
+    A limit: where one line holds another that the balance sheet prints too (intangible assets with the
+    goodwill inside), both are taken away; the sheet does not say which holds which, and some (Nestlé) print
+    them apart."""
+    totals = [r for r in rows if r.line == "total_assets"]
+    if not totals:
+        return {}
+    total = max(totals, key=lambda r: (_borne_out(r), r.failed is None, r.read, r.rep.order, r.amount))
+    unreadable = _unreadable(total)
+    counted = [r for r in rows if r.line != "total_assets"
+               and r.failed in (None, total.failed, *PAGE_FAILURES)
+               and (unreadable or _borne_out(r))
+               and (r.read or (r.cand.scale, r.cand.currency) == (total.cand.scale, total.cand.currency))]
+    sheet = {"total_assets": total.amount}
+    for line in {r.line for r in counted}:
+        same = [r for r in counted if r.line == line]
+        if read := [r for r in same if r.read]:
+            sheet[line] = min(read, key=lambda r: (-r.rep.order, r.amount)).amount
+        else:
+            sheet[line] = max(r.amount for r in same)
+    return sheet
 
 
 def _sort_key(key: tuple) -> tuple:

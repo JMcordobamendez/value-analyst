@@ -1,13 +1,25 @@
-# Labels of a balance sheet that are surely no stake in another company, for one thing alone: the question
-# whether a company of PDF reports alone is mostly stakes (stakes.pdf_evidence). They give no figure. The
-# labels that do are in labels_pdf.toml, which leaves the generic ones out on purpose
+# Labels of a balance sheet for one thing alone: the question whether a company of PDF reports alone is
+# mostly stakes (stakes.pdf_evidence). The totals of assets, and the labels that are surely no stake in
+# another company. They give no figure. The labels that do are in labels_pdf.toml, which leaves the generic ones out on purpose
 # (docs/decisions/0011-pdf-import.md): do not read this file as that table, nor copy from it there.
 #
-# One table for each line of stakes.NOT_STAKES, one closed list for each language of a report. A label is
+# This file has no version of its own: any change of it raises the version of labels_pdf.toml, so that a
+# stored company is assembled and asked again (tests/test_holding_pdf.py pins the two together).
+#
+# A table of totals of assets (never a total that may be of equity and liabilities, or of the current assets
+# alone), and one for each line of stakes.NOT_STAKES, one closed list for each language of a report. A label is
 # compared whole, as the label table compares it, never by a part of it. A label this file does not know
 # still counts as a possible stake: the question is asked too often rather than too little, so a label that
 # can hold a stake (investments, securities or financial assets that do not say they are short-term) is left
 # out.
+
+[total_assets]
+en = ["Total assets", "Total of assets"]
+es = ["Total activo", "Total del activo", "Total activos", "Total de activos", "Total de los activos"]
+fr = ["Total de l'actif", "Total de l’actif", "Total actif", "Total des actifs",
+      "Total général de l'actif", "Total général de l’actif"]
+de = ["Summe Aktiva", "Summe der Aktiva", "Bilanzsumme", "Summe Vermögenswerte",
+      "Summe der Vermögenswerte"]
 
 [cash]
 en = ["Cash", "Cash and short-term deposits", "Cash at bank and in hand", "Cash and bank balances"]

@@ -59,16 +59,22 @@ def financial_line(signs: Mapping[str, str]) -> Decimal | None:
 
 
 @cache
-def _labels_of_no_stake() -> dict[tuple[str, str], str]:
+def _question_labels() -> dict[tuple[str, str], str]:
     text = resources.files("valor.data").joinpath("not_stakes_pdf.toml").read_text(encoding="utf-8")
     return {(language, normalise(label)): line for line, by_language in tomllib.loads(text).items()
             for language, found in by_language.items() for label in found}
 
 
-def line_of_no_stake(label: str, *, language: str) -> str | None:
-    """The line of ``NOT_STAKES`` of a label of a balance sheet that is surely no stake, matched whole; it
-    names no figure (``data/not_stakes_pdf.toml``)."""
-    return _labels_of_no_stake().get((language, normalise(label)))
+def question_line(label: str, *, language: str) -> str | None:
+    """The total of assets, or the line of ``NOT_STAKES``, of a label of a balance sheet that the question of
+    stakes alone knows, matched whole; it names no figure (``data/not_stakes_pdf.toml``)."""
+    return _question_labels().get((language, normalise(label)))
+
+
+def unchecked(balance: Mapping[int, Mapping[str, Decimal]]) -> bool:
+    """The latest annual balance sheet has no total of assets, so nothing can say whether it is mostly
+    stakes."""
+    return bool(balance) and not balance[max(balance)].get("total_assets", Decimal(0)) > 0
 
 
 def pdf_evidence(balance: Mapping[int, Mapping[str, Decimal]]) -> dict | None:

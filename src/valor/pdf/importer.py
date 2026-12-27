@@ -33,7 +33,7 @@ from valor.pdf import checks as pdf_checks
 from valor.pdf import text as pdf_text
 from valor.pdf.candidates import CandidateError, CandidateFile, ReportHeader
 from valor.pdf.labels import LabelTable
-from valor.reasons import kind_candidate_sentence
+from valor.reasons import KIND_UNCHECKED, kind_candidate_sentence
 from valor.runfile import sha256_file, write_bytes, write_text
 from valor.store import Company, Document, PdfReport, Store
 from valor.tickers import ticker_key
@@ -342,12 +342,16 @@ def reassemble(ctx, company_id: str, reports: list[PdfReport],
             detail["kind"] = kind.as_dict()
         else:
             detail.pop("kind", None)
+        if stakes.unchecked(done.balance) and not (kind.candidate or kind.set_by_hand):
+            notes = [*notes, KIND_UNCHECKED]
     if (company.detail or {}).get("source") == Source.PDF.value:  # its chart is the assembly's, not a fetch's
         detail.update(chart_version=made["chart_version"], mapping_version=made["mapping_version"])
     store.upsert_company(replace(company, detail=detail))
     up, down = _changes(before, facts)
     return {"assembled": done, "facts": facts, "upgraded": up, "downgraded": down, "notes": notes,
-            "versions": made, "kind": detail.get("kind")}
+            "versions": made,
+            # the kind of a fetched company is asked and answered at its fetch: it is not said here
+            "kind": detail.get("kind") if detail.get("source") == Source.PDF.value else None}
 
 
 def _statuses(summary: dict, kind: str) -> dict[str, dict[str, int]]:
