@@ -389,8 +389,8 @@ note = "every average after a basis break is flagged, not only the one that stra
 [[mutation]]
 task = 6
 file = "src/valor/calc.py"
-old = ' and set(lines) & set(e["lines"])]'
-new = ']'
+old = '(set(lines) & set(e["lines"]) or e in cuts)]'
+new = 'True]'
 tests = ["tests/test_calc.py"]
 note = "a basis break flags the averages of lines it does not touch"
 
@@ -34953,7 +34953,7 @@ note = "an answer is announced as a change of the kind"
 [[mutation]]
 task = "re-4"
 file = "src/valor/analysis.py"
-old = "raw=(company.detail or {}).get(\"real_estate\"))"
+old = "raw=equity.grid_raw(company.detail))"
 new = "raw=None)"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "analyse drops the raw figures"
@@ -35049,8 +35049,8 @@ note = "restated_basis marks a mean and does not stop it"
 [[mutation]]
 task = "re-5"
 file = "src/valor/calc.py"
-old = "start < e[\"first_fiscal_year\"] <= end"
-new = "start <= e[\"first_fiscal_year\"] <= end"
+old = "e[\"id\"] == RESTATED_BASIS and start < e[\"first_fiscal_year\"] <= end"
+new = "e[\"id\"] == RESTATED_BASIS and start <= e[\"first_fiscal_year\"] <= end"
 tests = ["tests/test_calc.py"]
 note = "two restated years are taken as a crossing"
 
