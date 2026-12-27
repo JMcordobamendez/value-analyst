@@ -47210,8 +47210,8 @@ note = "the judge is not told what the figure is of"
 [[mutation]]
 task = "fin-5"
 file = "src/valor/printed.py"
-old = 'if len(read) != 1 or None in read:'
-new = 'if None in read:'
+old = 'if not sign and (len(read) != 1 or None in read):'
+new = 'if not sign and None in read:'
 tests = ["tests/test_printed_places.py"]
 note = "a figure quoted with both signs takes one in silence"
 
@@ -47226,8 +47226,8 @@ note = "a measure that cannot be below zero keeps a negative sum of signed parts
 [[mutation]]
 task = "fin-5"
 file = "src/valor/printed.py"
-old = 'if len(read) != 1 or None in read:'
-new = 'if len(read) != 1:'
+old = 'if not sign and (len(read) != 1 or None in read):'
+new = 'if not sign and len(read) != 1:'
 tests = ["tests/test_printed_places.py"]
 note = "a sign that cannot be told is taken as none"
 
@@ -47382,3 +47382,99 @@ old = 'footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []'
 new = 'footnotes = []'
 tests = ["tests/test_printed_review.py"]
 note = "the table does not say why it is not used"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'DASHED = re.compile(rf"(?<![^\s(€$£])-{CURRENCY}?$")'
+new = 'DASHED = re.compile(rf"(?<![^\s(€$£])-(?: ?{CURRENCY})? ?$")'
+tests = ["tests/test_printed_places.py"]
+note = "a dash that may separate subtracts in silence"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if sign and read - {None, sign == "-"}:'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a typed sign goes against a certain one"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'signs.append(sign == "-" if sign else True in read)'
+new = 'signs.append(True in read)'
+tests = ["tests/test_printed_places.py"]
+note = "the typed sign is dropped"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if found.signed_parts and p[:1] in ("+", "-") else'
+new = 'if p[:1] in ("+", "-") else'
+tests = ["tests/test_printed_places.py"]
+note = "a sign typed on a part that has none is dropped"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if any(sign and f.place == TREASURY'
+new = 'if any(False and f.place == TREASURY'
+tests = ["tests/test_printed_places.py"]
+note = "a sign typed on a treasury part is dropped"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if _only_negative(figure, quotes, marks):  # read as negative'
+new = 'if False:  # read as negative'
+tests = ["tests/test_printed_review.py"]
+note = "a figure read as negative is warned too"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'return any(LOOSE[0].search(folded[:start]) or'
+new = 'return any(False or'
+tests = ["tests/test_printed_review.py"]
+note = "a spaced dash is not warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'or LOOSE[1].match(folded, end)'
+new = 'or False'
+tests = ["tests/test_printed_review.py"]
+note = "a minus behind the figure is not warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'or (BRACKETED[0].search(folded[:start]) and BRACKETED[1].match(folded, end))'
+new = 'or False'
+tests = ["tests/test_printed_review.py"]
+note = "brackets with a unit are not warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if not (found.signed_parts or negative or zero or effect == "absent"):'
+new = 'if not (found.signed_parts or zero or effect == "absent"):'
+tests = ["tests/test_printed_review.py"]
+note = "a figure recorded as negative is warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if unread and report is not None:'
+new = 'if False:'
+tests = ["tests/test_printed_review.py"]
+note = "the warning of the minus is lost"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/cli.py"
+old = 'warnings = [*warnings, minus]'
+new = 'pass'
+tests = ["tests/test_printed_review.py"]
+note = "the command drops the warning of the minus"
