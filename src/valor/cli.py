@@ -24,7 +24,7 @@ from urllib.parse import unquote, urlsplit
 
 import valor.fx as fx
 import valor.quote as market
-from valor import __version__, discontinued, kinds, parts, realestate
+from valor import __version__, bank, discontinued, docmarks, kinds, parts, realestate
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
@@ -63,6 +63,7 @@ from valor.interrogation import (
 from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, legend_entries, mark
+from valor.metrics import equity
 from valor.metrics import parts as parts_metrics
 from valor.metrics.blocks import (
     GENERAL_MEASURES,
@@ -353,7 +354,7 @@ def _merged(company: Company, own: list[Fact], theirs: list[Fact], primary: str
     if primary != _source_of(company).value:
         return merge(theirs, own)
     reports = ((company.detail or {}).get("esef") or {}).get("reports")
-    return merge(own, theirs, None if reports is None else [int(y) for y in reports])
+    return merge(own, theirs, None if reports is None else [int(y) for y in reports if y.isdigit()])
 
 
 def _pdf_own_years(company: Company) -> list[int] | None:
@@ -364,7 +365,7 @@ def _pdf_own_years(company: Company) -> list[int] | None:
     reports = ((company.detail or {}).get("esef") or {}).get("reports")
     if primary != _source_of(company).value or reports is None:
         return None
-    return [int(y) for y in reports]
+    return [int(y) for y in reports if y.isdigit()]
 
 
 def _facts_and_pdf(ctx: Context, company: Company) -> tuple[list[Fact], dict[str, Any] | None]:
@@ -638,6 +639,21 @@ def _analysable(ctx: Context, ref: str) -> Company:
 # What a candidate bank or insurer still has to answer: the plan of each kind puts its check here. It takes
 # the company as ``_analysable`` gives it and says what is missing, in Spanish; nothing missing accepts it.
 KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = kinds.KIND_CHECKS
+
+
+def _check_bank(ctx: Context, company: Company) -> list[str]:
+    """What a candidate bank still has to answer: the four figures and the two closings (``valor.bank``)."""
+    detail = company.detail or {}
+    g = Grid(_facts(ctx, company), detail.get("basis_events", ()),
+             kind=replace(kind_in(company), kind=kinds.BANK, candidate=None),
+             printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
+    try:
+        return bank.check(g)
+    except bank.Refused as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+KIND_CHECKS[kinds.BANK] = _check_bank
 
 
 def _answered(ctx: Context, company: Company) -> Company:
@@ -1296,6 +1312,7 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
                  '--quote "<text>" [...] --reason "<text>" [--definition "<text>" --definition-page <N>] '
                  '[--basis nta|nrv|ndv|assets_less_debt --appraiser "<name>"] [--holders parent|all] '
                  '[--later "<N>@<page>" --later-quote "<text>" --later-page <N> --later-until <year>] '
+                 '[--unquantified <place>@<page>] [--group-quote "<text>" --group-page <N>] '
                  '[--currency <code>] [--url <address> [--published YYYY-MM-DD]]; '
                  'a figure read in a picture: --readings <folder> <folder> --cell "<row>|<column>" '
                  '[--sum-row|--sum-column|--ratio "<check>"] [--anchor "<row>|<column>=<line>"] in place '
@@ -1346,8 +1363,9 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     try:
         removing = len(rest) == 3 and rest[1] == "remove"
         if removing:
-            others = (args.pdf, args.part, args.quote, args.url, args.published, *given.values(),
-                      *answers.values())
+            others = (args.pdf, args.part, args.unquantified, args.quote, args.url, args.published,
+                      args.group_quote, args.group_page,
+                      *given.values(), *answers.values())
             if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18) or any(
                     v is not None for v in others):
                 raise CliError("usage", PRINTED_USAGE)
@@ -1360,7 +1378,8 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
         read = args.readings is not None
         # a figure of a picture has --readings and --cell in place of --quote, and none of what only the
         # text gives
-        refused = [args.quote, args.part, *(given[n] for n in NOT_OF_AN_IMAGE)] if read else image
+        refused = ([args.quote, args.part, args.unquantified, args.group_quote, args.group_page,
+                    *(given[n] for n in NOT_OF_AN_IMAGE)] if read else image)
         needed = (args.measure, args.fiscal_year, args.pdf, args.reason,
                   args.cell if read else args.quote)
         if len(rest) != 1 or any(v is None for v in needed) or any(v is not None for v in refused):
@@ -1389,7 +1408,9 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
         else:
             created = add_printed_measure(
                 ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
-                parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
+                parts=args.part or (), unquantified=args.unquantified or (),
+                group_quote=args.group_quote, group_page=args.group_page,
+                facts=_facts(ctx, company), today=today, reporting_currency=currency,
                 basis_events=detail.get("basis_events", ()), url=url, published=published,
                 own_companies=[other.company_id] if other is not None else [],
                 folder=ctx.config.docs_dir / "pdf", report=report,
@@ -1397,7 +1418,7 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     except (PrintedMeasureError, ImageError, TextError) as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
-    g = Grid(_facts(ctx, company), raw=detail.get("real_estate"))
+    g = Grid(_facts(ctx, company), raw=equity.grid_raw(detail))
     checks = cross_checks(created.as_entry(), g)
     warnings = entry_warnings(created, printed_measures_for(ctx.store, company.company_id), g)
     if minus := report.pop("minus", None):
@@ -2527,8 +2548,30 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
             raise
         raise CliError(exc.code, f"{exc}; stop here: do not try another way to the PDF, ask Josemi for the "
                                  "file and import the one he gives you") from exc
+    if args.accounts == "parent":
+        _mark(config, got.sha256, docmarks.PARENT_ONLY)
     _emit({"path": str(got.path), "sha256": got.sha256, "bytes": got.bytes, "pages": got.pages,
            "text_layer_pages": got.text_layer_pages, "url": got.url})
+
+
+def _mark(config: Config, digest: str, mark: str) -> list[dict[str, object]]:
+    """Mark a document, and give the records in force that the mark leaves unproven."""
+    store = Store(config.db_path)
+    try:
+        docmarks.add_mark(store, digest, mark)
+        return docmarks.unproven(store, digest) if mark == docmarks.PARENT_ONLY else []
+    finally:
+        store.close()
+
+
+def cmd_pdf_mark(config: Config, args: argparse.Namespace) -> None:
+    """Say of a PDF on disk that it holds the parent company's own accounts, or that a later version has
+    replaced it: every figure recorded from it then says so, and one that claims to be the group's with no
+    passage saying so is no longer used."""
+    digest = sha256_file(Path(args.pdf))
+    mark = {"parent": docmarks.PARENT_ONLY, "replaced": docmarks.REPLACED}[args.mark]
+    again = _mark(config, digest, mark)
+    _emit({"sha256": digest, "mark": mark, "to_record_again": again})
 
 
 def _printed_page_arg(value: str) -> pdf_text.Page:
@@ -2921,6 +2964,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--scale", help="units, thousands, millions or billions (money and shares)")
     s.add_argument("--part", action="append", help="<N>@<page>[:<scale>], 2 to 8, added up, in place of "
                                                    "--value and --page")
+    s.add_argument("--unquantified", action="append", metavar="PLACE@PAGE",
+                   help="regulatory_charges: a place that holds part of it with no amount of its own")
     s.add_argument("--effect", help="raises, lowers or absent: what the item did to the result")
     s.add_argument("--negative", action="store_const", const=True,
                    help="the figure is a loss or a net cash (only the measures that can be below zero)")
@@ -2936,6 +2981,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--reason", help="why this figure; if the report prints another, say it and its page")
     s.add_argument("--definition", help="the passage where the company defines the measure")
     s.add_argument("--definition-page", type=int, help="the page of that passage")
+    s.add_argument("--group-quote",
+                   help="a group figure in the parent's document: the passage that says it is the group's")
+    s.add_argument("--group-page", type=int, help="the page of the --group-quote passage")
     s.add_argument("--basis", help="nta, nrv, ndv or assets_less_debt (nav and nav_per_share)")
     s.add_argument("--appraiser", help="who valued the assets (nav and nav_per_share)")
     s.add_argument("--holders", help="parent or all (nav)")
@@ -3064,7 +3112,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_pdf_pages, on_files=True, no_config=True)
     s = sub.add_parser("pdf-fetch", help="download a public PDF into the document store")
     s.add_argument("url", help="the address of the PDF (a 403 or a 429 is final: ask Josemi for the file)")
+    s.add_argument("--accounts", choices=["parent"],
+                   help="the PDF holds the parent company's own accounts, not the group's")
     s.set_defaults(func=cmd_pdf_fetch, on_files=True)
+    s = sub.add_parser("pdf-mark", help="say that a PDF holds the parent's accounts or was replaced")
+    s.add_argument("pdf", help="the PDF")
+    s.add_argument("mark", choices=["parent", "replaced"], help="what it is")
+    s.set_defaults(func=cmd_pdf_mark, on_files=True)
     s = sub.add_parser("pdf-locate", help="the PDF pages that print a page number of the report")
     s.add_argument("pdf", help="the PDF")
     s.add_argument("printed", type=_printed_page_arg,

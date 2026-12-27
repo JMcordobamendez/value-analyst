@@ -319,6 +319,18 @@ CREATE UNIQUE INDEX basis_reading_event ON basis_reading (company_id, event,
     WHERE removed_at IS NULL;
 """
 
+# what is said of a document by its bytes: we printed it, it holds the parent's accounts, it was replaced
+# Its version is its place in ``MIGRATIONS``, written nowhere else: a step merged first goes before it.
+SCHEMA_DOCUMENT_MARKS = """
+CREATE TABLE document_mark (
+    pdf_sha256 TEXT NOT NULL,
+    mark TEXT NOT NULL CHECK (mark IN ('register_page', 'parent_only', 'replaced')),
+    address TEXT,  -- of a page we printed: where the register gives it
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (pdf_sha256, mark));
+ALTER TABLE printed_measure ADD COLUMN group_page INTEGER;
+"""
+
 # Figures printed as images: what a recorded figure was read from, and the pictures whose two readings
 # disagreed (no second try).
 SCHEMA_IMAGES = """
@@ -330,8 +342,8 @@ CREATE TABLE IF NOT EXISTS image_refusal (
 """
 
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13,
-                         SCHEMA_IMAGES]
+                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
+                         SCHEMA_V12, SCHEMA_V13, SCHEMA_DOCUMENT_MARKS, SCHEMA_IMAGES]
 
 
 def _code(value: str | None) -> str | None:
@@ -487,6 +499,12 @@ class Store:
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
         if version > len(MIGRATIONS):
             raise self._newer(version)
+        tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if "image_refusal" in tables and "document_mark" not in tables:
+            # a store of the pictures' branch: its step of the pictures had the place of the marks'
+            self.conn.executescript(
+                f"BEGIN;\n{SCHEMA_DOCUMENT_MARKS}\nPRAGMA user_version = {version + 1};\nCOMMIT;")
+            version += 1
         for number in range(version, len(MIGRATIONS)):
             self.conn.executescript(
                 f"BEGIN;\n{MIGRATIONS[number]}\nPRAGMA user_version = {number + 1};\nCOMMIT;")

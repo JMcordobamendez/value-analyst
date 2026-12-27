@@ -14,7 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from valor import imagecheck, imageread, imagetable, printed
+from valor import docmarks, imagecheck, imageread, imagetable, printed
 from valor.calc import Grid
 from valor.imagecheck import Asked, Check, Verdict
 from valor.imagefolder import MODELS, RETURNED, cut_of, tries_of
@@ -223,6 +223,11 @@ def add_image_measure(
                                           f"fiscal year {fiscal_year} is not stored for this company")
     close = date.fromisoformat(grid.period_end(fiscal_year))  # the filer's own balance sheet date
     said = printed._qualified(found, kind, qualifiers or {})
+    marks = docmarks.marks_of(store, printed.sha256_file(pdf))
+    if docmarks.PARENT_ONLY in marks and "perimeter" in said:
+        raise printed.PrintedMeasureError("printed_measure_no_group_passage",
+                                          "the document holds the parent company's accounts: a group figure "
+                                          "of one of its pictures is not recorded")
     want = asked(cell, sum_rows, sum_columns, ratios, anchor)
     part = printed.Part(value, page, scale if money else None)
     with printed._as_printed():
@@ -278,7 +283,7 @@ def add_image_measure(
     row = (company_id, measure, fiscal_year, format(total, "f"), None, stored_currency,
            json.dumps([asdict(part)]), "[]",
            None if definition is None else " ".join(definition.split()), definition_page, None, None, None,
-           None, None, json.dumps(said, ensure_ascii=False) if said else None)
+           None, None, json.dumps(said, ensure_ascii=False) if said else None, None)  # no group passage
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     fresh = not target.exists()
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -287,10 +292,11 @@ def add_image_measure(
         part_file.write_bytes(taken.png)
         os.replace(part_file, target)
     try:
-        return printed._write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url,
-                              published=published, folder=folder,
-                              companies={company_id, *own_companies}, report=report,
-                              image=json.dumps(image, ensure_ascii=False))
+        created = printed._write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url,
+                                 published=published, folder=folder,
+                                 companies={company_id, *own_companies}, report=report,
+                                 image=json.dumps(image, ensure_ascii=False))
+        return replace(created, marks=marks)
     except BaseException:
         if fresh:
             target.unlink(missing_ok=True)

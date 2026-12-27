@@ -427,7 +427,8 @@ def test_a_database_at_schema_5_gets_the_share_count_table_without_losing_a_fact
     redefined = {"basis_reading", "basis_reading_event"}  # V13: the name of a perimeter and its index
     assert {n: s for n, s in after_sql.items() if n in before_sql and n not in redefined} == {
         n: s for n, s in before_sql.items() if n not in redefined}  # no other object redefined
-    added = {"group_lender", "group_part", "image_refusal", "own_cash", "printed_measure", "share_count"}
+    added = {"document_mark", "group_lender", "group_part", "image_refusal", "own_cash", "printed_measure",
+             "share_count"}
     assert set(after_rows) - set(before_rows) == added  # the only additions
     assert after_rows["share_count"] == []
     assert sorted(f.line_item for f in new.facts("sec:0000320193")) == ["net_income", "revenue"]

@@ -14,10 +14,11 @@ and marks them as printed.
 - A figure is typed without marks of thousands, with at most a decimal point, whatever the page does: «64.250»
   and «31,400» are refused as ambiguous: type `64250@41` or `31400@42` in a part, 31400 after `--value`. No
   sign is typed.
-- A percentage (`average_debt_cost`, `ltv`, `occupancy`, `development_margin`, `net_initial_yield`) is the number before the sign,
+- A percentage (`average_debt_cost`, `ltv`, `occupancy`, `development_margin`, `net_initial_yield`, `rote_printed`,
+  `efficiency_printed`, `bad_loan_ratio`, `coverage_printed`, `cet1_ratio_printed`, `cet1_requirement`, `lcr`, `nsfr`) is the number before the sign,
   3.15 for «3.15 %», and takes no `--scale`; `nav_per_share` takes none either.
 - `--negative` when the figure is a loss or a net cash (`company_net_debt`, `epra_earnings`, `rent_result`,
-  `development_result`, `development_margin`, `company_ffo`).
+  `development_result`, `development_margin`, `company_ffo`, `rote_printed`, `bond_hedges`).
 - `--effect raises|lowers|absent` for `fair_value_change`, `jv_result_in_operating_result`,
   `disposal_and_bargain_gains`, `development_one_off_sales`, `impairments`, `financial_value_change`,
   `tax_on_adjustments`, `jv_adjustments`, `minority_adjustments`, `hybrid_coupon` and `trading_margin`; `absent`
@@ -282,6 +283,40 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
 - `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
   When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
   tagged accounts differ: the code carries both figures, the one of the report first, and the currency.
+
+## A bank's figures
+
+Every one of them takes `--perimeter group`. A figure that only a bank has is refused in a company of another kind:
+
+- Check and result: `customer_loans` (net, without bonds), `net_interest_income`, `gross_income`, `loan_impairment` (only
+  when the tag is missing or wrong), `operating_costs`, `regulatory_charges`, `rote_printed`, `efficiency_printed`.
+- Credit: `bad_loans`, `bad_loan_base`, `bad_loan_ratio`, `credit_provisions` and `coverage_printed` (each of those five with
+  `--base`), `refinanced_loans`, `foreclosed_net`.
+- Capital and funding: `cet1_capital`, `risk_weighted_assets` and `cet1_ratio_printed` (each with `--rules` and `--as-of`),
+  `cet1_requirement`, `lcr` (`--average`), `nsfr` (`--as-of`), `insured_deposits`, `bonds_book`, `bonds_fair_value`,
+  `bond_hedges`.
+
+`regulatory_charges` is one record per year with one `--part` per amount, ending in the place where it was booked
+(`in_income`, `in_costs`, `separate`, `in_tax`, `in_equity`, `unknown`):
+`--part "29563@93:thousands/in_income" --part "123@94:thousands/in_tax"`. A place that holds part of it and prints no
+amount goes in `--unquantified in_income@93`, with a `--quote` of that page. `refinanced_loans`, `foreclosed_net`,
+`bond_hedges` and `regulatory_charges` take `--absent`.
+A charge is typed without a sign, printed in brackets or not; the place is said as the page shows it, `unknown`
+when it cannot be told. The page of an `--unquantified` needs a `--quote` of its own.
+
+- A refund of a fee or a levy is a part with a minus, which is subtracted: `--part=-123@93:thousands/in_income`. The sign is
+  said by whoever records it, never read from the page, which may print every charge in parentheses. A year that ends in
+  a net refund is recorded with `--negative` (with no part typed `-`, every part is taken as a refund). Without it a sum
+  below zero is refused, and a sum of nothing always is.
+- `loan_impairment` is the charge of the year. A net release is recorded with `--negative`. A P&L often prints its charges
+  in parentheses: there the figure is typed with a plus, `--value=+312500` or `--part=+312500@93:thousands`, which says it is a
+  charge. A record of the other sign than the tagged figure is a conflict: neither is used.
+- `--unquantified` is of a charge, never of a refund with no amount: a refund with none is told in `--reason` and the note.
+- With a place unquantified the sum is a floor: `{{valor:printed.regulatory_charges:<year>}}` writes «al menos» itself. Do
+  not type it before the reference, and never type the number without it: the check of the note refuses it.
+- `rote_printed` and `efficiency_printed` are the bank's own: no change of the accounts cuts them. The row and the
+  reference of a year that may cross IFRS 17 (an insurer inside) or IFRS 18 (`efficiency_printed`) say so. For IFRS 17 the
+  engine knows of the insurer only by `insurance_liabilities`: a figure, or `--absent` in each year compared.
 
 ## Using one
 

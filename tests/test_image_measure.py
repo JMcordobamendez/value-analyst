@@ -12,7 +12,7 @@ import pytest
 from image_support import BALANCE, DEFINITION, YIELDS, Sheet, Table, image_pdf, reader
 from test_printed import LEI, facts
 
-from valor import cli
+from valor import cli, docmarks
 from valor.chart import load_ifrs, load_us_gaap
 from valor.cli import main
 from valor.imagemeasure import figure_in_text
@@ -331,7 +331,8 @@ def test_only_what_the_engine_saved_is_recorded(world, tmp_path, what, code):
 
 
 @pytest.mark.parametrize("extra", [["--absent"], ["--negative"], ["--part", "986@3"], ["--at-most", "1"],
-                                   ["--effect", "raises"]])
+                                   ["--effect", "raises"], ["--unquantified", "a@3"],
+                                   ["--group-quote", "the group"], ["--group-page", "3"]])
 def test_what_only_the_text_gives_does_not_go_with_readings(world, tmp_path, extra):
     env, pdf = world
     status, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE)), *extra)
@@ -386,3 +387,26 @@ def test_the_label_of_a_row_of_a_table_defines_no_figure_of_a_picture(world, tmp
     status, out = run(env, *argv)
     assert (status, out["error"]) == (1, "printed_measure_definition_not_text"), out
     assert not list((Path(env["VALOR_DATA_DIR"]) / "images").glob("*.png"))  # nothing was left behind
+
+
+def marked(env, pdf, mark):
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    docmarks.add_mark(store, hashlib.sha256(Path(pdf).read_bytes()).hexdigest(), mark)
+    store.close()
+
+
+def test_a_figure_of_a_picture_says_the_marks_of_its_document(world, tmp_path):
+    env, pdf = world
+    marked(env, pdf, docmarks.REPLACED)
+    status, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE)))
+    assert status == 0, out
+    assert out["marks"] == ["replaced"]
+
+
+def test_a_group_figure_of_a_picture_in_the_parents_document_is_refused(world, tmp_path, monkeypatch):
+    env, pdf = world
+    monkeypatch.setattr(cli, "kind_in", lambda company: SimpleNamespace(kind="bank", candidate=None))
+    marked(env, pdf, docmarks.PARENT_ONLY)
+    command = minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE))
+    status, out = run(env, *command, "--perimeter", "group")
+    assert (status, out["error"]) == (1, "printed_measure_no_group_passage"), out

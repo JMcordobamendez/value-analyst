@@ -439,7 +439,8 @@ def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
     # test_image_return run them
     untested = {"accounts", "fx", "pdf-fetch", "pdf-locate", "pdf-text", "pdf-rasterise", "pdf-import",
                 "pdf-recheck",
-                "share-count", "own-cash", "printed-measure", "group-part", "image-table", "image-return"}
+                "share-count", "own-cash", "printed-measure", "group-part", "image-table", "image-return",
+                "pdf-mark"}  # needs a document: test_bank_cli runs it
     for name, entry in CONTRACT["commands"].items():
         if name in untested:
             assert all(f'"{field.split(".")[0]}"' in SOURCE for field in entry["reads"]), name

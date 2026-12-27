@@ -67,7 +67,7 @@ modules = ["owncash.py"]
 reads = ["id", "next"]
 # only when the page and the tagged accounts disagree, a term of the FFO looks wrong or a minus was not read
 optional_reads = ["checks", "warnings"]
-errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched",
+errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "printed_measure_of_another_kind", "printed_measure_no_group_passage", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched",
           "image_measure_not_open", "image_same_reader", "image_not_of_this_page", "image_figure_zero", "image_already_refused", "image_readings_differ", "image_cell_not_found", "image_cell_ambiguous", "image_row_refused", "image_cell_not_percent", "image_cell_not_amount", "image_year_mismatch", "image_column_is_change", "image_year_not_named", "image_needs_anchor", "image_needs_check", "image_check_invalid", "image_check_term_blank", "image_check_not_about_figure", "image_check_fails", "image_check_too_weak", "image_figure_two_ways", "image_value_not_cell", "image_anchor_is_figure", "image_anchor_differs", "image_anchor_too_short", "image_anchor_not_tagged", "image_anchor_ambiguous_year", "image_anchor_line_unknown", "image_reading_invalid", "image_return_not_a_folder", "image_picture_changed", "image_return_changed", "figure_in_text", "page_out_of_range", "pdf_unreadable"]
 modules = ["printed.py", "imagemeasure.py", "imagecheck.py", "imageread.py", "imagefolder.py"]
 
@@ -88,7 +88,7 @@ reads = ["id", "fiscal_year", "name", "value", "amounts", "next"]
 errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_not_for_kind",
           "parts_not_for_sec_filer", "group_part_negative", "group_part_definition_not_text",
           "group_part_pdf_of_another_company", "group_part_from_financial", "ambiguous", "not_fetched",
-          "bank_check_pending", "insurer_check_pending",
+          "bank_check_pending", "kind_not_ready", "bank_with_insurer", "insurer_check_pending",
           "kind_undecided", "group_part_exists", "group_part_not_found", "group_part_year_not_stored",
           "group_part_currency", "group_part_date_not_close", "group_part_figures_disagree",
           "group_part_value_in_use", "group_part_too_large", "group_part_price_currency", "page_unreadable", "page_no_text_layer",
@@ -96,7 +96,7 @@ errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_
           "group_part_shares_against_stake", "group_part_from_not_stored", "group_part_from_other_date",
           "group_part_from_other_currency",
           "group_part_settled_without_group", "group_part_settled_by_other_company"]
-modules = ["parts.py", "pagequote.py", "kinds.py"]
+modules = ["bank.py", "parts.py", "pagequote.py", "kinds.py"]
 
 [commands.quote]
 reads = ["quote.status", "quote.detail.reason", "hint"]
@@ -111,31 +111,31 @@ errors = ["fx_failed", "usage"]
 reads = ["series", "averages", "stability", "counts", "market", "market.shares", "fcf_cash_means",
          "fcf_contrast", "fcf_contrast.apart", "fcf_contrast.shown", "fcf_contrast.pair",
          "fcf_contrast.last5.years", "fcf_contrast.last3.years", "warnings"]
-errors = ["not_fetched", "stale_data", "ambiguous", "usage", "bank_check_pending", "insurer_check_pending"]
-modules = ["kinds.py"]
+errors = ["not_fetched", "stale_data", "ambiguous", "usage", "bank_check_pending", "kind_not_ready", "bank_with_insurer", "insurer_check_pending"]
+modules = ["bank.py", "kinds.py"]
 
 [commands.latest]
 reads = ["available"]
-errors = ["not_fetched", "ambiguous", "stale_data", "bank_check_pending", "insurer_check_pending"]
-modules = ["kinds.py"]
+errors = ["not_fetched", "ambiguous", "stale_data", "bank_check_pending", "kind_not_ready", "bank_with_insurer", "insurer_check_pending"]
+modules = ["bank.py", "kinds.py"]
 
 [commands.graham]
 reads = ["criteria", "passed", "of"]
-errors = ["not_fetched", "ambiguous", "stale_data", "usage", "bank_check_pending", "insurer_check_pending"]
-modules = ["kinds.py"]
+errors = ["not_fetched", "ambiguous", "stale_data", "usage", "bank_check_pending", "kind_not_ready", "bank_with_insurer", "insurer_check_pending"]
+modules = ["bank.py", "kinds.py"]
 
 [commands.compare]
 reads = ["companies", "rows", "not_covered"]
-errors = ["not_fetched", "ambiguous", "stale_data", "kind_not_comparable", "bank_check_pending",
+errors = ["not_fetched", "ambiguous", "stale_data", "kind_not_comparable", "bank_check_pending", "kind_not_ready", "bank_with_insurer",
           "insurer_check_pending"]
-modules = ["compare.py", "kinds.py"]
+modules = ["bank.py", "compare.py", "kinds.py"]
 
 [commands.report-tables]
 reads = ["order", "tables", "legend", "run"]
 optional_reads = ["latest_note", "kept_from_run"]  # without an interim report; over an existing run
 errors = ["run_of_another_company", "run_file", "no_data", "not_fetched", "stale_data", "usage", "ambiguous",
-          "kind_undecided", "kind_not_comparable", "bank_check_pending", "insurer_check_pending"]
-modules = ["analysis.py", "compare.py", "kinds.py"]
+          "kind_undecided", "kind_not_comparable", "bank_check_pending", "kind_not_ready", "bank_with_insurer", "insurer_check_pending"]
+modules = ["bank.py", "analysis.py", "compare.py", "kinds.py"]
 
 [commands.snapshot]
 reads = ["id", "tier", "stale", "published"]
@@ -201,6 +201,10 @@ modules = ["pdfpages.py"]
 reads = ["path", "sha256", "bytes", "pages", "text_layer_pages", "url"]
 errors = ["pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "io"]
 modules = ["pdf/fetch.py"]
+
+[commands.pdf-mark]
+reads = ["sha256", "mark", "to_record_again"]
+errors = ["io"]
 
 [commands.pdf-locate]
 reads = ["pdf_pages", "text_layer", "pdf_sha256"]
@@ -302,8 +306,8 @@ fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagge
 # block and why one of them is a gap, the effect of an item and the cross-checks of a recorded figure.
 real_estate = ["kind.kind", "kind.also", "kind.candidate", "property_owner", "developer", "holding", "total_debt", "total_leases", "company_net_debt", "debt_due_3y", "average_debt_cost", "ltv", "jv_net_debt_share", "fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains", "epra_earnings", "shareholder_distributions", "rent_result", "development_result", "development_one_off_sales", "development_margin", "impairments", "financial_value_change", "tax_on_adjustments", "jv_adjustments", "minority_adjustments", "hybrid_coupon", "trading_margin", "trading_sales", "trading_cost", "company_ffo", "nav", "nav_per_share", "minority_property", "net_initial_yield", "diluted_shares", "occupancy", "development_inventory", "order_book", "property_operating_result", "operating_yield", "result_on_property", "net_debt_operating_result", "interest_cover_property", "debt_due_3y_share", "fair_value_share", "payout_epra", "diluted_shares_growth", "distributions", "shares_diluted", "rent_yield", "debt_cost", "development_return", "mixed_company", "absent", "lowers", "total_debt_below_tags", "total_leases_differ_from_tags", "tag_sign_differs", "tag_amount_differs"]
 
-# the measures and the check that banks and insurers share
-financials = ["insurance_liabilities", "hybrid_capital", "hybrid_coupon", "shares_outstanding", "dividends_paid", "share_repurchases", "dividends_paid_differ_from_tag", "treasury", "absent"]
+# the measures and the check that banks and insurers share, then the figures of a bank and their places
+financials = ["insurance_liabilities", "hybrid_capital", "hybrid_coupon", "shares_outstanding", "dividends_paid", "share_repurchases", "dividends_paid_differ_from_tag", "treasury", "absent", "in_income", "in_costs", "separate", "in_tax", "in_equity", "unknown", "customer_loans", "net_interest_income", "gross_income", "loan_impairment", "operating_costs", "regulatory_charges", "rote_printed", "efficiency_printed", "bad_loans", "bad_loan_base", "bad_loan_ratio", "credit_provisions", "coverage_printed", "refinanced_loans", "foreclosed_net", "cet1_capital", "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr", "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges", "bank"]
 
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
 interrogation = ["auditors.model", "change", "reason", "verdict", "seen", "falls", "group", "asked", "listed", "at_most"]

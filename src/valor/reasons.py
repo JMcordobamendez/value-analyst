@@ -247,6 +247,7 @@ FAMILIES: tuple[Family, ...] = (
     _gap("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
     _gap("all_years_not_meaningful", "ningún año tiene significado para esta cifra"),
     _gap("non_contiguous_years:", "faltan años en mitad de la ventana: no se promedia"),
+    _gap("bank_tag_other_close", "el dato etiquetado cierra otro día que el balance: no se lee"),
     _gap("sign_change_in_average", "la media cambia de signo: no significativa"),
     _gap("tax_rate_outside_0_1", "la tasa impositiva sale fuera de 0 a 100 %: no significativa"),
     _gap("negative_capex", "el capex es negativo: un reembolso neto no es un gasto que mantener"),
@@ -254,6 +255,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("not_applicable:no_lease_interest",
          "no se aplica: la empresa no etiqueta intereses de arrendamientos"),
     # ---- a figure with a value, by a rule (notes of judgement)
+    _note("bank_tag_part_only", "el informe más reciente solo da una parte de la cifra, y uno anterior la "
+          "daba entera"),
     _note("floor_binds", "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación"),
     _note("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
     _note("floor_from_da_total", "el suelo usa la depreciación y amortización conjunta"),
@@ -360,6 +363,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("measure_not_recorded:", "cifra sin copiar del informe anual"),
     _gap("record_without_qualifier:", "registrada sin decir su perímetro, antes de que la empresa fuese un "
          "banco: no se usa hasta quitarla y registrarla de nuevo"),
+    _gap("record_of_parent_document", "leída en las cuentas de la matriz sin el pasaje que dice que es la "
+         "del grupo: no se usa hasta quitarla y registrarla de nuevo con ese pasaje"),
     _gap("recorded_as_absent", "el informe muestra que no la hay: no es una cifra que se pueda citar"),
     _gap("image_anchor_broken:", "la cifra leída en una imagen ya no cuadra con las cuentas: hay que "
           "anotarla de nuevo"),
@@ -378,7 +383,74 @@ FAMILIES: tuple[Family, ...] = (
          "operativo: no se ha copiado su importe"),
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
+    _gap("record_against_tag:",
+         "la cifra copiada del informe y la etiquetada en las cuentas electrónicas tienen signo contrario: "
+         "no se usa ninguna", "la cifra copiada y la etiquetada tienen signo contrario"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
+    # ---- a bank (metrics/bank.py): a figure that is not there is a gap, and two that disagree are none
+    _gap("customer_loans_not_answered",
+         "falta anotar los préstamos a clientes de ese cierre, netos y sin bonos",
+         "faltan los préstamos anotados"),
+    _gap("no_average:", "no se puede hacer la media con el año anterior: los dos saldos no son "
+         "comparables"),
+    _gap("bank_tag_missing:deposits",
+         "el informe no etiqueta los depósitos de clientes y no hay forma de copiarlos a mano",
+         "sin depósitos etiquetados"),
+    _gap("bank_tag_missing:", "el informe no etiqueta esta cifra y no está anotada", "sin etiqueta"),
+    _gap("bank_tag_conflict:held_for_sale",
+         "el informe etiqueta dos cifras distintas de los activos en venta: no se sabe lo que pesan",
+         "dos cifras de activos en venta"),
+    _gap("bank_tag_conflict:discontinued",
+         "el informe etiqueta dos cifras distintas del resultado de las actividades interrumpidas",
+         "dos cifras del resultado interrumpido"),
+    _gap("bank_tag_conflict:", "el informe etiqueta dos cifras distintas y no se usa ninguna",
+         "dos etiquetas que no coinciden"),
+    _gap("bank_tag_sign:", "el informe etiqueta esta cifra con el signo contrario al esperado y no se usa",
+         "etiqueta con el signo contrario"),
+    _gap("bank_business_for_sale", "hay un negocio en venta o interrumpido: la renta del que sigue no se "
+         "pone sobre saldos que lo incluyen", "hay negocio en venta"),
+    _gap("bad_loan_bases_differ",
+         "los dudosos, su base y la morosidad no están anotados sobre la misma exposición",
+         "bases distintas"),
+    _gap("bad_loans_disagree", "la morosidad que publica el banco no sale de dividir sus dos importes",
+         "la morosidad no cuadra con sus importes"),
+    _gap("coverage_disagrees", "la cobertura que publica el banco no sale de sus provisiones y sus dudosos",
+         "la cobertura no cuadra con sus importes"),
+    _gap("cet1_bases_differ", "el capital, los activos ponderados y la ratio no son de las mismas reglas "
+         "y fecha", "reglas o fechas distintas"),
+    _gap("cet1_disagrees", "la ratio CET1 que publica el banco no sale de dividir sus dos importes",
+         "el CET1 no cuadra con sus importes"),
+    _gap("coverage_base_missing", "las provisiones o la cobertura publicada no dicen sobre qué base de "
+         "dudosos están: no se sabe qué se divide", "falta la base de la cobertura"),
+    _gap("coverage_bases_differ", "las provisiones, la cobertura publicada y los dudosos no son de la misma "
+         "base", "bases distintas en la cobertura"),
+    _gap("charge_place_unknown", "hay una tasa o aportación que no se sabe en qué línea está"),
+    _gap("refund_place_unknown",
+         "hay una devolución de un cargo que no se sabe en qué línea está: no se sabe si la ratio sería "
+         "mayor o menor", "hay una devolución sin lugar"),
+    _gap("charge_bound_unknown",
+         "los gastos superan al margen bruto y falta un cargo que puede estar restado de los ingresos: no se "
+         "sabe si la ratio sería mayor o menor", "falta un cargo y no se sabe hacia dónde mueve la ratio"),
+    _gap("charges_over_costs",
+         "los cargos anotados como incluidos en los gastos no son menores que los gastos: hay un error en lo "
+         "anotado", "los cargos anotados superan a los gastos"),
+    _note("bank_two_perimeters", "divide una cifra de capital, del grupo a efectos de solvencia, entre el "
+          "balance contable: no abarcan las mismas sociedades"),
+    _note("bank_refunds_not_added", "hay devoluciones llevadas al patrimonio, o sin lugar, que no están en "
+          "la ratio"),
+    _note("bank_net_release", "la dotación es negativa: se etiqueta una liberación neta de provisiones"),
+    _note("bank_ratio_unchecked", "es la que publica el banco: no se ha podido comprobar con sus importes, "
+          "porque falta uno"),
+    _note("bank_coverage_computed", "la calculamos con las provisiones y los dudosos anotados: no es una "
+          "cifra que publique el banco"),
+    _note("bank_base_changed", "la base de la morosidad no es la del año anterior: los dos años no se "
+          "comparan"),
+    _note("bank_rules_changed", "las reglas del capital (transitorias o plenas) no son las del año "
+          "anterior: los dos años no se comparan"),
+    _note("bank_charges_at_least", "al menos: hay un cargo sin importe o sin lugar que no está sumado"),
+    _note("bank_charges_at_most", "como mucho: hay un cargo sin importe propio que no está restado"),
+    _note("bank_charges_not_added", "hay cargos llevados al patrimonio, o sin lugar, que no están en la "
+          "ratio"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",
          "falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) que hay "
@@ -397,6 +469,9 @@ FAMILIES: tuple[Family, ...] = (
          "diferencia, se puede clasificar a mano como minoritarios",
          "los minoritarios no están etiquetados: se puede clasificar a mano como minoritarios la partida que "
          "recoja la diferencia, si el informe la etiqueta"),
+    _gap("minorities_profit_not_tagged",
+         "el balance muestra socios minoritarios y el informe no etiqueta su parte del resultado: no se "
+         "toma como cero", "falta el resultado de los minoritarios"),
     _gap("intangibles_not_read",
          "no se ha leído ni el fondo de comercio ni el resto del intangible: no se toman como cero",
          "no se ha leído el intangible"),
@@ -480,6 +555,9 @@ FAMILIES: tuple[Family, ...] = (
           "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
     _note("dividends_paid_differ_from_tag",
           "el dividendo copiado del informe no coincide con el de las cuentas electrónicas"),
+    _note("record_differs_from_tag",
+          "la cifra copiada del informe sustituye a la etiquetada en las cuentas electrónicas, "
+          "que es distinta"),
     _note("total_debt_below_tags",
           "la deuda total copiada del informe es menor que la que etiqueta el informe", shown=False),
     _note("tag_sign_differs", "las cuentas en formato electrónico traen esta cifra con el signo contrario; "
@@ -535,6 +613,38 @@ DERIVED_NAMES_ES = {
     "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
     "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
     "shares_outstanding": "Acciones en circulación",
+    "asset_leverage": "Activos / patrimonio tangible", "bad_loans": "Dudosos",
+    "bond_gap": "Ganancia (+) o pérdida (−) latente en bonos / CET1", "cet1_capital": "Capital CET1",
+    "cet1_headroom": "Margen sobre el CET1 exigido",
+    "cet1_headroom_amount": "Margen sobre el CET1 exigido, en importe", "cet1_ratio": "Ratio CET1",
+    "cost_of_risk": "Coste del riesgo", "coverage": "Cobertura",
+    "credit_provisions": "Provisiones de crédito", "customer_loans": "Préstamos a clientes",
+    "deposits": "Depósitos de clientes",
+    "hybrid_capital": "Capital híbrido dentro del patrimonio",
+    "share_repurchases": "Recompra de acciones",
+    "insurance_liabilities": "Pasivos por contratos de seguro", "held_for_sale": "Activos en venta",
+    "discontinued": "Resultado de actividades interrumpidas", "loans": "Préstamos a clientes",
+    "owners_profit": "Beneficio de la dominante",
+    "book_per_share": "Valor contable por acción", "depreciation": "Amortizaciones",
+    "administrative_expense": "Gastos de administración", "efficiency": "Eficiencia",
+    "efficiency_without_charges": "Eficiencia sin tasas ni fondos", "gross_income": "Margen bruto",
+    "loans_to_deposits": "Créditos / depósitos",
+    "losses_over_margin": "Pérdidas por crédito / margen antes de pérdidas",
+    "margin_before_losses": "margen antes de pérdidas",
+    "net_interest_on_assets": "Margen de intereses / activos medios",
+    "operating_costs": "Gastos de explotación", "return_on_assets": "Rentabilidad de los activos",
+    "risk_weighted_assets": "Activos ponderados por riesgo", "rote": "ROTE",
+    "rwa_density": "Activos ponderados / activo total",
+    "tbv_growth_with_dividends": "Crecimiento del valor contable tangible por acción más dividendos",
+    "uncovered_bad_loans": "Dudosos menos todas las provisiones",
+    "bad_loan_base": "Exposición de la morosidad", "bond_hedges": "Coberturas de los bonos",
+    "bonds_book": "Bonos en libros", "bonds_fair_value": "Bonos a valor razonable",
+    "cet1_requirement": "CET1 exigido", "cet1_ratio_printed": "Ratio CET1 publicada",
+    "coverage_printed": "Cobertura publicada", "efficiency_printed": "Eficiencia publicada",
+    "foreclosed_net": "Adjudicados netos", "insured_deposits": "Depósitos asegurados",
+    "lcr": "LCR", "loan_impairment": "Dotaciones por créditos", "net_interest_income": "Margen de intereses",
+    "refinanced_loans": "Préstamos refinanciados", "regulatory_charges": "Tasas y aportaciones a fondos",
+    "rote_printed": "ROTE publicado", "bad_loan_ratio": "Morosidad", "nsfr": "NSFR",
     "accruals": "Devengos", "adjusted_ev": "VE ajustado", "capex": "Capex",
     "capex_floor": "Suelo del capex", "capex_revenue": "Capex / ventas",
     "capital_employed": "Capital empleado", "cash_conversion": "Conversión en caja",
@@ -871,6 +981,9 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
         text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
         return f"{head}{' de {years}' if years else ''}: {text}", years
+    if code.startswith("no_average:"):  # the two balances are there: the mean is what cannot be done
+        text, years = cell_text(code.partition(":")[2], nested=True, dated=dated)
+        return f"no se puede hacer la media con el año anterior: {text}", years
     if said := _standard_change(code):
         return said, ()
     if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
