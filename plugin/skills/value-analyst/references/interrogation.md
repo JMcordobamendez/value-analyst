@@ -143,11 +143,13 @@ corrects nothing and `valor interrogation` refuses it. A `[cita: ...]` added or 
 ## 3. Answer, one by one
 
 Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason",
-"brief_sha256"}` (the last two come from the judge, in step 4).
+"brief_sha256"}` (the last two come from the judge, in step 4; a round on a group of printed measures also has `falls`, as the
+judge returned it).
 The outcome is one of four, never prose alone:
 
 - `sostenida`: backed by evidence the engine can check: `{"kind": "valor", "ref": "<id>", "year": "<FY>"}`
-  (a figure of the run), `{"kind": "cita", "quote": "<literal>", "source": "<id>", "locator": "<place>"}`
+  (a figure of the run; a printed measure of the company is `printed.<id>`, with a recorded year),
+  `{"kind": "cita", "quote": "<literal>", "source": "<id>", "locator": "<place>"}`
   (a quotation the engine finds in the stored text), or `{"kind": "command", "argv": ["valor", "<read-only
   command>", ...], "output": "evidence/<file>.json", "sha256": "<hash of that file>"}` (a read-only
   command whose JSON answer you saved beside the record);

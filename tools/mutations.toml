@@ -41776,3 +41776,59 @@ old = "A judge's copy is the one `audit-copy` makes without `--store`:"
 new = "A judge's copy is one of its own:"
 tests = ["tests/test_skill_colonial_small.py"]
 note = "the guide does not say how a judge's copy is made"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = "give `--url` without `--published`, never a guessed date"
+new = "give both"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "SKILL.md does not say what to give with no date"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "give `--url` without `--published`, never a"
+new = "give both, a"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the printed measures guide does not say what to give with no date"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/esef.md"
+old = "give `--url` without `--published`, never a guessed date"
+new = "give both"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the ESEF guide does not say what to give with no date"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/sharecount.py"
+old = "accession=digest, filed=published,"
+new = "accession=digest, filed=published or today.isoformat(),"
+tests = ["tests/test_printed.py::test_a_pdf_with_no_date_of_publication_is_stored_with_its_address_and_no_date"]
+note = "a PDF with no date stored as published today"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "exists only for the years recorded"
+new = "exists for every year"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the guide does not say which years a printed measure has"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = "a printed measure of the company is `printed.<id>`"
+new = "a printed measure of the company is its id"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the evidence guide does not name the printed identifier"
+
+[[mutation]]
+task = "colonial-small"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = "a round on a group of printed measures also has `falls`"
+new = "a round on a group of printed measures has the same"
+tests = ["tests/test_skill_colonial_small.py"]
+note = "the keys of a round leave out falls"

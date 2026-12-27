@@ -1,5 +1,6 @@
 """The guides say what the engine does in the places found wanting with the Colonial note."""
 
+import pytest
 from test_skill_plan10 import SKILL, flat
 
 REFERENCES = SKILL / "references"
@@ -59,3 +60,23 @@ def test_the_help_of_store_says_what_a_copy_without_it_is():
     sub = next(a for a in build_parser()._actions if a.__class__.__name__ == "_SubParsersAction")
     (store,) = [a for a in sub.choices["audit-copy"]._actions if a.dest == "store"]
     assert "without it, a judge's copy" in store.help
+
+
+@pytest.mark.parametrize("name", ["SKILL.md", "references/printed-measures.md", "references/esef.md"])
+def test_the_guides_say_what_to_give_when_the_pdf_states_no_date(name):
+    said = flat(SKILL / name)
+    assert ("If the PDF states no date of publication, give `--url` without `--published`, never a guessed "
+            "date") in said
+
+
+def test_the_guides_name_the_identifier_of_a_printed_measure():
+    said = flat(REFERENCES / "printed-measures.md", "## Using one", "- The answer of `valor printed-measure`")
+    assert ("`<id>` is the one given to `--measure`, and `printed.<id>` exists only for the years "
+            "recorded") in said
+    evidence = flat(REFERENCES / "interrogation.md")
+    assert "a printed measure of the company is `printed.<id>`, with a recorded year" in evidence
+
+
+def test_the_keys_of_a_round_include_what_falls_for_a_group():
+    said = flat(REFERENCES / "interrogation.md")
+    assert "a round on a group of printed measures also has `falls`" in said

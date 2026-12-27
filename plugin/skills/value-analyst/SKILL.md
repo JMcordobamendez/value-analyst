@@ -246,6 +246,8 @@ Each step names the command it runs; the fields and codes written after a comman
      `--treasury-page` is for treasury shares printed on another page than `--page`. When the PDF came from
      the web, pass its address (`--url`, the address it was downloaded from) and its publication date
      (`--published`): the report is then stored with them and its text, and the sources table shows them.
+     If the PDF states no date of publication, give `--url` without `--published`, never a guessed date:
+     the text is stored all the same (so too in the other commands that take a `--pdf`).
      Every quotation must be on one of those pages; a refusal says what to fix, and you never loosen a
      quotation to make it pass.
      **A property company records `diluted_shares` of the latest year before `valor share-count`**

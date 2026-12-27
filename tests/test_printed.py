@@ -933,3 +933,11 @@ def test_a_definition_that_is_another_row_of_a_table_is_refused(store, apm, defi
 ])
 def test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted(store, apm, definition):
     assert add(store, apm, "company_net_debt", **net(definition)).definition == definition
+
+
+def test_a_pdf_with_no_date_of_publication_is_stored_with_its_address_and_no_date(store, pdf, tmp_path):
+    folder, report = tmp_path / "docs", {}
+    folder.mkdir()
+    add(store, pdf, url="https://example.com/r.pdf", folder=folder, report=report)
+    row = store.conn.execute("SELECT filed, text_path FROM document").fetchone()
+    assert report == {"document": "stored"} and row["filed"] is None and Path(row["text_path"]).is_file()
