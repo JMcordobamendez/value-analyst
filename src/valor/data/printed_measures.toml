@@ -570,6 +570,7 @@ needs_definition = false
 effect = false
 negative = true
 signed_parts = true
+sign_asked = true
 qualifiers = ["rates"]
 read_by = "metric float_cost"
 scope = "in profit and loss, net of reinsurance; + adds to the result, - takes from it; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined"

@@ -234,7 +234,8 @@ does not give is not recorded: it stays a gap.
   gives below zero are answered the same way: `reinsurance_expense` is typed from the page, as a positive figure.
 - `insurance_finance_result`: `--rates excluded` when the figure is the interest alone, `--rates joined` when the
   account joins it with the effect of a change of rates. Its parts take the sign they have in the result (`+` adds,
-  `-` takes): where the page prints none, type it (`--part=-1016@42 --part=+42@42`); the record says it was typed.
+  `-` takes): where the page prints none next to any figure, every one is typed (`--part=-1016@42 --part=+42@42`;
+  one `--part` alone for a single figure) and one missing is refused; the record says it was typed.
   A printed sign stands: a typed one against it is refused.
 - `combined_ratio`: `--reinsurance net|costs|gross|unknown`, `--discounted yes|no|unknown`,
   `--accounts ifrs17|ifrs4|local`, `--denominator accounts|own|unknown`, `--other-expenses in|out|unknown`, and
