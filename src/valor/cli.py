@@ -12,7 +12,7 @@ import re
 import sqlite3
 import sys
 import traceback
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
@@ -35,7 +35,7 @@ from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.citations import SourceProblem, load_text, sources_of
 from valor.compare import Entry, compare
-from valor.config import Config, ConfigError, load_config, require_user_agent
+from valor.config import Config, ConfigError, db_path_of, load_config, require_user_agent
 from valor.delivery import FORMAT as DELIVERY_FORMAT
 from valor.delivery import check_delivery
 from valor.documents import fold_spaces
@@ -119,7 +119,7 @@ from valor.readings import (
 )
 from valor.readings import by_event as readings_by_event
 from valor.realestate import Kind, KindError, kind_in
-from valor.reasons import kind_candidate_sentence
+from valor.reasons import kind_candidate_sentence, kind_pending_sentence
 from valor.redact import redact
 from valor.references import build_references
 from valor.report import (
@@ -589,6 +589,32 @@ def _analysable(ctx: Context, ref: str) -> Company:
     return company
 
 
+# What a candidate bank or insurer still has to answer: the plan of each kind puts its check here. It takes
+# the company as ``_analysable`` gives it and says what is missing, in Spanish; nothing missing accepts it.
+KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = kinds.KIND_CHECKS
+
+
+def _answered(ctx: Context, company: Company) -> Company:
+    """The company as figures may be computed for it: a candidate bank or insurer has none until its check
+    misses nothing, and then it is of that kind."""
+    kind = kind_in(company)
+    waiting = kinds.pending(kind.candidate)
+    if waiting is None:
+        return company
+    check = KIND_CHECKS.get(waiting)
+    missing = None if check is None else check(ctx, company)  # no check: it cannot be accepted
+    if missing is None or missing:
+        raise CliError(kinds.spec(waiting).pending_code, kind_pending_sentence(waiting, missing or ()))
+    accepted = replace(kind, kind=waiting, candidate=None).as_dict()
+    return replace(company, detail={**(company.detail or {}), "kind": accepted})
+
+
+def _figures(ctx: Context, ref: str) -> Company:
+    """A company whose figures may be computed: what ``metrics``, ``latest``, ``graham``, ``compare``,
+    ``report-tables`` and each of their peers take. Recording and document commands take ``_analysable``."""
+    return _answered(ctx, _analysable(ctx, ref))
+
+
 def _resolve_remote(ctx: Context, ref: str) -> CompanyMatch:
     matches = ctx.client.candidates(ref)
     if not matches:
@@ -927,7 +953,9 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         year = latest[0]  # ``(fiscal year, period end)``
         held = grid.v("associates_investments", year).value
         lines = {**({"associates_investments": str(held)} if held else {}), **signs.get(str(year), {})}
-    if lines and not parts.sec_filer(company) and kinds.spec(realestate.kind_in(company).kind).has_parts:
+    kind = realestate.kind_in(company)
+    records_as = kinds.record_kind(kind.kind, kind.candidate)  # a candidate bank records no part
+    if lines and not parts.sec_filer(company) and kinds.spec(records_as).has_parts:
         of_parts["may_hold_a_part"] = lines
     if recorded := parts.group_parts_for(ctx.store, company.company_id):
         of_parts["group_parts"] = [p.as_entry() for p in recorded]
@@ -1280,11 +1308,29 @@ GROUP_PART_OPTIONS = ("name", "method", "held", "line", "value", "shares", "pric
                       "settled_page")
 
 
+def _financial(company: Company) -> str | None:
+    """A bank or an insurer, candidate or accepted: the sum of the parts reads none of its figures."""
+    kind = kind_in(company)
+    return kinds.financial(kind.kind, kind.candidate)
+
+
 def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
     """The stored subsidiary of a consolidated part: its name, its currency and the close of its accounts
     of the year."""
     try:
-        parts.check_filer(_resolve_stored(ctx, ref))  # before any stale_data
+        stored = _resolve_stored(ctx, ref)
+        parts.check_filer(stored)  # before any stale_data
+        if _financial(stored):
+            code = "group_part_from_financial"  # accepted by its check: it still gives nothing to a parent
+            try:
+                _figures(ctx, ref)
+            except CliError as exc:
+                code = exc.code  # a candidate with something missing
+            raise CliError(code, (
+                f"{stored.name} is a bank or an insurer: its accounts give no figure to its parent, so "
+                "--from does not read them. Record the part by hand, without --from, with its market value, "
+                "appraisal or book value; a subsidiary the group consolidates has no such form yet: record "
+                "nothing and it stays in the rest, at its book value"))
         found = _analysable(ctx, ref)
     except CliError as exc:
         if exc.code != "not_fetched":
@@ -1308,7 +1354,9 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
             _emit({**removed.as_entry(), "removed_at": removed.removed_at})
             return
         parts.check_filer(company)
-        company = _analysable(ctx, rest[0])  # figures of an older mapping would be read against this chart
+        # figures of an older mapping would be read against this chart; a candidate bank or insurer records
+        # no part, and one its check accepts has none either (``parts._check_kind``)
+        company = _figures(ctx, rest[0])
         kind = realestate.kind_in(company)
         other = _linked(ctx, company)
         linked = [other.company_id] if other is not None else []
@@ -1628,7 +1676,7 @@ def _fx_book(ctx: Context, company: Company, quote: QuoteRow | None) -> fx.FxBoo
 
 def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: every metric of the spec from the stored facts and the latest stored quote."""
-    company = _analysable(ctx, args.company)
+    company = _figures(ctx, args.company)
     facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
@@ -1642,7 +1690,7 @@ def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
 
 def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the latest interim period of a fetched company, from stored data only."""
-    company = _analysable(ctx, args.company)
+    company = _figures(ctx, args.company)
     annual = _facts(ctx, company)
     interim = _facts(ctx, company, interim=True)
     quote = ctx.store.latest_quote(company.company_id)
@@ -1667,7 +1715,7 @@ def _peers(ctx: Context, own: Company, refs: Sequence[str]) -> tuple[list[Entry]
     seen = {own.company_id}
     for ref in refs:
         try:
-            peer = _analysable(ctx, ref)
+            peer = _figures(ctx, ref)
         except CliError as exc:
             if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
                 raise
@@ -1685,7 +1733,7 @@ def _peers(ctx: Context, own: Company, refs: Sequence[str]) -> tuple[list[Entry]
 def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the company and its peers side by side, from stored data only. A peer that
     was never fetched (or that no stored data covers) appears as not covered, with the reason."""
-    own = _analysable(ctx, args.company)
+    own = _figures(ctx, args.company)
     peers, not_covered = _peers(ctx, own, args.peers)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
@@ -1704,7 +1752,7 @@ def _min_revenue(args: argparse.Namespace) -> Decimal:
 def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the seven defensive criteria of Graham from the stored figures, quote and
     exchange rates. It never touches the network."""
-    company = _analysable(ctx, args.company)
+    company = _figures(ctx, args.company)
     minimum = _min_revenue(args)
     facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)
@@ -1753,13 +1801,14 @@ def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
     used = [r for r in records if r.fiscal_year == y]
     if not used:
         return None
-    subs = {ref: _grid(ctx, _analysable(ctx, ref))
+    subs = {ref: None if _financial(_resolve_stored(ctx, ref)) else _grid(ctx, _analysable(ctx, ref))
             for ref in sorted({r.from_company for r in used if r.from_company})}
     currency = analysis["currency"]
     fx_book = fx.FxBook.load(ctx.store, sorted({currency, *(r.currency for r in used)}))
     block = parts_metrics.compute(
         _grid(ctx, company), y, [r.as_entry() for r in used], subs, fx_book, currency,
-        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}))
+        signs=(company.detail or {}).get("balance_signs", {}).get(str(y), {}),
+        financial=_financial(company))
     if block is None:
         return None
     lender = parts.lender_for(ctx.store, company.company_id)
@@ -1770,12 +1819,12 @@ def _parts_block(ctx: Context, company: Company, analysis: dict[str, Any],
 def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: every table of the report as Markdown, from the same calls as ``metrics``,
     ``graham``, ``latest`` and ``compare``, so that the note can be checked against it."""
-    company = _analysable(ctx, args.company)
+    company = _figures(ctx, args.company)
     minimum = _min_revenue(args)
     main_entry = _entry(ctx, company)
     kind = kind_in(company)
     if kind.candidate:  # nothing is written until a person has said what the company is
-        raise CliError("kind_undecided", kind_candidate_sentence(kind.evidence))
+        raise CliError("kind_undecided", kind_candidate_sentence(kind.evidence, kind.candidate))
     kept_params = _kept_params(args, company)
     interim = _facts(ctx, company, interim=True)
     peers, not_covered = _peers(ctx, company, args.peers)
@@ -1818,10 +1867,13 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     subsidiaries = [_resolve_stored(ctx, ref) for ref in sorted(
         {r.from_company for r in (*group_parts, *gone_parts) if r.from_company})]
     listed_apart = {company.company_id, *(peer.company.company_id for peer in peers)}
+    # what a bank or an insurer had recorded or overridden is in no figure: of it, only the filings are kept
+    read = [sub for sub in subsidiaries if not _financial(sub)]
+    read_ids = {sub.company_id for sub in read}
     in_force = sorted(
         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
          *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts)),
-         *(row for sub in subsidiaries if sub.company_id not in listed_apart
+         *(row for sub in read if sub.company_id not in listed_apart
            for row in _overrides_in_force(ctx, sub, _facts(ctx, sub)))],
         key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
     counts = sorted(  # the count of a competitor gives its shares in the table: a judgement of the run too
@@ -1837,7 +1889,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
               for r in printed_measures_for(ctx.store, sub.company_id, include_removed=True)
               if r.measure in GENERAL_MEASURES]
     their_printed = [(name, r) for name, r in theirs
-                     if r.active and block and r.fiscal_year == block["fiscal_year"]]
+                     if r.company_id in read_ids
+                     and r.active and block and r.fiscal_year == block["fiscal_year"]]
     documents = document_entries(_documents(ctx, company))
     # the filings of the subsidiaries of the parts, removed ones too: a source the auditors have and the note
     # can cite (before the PDFs below, so that one the store holds keeps its text)
@@ -1892,6 +1945,9 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                     *({**_measure_judgement(r), "company": name} for name, r in theirs
                       if (name, r) not in their_printed)],
                 removed_group_parts=[_part_judgement(r, lender) for r in gone_parts],
+                financial=sorted({found.company_id for found in (
+                    company, *(_stored(ctx.store, ref) for ref in args.peers), *subsidiaries)
+                    if found is not None and _financial(found)}),
                 removed_share_counts=[
                     {"id": c.id, "cross_check": c.reference}
                     for c in share_counts_for(ctx.store, company.company_id, include_removed=True)
@@ -2019,6 +2075,7 @@ def cmd_render_note(config: Config | None, args: argparse.Namespace) -> None:
     every anchor refreshed from the run and every ``{{valor-table:...}}`` the table of the run.
     All or nothing: if one reference cannot be resolved the note is not touched."""
     note, run = Path(args.note), load_run(Path(args.run))
+    _named_since(args.db_path, run)
     text = _read_text(note, "the note")
     try:
         rendered = render_note(text, run)
@@ -2090,6 +2147,36 @@ def cmd_name_source(config: Config | None, args: argparse.Namespace) -> None:
         write_json(run_path, {**run, "source_names": names})
     _emit({"ok": True, "id": args.source, "name": args.name, "run": str(run_path),
            "next": "the run changed: check-note, render-pdf and check-pdf again"})
+
+
+def _stored(store: Store, ref: str) -> Company | None:
+    """The stored company of a ref, or ``None``: a peer of a run may never have been fetched."""
+    try:
+        return store.company(ref)
+    except AmbiguousCompany:
+        return None
+
+
+def _named_since(db_path: Path, run: Mapping[str, Any]) -> None:
+    """Refuse a run with figures of a company that was named a bank or an insurer after it was made: they
+    were computed as an ordinary company's. The companies of a run are its own, its peers and the
+    subsidiaries of its parts."""
+    if not db_path.exists():
+        return
+    refs = [run.get("company_id"), *(run.get("params") or {}).get("peers", ()),
+            *(part.get("from_company") for part in (run.get("judgements") or {}).get("group_parts", ()))]
+    store = Store(db_path, read_only=True)
+    try:
+        for ref in filter(None, refs):
+            found = _stored(store, ref)
+            if found is not None and (kind := _financial(found)) and found.company_id not in run.get(
+                    "financial", ()):
+                raise CliError(kinds.spec(kind).pending_code, (
+                    f"this run was made before {found.name} was named a bank or an insurer: its figures "
+                    "were computed as an ordinary company's and are not delivered. Run valor report-tables "
+                    "again"))
+    finally:
+        store.close()
 
 
 def _checked(run_path: Path, text: str) -> None:
@@ -2171,6 +2258,7 @@ def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
     # that is refused, and the verdict never outlives the PDF it judged.
     target.unlink(missing_ok=True)
     verdict.unlink(missing_ok=True)
+    _named_since(args.db_path, run)
     _checked(run_path, text)
     try:
         pdf = render_pdf(text, run)
@@ -2414,6 +2502,7 @@ def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
     note, run_path = Path(args.note), Path(args.run)
     text = _read_text(note, "the note")
     run = _known_template(load_run(run_path))
+    _named_since(args.db_path, run)
     result = check_delivery(note, text, run_path, run)
     if not result.ok:
         raise CliError("not_deliverable", f"{len(result.findings)} thing(s) missing before delivery; the "
@@ -2911,6 +3000,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         copied = (_copy_config(args.audit_copy, online=args.func is cmd_snapshot)
                   if args.audit_copy is not None else None)
         if getattr(args, "no_config", False):  # only files: not even the configuration is read
+            # the delivery commands ask the store what each company of the run is (``_named_since``)
+            args.db_path = copied.db_path if copied else db_path_of(env)
             args.func(None, args)
             return EXIT_OK
         config = copied or load_config(env)
