@@ -12564,11 +12564,11 @@ note = "the overrides table names the line in English"
 [[mutation]]
 task = "p4-2"
 file = "src/valor/pdfreport.py"
-old = '''from valor.marks import LEGEND_ES
+old = '''from valor.marks import LEGEND_ES_V1
 '''
-new = '''from valor.marks import LEGEND as LEGEND_ES
+new = '''from valor.marks import LEGEND as LEGEND_ES_V1
 '''
-tests = ["tests/test_render_pdf_cli.py", "tests/test_check_pdf_cli.py"]
+tests = ["tests/test_render_pdf_cli.py", "tests/test_check_pdf_cli.py", "tests/test_pdf_legend.py"]
 note = "the PDF prints the English legend while check-pdf looks for the Spanish one"
 
 [[mutation]]
@@ -27406,8 +27406,8 @@ note = "a Q! does not explain the failed identity"
 [[mutation]]
 task = "p8-13"
 file = "src/valor/marks.py"
-old = '''CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?)[EJRGSNMC]*|—")'''
-new = '''CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?|[EJRGSNMC])[EJRGSNMC]*|—")'''
+old = '''CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?)[EJIRGSNMC]*|—")'''
+new = '''CELL_MARK = re.compile(r"(?:Q!?(?:P[½¹]?)?|✓!?|P[½¹]?|[EJIRGSNMC])[EJIRGSNMC]*|—")'''
 tests = ["tests/test_legend_marks.py"]
 note = "a lone letter is taken for a mark"
 
@@ -27589,24 +27589,24 @@ note = "a word that only begins like a mark is a mark"
 [[mutation]]
 task = "p8-13"
 file = "src/valor/marks.py"
-old = '''[EJRGSNMC]*|—")'''
-new = '''[EJRSNMC]*|—")'''
+old = '''[EJIRGSNMC]*|—")'''
+new = '''[EJIRSNMC]*|—")'''
 tests = ["tests/test_legend_marks.py"]
 note = "the flag G is not read"
 
 [[mutation]]
 task = "p8-13"
 file = "src/valor/marks.py"
-old = '''[EJRGSNMC]*|—")'''
-new = '''[EJRGNMC]*|—")'''
+old = '''[EJIRGSNMC]*|—")'''
+new = '''[EJIRGNMC]*|—")'''
 tests = ["tests/test_legend_marks.py"]
 note = "the flag S is not read"
 
 [[mutation]]
 task = "p8-13"
 file = "src/valor/marks.py"
-old = '''[EJRGSNMC]*|—")'''
-new = '''[EJRGSNM]*|—")'''
+old = '''[EJIRGSNMC]*|—")'''
+new = '''[EJIRGSNM]*|—")'''
 tests = ["tests/test_legend_marks.py"]
 note = "the flag C is not read"
 
@@ -48179,6 +48179,30 @@ old = "if unsaid := [name for name, found in held_by if found is None or (found 
 new = "if unsaid := [name for name, found in held_by if found is None]:"
 tests = ["tests/test_parts_group.py"]
 note = "what stays in the books beside a loan inside the group is not said to be maybe theirs"
+
+[[mutation]]
+task = "img-5"
+file = "src/valor/marks.py"
+old = "(Flag.IMAGE, \"I\"), "
+new = ""
+tests = ["tests/test_image_marks.py"]
+note = "a picture figure prints no letter"
+
+[[mutation]]
+task = "img-5"
+file = "src/valor/marks.py"
+old = "if k != \"I\"}"
+new = "if k}"
+tests = ["tests/test_image_marks.py"]
+note = "the legend of every version-1 PDF changes"
+
+[[mutation]]
+task = "img-5"
+file = "src/valor/delivery.py"
+old = "[QPEJIRGSNMC]{1,3}"
+new = "[QPEJRGSNMC]{1,3}"
+tests = ["tests/test_image_marks.py"]
+note = "the notes checker does not read the mark I"
 
 [[mutation]]
 task = "fin-11"

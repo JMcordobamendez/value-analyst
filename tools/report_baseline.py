@@ -57,6 +57,8 @@ class Frozen(NamedTuple):
     shares: tuple[int, str] | None = None  # outstanding, and the day: not before the close of the last year
     overrides: tuple[tuple[str, str], ...] = ()  # concept, line item
     own_cash: tuple[int, int] | None = None  # fiscal year, amount
+    # recorded from the text of a report: measure, fiscal year, value, figure as printed
+    printed: tuple[tuple[str, int, str, str], ...] = ()
 
 
 # the answer the developer needs before any table is written
@@ -82,8 +84,14 @@ COMPANIES: dict[str, Frozen] = {
                      own_cash=(2026, 548_000_000)),
     "MERLIN": Frozen("esef/MERLIN", "959800L8KD863DP30X04", "EUR", "12",
                      shares=(563_724_899, "2025-12-31")),
+    # its figures are recorded from the text only: no record read in a picture
     "INSUR": Frozen("esef/INSUR", "959800WGUAJ7RBWZRY77", "EUR", "10", INSUR_KIND,
-                    shares=(18_669_031, "2025-12-31")),
+                    shares=(18_669_031, "2025-12-31"),
+                    printed=(("total_debt", 2025, "235110000", "235110"),
+                             ("nav", 2025, "286000000", "286000"),
+                             ("nav_per_share", 2025, "15.36", "15.36"),
+                             ("net_initial_yield", 2025, "0.0375", "3.75"),
+                             ("minority_property", 2025, "2000000", "2000"))),
 }
 
 
@@ -109,7 +117,7 @@ def run(root: Path, *argv: str) -> dict[str, Any]:
 
 
 def record(root: Path, company_id: str, spec: Frozen) -> None:
-    """The share count and the own cash of the company, as rows of the store."""
+    """The share count, the own cash and the printed measures of the company, as rows of the store."""
     at, quotes = NOW.isoformat(timespec="seconds"), json.dumps(["baseline"])
     pdf = ("0" * 64, "baseline.pdf", 1, quotes, "baseline")
     db = sqlite3.connect(root / "valor.sqlite")
@@ -125,6 +133,18 @@ def record(root: Path, company_id: str, spec: Frozen) -> None:
                                   pdf_sha256, pdf_path, pdf_page, quotes, reason, reference, created_at)
                               VALUES (?,?,?,?,'units',?,?,?,?,?,'{}',?)""",
                            (company_id, year, str(amount), str(amount), *pdf, at))
+            for measure, year, value, typed in spec.printed:
+                page = json.dumps([{"figure": typed, "page": 1, "scale": None}])
+                db.execute("""INSERT INTO printed_measure (company_id, measure, fiscal_year, value, currency,
+                                  printed, quotes, definition, definition_page, basis, appraiser, holders,
+                                  pdf_sha256, pdf_path, reason, created_at)
+                              VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?)""",
+                           (company_id, measure, year, value, "EUR", page, quotes,
+                            "a definition long enough to be one",
+                            "nta" if measure.startswith("nav") else None,
+                            "baseline" if measure.startswith("nav") else None,
+                            "parent" if measure == "nav" else None, "0" * 64, "baseline.pdf", "baseline",
+                            at))
     finally:
         db.close()
 
