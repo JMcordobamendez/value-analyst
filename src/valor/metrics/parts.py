@@ -17,17 +17,21 @@ from typing import Any
 from valor.calc import Grid, NotMeaningful, Val, calc, missing
 from valor.fx import FxBook, convert
 from valor.metrics.blocks import (
+    CASH,
     TOTAL_DEBT,
     TOTAL_LEASES,
     at_most_line,
+    ev_cash_lines,
+    ev_cash_val,
     financial_debt,
     leases,
     liquid,
     recorded,
 )
 from valor.metrics.real_estate import MINORITY_LIMIT, _minorities
-from valor.model import NOT_TAGGED, Flag, Status
-from valor.stakes import INVESTMENT_PROPERTY, financial_line
+from valor.model import NOT_READ_IN_PDF, NOT_TAGGED, Flag, Status
+from valor.parts import FIT
+from valor.stakes import INVESTMENT_PROPERTY, TOTAL_FINANCIAL, financial_line
 
 VALUED = ("market", "appraised", "stated")
 PART_NOTE = "group_part"
@@ -75,6 +79,32 @@ def _leases(g: Grid, y: int) -> Val:
 def _net_debt(g: Grid, y: int) -> Val:
     return calc(f"part_net_debt@{y}", lambda debt, lease, cash: debt + lease - cash,
                 _debt(g, y), _leases(g, y), liquid(g, y))
+
+
+def _liquid_beside_cash(g: Grid, y: int) -> Val:
+    """The lines ``liquid`` reads besides the cash, deposits and securities: a listed stake may sit there."""
+    return _sum(f"part_liquid@{y}", [ev_cash_val(g, line, y) for line in ev_cash_lines() if line != CASH])
+
+
+def _without_the_stakes(debt: Val, g: Grid, y: int, valued: Sequence[Mapping[str, Any]],
+                        books: Sequence[Val], theirs: Sequence[Grid]) -> Val:
+    """The net debt of the rest when a stake with a value of its own may be among the liquid assets it
+    subtracts: there and as a part, it would be taken from the price twice. A stake said to be a current
+    asset comes out of them, up to what their lines hold; one of no known line leaves the figure unknown.
+    ``theirs``: the consolidated subsidiaries, whose liquid assets are in no figure of the rest."""
+    stakes = [(e, book) for e, book in zip(valued, books, strict=True)
+              if e["held"] == "financial" and e["line"] != "noncurrent"]
+    if not stakes or debt.value is None:
+        return debt
+    liquid_outside = calc("part_liquid_outside",
+                          lambda own, *inside: max(own - sum(inside, ZERO), ZERO),
+                          _liquid_beside_cash(g, y), *(_liquid_beside_cash(sub, y) for sub in theirs))
+    if liquid_outside.value == 0:
+        return debt
+    if any(e["line"] == "unknown" for e, _ in stakes):
+        return missing("part_debt_outside", "part_liquid_may_hold")
+    return calc("part_debt_outside", lambda net, held, *booked: net + min(held, sum(booked, ZERO)),
+                debt, liquid_outside, *(book for _, book in stakes))
 
 
 def _of_subsidiary(found: Val, name: str) -> Val:
@@ -208,17 +238,31 @@ def _by_method(valued: Sequence[Mapping[str, Any]], values: Sequence[Val], total
 
 
 def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[str, str]) -> list[dict]:
-    """What the balance sheet holds in lines a part may come from, beyond what the valued parts cover: it
-    stays in the rest, at its book value."""
+    """What the balance sheet holds in lines a part may come from, beyond what the parts said to be in each
+    one cover: it stays in the rest, at its book value. A part of no known line is taken off none, and the
+    line says it may be inside (``maybe``). A remainder within the rounding of what the parts cover is no
+    remainder."""
+    associates = g.v("associates_investments", y)
     held = Decimal(signs[INVESTMENT_PROPERTY]) if INVESTMENT_PROPERTY in signs else None
     left = []
-    for line, kind, total in (("associates", "associate", g.v("associates_investments", y).value),
-                              ("financial", "financial", financial_line(signs)),
-                              ("property", "property", held)):
+    if associates.value is None and (associates.reason == NOT_READ_IN_PDF
+                                     or associates.reason.startswith("conflict:")):
+        left.append({"line": "associates", "amount": None})
+    for line, kind, where, total in (("associates", "associate", None, associates.value),
+                                     ("financial", "financial", "noncurrent", financial_line(signs)),
+                                     ("property", "property", "investment_property", held)):
+        of_kind = [e for e in valued if e["held"] == kind]
         covered = sum((Decimal(e["amounts"]["carrying"]) - Decimal(e["amounts"].get("less", "0"))
-                       for e in valued if e["held"] == kind), ZERO)
-        if total is not None and total - covered > 0:
-            left.append({"line": line, "amount": format(total - covered, "f")})
+                       for e in of_kind if e["line"] == where), ZERO)
+        if total is None or total - covered <= covered * (FIT - 1):
+            continue
+        entry = {"line": line, "amount": format(total - covered, "f")}
+        if any(e["line"] == "unknown" for e in of_kind):
+            entry["maybe"] = True
+        if (line == "financial" and associates.value and total >= associates.value
+                and TOTAL_FINANCIAL in signs and total == Decimal(signs[TOTAL_FINANCIAL])):
+            entry["with_associates"] = True
+        left.append(entry)
     return left
 
 
@@ -298,6 +342,8 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
         if high < 0 and debt.value is not None:
             debt = missing("part_debt_outside", "part_leases_below_subsidiaries")
 
+    debt = _without_the_stakes(debt, g, y, valued, books,
+                              [subs[e["from_company"]] for e in valued if e["held"] == "consolidated"])
     parts_value, parts_book = _sum("parts_value", values), _sum("parts_book", books)
     cap = (missing("parts_cap", "part_own_value_missing") if own is None
            else _converted("parts_cap", own, currency, end, fx))
@@ -350,6 +396,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             "left": _left(g, y, valued, signs),
             # neither a line of financial assets nor one of investment property: nothing to name them by
             "unnamed": financial_line(signs) is None and INVESTMENT_PROPERTY not in signs,
-            "associates_in_rest": bool(g.v("associates_share", y).value)
+            # a result nobody gave may be inside the profit of the rest as well as one that was read
+            "associates_in_rest": g.v("associates_share", y).value != 0
                                   and any(e["held"] == "associate" for e in valued),
             "at_most": at_most}

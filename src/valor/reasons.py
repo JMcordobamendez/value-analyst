@@ -386,6 +386,8 @@ FAMILIES: tuple[Family, ...] = (
          "cambia que se pueda dar un descuento o no"),
     _gap("part_leases_below_subsidiaries", "la línea que contiene los arrendamientos del grupo es menor que "
          "los arrendamientos de sus filiales: los dos datos no encajan", "arrendamientos que no encajan"),
+    _gap("part_liquid_may_hold", "no se sabe si una participación está entre los activos que ya se restan "
+         "como liquidez, y se restaría dos veces"),
     _gap("part_of_subsidiary:", "falta una cifra de la deuda neta de una filial",
          "falta una cifra de una filial"),
     _gap("part_goodwill_not_known", "no se sabe cuánto fondo de comercio de la filial lleva el grupo",
@@ -556,6 +558,8 @@ DERIVED_NAMES_ES = {
     # the sum of the parts
     "part_adjusted": "Resultado ajustado", "parts_adjusted": "Resultado ajustado del resto",
     "part_debt": "Deuda financiera", "part_leases": "Arrendamientos", "part_net_debt": "Deuda neta",
+    "part_liquid": "Depósitos y valores entre la liquidez",
+    "part_liquid_outside": "Depósitos y valores entre la liquidez, fuera de las filiales",
     "part_equity": "Patrimonio de los propietarios", "part_minorities": "Minoritarios",
     "part_value": "Valor de la parte", "part_book": "Importe en libros de la parte",
     "part_debt_outside": "Deuda neta del resto", "part_minorities_outside": "Minoritarios del resto",

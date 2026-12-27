@@ -85,12 +85,17 @@ def lend(store, pdf, answer="none", **changes):
     return parts.set_lender(store, **(args | changes))
 
 
+LINES = {"financial": "noncurrent", "property": "investment_property"}  # asked of these two only
+
+
 def add(store, pdf, **changes):
     args = dict(company_id=LEI, fiscal_year=2025, pdf=pdf, reason="note 12", grid=Grid(facts()), signs=SIGNS,
                 kind=general(), reporting_currency="EUR", name="Telefonica", method="market",
                 held="financial", shares="49545262", price="3.488", carrying="172812", scale="thousands",
                 page=1, quotes=[SHARES, PRICE, CARRYING])
-    return parts.add_group_part(store, **(args | changes))
+    args |= changes
+    args.setdefault("line", LINES.get(args["held"]))
+    return parts.add_group_part(store, **args)
 
 
 def refused(store, pdf, code, **changes):
@@ -537,7 +542,8 @@ def lender(env, pdf, answer="none"):
 
 def record(pdf, *extra):
     return ["group-part", "PSG", "--name", "Telefonica", "--fiscal-year", "2025", "--method", "market",
-            "--held", "financial", "--shares", "49545262", "--price", "3.488", "--carrying", "172812",
+            "--held", "financial", "--line", "noncurrent", "--shares", "49545262", "--price", "3.488",
+            "--carrying", "172812",
             "--scale", "thousands", "--page", "1", "--pdf", str(pdf), "--quote", SHARES, "--quote", PRICE,
             "--quote", CARRYING, "--reason", "note 12", *extra]
 
@@ -554,12 +560,13 @@ def test_a_part_is_recorded_listed_and_removed_with_the_command(tmp_path, pdf):
     assert code == 0, out
     assert (out["name"], out["method"], out["held"], out["currency"]) == ("Telefonica", "market", "financial",
                                                                          "CNH")
+    assert out["line"] == "noncurrent"
     assert out["value"] == "172812000" and out["amounts"]["less"] == "36000000"
     assert (out["definition"], out["definition_page"]) == (APPRAISER, 2)
     assert (out["other_class"], out["other_class_page"]) == (NONE_LENDS, 1)
     assert f"valor group-part PSG remove {out['id']}" in out["next"]
     listed = run(env, "gaps", "PSG")[1]["group_parts"]
-    assert [e["id"] for e in listed] == [out["id"]]
+    assert [(e["id"], e["line"]) for e in listed] == [(out["id"], "noncurrent")]
     code, gone = run(env, "group-part", "PSG", "remove", str(out["id"]))
     assert code == 0 and gone["removed_at"]
     assert "group_parts" not in run(env, "gaps", "PSG")[1]
@@ -697,6 +704,69 @@ def with_lines(**values):
                                        "marketable_noncurrent": 300}, 421)])
 def test_the_ceiling_of_each_way_of_holding(held, signs, lines, most):
     assert parts.ceiling(with_lines(**lines), signs, 2025, held) == most
+
+
+CURRENT_LINES = {"other_current_financial_assets": 1, "marketable_current": 20, "liquid_investments": 5000,
+                 "marketable_noncurrent": 300}
+
+
+@pytest.mark.parametrize(("held", "line", "signs", "lines", "most"), [
+    ("financial", "noncurrent", {TOTAL_TAG: "100"}, CURRENT_LINES, 400),
+    # what liquid() reads may hold it too
+    ("financial", "current", {TOTAL_TAG: "100"}, CURRENT_LINES, 5021),
+    ("financial", "unknown", {TOTAL_TAG: "100"}, CURRENT_LINES, 421),
+    ("property", "investment_property", SIGNS, {"ppe_net": 1000}, 49_368_000),
+    ("property", "plant", SIGNS, {"ppe_net": 1000}, 1000),
+    ("property", "unknown", SIGNS, {"ppe_net": 1000}, 49_369_000),
+    # nothing says what is in the line: as much as for a line that is not known
+    ("financial", "noncurrent", {}, {"ppe_net": 1000}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 1000),
+    ("financial", "current", {}, {"ppe_net": 1000}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 1000),
+    ("property", "investment_property", {}, {"ppe_net": 1000}, 1000),
+    ("property", "plant", SIGNS, {}, 49_368_000)])
+def test_the_ceiling_of_the_line_it_is_in(held, line, signs, lines, most):
+    assert parts.ceiling(with_lines(**lines), signs, 2025, held, line) == most
+
+
+def test_the_parts_of_one_line_fit_together_in_it(store, pdf):
+    lend(store, pdf)
+    signs = {TOTAL_TAG: "180000000"}
+    add(store, pdf, signs=signs)  # 172,812 thousands, in the non-current ones
+    with pytest.raises(parts.PartError) as caught:
+        other(store, pdf, signs=signs)
+    assert caught.value.code == "group_part_too_large"
+    grid = with_lines(marketable_current=30_000_000)
+    with pytest.raises(parts.PartError) as caught:
+        other(store, pdf, signs=signs, grid=grid, line="current")  # 36,000 thousands
+    assert caught.value.code == "group_part_too_large"
+    other(store, pdf, signs=signs, grid=with_lines(marketable_current=40_000_000), line="current")
+
+
+@pytest.mark.parametrize(("held", "line"), [
+    ("financial", None), ("financial", "plant"), ("financial", "investment_property"),
+    ("financial", "Current"), ("property", None), ("property", "current"), ("property", "noncurrent"),
+    ("associate", "noncurrent"), ("associate", "unknown"), ("consolidated", "unknown")])
+def test_the_line_of_the_balance_is_asked_where_two_hold_it_and_only_there(store, pdf, held, line):
+    lend(store, pdf)
+    with pytest.raises(parts.PartError) as caught:
+        add(store, pdf, held=held, line=line)
+    assert caught.value.code == "usage" and "--line" in str(caught.value)
+
+
+def test_the_own_value_has_no_line(store, pdf):
+    lend(store, pdf)
+    with pytest.raises(parts.PartError) as caught:
+        add(store, pdf, own=True, held=None, carrying=None, line="unknown", quotes=[SHARES, PRICE])
+    assert caught.value.code == "usage"
+
+
+@pytest.mark.parametrize(("held", "line"), [("financial", "current"), ("financial", "unknown"),
+                                            ("property", "plant"), ("associate", None)])
+def test_the_line_is_stored_with_the_record(store, pdf, held, line):
+    lend(store, pdf)
+    grid = with_lines(marketable_current=200_000_000, ppe_net=200_000_000)
+    row = add(store, pdf, held=held, line=line, grid=grid, signs={})
+    assert row.line == line and row.as_entry()["line"] == line
+    assert [p.line for p in parts.group_parts_for(store, LEI)] == [line]
 
 
 def test_nothing_says_the_ceiling_without_a_total_of_assets():

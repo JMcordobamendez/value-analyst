@@ -394,3 +394,53 @@ def test_the_table_stays_on_one_page_of_the_pdf(block):
     start = pages.page_of("T", "sum_of_parts", "start")
     assert start and pages.page_of("T", "sum_of_parts", "end") == start
     assert not pages.landscape
+
+
+# ---- where the parts sit in the balance sheet -------------------------------------------------
+
+LEFT = "- Siguen en libros, dentro del resto: "
+
+
+def left_line(block):
+    return next((line[len(LEFT):] for line in plain(table_of(block)).splitlines() if line.startswith(LEFT)),
+                None)
+
+
+def test_a_line_that_may_hold_a_part_is_given_whole():
+    unknown = [own(), cash(), TELEFONICA | {"line": "unknown"}, BUENOS | {"line": "unknown"}]
+    assert left_line(block_of(unknown)) == (
+        "participaciones por puesta en equivalencia, 260,7; otros activos financieros, 220,1 en balance "
+        "(parte de lo valorado puede estar dentro); inversiones inmobiliarias, 49,4 en balance (parte de lo "
+        "valorado puede estar dentro).")
+
+
+def test_a_total_that_may_hold_the_associates_says_so():
+    block = block_of([own(), cash(), TELEFONICA], owner={"associates_investments": 100_000_000})
+    assert ("otros activos financieros, 47,3 (esta línea puede incluir las participaciones por puesta en "
+            "equivalencia)") in left_line(block)
+
+
+def test_a_remainder_that_prints_as_nothing_is_not_listed():
+    small = part("Stake", 1_000_000, carrying=1_000_000, ident=5)
+    block = block_of([own(), small], owner={"associates_investments": 40_000},
+                     signs={"ifrs-full:InvestmentProperty": "30000"})
+    assert block["left"] and left_line(block) is None
+    # what prints as 0,1 is listed
+    block = block_of([own(), TELEFONICA], owner={"associates_investments": 60_000},
+                     signs={"ifrs-full:NoncurrentFinancialAssets": "172852000"})
+    assert left_line(block) == "participaciones por puesta en equivalencia, 0,1."
+
+
+def test_associates_nobody_read_are_named_as_unknown():
+    block = prosegur() | {"left": [{"line": "associates", "amount": None},
+                                   {"line": "financial", "amount": "47272000"}]}
+    assert left_line(block) == ("participaciones por puesta en equivalencia, sin un importe leído en las "
+                                "cuentas; otros activos financieros, 47,3.")
+
+
+def test_the_gap_of_a_stake_of_no_known_line_says_why():
+    block = block_of([own(), TELEFONICA | {"line": "unknown"}], owner={"marketable_current": 172_812_000})
+    text = table_of(block)
+    [why] = reasons_of(text, "Más deuda")
+    assert ("no se sabe si una participación está entre los activos que ya se restan como liquidez, y se "
+            "restaría dos veces") in why

@@ -131,10 +131,12 @@ def parts_of_prosegur(capsys, root, pdf):
                    "The group owns of its shares in per cent 81.45",
                    "Adjusted EBITA of Prosegur Cash in millions 238.2"])
     record(capsys, root, pdf, "--name", "Telefónica", "--method", "market", "--held", "financial",
-           "--value", "172,812", "--carrying", "172,812", "--share", "0.87", "--page", "5",
+           "--line", "noncurrent", "--value", "172,812", "--carrying", "172,812", "--share", "0.87",
+           "--page", "5",
            quotes=[f"Telefonica stake valued {CLOSE} 172,812", "Share of Telefonica held in per cent 0.87"])
     record(capsys, root, pdf, "--name", "Inmuebles de Buenos Aires", "--method", "appraised", "--held",
-           "property", "--value", "67,759", "--carrying", "49,368", "--page", "6", "--definition", APPRAISER,
+           "property", "--line", "investment_property", "--value", "67,759", "--carrying", "49,368",
+           "--page", "6", "--definition", APPRAISER,
            "--definition-page", "1",
            quotes=[f"Appraised value of the property {CLOSE} 67,759",
                    "Carrying amount of the Buenos Aires property 49,368"])

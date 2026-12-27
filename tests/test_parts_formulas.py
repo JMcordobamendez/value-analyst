@@ -35,7 +35,10 @@ def part(name, value=None, *, method="market", held="financial", carrying=None, 
          own=False, ident=1, currency="EUR", **more):
     amounts = {k: str(v) for k, v in (("carrying", carrying), ("share", share)) if v is not None}
     amounts |= {k: str(v) for k, v in more.pop("amounts", {}).items()}
-    return {"id": ident, "fiscal_year": 2025, "name": name, "own": own, "method": method,
+    # where the balance sheet has it, asked of these two ways of holding only
+    line = more.pop("line", None if own else {"financial": "noncurrent",
+                                               "property": "investment_property"}.get(held))
+    return {"id": ident, "fiscal_year": 2025, "name": name, "own": own, "method": method, "line": line,
             "held": None if own else held, "value": None if value is None else str(value),
             "currency": currency, "amounts": amounts, "from_company": sub, "created_by_group": None,
             "adjusted_name": None, "other_class": None, **more}
@@ -900,7 +903,10 @@ def test_the_result_of_the_associates_is_mentioned_only_with_an_associate_part()
     stake = part("Stake", 300000, held="associate", carrying=260000, ident=5)
     assert closing([PROSEGUR[0], stake], owner=owner)["associates_in_rest"] is True
     assert closing(owner=owner)["associates_in_rest"] is False
-    assert closing([PROSEGUR[0], stake])["associates_in_rest"] is False  # the income statement gives none
+    # an income statement that gives none says nothing of where their result is; a result of 0 does
+    assert closing([PROSEGUR[0], stake])["associates_in_rest"] is True
+    none = closing([PROSEGUR[0], stake], owner=owner | dict(associates_share=0))
+    assert none["associates_in_rest"] is False
 
 
 def test_another_class_of_share_in_a_part_and_in_the_company_itself():
@@ -980,3 +986,122 @@ def test_with_a_book_value_of_the_rest_unknown_the_line_claims_nothing_of_the_di
     assert why(block, "book_rest") and row(block, "debt_minorities") is not None
     assert standing(block) == ([{"of": None, "amount": "55"}], False)
 
+
+
+# ---- a part is in one line of the balance sheet -------------------------------------------------
+
+
+def telefonica(line="current", ident=3, **more):
+    return part("Telefonica", 172812, carrying=172812, ident=ident, line=line, **more)
+
+
+def alone(records=None, **owner):
+    """No subsidiary: the own value and the stake; debt and minorities 1.684.071 with no liquid line."""
+    records = [PROSEGUR[0], telefonica()] if records is None else records
+    return parts.compute(grid(**OWNER | owner), 2025, records, {}, NONE, "EUR")
+
+
+@pytest.mark.parametrize("line", ["marketable_current", "liquid_investments"])
+@pytest.mark.parametrize("held", [172812, 100000])  # the liquid line holds it whole, or a piece of it
+def test_a_stake_among_the_liquid_assets_is_not_counted_twice(line, held):
+    block = alone(**{line: held})
+    assert row(block, "debt_minorities") == 1684071
+    assert millions(row(block, "debt_minorities")) == "1684.1"
+    assert row(block, "sum") == 720544
+
+
+def test_what_the_liquid_line_holds_beyond_the_stake_stays_liquid():
+    block = alone(marketable_current=500000, minorities_bs=0, total_equity=720544)
+    assert row(block, "debt_minorities") == 1684071 - 81555 - 500000 + 172812
+    assert row(block, "paid") == row(block, "cap") + row(block, "debt_minorities") - 172812
+    assert row(block, "book_rest") == 720544 + row(block, "debt_minorities") - 172812
+
+
+def test_only_what_the_record_has_in_books_leaves_the_liquid_assets():
+    netted = telefonica(amounts={"less": "2812"})
+    assert row(alone([PROSEGUR[0], netted], marketable_current=500000), "debt_minorities") == (
+        1684071 - 500000 + 170000)
+    two = [PROSEGUR[0], telefonica(), part("Other", 100000, carrying=100000, ident=5, line="current")]
+    assert row(alone(two, marketable_current=250000), "debt_minorities") == 1684071
+
+
+def test_a_stake_that_is_in_no_liquid_line_changes_nothing():
+    block = alone([PROSEGUR[0], telefonica("noncurrent")], marketable_current=172812)
+    assert row(block, "debt_minorities") == 1684071 - 172812
+    # a part kept at book is taken off nothing else
+    kept = [PROSEGUR[0], PROSEGUR[3], telefonica(method="book")]
+    assert row(alone(kept, marketable_current=172812), "debt_minorities") == 1684071 - 172812
+
+
+def test_a_stake_of_no_known_line_leaves_the_net_debt_unknown_beside_a_liquid_line():
+    block = alone([PROSEGUR[0], telefonica("unknown")], marketable_current=172812, minorities_bs=0,
+                  total_equity=720544)
+    for name in ("debt_minorities", "paid", "book_rest", "times", "discount"):
+        assert "part_liquid_may_hold" in why(block, name), name
+    assert row(block, "sum") == 720544 and row(block, "parts_value") == 172812
+    # with no liquid line that could hold it there is nothing to take twice
+    assert row(alone([PROSEGUR[0], telefonica("unknown")]), "debt_minorities") == 1684071
+    assert row(alone([PROSEGUR[0], telefonica("unknown")], marketable_current=0),
+               "debt_minorities") == 1684071
+    # a debt that is already unknown keeps its own reason
+    block = alone([PROSEGUR[0], telefonica("unknown")], marketable_current=172812, st_debt=None)
+    assert "part_debt_not_tagged" in why(block, "debt_minorities")
+
+
+@pytest.mark.parametrize("line", ["current", "unknown"])
+def test_what_a_subsidiary_holds_among_its_liquid_assets_is_out_already(line):
+    """The debt of the rest is that of the group less the subsidiary's: its liquid assets are in neither."""
+    held = dict(marketable_current=172812)
+    block = prosegur([PROSEGUR[0], PROSEGUR[1], telefonica(line)], OWNER | held, CASH | held)
+    plain = prosegur([PROSEGUR[0], PROSEGUR[1], telefonica("noncurrent")])
+    assert row(block, "debt_minorities") == row(plain, "debt_minorities")
+
+
+def test_a_part_is_taken_off_only_the_line_it_is_said_to_be_in():
+    elsewhere = [PROSEGUR[0], PROSEGUR[1], telefonica(), PROSEGUR[3] | {"line": "plant"}]
+    assert closing(elsewhere)["left"] == [{"line": "associates", "amount": "260716"},
+                                          {"line": "financial", "amount": "220084"},
+                                          {"line": "property", "amount": "49368"}]
+
+
+def test_a_line_that_may_hold_some_of_the_parts_is_given_whole_and_says_so():
+    unknown = [PROSEGUR[0], PROSEGUR[1], telefonica("unknown"), PROSEGUR[3] | {"line": "unknown"}]
+    assert closing(unknown)["left"] == [{"line": "associates", "amount": "260716"},
+                                        {"line": "financial", "amount": "220084", "maybe": True},
+                                        {"line": "property", "amount": "49368", "maybe": True}]
+    mixed = [*PROSEGUR, part("Other", 5, carrying=5, ident=6, line="unknown")]
+    assert closing(mixed)["left"][1] == {"line": "financial", "amount": "47272", "maybe": True}
+
+
+@pytest.mark.parametrize(("associates", "signs", "may"), [
+    (200000, SIGNS, True), (220084, SIGNS, True), (260716, SIGNS, False), (0, SIGNS, False),
+    # the line named is that of the stakes and the others, not the total
+    (1000, {"ifrs-full:OtherNoncurrentFinancialAssets": "5000", OCI_EQUITY: "172800"}, False),
+    # the stakes at fair value are more than the total says
+    (1000, SIGNS | {OCI_EQUITY: "300000"}, False)])
+def test_the_total_of_the_financial_assets_may_hold_the_associates(associates, signs, may):
+    block = closing(signs=signs, owner=OWNER | dict(associates_investments=associates))
+    financial = next(x for x in block["left"] if x["line"] == "financial")
+    assert financial.get("with_associates", False) is may
+
+
+@pytest.mark.parametrize(("total", "left"), [("172812", None), ("173676", None), ("173677", "865"),
+                                             ("172000", None)])
+def test_a_remainder_that_is_only_rounding_is_not_listed(total, left):
+    signs = {"ifrs-full:NoncurrentFinancialAssets": total}
+    found = closing([PROSEGUR[0], PROSEGUR[2]], signs=signs, owner=OWNER)["left"]
+    assert found == ([] if left is None else [{"line": "financial", "amount": left}])
+
+
+@pytest.mark.parametrize("reason", ["not_read_in_pdf", "conflict:pdf_vs_xbrl"])
+def test_a_line_nobody_read_is_named_as_unknown(reason):
+    facts = [Fact("lei:G", line, 2025, "2025-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(v))
+             for line, v in OWNER.items()]
+    facts.append(Fact("lei:G", "associates_investments", 2025, "2025-12-31", Source.PDF, Status.MISSING,
+                      reason=reason))
+    unread = Grid(facts)
+    block = parts.compute(unread, 2025, [PROSEGUR[0], PROSEGUR[2]], {}, NONE, "EUR", signs=SIGNS)
+    assert block["left"][0] == {"line": "associates", "amount": None}
+    # a line nobody tagged says nothing
+    assert [x["line"] for x in closing([PROSEGUR[0], PROSEGUR[2]], owner=OWNER)["left"]] == ["financial",
+                                                                                            "property"]

@@ -105,7 +105,10 @@ def lend(store, pdf):
 def add(store, pdf, **changes):
     args = dict(company_id=LEI, fiscal_year=2025, pdf=pdf, reason="note", grid=Grid(big()), signs={},
                 kind=general(), reporting_currency="EUR")
-    return parts.add_group_part(store, **(args | changes))
+    args |= changes
+    lines = {"financial": "noncurrent", "property": "investment_property"}
+    args.setdefault("line", lines.get(args.get("held")))
+    return parts.add_group_part(store, **args)
 
 
 def stake(company, shares, price, carrying, **changes):
@@ -984,7 +987,8 @@ def test_the_command_takes_the_subsidiary_as_it_is_stored(tmp_path, pdf):
 def test_the_command_settles_the_swapped_names(tmp_path, pdf, other):
     env = world(tmp_path)
     lender_said(env, pdf)
-    argv = ["group-part", "HOLD", "--name", "Skanska", "--held", "financial", "--shares", "32,167,500",
+    argv = ["group-part", "HOLD", "--name", "Skanska", "--held", "financial", "--line", "noncurrent",
+            "--shares", "32,167,500",
             "--price", "245.00", "--share", "7.7", "--carrying", "7,881,000", "--scale", "thousands",
             *said(pdf, at="1"), "--issued", "418,000,000@1", "--settled-by", str(other), "--settled-quote",
             "Skanska shares issued at the year end 418,000,000",

@@ -975,6 +975,22 @@ def _leases_line(at_most: Mapping[str, Any]) -> str:
     return said
 
 
+def _left_line(line: Mapping[str, Any]) -> str | None:
+    """A line of the balance sheet that stays in the rest; ``None`` for one that would print as nothing."""
+    name = PART_LINES[line["line"]]
+    if line["amount"] is None:
+        return f"{name}, sin un importe leído en las cuentas"
+    amount = spanish(Decimal(line["amount"]) / MILLION, 1)
+    if amount.startswith("<"):
+        return None
+    said = f"{name}, {amount}"
+    if line.get("maybe"):
+        said += " en balance (parte de lo valorado puede estar dentro)"
+    if line.get("with_associates"):
+        said += " (esta línea puede incluir las participaciones por puesta en equivalencia)"
+    return said
+
+
 def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
     """The closing lines, written by the engine."""
     lines = [PARTS_NOTICE]
@@ -982,10 +998,8 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
         lines.append(f"De las partes, el {_whole_percent(by['market'])} % se valora con precio de mercado y "
                      f"el {_whole_percent(by['appraised'])} % con tasación; el "
                      f"{_whole_percent(by['stated'])} % con valor declarado por la empresa.")
-    if block["left"]:
-        held = "; ".join(f"{PART_LINES[x['line']]}, {spanish(Decimal(x['amount']) / MILLION, 1)}"
-                         for x in block["left"])
-        lines.append(f"Siguen en libros, dentro del resto: {held}.")
+    if left := [said for said in map(_left_line, block["left"]) if said]:
+        lines.append(f"Siguen en libros, dentro del resto: {'; '.join(left)}.")
     value, book = (block["rows"][name]["value"] for name in ("parts_value", "parts_book"))
     if value is not None and book is not None:
         gap = (Decimal(str(value)) - Decimal(str(book))) / MILLION
