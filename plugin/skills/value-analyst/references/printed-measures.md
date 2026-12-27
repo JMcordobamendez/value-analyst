@@ -187,6 +187,29 @@ that it adds is `--effect lowers`.
    `--reason` and in the note.
 5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé».
 
+## Shared by banks and insurers
+
+A bank and an insurer are not analysed yet. Their six shared measures are already in the catalogue. For a bank, each of
+the six needs `--perimeter group`: the parent company's own figure is refused. For an insurer, none of the six
+takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
+
+- `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
+  passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
+- `hybrid_capital`: the principal, at the close, of the perpetual instruments booked inside equity, every issue added.
+  One booked as a liability is `--absent` here.
+- `hybrid_coupon`: what was paid in the year on perpetual instruments and charged to equity and not to profit, every issue
+  added, as the page charges it. It counts also when the principal is a liability. Record it with `--effect raises` and its
+  amount; with none, `--absent`. A coupon recorded with `--effect lowers` leaves the PER and the payout as a gap.
+- `share_repurchases`: what was paid in the year under a programme whose stated purpose is to reduce capital or to return
+  cash to shareholders. Out: shares to deliver to staff, a liquidity contract, trading. Of a programme that mixes both,
+  record only the first part, and only if the split of what was paid is printed; if it is not, record nothing and say so
+  in the note. The name of a programme decides nothing.
+- `shares_outstanding`: the shares at the close less the treasury ones. Either the figure the report prints, or two parts, the
+  treasury one ending in `/treasury`, which is subtracted: `--part "901549@210:thousands" --part "2310@233:thousands/treasury"`.
+- `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
+  When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
+  tagged accounts differ.
+
 ## A bank's figures
 
 Every one of them takes `--perimeter group`:
@@ -207,6 +230,16 @@ amount goes in `--unquantified in_income@93`, with a `--quote` of that page. `re
 A charge is typed without a sign, printed in brackets or not; the place is said as the page shows it, `unknown`
 when it cannot be told. The page of an `--unquantified` needs a `--quote` of its own.
 
+- A refund of a fee or a levy is a part with a minus, which is subtracted: `--part=-123@93:thousands/in_income`. The sign is
+  said by whoever records it, never read from the page, which may print every charge in parentheses. The charges of a
+  year never end at zero or below: that is refused.
+- `--unquantified` is of a charge, never of a refund with no amount: a refund with none is told in `--reason` and the note.
+- With a place unquantified the sum is a floor: `{{valor:printed.regulatory_charges:<year>}}` writes «al menos» itself. Do
+  not type it before the reference, and never type the number without it: the check of the note refuses it.
+- `rote_printed` and `efficiency_printed` are the bank's own: no change of the accounts cuts them. The row and the
+  reference of a year that may cross IFRS 17 (an insurer inside) or IFRS 18 (`efficiency_printed`) say so. For IFRS 17 the
+  engine knows of the insurer only by `insurance_liabilities`: a figure, or `--absent` in each year compared.
+
 ## Using one
 
 - The note names it as the company's: «valor neto de los activos según la empresa», with its definition at the first mention.
@@ -220,7 +253,8 @@ when it cannot be told. The page of an `--unquantified` needs a `--quote` of its
   the two was read from another perimeter or year.
 - It may carry `warnings` too, which block nothing either: the same amount of the same page already stands under another term
   of the FFO (if it is the same line, remove the one that is over), or a part of minorities is recorded where the accounts show
-  none. Read the page again.
+  none. Read the page again. One also says that the page prints a minus sign next to a figure recorded as positive (a dash
+  with a space after it, for one): if the dash only separates, nothing changes.
   `valor metrics` warns when the FFO of a company that does not develop is over 5 % away from the EPRA Earnings of the year:
   check the sign and the year of each term and that no figure is recorded twice. A difference that stands is explained in the
   note; the coupon of the hybrids is a usual reason.

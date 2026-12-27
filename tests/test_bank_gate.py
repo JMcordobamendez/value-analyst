@@ -55,4 +55,4 @@ def test_a_named_bank_keeps_its_tags_and_its_name_for_the_next_fetch(capsys, tmp
 def test_a_general_company_has_no_bank_figures(capsys, tmp_path):
     property_company(tmp_path, owned=5, inventories=0)
     assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
-    assert "bank" not in stored(tmp_path).detail
+    assert "bank" not in stored(tmp_path).detail and "bank_reports" not in stored(tmp_path).detail

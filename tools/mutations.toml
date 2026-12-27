@@ -47210,8 +47210,8 @@ note = "the judge is not told what the figure is of"
 [[mutation]]
 task = "fin-5"
 file = "src/valor/printed.py"
-old = 'if len(read) != 1 or None in read:'
-new = 'if None in read:'
+old = 'if not sign and (len(read) != 1 or None in read):'
+new = 'if not sign and None in read:'
 tests = ["tests/test_printed_places.py"]
 note = "a figure quoted with both signs takes one in silence"
 
@@ -47226,8 +47226,8 @@ note = "a measure that cannot be below zero keeps a negative sum of signed parts
 [[mutation]]
 task = "fin-5"
 file = "src/valor/printed.py"
-old = 'if len(read) != 1 or None in read:'
-new = 'if len(read) != 1:'
+old = 'if not sign and (len(read) != 1 or None in read):'
+new = 'if not sign and len(read) != 1:'
 tests = ["tests/test_printed_places.py"]
 note = "a sign that cannot be told is taken as none"
 
@@ -47382,6 +47382,102 @@ old = 'footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []'
 new = 'footnotes = []'
 tests = ["tests/test_printed_review.py"]
 note = "the table does not say why it is not used"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'DASHED = re.compile(rf"(?<![^\s(€$£])-{CURRENCY}?$")'
+new = 'DASHED = re.compile(rf"(?<![^\s(€$£])-(?: ?{CURRENCY})? ?$")'
+tests = ["tests/test_printed_places.py"]
+note = "a dash that may separate subtracts in silence"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if sign and read - {None, sign == "-"}:'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a typed sign goes against a certain one"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'signs.append(sign == "-" if sign else True in read)'
+new = 'signs.append(True in read)'
+tests = ["tests/test_printed_places.py"]
+note = "the typed sign is dropped"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if found.signed_parts and p[:1] in ("+", "-") else'
+new = 'if p[:1] in ("+", "-") else'
+tests = ["tests/test_printed_places.py"]
+note = "a sign typed on a part that has none is dropped"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if any(sign and f.place == TREASURY'
+new = 'if any(False and f.place == TREASURY'
+tests = ["tests/test_printed_places.py"]
+note = "a sign typed on a treasury part is dropped"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if _only_negative(figure, quotes, marks):  # read as negative'
+new = 'if False:  # read as negative'
+tests = ["tests/test_printed_review.py"]
+note = "a figure read as negative is warned too"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'return any(LOOSE[0].search(folded[:start]) or'
+new = 'return any(False or'
+tests = ["tests/test_printed_review.py"]
+note = "a spaced dash is not warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'or LOOSE[1].match(folded, end)'
+new = 'or False'
+tests = ["tests/test_printed_review.py"]
+note = "a minus behind the figure is not warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'or (BRACKETED[0].search(folded[:start]) and BRACKETED[1].match(folded, end))'
+new = 'or False'
+tests = ["tests/test_printed_review.py"]
+note = "brackets with a unit are not warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if not (found.signed_parts or negative or zero or effect == "absent"):'
+new = 'if not (found.signed_parts or zero or effect == "absent"):'
+tests = ["tests/test_printed_review.py"]
+note = "a figure recorded as negative is warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if unread and report is not None:'
+new = 'if False:'
+tests = ["tests/test_printed_review.py"]
+note = "the warning of the minus is lost"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/cli.py"
+old = 'warnings = [*warnings, minus]'
+new = 'pass'
+tests = ["tests/test_printed_review.py"]
+note = "the command drops the warning of the minus"
 
 [[mutation]]
 task = "fin-8"
@@ -47898,18 +47994,124 @@ note = "a place with no amount stands on a passage of its page"
 [[mutation]]
 task = "bank-3"
 file = "src/valor/report.py"
-old = '''typed += f" ({places[p['place']]})" if places and p.get("place") else ""'''
-new = '''typed += f" ({p['place']})" if places and p.get("place") else ""'''
+old = '''typed += f" ({f'{REFUND}, ' if less else ''}{places[p['place']]})"'''
+new = '''typed += f" ({p['place']})"'''
 tests = ["tests/test_bank_records.py"]
 note = "the table says a place in Spanish, never its name in the code"
 
 [[mutation]]
 task = "bank-3"
 file = "src/valor/report.py"
-old = 'value = f"{AT_LEAST} {value}"'
+old = 'value = f"{bound_of(entry)} {value}"'
 new = 'value = f"{value}"'
 tests = ["tests/test_bank_records.py"]
 note = "a sum with an amount missing is a floor"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/printed.py"
+old = 'return AT_LEAST if unquantified_places(entry) else None'
+new = 'return None'
+tests = ["tests/test_bank_records.py"]
+note = "a sum with an amount missing is a floor"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/references.py"
+old = '''text = f"{cell['bound']} {text}"'''
+new = 'text = text'
+tests = ["tests/test_bank_records.py"]
+note = "the words are part of the reference"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/notecheck.py"
+old = 'if bound := cell.get("bound"):'
+new = 'if bound := None:'
+tests = ["tests/test_bank_records.py"]
+note = "an anchor without its words is refused"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/printed.py"
+old = 'if found.magnitudes:  # a refund of a charge is -<figure>'
+new = 'if False:  # a refund of a charge is -<figure>'
+tests = ["tests/test_bank_records.py"]
+note = "a refund is typed with a minus"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/printed.py"
+old = '''signs = [sign == "-" for _, sign in given_parts]
+                total'''
+new = '''signs = [False for _ in given_parts]
+                total'''
+tests = ["tests/test_bank_records.py"]
+note = "a refund is subtracted"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/printed.py"
+old = 'or (found.magnitudes and any(signs)))'
+new = 'or False)'
+tests = ["tests/test_bank_records.py"]
+note = "charges never end below zero"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/printed.py"
+old = 'if len(set(signs)) > 1 and not any(sign == "-" for _, sign in given_parts):'
+new = 'if False:'
+tests = ["tests/test_bank_records.py"]
+note = "parts printed both ways ask for a look"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/printed.py"
+old = 'amount = -typed * scale if part.get("subtracted") else typed * scale'
+new = 'amount = typed * scale'
+tests = ["tests/test_bank_records.py"]
+note = "the amount of a place is net of its refunds"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/report.py"
+old = '''typed += f" ({f'{REFUND}, ' if less else ''}{places[p['place']]})"'''
+new = '''typed += f" ({places[p['place']]})"'''
+tests = ["tests/test_bank_records.py"]
+note = "a refund reads as one"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/breaks.py"
+old = 'if year >= b.first_fiscal_year and before < b.adopted_year:'
+new = 'if year >= b.first_fiscal_year:'
+tests = ["tests/test_bank_records.py"]
+note = "only the row that crosses the change"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/breaks.py"
+old = '"efficiency_printed": ("ifrs17", "ifrs18")}'
+new = '"efficiency_printed": ("ifrs17",)}'
+tests = ["tests/test_bank_records.py"]
+note = "IFRS 18 changes the lines of the efficiency"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/printed.py"
+old = 'return False if set(years) <= held.keys() else None'
+new = 'return False'
+tests = ["tests/test_bank_records.py"]
+note = "an insurer not answered is not known"
+
+[[mutation]]
+task = "bank-3b"
+file = "src/valor/printed.py"
+old = 'if inside is False:'
+new = 'if False:'
+tests = ["tests/test_bank_records.py"]
+note = "no insurer, no note of IFRS 17"
 
 [[mutation]]
 task = "fin-3"
@@ -48082,8 +48284,8 @@ note = "a company named a bank by mistake is not told how to undo it"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'found[key] = str(values.pop()) if len(values) == 1 else CONFLICT'
-new = 'found[key] = str(max(values))'
+old = 'return str(finest) if all(same_value(v, finest) for v in numbers) else CONFLICT'
+new = 'return str(finest)'
 tests = ["tests/test_bank_tags.py"]
 note = "two figures of one tag count as none"
 
@@ -48098,8 +48300,8 @@ note = "only the currency of the report"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'values = by_end[max(by_end)]'
-new = 'values = by_end[min(by_end)]'
+old = 'end = max(by_end)'
+new = 'end = min(by_end)'
 tests = ["tests/test_bank_tags.py"]
 note = "the latest close of the year"
 
@@ -48122,8 +48324,8 @@ note = "a figure a twin disputes counts as none"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/esef/pipeline.py"
-old = 'for c in chosen.values() for d in c.disagreements})} if bank_tags else {}),'
-new = 'for c in chosen.values() for d in ()})} if bank_tags else {}),'
+old = 'for c in chosen.values() for d in c.disagreements}), strict=True)) if bank_tags else {}),'
+new = 'for c in chosen.values() for d in ()}), strict=True)) if bank_tags else {}),'
 tests = ["tests/test_bank_tags.py"]
 note = "the fetch says what the twins dispute"
 
@@ -48464,3 +48666,75 @@ old = '''inside >= costs.value > 0:'''
 new = '''inside < 0:'''
 tests = ["tests/test_bank_traps.py"]
 note = 'levies over the costs give no negative ratio'
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'f.start and f.start.isoformat()'
+new = '(f.start and f.start.isoformat()) or ""'
+tests = ["tests/test_bank_tags.py"]
+note = "the dispute of a balance has no start"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = '"loans": ("LoansAndAdvancesToCustomers", "LoansAndAdvancesToCustomersAtAmortisedCost"),'
+new = '"loans": ("LoansAndAdvancesToCustomers",),'
+tests = ["tests/test_bank_tags.py"]
+note = "the second tag of loans"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = '"held_for_sale": (HELD_FOR_SALE,),'
+new = '"held_for_sale": (),'
+tests = ["tests/test_bank_tags.py"]
+note = "the assets held for sale are kept"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = '"depreciation": ("DepreciationAndAmortisationExpense",),'
+new = '"depreciation": ("DepreciationAndAmortisationExpense", "AmortisationExpense"),'
+tests = ["tests/test_bank_tags.py"]
+note = "amortisation alone is no depreciation"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if key not in found or end >= found[key][0]:'
+new = 'if True:'
+tests = ["tests/test_bank_tags.py"]
+note = "a mid-year balance never takes the place of the close"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if key not in found or end >= found[key][0]:'
+new = 'if key not in found or end > found[key][0]:'
+tests = ["tests/test_bank_tags.py"]
+note = "a later report restates the same date"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = '(year, FIGURE[concept])'
+new = '(year, concept)'
+tests = ["tests/test_bank_tags.py"]
+note = "a newer report drops the other tags of the figure"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'finest = min(numbers, key=unit_of)'
+new = 'finest = max(numbers, key=unit_of)'
+tests = ["tests/test_bank_tags.py"]
+note = "the finest rounding stays"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'for c, (day, value) in tags.items() if day == end})'
+new = 'for c, (day, value) in tags.items()})'
+tests = ["tests/test_bank_tags.py"]
+note = "within a report only the latest date"
