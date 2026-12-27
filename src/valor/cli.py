@@ -1752,7 +1752,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     main_entry = _entry(ctx, company)
     kind = kind_in(company)
     if kind.candidate:  # nothing is written until a person has said what the company is
-        raise CliError("kind_undecided", kind_candidate_sentence(kind.evidence))
+        raise CliError("kind_undecided", kind_candidate_sentence(kind.evidence, kind.candidate))
     kept_params = _kept_params(args, company)
     interim = _facts(ctx, company, interim=True)
     peers, not_covered = _peers(ctx, company, args.peers)

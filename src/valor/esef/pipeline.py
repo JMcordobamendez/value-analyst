@@ -196,14 +196,17 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
                               f"read ({', '.join(sorted(set(scan.values()))) or 'none'})")
     window = sorted(chosen)[-years:]
     latest = chosen[window[-1]].report.facts
-    financial = financial_kind(latest)
-    if financial is not None:
-        raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
-                         "and insurers are out of scope in phase 1")
     company_id = f"lei:{lei}"
     before = store.company(company_id)
     kept = before.detail.get("sources") if before is not None and before.detail else None
     stored = realestate.kind_in(before) if before is not None else None
+    # What a person answers, now or in an earlier fetch, lets in the financial company the tags show: it waits
+    # as a candidate of that kind, and of no other.
+    asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)
+    financial = financial_kind(latest)
+    if financial is not None and financial[0] != asked:
+        raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
+                         "and insurers are out of scope in phase 1")
     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
                                (fetched_on or date.today()).isoformat())
     # The kind the rule gave before and gives no more, or a candidate that went without an answer: asked by
@@ -319,7 +322,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
         notes.append(kind_changed_sentence(None if open_before else moved.kind, moved.evidence,
                                            None if open_now else kind.kind, kind.evidence))
     if kind.candidate is not None:
-        notes.append(kind_candidate_sentence(kind.evidence))
+        notes.append(kind_candidate_sentence(kind.evidence, kind.candidate))
     reports = {str(chosen[end].report.fiscal_year): {
         "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
         "country": chosen[end].row.country, "twins": chosen[end].twins,

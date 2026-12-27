@@ -18,6 +18,8 @@ BANK, INSURER = "bank", "insurer"
 FINANCIAL = (BANK, INSURER)
 # No command is answered one of these yet. The plan that opens a kind takes it out; a test empties the set.
 NOT_READY: frozenset[str] = frozenset({BANK, INSURER})
+# ``--kind`` also takes these, and answers ``kind_not_ready``: no plan opens them (spec of insurers, A).
+LATER_INSURERS = ("reinsurer", "composite")
 
 # The groups the printed measures are recorded and asked by, as (id, what section 11 calls it). The id of the
 # question of a group is its place here, so a list only ever grows at its end.

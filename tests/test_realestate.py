@@ -227,7 +227,10 @@ def test_the_answer_of_the_options_of_fetch(args, expected):
     (("auto", "developer", None), "kind_refused"),
     (("property_owner", "property_owner", "r"), "kind_refused"),
     (("developer", "developer", "r"), "kind_refused"),
-    (("bank", None, "r"), "kind_refused"),
+    (("bank", None, "r"), "kind_not_ready"),
+    (("insurer", None, "r"), "kind_not_ready"),
+    (("bank", "developer", "r"), "kind_refused"),
+    (("bank", None, ""), "usage"),
     (("property_owner", "insurer", "r"), "kind_refused")])
 def test_an_answer_that_cannot_be_taken(args, code):
     with pytest.raises(KindError) as caught:
