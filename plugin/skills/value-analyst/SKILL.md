@@ -91,9 +91,11 @@ Each step names the command it runs; the fields and codes written after a comman
    - Once Josemi has chosen an SEC registrant, run `valor find <TICKER>` of the chosen one: with three
      candidates or fewer, `candidates[].in_scope` comes. If it is false, or `fetch` answers
      `out_of_scope` (exit code 3), stop and say why: funds, US property companies, US banks and US insurers
-     are out of scope, and `--kind general` never lifts it.
+     are out of scope, and no `--kind` lifts it.
    - For an ESEF filer `fetch` reads this in the company's own statements. One with bank or insurance elements
-     answers `out_of_scope` until it is named: do not stop there, step 2 says how to name it.
+     answers `out_of_scope` until it is named: do not stop there, step 2 says how to name it. There `--kind` helps
+     with a bank, an insurer and a property company (and `--kind general` where the message offers it, for a small
+     insurance activity). Never use it to force another company through.
 2. **Fetch twelve years.** `valor fetch <TICKER> --years 12` for an SEC registrant. For an ESEF filer
    `valor fetch <LEI> --years 12 --ticker <exchange ticker>` the first time (by its LEI or by one of its
    ISINs; `--ticker` names the company in the report, `--isin` records the ISIN of the share and GLEIF
@@ -154,6 +156,10 @@ Each step names the command it runs; the fields and codes written after a comman
    its accents. The values are `property_owner` and `developer`; `--also none` says there is one business
    only, and `--kind general` an ordinary company. The same options correct a kind the rule got wrong,
    `valor fetch <LEI> --kind auto` hands it back to the rule, and `kind_refused` says the pair makes no kind.
+   To `--kind bank`, `--kind insurer`, `--kind reinsurer` or `--kind composite`, `kind_not_ready` means stop and tell Josemi: never
+   answer `--kind general` instead. With banks and insurers open it still answers a bank with insurance inside
+   (above 3 % of assets), one that lives on fees (loans under 40 % of assets, or net interest under half of gross
+   income), a life or composite insurer and a reinsurer. After `--kind developer`,
    `kind_not_ready` is a developer that lets no property: tell Josemi before going on with it as an ordinary
    company (to go on: `valor fetch <LEI> --kind general --kind-reason "<pasaje y página>"`). Until a candidate
    is answered, `valor report-tables` stops with `kind_undecided`. When `kind.kind` or `kind.also` is
@@ -162,8 +168,10 @@ Each step names the command it runs; the fields and codes written after a comman
    is answered and those files are read.
 
    **A bank or an insurer.** The first `valor fetch` answers `out_of_scope` (exit code 3), stores nothing and
-   names which it is. For a lender read `references/bank.md` now, for an insurer `references/insurer.md`, and
-   name it as the step 2 of that guide says: `valor fetch <LEI> --kind bank --kind-reason "<pasaje y página>"`, or
+   names which it is. When it names a bank and the company does not live on lending (a holding, a group with a
+   bank inside), stop and tell Josemi. For a lender read `references/bank.md` now, for an insurer `references/insurer.md`, and
+   name it as the step 2 of that guide says, with its ticker:
+   `valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind bank --kind-reason "<pasaje y página>"`, or
    `valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind insurer --kind-reason "<pasaje y página>"`.
    Read `references/printed-measures.md` too.
 
@@ -349,25 +357,30 @@ Each step names the command it runs; the fields and codes written after a comman
      price: the quote stays null and the price-dependent figures are «no lo sé».
    - Any other value: stop and tell Josemi.
 
+   An ESEF company fetched without a ticker makes `valor quote` answer `no_ticker`. Fetch it again with
+   `valor fetch <LEI> --years 12 --ticker <exchange ticker>`, then ask `valor quote <TICKER>` again.
+
    Alpha Vantage gives only US symbols: for an ESEF filer expect `single_source` or `unavailable`, so the
    price comes from Josemi, in the currency of its home exchange (`--currency EUR`, `GBP`; never pence), or
    there is none.
 
    Then `valor fx <CCY>...` (every reporting currency of the company and of its peers: USD, EUR,
-   GBP; read `currencies`), and fetch
-   three to five competitors chosen with a stated reason (`valor fetch <PEER> --years 12` each). Finally
+   GBP; read `currencies`).
+   A bank, an insurer and a property company are not compared yet, so fetch no competitor of theirs: run
+   `valor report-tables <TICKER> --run "<run file>"` without `--peers`, and no `valor compare` (both answer
+   `kind_not_comparable`). Still name three to five competitors and why, and write section 8 from quoted
+   passages of their reports, with no figure of theirs from the engine; delete the `compare` marker.
+
+   For an ordinary company fetch three to five competitors chosen with a stated reason
+   (`valor fetch <PEER> --years 12` each). Choose no bank and no insurer: its `fetch` answers `out_of_scope`.
+   Also, do not give a property company to `valor report-tables` as one of `--peers`: one is enough for the command to
+   refuse them all. Finally
    `valor report-tables <TICKER> --peers <PEER>... --run "<run file>"` (with the window of step 4). Read
    `order`, `tables` and `latest_note`; the overrides of the peers' figures enter `judgements.overrides` with
    their `company`: the interrogation asks about them too. It already carries Graham and the peers' table;
    look at them first-hand: `valor graham <TICKER>` (`criteria`, `passed` out of `of`; the criteria it
    cannot cover are «no lo sé») and `valor compare <TICKER> <PEER>...` (`rows`; a peer in `not_covered` has no
    data: say so and replace it).
-   A bank, an insurer and a property company are not compared yet: run
-   `valor report-tables <TICKER> --run "<run file>"` without `--peers`, and no `valor compare` (both answer
-   `kind_not_comparable`). Still name three to five competitors and why, and write section 8 from quoted
-   passages of their reports, with no figure of theirs from the engine; delete the `compare` marker. For an
-   ordinary company, do not give a property company to `valor report-tables` as one of `--peers`, nor a bank or
-   an insurer: one is enough for the command to refuse them all.
    - **A group with parts of their own.** If the company is an ordinary one and owns a listed subsidiary,
      a listed stake, an appraised property or a stake at fair value, follow `references/sum-of-parts.md`
      before step 7: the answer about lenders first, then each part with `valor group-part`, or nothing and

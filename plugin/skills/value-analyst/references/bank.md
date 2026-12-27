@@ -20,7 +20,7 @@ Words used below:
 
 ## Step 2: naming it
 
-A lender is answered with `valor fetch <LEI> --kind bank --kind-reason "<pasaje y página>"`, the reason in Spanish.
+A lender is answered with `valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind bank --kind-reason "<pasaje y página>"`, the reason in Spanish.
 It is stored as a candidate. Recording and document commands work. `valor metrics` and every other figure command stop
 with `bank_check_pending`, which names what is missing. Four things must be there, and none is ever taken as zero:
 
@@ -252,7 +252,9 @@ differ: keep the page and say both.
 
 Two banks' printed ROTE, efficiency, bad-loan ratio or LCR when their definitions or bases differ. Capital under
 transitional rules with capital under full ones. Risk-weighted assets or CET1 across 2024 and 2025: the rules changed
-(CRR3). Totals across a merger or a sale: record it with `valor basis-reading`, event `perimeter`.
+(CRR3). Totals across a merger or a sale: record it, `--name` being the other company or business as the quotation names it:
+
+    valor basis-reading <company> perimeter --first-year <FY> --name "<other>" --document <id> --section "<section>" --quote "<text>" --reason "<text>"
 
 ## Said in the prose with a passage, not measured
 

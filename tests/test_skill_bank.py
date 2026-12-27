@@ -154,3 +154,52 @@ def test_the_pieces_hold_the_tables_and_the_two_judgements_of_a_bank():
                   "### De qué vive: el margen y los tipos", "### Los créditos: qué puede salir mal",
                   "### Los depósitos y la liquidez", "### El capital y lo que llega al accionista"):
         assert words in pieces, words
+
+
+FETCH = 'valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind {} --kind-reason "<pasaje y página>"'
+
+
+def test_a_bank_and_an_insurer_are_named_with_their_ticker():
+    """Without ``--ticker`` the company is stored with none and ``valor quote`` answers ``no_ticker``."""
+    step = flat(SKILL / "SKILL.md", "2. **Fetch twelve years.**", "3. **Resolve the gaps.**")
+    for kind, after in (("bank", "## The documents"), ("insurer", "## Before the tables")):
+        said = flat(SKILL / "references" / f"{kind}.md", "## Step 2: naming it", after)
+        assert FETCH.format(kind) in step and FETCH.format(kind) in said, kind
+    five = flat(SKILL / "SKILL.md", "5. **The figures.**", "6. **The qualitative part.**")
+    assert "makes `valor quote` answer `no_ticker`. Fetch it again with `valor fetch <LEI> --years 12 " \
+        "--ticker <exchange ticker>`" in five
+
+
+def test_a_bank_inside_another_business_stops_and_kind_not_ready_is_never_answered_general():
+    step = flat(SKILL / "SKILL.md", "2. **Fetch twelve years.**", "3. **Resolve the gaps.**")
+    assert ("the company does not live on lending (a holding, a group with a bank inside), stop and tell "
+            "Josemi") in step
+    assert "`kind_not_ready` means stop and tell Josemi: never answer `--kind general` instead" in step
+    for case in ("a bank with insurance inside", "one that lives on fees", "a life or composite insurer",
+                 "a reinsurer"):
+        assert case in step, case
+
+
+def test_nobody_is_fetched_as_a_competitor_before_it_is_said_who_is_not_compared():
+    five = flat(SKILL / "SKILL.md", "5. **The figures.**", "6. **The qualitative part.**")
+    assert five.index("are not compared yet, so fetch no competitor") < five.index("valor fetch <PEER>")
+    assert "Choose no bank and no insurer: its `fetch` answers `out_of_scope`" in five
+
+
+def test_the_reading_of_a_perimeter_is_given_whole():
+    assert ('valor basis-reading <company> perimeter --first-year <FY> --name "<other>" --document <id> '
+            '--section "<section>" --quote "<text>" --reason "<text>"') in flat(GUIDE)
+
+
+def test_what_the_kind_option_lifts_is_said_as_the_program_says_it():
+    step = flat(SKILL / "SKILL.md", "1. **Resolve the company.**", "2. **Fetch twelve years.**")
+    assert "are out of scope, and no `--kind` lifts it" in step
+    assert "`--kind` helps with a bank, an insurer and a property company" in step
+    assert "Never use it to force another company through" in step
+
+
+def test_the_guide_of_the_pdfs_names_the_two_commands_of_a_recorded_document():
+    said = flat(SKILL / "references" / "pdf.md", "## 2. Get the PDF", "## 3. Find the statements")
+    for words in ("valor register-print <address>", "valor pdf-mark <pdf> parent", "valor pdf-mark <pdf> replaced",
+                  "`to_record_again`"):
+        assert words in said, words

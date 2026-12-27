@@ -8,8 +8,8 @@ reach the shareholder.
 ## Step 2: naming it
 
 Read in the latest annual report what the company insures and by which model it measures its contracts. A non-life
-insurer under the premium allocation approach is answered `valor fetch <LEI> --kind insurer --kind-reason "…"`, the
-reason in Spanish. A reinsurer, or one
+insurer under the premium allocation approach is answered
+`valor fetch <LEI> --years 12 --ticker <exchange ticker> --kind insurer --kind-reason "<pasaje y página>"`, the reason in Spanish. A reinsurer, or one
 that also writes life, is `--kind reinsurer` or `--kind composite`, which answer `kind_not_ready`: tell Josemi and stop.
 A group that only has a small insurance arm of its own is not an insurer: `--kind general`, with its reason.
 `kind_refused` with `insurer_with_bank` is a bank too: say why and stop. `no_ifrs17_report` is a company with no report
