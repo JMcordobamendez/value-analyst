@@ -48254,7 +48254,7 @@ note = "the complaints of a damaged file break the JSON answer"
 
 [[mutation]]
 task = "img-1"
-file = "src/valor/imagereturn.py"
+file = "src/valor/imagefolder.py"
 old = "or {p.name for p in folder.iterdir()} - {TABLE, RETURNED}:"
 new = "or False:"
 tests = ["tests/test_image_return.py"]
@@ -48334,7 +48334,7 @@ note = "one of two rows of the same name is taken"
 
 [[mutation]]
 task = "img-2"
-file = "src/valor/imagereturn.py"
+file = "src/valor/imagefolder.py"
 old = "for kind in (\"pixels\", \"picture\")]"
 new = "for kind in ()]"
 tests = ["tests/test_image_return.py"]
@@ -48566,7 +48566,7 @@ note = "every reading has the same fingerprint"
 
 [[mutation]]
 task = "img-2"
-file = "src/valor/imagereturn.py"
+file = "src/valor/imagefolder.py"
 old = "MODELS = (\"sonnet\", \"opus\")"
 new = "MODELS = (\"sonnet\", \"opus\", \"fable\")"
 tests = ["tests/test_image_return.py"]
@@ -48574,7 +48574,7 @@ note = "a third model reads"
 
 [[mutation]]
 task = "img-2"
-file = "src/valor/imagereturn.py"
+file = "src/valor/imagefolder.py"
 old = "if hashlib.sha256(png).hexdigest() != record[\"png_sha256\"]:"
 new = "if False:"
 tests = ["tests/test_image_return.py"]
@@ -49547,6 +49547,102 @@ old = 'one is None or one.accounting_standard != "ifrs-full" or "insurance_tags"
 new = 'True'
 tests = ["tests/test_cuts.py"]
 note = "a company stored with no figure of insurance is analysed"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if any(word in name for name in said):"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "the topped-up figure is recorded as the plain yield"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if measure.unit == \"money\" and want.anchor is None:"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "an amount with no anchor is recorded"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if _refused(store, company_id, taken):"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "a second try after two readings differed"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "\"(pixels_sha256 = ? OR picture_sha256 = ?)\""
+new = "\"(pixels_sha256 = ? AND picture_sha256 = ?)\""
+tests = ["tests/test_image_measure.py"]
+note = "a picture shown otherwise gets a second try"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if {one.model, two.model} != set(MODELS):"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "one model reads twice"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if words & label_words(said):"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "a figure printed as text is read from the picture"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if measure.unit == \"fraction\" and imageread.figure(text).negative:"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "a negative percentage is recorded as a yield"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "            target.unlink(missing_ok=True)"
+new = "            pass"
+tests = ["tests/test_image_measure.py"]
+note = "a refused record leaves its picture in the data folder"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "said = printed._qualified(found, kind, qualifiers or {})"
+new = "said = {}"
+tests = ["tests/test_image_measure.py"]
+note = "a bank records a picture without its perimeter"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "fiscal_year=fiscal_year, close=close,"
+new = "fiscal_year=fiscal_year, close=date(fiscal_year, 6, 30),"
+tests = ["tests/test_image_measure.py"]
+note = "the close is not the one of the accounts"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "    imagecheck.check_blocks((one, two), want)\n"
+new = ""
+tests = ["tests/test_image_measure.py"]
+note = "a sum that leaves out a part of the table records"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "and outcome[\"returned_sha256\"] == hashlib.sha256(data).hexdigest())"
+new = "and True)"
+tests = ["tests/test_image_measure.py"]
+note = "an answer edited by hand is recorded"
 
 [[mutation]]
 task = "cuts"

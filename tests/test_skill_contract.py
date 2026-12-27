@@ -630,7 +630,12 @@ def test_the_errors_of_printed_measure_are_the_codes_the_command_can_give():
     from valor.printed import TRANSLATED
 
     raised = set(re.findall(r'PrintedMeasureError\(\s*"([a-z_]+)"', module_text("printed.py")))
-    given = raised | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
+    # a figure read in a picture: the codes of its gates (two chosen by a variable), of a reader's folder
+    # that is no longer as the engine left it, and of a page or a PDF that cannot be read
+    picture = {c for m in ("imagemeasure.py", "imagecheck.py", "imageread.py", "imagefolder.py")
+               for c in re.findall(r'ImageError\(\s*"([a-z_]+)"', module_text(m))}
+    picture |= {"image_cell_not_percent", "image_cell_not_amount", "page_out_of_range", "pdf_unreadable"}
+    given = raised | picture | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
     assert set(CONTRACT["commands"]["printed-measure"]["errors"]) == given
 
 

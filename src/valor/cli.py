@@ -47,6 +47,7 @@ from valor.ffochecks import entry_warnings
 from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.identifiers import is_isin, is_lei
+from valor.imagemeasure import add_image_measure
 from valor.imagereturn import save_return
 from valor.imagetable import ImageError, page_pictures, scratch
 from valor.interrogation import (
@@ -1272,11 +1273,22 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
                  '[--basis nta|nrv|ndv|assets_less_debt --appraiser "<name>"] [--holders parent|all] '
                  '[--later "<N>@<page>" --later-quote "<text>" --later-page <N> --later-until <year>] '
                  '[--currency <code>] [--url <address> [--published YYYY-MM-DD]]; '
+                 'a figure read in a picture: --readings <folder> <folder> --cell "<row>|<column>" '
+                 '[--sum-row|--sum-column|--ratio "<check>"] [--anchor "<row>|<column>=<line>"] in place '
+                 'of --quote; '
                  'or: valor printed-measure <company> remove <id>')
 # the options of the command that are arguments of ``add_printed_measure`` under the same name
 PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "at_most", "scale", "page", "effect", "currency",
                    "reason", "definition", "definition_page", "basis", "appraiser", "holders", "later",
                    "later_quote", "later_page", "later_until", "negative", "absent")
+
+# the options of ``printed-measure`` that only a figure read in a picture takes
+IMAGE_OPTIONS = ("readings", "cell", "sum_row", "sum_column", "ratio", "anchor")
+IMAGE_SHARED = ("measure", "fiscal_year", "value", "scale", "page", "currency", "reason", "definition",
+                "definition_page")
+# what a figure read in a picture cannot take
+NOT_OF_AN_IMAGE = ("at_most", "effect", "basis", "appraiser", "holders", "later", "later_quote",
+                   "later_page", "later_until", "negative", "absent")
 
 
 def cmd_image_table(config: Config, args: argparse.Namespace) -> None:
@@ -1320,8 +1332,14 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
             _emit({**removed.as_entry(), "removed_at": removed.removed_at,
                    "next": "removed; the next `valor metrics` or `valor report-tables` no longer uses it"})
             return
-        needed = (args.measure, args.fiscal_year, args.pdf, args.quote, args.reason)
-        if len(rest) != 1 or any(v is None for v in needed):
+        image = [getattr(args, name) for name in IMAGE_OPTIONS]
+        read = args.readings is not None
+        # a figure of a picture has --readings and --cell in place of --quote, and none of what only the
+        # text gives
+        refused = [args.quote, args.part, *(given[n] for n in NOT_OF_AN_IMAGE)] if read else image
+        needed = (args.measure, args.fiscal_year, args.pdf, args.reason,
+                  args.cell if read else args.quote)
+        if len(rest) != 1 or any(v is None for v in needed) or any(v is not None for v in refused):
             raise CliError("usage", PRINTED_USAGE)
         company = _resolve_stored(ctx, rest[0])
         today = market.now().astimezone(market.EXCHANGE_TZ).date()
@@ -1333,14 +1351,26 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
             currency = other.currency or currency  # the analysis reads the other source: its currency
         report: dict[str, str] = {}
         kind = kind_in(company)
-        created = add_printed_measure(
-            ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
-            parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
-            basis_events=detail.get("basis_events", ()), url=url, published=published,
-            own_companies=[other.company_id] if other is not None else [],
-            folder=ctx.config.docs_dir / "pdf", report=report,
-            kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)
-    except PrintedMeasureError as exc:
+        if read:
+            created = add_image_measure(
+                ctx.store, company_id=company.company_id, pdf=Path(args.pdf), facts=_facts(ctx, company),
+                today=today, reporting_currency=currency, basis_events=detail.get("basis_events", ()),
+                url=url, published=published, folder=ctx.config.docs_dir / "pdf",
+                own_companies=[other.company_id] if other is not None else [],
+                report=report, data_dir=ctx.config.data_dir, readings=[Path(p) for p in args.readings],
+                cell=args.cell, sum_rows=args.sum_row or (), sum_columns=args.sum_column or (),
+                ratios=args.ratio or (), anchor=args.anchor, qualifiers=answers,
+                kind=kinds.record_kind(kind.kind, kind.candidate),
+                **{n: given[n] for n in IMAGE_SHARED})
+        else:
+            created = add_printed_measure(
+                ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
+                parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
+                basis_events=detail.get("basis_events", ()), url=url, published=published,
+                own_companies=[other.company_id] if other is not None else [],
+                folder=ctx.config.docs_dir / "pdf", report=report,
+                kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)
+    except (PrintedMeasureError, ImageError, TextError) as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
     g = Grid(_facts(ctx, company), raw=detail.get("real_estate"))
@@ -2887,6 +2917,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--later-until", type=int, help="the year it now falls due")
     s.add_argument("--url", help="the address the PDF came from (http or https): stored with its text")
     s.add_argument("--published", help="the date the report was published, YYYY-MM-DD (with --url)")
+    s.add_argument("--readings", nargs=2, help="the folders of the two blind readers of a picture, in place "
+                                               "of --quote")
+    s.add_argument("--cell", help="'<row label>|<column heading>' of the figure in the picture")
+    s.add_argument("--sum-row", action="append", help="'<column>; <column> = <column>' of the figure's row")
+    s.add_argument("--sum-column", action="append", help="'<row>; <row> = <row>' of the figure's column")
+    s.add_argument("--ratio", action="append", help="'<row> / <row>' of the figure's column")
+    s.add_argument("--anchor", help="'<row>|<column>=<chart line>': a cell that is a tagged figure of the "
+                                    "year")
     s.set_defaults(func=cmd_printed_measure)
     s = sub.add_parser("image-table", help="list the pictures of a page, or cut one for a blind reader")
     s.add_argument("pdf", help="the filed document")
