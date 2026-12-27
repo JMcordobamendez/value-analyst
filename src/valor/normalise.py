@@ -9,7 +9,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from valor.chart import Candidate, Chart, ChartLine, Mapping
+from valor.chart import RENTS_NOTE, Candidate, Chart, ChartLine, Mapping
 from valor.interim import (
     CURRENCY_UNIT,
     ambiguous_gap,
@@ -26,6 +26,7 @@ from valor.model import (
     NOTE_ONLY,
     OTHER_CURRENCY,
     PAID_AS_RECEIPT,
+    RENTS_AND_SALES_APART,
     SPLIT_ADJUSTMENT_UNKNOWN,
     Fact,
     Flag,
@@ -499,6 +500,11 @@ def _figure(
     )
     own = end in labels.own
     if selection is None:
+        rents = {c.concept for c in candidates if c.note == RENTS_NOTE}
+        if any(e["concept"] in rents and e["why"].startswith("gate:") and Decimal(e["value"]) != 0
+               for e in left_out):  # rents and sales tagged apart: their sum is in no tag
+            return Fact(**base, status=Status.MISSING, reason=RENTS_AND_SALES_APART,
+                        detail={"shadowed": left_out})
         for o in removed:  # the concept is reported but nothing maps it any more
             if _observations(index, Candidate(o.key), end, line, unit):
                 return Fact(**base, status=Status.MISSING, reason=NO_MAPPING,
@@ -538,6 +544,8 @@ def _figure(
     per_unit = line.unit in ("shares", "per_share")
     if cand.judgement:
         flags.append(Flag.JUDGEMENT)
+    if cand.note:
+        detail["candidate_note"] = cand.note
     if cand.concept in override_for:
         detail["override_id"] = override_for[cand.concept].id
         detail["override_semantic"] = override_for[cand.concept].semantic

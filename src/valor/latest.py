@@ -18,7 +18,7 @@ from typing import Any
 
 from valor.analysis import AnalysisError, xbrl_lag_warnings
 from valor.calc import Grid, NotMeaningful, Val, assumed_zero, calc, div, from_fact, missing
-from valor.chart import Chart, Mapping
+from valor.chart import RENTS_NOTE, Chart, Mapping
 from valor.debtsigns import (
     CARRIED_KEY,
     DETAIL_KEY,
@@ -143,6 +143,8 @@ def _basis_difference(a: Fact, b: Fact) -> str | None:
     (and a derived one no component concepts) to compare: where either piece is a PDF figure the line is
     the same by construction, and what still has to agree is the unit (the currency) and, in
     ``ltm_line``, the basis events."""
+    if len({(f.detail or {}).get("candidate_note") == RENTS_NOTE for f in (a, b)}) > 1:
+        return "rents"  # one piece is the rents and another the revenue of the report
     pdf = Source.PDF in (a.source, b.source)
     if not pdf and a.concept != b.concept:
         return f"concept:{a.concept}!={b.concept}"

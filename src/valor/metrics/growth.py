@@ -7,11 +7,13 @@ from dataclasses import replace
 from decimal import Decimal
 
 from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
+from valor.chart import RENTS_NOTE
 from valor.metrics.windows import ALL_NOT_MEANINGFUL, _no_years, trim_history
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 
 Series = Callable[[Grid, int], Val]
 MIN_VALUES = 3  # for a standard deviation
+ACROSS_RENTS = "rents_beside_revenue"
 
 
 def revenue(g: Grid, y: int) -> Val:
@@ -35,11 +37,19 @@ revenue.lines, ebit.lines = ("revenue",), ("ebit",)
 eps_diluted.lines, shares_diluted.lines = ("eps_diluted",), ("shares_diluted",)
 
 
+def _across(out: Val, *ends: Val) -> Val:
+    """``out`` says it compares rents with the revenue of another year, where a company changes of tag."""
+    if out.value is None or len({RENTS_NOTE in end.notes for end in ends}) < 2:
+        return out
+    return replace(out, notes=(*out.notes, ACROSS_RENTS))
+
+
 def yoy(g: Grid, y: int, series: Series, name: str) -> Val:
     if reason := g.crossed(y - 1, y, series.lines):
         return missing(f"{name}_yoy@{y}", reason)
-    return calc(f"{name}_yoy@{y}", lambda prior, current: div(current - prior, prior, f"{name}_prior"),
-                series(g, y - 1), series(g, y))
+    prior, current = series(g, y - 1), series(g, y)
+    return _across(calc(f"{name}_yoy@{y}", lambda old, new: div(new - old, old, f"{name}_prior"),
+                        prior, current), prior, current)
 
 
 def cagr(g: Grid, y: int, years: int, series: Series, name: str) -> Val:
@@ -56,7 +66,8 @@ def cagr(g: Grid, y: int, years: int, series: Series, name: str) -> Val:
 
     if reason := g.crossed(y - years, y, series.lines):
         return missing(f"{name}_cagr{years}@{y}", reason)
-    return calc(f"{name}_cagr{years}@{y}", rate, series(g, y - years), series(g, y))
+    first, last = series(g, y - years), series(g, y)
+    return _across(calc(f"{name}_cagr{years}@{y}", rate, first, last), first, last)
 
 
 def falling_years(g: Grid, years: Sequence[int], series: Series, name: str) -> Val:
@@ -75,7 +86,7 @@ def falling_years(g: Grid, years: Sequence[int], series: Series, name: str) -> V
     def count(*values: Decimal) -> Decimal:
         return Decimal(sum(later < earlier for earlier, later in zip(values, values[1:], strict=False)))
 
-    out = calc(name, count, *(v for _, v in pairs))
+    out = _across(calc(name, count, *(v for _, v in pairs)), *(v for _, v in pairs))
     return replace(out, detail={"years_used": used if out.value is not None else []})
 
 

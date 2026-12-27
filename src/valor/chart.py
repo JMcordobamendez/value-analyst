@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from typing import Any
 
@@ -47,6 +47,8 @@ class Candidate:
     # never used where any filing tags a better-ranked concept for the period, its gates ignore a zero,
     # and the flows of a year that do not tie with the net change in cash are not used (normalise).
     part: bool = False
+    # A code the figure says beside itself when this candidate gives it (``revenue_is_rents``).
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,7 @@ def _read(name: str) -> dict[str, Any]:
     return tomllib.loads(text)
 
 
+RENTS_NOTE = "revenue_is_rents"
 _LINE_KEYS = {"id", "statement", "kind", "unit", "label", "liquid", "client_funds"}
 _LINE_REQUIRED = ("id", "statement", "kind", "unit", "label")
 _CANDIDATE_KEYS = {"concept", "sign", "judgement", "unless_tagged", "tied", "part"}
@@ -229,6 +232,17 @@ def load_for(standard: str, chart: Chart | None = None) -> tuple[Chart, Mapping]
                          f"{', '.join(MAPPING_FILES)}")
     chart = chart or load_chart()
     return chart, load_mapping(MAPPING_FILES[standard], chart)
+
+
+def with_rents(mapping: Mapping) -> Mapping:
+    """The mapping of a property company: the rents as the last candidate of its revenue. A ``part``: any
+    better-ranked concept of any filing wins over it, and its gate ignores a zero of sales."""
+    found = mapping.options["rents_as_revenue"]
+    ranked = mapping.for_line(found["line"])
+    rents = Candidate(f"{mapping.taxonomy}:{found['concept']}", judgement=True,
+                      unless_tagged=(f"{mapping.taxonomy}:{found['unless_tagged']}",),
+                      rank=ranked[-1].rank + 1, part=True, note=RENTS_NOTE)
+    return replace(mapping, candidates={**mapping.candidates, found["line"]: (*ranked, rents)})
 
 
 def note_only_lines(mapping: Mapping, chart: Chart) -> frozenset[str]:

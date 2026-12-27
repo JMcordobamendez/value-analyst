@@ -48499,3 +48499,91 @@ old = 'args[position] = clean(os.environ if args[position] is None else args[pos
 new = 'pass'
 tests = ["tests/test_network_guard.py"]
 note = "an environment given by position is not cleaned"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/esef/pipeline.py"
+old = "if kinds.spec(kind.kind).rents_are_revenue:"
+new = "if False:"
+tests = ["tests/test_rental_income.py"]
+note = "a property company reads its rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/esef/pipeline.py"
+old = "if kinds.spec(kind.kind).rents_are_revenue:"
+new = "if True:"
+tests = ["tests/test_rental_income.py"]
+note = "no other company reads rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/chart.py"
+old = "unless_tagged=(f\"{mapping.taxonomy}:{found['unless_tagged']}\",),"
+new = "unless_tagged=(),"
+tests = ["tests/test_rental_income.py"]
+note = "sales beside the rents leave a gap"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/chart.py"
+old = "rank=ranked[-1].rank + 1, part=True, note=RENTS_NOTE)"
+new = "rank=ranked[-1].rank + 1, part=False, note=RENTS_NOTE)"
+tests = ["tests/test_rental_income.py"]
+note = "sales at zero are no sales"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/chart.py"
+old = "rank=ranked[-1].rank + 1, part=True, note=RENTS_NOTE)"
+new = "rank=0, part=True, note=RENTS_NOTE)"
+tests = ["tests/test_rental_income.py"]
+note = "the rents are the last resort"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/normalise.py"
+old = "if any(e[\"concept\"] in rents and e[\"why\"].startswith(\"gate:\") and Decimal(e[\"value\"]) != 0"
+new = "if any(e[\"concept\"] in rents and e[\"why\"].startswith(\"gate:\") and False"
+tests = ["tests/test_rental_income.py"]
+note = "the gap says that rents and sales are tagged apart"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/normalise.py"
+old = "        detail[\"candidate_note\"] = cand.note"
+new = "        pass"
+tests = ["tests/test_rental_income.py"]
+note = "the figure says it is the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/calc.py"
+old = "derived = (*derived, str(said))"
+new = "derived = derived"
+tests = ["tests/test_rental_income.py"]
+note = "the note reaches the figure"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "if out.value is None or len({RENTS_NOTE in end.notes for end in ends}) < 2:"
+new = "if True:"
+tests = ["tests/test_rental_income.py"]
+note = "a growth across the change of tag says it"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "if out.value is None or len({RENTS_NOTE in end.notes for end in ends}) < 2:"
+new = "if out.value is None:"
+tests = ["tests/test_rental_income.py"]
+note = "a growth of rents alone says nothing of a change"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/latest.py"
+old = "        return \"rents\"  # one piece"
+new = "        pass  # one piece"
+tests = ["tests/test_rental_income.py"]
+note = "no twelve months of rents and another line"
