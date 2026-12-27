@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
 
@@ -240,3 +241,15 @@ def test_between_two_starts_as_frequent_the_later_one_says_when_the_year_began()
     new = report(2023, flow(filed.REVENUE, 4, 2023),
                  fact("ifrs-full:DividendsPaid", 2, close, start=date(2022, 12, 31)))
     assert sorted(f.value for f in filed.clean([new])) == [2, 4]
+
+
+def test_a_report_that_loses_its_own_year_is_labelled_by_the_year_it_keeps():
+    """The report of 2022 in IFRS 4 keeps 2021 alone: left as «2022», it would take the column of the
+    2022 that IFRS 17 gives."""
+    def of_2022(concept, value, y):  # a raw fact carries the year of its filing
+        return replace(flow(concept, value, y), fy=2022)
+
+    old = report(2022, of_2022(filed.OLD_PREMIUMS, 3, 2021), of_2022(filed.OLD_PREMIUMS, 4, 2022))
+    assert [(f.value, f.fy) for f in filed.clean([old])] == [(3, 2021)]
+    kept = report(2022, of_2022(filed.OLD_PREMIUMS, 3, 2021), of_2022("ifrs-full:DividendsPaid", 2, 2022))
+    assert [f.fy for f in filed.clean([kept])] == [2022, 2022]  # its own year is still there

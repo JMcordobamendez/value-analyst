@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from itertools import product
@@ -52,6 +53,11 @@ def _on_ifrs4(report: EsefReport) -> bool:
     return began < IFRS17_FROM
 
 
+def none_in_ifrs17(reports: Sequence[EsefReport]) -> bool:
+    """Is every report one of a year that began before IFRS 17?"""
+    return all(_on_ifrs4(report) for report in reports)
+
+
 def clean(reports: Sequence[EsefReport]) -> list[RawFact]:
     """The facts of the reports (oldest first) with the two rules of the spec, F: nothing an IFRS 4 filing
     says of 2022 or later stays but the lines that do not break, and nothing an IFRS 17 filing says of
@@ -59,10 +65,15 @@ def clean(reports: Sequence[EsefReport]) -> list[RawFact]:
     out: list[RawFact] = []
     for report in reports:
         old = _on_ifrs4(report)
-        for f in report.facts:
-            comparable = fiscal_year_label(f.end) >= FIRST_COMPARABLE_YEAR
-            if comparable != old or (old and f.concept in UNBROKEN):
-                out.append(f)
+        kept = [f for f in report.facts
+                if (fiscal_year_label(f.end) >= FIRST_COMPARABLE_YEAR) != old
+                or (old and f.concept in UNBROKEN)]
+        # A report is labelled by the latest year it has flows of: one whose own year was cut would give its
+        # label to the year before (``periods.build_year_labels``), so it takes the label of what is left.
+        latest = max((f.end for f in kept if is_annual_duration(f.start, f.end)), default=None)
+        if latest is not None and latest != report.fiscal_end:
+            kept = [replace(f, fy=fiscal_year_label(latest)) for f in kept]
+        out += kept
     return out
 
 
