@@ -532,3 +532,25 @@ def test_a_subsidiary_that_declares_none_is_not_said_not_to_say(held, name):
 def test_the_zero_of_one_tag_of_several_says_nothing_of_the_line():
     assert engine_signs(fair=0) == {}
     assert engine_signs(total=0, property_=0) == {TOTAL_TAG: "0", PROPERTY_TAG: "0"}
+
+
+# ---- re-review: many names in one closing line -------------------------------------------------
+
+
+@pytest.mark.parametrize(("count", "said"), [
+    (1, "P1"), (3, "P1, P2 y P3"), (4, "P1, P2, P3 y 1 más"), (11, "P1, P2, P3 y 8 más")])
+def test_from_the_fourth_name_on_a_closing_line_counts_them(count, said):
+    names = [f"P{i}" for i in range(1, count + 1)]
+    block = block_of([OWN, FILIAL]) | {"unchecked": names, "maybe_theirs": [
+        {"part": name, "of": ["Filial"]} for name in names]}
+    lines = table_of_block(block).split("\n")
+    assert any(line.startswith(f"- En {said} no hay un número de acciones") for line in lines)
+    assert any(line.startswith(f"- {said} {'puede' if count == 1 else 'pueden'} ser de Filial")
+               for line in lines)
+
+
+def test_the_subsidiaries_are_not_listed_twice_in_one_line():
+    block = block_of([OWN, FILIAL]) | {"maybe_theirs": [{"part": "Uno", "of": ["A", "B", "C", "D", "E"]}]}
+    [line] = [line for line in table_of_block(block).split("\n") if line.startswith("- Uno puede ser")]
+    assert line == ("- Uno puede ser de A, B, C y 2 más y estar ya en su valor: las cuentas de esas filiales "
+                    "no dicen cuánto tienen en esa línea del balance.")

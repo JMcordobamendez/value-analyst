@@ -873,6 +873,17 @@ def _listed(names: Sequence[str]) -> str:
     return shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} y {shown[-1]}"
 
 
+NAMES_SHOWN = 3
+
+
+def _some(names: Sequence[str]) -> str:
+    """``_listed``, and from the fourth name on how many more: a closing line is no inventory."""
+    if len(names) <= NAMES_SHOWN:
+        return _listed(names)
+    first = ", ".join(_typed_name(name) for name in names[:NAMES_SHOWN])
+    return f"{first} y {len(names) - NAMES_SHOWN} más"
+
+
 def _share_said(value: Decimal, places: int) -> str:
     """«el 93 %»; one that would round to all of it, or to none, says which side of that it is."""
     shown = spanish(value, places)
@@ -1042,17 +1053,17 @@ def _left_line(line: Mapping[str, Any]) -> str | None:
         inside.append(f"{whose} puede incluir las participaciones por puesta en equivalencia")
     if of := line.get("of_subs"):
         those = "los" if line["line"] == "financial" else "las"
-        inside.append(f"puede incluir {those} de {_listed([_typed_name(name) for name in of])}")
+        inside.append(f"puede incluir {those} de {_some([_typed_name(name) for name in of])}")
     return f"{said} ({' y '.join(inside)})" if inside else said
 
 
-def _by_subsidiaries(maybe: Sequence[Mapping[str, Any]]) -> list[tuple[str, list[str]]]:
-    """The parts that may be inside the same subsidiaries, under their names."""
-    found: dict[str, list[str]] = {}
+def _by_subsidiaries(maybe: Sequence[Mapping[str, Any]]) -> list[tuple[str, bool, list[str]]]:
+    """The parts that may be inside the same subsidiaries, under their names: the subsidiaries as said,
+    whether there are several (a line does not list them twice) and the parts."""
+    found: dict[tuple[str, ...], list[str]] = {}
     for entry in maybe:
-        of = _listed([_typed_name(name) for name in entry["of"]])
-        found.setdefault(of, []).append(_typed_name(entry["part"]))
-    return list(found.items())
+        found.setdefault(tuple(entry["of"]), []).append(_typed_name(entry["part"]))
+    return [(_some([_typed_name(name) for name in of]), len(of) > 1, names) for of, names in found.items()]
 
 
 def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
@@ -1084,15 +1095,17 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
         lines.append(f"En {_typed_name(entry['of'])} se supone que su fondo de comercio está entero en el "
                      "que el grupo declara por ella. Si ya lo tenía antes de la compra, su valor en libros y "
                      f"lo que el precio paga por el resto serían mayores, en hasta {amount}.")
-    for of, names in _by_subsidiaries(block.get("maybe_theirs", ())):
+    for of, several, names in _by_subsidiaries(block.get("maybe_theirs", ())):
         are = "puede ser" if len(names) == 1 else "pueden ser"
-        lines.append(f"{_listed(names)} {are} de {of} y estar ya en su valor: las cuentas de {of} no dicen "
-                     "cuánto tiene en esa línea del balance.")
-    for of, names in _by_subsidiaries(block.get("crowded", ())):
+        theirs = "esas filiales no dicen cuánto tienen" if several else f"{of} no dicen cuánto tiene"
+        lines.append(f"{_some(names)} {are} de {of} y estar ya en su valor: las cuentas de {theirs} en esa "
+                     "línea del balance.")
+    for of, several, names in _by_subsidiaries(block.get("crowded", ())):
         are = "puede ser" if len(names) == 1 else "pueden ser"
-        lines.append(f"{_listed(names)} {are} de {of} y estar ya en su valor: con lo que {of} tiene en esa "
-                     f"línea del balance no cabe en la del grupo. Si lo de {of} es con otra empresa del "
-                     "grupo, como un préstamo a la matriz, no se cuenta dos veces.")
+        have, theirs = ("esas filiales tienen", "ellas") if several else (f"{of} tiene", of)
+        lines.append(f"{_some(names)} {are} de {of} y estar ya en su valor: con lo que {have} en esa línea "
+                     f"del balance no cabe en la del grupo. Si lo de {theirs} es con otra empresa del grupo, "
+                     "como un préstamo a la matriz, no se cuenta dos veces.")
     if block["unnamed"]:
         lines.append(UNNAMED_LINES)
     if block["other_class_share"]:
@@ -1101,14 +1114,14 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
         lines.append(f"{said[0].upper()}{said[1:]} del valor de las partes descansa en el precio de otra "
                      "clase de acción.")
     elif block["other_class_parts"]:
-        lines.append(f"El valor de {_listed(block['other_class_parts'])} descansa en el precio de otra clase "
+        lines.append(f"El valor de {_some(block['other_class_parts'])} descansa en el precio de otra clase "
                      "de acción.")
     if block["own_other_class"]:
         lines.append("La capitalización de la sociedad usa el precio de otra clase de acción.")
     if block.get("no_treasury"):
         lines.append(NO_TREASURY)
     if block.get("unchecked"):
-        lines.append(f"En {_listed(block['unchecked'])} no hay un número de acciones cotejado con "
+        lines.append(f"En {_some(block['unchecked'])} no hay un número de acciones cotejado con "
                      "otros nombres de la página: queda sin comprobar que las cifras copiadas sean suyas y "
                      "no de otra sociedad.")
     if block["equity_from_total"]:
