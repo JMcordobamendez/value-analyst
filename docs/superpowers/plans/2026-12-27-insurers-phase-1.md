@@ -4765,8 +4765,10 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 
 **Interfaces**
 
-- Consumes: Tasks 9b, 10; `report.metric_groups`, `paged` (its `row_extra` keeps a row's basis with the part that holds it), `table`, `Notes`.
+- Consumes: Tasks 9b, 10, 12; `report.metric_groups`, `paged` (its `row_extra` keeps a row's basis with the part that holds it), `table`, `Notes`.
 - Produces: tables `metrics_insurer` (with the lines of `insurer_check_lines(analysis)` under it: each recorded figure that replaced a different tag, with both amounts, and what the arithmetic says of the printed ratios) and `old_standard`, both in `TABLE_ORDER`; `old_standard_tables(analysis)`; `named_by_kind`, which names the rule of an insurer where the property one was named; `insurer_row_lines(analysis, years)` (the basis of each row, year by year; the sign of the risk adjustment), the note of what 2022 is, `without_sales_lines(accounts, kind)` with `NO_SALES_NOTE`, and an identity without the cash of an enterprise value.
+
+**Changes of standard are cut by figure** (the base, `breaks.on_new_basis`: by the standard of the report each figure comes from). `old_standard` needs nothing more for it: what an insurer stores for 2021 and before comes only from reports on the old standard, and what it stores for 2022 on only from reports on the new one (Task 2, `insurer.clean`), so the year and the report give the same boundary. A perimeter change is said under each metrics table by the base (`perimeter_extra`), this one included: keep that branch when merging.
 
 - [ ] **Step 1: write the failing tests** (the last hunk pins the new rows in `tests/test_report.py`)
 
@@ -4852,6 +4854,7 @@ def test_a_row_says_its_basis_once_and_a_change_of_basis_year_by_year():
     constant = tables(entries=records(extra=[combined(y) for y in YEARS]))["metrics_insurer"]
     assert "Ratio combinado, 2022-2025: neto de reaseguro en los dos lados; sin descuento" in constant
     assert "Siniestros de años anteriores, 2022-2025: antes de reaseguro" in constant
+    assert "Ratio de solvencia, 2022-2025: " in constant  # its date moves each year, its basis does not
     changed = tables(entries=records(extra=[combined(2022, "gross"), combined(2025)]))["metrics_insurer"]
     assert ("Ratio combinado cambia de base y las cifras de bases distintas no se comparan. 2022: bruto de "
             "reaseguro") in changed
@@ -4939,7 +4942,7 @@ Modify `tests/test_report.py`:
  from valor.report import (
      ASC606_NOTE,
      METRIC_GROUPS,
-@@ -1000,6 +1000,35 @@ PINNED_METRICS = {
+@@ -1010,6 +1010,35 @@ PINNED_METRICS = {
          ("result_on_property", "Resultado operativo / inmuebles", "pct"),
          ("rent_yield", "Rentabilidad de los inmuebles alquilados", "pct"),
          ("development_return", "Rentabilidad de la promoción, sin ventas de suelo ni locales", "pct")]),
@@ -4975,7 +4978,7 @@ Modify `tests/test_report.py`:
  }
  
  
-@@ -1011,7 +1040,8 @@ def test_every_metric_id_of_the_tables_is_a_series_of_the_engine():
+@@ -1021,7 +1050,8 @@ def test_every_metric_id_of_the_tables_is_a_series_of_the_engine():
      from valor.analysis import YEARLY
  
      for _, group, rows in METRIC_GROUPS.values():
@@ -4985,16 +4988,16 @@ Modify `tests/test_report.py`:
          assert {key for key, _, _ in rows} <= set(series), group
  
  
-@@ -1579,6 +1609,8 @@ def full_analysis():
+@@ -1589,6 +1619,8 @@ def full_analysis():
  
- # the tables of a property company only
- PROPERTY_TABLES = ("metrics_real_estate", "ffo", "printed_measures", "price_discount")
+ # the tables of a property company only, or of one with parts recorded (the sum of the parts)
+ PROPERTY_TABLES = ("metrics_real_estate", "ffo", "printed_measures", "price_discount", "sum_of_parts")
 +# the tables only an insurer has
 +INSURER_TABLES = ("metrics_insurer", "old_standard")
  
  
  def test_the_tables_come_in_report_order_and_are_the_same_every_time():
-@@ -1586,7 +1618,7 @@ def test_the_tables_come_in_report_order_and_are_the_same_every_time():
+@@ -1596,7 +1628,7 @@ def test_the_tables_come_in_report_order_and_are_the_same_every_time():
      first, second = report_tables(*args), report_tables(*args)
      assert first == second
      # none is restated here and no override is in force; the stubs leave things unknown (Graham, market)
@@ -5003,7 +5006,7 @@ Modify `tests/test_report.py`:
      assert list(first) == [n for n in general if n not in ("restatements", "overrides")]
      assert list(report_tables(*args[:4], None)) == [
          n for n in general if n not in ("compare", "restatements", "overrides")]
-@@ -1597,7 +1629,7 @@ def test_the_tables_come_in_report_order_and_are_the_same_every_time():
+@@ -1607,7 +1639,7 @@ def test_the_tables_come_in_report_order_and_are_the_same_every_time():
  def test_the_restatements_come_right_after_the_accounts_when_there_are_any():
      args = (full_analysis(), restated_accounts_stub(), graham_stub(), latest_stub(), compare_stub())
      order = list(report_tables(*args))
@@ -5016,14 +5019,14 @@ Modify `tests/test_report.py`:
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_tables.py` — expected: the new file and the pinned rows of `tests/test_report.py` fail (6 on the trial copy)
+Run: `$T tests/test_insurer_tables.py` — expected: `14 failed`
 
 - [ ] **Step 3: implement**
 
 Modify `src/valor/cli.py`:
 
 ```diff
-@@ -120,6 +120,7 @@ from valor.report import (
+@@ -131,6 +131,7 @@ from valor.report import (
      report_tables,
      restrict_years,
      with_sources,
@@ -5031,12 +5034,12 @@ Modify `src/valor/cli.py`:
      without_tagged_debt,
      without_tagged_identity,
  )
-@@ -1785,6 +1786,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
+@@ -1874,6 +1875,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
      accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))
      # a property company's tagged debt is in no table, reference or restatement
      accounts = without_tagged_debt(accounts, kind, (company.detail or {}).get("printed_measures", {}))
 +    accounts = without_sales_lines(accounts, kind)  # an insurer's revenue is in the table of the insurer
-     readings = [r.as_entry() for r in readings_for(ctx.store, company.company_id)]
+     readings = [r.as_entry() for r in that_count(company, readings_for(ctx.store, company.company_id))]
      asc606 = next((r for r in readings if r["event"] == "asc606"), None)
      if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
 ```
@@ -5044,7 +5047,7 @@ Modify `src/valor/cli.py`:
 Modify `src/valor/report.py`:
 
 ```diff
-@@ -19,6 +19,7 @@ from valor import reasons
+@@ -21,6 +21,7 @@ from valor.breaks import PERIMETER, between
  from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
  from valor.chart import load_chart
  from valor.debtsigns import TAGGED_DEBT
@@ -5052,7 +5055,7 @@ Modify `src/valor/report.py`:
  from valor.keyfigures import (  # noqa: F401  (re-exported)
      AMOUNT_KIND,
      BASIS_NAMES,
-@@ -46,12 +47,13 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
+@@ -48,12 +49,13 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
      window_label,
      years_text,
  )
@@ -5060,23 +5063,24 @@ Modify `src/valor/report.py`:
  from valor.kinds import spec as kind_spec
  from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
  from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
- from valor.metrics.blocks import TOTAL_DEBT
+ from valor.metrics.blocks import TOTAL_DEBT, UNQUALIFIED
  from valor.metrics.normalised import ADJUSTMENT_LINES
 -from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 +from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS
  from valor.model import INSUFFICIENT_HISTORY, Flag, Status
  from valor.printed import MeasureDef, catalogue, qualifiers_es
  from valor.realestate import INVESTMENT_PROPERTY, Kind
-@@ -73,7 +75,7 @@ NO_VALUE = "—"
+@@ -75,7 +77,8 @@ NO_VALUE = "—"
  TABLE_ORDER = (
      "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
      "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
--    "metrics_real_estate", "ffo", "printed_measures", "price_discount",
+-    "metrics_real_estate", "ffo", "printed_measures", "price_discount", "sum_of_parts",
 +    "metrics_real_estate", "ffo", "metrics_insurer", "old_standard", "printed_measures", "price_discount",
++    "sum_of_parts",
      "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
      "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
  # The tables of the run file that ``report_tables`` does not make: who the company is and where its
-@@ -647,10 +649,32 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
+@@ -687,10 +690,32 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
      return row
  
  
@@ -5112,7 +5116,7 @@ Modify `src/valor/report.py`:
          return {}
      recorded = analysis.get("recorded") or {}
      rows = [_printed_row(analysis, definition, year, cell) for measure, definition in catalogue().items()
-@@ -765,6 +789,87 @@ def _insurer_glosses(analysis: dict[str, Any]) -> list[str]:
+@@ -805,6 +830,87 @@ def _insurer_glosses(analysis: dict[str, Any]) -> list[str]:
  
  
  # the rows whose basis is said under the table: (row of the table, measure it takes its qualifiers from)
@@ -5200,7 +5204,7 @@ Modify `src/valor/report.py`:
  def summary_figures(analysis: dict[str, Any]) -> str:
      last = str(analysis["latest_balance"]["fiscal_year"])
      choices = key_rows(analysis, lambda cell: _amount(cell, analysis["currency"]),
-@@ -1199,8 +1304,8 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
+@@ -1498,8 +1604,8 @@ def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
                                    for line in lines]}
  
  
@@ -5211,7 +5215,7 @@ Modify `src/valor/report.py`:
  
  
  def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
-@@ -1225,7 +1330,22 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
+@@ -1524,7 +1630,22 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
      else:
          totals = f"se copia del informe y no está copiada: {year_ranges(sorted(lacking))}"
      return {**accounts, "lines": [line for line in accounts["lines"] if line["line_item"] not in TAGGED_DEBT],
@@ -5235,7 +5239,7 @@ Modify `src/valor/report.py`:
  
  
  def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
-@@ -1233,6 +1353,8 @@ def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, A
+@@ -1532,6 +1653,8 @@ def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, A
      other measures of them, which carry figures."""
      if kind_spec(kind.kind).tagged_debt:
          return identity
@@ -5244,16 +5248,16 @@ Modify `src/valor/report.py`:
      return {**identity, **{key: {line: v for line, v in identity[key].items() if line not in TAGGED_DEBT}
                             for key in ("concept_changes", "also_reported") if key in identity}}
  
-@@ -1285,6 +1407,8 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
-                 extra.append(SPLIT_WARNING_ES.format(
-                     why=clean(reasons.cell_sentence(f"share_count_check:{check}"))))
+@@ -1586,6 +1709,8 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
              extra += basis_extra((int(y) for y in years), accounts)
+         else:
+             extra += perimeter_extra((int(y) for y in years), accounts)
 +        if statement == "is" and accounts.get("no_sales_note"):
 +            extra.append(accounts["no_sales_note"])
          if statement == "bs" and accounts.get("tagged_debt_note"):
              extra.append(accounts["tagged_debt_note"])
          out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
-@@ -1499,6 +1623,35 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
+@@ -1800,6 +1925,35 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
          ("result_on_property", "Resultado operativo / inmuebles", "pct"),
          ("rent_yield", "Rentabilidad de los inmuebles alquilados", "pct"),
          ("development_return", DEVELOPMENT_LABEL, "pct")]),
@@ -5289,7 +5293,7 @@ Modify `src/valor/report.py`:
  }
  # The rows of the working capital: they are part of the report only when some year has a figure (few filers
  # tag the lines they are read from).
-@@ -1715,11 +1868,15 @@ def _without_empty_rows(entries: list[Entry], years: Sequence[str],
+@@ -2016,11 +2170,15 @@ def _without_empty_rows(entries: list[Entry], years: Sequence[str],
  BY_RULE_LINE = "No se muestran, por regla, en una empresa inmobiliaria: {rows}"
  
  
@@ -5306,7 +5310,7 @@ Modify `src/valor/report.py`:
  
  
  def by_rule(labels: Sequence[str]) -> list[str]:
-@@ -1752,7 +1909,10 @@ def metric_groups(analysis: Mapping[str, Any]
+@@ -2053,7 +2211,10 @@ def metric_groups(analysis: Mapping[str, Any]
      """``(name, title, group, rows, series)`` of the metric tables this company has. The table of the
      ``real_estate`` block is a property company's only, with the returns of its kind."""
      for name, (title, group, rows) in METRIC_GROUPS.items():
@@ -5318,7 +5322,7 @@ Modify `src/valor/report.py`:
              yield name, title, group, rows, (analysis.get("series") or {}).get(group, {})
          elif block := analysis.get(REAL_ESTATE):
              not_its = OWNER_RETURNS if block["mixed"] else MIXED_RETURNS
-@@ -1783,17 +1943,29 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
+@@ -2084,11 +2245,23 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
          backup_notes = [BACKUP_NOTES[row[0]] for _, row in BACKUP_ROWS.get(name, ()) if row[1] in shown]
          extra = [*backup_notes,
                   *(client_funds_notes(analysis) if name == "metrics_solidity" else [])]
@@ -5342,34 +5346,26 @@ Modify `src/valor/report.py`:
          if name == "metrics_cash":
              extra += contrast_line(analysis)
          if name in REVENUE_TABLES:
-             extra += basis_extra((int(y) for y in years), analysis)
+@@ -2096,7 +2269,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
+         elif name != "metrics_per_share":  # no figure per share is cut
+             extra += perimeter_extra((int(y) for y in years), analysis)
          out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
 -                     first_year=first_stored_year(analysis))
 +                     row_extra=row_extra, first_year=first_stored_year(analysis))
      return out
  
  
-@@ -1815,7 +1987,8 @@ def stability_table(analysis: dict[str, Any]) -> str:
+@@ -2119,7 +2292,8 @@ def stability_table(analysis: dict[str, Any]) -> str:
      return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                   ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
                   [*by_rule(refused), *closing, *without, *([STDEV_NOTE] if rows else []),
--                  *basis_extra(years, analysis)])
-+                  *basis_extra(years, analysis),
+-                  *basis_extra(years, analysis, gaps)])
++                  *basis_extra(years, analysis, gaps),
 +                  *([NO_SALES_NOTE] if analysis.get(INSURER_BLOCK) else [])])
  
  
  EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
-@@ -2301,7 +2474,8 @@ COVERED_VERDICT = "Cumple (cubierto)"
- # the figures each criterion rests on: (key in ``figures``, label, how it is shown); ``{c}`` is the
- # reporting currency
- GRAHAM_FIGURES: dict[str, tuple[tuple[str, str, str], ...]] = {
--    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),),
-+    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),
-+             ("insurance_revenue_eur", "Ingresos por seguro (M EUR)", "millions")),
-     "liquidity": (("current_ratio", "Ratio corriente", "times"),
-                   ("long_term_debt", "Deuda a largo plazo (M {c})", "millions"),
-                   ("net_current_assets", "Activo corriente neto (M {c})", "millions")),
-@@ -2519,13 +2693,23 @@ def bridge_tables(analysis: dict[str, Any]) -> dict[str, str]:
+@@ -2826,13 +3000,23 @@ def bridge_tables(analysis: dict[str, Any]) -> dict[str, str]:
                   [BRIDGE_TEXT], first_year=first_stored_year(analysis))
  
  
@@ -5391,10 +5387,10 @@ Modify `src/valor/report.py`:
 -                             **ffo_tables(analysis), **printed_tables(analysis),
 +                             **ffo_tables(analysis), **old_standard_tables(analysis),
 +                             **printed_tables(analysis),
-                              **price_discount_tables(analysis),
+                              **price_discount_tables(analysis), **parts_tables(analysis),
                               **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
                               **market_tables(analysis), **latest_tables(latest),
-@@ -2536,6 +2720,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
+@@ -2843,6 +3027,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
      built.update(unknowns_tables(analysis, accounts, graham, latest))
      if comparison is not None:
          built.update(compare_tables(comparison))
@@ -5406,7 +5402,7 @@ Modify `src/valor/report.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_tables.py tests/test_report.py tests/test_report_baseline.py && .venv/bin/ruff check src tests` — expected: all pass (`tests/test_report.py` takes about five minutes on a loaded machine)
+Run: `$T tests/test_insurer_tables.py tests/test_report.py tests/test_report_baseline.py && .venv/bin/ruff check src tests` — expected: `209 passed`, `All checks passed!` (`tests/test_report.py` takes about five minutes on a loaded machine)
 
 - [ ] **Step 5: mutation rows** (`--task ins-11`)
 
