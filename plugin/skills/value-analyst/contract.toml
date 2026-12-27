@@ -65,7 +65,7 @@ modules = ["owncash.py"]
 
 [commands.printed-measure]
 reads = ["id", "next"]
-# only when the page and the tagged accounts disagree, or a term of the FFO looks wrong
+# only when the page and the tagged accounts disagree, a term of the FFO looks wrong or a minus was not read
 optional_reads = ["checks", "warnings"]
 errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
 modules = ["printed.py"]
