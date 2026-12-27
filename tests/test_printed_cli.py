@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from pdf_support import make_pdf
-from test_printed import CALENDAR, DEFINITION, LEI, PAGES, TOTAL, facts
+from test_printed import CALENDAR, DEFINITION, LEI, PAGES, TOTAL, facts, page
 
 from valor.chart import load_ifrs, load_us_gaap
 from valor.cli import READ_ONLY_COMMANDS, _analysable, build_context, main
@@ -229,4 +229,16 @@ def test_a_part_of_minorities_the_accounts_do_not_show_is_warned_and_recorded(wo
                "--effect", "absent", "--pdf", str(pdf), "--page", "4", "--quote",
                "Change in value of the properties (406)", "--reason", "none"]
     code, out = run(env, *nothing)
+    assert code == 0 and "warnings" not in out, out
+
+
+def test_the_same_amount_on_two_pages_is_two_lines_and_not_warned(world, tmp_path):
+    env, _ = world
+    again = page("Alternative measures", ("Impairment of the holdings of the year", "-493,846"))
+    pdf = make_pdf(tmp_path / "twice.pdf", [*PAGES, again])
+    assert run(env, *term(pdf, "fair_value_change"))[0] == 0
+    elsewhere = term(pdf, "impairments", effect="lowers",
+                     quote="Impairment of the holdings of the year -493,846")
+    elsewhere[elsewhere.index("--page") + 1] = str(len(PAGES) + 1)
+    code, out = run(env, *elsewhere)
     assert code == 0 and "warnings" not in out, out
