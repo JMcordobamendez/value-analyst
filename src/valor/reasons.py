@@ -246,6 +246,7 @@ FAMILIES: tuple[Family, ...] = (
     _gap("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
     _gap("all_years_not_meaningful", "ningún año tiene significado para esta cifra"),
     _gap("non_contiguous_years:", "faltan años en mitad de la ventana: no se promedia"),
+    _gap("bank_tag_other_close", "el dato etiquetado cierra otro día que el balance: no se lee"),
     _gap("sign_change_in_average", "la media cambia de signo: no significativa"),
     _gap("tax_rate_outside_0_1", "la tasa impositiva sale fuera de 0 a 100 %: no significativa"),
     _gap("negative_capex", "el capex es negativo: un reembolso neto no es un gasto que mantener"),
@@ -253,6 +254,8 @@ FAMILIES: tuple[Family, ...] = (
     _gap("not_applicable:no_lease_interest",
          "no se aplica: la empresa no etiqueta intereses de arrendamientos"),
     # ---- a figure with a value, by a rule (notes of judgement)
+    _note("bank_tag_part_only", "el informe más reciente solo da una parte de la cifra, y uno anterior la "
+          "daba entera"),
     _note("floor_binds", "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación"),
     _note("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
     _note("floor_from_da_total", "el suelo usa la depreciación y amortización conjunta"),
