@@ -26,6 +26,8 @@ TERMS = ("fair_value_change", "disposal_and_bargain_gains", "impairments", "fina
 MARGIN = "trading_margin"
 PAIR = ("trading_sales", "trading_cost")  # the other way a margin is recorded: sales less their cost
 COMPANY = "company_ffo"
+# a measure that is also the id of a chart line: its gap is named as the term, not as the line
+NAMED_APART = ("impairments",)
 YEARS_SHOWN = 5  # columns of the table, at most
 # why a term is 0 without a record
 MINORITIES_IN_PARENT = "ffo_minorities_in_parent"
@@ -39,7 +41,10 @@ def _adjustment(found: Val) -> Val:
 
 
 def _term(g: Grid, measure: str, y: int) -> Val:
-    return _adjustment(owners._item(g, measure, y))
+    found = owners._item(g, measure, y)
+    if measure in NAMED_APART:
+        found = replace(found, name=f"ffo_{measure}@{y}")
+    return _adjustment(found)
 
 
 def _profit(g: Grid, y: int) -> Val:

@@ -518,7 +518,7 @@ DERIVED_NAMES_ES = {
     "development_inventory": "Existencias de promoción", "nav": "Valor neto de los activos",
     "diluted_shares": "Acciones diluidas",
     # from the profit to the FFO: the figures recorded for it and what the engine makes of them
-    "impairments": "Deterioros y cambios de valor que no son de inversiones inmobiliarias",
+    "ffo_impairments": "Deterioros y cambios de valor que no son de inversiones inmobiliarias",
     "financial_value_change": "Cambios de valor de instrumentos financieros y coste de cancelar deuda",
     "tax_on_adjustments": "Impuestos ligados a las partidas que no son del año",
     "jv_adjustments": "Las mismas partidas dentro de los negocios conjuntos",

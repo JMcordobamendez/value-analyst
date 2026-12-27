@@ -26,6 +26,8 @@ De qué depende: <<en una o dos frases: qué tiene que pasar con las rentas (y c
 
 {{valor-table:metrics_real_estate}}
 
+{{valor-table:ffo}}
+
 {{valor-table:printed_measures}}
 
 <<El valor: quién tasa, cada cuánto y con qué rentabilidades exigidas; a cuánto se vendieron los inmuebles del año frente a su última tasación; qué dice la propia empresa que pasa si la rentabilidad exigida sube.>> [juicio: inmuebles.valoracion=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]

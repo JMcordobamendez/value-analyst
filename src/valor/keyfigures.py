@@ -326,6 +326,11 @@ def ev_dates_note(analysis: dict[str, Any], debt_date: str | None = None) -> str
     return EV_DATES_NOTE.format(count_date=count, debt_date=debt)
 
 
+FFO_NOTE = "FFO de {year}, calculado: {ffo}"
+FFO_EPRA_NOTE = "; EPRA Earnings según la empresa: {epra}"
+FFO_LIKE_EPRA_NOTE = "El FFO calculado se parece más al EPRA Earnings que al FFO que publica la empresa"
+
+
 def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
                      ratio: Callable[[Any], str], shares: Callable[[Any], str]) -> list[Choice]:
     """The first page of a property company: what it records and what the engine computes on it, every
@@ -393,10 +398,19 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
                   "pct", market["operating_yield"], *([dates] if (dates := ev_dates_note(analysis)) else [])),
             _said("Resultado operativo / inmuebles", "Resultado / inmuebles", "pct",
                   computed("result_on_property")),
-            _said("Reparto / beneficio EPRA", "Reparto EPRA", "pct", computed("payout_epra")),
+            _said("Reparto / FFO, calculado", "Reparto / FFO", "pct", block["ffo"]["market"]["payout_ffo"]),
             _said("Ocupación", "Ocupación", "pct", occupancy,
                   *([OCCUPANCY_NOTE.format(definition=definition)] if definition else [])),
         ]
+    if not mixed:  # beside the other price ratio; the payout over the EPRA Earnings stays in its table
+        ffo, epra = block["ffo"]["series"]["ffo"][last], printed("epra_earnings")
+        said = []
+        if has_value(ffo):
+            figures = FFO_NOTE.format(year=last, ffo=money(ffo))
+            said = [figures + (FFO_EPRA_NOTE.format(epra=money(epra)) if has_value(epra) else ""),
+                    FFO_LIKE_EPRA_NOTE]
+        rows.insert(1, _said("Precio / FFO, calculado", "Precio / FFO", "times",
+                             block["ffo"]["market"]["price_ffo"], *said))
     growth = computed("diluted_shares_growth")
     span = (growth.get("detail") or {}) if has_value(growth) else {}
     years = f" ({span['first_year']}-{span['last_year']})" if span else ""

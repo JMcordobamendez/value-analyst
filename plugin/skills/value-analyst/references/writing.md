@@ -183,7 +183,7 @@ the three most important items of «Lo que no sé»; and the line «Sin precio o
 es tuya». The engine's unknowns are not in the summary: they are in the annex. If it does not fit in two
 pages, shorten the summary, never the font.
 
-In a property company the table has up to twelve rows, with its notes and bullets under it, and the price line
+In a property company the table has up to thirteen rows, with its notes and bullets under it, and the price line
 only with a quote. Cut prose, never rows: one sentence on the business, one for each reading, one line for the
 latest period and for each unknown, and nothing that a bullet under the table already says.
 

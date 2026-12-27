@@ -21,6 +21,7 @@ from valor.printed import catalogue
 from valor.report import (
     BALANCE_ROWS,
     DISCOUNT_ROWS,
+    FFO_MULTIPLES,
     KINDS,
     LATEST_MARKET_ROWS,
     LATEST_ROWS,
@@ -30,6 +31,7 @@ from valor.report import (
     STABILITY_ROWS,
     UNIT_KIND,
     Notes,
+    ffo_rows,
     figure,
     metric_groups,
     note_yields,
@@ -132,6 +134,13 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
             refs[f"metric.{key}"] = _entry(
                 label, kind, unit, analysis["currency"],
                 {y: series[key].get(y) for y in metric_years}, series=True)
+    ffo = (analysis.get("real_estate") or {}).get("ffo")
+    if ffo:  # the engine's figures of the table; the recorded ones are quoted as ``printed.``
+        for key, (label, kind) in ffo_rows(analysis["real_estate"]["mixed"]).items():
+            if key not in ("epra_earnings", "company_ffo"):
+                refs[f"metric.{key}"] = _entry(
+                    label, kind, "per_share" if kind == "plain" else "currency", analysis["currency"],
+                    {y: ffo["series"][key].get(y) for y in metric_years}, series=True)
     for measure, definition in catalogue().items():  # what was read on a page, by the years recorded
         if cells := (analysis.get("recorded") or {}).get(measure):
             if measure in ITEMS:  # an item outside the operating result has no figure to quote, not a zero
@@ -161,6 +170,9 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
         market_rows += own_cash_rows(own)
     for key, label, kind in PROPERTY_MARKET_ROWS if analysis.get("real_estate") else ():
         market_rows.append((key, label, kind, "", analysis["real_estate"]["market"][key]))
+    for key, label, kind in FFO_MULTIPLES if ffo else ():
+        if key in ffo["market"]:
+            market_rows.append((key, label, kind, "", ffo["market"][key]))
     discount = (analysis.get("real_estate") or {}).get("discount")
     for key, label, kind in DISCOUNT_ROWS if discount else ():
         if key in DISCOUNT_FIGURES:  # the other rows are quoted as the price and the recorded figures

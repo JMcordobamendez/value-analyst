@@ -514,13 +514,17 @@ def first_page_of(root, company_id):
     return json.loads((root / "run.json").read_text(encoding="utf-8"))["tables"]["summary_figures"]
 
 
-def test_criterion_8_no_first_page_shows_a_fcf_yield_a_roce_or_an_ffo(insur, merlin, pdfs):
-    """The first pages of Grupo Insur (both businesses) and of Merlin (owner), FY2025."""
+def test_criterion_8_no_first_page_shows_a_fcf_yield_or_a_roce_and_only_an_owner_an_ffo(insur, merlin, pdfs):
+    """The first pages of Grupo Insur (both businesses) and of Merlin (owner), FY2025. As amended by the
+    spec of 2026-12-27: the FFO the engine computes is on the page of an owner that does not develop."""
     merlin_records(merlin, pdfs)
-    for page in (first_page_of(insur[0], INSUR_LEI), first_page_of(merlin, MERLIN)):
+    mixed, owner = first_page_of(insur[0], INSUR_LEI), first_page_of(merlin, MERLIN)
+    for page in (mixed, owner):
         assert "Deuda que vence en tres años" in page  # it is the page of a property company
-        for word in ("FCF", "ROCE", "FFO", "flujo de caja libre"):
+        for word in ("FCF", "ROCE", "flujo de caja libre"):
             assert word not in page, word
+    assert "FFO" not in mixed
+    assert "Precio / FFO, calculado" in owner and "Reparto / FFO, calculado" in owner
 
 
 # The share count of a property company (final review, I1): its tagged accounts print neither the weighted

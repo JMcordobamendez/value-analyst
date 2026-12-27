@@ -244,8 +244,10 @@ def test_without_a_needed_term_the_ffo_is_a_gap_that_names_it(measure):
     for series in ("ffo", "ffo_per_share", "vs_epra", "vs_company"):
         assert f"item_not_recorded:{measure}" in reason(found, series, 2024), series
     said, _ = cell_text(reason(found, "ffo", 2024))
-    assert said.startswith(f"falta «{name_es(measure)}»") and "sin copiar del informe" in said
-    assert name_es(measure) != measure
+    # ``impairments`` is also a chart line, of the cash flow: the hole is named as the term of the FFO
+    name = "ffo_impairments" if measure == "impairments" else measure
+    assert said.startswith(f"falta «{name_es(name)}»") and "sin copiar del informe" in said
+    assert name_es(name) != name
     assert value(found, "company_over_epra", 2024) == 5_000_000  # the company's figures stand alone
 
 

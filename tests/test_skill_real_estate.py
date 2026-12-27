@@ -194,7 +194,7 @@ def test_the_share_count_on_two_pages_and_the_page_commands_have_their_syntax():
 
 def test_the_summary_of_a_property_company_and_its_untagged_leases():
     summary = flat(SKILL / "references" / "writing.md", "## The summary", "Three rules for the prose")
-    assert "up to twelve rows" in summary and "only with a quote" in summary
+    assert "up to thirteen rows" in summary and "only with a quote" in summary
     text = flat(REFERENCES["property-owner"])
     assert "reads no lease liability it counts 0" in text and "note of leases" in text
 
