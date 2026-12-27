@@ -4252,111 +4252,47 @@ git add src tests plugin tools/mutations.toml
 git commit -m "feat: the check that accepts a candidate bank"
 ```
 
-## Task 6: The CNMV's tagged page, printed to a PDF
+## Task 6: `register-print`, the command of the CNMV's page
 
 Unicaja and Bankinter publish their audited accounts where we are refused; the CNMV gives the same accounts as
-one XHTML file with one `div.pageView` per page. `register-print` makes a PDF with one page per block, so a
-figure is cited by page like any other. Nothing is fetched while printing. A whole annual report takes tens of
-minutes and about 1 GB of memory (20 blocks: 101 s, 764 MB, measured while planning): it is run once per report.
+one XHTML file with one `div.pageView` per page. `valor.pdf.register`, which prints it with one PDF page per
+block and takes it only from the company and close asked, is already written on `claude/banks-register`
+(`print_page(address, file, lei=, name=, tax_id=, close=)`, with `register_address`,
+`register_wrong_company` and `register_wrong_close` among its codes) and is not written again. This task is
+its command.
+
+A whole annual report takes tens of minutes and about 1 GB of memory (20 blocks: 101 s, 764 MB, measured while
+planning): it is run once per report.
+
+**Where to start.** On the commit of Task 5 (that branch already holds `claude/banks-register`).
+
+**Decided here.**
+
+- **Whose page and of which year are typed**, `--close` and `--lei` or `--name` with `--tax-id`: the command
+  reads no store, as `pdf-fetch` does not, and works for a company that has no filing to take them from.
+- **The answer carries `perimeter`** (`group`, `solo` or null) as the module reads it from the cover, so that
+  whoever prints a parent's report sees it before marking it (Task 7).
+- **No test downloads.** The addresses are invented, the files are local, and the offline test replaces the
+  download so that a missing guard fails the test instead of asking a server.
 
 **Files:**
 - Modify: `plugin/skills/value-analyst/contract.toml`
 - Modify: `src/valor/cli.py`
-- Modify: `src/valor/pdf/fetch.py`
-- Create: `src/valor/pdf/register.py`
 - Test (modify): `tests/test_bank_cli.py`
-- Test (create): `tests/test_bank_register.py`
 - Test (modify): `tests/test_skill_contract.py`
 - Modify: `tools/mutations.toml` (rows `bank-6`)
 
 **Interfaces:**
-- Consumes: `pdf.fetch` (the download with its checked address and final 403), `snapshots.check_url`.
-- Produces: `pdf.register.read_page(address, file, *, offline=False, transport=None) -> bytes`,
-  `page_blocks(raw) -> tuple[str, list[Block]]`, `print_blocks(style, blocks, *, chunk=20) -> bytes`,
-  `store_pdf(raw, folder) -> Path`, `RegisterError.code`, `MARK`; `pdf.fetch.download(url, transport, *,
-  max_bytes=None) -> bytes`; `valor register-print <address> [--file <path>]` answering `path`, `sha256`,
-  `bytes`, `pages`, `url`.
+- Consumes: `pdf.register.print_page`, `store_pdf`, `RegisterError`, `pdf.fetch.PdfFetchError`.
+- Produces: `valor register-print <address> --close YYYY-MM-DD [--lei L] [--name N] [--tax-id T] [--file F]`,
+  answering `path`, `sha256`, `bytes`, `pages`, `url`, `perimeter`.
 
 - [ ] **Step 1: Write the failing tests**
-
-Create `tests/test_bank_register.py`:
-
-```python
-"""A register's tagged page printed by page blocks."""
-
-from __future__ import annotations
-
-import httpx
-import pymupdf
-import pytest
-from weasyprint.urls import URLFetcher
-
-from valor.pdf import register
-
-BLOCK = ('<div class="pageView" style="width:{w}pt;height:{h}pt;position:relative">'
-         '<p style="margin:0">block {n}</p></div>')
-
-
-def xhtml(*blocks, outside=""):
-    return ('<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml">'
-            "<head><style>p { font-size: 10pt }</style></head><body>"
-            '<div style="display:none">hidden facts</div>'
-            f'{"".join(blocks)}{outside}</body></html>').encode()
-
-
-def test_one_page_for_each_block_at_the_size_of_the_block():
-    raw = xhtml(BLOCK.format(w=842, h=595, n=1), BLOCK.format(w=595, h=842, n=2))
-    style, blocks = register.page_blocks(raw)
-    out = register.print_blocks(style, blocks, chunk=1)
-    with pymupdf.open(stream=out, filetype="pdf") as doc:
-        assert [(round(p.rect.width), round(p.rect.height)) for p in doc] == [(842, 595), (595, 842)]
-        assert [p.get_text().split() for p in doc] == [["block", "1"], ["block", "2"]]
-        assert register.MARK in doc.metadata["keywords"]
-
-
-def test_nothing_is_fetched_while_printing(monkeypatch):
-    block = BLOCK.format(w=842, h=595, n=1).replace("block 1", '<img src="https://example.org/x.png"/>ok')
-    asked: list[str] = []
-    monkeypatch.setattr(URLFetcher, "fetch", lambda self, url, headers=None: asked.append(url))
-    out = register.print_blocks(*register.page_blocks(xhtml(block)))
-    with pymupdf.open(stream=out, filetype="pdf") as doc:
-        assert not doc[0].get_images()
-    assert asked == []
-
-
-def test_a_block_that_would_print_as_two_pages_is_refused():
-    block = BLOCK.format(w=612, h=792, n=1).replace("block 1", 'a</p><p style="break-before:page">b')
-    with pytest.raises(register.RegisterError) as caught:
-        register.print_blocks(*register.page_blocks(xhtml(block)))
-    assert caught.value.code == "register_page_count"
-
-
-@pytest.mark.parametrize(("raw", "code"), [
-    (b"%PDF-1.7", "register_not_a_page"),
-    (xhtml(), "register_no_blocks"),
-    (xhtml(BLOCK.format(w=1, h=1, n=1), outside="<p>a note outside</p>"), "register_text_outside_blocks"),
-    (xhtml('<div class="pageView">no size</div>'), "register_no_blocks")])
-def test_a_page_it_cannot_print_whole_is_refused(raw, code):
-    with pytest.raises(register.RegisterError) as caught:
-        register.page_blocks(raw)
-    assert caught.value.code == code
-
-
-def test_the_page_is_read_from_a_file_or_downloaded(tmp_path):
-    path = tmp_path / "page.xhtml"
-    path.write_bytes(b"<x/>")
-    assert register.read_page("https://www.cnmv.es/a", str(path), offline=True) == b"<x/>"
-    served = httpx.MockTransport(lambda request: httpx.Response(200, content=b"<y/>"))
-    assert register.read_page("https://www.cnmv.es/a", None, transport=served) == b"<y/>"
-    with pytest.raises(register.RegisterError) as caught:
-        register.read_page("https://www.cnmv.es/a", None, offline=True)
-    assert caught.value.code == "register_offline"
-```
 
 Modify `tests/test_bank_cli.py`:
 
 ```diff
-@@ -1,12 +1,23 @@
+@@ -1,12 +1,20 @@
 -"""The banks' doors on the command line: the check of a candidate."""
 +"""The banks' doors on the command line: the check of a candidate and the printing of a register's page."""
  
@@ -4364,46 +4300,52 @@ Modify `tests/test_bank_cli.py`:
  
 +from pathlib import Path
 +
++import pytest
  from esef_support import LEI
-+from test_bank_register import BLOCK, xhtml
++from test_bank_register import ADDRESS, NAME, PRINTED, TAX_ID, said
  from test_kind_cli import run
  from test_realestate import property_company
  
  from valor import kinds
++from valor.pdf import register
 +from valor.runfile import sha256_file
 +
-+
-+def page_file(tmp_path):
-+    blocks = [BLOCK.format(w=612, h=792, n=n) for n in (1, 2)]
-+    path = tmp_path / "saved.xhtml"
-+    path.write_bytes(xhtml(*blocks))
-+    return path
++WHOSE = ("--name", NAME, "--tax-id", TAX_ID, "--close", "2025-12-31")
  
  
  def test_a_candidate_bank_is_told_what_its_check_lacks(capsys, tmp_path, monkeypatch):
-@@ -17,3 +28,23 @@ def test_a_candidate_bank_is_told_what_its_check_lacks(capsys, tmp_path, monkeyp
+@@ -17,3 +25,32 @@ def test_a_candidate_bank_is_told_what_its_check_lacks(capsys, tmp_path, monkeyp
      code, out = run(capsys, tmp_path, "metrics", LEI)
      assert (code, out["error"]) == (1, "bank_check_pending"), out
      assert "dos ejercicios de cuentas" in out["message"], out  # the check ran: one year of accounts
 +
 +
++def register_print(capsys, tmp_path, *options, raw=None):
++    path = tmp_path / "saved.xhtml"
++    path.write_bytes(said(*PRINTED) if raw is None else raw)
++    return run(capsys, tmp_path, "register-print", ADDRESS, "--file", str(path), *options)
++
++
 +def test_a_saved_register_page_is_printed(capsys, tmp_path):
-+    code, out = run(capsys, tmp_path, "register-print", "https://register.example/doc?e=1",
-+                    "--file", str(page_file(tmp_path)))
++    code, out = register_print(capsys, tmp_path, *WHOSE)
 +    assert code == 0, out
-+    assert out["pages"] == 2 and out["url"] == "https://register.example/doc?e=1"
++    assert (out["pages"], out["url"], out["perimeter"]) == (1, ADDRESS, None), out
 +    assert out["path"].endswith(f"{out['sha256']}.pdf") and sha256_file(Path(out["path"])) == out["sha256"]
 +
 +
-+def test_a_page_that_is_not_a_register_page_is_refused_with_its_code(capsys, tmp_path):
-+    path = tmp_path / "other.html"
-+    path.write_bytes(b"<html><body><p>nothing</p></body></html>")
-+    code, out = run(capsys, tmp_path, "register-print", "https://register.example/x", "--file", str(path))
-+    assert code == 1 and out["error"].startswith("register_"), out
++@pytest.mark.parametrize(("options", "code"), [
++    (("--name", "Otro Banco, S.A.", "--tax-id", TAX_ID, "--close", "2025-12-31"), "register_wrong_company"),
++    (("--name", NAME, "--tax-id", TAX_ID, "--close", "2024-12-31"), "register_wrong_close"),
++    (("--close", "2025-12-31"), "usage")])
++def test_the_page_of_another_company_or_year_is_not_stored(capsys, tmp_path, options, code):
++    status, out = register_print(capsys, tmp_path, *options)
++    assert status != 0 and out["error"] == code, out
++    assert not list(tmp_path.rglob("*.pdf"))
 +
 +
-+def test_without_a_file_nothing_is_downloaded_offline(capsys, tmp_path):
-+    code, out = run(capsys, tmp_path, "register-print", "https://register.example/doc?e=1")
++def test_without_a_file_nothing_is_downloaded_offline(capsys, tmp_path, monkeypatch):
++    monkeypatch.setattr(register.fetch, "download", lambda *args, **kwargs: pytest.fail("downloaded"))
++    code, out = run(capsys, tmp_path, "register-print", ADDRESS, *WHOSE)
 +    assert code == 1 and out["error"] == "register_offline", out
 ```
 
@@ -4424,216 +4366,16 @@ Modify `tests/test_skill_contract.py`:
 
 - [ ] **Step 2: Run them and see them fail**
 
-Run: `$T tests/test_bank_register.py tests/test_bank_cli.py`
+Run: `$T tests/test_bank_cli.py`
 
-Expected: FAIL at collection, `ImportError: cannot import name 'register' from 'valor.pdf'`.
+Expected: FAIL, the new tests get `usage`: «argument command: invalid choice: 'register-print'».
 
-- [ ] **Step 3: The printer**
-
-Create `src/valor/pdf/register.py`:
-
-```python
-"""A report that a register publishes as one tagged web page (the CNMV's), printed to a PDF so that it can be
-read and cited by page: one PDF page for each page block of the web page, at the size of the block.
-
-Some groups publish their audited accounts on sites that refuse us, and the register gives the same accounts
-as one XHTML file. Its pages are ``div.pageView`` blocks with their own size in points. Nothing is fetched
-while printing: the page's pictures and fonts are ``data:`` addresses, and any other address is refused."""
-
-from __future__ import annotations
-
-import hashlib
-import os
-import re
-import uuid
-from dataclasses import dataclass
-from pathlib import Path
-
-import httpx
-from lxml import etree
-
-from valor.pdf import fetch
-from valor.snapshots import SnapshotError, check_url
-
-XHTML = "{http://www.w3.org/1999/xhtml}"
-BLOCK_CLASS = "pageView"
-SIDES = tuple(re.compile(rf"(?<![-\w]){side}:\s*(\d+(?:\.\d+)?)pt") for side in ("width", "height"))
-CHUNK = 20  # blocks laid out at a time: a whole report at once does not fit in memory
-MAX_PAGE_BYTES = 150_000_000  # a tagged annual report carries its fonts and pictures: Unicaja's is 81 MB
-MARK = "valor:printed-from-tagged-page"  # in the PDF's keywords: we printed it, the company did not
-OVERRIDE = ("html,body{margin:0;padding:0;background:none !important}"
-            ".valor-sheet{break-before:page}"
-            ".valor-sheet > div.pageView{margin:0 !important;border:0 !important;"
-            "content-visibility:visible !important}")
-
-
-class RegisterError(Exception):
-    """``code`` is ``register_not_a_page``, ``register_no_blocks``, ``register_text_outside_blocks``,
-    ``register_page_count``, ``register_offline`` or ``register_unreadable``."""
-
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
-
-
-@dataclass(frozen=True)
-class Block:
-    html: str
-    width: str
-    height: str
-
-
-def read_page(address: str, file: str | None, *, offline: bool = False,
-              transport: httpx.BaseTransport | None = None) -> bytes:
-    """The bytes of the page: of ``file``, or downloaded from ``address`` as a PDF is (``pdf.fetch``)."""
-    if file is not None:
-        try:
-            path = Path(file)
-            if path.stat().st_size > MAX_PAGE_BYTES:
-                raise RegisterError("register_unreadable", f"the page is over {MAX_PAGE_BYTES} bytes")
-            return path.read_bytes()
-        except OSError as exc:
-            raise RegisterError("register_unreadable", f"the file cannot be read ({exc.strerror})") from None
-    if offline:
-        raise RegisterError("register_offline", "offline: a page is not downloaded")
-    try:
-        return fetch.download(check_url(address), transport, max_bytes=MAX_PAGE_BYTES)
-    except SnapshotError as exc:
-        raise RegisterError("register_unreadable", f"{exc.code}: {exc}") from None
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
-        raise RegisterError("register_unreadable", f"the download failed ({type(exc).__name__})") from None
-
-
-def store_pdf(raw: bytes, folder: Path) -> Path:
-    """``<folder>/<sha256>.pdf``, written whole or not at all."""
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{hashlib.sha256(raw).hexdigest()}.pdf"
-    temp = folder / f".{path.stem}.{uuid.uuid4().hex}.part"
-    try:
-        temp.write_bytes(raw)
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
-    return path
-
-
-def page_blocks(raw: bytes) -> tuple[str, list[Block]]:
-    """The stylesheet of the page and its page blocks, in order."""
-    parser = etree.XMLParser(huge_tree=True, resolve_entities=False, no_network=True)
-    try:
-        root = etree.fromstring(raw, parser)
-    except etree.XMLSyntaxError as exc:
-        raise RegisterError("register_not_a_page", f"the file is not an XHTML page ({exc.msg})") from None
-    body = root.find(XHTML + "body")
-    if body is None:
-        raise RegisterError("register_not_a_page", "the file has no XHTML body")
-    blocks: list[Block] = []
-    for child in body:
-        style = (child.get("style") or "") if isinstance(child.tag, str) else ""
-        if not isinstance(child.tag, str) or "display:none" in style.replace(" ", ""):
-            continue  # a comment, or the hidden header of the inline XBRL
-        if BLOCK_CLASS not in (child.get("class") or "").split():
-            if "".join(child.itertext()).strip():
-                raise RegisterError("register_text_outside_blocks",
-                                    "the page has text outside its page blocks: it is not printed by halves")
-            continue
-        sides = [side.search(style) for side in SIDES]
-        if not all(sides):
-            raise RegisterError("register_no_blocks", "a page block does not say its size in points")
-        html = etree.tostring(child, encoding="unicode", method="html", with_tail=False)
-        blocks.append(Block(html, sides[0][1], sides[1][1]))
-    if not blocks:
-        raise RegisterError("register_no_blocks",
-                            "the page has no page blocks (div.pageView): this helper does not print it")
-    return "".join(s.text or "" for s in root.iter(XHTML + "style")), blocks
-
-
-def _sheets(blocks: list[Block]) -> tuple[str, list[str]]:
-    """The ``@page`` rules of the sizes of ``blocks`` and each block wrapped in a sheet of its size."""
-    names: dict[tuple[str, str], str] = {}
-    sheets = []
-    for block in blocks:
-        name = names.setdefault((block.width, block.height), f"valor-p{len(names)}")
-        sheets.append(f'<div class="valor-sheet" style="page:{name}">{block.html}</div>')
-    rules = "".join(f"@page {name} {{ size: {w}pt {h}pt; margin: 0 }}" for (w, h), name in names.items())
-    return rules, sheets
-
-
-def print_blocks(style: str, blocks: list[Block], *, chunk: int = CHUNK) -> bytes:
-    """One PDF page per block, in order. Laid out ``chunk`` blocks at a time and joined."""
-    import pymupdf  # a second or two to load each: only this command needs them
-    from weasyprint import CSS, HTML
-    from weasyprint.text.fonts import FontConfiguration
-    from weasyprint.urls import URLFetcher
-
-    class DataOnly(URLFetcher):
-        def fetch(self, url, headers=None):
-            if not url.startswith("data:"):
-                raise ValueError(f"printing a page fetches nothing: {url[:80]}")
-            return super().fetch(url, headers)
-
-    fetcher = DataOnly(allowed_protocols=("data",))
-    fonts = FontConfiguration()
-    rules, sheets = _sheets(blocks)
-    css = CSS(string=style + OVERRIDE + rules, font_config=fonts, url_fetcher=fetcher)
-    out = pymupdf.open()
-    for start in range(0, len(sheets), chunk):
-        piece = sheets[start:start + chunk]
-        html = ("<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>"
-                + "".join(piece) + "</body></html>")
-        part = HTML(string=html, url_fetcher=fetcher).write_pdf(stylesheets=[css], font_config=fonts)
-        with pymupdf.open(stream=part, filetype="pdf") as pages:
-            if pages.page_count != len(piece):
-                raise RegisterError("register_page_count",
-                                    f"blocks {start + 1}-{start + len(piece)} printed as {pages.page_count} "
-                                    "pages: a page would no longer be a block")
-            out.insert_pdf(pages)
-    out.set_metadata({"keywords": MARK})
-    return out.tobytes(garbage=4, deflate=True)
-```
-
-- [ ] **Step 4: The download it shares, the command and the contract**
-
-Modify `src/valor/pdf/fetch.py`:
-
-```diff
-@@ -54,7 +54,9 @@ def _refused(exc: SnapshotError) -> PdfFetchError:
-     return PdfFetchError("pdf_refused", f"{exc.code}: {exc}")
- 
- 
--def _download(url: str, transport: httpx.BaseTransport | None) -> bytes:
-+def download(url: str, transport: httpx.BaseTransport | None, *, max_bytes: int | None = None) -> bytes:
-+    """The body at ``url``, already checked: cut at ``max_bytes`` (``MAX_PDF_BYTES``), a 403 final."""
-+    max_bytes = MAX_PDF_BYTES if max_bytes is None else max_bytes
-     headers = {"User-Agent": WEB_USER_AGENT}
-     with httpx.Client(transport=transport, timeout=60.0, headers=headers) as client:
-         for _ in range(MAX_HOPS + 1):
-@@ -75,8 +77,8 @@ def _download(url: str, transport: httpx.BaseTransport | None) -> bytes:
-                 body = bytearray()
-                 for chunk in response.iter_bytes(CHUNK):
-                     body += chunk
--                    if len(body) > MAX_PDF_BYTES:
--                        raise PdfFetchError("pdf_too_large", f"the PDF is over {MAX_PDF_BYTES} bytes")
-+                    if len(body) > max_bytes:
-+                        raise PdfFetchError("pdf_too_large", f"the file is over {max_bytes} bytes")
-                 return bytes(body)
-     raise PdfFetchError("pdf_refused", f"more than {MAX_HOPS} redirects")
- 
-@@ -105,7 +107,7 @@ def fetch_pdf(url: str, folder: Path, *, offline: bool = False,
-     except SnapshotError as exc:
-         raise _refused(exc) from None
-     try:
--        raw = _download(url, transport)
-+        raw = download(url, transport)
-     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:  # ValueError: a malformed Location
-         raise PdfFetchError("pdf_refused", f"the download failed ({type(exc).__name__})") from None
-     if not raw.startswith(b"%PDF-"):
-```
+- [ ] **Step 3: The command and its entry in the contract**
 
 Modify `src/valor/cli.py`:
 
 ```diff
-@@ -86,6 +86,7 @@ from valor.owncash import OwnCashError, add_own_cash, own_cash_for, remove_own_c
+@@ -89,6 +89,7 @@ from valor.owncash import OwnCashError, add_own_cash, own_cash_for, remove_own_c
  from valor.pdf import fetch as pdf_fetch
  from valor.pdf import importer as pdf_importer
  from valor.pdf import merge as pdf_merge
@@ -4641,16 +4383,19 @@ Modify `src/valor/cli.py`:
  from valor.pdf import text as pdf_text
  from valor.pdf.candidates import CandidateError
  from valor.pdf.candidates import load as load_candidates
-@@ -2227,6 +2228,24 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
+@@ -2396,6 +2397,27 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
             "text_layer_pages": got.text_layer_pages, "url": got.url})
  
  
 +def cmd_register_print(config: Config, args: argparse.Namespace) -> None:
 +    """Print the tagged page a register publishes (the CNMV's) to ``<docs_dir>/pdf/<sha256>.pdf``, one PDF
-+    page for each page block, so that it can be read and cited by page. A 403 or a 429 is final."""
++    page for each page block, only if the company asked files it and the close asked closes its period. A 403
++    or a 429 is final."""
++    if not (args.lei or args.name):
++        raise CliError("usage", "say whose page it is: --lei, or --name with --tax-id")
 +    try:
-+        raw = pdf_register.read_page(args.address, args.file, offline=config.offline)
-+        pdf = pdf_register.print_blocks(*pdf_register.page_blocks(raw))
++        printed = pdf_register.print_page(args.address, args.file, close=args.close, lei=args.lei,
++                                          name=args.name, tax_id=args.tax_id, offline=config.offline)
 +    except pdf_register.RegisterError as exc:
 +        raise CliError(exc.code, str(exc)) from exc
 +    except pdf_fetch.PdfFetchError as exc:
@@ -4658,20 +4403,25 @@ Modify `src/valor/cli.py`:
 +            raise
 +        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page, ask Josemi for the "
 +                                 "file and give it with --file") from exc
-+    path = pdf_register.store_pdf(pdf, config.docs_dir / "pdf")
-+    _emit({"path": str(path), "sha256": sha256_file(path), "bytes": len(pdf),
-+           "pages": pdf_text.page_count(path), "url": args.address})
++    path = pdf_register.store_pdf(printed.pdf, config.docs_dir / "pdf")
++    _emit({"path": str(path), "sha256": sha256_file(path), "bytes": len(printed.pdf), "pages": printed.pages,
++           "url": printed.url, "perimeter": printed.perimeter})
 +
 +
  def _printed_page_arg(value: str) -> pdf_text.Page:
      """``12`` is the plain page 12 and ``F-12`` the prospectus's page F-12: two pages that never meet."""
      label = pdf_text.page_label(value.strip())
-@@ -2739,6 +2758,10 @@ def build_parser() -> argparse.ArgumentParser:
+@@ -2910,6 +2932,15 @@ def build_parser() -> argparse.ArgumentParser:
      s = sub.add_parser("pdf-fetch", help="download a public PDF into the document store")
      s.add_argument("url", help="the address of the PDF (a 403 or a 429 is final: ask Josemi for the file)")
      s.set_defaults(func=cmd_pdf_fetch, on_files=True)
 +    s = sub.add_parser("register-print", help="print the tagged page of a register to a PDF, by page blocks")
 +    s.add_argument("address", help="the address the register gives the page at (recorded with its figures)")
++    s.add_argument("--close", required=True, type=date.fromisoformat,
++                   help="the close of the year the page must be of (YYYY-MM-DD)")
++    s.add_argument("--lei", help="the LEI of the company that files it")
++    s.add_argument("--name", help="its registered name, as the page prints it (with --tax-id)")
++    s.add_argument("--tax-id", help="its tax number, as the page prints it")
 +    s.add_argument("--file", help="the page already on disk: nothing is downloaded")
 +    s.set_defaults(func=cmd_register_print, on_files=True)
      s = sub.add_parser("pdf-locate", help="the PDF pages that print a page number of the report")
@@ -4682,15 +4432,16 @@ Modify `src/valor/cli.py`:
 Modify `plugin/skills/value-analyst/contract.toml`:
 
 ```diff
-@@ -186,6 +186,13 @@ reads = ["path", "sha256", "bytes", "pages", "text_layer_pages", "url"]
+@@ -188,6 +188,14 @@ reads = ["path", "sha256", "bytes", "pages", "text_layer_pages", "url"]
  errors = ["pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "io"]
  modules = ["pdf/fetch.py"]
  
 +[commands.register-print]
-+reads = ["path", "sha256", "bytes", "pages", "url"]
-+errors = ["register_not_a_page", "register_no_blocks", "register_text_outside_blocks", "register_page_count",
-+          "register_offline", "register_unreadable", "pdf_refused", "pdf_too_large", "pdf_not_a_pdf",
-+          "pdf_offline", "io"]
++reads = ["path", "sha256", "bytes", "pages", "url", "perimeter"]
++errors = ["register_address", "register_not_a_page", "register_no_blocks", "register_text_outside_blocks",
++          "register_too_deep", "register_page_count", "register_page_size", "register_offline",
++          "register_unreadable", "register_wrong_company", "register_close_unknown", "register_wrong_close",
++          "pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "usage", "io"]
 +modules = ["pdf/register.py", "pdf/fetch.py"]
 +
  [commands.pdf-locate]
@@ -4698,59 +4449,53 @@ Modify `plugin/skills/value-analyst/contract.toml`:
  errors = ["pdf_unreadable", "page_out_of_range", "io"]
 ```
 
-- [ ] **Step 5: Run the tests and ruff**
+- [ ] **Step 4: Run the tests and ruff**
 
-Run: `$T tests/test_bank_register.py tests/test_bank_cli.py tests/test_skill_contract.py tests/test_pdf_fetch.py tests/test_no_commands_printed.py && .venv/bin/ruff check src tests`
+Run: `$T tests/test_bank_cli.py tests/test_bank_register.py tests/test_skill_contract.py tests/test_no_raw_codes.py tests/test_no_commands_printed.py && .venv/bin/ruff check src tests`
 
-Expected: PASS.
+Expected: PASS, but for the failure of the base named in Task 5 if it is still there; ruff clean.
 
-- [ ] **Step 6: Mutation rows**
+- [ ] **Step 5: Mutation rows**
+
+The module's own rows are on its branch, under the same task name.
 
 Append to `tools/mutations.toml`:
 
 ```toml
 [[mutation]]
 task = "bank-6"
-file = "src/valor/pdf/register.py"
-old = 'if "".join(child.itertext()).strip():'
+file = "src/valor/cli.py"
+old = 'if not (args.lei or args.name):'
 new = 'if False:'
-tests = ["tests/test_bank_register.py"]
-note = "text outside the blocks is not dropped"
+tests = ["tests/test_bank_cli.py"]
+note = 'a page is asked of a company'
 
 [[mutation]]
 task = "bank-6"
-file = "src/valor/pdf/register.py"
-old = 'if not url.startswith("data:"):'
-new = 'if False:'
-tests = ["tests/test_bank_register.py"]
-note = "printing fetches nothing"
+file = "src/valor/cli.py"
+old = 'close=args.close, lei=args.lei,'
+new = 'close=date(2025, 12, 31), lei=args.lei,'
+tests = ["tests/test_bank_cli.py"]
+note = 'the close asked is the one checked'
 
 [[mutation]]
 task = "bank-6"
-file = "src/valor/pdf/register.py"
-old = 'if pages.page_count != len(piece):'
-new = 'if False:'
-tests = ["tests/test_bank_register.py"]
-note = "one page per block"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/pdf/register.py"
-old = 'if offline:'
-new = 'if False:'
-tests = ["tests/test_bank_register.py"]
-note = "offline downloads nothing"
+file = "src/valor/cli.py"
+old = 'name=args.name, tax_id=args.tax_id, offline=config.offline)'
+new = 'name=args.name, tax_id=args.tax_id)'
+tests = ["tests/test_bank_cli.py"]
+note = 'offline downloads nothing'
 ```
 
-Run: `.venv/bin/python tools/mutate.py --task bank-6`
+Run: `PYTHONPATH=$PWD/src .venv/bin/python tools/mutate.py --task bank-6`
 
-Expected: 4 of 4 rows KILLED.
+Expected: every row of `bank-6` KILLED (the module's and these three).
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add src plugin tests tools/mutations.toml
-git commit -m "feat: register-print prints the tagged page of a register, one PDF page per block"
+git add src tests plugin tools/mutations.toml
+git commit -m "feat: register-print, a register's tagged page printed to a PDF"
 ```
 
 ## Task 7: What is said of a document, and the group's figure in the parent's accounts
