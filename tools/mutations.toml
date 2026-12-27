@@ -41384,3 +41384,163 @@ old = "and (unreadable or (sound and _borne_out(r)))"
 new = "and (unreadable or _borne_out(r))"
 tests = ["tests/test_holding_pdf.py"]
 note = "a total its page denies still has rows taken away, and a holding is not asked"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "elif country not in SUPPORTED_SEATS:"
+new = "elif False:"
+tests = ["tests/test_pdf_country.py"]
+note = "any other country accepted at once"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "if not EUROPEAN_MARKET.search(passage):"
+new = "if False:"
+tests = ["tests/test_pdf_country.py"]
+note = "a Hong Kong listing passes as European"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "SUPPORTED_SEATS = ESEF_COUNTRIES | {\"CH\"}"
+new = "SUPPORTED_SEATS = ESEF_COUNTRIES"
+tests = ["tests/test_pdf_country.py"]
+note = "Switzerland is refused"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "\"JE\", \"GG\", \"IM\", \"BM\", \"KY\""
+new = "\"JE\", \"GG\", \"IM\", \"BM\""
+tests = ["tests/test_pdf_country.py"]
+note = "a Cayman seat is refused outright"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "country in OFFSHORE_SEATS or (country not in SUPPORTED_SEATS and isin[:2] in OFFSHORE_SEATS)"
+new = "country in OFFSHORE_SEATS"
+tests = ["tests/test_pdf_country.py"]
+note = "an offshore ISIN under a seat of no list takes no passage"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "(country not in SUPPORTED_SEATS and isin[:2]"
+new = "(isin[:2]"
+tests = ["tests/test_pdf_country.py"]
+note = "an offshore ISIN asks a seat of the list for a passage"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "isin[:2] in ESEF_COUNTRIES or offshore):"
+new = "isin[:2] in ESEF_COUNTRIES):"
+tests = ["tests/test_pdf_country.py"]
+note = "an offshore seat is not sent to the ESEF fetch first"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "check_quotes([quote], LISTED)"
+new = "pass"
+tests = ["tests/test_pdf_country.py"]
+note = "the name of a market alone passes as a passage"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "check_on_page(source, page, [quote], LISTED)"
+new = "pass"
+tests = ["tests/test_pdf_country.py"]
+note = "a passage the report does not print admits the company"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "passage = \" \".join(quote.split())"
+new = "passage = quote"
+tests = ["tests/test_pdf_country.py"]
+note = "a line break inside the name of a market hides it"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "nasdaq (?:stockholm|copenhagen|helsinki|iceland|nordic)"
+new = "nasdaq"
+tests = ["tests/test_pdf_country.py"]
+note = "a listing on the American Nasdaq passes as European"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "detail[\"listed\"] = _listed(source, *listed)"
+new = "_listed(source, *listed)"
+tests = ["tests/test_pdf_country.py"]
+note = "the passage that admitted the company is not stored"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "elif country not in SUPPORTED_SEATS:"
+new = "elif country not in SUPPORTED_SEATS and listed is None:"
+tests = ["tests/test_pdf_country.py"]
+note = "a country that is refused all the same is told to drop its passage"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "elif listed is not None:"
+new = "elif False:"
+tests = ["tests/test_pdf_country.py"]
+note = "a passage is taken for a seat that needs none"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "    detail = {\"source\": Source.PDF.value, \"country\": country, \"tickers\": [ticker]}"
+new = "    if header[\"standard\"].strip() not in STANDARDS:\n        raise CandidateError(\"candidates_shape\", \"standard\")\n    detail = {\"source\": Source.PDF.value, \"country\": country, \"tickers\": [ticker]}"
+tests = ["tests/test_pdf_country.py"]
+note = "a file is asked to be put right before its country is refused"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "country = header[\"country\"].strip().upper()"
+new = "country = header[\"country\"]"
+tests = ["tests/test_pdf_country.py"]
+note = "a country typed in small letters is another country"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "    company, new = _company_for(store, company_ref, cand.company, no_esef, source, listed)"
+new = "    _keep(source, pdf_dir(ctx), digest)\n    company, new = _company_for(store, company_ref, cand.company, no_esef, source, listed)"
+tests = ["tests/test_pdf_country.py"]
+note = "a refusal leaves the copy of the PDF"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/pdf/importer.py"
+old = "if found is not None:"
+new = "if found is not None and found.detail.get(\"country\") in SUPPORTED_SEATS:"
+tests = ["tests/test_pdf_country.py"]
+note = "a company stored before the refusal no longer goes on"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/cli.py"
+old = "if (args.listed_quote is None) != (args.listed_page is None):"
+new = "if False:"
+tests = ["tests/test_pdf_country.py"]
+note = "a page with no quotation is ignored"
+
+[[mutation]]
+task = "sotp-4"
+file = "src/valor/cli.py"
+old = "choice=choice, listed=listed))"
+new = "choice=choice, listed=None))"
+tests = ["tests/test_pdf_country.py"]
+note = "the passage never reaches the engine"

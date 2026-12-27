@@ -23,6 +23,11 @@ you never make one pass.
   Switzerland. An SEC company has no ISIN stored, so `valor pdf-import` refuses its report
   (`report_of_another_company`): its figures come from the SEC alone. Never import a report of an SEC
   registrant.
+- The engine refuses any other seat (`pdf_country_not_supported`) when the company is new; one already
+  stored goes on. Jersey, Guernsey, the Isle of Man, Bermuda and Cayman are seats of companies listed in
+  London and in Hong Kong: import them with
+  `--no-esef --listed-quote "<passage>" --listed-page <N>`, the passage that names a European market and its
+  page of the PDF.
 - A company of the European Union (or Norway, Iceland, Liechtenstein, Great Britain) is fetched before, as
   step 2 of the workflow says: `valor pdf-import` refuses it with `esef_not_fetched` until its ESEF report
   is stored, so that its PDF years hang from that company. If the fetch answers `not_indexed` the company

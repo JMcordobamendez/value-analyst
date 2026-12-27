@@ -194,7 +194,8 @@ PDF_ERROR_CODES = ("pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline
 # file it names and the company it is of (``PdfImportError``), and a page outside the PDF (``TextError``).
 PDF_IMPORT_ERROR_CODES = ("candidates_format", "candidates_shape", "candidates_duplicate_id",
                           "candidates_derived", "candidates_months", "candidates_year", "pdf_hash_differs",
-                          "esef_not_fetched", "report_of_another_company", "pdf_unreadable",
+                          "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company",
+                          "pdf_unreadable",
                           "page_out_of_range", "not_fetched", "ambiguous")
 
 
@@ -2101,11 +2102,14 @@ def cmd_pdf_import(ctx: Context, args: argparse.Namespace) -> None:
     if args.kind in realestate.BUSINESSES:  # the property kinds need tagged figures a PDF has not
         raise CliError("kind_refused", "a PDF-only company is answered general, holding or auto")
     choice = realestate.choose(args.kind, None, args.kind_reason)  # a bad answer reads nothing
+    if (args.listed_quote is None) != (args.listed_page is None):
+        raise CliError("usage", "--listed-quote and --listed-page go together")
+    listed = None if args.listed_quote is None else (args.listed_quote, args.listed_page)
     path = Path(args.candidates)
     try:
         cand = load_candidates(path)
         _emit(pdf_importer.import_report(ctx, args.company, cand, no_esef=args.no_esef,
-                                         base=path.parent, choice=choice))
+                                         base=path.parent, choice=choice, listed=listed))
     except CandidateError as exc:
         raise CliError(exc.code, str(exc)) from exc
     except pdf_importer.PdfImportError as exc:
@@ -2560,6 +2564,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--kind", help="a PDF-only company that is mostly stakes: general, holding (not ready) or "
                                   "auto")
     s.add_argument("--kind-reason", help="why: it is a judgement")
+    s.add_argument("--listed-quote", help="an offshore seat only: the passage naming the European market")
+    s.add_argument("--listed-page", type=int, help="its page of the PDF")
     s.set_defaults(func=cmd_pdf_import)
     s = sub.add_parser("pdf-recheck", help="the PDF years of a company assembled again from what is stored")
     s.add_argument("company")
