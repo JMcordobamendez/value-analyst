@@ -94,6 +94,8 @@ def test_the_two_figures_are_recorded(world, tmp_path):
     assert out["value"] == "986000000" and out["image"]["range"] == ["984", "988"]
     assert out["image"]["equations"] == ["11.392 + 387 − 986 = 10.793"]
     assert out["image"]["close"] == "2025-12-31"
+    assert [(r["model"], r["png_sha256"]) for r in out["image"]["readings"]] == [
+        (model, out["image"]["png_sha256"]) for model in ("sonnet", "opus")]
     taken = cut(pdf, 3, 1)  # what was read, and what the document holds
     assert out["image"]["picture_sha256"] == taken.picture_sha256
     assert out["image"]["pixels_sha256"] == taken.pixels_sha256

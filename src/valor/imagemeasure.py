@@ -60,7 +60,8 @@ class Returned:
     png_sha256: str
 
     def stored(self) -> dict[str, Any]:
-        return {"model": self.model, "sha256": imageread.reading_sha256(self.answer), "reading": self.answer}
+        return {"model": self.model, "png_sha256": self.png_sha256,
+                "sha256": imageread.reading_sha256(self.answer), "reading": self.answer}
 
 
 def _as_saved(folder: Path, data_dir: Path) -> tuple[dict[str, Any], str, Any]:
