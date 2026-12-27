@@ -58,4 +58,4 @@ def test_the_command_names_what_is_missing(capsys, tmp_path, monkeypatch):
     assert fetch(capsys, root, "insurer")[0] == 0
     code, out = run(capsys, root, "metrics", LEI)
     assert (code, out["error"]) == (1, "insurer_check_pending"), out
-    assert out["message"].endswith(f"lo que falta: {PAA}."), out["message"]
+    assert f"lo que falta: {PAA}. Si no es una aseguradora" in out["message"], out["message"]
