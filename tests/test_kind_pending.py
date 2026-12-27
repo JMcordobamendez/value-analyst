@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 
 import pytest
@@ -62,6 +63,10 @@ def test_what_is_missing_is_named_and_nothing_missing_accepts_the_company(capsys
     code, out = run(capsys, root, "metrics", LEI)
     assert code == 0, out
     assert seen == [f"lei:{LEI}"] * 2
+    code, out = run(capsys, root, "report-tables", LEI, "--run", str(root / "run.json"))
+    assert code == 0, out
+    written = json.loads((root / "run.json").read_text(encoding="utf-8"))
+    assert (written["kind"]["kind"], written["kind"]["candidate"]) == (kind, None)
 
 
 def add_candidate_peer(root, kind):

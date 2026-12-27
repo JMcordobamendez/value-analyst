@@ -46558,3 +46558,11 @@ old = '_gap("insurer_check_pending", "es candidata'
 new = '_gap("insurer_check_pendin_", "es candidata'
 tests = ["tests/test_kind_pending.py"]
 note = "a candidate insurer among the peers prints an internal code"
+
+[[mutation]]
+task = "fin-4d"
+file = "src/valor/cli.py"
+old = 'return replace(company, detail={**(company.detail or {}), "kind": accepted})'
+new = 'return company'
+tests = ["tests/test_kind_pending.py"]
+note = "a candidate its check accepts stays a candidate"
