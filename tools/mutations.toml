@@ -53908,7 +53908,7 @@ note = "too few words are refused"
 [[mutation]]
 task = "bank-5"
 file = "src/valor/cli.py"
-old = '''    if args.kind != kinds.BANK:
+old = '''    if args.kind not in KIND_LOOKS:
         raise CliError("usage", "--checked'''
 new = '''    if False:
         raise CliError("usage", "--checked'''

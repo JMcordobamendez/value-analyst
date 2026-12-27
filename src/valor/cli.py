@@ -634,6 +634,8 @@ def _check_bank(ctx: Context, company: Company) -> list[str]:
 
 
 KIND_CHECKS[kinds.BANK] = _check_bank
+# the kinds whose check asks about figures a person may look at (``fetch --checked``)
+KIND_LOOKS = {kinds.BANK}
 
 
 def _bank_grid(ctx: Context, company: Company) -> Grid:
@@ -656,7 +658,7 @@ def _checked_words(args: argparse.Namespace) -> str | None:
     """The words of ``--checked``, refused before anything is read when they say too little."""
     if args.checked is None:
         return None
-    if args.kind != kinds.BANK:
+    if args.kind not in KIND_LOOKS:
         raise CliError("usage", "--checked goes with --kind bank: it is said of the figures of its check")
     words = " ".join(args.checked.split())
     if len(words.split()) < CHECKED_WORDS:
@@ -692,7 +694,7 @@ def _answered(ctx: Context, company: Company) -> Company:
     missing = None if check is None else check(ctx, company)  # no check: it cannot be accepted
     if missing is None or missing:
         raise CliError(kinds.spec(waiting).pending_code, kind_pending_sentence(waiting, missing or ()))
-    if waiting == kinds.BANK and _looked_at(company):  # only what is still so is said
+    if waiting in KIND_LOOKS and _looked_at(company):  # only what is still so is said
         held = bank.still_holds(_bank_grid(ctx, company), _looked_at(company))
         kind = replace(kind, set_by_hand={**kind.set_by_hand, "looked_at": held})
     accepted = replace(kind, kind=waiting, candidate=None).as_dict()

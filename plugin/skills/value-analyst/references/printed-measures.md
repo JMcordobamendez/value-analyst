@@ -230,10 +230,12 @@ of interest, and insurance liabilities recorded with no tag under 0.1 % of the a
 when the figures are read again and are right, Josemi may say so with `valor fetch` `--kind bank --kind-reason`
 `--checked "<what was looked at>"`, at least five words. It lifts those figures and no others, a figure that changes
 is asked again, the report says «comprobado a mano», and it never lifts a refusal by kind. Two insurance tags that
-contradict each other take no «there are none»: record the figure. A record of the insurance liabilities does not beat a tag it does not round to (0.5 %):
+contradict each other take no «there are none»: record the figure. A record of the insurance liabilities does not
+beat a tag it does not round to (0.5 %):
 the larger of the two counts, so where the tag is the wrong one, say so to Josemi.
 
-What each means and where it is printed is in `references/bank.md`. Every one of them takes
+What each means and where it is printed is in `references/bank.md`. Every one of them is a
+`valor printed-measure` that takes
 `--perimeter group`. A figure that only a bank has is refused in a company of another kind:
 
 - Check and result: `customer_loans` (net, without bonds), `net_interest_income`, `gross_income`, `loan_impairment` (only
