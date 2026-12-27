@@ -106,7 +106,8 @@ second command that writes while another one is writing gets "another valor comm
 try again in a moment" (exit 1): run it again.
 
 Marks, as printed beside each figure (`--table` prints a legend of the ones it used):
-`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `Q` market data (a quote, a rate, or a figure computed with one; it reads Q! when its statement also fails an identity), `P` a PDF figure that passed every check, `P½` a PDF figure one check could not look at (no overlap with ESEF to compare, or an interim report), `P¹` a PDF figure read once (no later report confirms it yet; after a Q the state stays: QP½), `E` estimate
+`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `Q` market data (a quote, a rate, or a figure computed with one; it reads Q! when its statement also fails an identity), `P` a PDF figure that passed every check, `P½` a PDF figure one check could not look at (no overlap with ESEF to compare, or an interim report), `P¹` a PDF figure read once (no later report confirms it yet; after a Q the state stays: QP½), `I` a figure read in a picture of a report by two blind readers, with no text to check it against,
+`E` estimate
 (reserved for later plans: nothing in plan 1 sets it),
 `J` judgement (an override, or a judged mapping), `R` restated by a later filing, `G` minorities
 gate not checked for the year, `S` per-share basis of a restatement unknown, `N` not re-reported

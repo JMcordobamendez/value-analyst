@@ -43,7 +43,8 @@ The figures that carry the argument:
   It needs `nav` and `nav_per_share` of one basis, appraiser and holders, and `net_initial_yield`, all of the last year.
   `nav` is the parent's, so the buildings of the minorities are not the shares': record `minority_property`, the
   investment property at fair value of the non-controlling interests, where the company prints it (column
-  «Non-controlling interests» of the EPRA LTV table, or the note on them). Without it, up to 5 % of total
+  «Non-controlling interests» of the EPRA LTV table, or the note on them; if the report prints it, or
+  `net_initial_yield`, only as a picture, `references/printed-measures.md` says how it is read). Without it, up to 5 % of total
   equity the rows are computed with their buildings inside and the table says which way that errs; above 5 %
   they are gaps. If the balance does not say whether there are minorities, the table says so.
   With it recorded the table says how much was taken out; under a tenth of their equity the rows are gaps: check

@@ -72,7 +72,7 @@ errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed
 modules = ["printed.py", "imagemeasure.py", "imagecheck.py", "imageread.py", "imagefolder.py"]
 
 [commands.image-table]
-reads = ["page", "pictures", "pictures.refused", "folder", "png_sha256"]
+reads = ["page", "pictures", "pictures.refused", "pictures.box", "folder", "png_sha256"]
 errors = ["usage", "image_not_found", "image_has_text", "image_size_out_of_range", "image_in_pieces",
           "image_off_page", "image_folder_unusable", "pdf_unreadable", "page_out_of_range"]
 modules = ["imagetable.py", "pdf/text.py"]
@@ -292,7 +292,7 @@ esef = ["client_funds_assets", "client_funds_obligations", "stale_share_count", 
 parts = ["market", "appraised", "stated", "book", "consolidated", "associate", "financial", "property", "none", "material", "unknown", "noncurrent", "liquid", "current", "investment_property", "plant"]
 
 # The chart lines the guide of the gaps names (Plan 10).
-chart = ["other_current_financial_assets", "liquid_investments", "marketable_current"]
+chart = ["other_current_financial_assets", "liquid_investments", "marketable_current", "cash", "total_assets", "total_equity"]
 
 # Added by Task 16 of Plan 9: the note of a year whose debt holds the leases and the second pair of the contrast.
 fcf = ["leases_inside_debt", "simple_vs_total_capex", "lease_principal_not_tagged"]
