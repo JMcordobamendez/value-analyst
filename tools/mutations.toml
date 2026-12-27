@@ -629,8 +629,8 @@ note = "ROCE misses the basis break on the current liabilities"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = '''_judged(g.opt("lt_debt", y))'''
-new = '''g.opt("lt_debt", y)'''
+old = '''_judged(g.opt("lt_debt", y)), flags='''
+new = '''g.opt("lt_debt", y), flags='''
 tests = ["tests/test_blocks.py"]
 note = "an assumed-zero long-term debt loses its judgement flag"
 
@@ -28086,6 +28086,14 @@ note = "an own cash record is read for a year in which the company has no client
 
 [[mutation]]
 task = "p8-final"
+file = "src/valor/metrics/blocks.py"
+old = '''return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''return client_money_in(g, year) or all(g.v(line, year).value is not None for line in client_funds_lines())'''
+tests = ["tests/test_analysis_own_cash.py", "tests/test_own_cash_cli.py", "tests/test_owncash.py"]
+note = "client funds in some line becomes client funds in every line (replaces p8-7's refusal row, whose text moved here)"
+
+[[mutation]]
+task = "p8-final"
 file = "src/valor/report.py"
 old = '''"saltos con ese dinero)")'''
 new = '''"saltos con ese dinero).")'''
@@ -28113,8 +28121,8 @@ note = "a company with no client funds gets a client funds row anyway (replaces 
 [[mutation]]
 task = "p8-final"
 file = "src/valor/metrics/blocks.py"
-old = '''    return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())'''
-new = '''    return client_money_in(g, year) or any(g.v(line, year).value for line in client_funds_lines())'''
+old = '''return client_money_in(g, year) or any(g.v(line, year).value is not None for line in client_funds_lines())'''
+new = '''return client_money_in(g, year) or any(g.v(line, year).value for line in client_funds_lines())'''
 tests = ["tests/test_identity_table.py"]
 note = "a client funds line tagged zero counts as no client funds (replaces the p7-review-6 row whose text moved)"
 
@@ -31164,8 +31172,9 @@ note = "the range cells' judged mark is not said"
 task = "p9-16"
 file = "plugin/skills/value-analyst/contract.toml"
 old = '''"fcf_contrast.pair",
-         "fcf_contrast.last5.years", "fcf_contrast.last3.years"]'''
-new = '''"fcf_contrast.pair"]'''
+         "fcf_contrast.last5.years", "fcf_contrast.last3.years", '''
+new = '''"fcf_contrast.pair",
+         '''
 tests = ["tests/test_skill_fcf.py"]
 note = "the contract does not read the years of the contrast"
 
@@ -31285,8 +31294,8 @@ note = "replaces the p9-16 row «the definition forgets the lease principal» af
 [[mutation]]
 task = "p9-16"
 file = "plugin/skills/value-analyst/contract.toml"
-old = '''"fcf_contrast.last5.years", "fcf_contrast.last3.years"]'''
-new = '''"fcf_contrast.last5.years"]'''
+old = '''"fcf_contrast.last5.years", "fcf_contrast.last3.years", '''
+new = '''"fcf_contrast.last5.years", '''
 tests = ["tests/test_skill_fcf.py"]
 note = "replaces the p9-16 row «the contract does not read the years of the three-year window of the contrast» after the round 2 rewrite"
 
@@ -32456,8 +32465,10 @@ note = "the skill puts a second concept on the client funds assets"
 [[mutation]]
 task = "debt-1"
 file = "src/valor/metrics/blocks.py"
-old = '''    if (unread := unread_debt(g, y) or unread_short_debt(g, y)) is not None:'''
-new = '''    if (unread := unread_short_debt(g, y)) is not None:'''
+old = '''    if (unread := unread_debt(g, y) or unread_short_debt(g, y)) is not None:
+        return missing(name, unread.reason)'''
+new = '''    if (unread := unread_short_debt(g, y)) is not None:
+        return missing(name, unread.reason)'''
 tests = ["tests/test_untagged_debt.py"]
 note = "the financial debt takes an unread long-term debt as zero again"
 
@@ -34508,8 +34519,8 @@ note = "compare drops the kind and the records"
 [[mutation]]
 task = "re-4"
 file = "src/valor/cli.py"
-old = "Grid(_facts(ctx, company), raw=detail.get(\"real_estate\")))"
-new = "Grid(_facts(ctx, company), raw=None))"
+old = "g = Grid(_facts(ctx, company), raw=detail.get(\"real_estate\"))"
+new = "g = Grid(_facts(ctx, company), raw=None)"
 tests = ["tests/test_printed_cli.py"]
 note = "printed-measure checks without the raw figures"
 
