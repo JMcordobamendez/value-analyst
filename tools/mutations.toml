@@ -46982,3 +46982,11 @@ old = "return f\" of {entry['company']}\" if entry.get(\"company\") else \"\""
 new = "return \"\""
 tests = ["tests/test_parts_rounds.py"]
 note = "a message about a figure of a subsidiary does not say whose"
+
+[[mutation]]
+task = "fin-0"
+file = "src/valor/report.py"
+old = 'Inmuebles y su deuda'
+new = 'Inmuebles y deuda'
+tests = ["tests/test_report_baseline.py"]
+note = "the report of a property company moves and nothing says so"
