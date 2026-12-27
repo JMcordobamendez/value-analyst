@@ -405,7 +405,7 @@ def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
         found_block["scale_unchecked"] = True
     if not refused and recorded:
         taken, whole = _measure(g, "minority_property", y).value, _investment_property(g, y).value
-        if whole:
+        if whole and taken is not None:  # a broken anchor takes the figure away, not the table
             found_block["minorities_removed"] = {"amount": str(taken), "share": str(taken / whole)}
     if not refused and not recorded and (minorities is None or minorities[0]):
         # computed with their property inside: the table says so, with what is known of them
