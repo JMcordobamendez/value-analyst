@@ -2060,10 +2060,10 @@ task = 10
 file = "src/valor/cli.py"
 old = '''    today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
-        _emit(analyse'''
+        answer = analyse'''
 new = '''    today = market.now().date()
     try:
-        _emit(analyse'''
+        answer = analyse'''
 tests = ["tests/test_metrics_cli.py"]
 note = "the metrics take the UTC day instead of the exchange day"
 
@@ -2173,10 +2173,10 @@ note = "metrics shows five years by default"
 [[mutation]]
 task = 10
 file = "src/valor/cli.py"
-old = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+old = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc'''
-new = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+new = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
     except AnalysisError as exc:
         raise CliError("usage", str(exc)) from exc'''
 tests = ["tests/test_metrics_cli.py"]
@@ -3886,10 +3886,10 @@ note = "valor metrics ignores the stored quote"
 [[mutation]]
 task = 10
 file = "src/valor/cli.py"
-old = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+old = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc'''
-new = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+new = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
     except AnalysisError as exc:
         raise CliError("usage", str(exc)) from exc'''
 tests = ["tests/test_metrics_cli.py"]
@@ -5678,13 +5678,13 @@ old = '''    company = _analysable(ctx, args.company)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
-        _emit(analyse('''
+        answer = analyse('''
 new = '''    company = _resolve_stored(ctx, args.company)
     facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
-        _emit(analyse('''
+        answer = analyse('''
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: metrics reads stale data"
 
@@ -9225,7 +9225,7 @@ note = "a relative data folder gives a relative text path"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = '''    if _text_words(pieces) < min_words:'''
+old = '''    if _text_words(pieces) < min_words and not _quoted_row(pieces, source, locator, cache):'''
 new = '''    if False:'''
 tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
 note = "a number or one word passes as a quotation"
@@ -27290,7 +27290,7 @@ note = "a share count is told to fetch again"
 [[mutation]]
 task = "p8-11"
 file = "src/valor/interrogation.py"
-old = '''source = _judgement_page(run, str(item.get("source")), cache)'''
+old = '''source = _judgement_page(run, str(item.get("source")), cache, place)'''
 new = '''source = None'''
 tests = ["tests/test_interrogation_answers.py", "tests/test_own_cash_judgement.py"]
 note = "an answer cannot cite the page of a share count or of an own cash"
