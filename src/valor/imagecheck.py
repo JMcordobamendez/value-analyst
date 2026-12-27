@@ -312,9 +312,6 @@ def _about(asked: Asked, check: Check) -> bool:
 
 def _year_of_the_sum(reading: Reading, asked: Asked, checks: Sequence[Check], fiscal_year: int) -> None:
     """The year a column with none takes from the sums along its row."""
-    if fold_name(asked.anchor[1])[0] not in {fold_name(n)[0] for n in _check_columns(asked)}:
-        raise ImageError("image_check_invalid",
-                         f"the anchor is in a column of the check, not in {asked.anchor[1]!r}")
     if years_in(reading.title) - {fiscal_year}:
         raise ImageError("image_year_mismatch", f"the title {reading.title!r} names another year")
     for check in checks:

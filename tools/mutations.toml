@@ -47175,14 +47175,6 @@ note = "a column with no year is taken down a column"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if fold_name(asked.anchor[1])[0] not in {fold_name(n)[0] for n in _check_columns(asked)}:"
-new = "if False:"
-tests = ["tests/test_image_check.py"]
-note = "an anchor outside the sum dates its column"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
 old = "if years_in(reading.title) - {fiscal_year}:"
 new = "if False:"
 tests = ["tests/test_image_check.py"]
