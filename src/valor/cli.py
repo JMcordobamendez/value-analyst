@@ -186,7 +186,15 @@ from valor.snapshots import (
     register,
     store,
 )
-from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
+from valor.store import (
+    FIRST_SCHEMA_WITH_KINDS,
+    AmbiguousCompany,
+    Company,
+    OlderStore,
+    QuoteRow,
+    Store,
+    StoreError,
+)
 from valor.template import TemplateVersionError, template_version
 from valor.tickers import ticker_key
 
@@ -2331,7 +2339,12 @@ def _named_since(db_path: Path, run: Mapping[str, Any]) -> None:
         return
     refs = [run.get("company_id"), *(run.get("params") or {}).get("peers", ()),
             *(part.get("from_company") for part in (run.get("judgements") or {}).get("group_parts", ()))]
-    store = Store(db_path, read_only=True)
+    try:
+        store = Store(db_path, read_only=True)
+    except OlderStore as exc:
+        if exc.version < FIRST_SCHEMA_WITH_KINDS:  # nothing in it was ever named either
+            return
+        raise
     try:
         for ref in filter(None, refs):
             found = _stored(store, ref)

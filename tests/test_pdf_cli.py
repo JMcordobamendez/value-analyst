@@ -7,6 +7,7 @@ import tomllib
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from esef_support import ISIN as ESEF_ISIN
@@ -803,3 +804,105 @@ def test_an_f_12_citation_matches_only_the_page_that_prints_f_12(capsys, tmp_pat
     assert len(income) == 2 * len(acme_statements(2024)["income"])
     lines = {f.line_item for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF) if f.value is not None}
     assert "revenue" not in lines and "total_assets" in lines
+
+
+def test_the_answer_says_how_to_map_a_label_no_line_names(capsys, tmp_path):
+    out = imported(capsys, tmp_path, 2024)
+    assert out["next"].startswith("a label of label_not_mapped that no line names: ")
+    assert (f'`valor override {COMPANY} "<label>" <line_item> --from 2023-12-31 --to 2024-12-31 '
+            '--reason "<why>"`. Then `valor pdf-recheck ' + COMPANY + "`") in out["next"]
+    code, again = run(capsys, tmp_path, "pdf-recheck", COMPANY)
+    assert again["next"] == out["next"]
+
+
+def test_an_answer_with_every_label_mapped_says_nothing_more(capsys, tmp_path, monkeypatch):
+    every = table(more={"Share capital": "other_current_assets", "Retained earnings": "provisions",
+                        "Cash at beginning of the year": "cff"})
+    monkeypatch.setattr(importer, "label_table", lambda chart: every)
+    out = imported(capsys, tmp_path, 2024)
+    assert out["label_not_mapped"] == [] and "next" not in out
+
+
+def marked(*labels, more=None) -> LabelTable:
+    """The table of the tests with ``labels`` marked for the company as no line of the chart."""
+    rows = ['version = "marked"']
+    for label, line in {**ACME_LINE, **EXTRA, **(more or {})}.items():
+        if label not in labels:
+            sign = -1 if label in PRINTED_NEGATIVE else 1
+            rows.append(f'[[label]]\nlabel = "{label}"\nlanguage = "en"\nline = "{line}"\nsign = {sign}')
+    rows += [f'[[label]]\nlabel = "{label}"\nlanguage = "en"\ncompany = "{COMPANY}"\nunmapped = true'
+             for label in labels]
+    return LabelTable.load(CHART, text="\n".join(rows))
+
+
+def test_the_answer_gives_no_command_for_a_label_marked_as_no_line(capsys, tmp_path, monkeypatch):
+    every = marked("Operating expenses", more={"Share capital": "other_current_assets",
+                                               "Retained earnings": "provisions",
+                                               "Cash at beginning of the year": "cff"})
+    monkeypatch.setattr(importer, "label_table", lambda chart: every)
+    out = imported(capsys, tmp_path, 2024)
+    assert {e["label"] for e in out["label_not_mapped"]} == {"Operating expenses"}
+    assert "valor override" not in out["next"]
+    assert "«Operating expenses»" in out["next"] and "marked" in out["next"]
+    assert any("marked for this company as no line" in q["why"] for q in out["quarantine"])
+    code, again = run(capsys, tmp_path, "pdf-recheck", COMPANY)
+    assert again["next"] == out["next"]
+
+
+def test_the_command_is_for_the_labels_that_are_not_marked(capsys, tmp_path, monkeypatch):
+    held = marked("Operating expenses")
+    monkeypatch.setattr(importer, "label_table", lambda chart: held)
+    said = imported(capsys, tmp_path, 2024)["next"]
+    assert "valor override" in said and "«Operating expenses»" in said and "marked" in said
+    assert "«Share capital»" not in said
+
+
+def test_the_answer_says_the_sign_of_a_cost_and_to_take_an_override_off_first(capsys, tmp_path):
+    said = imported(capsys, tmp_path, 2024)["next"]
+    assert "`--sign -1`" in said and "brackets" in said
+    assert "`valor override remove <id>`" in said and "first" in said
+
+
+def unmapped_row(label, end, *, marked=False):
+    return {"report_id": "r", "label": label, "end": end, "marked": marked}
+
+
+def how(*rows):
+    header = {"period_end": "2024-12-31", "comparative_end": "2023-12-31"}
+    return importer._how_to_map(COMPANY, [SimpleNamespace(report_id="r", header=header)], list(rows),
+                                {"r"}).get("next", "")
+
+
+def test_the_mark_of_no_line_is_of_its_dates(capsys):
+    said = how(unmapped_row("Debt", "2023-12-31", marked=True), unmapped_row("Debt", "2024-12-31"))
+    assert 'valor override ' + COMPANY + ' "Debt" <line_item> --from 2024-12-31 --to 2024-12-31' in said
+    assert '"<label>"' not in said
+
+
+def test_no_command_when_the_dates_of_a_row_are_those_of_a_marked_one(capsys):
+    """An override names no statement: it would reach the marked row too."""
+    said = how(unmapped_row("Debt", "2024-12-31", marked=True), unmapped_row("Debt", "2024-12-31"))
+    assert "valor override" not in said and "statement" in said
+
+
+def test_no_command_over_dates_that_would_cover_a_marked_year(capsys):
+    said = how(unmapped_row("Debt", "2023-12-31", marked=True), unmapped_row("Debt", "2022-12-31"),
+               unmapped_row("Debt", "2024-12-31"))
+    assert "valor override" not in said
+
+
+def test_the_other_labels_keep_their_command(capsys):
+    said = how(unmapped_row("Debt", "2024-12-31", marked=True), unmapped_row("Levy", "2024-12-31"))
+    assert '"<label>" <line_item> --from 2023-12-31 --to 2024-12-31' in said and "«Debt»" in said
+
+
+def test_the_rows_of_the_summary_carry_their_dates(capsys, tmp_path, monkeypatch):
+    held = marked("Operating expenses")
+    monkeypatch.setattr(importer, "label_table", lambda chart: held)
+    seen = []
+    real = importer._how_to_map
+    monkeypatch.setattr(importer, "_how_to_map",
+                        lambda *args: (seen.extend(args[2]), real(*args))[1])
+    imported(capsys, tmp_path, 2024)
+    assert {(r["label"], r["end"], r["marked"]) for r in seen if r["label"] == "Operating expenses"} == {
+        ("Operating expenses", "2024-12-31", True), ("Operating expenses", "2023-12-31", True)}

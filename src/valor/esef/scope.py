@@ -3,9 +3,9 @@
 The SEC gives a SIC code; ESEF and GLEIF give none. What a bank or an insurer is cannot hide is on the
 face of its statements: the IFRS elements of ``data/financial_concepts.toml``. A property company is not
 refused: ``realestate.py`` tells its kind.
-Some banks tag only the ``...AtAmortisedCost`` names of their customers' deposits and loans, which are
-not on that list because other companies tag them too: they are told by the share of those lines in
-``Assets`` (``bank_by_share``).
+Some banks tag only the ``...AtAmortisedCost`` names of their customers' deposits and loans, and an
+insurer may tag only ``InsuranceContractsThatAreLiabilities``: names that are not on that list because other
+companies tag them too. They are told by the share of those lines in ``Assets`` (``by_share``).
 A false positive stops the analysis with the concept that caused it (said, never silent); a false
 negative (a bank tagging only extensions) is what the skill's first look at the business catches.
 Known false positive, with no override: an industrial whose captive finance arm tags bank elements
@@ -28,8 +28,14 @@ def _table() -> dict:
 
 
 def bank_by_share(facts: Iterable[RawFact]) -> str | None:
-    """The evidence when the customers' deposits or loans are a large enough share of ``Assets`` to name a
-    bank, else None. Deposits are asked first. Of the two tags of a line the larger share counts, and the
+    """``by_share`` of a bank."""
+    return by_share(facts, "bank")
+
+
+def by_share(facts: Iterable[RawFact], kind: str) -> str | None:
+    """The evidence when a line of ``kind`` (a bank: customers' deposits or loans; an insurer: what its
+    contracts owe) is a large enough share of ``Assets`` to name it, else None. The lines are asked in the
+    order of the file. Of the two tags of a line the larger share counts, and the
     first one listed when they agree. Only the ``ifrs-full`` figures of the latest ``Assets`` date count, a
     zero is no evidence, and a share is taken between figures of one unit: the largest total of that unit,
     and the size of the line, whatever sign it was tagged with."""
@@ -41,7 +47,7 @@ def bank_by_share(facts: Iterable[RawFact]) -> str | None:
     assets_in = {}
     for total in (f for f in totals if f.end == latest):
         assets_in[total.unit] = max(total.value, assets_in.get(total.unit, 0))
-    for line in _table()["bank"]["share"]:
+    for line in _table()[kind]["share"]:
         names = [f"ifrs-full:{c}" for c in line["concepts"]]
         found = [(abs(f.value) / assets_in[f.unit], -names.index(f.concept), f.concept, abs(f.value),
                   assets_in[f.unit])
@@ -71,7 +77,7 @@ def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
         if found:
             end, concept = found[-1]
             return kind, f"{concept} tagged at {end.isoformat()}"
-        if kind == "bank" and (share := bank_by_share(facts)):
+        if share := by_share(facts, kind):
             return kind, share
     return None
 
@@ -92,6 +98,11 @@ def insurance_tags(facts: Iterable[RawFact]) -> dict[str, dict[str, str | None]]
     for f in plain:
         if f.concept in _INSURANCE_LIABILITIES:
             held[f.end, f.unit] = max(abs(f.value), held.get((f.end, f.unit), 0))
-    return {end.isoformat(): {"liabilities": str(value),
-                              "assets": str(assets[end, unit]) if (end, unit) in assets else None}
-            for (end, unit), value in sorted(held.items())}
+    kept: dict = {}  # of two currencies on a day, the larger share of its assets
+    for (end, unit), value in sorted(held.items()):
+        total = assets.get((end, unit))
+        rank = (True, value / total) if total and total > 0 else (False, value)
+        if end not in kept or rank > kept[end][0]:
+            kept[end] = (rank, value, total)
+    return {end.isoformat(): {"liabilities": str(value), "assets": None if total is None else str(total)}
+            for end, (_, value, total) in kept.items()}

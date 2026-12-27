@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import date, datetime
@@ -35,7 +36,7 @@ from valor.pdf import assemble as assembly
 from valor.pdf import checks as pdf_checks
 from valor.pdf import text as pdf_text
 from valor.pdf.candidates import CandidateError, CandidateFile, ReportHeader
-from valor.pdf.labels import LabelTable
+from valor.pdf.labels import LabelTable, normalise
 from valor.reasons import KIND_UNCHECKED, kind_candidate_sentence
 from valor.runfile import sha256_file, write_bytes, write_text
 from valor.store import Company, Document, PdfReport, Store
@@ -530,8 +531,59 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
                              if e["report_id"] == digest],
         "versions": result["versions"],
         "notes": [*notes, *result["notes"]],
+        **_how_to_map(company.company_id, store.pdf_reports(company.company_id),
+                      done.summary["unmapped_rows"], {digest}),
     }
     return _with_kind(answer, result["kind"])
+
+
+def _how_to_map(company_id: str, reports: list[PdfReport], rows: list[dict],
+                asked: set[str]) -> dict[str, str]:
+    """``next``, when a label of the ``asked`` reports was left with no line: the command that maps it, over
+    the period ends of the columns of its reports, and the one that reads the stored candidates again with it.
+    ``rows`` are the rows with no line, each with its period end and whether the company marks it there as no
+    line. No command leads round that mark: an override goes by label and dates, and names no statement."""
+    ref = shlex.quote(company_id)
+
+    def command(label: str, ends: list[str]) -> str:
+        return (f'valor override {ref} "{label}" <line_item> --from {ends[0]} --to {ends[-1]} '
+                '--reason "<why>"')
+
+    marked: dict[str, set[str]] = {}
+    for row in rows:
+        if row["marked"]:
+            marked.setdefault(normalise(row["label"]), set()).add(row["end"])
+    theirs = [row for row in rows if row["report_id"] in asked]
+    plain = {row["report_id"] for row in theirs if normalise(row["label"]) not in marked}
+    said, mine = [], []
+    for held in sorted({normalise(row["label"]) for row in theirs} & marked.keys()):
+        label = next(row["label"] for row in theirs if normalise(row["label"]) == held)
+        other = sorted({row["end"] for row in rows if normalise(row["label"]) == held and not row["marked"]})
+        said.append(f"«{label}»: marked in the label table for this company as no line of the chart, at "
+                    f"{', '.join(sorted(marked[held]))}. Leave those a gap, with no override.")
+        if not other:
+            continue
+        if any(other[0] <= end <= other[-1] for end in marked[held]):
+            said.append("Its other rows cannot be mapped either: an override names no statement and would "
+                        "reach the marked ones.")
+        else:
+            mine.append(f"`{command(label, other)}`")
+    if mine:
+        said.append("For its other dates, where the printed row is the line's own quantity: "
+                    f"{'; '.join(mine)}.")
+    ends = sorted(day for r in reports if r.report_id in plain
+                  for key in ("period_end", "comparative_end", "balance_comparative_end")
+                  if (day := r.header.get(key)))
+    if ends:
+        said.append(f"{'another' if said else 'a'} label of label_not_mapped that no line names: where the "
+                    f"printed row is that line's own quantity, `{command('<label>', ends)}`.")
+    if mine or ends:
+        said.append(f"Then `valor pdf-recheck {ref}`, which takes it (references/pdf.md section 8). A cost "
+                    "printed in brackets that the plan stores positive needs `--sign -1`; an override "
+                    "already made for that label is taken off first, with `valor override remove <id>`. No "
+                    "override mends a row whose `why` names a line of another statement, or one read on the "
+                    "face of its statement: leave it a gap.")
+    return {"next": " ".join(said)} if said else {}
 
 
 def recheck(ctx, company: Company) -> dict[str, Any]:
@@ -564,7 +616,9 @@ def _answer(company_id: str, reports: list[PdfReport], result: dict) -> dict[str
             "check3": done.summary["check3"], "upgraded": result["upgraded"],
             "downgraded": result["downgraded"],
             "label_not_mapped": done.summary["label_not_mapped"], "versions": result["versions"],
-            "notes": result["notes"]}
+            "notes": result["notes"],
+            **_how_to_map(company_id, reports, done.summary["unmapped_rows"],
+                          {r.report_id for r in reports})}
 
 
 def after_fetch(ctx, company_id: str, box: dict) -> None:
