@@ -447,6 +447,9 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'el fondo de comercio y el resto del intangible etiquetados suman más que el total del intangible: '
         'no se resta ninguno'
     ),
+    'intangibles_total_disputed': (
+        'dos versiones del mismo informe dan un total del intangible distinto: no se toma ninguno'
+    ),
     'hybrid_coupon_negative': (
         'el cupón de los híbridos está anotado con signo contrario: no se suma al beneficio'
     ),

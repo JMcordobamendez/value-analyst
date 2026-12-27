@@ -46542,3 +46542,19 @@ old = 'set(lines) & set(e["lines"]) or e in cuts)]'
 new = 'set(lines) & set(e["lines"]))]'
 tests = ["tests/test_breaks.py"]
 note = "a mean kept over a merger is not flagged"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'return missing(name, DISPUTED_GAP)'
+new = 'total = None'
+tests = ["tests/test_equity.py"]
+note = "a total in dispute is not a gap"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/esef/pipeline.py"
+old = 'disputed=_disputed(chosen))'
+new = 'disputed=())'
+tests = ["tests/test_equity.py"]
+note = "a total two versions disagree on is taken as official"

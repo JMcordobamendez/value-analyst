@@ -17,7 +17,7 @@ from valor.metrics import blocks
 from valor.metrics import market as mk
 from valor.model import NOT_TAGGED, Status
 from valor.numbers import tolerance
-from valor.stakes import INTANGIBLES_TOTAL
+from valor.stakes import DISPUTED, INTANGIBLES_TOTAL
 
 HYBRID_CAPITAL_GAP = "hybrid_capital_not_answered"
 HYBRID_COUPON_GAP = "hybrid_coupon_not_answered"
@@ -25,6 +25,7 @@ SHARES_GAP = "shares_outstanding_not_answered"
 DIVIDENDS_GAP = "dividends_paid_not_answered"
 INTANGIBLES_GAP = "intangibles_not_read"
 CONFLICT_GAP = "intangibles_conflict"
+DISPUTED_GAP = "intangibles_total_disputed"
 NEGATIVE_COUPON_GAP = "hybrid_coupon_negative"
 # notes: one of the two lines is not tagged and no total is, so only the other is taken off
 ONE_LINE = {"goodwill": "intangibles_without_goodwill", "other_intangibles": "intangibles_without_other"}
@@ -55,6 +56,8 @@ def intangibles(g: Grid, y: int) -> Val:
     name = f"intangibles@{y}"
     lines = {line: g.v(line, y) for line in ONE_LINE}
     total = g.raw.get(y, {}).get(INTANGIBLES_TOTAL)
+    if total == DISPUTED:  # two versions of one report give other totals: neither is read
+        return missing(name, DISPUTED_GAP)
     if total is not None:
         whole = Decimal(total)
         parts = sum((found.value for found in lines.values() if found.value is not None), Decimal(0))

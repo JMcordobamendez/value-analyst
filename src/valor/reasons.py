@@ -386,6 +386,8 @@ FAMILIES: tuple[Family, ...] = (
          "no se ha leído el intangible"),
     _gap("intangibles_conflict", "el fondo de comercio y el resto del intangible etiquetados suman más que "
          "el total del intangible: no se resta ninguno", "las cifras del intangible no casan"),
+    _gap("intangibles_total_disputed", "dos versiones del mismo informe dan un total del intangible "
+         "distinto: no se toma ninguno", "el total del intangible está en disputa"),
     _note("intangibles_without_goodwill",
           "el fondo de comercio no está etiquetado: solo se resta el resto del intangible"),
     _note("intangibles_without_other",
