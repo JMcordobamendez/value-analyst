@@ -1,0 +1,80 @@
+"""A candidate bank or insurer: it is read and recorded on, and no figure is computed until its check
+(``cli.KIND_CHECKS``) misses nothing."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+from esef_support import LEI
+from test_kind_cli import run
+from test_realestate import property_company
+
+from valor import cli, kinds
+from valor.store import Store
+
+FIGURES = [("metrics", LEI), ("latest", LEI), ("graham", LEI), ("compare", LEI, "AAPL"),
+           ("report-tables", LEI)]
+
+
+@pytest.fixture(params=["bank", "insurer"])
+def candidate(request, capsys, tmp_path, monkeypatch):
+    """(data directory, kind) of a company a person has just named."""
+    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    property_company(tmp_path, owned=5, inventories=0)
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", request.param, "--kind-reason", "p. 12")
+    assert code == 0, out
+    return tmp_path, request.param
+
+
+@pytest.mark.parametrize("command", FIGURES, ids=lambda command: command[0])
+def test_no_figure_is_computed_for_a_candidate(capsys, candidate, command):
+    root, kind = candidate
+    code, out = run(capsys, root, *command)
+    assert (code, out["error"]) == (1, f"{kind}_check_pending"), out
+    assert out["message"] == (
+        f"Candidata a {kinds.spec(kind).name_es}: no se calcula ninguna cifra hasta responder lo que falta: "
+        "la comprobación de esta clase de empresa, que todavía no está en el programa.")
+
+
+@pytest.mark.parametrize("command", ["accounts", "gaps"])
+def test_a_candidate_is_still_read(capsys, candidate, command):
+    code, out = run(capsys, candidate[0], command, LEI)
+    assert code == 0, out
+
+
+def test_what_is_missing_is_named_and_nothing_missing_accepts_the_company(capsys, candidate, monkeypatch):
+    root, kind = candidate
+    seen = []
+
+    def check(missing):
+        def asked(ctx, company):
+            seen.append(company.company_id)
+            return missing
+
+        return asked
+
+    monkeypatch.setitem(cli.KIND_CHECKS, kind, check(["el margen de 2025", "los préstamos de 2024"]))
+    code, out = run(capsys, root, "metrics", LEI)
+    assert out["error"] == f"{kind}_check_pending", out
+    assert out["message"].endswith("lo que falta: el margen de 2025; los préstamos de 2024.")
+    monkeypatch.setitem(cli.KIND_CHECKS, kind, check([]))
+    code, out = run(capsys, root, "metrics", LEI)
+    assert code == 0, out
+    assert seen == [f"lei:{LEI}"] * 2
+
+
+def test_a_candidate_peer_is_not_covered(capsys, tmp_path):
+    property_company(tmp_path, owned=5, inventories=0)
+    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    store = Store(tmp_path / "valor.sqlite")
+    own = store.company(f"lei:{LEI}")
+    waiting = {"kind": "general", "also": None, "candidate": {"kind": "bank"}, "evidence": {},
+               "set_by_hand": {"reason": "r", "at": "2026-12-27"}}
+    store.upsert_company(replace(own, company_id="lei:PEER", lei="PEER", name="Otra", ticker="PEER",
+                                 isin=None, detail={**own.detail, "kind": waiting}))
+    store.close()
+    code, out = run(capsys, tmp_path, "compare", LEI, "PEER")
+    assert code == 0, out
+    [left_out] = out["not_covered"]
+    assert left_out["company"] == "PEER" and left_out["reason"].startswith("bank_check_pending: "), left_out

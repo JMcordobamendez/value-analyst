@@ -26,7 +26,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from valor import realestate, stakes
+from valor import kinds, realestate, stakes
 from valor.identifiers import is_isin
 from valor.model import Fact, Flag, Source, Status
 from valor.overrides import overrides_for
@@ -262,6 +262,66 @@ def _header_of(row: PdfReport) -> ReportHeader | None:
         return None  # assemble quarantines every candidate of a header that does not parse
 
 
+# spec of insurers, A: an insurer is analysed from its ESEF filing only. A short closed list of labels, lower
+# case and with single spaces; it is looked for on the pages of the statements, never on the notes.
+INSURER_LABELS = (
+    "pasivos por contratos de seguro", "pasivos de contratos de seguro", "resultado del servicio de seguro",
+    "insurance service result", "insurance contract liabilities", "insurance contracts liabilities",
+    "insurance contracts issued that are liabilities", "insurance liabilities",
+    "liabilities under insurance contracts",
+    "résultat des activités d'assurance", "passifs liés à des contrats d'assurance",
+    "passifs des contrats d'assurance",
+    "versicherungstechnisches ergebnis", "verbindlichkeiten aus versicherungsverträgen")
+# a whole label, though the number of a footnote may stick to it, and never «social insurance»: that is
+# what an employer owes for its staff
+_INSURER_LABEL = re.compile(rf"(?<![^\W\d_])(?<!social[ -])(?:{'|'.join(map(re.escape, INSURER_LABELS))})"
+                            r"(?![^\W\d_])")
+_HOW_TO_SAY_SO = "`valor fetch <company> --kind general --kind-reason \"why\"`"
+
+
+def _financial(company: Company) -> bool:
+    """A stored bank or insurer, accepted or still a candidate: nothing of it comes from a PDF."""
+    kind = realestate.kind_in(company)  # only a financial kind has a pending code
+    return bool(kinds.spec(kind.kind).pending_code or kinds.pending(kind.candidate))
+
+
+def _financial_refusal(company: Company) -> PdfImportError:
+    return PdfImportError("financial_company_not_by_pdf",
+                          f"{company.company_id} is a bank or an insurer, or waits as one: its figures come "
+                          "from its ESEF report (`valor fetch <company>`), not from a PDF. If it is neither, "
+                          f"say so with {_HOW_TO_SAY_SO}")
+
+
+def _statement_pages(header: ReportHeader, count: int) -> list[int]:
+    """The pages of the statements: each from its first page up to the one the next begins on, since a
+    statement can run over two; the last one with the page after it."""
+    starts = sorted({s.pdf_page for s in header.statements.values()})
+    ends = [*(following - 1 for following in starts[1:]), starts[-1] + 1] if starts else []
+    return [n for first, last in zip(starts, ends, strict=True) for n in range(first, min(last, count) + 1)]
+
+
+def _refuse_financial_by_pdf(company: Company, header: ReportHeader, source: Path,
+                             choice: realestate.Choice | None, fetched: bool) -> None:
+    """A bank or an insurer is not imported as a PDF: a stored company of a financial kind, or a report
+    whose statements carry the label of an insurer's account or balance sheet. A label says there is
+    insurance inside, not what the company is, so a person who answers ``general``, now or before, lifts
+    that second refusal."""
+    if _financial(company):
+        raise _financial_refusal(company)
+    if realestate.said_no_insurer(choice, realestate.kind_in(company)):
+        return
+    pages = _text_layer(source)[0].split("\f")
+    for number in _statement_pages(header, len(pages)):
+        text = " ".join(pages[number - 1].lower().replace("\u2019", "'").split())
+        if found := _INSURER_LABEL.search(text):
+            say = _HOW_TO_SAY_SO if fetched else '`valor pdf-import ... --kind general --kind-reason "why"`'
+            raise PdfImportError("financial_company_not_by_pdf",
+                                 f'PDF page {number} of the statements says "{found[0]}": there is insurance '
+                                 "inside. An insurer is loaded from its ESEF report (`valor fetch "
+                                 "<company>`), never from a PDF; if it is not an insurer (an industrial "
+                                 f"group with a captive one, say), say so with {say}")
+
+
 def _pages_of_the_pdf(pdf: Path, header: ReportHeader) -> None:
     """The pages the header cites besides its statements' (a scale note, a change of currency) must be
     pages of the PDF (final review, A5): a citation of no page vouches for nothing."""
@@ -374,6 +434,8 @@ def reassemble(ctx, company_id: str, reports: list[PdfReport],
     store = ctx.store
     company = store.company(company_id)
     assert company is not None and company.company_id == company_id
+    if _financial(company):
+        raise _financial_refusal(company)
     folder = pdf_dir(ctx)
     for row in reports:
         copy = folder / f"{row.report_id}.pdf"
@@ -471,6 +533,8 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
     if choice is not None and not new and (company.detail or {}).get("source") != Source.PDF.value:
         raise PdfImportError("usage", f"{company.company_id} was fetched: its kind is answered with "
                                       "`valor fetch <company> --kind ...`")
+    fetched = not new and (company.detail or {}).get("source") != Source.PDF.value
+    _refuse_financial_by_pdf(company, header, source, choice, fetched)
     notes = []
     if not new:
         notes.append(f"the report goes to {company.company_id} ({company.name}), the stored company of "
@@ -550,7 +614,7 @@ def _with_kind(answer: dict[str, Any], kind: dict | None) -> dict[str, Any]:
     """``answer`` with the kind of the company and, while it is a question, the note that puts it."""
     if not kind:
         return answer
-    asked = [kind_candidate_sentence(kind["evidence"])] if kind["candidate"] else []
+    asked = [kind_candidate_sentence(kind["evidence"], kind["candidate"])] if kind["candidate"] else []
     return {**answer, "notes": [*answer["notes"], *asked], "kind": kind}
 
 
@@ -571,9 +635,18 @@ def after_fetch(ctx, company_id: str, box: dict) -> None:
     """The end of an ESEF ``fetch``, inside its transaction: a company with PDF reports has its PDF figures
     assembled again against the ESEF figures just stored (check 3), and ``box["pdf"]`` says what changed. A
     stored PDF that cannot be read is said, not raised: ``detail.pdf`` is then not written, so the analysis
-    asks for ``valor pdf-recheck``."""
+    asks for ``valor pdf-recheck``. A company the fetch leaves as a bank or an insurer has its PDF figures
+    taken out; the reports and what was read of them stay stored."""
     reports = ctx.store.pdf_reports(company_id)
     if not reports:
+        return
+    company = ctx.store.company(company_id)
+    if _financial(company):
+        ctx.store.replace_facts(company_id, Source.PDF, [])
+        ctx.store.replace_pdf_quarantine(company_id, [])
+        refusal = _financial_refusal(company)
+        box["pdf"] = {"reports": len(reports), "error": refusal.code, "why": str(refusal),
+                      "next": "nothing to do: its figures come from its ESEF report"}
         return
     try:
         result = reassemble(ctx, company_id, reports)

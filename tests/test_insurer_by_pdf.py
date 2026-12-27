@@ -1,0 +1,188 @@
+"""An insurer is never analysed from a PDF (spec of insurers, A): the labels of its statements stop it."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, replace
+
+import pytest
+from pdf_support import ACME_PDF_PAGES, ACME_TITLES, Page, acme_statements
+from test_pdf_cli import (  # noqa: F401 - labels and esef_env are fixtures
+    COMPANY,
+    ESEF_ISIN,
+    ISIN,
+    LEI,
+    esef_env,
+    imported,
+    labels,
+    report,
+    run,
+    store_of,
+)
+
+from valor import kinds
+from valor.model import Source
+from valor.pdf.importer import INSURER_LABELS
+from valor.realestate import Kind
+
+YEAR = 2024
+LABEL = "Insurance contract liabilities"
+WHY = "an industrial group with a captive insurer"
+
+
+def pages(*, on: int, label: str, year: int = YEAR):
+    """Acme's report with one more row, ``label``, on the PDF page ``on`` (1 is the cover, 5 is the page
+    after the last statement)."""
+    out = [Page("Acme Holdings annual report", (), years=None,
+                note=label if on == 1 else "Annual report and accounts.")]
+    for statement, pdf_page in ACME_PDF_PAGES.items():
+        rows = tuple((ln.label, ln.current, ln.comparative) for ln in acme_statements(year)[statement])
+        if pdf_page == on:
+            rows = (*rows, (label, 100, 90))
+        out.append(Page(ACME_TITLES[statement], rows, footer=str(pdf_page - 1), years=(year, year - 1)))
+    if on == 5:
+        out.append(Page("Continued", ((label, 100, 90),), years=(year, year - 1)))
+    return out
+
+
+def stored_pdfs(tmp_path) -> list[str]:
+    return sorted(p.name for p in (tmp_path / "data").rglob("*") if "pdf" in p.parent.name and p.is_file())
+
+
+def refused(capsys, tmp_path, candidates, *more, ref=ISIN, **env):
+    kept = stored_pdfs(tmp_path)
+    code, out = run(capsys, tmp_path, "pdf-import", ref, str(candidates), *more, **env)
+    assert (code, out.get("error")) == (1, "financial_company_not_by_pdf"), out
+    assert stored_pdfs(tmp_path) == kept  # not even a copy of the PDF
+    return out["message"]
+
+
+@pytest.mark.parametrize("label", [
+    *INSURER_LABELS,
+    "Insurance contracts issued that are liabilities", "Insurance liabilities",
+    "Pasivos de contratos de seguro", "Passifs des contrats d'assurance",
+    "Passifs des contrats d\u2019assurance"])
+def test_a_statement_with_the_label_of_an_insurer_is_refused(capsys, tmp_path, label):
+    message = refused(capsys, tmp_path, report(tmp_path, YEAR, pages=pages(on=3, label=label)))
+    assert "ESEF" in message and "--kind general --kind-reason" in message
+    store = store_of(tmp_path)
+    try:
+        assert store.company(ISIN) is None and store.companies() == []  # nothing was written
+    finally:
+        store.close()
+
+
+def test_the_new_labels_are_in_the_list():
+    assert {"insurance contracts issued that are liabilities", "insurance liabilities",
+            "pasivos de contratos de seguro", "passifs des contrats d'assurance"} <= set(INSURER_LABELS)
+
+
+def test_a_balance_over_two_pages_is_read_up_to_the_next_statement(capsys, tmp_path):
+    """The balance goes on to the PDF page 4; the cash flow statement starts on page 5."""
+    two = pages(on=1, label="Annual report and accounts.")
+    two.insert(3, Page("Balance sheet, continued", ((LABEL, 100, 90),), years=(YEAR, YEAR - 1)))
+    statements = {name: {"printed_page": page - 1, "pdf_page": page + (name == "cash_flow")}
+                  for name, page in ACME_PDF_PAGES.items()}
+    message = refused(capsys, tmp_path, report(tmp_path, YEAR, pages=two, statements=statements))
+    assert "page 4 " in message
+
+
+def test_the_page_after_the_last_statement_is_read_too(capsys, tmp_path):
+    refused(capsys, tmp_path, report(tmp_path, YEAR, pages=pages(on=5, label=LABEL)))
+
+
+@pytest.mark.parametrize("label", [
+    "Social insurance liabilities", "Social-insurance liabilities", "Reinsurance liabilities",
+    "Pasivos por seguros sociales", "Dettes d\u2019assurances sociales",
+    "Verbindlichkeiten aus Sozialversicherung"])
+def test_social_security_is_no_insurance(capsys, tmp_path, label):
+    imported(capsys, tmp_path, YEAR, pages=pages(on=3, label=label))
+
+
+def test_a_label_is_whole_and_may_carry_the_number_of_a_footnote(capsys, tmp_path):
+    refused(capsys, tmp_path, report(tmp_path, YEAR, pages=pages(on=3, label="Insurance liabilities12")))
+
+
+def test_the_label_outside_the_statements_stops_nothing(capsys, tmp_path):
+    imported(capsys, tmp_path, YEAR, pages=pages(on=1, label=LABEL))
+
+
+def test_general_with_its_reason_lifts_the_refusal_by_labels_and_is_kept(capsys, tmp_path):
+    imported(capsys, tmp_path, 2023, "--kind", "general", "--kind-reason", WHY,
+             pages=pages(on=3, label=LABEL, year=2023))
+    store = store_of(tmp_path)
+    try:
+        kind = store.company(COMPANY).detail["kind"]
+    finally:
+        store.close()
+    assert (kind["kind"], kind["set_by_hand"]["reason"]) == ("general", WHY)
+    imported(capsys, tmp_path, 2024, pages=pages(on=3, label=LABEL))  # said once
+    path = report(tmp_path, 2022, pages=pages(on=3, label=LABEL, year=2022))
+    refused(capsys, tmp_path, path, "--kind", "auto")
+
+
+@pytest.mark.parametrize("more", [("--kind", "general"), ("--kind", "auto")])
+def test_nothing_else_lifts_it(capsys, tmp_path, more):
+    path = report(tmp_path, YEAR, pages=pages(on=3, label=LABEL))
+    code, out = run(capsys, tmp_path, "pdf-import", ISIN, str(path), *more)
+    assert code == 1 and out["error"] in ("usage", "financial_company_not_by_pdf"), out
+
+
+def test_a_fetched_company_is_answered_at_its_fetch(capsys, tmp_path, esef_env):  # noqa: F811
+    code, _ = run(capsys, tmp_path, "fetch", ESEF_ISIN, "--years", "3", **esef_env)
+    assert code == 0
+    shown = pages(on=3, label=LABEL, year=2021)
+    path = report(tmp_path, 2021, company={"isin": ESEF_ISIN, "country": "ES"}, pages=shown)
+    message = refused(capsys, tmp_path, path, ref=LEI, **esef_env)
+    assert "`valor fetch <company> --kind general --kind-reason" in message
+    code, out = run(capsys, tmp_path, "fetch", ESEF_ISIN, "--years", "3", "--kind", "general",
+                    "--kind-reason", WHY, **esef_env)
+    assert code == 0, out
+    code, out = run(capsys, tmp_path, "pdf-import", LEI, str(path), **esef_env)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("kind", [Kind("insurer", None, None, {}, None),
+                                  Kind("general", None, {"kind": "bank"}, {}, None)],
+                         ids=["insurer", "candidate"])
+def test_a_stored_company_of_a_financial_kind_is_refused(capsys, tmp_path, kind):
+    imported(capsys, tmp_path, 2023)
+    store = store_of(tmp_path)
+    try:
+        company = store.company(COMPANY)
+        store.upsert_company(replace(company, detail={**company.detail, "kind": asdict(kind)}))
+    finally:
+        store.close()
+    message = refused(capsys, tmp_path, report(tmp_path, YEAR))  # its pages say nothing of insurance
+    assert "ESEF" in message and "--kind general --kind-reason" in message
+    code, out = run(capsys, tmp_path, "pdf-recheck", COMPANY)
+    assert (code, out.get("error")) == (1, "financial_company_not_by_pdf"), out
+
+
+def test_a_fetch_that_leaves_a_candidate_insurer_takes_its_pdf_figures_out(capsys, tmp_path, esef_env,  # noqa: F811
+                                                                           monkeypatch):
+    def pdf_figures() -> int:
+        store = store_of(tmp_path)
+        try:
+            return len(store.facts(f"lei:{LEI}", source=Source.PDF))
+        finally:
+            store.close()
+
+    def fetch(*more):
+        code, out = run(capsys, tmp_path, "fetch", ESEF_ISIN, "--years", "3", *more, **esef_env)
+        assert code == 0, out
+        return out
+
+    fetch()
+    path = report(tmp_path, 2021, company={"isin": ESEF_ISIN, "country": "ES"})
+    code, out = run(capsys, tmp_path, "pdf-import", LEI, str(path), **esef_env)
+    assert code == 0 and pdf_figures() > 0, out
+    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    said = fetch("--kind", "insurer", "--kind-reason", "it sells insurance")["pdf"]
+    assert said["error"] == "financial_company_not_by_pdf" and "pdf-recheck" not in said["next"]
+    assert pdf_figures() == 0
+    code, out = run(capsys, tmp_path, "pdf-recheck", LEI, **esef_env)
+    assert (code, out.get("error")) == (1, "financial_company_not_by_pdf"), out
+    code, out = run(capsys, tmp_path, "accounts", LEI, **esef_env)
+    assert code == 0, out  # not stale_data: the refused recheck is not asked for
+    fetch("--kind", "general", "--kind-reason", "it does not")
+    assert pdf_figures() > 0  # what was read of the PDF is still stored

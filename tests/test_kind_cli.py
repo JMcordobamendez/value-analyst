@@ -9,6 +9,7 @@ import pytest
 from esef_support import LEI, fact
 from test_realestate import DEVELOPER_TOO, END, property_company
 
+from valor import kinds, realestate
 from valor.cli import main
 from valor.store import Store
 
@@ -58,7 +59,10 @@ def test_an_answer_that_changes_the_kind_is_not_announced_as_a_change(capsys, tm
 
 @pytest.mark.parametrize(("options", "error"), [
     (("--kind", "developer", "--kind-reason", "r"), "kind_not_ready"),
-    (("--kind", "bank", "--kind-reason", "r"), "kind_refused"),
+    (("--kind", "bank", "--kind-reason", "r"), "kind_not_ready"),
+    (("--kind", "insurer", "--kind-reason", "r"), "kind_not_ready"),
+    (("--kind", "bank"), "usage"),
+    (("--kind", "bank", "--also", "developer", "--kind-reason", "r"), "kind_refused"),
     (("--kind", "property_owner", "--also", "insurer", "--kind-reason", "r"), "kind_refused"),
     (("--kind", "property_owner"), "usage"),
     (("--also", "developer"), "usage"),
@@ -90,3 +94,52 @@ def test_a_bank_stays_out_of_scope_with_and_without_the_kind(capsys, tmp_path, o
     property_company(tmp_path, extra=[fact("ifrs-full:DepositsFromCustomers", 5 * 10**6, END)])
     code, out = run(capsys, tmp_path, "fetch", LEI, *options)
     assert code == 3 and out["error"] == "out_of_scope", out
+
+
+@pytest.mark.parametrize("kind", ["bank", "insurer"])
+def test_an_open_financial_kind_is_stored_as_a_candidate_and_kept(capsys, tmp_path, monkeypatch, kind):
+    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    property_company(tmp_path, owned=5, inventories=0)
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 12: it lends")
+    assert code == 0, out
+    said = [n for n in out["notes"] if n.startswith("Queda como candidata a ")]
+    assert said == [f"Queda como candidata a {kinds.spec(kind).name_es}: hasta responder lo que falta no hay "
+                    "ninguna cifra, tabla ni informe."]
+    stored = stored_kind(tmp_path)
+    assert (stored["kind"], stored["candidate"]) == ("general", {"kind": kind})
+    assert stored["set_by_hand"]["reason"] == "p. 12: it lends"
+    code, out = run(capsys, tmp_path, "fetch", LEI)  # the next fetch keeps the answer
+    assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": kind}, out
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "auto")
+    assert code == 0 and stored_kind(tmp_path) is None, out  # the rule again: a plain company
+
+
+def test_a_candidate_bank_is_not_undone_by_a_balance_full_of_property():
+    stored = realestate.Kind("general", None, {"kind": "bank"}, {}, {"reason": "r", "at": "2026-12-27"})
+    found = realestate.Kind("property_owner", None, None, {"owned": "0.9", "development": "0"}, None)
+    kept = realestate.resolve(found, None, stored, "2027-01-01")
+    assert (kept.kind, kept.candidate, kept.set_by_hand) == ("general", {"kind": "bank"}, stored.set_by_hand)
+    assert kept.evidence == found.evidence
+
+
+def test_a_bank_the_tags_show_is_kept_as_a_candidate_when_a_person_names_it_one(capsys, tmp_path,
+                                                                             monkeypatch):
+    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    property_company(tmp_path, owned=5, inventories=0,
+                     extra=[fact("ifrs-full:DepositsFromCustomers", 5 * 10**6, END)])
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "bank", "--kind-reason", "p. 1: it is a bank")
+    assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
+    code, out = run(capsys, tmp_path, "fetch", LEI)  # the answer kept lets it in again
+    assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
+    for options in (("--kind", "insurer", "--kind-reason", "r"), ("--kind", "auto")):
+        code, out = run(capsys, tmp_path, "fetch", LEI, *options)
+        assert code == 3 and out["error"] == "out_of_scope", out
+    assert stored_kind(tmp_path)["candidate"] == {"kind": "bank"}
+
+
+@pytest.mark.parametrize("kind", ["reinsurer", "composite"])
+def test_a_reinsurer_and_a_composite_are_not_analysed_yet(capsys, tmp_path, monkeypatch, kind):
+    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    property_company(tmp_path, owned=5, inventories=0)
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 3")
+    assert code != 0 and out["error"] == "kind_not_ready", out

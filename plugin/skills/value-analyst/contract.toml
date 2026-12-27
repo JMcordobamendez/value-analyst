@@ -97,27 +97,31 @@ errors = ["fx_failed", "usage"]
 reads = ["series", "averages", "stability", "counts", "market", "market.shares", "fcf_cash_means",
          "fcf_contrast", "fcf_contrast.apart", "fcf_contrast.shown", "fcf_contrast.pair",
          "fcf_contrast.last5.years", "fcf_contrast.last3.years", "warnings"]
-errors = ["not_fetched", "stale_data", "ambiguous", "usage"]
+errors = ["not_fetched", "stale_data", "ambiguous", "usage", "bank_check_pending", "insurer_check_pending"]
+modules = ["kinds.py"]
 
 [commands.latest]
 reads = ["available"]
-errors = ["not_fetched", "ambiguous", "stale_data"]
+errors = ["not_fetched", "ambiguous", "stale_data", "bank_check_pending", "insurer_check_pending"]
+modules = ["kinds.py"]
 
 [commands.graham]
 reads = ["criteria", "passed", "of"]
-errors = ["not_fetched", "ambiguous", "stale_data", "usage"]
+errors = ["not_fetched", "ambiguous", "stale_data", "usage", "bank_check_pending", "insurer_check_pending"]
+modules = ["kinds.py"]
 
 [commands.compare]
 reads = ["companies", "rows", "not_covered"]
-errors = ["not_fetched", "ambiguous", "stale_data", "kind_not_comparable"]
-modules = ["compare.py"]
+errors = ["not_fetched", "ambiguous", "stale_data", "kind_not_comparable", "bank_check_pending",
+          "insurer_check_pending"]
+modules = ["compare.py", "kinds.py"]
 
 [commands.report-tables]
 reads = ["order", "tables", "legend", "run"]
 optional_reads = ["latest_note", "kept_from_run"]  # without an interim report; over an existing run
 errors = ["run_of_another_company", "run_file", "no_data", "not_fetched", "stale_data", "usage", "ambiguous",
-          "kind_undecided", "kind_not_comparable"]
-modules = ["analysis.py", "compare.py"]
+          "kind_undecided", "kind_not_comparable", "bank_check_pending", "insurer_check_pending"]
+modules = ["analysis.py", "compare.py", "kinds.py"]
 
 [commands.snapshot]
 reads = ["id", "tier", "stale", "published"]
@@ -200,7 +204,7 @@ modules = ["pdf/text.py"]
 [commands.pdf-import]
 reads = ["company_id", "report.report_id", "read", "quarantined", "unverified", "years", "quarantine", "label_not_mapped", "upgraded", "downgraded", "notes"]
 optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year", "kind"]  # lists: empty until a report has one; kind: a PDF-only company asked or answered
-errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "candidates_invalid", "pdf_hash_differs", "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company", "pdf_unreadable", "page_out_of_range", "not_fetched", "ambiguous", "io", "kind_refused", "kind_not_ready", "usage"]
+errors = ["financial_company_not_by_pdf", "candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "candidates_invalid", "pdf_hash_differs", "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company", "pdf_unreadable", "page_out_of_range", "not_fetched", "ambiguous", "io", "kind_refused", "kind_not_ready", "usage"]
 modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py", "realestate.py"]
 
 [commands.pdf-recheck]
@@ -209,7 +213,7 @@ modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py", "realestate.py
 findings = "pdf-import"
 reads = ["company_id", "reports", "read", "quarantined", "unverified", "years", "upgraded", "downgraded", "label_not_mapped", "notes"]
 optional_reads = ["kind"]  # a PDF-only company asked or answered
-errors = ["pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
+errors = ["financial_company_not_by_pdf", "pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/text.py"]
 
 [commands.check-delivery]
