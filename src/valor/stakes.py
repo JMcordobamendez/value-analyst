@@ -110,16 +110,20 @@ def pdf_evidence(balance: Mapping[int, Mapping[str, Decimal]]) -> dict | None:
     return {"fiscal_year": latest, "stakes": str(held.quantize(Decimal("0.0001"), rounding=ROUND_DOWN))}
 
 
+DISPUTED = "disputed"  # stored for a figure two versions of one report give with other values
+
+
 def balance_signs(facts: Iterable[RawFact], currency: str, closes: Collection[date],
-                  concepts: Collection[str] = BALANCE_SIGNS, *, zeros: bool = False
-                  ) -> dict[str, dict[str, str]]:
+                  concepts: Collection[str] = BALANCE_SIGNS, *, zeros: bool = False,
+                  disputed: Collection[tuple[str, str, str]] = ()) -> dict[str, dict[str, str]]:
     """Fiscal year -> {concept: value} of ``concepts`` at ``closes``, the closing days of the reports read,
     zeros left out unless asked for; the latest close of the year wins, and at the same date the newest
-    report."""
-    figures: dict[tuple[str, str], Decimal] = {}
+    report. A winning figure named in ``disputed`` (filing, concept, closing day) is ``DISPUTED``."""
+    figures: dict[tuple[str, str], Decimal | str] = {}
     for f in sorted(facts, key=lambda f: (f.end, f.filed)):
         if f.concept in concepts and f.unit == currency and f.start is None and f.end in closes:
-            figures[str(fiscal_year_label(f.end)), f.concept] = f.value
+            in_dispute = (f.accession, f.concept, f.end.isoformat()) in disputed
+            figures[str(fiscal_year_label(f.end)), f.concept] = DISPUTED if in_dispute else f.value
     out: dict[str, dict[str, str]] = {}
     for (year, concept), value in sorted(figures.items()):
         if value != 0 or zeros:

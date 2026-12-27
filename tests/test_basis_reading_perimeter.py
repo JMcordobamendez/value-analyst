@@ -207,7 +207,7 @@ def test_a_merger_in_mid_year_cuts_its_year_from_the_next_too(setting):
     mean = g.average("a", 2022, lambda y: g.v("total_assets", y), ["total_assets"])
     assert (mean.value, mean.reason) == (None, cut)
     kept = g.average("a", 2022, lambda y: g.v("total_assets", y), ["total_assets"], across_perimeter=True)
-    assert kept.value == 100 and Flag.BASIS_BREAK in kept.flags and "basis_break:perimeter@2021" in kept.notes
+    assert kept.value == 100 and Flag.BASIS_BREAK in kept.flags and "basis_break:perimeter@2022" in kept.notes
 
 
 def test_the_same_name_in_other_letters_is_the_same_reading(setting, tmp_path):
