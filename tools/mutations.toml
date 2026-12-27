@@ -53817,3 +53817,19 @@ old = '''r"\b(?:veces|vez\s+y\s+media|doble|triple|mitad|descuento|prima)\b"'''
 new = '''r"\b(?:veces)\b"'''
 tests = ["tests/test_bank_note.py", "tests/test_bank_note_sentences.py"]
 note = '''a price as a discount or a multiple said in words'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''|sean?|fueran?)'''
+new = ''')'''
+tests = ["tests/test_bank_note_sentences.py"]
+note = '''not comparable, in the subjunctive'''
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''r"|\bdistint[oa]s?\s+(?:del?|al)\s+'''
+new = '''r"|(?!x)x'''
+tests = ["tests/test_bank_note_sentences.py"]
+note = '''unlike the group or the parent is a comparison'''
