@@ -2836,12 +2836,13 @@ def latest_balance_table(latest: dict[str, Any], funds: bool = False) -> str:
     """The interim balance sheet: debt, liquidity and assets at the date of the report. When the
     record has no balance sheet of that date, every row is a gap with the one reason."""
     balance, notes = latest["balance_sheet"], Notes()
+    refused = [label for key, label, _ in BALANCE_ROWS if ruled_row([balance.get(key)])]
     rows = [[_latest_label(label, key, funds, BALANCE_WHOLE),
              figure(balance.get(key) or _gap(balance.get("reason", "not_computed")), kind,
-                    notes)] for key, label, kind in BALANCE_ROWS]
+                    notes)] for key, label, kind in BALANCE_ROWS if not ruled_row([balance.get(key)])]
     return table("latest_balance",
                  f"Balance intermedio del {clean(balance['date'])} (millones de {latest['currency']}; "
-                 "cifras intermedias no auditadas)", ["Línea", "Valor"], rows, notes)
+                 "cifras intermedias no auditadas)", ["Línea", "Valor"], rows, notes, by_rule(refused))
 
 
 def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str:

@@ -50291,3 +50291,19 @@ old = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=basis()
 new = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=""))'
 tests = ["tests/test_insurer_first_page.py"]
 note = "the ratio without deferred taxes says its basis"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = '"liquid", "current_ratio",'
+new = '"current_ratio",'
+tests = ["tests/test_insurer_rule.py"]
+note = "an insurer is shown no liquid assets"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/report.py"
+old = 'for key, label, kind in BALANCE_ROWS if not ruled_row([balance.get(key)])]'
+new = 'for key, label, kind in BALANCE_ROWS]'
+tests = ["tests/test_insurer_rule.py"]
+note = "a ruled row of the interim balance sheet is named below it, not printed"

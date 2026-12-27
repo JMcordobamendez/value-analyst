@@ -10,7 +10,7 @@ from insurer_support import INSURER, analysis, company, facts
 from test_latest import company as a_company
 from test_latest import run
 
-from valor import kinds
+from valor import kinds, report
 from valor.analysis import analyse
 from valor.fx import FxBook
 from valor.metrics.real_estate import rule_out_lines
@@ -101,7 +101,7 @@ def left(general, insured):
 # what an insurer is asked like any company: its dividends and shares, what it earns and keeps, and its price
 SHOWN = {
     "series.returns.tax_rate",
-    "series.solidity.financial_debt", "series.solidity.liquid", "series.solidity.leases",
+    "series.solidity.financial_debt", "series.solidity.leases",
     "series.solidity.goodwill_equity", "series.solidity.goodwill_assets", "series.solidity.client_float",
     *(f"series.growth.{name}{how}" for name in ("eps_diluted",) for how in ("_yoy", "_cagr3", "_cagr5",
                                                                             "_cagr10")),
@@ -127,7 +127,7 @@ SHOWN_LATEST = {
     *(f"{block}.lines.{line}.{side}" for block in ("quarter", "year_to_date")
       for line in ("net_profit_attrib", "cfo") for side in ("current", "prior", "change")),
     "ltm.lines.net_profit_attrib", "ltm.lines.cfo",
-    "balance_sheet.financial_debt", "balance_sheet.liquid", "balance_sheet.total_assets",
+    "balance_sheet.financial_debt", "balance_sheet.total_assets",
     "market.shares", "market.price", "market.market_cap", "market.per_cap_ltm",
 }
 
@@ -136,3 +136,19 @@ def test_every_figure_of_a_last_period_is_for_an_insurer_shown_or_ruled_out():
     general, insured = run(comp=a_company()), run(comp=of_an_insurer(a_company()))
     assert general["available"] and insured["available"]
     assert left(named(general), named(insured)) == SHOWN_LATEST
+
+
+def test_no_table_of_an_insurer_has_a_liquidity_row():
+    """Neither the liquid assets nor the current ratio, as in a bank: its balance sheet is not split."""
+    found = analysis(price="10")
+    for name in ("liquid", "current_ratio"):
+        assert {c.get("reason") for c in found["series"]["solidity"][name].values()} == {RULE}, name
+    shown = "\n".join(report.metrics_tables(found).values())
+    assert "Liquidez |" not in shown and "Ratio corriente |" not in shown
+    last = run(comp=of_an_insurer(a_company()))
+    balance = report.latest_balance_table(last)
+    assert "Liquidez |" not in balance and "Ratio corriente |" not in balance and "Activo total |" in balance
+    assert "No se muestran, por regla, en una aseguradora: Liquidez; " in report.named_by_kind(
+        {"latest_balance": balance}, found)["latest_balance"]
+    general = report.latest_balance_table(run(comp=a_company()))
+    assert "Liquidez |" in general and "Ratio corriente |" in general
