@@ -45,7 +45,10 @@ def _tag(g: Grid, key: str, y: int) -> Val:
     name = f"{key}@{y}"
     figures = g.raw.get(y, {})
     present = [c for c in banktags.TAGS[key] if c in figures]
+    note = figures.get(f"{banktags.NOTE}{key}")
     if not present:
+        if note == banktags.OTHER_CLOSE:  # the filing tags it, to another day than the balance sheet's
+            return missing(name, banktags.OTHER_CLOSE)
         return missing(name, f"{NO_TAG_GAP}:{key}")
     read = present
     if key not in ("loan_impairment", "insurance_liabilities"):
@@ -58,7 +61,8 @@ def _tag(g: Grid, key: str, y: int) -> Val:
             return missing(name, f"{CONFLICT_GAP}:{key}")
     if key in CHARGES_TAGS and values[0] < 0:  # a net release, or an expense tagged the wrong way round
         return missing(name, f"{SIGN_GAP}:{key}")
-    return Val(name, max(values), Status.OFFICIAL, inputs=(name,))
+    return Val(name, max(values), Status.OFFICIAL, inputs=(name,),
+               notes=(banktags.PART_ONLY,) if note == banktags.PART_ONLY else ())
 
 
 def figure(g: Grid, measure: str, y: int) -> Val:

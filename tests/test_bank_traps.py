@@ -452,3 +452,31 @@ def test_minorities_that_only_the_equity_shows_leave_the_profit_unknown():
                   equity_attrib=[C(None), D(4 * 10**9), D(4 * 10**9)])
     got = bank.return_on_assets(bank_grid(chart_lines=chart), 2025)
     assert got.value is None and "minorities_profit_not_tagged" in got.reason, got
+
+
+# ---- what the fetch says of a tagged figure ----------------------------------------------------------
+
+def noted(figure, reason, **figures):
+    """The tagged figures of 2025, with what the fetch said of ``figure``, through ``grid_raw``."""
+    detail = {"bank": {"2025": figures}, "bank_notes": {"2025": {figure: {"reason": reason}}}}
+    return bank_grid(raw=equity.grid_raw(detail))
+
+
+def test_deposits_read_only_in_part_say_so_on_the_loans_over_them():
+    g = noted("deposits", banktags.PART_ONLY, DepositsFromCustomersAtAmortisedCost="50000000000")
+    got = bank.loans_to_deposits(g, 2025)
+    assert got.value is not None and banktags.PART_ONLY in got.notes, got
+    assert "parte" in cell_sentence(banktags.PART_ONLY)
+
+
+@pytest.mark.parametrize(("name", "figure"), [("loans_to_deposits", "deposits"),
+                                              ("efficiency", "administrative_expense")])
+def test_a_figure_that_closes_another_day_is_not_said_to_be_untagged(name, figure):
+    g = noted(figure, banktags.OTHER_CLOSE)
+    g = bank_grid(entries=records(without=(("operating_costs", 2025),)), raw=g.raw)
+    got = bank.SERIES[name](g, 2025)
+    assert got.value is None and banktags.OTHER_CLOSE in got.reason, got
+
+
+def test_the_notes_of_the_tags_add_nothing_to_a_company_with_none():
+    assert equity.grid_raw({"real_estate": {"2025": {"a": "1"}}}) == {"2025": {"a": "1"}}

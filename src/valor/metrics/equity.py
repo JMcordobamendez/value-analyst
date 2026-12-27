@@ -12,6 +12,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
+from valor import banktags
 from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
@@ -49,12 +50,15 @@ def owners_equity(g: Grid, y: int) -> Val:
 
 
 def grid_raw(detail: Mapping[str, Any] | None) -> dict[str, dict[str, str]]:
-    """The raw signs a ``Grid`` is given from the detail of a company: those of its property and the tagged
-    total of its intangibles."""
+    """The raw signs a ``Grid`` is given from the detail of a company: those of its property, the tagged
+    total of its intangibles and the tagged figures of a bank, with what the fetch said of each."""
     out: dict[str, dict[str, str]] = {}
     for key in ("real_estate", "intangibles_total", "bank"):
         for year, figures in (detail or {}).get(key, {}).items():
             out.setdefault(year, {}).update(figures)
+    for year, noted in (detail or {}).get("bank_notes", {}).items():
+        said = {f"{banktags.NOTE}{figure}": n["reason"] for figure, n in noted.items()}
+        out.setdefault(year, {}).update(said)
     return out
 
 
