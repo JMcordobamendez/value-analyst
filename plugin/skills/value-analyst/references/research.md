@@ -102,6 +102,8 @@ The keys and their values (`valor.judgements.KEYS`):
 - `inmuebles.valoracion`, `inmuebles.deuda`, `inmuebles.reparto` (a property owner) and `promotora.ciclo`,
   `promotora.suelo`, `promotora.caja` (a developer; a company that does both takes the six): `favorable`,
   `desfavorable`, `mixta`, `no_lo_se`.
+- A bank: `banca.provisiones` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`) and `banca.depositos`
+  (`estables`, `mixtos`, `volatiles`, `no_lo_se`).
 - `partes.valoracion` (a run with parts only): `favorable`, `desfavorable`, `mixta`, `no_lo_se`. It judges how
   far the outside values can be relied on: who gave each one (a market price, an independent appraiser, the
   company itself), when, and what the closing lines of the table leave out. Never whether the price paid for the

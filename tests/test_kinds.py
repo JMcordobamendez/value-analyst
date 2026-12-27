@@ -64,7 +64,8 @@ TABLE = {
         id="developer", name_es="promotora", **PROPERTY,
         judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     "bank": kinds.KindSpec(
-        id="bank", name_es="banco", plural_es="bancos", block="bank", **FINANCE,
+        id="bank", name_es="banco", plural_es="bancos", block="bank",
+        **FINANCE | {"judgement_keys": ("banca.provisiones", "banca.depositos")},
         groups=(("check_result", "resultado"), ("credit", "crédito"),
                 ("capital_funding", "capital y financiación")),
         qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
