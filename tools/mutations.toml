@@ -35320,8 +35320,8 @@ note = "a kind answered by hand is not judged"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "{GROUPS.index(item[\"group\"]) + 1 for item in found[key]} if kind == \"printed_measures\""
-new = "{item[\"id\"] for item in found[key]} if kind == \"printed_measures\""
+old = "return {GROUPS.index(item[\"group\"]) + 1 for item in found}"
+new = "return {item[\"id\"] for item in found}"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "one question per measure, not per group"
 
@@ -35336,8 +35336,8 @@ note = "a verdict against a group names nothing"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "if not (of_group and r.get(\"verdict\") == \"no_respaldada\"):"
-new = "if not of_group:"
+old = "if not (_has_falls(item) and r.get(\"verdict\") == \"no_respaldada\"):"
+new = "if not _has_falls(item):"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "falls on a supported round are read"
 
@@ -35384,16 +35384,16 @@ note = "another answer of the kind is not a removal"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "return sorted(set(found)) if"
-new = "return found[:1] if"
+old = "entry.get(\"definition_page\")]\n    found = [page for page in pages if page is not None]\n    return sorted(set(found)) if"
+new = "entry.get(\"definition_page\")]\n    found = [page for page in pages if page is not None]\n    return found[:1] if"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "only the first page of a record is a source"
 
 [[mutation]]
 task = "re-7"
 file = "src/valor/auditcopy.py"
-old = "\"printed_measures\": (\"printed-measure\", \"printed measure\")}"
-new = "}"
+old = "\"printed_measures\": (\"printed-measure\", \"printed measure\"),"
+new = ""
 tests = ["tests/test_audit_copy.py"]
 note = "the path of a printed measure travels to the auditor"
 
@@ -35720,8 +35720,8 @@ note = "an outflow with a flipped twin is set aside too"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "for i in now if i not in seen]"
-new = "for i in now if False]"
+old = "for e in records if e[\"id\"] not in seen]"
+new = "for e in records if False]"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a record recorded after the panel needs no question"
 
@@ -35816,8 +35816,8 @@ note = "the figure of a removed record is no evidence"
 [[mutation]]
 task = "re-7"
 file = "src/valor/judgebrief.py"
-old = "parts.insert(3, \"## Measures asked"
-new = "str(3), (\"## Measures asked"
+old = "parts.insert(3, f\"## {'Parts' if of_parts else 'Measures'} asked"
+new = "str(3), (f\"## {'Parts' if of_parts else 'Measures'} asked"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "the judge does not read the ids"
 
@@ -35864,7 +35864,7 @@ note = "a follow-up copy holds the rewritten note"
 [[mutation]]
 task = "re-7"
 file = "src/valor/auditcopy.py"
-old = "if removed := run.get(\"removed_measures\"):"
+old = "if removed := run.get(gone):"
 new = "if removed := None:"
 tests = ["tests/test_delivery_real_estate.py"]
 note = "the path of a removed figure travels"
@@ -44800,3 +44800,195 @@ old = '"required": [name for name in REQUIRED_TABLES if name in tables],'
 new = '"required": list(REQUIRED_TABLES),'
 tests = ["tests/test_parts_acceptance.py"]
 note = "the table of the parts asked of a run without parts"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "return set(NUMBERS[kind]) if found else set()"
+new = "return set()"
+tests = ["tests/test_interrogation_parts.py"]
+note = "the parts are never asked about"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "other = {\"issued\"} if entry.get(\"settled_by\") else set()"
+new = "other = set()"
+tests = ["tests/test_interrogation_parts.py"]
+note = "a page of the second PDF read in the report"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "and q[\"mandatory\"].get(\"kind\") == \"printed_measures\" for i in _falls(q)}"
+new = "for i in _falls(q)}"
+tests = ["tests/test_interrogation_parts.py"]
+note = "a fallen part takes a share count with it"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if ref.startswith(\"parts.\") and run.get(\"removed_group_parts\"):"
+new = "if False:"
+tests = ["tests/test_interrogation_parts.py"]
+note = "an answer on a removed part blocks the note for ever"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if source is None and run.get(\"removed_group_parts\"):"
+new = "if False:"
+tests = ["tests/test_interrogation_parts.py"]
+note = "the page of a removed part backs nothing"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if item[\"id\"] == 1:  # the other two withdraw a reading, never a record"
+new = "if False:"
+tests = ["tests/test_interrogation_parts.py"]
+note = "a part that fell stays in the sum"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "or (item.get(\"kind\") == \"group_parts\" and item.get(\"id\") == 1))"
+new = "or item.get(\"kind\") == \"group_parts\")"
+tests = ["tests/test_interrogation_parts.py"]
+note = "the other two questions of the parts name parts that fall"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if kind in OF_RECORDS:"
+new = "if kind == \"printed_measures\":"
+tests = ["tests/test_interrogation_parts.py"]
+note = "a follow-up on a new part refused as a duplicate"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "\"printed_measures\": \"cifras del informe\", \"group_parts\": \"las partes\"}"
+new = "\"printed_measures\": \"cifras del informe\"}"
+tests = ["tests/test_interrogation_parts.py"]
+note = "section 11 has no words for the parts"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "cache[key] = Source(ident, \"web\", None, None)"
+new = "raise"
+tests = ["tests/test_interrogation_parts.py"]
+note = "the raw first PDF read as the source when the second is gone"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if sha256_file(other) != cited.get(\"pdf_sha256\"):"
+new = "if False:"
+tests = ["tests/test_parts_acceptance.py"]
+note = "a second document that changed travels to the auditors"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "OTHER_PDFS = {\"settled_by\": \"second PDF p.\", \"lender_passage\": \"lender passage, p.\"}"
+new = "OTHER_PDFS = {\"settled_by\": \"second PDF p.\"}"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the passage on lending not opened to the auditors"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/judgebrief.py"
+old = "if item.get(\"id\") == 1 else \"no `falls`\""
+new = "if False else \"no `falls`\""
+tests = ["tests/test_interrogation_parts.py"]
+note = "the judge not told which question has falls"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "for key in PAGE_JUDGEMENTS for entry in judgements.get(key, [])]"
+new = "for key in PAGE_JUDGEMENTS if key != \"group_parts\" for entry in judgements.get(key, [])]"
+tests = ["tests/test_parts_acceptance.py"]
+note = "a run with parts cannot be copied"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "for cited in (c, *(c.get(key) or {} for key in OTHER_PDFS))))"
+new = "for cited in (c,)))"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the other PDFs of a part taken for stored texts"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "kept[other] = {k: v for k, v in kept[other].items() if k != \"pdf_path\"}"
+new = "kept[other] = dict(kept[other])"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the path of another PDF in the run of the copy"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "if key in judgements or key not in OPTIONAL_JUDGEMENT_KINDS}}}"
+new = "if key in judgements or key != \"printed_measures\"}}}"
+tests = ["tests/test_parts_acceptance.py"]
+note = "a copy without parts gains an empty list of them"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "REMOVED = {\"removed_measures\": \"printed_measures\", \"removed_group_parts\": \"group_parts\"}"
+new = "REMOVED = {\"removed_measures\": \"printed_measures\"}"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the removed parts travel with their paths and no page"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "\"WHERE settled_by IS NOT NULL\")"
+new = "\"WHERE 0\")"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the path of the second PDF in the copied store"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "db.execute(\"UPDATE group_lender SET pdf_path = ''\")"
+new = "pass"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the path of the lenders' PDF in the copied store"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "for ref in sorted({r.from_company for r in (*group_parts, *gone_parts) if r.from_company}):"
+new = "for ref in sorted({r.from_company for r in group_parts if r.from_company}):"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the filings of the subsidiary of a removed part leave the run"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "others = [r.settled_by[\"pdf_sha256\"] for r in group_parts if r.settled_by]"
+new = "others = []"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the document that settles is no source of the note"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "others.append(lender[\"pdf_sha256\"])"
+new = "pass"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the PDF of the answer on lending is no source of the note"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "removed_group_parts=[_part_judgement(r, lender) for r in gone_parts],"
+new = "removed_group_parts=[r.as_entry() for r in gone_parts],"
+tests = ["tests/test_parts_acceptance.py"]
+note = "a removed part loses the passage on lending an answer may quote"

@@ -1,7 +1,9 @@
 """Acceptance 1 of the sum of the parts: Prosegur 2025, with synthetic filings that carry the real figures
 (thousands of euros) and a synthetic PDF with the passages."""
 
+import io
 import json
+import sys
 
 import pytest
 from esef_support import fact, filing_item, lei_record, page, xbrl_json, year
@@ -13,6 +15,9 @@ from valor.esef.client import BASE as REGISTER
 from valor.esef.client import URL_FILINGS
 from valor.gleif import URL_RECORD
 from valor.http import seed_cache
+from valor.interrogation import _evidence_problem
+from valor.runfile import sha256_file
+from valor.store import Document, Store
 from valor.tablesyntax import open_tag
 
 PSG = "529900PROSEGURTEST08"
@@ -173,3 +178,186 @@ def test_prosegur_2025_gets_its_table(capsys, world):
     cited = entries[0]["pdf_sha256"]
     assert cited in [d["id"] for d in written["documents"]]  # a figure of the run traces to its source
     assert written["references"]["parts.times"]["values"]["current"]["text"].startswith("10,0")
+
+
+def note_of_parts(capsys, root, folder):
+    """A note with the tables of the run in ``folder`` that passed ``check-note``."""
+    note = folder / "note.md"
+    note.write_text("{{valor-table:summary_figures}}\n\n### Las partes y lo que paga el precio\n\n"
+                    "{{valor-table:sum_of_parts}}\n", encoding="utf-8")
+    for command in ("render-note", "check-note"):  # the copy asks for a note that passed
+        run(capsys, root, command, str(note), str(folder / "run.json"))
+    return note
+
+
+def test_a_run_with_parts_can_be_copied_for_the_auditors(capsys, world, tmp_path_factory):
+    root, pdf = world
+    parts_of_prosegur(capsys, root, pdf)
+    folder = root / "analysis"  # the copy goes outside the folder of the note
+    run(capsys, root, "report-tables", PSG, "--run", str(folder / "run.json"))
+    note = note_of_parts(capsys, root, folder)
+    out = tmp_path_factory.mktemp("auditor") / "copy"
+    run(capsys, root, "audit-copy", str(note), str(folder / "run.json"), "--out", str(out))
+    assert "545,026,866" in (out / "sources" / "group-part-1.txt").read_text(encoding="utf-8")
+
+
+def subsidiary_report(root):
+    """A filing of the subsidiary, as ``valor documents`` stores one."""
+    report = root / "cash-annual-report.txt"
+    report.write_text("Annual report of Prosegur Cash\n", encoding="utf-8")
+    url = "https://example.com/cash-annual-report.xhtml"
+    store = Store(root / "valor.sqlite")
+    store.upsert_document(Document(url, f"lei:{CASH}", "web", str(report), str(report), sha256_file(report),
+                                   "2026-10-31"))
+    store.close()
+    return url
+
+
+def copied(capsys, root, out, *, store=True):
+    """``report-tables``, a checked note and ``audit-copy`` of the run in ``root/analysis``."""
+    folder = root / "analysis"
+    run(capsys, root, "report-tables", PSG, "--run", str(folder / "run.json"))
+    note = folder / "note.md"
+    if "sum_of_parts" in json.loads((folder / "run.json").read_text(encoding="utf-8"))["tables"]:
+        note = note_of_parts(capsys, root, folder)
+    else:
+        note.write_text("{{valor-table:summary_figures}}\n", encoding="utf-8")
+        for command in ("render-note", "check-note"):
+            run(capsys, root, command, str(note), str(folder / "run.json"))
+    extra = ["--store", str(root / "valor.sqlite")] if store else []
+    run(capsys, root, "audit-copy", str(note), str(folder / "run.json"), "--out", str(out), *extra)
+    return json.loads((out / "run.json").read_text(encoding="utf-8"))
+
+
+def assert_no_path_of_the_analyst(out, root):
+    for path in out.rglob("*"):
+        if path.is_file():
+            assert str(root).encode() not in path.read_bytes(), path
+
+
+HELD = "Shares of Prosegur Cash held by the group"
+ISSUED = f"Shares in issue {CLOSE}"
+
+
+# A sentence of the lenders' PDF alone: a page of the report that a part cites must not answer for it.
+NO_CREDIT = "No company of the group grants credit to its customers"
+
+
+def settled_cash(capsys, root):
+    """Prosegur Cash, its number of shares in issue settled by its own report, and the answer about lenders
+    given with a third PDF."""
+    report = str(make_pdf(root / "report.pdf", [*PAGES, pdf_page("Stake", (f"{HELD} {CLOSE}",
+                                                                          "1,209,462,035"))]))
+    theirs = str(make_pdf(root / "cash-own.pdf", [pdf_page("Prosegur Cash", (ISSUED, "1,484,913,487"))]))
+    lending = str(make_pdf(root / "lending.pdf", [pdf_page("Segments", (NO_CREDIT, None))]))
+    run(capsys, root, "group-part", PSG, "lender", "none", "--pdf", lending, "--page", "1", "--quote",
+        NO_CREDIT)
+    record(capsys, root, report, "--name", "Prosegur Cash", "--method", "market", "--held", "consolidated",
+           "--from", CASH, "--share", "81.45@3", "--shares", "1,209,462,035@7", "--issued",
+           "1,484,913,487@1", "--price", "0.63@3", "--created-by-group", FLOATED, "--created-by-group-page",
+           "1", "--settled-by", theirs, "--settled-quote", f"{ISSUED} 1,484,913,487",
+           quotes=[f"{HELD} {CLOSE} 1,209,462,035", f"Prosegur Cash share price closed {CLOSE} 0.63",
+                   "The group owns of its shares in per cent 81.45"])
+    return [sha256_file(root / name) for name in ("report.pdf", "cash-own.pdf", "lending.pdf")]
+
+
+def test_the_copy_opens_what_a_part_cites_and_holds_no_path_of_the_analyst(capsys, world, tmp_path_factory):
+    root, _ = world
+    url = subsidiary_report(root)
+    digests = settled_cash(capsys, root)
+    out = tmp_path_factory.mktemp("auditor") / "copy"
+    made = copied(capsys, root, out)
+    ident = made["judgements"]["group_parts"][0]["id"]
+    pages = (out / "sources" / f"group-part-{ident}.txt").read_text(encoding="utf-8")
+    assert "[second PDF p. 1]" in pages and "1,484,913,487" in pages
+    assert "[lender passage, p. 1]" in pages and NO_CREDIT in pages
+    original = json.loads((root / "analysis" / "run.json").read_text(encoding="utf-8"))
+    # the report, the document that settles and that of the lenders are sources of the note
+    assert set(digests) <= {d["id"] for d in original["documents"]}
+    theirs = next(d for d in made["documents"] if d["url"] == url)
+    assert (out / "sources" / f"{theirs['id']}.txt").read_text() == "Annual report of Prosegur Cash\n"
+    assert_no_path_of_the_analyst(out, root)
+    # the read-only commands of the copy give the same table
+    assert main(["--copy", str(out), "report-tables", PSG], env={"VALOR_OFFLINE": "1"}) == 0
+    assert (json.loads(capsys.readouterr().out)["tables"]["sum_of_parts"]
+            == original["tables"]["sum_of_parts"])
+
+
+def test_an_auditor_saves_a_question_of_the_parts_with_what_it_was_asked(capsys, world, tmp_path_factory,
+                                                                         monkeypatch):
+    root, pdf = world
+    parts_of_prosegur(capsys, root, pdf)
+    out = tmp_path_factory.mktemp("auditor") / "copy"
+    copied(capsys, root, out)
+    mine = json.dumps({"thesis": "Una tesis contraria. Sin cifras.", "questions": [
+        {"type": "juicio", "anchor": "Las partes y lo que paga el precio",
+         "text": "¿Es cada parte lo que dice su nombre?", "mandatory": {"kind": "group_parts", "id": 1}}]},
+        ensure_ascii=False)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(mine.encode()), encoding="utf-8"))
+    run(capsys, root, "audit-return", "--copy", str(out))
+    saved = json.loads((out / "returned.json").read_text(encoding="utf-8"))["questions"][0]["mandatory"]
+    assert len(saved["asked"]) == 4 and "Prosegur Cash" in saved["listed"][1]
+
+
+def test_a_removed_part_keeps_its_page_for_what_was_already_judged(capsys, world, tmp_path_factory):
+    root, _ = world
+    url = subsidiary_report(root)
+    settled_cash(capsys, root)
+    run(capsys, root, "report-tables", PSG, "--run", str(root / "analysis" / "run.json"))
+    [part] = json.loads((root / "analysis" / "run.json").read_text())["judgements"]["group_parts"]
+    run(capsys, root, "group-part", PSG, "remove", str(part["id"]))
+    out = tmp_path_factory.mktemp("auditor") / "copy"
+    made = copied(capsys, root, out)
+    written = json.loads((root / "analysis" / "run.json").read_text(encoding="utf-8"))
+    assert "group_parts" not in written["judgements"] and "group_parts" not in made["judgements"]
+    assert url in [d["url"] for d in written["documents"]]  # a quotation of its filing still stands
+    assert_no_path_of_the_analyst(out, root)
+    for found in (written, made):  # the analyst's run reads the PDFs; the copy, its own text
+        for quote in (NO_CREDIT, ISSUED, f"{HELD} {CLOSE}"):
+            item = {"kind": "cita", "source": f"group-part-{part['id']}", "locator": "", "quote": quote}
+            assert _evidence_problem(item, found, root, {"_scratch": str(root)}) is None, quote
+
+
+def test_a_copy_without_parts_gains_no_list_of_them(capsys, world, tmp_path_factory):
+    root, _ = world
+    out = tmp_path_factory.mktemp("auditor") / "copy"
+    made = copied(capsys, root, out, store=False)
+    assert "group_parts" not in made["judgements"] and "removed_group_parts" not in made
+
+
+def test_a_second_document_that_changed_is_not_copied(capsys, world, tmp_path_factory):
+    root, _ = world
+    settled_cash(capsys, root)
+    folder = root / "analysis"
+    run(capsys, root, "report-tables", PSG, "--run", str(folder / "run.json"))
+    note = note_of_parts(capsys, root, folder)
+    with open(root / "cash-own.pdf", "ab") as handle:
+        handle.write(b"%changed\n")
+    out = tmp_path_factory.mktemp("auditor") / "copy"
+    assert main(["audit-copy", str(note), str(folder / "run.json"), "--out", str(out)], env={}) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "audit_copy_source_missing"
+    assert not out.exists()
+
+
+def test_the_copy_of_the_auditors_holds_the_pages_of_each_part_and_the_subsidiary(capsys, world,
+                                                                                  tmp_path_factory):
+    root, pdf = world
+    parts_of_prosegur(capsys, root, pdf)
+    url = subsidiary_report(root)
+    out = tmp_path_factory.mktemp("auditor") / "copy"
+    made = copied(capsys, root, out)
+    assert url in [d["url"] for d in made["documents"]]
+    pages = (out / "sources" / "group-part-1.txt").read_text(encoding="utf-8")
+    assert "545,026,866" in pages
+    assert_no_path_of_the_analyst(out, root)
+
+
+def test_a_removed_part_leaves_the_table_and_stays_in_the_run(capsys, world):
+    root, pdf = world
+    parts_of_prosegur(capsys, root, pdf)
+    for ident in (1, 2, 3, 4):
+        run(capsys, root, "group-part", PSG, "remove", str(ident))
+    out = run(capsys, root, "report-tables", PSG, "--run", str(root / "run.json"))
+    assert "sum_of_parts" not in out["tables"]
+    written = json.loads((root / "run.json").read_text(encoding="utf-8"))
+    assert [e["id"] for e in written["removed_group_parts"]] == [1, 2, 3, 4]
