@@ -966,3 +966,8 @@ def test_a_row_between_rows_and_headings_is_still_accepted(tmp_path, body):
 def test_the_line_taken_in_is_taken_whole(tmp_path, quote):
     src = page(tmp_path, "Sales 100\nGross income 548\n(net of VAT)")
     assert code(verify(quote, src, "p. 2")) == "citation_quote_too_short"
+
+
+def test_a_line_that_opens_with_a_small_letter_is_no_row_under_a_line_that_looks_like_one(tmp_path):
+    src = page(tmp_path, "Income of the year for a total of 1.200\nof the offices 548")
+    assert code(verify("of the offices 548", src, "p. 2")) == "citation_quote_too_short"
