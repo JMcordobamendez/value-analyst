@@ -67,3 +67,10 @@ def test_none_of_what_is_refused_can_be_quoted():
     assert not [r for r in quoted if r.split(".")[2] in ruled]
     assert {"latest.quarter.net_profit_attrib.current", "latest.ltm.net_profit_attrib",
             "latest.balance.total_assets"} <= set(quoted)
+
+
+def test_no_ratio_over_an_ev_can_be_quoted_and_the_price_ratios_can():
+    _, refs = built()
+    quoted = {r.split(".")[2] for r in refs if r.startswith("latest.market.")}
+    assert not quoted & {"adjusted_ev", "ev_ebit_ltm", "ev_with_leases", "fcf_yield_ltm"}
+    assert {"shares", "market_cap", "per_cap_ltm"} <= quoted

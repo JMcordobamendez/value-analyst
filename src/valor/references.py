@@ -257,6 +257,8 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
                                                "reason": balance.get("reason", "not_computed")}},
                 series=False)
         for key, label, kind in LATEST_MARKET_ROWS:
+            if latest["market"][key].get("reason") in unquoted:
+                continue
             refs[f"latest.market.{key}"] = _entry(
                 f"{label} (últimos doce meses)", kind, "shares" if key == "shares" else "currency",
                 latest["currency"], {CURRENT: latest["market"][key]}, series=False)

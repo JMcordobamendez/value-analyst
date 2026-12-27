@@ -6228,8 +6228,8 @@ note = "a share count is quoted in money"
 [[mutation]]
 task = "p3-9"
 file = "src/valor/references.py"
-old = "for key, label, kind in LATEST_MARKET_ROWS:\n            refs[f\"latest.market.{key}\"]"
-new = "for key, label, kind in ():\n            refs[f\"latest.market.{key}\"]"
+old = "for key, label, kind in LATEST_MARKET_ROWS:\n"
+new = "for key, label, kind in ():\n"
 tests = ["tests/test_references.py"]
 note = "the ratios over the last twelve months cannot be quoted"
 
@@ -52064,3 +52064,12 @@ old = 'reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True, quoted=False)'
 new = 'reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True)'
 tests = ["tests/test_insurer_latest.py"]
 note = "nothing refused of an insurer can be quoted"
+
+[[mutation]]
+task = "ins-latest"
+file = "src/valor/references.py"
+old = """            if latest["market"][key].get("reason") in unquoted:
+                continue"""
+new = """            pass"""
+tests = ["tests/test_insurer_latest.py"]
+note = "a ratio over an EV that the rule refuses cannot be quoted"
