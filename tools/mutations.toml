@@ -40992,3 +40992,11 @@ old = "kind.candidate is not None and kind.candidate.get(\"kind\") != stakes.HOL
 new = "kind.candidate is not None)"
 tests = ["tests/test_holding.py"]
 note = "a candidate holding gets the raw figures of a property company"
+
+[[mutation]]
+task = "sotp-2"
+file = "src/valor/reasons.py"
+old = "if \"stakes\" in evidence:\n        return f\"participaciones"
+new = "if False:\n        return f\"participaciones"
+tests = ["tests/test_holding.py"]
+note = "a holding candidate that goes is told with the shares of a property company"

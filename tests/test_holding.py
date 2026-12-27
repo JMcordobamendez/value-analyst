@@ -58,6 +58,13 @@ def test_a_property_company_with_stakes_stays_one(tmp_path):
     assert kind["kind"] == "property_owner" and "stakes" not in kind["evidence"]
 
 
+def test_a_holding_candidate_that_goes_away_unanswered_is_said_with_its_share(tmp_path):
+    store, _ = fetch(company(tmp_path, fvtpl=60), tmp_path)
+    _, report = fetch(company(tmp_path, fvtpl=45, name="next"), tmp_path, store)
+    (change,) = [n for n in report.notes if n.startswith("El tipo de empresa")]
+    assert "antes sin decidir (participaciones 60,0 % del activo)" in change and "ahora general" in change
+
+
 def test_the_balance_lines_no_chart_line_holds_are_kept(tmp_path):
     extra = [fact("ifrs-full:InvestmentProperty", 49 * 10**6, END),
              fact("ifrs-full:NoncurrentFinancialAssets", 220 * 10**6, END), fact(OCI, 172 * 10**6, END)]
