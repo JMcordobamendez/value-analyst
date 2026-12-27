@@ -319,8 +319,21 @@ CREATE UNIQUE INDEX basis_reading_event ON basis_reading (company_id, event,
     WHERE removed_at IS NULL;
 """
 
+# what is said of a document by its bytes: we printed it, it holds the parent's accounts, it was replaced
+# Its version is its place in ``MIGRATIONS``, written nowhere else: a step merged first goes before it.
+SCHEMA_DOCUMENT_MARKS = """
+CREATE TABLE document_mark (
+    pdf_sha256 TEXT NOT NULL,
+    mark TEXT NOT NULL CHECK (mark IN ('register_page', 'parent_only', 'replaced')),
+    address TEXT,  -- of a page we printed: where the register gives it
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (pdf_sha256, mark));
+ALTER TABLE printed_measure ADD COLUMN group_page INTEGER;
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]
+                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
+                         SCHEMA_V12, SCHEMA_V13, SCHEMA_DOCUMENT_MARKS]
 
 
 def _code(value: str | None) -> str | None:

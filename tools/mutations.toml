@@ -49310,3 +49310,59 @@ old = '''    return f"{what} ({RECORD.format(measure=measure)}, {where}{said})"'
 new = '''    return f"{what}{said}"'''
 tests = ["tests/test_bank_check.py"]
 note = 'a missing figure says how to record it'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = 'if parent_only and "perimeter" in said and group_quote is None:'
+new = 'if False:'
+tests = ["tests/test_bank_marks.py"]
+note = '''a group figure in the parent's document needs its passage'''
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = 'check_on_page(pdf, group_page, [group_quote], BACKS)'
+new = 'pass'
+tests = ["tests/test_bank_marks.py"]
+note = 'the passage is on its page'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/cli.py"
+old = '_mark(config, got.sha256, docmarks.PARENT_ONLY)'
+new = 'pass'
+tests = ["tests/test_bank_cli.py", "tests/test_bank_marks.py"]
+note = 'pdf-fetch --accounts parent marks'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/metrics/blocks.py"
+old = 'and entry.get("group_page") is None):'
+new = 'and False):'
+tests = ["tests/test_bank_marks.py"]
+note = '''a record made before the parent's mark is not used'''
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = 'url = docmarks.address_of(store, digest)'
+new = 'url = None'
+tests = ["tests/test_bank_marks.py"]
+note = 'a printed page gives its address to what is recorded from it'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = 'AND removed_at IS NULL AND group_page IS NULL'
+new = 'AND removed_at IS NULL'
+tests = ["tests/test_bank_marks.py"]
+note = 'a record with its passage is not asked again'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/docmarks.py"
+old = 'return GROUP_IN_PARENT_ES if mark == PARENT_ONLY and group_proven else MARKS_ES[mark]'
+new = 'return GROUP_IN_PARENT_ES if mark == PARENT_ONLY else MARKS_ES[mark]'
+tests = ["tests/test_bank_marks.py"]
+note = "nothing is said to be the group's without its passage"

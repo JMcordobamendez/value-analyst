@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from valor import banktags
+from valor import banktags, docmarks
 from valor.breaks import crossed_by
 from valor.calc import Grid
 from valor.calc import signed as signed  # its callers import it from here
@@ -270,6 +270,8 @@ class PrintedMeasure:
     removed_at: str | None = None
     at_most: Decimal | None = None  # in units of the currency; the value is then 0
     qualifiers: dict[str, str] | None = None
+    marks: tuple[str, ...] = ()  # of its document (``docmarks``), read with the record
+    group_page: int | None = None  # of the passage that says a figure in a parent's document is the group's
 
     @property
     def active(self) -> bool:
@@ -287,7 +289,9 @@ class PrintedMeasure:
                 "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
                 "pdf_path": self.pdf_path, "reason": self.reason,
                 **({} if self.at_most is None else {"at_most": format(self.at_most, "f")}),
-                **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {})}
+                **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {}),
+                **({"marks": list(self.marks)} if self.marks else {}),
+                **({} if self.group_page is None else {"group_page": self.group_page})}
 
 
 def _figure_amounts(entry: Mapping[str, Any]) -> list[tuple[str | None, Decimal, Decimal]]:
@@ -674,7 +678,8 @@ def add_printed_measure(
         negative: bool | None = None, report: dict[str, str] | None = None,
         at_most: str | None = None, absent: bool | None = None, kind: str = "general",
         qualifiers: Mapping[str, str] | None = None,
-        unquantified: Sequence[str] = ()) -> PrintedMeasure:
+        unquantified: Sequence[str] = (), group_quote: str | None = None,
+        group_page: int | None = None) -> PrintedMeasure:
     """Record a measure after every check; nothing is written if one fails (a refused command leaves no
     row, no document and no file)."""
     found = catalogue().get(measure)
@@ -729,6 +734,17 @@ def add_printed_measure(
         value = at_most
 
     said = _qualified(found, kind, qualifiers or {})
+    digest = sha256_file(pdf)
+    if url is None and folder is not None:  # a page we printed: the address it was printed from
+        url = docmarks.address_of(store, digest)
+    parent_only = docmarks.PARENT_ONLY in docmarks.marks_of(store, digest)
+    if (group_quote is None) != (group_page is None):
+        raise _usage("--group-quote and --group-page go together")
+    if parent_only and "perimeter" in said and group_quote is None:
+        raise PrintedMeasureError("printed_measure_no_group_passage",
+                                  "the document holds the parent company's accounts: a group figure in it "
+                                  "needs the passage that says it is the group's (--group-quote, "
+                                  "--group-page)")
 
     # the figure and its pages
     scaled = found.unit in ("money", "shares")
@@ -889,6 +905,9 @@ def add_printed_measure(
             if Decimal(after.until) not in printed_values(MINUS.sub("(", after.quote)):
                 raise PrintedMeasureError("printed_measure_year_not_quoted",
                                           f"the passage of the event does not print {after.until}")
+        if group_quote is not None:
+            check_quotes([group_quote], BACKS)
+            check_on_page(pdf, group_page, [group_quote], BACKS)
         if definition is not None:
             check_quotes([definition], BACKS)
             _check_definition(definition, quotes, [f.figure for f in figures if f.figure is not None])
@@ -937,13 +956,14 @@ def add_printed_measure(
 
     row = (company_id, measure, fiscal_year, None if total is None else format(total, "f"), effect,
            stored_currency, json.dumps([f.as_dict() for f in (*figures, *blanks)]),
-           json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False),
+           json.dumps([" ".join(q.split()) for q in (*quotes, *([group_quote] if group_quote else []))],
+                      ensure_ascii=False),
            None if definition is None else " ".join(definition.split()), definition_page, basis,
            None if appraiser is None else appraiser.strip(), holders,
            None if after is None else json.dumps({**asdict(after), "amount": format(after.amount, "f")},
                                                  ensure_ascii=False),
            None if bound is None else format(bound, "f"),
-           json.dumps(said, ensure_ascii=False) if said else None)
+           json.dumps(said, ensure_ascii=False) if said else None, group_page)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     created = _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
                      folder=folder, companies={company_id, *own_companies}, report=report)
@@ -955,7 +975,7 @@ def add_printed_measure(
         report["minus"] = ("some parts are printed with a minus or in parentheses and others are not, and "
                            "all were added: if one is a refund, remove the record and type it "
                            "--part=-<figure>@<page>/<place>")
-    return created
+    return replace(created, marks=docmarks.marks_of(store, digest))
 
 
 def _check_store(store: Store, company_id: str, measure: str, fiscal_year: int,
@@ -1001,8 +1021,9 @@ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today:
                 cur = db.execute(
                     """INSERT INTO printed_measure (company_id, measure, fiscal_year, value, effect,
                            currency, printed, quotes, definition, definition_page, basis, appraiser,
-                           holders, later, at_most, qualifiers, pdf_sha256, pdf_path, reason, created_at)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           holders, later, at_most, qualifiers, group_page, pdf_sha256, pdf_path, reason,
+                           created_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (*row, digest, str(pdf.resolve()), *tail))
         except sqlite3.IntegrityError as exc:
             raise PrintedMeasureError("printed_measure_exists",
@@ -1064,4 +1085,5 @@ def printed_measures_for(store: Store, company_id: str, *,
     sql = "SELECT * FROM printed_measure WHERE company_id = ?"
     if not include_removed:
         sql += " AND removed_at IS NULL"
-    return [_row(r) for r in store.conn.execute(sql + " ORDER BY fiscal_year, id", (company_id,))]
+    rows = store.conn.execute(sql + " ORDER BY fiscal_year, id", (company_id,)).fetchall()
+    return [replace(_row(r), marks=docmarks.marks_of(store, r["pdf_sha256"])) for r in rows]
