@@ -524,6 +524,50 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'hay un negocio en venta o interrumpido: la renta del que sigue no se pone sobre saldos que lo '
         'incluyen'
     ),
+    'underwriting_result_unproved': (
+        'no se puede probar el resultado técnico con las cuatro cifras de la cuenta de seguros'
+    ),
+    'reinsurance_sign_unproved': (
+        'el resultado del servicio viene antes de reaseguro y nada prueba el signo del reaseguro: falta el '
+        'resultado del reaseguro copiado de la página, con su signo'
+    ),
+    'non_attributable_absent': (
+        'la cuenta no tiene gastos de asegurar fuera del resultado del servicio'
+    ),
+    'finance_result_not_split_and_portfolio_moved': (
+        'la cuenta junta los intereses con los cambios de tipos, y además en el año entró o salió una cartera'
+    ),
+    'finance_result_not_split': (
+        'la cuenta junta los intereses de los pasivos con el efecto de los cambios de tipos'
+    ),
+    'portfolio_moved': (
+        'en el año entró o salió una cartera: el saldo medio no corresponde al resultado'
+    ),
+    'span_year_missing:': (
+        'falta el margen de alguno de los años: no se hace la media con los demás'
+    ),
+    'fewer_than_three_ifrs17_years': (
+        'hay menos de tres años con la norma nueva de seguros'
+    ),
+    'insurance_record_against_tag:': (
+        'la cifra copiada del informe y la de las cuentas electrónicas se contradicen: no se toma ninguna'
+    ),
+    'combined_denominator_unknown': (
+        'no se sabe sobre qué ingresos se calcula el ratio combinado: con otra base podría cumplirse otra '
+        'definición'
+    ),
+    'combined_untried': (
+        'alguna de las definiciones del ratio combinado no se ha podido probar: falta una de sus cifras'
+    ),
+    'portfolio_unknown': (
+        'no se puede saber si en el año entró o salió una cartera: lo que lo diría no se puede leer'
+    ),
+    'solvency_measures_not_used': (
+        'la empresa no usa medidas transitorias ni de ajuste: no hay un segundo ratio'
+    ),
+    'solvency_qualifiers_differ': (
+        'los fondos propios y el capital obligatorio no son del mismo perímetro, modelo o fecha'
+    ),
 }
 
 def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():

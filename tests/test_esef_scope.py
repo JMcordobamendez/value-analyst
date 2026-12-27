@@ -253,3 +253,9 @@ def test_the_frozen_companies_are_answered_as_before(name):
     assert bodies
     for body in bodies:
         assert financial_kind(read_report(body.read_bytes(), filing_id=body.name).facts) is None
+
+
+@pytest.mark.parametrize("concept", ["InsuranceContractsThatAreLiabilities",
+                                     "InsuranceServiceExpensesFromInsuranceContractsIssued"])
+def test_the_liabilities_of_all_contracts_and_the_expenses_alone_name_an_insurer(concept):
+    assert financial_kind([*BASE, f(f"ifrs-full:{concept}", 5)])[0] == "insurer"

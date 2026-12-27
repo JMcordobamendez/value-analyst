@@ -112,6 +112,9 @@ class KindSpec:
     capital_names: bool = False  # «CET1», «NIIF 17» and the like need no source in its note
     dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
     intangibles_total: bool = False  # the fetch keeps the tagged total of its intangibles
+    # its account is the insurance one: ``--kind`` passes the financial test of the fetch, which keeps the
+    # figures of that account; its analysis has the insurer block, and Graham asks it its own way
+    insurance: bool = False
     bank_tags: bool = False  # the fetch keeps the tagged figures of a bank in ``detail["bank"]``
     debt_lines_hidden: bool = False  # the report does not print its tagged debt lines: they may hold a part
     # valued on its equity: PER on the owners' profit after the coupon over the shares at the close, the
@@ -135,7 +138,8 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              valued_on_equity=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True, capital_names=True,
-             intangibles_total=True),
+             intangibles_total=True,
+             insurance=True),
 )}
 
 
@@ -158,6 +162,11 @@ def pending(candidate: Mapping[str, Any] | None) -> str | None:
 def record_kind(kind: str, candidate: Mapping[str, Any] | None) -> str:
     """The kind a record is made for: a candidate bank or insurer records as one before it is accepted."""
     return pending(candidate) or kind
+
+
+def is_open(kind: str) -> bool:
+    """Whether some command answers this kind yet (``NOT_READY``)."""
+    return kind not in NOT_READY
 
 
 def financial(kind: str, candidate: Mapping[str, Any] | None) -> str | None:

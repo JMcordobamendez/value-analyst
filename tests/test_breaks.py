@@ -157,6 +157,8 @@ NOT_MOVED = frozenset("""total_debt total_leases company_net_debt debt_due_3y av
     trading_margin trading_sales trading_cost company_ffo nav nav_per_share minority_property
     net_initial_yield diluted_shares occupancy development_inventory order_book hybrid_capital
     shares_outstanding dividends_paid share_repurchases
+    gross_written_premiums invested_assets investment_result solvency_ratio own_funds solvency_requirement
+    solvency_ratio_unadjusted scr_deferred_tax_adjustment
     customer_loans net_interest_income gross_income loan_impairment operating_costs regulatory_charges
     rote_printed efficiency_printed bad_loans bad_loan_base bad_loan_ratio credit_provisions coverage_printed
     refinanced_loans foreclosed_net cet1_capital risk_weighted_assets cet1_ratio_printed cet1_requirement lcr

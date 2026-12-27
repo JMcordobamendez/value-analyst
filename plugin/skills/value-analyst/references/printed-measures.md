@@ -15,13 +15,15 @@ and marks them as printed.
   and «31,400» are refused as ambiguous: type `64250@41` or `31400@42` in a part, 31400 after `--value`. No
   sign is typed.
 - A percentage (`average_debt_cost`, `ltv`, `occupancy`, `development_margin`, `net_initial_yield`, `rote_printed`,
-  `efficiency_printed`, `bad_loan_ratio`, `coverage_printed`, `cet1_ratio_printed`, `cet1_requirement`, `lcr`, `nsfr`) is the number before the sign,
+  `efficiency_printed`, `bad_loan_ratio`, `coverage_printed`, `cet1_ratio_printed`, `cet1_requirement`, `lcr`, `nsfr`, `combined_ratio`, `loss_ratio`, `expense_ratio`, `risk_adjustment_confidence`, `solvency_ratio`, `solvency_ratio_unadjusted`) is the number before the sign,
   3.15 for «3.15 %», and takes no `--scale`; `nav_per_share` takes none either.
 - `--negative` when the figure is a loss or a net cash (`company_net_debt`, `epra_earnings`, `rent_result`,
   `development_result`, `development_margin`, `company_ffo`, `rote_printed`, `bond_hedges`).
 - One rule for every typed sign (`--negative`, `+<figure>`, `-<figure>`): a sign the page prints always wins. A sign
   is typed only for a figure printed with none, or in brackets where the brackets may mean either. A figure next to
   what may be a minus is answered with a warning: check it.
+- Of an insurer, `--negative` also for `insurance_service_result`, `reinsurance_result`,
+  `insurance_finance_result`, `investment_result` and `valuation_adjustments`.
 - `--effect raises|lowers|absent` for `fair_value_change`, `jv_result_in_operating_result`,
   `disposal_and_bargain_gains`, `development_one_off_sales`, `impairments`, `financial_value_change`,
   `tax_on_adjustments`, `jv_adjustments`, `minority_adjustments`, `hybrid_coupon` and `trading_margin`; `absent`
@@ -271,7 +273,8 @@ the six needs `--perimeter group`: the parent company's own figure is refused. F
 takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
 
 - `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
-  passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
+  passage that shows there is none, one fiscal year at a time; a bank says `--perimeter group` here too. A year not
+  answered is a gap, never a zero.
 - `hybrid_capital`: the principal, at the close, of the perpetual instruments booked inside equity, every issue added.
   One booked as a liability is `--absent` here.
 - `hybrid_coupon`: what was paid in the year on perpetual instruments and charged to equity and not to profit, every issue
@@ -286,6 +289,42 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
 - `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
   When `valor printed-measure` answers `dividends_paid_differ_from_tag` in `checks`, the page and the
   tagged accounts differ: the code carries both figures, the one of the report first, and the currency.
+
+## Insurers
+
+Only a non-life insurer under the premium allocation approach; a figure that only an insurer has is refused in a
+company of another kind. A line of the accounts is recorded when no standard
+tag gives it or the tag holds only a part; the record replaces the tag and the report says both. What the report
+does not give is not recorded: it stays a gap.
+
+- Underwriting: `insurance_service_expenses`, `insurance_service_result`, `reinsurance_result`, `reinsurance_assets`,
+  `insurance_assets`, `reinsurance_liabilities`, `paa_liabilities`, `non_attributable_expenses`,
+  `reinsurance_expense`, `gross_written_premiums`.
+- `reinsurance_result`, when the service result is printed before reinsurance: record it with the sign of the page
+  (`--negative` when it lowers the result), even if the filing tags it. No identity holds its sign then, so the record
+  is the proof; without it the underwriting result is a gap that asks for the figure. Premiums ceded that a filing
+  gives below zero are answered the same way: `reinsurance_expense` is typed from the page, as a positive figure.
+- `insurance_finance_result`: `--rates excluded` when the figure is the interest alone, `--rates joined` when the
+  account joins it with the effect of a change of rates. Its parts take the sign they have in the result (`+` adds,
+  `-` takes): where the page prints none next to any figure, every one is typed (`--part=-1016@42 --part=+42@42`;
+  one `--part` alone for a single figure) and one missing is refused; the record says it was typed.
+  A printed sign stands: a typed one against it is refused.
+  A whole figure that is a charge is recorded with `--negative`: typed as positive it turns the cost of the float
+  round.
+- `combined_ratio`: `--reinsurance net|costs|gross|unknown`, `--discounted yes|no|unknown`,
+  `--accounts ifrs17|ifrs4|local`, `--denominator accounts|own|unknown`, `--other-expenses in|out|unknown`, and
+  `--excludes` with what it leaves out. `combined_ratio_base` only when it divides by a figure that is not in the
+  accounts; `loss_ratio` and `expense_ratio` are its two printed parts.
+- Claims of earlier years: `past_claims_estimate` with `--effect raises|lowers` and `--reinsurance net|gross`;
+  `gross` asks for `--reinsurers-part not_given|sign_unproved`. `risk_adjustment_service_change` with its effect.
+  `risk_adjustment_confidence` at each close. `--absent` only when the page shows there was none.
+- Investments: `invested_assets` at each close and `investment_result`.
+- Solvency: `solvency_ratio`, `own_funds`, `solvency_requirement` and `solvency_ratio_unadjusted`, each with
+  `--perimeter group|solo`, `--model standard|standard_usp|partial|internal` and `--as-of`, the close of the year.
+  `solvency_ratio_unadjusted --absent` when the company uses no transitional nor adjustment.
+  `scr_deferred_tax_adjustment` may say the same three, which must be those of the `solvency_requirement` it is
+  taken from. And `valuation_adjustments`.
+
 
 ## A bank's figures
 

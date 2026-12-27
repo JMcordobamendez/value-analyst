@@ -5,7 +5,7 @@
 # Restricted cash, funds held for clients and vouchers in circulation are NOT here (Plan 1, decision
 # 20): a voucher issuer is not a financial company for this engine.
 
-version = "2026.6"
+version = "2026.7"
 
 [bank]
 concepts = ["DepositsFromCustomers", "DepositsFromBanks", "LoansAndAdvancesToCustomers",
@@ -26,4 +26,14 @@ at_least = [1, 2]
 
 [insurer]
 concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",
-            "LiabilitiesUnderInsuranceContractsAndReinsuranceContractsIssued"]
+            "LiabilitiesUnderInsuranceContractsAndReinsuranceContractsIssued",
+            "InsuranceContractsThatAreLiabilities", "InsuranceServiceExpensesFromInsuranceContractsIssued"]
+
+# A small activity beside the rest. A judgement, with its reason: a person has named the kind of the company
+# and said why, and an activity under 5 % of the total assets cannot move the figures of the whole much.
+# It lets through, only for that person's answer, a company named an insurer whose filing carries a tag of
+# a bank that is no customers' deposit, and a company named general whose filing carries a tag of an
+# insurer. Not from the shares above: those name a bank and would let far too much through (Coface, which
+# is no bank, has 6 % in deposits). Each tag is measured on its own.
+[small_activity]
+under = [1, 20]

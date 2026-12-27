@@ -771,6 +771,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))
     quality = "; ".join(f"{', '.join(labels)}, {mark}" for mark, labels in marked.items())
     extra = [*([QUALITY_LINE + quality] if quality else []),
+             *([clean(analysis["small_activity"])] if "small_activity" in analysis else []),
              *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis, (c.cell for c in choices)),
              *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]

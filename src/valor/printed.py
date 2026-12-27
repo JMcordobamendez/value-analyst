@@ -70,6 +70,9 @@ HOLDERS = ("parent", "all")
 NAV = ("nav", "nav_per_share")
 MIN_PARTS, MAX_PARTS = 2, 8
 BACKS = "a printed figure"
+# a measure and the one that is a part of its capital: what both say of themselves has to agree
+SAME_CAPITAL = {"scr_deferred_tax_adjustment": "solvency_requirement",
+                "solvency_requirement": "scr_deferred_tax_adjustment"}
 AT_LEAST = "al menos"
 # digits, or groups of three marked by commas as ``--part 42,462@70`` writes them; a decimal point
 NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
@@ -102,7 +105,7 @@ class MeasureDef:
     id: str
     label_es: str
     unit: str  # "money" | "fraction" | "shares" | "per_share"
-    group: str  # "debt" | "result" | "value"
+    group: str  # one of the groups of a kind (``valor.kinds``)
     needs_definition: bool
     effect: bool
     read_by: str
@@ -114,6 +117,7 @@ class MeasureDef:
     places: tuple[str, ...] = ()  # where a part was booked, or what it is; one part alone is then enough
     place_required: bool = False  # every figure says its place, so --value is refused
     signed_parts: bool = False  # parts of opposite sign add up, each with the sign it is printed with
+    sign_asked: bool = False  # where the page prints no sign, each figure's is typed; one --part is enough
     magnitudes: bool = False  # parts add up whatever sign each is printed with: they are all charges
     unquantified: bool = False  # --unquantified: a place that holds some of it and prints no amount
     place_labels: dict[str, str] = field(default_factory=dict)  # a place as the table says it
@@ -180,15 +184,35 @@ def _is_date(text: str) -> bool:
         return False
 
 
-def _qualified(definition: MeasureDef, kind: str, given: Mapping[str, str]) -> dict[str, str]:
-    """The qualifiers of a record, checked, in the order of the catalogue. A figure that only a bank has is
-    refused first in a company of another kind."""
+def _check_reinsurers_part(given: Mapping[str, str]) -> None:
+    """A figure before reinsurance says why it is not after it; a net one has nothing to explain."""
+    basis, why = given.get("reinsurance"), given.get("reinsurers_part")
+    if basis == "gross" and why is None:
+        raise PrintedMeasureError("printed_measure_no_qualifier",
+                                  "past_claims_estimate needs --reinsurers-part not_given|sign_unproved "
+                                  "with --reinsurance gross")
+    if basis != "gross" and why is not None:
+        raise _usage("--reinsurers-part goes with --reinsurance gross")
+
+
+def _qualified(definition: MeasureDef, kind: str, given: Mapping[str, str], *,
+               absent: bool = False) -> dict[str, str]:
+    """The qualifiers of a record, checked, in the order of the catalogue. A record that says there is no
+    figure needs none of the measure's: there is nothing to qualify; the ones of the kind of company are
+    asked all the same, and the ones it gives are checked. A figure that only one kind of company has is
+    refused first in a company of another."""
     if len(definition.groups) == 1 and kind not in definition.groups:  # only one kind has this figure
+        only = next(iter(definition.groups))
         raise PrintedMeasureError("printed_measure_of_another_kind",
-                                  f"{definition.id} is a figure of a {next(iter(definition.groups))}: this "
-                                  f"company is recorded as {kind.replace('_', ' ')}")
-    needed = {*definition.qualifiers, *kind_spec(kind).qualifiers}
-    if stray := sorted(given.keys() - needed - set(definition.optional_qualifiers)):
+                                  f"{definition.id} is a figure of {'an' if only[0] in 'aeiou' else 'a'} "
+                                  f"{only}: this company is recorded as {kind.replace('_', ' ')}")
+    of_kind = set(kind_spec(kind).qualifiers)
+    taken = {*definition.qualifiers, *of_kind}
+    needed = of_kind if absent else taken
+    # a record of an absence is only held to not contradicting itself
+    if definition.id == "past_claims_estimate" and (not absent or "reinsurers_part" in given):
+        _check_reinsurers_part(given)
+    if stray := sorted(given.keys() - taken - set(definition.optional_qualifiers)):
         raise _usage(f"{qualifier_defs()[stray[0]].option} is not of {definition.id}")
     out = {}
     for ident, qualifier in qualifier_defs().items():
@@ -698,6 +722,12 @@ def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -
     return _printed_signs(figure, quotes, marks) == {True}
 
 
+def typed_above_its_print(part: Part, quotes: Sequence[str]) -> bool:
+    """A figure added as it is that some quotation prints with a minus or in parentheses."""
+    return (not part.subtracted and part.figure is not None
+            and True in _printed_signs(part.figure, quotes, ()))
+
+
 def _printed_signs(figure: str, quotes: Sequence[str], marks: Collection[str]) -> set[bool]:
     """How the figure is printed in the quotations: ``True`` for a printing with a minus before it or in
     parentheses, ``False`` for one without."""
@@ -774,6 +804,29 @@ def _in_brackets(figure: str, quotes: Sequence[str], marks: Collection[str]) -> 
 def _after_number(before: str) -> bool:
     """After a number a mark may be a minus, a plus, an operation, a range or the next column."""
     return before.rstrip().endswith(tuple("0123456789%)"))
+
+
+def _ask_signs(definition: MeasureDef, figures: Sequence[Part], given: Sequence[tuple[str, str]] | None,
+               negative: bool | None, held: Mapping[int, Sequence[str]],
+               marks: Mapping[int, Collection[str]]) -> None:
+    """Where the page prints no sign next to any figure, the order of the account says nothing of which adds
+    and which takes: each one is typed, with --part, or --negative for one --value. ``given`` is each part as
+    typed, and its sign."""
+    for f in figures:
+        quotes, seen = held[f.page], marks[f.page]
+        if (True in _certain_signs(f.figure, quotes, seen)
+                or _typed_against_page("-", f.figure, quotes, seen, signed=True)):
+            return
+    if given is None:
+        missing = [] if negative else [f"{figures[0].figure}@{figures[0].page}"]
+    else:
+        missing = [text for text, sign in given if not sign]
+    if missing:
+        ways = "; ".join(f"--part=+{text} or --part=-{text}" for text in missing)
+        raise PrintedMeasureError("printed_measure_negative",
+                                  f"the page prints no sign next to any figure of {definition.id}, so each "
+                                  "one's is typed (+ adds to the result, - takes from it): say it for "
+                                  f"{ways}")
 
 
 def _minus_unread(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
@@ -853,7 +906,7 @@ def add_printed_measure(
             raise _usage("--at-most is of total_leases, with --page and --scale, in place of --value")
         value = at_most
 
-    said = _qualified(found, kind, qualifiers or {})
+    said = _qualified(found, kind, qualifiers or {}, absent=effect == "absent")
     digest = sha256_file(pdf)
     if url is None and folder is not None:  # a page we printed: the address it was printed from
         url = docmarks.address_of(store, digest)
@@ -884,7 +937,7 @@ def add_printed_measure(
     elif parts:
         if not scaled or value is not None or page is not None:
             raise _usage("--part is for money and shares, in place of --value and --page")
-        least = 1 if found.places else MIN_PARTS
+        least = 1 if found.places or found.sign_asked else MIN_PARTS
         if not least <= len(parts) <= MAX_PARTS:
             raise _usage(f"give from {least} to {MAX_PARTS} parts, not {len(parts)}")
         # with signed parts, +<figure> or -<figure> says the sign the quotation does not settle
@@ -1003,6 +1056,8 @@ def add_printed_measure(
                 signs = [below and i not in plus for i, below in enumerate(signs)]
             added = [below for f, below in zip(figures, signs, strict=True)
                      if f.place != TREASURY and not found.magnitudes]  # charges add up with either sign
+            if found.sign_asked:
+                _ask_signs(found, figures, given_parts if parts else None, negative, held, marks)
             if parts and found.magnitudes:  # the page may bracket every charge: a refund is said, not read
                 if len(set(signs)) > 1 and not any(sign == "-" for _, sign in given_parts):
                     mixed = True
@@ -1072,6 +1127,9 @@ def add_printed_measure(
                 raise PrintedMeasureError("printed_measure_negative",
                                           f"--negative: the quotation prints {plussed} with a plus, and a "
                                           "printed sign stands")
+            # a loss said of a figure of either sign that the page does not print as one is a typed sign
+            if negative and found.signed_parts and not parts and not signs[0]:
+                figures = [replace(figures[0], typed_sign="-")]
         said_apart = found.signed_parts and (parts or found.effect)  # each part's sign, or --effect, says it
         if not (said_apart or negative or zero or effect == "absent"):
             unread = "" if found.magnitudes else next((f.figure for f in figures if f.place != TREASURY
@@ -1174,13 +1232,23 @@ def add_printed_measure(
 
 
 def _check_store(store: Store, company_id: str, measure: str, fiscal_year: int,
-                 value: str | None) -> None:
-    """Against what is in force: one entry per measure and year, and no more debt due than debt."""
+                 value: str | None, qualifiers: Mapping[str, str]) -> None:
+    """Against what is in force: one entry per measure and year, no more debt due than debt, and a part of
+    a capital said of the same perimeter, model and date as the capital."""
     held = {r.measure: r for r in printed_measures_for(store, company_id) if r.fiscal_year == fiscal_year}
     if measure in held:
         raise PrintedMeasureError("printed_measure_exists",
                                   f"there is already a {measure} in force for fiscal {fiscal_year}: remove "
                                   "it first (`valor printed-measure <company> remove <id>`)")
+    capital = held.get(SAME_CAPITAL.get(measure, ""))
+    if capital is not None:
+        theirs = capital.qualifiers or {}
+        for ident in (q for q in qualifiers if q in theirs and qualifiers[q] != theirs[q]):
+            raise PrintedMeasureError("printed_measure_qualifiers_differ",
+                                      f"{qualifier_defs()[ident].option} of {measure} is "
+                                      f"{qualifiers[ident]} and that of the {capital.measure} of fiscal "
+                                      f"{fiscal_year} is {theirs[ident]}: the deferred taxes are those of "
+                                      "that capital")
     pair = {"debt_due_3y": "total_debt", "total_debt": "debt_due_3y"}
     other = held.get(pair.get(measure, ""))
     if value is None or other is None or other.value is None:
@@ -1197,20 +1265,21 @@ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today:
            report: dict[str, str] | None, image: str | None = None) -> PrintedMeasure:
     """The row and, with ``url``, the PDF as a document; on a refusal no file this call wrote remains."""
     company_id, measure, fiscal_year, value = row[:4]
+    said = json.loads(row[-1]) if row[-1] else {}
     digest = sha256_file(pdf)
     address = redact_url_secrets(url, allow=BENIGN_PARAMETERS) if url else None
     ours = [] if folder is None else [folder / f"{digest}.pdf", folder / f"{digest}.txt"]
     before = {path for path in ours if path.exists()}
     committed = False
     try:
-        _check_store(store, company_id, measure, fiscal_year, value)  # before any file is written
+        _check_store(store, company_id, measure, fiscal_year, value, said)  # before any file is written
         with _as_printed():
             kept = (_stored_document(store, digest, address, published, companies) if url else None)
             document = (_document(pdf, digest, company_id, address, published, folder, today)
                         if address and not kept else None)
         try:
             with store.atomic() as db:
-                _check_store(store, company_id, measure, fiscal_year, value)  # under the write lock
+                _check_store(store, company_id, measure, fiscal_year, value, said)  # under the write lock
                 if document is not None:
                     store.upsert_document(document)
                 cur = db.execute(

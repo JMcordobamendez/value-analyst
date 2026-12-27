@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from valor import banktags, kinds, realestate, stakes
+from valor import insurer as filed
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
@@ -44,14 +45,14 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, 
 from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
-from valor.esef.scope import financial_kind, insurance_tags, let_through, refusal
+from valor.esef.scope import financial_kind, insurance_tags, let_through, refusal, small_activity
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Fact, Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import active_concepts, override_effects, overrides_for
 from valor.pipeline import NoAnnualReports, OutOfScope, _passed, _remove_created
-from valor.reasons import kind_candidate_sentence, kind_changed_sentence
+from valor.reasons import kind_candidate_sentence, kind_changed_sentence, small_activity_sentence
 from valor.store import Company, Store
 
 TWIN_CONFLICT = "conflict:twins"
@@ -208,10 +209,34 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
     stored = realestate.kind_in(before) if before is not None else None
     # what a person answers, now or in an earlier fetch, lets in the financial company the tags show
     financial = financial_kind(latest)
+    beside = None  # the tags of another kind that a person's answer lets through, in words
     recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)
+    asked = choice.kind if choice is not None else recorded_as
     if financial is not None and not let_through(financial[0], None if choice is None else choice.kind,
                                                  recorded_as):
-        raise OutOfScope(refusal(name or lei, *financial))
+        shown, evidence = financial
+        insurer = asked in kinds.SPECS and kinds.SPECS[asked].insurance  # then the filing says bank
+        # a small activity is let through only for what a person says: an insurer, or a general company
+        # with the tags of an insurer (a captive)
+        general = shown in kinds.SPECS and kinds.SPECS[shown].insurance
+        answered = insurer or (general and realestate.said_general(choice, stored))
+        tags = small_activity(latest, shown) if answered else None
+        if tags is None and insurer:
+            raise realestate.KindError(
+                "kind_refused", f"{name or lei} is a bank too: its filing tags {evidence.split()[0]}, which "
+                f"here only banks tag ({evidence}), so it is not analysed as an insurer. That goes through "
+                "only with no customers' deposits and each such tag under 5 % of the total assets. `valor "
+                "fetch <company> --kind auto` drops a kept answer", reason="insurer_with_bank")
+        if tags is None:
+            hints = ""
+            if general and small_activity(latest, shown) is not None:
+                hints += (". If it is no insurer, say so: `valor fetch <company> --kind general "
+                          '--kind-reason "why"`')
+            if general and kinds.is_open(shown):
+                hints += ('. If it is one, `valor fetch <company> --kind insurer --kind-reason "why"` '
+                          "analyses it")
+            raise OutOfScope(refusal(name or lei, shown, evidence) + hints)
+        beside = small_activity_sentence(shown, tags)
     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
                                (fetched_on or date.today()).isoformat())
     # The kind the rule gave before and gives no more, or a candidate that went without an answer: asked by
@@ -222,6 +247,11 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
         name = name or (before.name if before.name != lei else None)
         ticker = ticker or before.ticker
         isin = isin or before.isin
+    if (kinds.spec(kinds.record_kind(found.kind, found.candidate)).insurance
+            and filed.none_in_ifrs17([chosen[end].report for end in window])):
+        raise realestate.KindError(
+            "no_ifrs17_report", f"no report of {name or lei} at filings.xbrl.org is in IFRS 17 (every one "
+            "is of a year that began before 2023): an insurer is analysed from 2022 as IFRS 17 gives it")
     docs_dir = Path(docs_dir)
     created: list[Path] = []
     try:
@@ -230,7 +260,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
                                          accounting_standard="ifrs-full"))
             return _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan,
                               company_id, name or lei, isin, ticker, lei, years, created,
-                              fetched_on or date.today(), found, moved, kept, after_store)
+                              fetched_on or date.today(), found, moved, kept, after_store, beside)
     except BaseException:
         if not store.committed:
             _remove_created(created)
@@ -239,12 +269,16 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
 
 def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan, company_id,
                name, isin, ticker, lei, years, created, fetched_on, kind, moved=None, kept=None,
-               after_store=None
+               after_store=None, beside=None
                ) -> EsefFetchReport:
     reports_read = [chosen[end].report for end in window]
     # decided from the plain facts: only a property company reads the restated balances
     restates = kinds.spec(kind.kind).restates
-    raw = restated.merged(reports_read) if restates else [f for r in reports_read for f in r.facts]
+    insurer = kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).insurance
+    if insurer:  # one basis per year, and a total of liabilities that adds up (spec of insurers, B and F)
+        raw = filed.fit_liabilities(filed.clean(reports_read))
+    else:
+        raw = restated.merged(reports_read) if restates else [f for r in reports_read for f in r.facts]
     evidence: dict[str, dict[str, Any]] = {}
     documents = 0
     combined: dict[str, tuple[set[tuple[str, int]], int]] = {}  # filing -> its combined years, phrases unread
@@ -317,6 +351,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
         notes.append(f"fiscal year(s) {', '.join(map(str, carve_out_years))}: a report calls them combined "
                      "(carve-out) financial statements, so their figures carry the C mark")
     notes += carve_notes
+    if beside is not None:
+        notes.append(beside)
     unread = sorted(k for k, v in scan.items() if v != "ok")
     if unread:
         notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")
@@ -380,7 +416,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
-                       "financial": False},
+                       "financial": insurer, **({"note": beside} if beside else {})},
+            **({"insurance": filed.tagged(raw, result.currency)} if insurer else {}),
             **({"sources": kept} if kept else {}),
             **({"kind": kind.as_dict()} if said else {}),
             **({"real_estate": restated.signs(reports_read, result.currency) if restates

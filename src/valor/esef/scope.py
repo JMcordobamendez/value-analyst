@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Iterable
+from decimal import ROUND_DOWN, Decimal
 from importlib import resources
 
 from valor import kinds
@@ -55,6 +56,49 @@ def bank_by_share(facts: Iterable[RawFact]) -> str | None:
     return None
 
 
+def _latest_balance(facts: list[RawFact]) -> list[RawFact]:
+    """The ``ifrs-full`` facts of the latest balance sheet date (that of the latest instant Assets fact,
+    else the latest fact)."""
+    facts = [f for f in facts if f.concept.startswith("ifrs-full:")]
+    if not facts:
+        return []
+    dates = [f.end for f in facts if f.concept == "ifrs-full:Assets" and f.start is None]
+    latest = max(dates or [f.end for f in facts])
+    return [f for f in facts if f.end == latest]
+
+
+def small_activity(facts: Iterable[RawFact], kind: str) -> list[tuple[str, Decimal, str, Decimal]] | None:
+    """(concept, amount, unit, per cent of Assets) of each tag of ``kind`` (bank, insurer) at the latest
+    balance sheet, when every one is under the share of ``[small_activity]``; ``None`` when one is not, when
+    there is no total of assets in its unit, or when a bank's tags include customers' deposits."""
+    table = _table()
+    facts = [f for f in _latest_balance(list(facts)) if f.value != 0]
+    names = list(table[kind]["concepts"])
+    deposits: list[str] = []
+    if kind == "bank":
+        deposits = [f"ifrs-full:{c}" for c in table["bank"]["share"][0]["concepts"]]
+        names += [c for line in table["bank"]["share"] for c in line["concepts"]]
+    if any(f.concept in deposits for f in facts):
+        return None
+    assets: dict[str, Decimal] = {}
+    for f in facts:
+        if f.concept == "ifrs-full:Assets" and f.start is None and f.value > 0:
+            assets[f.unit] = max(f.value, assets.get(f.unit, f.value))
+    found: dict[tuple[str, str], Decimal] = {}
+    for f in facts:
+        if f.concept.removeprefix("ifrs-full:") in names:
+            key = (f.concept, f.unit)
+            found[key] = max(abs(f.value), found.get(key, Decimal(0)))
+    part, whole = table["small_activity"]["under"]
+    out = []
+    for (concept, unit), value in sorted(found.items()):
+        if unit not in assets or value * whole >= assets[unit] * part:  # exact: no rounding at the limit
+            return None
+        out.append((concept, value, unit,
+                    (value * 100 / assets[unit]).quantize(Decimal("0.1"), rounding=ROUND_DOWN)))
+    return out
+
+
 def let_through(found: str, asked: str | None, stored: str | None) -> bool:
     """A company the tags name (``found``: bank or insurer) goes on only when a person has named it that
     same kind: ``asked`` is the ``--kind`` of this fetch and, without one, ``stored`` is the kind the company
@@ -75,12 +119,7 @@ def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
     Only plain facts of the standard taxonomy count; a zero is no evidence. Only the latest balance sheet
     date (that of the latest instant Assets fact, else the latest fact) is read."""
     table = _table()
-    facts = [f for f in facts if f.concept.startswith("ifrs-full:")]
-    if not facts:
-        return None
-    dates = [f.end for f in facts if f.concept == "ifrs-full:Assets" and f.start is None]
-    latest = max(dates or [f.end for f in facts])
-    facts = [f for f in facts if f.end == latest]
+    facts = _latest_balance(list(facts))
     for kind in ("bank", "insurer"):
         names = {f"ifrs-full:{c}" for c in table[kind]["concepts"]}
         found = sorted({(f.end, f.concept) for f in facts if f.concept in names and f.value != 0})

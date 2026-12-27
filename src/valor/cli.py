@@ -76,6 +76,7 @@ from valor.metrics.blocks import (
     unread_concepts,
 )
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
+from valor.metrics.insurer import acceptance as insurer_acceptance
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, RESTATED_BASIS, Fact, Flag, Source
 from valor.normalise import NormaliseError
 from valor.notecheck import CHECK_FORMAT, check_note, note_hash
@@ -216,7 +217,7 @@ PDF_IMPORT_ERROR_CODES = ("candidates_format", "candidates_shape", "candidates_d
                           "candidates_derived", "candidates_months", "candidates_year", "pdf_hash_differs",
                           "esef_not_fetched", "pdf_country_not_supported", "report_of_another_company",
                           "pdf_unreadable",
-                          "page_out_of_range", "not_fetched", "ambiguous")
+                          "page_out_of_range", "not_fetched", "ambiguous", "financial_company_not_by_pdf")
 
 
 def error_code(exc: BaseException) -> str:
@@ -597,7 +598,9 @@ def _analysable(ctx: Context, ref: str) -> Company:
         raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
                                      f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
                                      f"/ mapping {mapping.version})")
-    if pdf_only or ctx.store.pdf_reports(company.company_id):
+    kind = realestate.kind_in(company)  # a bank or an insurer is read from no PDF: nothing to assemble
+    financial = kinds.spec(kind.kind).pending_code or kinds.pending(kind.candidate)
+    if not financial and (pdf_only or ctx.store.pdf_reports(company.company_id)):
         made = (company.detail or {}).get("pdf") or {}
         running = pdf_importer.versions(ctx, company)
         if any(made.get(k) != v for k, v in running.items()):
@@ -655,6 +658,22 @@ def _check_bank(ctx: Context, company: Company) -> list[str]:
 
 
 KIND_CHECKS[kinds.BANK] = _check_bank
+
+
+def _check_insurer(ctx: Context, company: Company) -> list[str]:
+    """The acceptance test of an insurer: what is missing, or its refusal as the error it is."""
+    detail = company.detail or {}
+    g = Grid(_facts(ctx, company), printed=detail.get("printed_measures"), insurance=detail.get("insurance"))
+    if not g.years:
+        return ["las cifras anuales de la empresa"]
+    missing, refusal = insurer_acceptance(g)
+    if refusal is not None:
+        code, message, extra = refusal
+        raise CliError(code, message, **extra)
+    return missing
+
+
+KIND_CHECKS[kinds.INSURER] = _check_insurer
 
 
 def _answered(ctx: Context, company: Company) -> Company:
@@ -2849,8 +2868,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--isin", help="ESEF only, fetched by LEI: the ISIN of its share (checked in GLEIF)")
     s.add_argument("--ticker", help="ESEF only: the exchange ticker of its share, a name for the report")
     # no choices: the engine judges the three (``realestate.choose``), so that a wrong one has its own code
-    s.add_argument("--kind", help="ESEF only: general, property_owner, developer, holding (not ready) "
-                                  "or auto (back to the rule)")
+    s.add_argument("--kind", help="ESEF only: general, property_owner, developer, insurer, holding (not "
+                                  "ready) or auto (back to the rule)")
     s.add_argument("--also", help="ESEF only, with --kind: the second business (property_owner, developer "
                                   "or none)")
     s.add_argument("--kind-reason", help="ESEF only, with --kind: why (a judgement, kept by later fetches)")
@@ -3303,7 +3322,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     except NoAnnualReports as exc:
         return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
     except (ClientError, GleifError, KindError) as exc:  # filings.xbrl.org, GLEIF or --kind, by its code
-        return _fail(exc.code, str(exc), EXIT_ERROR, secrets, tokens)
+        return _fail(exc.code, str(exc), EXIT_ERROR, secrets, tokens, **getattr(exc, "extra", {}))
     except (*ERROR_CODES, pdf_text.TextError, pdf_fetch.PdfFetchError) as exc:
         return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets, tokens)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request

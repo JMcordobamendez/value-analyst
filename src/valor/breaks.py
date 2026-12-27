@@ -60,7 +60,11 @@ _IFRS17_INSURER = (
     "insurance_liabilities", "insurance_assets", "reinsurance_assets", "reinsurance_liabilities", "float",
     "combined_ratio", "loss_ratio", "expense_ratio", "past_claims_estimate", "underwriting_margin", "revenue",
     "net_profit", "net_profit_attrib", "eps_diluted", "equity_attrib", "total_equity", "roe", "float_cost",
-    "investment_yield", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES, *_TOTALS)
+    "investment_yield", "insurance_finance_result", "reinsurance_expense", "combined_ratio_base",
+    "non_attributable_expenses", "paa_liabilities", "risk_adjustment_confidence",
+    "risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT,
+    *_MINORITIES, *_TOTALS)
+
 
 # what it moves in a company with an insurer inside, a bank or any other
 _IFRS17_INSIDE = ("revenue", "gross_income", "operating_costs", "efficiency", "equity_attrib", "total_equity",
@@ -90,12 +94,9 @@ BREAKS: dict[str, tuple[Break, ...]] = {
 # plan of a kind adds (that plan takes it out of here when it enters the chart or the catalogue).
 PLANNED = frozenset({
     "cost_of_risk", "efficiency", "cet1_ratio", "rwa_density", "cet1_headroom", "insurance_revenue",
-    "insurance_service_expenses", "insurance_service_result", "reinsurance_result", "insurance_assets",
-    "reinsurance_assets", "reinsurance_liabilities", "float", "combined_ratio", "loss_ratio",
-    "expense_ratio", "past_claims_estimate", "underwriting_margin", "roe", "float_cost", "investment_yield",
-    "investment_result", "insurance_finance_result", "solvency_ratio", "solvency_ratio_unadjusted",
-    "solvency_requirement", "own_funds",
-    *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")})
+    "float", "underwriting_margin", "roe", "float_cost", "investment_yield",
+    *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")
+})
 # every name a cut may be asked about besides the chart lines and the printed measures
 NAMED = PER_SHARE_LINES | {line for table in BREAKS.values() for b in table for line in b.lines}
 
@@ -195,7 +196,8 @@ def cut_by_kind(kind: str) -> bool:
 
 def grid_inputs(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> dict[str, Any]:
     """What a ``Grid`` of an annual analysis is given of the company for its changes of standard."""
-    return {"reports": report_years(detail), "conditions": conditions(detail, facts)}
+    return {"reports": report_years(detail), "conditions": conditions(detail, facts),
+            "insurance": (detail or {}).get("insurance")}
 
 
 def on_new_basis(b: Break, fiscal_year: int, begun: int | None, reaches: int | None = None,

@@ -17,7 +17,7 @@ from typing import Any
 
 from valor.breaks import BREAKS
 from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
-from valor.labels import labels_es
+from valor.labels import labels_es, measure_labels_es
 from valor.marks import NO_VALUE
 
 UNTRANSLATED = "motivo del motor: `{code}`"
@@ -455,6 +455,47 @@ FAMILIES: tuple[Family, ...] = (
     _note("bank_charges_at_most", "como mucho: hay un cargo sin importe propio que no está restado"),
     _note("bank_charges_not_added", "hay cargos llevados al patrimonio, o sin lugar, que no están en la "
           "ratio"),
+    # ---- an insurer (metrics/insurer.py)
+    _gap("insurer_kind_rule", "no se muestra, por regla, en una aseguradora: no es falta de datos"),
+    _gap("underwriting_result_unproved", "no se puede probar el resultado técnico con las cuatro cifras de "
+         "la cuenta de seguros", "resultado técnico sin probar"),
+    _gap("reinsurance_sign_unproved", "el resultado del servicio viene antes de reaseguro y nada prueba "
+         "el signo del reaseguro: falta el resultado del reaseguro copiado de la página, con su signo",
+         "falta el resultado del reaseguro"),
+    _gap("insurance_revenue_not_tagged", "los ingresos por contratos de seguro no vienen etiquetados"),
+    _gap("insurance_tag_conflict", "el informe da dos cifras distintas para la misma etiqueta: se toma "
+         "como no leída"),
+    _gap("insurance_record_against_tag:", "la cifra copiada del informe y la de las cuentas electrónicas se "
+         "contradicen: no se toma ninguna", "cifras que se contradicen"),
+    _note("insurance_record_over_tag:", "la cifra copiada del informe no coincide con la de las cuentas "
+          "electrónicas: se usa la copiada"),
+    _gap("combined_untried", "alguna de las definiciones del ratio combinado no se ha podido probar: falta "
+         "una de sus cifras", "definición sin probar"),
+    _gap("combined_none", "ninguna definición del ratio combinado da la cifra impresa"),
+    _gap("combined_several", "más de una definición del ratio combinado da la cifra impresa"),
+    _gap("combined_denominator_unknown", "no se sabe sobre qué ingresos se calcula el ratio combinado: con "
+         "otra base podría cumplirse otra definición", "base sin conocer"),
+    _gap("portfolio_unknown", "no se puede saber si en el año entró o salió una cartera: lo que lo diría no "
+         "se puede leer", "cartera sin comprobar"),
+    _gap("non_attributable_absent", "la cuenta no tiene gastos de asegurar fuera del resultado del servicio",
+         "sin esos gastos"),
+    _gap("finance_result_not_split_and_portfolio_moved", "la cuenta junta los intereses con los cambios de "
+         "tipos, y además en el año entró o salió una cartera", "intereses sin separar y cartera movida"),
+    _gap("finance_result_not_split", "la cuenta junta los intereses de los pasivos con el efecto de los "
+         "cambios de tipos", "intereses sin separar"),
+    _gap("portfolio_moved", "en el año entró o salió una cartera: el saldo medio no corresponde al resultado",
+         "cartera movida"),
+    _gap("float_not_positive", "el dinero de los asegurados no es positivo de media"),
+    _gap("span_year_missing:", "falta el margen de alguno de los años: no se hace la media con los demás",
+         "falta un año"),
+    _gap("fewer_than_three_ifrs17_years", "hay menos de tres años con la norma nueva de seguros",
+         "menos de tres años"),
+    _gap("insurer_with_bank", "un banco que además asegura no se analiza como aseguradora"),
+    _gap("insurer_mixed", "los pasivos por seguro no llegan a la mitad del pasivo: empresa mixta"),
+    _gap("solvency_measures_not_used", "la empresa no usa medidas transitorias ni de ajuste: no hay un "
+         "segundo ratio", "no usa esas medidas"),
+    _gap("solvency_qualifiers_differ", "los fondos propios y el capital obligatorio no son del mismo "
+         "perímetro, modelo o fecha", "perímetros distintos"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",
          "falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) que hay "
@@ -613,6 +654,23 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
 # The Spanish name of a figure the engine derives (the lines of the chart are in ``labels_es``).
 DERIVED_NAMES_ES = {
     "intangibles": "Fondo de comercio e intangible",
+    "book_equity": "Patrimonio sin el capital híbrido", "book_per_share": "Valor contable por acción",
+    "book_growth_with_dividends": "Crecimiento del valor contable por acción con dividendos",
+    "combined_ratio": "Ratio combinado", "equity": "Patrimonio", "float": "Dinero de los asegurados",
+    "float_cost": "Coste del dinero de los asegurados", "insurance_revenue": "Ingresos por seguro",
+    "insurer_price_book": "Precio / valor contable", "insurer_roe": "Rentabilidad sobre el patrimonio",
+    "invested_assets": "Inversiones", "investment_yield": "Rentabilidad de las inversiones",
+    "past_claims_points": "Siniestros de años anteriores, en puntos (+ mejora el resultado)",
+    "previous_year": "El año anterior",
+    "revenue_to_equity": "Ingresos por seguro / patrimonio",
+    "shares_outstanding_growth": "Variación de las acciones en circulación",
+    "solvency_ratio_unadjusted": "Ratio de solvencia sin medidas",
+    "solvency_requirement": "Capital de solvencia obligatorio",
+    "solvency_without_deferred_tax": "Ratio de solvencia sin impuestos diferidos",
+    "underwriting_margin": "Margen técnico",
+    "underwriting_margin_after_other": "Margen técnico tras los otros gastos",
+    "underwriting_margin_span": "Margen técnico de los años comparables",
+    "underwriting_result": "Resultado técnico",
     "owners_equity": "Patrimonio de los propietarios", "tangible_equity": "Patrimonio tangible",
     "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
     "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
@@ -630,7 +688,7 @@ DERIVED_NAMES_ES = {
     "insurance_liabilities": "Pasivos por contratos de seguro", "held_for_sale": "Activos en venta",
     "discontinued": "Resultado de actividades interrumpidas", "loans": "Préstamos a clientes",
     "owners_profit": "Beneficio de la dominante",
-    "book_per_share": "Valor contable por acción", "depreciation": "Amortizaciones",
+    "depreciation": "Amortizaciones",
     "administrative_expense": "Gastos de administración", "efficiency": "Eficiencia",
     "efficiency_without_charges": "Eficiencia sin tasas ni fondos", "gross_income": "Margen bruto",
     "loans_to_deposits": "Créditos / depósitos",
@@ -791,7 +849,7 @@ def name_es(name: str) -> str:
         return f"{name_es(base[:-4])} en euros"
     if base.endswith("_prior"):
         return f"{name_es(base[:-6])} del periodo anterior"
-    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base)
+    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base) or measure_labels_es().get(base)
     if found and bracket and period.startswith("ltm]"):
         return f"{found} (últimos doce meses)"
     return found or base
@@ -856,6 +914,29 @@ def kind_changed_sentence(before: str | None, before_evidence: Mapping[str, Any]
     out = KIND_CHANGED.format(before=names[before], before_shares=_kind_shares(before_evidence),
                               now=names[now], now_shares=_kind_shares(now_evidence))
     return out if now is None else out + KIND_TAKEN
+
+
+# a tag of another kind of company, small enough for a person's answer to let the company through
+_SMALL_ACTIVITY = {
+    "bank": ("los bancos", "una aseguradora"),
+    "insurer": ("las aseguradoras", "una empresa general")}
+
+
+def small_activity_sentence(kind: str, tags: list) -> str:
+    """``tags`` are those of ``esef.scope.small_activity``: (concept, amount, unit, per cent of Assets)."""
+    who, said = _SMALL_ACTIVITY[kind]
+    listed = "; ".join(f"{concept} ({_spanish_amount(value)} {unit}, {str(share).replace('.', ',')} % del "
+                       "activo)" for concept, value, unit, share in tags)
+    return (f"El informe etiqueta {listed}, que aquí solo etiquetan {who}. Cada una queda por debajo del 5 % "
+            f"del activo y una persona ha dicho que la empresa es {said}: se sigue adelante.")
+
+
+def _spanish_amount(value) -> str:
+    """An amount in words of millions («10 millones», «2,5 millones»), or as it is under a million."""
+    if value < 10**6:
+        return f"{value:,.0f}".replace(",", ".")
+    millions = f"{value / 10**6:,.1f}".removesuffix(".0")
+    return millions.translate(str.maketrans(",.", ".,")) + " millones"
 
 
 # a company of PDF reports alone whose latest annual balance sheet has no total of assets (stakes.unchecked)
@@ -1018,6 +1099,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
                 "se carga a la matriz"), ()
     if code.startswith("dividends_paid_differ_from_tag:"):  # :<of the report>:<of the tags>:<currency>
         return _dividends_apart(*code.split(":")[1:]), ()
+    if code.startswith(("insurance_record_against_tag:", "insurance_record_over_tag:")):
+        return _record_apart(*code.split(":")), ()
     if found := _DENOMINATOR.match(code):
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
@@ -1040,6 +1123,24 @@ def _dividends_apart(copied: str, tagged: str, currency: str) -> str:
     said = [f"{spanish(Decimal(amount) / 1_000_000, 1)} M {currency}" for amount in (copied, tagged)]
     return (f"el dividendo copiado del informe ({said[0]}) no coincide con el de las cuentas electrónicas "
             f"({said[1]})")
+
+
+def _record_apart(kind: str, line: str, tagged: str, recorded: str, currency: str) -> str:
+    """``metrics/insurer.py``: a recorded line of the insurance account beside the tag of the filing."""
+    from valor.report import spanish  # it imports this module
+
+    def said(amount: str) -> str:
+        return f"{spanish(Decimal(amount) / 1_000_000, 1)} M {currency}".rstrip()
+
+    name = name_es(line)
+    if kind == "insurance_record_over_tag":
+        return (f"«{name}»: se usa la cifra copiada del informe ({said(recorded)}); la de las cuentas "
+                f"electrónicas es otra ({said(tagged)})")
+    if recorded == "absent":
+        return (f"«{name}»: se anotó que no hay y las cuentas electrónicas traen {said(tagged)}: se "
+                "contradicen, no se toma ninguna")
+    return (f"«{name}»: la cifra copiada del informe ({said(recorded)}) y la de las cuentas electrónicas "
+            f"({said(tagged)}) se contradicen: no se toma ninguna")
 
 
 def cell_sentence(code: str) -> str:
