@@ -6226,16 +6226,23 @@ git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.no
 - Modify: `src/valor/notecheck.py`
 - Test: `tests/test_insurer_judgement.py` (new)
 - Test: `tests/test_insurer_note.py` (new)
+- Test: `tests/test_kinds.py`
 - Test: `tests/test_skill_real_estate.py`
 
 **Interfaces**
 
 - Consumes: `notecheck` (`_Text`, `Finding`, `CheckResult`), `judgements.KEYS`, `KindSpec.judgement_keys`.
-- Produces: the key `seguros.reservas` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`); `insurernote.problems(text, visible) -> list[Problem]`; findings of rule 8 `insurer_ratio_unqualified`, `insurer_growth_across_break`, `insurer_measure_ruled_out`.
+- Produces: the key `seguros.reservas` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`); `insurernote.problems(text, visible, run, passages=()) -> list[Problem]`, the signature of `banknote.problems` (the insurers' rule needs neither the run nor the passages); `notecheck.RULE_OF_KIND` (kind -> module); findings of rule 8 `insurer_ratio_unqualified`, `insurer_growth_across_break`, `insurer_measure_ruled_out`.
 
 The rules read words, so they are narrow on purpose: they ask for «reaseguro» and the discounting («descont…», or the engine's own «con descuento» and «sin descuento») beside the combined ratio, and for «grupo» or «individual» and «estándar» or «interno» beside the solvency ratio. Growth across 2021/2022 is looked for in premiums, revenue, results, ratios, claims, provisions, float, profit, earnings per share, return on equity, equity and book value; not in dividends, shares or premiums written. They do not judge whether the words are true: the auditors do.
 
 In `judgements.check`, only the branch of a key of another kind changes; a branch added by the sum of the parts for `partes.valoracion` stays as it is.
+
+**One rule 8, a module for each kind.** `check-note` picks the module by the kind of the run from `RULE_OF_KIND`. If the banks' branch has already wired `banknote` there in another shape, keep theirs and add `insurernote` to it: there is one call, not two.
+
+**The sentences that test it.** Twenty that are good and twenty that are not, in the words a writer of a note uses, plus every row label of `metrics_insurer` and the engine's own sentences. Three choices of this plan, beyond the letter of the spec: «FCF» and «caja libre» are ruled out as «flujo de caja libre» is; «carece» denies and «para una aseguradora» gives the reason, as «en una aseguradora» does; a growth said with «pasaron de … a …», «mejoró», «se duplicó» or in millions is a growth. Unlike the bank's rule, a sentence that says the two years are not comparable is not excused: the spec of insurers says the figure fails.
+
+**What it does not excuse.** The engine's `COMBINED_GLOSS` and `SOLVENCY_GLOSS` define the two ratios and say nothing of whose they are: a note that copies either one as its first mention fails.
 
 The names with digits that `check-note` lets through (NIIF 17, IFRS 17…; «Solvencia II» has none) are `tokens.FINANCIAL_NAMES`, already written on `claude/banks-register`: this task does not touch `tokens.py`. A note checked before that branch is merged would have «17» reported.
 
@@ -6289,56 +6296,114 @@ Create `tests/test_insurer_note.py`:
 from __future__ import annotations
 
 import pytest
+from insurer_support import analysis
 
-from valor import insurernote
+from valor import insurernote, report
 from valor.notecheck import check_note
 from valor.printed import qualifier_defs
 
 
 def codes(text: str) -> list[str]:
-    return [p.code for p in insurernote.problems(text, lambda at: True)]
+    return [p.code for p in insurernote.problems(text, lambda at: True, {})]
 
 
 FULL = "El ratio combinado, neto de reaseguro y sin descontar, fue del 92,6 %."
 SOLVENCY = "El ratio de solvencia del grupo, con la fórmula estándar, es del 181 %."
 
 
-@pytest.mark.parametrize("text", [
-    FULL, SOLVENCY,
+# twenty sentences a writer of a note may well say, and twenty that the rules must stop
+GOOD = [
+    FULL,
+    "El ratio combinado fue del 92,6 %: la empresa lo da neto de reaseguro y con descuento.",
+    "El ratio de solvencia individual, con la fórmula estándar, es del 183 %.",
+    "El ratio de solvencia del grupo, calculado con un modelo interno parcial, es del 181 %.",
     f"## 1. Negocio\n\n{FULL}\n\nDespués el ratio combinado bajó.",
     "## 4. Cifras\n\n<!-- valor-table:metrics_insurer -->\n| Ratio combinado | 92,6 % |\n"
     "<!-- /valor-table:metrics_insurer -->\n",
-    "Entre 2019 y 2023 los dividendos crecieron un 5 %.",
-    "Las primas crecieron un 5 % de 2022 a 2023.",
-    "Entre 2018 y 2021 las primas crecieron un 5 %.",
-    "No se calcula el ROCE porque el dinero invertido es en buena parte de los asegurados.",
-    "El flujo de caja libre no aplica en una aseguradora.",
-    "La empresa dice: [dato: A1, p. 3; «el ratio combinado mejora»]",
-    "La reserva ve un valor de eventos.",
-    "Entre 2019 y 2023 las primas devengadas crecieron un 5 %.",
+    "De 2022 a 2025 los ingresos por seguro crecieron un 20 %.",
     "Las primas brutas emitidas crecieron un 40 % desde 2018.",
+    "Entre 2019 y 2023 los dividendos crecieron un 5 % al año.",
     "Las acciones en circulación bajaron un 3 % desde 2019.",
-    "El beneficio creció un 8 % de 2022 a 2025.",
-])
-def test_nothing_to_say(text):
+    "Entre 2018 y 2021 las primas crecieron un 5 %, todavía con la norma antigua.",
+    "Las cifras anteriores a 2022 siguen la norma antigua y no se comparan con las de ahora.",
+    "El flujo de caja libre no se calcula en una aseguradora porque mezcla el dinero de los asegurados.",
+    "No usamos el ROCE ni el EV: en una aseguradora la deuda es parte del negocio.",
+    "El EV carece de sentido para una aseguradora.",
+    "La rentabilidad sobre el patrimonio de 2025 fue del 22,5 %.",
+    "El margen técnico medio de 2022–2025 fue del 5,0 %, con su peor año en 2023.",
+    "La reserva ve un valor de eventos y no los detalla.",
+    "La empresa dice: [dato: A1, p. 3; «el ratio combinado mejora»]",
+    "El dinero de los asegurados creció un 8 % en 2025.",
+]
+RATIO, GROWTH, RULED = "insurer_ratio_unqualified", "insurer_growth_across_break", "insurer_measure_ruled_out"
+BAD = [
+    (RATIO, "El ratio combinado de 2025 fue del 92,6 %."),
+    (RATIO, "La empresa cerró el año con un ratio combinado del 92,6 %, neto de reaseguro."),
+    (RATIO, "Su ratio combinado, sin descontar, se quedó en el 92,6 %."),
+    (RATIO, "El ratio de solvencia se quedó en el 183 %."),
+    (RATIO, "El ratio de solvencia del grupo es del 181 %."),
+    (RATIO, "Con la fórmula estándar, el ratio de solvencia es del 183 %."),
+    (RATIO, "Los ratios combinados de estos años se movieron entre el 92,6 % y el 104,1 %."),
+    (GROWTH, "Entre 2019 y 2025 las primas crecieron un 30 %."),
+    (GROWTH, "El beneficio se ha duplicado desde 2019 y ya es 2 veces el de entonces."),
+    (GROWTH, "Los ingresos por seguro pasaron de 900 millones en 2020 a 1.300 millones en 2025."),
+    (GROWTH, "La siniestralidad mejoró 5 puntos entre 2021 y 2025."),
+    (GROWTH, "La rentabilidad sobre el patrimonio subió del 8 % en 2020 al 22 % en 2025."),
+    (GROWTH, "El resultado técnico cayó un 40 % de 2021 a 2022."),
+    (GROWTH, "El patrimonio ha aumentado un 25 % desde 2018."),
+    (GROWTH, "Las provisiones subieron un 12 % entre 2021 y 2023."),
+    (RULED, "El flujo de caja libre fue de 120 millones."),
+    (RULED, "Cotiza a 8 veces EV/EBIT."),
+    (RULED, "Su ROCE del 15 % es bueno."),
+    (RULED, "El FCF no acompaña al beneficio."),
+    (RULED, "La caja libre cubre de sobra el dividendo."),
+]
+
+
+def test_there_are_twenty_of_each():
+    assert (len(GOOD), len(BAD)) == (20, 20)
+
+
+@pytest.mark.parametrize("text", GOOD)
+def test_a_good_sentence_passes(text):
     assert codes(text) == []
 
 
-@pytest.mark.parametrize(("text", "code"), [
-    ("El ratio combinado fue del 92,6 %.", "insurer_ratio_unqualified"),
-    ("El ratio combinado, neto de reaseguro, fue del 92,6 %.", "insurer_ratio_unqualified"),
-    (f"## 1. Negocio\n\n{FULL}\n\n## 4. Cifras\n\nEl ratio combinado fue del 92,6 %.",
-     "insurer_ratio_unqualified"),
-    ("El ratio de solvencia del grupo es del 181 %.", "insurer_ratio_unqualified"),
-    ("Entre 2019 y 2023 las primas crecieron un 5 % al año.", "insurer_growth_across_break"),
-    ("Las primas han crecido un 40 % desde 2018.", "insurer_growth_across_break"),
-    ("El patrimonio cayó un 12 % de 2021 a 2022.", "insurer_growth_across_break"),
-    ("El ROCE es del 12 %.", "insurer_measure_ruled_out"),
-    ("Su EV es de 900 millones.", "insurer_measure_ruled_out"),
-    ("El flujo de caja libre no fue bueno.", "insurer_measure_ruled_out"),
-])
-def test_what_fails(text, code):
+@pytest.mark.parametrize(("code", "text"), BAD)
+def test_a_bad_sentence_is_caught(code, text):
     assert codes(text) == [code]
+
+
+def test_the_tables_of_the_engine_say_nothing():
+    found = analysis()
+    tables = [report.summary_figures(found), *report.metrics_tables(found).values()]
+    assert any("Ratio combinado" in table for table in tables)
+    assert codes("\n\n".join(tables)) == []
+
+
+def test_the_sentences_of_the_engine_pass():
+    # not COMBINED_GLOSS nor SOLVENCY_GLOSS: they define the term, and a note that names it says whose it is
+    said = [report.CYCLE_SENTENCE, report.NEGATIVE_COST_SENTENCE, report.OLD_STANDARD_SENTENCE,
+            report.OLD_STANDARD_NOTE, report.MINORITIES_SENTENCE, report.FOR_SALE_SENTENCE,
+            report.MARGIN_GLOSS, report.NET_GLOSS, report.NO_SALES_NOTE,
+            report.CONFIDENCE_SENTENCE.format(before=75, after=70)]
+    for sentence in said:
+        assert codes(sentence) == [], sentence
+
+
+@pytest.mark.parametrize(("name", "label"), [row[:2] for row in report.METRIC_GROUPS["metrics_insurer"][2]])
+def test_a_row_of_the_table_typed_with_its_label_passes(name, label):
+    said = codes(f"{label}: 5 % en 2025.")
+    # the two ratios say what they are when a note types them, as any mention of them
+    assert said == ([RATIO] if name in ("combined_ratio", "solvency_ratio") else [])
+
+
+@pytest.mark.parametrize("text", [
+    f"## 1. Negocio\n\n{FULL}\n\n## 4. Cifras\n\nEl ratio combinado fue del 92,6 %.",
+    "Las primas han crecido un 40 % desde 2018.",
+])
+def test_each_section_and_a_growth_since_a_year(text):
+    assert len(codes(text)) == 1
 
 
 @pytest.mark.parametrize("sentence", [
@@ -6380,10 +6445,24 @@ def test_a_commented_sentence_is_not_read():
     assert "insurer_measure_ruled_out" not in [f.code for f in found.findings]
 ```
 
+Modify `tests/test_kinds.py`:
+
+```diff
+@@ -68,7 +68,7 @@ TABLE = {
+         insurance=False),
+     "insurer": kinds.KindSpec(
+         id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer",
+-        **{**FINANCE, "rule_out": kinds.INSURER_RULE_OUT},
++        **{**FINANCE, "rule_out": kinds.INSURER_RULE_OUT, "judgement_keys": ("seguros.reservas",)},
+         groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
+         qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, insurance=True),
+ }
+```
+
 Modify `tests/test_skill_real_estate.py`:
 
 ```diff
-@@ -326,7 +326,7 @@ def test_a_note_made_of_the_template_and_its_pieces_passes_the_checks_of_a_mixed
+@@ -329,7 +329,7 @@ def test_a_note_made_of_the_template_and_its_pieces_passes_the_checks_of_a_mixed
      for piece in PIECES.values():
          note = with_pieces(note, piece.read_text(encoding="utf-8"))
      written = fill(note, run)
@@ -6396,29 +6475,36 @@ Modify `tests/test_skill_real_estate.py`:
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_insurer_judgement.py tests/test_insurer_note.py` — expected: an error at collection, `valor.insurernote` does not exist
+Run: `$T tests/test_insurer_note.py tests/test_insurer_judgement.py tests/test_kinds.py tests/test_skill_real_estate.py --continue-on-collection-errors` — expected: `4 failed, 87 passed, 1 error` (`valor.insurernote` does not exist)
 
 - [ ] **Step 3: implement**
 
 Create `src/valor/insurernote.py`:
 
 ```python
-"""The three rules ``check-note`` adds for the note of an insurer (spec of insurers, H). They read the prose
-only: a table is the engine's and says these things its own way, and a quoted passage is the company's."""
+"""Rule 8 of ``check-note`` for an insurer: what its note may not say (spec of insurers, H).
+
+Rule 8 is one rule, with one module for each kind (``banknote``, and this one). Each answers
+``problems(text, visible, run, passages)``; this one needs neither the run nor the passages. It reads the
+prose only: a table is the engine's and says these things its own way, and a quoted passage is the company's.
+"""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
+from typing import Any
 
 from valor.judgements import PARAGRAPH_BREAK, Problem
 from valor.tablesyntax import table_blocks
 
-# what a ratio must say beside it, the first time a section names it: each group needs one of its words
-# the second group of the combined ratio takes the words the engine itself prints for its qualifier
-QUALIFIED = {"ratio combinado": (("reaseguro",),
-                                 ("descont", "con descuento", "sin descuento", "descuento: no se sabe")),
-             "ratio de solvencia": (("grupo", "individual"), ("estándar", "interno"))}
+# what a ratio must say beside it, the first time a section names it: each group needs one of its words.
+# The second group of the combined ratio takes the words the engine itself prints for its qualifier
+QUALIFIED = {"ratio combinado": (r"ratios? combinados?",
+                                 (("reaseguro",),
+                                  ("descont", "con descuento", "sin descuento", "descuento: no se sabe"))),
+             "ratio de solvencia": (r"ratios? de solvencia",
+                                    (("grupo", "individual"), ("estándar", "interno")))}
 # lines that are another figure under IFRS 17 than before it, and what is computed from them (spec F).
 # Dividends, shares and buybacks are not, nor are written premiums, which are not a line of the accounts.
 BROKEN_LINES = re.compile(
@@ -6428,15 +6514,18 @@ BROKEN_LINES = re.compile(
     r"ratio combinado|siniestralidad|ratio de gastos|reaseguro|siniestros|provisiones|pasivos por seguro|"
     r"dinero de los asegurados|float|beneficios?|ganancias?|BPA|ROE|rentabilidad sobre (?:el )?patrimonio|"
     r"patrimonio|valor contable)\b", re.IGNORECASE)
-GROWTH = re.compile(r"\b(crec\w+|aument\w+|sub(?:e|ió|en|ida)\w*|c(?:ae|ayó|aen|aída)\w*|descen\w+|baj\w+|"
-                    r"reduc\w+|redujo|multiplic\w+)\b", re.IGNORECASE)
-AMOUNT = re.compile(r"\d\s*%|\bveces\b|\bpuntos\b")
+# the verbs a change is said with; «bajo» is left out, it is nearly always «under»
+GROWTH = re.compile(r"\b(crec\w+|aument\w+|sub(?:e|en|i[óod]|ier)\w*|c(?:ae|ayó|aen|aída|aye)\w*|descen\w+|"
+                    r"baj(?!o\b)\w+|reduc\w+|redu[jc]\w+|multiplic\w+|duplic\w+|triplic\w+|empeor\w+|"
+                    r"mejor(?:a|ó|an|aron|ad[oa]s?)\b|pas(?:a|ó|an|aron|ado)\s+de\s+(?=\d))", re.IGNORECASE)
+AMOUNT = re.compile(r"\d\s*%|\bveces\b|\bpuntos\b|\bmillones\b")
 YEAR = re.compile(r"(?<![\d.,])(19\d\d|20\d\d)(?![\d]|[.,]\d)")
 FIRST_COMPARABLE_YEAR = 2022
-RULED_OUT = re.compile(r"(?i:flujo de caja libre)|\b(?:EV|VE|ROCE)\b")
+RULED_OUT = re.compile(r"(?i:(?:flujos? de )?caja libre)|\b(?:FCF|EV|VE|ROCE)\b")
 # a sentence that says why the figure does not apply: it denies it and gives the reason
-DENIAL = re.compile(r"\b(no|tampoco|ni)\b", re.IGNORECASE)
-CAUSE = re.compile(r"\b(porque|ya que|pues|puesto que|por regla|al ser|en una aseguradora)\b", re.IGNORECASE)
+DENIAL = re.compile(r"\b(no|tampoco|ni|carece)\b", re.IGNORECASE)
+CAUSE = re.compile(r"\b(porque|ya que|pues|puesto que|por regla|al ser|(?:en|para) una aseguradora)\b",
+                   re.IGNORECASE)
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[«¿¡A-ZÁÉÍÓÚÑ])")
 
 
@@ -6489,14 +6578,15 @@ def _grows_across(sentence: str) -> bool:
     return all(pattern.search(sentence) for pattern in (BROKEN_LINES, GROWTH, AMOUNT))
 
 
-def problems(text: str, visible) -> list[Problem]:
+def problems(text: str, visible: Callable[[int], bool], run: dict[str, Any],
+             passages: Sequence[int] = ()) -> list[Problem]:
     """``visible(offset)``: whether the reader sees that character of the note."""
     found: list[Problem] = []
     named: set[tuple[int, str]] = set()
     for section, start, paragraph in _paragraphs(_prose(text, visible)):
         lower = " ".join(paragraph.lower().split())
-        for ratio, groups in QUALIFIED.items():
-            if ratio in lower and (section, ratio) not in named:
+        for ratio, (spelled, groups) in QUALIFIED.items():
+            if re.search(spelled, lower) and (section, ratio) not in named:
                 named.add((section, ratio))
                 if not all(any(word in lower for word in group) for group in groups):
                     found.append(Problem(
@@ -6524,10 +6614,10 @@ Modify `plugin/skills/value-analyst/contract.toml`. **Add the entries to each li
 Modify `plugin/skills/value-analyst/references/research.md`:
 
 ```diff
-@@ -102,6 +102,7 @@ The keys and their values (`valor.judgements.KEYS`):
- - `inmuebles.valoracion`, `inmuebles.deuda`, `inmuebles.reparto` (a property owner) and `promotora.ciclo`,
-   `promotora.suelo`, `promotora.caja` (a developer; a company that does both takes the six): `favorable`,
+@@ -104,6 +104,7 @@ The keys and their values (`valor.judgements.KEYS`):
    `desfavorable`, `mixta`, `no_lo_se`.
+ - `partes.valoracion` (a run with parts only): `favorable`, `desfavorable`, `mixta`, `no_lo_se`. With parts,
+   `limite.financiera_cautiva` is compulsory too and agrees with the answer given to `valor group-part`.
 +- `seguros.reservas` (an insurer): `prudentes`, `justas`, `insuficientes`, `no_lo_se`.
  - `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
    leverage and EV; read in the segment note of the annual report, an A source).
@@ -6537,15 +6627,15 @@ Modify `plugin/skills/value-analyst/references/research.md`:
 Modify `src/valor/judgements.py`:
 
 ```diff
-@@ -63,6 +63,7 @@ KEYS: dict[str, tuple[str, ...]] = {
-     **{f"fisher.{p}": ("si", "no", UNKNOWN) for p in FISHER_POINTS},
+@@ -64,6 +64,7 @@ KEYS: dict[str, tuple[str, ...]] = {
      **{f"direccion.{m}": ASSESSMENT for m in MANAGEMENT},
      **{key: ASSESSMENT for keys in BUSINESS_KEYS.values() for key in keys},
+     "partes.valoracion": ASSESSMENT,
 +    "seguros.reservas": ("prudentes", "justas", "insuficientes", UNKNOWN),  # its own scale
      "propiedad": ("fundador", "familiar", "estado", "financiero", "dispersa", UNKNOWN),
      **{f"virtud.{v}": ASSESSMENT for v in VIRTUES},
      "promesa": ("cumplida", "incumplida", "parcial", "pendiente"),
-@@ -176,6 +177,15 @@ def _strong(tiers: list[tuple[str, str]]) -> bool:
+@@ -185,6 +186,15 @@ def _strong(tiers: list[tuple[str, str]]) -> bool:
      return len(hosts) >= 2 and any(t == "C" for t, _ in tiers)
  
  
@@ -6561,7 +6651,7 @@ Modify `src/valor/judgements.py`:
  def check(text: str, run: dict[str, Any], visible,
            passages: Sequence[int] = ()) -> tuple[list[Marker], list[Problem]]:
      """Every marker of the note that the reader sees (``visible(offset)``), and the problems of each;
-@@ -196,9 +206,7 @@ def check(text: str, run: dict[str, Any], visible,
+@@ -207,9 +217,7 @@ def check(text: str, run: dict[str, Any], visible,
              continue
          markers.append(found)
          if found.key in of_a_business and found.key not in theirs:
@@ -6569,20 +6659,21 @@ Modify `src/valor/judgements.py`:
 -                                    f"{found.key} is a judgement of a property company: the run does not "
 -                                    "say this company has that business"))
 +            problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80], _wrong_kind(found.key)))
-         problems += _problems(found, m[0], text, known)
-         if found.key.startswith("fisher.") and found.value in KEYS.get(found.key, ()) \
-                 and found.value != UNKNOWN:
+         if found.key == "partes.valoracion" and found.key not in theirs:
+             problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
+                                     f"{found.key} has nothing to judge: the run has no parts"))
 ```
 
 Modify `src/valor/kinds.py`:
 
 ```diff
-@@ -128,7 +128,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
-              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False),
+@@ -130,8 +130,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
+              intangibles_total=True),
      KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
-              pending_code="insurer_check_pending", takes_perimeter=True, rule_out=INSURER_RULE_OUT,
+              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
+-             rule_out=INSURER_RULE_OUT,
 -             insurance=True),
-+             insurance=True, judgement_keys=("seguros.reservas",)),
++             rule_out=INSURER_RULE_OUT, insurance=True, judgement_keys=("seguros.reservas",)),
  )}
  
  
@@ -6599,24 +6690,34 @@ Modify `src/valor/notecheck.py`:
  from valor.citations import (
      CITA,
      QUOTE,
-@@ -341,6 +342,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
-     passages = _passages(live, run, result, counts, view, seen)
+@@ -75,6 +76,8 @@ from valor.tokens import (
+ )
+ 
+ CHECK_FORMAT = "valor-check/1"
++# rule 8: one module for each kind of financial company (the bank's goes in here too)
++RULE_OF_KIND = {kinds.INSURER: insurernote}
+ PARTS_HEADING = re.compile(r"(?m)^### +Las partes y lo que paga el precio[ \t]*$")
+ FOREIGN_QUOTATIONS = 12  # a note may quote no more than these in another language (spec 2026-12-26)
+ STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
+@@ -343,6 +346,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
      _citations(live, run, result, counts)
      _judgements(live, run, result, counts, passages)
-+    _insurer(live, run, result)
+     _parts_heading(live, run, result)
++    _of_its_kind(live, run, result, passages)
      markers = _externals(live, run, result, counts)
      if live.unclosed is not None:
          result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",
-@@ -464,6 +466,16 @@ YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word l
+@@ -466,6 +470,17 @@ YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word l
               "(see tokens.FOLLOWERS)")
  
  
-+def _insurer(live: _Text, run: dict[str, Any], result: CheckResult) -> None:
-+    """Rule 8: the three rules of the note of an insurer (``insurernote``); they blank nothing."""
-+    spec = kinds.SPECS.get((run.get("kind") or {}).get("kind"))
-+    if spec is None or not spec.insurance:
++def _of_its_kind(live: _Text, run: dict[str, Any], result: CheckResult, passages: list[int]) -> None:
++    """Rule 8: what the note of a financial company may not say, by the module of its kind; it blanks
++    nothing."""
++    module = RULE_OF_KIND.get((run.get("kind") or {}).get("kind"))
++    if module is None:
 +        return
-+    for problem in insurernote.problems(live.original, lambda at: not live.in_comment(at)):
++    for problem in module.problems(live.original, lambda at: not live.in_comment(at), run, passages):
 +        result.findings.append(Finding(8, problem.code, live.line_of(problem.at), problem.token,
 +                                       problem.message))
 +
@@ -6628,7 +6729,7 @@ Modify `src/valor/notecheck.py`:
 
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_insurer_judgement.py tests/test_insurer_note.py tests/test_judgements.py tests/test_notecheck.py tests/test_skill_contract.py tests/test_skill_template.py tests/test_skill_real_estate.py && .venv/bin/ruff check src tests` — expected: all pass
+Run: `$T tests/test_insurer_judgement.py tests/test_insurer_note.py tests/test_kinds.py tests/test_judgements.py tests/test_notecheck.py tests/test_skill_contract.py tests/test_skill_template.py tests/test_skill_real_estate.py && .venv/bin/ruff check src tests` — expected: `404 passed`, `All checks passed!`
 
 - [ ] **Step 5: mutation rows** (`--task ins-14`)
 
@@ -6644,8 +6745,8 @@ note = "a ratio without its qualifiers fails (H)"
 [[mutation]]
 task = "ins-14"
 file = "src/valor/insurernote.py"
-old = "if ratio in lower and (section, ratio) not in named:"
-new = "if ratio in lower and (0, ratio) not in named:"
+old = "if re.search(spelled, lower) and (section, ratio) not in named:"
+new = "if re.search(spelled, lower) and (0, ratio) not in named:"
 tests = ["tests/test_insurer_note.py"]
 note = "the first mention of each section, not of the note (H)"
 
@@ -6668,7 +6769,7 @@ note = "a ruled out measure needs the reason, not only a denial (H)"
 [[mutation]]
 task = "ins-14"
 file = "src/valor/notecheck.py"
-old = "    _insurer(live, run, result)\n"
+old = "    _of_its_kind(live, run, result, passages)\n"
 new = ""
 tests = ["tests/test_insurer_note.py"]
 note = "the three rules run on the note of an insurer"
@@ -6691,6 +6792,46 @@ note = "the words the engine prints are accepted (H)"
 
 [[mutation]]
 task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "r\"ratios? combinados?\""
+new = "r\"ratio combinado\""
+tests = ["tests/test_insurer_note.py"]
+note = "the plural names the ratio too (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "sub(?:e|en|i[óod]|ier)"
+new = "sub(?:e|en|i[óod])"
+tests = ["tests/test_insurer_note.py"]
+note = "«subieron» is a growth (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "|pas(?:a|ó|an|aron|ado)\\s+de\\s+(?=\\d)"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "«pasaron de ... a ...» is a growth (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "|\\bmillones\\b"
+new = ""
+tests = ["tests/test_insurer_note.py"]
+note = "a growth said in millions is a growth figure (H)"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/insurernote.py"
+old = "(?:FCF|EV|VE|ROCE)"
+new = "(?:EV|VE|ROCE)"
+tests = ["tests/test_insurer_note.py"]
+note = "FCF is the free cash flow by another name (H)"
+
+[[mutation]]
+task = "ins-14"
 file = "src/valor/judgements.py"
 old = "if owner.block == \"real_estate\":"
 new = "if False:"
@@ -6701,7 +6842,7 @@ note = "the sentence of a property judgement is the one it had"
 - [ ] **Step 6: commit**
 
 ```bash
-git add plugin/skills/value-analyst/contract.toml plugin/skills/value-analyst/references/research.md src/valor/insurernote.py src/valor/judgements.py src/valor/kinds.py src/valor/notecheck.py tests/test_insurer_judgement.py tests/test_insurer_note.py tests/test_skill_real_estate.py tools/mutations.toml
+git add plugin/skills/value-analyst/contract.toml plugin/skills/value-analyst/references/research.md src/valor/insurernote.py src/valor/judgements.py src/valor/kinds.py src/valor/notecheck.py tests/test_insurer_judgement.py tests/test_insurer_note.py tests/test_kinds.py tests/test_skill_real_estate.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "feat: the judgement and the note rules of an insurer"
 ```
@@ -6836,7 +6977,7 @@ def test_the_text_of_the_template_trips_none_of_the_three_rules():
     note = with_pieces((SKILL / "templates" / "note.md").read_text(encoding="utf-8"),
                        PIECE.read_text(encoding="utf-8"))
     filled = re.sub(r"<<[^>]*>>", "Texto", note)
-    assert insurernote.problems(filled, lambda at: True) == []
+    assert insurernote.problems(filled, lambda at: True, {}) == []
 
 
 @pytest.mark.parametrize("new", [GUIDE, PIECE])
