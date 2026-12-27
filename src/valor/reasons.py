@@ -197,10 +197,10 @@ FAMILIES: tuple[Family, ...] = (
          "por alquiler y otra la cifra de ventas del informe"),
     _gap("ltm_basis_differs:", "los doce meses no salen en la misma base"),
     _gap("rents_and_sales_apart",
-         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios u obras): la "
-         "cifra de ventas es su suma y hay que leerla en su informe",
-         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios u obras): la "
-         "cifra de ventas es su suma y hay que leerla en su informe"),
+         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios, obras u "
+         "otras): la cifra de ventas es su suma y hay que leerla en su informe",
+         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios, obras u "
+         "otras): la cifra de ventas es su suma y hay que leerla en su informe"),
     _gap("rents_beside_revenue",
          "compararía los alquileres de un año con la cifra de ventas de otro: la empresa cambia de etiqueta",
          "compararía los alquileres de un año con la cifra de ventas de otro"),
@@ -473,7 +473,8 @@ FAMILIES: tuple[Family, ...] = (
     _note("bank_charges_not_added", "hay cargos llevados al patrimonio, o sin lugar, que no están en la "
           "ratio"),
     # ---- an insurer (metrics/insurer.py)
-    _gap("insurer_kind_rule", "no se muestra, por regla, en una aseguradora: no es falta de datos"),
+    _gap("insurer_kind_rule", "no se muestra, por regla, en una aseguradora: no es falta de datos; "
+         "lo suyo está en «Asegurar, reservas, inversiones y solvencia»"),
     _gap("underwriting_result_unproved", "no se puede probar el resultado técnico con las cuatro cifras de "
          "la cuenta de seguros", "resultado técnico sin probar"),
     _gap("reinsurance_sign_unproved", "el resultado del servicio viene antes de reaseguro y nada prueba "

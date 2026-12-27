@@ -542,6 +542,11 @@ def _number(figure: str, definition: MeasureDef) -> Decimal:
     if not (figure.isascii() and FIGURE.fullmatch(figure)):
         raise _usage(f"{figure!r} is digits with at most a decimal point (548, 1.2)"
                      f"{_sign_hint(definition)}")
+    return typed_value(figure)
+
+
+def typed_value(figure: str) -> Decimal:
+    """The number of a figure as it was typed and is kept: its commas mark thousands."""
     return Decimal(figure.replace(",", ""))
 
 
@@ -650,18 +655,27 @@ def _recorded(figures: Sequence[Part]) -> set[Decimal]:
     return set(values)
 
 
+MIN_SENTENCE_WORDS = 8  # a shorter line with a full stop may be a label that ends in an abbreviation
+# what a short definition has and such a label has not: a colon, or a verb that tells what is counted
+TELLS = re.compile(r":|(?<!\w)(?:es|son|incluyen?|excluyen?|recogen?|comprenden?|miden?|reflejan?|"
+                   r"representan?|corresponden?|consisten?|calculan?|definen?|deducen?|is|are|includes?|"
+                   r"excludes?|means|comprises?|represents|reflects|deducts|equals|consists)(?!\w)")
+DOT_LEADERS = re.compile(r"(?:\s*[.…]){2,}|…")  # the points that lead the eye from a label to its figures
+
+
 def _check_not_a_row(pdf: Path, definition: str, page: int, figures: Sequence[Part]) -> None:
     """A row of a table defines nothing: not one typed so that it ends in two figures, nor the label of one
     whose line goes on with figures, two or more, none of them the one recorded. A sentence the page ends
-    with its full stop is no label: the figures beside it are those of another column of the page."""
+    with its full stop is no label (``MIN_SENTENCE_WORDS`` long, or with what ``TELLS``): the figures beside
+    it are those of another column of the page."""
     said = normalise_for_match(definition)
     found = list(_columns(said.rstrip(".").split()))
     row = len(found) > 1 and found[-1] is not None and found[-2] is not None
     if not row:
         # each line as it is sought in, and with the words of a figure of spaced thousands held together
         # by an apostrophe, which is as long as the space: 4 500 is one column, not a 4 and a 500
-        words = [[fold for word in grouped_row(line).split(" ") if (fold := normalise_for_match(word))]
-                 for line in pdf_text.rows(pdf, page)]
+        words = [[fold for word in DOT_LEADERS.sub(" ", grouped_row(line)).split(" ")
+                  if (fold := normalise_for_match(word))] for line in pdf_text.rows(pdf, page)]
         lines = [" ".join(line) for line in words if line]
         text = " ".join(lines)
         marked = " ".join(word.replace(" ", "'") for line in words for word in line)
@@ -670,7 +684,8 @@ def _check_not_a_row(pdf: Path, definition: str, page: int, figures: Sequence[Pa
         for match in _whole_words(said).finditer(text):
             stop = ends[bisect_right(ends, match.end())] - 1
             columns: list[set[Decimal]] = []
-            sentence = said.endswith(".") or text.startswith(".", match.end())
+            sentence = ((said.endswith(".") or text.startswith(".", match.end()))
+                        and (len(said.split()) >= MIN_SENTENCE_WORDS or TELLS.search(said) is not None))
             for values in _columns([] if sentence else marked[match.end():stop].split()):
                 if values is None:
                     break

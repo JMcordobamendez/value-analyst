@@ -34,12 +34,55 @@ candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCust
 # The revenue of last resort of a property company (``chart.with_rents``, ``KindSpec.rents_are_revenue``): the
 # rents, for an owner that tags them and no revenue. Never where any report of the period tags other sales too
 # (their sum is in no tag), and for no other company: hence a table of its own and not a candidate above, and no
-# new version.
+# new version. The other sales are the elements of the IFRS taxonomy (2023 to 2025) that say sales of another
+# kind, whatever their size; interest, dividends and grants are not sales, and contracts with customers is above.
 [rents_as_revenue]
 line = "revenue"
 concept = "RentalIncome"
-unless_tagged = ["RevenueFromSaleOfGoods", "RevenueFromRenderingOfServices",
-                 "RevenueFromConstructionContracts"]
+unless_tagged = [
+    "RevenueFromSaleOfGoods",
+    "RevenueFromSaleOfGoodsRelatedPartyTransactions",
+    "RevenueFromSaleOfAgriculturalProduce",
+    "RevenueFromSaleOfAlcoholAndAlcoholicDrinks",
+    "RevenueFromSaleOfBooks",
+    "RevenueFromSaleOfCopper",
+    "RevenueFromSaleOfCrudeOil",
+    "RevenueFromSaleOfElectricity",
+    "RevenueFromSaleOfFoodAndBeverage",
+    "RevenueFromSaleOfGold",
+    "RevenueFromSaleOfNaturalGas",
+    "RevenueFromSaleOfOilAndGasProducts",
+    "RevenueFromSaleOfPetroleumAndPetrochemicalProducts",
+    "RevenueFromSaleOfPublications",
+    "RevenueFromSaleOfSilver",
+    "RevenueFromSaleOfSugar",
+    "RevenueFromSaleOfTelecommunicationEquipment",
+    "RevenueFromRenderingOfServices",
+    "RevenueFromRenderingOfServicesRelatedPartyTransactions",
+    "RevenueFromRenderingOfAdvertisingServices",
+    "RevenueFromRenderingOfCargoAndMailTransportServices",
+    "RevenueFromRenderingOfDataServices",
+    "RevenueFromRenderingOfGamingServices",
+    "RevenueFromRenderingOfInformationTechnologyConsultingServices",
+    "RevenueFromRenderingOfInformationTechnologyMaintenanceAndSupportServices",
+    "RevenueFromRenderingOfInformationTechnologyServices",
+    "RevenueFromRenderingOfInterconnectionServices",
+    "RevenueFromRenderingOfInternetAndDataServices",
+    "RevenueFromRenderingOfInternetServices",
+    "RevenueFromRenderingOfLandLineTelephoneServices",
+    "RevenueFromRenderingOfMobileTelephoneServices",
+    "RevenueFromRenderingOfOtherTelecommunicationServices",
+    "RevenueFromRenderingOfPassengerTransportServices",
+    "RevenueFromRenderingOfPrintingServices",
+    "RevenueFromRenderingOfTelecommunicationServices",
+    "RevenueFromRenderingOfTelephoneServices",
+    "RevenueFromRenderingOfTransportServices",
+    "RevenueFromConstructionContracts",
+    "RevenueFromHotelOperations",
+    "RevenueFromRoomOccupancyServices",
+    "RevenueFromRoyalties",
+    "OtherRevenue",
+]
 
 [line.cost_of_sales]
 candidates = [{ concept = "CostOfSales" }]

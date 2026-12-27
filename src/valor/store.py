@@ -346,6 +346,11 @@ MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, 
                          SCHEMA_V12, SCHEMA_V13, SCHEMA_DOCUMENT_MARKS, SCHEMA_IMAGES]
 
 
+# The first schema whose stores can hold a company named a bank or an insurer: 11 is that of the engine
+# before the kinds.
+FIRST_SCHEMA_WITH_KINDS = 12
+
+
 def _code(value: str | None) -> str | None:
     """An LEI or ISIN as it is stored and compared: trimmed, upper case, ``None`` when blank."""
     return (value or "").strip().upper() or None
@@ -354,6 +359,14 @@ def _code(value: str | None) -> str | None:
 class StoreError(Exception):
     """The store cannot do what was asked: the database is from a newer valor, a ticker is
     ambiguous, or a transaction was nested."""
+
+
+class OlderStore(StoreError):
+    """A read-only store of an earlier schema, ``version``, which only a write command migrates."""
+
+    def __init__(self, message: str, version: int):
+        super().__init__(message)
+        self.version = version
 
 
 class AmbiguousCompany(StoreError):
@@ -491,9 +504,9 @@ class Store:
         if version > len(MIGRATIONS):
             raise self._newer(version)
         if version < len(MIGRATIONS):
-            raise StoreError(f"{self.path} has schema version {version} and this valor reads "
+            raise OlderStore(f"{self.path} has schema version {version} and this valor reads "
                              f"{len(MIGRATIONS)}: run any valor command from the command line once to "
-                             "migrate it (a read-only store never migrates)")
+                             "migrate it (a read-only store never migrates)", version)
 
     def _migrate(self) -> None:
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]

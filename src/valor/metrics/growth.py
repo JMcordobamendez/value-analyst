@@ -67,7 +67,9 @@ def cagr(g: Grid, y: int, years: int, series: Series, name: str) -> Val:
     if reason := g.crossed(y - years, y, series.lines):
         return missing(f"{name}_cagr{years}@{y}", reason)
     first, last = series(g, y - years), series(g, y)
-    return _across(calc(f"{name}_cagr{years}@{y}", rate, first, last), first, last)
+    # a year between with the revenue of another tag shows the rents of the ends are not all of it
+    between = [v for t in range(y - years + 1, y) if (v := series(g, t)).value is not None]
+    return _across(calc(f"{name}_cagr{years}@{y}", rate, first, last), first, *between, last)
 
 
 def falling_years(g: Grid, years: Sequence[int], series: Series, name: str) -> Val:

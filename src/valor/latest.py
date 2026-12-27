@@ -624,6 +624,10 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
         for block in (quarter, year_to_date):
             if block is not None:
                 rule_out_lines(block["lines"], ruled)
+    sheet = balance_sheet(grid, end)
+    if ruled is not None:  # net debt and the current ratio are refused here as in the annual series
+        for name in ruled.measures & sheet.keys():
+            sheet[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL).as_dict()
     return {
         **head, "available": True,
         "report": {"period_end": end.isoformat(), "fiscal_year": report.fiscal_year,
@@ -634,7 +638,7 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
         "year_to_date": year_to_date,
         "ltm": {"period": _ltm_period(now_y, before_y),
                 "lines": {k: v.as_dict() for k, v in ltm.items()}},
-        "balance_sheet": balance_sheet(grid, end),
+        "balance_sheet": sheet,
         "market": market,
         "identities": identities,
         "xbrl_lag": lag,
