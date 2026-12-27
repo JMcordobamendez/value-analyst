@@ -30,6 +30,8 @@ The rules, numbered as the spec numbers them:
 6. anything else fails;
 7. a judgement marker ``[juicio: <key>=<value>; fuentes: ...]`` names sources of the run whose tiers
    allow what it states (``judgements``; Plan 4).
+8. what the note of a financial company may not say, by the kind of the run: a bank's (``banknote``), and an
+   anchor of a figure ruled out for a bank.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from valor import banknote
 from valor.citations import (
     CITA,
     QUOTE,
@@ -55,6 +58,7 @@ from valor.citations import (
 )
 from valor.judgements import check as check_judgements
 from valor.judgements import tiers_of
+from valor.kinds import BANK
 from valor.language import not_spanish
 from valor.notes import ANCHOR
 from valor.passages import STRAY, Seen, counted, figure_in, problem_of, read
@@ -313,6 +317,9 @@ def check_anchor(references: dict[str, Any], ref_id: str, year: str | None, show
         return Finding(2, "anchor_unknown", line, token_text,
                        f"{ref_id} has no value for {year or 'today'} in this run")
     cell = entry["values"][key]
+    if cell["value"] is None and cell.get("reason") == "bank_rule":
+        return Finding(8, "metric_ruled_out", line, token_text,
+                       f"{ref_id} means nothing for a bank: it is ruled out, not missing")
     if cell["value"] is None:
         return Finding(2, "anchor_unknown", line, token_text,
                        f"{ref_id} has no value for {year or 'today'} ({cell['reason']})")
@@ -346,6 +353,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     passages = _passages(live, run, result, counts, view, seen)
     _citations(live, run, result, counts)
     _judgements(live, run, result, counts, passages)
+    _kind_rules(live, run, result, passages)
     _parts_heading(live, run, result)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
@@ -837,6 +845,19 @@ def _parts_heading(live: _Text, run: dict[str, Any], result: CheckResult) -> Non
         result.findings.append(Finding(1, "parts_heading_missing", 1, "###",
                                        "a run with parts puts its table under «### Las partes y lo que "
                                        "paga el precio», in section 4"))
+
+
+# rule 8, what the note of a financial company may not say: one module for each kind
+KIND_RULES = {BANK: banknote.problems}
+
+
+def _kind_rules(live: _Text, run: dict[str, Any], result: CheckResult, passages: list[int]) -> None:
+    rules = KIND_RULES.get((run.get("kind") or {}).get("kind"))
+    if rules is None:
+        return
+    for problem in rules(live.original, lambda at: not live.in_comment(at), run, passages):
+        result.findings.append(Finding(8, problem.code, live.line_of(problem.at), problem.token,
+                                       problem.message))
 
 
 def _addresses(snapshot: dict[str, Any]) -> list[Any]:

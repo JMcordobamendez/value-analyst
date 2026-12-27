@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
 
@@ -30,24 +31,32 @@ class Break:
     lines: tuple[str, ...]
     condition: str | None = None  # a fact about the company without which it does not move
 
+    @property
+    def restates(self) -> bool:
+        """The first report on it prints an earlier year again on the new basis."""
+        return self.first_fiscal_year < self.adopted_year
+
 
 # what rests on the equity: the formulas of ``metrics/equity.py`` and the figures per share
 _ON_EQUITY = ("owners_equity", "tangible_equity", "tbv_per_share", "book_per_share", "price_tbv")
 _ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic")
+# IFRS 17 measures again what is owed to the insured, so the profit and every part of the equity with it
+_MINORITIES = ("minorities_bs", "minorities_pl")
 
 _IFRS17_INSURER = (
     "insurance_revenue", "insurance_service_expenses", "insurance_service_result", "reinsurance_result",
     "insurance_liabilities", "insurance_assets", "reinsurance_assets", "reinsurance_liabilities", "float",
     "combined_ratio", "loss_ratio", "expense_ratio", "past_claims_estimate", "underwriting_margin", "revenue",
     "net_profit", "net_profit_attrib", "eps_diluted", "equity_attrib", "total_equity", "roe", "float_cost",
-    "investment_yield", *_ON_EQUITY, *_ON_PROFIT)
+    "investment_yield", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES)
 
 BREAKS: dict[str, tuple[Break, ...]] = {
     BANK: (
         Break("ifrs9", 2018, 2018, ("loan_impairment", "credit_provisions", "bad_loans", "bad_loan_ratio",
                                     "coverage_printed", "cost_of_risk")),
         Break("ifrs17", 2022, 2023, ("gross_income", "operating_costs", "efficiency", "equity_attrib",
-                                     "total_equity", "total_assets", *_ON_EQUITY),
+                                     "total_equity", "total_assets", "net_profit", "net_profit_attrib",
+                                     "eps_diluted", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES),
               condition="insurer_inside"),
         Break("crr3", 2025, 2025, ("risk_weighted_assets", "cet1_ratio_printed", "cet1_ratio", "rwa_density",
                                    "cet1_headroom")),
@@ -94,24 +103,35 @@ def crossed_by(measure: str, years: Collection[int]) -> dict[int, list[Break]]:
 
 
 def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:
-    """Filing -> the fiscal year of the report it is, from the detail of a company."""
-    reports = ((detail or {}).get("esef") or {}).get("reports") or {}
-    return {entry["filing"]: int(year) for year, entry in reports.items()}
+    """Report -> the year in which the fiscal year it reports on began: its standard is the one in force
+    then. An ESEF filing by its closing day; a PDF report, by the last year it gives figures of."""
+    out: dict[str, int] = {}
+    for year, entry in (((detail or {}).get("esef") or {}).get("reports") or {}).items():
+        end = entry.get("period_end")
+        if end is None:
+            out[entry["filing"]] = int(year)
+        else:
+            closed = date.fromisoformat(end) + timedelta(days=1)  # the year began twelve months before
+            out[entry["filing"]] = closed.year - 1
+    for year, entry in (((detail or {}).get("pdf") or {}).get("years") or {}).items():
+        for report in entry.get("reports", ()):
+            out[report] = max(out.get(report, 0), int(year))
+    return out
 
 
-def _first_new(b: Break, read: Mapping[int, Collection[int]]) -> int:
-    """The first year whose stored figure is on the new basis: ``first_fiscal_year``, unless its figures
-    come only from reports written before the adoption (the report that restates it is not stored)."""
-    year = b.first_fiscal_year
-    while year in read and max(read[year]) < b.adopted_year:
-        year += 1
-    return year
+def on_new_basis(b: Break, fiscal_year: int, begun: int | None) -> bool:
+    """A figure of ``fiscal_year`` read in a report whose year began in ``begun`` (``None``: not known) is on
+    the standard of ``b``. A report on the new standard prints its earlier years restated on it. A change that
+    restates no earlier year, or a report nobody knows, goes by the year of the figure."""
+    if begun is None or not b.restates:
+        return fiscal_year >= b.first_fiscal_year
+    return begun >= b.adopted_year
 
 
-def events_for(kind: str, latest_year: int, conditions: Collection[str] = (),
-               read: Mapping[int, Collection[int]] | None = None) -> list[dict[str, Any]]:
+def events_for(kind: str, latest_year: int, conditions: Collection[str] = ()) -> list[dict[str, Any]]:
     """The changes of ``kind`` as basis events that cut, once a stored year is reported on the new basis.
-    ``read``: fiscal year -> the years of the reports its figures come from, where that is known."""
-    return [{"id": b.id, "first_fiscal_year": _first_new(b, read or {}), "lines": list(b.lines), "cut": True}
+    Where each stored figure falls is asked of the figure (``on_new_basis``), not of its year."""
+    return [{"id": b.id, "first_fiscal_year": b.first_fiscal_year, "lines": list(b.lines), "cut": True,
+             "standard": b}
             for b in BREAKS.get(kind, ())
             if latest_year >= b.adopted_year and (b.condition is None or b.condition in conditions)]
