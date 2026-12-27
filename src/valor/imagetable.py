@@ -26,7 +26,8 @@ TOUCH = 1.0  # pt: two boxes this close are one place
 NEAR = 4.0  # pt: a picture this close to a side may be the rest of the table
 MOST = 0.5  # of a side of the picture read: more than this along it, the other goes with it
 SHOWS = 0.25  # of a word's height inside the picture: more than this, the word shows in it
-OPAQUE = 0.5  # a fill this solid hides what is under it
+OPAQUE = 0.5  # a fill or a stroke this solid hides what is under it
+WIDE = 2.0  # pt: a stroke this wide may hide a sign or a figure; a thinner one is a rule
 MAX_SIDE = 4000  # pixels of the longest side of the cut
 TABLE = "table.png"  # the one file of a reader's folder
 
@@ -88,9 +89,25 @@ def _continues(box, other) -> bool:
     return under or beside
 
 
+def _stroked(path: dict) -> Iterator[tuple[float, float, float, float]]:
+    """What the wide opaque stroke of a path paints, as boxes: its segments, not what they go round."""
+    width = path.get("width") or 0
+    if path.get("color") is None or width < WIDE or (path.get("stroke_opacity") or 0) < OPAQUE:
+        return
+    for item in path["items"]:
+        if item[0] in ("re", "qu"):
+            q = item[1].quad if item[0] == "re" else item[1]
+            sides = [(q.ul, q.ur), (q.ur, q.lr), (q.lr, q.ll), (q.ll, q.ul)]
+        else:
+            sides = [item[1:]]
+        for points in sides:
+            xs, ys = [p.x for p in points], [p.y for p in points]
+            yield min(xs) - width / 2, min(ys) - width / 2, max(xs) + width / 2, max(ys) + width / 2
+
+
 def _covered(page, info: dict) -> bool:
-    """Whether an opaque fill or a shade is drawn over the picture after it: what is cut would not be what
-    the document holds, and a white box may hide a figure or a note."""
+    """Whether an opaque fill, a wide stroke or a shade is drawn over the picture after it: what is cut would
+    not be what the document holds, and a white box may hide a figure or a note."""
     import pymupdf
 
     log = page.get_bboxlog()
@@ -106,8 +123,9 @@ def _covered(page, info: dict) -> bool:
 
     if any(kind == "fill-shade" and over(box) for kind, box in log[drawn + 1:]):
         return True
-    return any(path["seqno"] > drawn and path.get("fill") is not None
-               and (path.get("fill_opacity") or 0) >= OPAQUE and over(path["rect"])
+    return any(path["seqno"] > drawn
+               and (path.get("fill") is not None and (path.get("fill_opacity") or 0) >= OPAQUE
+                    and over(path["rect"]) or any(over(box) for box in _stroked(path)))
                for path in page.get_drawings())
 
 
