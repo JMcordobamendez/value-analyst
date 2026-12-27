@@ -5,6 +5,7 @@ to book is read beside the ROTE, and no two years of a concept are read across a
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 import pytest
 
@@ -371,21 +372,27 @@ def test_a_row_of_the_table_quoted_with_its_label_passes(name):
 
 WRITTEN = re.compile(r"<([a-z][\w.]+)(?:@(\d{4}))?>|<(cita|dato):(\w+)>")
 YEARS = (2017, 2021, 2022, 2023, 2024, 2025)
+ASSETS = Decimal(1_000_000_000)
 QUALIFIERS = {"bad_loans": {"base": "all_exposures"}, "bad_loan_base": {"base": "all_exposures"},
               "bad_loan_ratio": {"base": "all_exposures"}, "lcr": {"average": "twelve_months"},
               **{m: {"rules": "transitional"} for m in ("cet1_capital", "risk_weighted_assets",
                                                         "cet1_ratio_printed")}}
 
 
-def case(written, *, merger=None, insurer=False, **changed):
+def case(written, *, merger=None, insurer=False, total_assets=True, **changed):
     """``written``: the note, with ``<id@year>`` for a figure and ``<cita:m>`` for the passage of ``m``.
     ``changed``: ``measure_year=qualifiers`` for the records that are on another basis."""
     records = [record(m, year, qualifiers={"perimeter": "group", **QUALIFIERS.get(m, {}),
                                            **changed.get(f"{m}_{year}", {})})
                for m in MEASURES for year in YEARS]
-    if insurer:
-        records.append(record("customer_loans", 2025) | {"measure": "insurance_liabilities"})
+    if insurer:  # True: a bank with an insurer inside; a text: that share of its total assets
+        share = Decimal("0.05" if insurer is True else insurer)
+        records.append(record("customer_loans", 2025)
+                       | {"measure": "insurance_liabilities", "value": str(share * ASSETS)})
     r = run(records, [{"event": "perimeter", "first_fiscal_year": merger}] if merger else ())
+    if total_assets:
+        r["references"]["line.total_assets"] = ref("Activo total", "millions",
+                                                   {str(y): cell(str(ASSETS)) for y in YEARS})
     r["references"] |= {
         "latest.market.price_book": _entry("P/VC (últimos doce meses)", "times", "", "EUR",
                                            {"current": cell("1.5")}, series=False),
@@ -576,3 +583,49 @@ def test_an_insurance_record_that_says_there_is_none_is_no_insurer_inside():
     note, r, _ = case(text, insurer=True)
     r["judgements"]["printed_measures"][-1]["effect"] = "absent"
     assert codes(note, r) == []
+
+
+# ---- an insurer inside: more than 3 % of the total assets, the limit of the check of a bank ----------------
+
+ACROSS_IFRS17 = "El ROTE pasó de <metric.bank_rote@2021> a <metric.bank_rote@2022>."
+
+
+@pytest.mark.parametrize(("share", "found"), [("0.0301", ["break_crossed"]), ("0.03", []), ("0.01", [])])
+def test_ifrs17_cuts_over_three_per_cent_of_the_assets(share, found):
+    assert found_in(ACROSS_IFRS17, insurer=share) == found
+
+
+def test_without_total_assets_an_insurer_cuts():
+    assert found_in(ACROSS_IFRS17, insurer="0.01", total_assets=False) == ["break_crossed"]
+
+
+def test_the_conditions_of_the_run_are_what_the_engine_says():
+    """Where the run file carries them, the records are not asked: engine and note say the same."""
+    note, r, _ = case(ACROSS_IFRS17, insurer=True)
+    r["conditions"] = []
+    assert codes(note, r) == []
+
+
+# ---- six sentences the module was not written against ------------------------------------------------------
+
+def test_the_parent_compared_with_the_group_in_words_needs_one_figure():
+    text = "La matriz tiene peor morosidad que el grupo: <printed.bad_loan_ratio@2025>. <cita:bad_loan_ratio>"
+    assert found_in(text) == ["basis_mixed"]
+
+
+def test_comparable_between_banks_says_nothing_of_two_years():
+    text = ("Los créditos no son comparables entre bancos, pero aquí suben de <printed.customer_loans@2024> "
+            "a <printed.customer_loans@2025>.")
+    assert found_in(text, merger=2025) == ["break_crossed"]
+
+
+def test_what_the_parent_gives_to_the_group_is_no_comparison():
+    assert found_in("La matriz aporta al grupo un margen de <printed.net_interest_income@2025>, un 40 % del "
+                    "total.") == []
+
+
+def test_two_paragraphs_are_not_compared():
+    """An escape, kept here: to join them would be to guess that the second answers the first."""
+    assert found_in("El ratio CET1 publicado, <printed.cet1_ratio_printed@2025>, supera el calculado. "
+                    "<cita:cet1_ratio_printed>\n\nAquí sale <metric.bank_cet1_ratio@2025>. "
+                    "<cita:cet1_capital>") == []

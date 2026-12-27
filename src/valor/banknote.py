@@ -23,18 +23,17 @@ where the paragraph says that the figures are not comparable. The fourth of the 
 rule, is read where an anchor is (``notecheck.check_anchor``).
 
 What escapes: a comparison between two paragraphs or with a figure in words, a typed figure or a quotation
-(except parent against group); a parent's figure that no record and no word says is the parent's, or that is
-the only figure of its sentence; a «not comparable» said of something else in the same paragraph; a quarter or
-an interim balance across a merger. The run file does not say which report a computed figure comes from: it
-goes by its year.
-
-One good sentence it refuses: what the parent gives to the group, with a figure of the group and its share.
+(except parent against group, with two figures or a «peor que el grupo»); a parent's figure that no record and
+no word says is the parent's; a «not comparable» said of something else in the same paragraph (but «between
+banks» is seen); a quarter or an interim balance across a merger. The run file does not say which report a
+computed figure comes from: it goes by its year.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
+from decimal import Decimal
 from typing import Any
 
 from valor.breaks import PER_SHARE_LINES, PERIMETER, events_for, on_new_basis, report_years
@@ -79,6 +78,7 @@ UNCUT_BY_PERIMETER = PER_SHARE_LINES | {
     "tbv_growth_with_dividends", "payout", "cet1_ratio", "cet1_headroom", "cet1_requirement", "rwa_density",
     "lcr", "nsfr", "bad_loan_ratio", "coverage", "loans_to_deposits", "asset_leverage", "uncovered_bad_loans",
     "bond_gap"}
+INSURER_INSIDE = Decimal("0.03")  # of the total assets: over it, a bank has an insurer inside (banks design)
 # the records behind a computed figure that carries the bank's basis
 BEHIND = {"cet1_ratio": ("cet1_capital", "risk_weighted_assets"), "lcr": ("lcr",),
           "bad_loan_ratio": ("bad_loans", "bad_loan_base"),
@@ -86,11 +86,19 @@ BEHIND = {"cet1_ratio": ("cet1_capital", "risk_weighted_assets"), "lcr": ("lcr",
 BASES = ("perimeter", "base", "rules", "average")  # the qualifiers that make two figures another thing
 NOT_COMPARABLE = re.compile(
     r"\bno\s+(?:(?:son|es|resultan?|sería[n]?)\s+(?:directamente\s+|del\s+todo\s+)?comparables?"
-    r"|(?:se\s+)?(?:pueden?|deben?|cabe)\s+compar\w+|se\s+compara\w*)|\bdejan?\s+de\s+ser\s+comparables?",
-    re.IGNORECASE)
+    r"|(?:se\s+)?(?:pueden?|deben?|cabe)\s+compar\w+|se\s+compara\w*)"
+    r"|\bdejan?\s+de\s+ser\s+comparables?", re.IGNORECASE)
+# «not comparable between banks» says nothing of two years of one bank
+OF_OTHERS = re.compile(r"\s+(?:entre\s+|con\s+(?:l[oa]s\s+de\s+)?)(?:otr[oa]s\s+)?"
+                       r"(?:bancos|entidades|empresas|competidores)", re.IGNORECASE)
 PARENT = re.compile(r"\b(?:la\s+matriz|sociedad\s+(?:matriz|dominante)|a\s+título\s+individual|"
                     r"(?:cuentas|perímetro|base|balance)\s+individual(?:es)?)\b", re.IGNORECASE)
 GROUP = re.compile(r"\b(?:grupo|consolidad[oa]s?)\b", re.IGNORECASE)
+# «peor que el grupo»: the two are compared in words, and one figure is enough
+COMPARED = re.compile(r"\b(?:más|menos|mayor|menor|mejor|peor|superior|inferior)\b[^.]*?\b(?:que|al?)\s+"
+                      r"(?:(?:el|la)\s+(?:del?\s+)?)?(?:grupo|matriz|consolidad[oa])", re.IGNORECASE)
+# what one gives to the other is a part of it, not a comparison
+PART_OF = re.compile(r"\b(?:aporta\w*|contribu\w+|representa\w*|supone\w*)\b", re.IGNORECASE)
 TYPED = re.compile(r"\d+(?:[.,]\d+)*\s*(?:%|millones|puntos)")
 SENTENCE_END = re.compile(r"[.!?]\s+(?=[«¿¡<A-ZÁÉÍÓÚÑ])")
 LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|\d+[.)])[ \t]")
@@ -181,6 +189,19 @@ def _has_value(run: dict[str, Any], anchor: re.Match[str]) -> bool:
     return (values.get(anchor[2] or "current") or {}).get("value") is not None
 
 
+def _insurer_inside(run: dict[str, Any], records: Sequence[dict[str, Any]]) -> bool:
+    """The insurance liabilities of the last year recorded pass 3 % of its total assets; with no total
+    assets, what is recorded counts."""
+    found = sorted((r for r in records if r["measure"] == "insurance_liabilities"),
+                   key=lambda r: r["fiscal_year"])
+    if not found or found[-1].get("effect") == "absent":
+        return False
+    assets = run.get("references", {}).get("line.total_assets", {}).get("values", {})
+    total = (assets.get(str(found[-1]["fiscal_year"])) or {}).get("value")
+    value = found[-1].get("value")
+    return total is None or value is None or Decimal(value) > INSURER_INSIDE * Decimal(total)
+
+
 class _Company:
     """What the run says of the company that two figures are compared against."""
 
@@ -188,8 +209,9 @@ class _Company:
         self.records = _own(run)
         references = run.get("references", {}).values()
         latest = max((int(y) for entry in references for y in entry["values"] if y.isdigit()), default=0)
-        conditions = set(run.get("conditions", ()))
-        if any(r["measure"] == "insurance_liabilities" and r.get("effect") != "absent" for r in self.records):
+        # what the engine says of the company; a run without it is read from its records
+        conditions = set(run["conditions"]) if "conditions" in run else set()
+        if "conditions" not in run and _insurer_inside(run, self.records):
             conditions.add("insurer_inside")
         self.changes = events_for(BANK, latest, conditions)
         self.mergers = [r["first_fiscal_year"] for r in run.get("judgements", {}).get("basis_readings", [])
@@ -261,18 +283,19 @@ def _parent_and_group(said: str, start: int, held: Sequence[re.Match[str]]) -> r
     cuts = [0, *(m.end() for m in SENTENCE_END.finditer("".join(prose))), len(said)]
     for a, b in zip(cuts, cuts[1:], strict=False):
         sentence = "".join(prose[a:b])
-        if not (PARENT.search(sentence) and GROUP.search(sentence)):
+        if not (PARENT.search(sentence) and GROUP.search(sentence)) or PART_OF.search(sentence):
             continue
         inside = [m for m in held if a <= m.start() - start < b]
         quoted = sum(1 for m in MARKER.finditer(said) if a <= m.start() < b)
-        if inside and len(inside) + quoted + len(TYPED.findall(sentence)) >= 2:
+        figures = len(inside) + quoted + len(TYPED.findall(sentence))
+        if inside and (figures >= 2 or COMPARED.search(sentence)):
             return inside[0]
     return None
 
 
 def _compared(company: _Company, said: str, start: int, held: Sequence[re.Match[str]]) -> list[Problem]:
     """What a block compares that cannot be compared: one problem of each sort for a concept."""
-    if NOT_COMPARABLE.search(said):
+    if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):
         return []
     concepts: dict[str, list[re.Match[str]]] = {}
     for m in held:

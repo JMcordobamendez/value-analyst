@@ -47906,7 +47906,7 @@ note = "a ratio moves with the lines it is built on"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if NOT_COMPARABLE.search(said):'
+old = 'if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):'
 new = 'if False:'
 tests = ["tests/test_bank_note.py"]
 note = "a paragraph that says they are not comparable"
@@ -47938,7 +47938,7 @@ note = "a quarter beside a year"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if not (PARENT.search(sentence) and GROUP.search(sentence)):'
+old = 'if not (PARENT.search(sentence) and GROUP.search(sentence)) or PART_OF.search(sentence):'
 new = 'if True:'
 tests = ["tests/test_bank_note.py"]
 note = "parent against group in words"
@@ -47946,7 +47946,7 @@ note = "parent against group in words"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if inside and len(inside) + quoted + len(TYPED.findall(sentence)) >= 2:'
+old = 'if inside and (figures >= 2 or COMPARED.search(sentence)):'
 new = 'if inside:'
 tests = ["tests/test_bank_note.py"]
 note = "one figure compares nothing"
@@ -47978,7 +47978,7 @@ note = "an insurer inside has its break"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'conditions = set(run.get("conditions", ()))'
+old = 'conditions = set(run["conditions"]) if "conditions" in run else set()'
 new = 'conditions = set()'
 tests = ["tests/test_bank_note.py"]
 note = "the conditions of the run"
@@ -47998,3 +47998,43 @@ old = 'if concept not in UNCUT_BY_PERIMETER:'
 new = 'if concept not in PER_SHARE_LINES:'
 tests = ["tests/test_bank_note.py"]
 note = "a merger cuts no ratio at a date"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'return total is None or value is None or Decimal(value) > INSURER_INSIDE * Decimal(total)'
+new = 'return True'
+tests = ["tests/test_bank_note.py"]
+note = "an insurer inside is over 3 % of the assets"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not found or found[-1].get("effect") == "absent":'
+new = 'if not found:'
+tests = ["tests/test_bank_note.py"]
+note = "a record that says there is none"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):'
+new = 'if NOT_COMPARABLE.search(said):'
+tests = ["tests/test_bank_note.py"]
+note = "not comparable between banks"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not (PARENT.search(sentence) and GROUP.search(sentence)) or PART_OF.search(sentence):'
+new = 'if not (PARENT.search(sentence) and GROUP.search(sentence)):'
+tests = ["tests/test_bank_note.py"]
+note = "what the parent gives is a part"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if inside and (figures >= 2 or COMPARED.search(sentence)):'
+new = 'if inside and figures >= 2:'
+tests = ["tests/test_bank_note.py"]
+note = "parent compared with the group in words"
