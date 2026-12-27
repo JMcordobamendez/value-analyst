@@ -47558,8 +47558,8 @@ note = "IFRS 17 cuts a bank with no insurer inside"
 [[mutation]]
 task = "fin-11"
 file = "src/valor/calc.py"
-old = 'if e in cuts or (e["first_fiscal_year"] == year and set(lines) & set(e["lines"]))]'
-new = 'if e["first_fiscal_year"] == year and set(lines) & set(e["lines"])]'
+old = 'and (e in cuts or (e["first_fiscal_year"] == year and set(lines) & set(e["lines"])))]'
+new = 'and e["first_fiscal_year"] == year and set(lines) & set(e["lines"])]'
 tests = ["tests/test_breaks.py"]
 note = "a mean kept over a merger is not flagged"
 
@@ -48198,8 +48198,8 @@ note = "a figure derived from two standards is a figure"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = '        return fiscal_year >= b.first_fiscal_year'
-new = '        return fiscal_year >= b.adopted_year'
+old = 'return False if fiscal_year < b.first_fiscal_year - 1 else None'
+new = 'return False if fiscal_year < b.adopted_year else None'
 tests = ["tests/test_cuts.py"]
 note = "a figure with no report known is old until the year of adoption"
 

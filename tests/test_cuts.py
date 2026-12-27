@@ -104,6 +104,16 @@ def test_a_recorded_figure_that_the_standard_moves_carries_it():
     assert {(b, y, side) for b, y, side, _ in found.bases} == {("ifrs17", YEAR, True)}
 
 
+def test_a_recorded_figure_read_in_an_earlier_report_is_on_the_old_standard():
+    records = {str(YEAR): {"insurance_liabilities": {"id": 1, "value": "5", "effect": None,
+                                                     "pdf_sha256": "old"}}}
+    g = Grid(stored("cash", [1, 2, 3, 4], EQUITY_FROM), printed=records, reports={"old": 2022},
+             kind=Kind("insurer", None, None, {}, None))
+    g.events = breaks.events_for("insurer", YEAR + 1)
+    found = blocks.recorded(g, "insurance_liabilities", YEAR, "none")
+    assert {(side, report) for _, _, side, report in found.bases} == {(False, "old")}
+
+
 def test_a_line_the_standard_does_not_move_is_not_touched():
     g = grid()
     assert g.crossed(2021, 2024, ["cash"]) is None and mean(g, "cash", 2022).value == D("1.5")
