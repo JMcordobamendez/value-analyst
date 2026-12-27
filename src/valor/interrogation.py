@@ -920,9 +920,10 @@ SHOWN_KIND = {"override": "clasificación de una partida de las cuentas",
               "printed_measures": "cifras del informe", "group_parts": "las partes"}
 # And what it is about, from the entry of the run: each part is said when the entry holds what it names.
 ABOUT = {"override": ("{line_of}", "{from} a {to}"),
-         "basis_reading": ("{event_name}", "desde el ejercicio {first_fiscal_year}"),
+         "basis_reading": ("{event_name}", "{name}", "desde el ejercicio {first_fiscal_year}"),
          "share_count": ("a fecha {as_of}",), "own_cash": ("ejercicio {fiscal_year}",)}
-SHOWN_EVENT = {"asc606": "ASC 606", "ifrs15": "NIIF 15", "ifrs9": "NIIF 9"}
+SHOWN_EVENT = {"asc606": "ASC 606", "ifrs15": "NIIF 15", "ifrs9": "NIIF 9",
+               "perimeter": "cambio de perímetro"}
 SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown in spec.groups}
 REMOVE_COMMAND = {"override": "valor override remove", "basis_reading": "valor basis-reading remove",
                   "share_count": "valor share-count remove", "own_cash": "valor own-cash <company> remove",

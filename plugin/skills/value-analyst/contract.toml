@@ -50,7 +50,7 @@ errors = ["override", "not_fetched", "usage", "ambiguous"]
 
 [commands.basis-reading]
 reads = ["id", "next"]
-errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
+errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "reading_wrong_kind", "reading_quote_name", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
 modules = ["readings.py", "citations.py"]
 
 [commands.share-count]

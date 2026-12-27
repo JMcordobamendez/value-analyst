@@ -12700,8 +12700,8 @@ note = "the PDF prints the English legend while check-pdf looks for the Spanish 
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = 'for r in readings if r.active and r.method == "modified_retrospective"]'
-new = 'for r in readings if r.active]'
+old = 'elif r.active and r.method == "modified_retrospective":'
+new = 'elif r.active:'
 tests = ["tests/test_basis_reading.py"]
 note = "a full retrospective adoption marks the averages M"
 
@@ -13447,8 +13447,8 @@ note = "a negated method phrase backs the reading"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = "    if not _filed_in_time(filed, first_fiscal_year):"
-new = "    if False:"
+old = '    elif not _filed_in_time(filed, first_fiscal_year):'
+new = '    elif False:'
 tests = ["tests/test_basis_reading.py"]
 note = "a filing of any year backs the reading"
 
@@ -13495,8 +13495,8 @@ note = "a reading without a section is stored"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = "events += [e for e in basis_events_of(readings) if e[\"id\"] not in known]"
-new = "events += basis_events_of(readings)"
+old = 'if e["id"] == PERIMETER or e["id"] not in known]'
+new = 'if True]'
 tests = ["tests/test_basis_reading.py"]
 note = "an event the tags showed is added twice"
 
@@ -13511,8 +13511,8 @@ note = "the line waits for 2018 whatever the reading says"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = "\" \".join(quote.split()), reason.strip(), stamp))"
-new = "quote, reason.strip(), stamp))"
+old = '" ".join(quote.split()), reason.strip(), stamp, name))'
+new = 'quote, reason.strip(), stamp, name))'
 tests = ["tests/test_basis_reading.py"]
 note = "the stored quotation keeps the filing line breaks"
 
@@ -16244,8 +16244,8 @@ note = "the IFRS 16 note on a table whose years are all on the new basis"
 [[mutation]]
 task = "p5-9"
 file = "src/valor/cli.py"
-old = '                              standard=company.accounting_standard or "us-gaap")'
-new = '                              standard="us-gaap")'
+old = '                              standard=company.accounting_standard or "us-gaap", name=args.name,'
+new = '                              standard="us-gaap", name=args.name,'
 tests = ["tests/test_basis_reading_ifrs.py"]
 note = "the command reads every company as a US GAAP filer"
 
@@ -42210,8 +42210,8 @@ note = "an SEC filer gets the section"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/store.py"
-old = "SCHEMA_V10, SCHEMA_V11, SCHEMA_V12]"
-new = "SCHEMA_V10, SCHEMA_V12]"
+old = 'SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]'
+new = 'SCHEMA_V10, SCHEMA_V12, SCHEMA_V13]'
 tests = ["tests/test_parts_record.py"]
 note = "no migration for the two tables"
 
@@ -47358,3 +47358,91 @@ old = 'SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown i
 new = 'SHOWN_GROUP = {group: shown for group, shown in kind_spec(None).groups}'
 tests = ["tests/test_interrogation_groups.py"]
 note = "the groups of a bank and of an insurer have no words"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'if not kind_spec(kind).takes_perimeter:'
+new = 'if False:'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a general company reads a change of perimeter"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'if e["id"] == PERIMETER or e["id"] not in known]'
+new = 'if e["id"] not in known]'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a merger the tags showed hides the one a person read"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/store.py"
+old = "CASE WHEN event = 'perimeter' THEN first_fiscal_year ELSE 0 END"
+new = 'first_fiscal_year'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a change of standard may be read once per year"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'return day >= date(first_fiscal_year, 6, 1)'
+new = 'return _filed_in_time(filed, first_fiscal_year)'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a merger of years before cannot be read in a later filing"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'out[PERIMETER] = perimeters'
+new = 'out[PERIMETER] = perimeters[-1]'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the run keeps one perimeter only"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'if not re.search(rf"(?<!\w){re.escape(normalise_for_match(name))}(?!\w)", normalise_for_match(quote)):'
+new = 'if normalise_for_match(name) not in normalise_for_match(quote):'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a short name is found inside another word"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'return row if self.other_name is None else {**row, "name": self.other_name}'
+new = 'return {**row, "name": self.other_name}'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the readings of a change of standard gain a key in the answers"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/cli.py"
+old = "kind=kinds.record_kind(kind.kind, kind.candidate))\n    except ReadingError"
+new = "kind=kind.kind)\n    except ReadingError"
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a candidate bank cannot record a change of perimeter"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/interrogation.py"
+old = '("{event_name}", "{name}", "desde el ejercicio {first_fiscal_year}")'
+new = '("{event_name}", "desde el ejercicio {first_fiscal_year}")'
+tests = ["tests/test_interrogation_printed.py"]
+note = "the question of a change of perimeter does not say of what company"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = '"lines": [], "cut": True,'
+new = '"lines": [], "cut": False,'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a merger that was read cuts nothing"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'if not name or method is not None:'
+new = 'if not name:'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a change of perimeter takes a method"
