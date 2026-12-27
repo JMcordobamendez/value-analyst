@@ -75,11 +75,46 @@ The `limite.financiera_cautiva` of the note says the same: `none` goes with `no_
 
 ## 5. Each part
 
-One command per part:
+One command per part, with `--method market|appraised|stated|book` and
+`--held consolidated|associate|financial|property`.
 
-    valor group-part <company> --name "<as the report calls it>" --fiscal-year <Y> \
-        --method market|appraised|stated|book --held consolidated|associate|financial|property \
-        --pdf <report.pdf> --page <N> --quote "<passage>" --reason "<why>" <the options below>
+`--scale <units|thousands|millions|billions>` is compulsory when the command has `--value`, `--carrying` or
+`--group-goodwill`.
+
+A listed stake that is not consolidated:
+
+    valor group-part <company> --name "<name>" --fiscal-year <Y> --method market --held associate \
+        --shares <N> --price <N> --carrying <N> --scale <units|thousands|millions|billions> \
+        --pdf <report.pdf> --page <N> --quote "<shares>" --quote "<price>" --quote "<carrying>" --reason "<why>"
+
+A consolidated subsidiary (below, «How it is held»):
+
+    valor group-part <company> --name "<subsidiary name>" --fiscal-year <Y> --method market \
+        --held consolidated --from <subsidiary> --issued <N> --price <N> --share <N> --group-goodwill <N> \
+        --scale <units|thousands|millions|billions> --pdf <report.pdf> --page <N> --quote "<issued>" \
+        --quote "<price>" --quote "<stake>" --quote "<goodwill>" --reason "<why>"
+
+A property with an appraisal:
+
+    valor group-part <company> --name "<property>" --fiscal-year <Y> --method appraised --held property \
+        --line <investment_property|plant|unknown> --value <N> --carrying <N> \
+        --scale <units|thousands|millions|billions> --definition "<passage>" --definition-page <N> \
+        --pdf <report.pdf> --page <N> --quote "<value>" --quote "<carrying>" --reason "<why>"
+
+A fair value of the audited accounts:
+
+    valor group-part <company> --name "<stake>" --fiscal-year <Y> --method stated --held financial \
+        --line <noncurrent|liquid|current|unknown> --value <N> --carrying <N> \
+        --scale <units|thousands|millions|billions> --definition "<passage>" --definition-page <N> \
+        --pdf <report.pdf> --page <N> --quote "<value>" --quote "<carrying>" --reason "<why>"
+
+A part with no value from outside, kept at its book value (it never changes the sum):
+
+    valor group-part <company> --name "<book name>" --fiscal-year <Y> --method book --held associate \
+        --carrying <N> --scale <units|thousands|millions|billions> --pdf <report.pdf> --page <N> \
+        --quote "<carrying>" --reason "<why>"
+
+With `--held financial` or `--held property`, `book` takes `--line` too.
 
 How it is valued:
 
@@ -90,10 +125,11 @@ How it is valued:
 - `--method appraised`: property valued by an independent appraiser.
 - `--method stated`: a fair value that the audited accounts give for that day, when there is no price for
   those same shares.
-- `--method book`: the name and `--carrying`, nothing else. It never changes the sum.
 - `appraised` and `stated` take `--value`, `--definition "<passage>"` and `--definition-page <N>`: a passage
   of five words or more that says who valued it and how, not the quotation of the figure.
 - Value in use of an impairment test and «strategic value» are not a value (`group_part_value_in_use`).
+- A header with two dates over one row: as for the price of section 4, quote the figure alone, add the header
+  that names the close in a second `--quote`, and say the column in `--reason`.
 
 Never record: a multiple, a discounted cash flow, a sum of the parts or a target of an analyst, a figure of
 the press, a target of management.
@@ -164,7 +200,9 @@ The answer of `valor group-part` when it refuses, and what to do:
 - `stale_data`: fetch the company again.
 - `usage`: the message says which option is missing or too many.
 
-To undo a part: `valor group-part <company> remove <id>`. The `id` is in the answer and in `group_parts`.
+To undo a part (the `id` is in the answer and in `group_parts`):
+
+    valor group-part <company> remove <id>
 
 ## 7. Debt and leases of each company
 
