@@ -47466,7 +47466,7 @@ note = "an opening balance is the year"
 task = "img-3"
 file = "src/valor/imagecheck.py"
 old = "r\"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\\w*\""
-new = "r\")\\b\""
+new = "r\"\""
 tests = ["tests/test_image_check.py"]
 note = "an opening balance in other words is the year"
 
@@ -47515,7 +47515,7 @@ task = "img-3"
 file = "src/valor/imagecheck.py"
 old = "| {int(y) if len(y) == 4 else 2000 + int(y) for _, y in MONTH_YEAR.findall(said)}\n"
 new = "\n"
-tests = ["tests/test_image_check.py"]
+tests = ["tests/test_image_dates.py"]
 note = "12/24 is no year"
 
 [[mutation]]

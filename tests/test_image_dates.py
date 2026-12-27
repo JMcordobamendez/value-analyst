@@ -502,6 +502,7 @@ def of(name):
         "FY99",
         "12 31 24",
         "12.31.24",
+        "12/05",
     ],
 )
 def test_a_year_written_short_in_any_way_is_a_year(written):
@@ -526,6 +527,8 @@ def test_a_year_written_short_in_any_way_is_a_year(written):
         "December 31, 2025",
         "31/12/2025",
         "31/12",
+        "2025-12-31",
+        "YE 31/12",
     ],
 )
 def test_the_year_asked_and_its_close_pass_however_they_are_written(written):

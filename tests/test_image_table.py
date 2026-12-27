@@ -475,6 +475,7 @@ def test_a_wide_stroke_drawn_over_a_picture_refuses_it(tmp_path, draw):
 
 @pytest.mark.parametrize("draw, before", [
     (stroke(1), False),  # a rule
+    (stroke(1.5), False),
     (stroke(20, stroke_opacity=0.2), False),  # a wide highlight one reads through
     (stroke(20), True),  # under the picture
     (stroke(6, (400, 441), (480, 441)), False),  # beside it
