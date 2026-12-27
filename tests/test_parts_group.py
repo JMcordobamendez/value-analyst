@@ -245,3 +245,55 @@ def test_a_treasury_of_zero_is_recorded_with_its_passage(store, tmp_path):
               quotes=[f"Shares issued {CLOSE} 80,000,000", f"Treasury shares held {CLOSE} 0",
                       f"Share price {CLOSE} 10.00"])
     assert row.value == Decimal(m(800)) and row.as_entry()["amounts"]["treasury"] == "0"
+
+
+# ---- 5. a price in another currency -----------------------------------------------------------
+
+
+def priced(store, tmp_path, *rows, currency=None, price="20.00", quotes=None):
+    pdf = make_pdf(tmp_path / "price.pdf", [page(
+        "Price", (NONE_LENDS, None), (f"Shares issued {CLOSE}", "80,000,000"), *rows)])
+    return add(store, pdf, own=True, name="Grupo", method="market", shares="80,000,000", price=price,
+               currency=currency,
+               quotes=[f"Shares issued {CLOSE} 80,000,000",
+                       *(quotes or [" ".join(x for x in r if x) for r in rows])])
+
+
+def refused_for_currency(store, tmp_path, *rows, **more):
+    with pytest.raises(parts.PartError) as caught:
+        priced(store, tmp_path, *rows, **more)
+    assert caught.value.code == "group_part_price_currency", str(caught.value)
+
+
+@pytest.mark.parametrize("label", [
+    f"Closing price in USD {CLOSE}", f"Closing price {CLOSE} US$", f"Closing price {CLOSE} $",
+    f"Closing price {CLOSE} £", f"Closing price {CLOSE} CHF", f"Closing price (GBP) {CLOSE}"])
+def test_a_price_in_another_currency_does_not_pass_as_euros(store, tmp_path, label):
+    refused_for_currency(store, tmp_path, (label, "20.00"))
+
+
+def test_a_mark_after_the_price_is_read(store, tmp_path):
+    refused_for_currency(store, tmp_path, (f"Closing price {CLOSE}", "20.00 USD"))
+
+
+def test_euros_elsewhere_on_the_page_do_not_save_a_price_in_dollars(store, tmp_path):
+    refused_for_currency(store, tmp_path, ("Dividend paid in EUR per share", "1.00"),
+                         (f"Closing price {CLOSE} US$", "20.00"),
+                         quotes=[f"Closing price {CLOSE} US$ 20.00"])
+
+
+def test_a_header_quoted_apart_says_the_currency_too(store, tmp_path):
+    header = f"Figures in USD {CLOSE}"
+    refused_for_currency(store, tmp_path, (header, None), ("Closing price of the share", "20.00"),
+                         quotes=[header, "Closing price of the share 20.00"])
+
+
+@pytest.mark.parametrize(("label", "figure", "currency"), [
+    (f"Closing price in USD {CLOSE}", "20.00", "USD"), (f"Closing price {CLOSE} US$", "20.00", "USD"),
+    (f"Closing price {CLOSE} $", "20.00", "HKD"), (f"Closing price {CLOSE} £", "20.00", "GBP"),
+    (f"Closing price {CLOSE} CHF", "20.00", "CHF"), (f"Closing price {CLOSE} €", "20.00", None),
+    (f"Closing price {CLOSE} EUR", "20.00 (USD 23.40)", None),
+    (f"Closing price {CLOSE} €", "20.00 (USD 23.40)", None),
+    (f"Closing price in EUR, not USD, {CLOSE}", "20.00", None)])
+def test_a_price_in_the_currency_of_the_record_is_taken(store, tmp_path, label, figure, currency):
+    priced(store, tmp_path, (label, figure), currency=currency)

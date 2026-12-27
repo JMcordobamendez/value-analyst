@@ -70,7 +70,8 @@ The `limite.financiera_cautiva` of the note says the same: `none` goes with `no_
 - A company with several classes of shares prints its market value: `--value <N>` instead of `--shares`,
   `--treasury` and `--price`.
 - A price in pence is `<N>@<page>:pence` with `--currency GBP`. A price or a `--value` in another currency
-  than the accounts takes `--currency <code>`.
+  than the accounts takes `--currency <code>`. A code or a symbol of another currency by the quoted price
+  («USD», «US$», «$», «£», «CHF») is refused (`group_part_price_currency`).
 
 ## 5. Each part
 
@@ -138,6 +139,8 @@ The answer of `valor group-part` when it refuses, and what to do:
 - `page_figure_not_quoted`, `page_quote_not_on_page`: copy the passage again from that page.
   `page_no_text_layer`: the page is a scan; leave the part out.
 - `group_part_date_not_close`: see section 4. The same rule holds for a value.
+- `group_part_price_currency`: the price is quoted in another currency than the record's. Give the
+  `--currency` of the price. The table converts it at the rate of the close.
 - `group_part_figures_disagree`: two printed figures do not agree. Read them again.
 - `group_part_shares_against_stake`: the shares over the shares issued are not the stake. One of the three
   is of another part.

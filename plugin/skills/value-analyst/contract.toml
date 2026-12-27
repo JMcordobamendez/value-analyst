@@ -76,7 +76,7 @@ errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_
           "group_part_pdf_of_another_company", "ambiguous", "not_fetched",
           "kind_undecided", "group_part_exists", "group_part_not_found", "group_part_year_not_stored",
           "group_part_currency", "group_part_date_not_close", "group_part_figures_disagree",
-          "group_part_value_in_use", "group_part_too_large", "page_unreadable", "page_no_text_layer",
+          "group_part_value_in_use", "group_part_too_large", "group_part_price_currency", "page_unreadable", "page_no_text_layer",
           "page_quote_not_on_page", "page_figure_not_quoted", "stale_data", "shares_under_two_names",
           "group_part_shares_against_stake", "group_part_from_not_stored", "group_part_from_other_date",
           "group_part_from_other_currency",

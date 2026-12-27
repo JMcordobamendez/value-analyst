@@ -78,6 +78,20 @@ SHORT_COUNT = 10_000_000
 # what follows, and what comes before, a price printed in pence. GBp is told from GBP by its small p
 _PENCE_AFTER = re.compile(r"\s*\(?(?:[pP](?!\w)|GBp(?!\w)|(?i:gbx|pence|penny)(?!\w))")
 _PENCE_BEFORE = re.compile(r"(?<!\w)(?:GBp|(?i:gbx|pence|penny)|[pP](?=\)))\)?\s*:?\s*$")
+# the codes and symbols a price may be quoted with, and the currencies each may be. A bare «$» is a
+# dollar or a peso, «¥» a yen or a yuan
+_DOLLARS = frozenset("USD CAD AUD HKD NZD SGD MXN ARS CLP COP".split())
+_YUAN = frozenset("CNY CNH".split())
+_SYMBOLS = {"US$": {"USD"}, "HK$": {"HKD"}, "CA$": {"CAD"}, "C$": {"CAD"}, "AU$": {"AUD"}, "A$": {"AUD"},
+            "NZ$": {"NZD"}, "S$": {"SGD"}, "R$": {"BRL"}, "$": _DOLLARS, "€": {"EUR"}, "£": {"GBP"},
+            "¥": {"JPY", *_YUAN}}
+_CODES = ("EUR USD GBP CHF SEK NOK DKK ISK JPY CNY CNH RMB HKD CAD AUD NZD SGD BRL MXN ARS CLP COP ZAR INR "
+          "KRW TWD PLN CZK HUF RON TRY ILS").split()
+_PREFIXED = "|".join(re.escape(s) for s in _SYMBOLS if s[0].isalpha())
+_MARK = (rf"(?:(?<![A-Za-z])(?:{_PREFIXED}|(?:{'|'.join(_CODES)})(?![A-Za-z]))|[$€£¥])")
+_A_MARK = re.compile(_MARK)
+_MARK_BEFORE = re.compile(rf"({_MARK})\)?\s*[:=]?\s*$")
+_MARK_AFTER = re.compile(rf"\s*\)?\s*\(?({_MARK})(?!\s*\d)")  # before a figure it is that one's
 VALUE_IN_USE = re.compile(r"(?i)\b(?:value[- ]in[- ]use|valor en uso|nutzungswert|valeur d'utilité|"
                           r"valore d'uso)\b")
 
@@ -248,6 +262,35 @@ def _factors(figures: Mapping[str, Part]) -> tuple[str, ...]:
     if all(r in figures for r in ("issued", "price", "share")):
         return ("issued", "price", "share")
     return ()
+
+
+def _is_of(mark: str, currency: str) -> bool:
+    return currency in _SYMBOLS.get(mark, _YUAN if mark in ("RMB", *_YUAN) else {mark})
+
+
+def _price_in_another_currency(figures: Mapping[str, Part], held: Mapping[int, Sequence[str]],
+                               marks: Mapping, currency: str) -> str | None:
+    """The code or symbol by the quoted price that is not of ``currency``, or ``None``. The mark beside the
+    figure decides; with none there, those of the quotation; and then those of the other quotations of its
+    page that print no figure, a header. A page that names another currency elsewhere says nothing.
+
+    Known limit: a currency named only in a passage that is not quoted is not seen."""
+    price = figures["price"]
+    beside_ours = False
+    for folded, start, end in _runs(price, held[price.page], marks[price.page]):
+        before, after = _MARK_BEFORE.search(folded, 0, start), _MARK_AFTER.match(folded, end)
+        beside = [m[1] for m in (before, after) if m]
+        found = beside or _A_MARK.findall(folded)
+        if found and not any(_is_of(mark, currency) for mark in found):
+            return found[0]
+        beside_ours = beside_ours or bool(beside)
+    if beside_ours:
+        return None
+    others = [p for p in figures.values() if p.page == price.page]
+    headers = [mark for quote in held[price.page]
+               if not any(any(_runs(p, [quote], marks[p.page])) for p in others)
+               for mark in _A_MARK.findall(fold(quote))]
+    return headers[0] if headers and not any(_is_of(mark, currency) for mark in headers) else None
 
 
 def agree(found: Decimal, figures: Mapping[str, Part], roles: Sequence[str], printed: str) -> bool:
@@ -1128,6 +1171,11 @@ def add_group_part(
                                                  marks[figures["price"].page])):
             raise _usage("the quotation prints the price in pence: --price <N>@<page>:pence, with "
                          "--currency GBP")
+        if price is not None and (other := _price_in_another_currency(figures, held_on, marks, currency)):
+            raise PartError("group_part_price_currency",
+                            f"the quotation of the price says {other!r} and the record is in {currency}: "
+                            "give --currency <code> of the price; if the mark is of another figure, quote "
+                            "the price with its own")
         if definition is not None:
             with _as_a_part():
                 _check_definition(definition, quotes, [p.figure for p in figures.values()])
