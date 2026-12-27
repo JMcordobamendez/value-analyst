@@ -54914,3 +54914,19 @@ old = '''if not _years_only([token for token, _ in row]))'''
 new = ''')'''
 tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
 note = 'a heading of years is no row of the table'
+
+[[mutation]]
+task = "bank-whole"
+file = "src/valor/pdf/register.py"
+old = '("" if lei else NO_LEI)'
+new = '""'
+tests = ["tests/test_bank_register.py"]
+note = "a refusal with no LEI does not say to try with it"
+
+[[mutation]]
+task = "bank-whole"
+file = "src/valor/pdf/register.py"
+old = '("" if lei else NO_LEI)'
+new = 'NO_LEI'
+tests = ["tests/test_bank_register.py"]
+note = "a refusal with the LEI says to try with it"

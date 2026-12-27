@@ -176,6 +176,8 @@ NOT_A_FILER = re.compile(r"(?:ejercicio|periodo|ano|gestion|cuentas|auditoria|so
 TAX_NUMBER = re.compile(r"(?<![^\W_])[A-HJNP-SUVW][-\s]?\d{8}(?![^\W_])")  # a Spanish company's NIF
 SHOWN = 4  # how many of the things found a refusal names
 CONTEXT = 160  # the letters of the line given with a block found
+# the first blocks of a real report are images, with no name: the tagged LEI says who files
+NO_LEI = ". If it is the report you asked for, try again with --lei and the LEI of the company"
 NOT_PRINTED = "bloque {}: no impreso"  # the one line of a page not asked for: page = block all the same
 
 
@@ -811,7 +813,7 @@ def _check_company(root: etree._Element, blocks: list[Block], lei: str | None, n
     raise RegisterError("register_wrong_company",
                         f"the page is not shown to be filed by the company asked (LEI {lei or 'not given'}; "
                         f"name {name or 'not given'}; tax number {tax_id or 'not given'}). It has "
-                        f"{'; '.join(says)}")
+                        f"{'; '.join(says)}" + ("" if lei else NO_LEI))
 
 
 def _tagged(element: etree._Element | None) -> date | None:

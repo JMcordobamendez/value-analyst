@@ -1246,3 +1246,16 @@ def test_a_line_of_a_drawing_across_a_figure_covers_it(tmp_path, stroke):
 ], ids=["starts-with-no-statement", "not-drawn-up", "see-elsewhere"])
 def test_a_dated_line_that_is_no_title_says_no_perimeter(tmp_path, line):
     assert asked(tmp_path, xhtml(ONE.format(GOOD), ONE.format(f"<div>{line}</div>"))).perimeter is None
+
+
+def test_a_refusal_with_no_lei_says_to_try_with_it(tmp_path):
+    """The first blocks of a real report are images: no name on the cover, the tagged LEI says who files."""
+    raw = said("Informe", "31 de diciembre de 2025", hidden=context(LEI, "2025-12-31"))
+    code, message = refused(tmp_path, raw, lei=None)
+    assert code == "register_wrong_company" and "try again with --lei" in message, message
+    assert asked(tmp_path, raw, lei=LEI).pages == 1
+
+
+def test_a_refusal_with_the_lei_does_not_say_to_try_with_it(tmp_path):
+    code, message = refused(tmp_path, said("Otro Banco, S.A.", "31 de diciembre de 2025"), lei=LEI)
+    assert code == "register_wrong_company" and "--lei" not in message, message
