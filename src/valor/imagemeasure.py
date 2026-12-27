@@ -286,7 +286,7 @@ def add_image_measure(
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     fresh = not target.exists()
     target.parent.mkdir(parents=True, exist_ok=True)
-    if fresh:
+    if fresh or target.read_bytes() != taken.png:  # a stored copy that was altered is put right
         part_file = target.with_suffix(".tmp")
         part_file.write_bytes(taken.png)
         os.replace(part_file, target)

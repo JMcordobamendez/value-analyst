@@ -374,3 +374,17 @@ def test_other_words_of_the_heading_that_one_reader_has_are_recorded_and_shown(w
     other = {**BALANCE.reading(), "title": "Proportionate balance sheet by scope, December 2025"}
     status, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE, two=other)))
     assert status == 0 and out["image"]["heading_differs"] == ["proportionate"], out
+
+
+@pytest.mark.parametrize("altered", [b"another picture", b""])
+def test_a_stored_picture_that_was_altered_is_written_again(world, tmp_path, altered):
+    env, pdf = world
+    folders = readers(tmp_path, env, pdf, 3, BALANCE)
+    status, out = run(env, *minority(pdf, folders))
+    assert status == 0, out
+    stored = Path(out["image"]["path"])
+    stored.write_bytes(altered)
+    assert run(env, "printed-measure", "MRL", "remove", str(out["id"]))[0] == 0
+    status, again = run(env, *minority(pdf, folders))
+    assert status == 0, again
+    assert hashlib.sha256(stored.read_bytes()).hexdigest() == again["image"]["png_sha256"]

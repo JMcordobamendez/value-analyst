@@ -40174,8 +40174,8 @@ note = "what was taken out is not said"
 [[mutation]]
 task = "reader-fix2"
 file = "src/valor/metrics/real_estate.py"
-old = "\"share\": str(taken / whole)}"
-new = "\"share\": str(whole / taken)}"
+old = "\"share\": str(taken / whole),"
+new = "\"share\": str(whole / taken),"
 tests = ["tests/test_price_discount.py"]
 note = "the share taken out is upside down"
 
@@ -49735,8 +49735,8 @@ note = "the notes of the picture are not shown"
 [[mutation]]
 task = "img-6"
 file = "src/valor/report.py"
-old = "high=high + (\" %\" if fraction else \"\"))"
-new = "high=high)"
+old = "high=high + (\" %\" if fraction else SCALE_NAMES"
+new = "high=high + (\"\" if fraction else SCALE_NAMES"
 tests = ["tests/test_report_image.py"]
 note = "the range of a yield has no unit"
 
@@ -49859,3 +49859,27 @@ old = "if said != (image[\"equations\"], image[\"range\"], image[\"notes\"]):"
 new = "if False:"
 tests = ["tests/test_image_recheck.py"]
 note = "a footnote edited by hand is delivered"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if fresh or target.read_bytes() != taken.png:"
+new = "if fresh:"
+tests = ["tests/test_image_measure.py"]
+note = "an altered picture stays in the data folder"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/metrics/real_estate.py"
+old = "**({\"image\": True} if recorded.get(\"image\") else {})}"
+new = "}"
+tests = ["tests/test_report_image.py"]
+note = "what is taken out of the property is not said to be read in a picture"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/report.py"
+old = "else SCALE_NAMES.get(image.get(\"scale\"), \"\")))"
+new = "else \"\"))"
+tests = ["tests/test_report_image.py"]
+note = "the range of a footnote has no scale"
