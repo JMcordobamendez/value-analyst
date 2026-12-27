@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import asdict, replace
 
@@ -217,3 +218,62 @@ def test_a_fetch_that_leaves_a_candidate_insurer_takes_its_pdf_figures_out(capsy
     assert code == 0, out  # not stale_data: the refused recheck is not asked for
     fetch("--kind", "general", "--kind-reason", "it does not")
     assert pdf_figures() > 0  # what was read of the PDF is still stored
+
+
+def pdf_figures(tmp_path, company=COMPANY) -> int:
+    store = store_of(tmp_path)
+    try:
+        return len(store.facts(company, source=Source.PDF))
+    finally:
+        store.close()
+
+
+def before_the_fix(monkeypatch, work):
+    """``work`` run while no label stops a report, as an insurer imported before them was stored."""
+    with monkeypatch.context() as patched:
+        patched.setattr(importer, "_INSURER_LABEL", re.compile("(?!)"))
+        return work()
+
+
+def test_a_recheck_reads_the_labels_of_the_stored_reports_and_takes_their_figures_out(capsys, tmp_path,
+                                                                                    monkeypatch):
+    shown = pages(on=3, label=LABEL, year=2023)
+    before_the_fix(monkeypatch, lambda: imported(capsys, tmp_path, 2023, pages=shown))
+    assert pdf_figures(tmp_path) > 0
+    code, out = run(capsys, tmp_path, "pdf-recheck", COMPANY)
+    assert (code, out.get("error")) == (1, "financial_company_not_by_pdf"), out
+    assert 'pdf-import ... --kind general --kind-reason' in out["message"]
+    assert pdf_figures(tmp_path) == 0
+    code, out = run(capsys, tmp_path, "accounts", COMPANY)
+    assert code == 0, out  # not stale_data: a recheck would only be refused again
+    imported(capsys, tmp_path, 2023, "--kind", "general", "--kind-reason", WHY, pages=shown)
+    assert pdf_figures(tmp_path) > 0
+
+
+def test_a_clean_report_does_not_join_a_stored_one_of_an_insurer(capsys, tmp_path, monkeypatch):
+    shown = pages(on=3, label=LABEL, year=2023)
+    before_the_fix(monkeypatch, lambda: imported(capsys, tmp_path, 2023, pages=shown))
+    refused(capsys, tmp_path, report(tmp_path, 2024))
+
+
+def test_a_fetch_takes_out_the_figures_of_a_stored_report_of_an_insurer(capsys, tmp_path, esef_env,  # noqa: F811
+                                                                       monkeypatch):
+    def fetch(*more):
+        code, out = run(capsys, tmp_path, "fetch", ESEF_ISIN, "--years", "3", *more, **esef_env)
+        assert code == 0, out
+        return out
+
+    fetch()
+    shown = pages(on=3, label=LABEL, year=2021)
+    path = report(tmp_path, 2021, company={"isin": ESEF_ISIN, "country": "ES"}, pages=shown)
+    code, out = before_the_fix(monkeypatch,
+                               lambda: run(capsys, tmp_path, "pdf-import", LEI, str(path), **esef_env))
+    assert code == 0 and pdf_figures(tmp_path, f"lei:{LEI}") > 0, out
+    said = fetch()["pdf"]
+    assert said["error"] == "financial_company_not_by_pdf" and "pdf-recheck" not in said["next"]
+    assert "--kind general" in said["why"]
+    assert pdf_figures(tmp_path, f"lei:{LEI}") == 0
+    code, out = run(capsys, tmp_path, "accounts", LEI, **esef_env)
+    assert code == 0, out
+    fetch("--kind", "general", "--kind-reason", WHY)
+    assert pdf_figures(tmp_path, f"lei:{LEI}") > 0

@@ -47226,8 +47226,8 @@ note = "an insurer is never imported from a PDF (A)"
 [[mutation]]
 task = "ins-4"
 file = "src/valor/pdf/importer.py"
-old = "        raise _financial_refusal(company)\n    if realestate"
-new = "        pass\n    if realestate"
+old = "        raise _financial_refusal(company)\n    if not realestate"
+new = "        pass\n    if not realestate"
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "a stored financial company is refused before anything is kept (A)"
 
@@ -48021,3 +48021,35 @@ old = '    "provisiones técnicas", "technical provisions", "liabilities for ins
 new = ''
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "the old names of the line"
+
+[[mutation]]
+task = "ins-rr-f"
+file = "src/valor/pdf/importer.py"
+old = "    _refuse_stored(company, folder, reports, choice)\n"
+new = "    pass\n"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a recheck reads the labels of the stored reports"
+
+[[mutation]]
+task = "ins-rr-f"
+file = "src/valor/pdf/importer.py"
+old = "        _refuse_stored(company, pdf_dir(ctx), store.pdf_reports(company.company_id), choice)"
+new = "        pass"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a clean report does not join a refused one, not even as a copy"
+
+[[mutation]]
+task = "ins-rr-f"
+file = "src/valor/pdf/importer.py"
+old = "            _take_out(ctx, company)\n        raise"
+new = "            pass\n        raise"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a refused recheck takes the figures out"
+
+[[mutation]]
+task = "ins-rr-f"
+file = "src/valor/pdf/importer.py"
+old = "        _take_out(ctx, company)\n        box[\"pdf\"]"
+new = "        pass\n        box[\"pdf\"]"
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a fetch takes the figures of a refused report out"
