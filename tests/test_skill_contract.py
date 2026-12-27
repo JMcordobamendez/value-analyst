@@ -653,6 +653,9 @@ def test_the_skill_teaches_the_sum_of_the_parts():
     assert set().union(*parts.LINES.values()) <= set(CONTRACT["vocabulary"]["parts"])
     interrogation = (SKILL / "references" / "interrogation.md").read_text(encoding="utf-8")
     assert "`judgements.group_parts`" in interrogation
+    removal = " ".join(interrogation.split())
+    assert "`valor group-part <company> remove <id>`" in removal and "`group_part_not_removed`" in removal
+    assert "consolidated subsidiary" in removal
     # the engine takes a total or a value of the share worked out in words: the skill forbids both
     writing = " ".join((SKILL / "references" / "writing.md").read_text(encoding="utf-8").split())
     assert "«la empresa valdría 1.800 millones»" in writing
