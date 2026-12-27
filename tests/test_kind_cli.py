@@ -99,7 +99,8 @@ def test_a_bank_stays_out_of_scope_with_and_without_the_kind(capsys, tmp_path, o
 @pytest.mark.parametrize("kind", ["bank", "insurer"])
 def test_an_open_financial_kind_is_stored_as_a_candidate_and_kept(capsys, tmp_path, monkeypatch, kind):
     monkeypatch.setattr(kinds, "NOT_READY", frozenset())
-    monkeypatch.delitem(cli.KIND_CHECKS, kind, raising=False)  # as a kind with no check of its own
+    for written in list(cli.KIND_CHECKS):  # first as a kind whose check is not written
+        monkeypatch.delitem(cli.KIND_CHECKS, written)
     property_company(tmp_path, owned=5, inventories=0)
     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 12: it lends")
     assert code == 0, out
