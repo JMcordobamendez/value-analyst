@@ -207,7 +207,8 @@ class Grid:
                  possible_adjustments: Mapping[str, Sequence[Mapping[str, str]]] | None = None,
                  kind: Kind | None = None, printed: Printed | None = None,
                  raw: Mapping[str, Mapping[str, str]] | None = None, conditions: Collection[str] = (),
-                 reports: Mapping[str, int] | None = None):
+                 reports: Mapping[str, int] | None = None,
+                 insurance: Mapping[str, Mapping[str, str | None]] | None = None):
         annual = [f for f in facts if Flag.INTERIM not in f.flags]
         self._facts: dict[tuple[str, int], Fact] = {}
         for f in annual:
@@ -221,6 +222,8 @@ class Grid:
         self._printed = {int(year): entries for year, entries in (printed or {}).items()}
         # ``company.detail["real_estate"]``: year -> concept -> figure, tags no chart line holds
         self.raw = {int(year): figures for year, figures in (raw or {}).items()}
+        # ``company.detail["insurance"]``: year -> concept -> figure; None: two figures that differ
+        self.insurance = {int(year): figures for year, figures in (insurance or {}).items()}
         # fiscal year -> the concepts of its filings no line reads whose name may be an adjustment (A1)
         self._possible = {int(year): [dict(e) for e in entries]
                           for year, entries in (possible_adjustments or {}).items()}

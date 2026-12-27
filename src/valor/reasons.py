@@ -375,6 +375,9 @@ FAMILIES: tuple[Family, ...] = (
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
+    # ---- an insurer (metrics/insurer.py)
+    _gap("insurer_with_bank", "un banco que además asegura no se analiza como aseguradora"),
+    _gap("insurer_mixed", "los pasivos por seguro no llegan a la mitad del pasivo: empresa mixta"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",
          "falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay",

@@ -131,9 +131,10 @@ def test_a_bank_the_tags_show_is_kept_as_a_candidate_when_a_person_names_it_one(
     assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
     code, out = run(capsys, tmp_path, "fetch", LEI)  # the answer kept lets it in again
     assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
-    for options in (("--kind", "insurer", "--kind-reason", "r"), ("--kind", "auto")):
-        code, out = run(capsys, tmp_path, "fetch", LEI, *options)
-        assert code == 3 and out["error"] == "out_of_scope", out
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "insurer", "--kind-reason", "r")
+    assert code == 1 and (out["error"], out["reason"]) == ("kind_refused", "insurer_with_bank"), out
+    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "auto")
+    assert code == 3 and out["error"] == "out_of_scope", out
     assert stored_kind(tmp_path)["candidate"] == {"kind": "bank"}
 
 

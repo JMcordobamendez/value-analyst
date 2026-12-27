@@ -32,6 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from valor import insurer as filed
 from valor import kinds, realestate, stakes
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
@@ -211,6 +212,10 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
     asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)
     financial = financial_kind(latest)
     if financial is not None and financial[0] != asked:
+        if asked in kinds.SPECS and kinds.SPECS[asked].insurance:  # the filing says bank: it does both
+            raise realestate.KindError(
+                "kind_refused", f"{name or lei} is a bank ({financial[1]}): a company that does both is not "
+                "analysed as an insurer", reason="insurer_with_bank")
         raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
                          "and insurers are out of scope in phase 1")
     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
@@ -245,7 +250,11 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     reports_read = [chosen[end].report for end in window]
     # decided from the plain facts: only a property company reads the restated balances
     restates = kinds.spec(kind.kind).restates
-    raw = restated.merged(reports_read) if restates else [f for r in reports_read for f in r.facts]
+    insurer = kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).insurance
+    if insurer:  # one basis per year, and a total of liabilities that adds up (spec of insurers, B and F)
+        raw = filed.fit_liabilities(filed.clean(reports_read))
+    else:
+        raw = restated.merged(reports_read) if restates else [f for r in reports_read for f in r.facts]
     evidence: dict[str, dict[str, Any]] = {}
     documents = 0
     combined: dict[str, tuple[set[tuple[str, int]], int]] = {}  # filing -> its combined years, phrases unread
@@ -361,7 +370,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
-                       "financial": False},
+                       "financial": insurer},
+            **({"insurance": filed.tagged(raw, result.currency)} if insurer else {}),
             **({"sources": kept} if kept else {}),
             **({"kind": kind.as_dict()} if said else {}),
             **({"real_estate": restated.signs(reports_read, result.currency) if restates

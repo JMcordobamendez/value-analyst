@@ -70,11 +70,13 @@ class Choice:
 
 
 class KindError(Exception):
-    """An answer that cannot be taken: ``code`` is ``usage``, ``kind_refused`` or ``kind_not_ready``."""
+    """An answer that cannot be taken: ``code`` is ``usage``, ``kind_refused`` or ``kind_not_ready``.
+    ``extra`` goes to the error as it is: the ``reason`` of a refusal."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, **extra: str):
         super().__init__(message)
         self.code = code
+        self.extra = extra
 
 
 def choose(kind: str | None, also: str | None, reason: str | None) -> Choice | None:

@@ -47909,3 +47909,51 @@ old = '"group": group_of(definition, kind), "label_es"'
 new = '"group": definition.group, "label_es"'
 tests = ["tests/test_printed_shared.py"]
 note = "the run files a record under the group of a general company"
+
+[[mutation]]
+task = "ins-2"
+file = "src/valor/esef/pipeline.py"
+old = 'if asked in kinds.SPECS and kinds.SPECS[asked].insurance:'
+new = 'if False:'
+tests = ["tests/test_insurer_fetch.py"]
+note = "a bank asked as an insurer is insurer_with_bank (A)"
+
+[[mutation]]
+task = "ins-2"
+file = "src/valor/esef/pipeline.py"
+old = 'raw = filed.fit_liabilities(filed.clean(reports_read))'
+new = 'raw = filed.clean(reports_read)'
+tests = ["tests/test_insurer_fetch.py"]
+note = "the total of liabilities of an insurer is checked (B)"
+
+[[mutation]]
+task = "ins-2"
+file = "src/valor/esef/pipeline.py"
+old = '"financial": insurer},'
+new = '"financial": False},'
+tests = ["tests/test_insurer_fetch.py"]
+note = "a candidate insurer is stored as financial"
+
+[[mutation]]
+task = "ins-2"
+file = "src/valor/esef/pipeline.py"
+old = '**({"insurance": filed.tagged(raw, result.currency)} if insurer else {}),'
+new = ''
+tests = ["tests/test_insurer_fetch.py"]
+note = "the fetch keeps the insurance figures"
+
+[[mutation]]
+task = "ins-2"
+file = "src/valor/cli.py"
+old = '**getattr(exc, "extra", {}))'
+new = '**{})'
+tests = ["tests/test_insurer_fetch.py"]
+note = "the reason of a refusal reaches the error"
+
+[[mutation]]
+task = "ins-2"
+file = "src/valor/calc.py"
+old = 'for year, figures in (insurance or {}).items()}'
+new = 'for year, figures in {}.items()}'
+tests = ["tests/test_insurer_fetch.py"]
+note = "a grid keeps the insurance figures it is given"
