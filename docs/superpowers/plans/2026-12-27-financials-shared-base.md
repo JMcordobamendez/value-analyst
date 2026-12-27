@@ -9,7 +9,8 @@ auditors, the accounting breaks and the reading of a change of perimeter) withou
 
 **Spec:** `docs/superpowers/specs/2026-12-26-banks-design.md` (sections «Phases», «Shared with insurers», B, F, G;
 it rules on the shared base) and `docs/superpowers/specs/2026-12-26-insurers-design.md` of `feat/insurers` (what
-it asks of the base: B, F, G). Not in this plan: the check that accepts a bank or an insurer, their measures of
+it asks of the base: B, F, G). On the intangibles this plan follows the ruling of its review (ruling 6), not the
+letter of either. Not in this plan: the check that accepts a bank or an insurer, their measures of
 their own, their blocks, first pages, tables, rule-out tables, skill text, templates and auditors.
 
 **Architecture:** `valor/kinds.py` is one table with a row per kind of company; every place that asked
@@ -37,8 +38,13 @@ Each is decided in this plan the prudent way; say otherwise before the task name
 5. **`shares_outstanding` accepts one printed figure too** (`--value`), when the report prints the number
    outstanding, besides the two parts. «With both pages» is read as: when it is worked out from two figures
    (Task 9).
-6. **Neither goodwill nor other intangibles tagged is a gap** (`intangibles_not_read`), not two zeros: a filer that
-   tags neither is more likely unread than without intangibles. One of the two untagged counts as zero (Task 8).
+6. **Intangibles** (ruled by the controller at the review, for both kinds). The base reads
+   `ifrs-full:IntangibleAssetsAndGoodwill` as a raw sign of the balance sheet, not as a line of the chart, so
+   `accounts` changes for nobody. Total tagged: it is what is taken off, and tagged parts that add up to more are a
+   gap. No total: the two lines, or the one tagged, with a note. Nothing tagged: `intangibles_not_read`. A line in
+   conflict or not read is never a zero (Task 8). **This supersedes section B of the insurers' spec**, which made
+   the tangible book of Revo and Alm. Brand a gap only because the engine did not read that total. The comparison
+   of the parts with the total has no tolerance: a difference of rounding is a gap too.
 7. **A break applies once a stored year is reported on the new basis** (`adopted_year`), not only by its first
    comparable year: otherwise a series wholly on the old standard would be cut at 2026 for IFRS 18 before any 2027
    report exists (Task 11).
@@ -60,46 +66,56 @@ Each is decided in this plan the prudent way; say otherwise before the task name
     that the session names one by one»), and the insurers count 23 records for Línea Directa with three of them
     naming 2025 and 2024. The store, the removal and the «one record per year» rule are all by year, so here the
     same passage is recorded once per year: 26 records, the same figures and the same passages (Task 6).
+15. **The figure of Renta 4 in the tests of the intangibles** (146.5) is read as its tangible equity; its parts in
+    the test are made up to give it. The review gives that figure alone and neither spec breaks it down. The same
+    test derives the intangibles of Línea Directa (54,366 thousand) from its printed tangible book per share
+    (0.322 €) and its shares (Task 8).
+16. **A bank the tags show** is let in only by `--kind` of the same kind, now or kept from an earlier fetch. Any
+    other answer, `auto` included, stays `out_of_scope` and leaves the store as it was (Task 3).
+17. **The window of a perimeter reading** is any filing filed from June of its first year on, with no upper bound,
+    under the code `reading_filing_year` with its own words (Task 12).
+18. **Shares in parts** ask for one figure without a place and at least one `/treasury` only in a measure of shares
+    that has that place (today `shares_outstanding`) (Task 5).
+19. **A signed part quoted with both signs** is refused with the code the sign already has,
+    `printed_measure_negative` (Task 5).
+20. **The total of the intangibles is kept for banks and insurers alone**, candidates included, zeros too, at every
+    close that has figures: the detail of every company of today does not change. A company stored as a candidate
+    before Task 8 holds none until it is fetched again (Task 8).
 
 ## Before the first task
 
 This plan was written and tried on a trial merge of `main` `6a67169`, `feat/sotp` `c497277` and `feat/ffo`
-`1a2762a` into `feat/banks` (`f147357`). Line numbers are those of that tree. Every edit is given as a diff
-against it: if a hunk no longer applies because a branch moved on, apply the change by hand and keep the meaning.
+`1a2762a` into `feat/banks` (`f147357`). Line numbers are those of that tree, and every edit is given as a diff
+against it. **Both branches kept moving afterwards** (against `109ddd6` and `5c94a41` there are eight files in
+conflict), so no list of conflicts here would be complete.
 
-- [ ] `feat/sotp` and `feat/ffo` are merged into `main`, and `main` into `feat/banks`.
-- [ ] The merge has five conflicts. Resolve them so:
-  - `src/valor/reasons.py`: both blocks of notes stay.
-  - `tests/test_printed.py`: the count is **34** (each branch says its own), and both branches' ids are listed.
-  - `tests/test_chart_closure.py`, `"inventories"`: the side of `feat/ffo` (`("metric", ())`).
-  - `plugin/skills/value-analyst/contract.toml`, `[vocabulary] real_estate`: the union of both lists.
-  - `tools/mutations.toml`: append-only, both blocks stay; check that each block kept its own `[[mutation]]` line.
-- [ ] **A conflict git does not see:** `feat/sotp` renamed `reasons._percent` to `percent_of_share`, and
-  `feat/ffo` adds a new call of `_percent`. Merged, it is a `NameError` that only `ruff` or the path of that
-  reason shows. `.venv/bin/ruff check src tests` names the line (`F821`): write `percent_of_share` there.
+- [ ] `feat/sotp` and `feat/ffo` are merged into `main`.
+- [ ] Whoever starts merges `main` into `feat/banks` and resolves. Then each diff of this plan is applied **by its
+  meaning**, not by its line numbers: a hunk that no longer applies is written by hand.
+- [ ] **What git does not see.** Check each of these after the merge:
+  - `feat/sotp` renamed `reasons._percent` to `percent_of_share` and `feat/ffo` adds a new call of `_percent`.
+    Merged, it is a `NameError` that only `ruff` or the path of that reason shows: `.venv/bin/ruff check src tests`
+    names the line (`F821`).
+  - `tests/test_recorded_debt.py` lists the modules that may name `lt_debt` and `st_debt`, and `metrics/parts.py`
+    of `feat/sotp` names both. If it is still not listed, add
+    `"metrics/parts.py": "the debt of a subsidiary of the sum of the parts"` to `NAMES_TAGGED_DEBT`.
+  - The counts: the catalogue had **34** measures and the store ended at **SCHEMA_V11** (`group_part`). If either
+    moved, redo the count of Task 9 and renumber V12 and V13.
+  - `cmd_report_tables` in `cli.py`: the parts add `group_parts` to the documents and to the run. Keep them, with
+    `every` and `record_kind` of Task 2 and Task 7 instead of `kind.kind != GENERAL` in `printed`.
+  - `tools/mutations.toml` is append-only: both blocks stay, and each keeps its own `[[mutation]]` line.
+  - A new question of a kind added by either branch: the scanner of Task 2 names it.
 - [ ] What the tasks assume of the two branches: `metrics/parts.py` asks nothing about the kind (since
-  `b6012df`); `printed.py` has `at_most` (SCHEMA_V10); the store ends at **SCHEMA_V11** (`group_part`); the
-  catalogue has **34** measures; `hybrid_coupon` is a measure with an effect, read by `metrics/ffo.py`;
-  `report.py` has `HOLDING_AS_GENERAL`. If `feat/sotp`'s later tasks added a migration, renumber V12 and V13; if
-  they added a measure or a question of a kind, redo the counts of Task 9 and run Task 2's scanner first.
-- [ ] **Both branches kept moving while this was written** (`feat/sotp` reached `db3b98c`, `feat/ffo` `c24ab02`).
-  A trial merge of each on top of the finished tasks conflicts only as follows, besides what the two branches
-  conflict in between themselves: `cmd_report_tables` in `cli.py` (the parts add `group_parts` to the documents
-  and to the run: keep them, with `every` and `record_kind` of Task 2 and Task 7 instead of `kind.kind !=
-  GENERAL` in `printed`), and `contract.toml` (keep both lists). Neither added a migration, a measure or a
-  qualifier up to those commits.
-- [ ] **A test that the two branches break on their own:** `tests/test_recorded_debt.py` lists the modules that
-  may name `lt_debt` and `st_debt`, and `metrics/parts.py` of `feat/sotp` names both without being listed. If it
-  is still so after the merge, add `"metrics/parts.py": "the debt of a subsidiary of the sum of the parts"` to
-  `NAMES_TAGGED_DEBT` in that merge.
-- [ ] `.venv/bin/python -m pytest -q` is green on the merged branch before Task 1.
+  `b6012df`); `printed.py` has `at_most`; `hybrid_coupon` is a measure with an effect, read by `metrics/ffo.py`;
+  `report.py` has `HOLDING_AS_GENERAL`.
+- [ ] `.venv/bin/python -m pytest -q` is green on the merged branch before Task 0.
 
 ## Global constraints
 
 - TDD: the failing test first, seen failing for the stated reason.
 - Every task closes with its own test files (the `Run:` line) and `.venv/bin/ruff check src tests`, not with the
-  whole suite. The controller runs the whole suite after Task 4, Task 9 and Task 12, in the background (30 to 60
-  minutes):
+  whole suite. The controller runs the whole suite in the background (30 to 60 minutes) when the lanes of «Order»
+  are joined: after Task 4 and Task 7 are both in, after Task 9 and after Task 12:
   `VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 VALOR_REQUIRE_PDF_GOLDEN=1 PYTHONPATH=$PWD/src .venv/bin/python -m pytest -q --basetemp=$HOME/.cache/fin-test-all`.
   No golden file is edited by hand.
 - **Phase 1 changes no company.** The report of every company of today is the same **byte for byte**
@@ -147,6 +163,7 @@ developer, bank and insurer. After Task 2 (Task 10 for the groups) each answer i
 | `esef/pipeline.py:238` | are the restated figures read | no | yes | yes | no | no | `restates` |
 | `cli.py:917`, `parts.py:750` | can it have parts | yes | no | no | no | no | `has_parts` |
 | `cli.py:2202` | can `pdf-import --kind` say it | yes | no | no | no | no | `by_pdf` |
+| `esef/pipeline._store_run` (new, Task 8) | is the tagged total of the intangibles kept | no | no | no | yes | yes | `intangibles_total` |
 | `compare.py:113` | is it compared | yes | no | no | no | no | `comparable` |
 | `sharecount.py:592` | are its recorded diluted shares a base | no | yes | yes | no | no | `diluted_shares` |
 | `judgements.py:51` `BUSINESS_KEYS` | which judgements the note owes | none | three | three | none yet | none yet | `judgement_keys` |
@@ -157,15 +174,153 @@ developer, bank and insurer. After Task 2 (Task 10 for the groups) each answer i
 Not moved, because they ask about the property kinds themselves or about the answer a person types:
 `realestate.py:88`, `:95`, `:96`, `:101`, `:148`, `:152`, `:175`, `:179` (the rule of the property kinds and of
 `--kind`); `metrics/ffo.py:122` and `metrics/real_estate.py:377` (a pure property owner with no second business:
-the two comparisons the scanner allows); `esef/pipeline.py:212` (two kinds against each other);
+the two comparisons the scanner allows); `esef/pipeline.py:212` and, from Task 3, the refusal by tags of
+`fetch_esef` (two kinds against each other);
 `esef/scope.py:74` (which kind of financial the tags show).
 
 ## Order
 
-In series, in the worktree of `feat/banks`, one task at a time and in the order of its number: 1 to 4 the kinds,
-5 to 9 the recorded figures and the formulas, 10 the auditors, 11 and 12 the breaks. The bank and the insurer
-plans start after Task 12 and are then independent of each other except in `printed_measures.toml`, `kinds.py`,
-`reasons.py`, `contract.toml` and `mutations.toml`, where both only add.
+Task 0 first, then Task 1 and Task 2, one at a time. From there four lanes, each in series, that may run at the
+same time (one implementer each, its own worktree branched from Task 2):
+
+| Lane | Tasks | Starts after |
+|---|---|---|
+| A, recorded figures | 5, then 6, then 7 | Task 2 |
+| B, the candidate | 3, then 4 | Task 2 |
+| C, formulas and breaks (same implementer: both add to `reasons.py` and `tests/test_reasons.py`) | 8, then 11 | Task 2 |
+| D, the auditors | 10 | Task 2 |
+| Join 1 | 9 | Task 8, and Task 7 (it uses `absent`, the places and the qualifiers) |
+| Join 2 | 12 | Task 7 (`SCHEMA_V13` after `SCHEMA_V12`), Task 11, and Task 10 merged |
+
+The bank and the insurer plans start after Task 12 and are then independent of each other except in
+`printed_measures.toml`, `kinds.py`, `reasons.py`, `contract.toml` and `mutations.toml`, where both only add.
+
+**Where lanes meet in one file.** Resolve every one of these by keeping both sides.
+
+| Task | `src/valor/cli.py` | `src/valor/reasons.py` |
+|---|---|---|
+| 0, 1 | none | none |
+| 2 | imports; `cmd_gaps`; `cmd_report_tables` (two places); `cmd_pdf_import` | imports; `KIND_NAMES_ES` |
+| 3 | `cmd_report_tables` (the `kind_candidate_sentence` line) | imports; `kind_candidate_sentence` |
+| 4 | imports; `KIND_CHECKS` and `_figures` after `_analysable`; `cmd_metrics`; `cmd_latest`; `_peers`; `cmd_compare`; `cmd_graham`; `cmd_report_tables` (`_entry`) | `kind_pending_sentence` |
+| 5 | none | none |
+| 6 | `PRINTED_OPTIONS`; `build_parser` (`printed-measure`) | none |
+| 7 | the import list of `printed`; `cmd_printed_measure`; `build_parser` (`printed-measure`) | none |
+| 8 | none | `FAMILIES` (under «tangible book value and payout»); `DERIVED_NAMES_ES` |
+| 9 | the import of `printed`; `_kind_judgement` and `_measure_judgement`; `cmd_report_tables` | `FAMILIES` (the note of the dividends) |
+| 10 | none | none |
+| 11 | none | `FAMILIES` (the breaks) |
+| 12 | imports; `BASIS_READING_USAGE`; `cmd_basis_reading`; `build_parser` (`basis-reading`); the `readings` of `cmd_report_tables` | none |
+
+Tried on top of Task 2: the lanes apply, and pass their own tests, without the other lanes. One hunk conflicts,
+`SUPPORTERS` in `tests/test_chart_closure.py`, which Task 9 (`printed.py`) and Task 11 (`breaks.py`) both extend,
+and lane C written before Task 9 meets it alone: **keep both names and both comments**. For the same reason the
+test of Task 11 counts `insurance_liabilities` as known before Task 9 brings it into the catalogue.
+
+Other files two lanes touch: `kinds.py` (Task 3 adds `LATER_INSURERS`, Task 8 a field), `esef/pipeline.py` (Task 3
+the top of `fetch_esef`, Task 8 `_store_run`), `interrogation.py` (Task 10 `SHOWN_GROUP`, Task 12 the next line,
+`SHOWN_EVENT`), `contract.toml` (4, 7, 12), `store.py` and `tests/test_store.py` (7, 12) and `mutations.toml` (all).
+
+## Task 0: Freeze the report of a property owner and of a developer
+
+`tools/report_baseline.py` pins the report of the companies of the ESEF fixtures the engine
+accepts, and none of them is a property company: Task 2 moves the rules of the two property kinds and nothing
+would tell. MERLIN (a property owner) and INSUR (a developer with a second business, which asks `fetch --kind`)
+enter the frozen companies, with the answers the real estate tests give. **This task runs before any other**: what
+it writes is the report as `main` prints it.
+
+**Assumes:** of `feat/sotp` and `feat/ffo`, whatever they print for these two companies is what is frozen, so it
+runs after they are merged. The digests in `tests/golden/report_baseline.json` are written by the tool, never by
+hand.
+
+**Files:**
+
+- Modify: `tools/report_baseline.py`
+- Test: `tests/test_report_baseline.py` (no new test)
+- Written by the tool: `tests/golden/report_baseline.json`
+- Modify: `tools/mutations.toml`
+
+**Interfaces:**
+
+- Consumes: the fixtures `tests/fixtures/esef/MERLIN` and `INSUR`.
+- Produces: `report_baseline.INSUR_KIND`; `COMPANIES["MERLIN"]` and `["INSUR"]`.
+
+- [ ] **Step 1: the failing test is there**
+
+`tests/test_report_baseline.py` pins every company of `COMPANIES`: entering the two there is what makes it fail. Make the edit of step 3 first.
+
+- [ ] **Step 2: see them fail**
+
+Run: `$T tests/test_report_baseline.py`
+
+Expected: FAIL: `KeyError` for `MERLIN` and `INSUR`, and the test of every frozen company.
+
+- [ ] **Step 3: implement**
+
+Modify `tools/report_baseline.py`:
+
+```diff
+@@ -59,6 +59,9 @@ class Frozen(NamedTuple):
+     own_cash: tuple[int, int] | None = None  # fiscal year, amount
+ 
+ 
++# the answer the developer needs before any table is written
++INSUR_KIND = ("--kind", "developer", "--also", "property_owner", "--kind-reason", "baseline")
++
+ COMPANIES: dict[str, Frozen] = {
+     "AAPL": Frozen("AAPL", "AAPL", "USD", "250"),
+     "KO": Frozen("KO", "KO", "USD", "70"),
+@@ -77,6 +80,10 @@ COMPANIES: dict[str, Frozen] = {
+                      overrides=(("plx:ValueInCirculationAndRelatedPayables", "client_funds_obligations"),
+                                 ("plx:RestrictedCashRelatedToTheFloat", "client_funds_assets")),
+                      own_cash=(2026, 548_000_000)),
++    "MERLIN": Frozen("esef/MERLIN", "959800L8KD863DP30X04", "EUR", "12",
++                     shares=(563_724_899, "2025-12-31")),
++    "INSUR": Frozen("esef/INSUR", "959800WGUAJ7RBWZRY77", "EUR", "10", INSUR_KIND,
++                    shares=(18_669_031, "2025-12-31")),
+ }
+ 
+ 
+```
+
+Then write the digests of the two, from the code as it is:
+
+```bash
+.venv/bin/python tools/report_baseline.py --write MERLIN INSUR
+git diff --stat  # the tool and tests/golden/report_baseline.json, and nothing under src/
+```
+
+- [ ] **Step 4: see them pass**
+
+Run: `$T tests/test_report_baseline.py && .venv/bin/ruff check src tests`
+
+Expected: PASS, `All checks passed!`.
+
+- [ ] **Step 5: seed the bugs**
+
+Append to `tools/mutations.toml`:
+
+```toml
+[[mutation]]
+task = "fin-0"
+file = "src/valor/report.py"
+old = 'Inmuebles y su deuda'
+new = 'Inmuebles y deuda'
+tests = ["tests/test_report_baseline.py"]
+note = "the report of a property company moves and nothing says so"
+```
+
+Run: `.venv/bin/python tools/mutate.py --task fin-0`
+
+Expected: every row `KILLED` (the report of both moves).
+
+- [ ] **Step 6: commit**
+
+```bash
+git add tests/golden/report_baseline.json tools/report_baseline.py tools/mutations.toml
+git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
+  commit -m "test: the report of a property owner and of a developer is frozen"
+```
 
 ## Task 1: A registry of the kinds of company
 
@@ -1258,19 +1413,25 @@ general`, `candidate {"kind": "bank"}`, `set_by_hand`: the next `fetch` keeps th
 and no balance full of property undoes it. `--also` with a financial kind stays `kind_refused`, and no reason
 stays `usage`.
 
+Two more things. A real bank is refused by its tags (`esef/pipeline.fetch_esef`, `OutOfScope`) before anyone
+looks at `--kind`, so the refusal is lifted when the kind asked for, now or kept from an earlier fetch, is the one
+the tags show, and only then; `--kind auto` or the other kind stays `out_of_scope` and the store is not touched.
+The SEC path, which refuses by the SIC code, is left as it is. And `--kind reinsurer|composite` answers
+`kind_not_ready`, as the spec of insurers asks: no plan opens them (`kinds.LATER_INSURERS`).
+
 **Assumes:** of `feat/sotp`, `choose()` refuses `holding` before the checks of the kind, and `resolve()` drops a
 holding candidate by itself. Of `feat/ffo`, nothing.
 
 **Files:**
 
-- Modify: `src/valor/cli.py`, `src/valor/esef/pipeline.py`, `src/valor/pdf/importer.py`, `src/valor/realestate.py`, `src/valor/reasons.py`
+- Modify: `src/valor/cli.py`, `src/valor/esef/pipeline.py`, `src/valor/kinds.py`, `src/valor/pdf/importer.py`, `src/valor/realestate.py`, `src/valor/reasons.py`
 - Test: `tests/test_kind_cli.py`, `tests/test_realestate.py`
 - Modify: `tools/mutations.toml`
 
 **Interfaces:**
 
 - Consumes: `kinds.FINANCIAL`, `NOT_READY`, `pending`.
-- Produces: a stored candidate `{"kind": "bank" | "insurer"}`; `reasons.kind_candidate_sentence(evidence, candidate=None)`.
+- Produces: a stored candidate `{"kind": "bank" | "insurer"}`; `reasons.kind_candidate_sentence(evidence, candidate=None)`; `kinds.LATER_INSURERS`.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -1297,7 +1458,7 @@ Modify `tests/test_kind_cli.py`:
      (("--kind", "property_owner", "--also", "insurer", "--kind-reason", "r"), "kind_refused"),
      (("--kind", "property_owner"), "usage"),
      (("--also", "developer"), "usage"),
-@@ -90,3 +94,29 @@ def test_a_bank_stays_out_of_scope_with_and_without_the_kind(capsys, tmp_path, o
+@@ -90,3 +94,52 @@ def test_a_bank_stays_out_of_scope_with_and_without_the_kind(capsys, tmp_path, o
      property_company(tmp_path, extra=[fact("ifrs-full:DepositsFromCustomers", 5 * 10**6, END)])
      code, out = run(capsys, tmp_path, "fetch", LEI, *options)
      assert code == 3 and out["error"] == "out_of_scope", out
@@ -1327,6 +1488,29 @@ Modify `tests/test_kind_cli.py`:
 +    kept = realestate.resolve(found, None, stored, "2027-01-01")
 +    assert (kept.kind, kept.candidate, kept.set_by_hand) == ("general", {"kind": "bank"}, stored.set_by_hand)
 +    assert kept.evidence == found.evidence
++
++
++def test_a_bank_the_tags_show_is_kept_as_a_candidate_when_a_person_names_it_one(capsys, tmp_path,
++                                                                             monkeypatch):
++    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
++    property_company(tmp_path, owned=5, inventories=0,
++                     extra=[fact("ifrs-full:DepositsFromCustomers", 5 * 10**6, END)])
++    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "bank", "--kind-reason", "p. 1: it is a bank")
++    assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
++    code, out = run(capsys, tmp_path, "fetch", LEI)  # the answer kept lets it in again
++    assert code == 0 and stored_kind(tmp_path)["candidate"] == {"kind": "bank"}, out
++    for options in (("--kind", "insurer", "--kind-reason", "r"), ("--kind", "auto")):
++        code, out = run(capsys, tmp_path, "fetch", LEI, *options)
++        assert code == 3 and out["error"] == "out_of_scope", out
++    assert stored_kind(tmp_path)["candidate"] == {"kind": "bank"}
++
++
++@pytest.mark.parametrize("kind", ["reinsurer", "composite"])
++def test_a_reinsurer_and_a_composite_are_not_analysed_yet(capsys, tmp_path, monkeypatch, kind):
++    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
++    property_company(tmp_path, owned=5, inventories=0)
++    code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 3")
++    assert code != 0 and out["error"] == "kind_not_ready", out
 ```
 
 Modify `tests/test_realestate.py`:
@@ -1371,7 +1555,29 @@ Modify `src/valor/cli.py`:
 Modify `src/valor/esef/pipeline.py`:
 
 ```diff
-@@ -319,7 +319,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
+@@ -196,14 +196,17 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
+                               f"read ({', '.join(sorted(set(scan.values()))) or 'none'})")
+     window = sorted(chosen)[-years:]
+     latest = chosen[window[-1]].report.facts
+-    financial = financial_kind(latest)
+-    if financial is not None:
+-        raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
+-                         "and insurers are out of scope in phase 1")
+     company_id = f"lei:{lei}"
+     before = store.company(company_id)
+     kept = before.detail.get("sources") if before is not None and before.detail else None
+     stored = realestate.kind_in(before) if before is not None else None
++    # What a person answers, now or in an earlier fetch, lets in the financial company the tags show: it waits
++    # as a candidate of that kind, and of no other.
++    asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)
++    financial = financial_kind(latest)
++    if financial is not None and financial[0] != asked:
++        raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
++                         "and insurers are out of scope in phase 1")
+     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
+                                (fetched_on or date.today()).isoformat())
+     # The kind the rule gave before and gives no more, or a candidate that went without an answer: asked by
+@@ -319,7 +322,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
          notes.append(kind_changed_sentence(None if open_before else moved.kind, moved.evidence,
                                             None if open_now else kind.kind, kind.evidence))
      if kind.candidate is not None:
@@ -1380,6 +1586,20 @@ Modify `src/valor/esef/pipeline.py`:
      reports = {str(chosen[end].report.fiscal_year): {
          "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
          "country": chosen[end].row.country, "twins": chosen[end].twins,
+```
+
+Modify `src/valor/kinds.py`:
+
+```diff
+@@ -18,6 +18,8 @@ BANK, INSURER = "bank", "insurer"
+ FINANCIAL = (BANK, INSURER)
+ # No command is answered one of these yet. The plan that opens a kind takes it out; a test empties the set.
+ NOT_READY: frozenset[str] = frozenset({BANK, INSURER})
++# ``--kind`` also takes these, and answers ``kind_not_ready``: no plan opens them (spec of insurers, A).
++LATER_INSURERS = ("reinsurer", "composite")
+ 
+ # The groups the printed measures are recorded and asked by, as (id, what section 11 calls it). The id of the
+ # question of a group is its place here, so a list only ever grows at its end.
 ```
 
 Modify `src/valor/pdf/importer.py`:
@@ -1412,12 +1632,12 @@ Modify `src/valor/realestate.py`:
              raise KindError("usage", "--kind needs --kind-reason: it is a judgement")
          raise KindError("kind_not_ready", "a holding company is analysed from phase 2: nothing is stored. If "
                                            "its stakes serve its own business, answer --kind general")
-+    if kind in kinds.FINANCIAL:
++    if kind in (*kinds.FINANCIAL, *kinds.LATER_INSURERS):
 +        if also is not None:
 +            raise KindError("kind_refused", "--also is the other business of a property company")
 +        if not reason:
 +            raise KindError("usage", "--kind needs --kind-reason: it is a judgement")
-+        if kind in kinds.NOT_READY:
++        if kind in kinds.NOT_READY or kind in kinds.LATER_INSURERS:
 +            raise KindError("kind_not_ready", f"--kind {kind} is not answered yet: nothing is stored")
 +        return Choice(kind, None, reason)
      if kind not in (GENERAL, AUTO, *BUSINESSES) or (also is not None and (
@@ -1488,7 +1708,7 @@ Append to `tools/mutations.toml`:
 [[mutation]]
 task = "fin-3"
 file = "src/valor/realestate.py"
-old = 'if kind in kinds.NOT_READY:'
+old = 'if kind in kinds.NOT_READY or kind in kinds.LATER_INSURERS:'
 new = 'if False:'
 tests = ["tests/test_realestate.py"]
 note = "a financial kind is stored before the program answers it"
@@ -1500,6 +1720,30 @@ old = 'if kinds.pending(stored.candidate):'
 new = 'if False:'
 tests = ["tests/test_kind_cli.py"]
 note = "the next fetch drops the candidate a person named"
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/esef/pipeline.py"
+old = 'if financial is not None and financial[0] != asked:'
+new = 'if financial is not None:'
+tests = ["tests/test_kind_cli.py"]
+note = "a bank the tags show can never be kept"
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/esef/pipeline.py"
+old = 'asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)'
+new = 'asked = choice.kind if choice is not None else None'
+tests = ["tests/test_kind_cli.py"]
+note = "the next fetch refuses the bank a person named"
+
+[[mutation]]
+task = "fin-3"
+file = "src/valor/realestate.py"
+old = 'if kind in (*kinds.FINANCIAL, *kinds.LATER_INSURERS):'
+new = 'if kind in kinds.FINANCIAL:'
+tests = ["tests/test_kind_cli.py"]
+note = "a reinsurer is refused as if the kind did not exist"
 ```
 
 Run: `.venv/bin/python tools/mutate.py --task fin-3`
@@ -1509,7 +1753,7 @@ Expected: every row `KILLED`.
 - [ ] **Step 6: commit**
 
 ```bash
-git add src/valor/cli.py src/valor/esef/pipeline.py src/valor/pdf/importer.py src/valor/realestate.py src/valor/reasons.py tests/test_kind_cli.py tests/test_realestate.py tools/mutations.toml
+git add src/valor/cli.py src/valor/esef/pipeline.py src/valor/kinds.py src/valor/pdf/importer.py src/valor/realestate.py src/valor/reasons.py tests/test_kind_cli.py tests/test_realestate.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "feat: a bank or an insurer a person names is kept as a candidate"
 ```
@@ -1628,7 +1872,7 @@ def test_a_candidate_peer_is_not_covered(capsys, tmp_path):
 
 Run: `$T tests/test_kind_pending.py`
 
-Expected: FAIL: the figures of a candidate are computed (exit 0 where the test says 3).
+Expected: FAIL: the figures of a candidate are computed (exit 0 where the test says 1).
 
 - [ ] **Step 3: implement**
 
@@ -1855,6 +2099,11 @@ with places. Parts of opposite sign are allowed only in a measure marked `signed
 is subtracted whatever sign it was typed with. A percentage has its own `maximum`. No measure of the catalogue
 uses any of it yet: the tests make their own.
 
+Two refusals keep a wrong sum out. Parts of a count of shares with a `treasury` place are exactly one figure with
+no place (the shares issued) and one or more `/treasury` ones: two plain figures would be added in silence. And a
+signed part whose figure the quotations print both with and without a minus is refused
+(`printed_measure_negative`): the engine does not choose its sign, a narrower passage does.
+
 **Assumes:** of `feat/sotp`, that `printed.py` has `at_most` and that `parts.py` builds its parts with
 `printed.Part`. Of `feat/ffo`, the measures with an effect.
 
@@ -1891,7 +2140,8 @@ LINES = ("Cargos regulatorios en ingresos 29,5 millones",
          "Cargos regulatorios en gastos 4,0 millones",
          "Acciones emitidas 1.000 y en autocartera (20)",
          "Resultado de cobertura 30 y (12) millones",
-         "Ratio de cobertura 243,5 %")
+         "Ratio de cobertura 243,5 %",
+         "Importe bruto 203, reaseguro (46), y 46 del año anterior")
 PAGE = Page(title="Cifras", years=None, note=NOTE, rows=tuple((line, None, None) for line in LINES))
 INCOME, COSTS = "Cargos regulatorios en ingresos 29,5", "Cargos regulatorios en gastos 4,0"
 
@@ -1967,7 +2217,8 @@ def test_the_treasury_part_is_subtracted_whatever_its_sign(record):
 
 def test_treasury_shares_cannot_take_all_of_them(record):
     with pytest.raises(printed.PrintedMeasureError, match="not fewer than the shares issued"):
-        record(measure(unit="shares", places=("treasury",)), [SHARES], parts=["20@1:units/treasury"])
+        record(measure(unit="shares", places=("treasury",)), [SHARES],
+               parts=["20@1:units", "1000@1:units/treasury"])
 
 
 def test_parts_of_opposite_sign_add_only_where_the_catalogue_says(record):
@@ -2028,6 +2279,25 @@ def test_the_places_of_the_catalogue_are_read_as_a_tuple(tmp_path, monkeypatch):
         assert printed.catalogue()["x"].places == ("in_tax",)
     finally:
         printed.catalogue.cache_clear()
+
+
+@pytest.mark.parametrize("parts", [["1000@1:units", "20@1:units"], ["1000@1:units"],
+                                   ["1000@1:units/treasury", "20@1:units/treasury"],
+                                   ["1000@1:units", "20@1:units", "20@1:units/treasury"]])
+def test_shares_in_parts_are_one_issued_figure_less_the_treasury_ones(record, parts):
+    with pytest.raises(printed.PrintedMeasureError, match="one figure of the shares issued") as refused:
+        record(measure(unit="shares", places=("treasury",)), [SHARES], parts=parts)
+    assert refused.value.code == "usage"
+
+
+def test_a_signed_part_quoted_with_both_signs_is_refused_until_the_passage_is_narrower(record):
+    parts = ["203@1:millions", "46@1:millions"]
+    with pytest.raises(printed.PrintedMeasureError, match="both with and without a minus") as refused:
+        record(measure(signed_parts=True), ["Importe bruto 203, reaseguro (46), y 46 del año anterior"],
+               parts=parts)
+    assert refused.value.code == "printed_measure_negative"
+    made = record(measure(signed_parts=True), ["Importe bruto 203, reaseguro (46)"], parts=parts)
+    assert made.value == Decimal(157_000_000)
 ```
 
 - [ ] **Step 2: see them fail**
@@ -2172,7 +2442,29 @@ Modify `src/valor/printed.py`:
      with localcontext(Context(prec=len(parts[0].figure) + 10)):
          return typed / 100
  
-@@ -433,10 +453,17 @@ def add_printed_measure(
+@@ -356,6 +376,12 @@ def _check_figure(pdf: Path, part: Part, held: Mapping[int, Sequence[str]], mark
+ 
+ def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
+     """Every printing of the figure in the quotations has a minus before it or is in parentheses."""
++    return _printed_signs(figure, quotes, marks) == {True}
++
++
++def _printed_signs(figure: str, quotes: Sequence[str], marks: Collection[str]) -> set[bool]:
++    """How the figure is printed in the quotations: ``True`` for a printing with a minus before it or in
++    parentheses, ``False`` for one without."""
+     wanted = Decimal(figure.replace(",", ""))
+     printings = []
+     for quote in quotes:
+@@ -368,7 +394,7 @@ def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -
+                 starts, ends = not before.strip(" €$£"), not folded[end:].strip(" %")
+                 printings.append(bool(SIGNED.search(before) or (opened and (closed or ends))
+                                       or (closed and starts)))
+-    return bool(printings) and all(printings)
++    return set(printings)
+ 
+ 
+ def add_printed_measure(
+@@ -433,10 +459,22 @@ def add_printed_measure(
      elif parts:
          if not scaled or value is not None or page is not None:
              raise _usage("--part is for money and shares, in place of --value and --page")
@@ -2187,19 +2479,31 @@ Modify `src/valor/printed.py`:
 +            raise _usage(f"every part of {measure} says its place: /{'|'.join(found.places)}")
 +        if found.signed_parts and negative:
 +            raise _usage("a part takes the sign it is printed with: no --negative with --part")
++        if found.unit == "shares" and TREASURY in found.places:
++            held = sum(f.place == TREASURY for f in figures)
++            if not held or len(figures) - held != 1:  # two issued ones would be added up in silence
++                raise _usage(f"the parts of {measure} are one figure of the shares issued (no place) and "
++                             f"the /{TREASURY} ones; the number outstanding alone is --value")
      else:
 +        if found.place_required:
 +            raise _usage(f"{measure} says where each figure was booked: --part, not --value")
          if value is None or page is None:
              raise _usage("give --value and --page, or --part")
          if scaled and scale not in SCALES:
-@@ -500,13 +527,17 @@ def add_printed_measure(
+@@ -500,13 +538,24 @@ def add_printed_measure(
              for part in placed:
                  _check_figure(pdf, part, held, marks[part.page])
              signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
 -            if parts and any(signs) and not all(signs):
 +            added = [below for f, below in zip(figures, signs, strict=True) if f.place != TREASURY]
 +            if parts and found.signed_parts:
++                for part in figures:
++                    if part.place != TREASURY and len(_printed_signs(part.figure, held[part.page],
++                                                                     marks[part.page])) > 1:
++                        raise PrintedMeasureError(
++                            "printed_measure_negative",
++                            f"{part.figure} is quoted both with and without a minus, so its sign cannot be "
++                            "told: quote a narrower passage, one that prints it once")
 +                total = _value(found, figures, signs)
 +            elif parts and any(added) and not all(added):
                  raise PrintedMeasureError("printed_measure_negative",
@@ -2214,7 +2518,7 @@ Modify `src/valor/printed.py`:
                  if lone:
                      raise PrintedMeasureError("printed_measure_negative",
                                                f"{lone[0].figure} is printed only with a minus or in "
-@@ -531,6 +562,12 @@ def add_printed_measure(
+@@ -531,6 +580,12 @@ def add_printed_measure(
                                    f"fiscal year {fiscal_year} is not stored for this company (stored: "
                                    f"{', '.join(map(str, years))})")
  
@@ -2227,7 +2531,7 @@ Modify `src/valor/printed.py`:
      if negative and total is not None:
          total = total.copy_negate()
  
-@@ -539,7 +576,7 @@ def add_printed_measure(
+@@ -539,7 +594,7 @@ def add_printed_measure(
          bound, total = total, Decimal(0)
  
      row = (company_id, measure, fiscal_year, None if total is None else format(total, "f"), effect,
@@ -2256,6 +2560,22 @@ old = 'TREASURY = "treasury"'
 new = 'TREASURY = "own_shares"'
 tests = ["tests/test_printed_places.py"]
 note = "the treasury shares are added instead of subtracted"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if not held or len(figures) - held != 1:'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "two figures of the shares issued are added up"
+
+[[mutation]]
+task = "fin-5"
+file = "src/valor/printed.py"
+old = 'if part.place != TREASURY and len(_printed_signs('
+new = 'if False and len(_printed_signs('
+tests = ["tests/test_printed_places.py"]
+note = "a figure quoted with both signs takes one in silence"
 ```
 
 Run: `.venv/bin/python tools/mutate.py --task fin-5`
@@ -2392,7 +2712,7 @@ Modify `src/valor/printed.py`:
  
  
  @lru_cache(maxsize=1)
-@@ -402,7 +403,7 @@ def add_printed_measure(
+@@ -408,7 +409,7 @@ def add_printed_measure(
          basis_events: Sequence[Any] = (), now: datetime | None = None, url: str | None = None,
          published: str | None = None, folder: Path | None = None, own_companies: Sequence[str] = (),
          negative: bool | None = None, report: dict[str, str] | None = None,
@@ -2401,7 +2721,7 @@ Modify `src/valor/printed.py`:
      """Record a measure after every check; nothing is written if one fails (a refused command leaves no
      row, no document and no file)."""
      found = catalogue().get(measure)
-@@ -417,7 +418,13 @@ def add_printed_measure(
+@@ -423,7 +424,13 @@ def add_printed_measure(
          _check_typed_text(option, text)
  
      # what the measure is, and what it asks for
@@ -2862,7 +3182,7 @@ Modify `src/valor/printed.py`:
  
  
  def _sign_hint(definition: MeasureDef) -> str:
-@@ -403,7 +483,8 @@ def add_printed_measure(
+@@ -409,7 +489,8 @@ def add_printed_measure(
          basis_events: Sequence[Any] = (), now: datetime | None = None, url: str | None = None,
          published: str | None = None, folder: Path | None = None, own_companies: Sequence[str] = (),
          negative: bool | None = None, report: dict[str, str] | None = None,
@@ -2872,7 +3192,7 @@ Modify `src/valor/printed.py`:
      """Record a measure after every check; nothing is written if one fails (a refused command leaves no
      row, no document and no file)."""
      found = catalogue().get(measure)
-@@ -451,6 +532,8 @@ def add_printed_measure(
+@@ -457,6 +538,8 @@ def add_printed_measure(
              raise _usage("--at-most is of total_leases, with --page and --scale, in place of --value")
          value = at_most
  
@@ -2881,7 +3201,7 @@ Modify `src/valor/printed.py`:
      # the figure and its pages
      scaled = found.unit in ("money", "shares")
      if effect == "absent":
-@@ -575,6 +658,11 @@ def add_printed_measure(
+@@ -593,6 +676,11 @@ def add_printed_measure(
              raise _usage("the parts add up to nothing: that is --effect absent")
      if found.unit == "shares" and total is not None and total <= 0:
          raise _usage("the treasury shares are not fewer than the shares issued")
@@ -2893,7 +3213,7 @@ Modify `src/valor/printed.py`:
      if negative and total is not None:
          total = total.copy_negate()
  
-@@ -589,7 +677,8 @@ def add_printed_measure(
+@@ -607,7 +695,8 @@ def add_printed_measure(
             None if appraiser is None else appraiser.strip(), holders,
             None if after is None else json.dumps({**asdict(after), "amount": format(after.amount, "f")},
                                                   ensure_ascii=False),
@@ -2903,7 +3223,7 @@ Modify `src/valor/printed.py`:
      stamp = (now or datetime.now()).isoformat(timespec="seconds")
      return _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
                    folder=folder, companies={company_id, *own_companies}, report=report)
-@@ -638,8 +727,8 @@ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today:
+@@ -656,8 +745,8 @@ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today:
                  cur = db.execute(
                      """INSERT INTO printed_measure (company_id, measure, fiscal_year, value, effect,
                             currency, printed, quotes, definition, definition_page, basis, appraiser,
@@ -2914,7 +3234,7 @@ Modify `src/valor/printed.py`:
                      (*row, digest, str(pdf.resolve()), *tail))
          except sqlite3.IntegrityError as exc:
              raise PrintedMeasureError("printed_measure_exists",
-@@ -667,7 +756,8 @@ def _row(row: sqlite3.Row) -> PrintedMeasure:
+@@ -685,7 +774,8 @@ def _row(row: sqlite3.Row) -> PrintedMeasure:
          **data, "value": None if data["value"] is None else Decimal(data["value"]),
          "printed": tuple(Part(**p) for p in json.loads(data["printed"])),
          "quotes": tuple(json.loads(data["quotes"])), "later": later,
@@ -3019,20 +3339,35 @@ gives «no aplicable» for PER and payout; tangible equity at or below zero give
 in the catalogue until Task 9: the tests put the records in the run by hand, and nothing prints them yet. The
 five new gaps are pinned in `tests/test_reasons.py`.
 
+The intangibles are one figure, `equity.intangibles`. Some filers tag `ifrs-full:IntangibleAssetsAndGoodwill`,
+alone or next to one of its two parts, so the fetch of a bank or an insurer keeps it as a sign of the balance
+sheet (`detail["intangibles_total"]`, zeros kept, every close with figures); it is not a line of the chart and
+`valor accounts` changes for nobody. In order:
+
+1. The total is tagged: it is what is taken off. If the tagged parts add up to more than it, the gap
+   `intangibles_conflict`.
+2. No total, both lines tagged: both.
+3. No total, one line tagged: that one, with a note that says the other is not tagged.
+4. Nothing tagged: the gap `intangibles_not_read`.
+
+A line in conflict or not read is never a zero. A coupon recorded with `--effect lowers` is the gap
+`hybrid_coupon_negative`: it would be added to the profit. A company fetched before this task holds no total until
+it is fetched again, and no company of today is a bank or an insurer.
+
 **Assumes:** of `feat/ffo`, `hybrid_coupon` records with `effect "raises"` or `"absent"`, which `calc.signed`
 reads. Of `feat/sotp`, nothing.
 
 **Files:**
 
 - Create: `src/valor/metrics/equity.py`
-- Modify: `src/valor/reasons.py`
-- Test: `tests/test_equity.py`, `tests/test_reasons.py`
+- Modify: `src/valor/analysis.py`, `src/valor/esef/pipeline.py`, `src/valor/kinds.py`, `src/valor/metrics/graham.py`, `src/valor/reasons.py`, `src/valor/stakes.py`
+- Test: `tests/test_equity.py`, `tests/test_kinds.py`, `tests/test_reasons.py`
 - Modify: `tools/mutations.toml`
 
 **Interfaces:**
 
-- Consumes: `Grid`, `calc.signed`, `metrics.market.Market`, `spec(kind).dividends_from_tag`.
-- Produces: `valor.metrics.equity`; the gap codes, the note and the names of «Formulas».
+- Consumes: `Grid`, `calc.signed`, `metrics.market.Market`, `spec(kind).dividends_from_tag`, `stakes.balance_signs`.
+- Produces: `valor.metrics.equity`; the gap codes, the notes and the names of «Formulas»; `KindSpec.intangibles_total`; `stakes.INTANGIBLES_TOTAL`; the detail key `intangibles_total`.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -3046,15 +3381,21 @@ from __future__ import annotations
 from decimal import Decimal as D
 
 import pytest
+from esef_support import LEI, fact
 from metric_support import C, facts_of
 from realestate_support import entry, printed
+from test_kind_cli import run
+from test_realestate import END, property_company
 
+from valor import kinds
 from valor.calc import Grid
 from valor.metrics import equity
 from valor.metrics import market as mk
 from valor.model import Flag, Status
 from valor.realestate import Kind
 from valor.reasons import FAMILIES
+from valor.stakes import INTANGIBLES_TOTAL
+from valor.store import Store
 
 YEAR = 2025
 LINES = {"total_equity": [6000], "minorities_bs": [500], "goodwill": [300], "other_intangibles": [200],
@@ -3063,14 +3404,15 @@ RECORDS = {"hybrid_capital": 1000, "hybrid_coupon": 100, "shares_outstanding": 8
            "share_repurchases": 100}
 
 
-def grid(*, kind="bank", without=(), lines=(), records=()):
+def grid(*, kind="bank", without=(), lines=(), records=(), total=None, effects=()):
     given = {**LINES, **dict(lines)}
     kept = {**RECORDS, **dict(records)}
-    entries = [entry(name, YEAR, value=value,
-                     effect="absent" if value is None else "raises" if name == "hybrid_coupon" else None)
+    said = {"hybrid_coupon": "raises", **dict(effects)}
+    entries = [entry(name, YEAR, value=value, effect="absent" if value is None else said.get(name))
                for name, value in kept.items() if name not in without]
     return Grid(facts_of({k: v for k, v in given.items() if v is not None}, years=[YEAR]),
-                printed=printed(*entries), kind=Kind(kind, None, None, {}, None))
+                printed=printed(*entries), kind=Kind(kind, None, None, {}, None),
+                raw=None if total is None else {str(YEAR): {INTANGIBLES_TOTAL: str(total)}})
 
 
 def market(price=10, guard=None, lifted=False):
@@ -3109,17 +3451,64 @@ def test_an_absent_record_counts_as_zero():
     assert equity.tangible_equity(grid(records={"hybrid_capital": None}), YEAR).value == D(5000)
 
 
-@pytest.mark.parametrize(("gone", "expected"), [
-    (("goodwill",), D(4300)), (("other_intangibles",), D(4200))])
-def test_one_intangible_untagged_counts_as_zero(gone, expected):
-    g = grid(lines={line: [C(None)] for line in gone})
-    assert equity.tangible_equity(g, YEAR).value == expected
+@pytest.mark.parametrize(("gone", "expected", "note"), [
+    ("goodwill", D(4300), "intangibles_without_goodwill"),
+    ("other_intangibles", D(4200), "intangibles_without_other")])
+def test_one_intangible_untagged_and_no_total_takes_off_the_other_and_says_so(gone, expected, note):
+    g = grid(lines={gone: [C(None)]})
+    found = equity.tangible_equity(g, YEAR)
+    assert (found.value, said(found)) == (expected, (note,))
+    assert note in equity.price_tbv(g, YEAR, market()).notes
+
+
+def said(found):
+    return tuple(note for note in found.notes if note != "printed_measure")
+
+
+def company(owners, *, goodwill=None, other=None, total=None):
+    """A grid with no minorities and no hybrid capital, the two intangible lines tagged only where given."""
+    return grid(lines={"total_equity": [owners], "minorities_bs": [0], "goodwill": [C(goodwill)],
+                       "other_intangibles": [C(other)]}, records={"hybrid_capital": None}, total=total)
+
+
+@pytest.mark.parametrize(("given", "expected", "notes"), [
+    # Revo 2025: goodwill and the total are tagged, not the rest; the total is what is taken off
+    (dict(owners="263.9", goodwill="74.3", total="103.2"), D("160.7"), ()),
+    # ING 2025 and 2024: the total alone
+    (dict(owners="49698", total="1510"), D("48188"), ()),
+    (dict(owners="50314", total="1334"), D("48980"), ()),
+    # Renta 4: both lines, no total. The figure is the result; its parts here are made up to give it
+    (dict(owners="196.5", goodwill="35", other="15"), D("146.5"), ()),
+    # Línea Directa 2025, thousands: the rest of the intangibles alone, chosen to give 0.322 a share
+    (dict(owners="404455", other="54366"), D("350089"), ("intangibles_without_goodwill",))])
+def test_the_tangible_equity_of_the_four_ways_a_filing_tags_its_intangibles(given, expected, notes):
+    found = equity.tangible_equity(company(**given), YEAR)
+    assert (found.value, said(found)) == (expected, notes)
+
+
+def test_parts_above_their_total_are_a_conflict_and_nothing_is_taken_off():
+    found = equity.tangible_equity(company("263.9", goodwill="74.3", other="40", total="103.2"), YEAR)
+    assert found.value is None and "(intangibles_conflict)" in found.reason
+
+
+def test_an_intangible_in_conflict_is_no_zero():
+    conflicted = C(None, status=Status.CONFLICT, reason="conflicting_values")
+    g = grid(lines={"goodwill": [conflicted], "other_intangibles": [C(200)]})
+    assert equity.tangible_equity(g, YEAR).value is None
+    assert equity.tangible_equity(grid(lines={"goodwill": [conflicted]}, total=500), YEAR).value == D(4000)
+
+
+def test_a_coupon_with_the_opposite_effect_is_never_added_to_the_profit():
+    g = grid(effects={"hybrid_coupon": "lowers"})
+    for found in (equity.owners_profit_after_coupon(g, YEAR), equity.per(g, YEAR, market()),
+                  equity.payout(g, YEAR)):
+        assert found.value is None and "hybrid_coupon_negative" in found.reason
 
 
 def test_neither_intangible_tagged_is_a_gap():
     g = grid(lines={"goodwill": [C(None)], "other_intangibles": [C(None)]})
     found = equity.tangible_equity(g, YEAR)
-    assert (found.value, found.reason) == (None, "intangibles_not_read")
+    assert found.value is None and "(intangibles_not_read)" in found.reason
 
 
 def test_no_tangible_equity_gives_no_price_to_it():
@@ -3167,14 +3556,47 @@ def test_an_insurer_without_the_record_takes_the_tagged_dividends_and_a_bank_doe
 def test_every_gap_of_the_module_has_its_words():
     heads = {family.prefix for family in FAMILIES}
     codes = [equity.HYBRID_CAPITAL_GAP, equity.HYBRID_COUPON_GAP, equity.SHARES_GAP, equity.DIVIDENDS_GAP,
-             equity.INTANGIBLES_GAP, equity.ONLY_DIVIDENDS]
+             equity.INTANGIBLES_GAP, equity.ONLY_DIVIDENDS, equity.CONFLICT_GAP, equity.NEGATIVE_COUPON_GAP,
+             *equity.ONE_LINE.values()]
     assert set(codes) <= heads
+
+
+def test_the_total_of_the_intangibles_is_kept_for_a_financial_company_alone(capsys, tmp_path, monkeypatch):
+    total = fact(INTANGIBLES_TOTAL, 103_200_000, END)
+    property_company(tmp_path, owned=5, inventories=0, extra=[total])
+
+    def kept():
+        store = Store(tmp_path / "valor.sqlite")
+        try:
+            return store.company(f"lei:{LEI}").detail
+        finally:
+            store.close()
+
+    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    assert "intangibles_total" not in kept()  # a general company keeps what it kept before
+    monkeypatch.setattr(kinds, "record_kind", lambda kind, candidate: "insurer")  # as a candidate records
+    assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
+    assert kept()["intangibles_total"] == {"2025": {INTANGIBLES_TOTAL: "103200000"}}
+    assert equity.grid_raw(kept()) == kept()["intangibles_total"]
+```
+
+Modify `tests/test_kinds.py`:
+
+```diff
+@@ -47,6 +47,7 @@ def test_the_two_financial_kinds_are_candidates_with_their_own_refusal_and_are_n
+     assert kinds.spec("bank").qualifiers == ("perimeter",) and not kinds.spec("insurer").qualifiers
+     assert all(kinds.spec(k).takes_perimeter for k in kinds.FINANCIAL)
+     assert not kinds.spec("bank").dividends_from_tag and kinds.spec("insurer").dividends_from_tag
++    assert [k for k, entry in kinds.SPECS.items() if entry.intangibles_total] == list(kinds.FINANCIAL)
+ 
+ 
+ def test_a_candidate_records_as_the_kind_it_waits_for():
 ```
 
 Modify `tests/test_reasons.py`:
 
 ```diff
-@@ -427,6 +427,22 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
+@@ -427,6 +427,29 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
      'part_rest_not_small': (
          'el resto del grupo pesa demasiado para dar un descuento'
      ),
@@ -3194,6 +3616,13 @@ Modify `tests/test_reasons.py`:
 +        'no se ha leído ni el fondo de comercio ni el resto del intangible: '
 +        'no se toman como cero'
 +    ),
++    'intangibles_conflict': (
++        'el fondo de comercio y el resto del intangible etiquetados suman más que el total del intangible: '
++        'no se resta ninguno'
++    ),
++    'hybrid_coupon_negative': (
++        'el cupón de los híbridos está anotado con signo contrario: no se suma al beneficio'
++    ),
  }
  
  def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():
@@ -3201,7 +3630,7 @@ Modify `tests/test_reasons.py`:
 
 - [ ] **Step 2: see them fail**
 
-Run: `$T tests/test_equity.py tests/test_reasons.py`
+Run: `$T tests/test_equity.py tests/test_kinds.py tests/test_reasons.py`
 
 Expected: FAIL at collection, `ImportError: cannot import name 'equity' from 'valor.metrics'`.
 
@@ -3219,19 +3648,26 @@ Every figure no tag gives comes from ``valor printed-measure``: without its reco
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from decimal import Decimal
+from typing import Any
 
 from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
-from valor.model import NOT_TAGGED
+from valor.model import NOT_TAGGED, Status
+from valor.stakes import INTANGIBLES_TOTAL
 
 HYBRID_CAPITAL_GAP = "hybrid_capital_not_answered"
 HYBRID_COUPON_GAP = "hybrid_coupon_not_answered"
 SHARES_GAP = "shares_outstanding_not_answered"
 DIVIDENDS_GAP = "dividends_paid_not_answered"
 INTANGIBLES_GAP = "intangibles_not_read"
+CONFLICT_GAP = "intangibles_conflict"
+NEGATIVE_COUPON_GAP = "hybrid_coupon_negative"
+# notes: one of the two lines is not tagged and no total is, so only the other is taken off
+ONE_LINE = {"goodwill": "intangibles_without_goodwill", "other_intangibles": "intangibles_without_other"}
 ONLY_DIVIDENDS = "payout_dividends_only"  # a note: no share repurchase is recorded
 
 
@@ -3242,15 +3678,42 @@ def owners_equity(g: Grid, y: int) -> Val:
                 g.opt("minorities_bs", y))
 
 
-def tangible_equity(g: Grid, y: int) -> Val:
-    """The owners' equity less the perpetual instruments booked inside it, goodwill and the other intangibles.
-    One of the two intangibles untagged counts as zero; neither of them is a gap: they were not read."""
-    name = f"tangible_equity@{y}"
-    if all(g.v(line, y).reason == NOT_TAGGED for line in ("goodwill", "other_intangibles")):
+def grid_raw(detail: Mapping[str, Any] | None) -> dict[str, dict[str, str]]:
+    """The raw signs a ``Grid`` is given from the detail of a company: those of its property and the tagged
+    total of its intangibles."""
+    out: dict[str, dict[str, str]] = {}
+    for key in ("real_estate", "intangibles_total"):
+        for year, figures in (detail or {}).get(key, {}).items():
+            out.setdefault(year, {}).update(figures)
+    return out
+
+
+def intangibles(g: Grid, y: int) -> Val:
+    """Goodwill and the other intangibles at the close, as one figure. The tagged total of both stands for
+    them; without it, the two lines, or the one that is tagged, with a note. Nothing tagged, a line in
+    conflict or a line not read is a gap, never a zero."""
+    name = f"intangibles@{y}"
+    lines = {line: g.v(line, y) for line in ONE_LINE}
+    total = g.raw.get(y, {}).get(INTANGIBLES_TOTAL)
+    if total is not None:
+        whole = Decimal(total)
+        if sum((found.value for found in lines.values() if found.value is not None), Decimal(0)) > whole:
+            return missing(name, CONFLICT_GAP)
+        return Val(name, whole, Status.OFFICIAL)
+    untagged = [line for line, found in lines.items() if found.reason == NOT_TAGGED]
+    if len(untagged) == len(lines):
         return missing(name, INTANGIBLES_GAP)
-    return calc(name, lambda owners, hybrid, goodwill, other: owners - hybrid - goodwill - other,
+    return calc(name, lambda *found: sum(found, Decimal(0)),
+                *(found for line, found in lines.items() if line not in untagged),
+                notes=[ONE_LINE[line] for line in untagged])
+
+
+def tangible_equity(g: Grid, y: int) -> Val:
+    """The owners' equity less the perpetual instruments booked inside it, goodwill and the other intangibles
+    (``intangibles``)."""
+    return calc(f"tangible_equity@{y}", lambda owners, hybrid, taken: owners - hybrid - taken,
                 owners_equity(g, y), blocks.recorded(g, "hybrid_capital", y, HYBRID_CAPITAL_GAP),
-                g.opt("goodwill", y), g.opt("other_intangibles", y))
+                intangibles(g, y))
 
 
 def _shares(g: Grid, y: int) -> Val:
@@ -3282,8 +3745,11 @@ def owners_profit(g: Grid, y: int) -> Val:
 def owners_profit_after_coupon(g: Grid, y: int) -> Val:
     """Less the coupon of the perpetual instruments, which the accounts charge to equity and not to the profit
     (``hybrid_coupon``, recorded as ``--effect raises`` like for the FFO)."""
-    return calc(f"owners_profit_after_coupon@{y}", lambda profit, coupon: profit - coupon,
-                owners_profit(g, y), blocks.recorded(g, "hybrid_coupon", y, HYBRID_COUPON_GAP))
+    name = f"owners_profit_after_coupon@{y}"
+    coupon = blocks.recorded(g, "hybrid_coupon", y, HYBRID_COUPON_GAP)
+    if coupon.value is not None and coupon.value < 0:  # ``--effect lowers``: a coupon is never added
+        return missing(name, NEGATIVE_COUPON_GAP)
+    return calc(name, lambda profit, paid: profit - paid, owners_profit(g, y), coupon)
 
 
 def _positive(profit: Decimal) -> Decimal:
@@ -3324,10 +3790,107 @@ def payout(g: Grid, y: int) -> Val:
     return replace(value, notes=(*value.notes, ONLY_DIVIDENDS))
 ```
 
+Modify `src/valor/analysis.py`:
+
+```diff
+@@ -16,7 +16,7 @@ from typing import Any
+ from valor import discontinued
+ from valor.calc import Grid, Val, missing
+ from valor.fx import FxBook
+-from valor.metrics import blocks, capex, contrast, growth, ratios, real_estate, returns
++from valor.metrics import blocks, capex, contrast, equity, growth, ratios, real_estate, returns
+ from valor.metrics import market as mk
+ from valor.metrics import normalised as figures
+ from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
+@@ -223,7 +223,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
+              standard=company.accounting_standard,
+              possible_adjustments=(company.detail or {}).get("possible_adjustments"),
+              kind=kind_in(company), printed=(company.detail or {}).get("printed_measures"),
+-             raw=(company.detail or {}).get("real_estate"))
++             raw=equity.grid_raw(company.detail))
+     stored = g.years  # the windows, means, counts and stability look at all of them
+     if not stored:
+         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
+```
+
+Modify `src/valor/esef/pipeline.py`:
+
+```diff
+@@ -314,6 +314,11 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
+     # A general company with nothing to say keeps the detail it had before there were kinds.
+     said = not kinds.spec(kind.kind).plain or kind.candidate is not None or kind.set_by_hand is not None
+     signs = kinds.keeps_property_signs(kind.kind, kind.candidate)
++    # a bank and an insurer are valued on their tangible equity, at every close that has figures
++    intangibles = (stakes.balance_signs(raw, result.currency,
++                                        {date.fromisoformat(f.period_end) for f in facts},
++                                        (stakes.INTANGIBLES_TOTAL,), zeros=True)
++                   if kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).intangibles_total else {})
+     if moved is not None:
+         # a candidate of ``also`` alone leaves the kind taken: only the second business is open
+         open_now = "kind" in (kind.candidate or {})
+@@ -356,6 +361,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
+                 else realestate.raw_signs(raw, result.currency)} if signs else {}),
+             **({"balance_signs": held}
+                if (held := stakes.balance_signs(raw, result.currency, window)) else {}),
++            **({"intangibles_total": intangibles} if intangibles else {}),
+         }))
+     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
+     store.replace_gaps(company_id, gaps)
+```
+
+Modify `src/valor/kinds.py`:
+
+```diff
+@@ -87,6 +87,7 @@ class KindSpec:
+     pending_code: str | None = None  # the error of a candidate that has not answered everything
+     takes_perimeter: bool = False  # the ``perimeter`` reading of ``valor basis-reading``
+     dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
++    intangibles_total: bool = False  # the fetch keeps the tagged total of its intangibles
+ 
+ 
+ SPECS: dict[str, KindSpec] = {s.id: s for s in (
+@@ -99,9 +100,10 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
+              restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT,
+              judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
+     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
+-             pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False),
++             pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
++             intangibles_total=True),
+     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
+-             pending_code="insurer_check_pending", takes_perimeter=True),
++             pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True),
+ )}
+ 
+ 
+```
+
+Modify `src/valor/metrics/graham.py`:
+
+```diff
+@@ -19,7 +19,7 @@ from typing import Any
+ from valor.analysis import AnalysisError
+ from valor.calc import Grid, Val, calc, div, missing
+ from valor.fx import FxBook
+-from valor.metrics import eur
++from valor.metrics import equity, eur
+ from valor.metrics import market as mk
+ from valor.metrics.blocks import (
+     TOTAL_DEBT,
+@@ -226,7 +226,7 @@ def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
+ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
+            today: date, min_revenue_eur: Decimal = MIN_REVENUE_EUR) -> dict[str, Any]:
+     g = Grid(facts, (company.detail or {}).get("basis_events", ()), kind=kind_in(company),
+-             printed=(company.detail or {}).get("printed_measures"))
++             printed=(company.detail or {}).get("printed_measures"), raw=equity.grid_raw(company.detail))
+     if not g.years:
+         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
+     last = g.years[-1]
+```
+
 Modify `src/valor/reasons.py`:
 
 ```diff
-@@ -365,6 +365,22 @@ FAMILIES: tuple[Family, ...] = (
+@@ -365,6 +365,30 @@ FAMILIES: tuple[Family, ...] = (
      _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
           "importe"),
      _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
@@ -3346,14 +3909,23 @@ Modify `src/valor/reasons.py`:
 +    _gap("intangibles_not_read",
 +         "no se ha leído ni el fondo de comercio ni el resto del intangible: no se toman como cero",
 +         "no se ha leído el intangible"),
++    _gap("intangibles_conflict", "el fondo de comercio y el resto del intangible etiquetados suman más que "
++         "el total del intangible: no se resta ninguno", "las cifras del intangible no casan"),
++    _note("intangibles_without_goodwill",
++          "el fondo de comercio no está etiquetado: solo se resta el resto del intangible"),
++    _note("intangibles_without_other",
++          "el resto del intangible no está etiquetado: solo se resta el fondo de comercio"),
++    _gap("hybrid_coupon_negative", "el cupón de los híbridos está anotado con signo contrario: no se suma "
++         "al beneficio", "el cupón anotado es negativo"),
 +    _note("payout_dividends_only", "solo dividendos: no hay recompra de acciones anotada"),
      _gap("nav_measures_differ:", "el valor neto total y el valor por acción no son la misma medida (otra "
           "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),
      _gap("minority_property_not_recorded", "los socios minoritarios tienen más del 5 % del patrimonio (o no "
-@@ -468,6 +484,10 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
+@@ -468,6 +492,11 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
  
  # The Spanish name of a figure the engine derives (the lines of the chart are in ``labels_es``).
  DERIVED_NAMES_ES = {
++    "intangibles": "Fondo de comercio e intangible",
 +    "owners_equity": "Patrimonio de los propietarios", "tangible_equity": "Patrimonio tangible",
 +    "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
 +    "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
@@ -3363,9 +3935,51 @@ Modify `src/valor/reasons.py`:
      "capital_employed": "Capital empleado", "cash_conversion": "Conversión en caja",
 ```
 
+Modify `src/valor/stakes.py`:
+
+```diff
+@@ -58,6 +58,11 @@ def financial_line(signs: Mapping[str, str]) -> Decimal | None:
+     return at_fair_value if held else None
+ 
+ 
++# Goodwill and the other intangibles together, as some banks and insurers tag them: what a tangible equity
++# takes off (``metrics/equity.py``). A sign of the balance sheet, not a line of the chart.
++INTANGIBLES_TOTAL = "ifrs-full:IntangibleAssetsAndGoodwill"
++
++
+ def financial_ceiling(signs: Mapping[str, str]) -> Decimal | None:
+     """The most the tagged financial assets leave room for; ``None`` when no tag says. A part is refused
+     only when it surely does not fit, so unlike ``financial_line`` it is generous: the larger of the two
+@@ -105,16 +110,18 @@ def pdf_evidence(balance: Mapping[int, Mapping[str, Decimal]]) -> dict | None:
+     return {"fiscal_year": latest, "stakes": str(held.quantize(Decimal("0.0001"), rounding=ROUND_DOWN))}
+ 
+ 
+-def balance_signs(facts: Iterable[RawFact], currency: str,
+-                  closes: Collection[date]) -> dict[str, dict[str, str]]:
+-    """Fiscal year -> {concept: value} of ``BALANCE_SIGNS`` at ``closes``, the closing days of the reports
+-    read, zeros left out; the latest close of the year wins, and at the same date the newest report."""
++def balance_signs(facts: Iterable[RawFact], currency: str, closes: Collection[date],
++                  concepts: Collection[str] = BALANCE_SIGNS, *, zeros: bool = False
++                  ) -> dict[str, dict[str, str]]:
++    """Fiscal year -> {concept: value} of ``concepts`` at ``closes``, the closing days of the reports read,
++    zeros left out unless asked for; the latest close of the year wins, and at the same date the newest
++    report."""
+     figures: dict[tuple[str, str], Decimal] = {}
+     for f in sorted(facts, key=lambda f: (f.end, f.filed)):
+-        if f.concept in BALANCE_SIGNS and f.unit == currency and f.start is None and f.end in closes:
++        if f.concept in concepts and f.unit == currency and f.start is None and f.end in closes:
+             figures[str(fiscal_year_label(f.end)), f.concept] = f.value
+     out: dict[str, dict[str, str]] = {}
+     for (year, concept), value in sorted(figures.items()):
+-        if value != 0:
++        if value != 0 or zeros:
+             out.setdefault(year, {})[concept] = str(value)
+     return out
+```
+
 - [ ] **Step 4: see them pass**
 
-Run: `$T tests/test_equity.py tests/test_reasons.py tests/test_calc.py && .venv/bin/ruff check src tests`
+Run: `$T tests/test_equity.py tests/test_reasons.py tests/test_calc.py tests/test_kinds.py tests/test_analysis.py tests/test_graham.py tests/test_esef_pipeline.py tests/test_report_baseline.py && .venv/bin/ruff check src tests`
 
 Expected: PASS, `All checks passed!`.
 
@@ -3397,6 +4011,46 @@ old = 'and g.spec.dividends_from_tag:'
 new = ':'
 tests = ["tests/test_equity.py"]
 note = "a bank takes the tagged dividends"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'if sum((found.value for found in lines.values() if found.value is not None), Decimal(0)) > whole:'
+new = 'if False:'
+tests = ["tests/test_equity.py"]
+note = "parts above their total are taken as read"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'return Val(name, whole, Status.OFFICIAL)'
+new = 'pass'
+tests = ["tests/test_equity.py"]
+note = "the tagged total is not what is taken off"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'notes=[ONE_LINE[line] for line in untagged]'
+new = 'notes=[]'
+tests = ["tests/test_equity.py"]
+note = "an untagged intangible is a silent zero"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'if coupon.value is not None and coupon.value < 0:'
+new = 'if False:'
+tests = ["tests/test_equity.py"]
+note = "a negative coupon is added to the profit"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/esef/pipeline.py"
+old = 'if kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).intangibles_total else {})'
+new = 'if False else {})'
+tests = ["tests/test_equity.py"]
+note = "the total of the intangibles is not kept"
 ```
 
 Run: `.venv/bin/python tools/mutate.py --task fin-8`
@@ -3406,7 +4060,7 @@ Expected: every row `KILLED`.
 - [ ] **Step 6: commit**
 
 ```bash
-git add src/valor/metrics/equity.py src/valor/reasons.py tests/test_equity.py tests/test_reasons.py tools/mutations.toml
+git add src/valor/analysis.py src/valor/esef/pipeline.py src/valor/kinds.py src/valor/metrics/equity.py src/valor/metrics/graham.py src/valor/reasons.py src/valor/stakes.py tests/test_equity.py tests/test_kinds.py tests/test_reasons.py tools/mutations.toml
 git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com \
   commit -m "feat: tangible book value, price to it, PER and payout"
 ```
@@ -3419,6 +4073,10 @@ two kinds and `--absent`. The wording of each is the spec's table. A measure say
 company in `group` and for a kind in `groups`; `printed.group_of` answers, and `cli.py` asks it. Recorded
 dividends that differ from the tagged ones are accepted with a note, and `printed.py` joins the modules that
 name a chart line.
+
+The wording is the spec's table whole: the coupon paid in the year on every issue, also when the principal is
+booked as a liability; an instrument in liabilities is `--absent` as capital; of a mixed buy-back programme only
+the part for the two ends that count. The guide says that the coupon is recorded with `--effect raises`.
 
 **Assumes:** of `feat/sotp` and `feat/ffo` together, 34 measures before this task, of which `hybrid_coupon` is
 one (`group = "result"`, with an effect). The count of the test becomes 39. A property company may record all
@@ -3633,7 +4291,7 @@ Modify `plugin/skills/value-analyst/contract.toml`:
 Modify `plugin/skills/value-analyst/references/printed-measures.md`:
 
 ```diff
-@@ -160,6 +160,18 @@ that it adds is `--effect lowers`.
+@@ -160,6 +160,27 @@ that it adds is `--effect lowers`.
     `--reason` and in the note.
  5. **Not printed** is not estimated from other figures: it goes in «Lo que no sé».
  
@@ -3643,6 +4301,15 @@ Modify `plugin/skills/value-analyst/references/printed-measures.md`:
 +
 +- `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
 +  passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
++- `hybrid_capital`: the principal, at the close, of the perpetual instruments booked inside equity, every issue added.
++  One booked as a liability is `--absent` here.
++- `hybrid_coupon`: what was paid in the year on perpetual instruments and charged to equity and not to profit, every issue
++  added, as the page charges it. It counts also when the principal is a liability. Record it with `--effect raises` and its
++  amount; with none, `--absent`. A coupon recorded with `--effect lowers` leaves the PER and the payout as a gap.
++- `share_repurchases`: what was paid in the year under a programme whose stated purpose is to reduce capital or to return
++  cash to shareholders. Out: shares to deliver to staff, a liquidity contract, trading. Of a programme that mixes both,
++  record only the first part, and only if the split of what was paid is printed; if it is not, record nothing and say so
++  in the note. The name of a programme decides nothing.
 +- `shares_outstanding`: the shares at the close less the treasury ones. Either the figure the report prints, or two parts, the
 +  treasury one ending in `/treasury`, which is subtracted: `--part "901549@210:thousands" --part "2310@233:thousands/treasury"`.
 +- `dividends_paid`: what was paid in cash to the ordinary shares in the year. With none paid, the value 0 and its passage.
@@ -3704,7 +4371,7 @@ Modify `src/valor/cli.py`:
 Modify `src/valor/data/printed_measures.toml`:
 
 ```diff
-@@ -233,9 +233,11 @@ id = "hybrid_coupon"
+@@ -233,10 +233,12 @@ id = "hybrid_coupon"
  label_es = "Cupón de los híbridos contabilizado en el patrimonio"
  unit = "money"
  group = "result"
@@ -3712,11 +4379,13 @@ Modify `src/valor/data/printed_measures.toml`:
  needs_definition = false
  effect = true
 -read_by = "metric ffo"
+-scope = "the coupon of hybrids booked in equity, never one already charged to the profit"
 +absent = true
 +read_by = "metric ffo, metric per and payout"
- scope = "the coupon of hybrids booked in equity, never one already charged to the profit"
++scope = "paid in the year on perpetual instruments and charged to equity, never to profit: every issue added, as the page charges it; it counts also when the principal is a liability"
  
  [[measure]]
+ id = "trading_margin"
 @@ -352,3 +354,64 @@ group = "value"
  needs_definition = true
  effect = false
@@ -3745,7 +4414,7 @@ Modify `src/valor/data/printed_measures.toml`:
 +effect = false
 +absent = true
 +read_by = "metric tangible_equity"
-+scope = "principal at the close of the perpetual instruments booked inside equity, every issue added"
++scope = "principal at the close of the perpetual instruments booked inside equity, every issue added; one booked as a liability does not count: there is none here"
 +
 +[[measure]]
 +id = "shares_outstanding"
@@ -3781,7 +4450,7 @@ Modify `src/valor/data/printed_measures.toml`:
 +effect = false
 +absent = true
 +read_by = "metric payout"
-+scope = "paid under a programme to reduce capital or return cash; not for staff, liquidity or trading"
++scope = "paid in the year under a programme to reduce capital or return cash; not for staff, a liquidity contract or trading; of a mixed programme, only what was paid for those two ends, if the split is printed"
 ```
 
 Modify `src/valor/printed.py`:
@@ -3825,7 +4494,7 @@ Modify `src/valor/printed.py`:
 Modify `src/valor/reasons.py`:
 
 ```diff
-@@ -436,6 +436,9 @@ FAMILIES: tuple[Family, ...] = (
+@@ -444,6 +444,9 @@ FAMILIES: tuple[Family, ...] = (
            shown=False),
      _note("ffo_no_trading", "existencias a cero al cierre del año anterior y ninguna distinta de cero "
            "etiquetada al cierre de este: no se pide el margen de edificios vendidos", shown=False),
@@ -4137,7 +4806,8 @@ def ids(events):
 
 
 def test_every_line_of_a_break_is_known():
-    known = set(load_chart().ids()) | set(catalogue())
+    # ``insurance_liabilities`` is a shared figure: its own task brings it into the catalogue, before or after
+    known = set(load_chart().ids()) | set(catalogue()) | {"insurance_liabilities"}
     named = {line for table in breaks.BREAKS.values() for b in table for line in b.lines}
     assert named - known - breaks.PLANNED == set()
     assert breaks.PLANNED <= named and not breaks.PLANNED & known
@@ -4215,9 +4885,9 @@ Modify `tests/test_chart_closure.py`:
 Modify `tests/test_reasons.py`:
 
 ```diff
-@@ -443,6 +443,12 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
-         'no se ha leído ni el fondo de comercio ni el resto del intangible: '
-         'no se toman como cero'
+@@ -450,6 +450,12 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
+     'hybrid_coupon_negative': (
+         'el cupón de los híbridos está anotado con signo contrario: no se suma al beneficio'
      ),
 +    'accounting_break_': (
 +        'a caballo de un cambio de norma contable o de perímetro: no se compara'
@@ -4472,6 +5142,11 @@ and a company may have several, one per other entity and year; every other event
 `SCHEMA_V13` adds the name and remakes the unique index; readings in force survive it, and the two dump tests
 allow the objects it redefines.
 
+A merger of years before is read in a later filing, and the series of filings of a company starts late, so the
+window of a change of standard (the adoption or the next year) does not fit: a perimeter reading takes any filing
+filed from June of its first year on, with its own words under the same code `reading_filing_year`. A company may
+have several, so the run keeps them as a list: `basis["readings"]["perimeter"]`, built by `readings.by_event`.
+
 **Assumes:** of `feat/sotp`, the store ends at `SCHEMA_V11` plus Task 7's `SCHEMA_V12`. Of `feat/ffo`,
 nothing.
 
@@ -4484,7 +5159,7 @@ nothing.
 **Interfaces:**
 
 - Consumes: `spec(kind).takes_perimeter`, `record_kind`, `breaks.PERIMETER`, the events of Task 11.
-- Produces: `add_reading(..., kind=, name=)`, `BasisReading.other_name`, two error codes.
+- Produces: `add_reading(..., kind=, name=)`, `BasisReading.other_name`, `readings.by_event`, two error codes.
 
 - [ ] **Step 1: write the failing tests**
 
@@ -4505,7 +5180,14 @@ from test_basis_reading import ADOPTION, env, world  # noqa: F401  (world is a f
 from valor import store as stored
 from valor.citations import Source
 from valor.cli import main
-from valor.readings import ReadingError, add_reading, basis_events_of, readings_for, with_readings
+from valor.readings import (
+    ReadingError,
+    add_reading,
+    basis_events_of,
+    by_event,
+    readings_for,
+    with_readings,
+)
 from valor.store import Company, Store
 
 MERGER = "On 30 July 2021 the merger by absorption of Liberbank, S.A. into the Bank took effect"
@@ -4608,6 +5290,20 @@ def test_the_command_refuses_it_for_a_general_company(world, capsys):  # noqa: F
                  "--document", ADOPTION, "--section", "Note 1", "--quote", "x", "--reason", "r"],
                 env=env(world)) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "reading_wrong_kind"
+
+
+def test_a_merger_of_years_before_is_read_in_a_later_filing(setting):
+    store, sources = setting
+    assert read(store, sources, filed="2026-02-27").first_fiscal_year == 2021
+    with pytest.raises(ReadingError, match="one filed from June 2021 on") as caught:
+        read(store, sources, name="Example Vida", quote=SALE, filed="2021-02-28")
+    assert caught.value.code == "reading_filing_year" and "adoption" not in str(caught.value)
+
+
+def test_the_run_keeps_every_reading_of_the_perimeter_and_one_of_each_other_event():
+    entries = [{"event": "perimeter", "id": 1}, {"event": "ifrs9", "id": 2}, {"event": "perimeter", "id": 3}]
+    assert by_event(entries) == {"ifrs9": entries[1], "perimeter": [entries[0], entries[2]]}
+    assert by_event(entries[1:2]) == {"ifrs9": entries[1]}
 ```
 
 Modify `tests/test_parts_record.py`:
@@ -4674,7 +5370,15 @@ Modify `src/valor/cli.py`:
  from valor.calc import ASSUMED_ZERO, Grid
  from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
  from valor.chart import Mapping as ChartMapping
-@@ -1043,6 +1044,8 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
+@@ -107,6 +108,7 @@ from valor.printed import (
+ )
+ from valor.printrefs import name_problem, same_name
+ from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
++from valor.readings import by_event as readings_by_event
+ from valor.realestate import Kind, KindError, kind_in
+ from valor.reasons import CHECK_NOT_BUILT, kind_candidate_sentence, kind_pending_sentence
+ from valor.redact import redact
+@@ -1043,6 +1045,8 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
  BASIS_READING_USAGE = ('usage: valor basis-reading <company> asc606|ifrs15|ifrs9 --first-year <FY> --method '
                         'full_retrospective|modified_retrospective|not_material --document <id> '
                         '--section "<section>" --quote "<text>" --reason "<text>"; '
@@ -4683,7 +5387,7 @@ Modify `src/valor/cli.py`:
                         'or: valor basis-reading remove <id>')
  
  
-@@ -1059,18 +1062,22 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
+@@ -1059,18 +1063,22 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
              _emit({**removed.__dict__, "next": "removed; the next `valor report-tables ... --run` no "
                                                 "longer uses it"})
              return
@@ -4708,7 +5412,16 @@ Modify `src/valor/cli.py`:
      except ReadingError as exc:
          raise CliError(exc.code, str(exc)) from exc
      ref = company.ticker or company.company_id
-@@ -2530,10 +2537,12 @@ def build_parser() -> argparse.ArgumentParser:
+@@ -1772,7 +1780,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
+     analysis["basis"] = accounts["basis"] = {
+         "standard": company.accounting_standard or "us-gaap",
+         "events": list((company.detail or {}).get("basis_events", ())),
+-        "readings": {r["event"]: r for r in readings}}
++        "readings": readings_by_event(readings)}
+     in_force = sorted(
+         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
+          *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],
+@@ -2530,10 +2538,12 @@ def build_parser() -> argparse.ArgumentParser:
                          "quotable figures and stored documents")
      s.set_defaults(func=cmd_report_tables)
      s = sub.add_parser("basis-reading", help="record what a filing says of an accounting-basis change "
@@ -4745,7 +5458,12 @@ Modify `src/valor/interrogation.py`:
 Modify `src/valor/readings.py`:
 
 ```diff
-@@ -20,7 +20,10 @@ from dataclasses import dataclass, replace
+@@ -16,11 +16,15 @@ from __future__ import annotations
+ 
+ import re
+ import sqlite3
++from collections.abc import Mapping, Sequence
+ from dataclasses import dataclass, replace
  from datetime import date, datetime
  from typing import Any
  
@@ -4756,7 +5474,7 @@ Modify `src/valor/readings.py`:
  from valor.store import Company, Store
  
  # The fiscal years an adoption can fall in (early adoption: 2017; a year that starts in 2018 and ends in
-@@ -29,6 +32,7 @@ EVENTS = {"asc606": (2017, 2019), "ifrs15": (2017, 2019), "ifrs9": (2017, 2019)}
+@@ -29,6 +33,7 @@ EVENTS = {"asc606": (2017, 2019), "ifrs15": (2017, 2019), "ifrs9": (2017, 2019)}
  # Which events a company may read, by its accounting standard: an IFRS filer has no ASC 606 to read.
  STANDARD_READINGS = {"us-gaap": ("asc606",), "ifrs-full": ("ifrs15", "ifrs9")}
  METHODS = ("full_retrospective", "modified_retrospective", "not_material")
@@ -4764,7 +5482,7 @@ Modify `src/valor/readings.py`:
  # What the quotation must say, by words (the engine reads no meaning: what the passage means in its
  # context, and whether it is the filer's own adoption, is the interrogation's to attack). It must name
  # the standard (a quotation of the lease standard backs nothing here), name the method, and not deny it
-@@ -114,6 +118,7 @@ class BasisReading:
+@@ -114,6 +119,7 @@ class BasisReading:
      reason: str
      created_at: str
      removed_at: str | None = None
@@ -4772,7 +5490,7 @@ Modify `src/valor/readings.py`:
  
      @property
      def active(self) -> bool:
-@@ -121,36 +126,48 @@ class BasisReading:
+@@ -121,41 +127,58 @@ class BasisReading:
  
      def as_entry(self) -> dict[str, Any]:
          """What the run file lists of it (``judgements.basis_readings``)."""
@@ -4846,7 +5564,18 @@ Modify `src/valor/readings.py`:
      source = sources.get(document)
      if source is None or source.kind == "web":
          raise ReadingError("reading_unknown_document", f"{document!r} is not a filing stored for this "
-@@ -167,9 +184,9 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
+                                                        "company: cite the filing the policy is in")
+-    if not _filed_in_time(filed, first_fiscal_year):
++    if event == PERIMETER:
++        if not _filed_since(filed, first_fiscal_year):
++            raise ReadingError("reading_filing_year", f"{document} was filed {filed or '(no date)'}: "
++                               f"a change of perimeter of {first_fiscal_year} is cited from a filing that "
++                               f"reports it, one filed from June {first_fiscal_year} on")
++    elif not _filed_in_time(filed, first_fiscal_year):
+         raise ReadingError("reading_filing_year", f"{document} was filed {filed or '(no date)'}: cite the "
+                            f"filing of fiscal year {first_fiscal_year} (the adoption) or the next, filed "
+                            f"between June {first_fiscal_year} and June {first_fiscal_year + 2}")
+@@ -167,9 +190,9 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
          with store.transaction() as db:
              cur = db.execute(
                  """INSERT INTO basis_reading (company_id, event, first_fiscal_year, method, document,
@@ -4858,7 +5587,7 @@ Modify `src/valor/readings.py`:
      except sqlite3.IntegrityError as exc:
          raise ReadingError("reading_exists", f"there is already a reading of {event} for this company: "
                                               "remove it first (`valor basis-reading remove <id>`)") from exc
-@@ -177,6 +194,21 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
+@@ -177,6 +200,21 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
      return get_reading(store, cur.lastrowid)
  
  
@@ -4880,7 +5609,33 @@ Modify `src/valor/readings.py`:
  def _filed_in_time(filed: str | None, first_fiscal_year: int) -> bool:
      """A filing of the adoption year or the next: filed from June of the adoption year (before it, the
      company can only say what it will do) to June two years on."""
-@@ -216,10 +248,18 @@ def basis_events_of(readings: list[BasisReading]) -> list[dict[str, Any]]:
+@@ -187,6 +225,25 @@ def _filed_in_time(filed: str | None, first_fiscal_year: int) -> bool:
+     return date(first_fiscal_year, 6, 1) <= day <= date(first_fiscal_year + 2, 6, 30)
+ 
+ 
++def _filed_since(filed: str | None, first_fiscal_year: int) -> bool:
++    """Any later filing may tell of a merger of years before, and the series of filings starts late: only a
++    filing from before the year could have happened is refused."""
++    try:
++        day = date.fromisoformat(filed or "")
++    except ValueError:
++        return False
++    return day >= date(first_fiscal_year, 6, 1)
++
++
++def by_event(entries: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
++    """The readings in force as the run keeps them: one per event, and for the perimeter, which a company
++    may have several of, the list of them."""
++    out: dict[str, Any] = {e["event"]: e for e in entries if e["event"] != PERIMETER}
++    if perimeters := [e for e in entries if e["event"] == PERIMETER]:
++        out[PERIMETER] = perimeters
++    return out
++
++
+ def get_reading(store: Store, reading_id: int) -> BasisReading:
+     row = store.conn.execute("SELECT * FROM basis_reading WHERE id = ?", (reading_id,)).fetchone()
+     if row is None:
+@@ -216,10 +273,18 @@ def basis_events_of(readings: list[BasisReading]) -> list[dict[str, Any]]:
      """The events of the basis register a set of readings adds: an adoption by the modified method
      adjusted the opening balances of its first year, so the average of that year and the one before
      straddles the change. The full method restated the comparatives and adds none here (the restated
@@ -4903,7 +5658,7 @@ Modify `src/valor/readings.py`:
  
  
  def with_readings(company: Company, readings: list[BasisReading]) -> Company:
-@@ -228,5 +268,6 @@ def with_readings(company: Company, readings: list[BasisReading]) -> Company:
+@@ -228,5 +293,6 @@ def with_readings(company: Company, readings: list[BasisReading]) -> Company:
      detail = dict(company.detail or {})
      events = list(detail.get("basis_events", ()))
      known = {e["id"] for e in events}
@@ -4973,6 +5728,22 @@ old = "CASE WHEN event = 'perimeter' THEN first_fiscal_year ELSE 0 END"
 new = 'first_fiscal_year'
 tests = ["tests/test_basis_reading_perimeter.py"]
 note = "a change of standard may be read once per year"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'return day >= date(first_fiscal_year, 6, 1)'
+new = 'return _filed_in_time(filed, first_fiscal_year)'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a merger of years before cannot be read in a later filing"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'out[PERIMETER] = perimeters'
+new = 'out[PERIMETER] = perimeters[-1]'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the run keeps one perimeter only"
 ```
 
 Run: `.venv/bin/python tools/mutate.py --task fin-12`
@@ -4995,8 +5766,9 @@ The inputs most likely to be met and least likely to be thought of; each has a t
    of the same standard is still refused (Task 12, `test_a_database_of_before_keeps_its_readings_and_one_per_event`).
 2. **«There is none», then a figure for the same year**: refused until the first is removed (Task 6,
    `test_an_absent_year_takes_no_figure_until_it_is_removed`).
-3. **A year with nothing distributed**: a payout of 0, not a gap (Task 8,
-   `test_a_year_with_nothing_paid_is_a_payout_of_zero`).
+3. **A bank that tags only the total of its intangibles**, or one part and no total: what is taken off, or a note,
+   never a silent zero (Task 8, `test_the_tangible_equity_of_the_four_ways_a_filing_tags_its_intangibles`). And a
+   year with nothing distributed is a payout of 0, not a gap (`test_a_year_with_nothing_paid_is_a_payout_of_zero`).
 4. **A change of standard and one of perimeter in the same year**: the gap of the standard wins even where the
    mean over a change of perimeter is kept (Task 11,
    `test_a_change_of_standard_wins_over_the_kept_mean_of_a_change_of_perimeter`).
@@ -5014,6 +5786,7 @@ GENERAL, PROPERTY_OWNER, DEVELOPER, HOLDING, BANK, INSURER = (
     "general", "property_owner", "developer", "holding", "bank", "insurer")
 FINANCIAL = (BANK, INSURER)
 NOT_READY: frozenset[str]          # {BANK, INSURER}: its plan takes its kind out when it opens it
+LATER_INSURERS = ("reinsurer", "composite")   # --kind takes them and answers kind_not_ready; no plan opens them
 PLAIN_GROUPS, BANK_GROUPS, INSURER_GROUPS: tuple[tuple[str, str], ...]   # (id, Spanish), three each
 RuleOut(measures: frozenset[str], reason: str, ratios: tuple[str, ...] = (),
         yields_kept: str | None = None, yields_ruled: str | None = None)
@@ -5022,7 +5795,7 @@ KindSpec(id, name_es, plural_es="", plain=False, tagged_debt=False, block=None, 
          diluted_shares=False, restates=False, property_signs=False, interim_from_filings=False,
          comparable=False, has_parts=False, by_pdf=False, rule_out=None, judgement_keys=(),
          groups=PLAIN_GROUPS, qualifiers=(), pending_code=None, takes_perimeter=False,
-         dividends_from_tag=True)
+         dividends_from_tag=True, intangibles_total=False)
 SPECS: dict[str, KindSpec]         # general, property_owner, developer, bank, insurer; no holding
 spec(kind: str | None) -> KindSpec                                  # None is general; holding raises KeyError
 pending(candidate: Mapping[str, Any] | None) -> str | None          # "bank", "insurer" or None
@@ -5032,8 +5805,8 @@ keeps_property_signs(kind: str, candidate: Mapping[str, Any] | None) -> bool
 
 The rows of the two financial kinds today: `bank` has `block="bank"`, `groups=BANK_GROUPS`,
 `qualifiers=("perimeter",)`, `pending_code="bank_check_pending"`, `takes_perimeter=True`,
-`dividends_from_tag=False`; `insurer` has `block="insurer"`, `groups=INSURER_GROUPS`,
-`pending_code="insurer_check_pending"`, `takes_perimeter=True`. Both have `plural_es` («bancos»,
+`dividends_from_tag=False`, `intangibles_total=True`; `insurer` has `block="insurer"`, `groups=INSURER_GROUPS`,
+`pending_code="insurer_check_pending"`, `takes_perimeter=True`, `intangibles_total=True`. Both have `plural_es` («bancos»,
 «aseguradoras») and every other field at its default.
 
 ### What opening a kind takes
@@ -5048,10 +5821,13 @@ The rows of the two financial kinds today: `bank` has `block="bank"`, `groups=BA
 3. Fill its `rule_out`, `judgement_keys`, and `restates` if its restated figures are to be read.
 4. Its block: `out["bank"]` in `analysis.analyse`, and `keyfigures.FIRST_PAGES["bank"] = rows`, with
    `rows(analysis, money, ratio, shares) -> list[Choice]`, the signature of `real_estate_rows`.
-5. **Pass `kind=kind_in(company)` to `Grid`** in `latest.py` (and `compare.py` when peers come): the breaks apply
-   only where `Grid` is given the kind. `analysis.py` and `metrics/graham.py` already do.
+5. **Pass `kind=kind_in(company)` and `raw=equity.grid_raw(company.detail)` to `Grid`** in `latest.py` (and
+   `compare.py` when peers come): the breaks apply only where `Grid` is given the kind, and the total of the
+   intangibles only where it is given the raw signs. `analysis.py` and `metrics/graham.py` already do both.
 6. A record made before a person named the company has no qualifiers: the check treats it as not answered.
 7. The check also applies the refusals by tag («From phase 1 only the bank test names a bank»): see ruling 1.
+8. A company whose tags show a bank or an insurer reaches the store as a candidate only with `--kind` of that kind
+   (Task 3). The SEC path still refuses it by its SIC code.
 
 `cli._figures(ctx, ref)` is what `metrics`, `latest`, `graham`, `report-tables`, `compare` and its peers call:
 any new command that computes a figure calls it, never `_analysable`. `accounts`, `gaps`, `printed-measure` and
@@ -5067,7 +5843,12 @@ Keys of a `[[measure]]`, all optional and new: `maximum` (int, 100; of a percent
 A `[[qualifier]]` is `id`, `help`, `kind` (`choice`, `date` or `text`), `label_es` (with `{value}`), `choices`.
 There are three: `perimeter` (`group`, `solo`), `as_of`, `excludes`. **Its plan adds its own rows** (`--model`,
 `--rules`, `--average`, `--base`, `--reinsurance`...): the command, the check, the storage and the footnote need no
-code.
+code. **A qualifier that is compulsory only with another one** (or with a value of another one) does need code: the
+catalogue says compulsory or optional per measure, nothing conditional.
+
+Two refusals of the parts: in a measure of shares with the `treasury` place, the parts are one figure without a
+place and one or more `/treasury` (`usage`); a signed part quoted both with and without a minus is
+`printed_measure_negative`.
 
 ```python
 PLACED      # <figure>@<page>[:<scale>][/<place>]
@@ -5104,7 +5885,9 @@ Each returns a `Val`; `m` is `metrics.market.Market`.
 
 ```python
 owners_equity(g, y)        # total_equity - minorities_bs
-tangible_equity(g, y)      # owners_equity - hybrid_capital - goodwill - other_intangibles
+grid_raw(detail)           # -> dict[str, dict[str, str]]: the "raw=" of a Grid (not a Val)
+intangibles(g, y)          # the tagged total; else goodwill + other_intangibles, or the one tagged
+tangible_equity(g, y)      # owners_equity - hybrid_capital - intangibles
 tbv_per_share(g, y)        # tangible_equity / shares_outstanding
 price_tbv(g, y, m)         # price / tbv_per_share
 owners_profit(g, y)        # net_profit_attrib, or net_profit - minorities_pl
@@ -5114,12 +5897,21 @@ dividends(g, y)            # the record; for an insurer without one, the tag
 payout(g, y)               # (dividends + share_repurchases) / owners_profit_after_coupon
 ```
 
-Gaps: `hybrid_capital_not_answered`, `hybrid_coupon_not_answered`, `shares_outstanding_not_answered`,
-`dividends_paid_not_answered`, `intangibles_not_read`, `denominator<=0:tangible_equity`,
-`denominator<=0:owners_profit_after_coupon`, `per_share_refused:<guard>`. Note: `payout_dividends_only`.
-Names in `reasons.DERIVED_NAMES_ES`: `owners_equity`, `tangible_equity`, `tbv_per_share`, `price_tbv`,
-`owners_profit_after_coupon`, `shares_outstanding`. Nothing calls these formulas yet: the block of each kind
-does.
+Gaps: `hybrid_capital_not_answered`, `hybrid_coupon_not_answered`, `hybrid_coupon_negative`,
+`shares_outstanding_not_answered`, `dividends_paid_not_answered`, `intangibles_not_read`, `intangibles_conflict`,
+`denominator<=0:tangible_equity`, `denominator<=0:owners_profit_after_coupon`, `per_share_refused:<guard>`. Notes:
+`payout_dividends_only`, `intangibles_without_goodwill`, `intangibles_without_other`. **A gap of a figure used by
+another arrives nested** (`missing_input:intangibles@2025(intangibles_not_read)`): test with `in`, not `==`. The
+codes are the constants `HYBRID_CAPITAL_GAP`, `HYBRID_COUPON_GAP`, `NEGATIVE_COUPON_GAP`, `SHARES_GAP`,
+`DIVIDENDS_GAP`, `INTANGIBLES_GAP`, `CONFLICT_GAP`, `ONLY_DIVIDENDS` and the table `ONE_LINE`.
+Names in `reasons.DERIVED_NAMES_ES`: `owners_equity`, `intangibles`, `tangible_equity`, `tbv_per_share`,
+`price_tbv`, `owners_profit_after_coupon`, `shares_outstanding`. Nothing calls these formulas yet: the block of
+each kind does.
+
+`valor.stakes`: `INTANGIBLES_TOTAL = "ifrs-full:IntangibleAssetsAndGoodwill"` and
+`balance_signs(facts, currency, closes, concepts=BALANCE_SIGNS, *, zeros=False) -> dict[str, dict[str, str]]`.
+The fetch of a bank or an insurer (candidate included) keeps `detail["intangibles_total"]`: fiscal year ->
+`{INTANGIBLES_TOTAL: value}`.
 
 ### Breaks (`valor.breaks`, `valor.calc`)
 
@@ -5136,7 +5928,9 @@ Grid.crossed(start, end, lines) -> str | None      # also "accounting_break_<id>
 Grid.average(name, year, series, lines, *, across_perimeter: bool = False) -> Val
 ```
 
-A mean over a change of standard is the gap `first_year_of_standard:<year>`; over a change of perimeter,
+**The means over a window of years do not look at the breaks** (`metrics/windows.py`): each block calls
+`Grid.crossed` for its window before it averages. A mean of two balances over a change of standard is the gap
+`first_year_of_standard:<year>`; over a change of perimeter,
 `accounting_break_perimeter:<year>`, or with `across_perimeter=True` (the insurers' ROE, and no other) the mean
 flagged `basis_break`. The line names a metric passes must be those of `BREAKS`, or the cut does not happen.
 Growth goes through `Grid.crossed`. The charts of `report.py` draw nothing new: its plan cuts its own.
@@ -5152,8 +5946,11 @@ BasisReading.other_name: str | None      # as_entry() calls it "name", only for 
 
 `valor basis-reading <company> perimeter --first-year Y --name "<other>" --document <id> --section "<s>"
 --quote "<text>" --reason "<text>"`. Its event is `{"id": "perimeter", "first_fiscal_year", "lines": [],
-"cut": True, "every_total": True, "evidence"}`. The insurers' `portfolio_moved` reads `event == "perimeter"` in
-the readings.
+"cut": True, "every_total": True, "evidence"}`. It is taken from any filing filed from June of `Y` on.
+
+`valor.readings.by_event(entries) -> dict[str, Any]` is how the run keeps the readings:
+`basis["readings"][<event>]` is one entry, **but `basis["readings"]["perimeter"]` is a list of entries**. The
+insurers' `portfolio_moved` reads that list.
 
 ### Auditors (`valor.interrogation`)
 
@@ -5165,13 +5962,14 @@ a kind has three groups (`tests/test_kinds.py`, `NUMBERS["printed_measures"] == 
 
 | Code | Command | When |
 |---|---|---|
-| `kind_not_ready` | `fetch --kind` | the kind is in `NOT_READY` |
+| `kind_not_ready` | `fetch --kind` | the kind is in `NOT_READY`, or is `reinsurer` or `composite` |
 | `bank_check_pending`, `insurer_check_pending` | `metrics`, `latest`, `graham`, `compare`, `report-tables`; in `not_covered` of `compare` for a peer | a candidate with something missing |
 | `printed_measure_no_qualifier`, `perimeter_not_group`, `printed_measure_as_of_not_close` | `printed-measure` | section B |
 | `reading_wrong_kind`, `reading_quote_name` | `basis-reading` | a perimeter reading |
+| `reading_filing_year` | `basis-reading` | a perimeter filed before June of its first year |
 
 Store: `SCHEMA_V12` (`printed_measure.qualifiers`, JSON), `SCHEMA_V13` (`basis_reading.other_name`, and its
-unique index). Contract: those codes; `[vocabulary] financials`, where its plan adds its ids
+unique index). Company detail: `intangibles_total`. Contract: those codes; `[vocabulary] financials`, where its plan adds its ids
 (`tests/test_skill_real_estate.py` reads it). `references/printed-measures.md` has «Shared by banks and insurers»:
 a measure added to the catalogue is named there, or in a reference of its own that the guide test reads.
 
