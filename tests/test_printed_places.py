@@ -195,22 +195,24 @@ def test_the_parts_that_are_added_read_as_before(record):
 
 
 # 30 and a second figure of 12 printed with a sign: 18, or a refusal; never 42
-MINUS_FORMS = ["- 12", "\u2013 12", "\u2212 12", "-12", "(12)", "(EUR 12)", "(\u20ac12)", "(12 millones)",
-               "(12 millones de euros)", "\u2013 EUR 12", "-\u20ac12", "\u20ac -12"]
-UNSURE = ["12-", "[12]", "(12", "12)", "(de 12)", "(12 en 2024)", "2024 - 12", "(4) - 12", "neto- 12",
-          "-(12)", "- (12", "12 - neto", "5 % - 12"]
+MINUS_FORMS = ["-12", "\u201312", "(12)", "(EUR 12)", "(\u20ac12)", "(12 millones)", "(12 millones de euros)",
+               "-\u20ac12", "\u20ac -12"]
+# a dash with a space after it may only separate the figure from its words
+SPACED = ["- 12", "\u2013 12", "\u2212 12", "\u2013 EUR 12", "- \u20ac12", "-\u20ac 12"]
+UNSURE = ["12-", "[12]", "(12", "12)", "(de 12)", "(12 en 2024)", "2024 - 12", "2024 -12", "(4) - 12",
+          "neto- 12", "-(12)", "- (12", "12 - neto", "5 % - 12", *SPACED]
 
 
 @pytest.fixture
 def signed_record(tmp_path, monkeypatch):
     """``record`` on a page that prints the line asked for."""
-    def run(second):
-        line = f"Cobertura bruta 30 millones y ajuste {second} fin"
+    def run(second, sign="", line=None):
+        line = line or f"Cobertura bruta 30 millones y ajuste {second} fin"
         monkeypatch.setattr(printed_support, "PAGE", printed_support.page_of((line,)))
         made = recording(tmp_path, monkeypatch)
         record = next(made)
         try:
-            return record(measure(signed_parts=True), [line], parts=["30@1:millions", "12@1:millions"])
+            return record(measure(signed_parts=True), [line], parts=["30@1:millions", f"{sign}12@1:millions"])
         finally:
             made.close()
     return run
@@ -272,4 +274,41 @@ def test_parts_that_add_up_to_nothing_are_kept_only_where_nothing_can_be(record,
         return
     with pytest.raises(printed.PrintedMeasureError, match="more than 0") as refused:
         record(definition, [quote], parts=parts)
+    assert refused.value.code == "usage"
+
+
+@pytest.mark.parametrize("form", SPACED)
+def test_a_dash_that_may_separate_never_subtracts_and_the_message_says_how_to_say_it(signed_record, form):
+    with pytest.raises(printed.PrintedMeasureError) as refused:
+        signed_record(form)
+    assert "--part=-12@1:millions" in str(refused.value) and "--part=+12@1:millions" in str(refused.value)
+
+
+def test_a_dash_at_the_start_of_the_quotation_does_not_subtract_either(signed_record):
+    with pytest.raises(printed.PrintedMeasureError, match="its sign cannot be told"):
+        signed_record("- 12", line="Cobertura bruta 30 millones, y la linea de ajuste - 12")
+
+
+@pytest.mark.parametrize(("form", "sign", "value"), [
+    ("- 12", "-", 18), ("- 12", "+", 42), ("12-", "-", 18), ("[12]", "+", 42), ("(12)", "-", 18),
+    ("12", "+", 42)])
+def test_the_sign_typed_with_a_part_settles_what_the_quotation_does_not(signed_record, form, sign, value):
+    made = signed_record(form, sign)
+    assert made.value == Decimal(value * 1_000_000)
+    assert made.printed[1].figure == "12" and made.printed[1].subtracted == (sign == "-")
+
+
+@pytest.mark.parametrize(("form", "sign"), [("(12)", "+"), ("-12", "+")])
+def test_a_typed_sign_cannot_go_against_a_certain_one(signed_record, form, sign):
+    with pytest.raises(printed.PrintedMeasureError, match="the other way") as refused:
+        signed_record(form, sign)
+    assert refused.value.code == "printed_measure_negative"
+
+
+@pytest.mark.parametrize(("definition", "parts"), [
+    (measure(), ["29.5@1:millions", "-4.0@1:millions"]),
+    (measure(signed_parts=True, places=("treasury",)), ["29.5@1:millions", "-4.0@1:millions/treasury"])])
+def test_a_sign_is_typed_only_with_a_part_that_can_have_either(record, definition, parts):
+    with pytest.raises(printed.PrintedMeasureError) as refused:
+        record(definition, [INCOME, COSTS], parts=parts)
     assert refused.value.code == "usage"

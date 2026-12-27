@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
-from valor.kinds import SPECS
+from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
 from valor.labels import labels_es
 from valor.marks import NO_VALUE
 
@@ -438,6 +438,11 @@ FAMILIES: tuple[Family, ...] = (
          "como liquidez, y se restaría dos veces"),
     _gap("part_of_subsidiary:", "falta una cifra de la deuda neta de una filial",
          "falta una cifra de una filial"),
+    _gap("part_of_financial", "una filial es un banco o una aseguradora y sus cuentas no dan ninguna cifra "
+         "a su matriz: esa parte se anota a mano, por su valor de mercado, su tasación o sus libros",
+         "sus cuentas no dan cifras a la matriz por ser banco o aseguradora"),
+    _gap("parts_of_financial_company", "la sociedad es un banco o una aseguradora: no se calcula la suma de "
+         "sus partes", "es un banco o una aseguradora"),
     _gap("part_goodwill_not_known", "no se sabe cuánto fondo de comercio de la filial lleva el grupo",
          "falta el fondo de comercio del grupo"),
     _gap("part_equity_not_tagged", "el patrimonio de los propietarios no está etiquetado y el total puede "
@@ -493,6 +498,8 @@ FAMILIES: tuple[Family, ...] = (
          "falta en el almacén la fuente de contraste de la empresa: hay que descargar la empresa otra vez"),
     _gap("not_fetched", "no se ha descargado todavía"),
     _gap("no_data", "no tiene cifras anuales guardadas"),
+    _gap("bank_check_pending", "es candidata a banco: todavía no se calculan sus cifras"),
+    _gap("insurer_check_pending", "es candidata a aseguradora: todavía no se calculan sus cifras"),
     # ---- the criteria of Graham (``metrics/graham.py``: the ``why`` of a criterion; ``explain_graham``
     # reads each part with its own words, these are the sentences of the ``unknowns`` row)
     _gap("fails:", "el criterio no se cumple"),
@@ -737,7 +744,33 @@ KIND_UNCHECKED = ("No se ha podido comprobar si la empresa es sobre todo partici
                   "anual no tiene un total de activo reconocido.")
 
 
-def kind_candidate_sentence(evidence: Mapping[str, Any]) -> str:
+# a candidate bank or insurer, named by a person: no figure until everything is answered
+KIND_CANDIDATE_FINANCIAL = ("Queda como candidata a {name}: hasta responder lo que falta no hay ninguna "
+                            "cifra, tabla ni informe.")
+KIND_PENDING = ("Candidata a {name}: no se calcula ninguna cifra hasta responder lo que falta: "
+                "{missing}.")
+# while the program has no check for the kind (``kinds.KIND_CHECKS``) there is nothing to answer
+KIND_CANDIDATE_NOT_YET = ("Queda como candidata a {name}: esta versión todavía no analiza {plural}, así que "
+                          "no hay ninguna cifra, tabla ni informe.")
+KIND_PENDING_NOT_YET = ("Candidata a {name}: esta versión todavía no analiza {plural}, así que no se calcula "
+                        "ninguna cifra.")
+KIND_UNDO = " Si no es {one}, vuelve a descargarla indicando qué clase de empresa es."
+ONE_OF_ES = {BANK: "un banco", INSURER: "una aseguradora"}
+
+
+def _financial_sentence(kind: str, checked: str, not_yet: str, missing: Sequence[str] = ()) -> str:
+    said = checked if kind in KIND_CHECKS else not_yet
+    return (said.format(name=KIND_NAMES_ES[kind], plural=SPECS[kind].plural_es, missing="; ".join(missing))
+            + KIND_UNDO.format(one=ONE_OF_ES[kind]))
+
+
+def kind_pending_sentence(kind: str, missing: Sequence[str] = ()) -> str:
+    return _financial_sentence(kind, KIND_PENDING, KIND_PENDING_NOT_YET, missing)
+
+
+def kind_candidate_sentence(evidence: Mapping[str, Any], candidate: Mapping[str, Any] | None = None) -> str:
+    if found := pending(candidate):
+        return _financial_sentence(found, KIND_CANDIDATE_FINANCIAL, KIND_CANDIDATE_NOT_YET)
     if "stakes" in evidence:
         out = KIND_CANDIDATE_HOLDING.format(stakes=percent_of_share(evidence["stakes"]))
     else:

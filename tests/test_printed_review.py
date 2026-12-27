@@ -6,7 +6,9 @@ from __future__ import annotations
 from dataclasses import replace
 from decimal import Decimal
 
+import printed_support
 import pytest
+from pdf_support import make_pdf
 from printed_support import INCOME, measure, recording
 from test_printed_cli import run, total, world  # noqa: F401  (the fixture)
 
@@ -160,3 +162,64 @@ def test_a_record_left_out_is_not_checked_against_the_tags():
         g = Grid([], kind=kind, printed=printed_of, raw=raw)
         cell = real_estate.recorded_figures(g, printed_of, [2025])["fair_value_change"]["2025"]
         assert cell["checks"] == checks
+
+
+def said_of_a_minus(tmp_path, monkeypatch, form, **given):
+    """The warning of a record of ``made_up`` whose figure is printed as ``form``, and the record."""
+    line = f"Importe del ajuste {form} fin"
+    monkeypatch.setattr(printed_support, "PAGE", printed_support.page_of((line,)))
+    made = recording(tmp_path, monkeypatch)
+    report_of: dict[str, str] = {}
+    try:
+        row = next(made)(measure(negative=True), [line], value="12", scale="millions", page=1,
+                         report=report_of, **given)
+    finally:
+        made.close()
+    return report_of.get("minus"), row
+
+
+@pytest.mark.parametrize("form", ["- 12", "\u2013 12", "12-", "(EUR 12)", "(12 millones)", "- EUR 12"])
+def test_a_minus_taken_as_none_is_recorded_as_before_and_warned(tmp_path, monkeypatch, form):
+    said, row = said_of_a_minus(tmp_path, monkeypatch, form)
+    assert row.value == Decimal(12_000_000) and "minus" in said and "12" in said
+    assert "minus" not in row.as_entry()
+
+
+@pytest.mark.parametrize(("form", "given"), [("12", {}), ("12 - neto", {}), ("(12)", {"negative": True}),
+                                             ("- 12", {"negative": True})])
+def test_a_figure_with_no_minus_to_check_is_not_warned(tmp_path, monkeypatch, form, given):
+    assert said_of_a_minus(tmp_path, monkeypatch, form, **given)[0] is None
+
+
+def test_the_answer_of_the_command_carries_the_warning_of_the_minus(world, tmp_path):  # noqa: F811
+    env, _ = world
+    quote = "Deuda financiera total - 12 millones"
+    pdf = make_pdf(tmp_path / "menos.pdf", [printed_support.page_of((quote,))])
+    code, out = run(env, "printed-measure", "MRL", "--measure", "total_debt", "--fiscal-year", "2025",
+                    "--value", "12", "--scale", "millions", "--pdf", str(pdf), "--page", "1", "--quote",
+                    quote, "--reason", "the total")
+    assert code == 0 and out["value"] == "12000000", out
+    said, = out["warnings"]
+    assert "minus" in said and "minus" not in out
+
+
+def test_the_command_takes_the_sign_typed_with_a_part(world, tmp_path, monkeypatch):  # noqa: F811
+    env, _ = world
+    quote = "Cobertura bruta 30 millones y ajuste - 12 millones"
+    pdf = make_pdf(tmp_path / "signo.pdf", [printed_support.page_of((quote,))])
+    monkeypatch.setitem(printed.catalogue(), "made_up", measure(signed_parts=True))
+    code, out = run(env, "printed-measure", "MRL", "--measure", "made_up", "--fiscal-year", "2025",
+                    "--part=+30@1:millions", "--part=-12@1:millions", "--pdf", str(pdf), "--quote", quote,
+                    "--reason", "the hedge")
+    assert code == 0 and out["value"] == "18000000", out
+
+
+def test_the_brackets_of_an_item_that_lowers_are_no_minus_to_check(tmp_path, monkeypatch):
+    line = "Importe del ajuste (12) millones"
+    monkeypatch.setattr(printed_support, "PAGE", printed_support.page_of((line,)))
+    made = recording(tmp_path, monkeypatch)
+    report_of: dict[str, str] = {}
+    next(made)(replace(measure(), effect=True), [line], value="12", scale="millions", page=1,
+               effect="lowers", report=report_of)
+    made.close()
+    assert "minus" not in report_of

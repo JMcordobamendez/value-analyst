@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, events_for, on_new_basis
+from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, between, events_for, on_new_basis
 from valor.chart import Chart, load_chart
 from valor.kinds import KindSpec
 from valor.kinds import spec as kind_spec
@@ -399,7 +399,7 @@ class Grid:
                         sides |= {s for s in self.bases(line, y, f and f.document) if s[0] == e["id"]}
                 if reason := mixed(sides):
                     out.append((e, int(reason.rpartition(":")[2])))
-            elif start < e["first_fiscal_year"] <= end and (
+            elif between(e, start, end) and (
                     touched & set(e["lines"]) or (e.get("every_total") and touched - PER_SHARE_LINES)):
                 out.append((e, e["first_fiscal_year"]))
         return out
@@ -420,8 +420,8 @@ class Grid:
         if reason and not (across_perimeter and reason.startswith(f"accounting_break_{PERIMETER}:")):
             return missing(name, reason)
         crossed = [e for e in self.events
-                   if "standard" not in e and e["first_fiscal_year"] == year
-                   and (set(lines) & set(e["lines"]) or e in cuts)]
+                   if "standard" not in e
+                   and (e in cuts or (e["first_fiscal_year"] == year and set(lines) & set(e["lines"])))]
         return calc(name, lambda a, b: (a + b) / 2, series(year - 1), series(year),
                     flags=[Flag.BASIS_BREAK] if crossed else (),
                     notes=[f"basis_break:{e['id']}@{year}" for e in crossed])

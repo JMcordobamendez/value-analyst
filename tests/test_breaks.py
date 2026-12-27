@@ -83,6 +83,9 @@ def test_a_change_of_perimeter_cuts_every_total_and_no_figure_per_share():
     assert g.crossed(2023, 2024, EQUITY) == "accounting_break_perimeter:2024"
     assert g.crossed(2023, 2024, ["eps_diluted"]) is None
     assert g.crossed(2022, 2023, EQUITY) is None
+    mid = grid("bank", [{**PERIMETER, "first_fiscal_year": 2022}])  # the other bank was in for a part of 2022
+    assert [mid.crossed(y, y + 1, EQUITY) for y in (2021, 2022, 2023)] == [
+        "accounting_break_perimeter:2022", "accounting_break_perimeter:2022", None]
     assert (mean(g, 2024).value, mean(g, 2024).reason) == (None, "accounting_break_perimeter:2024")
     kept = mean(g, 2024, across_perimeter=True)
     assert kept.value == Decimal(350) and Flag.BASIS_BREAK in kept.flags
