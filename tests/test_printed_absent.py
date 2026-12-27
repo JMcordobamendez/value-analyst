@@ -32,7 +32,7 @@ def test_a_measure_with_an_effect_takes_either_word(record):
 
 
 @pytest.mark.parametrize(("definition", "given", "message"), [
-    (measure(), {"absent": True, "page": 1}, "--absent is of"),
+    (measure(), {"absent": True, "page": 1}, "no measure of the catalogue takes --absent"),
     (replace(measure(absent=True), effect=True), {"absent": True, "effect": "raises", "page": 1},
      "no --effect raises"),
     (measure(absent=True), {"absent": True}, "takes --page and a passage"),

@@ -36806,8 +36806,8 @@ note = "no one-off sales read as an item of the operating result"
 [[mutation]]
 task = "re-10"
 file = "src/valor/references.py"
-old = '''if measure in ITEMS:'''
-new = '''if False:'''
+old = 'else "item_not_in_operating_result" if measure in ITEMS else "recorded_as_absent")'
+new = 'else "recorded_as_absent")'
 tests = ["tests/test_report_real_estate.py"]
 note = "an absent item is quoted as zero in the prose"
 
@@ -36920,8 +36920,8 @@ note = "a property company loses the third base"
 [[mutation]]
 task = "re-10"
 file = "src/valor/references.py"
-old = '{"value": None, "reason": why} if'
-new = 'None if'
+old = '{y: {"value": None, "reason": why}'
+new = '{y: None'
 tests = ["tests/test_report_real_estate.py"]
 note = "an absent item is said to be not computed"
 
@@ -40838,8 +40838,8 @@ note = "a zero accepted for any measure"
 [[mutation]]
 task = "sotp-1"
 file = "src/valor/metrics/real_estate.py"
-old = "if \"at_most\" in entry:  # the line only bounds it: no reader may print or quote a zero"
-new = "if False:"
+old = 'if "at_most" in entry and not left_out:'
+new = 'if False:'
 tests = ["tests/test_total_leases.py"]
 note = "a line that only bounds the leases is printed and quoted as a zero"
 
@@ -47758,3 +47758,115 @@ old = 'if k not in unsaid or v != unsaid[k]}'
 new = 'if k != "subtracted" or v}'
 tests = ["tests/test_parts_record.py"]
 note = "a record of today says it has no place"
+
+[[mutation]]
+task = "sotp-5"
+file = "src/valor/store.py"
+old = "SCHEMA_V10, SCHEMA_V11, SCHEMA_V12]"
+new = "SCHEMA_V10, SCHEMA_V12]"
+tests = ["tests/test_parts_record.py"]
+note = "no migration for the two tables"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/cli.py"
+old = 'kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)'
+new = 'kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers={}, **given)'
+tests = ["tests/test_printed_review.py"]
+note = "the command drops the qualifiers"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/cli.py"
+old = 'kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers'
+new = 'kind=kind.kind, qualifiers=answers'
+tests = ["tests/test_printed_review.py"]
+note = "a candidate bank records as a general company"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/printed.py"
+old = 'if found.as_of_close and "as_of" in said'
+new = 'if "as_of" in said'
+tests = ["tests/test_printed_review.py"]
+note = "every date is held to the close"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/references.py"
+old = 'if c["entry"]["effect"] == "absent" and not'
+new = 'if False and not'
+tests = ["tests/test_printed_review.py"]
+note = "an absence is quoted as a zero"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/references.py"
+old = 'value["text"] += f" ({clean(said)})"'
+new = 'pass'
+tests = ["tests/test_printed_review.py"]
+note = "the note quotes a figure without saying what it is of"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/interrogation.py"
+old = 'if entry.get("effect") == "absent":  # in the words of the table'
+new = 'if False:'
+tests = ["tests/test_printed_review.py"]
+note = "the auditor reads an absence as no amount"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/printed.py"
+old = "if currency is not None:\n            raise _usage(\"--absent"
+new = "if False:\n            raise _usage(\"--absent"
+tests = ["tests/test_printed_review.py"]
+note = "a currency typed with no figure is dropped in silence"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/printed.py"
+old = 'else "no measure of the catalogue takes --absent")'
+new = 'else f"--absent is of {takes} only")'
+tests = ["tests/test_printed_review.py"]
+note = "an empty list is printed"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/metrics/blocks.py"
+old = "    if why := unqualified(g, entry):\n"
+new = "    if why := None:\n"
+tests = ["tests/test_printed_review.py"]
+note = "a bank uses a record with no perimeter"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/metrics/real_estate.py"
+old = 'if "at_most" in entry and not left_out:'
+new = 'if "at_most" in entry:'
+tests = ["tests/test_printed_review.py"]
+note = "the line of a bound hides that the record has no perimeter"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/metrics/real_estate.py"
+old = '"checks": [] if left_out else cross_checks(entry, g)}'
+new = '"checks": cross_checks(entry, g)}'
+tests = ["tests/test_printed_review.py"]
+note = "a record left out is still checked against the tags"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/report.py"
+old = "    if left_out:\n        value = NOT_USED\n"
+new = "    if False:\n        value = NOT_USED\n"
+tests = ["tests/test_printed_review.py"]
+note = "the table shows a figure that is not used"
+
+[[mutation]]
+task = "fin-7r"
+file = "src/valor/report.py"
+old = 'footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []'
+new = 'footnotes = []'
+tests = ["tests/test_printed_review.py"]
+note = "the table does not say why it is not used"
