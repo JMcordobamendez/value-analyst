@@ -16,7 +16,7 @@ from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 from valor.kinds import SPECS, pending
-from valor.labels import labels_es
+from valor.labels import labels_es, measure_labels_es
 from valor.marks import NO_VALUE
 
 UNTRANSLATED = "motivo del motor: `{code}`"
@@ -375,6 +375,32 @@ FAMILIES: tuple[Family, ...] = (
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
+    # ---- an insurer (metrics/insurer.py)
+    _gap("insurer_kind_rule", "no se muestra, por regla, en una aseguradora: no es falta de datos"),
+    _gap("underwriting_result_unproved", "no se puede probar el resultado técnico con las cuatro cifras de "
+         "la cuenta de seguros", "resultado técnico sin probar"),
+    _gap("reinsurance_sign_unproved", "el resultado del servicio viene antes de reaseguro y nada prueba "
+         "el signo del reaseguro: falta el resultado del reaseguro copiado de la página, con su signo",
+         "falta el resultado del reaseguro"),
+    _gap("insurance_revenue_not_tagged", "los ingresos por contratos de seguro no vienen etiquetados"),
+    _gap("insurance_tag_conflict", "dos etiquetas del informe dan cifras distintas: se toma como no leída"),
+    _gap("non_attributable_absent", "la cuenta no tiene gastos de asegurar fuera del resultado del servicio",
+         "sin esos gastos"),
+    _gap("finance_result_not_split_and_portfolio_moved", "la cuenta junta los intereses con los cambios de "
+         "tipos, y además en el año entró o salió una cartera", "intereses sin separar y cartera movida"),
+    _gap("finance_result_not_split", "la cuenta junta los intereses de los pasivos con el efecto de los "
+         "cambios de tipos", "intereses sin separar"),
+    _gap("portfolio_moved", "en el año entró o salió una cartera: el saldo medio no corresponde al resultado",
+         "cartera movida"),
+    _gap("float_not_positive", "el dinero de los asegurados no es positivo de media"),
+    _gap("span_year_missing:", "falta el margen de alguno de los años: no se hace la media con los demás",
+         "falta un año"),
+    _gap("fewer_than_three_ifrs17_years", "hay menos de tres años con la norma nueva de seguros",
+         "menos de tres años"),
+    _gap("solvency_measures_not_used", "la empresa no usa medidas transitorias ni de ajuste: no hay un "
+         "segundo ratio", "no usa esas medidas"),
+    _gap("solvency_qualifiers_differ", "los fondos propios y el capital obligatorio no son del mismo "
+         "perímetro, modelo o fecha", "perímetros distintos"),
     # ---- tangible book value and payout (metrics/equity.py)
     _gap("hybrid_capital_not_answered",
          "falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay",
@@ -517,6 +543,22 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
 # The Spanish name of a figure the engine derives (the lines of the chart are in ``labels_es``).
 DERIVED_NAMES_ES = {
     "intangibles": "Fondo de comercio e intangible",
+    "book_equity": "Patrimonio sin el capital híbrido", "book_per_share": "Valor contable por acción",
+    "book_growth_with_dividends": "Crecimiento del valor contable por acción con dividendos",
+    "combined_ratio": "Ratio combinado", "equity": "Patrimonio", "float": "Dinero de los asegurados",
+    "float_cost": "Coste del dinero de los asegurados", "insurance_revenue": "Ingresos por seguro",
+    "insurer_price_book": "Precio / valor contable", "insurer_roe": "Rentabilidad sobre el patrimonio",
+    "invested_assets": "Inversiones", "investment_yield": "Rentabilidad de las inversiones",
+    "past_claims_points": "Siniestros de años anteriores, en puntos", "previous_year": "El año anterior",
+    "revenue_to_equity": "Ingresos por seguro / patrimonio",
+    "shares_outstanding_growth": "Variación de las acciones en circulación",
+    "solvency_ratio_unadjusted": "Ratio de solvencia sin medidas",
+    "solvency_requirement": "Capital de solvencia obligatorio",
+    "solvency_without_deferred_tax": "Ratio de solvencia sin impuestos diferidos",
+    "underwriting_margin": "Margen técnico",
+    "underwriting_margin_after_other": "Margen técnico tras los otros gastos",
+    "underwriting_margin_span": "Margen técnico de los años comparables",
+    "underwriting_result": "Resultado técnico",
     "owners_equity": "Patrimonio de los propietarios", "tangible_equity": "Patrimonio tangible",
     "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
     "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
@@ -662,7 +704,7 @@ def name_es(name: str) -> str:
         return f"{name_es(base[:-4])} en euros"
     if base.endswith("_prior"):
         return f"{name_es(base[:-6])} del periodo anterior"
-    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base)
+    found = labels_es().get(base) or DERIVED_NAMES_ES.get(base) or measure_labels_es().get(base)
     if found and bracket and period.startswith("ltm]"):
         return f"{found} (últimos doce meses)"
     return found or base

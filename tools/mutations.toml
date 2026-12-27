@@ -47909,3 +47909,75 @@ old = '"group": group_of(definition, kind), "label_es"'
 new = '"group": definition.group, "label_es"'
 tests = ["tests/test_printed_shared.py"]
 note = "the run files a record under the group of a general company"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if measure is not None and g.recorded(measure, y) is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a recorded line replaces the tag (B)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if total is None or value < total * ISSUED_FLOOR:"
+new = "if total is None:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a few payables are not the insurance liability (B)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if len(years) < MIN_SPAN:"
+new = "if len(years) < 1:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no mean margin from fewer than three years (C)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "reason = g.crossed(years[0], years[-1], (\"underwriting_margin\",))"
+new = "reason = None"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a window mean does not cross a break"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if reason := g.crossed(y - 1, y, (line,)):"
+new = "if reason := None:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no growth across a merger"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "    value, before = found\n    if value is None:"
+new = "    value, before = found\n    if False:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no figure after reinsurance while nothing proves its sign (B)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "read = terms[3].value if g.recorded(\"reinsurance_result\", y) is not None else None"
+new = "read = terms[3].value"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a tag does not prove its own sign: the figure read on the page does"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/labels.py"
+old = "if m[\"group\"] not in plain or m.get(\"groups\")}"
+new = "if False}"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a measure is named in Spanish, never by its id"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "gaps = [y for y in every if y not in margins or margins[y].value is None]"
+new = "gaps = [y for y, m in margins.items() if m.value is None]"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a year the list skips is no mean of the others"
