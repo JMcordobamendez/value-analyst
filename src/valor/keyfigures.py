@@ -18,7 +18,9 @@ from typing import Any
 from valor import reasons
 from valor.calc import missing
 from valor.marks import split_mark
+from valor.metrics.equity import ONLY_DIVIDENDS
 from valor.model import Status
+from valor.printed import qualifier_defs, qualifiers_es
 from valor.reasons import year_ranges
 
 FALLBACK_NOTE = "{preferred} no está disponible ({why}): se muestra {shown}"
@@ -431,8 +433,91 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
     return rows
 
 
+def _percent(value: str) -> str:
+    return f"{Decimal(value) * 100:.1f}".replace(".", ",") + " %"
+
+
+# the lines of the income statement an insurer does not have: named here only to be left out
+SALES_LINES = ("revenue", "cost_of_sales", "gross_profit", "ebit")
+
+
+def basis_es(analysis: dict[str, Any], measure: str, given: dict[str, str]) -> str:
+    """The qualifiers of a record as they are printed. A solo figure names the company it is of: the listed
+    one, never a subsidiary."""
+    said = qualifiers_es({"measure": measure, "qualifiers": given})
+    solo = qualifier_defs()["perimeter"].choices["solo"]
+    return said.replace(solo, f"{solo}, de {analysis['company']}")
+
+
+def _said_so(analysis: dict[str, Any], measure: str, year: str) -> str:
+    """The qualifiers of a record as they are printed, in brackets; nothing without a record."""
+    given = analysis["insurer"]["qualifiers"].get(measure, {}).get(year) or {}
+    said = basis_es(analysis, measure, given) if given else ""
+    return f" ({said})" if said else ""
+
+
+# said after a figure on the equity of an insurer when there is hybrid capital to leave out
+WITHOUT_HYBRID = " (sin el capital híbrido)"
+
+
+def without_hybrid(analysis: dict[str, Any], years: Iterable[str]) -> str:
+    """``WITHOUT_HYBRID`` when the hybrid capital recorded for any of ``years`` is not zero."""
+    cells = (analysis.get("recorded") or {}).get("hybrid_capital") or {}
+    amounts = ((cells.get(year) or {}).get("value") for year in years)
+    return WITHOUT_HYBRID if any(Decimal(str(amount or 0)) != 0 for amount in amounts) else ""
+
+
+def insurer_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
+                 ratio: Callable[[Any], str], shares: Callable[[Any], str]) -> list[Choice]:
+    """The first page of an insurer (spec of insurers, D): every row there, whatever is missing."""
+    block, last = analysis["insurer"], str(analysis["latest_balance"]["fiscal_year"])
+
+    def cell(name: str) -> dict[str, Any] | None:
+        return block["series"][name].get(last)
+
+    span, price = block["span"], block["price"]
+    if span["worst_year"] is not None:
+        span_label = (f"Margen técnico medio de {span['first']}–{span['last']} (el peor año, "
+                      f"{span['worst_year']}: {_percent(span['worst']['value'])})")
+    else:
+        span_label = "Margen técnico medio de los años comparables, y el peor"
+    payout = cell("insurer_payout")
+    only = payout is not None and ONLY_DIVIDENDS in payout.get("notes", ())
+    rows = [
+        Choice("Precio / valor contable" + without_hybrid(analysis, [last]), "times", price["price_book"],
+               short="precio / valor contable"),
+        Choice("Rentabilidad sobre el patrimonio" + without_hybrid(analysis, [str(int(last) - 1), last]),
+               "pct", cell("insurer_roe"), short="ROE"),
+        Choice("PER, con el beneficio entre las acciones", "times", price["per"], short="PER"),
+        Choice("Margen técnico, neto de reaseguro", "pct", cell("underwriting_margin"),
+               short="margen técnico"),
+    ]
+    after = cell("underwriting_margin_after_other")
+    if after is not None and after.get("reason") != "non_attributable_absent":
+        rows.append(Choice("Margen técnico, tras los gastos de asegurar de fuera del servicio", "pct", after,
+                           short="margen tras otros gastos"))
+    rows += [
+        Choice(span_label, "pct", span["margin"], short="margen de los años comparables"),
+        Choice("Ratio combinado, según la empresa" + _said_so(analysis, "combined_ratio", last), "pct",
+               cell("combined_ratio"), short="ratio combinado"),
+        Choice("Coste del dinero de los asegurados", "pct", cell("float_cost"), short="coste del dinero"),
+        Choice("Siniestros de años anteriores: cambio de la estimación, en puntos de los ingresos"
+               + _said_so(analysis, "past_claims_estimate", last), "pct", cell("past_claims_points"),
+               short="siniestros de años anteriores"),
+        Choice("Rentabilidad de las inversiones", "pct", cell("investment_yield"), short="inversiones"),
+        Choice("Ratio de solvencia" + _said_so(analysis, "solvency_ratio", last), "pct",
+               cell("solvency_ratio"), short="solvencia"),
+        Choice("Pagado en el año / beneficio" + (" (solo dividendos)" if only else ""), "pct", payout,
+               short="reparto"),
+        Choice("Acciones en circulación, variación anual", "pct", cell("shares_outstanding_growth"),
+               short="acciones"),
+    ]
+    return rows
+
+
 # a kind with a first page of its own: the key of its block in the analysis -> the rows of that page
-FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estate_rows}
+FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estate_rows,
+                                                       "insurer": insurer_rows}
 
 
 def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,

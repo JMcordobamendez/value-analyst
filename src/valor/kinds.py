@@ -95,7 +95,9 @@ INSURER_RULE_OUT = RuleOut(frozenset({
     # the investments are not spare cash, and the balance sheet is not split current and not current
     "net_debt", "net_debt_with_noncurrent_securities", "net_debt_ebit", "net_debt_leases_ebit",
     "ebit_without_leases", "net_debt_ebit_ex_leases", "net_debt_own_cash", "net_debt_own_cash_ebit",
-    "interest_cover", "interest_cover_paid", "current_ratio",
+    "interest_cover", "interest_cover_paid",
+    # no liquidity, as in a bank: the balance is not split, and a sum with parts taken as zero misleads
+    "liquid", "current_ratio",
     # one figure of each: these are in the table of the insurer, on its own equity and with its coupon
     "roe", "payout", "dps_over_eps",
     # no sales: the revenue of the insurance contracts has its own rows in the table of the insurer

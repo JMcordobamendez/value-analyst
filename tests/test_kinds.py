@@ -237,7 +237,7 @@ def test_the_ficha_names_a_bank():
 
 
 def test_the_first_page_is_chosen_by_the_block_of_the_analysis(monkeypatch):
-    assert set(FIRST_PAGES) == {"real_estate"}
+    assert set(FIRST_PAGES) == {"real_estate", "insurer"}
     monkeypatch.setitem(FIRST_PAGES, "bank", lambda analysis, money, ratio, shares: ["the bank's page"])
     assert key_rows({"bank": {"rows": 1}}) == ["the bank's page"]
 

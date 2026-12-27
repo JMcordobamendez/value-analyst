@@ -6,7 +6,7 @@
 
 {{valor-table:summary_figures}}
 
-Clasificación de Lynch: <<categoría, en una frase con su razón>>. Graham: cumple {{valor:graham.passed}} de 7 criterios. Foso: <<conclusión y confianza, en una frase>>.
+Clasificación de Lynch: <<categoría, en una frase con su razón>>. Graham: cumple {{valor:graham.passed}} de 7 criterios <<si la corrida tiene la referencia graham.not_applicable (una aseguradora o un banco), pon «({{valor:graham.not_applicable}} no aplicable)», con «no aplicables» si son más de uno; si no la tiene, borra este hueco y el espacio de antes>>. Foso: <<conclusión y confianza, en una frase>>.
 
 De qué depende: <<en una o dos frases, lo que tiene que seguir siendo verdad para que la empresa gane lo que gana y el dato que avisaría primero>>.
 

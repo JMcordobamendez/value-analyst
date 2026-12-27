@@ -475,6 +475,7 @@ FAMILIES: tuple[Family, ...] = (
     # ---- an insurer (metrics/insurer.py)
     _gap("insurer_kind_rule", "no se muestra, por regla, en una aseguradora: no es falta de datos; "
          "lo suyo está en «Asegurar, reservas, inversiones y solvencia»"),
+    _gap("insurer_liquidity_rule", "el balance no separa lo corriente; mira la solvencia"),
     _gap("underwriting_result_unproved", "no se puede probar el resultado técnico con las cuatro cifras de "
          "la cuenta de seguros", "resultado técnico sin probar"),
     _gap("reinsurance_sign_unproved", "el resultado del servicio viene antes de reaseguro y nada prueba "

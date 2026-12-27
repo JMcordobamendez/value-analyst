@@ -3846,18 +3846,6 @@ tests = ["tests/test_metrics_cli.py"]
 note = "valor metrics ignores the stored quote"
 
 [[mutation]]
-task = 10
-file = "src/valor/cli.py"
-old = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
-    except AnalysisError as exc:
-        raise CliError(exc.code, str(exc)) from exc'''
-new = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
-    except AnalysisError as exc:
-        raise CliError("usage", str(exc)) from exc'''
-tests = ["tests/test_metrics_cli.py"]
-note = "every error of the analysis is reported as a usage error"
-
-[[mutation]]
 task = 11
 file = "src/valor/metrics/graham.py"
 old = 'lambda paid: -paid, g.v("dividends_paid", y))'
@@ -43706,14 +43694,6 @@ note = "the own price of another class not said"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/report.py"
-old = "\"price_discount\", \"sum_of_parts\","
-new = "\"price_discount\","
-tests = ["tests/test_parts_report.py"]
-note = "the table not in its place"
-
-[[mutation]]
-task = "sotp-9"
-file = "src/valor/report.py"
 old = "**parts_tables(analysis),"
 new = ""
 tests = ["tests/test_parts_acceptance.py"]
@@ -46841,14 +46821,6 @@ note = "analyse does not say which report a figure is from"
 
 [[mutation]]
 task = "fin-11"
-file = "src/valor/metrics/graham.py"
-old = '**grid_inputs(company.detail, facts))'
-new = ')'
-tests = ["tests/test_breaks.py"]
-note = "Graham does not say which report a figure is from"
-
-[[mutation]]
-task = "fin-11"
 file = "src/valor/breaks.py"
 old = '                  "net_profit", "net_profit_attrib", "eps_diluted", *_ON_EQUITY,'
 new = '                  "net_profit", "net_profit_attrib", "eps_diluted",'
@@ -47102,14 +47074,6 @@ old = 'asc606_extra(found, data.get("asc606")) + merged'
 new = 'asc606_extra(found, data.get("asc606"))'
 tests = ["tests/test_basis_reading_perimeter.py"]
 note = "a bank with US GAAP is not told the merger"
-
-[[mutation]]
-task = "fin-12"
-file = "src/valor/report.py"
-old = '*basis_extra(years, analysis, gaps)])'
-new = '*basis_extra(years, analysis)])'
-tests = ["tests/test_basis_reading_perimeter.py"]
-note = "the table of stability does not say the merger"
 
 [[mutation]]
 task = "fin-12"
@@ -53239,10 +53203,10 @@ note = 'Graham does not read the tagged EPS of a bank'
 [[mutation]]
 task = "bank-8"
 file = "src/valor/metrics/graham.py"
-old = 'pb = equity.price_tbv(g, last, m) if g.spec.valued_on_equity else mk.price_book(g, last, m)'
-new = 'pb = mk.price_book(g, last, m)'
+old = "        pb = equity.price_tbv(g, last, m)\n"
+new = "        pb = mk.price_book(g, last, m)\n"
 tests = ["tests/test_bank_analysis.py"]
-note = 'Graham asks the tangible book'
+note = "Graham asks the tangible book"
 
 [[mutation]]
 task = "bank-8"
@@ -56256,3 +56220,419 @@ old = "else SCALE_NAMES.get(image.get(\"scale\"), \"\")))"
 new = "else \"\"))"
 tests = ["tests/test_report_image.py"]
 note = "the range of a footnote has no scale"
+
+[[mutation]]
+task = "sotp-9"
+file = "src/valor/report.py"
+old = "    \"sum_of_parts\",\n"
+new = ''
+tests = ["tests/test_parts_report.py"]
+note = "the table not in its place"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/metrics/graham.py"
+old = "standard=company.accounting_standard, **grid_inputs(company.detail, facts))"
+new = "standard=company.accounting_standard)"
+tests = ["tests/test_breaks.py"]
+note = "Graham does not say which report a figure is from"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/report.py"
+old = '*basis_extra(years, analysis, gaps),'
+new = '*basis_extra(years, analysis),'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the table of stability does not say the merger"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if not check[\"proven\"]:"
+new = "if False:"
+tests = ["tests/test_insurer_tables.py"]
+note = "an unproved definition is said (B)"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if not check[\"agrees\"]:\n            out.append(f\"El ratio de solvencia"
+new = "if False:\n            out.append(f\"El ratio de solvencia"
+tests = ["tests/test_insurer_tables.py"]
+note = "a solvency ratio that does not add up is said (B)"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "for item in block[\"tag_differences\"]:"
+new = "for item in []:"
+tests = ["tests/test_insurer_tables.py"]
+note = "a record that replaces a tag is said with both figures"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "given.pop(\"as_of\", None)  # each year has its own date"
+new = "pass"
+tests = ["tests/test_insurer_tables.py"]
+note = "a date of its own each year is not a change of basis"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if str(FIRST_COMPARABLE_YEAR) in years:"
+new = "if False:"
+tests = ["tests/test_insurer_tables.py"]
+note = "what the 2022 column is, is said"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "if line[\"line_item\"] not in SALES_LINES],"
+new = "],"
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer's income statement has no line of sales"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "identity = {key: value for key, value in identity.items() if key != \"ev_cash\"}"
+new = "pass"
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer has no cash subtracted from an enterprise value"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "(\"valuation_adjustments\",\n         \"Plusvalías"
+new = "(\"float\",\n         \"Plusvalías"
+tests = ["tests/test_insurer_tables.py"]
+note = "the unrealised gains have their row"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = '("solvency_without_deferred_tax", "own_funds",'
+new = '("solvency_without_deferred_tax", "solvency_ratio",'
+tests = ["tests/test_insurer_tables.py"]
+note = "the ratio without the adjustment says its own basis, not the printed one"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'return {name: text.replace(property_line, insurer_line) for name, text in tables.items()}'
+new = 'return tables'
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer is named where a row goes by rule"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = 'if not (analysis.get(REAL_ESTATE) or analysis.get(INSURER_BLOCK)):'
+new = 'if not analysis.get(REAL_ESTATE):'
+tests = ["tests/test_insurer_tables.py"]
+note = "an insurer lists what was recorded"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "    built = named_by_kind(built, analysis)\n"
+new = ''
+tests = ["tests/test_insurer_tables.py"]
+note = "the rule line is not renamed"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/report.py"
+old = "    if not found:\n        return {}\n    years = sorted(found, key=int)"
+new = "    if True:\n        return {}\n    years = sorted(found, key=int)"
+tests = ["tests/test_insurer_tables.py"]
+note = "the old standard has its table"
+
+[[mutation]]
+task = "ins-11"
+file = "src/valor/cli.py"
+old = 'accounts = without_sales_lines(accounts, kind)'
+new = 'accounts = accounts'
+tests = ["tests/test_insurer_tables.py"]
+note = "the command prints no line of sales for an insurer"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if block[\"comparable_years\"] < 5:"
+new = "if block[\"comparable_years\"] < 3:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "under five comparable years there is no cycle (D)"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if cost is not None and cost < 0 and result is not None and result > 0:"
+new = "if cost is not None and cost < 0:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "the sentence of a negative cost only with a profit of underwriting (D)"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if block[\"minorities\"]:"
+new = "if False:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "what is of the whole group is said"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if block[\"assets_held_for_sale\"] and number(\"tbv_per_share\") is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "intangibles held for sale are not subtracted, and it is said"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "return ratio is not None and said[measure].get(last) == said[\"solvency_ratio\"].get(last)"
+new = "return True"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a solvency sentence only on the basis of the ratio of the page"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if block[\"qualifiers\"][\"combined_ratio\"].get(last, {}).get(\"reinsurance\") == \"net\":"
+new = "if True:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a gloss of net on both sides only when the ratio is so"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = "if there(\"past_claims_points\"):"
+new = "if True:"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a gloss only beside its figure"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/keyfigures.py"
+old = "return said.replace(solo, f\"{solo}, de {analysis['company']}\")"
+new = "return said"
+tests = ["tests/test_insurer_first_page.py"]
+note = "a solo figure names the listed company"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = 'COMBINED_GLOSS = ("Combinado: '
+new = 'COMBINED_GLOSS = ("Ratio combinado: '
+tests = ["tests/test_insurer_first_page.py"]
+note = "a gloss copied alone names no ratio without its basis"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = 'SOLVENCY_GLOSS = ("Solvencia: '
+new = 'SOLVENCY_GLOSS = ("Ratio de solvencia: '
+tests = ["tests/test_insurer_first_page.py"]
+note = "the same of the gloss of solvency"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = 'TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=basis()))'
+new = 'TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0), basis=""))'
+tests = ["tests/test_insurer_first_page.py"]
+note = "the ratio without transitionals says its basis"
+
+[[mutation]]
+task = "ins-10"
+file = "src/valor/report.py"
+old = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=basis()))'
+new = 'DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0), basis=""))'
+tests = ["tests/test_insurer_first_page.py"]
+note = "the ratio without deferred taxes says its basis"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = '"liquid", "current_ratio",'
+new = '"current_ratio",'
+tests = ["tests/test_insurer_rule.py"]
+note = "an insurer is shown no liquid assets"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/report.py"
+old = 'for key, label, kind in BALANCE_ROWS if not ruled_row([balance.get(key)])]'
+new = 'for key, label, kind in BALANCE_ROWS]'
+tests = ["tests/test_insurer_rule.py"]
+note = "a ruled row of the interim balance sheet is named below it, not printed"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'found = insurer.figure(g, "insurance_revenue", last) if insured else g.v("revenue", last)'
+new = 'found = g.v("revenue", last)'
+tests = ["tests/test_insurer_graham.py"]
+note = "the size of an insurer is its insurance revenue (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'if g.spec.insurance:  # spec of insurers, E: never'
+new = 'if False:  #'
+tests = ["tests/test_insurer_graham.py"]
+note = "financial strength is not applicable, not a fail (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = '("insurance_revenue_eur", "Ingresos por seguro (M EUR)", "millions")),'
+new = '),'
+tests = ["tests/test_insurer_graham.py"]
+note = "the table says the size of an insurer is its insurance revenue (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = 'if skipped := result.get("not_applicable"):'
+new = 'if skipped := None:'
+tests = ["tests/test_insurer_graham.py"]
+note = "the count of what does not apply is said (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'figures = {"insurance_revenue_eur" if insured else "revenue_eur": revenue}'
+new = 'figures = {"revenue_eur": revenue}'
+tests = ["tests/test_insurer_graham.py"]
+note = "the size says which revenue it is"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'pb = insurer.price_book(g, last, m) if g.spec.insurance else mk.price_book(g, last, m)'
+new = 'pb = mk.price_book(g, last, m)'
+tests = ["tests/test_insurer_graham.py"]
+note = "the price to book of an insurer is its own (E)"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = "**grid_inputs(company.detail, facts))"
+new = "**{**grid_inputs(company.detail, facts), \"insurance\": None})"
+tests = ["tests/test_insurer_graham.py"]
+note = "Graham reads the insurance account of an insurer"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/references.py"
+old = '*(["not_applicable"] if "not_applicable" in graham else [])'
+new = '*[]'
+tests = ["tests/test_insurer_graham.py"]
+note = "a note can quote the count of what does not apply"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = "if g.spec.valued_on_equity or g.spec.insurance:  # the figure read on the page"
+new = "if g.spec.valued_on_equity:  # the figure read on the page"
+tests = ["tests/test_insurer_graham.py"]
+note = "the dividends of twenty years read the figure recorded from the page"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = 'if PRINTED_NOTE in cell.get("notes", ())]'
+new = 'if False]'
+tests = ["tests/test_insurer_graham.py"]
+note = "a dividend read on the page is shown with its mark"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = 'if PRINTED_NOTE in cell.get("notes", ())]'
+new = ']'
+tests = ["tests/test_insurer_graham.py"]
+note = "a tagged dividend is not said to be read on the page"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'why or g.spec.rule_out.reason, years=[last])'
+new = 'why or "kind_rule", years=[last])'
+tests = ["tests/test_insurer_graham.py"]
+note = "what does not apply says the rule of its own kind"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = '''last, "insurer_liquidity_rule")'''
+new = '''last)'''
+tests = ["tests/test_insurer_graham.py"]
+note = "liquidity says its own reason, not that of a figure not shown"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/keyfigures.py"
+old = '''return WITHOUT_HYBRID if any(Decimal(str(amount or 0)) != 0 for amount in amounts) else ""'''
+new = '''return ""'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the labels say the hybrid capital is left out"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/keyfigures.py"
+old = '''if any(Decimal(str(amount or 0)) != 0 for amount in amounts)'''
+new = '''if amounts'''
+tests = ["tests/test_insurer_graham.py"]
+note = "with no hybrid capital nothing is said"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/keyfigures.py"
+old = '''"Precio / valor contable" + without_hybrid(analysis, [last])'''
+new = '''"Precio / valor contable"'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the price to book of the first page says it"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/keyfigures.py"
+old = '''"Rentabilidad sobre el patrimonio" + without_hybrid(analysis, [str(int(last) - 1), last])'''
+new = '''"Rentabilidad sobre el patrimonio" + without_hybrid(analysis, [last])'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the return on equity takes the year before too"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = '''label + hybrid if key == "insurer_roe" else label'''
+new = '''label'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the return on equity of the table says it"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = '''add(f"Precio / valor contable{hybrid} ({last})"'''
+new = '''add(f"Precio / valor contable ({last})"'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the price to book of the market table says it"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = '''Precio / valor contable{WITHOUT_HYBRID if hybrid else ''}'''
+new = '''Precio / valor contable'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the criterion of Graham says it"
+
+[[mutation]]
+task = "ins-12"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''pon «({{valor:graham.not_applicable}} no aplicable)»'''
+new = '''pon nada'''
+tests = ["tests/test_insurer_graham.py"]
+note = "the note counts the criteria that do not apply"

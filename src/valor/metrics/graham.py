@@ -20,7 +20,8 @@ from valor.analysis import AnalysisError
 from valor.breaks import grid_inputs
 from valor.calc import Grid, Val, calc, div, missing
 from valor.fx import FxBook
-from valor.metrics import equity, eur
+from valor.keyfigures import WITHOUT_HYBRID
+from valor.metrics import blocks, equity, eur, insurer
 from valor.metrics import market as mk
 from valor.metrics.blocks import (
     TOTAL_DEBT,
@@ -70,16 +71,27 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
     return None if val.value is None else test(val.value)
 
 
+def _not_applicable(g: Grid, id_: str, label: str, last: int, why: str | None = None) -> dict[str, Any]:
+    """A criterion that the kind does not ask: never passed or failed. ``why``: a reason of its own, in place
+    of that of the rule of the kind, whose words are of a figure that is not shown."""
+    assert g.spec.rule_out is not None
+    return _criterion(id_, label, NOT_APPLICABLE, why or g.spec.rule_out.reason, years=[last])
+
+
 def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
-    label = f"Tamaño: ventas de al menos {format(minimum, 'f')} millones de euros"
     if g.spec.valued_on_equity:
+        label = f"Tamaño: ventas de al menos {format(minimum, 'f')} millones de euros"
         return _criterion("size", label, NOT_APPLICABLE, "bank_rule", years=[last])
-    revenue = eur.flow_eur(g, last, g.v("revenue", last), company.currency, fx)
+    insured = g.spec.insurance  # its sales are the revenue of its insurance contracts
+    label = (f"Tamaño: {'ingresos por seguro' if insured else 'ventas'} de al menos "
+             f"{format(minimum, 'f')} millones de euros")
+    found = insurer.figure(g, "insurance_revenue", last) if insured else g.v("revenue", last)
+    revenue = eur.flow_eur(g, last, found, company.currency, fx)
+    figures = {"insurance_revenue_eur" if insured else "revenue_eur": revenue}  # each with its own name
     if revenue.value is None:
-        return _criterion("size", label, UNKNOWN, revenue.reason, years=[last],
-                          figures={"revenue_eur": revenue})
+        return _criterion("size", label, UNKNOWN, revenue.reason, years=[last], figures=figures)
     verdict = PASS if revenue.value >= minimum * MILLION else FAIL
-    return _criterion("size", label, verdict, years=[last], figures={"revenue_eur": revenue})
+    return _criterion("size", label, verdict, years=[last], figures=figures)
 
 
 def _long_term_debt(g: Grid, y: int) -> Val:
@@ -107,6 +119,8 @@ LIQUIDITY_LABEL = ("Liquidez: ratio corriente de al menos 2 y deuda a largo plaz
 def liquidity(g: Grid, last: int) -> dict[str, Any]:
     if g.spec.valued_on_equity:  # never «no cumple»: a bank's balance sheet has no current part
         return _criterion("liquidity", LIQUIDITY_LABEL, NOT_APPLICABLE, "bank_rule", years=[last])
+    if g.spec.insurance:  # spec of insurers, E: never «no cumple», its balance has no current part
+        return _not_applicable(g, "liquidity", LIQUIDITY_LABEL, last, "insurer_liquidity_rule")
     ratio = current_ratio(g, last)
     debt = _long_term_debt(g, last)
     net_current = calc(f"net_current_assets@{last}", lambda assets, debts: assets - debts,
@@ -157,7 +171,7 @@ def every_year(id_: str, label: str, g: Grid, last: int, need: int,
 
 
 def _dividends(g: Grid, y: int) -> Val:
-    if g.spec.valued_on_equity:  # read on the page, or a gap (banks design, B)
+    if g.spec.valued_on_equity or g.spec.insurance:  # the figure read on the page; an insurer's else tagged
         return equity.dividends(g, y)
     return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y))
 
@@ -223,10 +237,14 @@ def per(per3: Val, last: int) -> dict[str, Any]:
 
 
 def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
-    label = "Precio / valor contable no superior a 1,5, o PER x P/VC no superior a 22,5"
+    hybrid = blocks.recorded(g, "hybrid_capital", last, "").value if g.spec.insurance else None
+    label = (f"Precio / valor contable{WITHOUT_HYBRID if hybrid else ''} no superior a 1,5, "
+             "o PER x P/VC no superior a 22,5")
     if g.spec.valued_on_equity:
         label = "Precio / valor contable tangible no superior a 1,5, o PER x P/VC no superior a 22,5"
-    pb = equity.price_tbv(g, last, m) if g.spec.valued_on_equity else mk.price_book(g, last, m)
+        pb = equity.price_tbv(g, last, m)
+    else:
+        pb = insurer.price_book(g, last, m) if g.spec.insurance else mk.price_book(g, last, m)
     figures = {"price_tbv" if g.spec.valued_on_equity else "price_book": pb, "per3": per3}
     if pb.value is not None and pb.value <= PB_MAX:
         return _criterion("price_book", label, PASS, years=[last], figures=figures)
@@ -266,9 +284,9 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
     # criteria without the years they ask for that hold in the years we do have
     count[COVERED] = sum(c["figures"].get("holds_in_available_years") is True for c in criteria)
     count[UNKNOWN] -= count[COVERED]
-    lag = (company.detail or {}).get("xbrl_lag")
     if ruled := sum(c["verdict"] == NOT_APPLICABLE for c in criteria):  # only a kind with a rule has it
         count[NOT_APPLICABLE] = ruled
+    lag = (company.detail or {}).get("xbrl_lag")
     return {"company": company.name, "ticker": company.ticker, "currency": company.currency,
             "last_fiscal_year": last, "period_end": g.period_end(last),
             "minimum_revenue_eur_millions": format(min_revenue_eur, "f"),
