@@ -32,7 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from valor import kinds, realestate, stakes
+from valor import banktags, kinds, realestate, stakes
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
@@ -44,7 +44,7 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, 
 from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
-from valor.esef.scope import financial_kind
+from valor.esef.scope import financial_kind, let_through, refusal
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Fact, Flag, Source, Status
@@ -202,14 +202,16 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
                               f"read ({', '.join(sorted(set(scan.values()))) or 'none'})")
     window = sorted(chosen)[-years:]
     latest = chosen[window[-1]].report.facts
-    financial = financial_kind(latest)
-    if financial is not None:
-        raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
-                         "and insurers are out of scope in phase 1")
     company_id = f"lei:{lei}"
     before = store.company(company_id)
     kept = before.detail.get("sources") if before is not None and before.detail else None
     stored = realestate.kind_in(before) if before is not None else None
+    # what a person answers, now or in an earlier fetch, lets in the financial company the tags show
+    financial = financial_kind(latest)
+    recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)
+    if financial is not None and not let_through(financial[0], None if choice is None else choice.kind,
+                                                 recorded_as):
+        raise OutOfScope(refusal(name or lei, *financial))
     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
                                (fetched_on or date.today()).isoformat())
     # The kind the rule gave before and gives no more, or a candidate that went without an answer: asked by
@@ -331,7 +333,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
         notes.append(kind_changed_sentence(None if open_before else moved.kind, moved.evidence,
                                            None if open_now else kind.kind, kind.evidence))
     if kind.candidate is not None:
-        notes.append(kind_candidate_sentence(kind.evidence))
+        notes.append(kind_candidate_sentence(kind.evidence, kind.candidate))
+    bank_tags = kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).bank_tags
     reports = {str(chosen[end].report.fiscal_year): {
         "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
         "country": chosen[end].row.country, "twins": chosen[end].twins,
@@ -355,6 +358,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "basis_events": [*detect_basis_events(raw, result.labels, facts, "ifrs-full"), *changes],
             "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
+            **({"bank": banktags.tagged(
+                [r.facts for r in reports_read], result.currency,
+                {(c.row.filing_id, d["concept"], d["start"], d["end"])
+                 for c in chosen.values() for d in c.disagreements})} if bank_tags else {}),
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
