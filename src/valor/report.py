@@ -45,6 +45,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     has_value,
     is_rule,
     key_rows,
+    latent_gain,
     shares_growth_label,
     window_label,
     years_text,
@@ -761,7 +762,9 @@ def _bank_sentences(analysis: dict[str, Any]) -> list[str]:
     if facts["equity_charges"] is not None:
         said.append(BANK_EQUITY_CHARGES.format(amount=_million_text(facts["equity_charges"], currency)))
     discontinued = Decimal(facts["discontinued"] or 0)
-    amount = _million_text(abs(discontinued), currency) if discontinued else None
+    # the sentence says the sign, as a word: the amount is printed without it
+    amount = (f"{'un beneficio' if discontinued > 0 else 'una pérdida'} de "
+              f"{_million_text(abs(discontinued), currency)}") if discontinued else None
     if facts["held_over_limit"] is None:
         why = reasons.cell_sentence(facts["held_over_limit_reason"])
         said.append(BANK_FOR_SALE_UNKNOWN.format(why=why))
@@ -774,7 +777,7 @@ def _bank_sentences(analysis: dict[str, Any]) -> list[str]:
     books = [recorded(m, y) for y in (before, last) for m in ("bonds_book", "bonds_fair_value")]
     if facts["compares_years"] and facts["hedges"] and hedges and all(books):
         old_book, old_fair, book, fair = (Decimal(c["value"]) for c in books)
-        if book - fair < old_book - old_fair:
+        if old_book - old_fair > 0 and book - fair < old_book - old_fair:  # a loss that was there fell
             said.append(BANK_HEDGES.format(amount=_amount(hedges, currency)))
     if block["first_year"] >= CYCLE_FROM:
         said.append(BANK_NO_CYCLE)
@@ -1753,6 +1756,7 @@ BANK_ROWS = [(f"bank_{key}", label, kind) for key, label, kind in (
     ("bond_gap", "Pérdida latente en bonos / CET1", "pct"),
     ("tbv_growth_with_dividends", "Valor contable tangible por acción más dividendos", "pct"),
     ("payout", "Pagado en el año / beneficio", "pct"))]
+BANK_BOND_GAP_EITHER = "Valor razonable menos valor en libros de los bonos / CET1"  # a year shows a gain
 BANK_COVERAGE_THEIRS = "Cobertura, según el banco"  # only when no year of the row is our own division
 BANK_BY_YEAR = (("bad_loan_base", "Base de la morosidad", BASE_NAMES),
                 ("cet1_rules", "Reglas del CET1", RULES_NAMES))
@@ -2090,6 +2094,9 @@ def metric_groups(analysis: Mapping[str, Any]
                 if not any("bank_coverage_computed" in c.get("notes", ())
                            for c in block["series"]["coverage"].values()):
                     rows = [(key, BANK_COVERAGE_THEIRS if key == "bank_coverage" else label, kind)
+                            for key, label, kind in rows]
+                if any(latent_gain(c) for c in block["series"]["bond_gap"].values()):
+                    rows = [(key, BANK_BOND_GAP_EITHER if key == "bank_bond_gap" else label, kind)
                             for key, label, kind in rows]
                 yield name, title, group, rows, series
         elif group != REAL_ESTATE:

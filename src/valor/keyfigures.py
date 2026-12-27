@@ -440,6 +440,11 @@ AVERAGE_NAMES = {"closing": "al cierre", "twelve_months": "media de doce meses"}
 BANK_NOTES = ("bank_", "payout_")  # what the engine notes on a figure of a bank: said under it
 
 
+def latent_gain(cell: dict[str, Any] | None) -> bool:
+    """A ``bond_gap`` above zero: the bonds are worth more than their book value, which is no loss."""
+    return has_value(cell) and Decimal(cell["value"]) > 0
+
+
 def bank_notes(*cells: dict[str, Any] | None) -> list[str]:
     """The sentences of the notes on the figures shown («al menos», «solo dividendos», a coverage of ours)."""
     codes = [c for cell in cells if has_value(cell) for c in cell.get("notes", ())
@@ -488,7 +493,8 @@ def bank_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
                "pct", cell("cet1_ratio"), then=("; margen {x}", cell("cet1_headroom"), "points")),
         _noted(f"Liquidez: LCR{said(AVERAGE_NAMES, 'average')} y créditos / depósitos", "Liquidez", "pct",
                cell("lcr"), then=("; créditos / depósitos {x}", cell("loans_to_deposits"), "pct")),
-        _noted("Pérdida latente en bonos / CET1", "Bonos / CET1", "pct", cell("bond_gap")),
+        _noted(f"{'Plusvalía' if latent_gain(cell('bond_gap')) else 'Pérdida'} latente en bonos / CET1",
+               "Bonos / CET1", "pct", cell("bond_gap")),
         _noted("Valor contable tangible por acción más dividendos", "Valor tangible más dividendos", "pct",
                cell("tbv_growth_with_dividends")),
         _noted("Pagado en el año / beneficio", "Pagado / beneficio", "pct", cell("payout")),

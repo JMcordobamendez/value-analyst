@@ -49250,8 +49250,8 @@ note = "hedges: no comparison across a merger"
 [[mutation]]
 task = "bank-9"
 file = "src/valor/report.py"
-old = '''if book - fair < old_book - old_fair:'''
-new = '''if True:'''
+old = '''and book - fair < old_book - old_fair:'''
+new = ''':'''
 tests = ["tests/test_bank_report.py"]
 note = "hedges only when the latent loss fell"
 
@@ -49512,3 +49512,27 @@ old = '*(["not_applicable"] if "not_applicable" in graham else [])):'
 new = '):'
 tests = ["tests/test_bank_analysis.py"]
 note = "what is not asked can be quoted"
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if old_book - old_fair > 0 and book'''
+new = '''if book'''
+tests = ["tests/test_bank_report.py"]
+note = "hedges only where there was a latent loss before"
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = ''''un beneficio' if discontinued > 0 else 'una pérdida''''
+new = ''''un beneficio''''
+tests = ["tests/test_bank_report.py"]
+note = "a discontinued loss is called a loss"
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/keyfigures.py"
+old = '''return has_value(cell) and Decimal(cell["value"]) > 0'''
+new = '''return False'''
+tests = ["tests/test_bank_report.py"]
+note = "a latent gain is not called a loss"

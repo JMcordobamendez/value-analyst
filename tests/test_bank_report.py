@@ -150,7 +150,8 @@ def test_the_held_for_sale_sentence_follows_the_one_per_cent():
 
 def test_a_discontinued_result_is_told_when_nothing_large_is_held():
     block = tables(company(raw=with_tag("ProfitLossFromDiscontinuedOperations", 2025, 357_000)))
-    assert "El ROTE incluye 357,0 M EUR de negocios vendidos o en venta." in block["summary_figures"]
+    said = "El ROTE incluye un beneficio de 357,0 M EUR de negocios vendidos o en venta."
+    assert said in block["summary_figures"]
 
 
 def test_that_it_cannot_be_told_what_is_held_for_sale_is_said():
@@ -285,3 +286,37 @@ def test_a_solo_record_is_not_read():
     assert analysis["bank"]["series"]["cost_of_risk"]["2025"]["value"] is None
     table = "\n".join(tables(company(entries=solo)).values())
     assert re.search(r"Préstamos[^|]*\| 2025 \| no se usa", table)
+
+
+@pytest.mark.parametrize("thousands, words", [(357_000, "un beneficio de 357,0 M EUR"),
+                                              (-357_000, "una pérdida de 357,0 M EUR")])
+def test_a_discontinued_result_says_whether_it_is_a_profit_or_a_loss(thousands, words):
+    tagged_one = with_tag("ProfitLossFromDiscontinuedOperations", 2025, thousands)
+    block = tables(company(raw=tagged_one))["summary_figures"]
+    assert f"El ROTE incluye {words} de negocios vendidos o en venta." in block
+    tagged_one["2025"][HELD_FOR_SALE] = "2000000000000"
+    block = tables(company(raw=tagged_one))["summary_figures"]
+    assert f"el resultado del negocio en venta ({words})" in block
+
+
+def test_a_latent_gain_on_the_bonds_is_not_called_a_loss():
+    kept = records(without={("bonds_fair_value", 2025)})
+    gained = tables(company(entries=[*kept, record("bonds_fair_value", 2025, thousands=16_000_000)]))
+    assert row_of(gained["summary_figures"], "Plusvalía latente en bonos / CET1")
+    assert "Pérdida latente en bonos" not in gained["summary_figures"]
+    assert row_of(bank_table(gained), "Valor razonable menos valor en libros de los bonos / CET1")
+    lost = tables(company())
+    assert row_of(lost["summary_figures"], "Pérdida latente en bonos / CET1")
+    assert row_of(bank_table(lost), "Pérdida latente en bonos / CET1")
+
+
+@pytest.mark.parametrize("before, now, said", [(13_941_980, 15_058_078, True),
+                                               (14_300_000, 16_000_000, False),
+                                               (14_226_418, 16_000_000, False)])
+def test_hedges_are_mentioned_only_where_there_was_a_latent_loss_before(before, now, said):
+    # the book value is 14,226,418 in 2024: above it there was a gain, at it no loss that could fall
+    kept = records(without={("bonds_fair_value", 2024), ("bonds_fair_value", 2025)})
+    entries = [*kept, record("bonds_fair_value", 2024, thousands=before),
+               record("bonds_fair_value", 2025, thousands=now),
+               record("bond_hedges", 2025, thousands=100_000)]
+    assert ("coberturas" in tables(company(entries=entries))["summary_figures"]) is said
