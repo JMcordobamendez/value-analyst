@@ -41051,7 +41051,7 @@ note = "a newer session of the source with no price hides again the price given 
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/printed.py"
-old = "row = any(a is not None and b is not None for a, b in pairwise(found))"
+old = "row = len(found) > 1 and found[-1] is not None and found[-2] is not None"
 new = "row = False"
 tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
 note = "a row typed with its figures taken as a definition"
@@ -41439,3 +41439,51 @@ old = "or whose line opens with a small letter"
 new = "or any other"
 tests = ["tests/test_skill_colonial_small.py"]
 note = "the writing guide does not say what is no row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = " or DOTTED_DATE.fullmatch(core)"
+new = ""
+tests = ["tests/test_printed.py"]
+note = "a date written with points read as the figure of a column"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "stop = ends[bisect_right(ends, match.end())] - 1"
+new = "stop = len(text)"
+tests = ["tests/test_printed.py"]
+note = "the figures of the next line taken as the row of the definition"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "row = len(found) > 1 and found[-1] is not None and found[-2] is not None"
+new = "row = any(a is not None and b is not None for a, b in zip(found, found[1:]))"
+tests = ["tests/test_printed.py"]
+note = "two thresholds inside a sentence taken as a typed row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "return {*values, sum(values)}"
+new = "return set(values)"
+tests = ["tests/test_printed.py"]
+note = "the row of a measure by parts refused though it prints their sum"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "len({p.scale for p in figures}) == 1"
+new = "True"
+tests = ["tests/test_printed.py"]
+note = "parts of two scales added as printed"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "Decimal(p.figure.replace(\",\", \"\"))"
+new = "Decimal(p.figure)"
+tests = ["tests/test_printed.py"]
+note = "a figure typed with its commas breaks the row check"

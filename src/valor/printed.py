@@ -13,13 +13,14 @@ import json
 import re
 import sqlite3
 import tomllib
+from bisect import bisect_right
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
 from functools import lru_cache
-from itertools import pairwise
+from itertools import accumulate
 from pathlib import Path
 from typing import Any
 
@@ -315,6 +316,10 @@ def _check_definition(definition: str, quotes: Sequence[str], figures: Sequence[
                                   "--quote of the figure")
 
 
+# 31.12.2025 is a date, not the figure of a column
+DOTTED_DATE = re.compile(r"\d{1,2}\.\d{1,2}\.(?:\d{2}|\d{4})")
+
+
 def _columns(tokens: Sequence[str]) -> Iterator[set[Decimal] | None]:
     """Each token of a text as a table reads it: the values of a figure of a column (marked, or of three
     digits or more, and no year), ``None`` for a word. A lone sign or a short note number is nothing."""
@@ -322,7 +327,7 @@ def _columns(tokens: Sequence[str]) -> Iterator[set[Decimal] | None]:
         core = token.strip("()[]%€$£+-*")
         if not core:
             continue
-        if not RUN.fullmatch(core):
+        if not RUN.fullmatch(core) or DOTTED_DATE.fullmatch(core):
             yield None
         elif core.isdigit() and len(core) == 4 and 1900 <= int(core) <= 2100:
             yield None
@@ -330,23 +335,34 @@ def _columns(tokens: Sequence[str]) -> Iterator[set[Decimal] | None]:
             yield printed_values(core, MARKS)
 
 
-def _check_not_a_row(pdf: Path, definition: str, page: int, figures: Sequence[str]) -> None:
-    """A row of a table defines nothing: not one typed with two figures side by side, nor the label of one
-    whose figures, two or more, are not the figure recorded."""
+def _recorded(figures: Sequence[Part]) -> set[Decimal]:
+    """The figures the row of the measure may print: those recorded and, by parts, their sum."""
+    values = [Decimal(p.figure.replace(",", "")) for p in figures if p.figure]
+    if len(values) > 1 and len({p.scale for p in figures}) == 1:
+        return {*values, sum(values)}
+    return set(values)
+
+
+def _check_not_a_row(pdf: Path, definition: str, page: int, figures: Sequence[Part]) -> None:
+    """A row of a table defines nothing: not one typed so that it ends in two figures, nor the label of one
+    whose line goes on with figures, two or more, none of them the one recorded."""
     said = normalise_for_match(definition)
     found = list(_columns(said.split()))
-    row = any(a is not None and b is not None for a, b in pairwise(found))
+    row = len(found) > 1 and found[-1] is not None and found[-2] is not None
     if not row:
-        text = normalise_for_match(pdf_text.page_text(pdf, page))
+        lines = [fold for line in pdf_text.rows(pdf, page) if (fold := normalise_for_match(line.text))]
+        text = " ".join(lines)
+        ends = list(accumulate(len(line) + 1 for line in lines))  # past the space that follows each line
         beside = []
         for match in _whole_words(said).finditer(text):
+            stop = ends[bisect_right(ends, match.end())] - 1
             columns: list[set[Decimal]] = []
-            for values in _columns(text[match.end():].split()):
+            for values in _columns(text[match.end():stop].split()):
                 if values is None:
                     break
                 columns.append(values)
             beside.append(columns)
-        wanted = {Decimal(f) for f in figures}
+        wanted = _recorded(figures)
         row = bool(beside) and all(len(c) >= 2 and not wanted & set().union(*c) for c in beside)
     if row:
         raise PrintedMeasureError("printed_measure_definition_not_text",
@@ -542,7 +558,7 @@ def add_printed_measure(
             check_quotes([definition], BACKS)
             _check_definition(definition, quotes, [f.figure for f in figures])
             check_on_page(pdf, definition_page, [definition], BACKS)
-            _check_not_a_row(pdf, definition, definition_page, [f.figure for f in figures if f.figure])
+            _check_not_a_row(pdf, definition, definition_page, figures)
 
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:
         raise PrintedMeasureError("printed_measure_unknown_company", f"no company {company_id!r}")

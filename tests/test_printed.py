@@ -903,6 +903,13 @@ APM = Page(title="Alternative measures", years=None, note=NOTE, rows=tuple((t, N
     "Net debt means the gross debt less cash at 31 December 2025",
     "Net debt takes off the cash and deposits 4,500 4,800",
     "Average balance of the two years 2025 2024",
+    "Reference dates of the balances of the group 31.12.2025 31.12.2024",
+    "The measure adds every loan of the group to it",
+    "500 1,000",
+    "Loans between 500 1,000 thousand are counted in the measure",
+    "Bank loans of the group at the year end 3,000",
+    "Bonds of the group at the year end 1,500",
+    "Total of the group in all 4,967,543",
 ]))
 
 
@@ -930,9 +937,34 @@ def test_a_definition_that_is_another_row_of_a_table_is_refused(store, apm, defi
     "Net debt means the gross debt less cash at 31 December 2025",  # a date is no column
     "Net debt takes off the cash and deposits",                # the row of the figure recorded says it
     "Average balance of the two years",                        # a heading of years is no row of figures
+    "Reference dates of the balances of the group",            # nor are dates written with points
+    "The measure adds every loan of the group to it",          # the figures of the next line are not its own
+    "Loans between 500 1,000 thousand are counted in the measure",  # two thresholds inside a sentence
 ])
 def test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted(store, apm, definition):
     assert add(store, apm, "company_net_debt", **net(definition)).definition == definition
+
+
+def test_the_row_of_a_measure_recorded_by_parts_prints_their_sum(store, apm):
+    definition = "Net debt takes off the cash and deposits"      # followed by 4,500, the sum of the parts
+    record = net(definition) | dict(value=None, page=None, parts=["3000@1", "1500@1"], quotes=[
+        "Bank loans of the group at the year end 3,000", "Bonds of the group at the year end 1,500"])
+    assert accepted(store, apm, "company_net_debt", **record).definition == definition
+
+
+def test_parts_of_two_scales_have_no_printed_sum(store, apm):
+    record = net("Net debt takes off the cash and deposits") | dict(
+        value=None, page=None, parts=["3000@1:thousands", "1500@1:millions"], quotes=[
+            "Bank loans of the group at the year end 3,000", "Bonds of the group at the year end 1,500"])
+    refused(store, apm, "printed_measure_definition_not_text", "company_net_debt", **record)
+
+
+def test_a_definition_beside_a_figure_typed_with_its_commas_is_checked(store, apm):
+    definition = "Net debt takes off the cash and deposits"
+    said = refused(store, apm, "printed_measure_definition_not_text", "company_net_debt",
+                   **net(definition) | dict(value="4,967,543",
+                                            quotes=["Total of the group in all 4,967,543"]))
+    assert "row of a table" in said
 
 
 def test_a_pdf_with_no_date_of_publication_is_stored_with_its_address_and_no_date(store, pdf, tmp_path):
