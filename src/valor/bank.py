@@ -12,6 +12,7 @@ from typing import Any
 
 from valor.calc import Grid, Val
 from valor.metrics.bank import CONFLICT_GAP, NO_TAG_GAP, SIGN_GAP, figure, tag
+from valor.printed import names_debt_securities
 from valor.reasons import explain
 
 LOANS_SHARE = Decimal("0.40")  # of total assets
@@ -188,6 +189,43 @@ def _asked(measure: str, value: Val, year: int) -> str:
     return f"{what} ({RECORD.format(measure=measure)}, {where}{said})"
 
 
+def _with_bonds(g: Grid) -> list[str]:
+    """The records of loans whose quotation names debt securities: the line with bonds is not the loans."""
+    out = []
+    for y in g.years[-3:]:
+        entry = g.recorded("customer_loans", y)
+        if entry is not None and names_debt_securities(
+                [*entry.get("quotes", ()), *([entry["definition"]] if entry.get("definition") else [])]):
+            out.append(f"los préstamos a clientes de {y}: lo anotado incluye valores representativos de "
+                       "deuda; quítalo y anota la línea sin bonos (la nota de préstamos a la clientela la "
+                       "trae)")
+    return out
+
+
+def _refuse_insurer(liabilities: Decimal, assets: Decimal, both: str) -> None:
+    insurance = liabilities / assets
+    if insurance > INSURANCE_NEVER:
+        raise Refused(INSURER_CODE, "Banco con aseguradora: los pasivos por seguros son el "
+                                    f"{_percent(insurance, INSURANCE_NEVER)} del activo (más del 15 %), y el "
+                                    f"programa no lo analiza{both}.")
+    if insurance > INSURANCE_LATER:
+        raise _not_ready("Banco con aseguradora dentro: los pasivos por seguros son el "
+                         f"{_percent(insurance, INSURANCE_LATER)} del activo (más del 3 %), y el programa "
+                         f"todavía no lo responde{both}.")
+
+
+def _insurer_by_tag(g: Grid) -> None:
+    """The tag alone refuses an insurer inside, before anything is asked: no record beats it downwards."""
+    if not g.years:
+        return
+    last = g.years[-1]
+    tagged, assets = tag(g, "insurance_liabilities", last).value, g.v("total_assets", last).value
+    if tagged is None or assets is None or assets <= 0 or tagged / assets <= INSURANCE_LATER:
+        return
+    liabilities, both = _insurance(g, last, figure(g, "insurance_liabilities", last))
+    _refuse_insurer(tagged if liabilities is None else liabilities, assets, both)
+
+
 def _asks(g: Grid) -> tuple[list[str], dict[str, Any]]:
     """What is still missing, as Spanish phrases, and the figures read."""
     if len(g.years) < 2 or g.years[-1] - g.years[-2] != 1:
@@ -231,8 +269,9 @@ def looks(g: Grid) -> list[Look]:
 def check(g: Grid, looked: Iterable[Mapping[str, Any]] = ()) -> list[str]:
     """What is missing, as Spanish phrases; empty when the company is a bank. ``looked`` is what a person said
     was looked at (``Look.as_item`` under ``items``). Raises ``Refused``."""
+    _insurer_by_tag(g)
     missing, read = _asks(g)
-    if missing:
+    if missing := [*_with_bonds(g), *missing]:
         return missing
     lifted = {_key(item) for entry in looked for item in entry["items"]}
     if unfit := [look.said for look in _all_looks(g, read) if look.key() not in lifted]:
@@ -240,15 +279,7 @@ def check(g: Grid, looked: Iterable[Mapping[str, Any]] = ()) -> list[str]:
     before, last = g.years[-2], g.years[-1]
     found, values, assets = read["found"], read["values"], read["assets"]
     liabilities, both = _insurance(g, last, found["insurance_liabilities", last])
-    insurance = liabilities / assets
-    if insurance > INSURANCE_NEVER:
-        raise Refused(INSURER_CODE, "Banco con aseguradora: los pasivos por seguros son el "
-                                    f"{_percent(insurance, INSURANCE_NEVER)} del activo (más del 15 %), y el "
-                                    f"programa no lo analiza{both}.")
-    if insurance > INSURANCE_LATER:
-        raise _not_ready("Banco con aseguradora dentro: los pasivos por seguros son el "
-                         f"{_percent(insurance, INSURANCE_LATER)} del activo (más del 3 %), y el programa "
-                         f"todavía no lo responde{both}.")
+    _refuse_insurer(liabilities, assets, both)
     loans = values["customer_loans", last] / assets
     if loans < LOANS_SHARE:
         raise _not_ready(f"Los préstamos a clientes son el {_percent(loans, LOANS_SHARE)} del activo (se "

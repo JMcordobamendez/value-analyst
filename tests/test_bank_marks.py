@@ -210,3 +210,30 @@ def test_the_figures_own_quotation_is_no_passage_even_if_it_names_the_group(stor
     mark_parent(store, own)
     assert refused(store, own, quotes=[line], group_quote=line,
                    group_page=1) == "printed_measure_no_group_passage"
+
+
+BONDS = ["Loans and debt securities", "Loans, advances and bonds", "Finanziamenti e titoli",
+         "Préstamos y valores representativos de deuda", "Forderungen und Schuldverschreibungen",
+         "Prêts et titres de créance", "Loans net of impairment and debt securities"]
+NO_BONDS = ["Loans to customers net of bonds", "Loans excluding debt securities",
+            "Préstamos sin valores representativos de deuda", "Crediti al netto dei titoli",
+            "Forderungen ohne Schuldverschreibungen", "Prêts hors titres de créance",
+            "Loans without the debt securities", "Loans and advances to customers"]
+
+
+@pytest.mark.parametrize("words", BONDS)
+def test_words_that_name_debt_securities(words):
+    assert printed.names_debt_securities([words])
+
+
+@pytest.mark.parametrize("words", NO_BONDS)
+def test_words_that_leave_them_out(words):
+    assert not printed.names_debt_securities([words])
+
+
+def test_loans_with_bonds_are_not_recorded(store, tmp_path):
+    line = "Loans and debt securities to customers 80,675,874"
+    rows = (("Loans and debt securities to customers", "80,675,874", None), *PAGES[0].rows[1:])
+    pdf = make_pdf(tmp_path / "bonds.pdf", [Page(title="Accounts", years=None, note="Invented.", rows=rows)])
+    assert refused(store, pdf, measure="customer_loans", quotes=[line],
+                   value="80675874") == "printed_measure_loans_with_bonds"

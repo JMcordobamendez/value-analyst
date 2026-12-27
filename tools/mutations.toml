@@ -55152,3 +55152,62 @@ old = '("" if lei else NO_LEI)'
 new = 'NO_LEI'
 tests = ["tests/test_bank_register.py"]
 note = "a refusal with the LEI says to try with it"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    _insurer_by_tag(g)
+    missing, read'''
+new = '''    missing, read'''
+tests = ["tests/test_bank_check.py"]
+note = "the tag of insurance refuses at once"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if tagged is None or assets is None or assets <= 0 or tagged / assets <= INSURANCE_LATER:'''
+new = '''    if True:'''
+tests = ["tests/test_bank_check.py"]
+note = "a tag over the limit needs nothing recorded"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    if missing := [*_with_bonds(g), *missing]:'''
+new = '''    if missing:'''
+tests = ["tests/test_bank_check.py"]
+note = "loans recorded with bonds do not count"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/bank.py"
+old = '''    for y in g.years[-3:]:
+        entry = g.recorded("customer_loans", y)'''
+new = '''    for y in g.years[-2:]:
+        entry = g.recorded("customer_loans", y)'''
+tests = ["tests/test_bank_check.py"]
+note = "the third close is looked at too"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''    if measure == "customer_loans" and names_debt_securities('''
+new = '''    if False and names_debt_securities('''
+tests = ["tests/test_bank_marks.py"]
+note = "loans with bonds are not recorded"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''    return any(not LEFT_OUT.search(text[:found.start()]) for text in said'''
+new = '''    return any(True for text in said'''
+tests = ["tests/test_bank_marks.py"]
+note = "a line that leaves the bonds out is taken"
+
+[[mutation]]
+task = "bank-5"
+file = "src/valor/printed.py"
+old = '''r"\b(?:debt securities|bonds?|titoli|'''
+new = '''r"\b(?:debt securities|titoli|'''
+tests = ["tests/test_bank_marks.py"]
+note = "bonds are debt securities"

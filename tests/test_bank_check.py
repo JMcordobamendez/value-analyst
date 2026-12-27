@@ -410,3 +410,36 @@ def test_only_what_is_still_so_is_said():
     entry = checked(grid(**HIGH))
     assert bank.still_holds(grid(**HIGH), entry) == entry
     assert bank.still_holds(grid(), entry) == []
+
+
+# ---- what the real banks showed ----------
+
+def refusal(g):
+    with pytest.raises(bank.Refused) as refused:
+        bank.check(g)
+    return refused.value.code
+
+
+@pytest.mark.parametrize(("tag_", "code"),
+                         [(10_000_000, "kind_not_ready"), (26_000_000, "bank_with_insurer")])
+def test_the_tag_of_insurance_refuses_at_once_with_nothing_recorded(tag_, code):
+    raw = tagged(InsuranceContractsThatAreLiabilities=(None, None, tag_))
+    assert refusal(bank_grid(entries=[], raw=raw)) == code
+
+
+def test_a_small_tag_of_insurance_still_asks_for_the_figures():
+    raw = tagged(InsuranceContractsThatAreLiabilities=(None, None, 3_930_566))
+    assert bank.check(bank_grid(entries=[], raw=raw))
+
+
+def with_bonds(year, quote):
+    entries = [e for e in records() if not (e["measure"] == "customer_loans" and e["fiscal_year"] == year)]
+    entry = record("customer_loans", year, thousands=80_675_874)
+    entries += [{**entry, "quotes": [quote]}, record("insurance_liabilities", 2025, absent=True)]
+    return bank_grid(entries=entries)
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025])
+def test_a_record_of_loans_that_names_debt_securities_does_not_count(year):
+    (said,) = bank.check(with_bonds(year, "Loans and debt securities at amortised cost 80,675,874"))
+    assert f"de {year}" in said and "sin bonos" in said and "quítalo" in said, said

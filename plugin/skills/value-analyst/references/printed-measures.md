@@ -236,6 +236,9 @@ contradict each other take no «there are none»: record the figure. A record of
 beat a tag it does not round to (0.5 %):
 the larger of the two counts, so where the tag is the wrong one, say so to Josemi.
 
+`customer_loans` is the line without bonds: a quotation that names debt securities is refused
+(`printed_measure_loans_with_bonds`), unless it says they are left out («net of», «excluding», «sin»…). A tag of
+insurance liabilities over 3 % of the assets refuses the bank at once, with nothing recorded.
 What each means and where it is printed is in `references/bank.md`. Every one of them is a
 `valor printed-measure` that takes
 `--perimeter group`. A figure that only a bank has is refused in a company of another kind:
