@@ -18,6 +18,7 @@ from valor.breaks import grid_inputs
 from valor.calc import Grid, Val, missing
 from valor.fx import FxBook
 from valor.metrics import (
+    bank,
     blocks,
     capex,
     contrast,
@@ -319,7 +320,8 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
             "falling_revenue_years": _d(growth.falling_years(
                 g, stored, growth.revenue, "falling_revenue_years")),
             "falling_eps_years": _d(growth.falling_years(
-                g, stored, growth.eps_diluted, "falling_eps_years"))},
+                g, stored, equity.eps_after_coupon if g.spec.valued_on_equity else growth.eps_diluted,
+                "falling_eps_years"))},
         "stability": {
             "revenue_growth": {k: _d(v) for k, v in growth.stability("revenue_growth", [
                 (y, growth.yoy(g, y, growth.revenue, "revenue")) for y in stored]).items()},
@@ -350,8 +352,12 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     }
     if g.spec.rule_out is not None:
         real_estate.rule_out(out, g.spec.rule_out)
+    if g.spec.valued_on_equity:  # after the rule: these two are the ones such a company is priced on
+        out["market"]["ratios"]["per"] = _d(equity.per(g, last, m))
+        out["market"]["ratios"]["price_book"] = _d(equity.price_tbv(g, last, m))
+    if build := {"real_estate": real_estate.block, "bank": bank.block}.get(g.spec.block):
+        out[g.spec.block] = build(g, shown, m)
     if g.spec.block == "real_estate":
-        out["real_estate"] = real_estate.block(g, shown, m)
         out["warnings"] += ffo.epra_warnings(out["real_estate"])
     if insured:
         out["insurer"] = insurer.block(g, shown, m)

@@ -520,6 +520,54 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'solvency_qualifiers_differ': (
         'los fondos propios y el capital obligatorio no son del mismo perímetro, modelo o fecha'
     ),
+    'ltm_coupon_unknown': 'no se conoce el cupón de los AT1 de los últimos doce meses',
+    'customer_loans_not_answered': (
+        'falta anotar los préstamos a clientes de ese cierre, netos y sin bonos'
+    ),
+    'bank_tag_missing:deposits': (
+        'el informe no etiqueta los depósitos de clientes y no hay forma de copiarlos a mano'
+    ),
+    'bad_loan_bases_differ': (
+        'los dudosos, su base y la morosidad no están anotados sobre la misma exposición'
+    ),
+    'bad_loans_disagree': 'la morosidad que publica el banco no sale de dividir sus dos importes',
+    'coverage_disagrees': 'la cobertura que publica el banco no sale de sus provisiones y sus dudosos',
+    'cet1_bases_differ': 'el capital, los activos ponderados y la ratio no son de las mismas reglas y fecha',
+    'cet1_disagrees': 'la ratio CET1 que publica el banco no sale de dividir sus dos importes',
+    'bank_tag_conflict:held_for_sale': (
+        'el informe etiqueta dos cifras distintas de los activos en venta: no se sabe lo que pesan'
+    ),
+    'bank_tag_conflict:discontinued': (
+        'el informe etiqueta dos cifras distintas del resultado de las actividades interrumpidas'
+    ),
+    'minorities_profit_not_tagged': (
+        'el balance muestra socios minoritarios y el informe no etiqueta su parte del resultado: no se '
+        'toma como cero'
+    ),
+    'bank_tag_missing:': 'el informe no etiqueta esta cifra y no está anotada',
+    'bank_tag_conflict:': 'el informe etiqueta dos cifras distintas y no se usa ninguna',
+    'bank_tag_sign:': 'el informe etiqueta esta cifra con el signo contrario al esperado y no se usa',
+    'coverage_base_missing': (
+        'las provisiones o la cobertura publicada no dicen sobre qué base de dudosos están: no se sabe qué '
+        'se divide'
+    ),
+    'coverage_bases_differ': 'las provisiones, la cobertura publicada y los dudosos no son de la misma base',
+    'refund_place_unknown': (
+        'hay una devolución de un cargo que no se sabe en qué línea está: no se sabe si la ratio sería '
+        'mayor o menor'
+    ),
+    'charge_bound_unknown': (
+        'los gastos superan al margen bruto y falta un cargo que puede estar restado de los ingresos: no se '
+        'sabe si la ratio sería mayor o menor'
+    ),
+    'charges_over_costs': (
+        'los cargos anotados como incluidos en los gastos no son menores que los gastos: hay un error en lo '
+        'anotado'
+    ),
+    'bank_business_for_sale': (
+        'hay un negocio en venta o interrumpido: la renta del que sigue no se pone sobre saldos que lo '
+        'incluyen'
+    ),
 }
 
 def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():

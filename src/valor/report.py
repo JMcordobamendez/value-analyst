@@ -1608,7 +1608,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
     """The accounts of a property owner or a mixed company without the tagged lines of its debt, and with
     the note that the balance sheet carries in their place: the recorded total of each year
     (``detail.printed_measures``). A general company's come back as they are."""
-    if kind_spec(kind.kind).tagged_debt:
+    if not kind_spec(kind.kind).debt_lines_hidden:
         return accounts
     copied, lacking = [], []
     for year in sorted(accounts["fiscal_years"], key=int, reverse=True):
@@ -1632,7 +1632,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
 def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
     """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
     other measures of them, which carry figures."""
-    if kind_spec(kind.kind).tagged_debt:
+    if not kind_spec(kind.kind).debt_lines_hidden:
         return identity
     if kind_spec(kind.kind).insurance:  # no enterprise value, so nothing is taken from it as cash
         identity = {key: value for key, value in identity.items() if key != "ev_cash"}
@@ -1842,6 +1842,7 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
 # (id in the answer of ``analyse``, label, how it is shown)
 REAL_ESTATE = "real_estate"
 INSURER_BLOCK = "insurer"
+BANK_BLOCK = "bank"
 OWNER_RETURNS = ("result_on_property",)
 MIXED_RETURNS = ("rent_yield", "development_return")
 # the two figures of the block at today's price
@@ -2120,6 +2121,7 @@ def _without_empty_rows(entries: list[Entry], years: Sequence[str],
 
 
 BY_RULE_LINE = "No se muestran, por regla, en una empresa inmobiliaria: {rows}"
+BANK_BY_RULE = ("en una empresa inmobiliaria:", "en un banco:")  # what ``by_rule`` says, and of a bank
 
 
 def ruled_row(cells: Iterable[dict[str, Any] | None]) -> bool:
@@ -3157,6 +3159,9 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     if comparison is not None:
         built.update(compare_tables(comparison))
     built = named_by_kind(built, analysis)
+    if analysis.get(BANK_BLOCK):
+        built = {name: text.replace(f"por regla, {BANK_BY_RULE[0]}", f"por regla, {BANK_BY_RULE[1]}")
+                 for name, text in built.items()}
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
     return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))
 

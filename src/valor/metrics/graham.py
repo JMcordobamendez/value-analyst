@@ -80,6 +80,8 @@ def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> 
     insured = g.spec.insurance  # its sales are the revenue of its insurance contracts
     label = (f"Tamaño: {'ingresos por seguro' if insured else 'ventas'} de al menos "
              f"{format(minimum, 'f')} millones de euros")
+    if g.spec.valued_on_equity:
+        return _not_applicable(g, "size", label, last)
     found = insurer.figure(g, "insurance_revenue", last) if insured else g.v("revenue", last)
     revenue = eur.flow_eur(g, last, found, company.currency, fx)
     figures = {"insurance_revenue_eur" if insured else "revenue_eur": revenue}  # each with its own name
@@ -112,7 +114,8 @@ LIQUIDITY_LABEL = ("Liquidez: ratio corriente de al menos 2 y deuda a largo plaz
 
 
 def liquidity(g: Grid, last: int) -> dict[str, Any]:
-    if g.spec.insurance:  # spec of insurers, E: never «no cumple», its balance has no current part
+    # spec of insurers, E, and of banks: never «no cumple», their balance has no current part
+    if g.spec.insurance or g.spec.valued_on_equity:
         return _not_applicable(g, "liquidity", LIQUIDITY_LABEL, last)
     ratio = current_ratio(g, last)
     debt = _long_term_debt(g, last)
@@ -164,9 +167,14 @@ def every_year(id_: str, label: str, g: Grid, last: int, need: int,
 
 
 def _dividends(g: Grid, y: int) -> Val:
-    if g.spec.insurance:  # the figure read on the page, or without one the tag
+    if g.spec.insurance or g.spec.valued_on_equity:  # the figure read on the page (a bank: or a gap)
         return equity.dividends(g, y)
     return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y))
+
+
+def _eps(g: Grid, y: int) -> Val:
+    """The tagged diluted EPS; a kind valued on its equity has its own, over the owners' profit."""
+    return equity.eps_after_coupon(g, y) if g.spec.valued_on_equity else g.v("eps_diluted", y)
 
 
 def _sum3(name: str, g: Grid, last: int) -> Val:
@@ -174,7 +182,7 @@ def _sum3(name: str, g: Grid, last: int) -> Val:
     if reason := g.crossed(last - 2, last, ("eps_diluted",)):
         return missing(name, reason)
     return calc(name, lambda a, b, c: a + b + c,
-                *(g.v("eps_diluted", y) for y in (last - 2, last - 1, last)))
+                *(_eps(g, y) for y in (last - 2, last - 1, last)))
 
 
 def _average(total: Val, name: str) -> Val:
@@ -226,8 +234,11 @@ def per(per3: Val, last: int) -> dict[str, Any]:
 
 def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
     label = "Precio / valor contable no superior a 1,5, o PER x P/VC no superior a 22,5"
-    pb = insurer.price_book(g, last, m) if g.spec.insurance else mk.price_book(g, last, m)
-    figures = {"price_book": pb, "per3": per3}
+    if g.spec.valued_on_equity:
+        label = "Precio / valor contable tangible no superior a 1,5, o PER x P/VC no superior a 22,5"
+    of_kind = insurer.price_book if g.spec.insurance else mk.price_book
+    pb = equity.price_tbv(g, last, m) if g.spec.valued_on_equity else of_kind(g, last, m)
+    figures = {"price_tbv" if g.spec.valued_on_equity else "price_book": pb, "per3": per3}
     if pb.value is not None and pb.value <= PB_MAX:
         return _criterion("price_book", label, PASS, years=[last], figures=figures)
     if pb.value is None:
