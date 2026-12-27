@@ -46702,3 +46702,19 @@ old = "if not financial and (pdf_only or"
 new = "if (pdf_only or"
 tests = ["tests/test_insurer_by_pdf.py"]
 note = "a refused recheck is not asked for"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = '(?<!social[ -])(?:'
+new = '(?:'
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "social insurance is no insurance"
+
+[[mutation]]
+task = "ins-4"
+file = "src/valor/pdf/importer.py"
+old = 'rf"(?<![^\W\d_])(?<!social'
+new = 'rf"(?<!social'
+tests = ["tests/test_insurer_by_pdf.py"]
+note = "a whole label, not the end of a word"

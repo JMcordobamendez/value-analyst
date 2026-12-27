@@ -272,6 +272,10 @@ INSURER_LABELS = (
     "résultat des activités d'assurance", "passifs liés à des contrats d'assurance",
     "passifs des contrats d'assurance",
     "versicherungstechnisches ergebnis", "verbindlichkeiten aus versicherungsverträgen")
+# a whole label, though the number of a footnote may stick to it, and never «social insurance»: that is what an
+# employer owes for its staff
+_INSURER_LABEL = re.compile(rf"(?<![^\W\d_])(?<!social[ -])(?:{'|'.join(map(re.escape, INSURER_LABELS))})"
+                            r"(?![^\W\d_])")
 _HOW_TO_SAY_SO = "`valor fetch <company> --kind general --kind-reason \"why\"`"
 
 
@@ -309,10 +313,10 @@ def _refuse_financial_by_pdf(company: Company, header: ReportHeader, source: Pat
     pages = _text_layer(source)[0].split("\f")
     for number in _statement_pages(header, len(pages)):
         text = " ".join(pages[number - 1].lower().replace("\u2019", "'").split())
-        if found := next((label for label in INSURER_LABELS if label in text), None):
+        if found := _INSURER_LABEL.search(text):
             say = _HOW_TO_SAY_SO if fetched else '`valor pdf-import ... --kind general --kind-reason "why"`'
             raise PdfImportError("financial_company_not_by_pdf",
-                                 f'PDF page {number} of the statements says "{found}": there is insurance '
+                                 f'PDF page {number} of the statements says "{found[0]}": there is insurance '
                                  "inside. An insurer is loaded from its ESEF report (`valor fetch "
                                  "<company>`), never from a PDF; if it is not an insurer (an industrial "
                                  f"group with a captive one, say), say so with {say}")

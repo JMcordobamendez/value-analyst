@@ -90,6 +90,18 @@ def test_the_page_after_the_last_statement_is_read_too(capsys, tmp_path):
     refused(capsys, tmp_path, report(tmp_path, YEAR, pages=pages(on=5, label=LABEL)))
 
 
+@pytest.mark.parametrize("label", [
+    "Social insurance liabilities", "Social-insurance liabilities", "Reinsurance liabilities",
+    "Pasivos por seguros sociales", "Dettes d\u2019assurances sociales",
+    "Verbindlichkeiten aus Sozialversicherung"])
+def test_social_security_is_no_insurance(capsys, tmp_path, label):
+    imported(capsys, tmp_path, YEAR, pages=pages(on=3, label=label))
+
+
+def test_a_label_is_whole_and_may_carry_the_number_of_a_footnote(capsys, tmp_path):
+    refused(capsys, tmp_path, report(tmp_path, YEAR, pages=pages(on=3, label="Insurance liabilities12")))
+
+
 def test_the_label_outside_the_statements_stops_nothing(capsys, tmp_path):
     imported(capsys, tmp_path, YEAR, pages=pages(on=1, label=LABEL))
 
