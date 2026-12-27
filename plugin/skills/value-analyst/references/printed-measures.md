@@ -224,7 +224,7 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
 Every one of them takes `--perimeter group`. A figure that only a bank has is refused in a company of another kind:
 
 - Check and result: `customer_loans` (net, without bonds), `net_interest_income`, `gross_income`, `loan_impairment` (only
-  when the tag is missing or wrong), `operating_costs`, `regulatory_charges`, `rote_printed`, `efficiency_printed`.
+  when the tag is missing or gives another amount), `operating_costs`, `regulatory_charges`, `rote_printed`, `efficiency_printed`.
 - Credit: `bad_loans`, `bad_loan_base`, `bad_loan_ratio`, `credit_provisions` and `coverage_printed` (each of those five with
   `--base`), `refinanced_loans`, `foreclosed_net`.
 - Capital and funding: `cet1_capital`, `risk_weighted_assets` and `cet1_ratio_printed` (each with `--rules` and `--as-of`),
@@ -245,7 +245,8 @@ when it cannot be told. The page of an `--unquantified` needs a `--quote` of its
   below zero is refused, and a sum of nothing always is.
 - `loan_impairment` is the charge of the year. A net release is recorded with `--negative`. A P&L often prints its charges
   in parentheses: there the figure is typed with a plus, `--value=+312500` or `--part=+312500@93:thousands`, which says it is a
-  charge. A record of the other sign than the tagged figure is a conflict: neither is used.
+  charge. A figure printed with a minus takes no `+`. A record of the other sign than the tagged figure is a conflict:
+  neither is used, so a tag with its sign wrong cannot be set right by a record.
 - `--unquantified` is of a charge, never of a refund with no amount: a refund with none is told in `--reason` and the note.
 - With a place unquantified the sum is a floor: `{{valor:printed.regulatory_charges:<year>}}` writes «al menos» itself. Do
   not type it before the reference, and never type the number without it: the check of the note refuses it.

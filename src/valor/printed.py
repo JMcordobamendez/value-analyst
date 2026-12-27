@@ -666,6 +666,13 @@ def _typed_against_page(sign: str, figure: str, quotes: Sequence[str], marks: Co
     return False
 
 
+def _in_brackets(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
+    """Every printing is in brackets, with or without their unit (``(500 MEUR)``)."""
+    found = [bool(BRACKETED[0].search(folded[:start]) and BRACKETED[1].match(folded, end))
+             for folded, start, end in _printings(figure, quotes, marks)]
+    return bool(found) and all(found)
+
+
 def _after_number(before: str) -> bool:
     """After a number a mark may be a minus, a plus, an operation, a range or the next column."""
     return before.rstrip().endswith(tuple("0123456789%)"))
@@ -869,7 +876,17 @@ def add_printed_measure(
                 if part.figure is not None:
                     _check_figure(pdf, part, held, marks[part.page])
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
+            said_by_hand = (["+" if i in plus else "" for i in range(len(figures))] if found.charge
+                            else [sign for _, sign in given_parts] if parts and found.magnitudes else [])
+            for part, sign in zip(figures, said_by_hand, strict=False):
+                if sign and _typed_against_page(sign, part.figure, held[part.page], marks[part.page],
+                                                signed=False, brackets_either=True):
+                    raise PrintedMeasureError("printed_measure_negative",
+                                              f"{sign}{part.figure}: the quotation prints {part.figure} the "
+                                              "other way, and a printed sign stands")
             if found.charge:  # keep what was said over the page, and only that
+                signs = [below or _in_brackets(f.figure, held[f.page], marks[f.page])
+                         for f, below in zip(figures, signs, strict=True)]
                 said_sign = ["+" if below and i in plus else "-" if negative and not below else None
                              for i, below in enumerate(signs)]
                 figures = [replace(f, typed_sign=s) for f, s in zip(figures, said_sign, strict=True)]
@@ -919,6 +936,14 @@ def add_printed_measure(
             if found.negative and not negative and not own_signs:
                 lone = [f for f, below in zip(figures, signs, strict=True)
                         if below and f.place != TREASURY]
+                if lone and found.charge and _typed_against_page(
+                        "+", lone[0].figure, held[lone[0].page], marks[lone[0].page], signed=False,
+                        brackets_either=True):
+                    raise PrintedMeasureError(
+                        "printed_measure_negative",
+                        f"{lone[0].figure} is printed with a minus: if it is a net release, add --negative; "
+                        "if the page prints its charges that way, quote where this one is printed without a "
+                        "minus or in brackets")
                 if lone and found.charge:
                     way = "--part=+" if parts else "--value=+"
                     raise PrintedMeasureError(
