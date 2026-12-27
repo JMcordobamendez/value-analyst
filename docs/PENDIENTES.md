@@ -782,3 +782,11 @@ Son la observación de entonces; lo que el Plan 9 resolvió de esto o dejó abie
 relleno opaco o un sombreado dibujado después. No mira: un trazo grueso (una raya de color que tache una
 cifra), ni el recorte de un relleno por una máscara de recorte (rechaza de más), ni un modo de mezcla.
 Coste: una tabla así llegaría a los lectores con lo que se ve, no con lo que la imagen guarda.
+
+### Revisión final de la base de financieras (2026-12-27)
+
+- **Una empresa solo de PDF con una aseguradora dentro y sin `insurance_liabilities` registrado se compara a través
+  de la NIIF 17 sin decir nada.** Qué: el corte de la NIIF 17 para quien tiene una aseguradora dentro se decide por
+  los pasivos por seguros etiquetados o registrados; un PDF no etiqueta, y sin el registro no hay cifra que mirar.
+  Coste: crecimientos y medias de 2022 sobre bases distintas, sin aviso.
+

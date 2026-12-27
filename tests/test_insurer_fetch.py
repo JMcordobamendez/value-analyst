@@ -299,3 +299,10 @@ def test_an_insurer_with_no_report_in_ifrs17_is_told_so(capsys, tmp_path, open_k
     code, out = fetch(capsys, tmp_path, "insurer")
     assert (code, out["error"]) == (1, "no_ifrs17_report"), out
     assert "IFRS 17" in out["message"] and detail(tmp_path) is None
+
+
+def test_a_captive_is_not_small_while_what_its_contracts_owe_is_large(capsys, tmp_path):
+    register(tmp_path, statements(2025, revenue=300, assets=1000, extra=[
+        tag(CAPTIVE, 2 * M), tag("ifrs-full:InsuranceContractsThatAreLiabilities", 300 * M)]))
+    code, out = fetch(capsys, tmp_path, "general")
+    assert (code, out["error"]) == (3, "out_of_scope"), out

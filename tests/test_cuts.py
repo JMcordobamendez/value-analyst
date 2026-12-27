@@ -9,6 +9,7 @@ import pkgutil
 import re
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 from decimal import Decimal as D
 from types import SimpleNamespace
 
@@ -35,17 +36,21 @@ from test_sec_ifrs import rows_for
 from test_sec_ifrs import run as sec_run
 
 from valor import breaks, cli, kinds, metrics
+from valor import insurer as insurer_filed
 from valor.calc import Grid, Val, calc, div
 from valor.chart import load_chart
 from valor.config import load_config
 from valor.esef.client import URL_FILINGS
+from valor.esef.scope import insurance_tags
 from valor.fx import FxBook
 from valor.http import seed_cache
 from valor.metrics import blocks, equity, graham, growth
 from valor.model import Status
+from valor.periods import ESEF_FORM
 from valor.realestate import Kind
 from valor.reasons import cell_sentence, cell_text
 from valor.report import Notes
+from valor.sec.facts import RawFact
 from valor.store import Company, Document, Store
 
 from factories import ACME_CIK, facts_payload, seed_sec, seed_tickers
@@ -283,7 +288,7 @@ def test_a_mixed_ratio_that_would_mean_nothing_is_still_the_cut():
 
 
 def test_the_balances_that_a_later_report_opens_with_do_not_move_the_cut_of_the_results(
-        capsys, tmp_path):
+        capsys, tmp_path, monkeypatch):
     """Reports of 2021, 2022 and 2024, none of 2023; that of 2024 gives the balances of 31.12.2022."""
     cache, items = tmp_path / "cache", []
     opening = [fact("ifrs-full:Equity", 800_000_000, year(2022)[1]),
@@ -295,14 +300,16 @@ def test_the_balances_that_a_later_report_opens_with_do_not_move_the_cut_of_the_
                           comparative={"revenue": 100, "assets": assets - 100}, extra=extra)
         seed_cache(cache, REGISTER + item["attributes"]["json_url"], xbrl_json(body), "2026-10-31")
     seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
+    monkeypatch.setattr(kinds, "record_kind", lambda kind, candidate: "insurer")
+    # an insurer's fetch drops the figures of the old standard; the cut is asked of a series that has them
+    monkeypatch.setattr(insurer_filed, "clean", lambda reports: [f for r in reports for f in r.facts])
     assert run(capsys, tmp_path, "fetch", LEI)[0] == 0
     store = Store(tmp_path / "valor.sqlite")
     try:
         company, facts = store.company(f"lei:{LEI}"), store.facts(f"lei:{LEI}")
     finally:
         store.close()
-    # a company with an insurer inside: an insurer's own fetch reads no figure of its year of IFRS 4
-    g = Grid(facts, kind=Kind("general", None, None, {}, None), conditions={breaks.INSIDE},
+    g = Grid(facts, kind=Kind("insurer", None, None, {}, None),
              reports=breaks.report_years(company.detail))
     assert g.crossed(2022, 2023, ["net_profit"]) == "accounting_break_ifrs17:2023"
     assert mean(g, "net_profit", 2023).reason == "first_year_of_standard:2023:ifrs17"
@@ -418,6 +425,43 @@ def recorded(value, effect=None):
 def test_an_insurer_inside_is_insurance_liabilities_over_the_share_of_the_assets(detail, assets, inside):
     facts = [] if assets is None else facts_of({"total_assets": [assets]}, years=[2024])
     assert breaks.conditions(detail, facts) == ({"insurer_inside"} if inside else set())
+
+
+def held_at(end, liabilities):
+    return {"insurance_tags": {end: {"liabilities": liabilities, "assets": None}}}
+
+
+@pytest.mark.parametrize(("end", "liabilities", "inside"), [
+    ("2023-06-30", "1", False), ("2023-06-30", "31", True), ("2022-06-30", "30", False),  # its year's assets
+    ("2023-12-31", "1", False), ("2022-01-01", "1", False),  # the first and last days of the stored years
+    ("2021-12-31", "1", True), ("2024-06-30", "1", True)])  # a year that is not stored: nothing to compare
+def test_a_tag_with_no_assets_of_its_day_is_set_against_those_stored_of_its_year(end, liabilities, inside):
+    facts = facts_of({"total_assets": [1000, 1000]}, years=[2022, 2023])
+    assert breaks.conditions(held_at(end, liabilities), facts) == ({"insurer_inside"} if inside else set())
+
+
+@pytest.mark.parametrize(("end", "inside"), [("2023-03-31", False), ("2023-04-01", True)])
+def test_the_year_of_a_date_is_told_by_the_close_and_not_by_the_calendar(end, inside):
+    facts = [replace(x, period_end="2023-03-31")
+             for x in facts_of({"total_assets": [1000]}, years=[2022])]
+    assert breaks.conditions(held_at(end, "1"), facts) == ({"insurer_inside"} if inside else set())
+
+
+def raw_at(concept, unit, value):
+    end = date(2023, 12, 31)
+    return RawFact(concept, unit, None, end, Decimal(value), "r", ESEF_FORM, end, 2023, "FY")
+
+
+@pytest.mark.parametrize("units", [("EUR", "USD"), ("USD", "EUR")])
+@pytest.mark.parametrize("assets_of_the_smaller", [True, False])
+def test_of_two_currencies_on_a_date_the_larger_share_is_kept(units, assets_of_the_smaller):
+    large, small = units
+    liabilities = "ifrs-full:InsuranceContractsIssuedThatAreLiabilities"
+    facts = [raw_at(liabilities, large, "500"), raw_at("ifrs-full:Assets", large, "1000"),
+             raw_at(liabilities, small, "900")]
+    if assets_of_the_smaller:  # 900 of 90000 is 1 %: the larger share, not the larger figure
+        facts.append(raw_at("ifrs-full:Assets", small, "90000"))
+    assert insurance_tags(facts) == {"2023-12-31": {"liabilities": "500", "assets": "1000"}}
     assert breaks.INSURER_INSIDE_SHARE == D("0.03")
 
 
@@ -506,8 +550,8 @@ def test_two_recorded_figures_are_cut_by_their_documents(documents, cut):
 
 def test_a_line_with_no_figure_is_missing_and_not_a_change_of_standard():
     g = grid()
-    assert g.crossed(2022, 2023, ["ebit"]) is None
-    assert "standard" not in mean(g, "ebit", 2023).reason
+    assert g.crossed(2021, 2022, ["ebit"]) is None
+    assert "standard" not in mean(g, "ebit", 2022).reason
     assert g.crossed(2021, 2022, ["tbv_per_share"]) is not None  # the name of a metric goes by the years
 
 

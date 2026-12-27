@@ -15930,22 +15930,6 @@ tests = ["tests/test_esef_scope.py"]
 note = "a filing with no Assets gets a share"
 
 [[mutation]]
-task = "bank-0"
-file = "src/valor/esef/scope.py"
-old = '''        if kind == "bank" and (share := bank_by_share(facts)):'''
-new = '''        if kind == "insurer" and (share := bank_by_share(facts)):'''
-tests = ["tests/test_esef_scope.py"]
-note = "the share is asked after the insurers"
-
-[[mutation]]
-task = "bank-0"
-file = "src/valor/esef/scope.py"
-old = '''        if kind == "bank" and (share := bank_by_share(facts)):'''
-new = '''        if False and (share := bank_by_share(facts)):'''
-tests = ["tests/test_esef_scope.py"]
-note = "the share is never asked: FinecoBank passes"
-
-[[mutation]]
 task = "p5-8"
 file = "src/valor/basis.py"
 old = 'STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ("ifrs16",)}'
@@ -19568,34 +19552,12 @@ note = "the column is not checked: a figure of any column of the row passes"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''        if is_label(own):
-            found.append(i)'''
-new = '''        if True:
-            found.append(i)'''
-tests = ["tests/test_pdf_check0.py"]
-note = "the row is not checked: every row of the page is searched for the value"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
 old = '''        if marker == "single":
             return refuse(f"page {page}'''
 new = '''        if False:
             return refuse(f"page {page}'''
 tests = ["tests/test_pdf_check0.py"]
 note = "the heading inheritance skips a parent marker on a page between the statement and the cited one"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
-old = '''    if not text.has_text_layer(pdf, candidate.page):
-        return refuse("no_text_layer")
-'''
-new = '''    if False:
-        return refuse("no_text_layer")
-'''
-tests = ["tests/test_pdf_check0.py"]
-note = "a page with no text layer is not refused for it"
 
 [[mutation]]
 task = "p6-7"
@@ -19684,14 +19646,6 @@ old = '''    if own == "no_layer":'''
 new = '''    if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a cited page with no text layer is refused as not consolidated, not as having no layer"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
-old = '''    while words and tail(words[-1]):'''
-new = '''    while words and figures and words[-1].x0 >= figures[0].x0:'''
-tests = ["tests/test_pdf_check0.py"]
-note = "a row label is cut at its first figure again, so a longer label passes as the cited one"
 
 [[mutation]]
 task = "p6-7"
@@ -20371,14 +20325,6 @@ note = "two readings of one report that disagree are taken as one figure (the la
 [[mutation]]
 task = "p6-11"
 file = "src/valor/pdf/assemble.py"
-old = '''            why = f"no line for the label {cand.label!r} ({header.language})"'''
-new = '''            mapped = Mapped("other_operating", 1, "generic")'''
-tests = ["tests/test_pdf_assemble.py"]
-note = "an unmapped label is stored as a fact"
-
-[[mutation]]
-task = "p6-11"
-file = "src/valor/pdf/assemble.py"
 old = '''    for f in [*derive(annual, elsewhere=interim), *derive(interim, elsewhere=annual)]:'''
 new = '''    for f in [*annual, *interim]:'''
 tests = ["tests/test_pdf_assemble.py"]
@@ -21013,16 +20959,6 @@ old = '''        if len({(o.line_item, o.sign) for o in hits}) > 1:'''
 new = '''        if len({(o.line_item, o.sign) for o in hits}) > 2:'''
 tests = ["tests/test_pdf_seeded.py"]
 note = "two active label overrides to different lines are a pick, not label_override_conflict"
-
-[[mutation]]
-task = "p6-17"
-file = "src/valor/pdf/checks.py"
-old = '''            return refuse("value_in_other_column", row=rows[i].text, column=candidate.column,
-                          figure_edge=figure.x1)'''
-new = '''            return Verdict(True, "0", None, {"page": candidate.page, "row": rows[i].text,
-                                             "column": candidate.column, "figure_edge": figure.x1})'''
-tests = ["tests/test_pdf_seeded.py"]
-note = "the same printed value in the other year column passes check 0"
 
 [[mutation]]
 task = "p6-y1"
@@ -21939,14 +21875,6 @@ old = '''    if line_unit == "shares":'''
 new = '''    if line_unit != "currency":'''
 tests = ["tests/test_pdf_check0.py"]
 note = "finding 2 (b): a per-share figure is not held to the currency the page prints"
-
-[[mutation]]
-task = "p6-final"
-file = "src/valor/pdf/checks.py"
-old = '''        for row in rows[:min(h, HEADING_ROWS)]:'''
-new = '''        for row in rows[:0]:'''
-tests = ["tests/test_pdf_check0.py"]
-note = "finding 2 (b): the unit in the title of the page («(EUR million)») is never read"
 
 [[mutation]]
 task = "p6-final"
@@ -47953,14 +47881,6 @@ note = "the first group of a figure taken as the figure"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = """    if _runs_on(text):\n        return text\n"""
-new = """    if False:\n        return text\n"""
-tests = ["tests/test_citations.py"]
-note = "a sentence that goes on taken as a row"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
 old = "1900 <= int(core) <= 2100:\n        return False\n    return len"
 new = "1900 <= int(core) <= 0:\n        return False\n    return len"
 tests = ["tests/test_citations.py"]
@@ -48256,22 +48176,6 @@ note = "the first group of a figure accepted after a sign or a currency"
 
 [[mutation]]
 task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''if noted and THOUSANDS.search('''
-new = '''if False and THOUSANDS.search('''
-tests = ["tests/test_citations.py"]
-note = "the number of a note accepted as the figure of the row"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = "(?:[ .,']\\d{3})+"
-new = "(?:[.,']\\d{3})+"
-tests = ["tests/test_citations.py"]
-note = "a figure with spaced thousands not seen after a note number"
-
-[[mutation]]
-task = "colonial-small"
 file = "plugin/skills/value-analyst/references/writing.md"
 old = "or whose line opens with a small letter"
 new = "or any other"
@@ -48329,42 +48233,10 @@ note = "a figure typed with its commas breaks the row check"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''else _row_elsewhere(pieces, source, cache)))'''
-new = '''else ""))'''
-tests = ["tests/test_citations.py"]
-note = "a row cited on another page refused without its page"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
 old = """\n             if _quoted_row(pieces, source, f\"p. {n}\", cache) is True]"""
 new = ''']'''
 tests = ["tests/test_citations.py"]
 note = "a page named for what is no row there"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''[.,]\d{1,2})*")  # the number of a note'''
-new = '''[.,]\d{1,2})?")  # the number of a note'''
-tests = ["tests/test_citations.py"]
-note = "a note 4.1.2 taken as a figure"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''NOTE_LIKE.fullmatch(figure.strip(AROUND_NOTE))'''
-new = '''NOTE_LIKE.fullmatch(figure)'''
-tests = ["tests/test_citations.py"]
-note = "a note in brackets or starred taken as a figure"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''_cell(cell[0]), flat[start + row:])]'''
-new = '''_cell(cell[0]) and cell[1] == last, flat[start + row:])]'''
-tests = ["tests/test_citations.py"]
-note = "a note number above the cells of its row taken as its figure"
 
 [[mutation]]
 task = "colonial-small"
@@ -48385,50 +48257,10 @@ note = "a note after a number read as spaced thousands"
 [[mutation]]
 task = "colonial-small"
 file = "src/valor/citations.py"
-old = '''if cells == len(tokens) or cells >= 2:'''
-new = '''if cells == len(tokens) or cells >= 1:'''
-tests = ["tests/test_citations.py"]
-note = "a line that ends in a year taken as a row above"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
 old = '''not tokens[-1].strip(AROUND_FIGURE) or _ends_a_row(tokens[-1])'''
 new = '''_ends_a_row(tokens[-1])'''
 tests = ["tests/test_citations.py"]
 note = "a row with a dash above read as a sentence"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''above = "" if not first or _table_line(lines[first - 1][0]) else lines[first - 1][1]'''
-new = '''above = ""'''
-tests = ["tests/test_citations.py"]
-note = "the sentence of the line above is not seen"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''if text[:1] not in "([" or _table_line(tokens):'''
-new = '''if True:'''
-tests = ["tests/test_citations.py"]
-note = "a bracket below a row is not seen"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''if text[:1] not in "([" or _table_line(tokens):'''
-new = '''if text[:1] not in "([":'''
-tests = ["tests/test_citations.py"]
-note = "a row in brackets below read as a sentence"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/citations.py"
-old = '''return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text'''
-new = '''return text'''
-tests = ["tests/test_citations.py"]
-note = "a row in brackets with its cells below read as a sentence"
 
 [[mutation]]
 task = "colonial-small"
@@ -48445,14 +48277,6 @@ old = '''" ".join(word.replace(" ", "'") for line in words for word in line)'''
 new = '''" ".join(word for line in words for word in line)'''
 tests = ["tests/test_printed.py"]
 note = "spaced thousands counted as two columns"
-
-[[mutation]]
-task = "colonial-small"
-file = "src/valor/printed.py"
-old = '''sentence = said.endswith(".") or text.startswith(".", match.end())'''
-new = '''sentence = False'''
-tests = ["tests/test_printed.py"]
-note = "a sentence beside a column of a table read as a row"
 
 [[mutation]]
 task = "colonial-small"
@@ -54130,14 +53954,6 @@ note = "deposits of customers refuse at any share"
 
 [[mutation]]
 task = "ins-rr-2"
-file = "src/valor/esef/scope.py"
-old = "names += [c for line in table[\"bank\"][\"share\"] for c in line[\"concepts\"]]"
-new = "pass"
-tests = ["tests/test_insurer_fetch.py"]
-note = "the loans of the bank by share are measured too"
-
-[[mutation]]
-task = "ins-rr-2"
 file = "src/valor/esef/pipeline.py"
 old = "notes.append(beside)"
 new = "pass"
@@ -54183,22 +53999,6 @@ old = "*([clean(analysis[\"small_activity\"])] if \"small_activity\" in analysis
 new = ""
 tests = ["tests/test_insurer_fetch.py"]
 note = "the note stays on the first page"
-
-[[mutation]]
-task = "ins-rr-4"
-file = "src/valor/data/financial_concepts.toml"
-old = "\"InsuranceContractsThatAreLiabilities\", "
-new = ""
-tests = ["tests/test_esef_scope.py"]
-note = "the liabilities of all contracts name an insurer"
-
-[[mutation]]
-task = "ins-rr-4"
-file = "src/valor/data/financial_concepts.toml"
-old = ", \"InsuranceServiceExpensesFromInsuranceContractsIssued\"]"
-new = "]"
-tests = ["tests/test_esef_scope.py"]
-note = "the expenses alone name an insurer"
 
 [[mutation]]
 task = "ins-rr-5"
@@ -55162,22 +54962,6 @@ note = "sales of any report take the rents out"
 
 [[mutation]]
 task = "rents"
-file = "src/valor/data/mapping_ifrs.toml"
-old = "\"RevenueFromRenderingOfServices\",\n                 "
-new = ""
-tests = ["tests/test_rental_income.py"]
-note = "services beside the rents"
-
-[[mutation]]
-task = "rents"
-file = "src/valor/data/mapping_ifrs.toml"
-old = ",\n                 \"RevenueFromConstructionContracts\""
-new = ""
-tests = ["tests/test_rental_income.py"]
-note = "works beside the rents"
-
-[[mutation]]
-task = "rents"
 file = "src/valor/metrics/returns.py"
 old = "if RENTS_NOTE in g.v(\"revenue\", y).notes:"
 new = "if False:"
@@ -55272,9 +55056,937 @@ tests = ["tests/test_kind_cli.py"]
 note = '''the next fetch refuses the bank a person named'''
 
 [[mutation]]
-task = "re-4"
-file = "src/valor/analysis.py"
-old = "raw=equity.grid_raw(company.detail))"
-new = "raw=None)"
-tests = ["tests/test_real_estate_metrics.py"]
-note = "analyse drops the raw figures"
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''        if share := by_share(facts, kind):'''
+new = '''        if kind == "insurer" and (share := by_share(facts, "bank")):'''
+tests = ["tests/test_esef_scope.py"]
+note = "the share is asked after the insurers"
+
+[[mutation]]
+task = "bank-0"
+file = "src/valor/esef/scope.py"
+old = '''        if share := by_share(facts, kind):'''
+new = '''        if False and (share := by_share(facts, kind)):'''
+tests = ["tests/test_esef_scope.py"]
+note = "the share is never asked: FinecoBank passes"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '        if says(own) or (i and not _row_figures'
+new = '        if True or (i and not _row_figures'
+tests = ["tests/test_pdf_check0.py"]
+note = "the row is not checked: every row of the page is searched for the value"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if not text.has_text_layer(pdf, candidate.page):
+        return Verdict(False, "0", "text_lookup:no_text_layer", {"page": candidate.page})
+'''
+new = '''    if False:
+        return None
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a page with no text layer is not refused for it"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '    while n and tail(row.words[n - 1]):'
+new = '    while n and figures and row.words[n - 1].x0 >= figures[0].x0:'
+tests = ["tests/test_pdf_check0.py"]
+note = "a row label is cut at its first figure again, so a longer label passes as the cited one"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = "        if mapped is None:\n            marked = labels.marked_no_line("
+new = "        if mapped is None:\n            mapped = Mapped(\"other_operating\", 1, \"generic\")\n        if mapped is None:\n            marked = labels.marked_no_line("
+tests = ["tests/test_pdf_assemble.py"]
+note = "an unmapped label is stored as a fact"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/checks.py"
+old = '''            return refuse("value_in_other_column", row=row, column=candidate.column,
+                          figure_edge=figure.x1)'''
+new = '''            return Verdict(True, "0", None, {"page": candidate.page, "row": row,
+                                             "column": candidate.column, "figure_edge": figure.x1})'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the same printed value in the other year column passes check 0"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''        for row in above:
+            more = _heading_units(row)'''
+new = '''        for row in []:
+            more = _heading_units(row)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): the unit in the title of the page («(EUR million)») is never read"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = "return (_rows_that(rows, header, _label_of, plain)\n            or _rows_that(rows, header, _with_last_note, formed))"
+new = 'return _rows_that(rows, header, _label_of, plain)'
+tests = ["tests/test_pdf_rows.py"]
+note = "the other note forms are never read"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = "return (_rows_that(rows, header, _label_of, plain)\n            or _rows_that(rows, header, _with_last_note, formed))"
+new = 'return _rows_that(rows, header, _with_last_note, formed)'
+tests = ["tests/test_pdf_rows.py"]
+note = "a row read as printed is joined with a row of a note form"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if n + 2 < len(row.words) and NOTE_OPEN.search'
+new = 'if n < len(row.words) and NOTE_OPEN.search'
+tests = ["tests/test_pdf_rows.py"]
+note = "a column figure is taken for the last note number"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = '|\s[a-z]\))?"'
+new = '|\s[a-z]\)?)?"'
+tests = ["tests/test_pdf_rows.py"]
+note = "a letter a space apart needs no bracket"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if whole.ok or candidate.statement != "balance":'
+new = 'if whole.ok:'
+tests = ["tests/test_pdf_rows.py"]
+note = "a page of another statement is split"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if years[0] != years[1] and years[:2] == years[2:]:'
+new = 'if years[0] != years[1]:'
+tests = ["tests/test_pdf_rows.py"]
+note = "halves of different years are split"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if len(_groups(row)) > 1 for w in row.words'
+new = 'for w in row.words'
+tests = ["tests/test_pdf_rows.py"]
+note = "prose says where a half starts"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if len(_groups(row)) == 1 and row.words[0].x0 < cut < row.words[-1].x1:'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = "prose across both halves is split between them"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = '''if row is rows[at] or _row_figures(row, header):
+                return None'''
+new = '''if row is rows[at]:
+                return None'''
+tests = ["tests/test_pdf_rows.py"]
+note = "a row of columns across both halves is left out in silence"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'if pairs[0] is None or pairs[0] != pairs[1]:'
+new = 'if pairs[0] is None:'
+tests = ["tests/test_pdf_rows.py"]
+note = "halves that do not balance are split"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = '''if all(len(column) == 1 for column in pair):
+            return pair'''
+new = '''if any(pair):
+            return pair'''
+tests = ["tests/test_pdf_rows.py"]
+note = "a page number under a column is the last row of a half"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = '''for row in reversed(rows):
+        pair ='''
+new = '''for row in rows:
+        pair ='''
+tests = ["tests/test_pdf_rows.py"]
+note = "any equal row, not the last, proves a balance"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = "if i > at]\n    terms"
+new = "if i > at][:1]\n    terms"
+tests = ["tests/test_pdf_rows.py"]
+note = "a label in both halves is read in the first alone"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/checks.py"
+old = 'above = [*above, page[halves.at], *(side[halves.at] for side in halves.sides)]'
+new = 'above = above'
+tests = ["tests/test_pdf_rows.py"]
+note = "a unit in the heading of the other half is never read"
+
+[[mutation]]
+task = "pdf-rows"
+file = "src/valor/pdf/importer.py"
+old = 'return {"next": " ".join(said)} if said else {}'
+new = 'return {}'
+tests = ["tests/test_pdf_cli.py"]
+note = "the answer gives no command for a label with no line"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = '_UNIT_LETTERS = "dwmqyk"'
+new = '_UNIT_LETTERS = "z"'
+tests = ["tests/test_pdf_rows.py"]
+note = "m, k and y are read as letters of a note"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'return not _term(before)'
+new = 'return True'
+tests = ["tests/test_pdf_rows.py"]
+note = "a number of months or years is taken as a note"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'return UNSAID.search(before) is not None and SAID.search(before) is None'
+new = 'return UNSAID.search(before) is not None'
+tests = ["tests/test_pdf_rows.py"]
+note = "a note after a counted period is taken as a term"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'if candidate.statement == "balance" and filled and empty:'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = "a label empty on one side gives a figure"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'if candidate.statement == "balance" and filled and empty:'
+new = 'if filled and empty:'
+tests = ["tests/test_pdf_rows.py"]
+note = "the rule of the empty cell reaches the other statements"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'amounts = amounts or -COLUMN_LEFT_PT <= figure.x1 - others[0] <= COLUMN_RIGHT_PT'
+new = 'pass'
+tests = ["tests/test_pdf_rows.py"]
+note = "a blank cell beside a figure of the other year is not seen"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'w.text in DASHES for w in rows[i].words[_label_words(rows[i], header):])))'
+new = 'False for w in ())))'
+tests = ["tests/test_pdf_rows.py"]
+note = "a row of two dashes is not seen"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/assemble.py"
+old = "\"marked\": marked,\n"
+new = "\"marked\": False,\n"
+tests = ["tests/test_pdf_cli.py"]
+note = "a label marked as no line is offered for mapping"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/importer.py"
+old = 'plain = {row["report_id"] for row in theirs if normalise(row["label"]) not in marked}'
+new = 'plain = {row["report_id"] for row in theirs}'
+tests = ["tests/test_pdf_cli.py"]
+note = "the command is given for a marked label alone"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/importer.py"
+old = '"printed in brackets that the plan stores positive needs `--sign -1`; an override "'
+new = '"printed in brackets that the plan stores positive; an override "'
+tests = ["tests/test_pdf_cli.py"]
+note = "the answer does not say the sign"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/importer.py"
+old = 'is taken off first, with `valor override remove <id>`. No'
+new = 'is taken off first. No'
+tests = ["tests/test_pdf_cli.py"]
+note = "the answer does not say to take an override off"
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'if terms and len(places) + len(terms) > 1:'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = 'a term beside the label is ignored'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'if i > at and (side, i) not in places]'
+new = 'if (side, i) not in places and False]'
+tests = ["tests/test_pdf_rows.py"]
+note = 'no row is seen as a term'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'lettered = any(_lettered(side, header) for side, _ in sides)'
+new = 'lettered = False'
+tests = ["tests/test_pdf_rows.py"]
+note = 'a unit letter is never a note beside another note'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = 'if (letter or apart) in _UNIT_LETTERS and not (lettered and mark in ("-", "\u2013")):'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = 'a term is read as a note'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = "if _NAMED.search(tail):\n        return True"
+new = "if False:\n        return True"
+tests = ["tests/test_pdf_rows.py"]
+note = 'a named note with a unit letter is refused'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = "r\"l['\u2019]ann?\u00e9e)$\")"
+new = "r\"l['\u2019]xx)$\")"
+tests = ["tests/test_pdf_rows.py"]
+note = "l'ann\u00e9e is not a period already said"
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/checks.py"
+old = '|{_ARTICLE}\s+(?:(?:financial|fiscal)\s+)?){_PERIOD}|"'
+new = '){_PERIOD}|"'
+tests = ["tests/test_pdf_rows.py"]
+note = 'an article does not say the period'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/importer.py"
+old = 'if any(other[0] <= end <= other[-1] for end in marked[held]):'
+new = 'if False:'
+tests = ["tests/test_pdf_cli.py"]
+note = 'a command reaches a marked row by its dates'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/importer.py"
+old = 'marked.setdefault(normalise(row["label"]), set()).add(row["end"])'
+new = 'marked.setdefault(normalise(row["label"]), set())'
+tests = ["tests/test_pdf_cli.py"]
+note = 'the dates of a mark are lost'
+
+[[mutation]]
+task = "pdf-rows-t"
+file = "src/valor/pdf/assemble.py"
+old = '"end": end.isoformat()})'
+new = '"end": ""})'
+tests = ["tests/test_pdf_cli.py"]
+note = 'the row does not say its date'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''
+    if _runs_on(text) or text[:1] in tuple(FOOTNOTE) or _bracketed(text):
+        return text'''
+new = '''
+    if False:
+        return text'''
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
+note = "a sentence that goes on taken as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if noted and any(THOUSANDS.search('''
+new = '''if False and any(THOUSANDS.search('''
+tests = ["tests/test_citations.py"]
+note = "the number of a note accepted as the figure of the row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = "(?:[ .,']\\d{3})+"
+new = "(?:[.,']\\d{3})+"
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
+note = "a figure with spaced thousands not seen after a note number"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''+ (row or _row_elsewhere(pieces, source, cache)))'''
+new = '''+ (row or ""))'''
+tests = ["tests/test_citations.py"]
+note = "a row cited on another page refused without its page"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if core.endswith("*") or len(re.findall(r"[.,]", core)) > 1:'''
+new = '''if core.endswith("*"):'''
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
+note = "a note 4.1.2 taken as a figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''NOTE_LIKE.fullmatch(figure.strip(AROUND_NOTE))'''
+new = '''NOTE_LIKE.fullmatch(figure)'''
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
+note = "a note in brackets or starred taken as a figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''_cell(cell[0]), flat[start + row:]))'''
+new = '''_cell(cell[0]) and cell[1] == last, flat[start + row:]))'''
+tests = ["tests/test_citations.py"]
+note = "a note number above the cells of its row taken as its figure"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if cells == len(tokens) or cells >= 2:'''
+new = '''if cells == len(tokens) or cells >= 1:'''
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
+note = "a line that ends in a year taken as a row above"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''above = "" if not first or _table_line(lines[first - 1][0]) else lines[first - 1][1]'''
+new = '''above = ""'''
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
+note = "the sentence of the line above is not seen"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if text[:1] not in ASIDE:'''
+new = '''if True:'''
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
+note = "a bracket below a row is not seen"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text'''
+new = '''return "" if _table_line(tokens) else text'''
+tests = ["tests/test_citations.py", "tests/test_review_quoted_rows.py"]
+note = "a row in brackets below read as a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text'''
+new = '''return text'''
+tests = ["tests/test_citations.py"]
+note = "a row in brackets with its cells below read as a sentence"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''sentence = ((said.endswith(".") or text.startswith(".", match.end()))'''
+new = '''sentence = (False'''
+tests = ["tests/test_printed.py"]
+note = "a sentence beside a column of a table read as a row"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''
+    if notes:
+        return'''
+new = '''
+    if False:
+        return'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a section number before other cells is a note on a page with notes'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''
+    if notes:
+        return'''
+new = '''
+    if True:
+        return'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a page with no notes keeps its figures per share'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if text[:1] not in ASIDE:'''
+new = '''if text[:1] not in "([":'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a marked line below says something of the row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return "" if _table_line(tokens + [token for line in cells for token in line[0]]) else text'''
+new = '''return "" if any(_ends_a_row(token) for line in cells for token in line[0]) else text'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a label in brackets with small figures is a row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''MIN_SENTENCE_WORDS = 8  #'''
+new = '''MIN_SENTENCE_WORDS = 1  #'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a short label with a full stop is no sentence'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''and (len(said.split()) >= MIN_SENTENCE_WORDS or TELLS.search(said) is not None))'''
+new = '''and len(said.split()) >= MIN_SENTENCE_WORDS)'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a short definition with a verb or a colon is a sentence'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = '''DOT_LEADERS.sub(" ", grouped_row(line)).split(" ")'''
+new = '''grouped_row(line).split(" ")'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'dot leaders are no full stop'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''why = "it is written as the number of a section"'''
+new = '''why = ""'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = '4.1.2 and 4.1* are never a figure'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return "no heading of years tells how many columns of figures the table has"'''
+new = '''return ""'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'with no heading of years 4.1 is refused'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if cells > years else ""'''
+new = '''if cells > years + 9 else ""'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'more cells than years means a note'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''elif after and not _cell(before):'''
+new = '''elif after:'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a figure after its note number is no note'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return together if together > 1 else 0'''
+new = '''return 9'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'the columns are counted from the years'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''or text[:1] in tuple(FOOTNOTE) or'''
+new = '''or'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a footnote with figures says something of the row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''or _bracketed(text):'''
+new = '''or False:'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a remark in brackets with figures says something of the row'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return next((n for n, level in enumerate(depth) if not level), None) == len(body) - 1'''
+new = '''return True'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'a row that opens and closes with brackets is no remark'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''for _, line in groupby(follow, key=itemgetter(1))):'''
+new = '''for line in [follow]):'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'thousands are read within one line'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''and flat[start + row - 2][1] != flat[start + row - 1][1] and not _cell(words[row - 3])):'''
+new = '''and False):'''
+tests = ["tests/test_review_quoted_rows.py"]
+note = 'two cells are not one figure'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''
+    text = lines[under][1]
+    if EXCLUDES.search(text):'''
+new = '''
+    text = lines[under][1]
+    if False:'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'a word of exclusion below a row puts it in doubt'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return text if opens and _marks(opens) in'''
+new = '''return "" if opens and _marks(opens) in'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'the footnote of a mark of the row puts it in doubt'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if not above and _doubt_above('''
+new = '''if False and _doubt_above('''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'a sentence above that ends in a figure puts the row in doubt'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return not years  # figures with no label'''
+new = '''return False'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'figures with no label above are in doubt'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if notes and after and not grouped and'''
+new = '''if False and not grouped and'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'a short whole figure before others on a page with notes may be a note'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''grouped = spaced and'''
+new = '''grouped = False and'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'the last group of spaced thousands is no whole figure'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''return _figures(rows[k], notes) < max('''
+new = '''return False and _figures(rows[k], notes) < max('''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'a row with fewer figures than its table has an empty cell'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''max(usual, _years_above(flat, runs[k][0]))'''
+new = '''_years_above(flat, runs[k][0])'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'the usual number of figures of the table'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''max(usual, _years_above(flat, runs[k][0]))'''
+new = '''usual'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'the years of the heading count the columns'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''cells[-1], grouped = f"{cells[-1]} {cell}", True'''
+new = '''cells.append(cell)'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'a figure with spaced thousands is one column'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if len(cells) > 1 and re.fullmatch(r"\(\d\)", cells[0]):'''
+new = '''if False:'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'a footnote mark is no column'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if re.search(r"\d{3}|\d[.,]\d", cells[1]):'''
+new = '''if False:'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'the number of a note is no column'
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/citations.py"
+old = '''if not _years_only([token for token, _ in row]))'''
+new = ''')'''
+tests = ["tests/test_review_quoted_rows.py", "tests/test_citations.py"]
+note = 'a heading of years is no row of the table'
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/breaks.py"
+old = 'tag.get("assets") or _assets_of_the_year_of(facts, end))'
+new = 'tag.get("assets"))'
+tests = ["tests/test_cuts.py"]
+note = "a tag with no assets of its day counts whatever its size"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/breaks.py"
+old = 'if 0 <= (close - on).days < 365'
+new = 'if 0 <= (close - on).days'
+tests = ["tests/test_cuts.py"]
+note = "the assets of a later year stand for a year that is not stored"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/esef/scope.py"
+old = 'rank = (True, value / total)'
+new = 'rank = (True, value)'
+tests = ["tests/test_cuts.py"]
+note = "of two currencies the larger figure is kept, not the larger share"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/esef/scope.py"
+old = 'if end not in kept or rank > kept[end][0]:'
+new = 'if True:'
+tests = ["tests/test_cuts.py"]
+note = "of two currencies the last one read is kept"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/report.py"
+old = 'value = typed_value(figure)'
+new = 'value = Decimal(figure)'
+tests = ["tests/test_printed_cli.py"]
+note = "a figure typed with thousands separators stops the report"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/cli.py"
+old = 'if exc.version < FIRST_SCHEMA_WITH_KINDS:'
+new = 'if False:'
+tests = ["tests/test_kind_delivery.py"]
+note = "a store of before the banks blocks a delivery"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/cli.py"
+old = 'if exc.version < FIRST_SCHEMA_WITH_KINDS:'
+new = 'if True:'
+tests = ["tests/test_kind_delivery.py"]
+note = "a store that may hold a bank and cannot be read delivers"
+
+[[mutation]]
+task = "base-review"
+file = "src/valor/data/financial_concepts.toml"
+old = '''
+concepts = ["InsuranceContractsThatAreLiabilities"]
+at_least = [1, 10]'''
+new = '''
+concepts = ["InsuranceContractsThatAreLiabilities"]
+at_least = [1, 2]'''
+tests = ["tests/test_esef_scope.py"]
+note = "an insurer tagged only with what it holds gets in as general"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "    \"RevenueFromRenderingOfServices\",\n"
+new = ""
+tests = ["tests/test_rental_income.py"]
+note = "services beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"RevenueFromConstructionContracts\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "works beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"RevenueFromHotelOperations\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "hotel sales beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"OtherRevenue\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "other revenue beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"RevenueFromSaleOfFoodAndBeverage\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "food and drink beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "first, *between, last)"
+new = "first, last)"
+tests = ["tests/test_rental_income.py"]
+note = "a year of sales between the ends of a CAGR of rents is not seen"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "if (v := series(g, t)).value is not None]"
+new = "if (v := series(g, t)) is not None]"
+tests = ["tests/test_rental_income.py"]
+note = "a year with no figure between stops the CAGR of the rents"
+
+[[mutation]]
+task = "ins-rr-2"
+file = "src/valor/esef/scope.py"
+old = 'names += [c for line in table[kind].get("share", ()) for c in line["concepts"]]'
+new = 'pass'
+tests = ["tests/test_insurer_fetch.py"]
+note = "the loans of the bank by share are measured too"
+
+[[mutation]]
+task = "ins-rr-4"
+file = "src/valor/data/financial_concepts.toml"
+old = """
+concepts = ["InsuranceContractsThatAreLiabilities"]
+at_least = [1, 10]"""
+new = """
+concepts = []
+at_least = [1, 10]"""
+tests = ["tests/test_esef_scope.py"]
+note = "the liabilities of all contracts name an insurer"
+
+[[mutation]]
+task = "ins-rr-4"
+file = "src/valor/data/financial_concepts.toml"
+old = """
+,
+            "InsuranceServiceExpensesFromInsuranceContractsIssued"]"""
+new = ']'
+tests = ["tests/test_esef_scope.py"]
+note = "the expenses alone name an insurer"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = "\"roe\", \"payout\", \"dps_over_eps\","
+new = "\"payout\", \"dps_over_eps\","
+tests = ["tests/test_insurer_rule.py"]
+note = "there is one return on equity, that of the table of the insurer (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = "reason=\"insurer_kind_rule\", ratios=(\"ev_ebit\",), evs=True)"
+new = "reason=\"insurer_kind_rule\", ratios=(\"ev_ebit\",), evs=False)"
+tests = ["tests/test_insurer_rule.py"]
+note = "the enterprise values are ruled out too (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = "\"revenue\", \"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
+new = "\"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
+tests = ["tests/test_insurer_rule.py"]
+note = "an insurer has no row of sales (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/metrics/real_estate.py"
+old = "_ruled(out[\"counts\"], name, table.reason)"
+new = "pass"
+tests = ["tests/test_insurer_rule.py"]
+note = "a count of a ruled out figure is ruled out too (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/latest.py"
+old = 'for name in ruled.measures & sheet.keys():'
+new = 'for name in ():'
+tests = ["tests/test_insurer_rule.py"]
+note = "the balance sheet of the last period is ruled as the annual series"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/latest.py"
+old = 'if ruled and ruled.evs:'
+new = 'if False:'
+tests = ["tests/test_insurer_rule.py"]
+note = "the last period has no enterprise value either"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = '"gross_profit", "gross_profit_margin",'
+new = '"gross_profit",'
+tests = ["tests/test_insurer_rule.py"]
+note = "the margin of the last period under its own name"
