@@ -9,7 +9,7 @@ from test_notecheck import run
 from valor.tokens import allowed_spans
 
 NAMED = ("CET1", "AT1", "NIIF 9", "IFRS 9", "NIIF 17", "IFRS 17", "CRR3", "fase 1", "fase 2", "fase 3",
-         "Fase 3", "Pilar 1", "Pilar 2", "Pilar 3", "pilar 2", "KM1", "Tier 1", "Tier 2", "Solvencia II")
+         "Fase 3", "Pilar 1", "Pilar 2", "Pilar 3", "pilar 2", "KM1", "Tier 1", "Tier 2", "Solvencia II", "CR1", "LIQ1", "IRRBB1", "CC1", "Stage 3")
 
 
 def flagged(text, kind="bank"):
@@ -61,6 +61,7 @@ def test_only_the_whole_names_of_the_list_pass(text, token):
 def test_another_company_asks_for_the_source_of_those_names(kind):
     assert flagged("El fármaco está en fase 3 de ensayo.", kind) == ["3"]
     assert flagged("El avión usa AT1 y CET1.", kind) == ["1", "1"]
+    assert flagged("La tabla CR1 del manual.", kind) == ["1"]
 
 
 def test_an_insurer_has_the_names_too_and_a_run_without_a_kind_has_not():

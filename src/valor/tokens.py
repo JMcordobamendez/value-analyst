@@ -287,7 +287,8 @@ _SPACE = r"(?=\s)[ \t]*\n?[ \t]*"
 # alone: a drug maker's «fase 3» is a figure. «Solvencia II» has
 # none: it is written in Roman numerals.
 FINANCIAL_NAMES = (r"\bCET(1)\b", r"\bAT(1)\b", rf"\b(?:NIIF|IFRS){_SPACE}(9|17)\b", r"\bCRR(3)\b",
-                   rf"\b(?:[Ff]ase|[Pp]ilar){_SPACE}([123])\b", r"\bKM(1)\b", rf"\bTier{_SPACE}([12])\b")
+                   rf"\b(?:[Ff]ase|[Ss]tage|[Pp]ilar){_SPACE}([123])\b", r"\b(?:KM|CR|LIQ|IRRBB|CC)(1)\b",
+                   rf"\bTier{_SPACE}([12])\b")
 # The names that hold digits, a closed list: the SEC forms, the quarters and halves, the fiscal year, the
 # pandemic. Anything else with digits in its name (``S&P 500``, ``3M``, ``7203.T``) is a
 # number.

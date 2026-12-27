@@ -51120,8 +51120,8 @@ note = "any standard passes"
 [[mutation]]
 task = "bank-names"
 file = "src/valor/tokens.py"
-old = '''(?:[Ff]ase|[Pp]ilar){_SPACE}([123])\b'''
-new = '''(?:[Ff]ase|[Pp]ilar){_SPACE}(\d+)\b'''
+old = '(?:[Ff]ase|[Ss]tage|[Pp]ilar){_SPACE}([123])\b'
+new = '(?:[Ff]ase|[Ss]tage|[Pp]ilar){_SPACE}(\d+)\b'
 tests = ["tests/test_bank_names.py"]
 note = "any phase or pillar passes"
 
@@ -52260,8 +52260,8 @@ note = "the definition is a passage too"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'own = [r for r in records if r["measure"] in BASIS[ref] and r["fiscal_year"] in years]'
-new = 'own = [r for r in records if r["measure"] in BASIS[ref]]'
+old = 'own = [r for r in records if r["measure"] in basis[ref] and r["fiscal_year"] in years]'
+new = 'own = [r for r in records if r["measure"] in basis[ref]]'
 tests = ["tests/test_bank_note.py"]
 note = "the record of another year"
 
@@ -52292,7 +52292,7 @@ note = "a verified passage is a citation"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if prices and not any(m[1] in RETURNS and _has_value(run, m) for m in held):'
+old = 'if (price or words) and not any(m[1] in RETURNS and _is_last(run, m) for m in held):'
 new = 'if False:'
 tests = ["tests/test_bank_note.py"]
 note = "price to book without ROTE"
@@ -52300,8 +52300,8 @@ note = "price to book without ROTE"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if prices and not any(m[1] in RETURNS and _has_value(run, m) for m in held):'
-new = 'if prices and not any(m[1] in RETURNS for m in held):'
+old = 'if one.get("value") is not None]'
+new = ']'
 tests = ["tests/test_bank_note.py"]
 note = "a ROTE with no value is absent"
 
@@ -52388,7 +52388,7 @@ note = "two bases of one concept"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if len({period for m in found if (period := _period_of(m))}) > 1:'
+old = 'if not months_said and len({period for m in found if (period := _period_of(m))}) > 1:'
 new = 'if False:'
 tests = ["tests/test_bank_note.py"]
 note = "a quarter beside a year"
@@ -52412,7 +52412,7 @@ note = "one figure compares nothing"
 [[mutation]]
 task = "bank-10"
 file = "src/valor/banknote.py"
-old = 'if out and (continued or (item and (in_list or text[:out[-1][1]].rstrip().endswith(":")))):'
+old = 'if out and (continued or opens_a_list or LOOKS_BACK.match(text, start)):'
 new = 'if False:'
 tests = ["tests/test_bank_note.py"]
 note = "a list is compared as one"
@@ -53501,3 +53501,213 @@ old = "page.insert_text((36, 48), NOT_PRINTED.format(number), fontsize=11)"
 new = "pass"
 tests = ["tests/test_bank_register.py"]
 note = "a page not printed says nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'r"\bno\s+admiten?\s+comparación|'
+new = 'r"'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«no admiten comparación» lifts nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'r"|\bimpiden?\s+compara\w+"'
+new = 'r"|"  "(?!)"'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«impide comparar» lifts nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'r"|\b(?:no|tampoco)\s+(?:'
+new = 'r"|\b(?:no)\s+(?:'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«tampoco son comparables» lifts nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if not months_said and len('
+new = 'if len('
+tests = ["tests/test_bank_note_sentences.py"]
+note = "three months and twelve said, and refused"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '|\b(?:el|del|al)\s+conjunto\b(?!\s+de\b)'
+new = ''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "the whole is not the group"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'or LOOKS_BACK.match(text, start)'
+new = 'or False'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "a paragraph that looks back is read alone"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if (m := NO_SUCH_RETURN.search(prose, start, end)) and not told and not NOT_ASKED.search(words):'
+new = 'if (m := None):'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "ROCE in words passes"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and not told and not NOT_ASKED.search(words):'
+new = 'and not told:'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«no calculamos ROCE» is refused"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and not told and not NOT_ASKED'
+new = 'and not NOT_ASKED'
+tests = ["tests/test_bank_note.py"]
+note = "an anchored ROCE is told twice"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if TODAY.search(words) and (stale'
+new = 'if False and (stale'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "an old ratio said as today's passes"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and a[2] not in words), None)):'
+new = '), None)):'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "an old ratio with its year is refused"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = '''if _concept_of(a[1]) not in new
+                                                   and'''
+new = '''if True
+                                                   and'''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "the last year beside it is not seen"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if loans and GROSS.search(words) and not NET.search(words):'
+new = 'if False:'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "gross for net passes"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and not NET.search(words):'
+new = ':'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "«netos y no brutos» is refused"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if AGAINST_OTHERS.search('
+new = 'if None and AGAINST_OTHERS.search('
+tests = ["tests/test_bank_note_sentences.py"]
+note = "our ROTE against others needs nothing"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'and m[1] == ROTE]):'
+new = 'and m[1] in ()]):'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "no ROTE is compared with others"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'words = PRICE_IN_WORDS.search(prose, start, end)'
+new = 'words = None'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "a price in words passes"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'if (price or words) and not any(m[1] in RETURNS and _is_last(run, m) for m in held):'
+new = 'if (price or words) and not any(m[1] in RETURNS for m in held):'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "a ROTE of any year stands beside a price"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'spans += [(start, end, " ") for start, end, _ in table_blocks(text)]'
+new = 'pass'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "the words of a table are the note's"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/banknote.py"
+old = 'spans = [(m.start(), m.end(), " ") for p in (QUOTATION, MARKER)'
+new = 'spans = [(m.start(), m.end(), " ") for p in (MARKER,)'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "the words of a quotation are the note's"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/tokens.py"
+old = 'r"\bCET(1)\b", '
+new = ''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "CET1 is an uncited number"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/tokens.py"
+old = 'rf"\bTier{_SPACE}([12])\b")'
+new = ')'
+tests = ["tests/test_bank_note_sentences.py"]
+note = "Tier 1 is an uncited number"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/tokens.py"
+old = 'rf"\b(?:NIIF|IFRS){_SPACE}(9|17)\b", '
+new = ''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "NIIF 17 is an uncited number"
+
+[[mutation]]
+task = "bank-10"
+file = "src/valor/tokens.py"
+old = 'rf"\b(?:[Ff]ase|[Ss]tage|[Pp]ilar){_SPACE}([123])\b", '
+new = ''
+tests = ["tests/test_bank_note_sentences.py"]
+note = "fase 3 is an uncited number"
+
+[[mutation]]
+task = "bank-whole"
+file = "src/valor/tokens.py"
+old = '(?:KM|CR|LIQ|IRRBB|CC)(1)'
+new = 'KM(1)'
+tests = ["tests/test_bank_names.py"]
+note = "the names of the tables of Pillar 3 ask for a source"
+
+[[mutation]]
+task = "bank-whole"
+file = "src/valor/tokens.py"
+old = '(?:[Ff]ase|[Ss]tage|[Pp]ilar)'
+new = '(?:[Ff]ase|[Pp]ilar)'
+tests = ["tests/test_bank_names.py"]
+note = "a stage asks for a source"

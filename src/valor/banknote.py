@@ -10,19 +10,25 @@ It is a net, not a judge: it reads the references a note uses, and lets through 
 - ``figure_without_basis``: a figure that means nothing without the definition or the basis the bank gives it
   on, with no quotation of its own in the paragraph. «Its own» is the passage its record was read in: the
   same document, the page and the words.
-- ``price_without_rote``: a price to tangible book with no return on tangible equity in its section.
+- ``price_without_rote``: a price to tangible book, as a reference or in words, with no return on tangible
+  equity of its last year in its section.
+- ``metric_ruled_out``: the return on capital employed or invested said in words, unless the sentence says
+  it is not computed.
 - ``break_crossed``: two years of one concept on the two sides of a change of standard (``breaks``) or of a
   merger or a sale a person recorded. A merger cuts what is summed, grown or averaged, and neither a figure
   per share nor a ratio at a date.
 - ``basis_mixed``: one concept on two bases: our CET1 ratio beside the bank's, records with another
   perimeter, base, rules or average, or a sentence with two figures that names the parent and the group.
-- ``period_mixed``: a quarter or the year to date beside a year.
+- ``period_mixed``: a quarter or the year to date beside a year, or a ratio at a date of an older year said as
+  today's.
 
-The last three compare within a paragraph, a list and the line that opens it being one, and are not raised
-where the paragraph says that the figures are not comparable. The fourth of the spec, a figure ruled out by
-rule, is read where an anchor is (``notecheck.check_anchor``).
+``break_crossed``, ``basis_mixed`` and ``period_mixed`` compare within a paragraph, a list and the line that
+opens it being one, as is a paragraph that opens by looking back («Un año después»), and are not raised where
+the paragraph says that the figures are not comparable. A figure ruled out by rule that is a reference is read
+where an anchor is (``notecheck.check_anchor``).
 
-What escapes: a comparison between two paragraphs or with a figure in words, a typed figure or a quotation
+What escapes: a comparison between two paragraphs that do not look back in so many words, or with a figure in
+words, a typed figure or a quotation
 (except parent against group, with two figures or a «peor que el grupo»); a parent's figure that no record and
 no word says is the parent's; a «not comparable» said of something else in the same paragraph (but «between
 banks» is seen); a quarter or an interim balance across a merger. The run file does not say which report a
@@ -51,6 +57,7 @@ from valor.judgements import PARAGRAPH_BREAK, Problem, paragraph_bounds
 from valor.kinds import BANK
 from valor.notes import ANCHOR
 from valor.passages import MARKER
+from valor.tablesyntax import table_blocks
 
 # each figure that needs its basis -> the records whose passage gives it (``judgements.printed_measures``)
 _EFFICIENCY = ("operating_costs", "regulatory_charges", "efficiency_printed")
@@ -91,24 +98,58 @@ BEHIND = {"cet1_ratio": ("cet1_capital", "risk_weighted_assets"), "lcr": ("lcr",
           "efficiency": ("operating_costs", "regulatory_charges")}
 BASES = ("perimeter", "base", "rules", "average")  # the qualifiers that make two figures another thing
 NOT_COMPARABLE = re.compile(
-    r"\bno\s+(?:(?:son|es|resultan?|sería[n]?)\s+(?:directamente\s+|del\s+todo\s+)?comparables?"
+    r"\bno\s+admiten?\s+comparación|\bno\s+(?:son|es|resultan?)\s+(?:homogéne[oa]s?|posible\s+compara\w+)"
+    r"|\bimpiden?\s+compara\w+"
+    r"|\b(?:no|tampoco)\s+(?:(?:son|es|resultan?|sería[n]?)\s+(?:directamente\s+|del\s+todo\s+)?comparables?"
     r"|(?:se\s+)?(?:pueden?|deben?|cabe)\s+compar\w+|se\s+compara\w*)"
     r"|\bdejan?\s+de\s+ser\s+comparables?", re.IGNORECASE)
+# «una cifra es de tres meses y la otra de doce»: says what a part of a year beside a year is, and no more
+MONTHS_SAID = re.compile(
+    r"\b(?:tres|seis|nueve)\s+meses\b[^.]*?\b(?:la\s+otra|el\s+otro)\b[^.]*?\bdoce\b"
+    r"|\bdoce\s+meses\b[^.]*?\b(?:la\s+otra|el\s+otro)\b[^.]*?\b(?:tres|seis|nueve)\b", re.IGNORECASE)
 # «not comparable between banks» says nothing of two years of one bank
 OF_OTHERS = re.compile(r"\s+(?:entre\s+|con\s+(?:l[oa]s\s+de\s+)?)(?:otr[oa]s\s+)?"
                        r"(?:bancos|entidades|empresas|competidores)", re.IGNORECASE)
 PARENT = re.compile(r"\b(?:la\s+matriz|sociedad\s+(?:matriz|dominante)|a\s+título\s+individual|"
                     r"(?:cuentas|perímetro|base|balance)\s+individual(?:es)?)\b", re.IGNORECASE)
-GROUP = re.compile(r"\b(?:grupo|consolidad[oa]s?)\b", re.IGNORECASE)
+# «el conjunto» is the group; «el conjunto de 2025» is not
+GROUP = re.compile(r"\b(?:grupo|consolidad[oa]s?)\b|\b(?:el|del|al)\s+conjunto\b(?!\s+de\b)", re.IGNORECASE)
 # «peor que el grupo»: the two are compared in words, and one figure is enough
 COMPARED = re.compile(r"\b(?:más|menos|mayor|menor|mejor|peor|superior|inferior)\b[^.]*?\b(?:que|al?)\s+"
-                      r"(?:(?:el|la)\s+(?:del?\s+)?)?(?:grupo|matriz|consolidad[oa])", re.IGNORECASE)
+                      r"(?:(?:el|la)\s+(?:del?\s+)?)?(?:grupo|matriz|consolidad[oa]|conjunto)", re.IGNORECASE)
 # what one gives to the other is a part of it, not a comparison
 PART_OF = re.compile(r"\b(?:aporta\w*|contribu\w+|representa\w*|supone\w*)\b", re.IGNORECASE)
 TYPED = re.compile(r"\d+(?:[.,]\d+)*\s*(?:%|millones|puntos)")
 SENTENCE_END = re.compile(r"[.!?]\s+(?=[«¿¡<A-ZÁÉÍÓÚÑ])")
 LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|\d+[.)])[ \t]")
 SECTION = re.compile(r"(?m)^## ")
+# the paragraph is read with the one before it: what it says is set against what that one says
+LOOKS_BACK = re.compile(
+    r"\W*(?:un\s+año\s+(?:después|antes|más\s+tarde)|al\s+año\s+siguiente|desde\s+entonces)\b", re.IGNORECASE)
+QUOTATION = re.compile(r"«[^»]*»")
+# the return on capital said in words: a bank has none, and the sentence may say only that
+NO_SUCH_RETURN = re.compile(
+    r"\b(?:ROCE|ROIC)\b|\brentabilidad\s+sobre\s+el\s+capital\s+(?:empleado|invertido)\b", re.IGNORECASE)
+NOT_ASKED = re.compile(
+    r"\b(?:no|tampoco)\s+(?:se\s+)?(?:calcul\w+|aplic\w+|tiene\s+sentido|sirve\w*|existe\w*|usa\w*|medimos|"
+    r"mide|muestra\w*|hay|significa\w*|dice\w*)|\b(?:ni|sin)\s+(?:ROCE|ROIC)\b", re.IGNORECASE)
+TODAY = re.compile(r"\b(?:hoy|ahora|actual(?:es|mente)?)\b", re.IGNORECASE)
+AT_A_DATE = frozenset({"cet1_ratio", "cet1_headroom", "lcr", "nsfr", "bad_loan_ratio", "coverage",
+                       "loans_to_deposits"})
+# the loans of the table are net: these words set them as gross, unless «net» is said too
+GROSS = re.compile(
+    r"\b(?:préstamos?|créditos?|cartera)\b[^.]{0,40}?(?<!margen )\bbrut[oa]s?\b|"
+    r"\b(?:prestad\w+|préstamos?|créditos?|cartera)\b[^.]{0,40}?\bantes\s+de\s+(?:las\s+)?provisiones\b",
+    re.IGNORECASE)
+NET = re.compile(r"\bnet[oa]s?\b", re.IGNORECASE)
+# our ROTE set against that of others needs what a ROTE is: the definition the bank gives
+AGAINST_OTHERS = re.compile(
+    r"\b(?:más|menos|mayor|menor|mejor|peor|superior|inferior|por\s+encima|por\s+debajo|supera\w*)\b[^.]*?"
+    r"\b(?:(?:el|del)\s+sector(?!\s+\w)|otr[oa]s\s+(?:bancos|entidades)|competidores|comparables|rivales)\b",
+    re.IGNORECASE)
+PRICE_IN_WORDS = re.compile(
+    r"\b(?:cotiza\w*|cotización|se\s+paga|se\s+compra)\b[^.]*?\bpor\s+(?:debajo|encima)\s+(?:del?\s+)?"
+    r"(?:su\s+)?(?:valor\s+(?:contable|en\s+libros|tangible)|patrimonio)\b", re.IGNORECASE)
 
 
 def _concept(name: str) -> str:
@@ -173,15 +214,16 @@ def _citations(text: str, start: int, end: int, visible: Callable[[int], bool],
 
 
 def _without_basis(text: str, run: dict[str, Any], held: Sequence[re.Match[str]],
-                   cited: Sequence[tuple[str, str, str]]) -> list[Problem]:
+                   cited: Sequence[tuple[str, str, str]],
+                   basis: dict[str, tuple[str, ...]] = BASIS) -> list[Problem]:
     records = _own(run)
     out = []
     for m in held:
         ref = m[1]
-        if ref not in BASIS:
+        if ref not in basis:
             continue
         years = {int(other[2]) for other in held if other[1] == ref and other[2]}
-        own = [r for r in records if r["measure"] in BASIS[ref] and r["fiscal_year"] in years]
+        own = [r for r in records if r["measure"] in basis[ref] and r["fiscal_year"] in years]
         if not any(_is_of(record, run, one) for record in own for one in cited):
             out.append(Problem(
                 "figure_without_basis", m.start(), ref,
@@ -190,9 +232,11 @@ def _without_basis(text: str, run: dict[str, Any], held: Sequence[re.Match[str]]
     return out
 
 
-def _has_value(run: dict[str, Any], anchor: re.Match[str]) -> bool:
+def _is_last(run: dict[str, Any], anchor: re.Match[str]) -> bool:
+    """The anchor is of the last year its figure has a value in."""
     values = run.get("references", {}).get(anchor[1], {}).get("values", {})
-    return (values.get(anchor[2] or "current") or {}).get("value") is not None
+    years = [year for year, one in values.items() if one.get("value") is not None]
+    return bool(years) and anchor[2] == max(years)
 
 
 def _insurer_inside(run: dict[str, Any], records: Sequence[dict[str, Any]]) -> bool:
@@ -215,6 +259,7 @@ class _Company:
         self.records = _own(run)
         references = run.get("references", {}).values()
         latest = max((int(y) for entry in references for y in entry["values"] if y.isdigit()), default=0)
+        self.latest = latest
         # what the engine says of the company; a run without it is read from its records
         conditions = set(run["conditions"]) if "conditions" in run else set()
         if "conditions" not in run and _insurer_inside(run, self.records):
@@ -267,7 +312,8 @@ class _Company:
 
 
 def _blocks(text: str) -> list[tuple[int, int]]:
-    """The stretches two figures are compared in: a paragraph, and a list with the line that opens it."""
+    """The stretches two figures are compared in: a paragraph, a list with the line that opens it, and a
+    paragraph with the one before it when it opens by looking back."""
     breaks = list(PARAGRAPH_BREAK.finditer(text))
     out: list[tuple[int, int]] = []
     in_list = False
@@ -275,7 +321,8 @@ def _blocks(text: str) -> list[tuple[int, int]]:
                           strict=True):
         item = bool(LIST_ITEM.match(text, start))
         continued = in_list and text.startswith("  ", start)
-        if out and (continued or (item and (in_list or text[:out[-1][1]].rstrip().endswith(":")))):
+        opens_a_list = item and (in_list or text[:out[-1][1]].rstrip().endswith(":")) if out else False
+        if out and (continued or opens_a_list or LOOKS_BACK.match(text, start)):
             out[-1] = (out[-1][0], end)
         else:
             out.append((start, end))
@@ -303,10 +350,57 @@ def _parent_and_group(said: str, start: int, held: Sequence[re.Match[str]]) -> r
     return None
 
 
+def _prose(text: str, visible: Callable[[int], bool]) -> str:
+    """The note as its own words, offset for offset: what is not seen, the tables, the quotations and the
+    markers are blank, and an anchor is a run of ``X``, a word that says nothing."""
+    out = [c if visible(i) or c == "\n" else " " for i, c in enumerate(text)]
+    spans = [(m.start(), m.end(), " ") for p in (QUOTATION, MARKER) for m in p.finditer(text)]
+    spans += [(start, end, " ") for start, end, _ in table_blocks(text)]
+    spans += [(m.start(), m.end(), "X") for m in ANCHOR.finditer(text)]
+    for start, end, fill in spans:
+        out[start:end] = [c if c == "\n" else fill for c in out[start:end]]
+    return "".join(out)
+
+
+def _sentences(prose: str) -> list[tuple[int, int]]:
+    out = []
+    breaks = list(PARAGRAPH_BREAK.finditer(prose))
+    for start, end in zip([0, *(b.end() for b in breaks)], [*(b.start() for b in breaks), len(prose)],
+                          strict=True):
+        cuts = [start, *(m.end() for m in SENTENCE_END.finditer(prose, start, end)), end]
+        out += zip(cuts, cuts[1:], strict=False)
+    return out
+
+
+def _said(prose: str, anchors: Sequence[re.Match[str]], latest: int) -> list[Problem]:
+    """What a sentence says wrong by its own words."""
+    out = []
+    for start, end in _sentences(prose):
+        held = [m for m in anchors if start <= m.start() < end]
+        words = re.sub(r"X{2,}", "X", prose[start:end])
+        told = any(a[1].startswith("metric.ro") for a in held)  # the reference is told where it is read
+        if (m := NO_SUCH_RETURN.search(prose, start, end)) and not told and not NOT_ASKED.search(words):
+            out.append(Problem("metric_ruled_out", m.start(), m[0],
+                               "the return on capital means nothing for a bank: say the return on tangible "
+                               "equity, or that it is not computed"))
+        old = [a for a in held if a[2] and int(a[2]) < latest and _concept_of(a[1]) in AT_A_DATE]
+        new = {_concept_of(a[1]) for a in held if a[2] and int(a[2]) == latest}
+        if TODAY.search(words) and (stale := next((a for a in old if _concept_of(a[1]) not in new
+                                                   and a[2] not in words), None)):
+            out.append(Problem("period_mixed", stale.start(), stale[1],
+                               f"a figure of {stale[2]} is said as today's: give its year"))
+        loans = next((a for a in held if a[1] == "printed.customer_loans"), None)
+        if loans and GROSS.search(words) and not NET.search(words):
+            out.append(Problem("basis_mixed", loans.start(), loans[1],
+                               "the loans of the table are net of provisions: do not say them as gross"))
+    return out
+
+
 def _compared(company: _Company, said: str, start: int, held: Sequence[re.Match[str]]) -> list[Problem]:
     """What a block compares that cannot be compared: one problem of each sort for a concept."""
     if any(not OF_OTHERS.match(said, m.end()) for m in NOT_COMPARABLE.finditer(said)):
         return []
+    months_said = bool(MONTHS_SAID.search(said))
     concepts: dict[str, list[re.Match[str]]] = {}
     for m in held:
         concepts.setdefault(_concept_of(m[1]), []).append(m)
@@ -331,7 +425,7 @@ def _compared(company: _Company, said: str, start: int, held: Sequence[re.Match[
         if other := sorted({k for k in BASES if len({q[k] for q in given if k in q}) > 1}):
             add("basis_mixed", found[-1], f"{concept} is on two bases ({', '.join(other)})")
             continue
-        if len({period for m in found if (period := _period_of(m))}) > 1:
+        if not months_said and len({period for m in found if (period := _period_of(m))}) > 1:
             add("period_mixed", found[-1], f"{concept} of part of a year is beside that of a year")
     if not any(p.code == "basis_mixed" for p in out) and (m := _parent_and_group(said, start, held)):
         add("basis_mixed", m, "the figures of the parent and those of the group are not one")
@@ -354,14 +448,26 @@ def problems(text: str, visible: Callable[[int], bool], run: dict[str, Any],
     out: list[Problem] = []
     for (start, end), held in paragraphs.items():
         out += _without_basis(text, run, held, _citations(text, start, end, visible, passages))
-    heads = [0, *(m.start() for m in SECTION.finditer(text) if visible(m.start())), len(text)]
-    for _, _, held in _within_one(list(zip(heads, heads[1:], strict=False)), anchors):
-        prices = [m for m in held if m[1] in PRICES]
-        if prices and not any(m[1] in RETURNS and _has_value(run, m) for m in held):
-            out.append(Problem("price_without_rote", prices[0].start(), prices[0][1],
-                               f"a price to tangible book is read beside the return on it: use {ROTE} in the "
-                               "same section"))
     company = _Company(run)
+    prose = _prose(text, visible)
+    # our ROTE set against that of others, in one sentence: the paragraph says what the bank counts as ROTE
+    for start, end in _sentences(prose):
+        if AGAINST_OTHERS.search(re.sub(r"X{2,}", "X", prose[start:end])) and (
+                against := [m for m in anchors if start <= m.start() < end and m[1] == ROTE]):
+            around = paragraph_bounds(text, against[0].start())
+            out += _without_basis(text, run, against, _citations(text, *around, visible, passages),
+                                  {ROTE: ("rote_printed",)})
+    heads = [0, *(m.start() for m in SECTION.finditer(text) if visible(m.start())), len(text)]
+    for start, end in zip(heads, heads[1:], strict=False):
+        held = [m for m in anchors if start <= m.start() < end]
+        price = next((m for m in held if m[1] in PRICES), None)
+        words = PRICE_IN_WORDS.search(prose, start, end)
+        if (price or words) and not any(m[1] in RETURNS and _is_last(run, m) for m in held):
+            at, token = (price.start(), price[1]) if price else (words.start(), words[0])
+            out.append(Problem("price_without_rote", at, token,
+                               f"a price to tangible book is read beside the return on it: use {ROTE} of the "
+                               "last year in the same section"))
+    out += _said(prose, anchors, company.latest)
     for start, end, held in _within_one(_blocks(text), anchors):
         # as read: what the reader does not see says nothing, but the marks of the anchors stay in place
         said = "".join(c if visible(start + i) or c == "\n" else " " for i, c in enumerate(text[start:end]))
