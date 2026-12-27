@@ -516,11 +516,10 @@ def test_what_it_does_not_understand_is_refused_with_its_reason_and_place(tmp_pa
     (page('<div style="opacity:0">1.234</div>'), "cannot be seen"),
     (page('<div style="transform:translate(-2000pt,0)">1.234</div>'), "page"),
     (page('<div style="font-size:0">1.234</div>'), "did not come out"),
-    (page(f'<img src="{PNG}" style="position:absolute;left:-2000pt;width:20pt;height:20pt"/>'), "image"),
     (page(f'<div style="height:5pt;overflow:hidden"><img src="{PNG}" style="margin-top:30pt;width:20pt;'
           'height:20pt;display:block"/></div>'), "image"),
 ], ids=["left-of-the-page", "below-the-page", "cut-by-a-fixed-height", "white", "transparent", "moved-away",
-        "no-size", "image-outside", "image-cut"])
+        "no-size", "image-cut"])
 def test_what_does_not_come_out_is_refused(tmp_path, raw, says):
     got, message = refused(tmp_path, raw)
     assert got in ("register_not_printed", "register_page_count") and says in message, message
@@ -697,26 +696,33 @@ def test_the_lines_are_no_picture_that_is_missing(tmp_path):
     assert refused(tmp_path, page(drawing(data_svg(LINE)) + empty))[0] == "register_not_printed"
 
 
-BAD = {
+COVERING = {  # drawings the reader takes, but not over the text
     "filled": '<path style="fill:#ffffff;stroke:#000" d="M 0 0 H 9 V 9 Z"/>',
     "no-fill-said": '<path style="stroke:#000" d="M 0 0 H 9"/>',
     "fill-in-style-wins": '<path fill="none" style="fill:red;stroke:#000" d="M 0 0 H 9"/>',
-    "no-stroke": '<path style="fill:none" d="M 0 0 H 9"/>',
     "thick": '<path style="fill:none;stroke:#fff;stroke-width:400pt" d="M 0 0 H 900"/>',
+    "style-sheet": "<style>path { fill: red }</style>" + LINE,
+    "transform": '<path transform="scale(2)" style="fill:none;stroke:#000" d="M 0 0 H 9"/>',
+    "another-element": '<circle r="9"/>',
+}
+BAD = {
     "text": "<text>30 de junio de 2025</text>",
     "loose-text": LINE + "30 de junio de 2025",
-    "style-sheet": "<style>path { fill: red }</style>" + LINE,
     "script": "<script>x()</script>",
     "filter": '<path filter="url(#f)" style="fill:none;stroke:#000" d="M 0 0 H 9"/>',
     "filter-in-style": '<path style="fill:none;stroke:#000;filter:url(#f)" d="M 0 0 H 9"/>',
-    "transform": '<path transform="scale(90)" style="fill:none;stroke:#000" d="M 0 0 H 9"/>',
-    "another-element": '<circle r="9" style="fill:none;stroke:#000"/>',
     "outside-link": '<image href="https://elsewhere.example/a.svg" width="100%" height="100%"/>',
     "png-inside": f'<image href="{PNG}" width="9" height="9"/>',
     "three-levels": f'<image href="{nested(data_svg(LINE))}" width="100%" height="100%"/>',
     "bad-inner": f'<image href="{data_svg("<text>9</text>")}" width="100%" height="100%"/>',
     "two-images": f'<image href="{data_svg(LINE)}"/><image href="{data_svg(LINE)}"/>',
 }
+
+
+@pytest.mark.parametrize("content", COVERING.values(), ids=COVERING.keys())
+def test_a_drawing_that_paints_over_the_text_refuses_the_only_block(tmp_path, content):
+    got, message = refused(tmp_path, page(drawing(data_svg(content, ""))))
+    assert got == "register_not_printed" and "block 1" in message and "drawing" in message, message
 
 
 @pytest.mark.parametrize("content", BAD.values(), ids=BAD.keys())
@@ -726,11 +732,11 @@ def test_any_other_drawing_is_refused(tmp_path, content):
 
 
 @pytest.mark.parametrize("source", [
-    data_svg(LINE, ' viewBox="0 0 1 1"'), data_svg(LINE, ' onload="x()"'),
+    data_svg(LINE, ' onload="x()"'),
     data_svg("&a;", before='<!DOCTYPE svg [<!ENTITY a "9">]>'),
     data_svg(LINE, before='<?xml-stylesheet href="a.css"?>'),
     "data:image/svg+xml;base64," + base64.b64encode(b"<svg").decode(), "data:image/svg+xml,<svg/>",
-], ids=["view-box", "script-attribute", "entities", "processing-instruction", "not-xml", "not-base64"])
+], ids=["script-attribute", "entities", "processing-instruction", "not-xml", "not-base64"])
 def test_a_drawing_that_is_not_plain_is_refused(tmp_path, source):
     assert refused(tmp_path, page(f'<img src="{source.replace("<", "&lt;").replace(chr(34), "")}"/>'))[0] \
         == "register_not_understood"
@@ -811,3 +817,192 @@ def test_no_redirection_leaves_the_register(tmp_path, location):
         register.print_page(ADDRESS, None, lei=LEI, name=NAME, tax_id=TAX_ID, close=CLOSE,
                             transport=httpx.MockTransport(answer))
     assert asked_for == [ADDRESS]
+
+
+# ---- what is not understood spoils its own block, never the document ---------------------------------
+
+
+def two(inside="", style="", second=""):
+    """A page of two blocks: ``inside`` goes on the first, after the lines that identify it."""
+    raw = xhtml(ONE.format(GOOD + inside), ONE.format(f"<div>segunda 222.222</div>{second}"))
+    return raw.replace(b"p { font-size: 10pt }", style.encode()) if style else raw
+
+
+def texts(out):
+    with pymupdf.open(stream=out.pdf, filetype="pdf") as doc:
+        return [" ".join(p.get_text().split()) for p in doc]
+
+
+def left_out(tmp_path, raw):
+    """The reason block 1 of ``raw`` is not read; the second block is read, and no text of the first is."""
+    out = asked_two(tmp_path, raw)
+    assert out.pages == 2 and [page for page, _, _ in out.not_read] == [1], out.not_read
+    first, second = texts(out)
+    assert "222.222" in second and "no leído" in first and "Balance" not in first and NAME not in first
+    return out.not_read[0][1:]
+
+
+def asked_two(tmp_path, raw):
+    """``raw`` with block 1 perhaps not read: the title says whose it is and tagged facts say the close."""
+    facts = duration(LEI, "2025-01-01", "2025-12-31")
+    return asked(tmp_path, raw.replace(b"hidden facts", facts.encode()))
+
+
+def svg(content, size="25.5pt", attributes="", raw_prefix=""):
+    markup = f'{raw_prefix}<svg {SVG_NS} width="{size}" height="{size}"{attributes}>{content}</svg>'
+    return "data:image/svg+xml;base64," + base64.b64encode(markup.encode()).decode()
+
+
+def placed(source, left, top, width=25.5, height=25.5):
+    return (f'<img src="{source}" style="position:absolute;left:{left}pt;top:{top}pt;'
+            f'width:{width}pt;height:{height}pt"/>')
+
+
+ICON = svg('<path fill="#2BD124" d="M0 0H25V25H0Z"/>')
+BESIDE, OVER = (500, 500), (0, 0)  # the first lines of a block start at its corner
+
+
+@pytest.mark.parametrize("source", [
+    ICON, svg('<defs><clipPath id="a"><rect width="25" height="25"/></clipPath></defs>'
+              '<g clip-path="url(#a)"><path fill="#2BD124" d="M0 0H25V25Z"/></g>'),
+    svg('<circle r="9" fill="green"/><text/>'.replace("<text/>", ""), attributes=' viewBox="0 0 25 25"'),
+], ids=["icon", "clipped", "view-box"])
+def test_an_icon_beside_the_text_is_drawn_and_said(tmp_path, source):
+    out = asked_two(tmp_path, two(placed(source, *BESIDE)))
+    assert not out.not_read and out.unread == ((1, 1),)
+    with pymupdf.open(stream=out.pdf, filetype="pdf") as doc:
+        assert doc[0].get_drawings()
+
+
+@pytest.mark.parametrize("source", [
+    ICON, svg('<rect width="25" height="25" style="fill:#fff"/>'), svg('<path d="M0 0H25V25Z"/>'),
+    svg('<path fill="none" stroke="#fff" stroke-width="3" d="M0 9H25"/>'),
+    svg('<g fill="none" style="fill:red"><rect width="9" height="9"/></g>'),
+    svg('<style>.p{fill:none}</style><rect class="p" width="9" height="9"/>'),
+], ids=["icon", "white-box", "fill-by-default", "wide-stroke", "inherited", "by-a-class"])
+def test_a_drawing_that_could_cover_a_figure_spoils_its_block_alone(tmp_path, source):
+    code, reason = left_out(tmp_path, two(placed(source, *OVER)))
+    assert code == "register_not_printed" and "drawing" in reason and "«" not in reason, reason
+
+
+@pytest.mark.parametrize("content", [
+    '<rect width="25" height="25" fill="#ffffff" fill-opacity="0"/>',
+    '<rect width="25" height="25" style="fill:#FFFFFF;fill-opacity:0"/>',
+    '<rect width="25" height="25" fill="#fff" opacity="0"/>',
+    '<path style="fill:transparent;stroke:#000;stroke-width:1pt" d="M0 9H25"/>',
+    '<line x1="0" y1="9" x2="25" y2="9" stroke="#000"/>',
+    '<rect width="25" height="25" fill="none" stroke="none" stroke-width="9"/>',
+], ids=["opacity-0", "opacity-0-in-style", "element-opacity", "transparent", "line", "no-stroke"])
+def test_a_drawing_that_paints_nothing_opaque_may_lie_over_text(tmp_path, content):
+    out = asked_two(tmp_path, two(placed(svg(content), *OVER, 300, 40)))
+    assert not out.not_read and not out.unread, (out.not_read, out.unread)
+
+
+LOGO = svg("<style>.a{fill:#036;fill-opacity:1}.b{fill:red;stroke:blue;stroke-width:1}</style>"
+           '<rect class="a" width="134" height="60"/>')
+
+
+def test_the_style_of_a_drawing_does_not_reach_the_page(tmp_path):
+    out = asked_two(tmp_path, two('<p class="a">333.333</p>' + placed(LOGO, *BESIDE, 134, 60),
+                                  ".a { font-size: 9pt }"))
+    assert not out.not_read
+    with pymupdf.open(stream=out.pdf, filetype="pdf") as doc:
+        [span] = [s for s in doc[0].get_texttrace() if "".join(chr(c[0]) for c in s["chars"])[:3] == "333"]
+        assert span["color"] == (0.0, 0.0, 0.0)
+
+
+@pytest.mark.parametrize("source", [
+    svg("<text>999</text>"), svg("<script>x()</script>"), svg("<foreignObject/>"),
+    svg(f'<image href="{PNG}" width="9" height="9"/>'), svg('<use href="#a"/>'),
+    svg('<path filter="url(#f)" d="M0 0"/>'), svg('<path fill="url(https://x.example/a)" d="M0 0"/>'),
+    svg('<rect onclick="x()" width="9" height="9"/>'), svg("<style>@import url(a.css);</style>"),
+    svg("<style>.a{display:none}</style>"), svg("<style>.a{fill:url(https://x.example/a)}</style>"),
+    svg('<rect style="fill:none;filter:blur(3px)" width="9" height="9"/>'),
+    svg("&a;", raw_prefix='<!DOCTYPE svg [<!ENTITY a "9">]>'),
+    svg("<g/>", raw_prefix='<!DOCTYPE svg [<!ENTITY a "9">]>'), svg("<g>999</g>"),
+    svg("<style>@font-face{fill:red}</style>"),
+], ids=["text", "script", "foreign", "raster", "use", "filter", "outside-fill", "handler", "import",
+        "style-that-hides", "style-that-fetches", "filter-in-style", "entities", "entity-declared",
+        "loose-words", "at-rule"])
+def test_a_drawing_that_is_not_one_spoils_its_block_wherever_it_is(tmp_path, source):
+    code, reason = left_out(tmp_path, two(placed(source, *BESIDE)))
+    assert code == "register_not_understood" and "drawing" in reason, reason
+
+
+RASTER = ("data:image/png;base64," + base64.b64encode(
+    pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 8, 8), False).tobytes("png")).decode())
+
+
+def test_an_image_half_outside_is_cut_at_the_edge(tmp_path):
+    out = asked_two(tmp_path, two(placed(PNG, 580, 400, 40, 40)))
+    assert not out.not_read and out.unread == ((1, 1),), out.not_read
+
+
+def test_an_image_wholly_outside_is_not_drawn_and_no_picture_is_missing(tmp_path):
+    out = asked_two(tmp_path, two(placed(PNG, -300, 400, 40, 40)))
+    assert not out.not_read, out.not_read
+
+
+def test_an_image_that_sticks_out_over_text_spoils_its_block(tmp_path):
+    code, reason = left_out(tmp_path, two(placed(PNG, -20, 0, 100, 40)))
+    assert code == "register_not_printed" and "image" in reason, reason
+
+
+@pytest.mark.parametrize("inside", [
+    '<div style="display:none">111.111</div>', '<marquee>x</marquee>', f'<img src="{OUTSIDE}"/>',
+    '<div style="background:url(https://x.example/a.png)">x</div>',
+    '<div style="position:absolute;left:-2000pt">111.111</div>', '<p>a</p><p style="break-before:page">b</p>',
+], ids=["hidden", "unknown-element", "outside-image", "outside-in-style", "off-page", "two-pages"])
+def test_whatever_touches_one_block_spoils_that_block_alone(tmp_path, inside):
+    left_out(tmp_path, two(inside))
+
+
+def test_a_rule_that_touches_one_block_spoils_that_block_alone(tmp_path):
+    code, reason = left_out(tmp_path, two('<p class="w">x</p>', '.w::before { content: "999" }'))
+    assert code == "register_not_understood" and "text of its own" in reason
+    assert refused(tmp_path, two(style='div::before { content: "999" }'))[0] == "register_not_understood"
+    assert refused(tmp_path, two(style='body { background: url(https://x.example/a) }'))[0] \
+        == "register_not_understood"
+
+
+def test_a_block_not_read_says_nothing_of_the_document(tmp_path):
+    """Its text gives no company, close or perimeter; a later close in it still stops an untagged page."""
+    hidden = '<span style="display:none">x</span>'
+    cover = ONE.format(f"<div>{NAME} NIF {TAX_ID}</div>{hidden}")
+    year = ONE.format("<div>Balance a 31 de diciembre de 2025</div>")
+    assert refused(tmp_path, xhtml(cover, year))[0] == "register_wrong_company"
+    first = ONE.format(GOOD)
+    later = ONE.format(f"<div>Balance consolidado</div><div>31/12/2026</div>{hidden}")
+    assert refused(tmp_path, xhtml(first, later))[0] == "register_close_unknown"
+    group = ONE.format(f"<div>Balance consolidado a 31 de diciembre de 2025</div>{hidden}")
+    assert asked(tmp_path, xhtml(first, group)).perimeter is None
+
+
+@pytest.mark.parametrize(("first", "second"), [
+    (f"<div>{NAME} NIF {TAX_ID}</div>{{}}", "<div>x</div>"),
+    (f"<div>{NAME}</div>", f"<div>NIF {TAX_ID}</div>{{}}"),
+    (f"<div>{NAME}</div>{{}}", f"<div>NIF {TAX_ID}</div>"),
+], ids=["all-on-the-cover", "number-not-read", "cover-not-read"])
+def test_nothing_of_a_block_not_read_says_whose_the_page_is(tmp_path, first, second):
+    hidden = '<span style="display:none">x</span>'
+    year = "<div>Balance a 31 de diciembre de 2025</div>"
+    raw = xhtml(ONE.format(first.format(hidden)), ONE.format(year + second.format(hidden)
+                                                            if "{}" not in second else second.format(hidden)))
+    if "{}" in second:
+        raw = xhtml(ONE.format(first), ONE.format(second.format(hidden)), ONE.format(year))
+    assert refused(tmp_path, raw)[0] == "register_wrong_company"
+
+
+def test_the_reason_quotes_nothing_of_the_block(tmp_path):
+    code, reason = left_out(tmp_path, two('<div style="display:none">111.111</div>'))
+    assert code == "register_hidden" and "111" not in reason and "block 1" in reason, reason
+
+
+def test_the_pages_keep_their_numbers_around_the_blocks_not_read():
+    blocks = [BLOCK.format(w=600, h=800, n=n) for n in range(1, 6)]
+    blocks[1] = blocks[1].replace("block 2", '<marquee>x</marquee>')
+    blocks[3] = blocks[3].replace("block 4", '<span style="color:#fff">4</span>')
+    out = register.print_blocks(*register.page_blocks(xhtml(*blocks)), chunk=2)
+    with pymupdf.open(stream=out, filetype="pdf") as doc:
+        assert [p.get_text().split()[:2] for p in doc] == [
+            ["block", "1"], ["Bloque", "2"], ["block", "3"], ["Bloque", "4"], ["block", "5"]]
