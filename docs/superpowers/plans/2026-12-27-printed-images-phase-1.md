@@ -4,7 +4,7 @@
 > and one reviewer per task) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-> **Delivery in parts.** This commit holds tasks 0, 1, 2, 3, 5. Tasks 4, 6, 7, 8 and the Closing are added in later commits.
+> **Delivery in parts.** This commit holds tasks 0, 1, 2, 3, 4, 5. Tasks 6, 7, 8 and the Closing are added in later commits.
 
 **Goal:** Record `net_initial_yield` and `minority_property` when a report prints them only inside a
 picture, read by two blind readers and held by the table's own arithmetic, and say in the note that the
@@ -30,7 +30,7 @@ No new dependency.
   `claude/base`, `tools/report_baseline.py` already freezes a property company as `INSUR`; keep its row and
   add to it the `printed` field and records of Task 0, then write its baseline). Tasks 4, 6, 7 and 8 are
   written against `origin/claude/base` (schema 13, banks and insurers, qualifiers of a record) with
-  `fix/colonial-small` (`470def7`) in it. If a base has moved, apply each diff with `git apply --3way` and
+  the `printed.py` of `fix/colonial-small` (`4454b02`) in it. If a base has moved, apply each diff with `git apply --3way` and
   resolve by meaning.
 - Work on branch `feat/printed-images` (it holds the spec and this plan) with the base merged into it.
 - `tests/golden/pdf` is not in the repository (decision 0011). A cloud session has none of it.
@@ -83,8 +83,9 @@ T5 mark I ───────────────────────�
   imports `imagetable`). T6 and T7 can go at once after T4 and T5; both append to `tools/mutations.toml`
   (keep both sides). T6 and T7 both add to `tests/test_report_image.py`: T6 creates it, T7 appends, so if
   they run at once T7 leaves its test for the merge.
-- **Cloud session (no `tests/golden/pdf`):** T0, T1, T2, T3, T4, T5, T6, T7 and T8. Every fixture is drawn
-  by the tests themselves or is in the repository (`tests/golden/esef/INSUR` is tracked).
+- **Cloud session (no `tests/golden/pdf`):** T0 to T8. Every fixture is drawn by the tests themselves or is
+  in the repository (`tests/golden/esef/INSUR` is tracked). T4 and later start from `origin/claude/base`,
+  with `fix/colonial-small` in it if it has been merged.
 - **Local only:** Closing (the whole suite with `VALOR_REQUIRE_PDF_GOLDEN=1`, the mutations, and the
   acceptance on Colonial's real PDF, which is not in the repository).
 
@@ -97,25 +98,21 @@ T5 mark I ───────────────────────�
 | T4 | `imagemeasure.py` | `store.py`, `printed.py`, `printed_measures.toml`, `cli.py`, `contract.toml` |
 | T5 | | `model.py`, `marks.py`, `delivery.py`, `printrefs.py`, `pdfreport.py`, `pdfcheck.py` |
 | T6 | | `metrics/blocks.py`, `metrics/real_estate.py`, `reasons.py`, `report.py` |
-| T7 | | `imagemeasure.py`, `delivery.py`, `auditcopy.py`, `cli.py`, `contract.toml`, `SKILL.md` |
+| T7 | | `imagemeasure.py`, `delivery.py`, `auditcopy.py`, `cli.py`, `contract.toml` |
 | T8 | `agents/value-image-reader.md` | three auditors, judge, `printed-measures.md` |
 
 ## Where `fix/colonial-small` can collide
 
-It is being fixed at the same time (seen at `1a93818`, with uncommitted work in `cli.py` and `SKILL.md`). A
-trial merge of `1a93818` into the nine commits of this plan gave these results. Whoever merges second:
+It is being fixed at the same time (seen at `4454b02`; `claude/base` does not hold it yet). Merge it into the
+base before T4 if it is ready: on its own it conflicts with the base in the three auditors, `contract.toml`,
+`cli.py`, `interrogation.py` and `tools/mutations.toml`, none of it from this plan. The diffs of T1 to T8
+applied without conflicts on a trial merge of an earlier state of both.
 
-- **Text conflicts from this plan:** the three `agents/value-auditor-*.md` (it rewrites the paragraph on what
-  the auditor has, next to the paragraph T8 adds) and `tools/mutations.toml` (both append). Keep both.
-  `interrogation.py` also conflicts, between it and `feat/sotp`: not from this plan.
-- **Table rows:** it adds `printed._check_not_a_row(pdf, definition, page, figures)` (a definition that is a
-  row of a table is refused), called in `add_printed_measure` after `check_on_page`. `add_image_measure` must
-  call it too: see T4, step 5 (run on the trial merge: green).
-- **Page of the sources:** `auditcopy.py` merges by itself. It numbers the pages of every file of `sources/`
-  that holds a form feed, and a PNG holds many: today the pictures are copied **after** that pass, with the
-  page sources, so they are left alone. If that order ever changes, the pass must take `texts.glob("*.txt")`.
-- **Uncommitted there:** `cli.py` gains `--only` for `gaps` and `metrics`, and `SKILL.md` a sentence in the
-  step of the gaps. Neither touches the lines of this plan.
+- **Table rows:** it adds `printed._check_not_a_row(pdf, definition, page, parts)` (a definition that is a row
+  of a table is refused). `add_image_measure` calls it too (T4), with `[part]`.
+- **Page of the sources:** `auditcopy.py` numbers the pages of every file of `sources/` that holds a form
+  feed, and a PNG holds many: today the pictures are copied **after** that pass, with the page sources, so
+  they are left alone. If that order ever changes, the pass must take `texts.glob("*.txt")`.
 - `citations.py` (quoting a whole table row with its page): no code overlap. A figure that is in a picture is
   in no page text, so it still cannot be quoted.
 - `pdfcheck.py` and `references/visual-review.md` (a nearly empty second page): no overlap with the legend.
@@ -1976,6 +1973,990 @@ git commit -m "feat: the arithmetic and the anchor a figure of a picture must pa
 
 ---
 
+### Task 4: Record it (`valor printed-measure --readings`)
+
+**Files:**
+- Create: `src/valor/imagemeasure.py`, `tests/test_image_measure.py`
+- Modify: `src/valor/store.py`, `src/valor/printed.py`, `src/valor/data/printed_measures.toml`,
+  `src/valor/cli.py`, `plugin/skills/value-analyst/contract.toml`, `tests/test_skill_contract.py`,
+  `tests/test_store.py`, `tests/test_parts_record.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: T1 to T3; `printed` (`catalogue`, `Part`, `_value`, `_number`, `_as_printed`, `_write`,
+  `check_quotes`, `_check_definition`, `check_on_page`, `BACKS`, `sha256_file`).
+- Produces: `MeasureDef.image`, `MeasureDef.image_refuses`; `PrintedMeasure.image: dict | None` (in
+  `as_entry()` only when set, without `path` in `company.detail`); migration V14 (column `image`, table
+  `image_refusal`);
+  `imagemeasure.figure_in_text(pdf, values, label) -> list[int]`, `tagged_in(facts, basis_events,
+  currency)`, `asked(cell, sum_rows, sum_columns, ratios, anchor) -> Asked`,
+  `judge(measure, one, two, want, *, typed, scale, fiscal_year, tagged) -> Verdict`,
+  `add_image_measure(store, *, ..., kind="general", qualifiers=None) -> PrintedMeasure`.
+- A record of a bank says `--perimeter` here as it does from the text (`printed._qualified`), and a row of a
+  table defines nothing here either (`printed._check_not_a_row`, from `fix/colonial-small`: since `4454b02`
+  it takes the parts, `[part]`; if the base does not hold it yet, leave out that line, its test and its
+  mutation row).
+- The `image` JSON: `page, image, box, pixels_sha256, png_sha256, page_text_sha256, path, readings[{model,
+  sha256, reading}], cell, checks[{kind, spec}], anchor{cell, line, fiscal_year, value}|null, typed, scale,
+  decimal, range, equations, left_out, notes, also_in_text`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+import io
+import json
+from contextlib import redirect_stdout
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from image_support import BALANCE, DEFINITION, YIELDS, Sheet, Table, image_pdf, reader
+from test_printed import LEI, facts
+
+from valor import cli
+from valor.chart import load_ifrs, load_us_gaap
+from valor.cli import main
+from valor.imagemeasure import figure_in_text
+from valor.imagetable import ImageError
+from valor.model import Fact, Source, Status
+from valor.store import Company, Store
+
+FILLER = "Every figure of this report is made up and stands for no company at all"
+PAGES = [Sheet(lines=(DEFINITION, FILLER)), Sheet(lines=("Our yields",), table=YIELDS),
+         Sheet(lines=("Balance sheet by scope",), table=BALANCE)]
+
+
+def cash(year, value):
+    return Fact(LEI, "cash", year, f"{year}-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(value),
+                unit="EUR", currency="EUR")
+
+
+@pytest.fixture
+def world(tmp_path):
+    data = tmp_path / "data"
+    s = Store(data / "valor.sqlite")
+    chart = load_us_gaap()[0]
+    s.upsert_company(Company(company_id=LEI, name="Merlin", ticker="MRL", currency="EUR",
+                             accounting_standard="ifrs-full",
+                             detail={"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
+                                     "mapping_version": load_ifrs(chart)[1].version}))
+    s.replace_facts(LEI, Source.ESEF_XBRL, [*facts(), cash(2025, "150391000"), cash(2024, "542717000")])
+    s.close()
+    return {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}, image_pdf(tmp_path / "annual.pdf", PAGES)
+
+
+def run(env, *argv):
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = main(list(argv), env=env)
+    return code, json.loads(out.getvalue())
+
+
+def readers(tmp_path, env, pdf, page, table, one=None, two=None, tag="r"):
+    return [str(reader(tmp_path, run, env, pdf, page, f"{tag}-{model}", model, answer or table.reading()))
+            for model, answer in (("sonnet", one), ("opus", two))]
+
+
+SUM = "Group as reported 2025; Share of associates; Non controlling interest = Combined 2025"
+CELL = "Investment properties at fair value|Non controlling interest"
+ANCHOR = "Cash and cash equivalents|Group as reported 2025=cash"
+
+
+def minority(pdf, folders, value="986", scale="millions", anchor=ANCHOR, cell=CELL, check=SUM):
+    return ["printed-measure", "MRL", "--measure", "minority_property", "--fiscal-year", "2025", "--value",
+            value, "--scale", scale, "--pdf", str(pdf), "--page", "3", "--readings", *folders, "--cell", cell,
+            "--sum-row", check, *(["--anchor", anchor] if anchor else []), "--reason", "the minorities"]
+
+
+def niy(pdf, folders, value="3.75", year="2025", cell="Net initial yield|2025"):
+    return ["printed-measure", "MRL", "--measure", "net_initial_yield", "--fiscal-year", year, "--value",
+            value, "--pdf", str(pdf), "--page", "2", "--readings", *folders, "--cell", cell, "--ratio",
+            "Annualised net rents / Grossed up property", "--definition", DEFINITION, "--definition-page",
+            "1", "--reason", "the yield, not the topped-up one"]
+
+
+def test_the_two_figures_are_recorded(world, tmp_path):
+    env, pdf = world
+    code, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE)))
+    assert code == 0, out
+    assert out["value"] == "986000000" and out["image"]["range"] == ["984", "988"]
+    assert out["image"]["equations"] == ["11.392 + 387 − 986 = 10.793"]
+    code, out = run(env, *niy(pdf, readers(tmp_path, env, pdf, 2, YIELDS, tag="y")))
+    assert code == 0, out
+    assert out["value"] == "0.0375" and out["image"]["anchor"] is None
+    assert out["image"]["range"] == ["3.74", "3.75"]
+
+
+@pytest.mark.parametrize("argv, code", [
+    (dict(value="896"), "image_value_not_cell"),
+    (dict(value="968"), "image_value_not_cell"),
+    (dict(value="966"), "image_value_not_cell"),
+    (dict(scale="thousands"), "image_anchor_differs"),
+    (dict(anchor=None), "image_needs_anchor"),
+    (dict(value="8", cell="Net debt|Non controlling interest"), "image_check_too_weak"),
+])
+def test_refused_for_the_minorities(world, tmp_path, argv, code):
+    env, pdf = world
+    folders = readers(tmp_path, env, pdf, 3, BALANCE)
+    status, out = run(env, *minority(pdf, folders, **argv))
+    assert (status, out["error"]) == (1, code), out
+
+
+@pytest.mark.parametrize("argv, code", [
+    (dict(value="3.94"), "image_value_not_cell"),
+    (dict(value="3.28", cell="Net initial yield|2024"), "image_year_mismatch"),
+    (dict(value="3.94", cell="Topped up net initial yield|2025"), "image_row_refused"),
+])
+def test_refused_for_the_yield(world, tmp_path, argv, code):
+    env, pdf = world
+    folders = readers(tmp_path, env, pdf, 2, YIELDS)
+    status, out = run(env, *niy(pdf, folders, **argv))
+    assert (status, out["error"]) == (1, code), out
+
+
+@pytest.mark.parametrize("cell", ["(985)", "(98?)", "986", "(986) [1]"])
+def test_one_return_that_differs_records_nothing_and_has_no_second_try(world, tmp_path, cell):
+    env, pdf = world
+    other = BALANCE.reading(**{"Investment properties at fair value|Non controlling interest": cell})
+    status, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE, two=other)))
+    assert out["error"] == "image_readings_differ", out
+    again = readers(tmp_path, env, pdf, 3, BALANCE, tag="again")
+    status, out = run(env, *minority(pdf, again))
+    assert out["error"] == "image_already_refused", out
+    assert run(env, "gaps", "MRL")[1].get("printed_measures") is None
+
+
+def test_one_model_reading_twice_is_one_reader(world, tmp_path):
+    env, pdf = world
+    folders = [str(reader(tmp_path, run, env, pdf, 3, f"same-{n}", "sonnet", BALANCE.reading()))
+               for n in (1, 2)]
+    status, out = run(env, *minority(pdf, folders))
+    assert (status, out["error"]) == (1, "image_same_reader"), out
+
+
+def test_a_negative_percentage_is_no_yield(world, tmp_path):
+    env, _ = world
+    loss = Table(YIELDS.title, YIELDS.columns,
+                 (("Annualised net rents", ("(377)", "330")), *YIELDS.rows[1:2],
+                  ("Net initial yield", ("(3.75%)", "3.28%"))))
+    pdf = image_pdf(tmp_path / "loss.pdf", [PAGES[0], Sheet(lines=("Our yields",), table=loss)])
+    status, out = run(env, *niy(pdf, readers(tmp_path, env, pdf, 2, loss)))
+    assert (status, out["error"]) == (1, "image_figure_zero"), out
+
+
+def test_a_picture_and_a_quotation_exclude_each_other(world, tmp_path):
+    env, pdf = world
+    status, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE)), "--quote", "986")
+    assert (status, out["error"]) == (1, "usage"), out
+
+
+def test_the_figure_printed_as_text_is_taken_from_the_text(world, tmp_path):
+    env, _ = world
+    printed = "Investment properties of the non controlling interest 986"
+    for name, sheet in (("visible", Sheet(lines=(printed,))),
+                        ("other", Sheet(lines=("Employees at the year end 986",)))):
+        pdf = image_pdf(tmp_path / f"{name}.pdf", [*PAGES, sheet])
+        status, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE, tag=name)))
+        if name == "visible":
+            assert out["error"] == "figure_in_text", out
+        else:
+            assert status == 0 and out["image"]["also_in_text"] == [4], out
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+def test_a_picture_with_text_over_it_is_refused(world, tmp_path, hidden):
+    env, _ = world
+    over = Sheet(table=BALANCE, over=("986 of the minorities",), hidden=hidden)
+    pdf = image_pdf(tmp_path / "over.pdf", [over])
+    status, out = run(env, "image-table", str(pdf), "--page", "1")
+    assert [p["refused"] for p in out["pictures"]] == ["image_has_text"]
+    status, out = run(env, "image-table", str(pdf), "--page", "1", "--image", "1", "--out",
+                      str(tmp_path / "f"))
+    assert out["error"] == "image_has_text"
+
+
+@pytest.mark.parametrize("width, refused", [(90, "image_size_out_of_range"), (500, None)])
+def test_only_a_picture_of_a_table_size_is_cut(world, tmp_path, width, refused):
+    env, _ = world
+    pdf = image_pdf(tmp_path / "size.pdf", [Sheet(table=BALANCE, width=width)])
+    status, out = run(env, "image-table", str(pdf), "--page", "1")
+    assert [p["refused"] for p in out["pictures"]] == [refused], out
+
+
+@pytest.mark.parametrize("rotate", [0, 90])
+def test_the_box_is_the_one_the_reader_sees(world, tmp_path, rotate):
+    env, _ = world
+    pdf = image_pdf(tmp_path / "rot.pdf", [Sheet(table=BALANCE, over=("986",), rotate=rotate)])
+    status, out = run(env, "image-table", str(pdf), "--page", "1")
+    assert [p["refused"] for p in out["pictures"]] == ["image_has_text"], out
+    turned = Sheet(lines=("A heading far from it",), table=BALANCE, rotate=rotate)
+    pdf = image_pdf(tmp_path / "rot2.pdf", [turned])
+    folder = tmp_path / "f"
+    status, out = run(env, "image-table", str(pdf), "--page", "1", "--image", "1", "--out", str(folder))
+    assert status == 0, out
+    assert [p.name for p in folder.iterdir()] == ["table.png"]
+    import pymupdf
+
+    pix = pymupdf.Pixmap(str(folder / "table.png"))
+    assert any(pix.samples[i] < 100 for i in range(0, len(pix.samples), pix.n)), "the cut is blank"
+
+
+def test_a_figure_printed_as_text_elsewhere_is_taken_from_the_text(tmp_path):
+    words = ["Investment properties of the minorities: 986 million euros at the close"]
+    report = image_pdf(tmp_path / "r.pdf", [Sheet(table=BALANCE), Sheet(lines=words)])
+    with pytest.raises(ImageError) as found:
+        figure_in_text(report, [Decimal(986)], "Investment properties at fair value")
+    assert found.value.code == "figure_in_text"
+    other = image_pdf(tmp_path / "o.pdf", [Sheet(table=BALANCE),
+                                           Sheet(lines=["We opened 986 parking places this spring"])])
+    assert figure_in_text(other, [Decimal(986)], "Investment properties at fair value") == [2]
+    assert figure_in_text(other, [Decimal(98)], "Investment properties at fair value") == []  # whole numbers
+
+
+YIELDS_ES = Table("Rentabilidades EPRA", ("2025", "2024"),
+                  (("Rentas netas anualizadas", ("377", "330")), ("Patrimonio bruto", ("10.056", "9.500")),
+                   ("Rentabilidad inicial neta", ("3,75%", "3,28%"))))
+
+
+def test_a_spanish_edition_prints_a_decimal_comma_and_the_value_is_typed_with_a_point(world, tmp_path):
+    env, _ = world
+    pdf = image_pdf(tmp_path / "es.pdf", [PAGES[0], Sheet(lines=("Our yields",), table=YIELDS_ES)])
+    command = niy(pdf, readers(tmp_path, env, pdf, 2, YIELDS_ES), cell="Rentabilidad inicial neta|2025")
+    command[command.index("--ratio") + 1] = "Rentas netas anualizadas / Patrimonio bruto"
+    status, out = run(env, *command)
+    assert status == 0, out
+    assert out["value"] == "0.0375" and out["image"]["decimal"] == ","
+    assert out["image"]["equations"] == ["377 / 10.056 = 3,749 %"]
+
+
+def test_a_picture_saved_again_after_a_difference_gets_no_second_try(world, tmp_path):
+    env, pdf = world
+    other = BALANCE.reading(**{CELL: "(985)"})
+    status, out = run(env, *minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE, two=other)))
+    assert out["error"] == "image_readings_differ", out
+    again = image_pdf(tmp_path / "again.pdf", [*PAGES, Sheet(lines=("One page more",))])
+    assert again.read_bytes() != pdf.read_bytes()
+    status, out = run(env, *minority(again, readers(tmp_path, env, again, 3, BALANCE, tag="again")))
+    assert out["error"] == "image_already_refused", out
+
+
+def test_a_figure_already_recorded_from_text_leaves_no_picture_behind(world, tmp_path):
+    env, pdf = world
+    row = "Net initial yield 3.75%"
+    text = image_pdf(tmp_path / "text.pdf", [Sheet(lines=(DEFINITION, FILLER, row))])
+    status, out = run(env, "printed-measure", "MRL", "--measure", "net_initial_yield", "--fiscal-year",
+                      "2025", "--value", "3.75", "--pdf", str(text), "--page", "1", "--quote", row,
+                      "--definition", DEFINITION, "--definition-page", "1", "--reason", "the yield")
+    assert status == 0, out
+    status, out = run(env, *niy(pdf, readers(tmp_path, env, pdf, 2, YIELDS)))
+    assert out["error"] == "printed_measure_exists", out
+    assert not list((tmp_path / "data").rglob("*.png"))
+
+
+def test_a_row_of_a_table_is_no_definition_for_a_picture_either(world, tmp_path):
+    env, _ = world
+    row = "Net initial yield 4.10 3.90"
+    pdf = image_pdf(tmp_path / "row.pdf", [Sheet(lines=(row, FILLER)), *PAGES[1:]])
+    command = niy(pdf, readers(tmp_path, env, pdf, 2, YIELDS))
+    command[command.index("--definition") + 1] = row
+    status, out = run(env, *command)
+    assert (status, out["error"]) == (1, "printed_measure_definition_not_text"), out
+
+
+def test_a_bank_says_its_perimeter_of_a_figure_of_a_picture_too(world, tmp_path, monkeypatch):
+    env, pdf = world
+    monkeypatch.setattr(cli, "kind_in", lambda company: SimpleNamespace(kind="bank", candidate=None))
+    command = minority(pdf, readers(tmp_path, env, pdf, 3, BALANCE))
+    status, out = run(env, *command)
+    assert (status, out["error"]) == (1, "printed_measure_no_qualifier"), out
+    status, out = run(env, *command, "--perimeter", "group")
+    assert status == 0, out
+    assert out["qualifiers"] == {"perimeter": "group"} and out["image"]["typed"] == "986"
+```
+
+```diff
+--- a/tests/test_store.py
++++ b/tests/test_store.py
+@@ -427,7 +427,7 @@ def test_a_database_at_schema_5_gets_the_share_count_table_without_losing_a_fact
+     redefined = {"basis_reading", "basis_reading_event"}  # V13: the name of a perimeter and its index
+     assert {n: s for n, s in after_sql.items() if n in before_sql and n not in redefined} == {
+         n: s for n, s in before_sql.items() if n not in redefined}  # no other object redefined
+-    added = {"group_lender", "group_part", "own_cash", "printed_measure", "share_count"}
++    added = {"group_lender", "group_part", "image_refusal", "own_cash", "printed_measure", "share_count"}
+     assert set(after_rows) - set(before_rows) == added  # the only additions
+     assert after_rows["share_count"] == []
+     assert sorted(f.line_item for f in new.facts("sec:0000320193")) == ["net_income", "revenue"]
+```
+
+```diff
+--- a/tests/test_skill_contract.py
++++ b/tests/test_skill_contract.py
+@@ -630,7 +630,11 @@ def test_the_errors_of_printed_measure_are_the_codes_the_command_can_give():
+     from valor.printed import TRANSLATED
+ 
+     raised = set(re.findall(r'PrintedMeasureError\(\s*"([a-z_]+)"', module_text("printed.py")))
+-    given = raised | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
++    # a figure read in a picture: the codes of its gates, two of them chosen by a variable
++    picture = {c for m in ("imagemeasure.py", "imagecheck.py", "imageread.py")
++               for c in re.findall(r'ImageError\(\s*"([a-z_]+)"', module_text(m))}
++    picture |= {"image_cell_not_percent", "image_cell_not_amount"}
++    given = raised | picture | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
+     assert set(CONTRACT["commands"]["printed-measure"]["errors"]) == given
+ 
+ 
+```
+
+```diff
+--- a/tests/test_parts_record.py
++++ b/tests/test_parts_record.py
+@@ -339,14 +339,15 @@ def test_a_database_at_schema_10_gets_the_two_tables_and_loses_nothing(tmp_path,
+     assert new.schema_version == len(store_module.MIGRATIONS)
+     after_rows, after_sql = _dump(new.conn)
+     assert rows["company"] and rows["fact"] and rows["printed_measure"]
+-    # V12 adds printed_measure.qualifiers, NULL on what was there; V13 the name of a perimeter
++    # V12 adds printed_measure.qualifiers and V14 .image, NULL on what was there; V13 the name of a
++    # perimeter
+     redefined = {"printed_measure", "basis_reading", "basis_reading_event"}
+-    assert after_rows["printed_measure"] == [(*r, None) for r in rows["printed_measure"]]
++    assert after_rows["printed_measure"] == [(*r, None, None) for r in rows["printed_measure"]]
+     assert {n: r for n, r in after_rows.items() if n in rows and n not in redefined} == {
+         n: r for n, r in rows.items() if n not in redefined}
+     assert {n: s for n, s in after_sql.items() if n in sql and n not in redefined} == {
+         n: s for n, s in sql.items() if n not in redefined}
+-    assert set(after_rows) - set(rows) == {"group_lender", "group_part"}
++    assert set(after_rows) - set(rows) == {"group_lender", "group_part", "image_refusal"}
+     assert after_rows["group_part"] == [] and after_rows["group_lender"] == []
+     new.close()
+ 
+```
+
+- [ ] **Step 2: See them fail**
+
+Run: `PY -m pytest -q tests/test_image_measure.py`
+Expected: the collection fails: `ModuleNotFoundError: No module named 'valor.imagemeasure'`.
+
+- [ ] **Step 3: Migration, catalogue and `printed.py`**
+
+```diff
+--- a/src/valor/store.py
++++ b/src/valor/store.py
+@@ -319,8 +319,18 @@ CREATE UNIQUE INDEX basis_reading_event ON basis_reading (company_id, event,
+     WHERE removed_at IS NULL;
+ """
+ 
++# Figures printed as images: what a recorded figure was read from, and the pictures whose two readings
++# disagreed (no second try).
++SCHEMA_V14 = """
++ALTER TABLE printed_measure ADD COLUMN image TEXT;
++CREATE TABLE IF NOT EXISTS image_refusal (
++    company_id TEXT NOT NULL REFERENCES company(company_id), pixels_sha256 TEXT NOT NULL,
++    pdf_sha256 TEXT NOT NULL, page INTEGER NOT NULL, created_at TEXT NOT NULL,
++    PRIMARY KEY (company_id, pixels_sha256));
++"""
++
+ MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
+-                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]
++                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14]
+ 
+ 
+ def _code(value: str | None) -> str | None:
+```
+
+```diff
+--- a/src/valor/data/printed_measures.toml
++++ b/src/valor/data/printed_measures.toml
+@@ -306,6 +306,7 @@ needs_definition = false
+ effect = false
+ read_by = "table price_discount"
+ scope = "investment property at fair value of the non-controlling interests, as printed"
++image = true
+ 
+ [[measure]]
+ id = "net_initial_yield"
+@@ -316,6 +317,8 @@ needs_definition = true
+ effect = false
+ read_by = "table price_discount"
+ scope = "EPRA net initial yield when there is one; never the topped-up figure"
++image = true
++image_refuses = ["topped up"]
+ 
+ [[measure]]
+ id = "diluted_shares"
+```
+
+```diff
+--- a/src/valor/printed.py
++++ b/src/valor/printed.py
+@@ -114,6 +114,8 @@ class MeasureDef:
+     choices: dict[str, dict[str, str]] = field(default_factory=dict)  # of a qualifier, in place of its own
+     solo: bool = False  # the parent company's figure is accepted: --perimeter solo
+     as_of_close: bool = False  # --as-of is the close of the fiscal year
++    image: bool = False  # it may be read in a picture (``imagemeasure``)
++    image_refuses: tuple[str, ...] = ()  # words of a row label that make it another figure
+ 
+ 
+ @dataclass(frozen=True)
+@@ -259,6 +261,7 @@ class PrintedMeasure:
+     removed_at: str | None = None
+     at_most: Decimal | None = None  # in units of the currency; the value is then 0
+     qualifiers: dict[str, str] | None = None
++    image: dict | None = None  # how it was read in a picture; None: from the text
+ 
+     @property
+     def active(self) -> bool:
+@@ -276,7 +279,9 @@ class PrintedMeasure:
+                 "holders": self.holders, "later": later, "pdf_sha256": self.pdf_sha256,
+                 "pdf_path": self.pdf_path, "reason": self.reason,
+                 **({} if self.at_most is None else {"at_most": format(self.at_most, "f")}),
+-                **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {})}
++                **({"qualifiers": dict(self.qualifiers)} if self.qualifiers else {}),
++                # only when there is one: an entry from the text keeps every byte
++                **({} if self.image is None else {"image": self.image})}
+ 
+ 
+ CHECK_TOLERANCE = Decimal("0.005")
+@@ -314,6 +319,8 @@ def with_printed(company: Company, rows: Sequence[PrintedMeasure]) -> Company:
+     for row in rows:
+         entry = row.as_entry()
+         del entry["pdf_path"]
++        if image := entry.get("image"):
++            entry["image"] = {k: v for k, v in image.items() if k != "path"}
+         years.setdefault(str(row.fiscal_year), {})[row.measure] = entry
+     return replace(company, detail={**(company.detail or {}), "printed_measures": years})
+ 
+@@ -883,7 +890,7 @@ def _check_store(store: Store, company_id: str, measure: str, fiscal_year: int,
+ 
+ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today: date, url: str | None,
+            published: str | None, folder: Path | None, companies: set[str],
+-           report: dict[str, str] | None) -> PrintedMeasure:
++           report: dict[str, str] | None, image: str | None = None) -> PrintedMeasure:
+     """The row and, with ``url``, the PDF as a document; on a refusal no file this call wrote remains."""
+     company_id, measure, fiscal_year, value = row[:4]
+     digest = sha256_file(pdf)
+@@ -905,9 +912,10 @@ def _write(store: Store, row: tuple, tail: tuple[str, str], *, pdf: Path, today:
+                 cur = db.execute(
+                     """INSERT INTO printed_measure (company_id, measure, fiscal_year, value, effect,
+                            currency, printed, quotes, definition, definition_page, basis, appraiser,
+-                           holders, later, at_most, qualifiers, pdf_sha256, pdf_path, reason, created_at)
+-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+-                    (*row, digest, str(pdf.resolve()), *tail))
++                           holders, later, at_most, qualifiers, pdf_sha256, pdf_path, reason, created_at,
++                           image)
++                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
++                    (*row, digest, str(pdf.resolve()), *tail, image))
+         except sqlite3.IntegrityError as exc:
+             raise PrintedMeasureError("printed_measure_exists",
+                                       f"there is already a {measure} in force for {fiscal_year}") from exc
+@@ -935,7 +943,8 @@ def _row(row: sqlite3.Row) -> PrintedMeasure:
+         "printed": tuple(Part(**p) for p in json.loads(data["printed"])),
+         "quotes": tuple(json.loads(data["quotes"])), "later": later,
+         "at_most": None if data.get("at_most") is None else Decimal(data["at_most"]),
+-        "qualifiers": None if data.get("qualifiers") is None else json.loads(data["qualifiers"])})
++        "qualifiers": None if data.get("qualifiers") is None else json.loads(data["qualifiers"]),
++        "image": None if data.get("image") is None else json.loads(data["image"])})
+ 
+ 
+ def _get(store: Store, ident: int) -> PrintedMeasure:
+```
+
+`claude/base` holds V12 and V13. If another branch has taken V14 by then, this is the next number.
+
+- [ ] **Step 4: Write `imagemeasure.py`** (T7 adds `recheck` to it)
+
+```python
+"""A measure read in a picture of the report (spec, printed images §6): the picture the engine cuts, the two
+blind returns, the gate (``imagecheck``), the row of ``printed_measure`` and the same checks again, later,
+with no network and no model. The engine never reads what the picture says."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import asdict, dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from valor import imagecheck, imageread, imagetable, printed
+from valor.calc import Grid
+from valor.imagecheck import Asked, Check, Verdict
+from valor.imagereturn import MODELS, RETURNED
+from valor.imagetable import TABLE, Cut, ImageError
+from valor.model import Fact
+from valor.owncash import SCALES
+from valor.pagequote import figure_runs, fold, grouped_row
+from valor.pdf import text as pdf_text
+from valor.store import Store
+
+LABEL_LETTERS = 4  # a word of the label this long ties a row of text to it
+
+
+def label_words(label: str) -> set[str]:
+    words = "".join(c if c.isalnum() else " " for c in fold(label).casefold()).split()
+    return {w for w in words if len(w) >= LABEL_LETTERS and not w.isdigit()}
+
+
+def figure_in_text(pdf: Path, values: Iterable[Decimal], label: str) -> list[int]:
+    """The pages whose text prints one of ``values`` as a whole number. A row that also shares a word of
+    the label is the figure itself, printed as text: it refuses, and the normal command takes it."""
+    wanted, words = set(values), label_words(label)
+    also: list[int] = []
+    for page in range(1, pdf_text.page_count(pdf) + 1):
+        for row in pdf_text.rows(pdf, page):
+            said = fold(grouped_row(row))
+            if not any(wanted & found for _, _, found in figure_runs(said)):
+                continue
+            if words & label_words(said):
+                raise ImageError("figure_in_text",
+                                 f"page {page} prints the figure as text ({row.text!r}): record it from "
+                                 "the text (--quote)")
+            if page not in also:
+                also.append(page)
+    return also
+
+
+@dataclass(frozen=True)
+class Returned:
+    model: str
+    answer: dict[str, Any]  # as the reader gave it
+    reading: imageread.Reading
+    png_sha256: str
+
+    def stored(self) -> dict[str, Any]:
+        return {"model": self.model, "sha256": imageread.reading_sha256(self.answer), "reading": self.answer}
+
+
+def _returned(folder: Path) -> Returned:
+    try:
+        png = (folder / TABLE).read_bytes()
+        saved = json.loads((folder / RETURNED).read_text(encoding="utf-8"))
+        model, answer = saved["model"], saved["reading"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ImageError("image_return_not_a_folder",
+                         f"{folder} holds no picture and return (`valor image-return`)") from None
+    return Returned(model, answer, imageread.parse_reading(answer), hashlib.sha256(png).hexdigest())
+
+
+def _which(pdf: Path, page: int, digest: str) -> Cut:
+    """The picture of the page whose cut is the one the readers had."""
+    for picture in imagetable.page_pictures(pdf, page):
+        if picture.refused is None:
+            found = imagetable.cut(pdf, page, picture.number)
+            if hashlib.sha256(found.png).hexdigest() == digest:
+                return found
+    raise ImageError("image_not_of_this_page",
+                     f"the readers' picture is none that page {page} of this PDF gives now: cut it again")
+
+
+def tagged_in(facts: Sequence[Fact], basis_events: Sequence[Any],
+              currency: str | None) -> Callable[[str, int], Decimal | None]:
+    grid = Grid(list(facts), basis_events)
+
+    def tagged(line: str, year: int) -> Decimal | None:
+        try:
+            found = grid.v(line, year)
+        except KeyError:
+            raise ImageError("image_anchor_line_unknown", f"no chart line {line!r}") from None
+        return found.value
+
+    return tagged
+
+
+def asked(cell: str, sum_rows: Sequence[str], sum_columns: Sequence[str], ratios: Sequence[str],
+          anchor: str | None) -> Asked:
+    checks = (*(Check("row", s) for s in sum_rows), *(Check("column", s) for s in sum_columns),
+              *(Check("ratio", s) for s in ratios))
+    return Asked(imagecheck.parse_cell_name(cell, "--cell"), checks,
+                 None if anchor is None else imagecheck.parse_anchor(anchor))
+
+
+def judge(measure: printed.MeasureDef, one: imageread.Reading, two: imageread.Reading, want: Asked, *,
+          typed: Decimal, scale: int, fiscal_year: int,
+          tagged: Callable[[str, int], Decimal | None]) -> Verdict:
+    """Every gate that needs only the two readings, the names and the accounts: the one the record passes
+    and the one it is checked against again."""
+    imageread.compare(one, two, imagecheck.cells_of(want))
+    row = imageread.fold_name(want.cell[0])[0]
+    for word in measure.image_refuses:
+        if imageread.fold_name(word)[0] in row:
+            raise ImageError("image_row_refused", f"{measure.id} is never the row {want.cell[0]!r}")
+    text = imageread.cell_at(one, *want.cell)
+    if measure.unit == "fraction" and imageread.figure(text).negative:
+        raise ImageError("image_figure_zero", "a zero or negative figure is not read in a picture")
+    percent = imageread.figure(text).percent or any(
+        "%" in said for said in (*want.cell, one.unit_text))
+    if (measure.unit == "fraction") != percent:
+        code = "image_cell_not_percent" if measure.unit == "fraction" else "image_cell_not_amount"
+        raise ImageError(code, f"{measure.id} and the cell {text!r} are not the same kind of figure")
+    imagecheck.check_year((one, two), want, fiscal_year)
+    if measure.unit == "money" and want.anchor is None:
+        raise ImageError("image_needs_anchor", "an amount needs --anchor: a cell of the same picture that "
+                         "is a tagged figure of the year, which proves the scale")
+    marks = [m for m in imageread.table_marks(one) if m in imageread.table_marks(two)]
+    return imagecheck.judge(one, want, marks=marks, typed=typed, scale=scale, fiscal_year=fiscal_year,
+                            tagged=tagged)
+
+
+def _refused(store: Store, company_id: str, pixels: str) -> bool:
+    """These pixels were read twice and the readings differed: the same picture, however the PDF was saved."""
+    return store.conn.execute("SELECT 1 FROM image_refusal WHERE company_id = ? AND pixels_sha256 = ?",
+                              (company_id, pixels)).fetchone() is not None
+
+
+def add_image_measure(
+        store: Store, *, company_id: str, measure: str, fiscal_year: int, pdf: Path, page: int,
+        value: str, scale: str | None, readings: Sequence[Path], cell: str, sum_rows: Sequence[str],
+        sum_columns: Sequence[str], ratios: Sequence[str], anchor: str | None, reason: str,
+        facts: Sequence[Fact], today: date, reporting_currency: str | None, images: Path,
+        definition: str | None = None, definition_page: int | None = None, currency: str | None = None,
+        basis_events: Sequence[Any] = (), now: datetime | None = None, url: str | None = None,
+        published: str | None = None, folder: Path | None = None, own_companies: Sequence[str] = (),
+        report: dict[str, str] | None = None, kind: str = "general",
+        qualifiers: Mapping[str, str] | None = None) -> printed.PrintedMeasure:
+    """Record a figure read in a picture, after every gate; nothing is written if one fails, but that the
+    two readings of a picture differed."""
+    found = printed.catalogue().get(measure)
+    if found is None or not found.image:
+        allowed = ", ".join(m.id for m in printed.catalogue().values() if m.image)
+        raise ImageError("image_measure_not_open", f"a picture is read only for {allowed}")
+    if not reason.strip():
+        raise ImageError("usage", "a printed measure needs a justification (--reason)")
+    printed._check_typed_text("--reason", reason)
+    printed._check_typed_text("--definition", definition)
+    money = found.unit == "money"
+    if money and scale not in SCALES:
+        raise ImageError("usage", f"--scale is one of {', '.join(SCALES)}, not {scale!r}")
+    if not money and scale not in (None, "units"):
+        raise ImageError("usage", f"{measure} is typed as printed: it takes no --scale")
+    if (definition is None) != (definition_page is None):
+        raise ImageError("usage", "--definition and --definition-page go together")
+    if found.needs_definition and definition is None:
+        raise printed.PrintedMeasureError("printed_measure_no_definition",
+                                          f"{measure} needs the definition the company prints in its text "
+                                          "(--definition, --definition-page)")
+    stored_currency = None
+    if money:
+        stored_currency = currency or reporting_currency
+        if reporting_currency is None or stored_currency != reporting_currency:
+            raise printed.PrintedMeasureError("printed_measure_currency",
+                                              f"the company reports in {reporting_currency}, not "
+                                              f"{stored_currency}")
+    elif currency is not None:
+        raise ImageError("usage", "--currency is of money")
+    if len(readings) != 2 or readings[0].resolve() == readings[1].resolve():
+        raise ImageError("image_same_reader", "--readings takes the folders of two readers")
+    one, two = (_returned(f) for f in readings)
+    if {one.model, two.model} != set(MODELS):
+        raise ImageError("image_same_reader", f"one reader is {MODELS[0]} and the other {MODELS[1]}")
+    if one.png_sha256 != two.png_sha256:
+        raise ImageError("image_not_of_this_page", "the two readers did not have the same picture")
+    if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:
+        raise printed.PrintedMeasureError("printed_measure_unknown_company", f"no company {company_id!r}")
+    years = Grid(list(facts), basis_events).years
+    if fiscal_year not in years:
+        raise printed.PrintedMeasureError("printed_measure_year_not_stored",
+                                          f"fiscal year {fiscal_year} is not stored for this company")
+    said = printed._qualified(found, kind, qualifiers or {})
+    want = asked(cell, sum_rows, sum_columns, ratios, anchor)
+    part = printed.Part(value, page, scale if money else None)
+    with printed._as_printed():
+        total = printed._value(found, [part])
+        typed = printed._number(value, found)
+    if total <= 0:
+        raise ImageError("image_figure_zero", "a zero or negative figure is not read in a picture")
+    taken = _which(pdf, page, one.png_sha256)
+    digest = printed.sha256_file(pdf)
+    if _refused(store, company_id, taken.pixels_sha256):
+        raise ImageError("image_already_refused", "the two readings of this picture differed before: no "
+                         "second try (the figure goes to «Lo que no sé»)")
+    try:
+        verdict = judge(found, one.reading, two.reading, want, typed=typed,
+                        scale=SCALES[scale] if money else 1, fiscal_year=fiscal_year,
+                        tagged=tagged_in(facts, basis_events, reporting_currency))
+    except ImageError as exc:
+        if exc.code == "image_readings_differ":
+            with store.transaction() as db:
+                db.execute("INSERT OR IGNORE INTO image_refusal VALUES (?,?,?,?,?)",
+                           (company_id, taken.pixels_sha256, digest, page,
+                            (now or datetime.now()).isoformat(timespec="seconds")))
+        raise
+    text = imageread.cell_at(one.reading, *want.cell)
+    also = figure_in_text(pdf, imageread.figure(text).meanings(), want.cell[0])
+    if definition is not None:
+        with printed._as_printed():
+            printed.check_quotes([definition], printed.BACKS)
+            printed._check_definition(definition, [], [value])
+            printed.check_on_page(pdf, definition_page, [definition], printed.BACKS)
+            printed._check_not_a_row(pdf, definition, definition_page, [part])
+
+    target = images / f"{hashlib.sha256(taken.png).hexdigest()}.png"
+    notes = list(one.reading.notes)
+    notes += [n for n in two.reading.notes
+              if imageread.fold_name(n)[0] not in {imageread.fold_name(x)[0] for x in notes}]
+    image = {
+        "page": page, "image": taken.picture.number, "box": list(taken.picture.box),
+        "pixels_sha256": taken.pixels_sha256, "png_sha256": one.png_sha256,
+        "page_text_sha256": taken.page_text_sha256, "path": str(target.resolve()),
+        "readings": [one.stored(), two.stored()], "cell": list(want.cell),
+        "checks": [{"kind": c.kind, "spec": c.spec} for c in want.checks],
+        "anchor": None if want.anchor is None else {
+            "cell": list(want.anchor[:2]), "line": want.anchor[2], "fiscal_year": fiscal_year,
+            "value": format(verdict.anchor_value, "f")},
+        "typed": value, "scale": scale if money else None, "decimal": verdict.decimal,
+        "range": [format(verdict.low, "f"), format(verdict.high, "f")],
+        "equations": list(verdict.equations), "left_out": list(verdict.left_out), "notes": notes,
+        "also_in_text": also}
+    row = (company_id, measure, fiscal_year, format(total, "f"), None, stored_currency,
+           json.dumps([asdict(part)]), "[]",
+           None if definition is None else " ".join(definition.split()), definition_page, None, None, None,
+           None, None, json.dumps(said, ensure_ascii=False) if said else None)
+    stamp = (now or datetime.now()).isoformat(timespec="seconds")
+    fresh = not target.exists()
+    images.mkdir(parents=True, exist_ok=True)
+    if fresh:
+        part_file = target.with_suffix(".tmp")
+        part_file.write_bytes(taken.png)
+        os.replace(part_file, target)
+    try:
+        return printed._write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url,
+                              published=published, folder=folder,
+                              companies={company_id, *own_companies}, report=report,
+                              image=json.dumps(image, ensure_ascii=False))
+    except BaseException:
+        if fresh:
+            target.unlink(missing_ok=True)
+        raise
+```
+
+- [ ] **Step 5: The command and its contract**
+
+```diff
+--- a/src/valor/cli.py
++++ b/src/valor/cli.py
+@@ -47,6 +47,7 @@ from valor.ffochecks import entry_warnings
+ from valor.gleif import GleifClient, GleifError
+ from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
+ from valor.identifiers import is_isin, is_lei
++from valor.imagemeasure import add_image_measure
+ from valor.imagereturn import save_return
+ from valor.imagetable import ImageError, page_pictures, scratch
+ from valor.interrogation import (
+@@ -1232,6 +1233,14 @@ PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "at_most", "scale", "page"
+                    "reason", "definition", "definition_page", "basis", "appraiser", "holders", "later",
+                    "later_quote", "later_page", "later_until", "negative", "absent")
+ 
++# the options of ``printed-measure`` that only a figure read in a picture takes
++IMAGE_OPTIONS = ("readings", "cell", "sum_row", "sum_column", "ratio", "anchor")
++IMAGE_SHARED = ("measure", "fiscal_year", "value", "scale", "page", "currency", "reason", "definition",
++                "definition_page")
++# what a figure read in a picture cannot take
++NOT_OF_AN_IMAGE = ("at_most", "effect", "basis", "appraiser", "holders", "later", "later_quote",
++                   "later_page", "later_until", "negative", "absent")
++
+ 
+ def cmd_image_table(ctx: Context, args: argparse.Namespace) -> None:
+     """The pictures of a page and, with ``--image`` and ``--out``, the folder one blind reader gets."""
+@@ -1274,8 +1283,14 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
+             _emit({**removed.as_entry(), "removed_at": removed.removed_at,
+                    "next": "removed; the next `valor metrics` or `valor report-tables` no longer uses it"})
+             return
+-        needed = (args.measure, args.fiscal_year, args.pdf, args.quote, args.reason)
+-        if len(rest) != 1 or any(v is None for v in needed):
++        image = {name: getattr(args, name) for name in IMAGE_OPTIONS}
++        read = args.readings is not None
++        # a figure of a picture has --readings in place of --quote, and none of what only the text gives
++        wanted = (args.cell,) if read else (args.quote,)
++        refused = ((args.quote, args.part, *(given[n] for n in NOT_OF_AN_IMAGE)) if read
++                   else image.values())
++        needed = (args.measure, args.fiscal_year, args.pdf, args.reason, *wanted)
++        if len(rest) != 1 or any(v is None for v in needed) or any(v is not None for v in refused):
+             raise CliError("usage", PRINTED_USAGE)
+         company = _resolve_stored(ctx, rest[0])
+         today = market.now().astimezone(market.EXCHANGE_TZ).date()
+@@ -1287,14 +1302,26 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
+             currency = other.currency or currency  # the analysis reads the other source: its currency
+         report: dict[str, str] = {}
+         kind = kind_in(company)
+-        created = add_printed_measure(
+-            ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
+-            parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
+-            basis_events=detail.get("basis_events", ()), url=url, published=published,
+-            own_companies=[other.company_id] if other is not None else [],
+-            folder=ctx.config.docs_dir / "pdf", report=report,
+-            kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)
+-    except PrintedMeasureError as exc:
++        if read:
++            record = kinds.record_kind(kind.kind, kind.candidate)
++            created = add_image_measure(
++                ctx.store, company_id=company.company_id, pdf=Path(args.pdf), facts=_facts(ctx, company),
++                today=today, reporting_currency=currency, url=url, published=published,
++                basis_events=detail.get("basis_events", ()), folder=ctx.config.docs_dir / "pdf",
++                own_companies=[other.company_id] if other is not None else [], report=report,
++                images=ctx.config.data_dir / "images", readings=[Path(p) for p in args.readings],
++                cell=args.cell, sum_rows=args.sum_row or (), sum_columns=args.sum_column or (),
++                ratios=args.ratio or (), anchor=args.anchor, kind=record, qualifiers=answers,
++                **{n: given[n] for n in IMAGE_SHARED})
++        else:
++            created = add_printed_measure(
++                ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
++                parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
++                basis_events=detail.get("basis_events", ()), url=url, published=published,
++                own_companies=[other.company_id] if other is not None else [],
++                folder=ctx.config.docs_dir / "pdf", report=report,
++                kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)
++    except (PrintedMeasureError, ImageError, TextError) as exc:
+         raise CliError(exc.code, str(exc)) from exc
+     name = company.ticker or company.company_id
+     g = Grid(_facts(ctx, company), raw=detail.get("real_estate"))
+@@ -2803,6 +2830,15 @@ def build_parser() -> argparse.ArgumentParser:
+     s.add_argument("--later-until", type=int, help="the year it now falls due")
+     s.add_argument("--url", help="the address the PDF came from (http or https): stored with its text")
+     s.add_argument("--published", help="the date the report was published, YYYY-MM-DD (with --url)")
++    s.add_argument("--readings", nargs=2, help="the folders of the two blind readers of a picture, in place "
++                                               "of --quote")
++    s.add_argument("--cell", help="'<row label>|<column heading>' of the figure in the picture")
++    s.add_argument("--sum-row", action="append", help="'<column>; <column> = <column>' of the figure's row; "
++                                                      "a leading - subtracts")
++    s.add_argument("--sum-column", action="append", help="'<row>; -<row> = <row>' of the figure's column")
++    s.add_argument("--ratio", action="append", help="'<row> / <row>' of the figure's column")
++    s.add_argument("--anchor", help="'<row>|<column>=<chart line>': a cell that is a tagged figure of the "
++                                    "year")
+     s.set_defaults(func=cmd_printed_measure)
+     s = sub.add_parser("image-table", help="list the pictures of a page, or cut one for a blind reader")
+     s.add_argument("pdf", help="the filed document")
+```
+
+```diff
+--- a/plugin/skills/value-analyst/contract.toml
++++ b/plugin/skills/value-analyst/contract.toml
+@@ -67,8 +67,9 @@ modules = ["owncash.py"]
+ reads = ["id", "next"]
+ # only when the page and the tagged accounts disagree, a term of the FFO looks wrong or a minus was not read
+ optional_reads = ["checks", "warnings"]
+-errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
+-modules = ["printed.py"]
++errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched",
++          "image_measure_not_open", "image_same_reader", "image_not_of_this_page", "image_figure_zero", "image_already_refused", "image_readings_differ", "image_cell_not_found", "image_cell_ambiguous", "image_row_refused", "image_cell_not_percent", "image_cell_not_amount", "image_year_mismatch", "image_column_is_change", "image_year_not_named", "image_needs_anchor", "image_needs_check", "image_check_invalid", "image_check_term_blank", "image_check_not_about_figure", "image_check_fails", "image_check_too_weak", "image_figure_two_ways", "image_value_not_cell", "image_anchor_is_figure", "image_anchor_differs", "image_anchor_too_short", "image_anchor_not_tagged", "image_anchor_ambiguous_year", "image_anchor_line_unknown", "image_reading_invalid", "image_return_not_a_folder", "figure_in_text"]
++modules = ["printed.py", "imagemeasure.py", "imagecheck.py", "imageread.py"]
+ 
+ [commands.image-table]
+ reads = ["page", "pictures", "pictures.refused", "folder", "png_sha256"]
+```
+
+- [ ] **Step 6: Point the row the migration moved**
+
+In `tools/mutations.toml`, row `sotp-5` of `src/valor/store.py`: replace
+
+```toml
+old = "SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13]"
+new = "SCHEMA_V10, SCHEMA_V12, SCHEMA_V13]"
+```
+
+with
+
+```toml
+old = "SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13,"
+new = "SCHEMA_V10, SCHEMA_V12, SCHEMA_V13,"
+```
+
+- [ ] **Step 7: See them pass**
+
+Run: `PY -m pytest -q tests/test_image_measure.py tests/test_parts_record.py tests/test_skill_contract.py tests/test_store*.py tests/test_printed.py tests/test_printed_cli.py && RUFF check src tests`
+Expected: 750 passed, ruff clean.
+
+- [ ] **Step 8: Mutation rows**
+
+```toml
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if imageread.fold_name(word)[0] in row:"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "the topped-up row is recorded as the plain yield"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if measure.unit == \"money\" and want.anchor is None:"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "an amount with no anchor is recorded"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if _refused(store, company_id, taken.pixels_sha256):"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "a second try after two readings differed"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if {one.model, two.model} != set(MODELS):"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "one model reads twice"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if words & label_words(said):"
+new = "if False:"
+tests = ["tests/test_image_measure.py", "tests/test_image_table.py"]
+note = "a figure printed as text is read from the picture"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if measure.unit == \"fraction\" and imageread.figure(text).negative:"
+new = "if False:"
+tests = ["tests/test_image_measure.py"]
+note = "a negative percentage is recorded as a yield"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "        if fresh:\n            target.unlink(missing_ok=True)"
+new = "        if False:\n            target.unlink(missing_ok=True)"
+tests = ["tests/test_image_measure.py"]
+note = "a refused record leaves its picture in the data folder"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "said = printed._qualified(found, kind, qualifiers or {})"
+new = "said = {}"
+tests = ["tests/test_image_measure.py"]
+note = "a bank records a picture without its perimeter"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "            printed._check_not_a_row(pdf, definition, definition_page, [part])"
+new = "            pass"
+tests = ["tests/test_image_measure.py"]
+note = "a row of a table defines a figure of a picture"
+```
+
+Run: `PY tools/mutate.py --task img-4 && PY tools/mutate.py --task sotp-5`
+Expected: every row killed.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add src/valor/imagemeasure.py src/valor/store.py src/valor/printed.py \
+  src/valor/data/printed_measures.toml src/valor/cli.py plugin/skills/value-analyst/contract.toml \
+  tests/test_image_measure.py tests/test_skill_contract.py tests/test_store.py tests/test_parts_record.py \
+  tools/mutations.toml
+git commit -m "feat: record a figure read in a picture"
+```
+
+---
+
 ### Task 5: The mark `I`
 
 **Files:**
@@ -2325,9 +3306,9 @@ Each is something the spec does not close. The plan's code already takes the pru
 9. **A percentage cell must show it is one** (the cell, the row or column name, or the unit text has `%`).
 10. **The pixel digest is stored but does not fail a recheck**: another PyMuPDF may decode differently; the
     PDF hash, the PNG, the box and the page text are what must hold (§11: it asks to cut again).
-11. **`check-delivery --store`** (see T7). Without it the spec's «a restated tag that breaks the anchor is
-    seen» cannot hold in that command. A broken anchor is also a gap (`image_anchor_broken`) in the metrics:
-    the table of recorded figures shows it without amount and says why, and the discount figures go.
+11. **`check-delivery` needs no `--store`** (see T7): the base already opens the database in that command, so
+    the accounts of today are read from it. A broken anchor is also a gap (`image_anchor_broken`) in the
+    metrics: the table of recorded figures shows it without amount and says why, and the discount figures go.
 12. **`LEGEND_ES_V1`** keeps every version-1 PDF as it was.
 13. **The minority property has no row of its own**: its footnote goes under `price_discount`, with its
     label. The notes printed in the picture, from both readings, are stored and shown.
@@ -2346,6 +3327,8 @@ Each is something the spec does not close. The plan's code already takes the pru
     saved (the two real tables are far below). Add `--append` only on a real case.
 20. **Code layout:** the codes of each command live in the module its contract entry names (`imagetable`,
     `imagereturn`, `imagecheck` pure, `imagemeasure` with the store).
+21. **A bank says the perimeter of a figure of a picture too** (`--perimeter`), as of any figure of its text.
+22. **A definition that is a row of a table is refused** for a figure of a picture too.
 
 ## Review Focus
 
