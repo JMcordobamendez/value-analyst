@@ -224,7 +224,8 @@ takes `--perimeter`. A record a bank made without it counts for nothing until it
 
 ## Insurers
 
-Only a non-life insurer under the premium allocation approach. A line of the accounts is recorded when no standard
+Only a non-life insurer under the premium allocation approach; a figure that only an insurer has is refused in a
+company of another kind. A line of the accounts is recorded when no standard
 tag gives it or the tag holds only a part; the record replaces the tag and the report says both. What the report
 does not give is not recorded: it stays a gap.
 

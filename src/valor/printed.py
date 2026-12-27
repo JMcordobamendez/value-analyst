@@ -177,7 +177,7 @@ def _check_reinsurers_part(given: Mapping[str, str]) -> None:
         raise PrintedMeasureError("printed_measure_no_qualifier",
                                   "past_claims_estimate needs --reinsurers-part not_given|sign_unproved "
                                   "with --reinsurance gross")
-    if basis == "net" and why is not None:
+    if basis != "gross" and why is not None:
         raise _usage("--reinsurers-part goes with --reinsurance gross")
 
 
@@ -185,12 +185,18 @@ def _qualified(definition: MeasureDef, kind: str, given: Mapping[str, str], *,
                absent: bool = False) -> dict[str, str]:
     """The qualifiers of a record, checked, in the order of the catalogue. A record that says there is no
     figure needs none of the measure's: there is nothing to qualify; the ones of the kind of company are
-    asked all the same, and the ones it gives are checked."""
+    asked all the same, and the ones it gives are checked. A figure that only one kind of company has is
+    refused first in a company of another."""
+    if len(definition.groups) == 1 and kind not in definition.groups:  # only one kind has this figure
+        only = next(iter(definition.groups))
+        raise PrintedMeasureError("printed_measure_of_another_kind",
+                                  f"{definition.id} is a figure of {'an' if only[0] in 'aeiou' else 'a'} "
+                                  f"{only}: this company is recorded as {kind.replace('_', ' ')}")
     of_kind = set(kind_spec(kind).qualifiers)
     taken = {*definition.qualifiers, *of_kind}
     needed = of_kind if absent else taken
     # a record of an absence is only held to not contradicting itself
-    if definition.id == "past_claims_estimate" and (not absent or given.get("reinsurance") == "net"):
+    if definition.id == "past_claims_estimate" and (not absent or "reinsurers_part" in given):
         _check_reinsurers_part(given)
     if stray := sorted(given.keys() - taken - set(definition.optional_qualifiers)):
         raise _usage(f"{qualifier_defs()[stray[0]].option} is not of {definition.id}")
