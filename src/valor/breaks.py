@@ -33,7 +33,8 @@ class Break:
 
 # what rests on the equity: the formulas of ``metrics/equity.py`` and the figures per share
 _ON_EQUITY = ("owners_equity", "tangible_equity", "tbv_per_share", "book_per_share", "price_tbv")
-_ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic")
+_ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic",
+              "eps_after_coupon")
 
 _IFRS17_INSURER = (
     "insurance_revenue", "insurance_service_expenses", "insurance_service_result", "reinsurance_result",
