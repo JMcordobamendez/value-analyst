@@ -50,7 +50,7 @@ errors = ["override", "not_fetched", "usage", "ambiguous"]
 
 [commands.basis-reading]
 reads = ["id", "next"]
-errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
+errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "reading_wrong_kind", "reading_quote_name", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
 modules = ["readings.py", "citations.py"]
 
 [commands.share-count]
@@ -67,7 +67,7 @@ modules = ["owncash.py"]
 reads = ["id", "next"]
 # only when the page and the tagged accounts disagree, or a term of the FFO looks wrong
 optional_reads = ["checks", "warnings"]
-errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
+errors = ["printed_measure_unknown", "printed_measure_unknown_company", "printed_measure_year_not_stored", "printed_measure_year_not_quoted", "printed_measure_out_of_range", "printed_measure_negative", "printed_measure_currency", "per_share_currency_later", "printed_measure_later_exceeds", "printed_measure_later_too_soon", "printed_measure_no_definition", "printed_measure_no_qualifier", "perimeter_not_group", "printed_measure_as_of_not_close", "printed_measure_definition_not_text", "due_exceeds_total", "printed_measure_exists", "printed_measure_not_found", "printed_measure_backs_share_count", "printed_measure_no_folder", "printed_measure_pdf_of_another_company", "printed_measure_document_conflict", "printed_measure_pdf_unreadable", "printed_measure_no_text_layer", "printed_measure_quote_not_on_page", "printed_measure_figure_not_quoted", "usage", "ambiguous", "not_fetched"]
 modules = ["printed.py"]
 
 [commands.group-part]

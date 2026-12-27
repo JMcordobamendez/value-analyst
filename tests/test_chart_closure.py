@@ -170,9 +170,10 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # sheet, to ask at the import whether the company is a holding: no figure of the report comes from it.
 # parts.py names the lines that can or cannot hold a part of a group, only to refuse a recorded part larger
 # than them: it computes no metric.
+# breaks.py names the lines each accounting standard moves, only to cut a series there.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
-              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py")
+              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

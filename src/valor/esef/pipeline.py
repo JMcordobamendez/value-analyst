@@ -314,6 +314,11 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     # A general company with nothing to say keeps the detail it had before there were kinds.
     said = not kinds.spec(kind.kind).plain or kind.candidate is not None or kind.set_by_hand is not None
     signs = kinds.keeps_property_signs(kind.kind, kind.candidate)
+    # a bank and an insurer are valued on their tangible equity, at every close that has figures
+    intangibles = (stakes.balance_signs(raw, result.currency,
+                                        {date.fromisoformat(f.period_end) for f in facts},
+                                        (stakes.INTANGIBLES_TOTAL,), zeros=True)
+                   if kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).intangibles_total else {})
     if moved is not None:
         # a candidate of ``also`` alone leaves the kind taken: only the second business is open
         open_now = "kind" in (kind.candidate or {})
@@ -356,6 +361,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                 else realestate.raw_signs(raw, result.currency)} if signs else {}),
             **({"balance_signs": held}
                if (held := stakes.balance_signs(raw, result.currency, window)) else {}),
+            **({"intangibles_total": intangibles} if intangibles else {}),
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)

@@ -29,6 +29,7 @@ from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, ana
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
 from valor.auditreturn import append_return, audit_return
+from valor.breaks import PERIMETER
 from valor.calc import ASSUMED_ZERO, Grid
 from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
@@ -103,11 +104,13 @@ from valor.printed import (
     catalogue,
     cross_checks,
     printed_measures_for,
+    qualifier_defs,
     remove_printed_measure,
     with_printed,
 )
 from valor.printrefs import name_problem, same_name
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
+from valor.readings import by_event as readings_by_event
 from valor.realestate import Kind, KindError, kind_in
 from valor.reasons import kind_candidate_sentence, kind_pending_sentence
 from valor.redact import redact
@@ -974,7 +977,7 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "currency_tie": (company.detail or {}).get("currency_tie", []),
         "overrides": [_override_row(o, effects[o.id]) for o in overrides_for(
             ctx.store, company.company_id, include_removed=True)],
-        "basis_readings": [dict(r.__dict__) for r in readings_for(ctx.store, company.company_id,
+        "basis_readings": [r.as_row() for r in readings_for(ctx.store, company.company_id,
                                                                  include_removed=True)],
         "share_counts": [c.as_entry() | {"removed_at": c.removed_at} for c in share_counts_for(
             ctx.store, company.company_id, include_removed=True)],
@@ -1046,6 +1049,8 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
 BASIS_READING_USAGE = ('usage: valor basis-reading <company> asc606|ifrs15|ifrs9 --first-year <FY> --method '
                        'full_retrospective|modified_retrospective|not_material --document <id> '
                        '--section "<section>" --quote "<text>" --reason "<text>"; '
+                       'or: valor basis-reading <company> perimeter --first-year <FY> --name "<other>" '
+                       '--document <id> --section "<section>" --quote "<text>" --reason "<text>"; '
                        'or: valor basis-reading remove <id>')
 
 
@@ -1059,25 +1064,29 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
             if len(rest) != 2 or not (rest[1].isascii() and rest[1].isdecimal() and len(rest[1]) <= 18):
                 raise CliError("usage", "usage: valor basis-reading remove <id>")
             removed = remove_reading(ctx.store, int(rest[1]))
-            _emit({**removed.__dict__, "next": "removed; the next `valor report-tables ... --run` no "
+            _emit({**removed.as_row(), "next": "removed; the next `valor report-tables ... --run` no "
                                                "longer uses it"})
             return
-        given = (args.first_year, args.method, args.document, args.section, args.quote, args.reason)
+        perimeter = len(rest) == 2 and rest[1] == PERIMETER
+        given = (args.first_year, args.name if perimeter else args.method, args.document, args.section,
+                 args.quote, args.reason)
         if len(rest) != 2 or any(v is None for v in given):
             raise CliError("usage", BASIS_READING_USAGE)
         company = _resolve_stored(ctx, rest[0])
         stored = _documents(ctx, company)
         sources = sources_of({"documents": document_entries(stored)})
         filed = next((d.filed for d in stored if document_id(d) == args.document), None)
+        kind = realestate.kind_in(company)
         created = add_reading(ctx.store, sources, company_id=company.company_id, event=rest[1],
                               first_fiscal_year=args.first_year, method=args.method,
                               document=args.document, section=args.section, quote=args.quote,
                               reason=args.reason, filed=filed,
-                              standard=company.accounting_standard or "us-gaap")
+                              standard=company.accounting_standard or "us-gaap", name=args.name,
+                              kind=kinds.record_kind(kind.kind, kind.candidate))
     except ReadingError as exc:
         raise CliError(exc.code, str(exc)) from exc
     ref = company.ticker or company.company_id
-    _emit({**created.__dict__, "next": f"recorded; it takes effect at the next `valor report-tables {ref} "
+    _emit({**created.as_row(), "next": f"recorded; it takes effect at the next `valor report-tables {ref} "
                                        f"--run ...`; undo with `valor basis-reading remove {created.id}`"})
 
 
@@ -1211,7 +1220,7 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
 # the options of the command that are arguments of ``add_printed_measure`` under the same name
 PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "at_most", "scale", "page", "effect", "currency",
                    "reason", "definition", "definition_page", "basis", "appraiser", "holders", "later",
-                   "later_quote", "later_page", "later_until", "negative")
+                   "later_quote", "later_page", "later_until", "negative", "absent")
 
 
 def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
@@ -1219,10 +1228,12 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     (every figure and quotation is checked against the PDF), or remove one."""
     rest = args.rest
     given = {name: getattr(args, name) for name in PRINTED_OPTIONS}
+    answers = {name: value for name in qualifier_defs() if (value := getattr(args, name)) is not None}
     try:
         removing = len(rest) == 3 and rest[1] == "remove"
         if removing:
-            others = (args.pdf, args.part, args.quote, args.url, args.published, *given.values())
+            others = (args.pdf, args.part, args.quote, args.url, args.published, *given.values(),
+                      *answers.values())
             if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18) or any(
                     v is not None for v in others):
                 raise CliError("usage", PRINTED_USAGE)
@@ -1243,12 +1254,14 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
         if other is not None and detail["sources"]["primary"] != _source_of(company).value:
             currency = other.currency or currency  # the analysis reads the other source: its currency
         report: dict[str, str] = {}
+        kind = kind_in(company)
         created = add_printed_measure(
             ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
             parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
             basis_events=detail.get("basis_events", ()), url=url, published=published,
             own_companies=[other.company_id] if other is not None else [],
-            folder=ctx.config.docs_dir / "pdf", report=report, **given)
+            folder=ctx.config.docs_dir / "pdf", report=report,
+            kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)
     except PrintedMeasureError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
@@ -1832,7 +1845,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     analysis["basis"] = accounts["basis"] = {
         "standard": company.accounting_standard or "us-gaap",
         "events": list((company.detail or {}).get("basis_events", ())),
-        "readings": {r["event"]: r for r in readings}}
+        "readings": readings_by_event(readings)}
     every_part = parts.group_parts_for(ctx.store, company.company_id, include_removed=True)
     active = [r for r in every_part if r.removed_at is None]
     if block := _parts_block(ctx, company, analysis, active):
@@ -2672,10 +2685,12 @@ def build_parser() -> argparse.ArgumentParser:
                         "quotable figures and stored documents")
     s.set_defaults(func=cmd_report_tables)
     s = sub.add_parser("basis-reading", help="record what a filing says of an accounting-basis change "
-                                             "(ASC 606, IFRS 15, IFRS 9), or `basis-reading remove <id>`")
+                                             "(ASC 606, IFRS 15, IFRS 9) or of a change of perimeter, or "
+                                             "`basis-reading remove <id>`")
     s.add_argument("rest", nargs="+")
     s.add_argument("--first-year", type=int, help="the first fiscal year on the new basis")
     s.add_argument("--method", help="full_retrospective, modified_retrospective or not_material")
+    s.add_argument("--name", help="with perimeter: the other company or business, as the quotation names it")
     s.add_argument("--document", help="the stored filing it was read in (its accession)")
     s.add_argument("--section", help="where in that filing (Item 8, Note 1...)")
     s.add_argument("--quote", help="the passage that says it, as the filing prints it")
@@ -2732,6 +2747,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--effect", help="raises, lowers or absent: what the item did to the result")
     s.add_argument("--negative", action="store_const", const=True,
                    help="the figure is a loss or a net cash (only the measures that can be below zero)")
+    for qualifier in qualifier_defs().values():
+        s.add_argument(qualifier.option, help=qualifier.help)
+    s.add_argument("--absent", action="store_const", const=True,
+                   help="there is none in that year: --page and the --quote that shows it, and no figure "
+                        "(only the measures the catalogue marks)")
     s.add_argument("--currency", help="the currency the figure is printed in (default: the reporting one)")
     s.add_argument("--pdf", help="the filed document, a PDF with a text layer")
     s.add_argument("--page", type=int, help="the page of the PDF that prints the figure")

@@ -299,6 +299,10 @@ FAMILIES: tuple[Family, ...] = (
     _note("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
     _note("left_out:", "un año no significativo queda fuera de la media"),
     _note("basis_break:", "media a caballo de un cambio de base contable"),
+    _gap("accounting_break_", "a caballo de un cambio de norma contable o de perímetro: no se compara",
+         "a caballo de un cambio de norma o de perímetro"),
+    _gap("first_year_of_standard", "primer año de una norma contable nueva: no hay saldo de apertura "
+         "comparable", "primer año de la norma"),
     _gap("restated_basis", "a caballo de un cambio de criterio contable: la cifra anterior está como se "
          "publicó y la posterior, reexpresada"),
     _gap("paid_tagged_as_receipt", "el informe la etiqueta como dinero cobrado, no pagado: no se toma y no "
@@ -368,6 +372,30 @@ FAMILIES: tuple[Family, ...] = (
     _gap("item_not_in_operating_result", "la partida no está en el resultado operativo: no se ha copiado su "
          "importe"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
+    # ---- tangible book value and payout (metrics/equity.py)
+    _gap("hybrid_capital_not_answered",
+         "falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay",
+         "falta anotar el capital híbrido"),
+    _gap("hybrid_coupon_not_answered",
+         "falta anotar el cupón de los híbridos cargado al patrimonio, o que no lo hay",
+         "falta anotar el cupón de los híbridos"),
+    _gap("shares_outstanding_not_answered",
+         "faltan las acciones en circulación al cierre (emitidas menos autocartera)",
+         "faltan las acciones en circulación"),
+    _gap("dividends_paid_not_answered", "faltan los dividendos pagados a los accionistas en el año",
+         "faltan los dividendos pagados"),
+    _gap("intangibles_not_read",
+         "no se ha leído ni el fondo de comercio ni el resto del intangible: no se toman como cero",
+         "no se ha leído el intangible"),
+    _gap("intangibles_conflict", "el fondo de comercio y el resto del intangible etiquetados suman más que "
+         "el total del intangible: no se resta ninguno", "las cifras del intangible no casan"),
+    _note("intangibles_without_goodwill",
+          "el fondo de comercio no está etiquetado: solo se resta el resto del intangible"),
+    _note("intangibles_without_other",
+          "el resto del intangible no está etiquetado: solo se resta el fondo de comercio"),
+    _gap("hybrid_coupon_negative", "el cupón de los híbridos está anotado con signo contrario: no se suma "
+         "al beneficio", "el cupón anotado es negativo"),
+    _note("payout_dividends_only", "solo dividendos: no hay recompra de acciones anotada"),
     _gap("nav_measures_differ:", "el valor neto total y el valor por acción no son la misma medida (otra "
          "base, otro tasador o con minoritarios): sin ella no se sabe con cuántas acciones se calculó"),
     _gap("minority_property_not_recorded", "los socios minoritarios tienen más del 5 % del patrimonio (o no "
@@ -481,6 +509,11 @@ JUDGEMENT_TEXT: tuple[tuple[str, str], ...] = tuple(
 
 # The Spanish name of a figure the engine derives (the lines of the chart are in ``labels_es``).
 DERIVED_NAMES_ES = {
+    "intangibles": "Fondo de comercio e intangible",
+    "owners_equity": "Patrimonio de los propietarios", "tangible_equity": "Patrimonio tangible",
+    "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
+    "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
+    "shares_outstanding": "Acciones en circulación",
     "accruals": "Devengos", "adjusted_ev": "VE ajustado", "capex": "Capex",
     "capex_floor": "Suelo del capex", "capex_revenue": "Capex / ventas",
     "capital_employed": "Capital empleado", "cash_conversion": "Conversión en caja",
