@@ -46622,3 +46622,11 @@ old = '"investment_yield", *_ON_EQUITY, *_ON_PROFIT)'
 new = '"investment_yield", *_ON_PROFIT)'
 tests = ["tests/test_breaks.py"]
 note = "IFRS 17 does not cut the tangible book of an insurer"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/calc.py"
+old = 'raise KeyError(f"unknown line: {\', \'.join(sorted(unknown))}")'
+new = 'pass'
+tests = ["tests/test_breaks.py"]
+note = "a mistyped line reads as no cut"

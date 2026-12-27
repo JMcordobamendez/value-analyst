@@ -181,3 +181,15 @@ def test_ifrs17_cuts_the_figures_per_share_that_rest_on_profit_or_equity():
 
 def test_every_printed_measure_says_whether_ifrs17_moves_it():
     assert set(catalogue()) - moved("insurer") - NOT_MOVED == set()
+
+
+@pytest.mark.parametrize("kind", ["general", "insurer"])
+def test_a_mistyped_line_raises_and_never_reads_as_no_cut(kind):
+    g = grid(kind)
+    with pytest.raises(KeyError, match="equity_atrib"):
+        g.crossed(2021, 2022, ["equity_atrib"])
+    with pytest.raises(KeyError, match="equity_atrib"):
+        g.average("m@2023", 2023, lambda y: g.v("equity_attrib", y), ["equity_atrib"])
+    # a figure of a formula, of the catalogue or still to come is a name
+    named = ["tbv_per_share", "nav", "insurance_liabilities", "shares_outstanding"]
+    assert g.crossed(2023, 2024, named) is None

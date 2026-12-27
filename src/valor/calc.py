@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from valor.breaks import PER_SHARE_LINES, PERIMETER, events_for
+from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, events_for
 from valor.chart import Chart, load_chart
 from valor.kinds import KindSpec
 from valor.kinds import spec as kind_spec
@@ -329,10 +329,20 @@ class Grid:
             return assumed_zero(found.name, f"{line}@{year}", self._pdf_years.get(year, Status.OFFICIAL))
         return found
 
+    def _known(self, lines: Sequence[str]) -> None:
+        """A mistyped name must fail loudly, as in ``v``: here it would read as a series nothing cuts."""
+        from valor.printed import catalogue  # it imports this module
+
+        if self._chart is None:
+            self._chart = load_chart()
+        if unknown := set(lines) - set(self._chart.ids()) - NAMED - set(catalogue()):
+            raise KeyError(f"unknown line: {', '.join(sorted(unknown))}")
+
     def crossed(self, start: int, end: int, lines: Sequence[str]) -> str | None:
         """``restated_basis:<year>`` when a change that restated ``lines`` leaves the figure of ``start`` as
         it was published and that of ``end`` restated, and ``accounting_break_<id>:<year>`` when a change of
         ``valor.breaks`` does: no mean or growth is computed between the two."""
+        self._known(lines)
         for e in self.events:
             if (e["id"] == RESTATED_BASIS and start < e["first_fiscal_year"] <= end
                     and set(lines) & set(e["lines"])):
@@ -355,6 +365,7 @@ class Grid:
         balance is then on the old basis. Across a restated basis or a change that cuts there is no mean: a
         gap. ``across_perimeter`` keeps the mean over a change of perimeter, flagged: the return on equity of
         an insurer alone."""
+        self._known(lines)
         cuts = self._cuts(year - 1, year, lines)
         if any(e["id"] != PERIMETER for e in cuts):
             return missing(name, f"first_year_of_standard:{year}")

@@ -71,6 +71,8 @@ PLANNED = frozenset({
     "investment_result", "insurance_finance_result", "solvency_ratio", "solvency_ratio_unadjusted",
     "solvency_requirement", "own_funds",
     *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")})
+# every name a cut may be asked about besides the chart lines and the printed measures
+NAMED = PER_SHARE_LINES | {line for table in BREAKS.values() for b in table for line in b.lines}
 
 
 def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:
