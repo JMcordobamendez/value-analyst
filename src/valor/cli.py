@@ -42,6 +42,7 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
 from valor.esef.client import USER_AGENT as ESEF_USER_AGENT
 from valor.esef.pipeline import NotIndexed, fetch_esef
 from valor.evidence import VerbatimError, read_manifest
+from valor.ffochecks import entry_warnings
 from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.identifiers import is_isin, is_lei
@@ -101,7 +102,9 @@ from valor.printed import (
     add_printed_measure,
     catalogue,
     cross_checks,
+    group_of,
     printed_measures_for,
+    qualifier_defs,
     remove_printed_measure,
     with_printed,
 )
@@ -1210,7 +1213,7 @@ PRINTED_USAGE = ('usage: valor printed-measure <company> --measure <id> --fiscal
 # the options of the command that are arguments of ``add_printed_measure`` under the same name
 PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "at_most", "scale", "page", "effect", "currency",
                    "reason", "definition", "definition_page", "basis", "appraiser", "holders", "later",
-                   "later_quote", "later_page", "later_until", "negative")
+                   "later_quote", "later_page", "later_until", "negative", "absent")
 
 
 def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
@@ -1218,10 +1221,12 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     (every figure and quotation is checked against the PDF), or remove one."""
     rest = args.rest
     given = {name: getattr(args, name) for name in PRINTED_OPTIONS}
+    answers = {name: value for name in qualifier_defs() if (value := getattr(args, name)) is not None}
     try:
         removing = len(rest) == 3 and rest[1] == "remove"
         if removing:
-            others = (args.pdf, args.part, args.quote, args.url, args.published, *given.values())
+            others = (args.pdf, args.part, args.quote, args.url, args.published, *given.values(),
+                      *answers.values())
             if not (rest[2].isascii() and rest[2].isdecimal() and len(rest[2]) <= 18) or any(
                     v is not None for v in others):
                 raise CliError("usage", PRINTED_USAGE)
@@ -1242,18 +1247,22 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
         if other is not None and detail["sources"]["primary"] != _source_of(company).value:
             currency = other.currency or currency  # the analysis reads the other source: its currency
         report: dict[str, str] = {}
+        kind = kind_in(company)
         created = add_printed_measure(
             ctx.store, company_id=company.company_id, pdf=Path(args.pdf), quotes=args.quote,
             parts=args.part or (), facts=_facts(ctx, company), today=today, reporting_currency=currency,
             basis_events=detail.get("basis_events", ()), url=url, published=published,
             own_companies=[other.company_id] if other is not None else [],
-            folder=ctx.config.docs_dir / "pdf", report=report, **given)
+            folder=ctx.config.docs_dir / "pdf", report=report,
+            kind=kinds.record_kind(kind.kind, kind.candidate), qualifiers=answers, **given)
     except PrintedMeasureError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
-    checks = cross_checks(created.as_entry(),
-                          Grid(_facts(ctx, company), raw=detail.get("real_estate")))
+    g = Grid(_facts(ctx, company), raw=detail.get("real_estate"))
+    checks = cross_checks(created.as_entry(), g)
+    warnings = entry_warnings(created, printed_measures_for(ctx.store, company.company_id), g)
     _emit({**created.as_entry(), **report, **({"checks": checks} if checks else {}),
+           **({"warnings": warnings} if warnings else {}),
            "next": "recorded; it takes effect at the next `valor metrics` or `valor report-tables`; undo "
                    f"with `valor printed-measure {name} remove {created.id}`"})
 
@@ -1728,11 +1737,11 @@ def _kind_judgement(kind: Kind) -> list[dict[str, Any]]:
     return [{"id": 1, "kind": kind.kind, "also": kind.also, **kind.set_by_hand, "evidence": kind.evidence}]
 
 
-def _measure_judgement(record: PrintedMeasure) -> dict[str, Any]:
+def _measure_judgement(record: PrintedMeasure, kind: str) -> dict[str, Any]:
     """A record as the auditors read it in the run: with the group it is asked by, what it is called and,
     where the name could be read two ways, what it holds."""
     definition = catalogue()[record.measure]
-    return {**record.as_entry(), "group": definition.group, "label_es": definition.label_es,
+    return {**record.as_entry(), "group": group_of(definition, kind), "label_es": definition.label_es,
             "unit": definition.unit, **({"scope": definition.scope} if definition.scope else {})}
 
 
@@ -1837,6 +1846,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     records = printed_measures_for(ctx.store, company.company_id, include_removed=True)
     # any company but a property one can quote its debt and its leases alone
     every = kinds.spec(kind.kind).all_records
+    record_kind = kinds.record_kind(kind.kind, kind.candidate)  # its groups are those the auditors ask by
     printed = [r for r in records if r.active and (every or r.measure in GENERAL_MEASURES)]
     theirs = [(sub.name, r) for sub in subsidiaries
               for r in printed_measures_for(ctx.store, sub.company_id, include_removed=True)
@@ -1887,14 +1897,15 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                             "own_cash": [o.as_entry() for o in owns],
                             "company_kind": _kind_judgement(kind),
                             "printed_measures": [
-                                *(_measure_judgement(r) for r in printed),
-                                *({**_measure_judgement(r), "company": name} for name, r in their_printed)],
+                                *(_measure_judgement(r, record_kind) for r in printed),
+                                *({**_measure_judgement(r, record_kind), "company": name}
+                                  for name, r in their_printed)],
                             "group_parts": [{**_part_judgement(r, lender), "lender": block["lender"]}
                                             for r in group_parts]},
                 kind=kind.as_dict() if not kinds.spec(kind.kind).plain or kind.set_by_hand else None,
                 removed_measures=[
-                    *(_measure_judgement(r) for r in records if r not in printed),
-                    *({**_measure_judgement(r), "company": name} for name, r in theirs
+                    *(_measure_judgement(r, record_kind) for r in records if r not in printed),
+                    *({**_measure_judgement(r, record_kind), "company": name} for name, r in theirs
                       if (name, r) not in their_printed)],
                 removed_group_parts=[_part_judgement(r, lender) for r in gone_parts],
                 removed_share_counts=[
@@ -2668,6 +2679,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--effect", help="raises, lowers or absent: what the item did to the result")
     s.add_argument("--negative", action="store_const", const=True,
                    help="the figure is a loss or a net cash (only the measures that can be below zero)")
+    for qualifier in qualifier_defs().values():
+        s.add_argument(qualifier.option, help=qualifier.help)
+    s.add_argument("--absent", action="store_const", const=True,
+                   help="there is none in that year: --page and the --quote that shows it, and no figure "
+                        "(only the measures the catalogue marks)")
     s.add_argument("--currency", help="the currency the figure is printed in (default: the reporting one)")
     s.add_argument("--pdf", help="the filed document, a PDF with a text layer")
     s.add_argument("--page", type=int, help="the page of the PDF that prints the figure")

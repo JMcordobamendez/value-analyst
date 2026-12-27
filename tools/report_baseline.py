@@ -59,6 +59,9 @@ class Frozen(NamedTuple):
     own_cash: tuple[int, int] | None = None  # fiscal year, amount
 
 
+# the answer the developer needs before any table is written
+INSUR_KIND = ("--kind", "developer", "--also", "property_owner", "--kind-reason", "baseline")
+
 COMPANIES: dict[str, Frozen] = {
     "AAPL": Frozen("AAPL", "AAPL", "USD", "250"),
     "KO": Frozen("KO", "KO", "USD", "70"),
@@ -77,6 +80,10 @@ COMPANIES: dict[str, Frozen] = {
                      overrides=(("plx:ValueInCirculationAndRelatedPayables", "client_funds_obligations"),
                                 ("plx:RestrictedCashRelatedToTheFloat", "client_funds_assets")),
                      own_cash=(2026, 548_000_000)),
+    "MERLIN": Frozen("esef/MERLIN", "959800L8KD863DP30X04", "EUR", "12",
+                     shares=(563_724_899, "2025-12-31")),
+    "INSUR": Frozen("esef/INSUR", "959800WGUAJ7RBWZRY77", "EUR", "10", INSUR_KIND,
+                    shares=(18_669_031, "2025-12-31")),
 }
 
 

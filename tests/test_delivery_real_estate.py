@@ -78,7 +78,7 @@ class Case:
         text = note_text(saved["order"])
         marks = "".join(f"\n\nSin evidencia bastante. [juicio: {key}=no_lo_se]" for key in keys_of(saved))
         text = text.replace(judgements(), judgements() + marks)
-        tables = "".join(f"{{{{valor-table:{base}}}}}\n\n" for base in ("metrics_real_estate",
+        tables = "".join(f"{{{{valor-table:{base}}}}}\n\n" for base in ("metrics_real_estate", "ffo",
                                                                         "printed_measures")
                          if base in {table_base(name) for name in saved["order"]})
         text = text.replace("Las métricas, del motor.", tables + "Las métricas, del motor.")

@@ -14,9 +14,10 @@ from functools import partial
 from typing import Any
 
 from valor import discontinued
+from valor.breaks import report_years
 from valor.calc import Grid, Val, missing
 from valor.fx import FxBook
-from valor.metrics import blocks, capex, contrast, growth, ratios, real_estate, returns
+from valor.metrics import blocks, capex, contrast, equity, ffo, growth, ratios, real_estate, returns
 from valor.metrics import market as mk
 from valor.metrics import normalised as figures
 from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
@@ -223,7 +224,8 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
              standard=company.accounting_standard,
              possible_adjustments=(company.detail or {}).get("possible_adjustments"),
              kind=kind_in(company), printed=(company.detail or {}).get("printed_measures"),
-             raw=(company.detail or {}).get("real_estate"))
+             reports=report_years(company.detail),
+             raw=equity.grid_raw(company.detail))
     stored = g.years  # the windows, means, counts and stability look at all of them
     if not stored:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
@@ -334,6 +336,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
         real_estate.rule_out(out, g.spec.rule_out)
     if g.spec.block == "real_estate":
         out["real_estate"] = real_estate.block(g, shown, m)
+        out["warnings"] += ffo.epra_warnings(out["real_estate"])
     printed = (company.detail or {}).get("printed_measures") or {}
     if recorded := real_estate.recorded_figures(g, printed, shown):
         out["recorded"] = recorded

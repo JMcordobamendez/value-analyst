@@ -134,38 +134,47 @@ GROUPS = {
              "jv_net_debt_share"],
     "result": ["fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains",
                "epra_earnings", "shareholder_distributions", "rent_result", "development_result",
-               "development_one_off_sales", "development_margin"],
+               "development_one_off_sales", "development_margin", "impairments", "financial_value_change",
+               "tax_on_adjustments", "jv_adjustments", "minority_adjustments", "hybrid_coupon",
+               "trading_margin", "trading_sales", "trading_cost", "company_ffo", "dividends_paid",
+               "share_repurchases"],
     "value": ["nav", "nav_per_share", "minority_property", "net_initial_yield", "diluted_shares", "occupancy",
-              "development_inventory", "order_book"]}
+              "development_inventory", "order_book", "insurance_liabilities", "hybrid_capital",
+              "shares_outstanding"]}
+# read by the check that accepts a bank or an insurer, which the plan of each kind writes
+READ_LATER = {"insurance_liabilities"}
 DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
-           "occupancy", "development_inventory", "order_book", "net_initial_yield"}
+           "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo"}
+# the terms that take the profit to the FFO (spec of 2026-12-27), besides the two of the operating result
+FFO_EFFECTS = ["impairments", "financial_value_change", "tax_on_adjustments", "jv_adjustments",
+               "minority_adjustments", "hybrid_coupon", "trading_margin"]
 EFFECTS = {"fair_value_change", "jv_result_in_operating_result", "disposal_and_bargain_gains",
-           "development_one_off_sales"}
+           "development_one_off_sales", *FFO_EFFECTS}
 FRACTIONS = {"average_debt_cost", "ltv", "occupancy", "development_margin", "net_initial_yield"}
 
 
-def test_the_catalogue_is_the_24_measures_of_the_specs():
+def test_the_catalogue_is_the_39_measures_of_the_specs():
     found = catalogue()
-    assert len(found) == 24 and list(found) == [m for group in GROUPS.values() for m in group]
+    assert len(found) == 39 and sorted(found) == sorted(m for group in GROUPS.values() for m in group)
     for group, ids in GROUPS.items():
         assert [m for m, d in found.items() if d.group == group] == ids
     assert {m for m, d in found.items() if d.needs_definition} == DEFINED
     assert {m for m, d in found.items() if d.effect} == EFFECTS
     assert {m for m, d in found.items() if d.unit == "fraction"} == FRACTIONS
-    assert {m for m, d in found.items() if d.unit == "shares"} == {"diluted_shares"}
+    assert {m for m, d in found.items() if d.unit == "shares"} == {"diluted_shares", "shares_outstanding"}
     assert {m for m, d in found.items() if d.unit == "per_share"} == {"nav_per_share"}
     assert all(d.unit == "money" for m, d in found.items()
-               if m not in FRACTIONS | {"diluted_shares", "nav_per_share"})
+               if m not in FRACTIONS | {"diluted_shares", "shares_outstanding", "nav_per_share"})
     assert all(d.id == m and d.label_es and d.read_by for m, d in found.items())
 
 
 def test_every_measure_of_the_catalogue_is_read_by_the_code():
     src = Path(printed.__file__).parent
-    readers = [src / "metrics" / "real_estate.py", src / "metrics" / "blocks.py", src / "report.py",
-               src / "keyfigures.py"]
+    readers = [src / "metrics" / "real_estate.py", src / "metrics" / "blocks.py", src / "metrics" / "ffo.py",
+               src / "report.py", src / "keyfigures.py", src / "metrics" / "equity.py"]
     code = "".join(p.read_text(encoding="utf-8") for p in readers if p.is_file())
-    assert [m for m in catalogue() if f'"{m}"' not in code] == []
+    assert [m for m in catalogue() if m not in READ_LATER and f'"{m}"' not in code] == []
 
 
 # ---- one figure --------------------------------------------------------------------------------------
@@ -555,7 +564,38 @@ def margin(**changes):
 
 def test_the_measures_that_can_be_below_zero():
     assert {m.id for m in catalogue().values() if m.negative} == {
-        "company_net_debt", "epra_earnings", "rent_result", "development_result", "development_margin"}
+        "company_net_debt", "epra_earnings", "rent_result", "development_result", "development_margin",
+        "company_ffo"}
+
+
+@pytest.mark.parametrize("measure", FFO_EFFECTS)
+def test_a_term_of_the_ffo_is_recorded_with_its_effect(store, pdf, measure):
+    common = dict(value="406", scale="thousands", page=4, quotes=["Change in value of the properties (406)"])
+    refused(store, pdf, "usage", measure, **common)  # without --effect the sign would be lost
+    row = accepted(store, pdf, measure, effect="lowers", **common)
+    assert signed(row.as_entry()) == Decimal("-406000")
+
+
+def test_a_term_of_the_ffo_the_report_denies_is_absent_with_its_passage(store, pdf):
+    passage = "Joint ventures are shown below the operating result"
+    row = accepted(store, pdf, "impairments", effect="absent", page=5, quotes=[passage])
+    assert row.value is None and signed(row.as_entry()) == 0
+
+
+@pytest.mark.parametrize("measure, value, quote", [
+    ("trading_sales", "406", "The same loss printed without its sign 406"),
+    ("trading_cost", "406", "Change in value of the properties (406)")])  # a cost in parentheses is no loss
+def test_the_sales_and_the_cost_of_the_buildings_sold_are_plain_figures(store, pdf, measure, value, quote):
+    common = dict(value=value, scale="thousands", page=4, quotes=[quote])
+    refused(store, pdf, "usage", measure, effect="raises", **common)
+    assert accepted(store, pdf, measure, **common).value == Decimal("406000")
+
+
+def test_the_ffo_of_the_company_needs_its_definition_and_can_be_a_loss(store, pdf):
+    refused(store, pdf, "printed_measure_no_definition", "company_ffo", negative=True, **loss())
+    row = accepted(store, pdf, "company_ffo", negative=True, definition=DEFINITION, definition_page=5,
+                   **loss())
+    assert row.value == Decimal("-406000")
 
 
 def test_a_loss_is_recorded_below_zero(store, pdf):

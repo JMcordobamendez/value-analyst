@@ -304,8 +304,13 @@ CREATE TABLE IF NOT EXISTS group_lender (
     created_at TEXT NOT NULL);
 """
 
+# what a recorded figure says of itself (perimeter, date, what it leaves out), as JSON
+SCHEMA_V12 = """
+ALTER TABLE printed_measure ADD COLUMN qualifiers TEXT;
+"""
+
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
-                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11]
+                         SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12]
 
 
 def _code(value: str | None) -> str | None:

@@ -427,6 +427,42 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'part_rest_not_small': (
         'el resto del grupo pesa demasiado para dar un descuento'
     ),
+    'hybrid_capital_not_answered': (
+        'falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay'
+    ),
+    'hybrid_coupon_not_answered': (
+        'falta anotar el cupón de los híbridos cargado al patrimonio, o que no lo hay'
+    ),
+    'shares_outstanding_not_answered': (
+        'faltan las acciones en circulación al cierre (emitidas menos autocartera)'
+    ),
+    'dividends_paid_not_answered': (
+        'faltan los dividendos pagados a los accionistas en el año'
+    ),
+    'minorities_not_tagged': (
+        'el patrimonio total y el de los accionistas no coinciden y los socios minoritarios no están '
+        'etiquetados: no se toman como cero'
+    ),
+    'intangibles_not_read': (
+        'no se ha leído ni el fondo de comercio ni el resto del intangible: '
+        'no se toman como cero'
+    ),
+    'intangibles_conflict': (
+        'el fondo de comercio y el resto del intangible etiquetados suman más que el total del intangible: '
+        'no se resta ninguno'
+    ),
+    'intangibles_total_disputed': (
+        'dos versiones del mismo informe dan un total del intangible distinto: no se toma ninguno'
+    ),
+    'hybrid_coupon_negative': (
+        'el cupón de los híbridos está anotado con signo contrario: no se suma al beneficio'
+    ),
+    'accounting_break_': (
+        'a caballo de un cambio de norma contable o de perímetro: no se compara'
+    ),
+    'first_year_of_standard': (
+        'primer año de una norma contable nueva: no hay saldo de apertura comparable'
+    ),
 }
 
 def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():

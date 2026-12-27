@@ -49,11 +49,11 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
 from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
-from valor.metrics.blocks import TOTAL_DEBT
+from valor.metrics.blocks import TOTAL_DEBT, UNQUALIFIED
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
-from valor.printed import MeasureDef, catalogue
+from valor.printed import MeasureDef, catalogue, qualifiers_es
 from valor.realestate import INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
@@ -73,7 +73,7 @@ NO_VALUE = "—"
 TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
-    "metrics_real_estate", "printed_measures", "price_discount", "sum_of_parts",
+    "metrics_real_estate", "ffo", "printed_measures", "price_discount", "sum_of_parts",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare", "fcf_bridge", "unknowns")
 # The tables of the run file that ``report_tables`` does not make: who the company is and where its
@@ -586,6 +586,7 @@ LATER_NOTE = "después del cierre, {amount} pasa a vencer en {until} (p. {page})
 AT_MOST_NOTE = ("el informe no imprime su importe: la línea que los contiene es de {amount}; solo cuentan "
                 "como cero en la suma de las partes, y cuando esa cifra entera no cambia nada")
 ABSENT = "no hay"
+NOT_USED = "no se usa"  # a record the engine leaves out; its footnote says why
 NO_AMOUNT = "sin importe"  # an at-most record: its footnote says what is known of it
 ABSENT_ITEM = "no está en el resultado operativo"
 PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
@@ -605,7 +606,10 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     entry, currency = cell["entry"], analysis["currency"]
     kind, unit = PRINTED_KINDS[definition.unit]
     scale, places, suffix = KINDS[kind]
-    if entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
+    left_out = str(cell.get("reason") or "").startswith(UNQUALIFIED)
+    if left_out:
+        value = NOT_USED
+    elif entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
         value = f"{ABSENT_ITEM if definition.id in ITEMS else ABSENT} {cell['mark']}"
     elif cell["value"] is None:
         value = NO_AMOUNT
@@ -614,15 +618,20 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
         value += f" {currency}" if unit == "per_share" else " M acc." if unit == "shares" else ""
         value += f" {cell['mark']}"
     parts = entry["printed"]
-    typed = " + ".join(f"{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
-                       for p in parts if p["figure"] is not None) or NO_VALUE
+    typed = ""
+    for p in parts:
+        if p["figure"] is not None:
+            less = p.get("subtracted")
+            sign = (" − " if less else " + ") if typed else "−" if less else ""
+            typed += f"{sign}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
+    typed = typed or NO_VALUE
     if entry["effect"] == "lowers" and typed != NO_VALUE:  # the page prints no sign
         typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE
     definition_said = entry["definition"]
     said = f"«{cell_text(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
 
-    footnotes = []
+    footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []
     if later := entry.get("later"):
         footnotes.append(LATER_NOTE.format(amount=_million_text(Decimal(later["amount"]), currency),
                                            until=later["until"], page=later["page"]))
@@ -634,6 +643,8 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     if bound := entry.get("at_most"):
         footnotes.append(AT_MOST_NOTE.format(amount=_million_text(Decimal(bound), currency)))
     footnotes += [reasons.cell_sentence(code) for code in cell["checks"]]
+    if said_of_it := qualifiers_es(entry):
+        footnotes.append(clean(said_of_it))
     block = analysis.get(REAL_ESTATE)
     if block and block["mixed"] and definition.id in NOTE_MEASURES:
         footnotes.append(SECTION_4_NOTE)
@@ -1069,6 +1080,154 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
     if block.get("lender") == "unknown":
         lines.append("No se sabe si el grupo consolida un negocio de préstamo de importancia.")
     return lines
+
+
+# ---- from the profit to the FFO (spec of 2026-12-27) -----------------------------------------
+
+# each term as what it adds to the profit, in the order of the table
+FFO_TERM_ROWS = (
+    ("fair_value_change", "Cambios de valor de los inmuebles"),
+    ("disposal_and_bargain_gains", "Ventas de inmovilizado y compras ventajosas"),
+    ("impairments", "Deterioros y otros cambios de valor"),
+    ("financial_value_change", "Instrumentos financieros y coste de cancelar deuda"),
+    ("tax_on_adjustments", "Impuestos ligados a esas partidas"),
+    ("jv_adjustments", "Las mismas partidas en los negocios conjuntos"),
+    ("minority_adjustments", "Parte de los socios minoritarios en esas partidas"),
+    ("hybrid_coupon", "Cupón de los híbridos"),
+    ("trading_margin", "Margen de los edificios vendidos desde existencias"))
+FFO_MULTIPLES = (("price_ffo", "Precio / FFO, calculado", "times"),
+                 ("payout_ffo", "Reparto / FFO, calculado", "pct"))
+# a comparison is one row: its amount and what it is of the other figure
+FFO_PAIRS = {"vs_epra": "vs_epra_pct", "vs_company": "vs_company_pct"}
+FFO_TOTALS = ("ffo", "ffo_per_share")  # in bold, under a rule in the PDF
+# why a term is 0 without a record (``metrics.ffo``): the cell says it is not asked
+FFO_NOT_ASKED = ("ffo_minorities_in_parent", "ffo_no_associates", "ffo_no_trading")
+FFO_SENTENCE = ("{subject} el beneficio de los accionistas de la matriz sin tasaciones, ventas de "
+                "inmuebles ni otros cambios de valor, y sin los impuestos y la parte de los socios "
+                "minoritarios que van con ellos{development}. No es caja: no descuenta las obras en los "
+                "edificios.")
+FFO_COPIED = ("Los impuestos, los negocios conjuntos y los minoritarios de esos ajustes se copian del "
+              "informe: un parecido no prueba ese reparto.")
+FFO_THEIRS = "{pair} miden cosas distintas: ella elige qué partidas deja fuera"
+FFO_NOTHING = "No se ha anotado ninguna cifra de la empresa con la que compararlo"
+FFO_LAST_ONLY = "solo del último ejercicio, con la cotización de hoy"
+FFO_SKIPPED = "No se {verb} {years}: falta alguna cifra para calcularlo."
+
+
+def ffo_rows(mixed: bool) -> dict[str, tuple[str, str]]:
+    """``series -> (label, kind)`` of the figures that stand under the terms. A mixed company's table has
+    its development inside and is never called an FFO."""
+    ours = "Beneficio sin tasaciones ni ventas, calculado" if mixed else "FFO, calculado"
+    theirs = "Resultado recurrente" if mixed else "FFO o resultado recurrente"
+    return {
+        "ffo": (ours, "millions"), "ffo_per_share": ("Por acción (diluida)", "plain"),
+        "ffo_tax_inside": ("Impuesto sobre beneficios que queda dentro (gasto en positivo)", "millions"),
+        "epra_earnings": ("EPRA Earnings, según la empresa", "millions"),
+        "vs_epra": ("El calculado menos el EPRA Earnings", "millions"),
+        "vs_epra_pct": ("El calculado menos el EPRA Earnings, en porcentaje", "pct"),
+        "company_ffo": (f"{theirs}, según la empresa", "millions"),
+        "vs_company": ("El calculado menos el de la empresa", "millions"),
+        "vs_company_pct": ("El calculado menos el de la empresa, en porcentaje", "pct"),
+        "company_over_epra": ("Lo que la empresa añade: su cifra menos el EPRA Earnings", "millions")}
+
+
+def _ffo_term(label: str, cells: Sequence[dict[str, Any]], records: Sequence[dict[str, Any] | None]) -> Row:
+    def row(notes: Notes) -> list[str]:
+        texts = []
+        for cell, record in zip(cells, records, strict=True):
+            codes = cell.get("notes", ())
+            if why := next((code for code in codes if code.split(":")[0] in FFO_NOT_ASKED), None):
+                texts.append(f"no se pide [{notes.reason(why)}]")
+            elif not has_value(cell):
+                texts.append(figure(cell, "millions", notes))
+            elif "printed_measure" not in codes:  # the balance shows no minorities
+                texts.append("no hay")
+            elif record and record["entry"]["effect"] == "absent":
+                texts.append(f"no hay {cell['mark']}")
+            else:
+                texts.append(figure(cell, "millions", notes))
+        return [label, *texts]
+
+    return row
+
+
+def _ffo_row(label: str, kind: str, cells: Sequence[dict[str, Any]]) -> Row:
+    return lambda notes: [label, *(figure(cell, kind, notes) for cell in cells)]
+
+
+def _ffo_pair(label: str, amounts: Sequence[dict[str, Any]], shares: Sequence[dict[str, Any]]) -> Row:
+    def row(notes: Notes) -> list[str]:
+        texts = []
+        for amount, share in zip(amounts, shares, strict=True):
+            if not has_value(amount):  # one gap: the percentage hangs on it
+                texts.append(figure(amount, "millions", notes))
+                continue
+            first = figure(amount, "millions", notes, marked=not has_value(share))
+            texts.append(f"{first}; {figure(share, 'pct', notes)}")
+        return [label, *texts]
+
+    return row
+
+
+def _ffo_last(label: str, kind: str, cell: dict[str, Any], columns: int) -> Row:
+    def row(notes: Notes) -> list[str]:
+        before = [f"{NO_VALUE} [{notes.ref(FFO_LAST_ONLY)}]" for _ in range(columns - 1)]
+        return [label, *before, figure(cell, kind, notes)]
+
+    return row
+
+
+def ffo_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    """«Del beneficio al FFO» of a property company: the terms, the figure and what the company publishes
+    beside it. An owner that does not develop has its two multiples too, in the last year."""
+    block = analysis.get(REAL_ESTATE)
+    if not block or not (found := block.get("ffo")):
+        return {}
+    mixed, years, series = block["mixed"], found["years"], found["series"]
+    recorded = analysis.get("recorded") or {}
+
+    def cells(name: str) -> list[dict[str, Any]]:
+        return [series[name][year] for year in years]
+
+    theirs = {name: any(map(has_value, cells(name))) for name in ("epra_earnings", "company_ffo")}
+    left_out = set()
+    if not theirs["epra_earnings"]:
+        left_out |= {"epra_earnings", "vs_epra", "vs_epra_pct", "company_over_epra"}
+    if not theirs["company_ffo"]:
+        left_out |= {"company_ffo", "vs_company", "vs_company_pct", "company_over_epra"}
+    rows = [_ffo_row("Beneficio de los accionistas de la matriz", "millions", cells("profit"))]
+    rows += [_ffo_term(label, cells(key), [(recorded.get(key) or {}).get(year) for year in years])
+             for key, label in FFO_TERM_ROWS if key in series]
+    ends: set[int] = set()  # a table too long for a page is cut before what is compared with the FFO
+    for key, (label, kind) in ffo_rows(mixed).items():
+        if key in left_out or key in FFO_PAIRS.values():
+            continue
+        if key in ("epra_earnings", "company_ffo"):
+            ends = ends or {len(rows)}
+        if key in FFO_PAIRS:
+            rows.append(_ffo_pair(label, cells(key), cells(FFO_PAIRS[key])))
+        else:
+            rows.append(_ffo_row(f"**{label}**" if key in FFO_TOTALS else label, kind, cells(key)))
+    rows += [_ffo_last(label, kind, found["market"][key], len(years))
+             for key, label, kind in FFO_MULTIPLES if key in found["market"]]
+
+    subject, development = ("Es", "; incluye la promoción") if mixed else ("El FFO es", "")
+    closing = [FFO_SENTENCE.format(subject=subject, development=development), FFO_COPIED]
+    if theirs["company_ffo"]:
+        pair = "La cifra de la empresa y esta" if mixed else "El FFO de la empresa y el nuestro"
+        closing.append(FFO_THEIRS.format(pair=pair))
+    elif not theirs["epra_earnings"]:
+        closing.append(FFO_NOTHING)
+    extra = []
+    if skipped := found["skipped"]:  # under every part: it is about the columns
+        verb = "muestra" if len(skipped) == 1 else "muestran"
+        extra.append(FFO_SKIPPED.format(verb=verb, years=year_ranges(skipped)))
+    currency = analysis["currency"]
+    title = ("Beneficio sin tasaciones ni ventas de inmovilizado (incluye la promoción)" if mixed
+             else "Del beneficio al FFO")
+    return paged("ffo", f"{title} (millones de {currency}; por acción en {currency})", ["Término", *years],
+                 rows, extra, ends=ends, first_year=first_stored_year(analysis),
+                 row_extra=[*([] for _ in rows[1:]), closing])  # once, under the part with the last row
 
 
 # ---- tables that fit one page ----------------------------------------------------------------
@@ -2530,8 +2689,8 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     """Every table of the report by name, in report order."""
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
-                             **printed_tables(analysis), **price_discount_tables(analysis),
-                             **parts_tables(analysis),
+                             **ffo_tables(analysis), **printed_tables(analysis),
+                             **price_discount_tables(analysis), **parts_tables(analysis),
                              **bridge_tables(analysis), "metrics_stability": stability_table(analysis),
                              **market_tables(analysis), **latest_tables(latest),
                              **latest_market_tables(latest, analysis),
@@ -2996,6 +3155,16 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
                 read(label, year, cell)
     for key, label, _ in PROPERTY_MARKET_ROWS if analysis.get(REAL_ESTATE) else ():
         read(label, None, analysis[REAL_ESTATE]["market"][key])
+    if ffo := (analysis.get(REAL_ESTATE) or {}).get("ffo"):
+        labels = ffo_rows(analysis[REAL_ESTATE]["mixed"])
+        for year in ffo["years"]:
+            for key, label in FFO_TERM_ROWS:  # a term says only what is missing of it
+                cell = (ffo["series"].get(key) or {}).get(year)
+                if not has_value(cell):
+                    read(label, year, cell)
+            read(labels["ffo"][0], year, ffo["series"]["ffo"][year])
+        for key, label, _ in FFO_MULTIPLES:
+            read(label, None, ffo["market"].get(key))
     discount = (analysis.get(REAL_ESTATE) or {}).get("discount") or {}
     for key, label, _ in DISCOUNT_ROWS:
         if key not in DISCOUNT_FIGURES:

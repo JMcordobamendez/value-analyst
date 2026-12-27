@@ -35,11 +35,12 @@ PROPERTY = {"plural_es": "empresas inmobiliarias", "plain": False, "tagged_debt"
             "property_signs": True, "interim_from_filings": False, "comparable": False, "has_parts": False,
             "by_pdf": False, "rule_out": kinds.PROPERTY_RULE_OUT,
             "groups": (("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
-            "qualifiers": (), "pending_code": None, "takes_perimeter": False, "dividends_from_tag": True}
+            "qualifiers": (), "pending_code": None, "takes_perimeter": False, "dividends_from_tag": True,
+            "intangibles_total": False}
 FINANCE = {"plain": False, "tagged_debt": False, "all_records": True, "diluted_shares": False,
            "restates": False, "property_signs": False, "interim_from_filings": False, "comparable": False,
            "has_parts": False, "by_pdf": False, "rule_out": None, "judgement_keys": (),
-           "takes_perimeter": True}
+           "takes_perimeter": True, "intangibles_total": True}
 # the table of the plan, «Where the engine asks for the kind of a company», every field of every row
 TABLE = {
     "general": kinds.KindSpec(
@@ -47,7 +48,8 @@ TABLE = {
         all_records=False, diluted_shares=False, restates=False, property_signs=False,
         interim_from_filings=True, comparable=True, has_parts=True, by_pdf=True, rule_out=None,
         judgement_keys=(), groups=(("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
-        qualifiers=(), pending_code=None, takes_perimeter=False, dividends_from_tag=True),
+        qualifiers=(), pending_code=None, takes_perimeter=False, dividends_from_tag=True,
+        intangibles_total=False),
     "property_owner": kinds.KindSpec(
         id="property_owner", name_es="patrimonialista", **PROPERTY,
         judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
@@ -94,6 +96,7 @@ def test_the_two_financial_kinds_are_candidates_with_their_own_refusal_and_are_n
     assert kinds.spec("bank").qualifiers == ("perimeter",) and not kinds.spec("insurer").qualifiers
     assert all(kinds.spec(k).takes_perimeter for k in kinds.FINANCIAL)
     assert not kinds.spec("bank").dividends_from_tag and kinds.spec("insurer").dividends_from_tag
+    assert [k for k, entry in kinds.SPECS.items() if entry.intangibles_total] == list(kinds.FINANCIAL)
 
 
 def test_a_candidate_records_as_the_kind_it_waits_for():
@@ -118,7 +121,8 @@ WORDS = {"general", "property_owner", "developer", "bank", "insurer"}
 # the modules that are the rules of the kinds themselves
 OWN = ("kinds.py", "realestate.py", "esef/scope.py")
 # a rule of one business alone, which no field of the registry stands for
-ALLOWED = {("metrics/real_estate.py", 'g.kind.kind != "property_owner"')}
+ALLOWED = {("metrics/ffo.py", 'g.kind.kind == "property_owner"'),
+           ("metrics/real_estate.py", 'g.kind.kind != "property_owner"')}
 
 
 def compared(source: str) -> list[str]:

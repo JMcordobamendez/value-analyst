@@ -16,11 +16,13 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from valor.metrics.blocks import UNQUALIFIED
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS
-from valor.printed import catalogue
+from valor.printed import MeasureDef, catalogue, qualifiers_es
 from valor.report import (
     BALANCE_ROWS,
     DISCOUNT_ROWS,
+    FFO_MULTIPLES,
     KINDS,
     LATEST_MARKET_ROWS,
     LATEST_ROWS,
@@ -30,6 +32,8 @@ from valor.report import (
     STABILITY_ROWS,
     UNIT_KIND,
     Notes,
+    clean,
+    ffo_rows,
     figure,
     metric_groups,
     note_yields,
@@ -118,6 +122,23 @@ def _entry(label: str, kind: str, unit: str, currency: str, cells: dict[str, dic
             "scale": format(KINDS[kind][0], "f"), "series": series, "values": values}
 
 
+def recorded_reference(measure: str, definition: MeasureDef, cells: dict[str, dict[str, Any]],
+                       currency: str) -> dict[str, Any]:
+    """What was read on a page, to quote. An absence is no figure, never a zero (and one of an item outside
+    the operating result says so); a figure says its qualifiers after it."""
+    why = ("change_not_in_operating_result" if measure == "fair_value_change"
+           else "item_not_in_operating_result" if measure in ITEMS else "recorded_as_absent")
+    quotable = {y: {"value": None, "reason": why}
+                if c["entry"]["effect"] == "absent" and not str(c.get("reason") or "").startswith(UNQUALIFIED)
+                else c for y, c in cells.items()}
+    kind, unit = PRINTED_KINDS[definition.unit]
+    out = _entry(definition.label_es, kind, unit, currency, quotable, series=True)
+    for year, value in out["values"].items():
+        if value["text"] is not None and (said := qualifiers_es(cells[year]["entry"])):
+            value["text"] += f" ({clean(said)})"
+    return out
+
+
 def _count(value: int) -> dict[str, Any]:
     return {"value": Decimal(value), "mark": ""}
 
@@ -143,16 +164,16 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
             refs[f"metric.{key}"] = _entry(
                 label, kind, unit, analysis["currency"],
                 {y: series[key].get(y) for y in metric_years}, series=True)
+    ffo = (analysis.get("real_estate") or {}).get("ffo")
+    if ffo:  # the engine's figures of the table; the recorded ones are quoted as ``printed.``
+        for key, (label, kind) in ffo_rows(analysis["real_estate"]["mixed"]).items():
+            if key not in ("epra_earnings", "company_ffo"):
+                refs[f"metric.{key}"] = _entry(
+                    label, kind, "per_share" if kind == "plain" else "currency", analysis["currency"],
+                    {y: ffo["series"][key].get(y) for y in metric_years}, series=True)
     for measure, definition in catalogue().items():  # what was read on a page, by the years recorded
         if cells := (analysis.get("recorded") or {}).get(measure):
-            if measure in ITEMS:  # an item outside the operating result has no figure to quote, not a zero
-                why = ("change_not_in_operating_result" if measure == "fair_value_change"
-                       else "item_not_in_operating_result")
-                cells = {y: {"value": None, "reason": why} if c["entry"]["effect"] == "absent" else c
-                         for y, c in cells.items()}
-            kind, unit = PRINTED_KINDS[definition.unit]
-            refs[f"printed.{measure}"] = _entry(definition.label_es, kind, unit, analysis["currency"],
-                                                cells, series=True)
+            refs[f"printed.{measure}"] = recorded_reference(measure, definition, cells, analysis["currency"])
     for name, windows in analysis["averages"].items():
         for window, cell in windows.items():
             refs[f"avg.{name}.{window}"] = _entry(
@@ -172,6 +193,9 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
         market_rows += own_cash_rows(own)
     for key, label, kind in PROPERTY_MARKET_ROWS if analysis.get("real_estate") else ():
         market_rows.append((key, label, kind, "", analysis["real_estate"]["market"][key]))
+    for key, label, kind in FFO_MULTIPLES if ffo else ():
+        if key in ffo["market"]:
+            market_rows.append((key, label, kind, "", ffo["market"][key]))
     discount = (analysis.get("real_estate") or {}).get("discount")
     for key, label, kind in DISCOUNT_ROWS if discount else ():
         if key in DISCOUNT_FIGURES:  # the other rows are quoted as the price and the recorded figures
