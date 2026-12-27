@@ -119,6 +119,7 @@ How it is held:
   financial assets.
 - With `--held property`, also `--line investment_property|plant|unknown`.
 - `unknown` is the last resort: it may leave the net debt, and with it what the price pays, without a figure.
+  `current` or `noncurrent` with no figure for that line in the accounts counts as `unknown`.
 
 When they apply:
 

@@ -1045,10 +1045,10 @@ def telefonica(line="liquid", ident=3, **more):
     return part("Telefonica", 172812, carrying=172812, ident=ident, line=line, **more)
 
 
-def alone(records=None, **owner):
+def alone(records=None, signs=SIGNS, **owner):
     """No subsidiary: the own value and the stake; debt and minorities 1.684.071 with no liquid line."""
     records = [PROSEGUR[0], telefonica()] if records is None else records
-    return parts.compute(grid(**OWNER | owner), 2025, records, {}, NONE, "EUR")
+    return parts.compute(grid(**OWNER | owner), 2025, records, {}, NONE, "EUR", signs=signs)
 
 
 @pytest.mark.parametrize("line", ["marketable_current", "liquid_investments"])

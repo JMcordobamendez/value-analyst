@@ -30,7 +30,7 @@ from valor.metrics.blocks import (
 )
 from valor.metrics.real_estate import MINORITY_LIMIT, _minorities
 from valor.model import NOT_READ_IN_PDF, NOT_TAGGED, Flag, Status
-from valor.parts import FIT, their_line
+from valor.parts import FIT, line_figure
 from valor.stakes import INVESTMENT_PROPERTY, TOTAL_FINANCIAL, financial_line
 
 VALUED = ("market", "appraised", "stated")
@@ -103,12 +103,21 @@ def _without_the_stakes(debt: Val, g: Grid, y: int, valued: Sequence[Mapping[str
     liquid_outside = calc("part_liquid_outside",
                           lambda own, *inside: max(own - sum(inside, ZERO), ZERO),
                           _liquid_beside_cash(g, y), *(_liquid_beside_cash(sub, y) for sub in theirs))
-    if any(book.value <= liquid_outside.value * FIT for book in unsaid):
+    if liquid_outside.value > 0 and any(book.value <= liquid_outside.value * FIT for book in unsaid):
         return missing("part_debt_outside", "part_liquid_may_hold")
     if not said or liquid_outside.value == 0:
         return debt
     return calc("part_debt_outside", lambda net, held, *booked: net + min(held, sum(booked, ZERO)),
                 debt, liquid_outside, *said)
+
+
+def _where_it_says(entry: Mapping[str, Any], g: Grid, y: int, signs: Mapping[str, str]) -> Mapping[str, Any]:
+    """The record, with its line as ``unknown`` when the accounts give no figure for the one it declares:
+    nothing can be taken off a line that is not there, and the stake may be among the liquid assets."""
+    if (entry["held"] != "financial" or entry["line"] not in ("current", "noncurrent")
+            or line_figure(g, signs, y, entry["line"]) is not None):
+        return entry
+    return {**entry, "line": "unknown"}
 
 
 def _of_subsidiary(found: Val, name: str) -> Val:
@@ -261,7 +270,7 @@ def _left(g: Grid, y: int, valued: Sequence[Mapping[str, Any]], signs: Mapping[s
         covered = sum((Decimal(e["amounts"]["carrying"]) - Decimal(e["amounts"].get("less", "0"))
                        for e in of_kind if e["line"] == where), ZERO)
         held_by = [(name, financial_line(sub_signs) if where == "noncurrent"
-                    else their_line(sub, sub_signs, y, where or "associates"))
+                    else line_figure(sub, sub_signs, y, where or "associates"))
                    for name, sub, sub_signs in theirs]
         covered_by = covered + sum((found or ZERO for _, found in held_by), ZERO)
         if total is None or total - covered_by <= covered_by * (FIT - 1):
@@ -291,7 +300,7 @@ def _maybe_theirs(valued: Sequence[Mapping[str, Any]], theirs: Sequence[tuple[st
         unsaid = {"financial": "noncurrent", "property": "investment_property"}.get(entry["held"])
         line = ("associates" if entry["held"] == "associate"
                 else unsaid if entry["line"] in (None, "unknown") else entry["line"])
-        if of := [name for name, sub, signs in theirs if their_line(sub, signs, y, line) is None]:
+        if of := [name for name, sub, signs in theirs if line_figure(sub, signs, y, line) is None]:
             found.append({"part": entry["name"], "of": of})
     return found
 
@@ -330,7 +339,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
     tagged lines of the year's balance sheet (``stakes.balance_signs``); ``sub_signs``, those of each
     subsidiary."""
     year = [e for e in entries if e["fiscal_year"] == y]
-    valued = [e for e in year if not e["own"] and e["method"] in VALUED]
+    valued = [_where_it_says(e, g, y, signs) for e in year if not e["own"] and e["method"] in VALUED]
     if not valued:
         return None
     end = date.fromisoformat(g.period_end(y))

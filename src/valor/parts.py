@@ -744,10 +744,10 @@ def _line_ceiling(grid: Grid, signs: Mapping[str, str], year: int, line: str) ->
     return sum(held, Decimal(0)) if held else None
 
 
-def their_line(grid: Grid, signs: Mapping[str, str], year: int, line: str) -> Decimal | None:
-    """What a consolidated subsidiary holds in that line of its own balance sheet, all of it in the lines of
-    the group; ``None`` when its accounts give no figure. Of the tagged financial assets the prudent reading
-    (``financial_line``): a part is refused only when it surely does not fit."""
+def line_figure(grid: Grid, signs: Mapping[str, str], year: int, line: str) -> Decimal | None:
+    """What the accounts give for that line; ``None`` when they give no figure. Of the tagged financial
+    assets the prudent reading (``financial_line``): it is what a consolidated subsidiary holds there for
+    sure, and a part is refused only when it surely does not fit."""
     if line == "associates":
         return grid.v("associates_investments", year).value
     if line == "noncurrent":
@@ -765,7 +765,7 @@ def ceiling(grid: Grid, signs: Mapping[str, str], year: int, held: str,
 
 def _ceiling_in(grid: Grid, signs: Mapping[str, str], year: int, held: str,
                 line_of_balance: str) -> tuple[Decimal | None, tuple[str, ...]]:
-    """``ceiling``, and the lines it is taken from, as ``their_line`` names them."""
+    """``ceiling``, and the lines it is taken from, as ``line_figure`` names them."""
     financial = ("noncurrent", "current", "liquid")
     of_kind = {"associate": ("associates",), "financial": financial,
                "property": ("investment_property", "plant")}[held]
@@ -957,7 +957,7 @@ def _check_fits(grid: Grid, signs: Mapping[str, str], year: int, held: str, line
                                               "the balance sheet holds {}"))
     for where, carried, said in checks:
         most, lines = _ceiling_in(grid, signs, year, held, where)
-        inside = sum((their_line(sub.grid, sub.signs, year, one) or 0
+        inside = sum((line_figure(sub.grid, sub.signs, year, one) or 0
                       for sub in theirs if sub.grid is not None for one in lines), Decimal(0))
         if most is not None and carried + inside > most * FIT:
             raise PartError("group_part_too_large", said.format(carried, most) + (

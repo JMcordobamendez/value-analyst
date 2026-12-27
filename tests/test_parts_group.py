@@ -200,3 +200,24 @@ def test_the_lines_of_a_subsidiary_are_not_left_in_the_books_of_the_rest():
 def test_a_line_the_subsidiary_gives_no_figure_for_may_include_its_own():
     block = block_of([OWN, FILIAL], sub=sub_grid(associates_investments=None))
     assert block["left"] == [{"line": "associates", "amount": str(m(150)), "of_subs": ["Filial"]}]
+
+
+# ---- 3. a declared line with no figure --------------------------------------------------------
+
+
+@pytest.mark.parametrize("line", ["current", "noncurrent", "unknown"])
+def test_a_line_with_no_figure_is_not_taken_at_its_word(line):
+    """A stake of 80 in deposits of 80: taken off there and as a part, the price paid 980 for 1,060."""
+    stake = part("Cartera", m(80), carrying=m(80), ident=3, line=line)
+    block = block_of([OWN, stake], group=group_grid(marketable_current=80, **AMPLE))
+    paid = block["rows"]["paid"]
+    assert paid["value"] is None and "part_liquid_may_hold" in paid["reason"], paid
+
+
+@pytest.mark.parametrize(("line", "more", "signs"), [
+    ("current", dict(other_current_financial_assets=80), {}),
+    ("noncurrent", {}, {"ifrs-full:NoncurrentFinancialAssets": str(m(80))})])
+def test_a_line_with_its_figure_is(line, more, signs):
+    stake = part("Cartera", m(80), carrying=m(80), ident=3, line=line)
+    block = block_of([OWN, stake], group=group_grid(marketable_current=80, **AMPLE, **more), signs=signs)
+    assert block["rows"]["paid"]["value"] == m(980)
