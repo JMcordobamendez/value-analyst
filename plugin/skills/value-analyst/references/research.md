@@ -112,6 +112,7 @@ The keys and their values (`valor.judgements.KEYS`):
   `limite.financiera_cautiva` is compulsory too and agrees with the answer given to `valor group-part`.
 - `banca.provisiones` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`) and `banca.depositos` (`estables`,
   `mixtos`, `volatiles`, `no_lo_se`): the two of a bank's note and of no other.
+- `seguros.reservas` (`prudentes`, `justas`, `insuficientes`, `no_lo_se`): that of an insurer's note.
 - `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
   leverage and EV; read in the segment note of the annual report, an A source).
 

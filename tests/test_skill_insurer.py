@@ -53,7 +53,7 @@ def test_the_description_covers_non_life_insurers(path):
 
 def test_an_insurer_with_no_esef_report_is_out_of_scope_and_the_skill_stops():
     step = flat(SKILL / "SKILL.md", "1. **Resolve the company.**", "2. **Fetch twelve years.**")
-    assert "An insurer with no ESEF report is out of scope: stop and tell Josemi" in step
+    assert "A bank or an insurer with no ESEF report is out of scope: stop and tell Josemi" in step
     assert "banks, insurers, funds" not in step
     assert "financial_company_not_by_pdf" in flat(SKILL / "references" / "pdf.md")
 
@@ -65,9 +65,15 @@ def test_step_one_does_not_stop_at_the_refusal_an_esef_insurer_gets_before_it_is
 
 def test_step_two_confirms_the_kind_and_step_three_records_first():
     text = flat(SKILL / "SKILL.md")
-    for words in ("--kind insurer --kind-reason", "insurer_with_bank", "insurer_mixed", "no_ifrs17_report",
-                  "references/insurer.md", "insurer_check_pending", "templates/note-insurer.md"):
+    for words in ("--kind insurer --kind-reason", "references/insurer.md", "templates/note-insurer.md",
+                  "read first «Before the tables»"):
         assert words in text, words
+    named = flat(GUIDE, "## Step 2: naming it", "## Before the tables")
+    for words in ("`insurer_with_bank`", "`no_ifrs17_report`"):
+        assert words in named, words
+    first = flat(GUIDE, "## Before the tables", "## What not to use here")
+    for words in ("First record with `valor printed-measure`", "`insurer_check_pending`", "`insurer_mixed`"):
+        assert words in first, words
 
 
 def test_the_guide_names_every_measure_of_an_insurer():

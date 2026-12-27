@@ -202,7 +202,8 @@ def test_the_mandatory_question_of_an_auditor_fits_each_kind_the_engine_asks_for
               "company_kind": "For the kind of company (`company_kind`): do the assets, the revenue and the "
                               "profit by segment of the latest report show that the company is what "
                               "`judgements.company_kind` says (`kind`, and `also`)? Name that kind in your "
-                              "question, in Spanish words («propietaria de inmuebles», «promotora»).",
+                              "question, in Spanish words («propietaria de inmuebles», «promotora», «banco», "
+                              "«aseguradora»).",
               "printed_measures": "A group of printed measures (`printed_measures`) is one question for all "
                                   "the entries",
               "group_parts": "The parts of a sum (`group_parts`) are three questions, each for one auditor"}

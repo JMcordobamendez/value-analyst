@@ -12,7 +12,7 @@ De qué depende: <<en una o dos frases, lo que tiene que seguir siendo verdad pa
 
 Dos lecturas. A favor: <<la lectura favorable, en una o dos frases, con la razón de negocio que más pesa, probada en el cuerpo de la nota, y las cifras del motor que la respaldan; se escribe ahora, antes de la copia de auditoría, para que los auditores la interroguen; sin punto final>>. En contra: <<tras el interrogatorio: una frase por auditor, con su tesis contraria y el dato que la resolvería; sin punto final>>.
 
-Último periodo: <<dos o tres líneas con referencias {{valor:latest...}} a la variación de las ventas y del EBIT y a cualquier cambio de previsiones citado; si la corrida trae latest_note, dilo en una línea>>.
+Último periodo: <<dos o tres líneas con referencias {{valor:latest...}} a la variación de las ventas y del EBIT (en un banco o una aseguradora, lo que diga su plantilla) y a cualquier cambio de previsiones citado; si la corrida trae latest_note, dilo en una línea>>.
 
 Lo que no sé, lo más importante: <<los tres puntos de la sección 10 que más pesan>>.
 
@@ -62,7 +62,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 {{valor-table:market}}
 
-<<Lo que cuentan las tablas de las secciones 3 y 4: de tres a cinco hechos de la década que cambian lo que se piensa de la empresa, el que más pesa primero y cada uno en su párrafo: el hecho con sus referencias, su causa contada en tus palabras con el pasaje del informe detrás, [dato: id, lugar; «pasaje»] (o «no sé la causa») y qué tendría que pasar para que se repita. Entre ellos, la rentabilidad del capital, el destino de la caja y la deuda con sus vencimientos. No repite la tabla en prosa.>>
+<<Lo que cuentan las tablas de las secciones 3 y 4: de tres a cinco hechos de la década que cambian lo que se piensa de la empresa, el que más pesa primero y cada uno en su párrafo: el hecho con sus referencias, su causa contada en tus palabras con el pasaje del informe detrás, [dato: id, lugar; «pasaje»] (o «no sé la causa») y qué tendría que pasar para que se repita. Entre ellos, la rentabilidad del capital y, salvo en un banco o una aseguradora, el destino de la caja y la deuda con sus vencimientos. No repite la tabla en prosa.>>
 
 ### Las partes y lo que paga el precio
 
@@ -94,7 +94,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ## 6. Fosos (Dorsey)
 
-<<Primero, en un párrafo, lo que un foso tendría que haber dejado en las cuentas: el nivel y la estabilidad del ROIC y del margen en la década, y frente a los competidores. Después cada fuente. Intangibles: qué haría un cliente si el precio subiera, y la prueba citada.>> [juicio: foso.intangibles=<<presente|ausente|no_lo_se>>; fuentes: <<ids>>]
+<<Primero, en un párrafo, lo que un foso tendría que haber dejado en las cuentas: el nivel y la estabilidad del ROIC y del margen en la década (en un banco, del ROTE; en una aseguradora, de la rentabilidad sobre el patrimonio y del margen técnico), y frente a los competidores. Después cada fuente. Intangibles: qué haría un cliente si el precio subiera, y la prueba citada.>> [juicio: foso.intangibles=<<presente|ausente|no_lo_se>>; fuentes: <<ids>>]
 
 <<Costes de cambio.>> [juicio: foso.costes_de_cambio=<<presente|ausente|no_lo_se>>; fuentes: <<ids>>]
 
@@ -178,7 +178,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ## 9. Señales de alerta contables
 
-<<Beneficio que no se convierte en caja, peso de la remuneración en acciones, ajustes «subyacentes», reexpresiones, años con identidades que no cuadran, salvedades o cambios de auditor, fondo de comercio pesado: cada una con su cifra del motor.>>
+<<Beneficio que no se convierte en caja (no en un banco ni en una aseguradora), peso de la remuneración en acciones, ajustes «subyacentes», reexpresiones, años con identidades que no cuadran, salvedades o cambios de auditor, fondo de comercio pesado: cada una con su cifra del motor.>>
 
 ## 10. Lo que no sé
 

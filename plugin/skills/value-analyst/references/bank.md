@@ -27,9 +27,9 @@ with `bank_check_pending`, which names what is missing. Four things must be ther
 - `customer_loans`, always from the page, net and without bonds, for the two closings of the last two years;
 - `net_interest_income` and `gross_income` of the two latest years (tagged, or recorded when the tag is missing);
 - `insurance_liabilities` of the latest year: tagged, recorded, or recorded as none with a page that shows it
-  (`--absent`).
+  (`valor printed-measure ... --absent`).
 
-With the four, the program applies its limits by itself. It answers `kind_not_ready` when loans are under 40 % of
+With the four, `valor metrics` applies the limits by itself. It answers `kind_not_ready` when loans are under 40 % of
 assets, when net interest is under half of gross income, or when insurance is above 3 % of assets. It answers
 `bank_with_insurer` when insurance is above 15 %. In both cases stop and tell Josemi: no option lifts them. Do not
 write that it is a bank this version analyses until `valor metrics` answers with figures.
@@ -141,6 +141,11 @@ Two figures can have the other sign:
 With a place unquantified, the sum of levies is a floor. `{{valor:printed.regulatory_charges:2025}}` writes «al menos»
 itself: do not type it before the reference.
 
+## Before the tables
+
+Record what «Recording» lists, two years, in the three groups it gives. It is done when `valor metrics <TICKER>` shows
+no gap in the latest year that a record could close.
+
 ## Where each figure is
 
 Section names change from bank to bank. Look here first:
@@ -202,7 +207,7 @@ has a reason. Do this:
   basis, and say it.
 - `bank_business_for_sale`: a business is for sale, and no income is set over an average balance. Say so.
 - `charge_place_unknown`: there is no efficiency without levies. Say which charge has no place.
-- `record_without_qualifier`: the record was made without `--perimeter`. Remove it and record it again.
+- `record_without_qualifier`: the record does not say its perimeter. Remove it and record it again with it.
 - `ltm_coupon_unknown`: there is no PER on the last twelve months. Use that of the fiscal year.
 
 And these marks on a figure that is there:

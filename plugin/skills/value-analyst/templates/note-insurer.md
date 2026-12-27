@@ -4,6 +4,7 @@ own heading, save the one of the summary, which says where it goes. None of the 
 The first mention in each section of the combined ratio carries, in its paragraph, how it treats reinsurance and whether
 it is discounted; that of the solvency ratio, whether it is of the group or of one company and whether the model is the
 standard or an internal one.
+In sections 4 and 6 the return is the return on equity, beside the underwriting margin: an insurer has no ROIC.
 No growth of a line of the accounts is measured from 2021 or before. The `fcf_bridge` and `compare` markers are deleted, and the rows that the general tables
 say are left out by rule are not looked for. If the run has no `old_standard` table, delete its marker. In «Último
 periodo» of the summary give the change of the insurance revenue and of the underwriting result, quoted from the

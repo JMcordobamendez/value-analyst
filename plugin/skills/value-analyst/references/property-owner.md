@@ -24,6 +24,23 @@ is left for the shareholder after keeping the rent, and whether each share has m
 
 EPRA puts its measures in one table with their pages; the bridges behind it are what you read.
 
+## Before the tables
+
+Before `valor report-tables`. Record with `valor printed-measure` as
+`references/printed-measures.md` says: `total_debt` first, then `fair_value_change`,
+`jv_result_in_operating_result` and `disposal_and_bargain_gains`, each with its effect or as `absent`, then
+the rest of the list of your reference. Close the two latest years. Go further back only for
+`diluted_shares`, from the oldest report that can be opened (five years back or more if possible), and
+for what the note argues with, such as the margin of the previous cycle. It is done when
+`valor metrics <TICKER>` shows no gap in the latest year that a record of this step (a printed measure, an
+override, a share count, an own cash) could close, and each item of your reference's list that the report
+prints is recorded for the two latest years. In the earlier of the two, a figure that needs a third year
+stays a gap, as do earlier gaps: `debt_cost` and `development_return` (means of two balances) and
+`diluted_shares_growth`. They are said, not closed. Each `warnings` of a record or of `valor metrics`
+about the FFO is read and settled before `valor report-tables`.
+
+A property company records `diluted_shares` of the latest year before `valor share-count` (`valor printed-measure`): its tagged accounts give no average of shares, and the count is checked against that figure.
+
 ## What the engine gives
 
 Tables `metrics_real_estate`, `ffo`, `printed_measures` and, where the company does not also develop, `price_discount`.

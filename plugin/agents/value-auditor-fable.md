@@ -186,12 +186,12 @@ PDF this company's annual report, and does the cited page print this amount as c
 apart from the money it holds for its clients? For the kind of company (`company_kind`): do the assets, the
 revenue and the profit by segment of the latest report show that the company is what
 `judgements.company_kind` says (`kind`, and `also`)? Name that kind in your question, in Spanish words
-(«propietaria de inmuebles», «promotora»). A figure a
+(«propietaria de inmuebles», «promotora», «banco», «aseguradora»). A figure a
 later filing restated is no mandatory question, but you may ask, among your ten, whether the note cites the
 report that restated it and what that report says.
 
 A group of printed measures (`printed_measures`) is one question for all the entries of
-`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value. The text of the pages each
+`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value; in a bank 1 is result, 2 credit, 3 capital and funding. The text of the pages each
 entry cites is in `sources/printed-measure-<id>.txt` (its `text_path`). Go through **every** measure of the
 group, and name in the text of your question, by its name (and its year in words), each one that fails: is
 the page of this company, consolidated, and of this year? does it print this figure under this name, in this

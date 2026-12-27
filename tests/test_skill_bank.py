@@ -36,13 +36,16 @@ def test_the_guide_is_read_where_the_bank_is_named():
 
 
 def test_the_other_steps_say_what_a_bank_changes():
-    assert "A European lender is the exception" in flat(
-        SKILL / "SKILL.md", "1. **Resolve the company.**", "2. **Fetch twelve years.**")
-    assert "**A bank, before `valor report-tables`.**" in flat(
+    assert ("bank or insurance elements answers `out_of_scope` until it is named: do not stop there, step 2 "
+            "says how to name it") in flat(SKILL / "SKILL.md", "1. **Resolve the company.**",
+                                           "2. **Fetch twelve years.**")
+    assert "For a property company, a bank or an insurer, read first «Before the tables»" in flat(
         SKILL / "SKILL.md", "3. **Resolve the gaps.**", "4. **Classify")
-    assert "For a property company or a bank pass neither" in flat(
+    assert ("It is done when `valor metrics <TICKER>` shows no gap in the latest year that a record could "
+            "close.") in flat(GUIDE, "## Before the tables", "## Where each figure is")
+    assert "For a property company, a bank or an insurer pass neither" in flat(
         SKILL / "SKILL.md", "4. **Classify", "5. **The figures.**")
-    assert "A bank is not compared yet" in flat(
+    assert "A bank, an insurer and a property company are not compared yet" in flat(
         SKILL / "SKILL.md", "5. **The figures.**", "6. **The qualitative part.**")
     assert "`banca.provisiones`" in flat(SKILL / "references" / "research.md")
     assert "`references/bank.md`" in flat(SKILL / "references" / "printed-measures.md")
@@ -100,7 +103,7 @@ def test_each_auditor_has_the_four_theses_of_a_bank():
               "Growth was bought with cheap loans, concentration or a purchase.", "the CET1 transitional")
     for path in AUDITORS:
         said = flat(path)
-        assert "its `kind` is `bank`, `property_owner` or" in said, path.name
+        assert "its `kind` is `bank`, `property_owner`, `developer` or `insurer`" in said, path.name
         for words in theses:
             assert words in said, (path.name, words)
 

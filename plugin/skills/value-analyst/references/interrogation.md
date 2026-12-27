@@ -81,7 +81,7 @@ competitor's count names the competitor, so that a reader of section 11 knows wh
 A kind set by hand (`judgements.company_kind`) is one question, `"mandatory": {"kind": "company_kind", "id":
 1}`, asked by auditor C. The printed measures are asked by group: `judgements.printed_measures` gives each
 entry its `group`, and the question is `"mandatory": {"kind": "printed_measures", "id": <group>}`: 1 debt, 2
-result, 3 value, for the groups that hold a measure, asked by auditor A, B and C in that order. What the
+result, 3 value (in a bank: 1 result, 2 credit, 3 capital and funding), for the groups that hold a measure, asked by auditor A, B and C in that order. What the
 auditor checks in each is in its agent file: add nothing to it. `valor audit-return` writes in these two
 what was asked (`asked`, and for a group `listed`, a line for each measure): copy `mandatory` from
 `evidence/` as it is, or `valor interrogation` answers `mandatory_unasked`. The pages of an entry are in

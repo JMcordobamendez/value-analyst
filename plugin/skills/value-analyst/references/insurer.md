@@ -5,6 +5,23 @@ and the claims are paid later, some of them years later. You are judging four th
 money, whether the provisions for past claims hold, where the policyholders' money is, and how much of the capital can
 reach the shareholder.
 
+## Step 2: naming it
+
+Read in the latest annual report what the company insures and by which model it measures its contracts. A non-life
+insurer under the premium allocation approach is answered `valor fetch <LEI> --kind insurer --kind-reason "…"`, the
+reason in Spanish. A reinsurer, or one
+that also writes life, is `--kind reinsurer` or `--kind composite`, which answer `kind_not_ready`: tell Josemi and stop.
+A group that only has a small insurance arm of its own is not an insurer: `--kind general`, with its reason.
+`kind_refused` with `insurer_with_bank` is a bank too: say why and stop. `no_ifrs17_report` is a company with no report
+on the present standard: stop and say so.
+
+## Before the tables
+
+First record with `valor printed-measure` what «Measures to record» marks as needed. Until the lines of its check are
+answered `valor report-tables` answers `insurer_check_pending` with what is missing. With them recorded it may still
+refuse the company: `kind_refused` with `insurer_mixed` (insurance is under half of its liabilities) or `kind_not_ready`
+(under 90 % of them are under the premium allocation approach). Then say why and stop.
+
 ## What not to use here
 
 - **Free cash flow, EV, EV/EBIT, ROCE, ROIC, net debt, interest cover and the current ratio**: the engine refuses them.

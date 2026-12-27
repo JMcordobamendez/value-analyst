@@ -268,7 +268,7 @@ that it adds is `--effect lowers`.
 
 ## Shared by banks and insurers
 
-An insurer is not analysed yet. The six shared measures are already in the catalogue. For a bank, each of
+Six measures are of both. For a bank, each of
 the six needs `--perimeter group`: the parent company's own figure is refused. For an insurer, none of the six
 takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
 
@@ -358,7 +358,7 @@ when it cannot be told. The page of an `--unquantified` needs a `--quote` of its
   a net refund is recorded with `--negative` (with no part typed `-`, every part is taken as a refund). Without it a sum
   below zero is refused, and a sum of nothing always is.
 - `loan_impairment` is the charge of the year. A net release is recorded with `--negative`. A P&L often prints its charges
-  in parentheses: there the figure is typed with a plus, `--value=+312500` or `--part=+312500@93:thousands`, which says it is a
+  in parentheses: there the figure is typed with a plus, `--value=+4200` or `--part=+4200@93:thousands`, which says it is a
   charge. A figure printed with a minus takes no `+`. A record of the other sign than the tagged figure is a conflict:
   neither is used, so a tag with its sign wrong cannot be set right by a record.
 - `--unquantified` is of a charge, never of a refund with no amount: a refund with none is told in `--reason` and the note.

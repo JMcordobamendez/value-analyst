@@ -14165,8 +14165,8 @@ note = "the exit code of ambiguous is not the engine's"
 [[mutation]]
 task = "p4-13"
 file = "plugin/skills/value-analyst/SKILL.md"
-old = '`out_of_scope` (exit code 3)'
-new = '`out_of_scope` (exit code 9)'
+old = '`out_of_scope` (exit code 3), stop and say why'
+new = '`out_of_scope` (exit code 9), stop and say why'
 tests = ["tests/test_skill_contract.py"]
 note = "the exit code of out_of_scope is not the engine's"
 
@@ -35695,11 +35695,11 @@ note = "the workflow sends a property company to a comparison the engine refuses
 
 [[mutation]]
 task = "re-8"
-file = "plugin/skills/value-analyst/SKILL.md"
+file = "plugin/skills/value-analyst/references/property-owner.md"
 old = '''a figure that needs a third year
-     stays a gap'''
+stays a gap'''
 new = '''a figure that needs a third year
-     is closed'''
+is closed'''
 tests = ["tests/test_skill_real_estate.py"]
 note = "step 3 cannot be finished without a third year"
 
@@ -36151,9 +36151,9 @@ note = "the skill imports a property company with no ESEF report"
 
 [[mutation]]
 task = "re-10"
-file = "plugin/skills/value-analyst/SKILL.md"
-old = '''**A property company records `diluted_shares` of the latest year before `valor share-count`**'''
-new = '''**A property company records `diluted_shares` of the latest year**'''
+file = "plugin/skills/value-analyst/references/property-owner.md"
+old = '''A property company records `diluted_shares` of the latest year before `valor share-count`'''
+new = '''A property company records `diluted_shares` of the latest year'''
 tests = ["tests/test_skill_real_estate.py"]
 note = "the skill does not order the diluted shares and the count"
 
@@ -55153,9 +55153,9 @@ note = 'the skill no longer sends the session to the guide of a bank'
 
 [[mutation]]
 task = "bank-11"
-file = "plugin/skills/value-analyst/SKILL.md"
-old = '''- **A bank, before `valor report-tables`.**'''
-new = '''- **Before the tables.**'''
+file = "plugin/skills/value-analyst/references/bank.md"
+old = '''no gap in the latest year that a record could close.'''
+new = '''no gap.'''
 tests = ["tests/test_skill_bank.py"]
 note = 'step 3 no longer asks a bank for its records'
 
@@ -55245,8 +55245,8 @@ note = 'the auditor fable loses a thesis against a bank'
 [[mutation]]
 task = "bank-13"
 file = "plugin/agents/value-auditor-sonnet.md"
-old = '''its `kind` is `bank`, `property_owner` or'''
-new = '''its `kind` is `property_owner` or'''
+old = '''its `kind` is `bank`, `property_owner`,'''
+new = '''its `kind` is `property_owner`,'''
 tests = ["tests/test_skill_bank.py"]
 note = 'the auditor skips the theses when the run is of a bank'
 
@@ -55316,7 +55316,7 @@ note = "the refusal before the kind is named does not end the run"
 
 [[mutation]]
 task = "ins-15"
-file = "plugin/skills/value-analyst/SKILL.md"
+file = "plugin/skills/value-analyst/references/insurer.md"
 old = "`insurer_mixed` (insurance is under half of its liabilities)"
 new = "a refusal (insurance is under half of its liabilities)"
 tests = ["tests/test_skill_insurer.py::test_step_two_confirms_the_kind_and_step_three_records_first"]
@@ -55341,7 +55341,7 @@ note = "the four parts of section 4 (H)"
 [[mutation]]
 task = "ins-15"
 file = "plugin/skills/value-analyst/SKILL.md"
-old = "ESEF report and European non-life insurers with an ESEF report included,"
-new = "ESEF report included,"
+old = '''European non-life insurers with an ESEF report included.'''
+new = '''ESEF report included.'''
 tests = ["tests/test_skill_insurer.py::test_the_description_covers_non_life_insurers[path0]"]
 note = "the description covers insurers (H)"
