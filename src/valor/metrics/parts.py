@@ -298,11 +298,14 @@ def _joined(rows: list[dict], values: Sequence[Val], books: Sequence[Val]) -> li
 # ---- the block -------------------------------------------------------------------------------
 
 
-def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping[str, Grid], fx: FxBook,
-            currency: str, signs: Mapping[str, str] = MappingProxyType({})) -> dict[str, Any] | None:
+def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping[str, Grid | None],
+            fx: FxBook, currency: str, signs: Mapping[str, str] = MappingProxyType({}), *,
+            financial: bool = False) -> dict[str, Any] | None:
     """The block of year ``y``, or ``None`` when no part has a value from outside. A part recorded at book
     enters nothing: it stays in the rest, with its debt and its profit if it is a subsidiary. ``signs``: the
-    tagged lines of the year's balance sheet (``stakes.balance_signs``)."""
+    tagged lines of the year's balance sheet (``stakes.balance_signs``). A subsidiary with no grid is a bank
+    or an insurer, and ``financial`` says the company is one: none of its figures is read, and every figure
+    that would hold one is a gap."""
     year = [e for e in entries if e["fiscal_year"] == y]
     valued = [e for e in year if not e["own"] and e["method"] in VALUED]
     if not valued:
@@ -319,10 +322,14 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
     inside_leases = ZERO  # what the subsidiaries tag or record as theirs
     theirs_unprinted = []  # the subsidiaries whose own leases count as zero, with the line that holds them
     values, books, rows = [], [], []
+    closed = "parts_of_financial_company" if financial else None
     for entry in valued:
         amounts = entry["amounts"]
         value = _converted("part_value", entry, currency, end, fx)
-        if entry["held"] == "consolidated":
+        if entry["held"] == "consolidated" and subs[entry["from_company"]] is None:
+            book = _of_subsidiary(missing("part_book", "part_of_financial"), entry["name"])
+            closed = closed or book.reason
+        elif entry["held"] == "consolidated":
             sub = subs[entry["from_company"]]
             share = _read("part_share", Decimal(amounts["share"]))
             sub_equity, sub_total = _equity(sub, y)
@@ -358,7 +365,8 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             debt = missing("part_debt_outside", "part_leases_below_subsidiaries")
 
     debt = _without_the_stakes(debt, g, y, valued, books,
-                              [subs[e["from_company"]] for e in valued if e["held"] == "consolidated"])
+                              [found for e in valued if e["held"] == "consolidated"
+                               and (found := subs[e["from_company"]]) is not None])
     parts_value, parts_book = _sum("parts_value", values), _sum("parts_book", books)
     cap = (missing("parts_cap", "part_own_value_missing") if own is None
            else _converted("parts_cap", own, currency, end, fx))
@@ -396,11 +404,19 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
                "paid": paid, "book_rest": book_rest, "profit": profit,
                "times": calc("parts_times", _times, paid, profit), "sum": total,
                "discount": _discount(cap, total, book_rest)}
+    adjusted, price = _adjusted(own, consolidated), None if own is None else own["amounts"].get("price")
+    if closed is not None:
+        # what was recorded from outside stays; a company that is one itself gives not even that
+        recorded = () if financial else ("parts_value", "cap")
+        figures = {name: value if name in recorded else missing(value.name, closed)
+                   for name, value in figures.items()}
+        small, at_most, adjusted = False, None, None
+        price = None if financial else price
     return {"fiscal_year": y, "date": end.isoformat(), "currency": currency,
             "parts": _joined(rows, values, books),
             "rows": {name: value.as_dict() for name, value in figures.items()},
             "shows_discount": small, "equity_from_total": from_total and equity.value is not None,
-            "adjusted": _adjusted(own, consolidated),
+            "adjusted": adjusted,
             "by_method": _by_method(valued, values, parts_value),
             "other_class_share": (format(other / parts_value.value, "f")
                                   if other and parts_value.value else None),
@@ -408,7 +424,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             "other_class_parts": ([e["name"] for e, v in zip(valued, values, strict=True)
                                    if e.get("other_class") and v.value is not None]
                                   if parts_value.value is None else []),
-            "own_price": None if own is None else own["amounts"].get("price"),
+            "own_price": price,
             "own_currency": None if own is None else own["currency"],
             "own_other_class": bool(own and own.get("other_class")),
             "outside": [e["name"] for e in consolidated],
