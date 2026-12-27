@@ -1,13 +1,17 @@
 """Whether a candidate is a bank this version answers (spec of banks, A): what ``cli.KIND_CHECKS`` asks
 before any figure is computed. A figure that is not there is named as missing: never taken as zero, never as
-passed. Figures that do not fit together (a wrong scale, a wrong line) are named too, to be looked at."""
+passed. Figures that do not fit together (a wrong scale, a wrong line) are named too, to be looked at: a real
+bank can have them, so a person may say they were looked at, and that lifts those figures and no others."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from valor.calc import Grid, Val
-from valor.metrics.bank import NO_TAG_GAP, figure, tag
+from valor.metrics.bank import CONFLICT_GAP, NO_TAG_GAP, SIGN_GAP, figure, tag
 from valor.reasons import explain
 
 LOANS_SHARE = Decimal("0.40")  # of total assets
@@ -20,6 +24,7 @@ INTEREST_OVER_GROSS = Decimal(2)  # the margin of interest is most of the gross 
 CLOSE_TO_CLOSE = Decimal(5)  # no bank grows or shrinks its loans or its assets five times in a year
 GROSS_ON_ASSETS = (Decimal("0.002"), Decimal("0.20"))  # banks earn a few per cent of their assets a year
 # loans are never more than the assets: no constant is needed for that one
+UNITS = Decimal(1000)  # a figure still within what it may be after times a thousand may be in another scale
 ROUNDING = Decimal("0.005")  # a record this close to the tag says the same, rounded (the spec's tolerance)
 NOT_READY_CODE = "kind_not_ready"
 INSURER_CODE = "bank_with_insurer"
@@ -71,38 +76,95 @@ def _millions(value: Decimal) -> str:
     return f"{value / 1_000_000:,.1f}".replace(",", " ").replace(".", ",") + " millones"
 
 
-def _unfit(first: str, one: Decimal, second: str, other: Decimal) -> str:
-    return (f"{first} ({_millions(one)}) y {second} ({_millions(other)}) no encajan: mira la escala y la "
-            "línea de los dos y corrige el que esté mal")
+@dataclass(frozen=True)
+class Look:
+    """One limit passed by the figures of a year: asked to be looked at, until a person says it was."""
+
+    limit: str
+    year: int
+    figures: tuple[tuple[str, str], ...]  # (measure@year, amount): a figure that changes is asked again
+    what: str  # the figures in words, for the report
+    said: str  # what is asked
+
+    def key(self) -> tuple[str, int, tuple[tuple[str, str], ...]]:
+        return self.limit, self.year, self.figures
+
+    def as_item(self) -> dict[str, Any]:
+        return {"limit": self.limit, "year": self.year, "figures": dict(self.figures), "what": self.what}
 
 
-def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[str]:
-    """The pairs of figures that do not fit together, as Spanish phrases."""
+def _key(item: Mapping[str, Any]) -> tuple[str, int, tuple[tuple[str, str], ...]]:
+    return item["limit"], item["year"], tuple(sorted(item["figures"].items()))
+
+
+def still_holds(g: Grid, looked: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Of what was looked at, what is still so: an entry whose figures all changed says nothing."""
+    held = {look.key() for look in looks(g)}
+    out = [{**entry, "items": [i for i in entry["items"] if _key(i) in held]} for entry in looked]
+    return [entry for entry in out if entry["items"]]
+
+
+ANSWER = ("si está bien así, dilo con tus palabras: `valor fetch` con --kind bank, --kind-reason y "
+          "--checked")
+
+
+def _look(limit: str, year: int, parts: list[tuple[str, str, int, Decimal]], said: str | None = None) -> Look:
+    """``parts`` are (words, measure, year, amount); ``said`` is what is asked, when not that two figures do
+    not fit."""
+    what = " y ".join(f"{words} de {y} ({_millions(amount)})" for words, _, y, amount in parts)
+    if said is None:
+        said = f"{what} no encajan: mira la escala y la línea y corrige lo que esté mal"
+    figures = tuple(sorted((f"{measure}@{y}", f"{amount.normalize():f}") for _, measure, y, amount in parts))
+    return Look(limit, year, figures, what, f"{said}; {ANSWER}")
+
+
+LOANS = "los préstamos a clientes"
+ASSETS = "el activo total"
+INTEREST = "el margen de intereses"
+GROSS = "el margen bruto"
+INSURANCE = "los pasivos por seguros"
+
+
+def _does_not_fit(g: Grid, values: dict[tuple[str, int], Decimal]) -> list[Look]:
+    """What passes a limit: two figures that do not fit, a figure that may be in another scale, a negative
+    margin of interest."""
     closes, out = g.years[-3:], []
     loans = {y: values.get(("customer_loans", y)) for y in closes}
     if len(closes) == 3:
         loans[closes[0]] = figure(g, "customer_loans", closes[0]).value
     assets = {y: g.v("total_assets", y).value for y in closes[-2:]}
-    for name, held in (("los préstamos a clientes", loans), ("el activo total", assets)):
+    for limit, words, measure, held in (("close_to_close_loans", LOANS, "customer_loans", loans),
+                                        ("close_to_close_assets", ASSETS, "total_assets", assets)):
         for before, after in zip(list(held), list(held)[1:], strict=False):
             one, other = held[before], held[after]
             if one is None or other is None:
                 continue
             if max(one, other) > CLOSE_TO_CLOSE * min(one, other):
-                out.append(_unfit(f"{name} de {before}", one, f"{name} de {after}", other))
+                pair = [(words, measure, before, one), (words, measure, after, other)]
+                out.append(_look(limit, after, pair))
     for y, total in assets.items():
         if total is None or total <= 0:
             continue
-        lent, interest, gross = (values.get((m, y)) for m in ("customer_loans", "net_interest_income",
-                                                              "gross_income"))
+        lent, interest, gross = (values[m, y] for m in ("customer_loans", "net_interest_income",
+                                                        "gross_income"))
+        of_loans = (LOANS, "customer_loans", y, lent)
+        of_interest = (INTEREST, "net_interest_income", y, interest)
+        of_gross, of_assets = (GROSS, "gross_income", y, gross), (ASSETS, "total_assets", y, total)
         if lent > total:
-            out.append(_unfit(f"los préstamos a clientes de {y}", lent, f"el activo total de {y}", total))
+            out.append(_look("loans_over_assets", y, [of_loans, of_assets]))
+        if 0 < lent * UNITS <= total:
+            out.append(_look("loans_scale", y, [of_loans, of_assets]))
+        if interest < 0:
+            out.append(_look("negative_interest", y, [of_interest],
+                             f"{INTEREST} de {y} es negativo: mira su signo y, si está mal, anótalo "
+                             f"({RECORD.format(measure='net_interest_income')})"))
         if gross > 0:
             if interest > INTEREST_OVER_GROSS * gross:
-                out.append(_unfit(f"el margen de intereses de {y}", interest, f"el margen bruto de {y}",
-                                  gross))
+                out.append(_look("interest_over_gross", y, [of_interest, of_gross]))
+            if 0 < interest * UNITS <= INTEREST_OVER_GROSS * gross:
+                out.append(_look("interest_scale", y, [of_interest, of_gross]))
             if not GROSS_ON_ASSETS[0] * total <= gross <= GROSS_ON_ASSETS[1] * total:
-                out.append(_unfit(f"el margen bruto de {y}", gross, f"el activo total de {y}", total))
+                out.append(_look("gross_on_assets", y, [of_gross, of_assets]))
     return out
 
 
@@ -126,10 +188,10 @@ def _asked(measure: str, value: Val, year: int) -> str:
     return f"{what} ({RECORD.format(measure=measure)}, {where}{said})"
 
 
-def check(g: Grid) -> list[str]:
-    """What is missing, as Spanish phrases; empty when the company is a bank. Raises ``Refused``."""
+def _asks(g: Grid) -> tuple[list[str], dict[str, Any]]:
+    """What is still missing, as Spanish phrases, and the figures read."""
     if len(g.years) < 2 or g.years[-1] - g.years[-2] != 1:
-        return [TWO_YEARS_MISSING]
+        return [TWO_YEARS_MISSING], {}
     before, last = g.years[-2], g.years[-1]
     wanted = [("customer_loans", before), ("customer_loans", last), ("net_interest_income", before),
               ("net_interest_income", last), ("gross_income", before), ("gross_income", last),
@@ -140,14 +202,43 @@ def check(g: Grid) -> list[str]:
     assets = g.v("total_assets", last).value
     if assets is None or assets <= 0:
         missing.append(TOTAL_ASSETS_MISSING.format(year=last))
+    insurance = found["insurance_liabilities", last]
+    contradicted = tag(g, "insurance_liabilities", last).reason or ""
+    if insurance.value == 0 and contradicted.startswith((CONFLICT_GAP, SIGN_GAP)):
+        missing.append(f"los pasivos por seguros de {last}: un «no los hay» no vale, porque "
+                       f"{explain(contradicted)}; anota la cifra del balance "
+                       f"({RECORD.format(measure='insurance_liabilities')})")
+    return missing, {"found": found, "values": values, "assets": assets}
+
+
+def _all_looks(g: Grid, read: Mapping[str, Any]) -> list[Look]:
+    last, assets = g.years[-1], read["assets"]
+    out = _does_not_fit(g, read["values"])
+    liabilities = read["values"]["insurance_liabilities", last]
+    if (tag(g, "insurance_liabilities", last).value is None
+            and g.recorded("insurance_liabilities", last) is not None and 0 < liabilities * UNITS <= assets):
+        out.append(_look("insurance_scale", last, [(INSURANCE, "insurance_liabilities", last, liabilities),
+                                                   (ASSETS, "total_assets", last, assets)]))
+    return out
+
+
+def looks(g: Grid) -> list[Look]:
+    """Every limit the figures pass, looked at or not; none while a figure is still missing."""
+    missing, read = _asks(g)
+    return [] if missing else _all_looks(g, read)
+
+
+def check(g: Grid, looked: Iterable[Mapping[str, Any]] = ()) -> list[str]:
+    """What is missing, as Spanish phrases; empty when the company is a bank. ``looked`` is what a person said
+    was looked at (``Look.as_item`` under ``items``). Raises ``Refused``."""
+    missing, read = _asks(g)
     if missing:
         return missing
-    negative = [y for y in (before, last) if values["net_interest_income", y] < 0]
-    if negative:
-        return [f"el margen de intereses de {y} es negativo: mira su signo y, si está mal, anótalo "
-                f"({RECORD.format(measure='net_interest_income')})" for y in negative]
-    if unfit := _does_not_fit(g, values):
+    lifted = {_key(item) for entry in looked for item in entry["items"]}
+    if unfit := [look.said for look in _all_looks(g, read) if look.key() not in lifted]:
         return unfit
+    before, last = g.years[-2], g.years[-1]
+    found, values, assets = read["found"], read["values"], read["assets"]
     liabilities, both = _insurance(g, last, found["insurance_liabilities", last])
     insurance = liabilities / assets
     if insurance > INSURANCE_NEVER:

@@ -627,17 +627,58 @@ KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = kinds.KIND_CHE
 
 def _check_bank(ctx: Context, company: Company) -> list[str]:
     """What a candidate bank still has to answer: the four figures and the two closings (``valor.bank``)."""
-    detail = company.detail or {}
-    g = Grid(_facts(ctx, company), detail.get("basis_events", ()),
-             kind=replace(kind_in(company), kind=kinds.BANK, candidate=None),
-             printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
     try:
-        return bank.check(g)
+        return bank.check(_bank_grid(ctx, company), _looked_at(company))
     except bank.Refused as exc:
         raise CliError(exc.code, str(exc)) from exc
 
 
 KIND_CHECKS[kinds.BANK] = _check_bank
+
+
+def _bank_grid(ctx: Context, company: Company) -> Grid:
+    """The figures of a candidate bank, read as a bank's."""
+    detail = company.detail or {}
+    return Grid(_facts(ctx, company), detail.get("basis_events", ()),
+                kind=replace(kind_in(company), kind=kinds.BANK, candidate=None),
+                printed=detail.get("printed_measures"), raw=equity.grid_raw(detail))
+
+
+def _looked_at(company: Company) -> list[dict[str, Any]]:
+    """What a person said was looked at (``fetch --checked``), kept with their answer of the kind."""
+    return (kind_in(company).set_by_hand or {}).get("looked_at", [])
+
+
+CHECKED_WORDS = 5  # fewer say nothing of what was looked at
+
+
+def _checked_words(args: argparse.Namespace) -> str | None:
+    """The words of ``--checked``, refused before anything is read when they say too little."""
+    if args.checked is None:
+        return None
+    if args.kind != kinds.BANK:
+        raise CliError("usage", "--checked goes with --kind bank: it is said of the figures of its check")
+    words = " ".join(args.checked.split())
+    if len(words.split()) < CHECKED_WORDS:
+        raise CliError("usage", f"--checked says what was looked at and why it is right, in at least "
+                                f"{CHECKED_WORDS} words")
+    return words
+
+
+def _look_at(ctx: Context, company_id: str, words: str) -> list[str]:
+    """Store that a person looked at what the check of the bank asks now, and nothing else; what it was."""
+    company = _analysable(ctx, company_id)
+    items = [look.as_item() for look in bank.looks(_bank_grid(ctx, company))]
+    held = bank.still_holds(_bank_grid(ctx, company), _looked_at(company))
+    items = [item for item in items if not any(item in entry["items"] for entry in held)]
+    if items:
+        stored = ctx.store.company(company_id)
+        kind = kind_in(stored)
+        entry = {"reason": words, "at": date.today().isoformat(), "items": items}
+        answer = {**kind.set_by_hand, "looked_at": [*held, entry]}
+        ctx.store.upsert_company(replace(stored, detail={
+            **stored.detail, "kind": replace(kind, set_by_hand=answer).as_dict()}))
+    return [item["what"] for item in items]
 
 
 def _answered(ctx: Context, company: Company) -> Company:
@@ -651,6 +692,9 @@ def _answered(ctx: Context, company: Company) -> Company:
     missing = None if check is None else check(ctx, company)  # no check: it cannot be accepted
     if missing is None or missing:
         raise CliError(kinds.spec(waiting).pending_code, kind_pending_sentence(waiting, missing or ()))
+    if waiting == kinds.BANK and _looked_at(company):  # only what is still so is said
+        held = bank.still_holds(_bank_grid(ctx, company), _looked_at(company))
+        kind = replace(kind, set_by_hand={**kind.set_by_hand, "looked_at": held})
     accepted = replace(kind, kind=waiting, candidate=None).as_dict()
     return replace(company, detail={**(company.detail or {}), "kind": accepted})
 
@@ -760,7 +804,8 @@ def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
     _emit({"query": args.query, "ambiguous": total > 1, "candidates": rows, "total": total, **out})
 
 
-ESEF_ONLY = ("--sec", "--primary", "--isin", "--ticker", "--kind", "--also", "--kind-reason")
+ESEF_ONLY = ("--sec", "--primary", "--isin", "--ticker", "--kind", "--also", "--kind-reason",
+             "--checked")
 
 
 def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, Any]:
@@ -840,6 +885,8 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
         ctx.store.upsert_company(replace(company, detail={**(company.detail or {}), "sources": link}))
         out["cross_check"] = {**link, "fetch": {"company_id": sec.company_id,
                                                 "fiscal_years": sec.fiscal_years, "notes": sec.notes}}
+    if words := _checked_words(args):
+        out["looked_at"] = _look_at(ctx, report.company_id, words)
     return out
 
 
@@ -875,6 +922,7 @@ def _pdf_after_fetch(ctx: Context):
 def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
     code = args.company.strip().upper()
     realestate.choose(args.kind, args.also, args.kind_reason)  # a bad answer asks nothing of the network
+    _checked_words(args)
     if is_isin(code) or is_lei(code):
         _emit(_fetch_esef(ctx, args, code))
         return
@@ -2786,6 +2834,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--also", help="ESEF only, with --kind: the second business (property_owner, developer "
                                   "or none)")
     s.add_argument("--kind-reason", help="ESEF only, with --kind: why (a judgement, kept by later fetches)")
+    s.add_argument("--checked", help="ESEF only, with --kind bank: what was looked at of the figures its "
+                                     "check asks about, and why they are right")
     s.set_defaults(func=cmd_fetch)
     s = sub.add_parser("accounts", help="the stored chart of accounts, line items x years")
     s.add_argument("company")

@@ -225,7 +225,12 @@ The check of a candidate asks for a look, and computes nothing, when two figures
 assets at a close; a margin of interest over twice the gross margin; loans or total assets that change more than five
 times from one close to the next; a gross margin under 0.2 % or over 20 % of the assets. It names the two figures:
 read both on their pages, the scale first, and record again the one that is wrong. A negative margin of interest is
-looked at too: check its sign. A record of the insurance liabilities does not beat a tag it does not round to (0.5 %):
+looked at too: check its sign. A figure a thousand times smaller than what it may be is asked too: loans or a margin
+of interest, and insurance liabilities recorded with no tag under 0.1 % of the assets. A real bank can pass a limit:
+when the figures are read again and are right, Josemi may say so with `valor fetch` `--kind bank --kind-reason`
+`--checked "<what was looked at>"`, at least five words. It lifts those figures and no others, a figure that changes
+is asked again, the report says «comprobado a mano», and it never lifts a refusal by kind. Two insurance tags that
+contradict each other take no «there are none»: record the figure. A record of the insurance liabilities does not beat a tag it does not round to (0.5 %):
 the larger of the two counts, so where the tag is the wrong one, say so to Josemi.
 
 What each means and where it is printed is in `references/bank.md`. Every one of them takes

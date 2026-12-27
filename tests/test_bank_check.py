@@ -8,7 +8,7 @@ import pytest
 from bank_support import YEARS, bank_grid, lines, record, records, tagged
 from metric_support import C
 
-from valor import bank
+from valor import bank, banktags
 
 
 def test_the_four_inputs_make_a_bank():
@@ -177,13 +177,20 @@ def test_a_negative_tag_of_insurance_is_a_gap(name):
 
 # ---- figures that do not fit together ----------
 
-def looked(*, raw=None, loans=None, assets=None):
+def grid(*, raw=None, loans=None, assets=None, raw_gross=None):
     entries = [e for e in records() if not (loans and e["measure"] == "customer_loans"
                                             and e["fiscal_year"] in loans)]
     entries += [record("customer_loans", y, thousands=v) for y, v in (loans or {}).items()]
     entries.append(record("insurance_liabilities", 2025, absent=True))
     changed = {} if assets is None else {"total_assets": [D(v) * 1000 for v in assets]}
-    return bank.check(bank_grid(entries=entries, raw=tagged(**(raw or {})), chart_lines=lines(**changed)))
+    raw = dict(raw or {})
+    if raw_gross is not None:
+        raw.setdefault("GrossProfit", (None, raw_gross, raw_gross))
+    return bank_grid(entries=entries, raw=tagged(**raw), chart_lines=lines(**changed))
+
+
+def looked(**changes):
+    return bank.check(grid(**changes))
 
 
 @pytest.mark.parametrize(("changes", "both"), [
@@ -279,3 +286,127 @@ def test_a_negative_interest_margin_asks_for_its_sign():
     said = looked(raw={"InterestRevenueExpense": (None, 2_278_408, -2_237_092)})
     assert len(said) == 1 and "margen de intereses de 2025 es negativo" in said[0], said
     assert "signo" in said[0]
+
+
+# ---- the second review: every limit, one case at each side ----------
+
+def asked(**changes):
+    """The limits that ask for a look, as their identifiers."""
+    return {(look.limit, look.year) for look in bank.looks(grid(**changes))}
+
+
+@pytest.mark.parametrize(("interest", "fits"), [(5_802_956, True), (5_802_957, False)])
+def test_each_side_of_twice_the_gross_margin(interest, fits):
+    got = asked(raw={"InterestRevenueExpense": (None, 2_278_408, interest)},
+                raw_gross=2_901_478)
+    assert (("interest_over_gross", 2025) not in got) is fits, got
+
+
+@pytest.mark.parametrize(("before", "fits"), [(16_135_175, True), (16_135_174, False),
+                                              (403_379_370, True), (403_379_371, False)])
+def test_each_side_of_five_times_from_close_to_close(before, fits):
+    got = asked(loans={2024: before})
+    assert (("close_to_close_loans", 2025) not in got) is fits, got
+
+
+@pytest.mark.parametrize(("assets", "fits"), [(26_203_779, True), (26_203_778, False)])
+def test_each_side_of_five_times_for_the_assets(assets, fits):
+    got = asked(assets=(113_011_600, assets, 131_018_892), loans={2024: 77_060_329, 2025: 20_000_000})
+    assert (("close_to_close_assets", 2025) not in got) is fits, got
+
+
+@pytest.mark.parametrize(("gross", "fits"), [(262_038, True), (262_037, False),
+                                             (26_203_778, True), (26_203_779, False)])
+def test_each_side_of_the_gross_margin_on_the_assets(gross, fits):
+    got = asked(raw={"GrossProfit": (None, 2_901_478, gross),
+                     "InterestRevenueExpense": (None, 2_278_408, 200_000)})
+    assert (("gross_on_assets", 2025) not in got) is fits, got
+
+
+@pytest.mark.parametrize(("recorded", "said"), [(26_130_000, False), (26_131_000, True),
+                                                (25_870_000, False), (25_869_000, True)])
+def test_each_side_of_the_tolerance_of_half_a_per_cent(recorded, said):
+    with pytest.raises(bank.Refused) as refused:
+        bank.check(insured(26_000_000, thousands=recorded))
+    assert ("se toma la mayor" in str(refused.value)) is said, refused.value
+
+
+# ---- figures divided by a thousand ----------
+
+@pytest.mark.parametrize(("changes", "limit"), [
+    (dict(loans={2023: 74_199, 2024: 77_060, 2025: 80_675}), "loans_scale"),
+    (dict(raw={"InterestRevenueExpense": (None, 2_278, 2_237)}), "interest_scale")],
+    ids=["loans", "interest"])
+def test_a_figure_divided_by_a_thousand_is_looked_at_and_not_refused(changes, limit):
+    said = looked(**changes)
+    assert said and all("no encajan" in s for s in said), said
+    assert (limit, 2025) in asked(**changes)
+
+
+@pytest.mark.parametrize(("thousands", "asks"), [(131_018, True), (131_019, False)])
+def test_a_small_record_of_insurance_with_no_tag_is_looked_at(thousands, asks):
+    g = bank_grid(entries=[*records(), record("insurance_liabilities", 2025, thousands=thousands)])
+    said = bank.check(g)
+    assert bool(said) is asks, said
+    if asks:
+        assert "seguros" in said[0] and "no encajan" in said[0], said
+
+
+@pytest.mark.parametrize("answer", [{"absent": True}, {"thousands": 0}], ids=["absent", "zero"])
+@pytest.mark.parametrize("figures", [("conflict", None), (None, "conflict"), (-26_000_000, None)],
+                         ids=["conflict-one", "conflict-other", "negative"])
+def test_an_absent_does_not_pass_over_insurance_tags_that_contradict(answer, figures):
+    names = ("InsuranceContractsThatAreLiabilities", "InsuranceContractsIssuedThatAreLiabilities")
+    raw = tagged(**{name: (None, None, value) for name, value in zip(names, figures, strict=True)
+                    if value not in (None, "conflict")})
+    for name, value in zip(names, figures, strict=True):
+        if value == "conflict":
+            raw.setdefault("2025", {})[name] = banktags.CONFLICT
+    g = bank_grid(entries=[*records(), record("insurance_liabilities", 2025, **answer)], raw=raw)
+    (said,) = bank.check(g)
+    assert said.startswith("los pasivos por seguros de 2025") and "no vale" in said, said
+
+
+# ---- what a person looked at ----------
+
+def checked(g):
+    """The entry ``fetch --checked`` stores for what the check asks of ``g``."""
+    return [{"reason": "seen", "at": "2026-12-27", "items": [look.as_item() for look in bank.looks(g)]}]
+
+
+HIGH = dict(raw={"InterestRevenueExpense": (None, 2_278_408, 6_100_000)})
+
+
+def test_what_was_looked_at_is_not_asked_again():
+    g = grid(**HIGH)
+    assert bank.check(g) and bank.check(g, looked=checked(g)) == []
+
+
+@pytest.mark.parametrize("changes", [
+    dict(raw={"InterestRevenueExpense": (None, 2_278_408, 6_100_001)}),
+    dict(raw={"InterestRevenueExpense": (None, 2_278_408, 6_100_000), "GrossProfit": (None, 2_901_478,
+                                                                                      3_046_000)}),
+    dict(raw={"InterestRevenueExpense": (None, 6_100_000, 6_100_000)})],
+    ids=["interest-changes", "gross-changes", "another-year"])
+def test_a_figure_that_changes_is_asked_again(changes):
+    assert bank.check(grid(**changes), looked=checked(grid(**HIGH)))
+
+
+def test_a_look_lifts_its_own_limit_only():
+    assert bank.check(grid(loans={2025: 140_000_000}, **HIGH), looked=checked(grid(**HIGH)))
+
+
+@pytest.mark.parametrize(("changes", "code"), [
+    (dict(raw={"InterestRevenueExpense": (None, 2_278, 2_237)}), "kind_not_ready"),
+    (dict(loans={2023: 74_199, 2024: 77_060, 2025: 80_675}), "kind_not_ready")], ids=["fees", "no-loans"])
+def test_a_look_never_lifts_a_refusal_by_kind(changes, code):
+    g = grid(**changes)
+    with pytest.raises(bank.Refused) as refused:
+        bank.check(g, looked=checked(g))
+    assert refused.value.code == code
+
+
+def test_only_what_is_still_so_is_said():
+    entry = checked(grid(**HIGH))
+    assert bank.still_holds(grid(**HIGH), entry) == entry
+    assert bank.still_holds(grid(), entry) == []

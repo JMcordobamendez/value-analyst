@@ -3307,6 +3307,9 @@ def _kind_rows(kind: Kind | None) -> list[list[str]]:
     said = " y ".join(names)
     if kind.set_by_hand:
         said += f" J (respondido a mano: {cell_text(kind.set_by_hand['reason'])})"
+        for entry in kind.set_by_hand.get("looked_at", ()):
+            what = "; ".join(item["what"] for item in entry["items"])
+            said += f"; comprobado a mano: {cell_text(entry['reason'])} ({entry['at']}: {cell_text(what)})"
     return [["Tipo de empresa", said]]
 
 
