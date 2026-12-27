@@ -6812,8 +6812,8 @@ note = "a share count is quoted in money"
 [[mutation]]
 task = "p3-9"
 file = "src/valor/references.py"
-old = "for key, label, kind in BALANCE_ROWS:\n            refs[f\"latest.balance.{key}\"]"
-new = "for key, label, kind in ():\n            refs[f\"latest.balance.{key}\"]"
+old = "for key, label, kind in BALANCE_ROWS:\n            if (balance"
+new = "for key, label, kind in ():\n            if (balance"
 tests = ["tests/test_references.py"]
 note = "the interim balance cannot be quoted"
 
@@ -49234,8 +49234,8 @@ note = 'the tagged EPS is ruled out'
 [[mutation]]
 task = "bank-8"
 file = "src/valor/kinds.py"
-old = 'reason="bank_rule", ratios=("ev_ebit",), evs=True)'
-new = 'reason="bank_rule", ratios=("ev_ebit",), evs=False)'
+old = 'reason="bank_rule", ratios=("ev_ebit",), evs=True, quoted=False)'
+new = 'reason="bank_rule", ratios=("ev_ebit",), evs=False, quoted=False)'
 tests = ["tests/test_bank_analysis.py"]
 note = 'no enterprise value for a bank'
 
@@ -49344,3 +49344,91 @@ old = '*(["not_applicable"] if "not_applicable" in graham else [])):'
 new = '):'
 tests = ["tests/test_bank_analysis.py"]
 note = "what is not asked can be quoted"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/kinds.py"
+old = """\"gross_profit\", \"ebit\", \"cfo\",\n"""
+new = """\n"""
+tests = ["tests/test_bank_latest.py"]
+note = "the lines of a latest period are ruled out for a bank"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/metrics/real_estate.py"
+old = """if name in table.measures or name.removesuffix(\"_margin\") in table.measures:"""
+new = """if name in table.measures:"""
+tests = ["tests/test_bank_latest.py"]
+note = "a margin goes with the line it divides"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/latest.py"
+old = """\"balance_sheet\": _ruled_balance(balance_sheet(grid, end), ruled),"""
+new = """\"balance_sheet\": balance_sheet(grid, end),"""
+tests = ["tests/test_bank_latest.py"]
+note = "the interim balance of a bank"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/kinds.py"
+old = """evs=True, quoted=False)"""
+new = """evs=True)"""
+tests = ["tests/test_bank_latest.py"]
+note = "no reference of what is ruled out"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/references.py"
+old = """if cells.get(side) is not None and cells[side].get(\"reason\") not in unquoted:"""
+new = """if cells.get(side) is not None:"""
+tests = ["tests/test_bank_latest.py"]
+note = "no reference of a ruled out line"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/references.py"
+old = """if cell.get(\"reason\") in unquoted:"""
+new = """if False:"""
+tests = ["tests/test_bank_latest.py"]
+note = "no reference over twelve months"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/references.py"
+old = """if (balance.get(key) or {}).get(\"reason\") in unquoted:"""
+new = """if False:"""
+tests = ["tests/test_bank_latest.py"]
+note = "no reference of the interim balance"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/report.py"
+old = """RULE_REASONS = (KIND_RULE, \"bank_rule\")"""
+new = """RULE_REASONS = (KIND_RULE,)"""
+tests = ["tests/test_bank_latest.py"]
+note = "a row ruled out of a bank is named under the table"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/report.py"
+old = """notes)] for key, label, kind in BALANCE_ROWS if not ruled_row([balance.get(key)])]"""
+new = """notes)] for key, label, kind in BALANCE_ROWS]"""
+tests = ["tests/test_bank_latest.py"]
+note = "no row of dashes in the interim balance"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/report.py"
+old = """if analysis.get(BANK_BLOCK):\n        built"""
+new = """if False:\n        built"""
+tests = ["tests/test_bank_latest.py"]
+note = "a bank is called a bank under its tables"
+
+[[mutation]]
+task = "bank-8b"
+file = "src/valor/kinds.py"
+old = """intangibles_total=True,\n             debt_lines_hidden=True"""
+new = """intangibles_total=True"""
+tests = ["tests/test_kinds.py"]
+note = "an insurer still hides its tagged debt lines"

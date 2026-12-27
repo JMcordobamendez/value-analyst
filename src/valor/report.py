@@ -1612,6 +1612,7 @@ UNUSED_OVERRIDE = "no se usa en una inmobiliaria"
 
 # (id in the answer of ``analyse``, label, how it is shown)
 REAL_ESTATE = "real_estate"
+BANK_BLOCK = "bank"
 OWNER_RETURNS = ("result_on_property",)
 MIXED_RETURNS = ("rent_yield", "development_return")
 # the two figures of the block at today's price
@@ -1890,13 +1891,15 @@ def _without_empty_rows(entries: list[Entry], years: Sequence[str],
 
 
 BY_RULE_LINE = "No se muestran, por regla, en una empresa inmobiliaria: {rows}"
+RULE_REASONS = (KIND_RULE, "bank_rule")
+BANK_BY_RULE = ("en una empresa inmobiliaria:", "en un banco:")  # what ``by_rule`` says, and of a bank
 
 
 def ruled_row(cells: Iterable[dict[str, Any] | None]) -> bool:
     """The kind of the company refuses the row in every year or figure it has (``real_estate.rule_out``): it
     is not printed as a row of dashes, and a line below the table names it."""
     found = list(cells)
-    return bool(found) and all(c is not None and c.get("reason") == KIND_RULE for c in found)
+    return bool(found) and all(c is not None and c.get("reason") in RULE_REASONS for c in found)
 
 
 def by_rule(labels: Sequence[str]) -> list[str]:
@@ -2433,10 +2436,11 @@ def latest_balance_table(latest: dict[str, Any], funds: bool = False) -> str:
     balance, notes = latest["balance_sheet"], Notes()
     rows = [[_latest_label(label, key, funds, BALANCE_WHOLE),
              figure(balance.get(key) or _gap(balance.get("reason", "not_computed")), kind,
-                    notes)] for key, label, kind in BALANCE_ROWS]
+                    notes)] for key, label, kind in BALANCE_ROWS if not ruled_row([balance.get(key)])]
+    refused = [label for key, label, _ in BALANCE_ROWS if ruled_row([balance.get(key)])]
     return table("latest_balance",
                  f"Balance intermedio del {clean(balance['date'])} (millones de {latest['currency']}; "
-                 "cifras intermedias no auditadas)", ["Línea", "Valor"], rows, notes)
+                 "cifras intermedias no auditadas)", ["Línea", "Valor"], rows, notes, by_rule(refused))
 
 
 def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str:
@@ -2714,6 +2718,9 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     built.update(unknowns_tables(analysis, accounts, graham, latest))
     if comparison is not None:
         built.update(compare_tables(comparison))
+    if analysis.get(BANK_BLOCK):
+        built = {name: text.replace(f"por regla, {BANK_BY_RULE[0]}", f"por regla, {BANK_BY_RULE[1]}")
+                 for name, text in built.items()}
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
     return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))
 

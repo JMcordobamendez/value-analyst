@@ -508,6 +508,7 @@ def rule_out_lines(lines: dict[str, dict[str, Any]], table: RuleOut = PROPERTY_R
     if "ebit" in lines:
         _ruled(lines["ebit"], "change", table.reason)
     for name, cells in lines.items():
-        if name in table.measures:
+        # a margin goes with the line it divides: no rule list has to name both
+        if name in table.measures or name.removesuffix("_margin") in table.measures:
             for side in cells:
                 _ruled(cells, side, table.reason)
