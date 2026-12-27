@@ -13,6 +13,8 @@ from metric_support import facts_of
 from pdf_support import NOTE, Page, make_pdf
 
 from valor import breaks, printed, reasons, report
+from valor.calc import Grid
+from valor.ffochecks import entry_warnings
 from valor.printed import catalogue
 from valor.store import Company, Store
 
@@ -92,19 +94,77 @@ def test_gross_past_claims_say_why_the_reinsurers_part_is_left_out():
     assert error.value.code == "usage"
 
 
-def test_an_absent_record_asks_for_no_qualifier():
+def test_an_absent_record_asks_for_no_qualifier_of_its_figure():
     assert qualified("past_claims_estimate", {}, absent=True) == {}
     assert qualified("solvency_ratio_unadjusted", {}, absent=True) == {}
-    # a bank that says of which perimeter there is none is not refused
-    assert qualified("hybrid_capital", {}, "bank", absent=True) == {}
+
+
+@pytest.mark.parametrize("measure", ["hybrid_capital", "hybrid_coupon", "insurance_liabilities",
+                                     "share_repurchases"])
+def test_the_qualifiers_of_the_kind_are_asked_of_an_absent_record_too(measure):
+    """A bank's record without its perimeter is not used, so it is not accepted either."""
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        qualified(measure, {}, "bank", absent=True)
+    assert error.value.code == "printed_measure_no_qualifier" and "--perimeter" in str(error.value)
     given = {"perimeter": "group"}
-    assert qualified("hybrid_capital", given, "bank", absent=True) == given
+    assert qualified(measure, given, "bank", absent=True) == given
+
+
+def test_an_absent_record_is_refused_with_qualifiers_that_contradict_each_other():
+    given = {"reinsurance": "net", "reinsurers_part": "not_given"}
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        qualified("past_claims_estimate", given, absent=True)
+    assert error.value.code == "usage"
+    gross = {"reinsurance": "gross", "reinsurers_part": "not_given"}
+    assert qualified("past_claims_estimate", gross, absent=True) == gross
+
+
+# id: (unit, negative, signed parts, effect, absent, maximum, solo, as of the close, asked, admitted)
+COMBINED_SAYS = ("reinsurance", "discounted", "accounts", "denominator", "other_expenses")
+SOLVENCY_SAYS = ("perimeter", "model", "as_of")
+MONEY = ("money", False, False, False, False, 100, False, False, (), ())
+NONE_THERE = ("money", False, False, False, True, 100, False, False, (), ())
+LOSS = ("money", True, False, False, False, 100, False, False, (), ())
+CAPITAL = ("money", False, False, False, False, 100, True, True, SOLVENCY_SAYS, ())
+PART_OF_COMBINED = ("fraction", False, False, False, False, 100, False, False, (), COMBINED_SAYS)
+TABLE = {
+    "insurance_service_expenses": MONEY, "insurance_service_result": LOSS,
+    "reinsurance_result": ("money", True, True, False, True, 100, False, False, (), ()),
+    "reinsurance_assets": NONE_THERE, "insurance_assets": NONE_THERE, "reinsurance_liabilities": NONE_THERE,
+    "paa_liabilities": MONEY, "non_attributable_expenses": NONE_THERE,
+    "insurance_finance_result": ("money", True, True, False, False, 100, False, False, ("rates",), ()),
+    "combined_ratio": ("fraction", False, False, False, False, 300, False, False, COMBINED_SAYS,
+                       ("excludes",)),
+    "reinsurance_expense": NONE_THERE, "combined_ratio_base": MONEY,
+    "loss_ratio": ("fraction", False, False, False, False, 300, False, False, (), COMBINED_SAYS),
+    "expense_ratio": PART_OF_COMBINED, "gross_written_premiums": MONEY,
+    "past_claims_estimate": ("money", False, True, True, True, 100, False, False, ("reinsurance",),
+                             ("reinsurers_part",)),
+    "risk_adjustment_confidence": ("fraction", False, False, False, False, 100, False, False, (), ()),
+    "risk_adjustment_service_change": ("money", False, True, True, True, 100, False, False, (), ()),
+    "invested_assets": MONEY, "investment_result": LOSS,
+    "solvency_ratio": ("fraction", False, False, False, False, 1000, True, True, SOLVENCY_SAYS, ()),
+    "own_funds": CAPITAL, "solvency_requirement": CAPITAL,
+    "solvency_ratio_unadjusted": ("fraction", False, False, False, True, 1000, True, True, SOLVENCY_SAYS, ()),
+    "scr_deferred_tax_adjustment": ("money", False, False, False, True, 100, True, True, (), SOLVENCY_SAYS),
+    "valuation_adjustments": LOSS}
+
+
+def test_what_each_measure_of_an_insurer_takes():
+    read = {m: (d.unit, d.negative, d.signed_parts, d.effect, d.absent, d.maximum, d.solo, d.as_of_close,
+                d.qualifiers, d.optional_qualifiers) for m, d in catalogue().items() if m in MINE}
+    assert read == TABLE
+
+
+def test_the_scope_of_the_finance_result_says_which_sign_is_which():
+    assert "+ adds to the result, - takes from it" in catalogue()["insurance_finance_result"].scope
 
 
 def test_a_solvency_figure_is_that_of_the_close_of_the_year_and_of_no_other_date():
     """Mapfre prints a ratio of September beside the one of December: only the close is taken."""
     assert {m for m, d in catalogue().items() if d.as_of_close} == {
-        "solvency_ratio", "own_funds", "solvency_requirement", "solvency_ratio_unadjusted"}
+        "solvency_ratio", "own_funds", "solvency_requirement", "solvency_ratio_unadjusted",
+        "scr_deferred_tax_adjustment"}
 
 
 # ---- recorded from the page: the quotation and the typed sign are the proof of the sign ----------------
@@ -112,11 +172,21 @@ def test_a_solvency_figure_is_that_of_the_close_of_the_year_and_of_no_other_date
 CEDED_RESULT = "Resultado del reaseguro (1.234) miles"
 CEDED_PREMIUMS = "Primas cedidas al reaseguro (5.678) miles"
 NONE = "No hay contratos de reaseguro en el ejercicio 2025"
+NET_COST = "Coste neto del reaseguro 500 miles"
+FINANCE_COSTS = "Gastos financieros de los seguros 1016 miles"
+FINANCE_INCOME = "Ingresos financieros de los seguros 42 miles"
+PLUS = "Ajuste financiero de los seguros +7 miles"
+BRACKETS = "Cargo financiero de los seguros (9) miles"
+CAPITAL_LINE = "Capital de solvencia obligatorio 800 miles"
+DEFERRED = "Impuestos diferidos que lo reducen 90 miles"
+NO_DEFERRED = "No se ajusta por impuestos diferidos en 2025"
+LINES = (CEDED_RESULT, CEDED_PREMIUMS, NONE, NET_COST, FINANCE_COSTS, FINANCE_INCOME, PLUS, BRACKETS,
+         CAPITAL_LINE, DEFERRED, NO_DEFERRED)
 
 
 @pytest.fixture
 def add(tmp_path):
-    rows = tuple((line, None, None) for line in (CEDED_RESULT, CEDED_PREMIUMS, NONE))
+    rows = tuple((line, None, None) for line in LINES)
     pdf = make_pdf(tmp_path / "informe.pdf", [Page(title="Cifras", years=None, note=NOTE, rows=rows)])
     store = Store(tmp_path / "valor.sqlite")
     store.upsert_company(Company("lei:X", "Ejemplo", currency="EUR"))
@@ -146,6 +216,126 @@ def test_ceded_premiums_given_below_zero_are_typed_as_a_positive_figure(add):
         add("reinsurance_expense", CEDED_PREMIUMS, negative=True, **given)
     assert error.value.code == "usage"
     assert add("reinsurance_expense", CEDED_PREMIUMS, **given).value == Decimal(5_678_000)
+
+
+def finance(add, *parts, quotes=(FINANCE_COSTS, FINANCE_INCOME)):
+    return add("insurance_finance_result", *quotes, scale="thousands", parts=list(parts),
+               qualifiers={"rates": "excluded"})
+
+
+def test_a_typed_sign_stands_over_a_figure_printed_with_none_and_is_shown(add):
+    made = finance(add, "-1016@1", "+42@1")
+    assert made.value == Decimal(-974_000)
+    assert [(p.typed_sign, p.subtracted) for p in made.printed] == [("-", True), ("+", False)]
+    assert report.typed_signs_es(made.as_entry()) == (
+        "signo puesto a mano al registrar: −1.016 miles, +42 miles")
+
+
+@pytest.mark.parametrize(("part", "quote"), [("-7@1", PLUS), ("+9@1", BRACKETS)])
+def test_a_typed_sign_is_refused_against_a_printed_one(add, part, quote):
+    with pytest.raises(printed.PrintedMeasureError, match="the other way") as error:
+        finance(add, part, "+42@1", quotes=(quote, FINANCE_INCOME))
+    assert error.value.code == "printed_measure_negative"
+
+
+@pytest.mark.parametrize(("parts", "missing"), [
+    (("1016@1", "42@1"), ["1016", "42"]), (("-1016@1", "42@1"), ["42"]), (("1016@1", "+42@1"), ["1016"])])
+def test_parts_of_the_finance_result_with_no_printed_sign_are_all_typed(add, parts, missing):
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        finance(add, *parts)
+    said = str(error.value)
+    assert error.value.code == "printed_measure_negative" and "+ adds to the result" in said
+    for figure in ("1016", "42"):
+        assert (f"--part=+{figure}@1" in said) == (figure in missing)
+
+
+@pytest.mark.parametrize(("part", "value"), [("+42@1", 42_000), ("-42@1", -42_000)])
+def test_one_part_of_the_finance_result_is_typed_with_its_sign(add, part, value):
+    with pytest.raises(printed.PrintedMeasureError, match="adds to the result"):
+        finance(add, "42@1", quotes=(FINANCE_INCOME,))
+    made = finance(add, part, quotes=(FINANCE_INCOME,))
+    assert made.value == Decimal(value) and made.printed[0].typed_sign == part[0]
+
+
+def test_the_finance_result_as_one_value_needs_its_sign_too(add):
+    given = {"scale": "thousands", "page": 1, "qualifiers": {"rates": "excluded"}}
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        add("insurance_finance_result", FINANCE_INCOME, value="42", **given)
+    assert error.value.code == "printed_measure_negative" and "--part=+42@1" in str(error.value)
+    made = add("insurance_finance_result", FINANCE_INCOME, value="42", negative=True, **given)
+    assert made.value == Decimal(-42_000) and made.printed[0].typed_sign == "-"
+
+
+@pytest.mark.parametrize(("quote", "figure", "value"), [(PLUS, "7", 7_000), (BRACKETS, "9", -9_000)])
+def test_nothing_is_asked_where_the_page_prints_the_sign(add, quote, figure, value):
+    made = finance(add, f"{figure}@1", quotes=(quote,))
+    assert made.value == Decimal(value) and made.printed[0].typed_sign is None
+
+
+def test_a_part_with_no_sign_beside_one_that_prints_it_is_added_as_before(add):
+    made = finance(add, "9@1", "42@1", quotes=(BRACKETS, FINANCE_INCOME))
+    assert made.value == Decimal(33_000)
+
+
+def test_the_reinsurance_result_keeps_taking_two_parts_or_more(add):
+    with pytest.raises(printed.PrintedMeasureError, match="from 2 to 8 parts"):
+        add("reinsurance_result", NET_COST, scale="thousands", parts=["500@1"])
+
+
+def test_a_loss_said_of_a_figure_printed_with_no_sign_is_shown_as_typed(add):
+    given = {"scale": "thousands", "page": 1, "negative": True}
+    made = add("reinsurance_result", NET_COST, value="500", **given)
+    assert made.value == Decimal(-500_000) and made.printed[0].typed_sign == "-"
+    assert report.typed_signs_es(made.as_entry()) == "signo puesto a mano al registrar: −500 miles"
+
+
+def test_a_loss_the_page_prints_as_one_is_not_said_to_be_typed(add):
+    made = add("reinsurance_result", CEDED_RESULT, value="1234", scale="thousands", page=1, negative=True)
+    assert made.printed[0].typed_sign is None
+
+
+def requirement(add, **given):
+    qualifiers = {"perimeter": "group", "model": "standard", "as_of": "2025-12-31", **given}
+    return add("solvency_requirement", CAPITAL_LINE, value="800", scale="thousands", page=1,
+               qualifiers=qualifiers)
+
+
+def adjustment(add, **qualifiers):
+    return add("scr_deferred_tax_adjustment", DEFERRED, value="90", scale="thousands", page=1,
+               qualifiers=qualifiers)
+
+
+@pytest.mark.parametrize("other", [{"perimeter": "solo"}, {"model": "internal"}])
+def test_the_deferred_taxes_are_of_the_capital_they_are_taken_from(add, other):
+    requirement(add)
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        adjustment(add, **other)
+    assert error.value.code == "printed_measure_qualifiers_differ"
+    assert adjustment(add, perimeter="group", model="standard", as_of="2025-12-31").qualifiers
+
+
+@pytest.mark.parametrize("other", [{"perimeter": "solo"}, {"model": "internal"}])
+def test_the_capital_is_not_recorded_against_what_its_deferred_taxes_say(add, other):
+    adjustment(add, **other)
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        requirement(add)
+    assert error.value.code == "printed_measure_qualifiers_differ"
+    assert requirement(add, **other).qualifiers
+
+
+def test_an_absent_adjustment_is_held_to_the_capital_too(add):
+    requirement(add)
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        add("scr_deferred_tax_adjustment", NO_DEFERRED, absent=True, page=1,
+            qualifiers={"model": "partial"})
+    assert error.value.code == "printed_measure_qualifiers_differ"
+    assert add("scr_deferred_tax_adjustment", NO_DEFERRED, absent=True, page=1).effect == "absent"
+
+
+def test_the_date_of_the_deferred_taxes_is_the_close(add):
+    with pytest.raises(printed.PrintedMeasureError) as error:
+        adjustment(add, as_of="2025-09-30")
+    assert error.value.code == "printed_measure_as_of_not_close"
 
 
 def test_no_reinsurance_is_recorded_as_absent_with_no_qualifier(add):
@@ -208,3 +398,35 @@ def test_no_word_of_the_code_in_a_choice_of_a_qualifier():
     data = tomllib.loads(Path(printed.CATALOGUE).read_text(encoding="utf-8"))
     assert not [text for q in data["qualifier"] for text in q.get("choices", {}).values()
                 if SNAKE.search(text)]
+
+
+CHARGE = "Gasto financiero 5 miles frente a (5) miles"
+
+
+def test_a_charge_is_typed_with_negative_and_one_printed_both_ways_is_warned(tmp_path):
+    """The quotation that prints the figure only in brackets is refused as before; one that prints it both
+    with and without them lets a positive figure in, and the answer says so."""
+    assert "negative figure" in catalogue()["insurance_finance_result"].scope
+    pdf = make_pdf(tmp_path / "informe.pdf", [Page(title="Cifras", years=None, note=NOTE, rows=(
+        (CHARGE, None, None), ("Intereses del ejercicio (7) miles", None, None)))])
+    store = Store(tmp_path / "valor.sqlite")
+    store.upsert_company(Company("lei:X", "Ejemplo", currency="EUR"))
+    facts = facts_of({"revenue": [1]}, years=[2025])
+
+    def run(value, quote, **given):
+        return printed.add_printed_measure(
+            store, company_id="lei:X", measure="insurance_finance_result", fiscal_year=2025, pdf=pdf,
+            quotes=[quote], value=value, scale="thousands", page=1, reason="read on the page", facts=facts,
+            today=date(2026, 12, 27), reporting_currency="EUR", kind="insurer",
+            qualifiers={"rates": "excluded"}, **given)
+
+    with pytest.raises(printed.PrintedMeasureError) as refused:
+        run("7", "Intereses del ejercicio (7) miles")
+    assert refused.value.code == "printed_measure_negative"
+    positive = run("5", CHARGE)
+    [warning] = entry_warnings(positive, [positive], Grid(facts))
+    assert "--negative" in warning and str(positive.id) in warning
+    printed.remove_printed_measure(store, "lei:X", positive.id)
+    negative = run("5", CHARGE, negative=True)
+    assert entry_warnings(negative, [negative], Grid(facts)) == []
+    store.close()

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
 from insurer_support import YEARS, grid, record, records
 
 from valor import insurer as filed
 from valor.metrics import insurer
-from valor.reasons import name_es
+from valor.model import Status
+from valor.reasons import cell_sentence, name_es
 
 
 def value(found):
@@ -68,16 +70,12 @@ def test_a_result_before_reinsurance_counts_only_with_a_reinsurance_sign_somebod
     assert insurer.underwriting_result(grid(entries=entries, changed=before), 2025).value == 120
 
 
-def test_the_unproved_sign_never_comes_back_and_the_figure_read_proves_it():
-    """``filed.underwriting`` answers ``(None, True)``: adding the tag anyway would give 160 here, and the
-    figure read on the page, of the other sign than the tag, gives 120."""
-    before = {filed.RESULT: {2025: 140}, filed.REINSURANCE: {2025: 20}}
-    g = grid(changed=before)
+def test_the_unproved_sign_never_comes_back():
+    """``filed.underwriting`` answers ``(None, True)``: adding the tag anyway would give 160 here."""
+    g = grid(changed={filed.RESULT: {2025: 140}, filed.REINSURANCE: {2025: 20}})
     for found in (insurer.underwriting_result(g, 2025), insurer.underwriting_margin(g, 2025)):
         assert found.value is None and insurer.UNSIGNED in found.reason
     assert insurer.margin_span(g, YEARS)["margin"]["reason"] == "span_year_missing:2025"
-    entries = records(extra=[record("reinsurance_result", 2025, -20)])
-    assert insurer.underwriting_result(grid(entries=entries, changed=before), 2025).value == 120
 
 
 def test_with_no_reinsurance_at_all_the_gap_names_the_figure_to_copy():
@@ -87,8 +85,62 @@ def test_with_no_reinsurance_at_all_the_gap_names_the_figure_to_copy():
 
 def test_a_year_the_page_shows_without_reinsurance_has_nothing_to_add():
     entries = records(extra=[record("reinsurance_result", 2025, effect="absent")])
-    found = insurer.underwriting_result(grid(entries=entries, changed={filed.RESULT: {2025: 140}}), 2025)
-    assert (found.value, found.reason) == (140, None)
+    for tagged in ("drop", 0):
+        changed = {filed.RESULT: {2025: 140}, filed.REINSURANCE: {2025: tagged}}
+        found = insurer.underwriting_result(grid(entries=entries, changed=changed), 2025)
+        assert (found.value, found.reason) == (140, None), tagged
+
+
+@pytest.mark.parametrize("given", [{"value": 20}, {"effect": "absent"}, {"value": 0}])
+def test_a_record_against_the_tag_is_a_conflict_that_names_both_figures(given):
+    """The tag says -20: a record of the other sign, or one that says there is none, is not believed."""
+    entries = records(extra=[record("reinsurance_result", 2025, **given)])
+    g = grid(entries=entries, changed={filed.RESULT: {2025: 140}})
+    recorded = "absent" if "effect" in given else str(given["value"])
+    reason = f"insurance_record_against_tag:reinsurance_result:-20:{recorded}:EUR"
+    found = insurer.figure(g, "reinsurance_result", 2025)
+    assert (found.value, found.reason, found.status) == (None, reason, Status.CONFLICT)
+    result = insurer.underwriting_result(g, 2025)
+    assert (result.value, result.reason) == (None, reason)
+    assert reason in insurer.underwriting_margin(g, 2025).reason
+
+
+def test_a_record_against_the_tag_of_a_term_the_identity_needs_says_so_too():
+    entries = records(extra=[record("insurance_service_result", 2025, -120)])
+    found = insurer.underwriting_result(grid(entries=entries), 2025)
+    assert found.reason == "insurance_record_against_tag:insurance_service_result:120:-120:EUR"
+
+
+def test_a_record_of_the_same_sign_and_another_amount_wins_and_says_both():
+    entries = records(extra=[record("reinsurance_result", 2025, -25)])
+    g = grid(entries=entries, changed={filed.RESULT: {2025: 140}})
+    note = "insurance_record_over_tag:reinsurance_result:-20:-25:EUR"
+    found = insurer.underwriting_result(g, 2025)
+    assert found.value == 115 and note in found.notes
+    close = records(extra=[record("reinsurance_result", 2025, D("-20.05"))])  # within the rounding
+    same = insurer.figure(grid(entries=close), "reinsurance_result", 2025)
+    assert not [n for n in same.notes if n.startswith("insurance_record")]
+
+
+def test_the_two_sentences_of_a_record_that_differs_from_the_tag_name_both_figures():
+    against = cell_sentence("insurance_record_against_tag:reinsurance_result:-20000000:20000000:EUR")
+    assert "-20,0 M EUR" in against and "(20,0 M EUR)" in against and "reaseguro" in against.lower()
+    none = cell_sentence("insurance_record_against_tag:reinsurance_result:-20000000:absent:")
+    assert "-20,0 M" in none and "no hay" in none
+    over = cell_sentence("insurance_record_over_tag:insurance_assets:20000000:25000000:EUR")
+    assert "20,0 M EUR" in over and "25,0 M EUR" in over
+
+
+def test_one_tag_with_two_values_is_not_said_to_be_two_tags():
+    assert "dos etiquetas" not in cell_sentence(insurer.TAG_CONFLICT)
+
+
+def test_the_written_premiums_grow_as_recorded():
+    entries = records(extra=[record("gross_written_premiums", y, v) for y, v in ((2023, 1000), (2024, 1100))])
+    g = grid(entries=entries)
+    assert insurer.written_growth(g, 2024).value == D("0.1")
+    assert insurer.written_growth(g, 2025).value is None
+    assert insurer.written_growth(g, 2022).reason == "first_year_of_standard:2022"
 
 
 def test_revenue_comes_from_its_tag_or_from_nowhere():

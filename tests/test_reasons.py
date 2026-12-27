@@ -497,6 +497,19 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'fewer_than_three_ifrs17_years': (
         'hay menos de tres años con la norma nueva de seguros'
     ),
+    'insurance_record_against_tag:': (
+        'la cifra copiada del informe y la de las cuentas electrónicas se contradicen: no se toma ninguna'
+    ),
+    'combined_denominator_unknown': (
+        'no se sabe sobre qué ingresos se calcula el ratio combinado: con otra base podría cumplirse otra '
+        'definición'
+    ),
+    'combined_untried': (
+        'alguna de las definiciones del ratio combinado no se ha podido probar: falta una de sus cifras'
+    ),
+    'portfolio_unknown': (
+        'no se puede saber si en el año entró o salió una cartera: lo que lo diría no se puede leer'
+    ),
     'solvency_measures_not_used': (
         'la empresa no usa medidas transitorias ni de ajuste: no hay un segundo ratio'
     ),

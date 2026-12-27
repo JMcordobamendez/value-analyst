@@ -353,13 +353,13 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     if g.spec.block == "real_estate":
         out["real_estate"] = real_estate.block(g, shown, m)
         out["warnings"] += ffo.epra_warnings(out["real_estate"])
+    if insured:
+        out["insurer"] = insurer.block(g, shown, m)
+        out["market"]["ratios"].update({k: out["insurer"]["price"][k] for k in ("per", "price_book")})
     # a tag of a bank or an insurer that a person's answer let through (``esef.scope.small_activity``)
     if note := ((company.detail or {}).get("sector") or {}).get("note"):
         out["small_activity"] = note
         out["warnings"].append(note)
-    if insured:
-        out["insurer"] = insurer.block(g, shown, m)
-        out["market"]["ratios"].update({k: out["insurer"]["price"][k] for k in ("per", "price_book")})
     printed = (company.detail or {}).get("printed_measures") or {}
     if recorded := real_estate.recorded_figures(g, printed, shown):
         out["recorded"] = recorded
