@@ -2589,7 +2589,7 @@ def build_parser() -> argparse.ArgumentParser:
             ("--adjusted", "the company's adjusted profit, with --adjusted-name; of --self or consolidated"),
             ("--adjusted-name", "what the company calls the --adjusted profit"),
             ("--created-by-group", "the passage that says the group created or floated the subsidiary"),
-            ("--settled-by", "another document (the part's report or exchange) for shares under two names"),
+            ("--settled-by", "another document (the part's report or exchange) that names the part most"),
             ("--settled-quote", "passage of --settled-by that prints --issued, or the number of --shares")):
         s.add_argument(option, help=says)
     s.add_argument("--created-by-group-page", type=int, help="the page of the --created-by-group passage")

@@ -43404,7 +43404,7 @@ note = "the rounding of the factors is tolerated"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "if not own and settled is None and \"shares\" in figures:"
+old = "if not own and \"shares\" in figures:"
 new = "if False:"
 tests = ["tests/test_parts_checks.py"]
 note = "a number of shares under two names"
@@ -43412,8 +43412,8 @@ note = "a number of shares under two names"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "if not own and settled is None and \"shares\" in figures:"
-new = "if not own and \"shares\" in figures:"
+old = "if found and settled is None:"
+new = "if found:"
 tests = ["tests/test_parts_checks.py"]
 note = "another document settles the names"
 
@@ -43564,8 +43564,8 @@ note = "a label of generic words gives way to the one before"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "if not _same_company(name, sub.name):"
-new = "if False:"
+old = "and not _same_company(name, sub.name):"
+new = "and False:"
 tests = ["tests/test_parts_checks.py"]
 note = "a consolidated part bears its subsidiary's name"
 
@@ -43612,24 +43612,16 @@ note = "the own value is not listed"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "and part.held != \"consolidated\"\n"
-new = "\n"
-tests = ["tests/test_parts_checks.py"]
-note = "a consolidated part is not listed"
-
-[[mutation]]
-task = "sotp-6"
-file = "src/valor/parts.py"
-old = "and part.settled_by is None and ("
-new = "and ("
+old = "and part.settled_by is None and not sought"
+new = "and not sought"
 tests = ["tests/test_parts_checks.py"]
 note = "a settled part is not listed"
 
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "(shares is None or not _sought(shares.figure))"
-new = "shares is None"
+old = " and _sought(shares.figure)"
+new = ""
 tests = ["tests/test_parts_checks.py"]
 note = "a short count is not sought"
 
@@ -43684,7 +43676,7 @@ note = "the other document prints the same number"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "if settled_page is not None and not _names_group(settled_quote, group):"
+old = "if settled_page is not None and not _names(settled_quote, group):"
 new = "if False:"
 tests = ["tests/test_parts_checks.py"]
 note = "the passage names the group"
@@ -43700,7 +43692,7 @@ note = "the way used is kept"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "if capital and not _other_form(named, owner) and"
+old = "if capital and not _other_form(named, company) and"
 new = "if capital and"
 tests = ["tests/test_parts_checks.py"]
 note = "a name with another legal form is not the group"
@@ -43708,8 +43700,8 @@ note = "a name with another legal form is not the group"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "re.split(r\"[,;:()]\", quote)"
-new = "[quote]"
+old = "re.split(r\"[,;:()]\", text)"
+new = "[text]"
 tests = ["tests/test_parts_checks.py"]
 note = "a mark ends a name of a passage"
 
@@ -43792,3 +43784,83 @@ old = "    value values market fair carrying book cost costs\n    valor valores 
 new = ""
 tests = ["tests/test_parts_checks.py"]
 note = "the words of a value name no company"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "_check_whose(settled_by, name, others)"
+new = "pass"
+tests = ["tests/test_parts_checks.py"]
+note = "the document of --settled-by is the part's"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "_check_whose(settled_by, name, others)"
+new = "_check_whose(settled_by, name, [])"
+tests = ["tests/test_parts_checks.py"]
+note = "the names of the warning are counted in the other document"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "return sorted(pages), sorted(others)"
+new = "return sorted(pages), []"
+tests = ["tests/test_parts_checks.py"]
+note = "the names of a warning are told"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if mine <= theirs:"
+new = "if mine < theirs:"
+tests = ["tests/test_parts_checks.py"]
+note = "a tie settles nothing"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "default=(None, 0))"
+new = "default=(None, -1))"
+tests = ["tests/test_parts_checks.py"]
+note = "a document that does not name the part settles nothing"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "rival, theirs = max("
+new = "rival, theirs = min("
+tests = ["tests/test_parts_checks.py"]
+note = "the part is on more pages than each other name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "name.casefold() != \" \".join(sub.name.split()).casefold() and "
+new = ""
+tests = ["tests/test_parts_checks.py"]
+note = "the stored name of the subsidiary is always its name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "\" \".join(sub.name.split()).casefold()"
+new = "sub.name.casefold()"
+tests = ["tests/test_parts_checks.py"]
+note = "the stored name is compared without its extra spaces"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "shares.scale == \"units\" and "
+new = ""
+tests = ["tests/test_parts_checks.py"]
+note = "a count under a scale is not checked"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "not part.own and part.settled_by is None and not sought"
+new = "not part.own and part.held != \"consolidated\" and part.settled_by is None and not sought"
+tests = ["tests/test_parts_checks.py"]
+note = "a consolidated part is listed too"

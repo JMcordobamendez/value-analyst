@@ -80,7 +80,7 @@ errors = ["usage", "lender_not_answered", "financial_part_consolidated", "parts_
           "page_quote_not_on_page", "page_figure_not_quoted", "stale_data", "shares_under_two_names",
           "group_part_shares_against_stake", "group_part_from_not_stored", "group_part_from_other_date",
           "group_part_from_other_currency",
-          "group_part_settled_without_group"]
+          "group_part_settled_without_group", "group_part_settled_by_other_company"]
 modules = ["parts.py", "pagequote.py"]
 
 [commands.quote]

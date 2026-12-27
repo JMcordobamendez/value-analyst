@@ -645,13 +645,13 @@ def _names_another(label: str, name: str, owner: str) -> bool:
     return bool(_words(capitals) - GENERIC - LEGAL - owners) and not _same_company(label, name)
 
 
-def _names_group(quote: str, owner: str) -> bool:
-    """Whether a name of the passage, a run of capitalised words between marks, is the group, with no legal
+def _names(text: str, company: str) -> bool:
+    """Whether a name of the text, a run of capitalised words between marks, is ``company``, with no legal
     form that is another."""
-    for segment in re.split(r"[,;:()]", quote):
+    for segment in re.split(r"[,;:()]", text):
         for capital, tokens in groupby(segment.split(), key=lambda t: any(c.isupper() for c in t)):
             named = " ".join(tokens)
-            if capital and not _other_form(named, owner) and _same_company(named, owner):
+            if capital and not _other_form(named, company) and _same_company(named, company):
                 return True
     return False
 
@@ -663,24 +663,27 @@ def _sought(figure: str) -> bool:
 
 def names_unchecked(part: GroupPart) -> bool:
     """Whether nothing has checked under which names the report prints the shares of ``part``: a stake at a
-    market price, not settled by another document, with no number of shares that ``other_rows`` seeks."""
+    market price, consolidated or not, not settled by another document, with no number of shares that
+    ``other_rows`` seeks as the report prints it. A count recorded under a scale is not checked: a table may
+    print it otherwise."""
     shares = part.figures.get("shares")
-    return (part.method == "market" and not part.own and part.held != "consolidated"
-            and part.settled_by is None and (shares is None or not _sought(shares.figure)))
+    sought = shares is not None and shares.scale == "units" and _sought(shares.figure)
+    return part.method == "market" and not part.own and part.settled_by is None and not sought
 
 
-def other_rows(pdf: Path, figure: str, name: str, marks: Collection[str], owner: str = "") -> list[int]:
+def other_rows(pdf: Path, figure: str, name: str, marks: Collection[str],
+               owner: str = "") -> tuple[list[int], list[str]]:
     """The pages where the number of shares ``figure`` is in a row that names something else than ``name``
-    (nor ``owner``, whose prose says what it holds). A figure of fewer than ``SOUGHT`` digits is not
-    sought.
+    (nor ``owner``, whose prose says what it holds), and the names found there. A figure of fewer than
+    ``SOUGHT`` digits is not sought.
 
     Known limits: a name on the line above, a name in small letters and a label of more than 8 words are not
     seen."""
     if not _sought(figure):
-        return []
+        return [], []
     wanted = Decimal(figure.replace(",", ""))
     digits = str(int(wanted))
-    pages = set()
+    pages, others = set(), set()
     for page, words in pdf_text.words_by_page(pdf):
         if digits not in re.sub(r"\D", "", "".join(words)):  # cheap: most pages do not print it
             continue
@@ -688,9 +691,28 @@ def other_rows(pdf: Path, figure: str, name: str, marks: Collection[str], owner:
             # as a page that groups thousands with spaces prints it, and as its words read
             for text in (fold(grouped_row(row)), fold(row.text)):
                 for start, _, values in figure_runs(text, marks):
-                    if wanted in values and _names_another(_label_before(text[:start]), name, owner):
+                    if wanted in values and _names_another(label := _label_before(text[:start]), name, owner):
                         pages.add(page)
-    return sorted(pages)
+                        others.add(label.strip())
+    return sorted(pages), sorted(others)
+
+
+def _check_whose(pdf: Path, name: str, others: Sequence[str]) -> None:
+    """The document of --settled-by is the part's: it names ``name``, and on more pages than each of
+    ``others``, the names under which the report also prints the number."""
+    texts = [" ".join(words) for _, words in pdf_text.words_by_page(pdf)]
+
+    def pages(company: str) -> int:
+        return sum(_names(text, company) for text in texts)
+
+    mine = pages(name)
+    rival, theirs = max(((other, pages(other)) for other in others), key=lambda found: found[1],
+                        default=(None, 0))
+    if mine <= theirs:
+        against = f" and {rival!r} on {theirs}" if rival else ""
+        raise PartError("group_part_settled_by_other_company",
+                        f"{pdf.name} names {name!r} on {mine} pages{against}: it seems to be the document of "
+                        "the other company; settle with the part's own report or its exchange")
 
 
 # ---- the balance sheet -----------------------------------------------------------------------
@@ -871,7 +893,8 @@ def add_group_part(
     """Record a part after every check; nothing is written if one fails. ``own`` is the market value of the
     company itself; ``sub``, the subsidiary of a consolidated part; ``settled_by``, the document that says
     how many shares the part has issued, or, with ``settled_page``, prints the same number of shares beside
-    the name of the group.
+    the name of the group. That document names the part, and on more pages than any other name of the
+    warning (``_check_whose``).
 
     Known limit: where the printed stake is net of the subsidiary's treasury shares and the shares issued are
     not, ``group_part_shares_against_stake`` may refuse figures that are right."""
@@ -909,7 +932,7 @@ def add_group_part(
             raise _usage("the carrying amount of a consolidated part is computed: no --carrying, no --less")
         if subsidiary in (company_id, *own_companies):
             raise _usage("--from is the subsidiary, not the company itself")
-        if not _same_company(name, sub.name):
+        if name.casefold() != " ".join(sub.name.split()).casefold() and not _same_company(name, sub.name):
             raise _usage(f"--name of a consolidated part is that of the --from company, {sub.name!r}")
     elif sub is not None or group_goodwill is not None or created_by_group is not None:
         raise _usage("--from, --group-goodwill and --created-by-group are of --held consolidated")
@@ -994,7 +1017,7 @@ def add_group_part(
             check_quotes([settled_quote], BACKS)
             theirs, settled_on, settled_marks = _read_figures(settled_by, theirs, [settled_quote])
             group = store.company(company_id).name
-            if settled_page is not None and not _names_group(settled_quote, group):
+            if settled_page is not None and not _names(settled_quote, group):
                 raise PartError("group_part_settled_without_group",
                                 f"{settled_quote!r} does not name {group}: quote a passage that prints the "
                                 "number beside its name")
@@ -1031,9 +1054,11 @@ def add_group_part(
             raise PartError("group_part_shares_against_stake",
                             f"{figures['shares'].figure} of {figures['issued'].figure} shares is "
                             f"{fraction:.4%}, and the stake printed is {figures['share'].figure} %")
-    if not own and settled is None and "shares" in figures:
+    others = []
+    if not own and "shares" in figures:
         part = figures["shares"]
-        if found := other_rows(pdf, part.figure, name, marks[part.page], store.company(company_id).name):
+        found, others = other_rows(pdf, part.figure, name, marks[part.page], store.company(company_id).name)
+        if found and settled is None:
             raise PartError("shares_under_two_names",
                             f"{part.figure} is also in the row of another name (pages "
                             f"{', '.join(map(str, found))}). Settle it with another document, the part's own "
@@ -1041,6 +1066,8 @@ def add_group_part(
                             '"<text>" --issued <N>@<page> --share <N>, its shares issued, which must give '
                             'the stake; or --settled-by <pdf> --settled-quote "<text>" --settled-page <N>, a '
                             "passage that prints this number of shares beside the name of the group")
+    if settled is not None:
+        _check_whose(settled_by, name, others)
 
     row = dict(
         company_id=company_id, fiscal_year=fiscal_year, name=name, own=int(own), method=method, held=held,
