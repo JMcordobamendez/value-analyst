@@ -47082,7 +47082,7 @@ note = "offline downloads nothing"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''    _check_company(root, text, lei, name, tax_id)
+old = '''    _check_company(root, blocks, lei, name, tax_id)
 '''
 new = ''''''
 tests = ["tests/test_bank_register.py"]
@@ -47091,7 +47091,7 @@ note = "the page of another company is printed"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''    _check_close(root, text, close)
+old = '''    _check_close(root, "\n".join(block.text for block in blocks), close)
 '''
 new = ''''''
 tests = ["tests/test_bank_register.py"]
@@ -47100,16 +47100,16 @@ note = "a page without the close asked is printed"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''by_name = bool(named and numbered) and named in key and numbered in key'''
-new = '''by_name = bool(named) and named in key'''
+old = '''ours = files and (by_number or bool(wanted) and wanted in key)'''
+new = '''ours = files'''
 tests = ["tests/test_bank_register.py"]
 note = "the name alone passes"
 
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''by_name = bool(named and numbered) and named in key and numbered in key'''
-new = '''by_name = bool(numbered) and numbered in key'''
+old = '''ours = files and (by_number or bool(wanted) and wanted in key)'''
+new = '''ours = by_number or bool(wanted) and wanted in key'''
 tests = ["tests/test_bank_register.py"]
 note = "the tax number alone passes"
 
@@ -47117,9 +47117,9 @@ note = "the tax number alone passes"
 task = "bank-6"
 file = "src/valor/pdf/register.py"
 old = '''    if tagged:
-'''
+        ours'''
 new = '''    if False:
-'''
+        ours'''
 tests = ["tests/test_bank_register.py"]
 note = "tags of another LEI do not count against what is printed"
 
@@ -47142,14 +47142,6 @@ note = "two elements are read as one run"
 [[mutation]]
 task = "bank-6"
 file = "src/valor/pdf/register.py"
-old = '''r"(?<![\d.,])(?P<d>\d{1,2})(?P<sep>[/.-])'''
-new = '''r"(?P<d>\d{1,2})(?P<sep>[/.-])'''
-tests = ["tests/test_bank_register.py"]
-note = "a figure is read as a date"
-
-[[mutation]]
-task = "bank-6"
-file = "src/valor/pdf/register.py"
 old = '''return fetch.download(check_url(address), transport, max_bytes=MAX_PAGE_BYTES, what="page")'''
 new = '''return fetch.download(check_url(address), transport, what="page")'''
 tests = ["tests/test_bank_register.py"]
@@ -47164,6 +47156,83 @@ new = '''url = address
     except'''
 tests = ["tests/test_bank_register.py"]
 note = "an address with credentials is kept"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    files = bool(named) and named in heading
+'''
+new = '''    files = bool(named) and named in key
+'''
+tests = ["tests/test_bank_register.py"]
+note = "a parent report that names the company is its report"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''COVER_LINES = 10  '''
+new = '''COVER_LINES = 10_000  '''
+tests = ["tests/test_bank_register.py"]
+note = "the whole first page is its heading"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''return max(found, default=None)'''
+new = '''return min(found, default=None)'''
+tests = ["tests/test_bank_register.py"]
+note = "the comparative is taken as the close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''for tag in ("endDate", "instant"):'''
+new = '''for tag in ("instant", "endDate"):'''
+tests = ["tests/test_bank_register.py"]
+note = "an instant after the periods moves the close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''own = _tagged_close(root) or _heading_close(text)'''
+new = '''own = _heading_close(text)'''
+tests = ["tests/test_bank_register.py"]
+note = "the tagged periods are not read"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    if own is None:
+'''
+new = '''    own = own or close
+    if own is None:
+'''
+tests = ["tests/test_bank_register.py"]
+note = "a close that cannot be told is taken as asked"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if CLOSING.search(window[:start])]'''
+new = ''']'''
+tests = ["tests/test_bank_register.py"]
+note = "any date under a heading is the close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''HEADING_REACH = 3  '''
+new = '''HEADING_REACH = 30  '''
+tests = ["tests/test_bank_register.py"]
+note = "a date far below the heading is the close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if len(line) <= HEADING_LINE and STATEMENT.search(line):'''
+new = '''if STATEMENT.search(line):'''
+tests = ["tests/test_bank_register.py"]
+note = "a paragraph is a heading"
 
 [[mutation]]
 task = "bank-names"

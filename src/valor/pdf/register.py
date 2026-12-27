@@ -3,9 +3,9 @@ read and cited by page: one PDF page for each page block of the web page, at the
 
 Some groups publish their audited accounts on sites that refuse us, and the register gives the same accounts
 as one XHTML file. Its pages are ``div.pageView`` blocks with their own size in points. A page is taken
-only if it is of the company asked and holds the close of the fiscal year asked; that is read before anything
-is printed. Nothing is fetched while printing: the page's pictures and fonts are ``data:`` addresses, and any
-other address is refused."""
+only if the company asked is the one that files it and the close asked is that of its own period, not of a
+comparative; both are read before anything is printed. Nothing is fetched while printing: the page's pictures
+and fonts are ``data:`` addresses, and any other address is refused."""
 
 from __future__ import annotations
 
@@ -47,11 +47,24 @@ MONTHS = {name: number for names in (
 _MONTH = "|".join(MONTHS)
 # A date as a page may print it: day, month and year in the order of ``_ORDER``.
 DATE_FORMS = tuple(re.compile(pattern, re.I) for pattern in (
-    rf"(?<!\d)(?P<d>\d{{1,2}})\s*de\s*(?P<month>{_MONTH})\s*del?\s*(?P<y>2\.?\d{{3}})(?!\d)",
-    rf"(?<!\d)(?P<d>\d{{1,2}})\s*(?P<month>{_MONTH}),?\s*(?P<y>20\d\d)(?!\d)",
+    rf"(?P<d>\d{{1,2}})\s*de\s*(?P<month>{_MONTH})\s*del?\s*(?P<y>2\.?\d{{3}})(?!\d)",
+    rf"(?P<d>\d{{1,2}})\s*(?P<month>{_MONTH}),?\s*(?P<y>20\d\d)(?!\d)",
     rf"(?P<month>{_MONTH})\s*(?P<d>\d{{1,2}}),\s*(?P<y>20\d\d)(?!\d)",
-    r"(?<![\d.,])(?P<d>\d{1,2})(?P<sep>[/.-])(?P<m>\d{1,2})(?P=sep)(?P<y>20\d\d)(?!\d)",
-    r"(?<![\d.,])(?P<y>20\d\d)-(?P<m>\d\d)-(?P<d>\d\d)(?!\d)"))
+    r"(?P<d>\d{1,2})(?P<sep>[/.-])(?P<m>\d{1,2})(?P=sep)(?P<y>20\d\d)(?!\d)",
+    r"(?P<y>20\d\d)-(?P<m>\d\d)-(?P<d>\d\d)(?!\d)"))
+# A statement's heading: the line that names one, short, with the date on it or on one of the two lines below,
+# after the words that introduce a closing date. A signing date or a balance carried forward is not one.
+STATEMENT = re.compile(
+    r"\b(?:balances?|balance sheets?|income statements?|(?:annual|financial) (?:accounts|statements)"
+    r"|cuentas? (?:anuales|de (?:p[eé]rdidas y ganancias|resultados))"
+    r"|estados? (?:consolidados? )?(?:financieros?|de (?:situaci[oó]n financiera|ingresos y gastos"
+    r"|flujos de efectivo|(?:total )?de cambios en el patrimonio|cambios en el patrimonio))"
+    r"|statements? of (?:financial position|profit|income|comprehensive|changes in equity|cash flows))"
+    r"(?![^\W\d_])", re.I)
+CLOSING = re.compile(r"\b(?:al?|at|as of|ended|(?:terminad|finalizad|cerrad)os? el)\s*$", re.I)
+HEADING_LINE = 200  # a longer line is a paragraph
+HEADING_REACH = 3  # the line that names the statement and the two below it
+COVER_LINES = 10  # the lines of the first page that, with the title, say who files
 TAX_NUMBER = re.compile(r"(?<![^\W_])[A-HJNP-SUVW][-\s]?\d{8}(?![^\W_])")  # a Spanish company's NIF
 SHOWN = 4  # how many of the things found a refusal names
 
@@ -59,7 +72,7 @@ SHOWN = 4  # how many of the things found a refusal names
 class RegisterError(Exception):
     """``code`` is ``register_address``, ``register_not_a_page``, ``register_no_blocks``,
     ``register_text_outside_blocks``, ``register_page_count``, ``register_offline``, ``register_unreadable``,
-    ``register_wrong_company`` or ``register_wrong_close``."""
+    ``register_wrong_company``, ``register_close_unknown`` or ``register_wrong_close``."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -179,59 +192,93 @@ def _day(year: str, month: int, day: str) -> date | None:
         return None
 
 
-def _dates(text: str) -> set[date]:
-    found = set()
+def _dates(text: str) -> Iterator[tuple[int, date]]:
+    """Each date printed in ``text``, with where it starts."""
     for pattern in DATE_FORMS:
         for m in pattern.finditer(text):
             parts = m.groupdict()
             month = MONTHS[parts["month"].casefold()] if parts.get("month") else int(parts["m"])
-            found.add(_day(parts["y"], month, parts["d"]))
-    return found - {None}
+            if day := _day(parts["y"], month, parts["d"]):
+                yield m.start(), day
 
 
 def _listed(found: list[str]) -> str:
     return ", ".join(found[:SHOWN]) or "none"
 
 
-def _check_company(root: etree._Element, text: str, lei: str | None, name: str | None,
+def _title(root: etree._Element) -> str:
+    return " ".join((root.findtext(f"{XHTML}head/{XHTML}title") or "").split())
+
+
+def _lines(text: str) -> list[str]:
+    return [line for line in (" ".join(part.split()) for part in text.split("\n")) if line]
+
+
+def _check_company(root: etree._Element, blocks: list[Block], lei: str | None, name: str | None,
                    tax_id: str | None) -> None:
-    """The company asked: its LEI, tagged or printed, or its registered name and its tax number as printed.
-    A page whose tagged figures are of another LEI is of another company, whatever it prints."""
+    """The company asked is the one that files. With tagged figures, their LEI says who does: a page of
+    another LEI is of another company, whatever it prints. Without tags, its name is in the title or in the
+    heading of the first page, and its LEI or tax number is printed: a parent's report names its
+    subsidiaries with both, further in."""
     tagged = sorted({(e.text or "").strip() for e in root.iter(XBRLI + "identifier")
                      if LEI_SCHEME in (e.get("scheme") or "")} - {""})
-    wanted = _key(lei or "")
-    key = _key(text)
+    title = _title(root)
+    text = "\n".join(block.text for block in blocks)
+    key, wanted = _key(text), _key(lei or "")
     named, numbered = _key(name or ""), _key(tax_id or "")
-    by_name = bool(named and numbered) and named in key and numbered in key
+    heading = _key(title + " " + " ".join(_lines(blocks[0].text)[:COVER_LINES]))
+    files = bool(named) and named in heading
+    by_number = bool(numbered) and numbered in key
     if tagged:
-        ours = wanted in map(_key, tagged) if wanted else by_name
+        ours = wanted in map(_key, tagged) if wanted else files and by_number
     else:
-        ours = bool(wanted) and wanted in key or by_name
+        ours = files and (by_number or bool(wanted) and wanted in key)
     if ours:
         return
-    title = " ".join((root.findtext(f"{XHTML}head/{XHTML}title") or "").split())
     numbers = list(dict.fromkeys(TAX_NUMBER.findall(text)))
     says = [f"the title «{title[:120]}»" if title else "no title",
             f"tagged figures of the LEI {_listed(tagged)}",
-            f"the name asked {'printed' if named and named in key else 'not printed'}",
+            f"the name asked {'in' if files else 'not in'} the title or the heading",
             f"tax numbers printed: {_listed(numbers)}"]
     raise RegisterError("register_wrong_company",
-                        f"the page is not shown to be of the company asked (LEI {lei or 'not given'}; "
+                        f"the page is not shown to be filed by the company asked (LEI {lei or 'not given'}; "
                         f"name {name or 'not given'}; tax number {tax_id or 'not given'}). It has "
                         f"{'; '.join(says)}")
 
 
+def _tagged_close(root: etree._Element) -> date | None:
+    """The end of the latest tagged period; with no period, the latest tagged instant. An instant after the
+    periods (an event after the close) does not move it."""
+    for tag in ("endDate", "instant"):
+        found = [day for element in root.iter(XBRLI + tag) for _, day in _dates((element.text or "").strip())]
+        if found:
+            return max(found)
+    return None
+
+
+def _heading_close(text: str) -> date | None:
+    """The latest closing date in a heading of a statement: the one printed as current, the comparative's
+    being earlier."""
+    lines = _lines(text)
+    found = []
+    for at, line in enumerate(lines):
+        if len(line) <= HEADING_LINE and STATEMENT.search(line):
+            window = " ".join(lines[at:at + HEADING_REACH])
+            found += [day for start, day in _dates(window) if CLOSING.search(window[:start])]
+    return max(found, default=None)
+
+
 def _check_close(root: etree._Element, text: str, close: date) -> None:
-    """The close asked, printed in a page block or tagged as the date of a figure."""
-    found = _dates(text)
-    for tag in ("instant", "endDate"):
-        for element in root.iter(XBRLI + tag):
-            found |= _dates((element.text or "").strip())
-    if close not in found:
-        latest = [day.isoformat() for day in sorted(found, reverse=True)]
+    """The close asked is that of the page's own period."""
+    own = _tagged_close(root) or _heading_close(text)
+    if own is None:
+        raise RegisterError("register_close_unknown",
+                            "the close of the page's own period cannot be told: it has no tagged period and "
+                            f"no heading of a statement with a closing date. Asked: {close.isoformat()}")
+    if own != close:
         raise RegisterError("register_wrong_close",
-                            f"the page does not hold the close asked, {close.isoformat()}. The latest dates "
-                            f"in it: {_listed(latest)}")
+                            f"the page is of the period closed on {own.isoformat()}, not of the close asked, "
+                            f"{close.isoformat()}")
 
 
 def _sheets(blocks: list[Block]) -> tuple[str, list[str]]:
@@ -281,14 +328,14 @@ def print_blocks(style: str, blocks: list[Block], *, chunk: int = CHUNK) -> byte
 def print_page(address: str, file: str | None, *, close: date, lei: str | None = None,
                name: str | None = None, tax_id: str | None = None, offline: bool = False,
                transport: httpx.BaseTransport | None = None) -> Printed:
-    """The page at ``address`` (or saved in ``file``) printed to a PDF, if it is of the company with ``lei``
-    (bare), or with ``name`` and ``tax_id``, and holds ``close``. Nothing is written to disk."""
+    """The page at ``address`` (or saved in ``file``) printed to a PDF, if the company with ``lei`` (bare) or
+    ``name`` and ``tax_id`` files it (``_check_company``) and ``close`` closes its own period. Nothing is
+    written to disk."""
     try:
         url = check_url(address)
     except SnapshotError as exc:
         raise RegisterError("register_address", f"{exc.code}: {exc}") from None
     root, style, blocks = _read(read_page(address, file, offline=offline, transport=transport))
-    text = "\n".join(block.text for block in blocks)
-    _check_company(root, text, lei, name, tax_id)
-    _check_close(root, text, close)
+    _check_company(root, blocks, lei, name, tax_id)
+    _check_close(root, "\n".join(block.text for block in blocks), close)
     return Printed(print_blocks(style, blocks), len(blocks), url)

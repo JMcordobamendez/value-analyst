@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 from datetime import date
 
 import httpx
@@ -21,6 +22,30 @@ BLOCK = ('<div class="pageView" style="width:{w}pt;height:{h}pt;position:relativ
          '<p style="margin:0">block {n}</p></div>')
 
 
+@pytest.fixture(autouse=True)
+def sockets(monkeypatch):
+    """No test of this file reaches a network. An attempt is refused and also fails the test, because the
+    module turns a refused connection into an error of its own that a test may be expecting."""
+    tried: list[object] = []
+
+    def refuse(*args, **kwargs):
+        tried.append(args)
+        raise OSError("a test opens no socket")
+
+    for holder, name in ((socket.socket, "connect"), (socket.socket, "connect_ex"),
+                         (socket, "create_connection"), (socket, "getaddrinfo")):
+        monkeypatch.setattr(holder, name, refuse)
+    yield tried
+    assert not tried, "a test tried to open a real socket"
+
+
+def test_the_guard_refuses_a_socket_and_remembers_it(sockets):
+    with pytest.raises(register.RegisterError):
+        register.read_page(ADDRESS, None)  # no transport: the guard is all that stands
+    assert sockets
+    sockets.clear()
+
+
 def xhtml(*blocks, outside="", hidden="hidden facts"):
     return ('<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" '
             'xmlns:ix="http://www.xbrl.org/2013/inlineXBRL" xmlns:xbrli="http://www.xbrl.org/2003/instance">'
@@ -35,6 +60,12 @@ def context(lei, *instants):
         f'scheme="http://standards.iso.org/iso/17442">{lei}</xbrli:identifier></xbrli:entity>'
         f"<xbrli:period><xbrli:instant>{day}</xbrli:instant></xbrli:period></xbrli:context>"
         for n, day in enumerate(instants))
+
+
+def duration(lei, start, end):
+    return context(lei, end).replace(f"<xbrli:instant>{end}</xbrli:instant>",
+                                     f"<xbrli:startDate>{start}</xbrli:startDate>"
+                                     f"<xbrli:endDate>{end}</xbrli:endDate>").replace('id="c', 'id="d')
 
 
 def said(*lines, **given):
@@ -111,14 +142,16 @@ def test_the_page_of_the_company_and_close_is_printed_and_keeps_its_address(tmp_
 
 
 @pytest.mark.parametrize("raw", [
-    said(f"LEI {LEI}", "31/12/2025", "31/12/2024"),
-    said("BANCO INVENTADO S.A. · NIF A00000000", "a 31.12.2025"),
-    said(*PRINTED[:1], "31 de diciembre de", "2025"),
-    said("<span>Banco Inven</span><span>tado, S.A.</span> A-00000000", "December 31, 2025"),
+    said(NAME, f"LEI {LEI}", "Balances al 31/12/2025 y 31/12/2024"),
+    said("BANCO INVENTADO S.A. · NIF A00000000", "Balance a 31.12.2025"),
+    said(*PRINTED[:1], "Balance consolidado a 31 de diciembre de", "2025"),
+    said("<span>Banco Inven</span><span>tado, S.A.</span> A-00000000",
+         "Balance sheet as at December 31, 2025"),
     said("Informe", hidden=context(LEI, "2025-12-31")),
-    said(*PRINTED[:1], "31/12/2025", "31/12/2024"),
+    said(*PRINTED[:1], "Cuentas de pérdidas y ganancias correspondientes a los ejercicios anuales",
+         "terminados el 31 de diciembre de 2025 y 2024", "31/12/2025", "31/12/2024"),
 ], ids=["lei-printed", "name-and-tax", "date-on-two-lines", "name-in-spans", "tagged-only",
-        "dates-in-cells"])
+        "statement-on-two-lines"])
 def test_the_company_and_the_close_as_a_page_may_say_them(tmp_path, raw):
     assert asked(tmp_path, raw).pages == 1
 
@@ -129,7 +162,7 @@ def test_the_company_and_the_close_as_a_page_may_say_them(tmp_path, raw):
     said(f"{NAME} NIF A-11111111", "31 de diciembre de 2025"),
     said("Informe", "31 de diciembre de 2025", hidden=context(OTHER_LEI, "2025-12-31")),
     said(*PRINTED, hidden=context(OTHER_LEI, "2025-12-31")),
-    said("Informe<div style='display: none'>" + LEI + "</div>", "31 de diciembre de 2025"),
+    said(f"{NAME}<div style='display: none'>{LEI}</div>", "Balance a 31 de diciembre de 2025"),
 ], ids=["name-alone", "tax-alone", "another-tax", "another-lei-tagged", "tagged-lei-contradicts",
         "hidden-inside-a-block"])
 def test_the_page_of_another_company_is_refused(tmp_path, monkeypatch, raw):
@@ -146,19 +179,80 @@ def test_the_reason_says_what_was_found(tmp_path):
     assert OTHER_LEI in message and "A-11111111" in message and "Cuentas anuales" in message
 
 
-@pytest.mark.parametrize("raw", [
-    said(f"{NAME} NIF {TAX_ID}", "31 de diciembre de 2024"),
-    said(f"{NAME} NIF {TAX_ID}", "30/06/2025", "131/12/2025", "31/12/20251"),
-    said(f"{NAME} NIF {TAX_ID}", "Importe 31.122.025"),
-], ids=["another-year", "other-dates", "a-figure"])
-def test_a_page_without_the_close_asked_is_refused(tmp_path, raw):
-    code, message = refused(tmp_path, raw)
+HEAD = f"{NAME} NIF {TAX_ID}"
+BOTH_YEARS = (HEAD, "Balances al 31 de diciembre de 2025 y 2024",
+              "Balance a 31 de diciembre de 2024", "31/12/2025", "31/12/2024")
+
+
+def test_the_comparative_of_a_report_is_not_its_close(tmp_path):
+    code, message = refused(tmp_path, said(*BOTH_YEARS), close=date(2024, 12, 31))
+    assert code == "register_wrong_close" and "2025-12-31" in message, message
+    assert asked(tmp_path, said(*BOTH_YEARS)).pages == 1
+
+
+@pytest.mark.parametrize("periods", [
+    context(LEI, "2025-12-31", "2024-12-31"),
+    duration(LEI, "2025-01-01", "2025-12-31") + duration(LEI, "2024-01-01", "2024-12-31"),
+    duration(LEI, "2025-01-01", "2025-12-31") + context(LEI, "2024-12-31", "2026-02-20"),
+], ids=["instants", "durations", "a-later-instant-beside-the-periods"])
+def test_the_tagged_periods_say_the_close(tmp_path, periods):
+    raw = said("Balance a 31 de diciembre de 2024", hidden=periods)  # the tags win over a heading
+    assert asked(tmp_path, raw).pages == 1
+    code, message = refused(tmp_path, raw, close=date(2024, 12, 31))
     assert code == "register_wrong_close" and "2025-12-31" in message, message
 
 
-def test_the_reason_names_the_closes_the_page_holds(tmp_path):
-    _, message = refused(tmp_path, said(f"{NAME} NIF {TAX_ID}", "31/12/2024", "30 de junio de 2024"))
-    assert "2024-12-31" in message and "2024-06-30" in message
+@pytest.mark.parametrize("lines", [
+    ("31 de diciembre de 2025", "31/12/2024"),
+    ("Saldo a 31 de diciembre de 2025",),
+    ("Balance consolidado", "Importe 31.122.025"),
+    ("Balance aprobado el 31 de diciembre de 2025",),
+    ("Balance consolidado", "una", "dos", "tres", "a 31 de diciembre de 2025"),
+    ("Balance a 131/12/2025",),
+    ("El balance creció " + "mucho " * 40 + "hasta llegar a 31 de diciembre de 2025",),
+], ids=["dates-alone", "no-statement", "a-figure", "not-a-closing-date", "far-below", "not-a-date",
+        "a-paragraph"])
+def test_a_page_whose_own_close_cannot_be_told_is_refused(tmp_path, lines):
+    code, message = refused(tmp_path, said(HEAD, *lines))
+    assert code == "register_close_unknown" and "cannot be told" in message, message
+
+
+@pytest.mark.parametrize("heading", [
+    "Estado de situación financiera consolidado a 31 de diciembre de 2025",
+    "Estados consolidados de flujos de efectivo del ejercicio terminado el 31 de diciembre de 2025",
+    "Estado consolidado de cambios en el patrimonio a 31/12/2025",
+    "Estado de ingresos y gastos reconocidos del ejercicio finalizado el 31 de diciembre de 2025",
+    "Cuentas anuales del ejercicio cerrado el 31 de diciembre de 2025",
+    "Consolidated income statement for the year ended 31 December 2025",
+    "Statement of changes in equity as of 31 December 2025",
+])
+def test_the_headings_of_the_statements(tmp_path, heading):
+    assert asked(tmp_path, said(HEAD, heading)).pages == 1
+
+
+def test_the_signing_date_does_not_move_the_close(tmp_path):
+    raw = said(*PRINTED, "Las cuentas anuales fueron formuladas el 25 de febrero de 2026")
+    assert asked(tmp_path, raw).pages == 1
+
+
+# ---- the company that files ----------------------------------------------------------------------
+
+
+def parent(*cover, title="Cuentas anuales"):
+    """A report of another company that names ours, with our tax number and LEI, far from its heading."""
+    inside = ["Nota"] * 12 + [f"Sociedades dependientes: {NAME} NIF {TAX_ID} LEI {LEI}"]
+    lines = (*cover, "Balances al 31 de diciembre de 2025", *inside)
+    return said(*lines).replace(b"<title>Cuentas anuales</title>", f"<title>{title}</title>".encode())
+
+
+@pytest.mark.parametrize("given", [{}, {"lei": None}, {"tax_id": None}])
+def test_a_parent_report_that_names_the_company_is_refused(tmp_path, given):
+    code, message = refused(tmp_path, parent("Otra Matriz, S.A."), **given)
+    assert code == "register_wrong_company" and "heading" in message, message
+
+
+def test_the_name_in_the_title_is_the_company_that_files(tmp_path):
+    assert asked(tmp_path, parent("Informe", title=f"{NAME} 2025")).pages == 1
 
 
 @pytest.mark.parametrize("given", [
