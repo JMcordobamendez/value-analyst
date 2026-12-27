@@ -186,6 +186,12 @@ class LabelTable:
                 return None if e.line is None else Mapped(e.line, e.sign, source)
         return None
 
+    def marked_no_line(self, label: str, *, language: str, company_id: str, statement: str,
+                       period_end: date) -> bool:
+        """Whether the entry of the company for ``label`` says ``unmapped = true``."""
+        found = self._entry(normalise(label), language, company_id, statement, period_end)
+        return found is not None and found.line is None
+
     def _entry(self, wanted: str, language: str, owner: str, statement: str, period_end: date
                ) -> Entry | None:
         """The entry of one tier (a company's, or the generic one) for a row of ``statement``."""
