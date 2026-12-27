@@ -2,7 +2,9 @@
 insurers, F): no mean, growth or percentile is computed across one.
 
 A change of the accounts cuts the lines it moves. A ``perimeter`` event (a merger, a purchase, a sale: a
-reading a person records) cuts every total and no figure per share. A general or a property company has none
+reading a person records) cuts every total and no figure per share, on both sides of its year: a merger of
+July leaves in its year five months of the other company, comparable with neither the year before nor the
+year after. A general or a property company has none
 here: its changes are those of ``basis`` and ``readings``, which flag and do not cut.
 """
 
@@ -97,3 +99,10 @@ def events_for(kind: str, latest_year: int, conditions: Collection[str] = (),
     return [{"id": b.id, "first_fiscal_year": _first_new(b, read or {}), "lines": list(b.lines), "cut": True}
             for b in BREAKS.get(kind, ())
             if latest_year >= b.adopted_year and (b.condition is None or b.condition in conditions)]
+
+
+def between(event: Mapping[str, Any], start: int, end: int) -> bool:
+    """Does the change leave the figures of two years on two bases? One of the accounts, when it falls after
+    ``start`` and not after ``end``; one of the perimeter, also when its own year is ``start``."""
+    first = event["first_fiscal_year"]
+    return start < first <= end or (event["id"] == PERIMETER and start == first < end)

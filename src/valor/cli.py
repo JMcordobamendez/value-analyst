@@ -109,7 +109,14 @@ from valor.printed import (
     with_printed,
 )
 from valor.printrefs import name_problem, same_name
-from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
+from valor.readings import (
+    ReadingError,
+    add_reading,
+    readings_for,
+    remove_reading,
+    that_count,
+    with_readings,
+)
 from valor.readings import by_event as readings_by_event
 from valor.realestate import Kind, KindError, kind_in
 from valor.reasons import kind_candidate_sentence, kind_pending_sentence
@@ -1839,7 +1846,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))
     # a property company's tagged debt is in no table, reference or restatement
     accounts = without_tagged_debt(accounts, kind, (company.detail or {}).get("printed_measures", {}))
-    readings = [r.as_entry() for r in readings_for(ctx.store, company.company_id)]
+    readings = [r.as_entry() for r in that_count(company, readings_for(ctx.store, company.company_id))]
     asc606 = next((r for r in readings if r["event"] == "asc606"), None)
     if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
         analysis["asc606"] = accounts["asc606"] = asc606
@@ -2690,7 +2697,8 @@ def build_parser() -> argparse.ArgumentParser:
                                              "(ASC 606, IFRS 15, IFRS 9) or of a change of perimeter, or "
                                              "`basis-reading remove <id>`")
     s.add_argument("rest", nargs="+")
-    s.add_argument("--first-year", type=int, help="the first fiscal year on the new basis")
+    s.add_argument("--first-year", type=int, help="the first fiscal year on the new basis; with perimeter, "
+                                                      "the year of the change")
     s.add_argument("--method", help="full_retrospective, modified_retrospective or not_material")
     s.add_argument("--name", help="with perimeter: the other company or business, as the quotation names it")
     s.add_argument("--document", help="the stored filing it was read in (its accession)")

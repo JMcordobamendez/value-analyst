@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, events_for
+from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, between, events_for
 from valor.chart import Chart, load_chart
 from valor.kinds import KindSpec
 from valor.kinds import spec as kind_spec
@@ -356,7 +356,7 @@ class Grid:
         """The events that leave the figures of ``start`` and ``end`` on two bases."""
         touched = set(lines)
         return [e for e in self.events
-                if e.get("cut") and start < e["first_fiscal_year"] <= end
+                if e.get("cut") and between(e, start, end)
                 and (touched & set(e["lines"]) or (e.get("every_total") and touched - PER_SHARE_LINES))]
 
     def average(self, name: str, year: int, series: Callable[[int], Val],
@@ -374,7 +374,7 @@ class Grid:
         if reason and not (across_perimeter and reason.startswith(f"accounting_break_{PERIMETER}:")):
             return missing(name, reason)
         crossed = [e for e in self.events
-                   if e["first_fiscal_year"] == year and (set(lines) & set(e["lines"]) or e in cuts)]
+                   if e in cuts or (e["first_fiscal_year"] == year and set(lines) & set(e["lines"]))]
         return calc(name, lambda a, b: (a + b) / 2, series(year - 1), series(year),
                     flags=[Flag.BASIS_BREAK] if crossed else (),
                     notes=[f"basis_break:{e['id']}@{year}" for e in crossed])
