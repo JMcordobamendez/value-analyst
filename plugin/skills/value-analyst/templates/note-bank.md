@@ -6,8 +6,19 @@ row the general tables leave out by rule stays as it is. Delete the lines of the
 section 5 the criteria that say «No aplicable» are said as such, never as failed. In «Último periodo» of the summary
 the change of EBIT does not exist: give the change of the net interest income, quoted from the interim report.
 
-Each efficiency, bad-loan ratio, CET1, ROTE or LCR needs, in its own paragraph, the passage that gives its definition
-or basis. The price to tangible book goes beside the ROTE.
+Each efficiency, bad-loan ratio, CET1 or LCR, and a ROTE the bank prints, needs, in its own paragraph, the passage that
+gives its definition or basis. Ours of ROTE is not checked: say in words what it is. The price to tangible book goes
+beside the ROTE.
+
+Four places of `note.md` do not serve a bank:
+
+- In «Resumen», the sentence on Graham reads: «Graham: cumple {{valor:graham.passed}} de los cinco criterios que se le
+  piden; dos no aplican.»
+- In section 1, where the hole asks for «la interpretación del VE y qué líneas se restaron», say that a bank has no
+  value of the firm: its debt is its raw material.
+- In section 4, where the hole asks for «el destino de la caja y la deuda con sus vencimientos», tell what the loans
+  cost, where the funding comes from and what reaches the shareholder.
+- In section 9, take out «Beneficio que no se convierte en caja»: the cash of a bank is its depositors'.
 
 **Resumen**, in place of the line «De qué depende»:
 

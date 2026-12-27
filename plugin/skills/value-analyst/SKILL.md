@@ -168,10 +168,8 @@ Each step names the command it runs; the fields and codes written after a comman
    stakes serve its own business.
 
    **A bank.** When the refusal of an ESEF `fetch` names a bank, read `references/bank.md` now, then answer
-   `valor fetch <LEI> --kind bank --kind-reason "<pasaje y página>"`, the reason in Spanish. It is stored as a
-   candidate: record its figures as that guide says. Until the four of them are there, `valor metrics` and the
-   other figure commands stop with `bank_check_pending`, which names what is missing; with them,
-   `kind_not_ready` and `bank_with_insurer` are companies this version does not answer: stop and tell Josemi.
+   `valor fetch <LEI> --kind bank --kind-reason "<pasaje y página>" --years 12 --ticker <TICKER>`, the reason in
+   Spanish, and go on as that guide says.
 
    **A later half-year.** The register of an ESEF company holds annual reports, and `valor report-tables`
    gives a `latest_note` that, whatever its words, only means that none is stored. Look on the investors' page
@@ -295,9 +293,7 @@ Each step names the command it runs; the fields and codes written after a comman
      `valor share-count remove <id>`, `valor own-cash <TICKER> remove <id>` or
      `valor printed-measure <TICKER> remove <id>`; after an override or a reading, `valor fetch <TICKER>` again (an ESEF filer: its LEI or
      that ticker), and after any of them `valor report-tables` again.
-   - **A bank, before `valor report-tables`.** Record what `references/bank.md` lists, two years, in the three
-     groups it gives. It is done when `valor metrics <TICKER>` shows no gap in the latest year that a record could
-     close.
+   - **A bank, before `valor report-tables`.** Record what `references/bank.md` lists under «Recording».
    - PDF years: the answer of `valor gaps` has a `pdf` part with what the PDF import quarantined
      (`pdf.quarantine`, each with its `check` and `why`), what stays `pdf.unverified`, the years only one report
      backs (`pdf.single_year`) and the printed labels no chart line names (`pdf.label_not_mapped`). Handle them
@@ -371,8 +367,8 @@ Each step names the command it runs; the fields and codes written after a comman
    look at them first-hand: `valor graham <TICKER>` (`criteria`, `passed` out of `of`; the criteria it
    cannot cover are «no lo sé») and `valor compare <TICKER> <PEER>...` (`rows`; a peer in `not_covered` has no
    data: say so and replace it).
-   A bank is not compared yet either: run `valor report-tables <TICKER> --run "<run file>"` without `--peers`,
-   name three to five banks and why, and write section 8 from quoted passages of their reports.
+   A bank is not compared yet either: run `valor report-tables <TICKER> --run "<run file>"` with no `--peers`,
+   and no `valor compare` (`references/bank.md`, «The note»).
    A property company is not compared yet: with `property_owner` or `developer` in the kind, run
    `valor report-tables <TICKER> --run "<run file>"` without `--peers`, and no `valor compare` (both answer
    `kind_not_comparable`). Still name three to five competitors and why, and write section 8 from quoted

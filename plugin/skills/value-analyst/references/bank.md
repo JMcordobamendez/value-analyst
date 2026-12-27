@@ -20,8 +20,9 @@ Words used below:
 
 ## Step 2: naming it
 
-A lender is answered with `valor fetch <LEI> --kind bank --kind-reason "<pasaje y página>"`, the reason in Spanish.
-It is stored as a candidate. Recording and document commands work. `valor metrics` and every other figure command stop
+A lender is answered with
+`valor fetch <LEI> --kind bank --kind-reason "<pasaje y página>" --years 12 --ticker <TICKER>`, the reason in Spanish.
+Without `--ticker`, `valor metrics` and `valor quote` do not find the company by it. It is stored as a candidate. Recording and document commands work. `valor metrics` and every other figure command stop
 with `bank_check_pending`, which names what is missing. Four things must be there, and none is ever taken as zero:
 
 - `customer_loans`, always from the page, net and without bonds, for the two closings of the last two years;
@@ -58,11 +59,15 @@ write that it is a bank this version analyses until `valor metrics` answers with
 
 ## Recording
 
+Every record carries `--url`, the address the PDF came from, and `--published`, the date of the report, and so does
+`valor share-count`. Without them the text of the PDF is not kept, and `valor check-note` later refuses the note's
+quotation of it (`citation_text_missing`).
+
 One record is one figure of one fiscal year, read on one page. Type the figure without marks of thousands, and say the
 scale. A percentage is typed in per cent (1.94, never 0.0194). What is not printed is not estimated: it goes in «Lo que
 no sé».
 
-Every figure of a bank takes `--perimeter group`. Some ask for more:
+Every figure `valor printed-measure` records for a bank takes `--perimeter group`. Some ask for more:
 
 - `cet1_capital`, `risk_weighted_assets` and `cet1_ratio_printed`: `--rules transitional|full` and `--as-of`, the date
   of the fiscal close. A later quarter is refused.
@@ -78,6 +83,7 @@ The shape of each kind of record, with invented figures:
 
     valor printed-measure ACME --measure customer_loans --fiscal-year 2025 --value 61500 --scale millions \
       --perimeter group --pdf <path> --page 12 --quote "Loans and advances to customers 2025 61500" \
+      --url https://www.example.com/accounts-2025.pdf --published 2026-02-27 \
       --reason "net of provisions, without debt securities"
 
     valor printed-measure ACME --measure bad_loan_ratio --fiscal-year 2025 --value 2.40 \
@@ -106,7 +112,8 @@ The shape of each kind of record, with invented figures:
       --quote "Other expenses of 2025 include the deposit tax" \
       --definition "Contributions to funds and the taxes of banking" --definition-page 96 --reason "notes"
 
-Record two years, in this order:
+Record two years, in this order. It is done when `valor metrics <TICKER>` shows no gap in the latest year that a record
+could close.
 
 1. **Check and result:** `customer_loans`, `net_interest_income`, `gross_income` and `loan_impairment` (these three only
    if the tag is missing or wrong), `operating_costs` (only if missing; after expenses recovered from customers),
@@ -118,10 +125,13 @@ Record two years, in this order:
    `share_repurchases`, `bond_hedges`, `nsfr`, `insured_deposits`.
 
 `customer_loans` also takes the closing before the two years, from the older report: the cost of risk of the earlier
-year needs a mean of two balances. `hybrid_capital` takes the same three closings.
+year needs a mean of two balances. `hybrid_capital` takes the same three closings. `hybrid_coupon` and
+`shares_outstanding` also take the year before the two: Graham's PER is a mean of three years of earnings per share,
+and without it the criterion is «Desconocido».
 
-`hybrid_coupon` is the coupon charged to equity in the year, of every issue, also when the principal is a liability. It
-takes `--effect raises`; with none, `--absent`. `hybrid_capital` is `--absent` when every instrument is a liability.
+`hybrid_coupon` is the coupon charged to equity in the year, of every issue, also when the principal is a liability. Its
+`valor printed-measure` takes `--effect raises`; with none, `--absent`. `hybrid_capital` is `--absent` when every
+instrument is a liability.
 `shares_outstanding` in parts takes one part with no place and at least one `/treasury`. `share_repurchases` counts what
 was paid under a programme to reduce capital or return cash. Shares bought to pay the staff stay out.
 
@@ -141,6 +151,9 @@ Two figures can have the other sign:
 With a place unquantified, the sum of levies is a floor. `{{valor:printed.regulatory_charges:2025}}` writes «al menos»
 itself: do not type it before the reference.
 
+The price to tangible book and the PER also need the count of shares of `valor share-count` (`references/esef.md`).
+Take the latest the bank prints, no older than six months before the price: with an older one there is no figure.
+
 ## Where each figure is
 
 Section names change from bank to bank. Look here first:
@@ -158,6 +171,12 @@ Section names change from bank to bank. Look here first:
 - AT1 and coupon: the statement of changes in equity and the note of capital instruments.
 - Shares and treasury shares: the note of share capital. Dividends paid: the cash flow statement or that of equity.
 
+## A later half-year
+
+It is not part of the series. Import it as `references/pdf.md` says, without `--kind`. If it cannot be imported, say so
+in «Lo que no sé», and store the report with `valor snapshot <url> --run "<run file>" --tier B` to quote the change of
+net interest income with its passage.
+
 ## What to look at in the report
 
 Read `summary_figures` first, then the table `metrics_bank` («El banco, año a año») and `printed_measures`, the
@@ -165,6 +184,11 @@ records with their pages. Write a figure of the table as `{{valor:metric.bank_ro
 `{{valor:metric.bank_efficiency:2025}}`, `{{valor:metric.bank_efficiency_without_charges:2025}}`,
 `{{valor:metric.bank_bad_loan_ratio:2025}}`, `{{valor:metric.bank_cet1_ratio:2025}}` and
 `{{valor:metric.bank_lcr:2025}}`.
+
+The bank's own definition of a ratio goes beside its printed figure (`{{valor:printed.rote_printed:2025}}`,
+`{{valor:printed.efficiency_printed:2025}}`). Beside a figure of ours (`{{valor:metric.bank_rote:2025}}`,
+`{{valor:metric.bank_efficiency:2025}}`), say whether it agrees with ours. Ours of ROTE is the one under «Words used below»; ours of efficiency is operating
+costs over gross income, as recorded.
 
 Read in this order:
 
@@ -175,7 +199,7 @@ Read in this order:
 5. CET1 and its margin over the requirement, with the rules and the date.
 6. LCR, loans over deposits, and the latent loss on bonds over CET1.
 7. Tangible book per share plus dividends, and what was paid over the profit.
-8. Price over tangible book, always beside the ROTE, and PER.
+8. Price over tangible book (`{{valor:market.price_book}}`), always beside the ROTE, and PER.
 
 The report prints a fixed sentence only when its condition is true. When one is there, the prose does not contradict it:
 
@@ -274,18 +298,22 @@ for high inflation. What does the parent receive from its subsidiaries.
 ## The note
 
 Take the pieces of `templates/note-bank.md`. Delete the markers of the tables `fcf_bridge` and `compare`, and give
-`valor report-tables` no `--peers`, `--fcf-window` or `--lynch`.
+`valor report-tables` no `--peers`, `--fcf-window` or `--lynch`, and run no `valor compare`: a bank is not compared yet.
+Name three to five banks and why, and write section 8 from quoted passages of their reports.
 
 `valor check-note` refuses, for a bank:
 
-- an efficiency, bad-loan ratio, CET1, ROTE or LCR with no passage of its definition or basis in the same paragraph
-  (`figure_without_basis`). Quote the passage that figure was recorded from, with its `[cita: …]` or `[dato: …]`;
-- the price to tangible book without the ROTE beside it, in the same paragraph (`price_without_rote`);
+- an efficiency, bad-loan ratio, CET1 or LCR, or a ROTE the bank prints, with no passage of its definition or basis in
+  the same paragraph (`figure_without_basis`). Quote the passage that figure was recorded from, with its `[cita: …]` or
+  `[dato: …]`;
+- the price to tangible book with no ROTE (`price_without_rote`), in the same section, under the same `##` heading;
 - two years of one figure across a break (`break_crossed`);
 - one figure on two bases (`basis_mixed`): our CET1 beside the bank's, two bad-loan bases, the parent beside the group;
 - a quarter or the year to date beside a year (`period_mixed`). If you must set them together, say in that paragraph
   that they are not comparable;
 - a figure ruled out for a bank (`metric_ruled_out`).
+
+It does not check our ROTE: nothing is recorded for it. Quote the basis of ours yourself.
 
 The two judgements of a bank are
 `[juicio: banca.provisiones=<prudentes|justas|insuficientes|no_lo_se>; fuentes: <ids>]` and

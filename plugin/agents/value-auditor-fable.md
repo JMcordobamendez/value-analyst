@@ -177,7 +177,7 @@ later filing restated is no mandatory question, but you may ask, among your ten,
 report that restated it and what that report says.
 
 A group of printed measures (`printed_measures`) is one question for all the entries of
-`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value. The text of the pages each
+`judgements.printed_measures` with that `group`: 1 is debt, 2 result, 3 value (for a bank 1 is check and result, 2 credit, 3 capital and funding). The text of the pages each
 entry cites is in `sources/printed-measure-<id>.txt` (its `text_path`). Go through **every** measure of the
 group, and name in the text of your question, by its name (and its year in words), each one that fails: is
 the page of this company, consolidated, and of this year? does it print this figure under this name, in this
