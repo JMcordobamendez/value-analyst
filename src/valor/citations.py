@@ -361,6 +361,12 @@ def _on_pages(source: Source, pieces: list[str], cache: dict) -> list[int]:
     return [number for number, page in enumerate(normal, 1) if occurs(pieces, page)]
 
 
+def _named(pages: list[int]) -> str:
+    """The first of the pages that hold a quotation, and how many more do."""
+    more = f" and {len(pages) - PAGES_NAMED} more" if len(pages) > PAGES_NAMED else ""
+    return f"p. {', '.join(map(str, pages[:PAGES_NAMED]))}{more}"
+
+
 def _as_far_as(pieces: list[str], place: list[str]) -> str:
     """The longest beginning of a quotation that the cited place holds and what the source says next: the
     word that differs is then in sight. Two words at least, or nothing: one is found anywhere."""
@@ -443,7 +449,7 @@ def _quoted_row(pieces: list[str], source: Source, locator: str, cache: dict) ->
 def _row_elsewhere(pieces: list[str], source: Source, cache: dict) -> str:
     """For the refusal of a short quotation: the pages where it is a whole row, if it is one somewhere."""
     pages = [n for n in _on_pages(source, pieces, cache) if _quoted_row(pieces, source, f"p. {n}", cache)]
-    return f"; that row is on p. {', '.join(map(str, pages[:PAGES_NAMED]))}: cite it there" if pages else ""
+    return f"; that row is on {_named(pages)}: cite it there" if pages else ""
 
 
 def verify(quote: str, source: Source, locator: str, cache: dict | None = None, *,
@@ -474,8 +480,7 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None, 
         return None
     if occurs(pieces, whole):
         pages = _on_pages(source, pieces, cache)
-        more = f" and {len(pages) - PAGES_NAMED} more" if len(pages) > PAGES_NAMED else ""
-        said = f" (it is on p. {', '.join(map(str, pages[:PAGES_NAMED]))}{more})" if pages else ""
+        said = f" (it is on {_named(pages)})" if pages else ""
         return ("citation_quote_elsewhere",
                 f"the quotation is in {source.id}, but not in {locator}: cite where it is{said}")
     if len(pieces) > 1 and in_order(pieces, whole):
