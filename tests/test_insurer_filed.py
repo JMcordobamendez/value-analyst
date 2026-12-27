@@ -23,8 +23,9 @@ def flow(concept, value, y, **kw):
     return fact(concept, value, date(y, 12, 31), start=date(y, 1, 1), **kw)
 
 
-def report(fiscal_year, *facts):
-    return EsefReport(filing_id="f", lei="L", fiscal_end=date(fiscal_year, 12, 31), fiscal_year=fiscal_year,
+def report(fiscal_year, *facts, end=None):
+    end = end or date(fiscal_year, 12, 31)
+    return EsefReport(filing_id="f", lei="L", fiscal_end=end, fiscal_year=fiscal_year,
                       kind="consolidated", facts=list(facts))
 
 
@@ -33,6 +34,16 @@ def test_nothing_an_old_filing_says_of_2022_stays_but_dividends():
                  flow("ifrs-full:NetEarnedPremium", 3, 2021))
     new = report(2023, flow(filed.REVENUE, 4, 2022), fact("ifrs-full:Equity", 5, date(2021, 12, 31)))
     assert sorted(f.value for f in filed.clean([old, new])) == [2, 3, 4]
+
+
+def test_a_year_that_began_before_2023_is_ifrs4_wherever_it_closes():
+    june = date(2023, 6, 30)
+    old = report(2023, fact(filed.REVENUE, 1, june, start=date(2022, 7, 1)),
+                 fact("ifrs-full:DividendsPaid", 2, june, start=date(2022, 7, 1)), end=june)
+    silent = report(2023, fact(filed.LIABILITIES, 3, june), end=june)  # no flow says when its year began
+    close = date(2024, 6, 30)
+    new = report(2024, fact(filed.REVENUE, 4, close, start=date(2023, 7, 1)), end=close)
+    assert sorted(f.value for f in filed.clean([old, silent, new])) == [2, 4]
 
 
 def balance(liabilities):
@@ -53,7 +64,19 @@ def test_two_different_values_are_a_conflict_and_the_newest_filing_wins():
              fact(filed.LIABILITIES, 8, accession="b", filed_on=date(2026, 4, 1)),
              fact(filed.ASSETS, 1, start=date(2025, 1, 1)),  # a duration is not a balance
              fact(filed.REVENUE, 9)]  # a balance is not a flow
-    assert filed.tagged(facts, "EUR") == {"2025": {filed.REVENUE: None, filed.LIABILITIES: "8"}}
+    assert filed.tagged(facts, "EUR") == {"2025": {filed.LIABILITIES: "8"}}
+    assert filed.tagged(facts[:3], "EUR") == {"2025": {filed.REVENUE: None, filed.LIABILITIES: "7"}}
+
+
+def test_a_year_is_read_from_one_report_and_what_it_does_not_give_is_a_gap():
+    """The -20 of the older report would give 60 beside the restated 700, 620 and 80: it looks right."""
+    later = {"accession": "b", "filed_on": date(2026, 3, 1)}
+    old = [flow(concept, value, 2024, filed_on=date(2025, 3, 1)) for concept, value in (
+        (filed.REVENUE, 690), (filed.EXPENSES, 610), (filed.RESULT, 80), (filed.REINSURANCE, -20))]
+    new = [flow(concept, value, 2024, **later) for concept, value in (
+        (filed.REVENUE, 700), (filed.EXPENSES, 620), (filed.RESULT, 80))]
+    assert filed.tagged(old + new, "EUR") == {
+        "2024": {filed.REVENUE: "700", filed.EXPENSES: "620", filed.RESULT: "80"}}
 
 
 @pytest.mark.parametrize("first, second, expected", [
@@ -90,14 +113,34 @@ def test_the_latest_close_of_the_year_is_the_one_read():
     assert filed.tagged(facts, "EUR") == {"2025": {filed.LIABILITIES: "7"}}
 
 
-@pytest.mark.parametrize("result, expected", [
-    (D(100), (D(80), True)),      # revenue - expenses: before reinsurance, the loss of it is added
-    (D(80), (D(80), False)),      # revenue - expenses + reinsurance: it is in already
-    (D(103), (D(83), True)),      # within one unit of rounding per term
-    (D(90), None)])
-def test_the_identity_says_whether_the_result_is_before_reinsurance(result, expected):
-    found = filed.underwriting(D(1000) * M, D(900) * M, result * M, D(-20) * M)
-    assert found == (None if expected is None else (expected[0] * M, expected[1]))
+@pytest.mark.parametrize("result, proof, expected", [
+    (100, -20, (80, True)),      # revenue - expenses: before reinsurance, the loss of it is added
+    (100, None, (None, True)),   # no identity has the reinsurance in it: nothing says its sign
+    (100, 20, (None, True)),     # another figure says the opposite sign
+    (80, None, (80, False)),     # revenue - expenses + reinsurance: it is in already, and its sign proved
+    (103, -20, (83, True)),      # within one unit of rounding per term
+    (90, -20, None)])
+def test_the_identity_says_whether_the_result_is_before_reinsurance(result, proof, expected):
+    found = filed.underwriting(D(1000) * M, D(900) * M, D(result) * M, D(-20) * M,
+                               None if proof is None else D(proof) * M)
+    if expected is None:
+        assert found is None
+    else:
+        assert found == (None if expected[0] is None else D(expected[0]) * M, expected[1])
+
+
+def test_with_no_reinsurance_there_is_no_sign_to_prove():
+    assert filed.underwriting(D(1000), D(900), D(100), D(0)) == (100, True)
+
+
+def test_negative_premiums_ceded_give_no_net_ratio():
+    assert set(filed.combined_formulas(D(1), D(10), D(-2), D(-1))) == {filed.COSTS, filed.GROSS}
+
+
+@pytest.mark.parametrize("liabilities, kept", [(4_469, False), (22_000, True), (21_000, True)])
+def test_an_equity_in_conflict_does_not_save_liabilities_that_agree_with_neither(liabilities, kept):
+    facts = balance(liabilities * M) + [fact("ifrs-full:Equity", 5_000 * M)]
+    assert any(f.concept == "ifrs-full:Liabilities" for f in filed.fit_liabilities(facts)) is kept
 
 
 def test_liabilities_said_twice_within_their_rounding_are_one_figure():
@@ -139,6 +182,7 @@ def test_tryg_the_reading_trap():
     assert f"{(underwriting - 578) / revenue * 100:.2f}" == "17.75"
     ceded, printed = D(1230), D("0.803")
     with_base = filed.combined_formulas(underwriting, D(40356), ceded, reinsurance)
+    assert f"{with_base[filed.GROSS]:.4f}" == "0.7839"
     assert filed.reproduces(printed, "80.3", with_base) == [filed.COSTS]
     without = filed.combined_formulas(underwriting, revenue, ceded, reinsurance)
     assert filed.reproduces(printed, "80.3", without) == [filed.NET]

@@ -46490,14 +46490,6 @@ note = "each filing only for the years of its own standard (F)"
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "if abs(gap) > 3 * rounding_unit(one.values()):"
-new = "if False:"
-tests = ["tests/test_insurer_filed.py"]
-note = "a Liabilities tag that does not add up is not the total (B)"
-
-[[mutation]]
-task = "ins-1"
-file = "src/valor/insurer.py"
 old = "if min(before, after) > tolerance:"
 new = "if False:"
 tests = ["tests/test_insurer_filed.py"]
@@ -46538,30 +46530,6 @@ note = "a zero against a figure is a conflict"
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "one = {name: one_value(values) for name, values in found.items()}"
-new = "one = {name: min(values) for name, values in found.items()}"
-tests = ["tests/test_insurer_filed.py"]
-note = "a total of liabilities in conflict is left to be seen"
-
-[[mutation]]
-task = "ins-1"
-file = "src/valor/insurer.py"
-old = "value = one_value(filings[max(filings)])"
-new = "value = one_value(filings[min(filings)])"
-tests = ["tests/test_insurer_filed.py"]
-note = "the newest filing wins"
-
-[[mutation]]
-task = "ins-1"
-file = "src/valor/insurer.py"
-old = "value = one_value(filings[max(filings)])"
-new = "value = one_value(set().union(*filings.values()))"
-tests = ["tests/test_insurer_filed.py"]
-note = "a restated figure is no conflict"
-
-[[mutation]]
-task = "ins-1"
-file = "src/valor/insurer.py"
 old = "if base <= 0:"
 new = "if base < -10**18:"
 tests = ["tests/test_insurer_filed.py"]
@@ -46570,10 +46538,82 @@ note = "a denominator of zero or less gives no figure"
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "if expense is not None and base > expense:"
+old = "if len(found) == 3 and not any("
+new = "if len(found) == 3 and not all("
+tests = ["tests/test_insurer_filed.py"]
+note = "a total that fits one value of equity stays"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "abs(whole - equity - liabilities) <= 3 * rounding_unit((whole, equity, liabilities))"
+new = "True"
+tests = ["tests/test_insurer_filed.py"]
+note = "a Liabilities tag that does not add up is not the total (B)"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "for concept, closes in sorted(reports[max(reports)].items()):"
+new = "for concept, closes in sorted(reports[min(reports)].items()):"
+tests = ["tests/test_insurer_filed.py"]
+note = "the newest report wins"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "for concept, closes in sorted(reports[max(reports)].items()):"
+new = "for concept, closes in sorted({k: v for r in sorted(reports) for k, v in reports[r].items()}.items()):"
+tests = ["tests/test_insurer_filed.py"]
+note = "a year is read from one report only"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "return min(starts, default=report.fiscal_end - timedelta(days=364)) < IFRS17_FROM"
+new = "return report.fiscal_year < 2023"
+tests = ["tests/test_insurer_filed.py"]
+note = "the standard goes by when the year began (F)"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "return min(starts, default=report.fiscal_end - timedelta(days=364)) < IFRS17_FROM"
+new = "return min(starts, default=IFRS17_FROM) < IFRS17_FROM"
+tests = ["tests/test_insurer_filed.py"]
+note = "a report with no annual figure lasted twelve months"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "proved = not reinsurance or (proof is not None and abs(proof - reinsurance) <= tolerance)"
+new = "proved = True"
+tests = ["tests/test_insurer_filed.py"]
+note = "no net result on an unproved sign of the reinsurance"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "out[GROSS] = 1 - (t - result) / base"
+new = "out[GROSS] = 1 - (t + result) / base"
+tests = ["tests/test_insurer_filed.py"]
+note = "the gross ratio takes the reinsurance out"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "if expense is not None and 0 <= expense < base:"
 new = "if expense is not None and base != expense:"
 tests = ["tests/test_insurer_filed.py"]
 note = "no net ratio over a denominator below zero"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "if expense is not None and 0 <= expense < base:"
+new = "if expense is not None and base > expense:"
+tests = ["tests/test_insurer_filed.py"]
+note = "negative premiums ceded give no net ratio"
 
 [[mutation]]
 task = "ins-4"
