@@ -46606,3 +46606,19 @@ old = 'reports=report_years(company.detail))'
 new = 'reports=None)'
 tests = ["tests/test_breaks.py"]
 note = "Graham does not say which report a figure is from"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = '"total_equity", *_ON_EQUITY), condition="insurer_inside"),'
+new = '"total_equity"), condition="insurer_inside"),'
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 does not cut the tangible book of a bank with an insurer inside"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = '"investment_yield", *_ON_EQUITY, *_ON_PROFIT)'
+new = '"investment_yield", *_ON_PROFIT)'
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 does not cut the tangible book of an insurer"

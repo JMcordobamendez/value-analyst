@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import replace
 from decimal import Decimal
 
 import pytest
 from metric_support import facts_of
+from test_equity import YEAR, market
+from test_equity import grid as equity_grid
 
 from valor import analysis, breaks
 from valor.calc import Grid
 from valor.chart import load_chart
-from valor.metrics import graham
+from valor.metrics import equity, graham
 from valor.model import Flag
 from valor.printed import catalogue
 from valor.realestate import Kind
@@ -136,3 +139,45 @@ def test_the_analysis_and_graham_say_which_report_each_figure_is_from(module, mo
         else:
             graham.graham(company, [], None, None, today=None)
     assert seen["reports"] == {"r2022": 2022, "r2024": 2024}
+
+
+PROFIT = {"net_profit", "net_profit_attrib", "minorities_pl"}
+EQUITY_LINES = {"total_equity", "equity_attrib", "minorities_bs"}
+# Printed measures that IFRS 17 does not move in an insurer: a new measure is put here or in the table
+NOT_MOVED = frozenset("""total_debt total_leases company_net_debt debt_due_3y average_debt_cost ltv
+    jv_net_debt_share fair_value_change jv_result_in_operating_result disposal_and_bargain_gains epra_earnings
+    shareholder_distributions rent_result development_result development_one_off_sales development_margin
+    impairments financial_value_change tax_on_adjustments jv_adjustments minority_adjustments hybrid_coupon
+    trading_margin trading_sales trading_cost company_ffo nav nav_per_share minority_property
+    net_initial_yield diluted_shares occupancy development_inventory order_book""".split())
+
+
+def moved(kind):
+    return set(next(b for b in breaks.BREAKS[kind] if b.id == "ifrs17").lines)
+
+
+def formulas_of_equity():
+    """(name, the chart lines behind it) of every public formula of ``metrics/equity.py``."""
+    g = equity_grid()
+    for name, function in inspect.getmembers(equity, inspect.isfunction):
+        if function.__module__ != equity.__name__ or name.startswith("_") or name == "grid_raw":
+            continue
+        more = (market(),) if "m" in inspect.signature(function).parameters else ()
+        found = function(g, YEAR, *more)
+        assert found.value is not None, name  # a gap would hide what the formula reads
+        yield name, {ref.split("@")[0] for ref in found.inputs}
+
+
+@pytest.mark.parametrize(("kind", "sources"), [("insurer", PROFIT | EQUITY_LINES), ("bank", EQUITY_LINES)])
+def test_ifrs17_cuts_every_formula_of_equity_that_it_moves(kind, sources):
+    needed = {name for name, read in formulas_of_equity() if read & sources}
+    assert needed and needed - moved(kind) == set()
+
+
+def test_ifrs17_cuts_the_figures_per_share_that_rest_on_profit_or_equity():
+    assert {"book_per_share", "eps_basic", "eps_diluted"} <= moved("insurer")
+    assert "book_per_share" in moved("bank")
+
+
+def test_every_printed_measure_says_whether_ifrs17_moves_it():
+    assert set(catalogue()) - moved("insurer") - NOT_MOVED == set()

@@ -30,19 +30,23 @@ class Break:
     condition: str | None = None  # a fact about the company without which it does not move
 
 
+# what rests on the equity: the formulas of ``metrics/equity.py`` and the figures per share
+_ON_EQUITY = ("owners_equity", "tangible_equity", "tbv_per_share", "book_per_share", "price_tbv")
+_ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic")
+
 _IFRS17_INSURER = (
     "insurance_revenue", "insurance_service_expenses", "insurance_service_result", "reinsurance_result",
     "insurance_liabilities", "insurance_assets", "reinsurance_assets", "reinsurance_liabilities", "float",
     "combined_ratio", "loss_ratio", "expense_ratio", "past_claims_estimate", "underwriting_margin", "revenue",
     "net_profit", "net_profit_attrib", "eps_diluted", "equity_attrib", "total_equity", "roe", "float_cost",
-    "investment_yield")
+    "investment_yield", *_ON_EQUITY, *_ON_PROFIT)
 
 BREAKS: dict[str, tuple[Break, ...]] = {
     BANK: (
         Break("ifrs9", 2018, 2018, ("loan_impairment", "credit_provisions", "bad_loans", "bad_loan_ratio",
                                     "coverage_printed", "cost_of_risk")),
         Break("ifrs17", 2022, 2023, ("gross_income", "operating_costs", "efficiency", "equity_attrib",
-                                     "total_equity"), condition="insurer_inside"),
+                                     "total_equity", *_ON_EQUITY), condition="insurer_inside"),
         Break("crr3", 2025, 2025, ("risk_weighted_assets", "cet1_ratio_printed", "cet1_ratio", "rwa_density",
                                    "cet1_headroom")),
         Break("ifrs18", 2026, 2027, ("net_interest_income", "gross_income", "operating_costs",
@@ -65,7 +69,8 @@ PLANNED = frozenset({
     "reinsurance_assets", "reinsurance_liabilities", "float", "combined_ratio", "loss_ratio",
     "expense_ratio", "past_claims_estimate", "underwriting_margin", "roe", "float_cost", "investment_yield",
     "investment_result", "insurance_finance_result", "solvency_ratio", "solvency_ratio_unadjusted",
-    "solvency_requirement", "own_funds"})
+    "solvency_requirement", "own_funds",
+    *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")})
 
 
 def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:
