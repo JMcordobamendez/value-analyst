@@ -34,7 +34,8 @@ def grid(*, kind="bank", without=(), lines=(), records=(), total=None, effects=(
     given = {**LINES, **dict(lines)}
     kept = {**RECORDS, **dict(records)}
     said = {"hybrid_coupon": "raises", **dict(effects)}
-    entries = [entry(name, YEAR, value=value, effect="absent" if value is None else said.get(name))
+    of = {"qualifiers": {"perimeter": "group"}} if kind == "bank" else {}  # a bank says it of every record
+    entries = [{**entry(name, YEAR, value=value, effect="absent" if value is None else said.get(name)), **of}
                for name, value in kept.items() if name not in without]
     return Grid(facts_of({k: v for k, v in given.items() if v is not None}, years=[YEAR]),
                 printed=printed(*entries), kind=Kind(kind, None, None, {}, None),
