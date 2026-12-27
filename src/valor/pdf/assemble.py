@@ -801,7 +801,8 @@ def _sheet(rows: list[_Row]) -> dict[str, Decimal]:
     """One balance sheet of ``_balance``. The total is the one the page bears out, whatever the order of the
     candidates. A line that is not a stake counts only if its row fails nothing the total passes; unless the
     page cannot be read at all, it must bear the row out, so a parent's page or a misread figure takes
-    nothing away and the question is asked too often rather than too little. A reading of a line outranks the
+    nothing away and the question is asked too often rather than too little; a total its page denies takes
+    nothing away either. A reading of a line outranks the
     rows of the list, which count only in the unit and currency of the total and, of one line, the largest
     alone, so that a total and its breakdown are not taken away twice.
 
@@ -812,10 +813,10 @@ def _sheet(rows: list[_Row]) -> dict[str, Decimal]:
     if not totals:
         return {}
     total = max(totals, key=lambda r: (_borne_out(r), r.failed is None, r.read, r.rep.order, r.amount))
-    unreadable = _unreadable(total)
+    unreadable, sound = _unreadable(total), _borne_out(total)
     counted = [r for r in rows if r.line != "total_assets"
                and r.failed in (None, total.failed, *PAGE_FAILURES)
-               and (unreadable or _borne_out(r))
+               and (unreadable or (sound and _borne_out(r)))
                and (r.read or (r.cand.scale, r.cand.currency) == (total.cand.scale, total.cand.currency))]
     sheet = {"total_assets": total.amount}
     for line in {r.line for r in counted}:

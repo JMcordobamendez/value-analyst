@@ -41260,7 +41260,7 @@ note = "a row in another unit than the total of assets is taken away"
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "and (unreadable or _borne_out(r))\n"
+old = "and (unreadable or (sound and _borne_out(r)))\n"
 new = "\n"
 tests = ["tests/test_holding_pdf.py"]
 note = "a row of the parent company is taken away"
@@ -41268,7 +41268,7 @@ note = "a row of the parent company is taken away"
 [[mutation]]
 task = "sotp-3"
 file = "src/valor/pdf/assemble.py"
-old = "and (unreadable or _borne_out(r))\n"
+old = "and (unreadable or (sound and _borne_out(r)))\n"
 new = "and _borne_out(r)\n"
 tests = ["tests/test_holding_pdf.py"]
 note = "a layout that defeats the page checks is asked about for its layout"
@@ -41376,3 +41376,11 @@ old = "en = [\"Total assets\", \"Total of assets\"]"
 new = "en = [\"Total assets\", \"Total of assets\", \"Total\"]"
 tests = ["tests/test_holding_pdf.py"]
 note = "the list changes and the version of the labels does not"
+
+[[mutation]]
+task = "sotp-3"
+file = "src/valor/pdf/assemble.py"
+old = "and (unreadable or (sound and _borne_out(r)))"
+new = "and (unreadable or _borne_out(r))"
+tests = ["tests/test_holding_pdf.py"]
+note = "a total its page denies still has rows taken away, and a holding is not asked"

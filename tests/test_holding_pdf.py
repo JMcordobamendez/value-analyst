@@ -296,11 +296,18 @@ def test_a_row_with_no_line_stands_in_for_a_reading_that_failed(capsys, tmp_path
     assert "kind" not in out
 
 
-def test_a_misread_total_takes_no_row_that_cannot_be_checked(capsys, tmp_path):
+@pytest.mark.parametrize("printed", ["1,461", "640"])  # 640 is what is left of the 1,460 without the stakes
+def test_a_misread_total_takes_no_row_away(capsys, tmp_path, printed):
     path = report_of(tmp_path, 2024, balance_of(2024, plant="Intangible assets"))
-    out = edited(capsys, tmp_path, path, misread("Total assets", "Intangible assets"))
+
+    def wrong_total(data):
+        for c in data["candidates"]:
+            if c["label"] == "Total assets":
+                c["printed"] = printed
+
+    out = edited(capsys, tmp_path, path, wrong_total)
     assert "text_lookup" in quarantined(out, "Total assets", path)
-    assert asked(out) == "0.5619"  # (1461 - 640) / 1461
+    assert asked(out) == "1.0000"
 
 
 def test_a_total_of_a_page_that_is_not_the_groups_takes_no_row_that_cannot_be_checked(capsys, tmp_path):
