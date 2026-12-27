@@ -37,6 +37,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from valor import stakes
 from valor.chart import Chart, Mapping
 from valor.derive import _refused, derive
 from valor.model import NO_FILING_FOR_YEAR, Fact, Flag, Source, Status
@@ -103,6 +104,7 @@ class Assembled:
     facts: list[Fact]
     quarantine: list[QuarantineRow]
     summary: dict
+    balance: dict = field(default_factory=dict)  # year -> line -> a reading, quarantined or not
 
 
 @dataclass
@@ -233,7 +235,8 @@ def _esef_years(company: Company, esef_facts: Sequence[Fact]) -> set[int]:
 
 def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, chart: Chart,
                  overrides: Sequence[Override], quarantine: list, not_mapped: list,
-                 unmapped: set, refused: Lookup[tuple[str, str], tuple[str, str]]) -> list[_Read]:
+                 unmapped: set, refused: Lookup[tuple[str, str], tuple[str, str]],
+                 no_stake: list) -> list[_Read]:
     """Steps 1 and 2 for one report: map, parse, checks 0b and 0, and the readings read twice."""
     header, ids = rep.header, set(chart.ids())
     own: list[_Read] = []
@@ -316,6 +319,8 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             refuse("label_not_mapped", why)
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
                                "period": _row_period(header, cand)})
+            if mapped is None and (found := _no_stake(rep, cand)) is not None:
+                no_stake.append((rep, cand, *found))
             continue
         instant = chart.line(mapped.line).kind == "instant"
         start = header.period_start if current else header.comparative_start
@@ -366,6 +371,27 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
         if r.failed is not None and r.candidate.table is not None:
             unmapped.add((rep.rid, r.candidate.table))
     return own
+
+
+def _no_stake(rep: _Report, cand: Candidate) -> tuple[str, Decimal] | None:
+    """(line, amount) of a row of an annual balance sheet that the table gives no line and that is surely no
+    stake, for the question of stakes alone: it is never a figure."""
+    header = rep.header
+    line = stakes.line_of_no_stake(cand.label, language=header.language)
+    if line is None or cand.statement != "balance" or header.kind == "interim":
+        return None
+    try:
+        shown = printed.parse(cand.printed, decimal=header.decimal, thousands=header.thousands,
+                              negative=header.negative)
+    except printed.PrintedError:
+        return None
+    return line, abs(printed.absolute(shown, cand.scale))
+
+
+def _borne_out(rep: _Report, cand: Candidate) -> bool:
+    """The page says the row is the group's (check 0b) and prints its figure on its label's row (check 0)."""
+    return (checks.consolidated(rep.pdf, rep.header, cand).ok
+            and checks.text_lookup(rep.pdf, rep.header, cand).ok)
 
 
 ROW_STATEMENT = {"balance": "bs", "income": "is", "cash_flow": "cf"}  # a note is no statement's
@@ -568,9 +594,10 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
     # steps 1-3 ----------------------------------------------------------------------------------
     reads: list[_Read] = []
     per_report = []
+    no_stake: list[tuple[_Report, Candidate, str, Decimal]] = []  # rows with no line that are surely no stake
     for rep, (_, _, bodies) in zip(reps, parsed, strict=True):
         own = _read_report(rep, bodies, company, labels, chart, overrides, quarantine, not_mapped,
-                           unmapped, refused)
+                           unmapped, refused, no_stake)
         per_report.append((rep, own))
         reads.extend(own)
     want_fx = bool(mapping.options.get("net_change_cash_includes_fx", False))
@@ -731,7 +758,34 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
                               Flag.INTERIM in f.flags, f.document or ""))
     quarantine.sort(key=lambda q: (q.report_id, q.cid or "", q.check_failed, q.why))
     summary = _summary(facts, groups, reps, not_mapped, mode, first_esef, overlap_year, outcome)
-    return Assembled(facts, quarantine, summary)
+    return Assembled(facts, quarantine, summary, _balance(reads, no_stake))
+
+
+def _balance(reads: list[_Read], no_stake: list[tuple[_Report, Candidate, str, Decimal]]) -> dict[int, dict]:
+    """The lines of each annual balance sheet for the question of stakes: every reading, quarantined or
+    not, and the rows with no line that are surely no stake. One of those rows counts only where its line
+    was not read that year, it is in the unit and currency of the total of assets, and the page bears it out
+    as much as it does that total: a layout that defeats the checks for every row is no reason to ask. Of
+    the rows of one line the largest counts alone, so that a total and its breakdown are not taken away
+    twice."""
+    balance: dict[int, dict] = {}
+    totals: dict[int, _Read] = {}  # year -> the reading of its total of assets
+    for r in reads:
+        if r.reading is not None and not r.interim:
+            balance.setdefault(r.candidate.year, {})[r.line] = r.reading.value
+            if r.line == "total_assets":
+                totals[r.candidate.year] = r
+    largest: dict[tuple[int, str], Decimal] = {}
+    for rep, cand, line, amount in no_stake:
+        total = totals.get(cand.year)
+        if (total is None or line in balance[cand.year]
+                or (cand.scale, cand.currency) != (total.candidate.scale, total.candidate.currency)
+                or (not _borne_out(rep, cand) and _borne_out(total.report, total.candidate))):
+            continue
+        largest[cand.year, line] = max(amount, largest.get((cand.year, line), amount))
+    for (year, line), amount in largest.items():
+        balance[year][line] = amount
+    return balance
 
 
 def _sort_key(key: tuple) -> tuple:

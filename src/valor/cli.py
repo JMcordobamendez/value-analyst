@@ -2098,11 +2098,14 @@ def cmd_pdf_text(config: Config, args: argparse.Namespace) -> None:
 def cmd_pdf_import(ctx: Context, args: argparse.Namespace) -> None:
     """A report's candidates (the JSON the skill wrote) into the store, and every PDF figure of its company
     assembled again: check 2 and check 3 cross reports, so the state of report N changes with report N+1."""
+    if args.kind in realestate.BUSINESSES:  # the property kinds need tagged figures a PDF has not
+        raise CliError("kind_refused", "a PDF-only company is answered general, holding or auto")
+    choice = realestate.choose(args.kind, None, args.kind_reason)  # a bad answer reads nothing
     path = Path(args.candidates)
     try:
         cand = load_candidates(path)
         _emit(pdf_importer.import_report(ctx, args.company, cand, no_esef=args.no_esef,
-                                         base=path.parent))
+                                         base=path.parent, choice=choice))
     except CandidateError as exc:
         raise CliError(exc.code, str(exc)) from exc
     except pdf_importer.PdfImportError as exc:
@@ -2554,6 +2557,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("candidates", help="the candidates file (JSON) the skill wrote")
     s.add_argument("--no-esef", action="store_true",
                    help="an issuer of the ESEF regime with no ESEF report at all: a PDF-only company")
+    s.add_argument("--kind", help="a PDF-only company that is mostly stakes: general, holding (not ready) or "
+                                  "auto")
+    s.add_argument("--kind-reason", help="why: it is a judgement")
     s.set_defaults(func=cmd_pdf_import)
     s = sub.add_parser("pdf-recheck", help="the PDF years of a company assembled again from what is stored")
     s.add_argument("company")

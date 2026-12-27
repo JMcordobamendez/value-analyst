@@ -146,7 +146,7 @@ def test_an_entry_naming_a_line_outside_the_chart_is_a_load_error(chart):
 
 
 def test_every_line_the_table_names_is_in_the_chart(table, chart):
-    assert table.version == "2026.4"
+    assert table.version == "2026.5"
     assert {e.line for e in table.entries if e.line is not None} <= set(chart.ids())
     assert len(generic(table)) > 40
     # an entry with no line is a company's `unmapped = true` (Task 18b seeds a few)
@@ -669,7 +669,7 @@ EQUITY_METHOD = "Results of companies accounted for using the equity method"
 
 
 def test_the_pdf_wordings_of_the_new_cash_flow_lines_are_the_companies_own(table):
-    assert table.version == "2026.4"
+    assert table.version == "2026.5"
     cash = {"company": NESTLE, "statement": "cash_flow"}
     assert lookup(table, "Impairment", **cash) == Mapped("impairments", 1, "company")
     # printed positive when it is a loss that is added back: the plan stores the gain

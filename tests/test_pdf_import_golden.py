@@ -492,6 +492,13 @@ def test_the_sources_file_refuses_a_row_without_its_checked_column():
         checked_rows("| NESTLE | revenue | 2024 | 91 354 | x | 2 (printed 80) | Sales | pending Josemi |\n")
 
 
+def test_nestle_a_company_of_pdf_alone_is_not_taken_for_a_holding(worlds):
+    """Its property, intangibles and receivables have no line (decision 0011), and are still no stake."""
+    world = worlds("NESTLE")
+    assert "kind" not in world.company.detail
+    assert _main(world.env, "report-tables", world.spec["id"])[1].get("error") != "kind_undecided"
+
+
 @pytest.mark.parametrize("name", sorted(COMPANIES))
 def test_the_hand_checked_figures_are_the_engines(worlds, name):
     rows = checked_rows().get(name, [])

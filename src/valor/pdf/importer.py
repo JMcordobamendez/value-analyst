@@ -24,6 +24,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from valor import realestate, stakes
 from valor.identifiers import is_isin
 from valor.model import Fact, Flag, Source, Status
 from valor.overrides import overrides_for
@@ -32,6 +33,7 @@ from valor.pdf import checks as pdf_checks
 from valor.pdf import text as pdf_text
 from valor.pdf.candidates import CandidateError, CandidateFile, ReportHeader
 from valor.pdf.labels import LabelTable
+from valor.reasons import kind_candidate_sentence
 from valor.runfile import sha256_file, write_bytes, write_text
 from valor.store import Company, Document, PdfReport, Store
 from valor.tickers import ticker_key
@@ -49,7 +51,7 @@ WORST = len(RANK)
 
 
 class PdfImportError(Exception):
-    """``code`` is ``pdf_hash_differs``, ``esef_not_fetched`` or ``report_of_another_company``."""
+    """``code`` is ``pdf_hash_differs``, ``esef_not_fetched``, ``report_of_another_company`` or ``usage``."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -295,10 +297,12 @@ def _changes(before: list[Fact], after: list[Fact]) -> tuple[list[dict], list[di
     return up, down
 
 
-def reassemble(ctx, company_id: str, reports: list[PdfReport]) -> dict[str, Any]:
+def reassemble(ctx, company_id: str, reports: list[PdfReport],
+               choice: realestate.Choice | None = None) -> dict[str, Any]:
     """Assemble ``reports`` (every report of the company, unless a caller is wrong) from the stored
-    candidates and replace the company's PDF figures, its quarantine and ``detail.pdf``. Runs inside the
-    caller's transaction (``atomic``): it opens none."""
+    candidates and replace the company's PDF figures, its quarantine and ``detail.pdf``. A PDF-only company
+    is asked here whether it is mostly stakes (``choice`` answers), and ``detail.kind`` says what came of it.
+    Runs inside the caller's transaction (``atomic``): it opens none."""
     store = ctx.store
     company = store.company(company_id)
     assert company is not None and company.company_id == company_id
@@ -329,12 +333,21 @@ def reassemble(ctx, company_id: str, reports: list[PdfReport]) -> dict[str, Any]
          "why": q.why, "body": q.body} for q in done.quarantine])
     made = versions(ctx, company)
     detail = {**(company.detail or {}), "pdf": made}
+    if detail.get("source") == Source.PDF.value:  # an ESEF or SEC company is asked at its fetch
+        evidence = stakes.pdf_evidence(done.balance)
+        found = realestate.Kind(realestate.GENERAL, None,
+                                {"kind": stakes.HOLDING} if evidence else None, evidence or {}, None)
+        kind = realestate.resolve(found, choice, realestate.kind_in(company), date.today().isoformat())
+        if kind.candidate or kind.set_by_hand:
+            detail["kind"] = kind.as_dict()
+        else:
+            detail.pop("kind", None)
     if (company.detail or {}).get("source") == Source.PDF.value:  # its chart is the assembly's, not a fetch's
         detail.update(chart_version=made["chart_version"], mapping_version=made["mapping_version"])
     store.upsert_company(replace(company, detail=detail))
     up, down = _changes(before, facts)
     return {"assembled": done, "facts": facts, "upgraded": up, "downgraded": down, "notes": notes,
-            "versions": made}
+            "versions": made, "kind": detail.get("kind")}
 
 
 def _statuses(summary: dict, kind: str) -> dict[str, dict[str, int]]:
@@ -366,9 +379,10 @@ def _not_of_another(store: Store, company: Company, digest: str) -> None:
 
 
 def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
-                  base: Path | None = None) -> dict[str, Any]:
+                  base: Path | None = None, choice: realestate.Choice | None = None) -> dict[str, Any]:
     """``valor pdf-import``: the report of ``cand`` (its PDF beside the candidates file, ``base``) into its
-    company, and every PDF figure of that company assembled again."""
+    company, and every PDF figure of that company assembled again. ``choice`` answers the kind of a PDF-only
+    company."""
     header = cand.report
     source = _source_file(header, base)
     digest = sha256_file(source)
@@ -380,6 +394,9 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
     _pages_of_the_pdf(source, header)
     store = ctx.store
     company, new = _company_for(store, company_ref, cand.company, no_esef)
+    if choice is not None and not new and (company.detail or {}).get("source") != Source.PDF.value:
+        raise PdfImportError("usage", f"{company.company_id} was fetched: its kind is answered with "
+                                      "`valor fetch <company> --kind ...`")
     notes = []
     if not new:
         notes.append(f"the report goes to {company.company_id} ({company.name}), the stored company of "
@@ -417,11 +434,11 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
                                        detail={"file": Path(header.file).name, "pages": pages,
                                                "url": header.url}))
         store.put_pdf_report(row, bodies)
-        result = reassemble(ctx, company.company_id, store.pdf_reports(company.company_id))
+        result = reassemble(ctx, company.company_id, store.pdf_reports(company.company_id), choice)
     done = result["assembled"]
     mine = [q for q in done.quarantine if q.report_id == digest]
     figures = _figures(result["facts"], digest)
-    return {
+    answer = {
         "company_id": company.company_id,
         "report": {"report_id": digest, "kind": header.kind, "fiscal_year": header.fiscal_year,
                    "candidates": len(bodies)},
@@ -440,6 +457,7 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
         "versions": result["versions"],
         "notes": [*notes, *result["notes"]],
     }
+    return _with_kind(answer, result["kind"])
 
 
 def recheck(ctx, company: Company) -> dict[str, Any]:
@@ -451,7 +469,15 @@ def recheck(ctx, company: Company) -> dict[str, Any]:
             f"{company.company_id} has no PDF report: nothing to assemble (`valor pdf-import` stores one)"]}
     with ctx.store.atomic():
         result = reassemble(ctx, company.company_id, reports)
-    return _answer(company.company_id, reports, result)
+    return _with_kind(_answer(company.company_id, reports, result), result["kind"])
+
+
+def _with_kind(answer: dict[str, Any], kind: dict | None) -> dict[str, Any]:
+    """``answer`` with the kind of the company and, while it is a question, the note that puts it."""
+    if not kind:
+        return answer
+    asked = [kind_candidate_sentence(kind["evidence"])] if kind["candidate"] else []
+    return {**answer, "notes": [*answer["notes"], *asked], "kind": kind}
 
 
 def _answer(company_id: str, reports: list[PdfReport], result: dict) -> dict[str, Any]:

@@ -66,10 +66,10 @@ ROLES = {
     "marketable_current": ("metric", ()),
     "marketable_noncurrent": ("metric", ()),
     "other_current_financial_assets": ("metric", ()),
-    "restricted_cash": ("display", ()),
+    "restricted_cash": ("support", ()),  # stakes.py: the holding test of a PDF (NOT_STAKES)
     "client_funds_assets": ("metric", ()),
     "trade_receivables": ("support", ()),  # the IFRS 9 event of readings.py names it
-    "inventories": ("display", ()),
+    "inventories": ("support", ()),  # stakes.py: the holding test of a PDF (NOT_STAKES)
     "other_current_assets": ("display", ()),
     "total_current_assets": ("metric", ()),
     "ppe_net": ("metric", ()),
@@ -166,9 +166,11 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # row from the report and to word the gap that names it: it computes nothing.
 # debtsigns.py looks beside the debt lines, at ingestion, for debt no line reads; cli.py (``gaps``) picks the
 # long-term debt of each balance sheet to list those concepts. Neither computes a figure of the report.
+# stakes.py (sum of the parts) takes the lines that are not stakes from the total assets of a PDF's balance
+# sheet, to ask at the import whether the company is a holding: no figure of the report comes from it.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
-              "reasons.py", "debtsigns.py", "cli.py")
+              "reasons.py", "debtsigns.py", "cli.py", "stakes.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

@@ -1131,7 +1131,8 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
                                         f"`{REMOVE_COMMAND[item['kind']]}`, or `--kind` with the right one "
                                         "(`--also`, `--kind-reason`), and `report-tables --run` again, then "
                                         "render-note and check-note; a kind set by hand again needs a "
-                                        "question of its own (`audit-copy --follow-up`)"))
+                                        "question of its own (`audit-copy --follow-up`) (a PDF-only company: "
+                                        "`valor pdf-import` again with `--kind auto`)"))
         elif listed:  # in force, or removed but its figures still carry it: until fetch drops the entry
             command = REMOVE_COMMAND[item["kind"]]
             # an override or a reading changes the figures a fetch stores; a share count or an own cash

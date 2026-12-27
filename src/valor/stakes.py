@@ -4,11 +4,15 @@ answers it."""
 
 from __future__ import annotations
 
+import tomllib
 from collections.abc import Collection, Iterable, Mapping
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
+from functools import cache
+from importlib import resources
 
 from valor.esef.report import fiscal_year_label
+from valor.pdf.labels import normalise
 from valor.sec.facts import RawFact
 
 HOLDING = "holding"
@@ -25,6 +29,10 @@ FINANCIAL_NONCURRENT = ("ifrs-full:NoncurrentFinancialAssets", "ifrs-full:OtherN
 TOTAL_FINANCIAL, OTHER_FINANCIAL = FINANCIAL_NONCURRENT
 # every line that can hold a part, raw: ``financial_line`` puts them together without counting one twice
 BALANCE_SIGNS = (INVESTMENT_PROPERTY, *FINANCIAL_NONCURRENT, OCI_EQUITY, *FVTPL)
+# the chart lines of a balance sheet that are not stakes: cash and liquid lines, client funds, receivables,
+# inventories, property, rights of use, goodwill and intangibles. It asks too often rather than too little.
+NOT_STAKES = ("cash", "liquid_investments", "marketable_current", "restricted_cash", "client_funds_assets",
+              "trade_receivables", "inventories", "ppe_net", "rou_assets", "goodwill", "other_intangibles")
 
 
 def stakes_of(balance: Mapping[str, Decimal]) -> Decimal:
@@ -48,6 +56,34 @@ def financial_line(signs: Mapping[str, str]) -> Decimal | None:
         other = Decimal(signs[OTHER_FINANCIAL])
         return at_fair_value + other if other < at_fair_value else other
     return at_fair_value if held else None
+
+
+@cache
+def _labels_of_no_stake() -> dict[tuple[str, str], str]:
+    text = resources.files("valor.data").joinpath("not_stakes_pdf.toml").read_text(encoding="utf-8")
+    return {(language, normalise(label)): line for line, by_language in tomllib.loads(text).items()
+            for language, found in by_language.items() for label in found}
+
+
+def line_of_no_stake(label: str, *, language: str) -> str | None:
+    """The line of ``NOT_STAKES`` of a label of a balance sheet that is surely no stake, matched whole; it
+    names no figure (``data/not_stakes_pdf.toml``)."""
+    return _labels_of_no_stake().get((language, normalise(label)))
+
+
+def pdf_evidence(balance: Mapping[int, Mapping[str, Decimal]]) -> dict | None:
+    """``{"fiscal_year", "stakes"}`` when what is left of total assets is half of them or more, on the latest
+    year that reads a total; ``None`` otherwise."""
+    years = [year for year, lines in balance.items() if lines.get("total_assets", Decimal(0)) > 0]
+    if not years:
+        return None
+    latest = max(years)
+    lines = balance[latest]
+    assets = lines["total_assets"]
+    held = (assets - sum((abs(lines.get(line, Decimal(0))) for line in NOT_STAKES), Decimal(0))) / assets
+    if held < STAKE_SHARE:
+        return None
+    return {"fiscal_year": latest, "stakes": str(held.quantize(Decimal("0.0001"), rounding=ROUND_DOWN))}
 
 
 def balance_signs(facts: Iterable[RawFact], currency: str,

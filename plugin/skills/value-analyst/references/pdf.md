@@ -193,6 +193,13 @@ roll-forward, which then fails by that amount: it is the engine saying so, not a
 `report_of_another_company` says the ISIN is not the company's (never force it); `pdf_unreadable` and
 `page_out_of_range`, a path or a page that is not there.
 
+**A PDF that is mostly stakes** is asked as an ESEF company is (the second question of the kind, step 2 of the
+workflow): the answer of `valor pdf-import`, and of `valor pdf-recheck`, says so in its `notes`, and no report
+is printed until it is answered. Answer with `valor pdf-import <company> "<candidates file>" --kind general --kind-reason "…"`;
+`--kind holding` is `kind_not_ready`; a fund is answered nothing and the session stops. `--kind auto` takes an
+answer back, and `usage` says the company was fetched: it is answered at its fetch. A company imported before
+the labels 2026.5 needs `valor pdf-recheck <company>` once before its report.
+
 ## 7. Read the answer: what is in quarantine
 
 The answer of `valor pdf-recheck` is that of `valor pdf-import`: it gives `read`, `quarantined`, `unverified`,

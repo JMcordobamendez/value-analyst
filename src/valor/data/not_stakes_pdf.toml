@@ -1,0 +1,86 @@
+# Labels of a balance sheet that are surely no stake in another company, for one thing alone: the question
+# whether a company of PDF reports alone is mostly stakes (stakes.pdf_evidence). They give no figure. The
+# labels that do are in labels_pdf.toml, which leaves the generic ones out on purpose
+# (docs/decisions/0011-pdf-import.md): do not read this file as that table, nor copy from it there.
+#
+# One table for each line of stakes.NOT_STAKES, one closed list for each language of a report. A label is
+# compared whole, as the label table compares it, never by a part of it. A label this file does not know
+# still counts as a possible stake: the question is asked too often rather than too little, so a label that
+# can hold a stake (investments, securities or financial assets that do not say they are short-term) is left
+# out.
+
+[cash]
+en = ["Cash", "Cash and short-term deposits", "Cash at bank and in hand", "Cash and bank balances"]
+es = ["Efectivo y equivalentes al efectivo", "Efectivo y equivalentes de efectivo", "Tesorería"]
+fr = ["Trésorerie", "Trésorerie et équivalents"]
+de = ["Flüssige Mittel", "Zahlungsmittel", "Zahlungsmittel und kurzfristige Einlagen"]
+
+[liquid_investments]
+en = ["Short-term investments", "Short-term deposits", "Term deposits", "Time deposits", "Money market funds"]
+es = ["Depósitos a corto plazo", "Inversiones a corto plazo", "Inversiones financieras a corto plazo"]
+fr = ["Placements à court terme", "Placements de trésorerie", "Dépôts à terme"]
+de = ["Kurzfristige Finanzanlagen", "Kurzfristige Geldanlagen", "Termingelder"]
+
+[marketable_current]
+en = ["Current marketable securities", "Marketable securities, current"]
+es = ["Valores negociables a corto plazo"]
+fr = ["Valeurs mobilières de placement"]
+de = ["Wertpapiere des Umlaufvermögens"]
+
+[restricted_cash]
+en = ["Restricted cash", "Restricted cash related to the float"]
+es = ["Efectivo restringido"]
+fr = ["Trésorerie soumise à restrictions", "Trésorerie non disponible"]
+de = ["Verfügungsbeschränkte Zahlungsmittel"]
+
+[client_funds_assets]
+en = ["Funds held for clients", "Cash held for clients", "Client funds assets"]
+es = ["Efectivo por cuenta de clientes"]
+fr = ["Fonds détenus pour le compte de clients"]
+de = ["Für Kunden verwahrte Zahlungsmittel"]
+
+[trade_receivables]
+en = ["Trade receivables", "Trade and other receivables", "Trade and other current receivables",
+      "Trade accounts receivable", "Accounts receivable",
+      "Trade receivables and other current operating assets"]
+es = ["Deudores", "Deudores comerciales y otras cuentas a cobrar",
+      "Deudores comerciales y otras cuentas por cobrar", "Clientes por ventas y prestaciones de servicios"]
+fr = ["Créances clients", "Créances clients et comptes rattachés", "Clients et comptes rattachés",
+      "Créances clients et autres débiteurs"]
+de = ["Forderungen aus Lieferungen und Leistungen",
+      "Forderungen aus Lieferungen und Leistungen und sonstige Forderungen"]
+
+[inventories]
+en = ["Inventory"]
+es = ["Inventarios"]
+fr = ["Stocks et en-cours"]
+de = []
+
+[ppe_net]
+en = ["Property, plant and equipment", "Property, plant and equipment, net", "Tangible assets",
+      "Tangible fixed assets"]
+es = ["Inmovilizado material", "Propiedades, planta y equipo", "Activos materiales", "Activos tangibles"]
+fr = ["Immobilisations corporelles"]
+de = ["Sachanlagen", "Sachanlagevermögen"]
+
+[rou_assets]
+en = ["Rights of use", "Rights over leased assets", "Right-of-use assets relating to leases",
+      "Lease right-of-use assets"]
+es = ["Derechos de uso", "Activos por derechos de uso"]
+fr = ["Actifs au titre du droit d'utilisation", "Droits d'utilisation relatifs aux contrats de location"]
+de = ["Nutzungsrechte an Leasinggegenständen"]
+
+[goodwill]
+en = []
+es = ["Fondo de comercio de consolidación"]
+fr = ["Goodwill"]
+de = ["Goodwill"]
+
+[other_intangibles]
+en = ["Intangible assets", "Other intangible assets"]
+es = ["Activos intangibles", "Activo intangible", "Otros activos intangibles", "Inmovilizado intangible",
+      "Otro inmovilizado intangible"]
+fr = ["Immobilisations incorporelles", "Autres immobilisations incorporelles", "Actifs incorporels",
+      "Autres actifs incorporels"]
+de = ["Immaterielle Vermögenswerte", "Sonstige immaterielle Vermögenswerte",
+      "Immaterielle Vermögensgegenstände"]

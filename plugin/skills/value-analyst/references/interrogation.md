@@ -284,7 +284,8 @@ each printed number. Then:
    did not support that judgement: `valor override remove <id>` (or `valor basis-reading remove <id>`,
    `valor share-count remove <id>`, `valor own-cash <company> remove <id>` or `valor printed-measure
    <company> remove <id>`; for the kind of company, `valor fetch <company> --kind auto`, or `--kind` with the
-   right one), `valor fetch <TICKER>
+   right one; a company of PDF reports alone, `valor pdf-import <company> "<candidates file>" --kind auto`),
+   `valor fetch <TICKER>
    --years 12` (not after a share count or an own cash), which a removed printed measure does not need
    either, then
    `valor report-tables <TICKER> --run "<run file>"` again (it drops section 11; it keeps the peers, the
