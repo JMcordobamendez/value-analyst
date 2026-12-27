@@ -43864,3 +43864,419 @@ old = "not part.own and part.settled_by is None and not sought"
 new = "not part.own and part.held != \"consolidated\" and part.settled_by is None and not sought"
 tests = ["tests/test_parts_checks.py"]
 note = "a consolidated part is listed too"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "minority, _minority(sub, y, sub_total), sub_equity, share)"
+new = "minority, _read(\"none\", ZERO), sub_equity, share)"
+tests = ["tests/test_parts_formulas.py"]
+note = "the minorities of the listed subsidiary stay in the rest"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "and abs(book_rest.value) <= REST_LIMIT * total.value)"
+new = "and abs(book_rest.value) <= REST_LIMIT * parts_value.value)"
+tests = ["tests/test_parts_formulas.py"]
+note = "the limit of the discount taken on the parts"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if g.v(line, y).reason == NOT_TAGGED:\n            return missing(f\"part_leases@{y}\""
+new = "if False:\n            return missing(f\"part_leases@{y}\""
+tests = ["tests/test_parts_formulas.py"]
+note = "untagged leases read as zero"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if not inside and not beyond:"
+new = "if False:"
+tests = ["tests/test_parts_formulas.py"]
+note = "an at-most line that decides the discount is taken as zero"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "owned * eq + carried - inside,"
+new = "owned * eq + carried,"
+tests = ["tests/test_parts_formulas.py"]
+note = "the subsidiary's own goodwill counted twice"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "own = sub.v(\"goodwill\", y)"
+new = "own = sub.opt(\"goodwill\", y)"
+tests = ["tests/test_parts_formulas.py"]
+note = "an untagged goodwill of the subsidiary read as zero"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "\"shows_discount\": small,"
+new = "\"shows_discount\": small or (total.value is not None and total.value <= 0),"
+tests = ["tests/test_parts_formulas.py"]
+note = "a negative sum hides the rows of the rest"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if g.v(line, y).reason == NOT_TAGGED:\n            return missing(f\"part_debt@{y}\""
+new = "if False:\n            return missing(f\"part_debt@{y}\""
+tests = ["tests/test_parts_formulas.py"]
+note = "half a debt read as zero"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "or g.recorded(TOTAL_DEBT, y) is not None or g.real_estate:"
+new = "or g.real_estate:"
+tests = ["tests/test_parts_formulas.py"]
+note = "a recorded total debt does not close the gap of the lines"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if entry is not None and (\"at_most\" not in entry or _leases_untagged(g, y)):"
+new = "if entry is not None:"
+tests = ["tests/test_parts_formulas.py"]
+note = "an at-most record zeroes leases that are tagged"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if entry is None or \"at_most\" not in entry or not _leases_untagged(g, y):"
+new = "if entry is None or \"at_most\" not in entry:"
+tests = ["tests/test_parts_formulas.py"]
+note = "an at-most record bounds leases that are tagged"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "low, high = ZERO, _bound(g, y)"
+new = "low, high = ZERO, ZERO"
+tests = ["tests/test_parts_formulas.py"]
+note = "the at-most line of the group is not tried"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "low += _bound(sub, y)"
+new = "low += ZERO"
+tests = ["tests/test_parts_formulas.py"]
+note = "the at-most line of a subsidiary is not tried"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "outside, paid, book_rest = (missing("
+new = "_, paid, book_rest = (missing("
+tests = ["tests/test_parts_formulas.py"]
+note = "the net debt row keeps the zero of the leases that decide"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "beyond = total.value <= 0 or least > limit or most < -limit"
+new = "beyond = total.value <= 0 or least > -limit or most < -limit"
+tests = ["tests/test_parts_formulas.py"]
+note = "a rest that may still be small is taken as large"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "inside = total.value > 0 and max(abs(least), abs(most)) <= limit"
+new = "inside = total.value > 0 and abs(book_rest.value) <= limit"
+tests = ["tests/test_parts_formulas.py"]
+note = "only the figure with zero leases is tried"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "minority, _minority(sub, y, sub_total), sub_equity, share)\n"
+new = "minority, _minority(sub, y, sub_total), sub_equity, _read('part_share', Decimal(1)))\n"
+tests = ["tests/test_parts_formulas.py"]
+note = "the part of the subsidiary that others own stays in the minorities"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if minority.value and (whole is None"
+new = "if False and (whole is None"
+tests = ["tests/test_parts_formulas.py"]
+note = "large minorities are not a gap"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "whole = g.v(\"total_equity\", y).value if found is None else found[1]"
+new = "whole = g.v(\"total_equity\", y).value"
+tests = ["tests/test_parts_formulas.py"]
+note = "an untagged total equity read as minorities too large"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "why = equity.reason if whole is None else \"rest_minorities_too_large\""
+new = "why = \"rest_minorities_too_large\""
+tests = ["tests/test_parts_formulas.py"]
+note = "a missing equity told as large minorities"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "return missing(name, book_rest.reason)"
+new = "return missing(name, \"part_rest_not_small\")"
+tests = ["tests/test_parts_formulas.py"]
+note = "a gap in the rest told as a large rest"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if abs(book_rest.value) > REST_LIMIT * total.value:"
+new = "if book_rest.value > REST_LIMIT * total.value:"
+tests = ["tests/test_parts_formulas.py"]
+note = "a large negative rest gets a discount"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if total <= 0:\n        raise NotMeaningful(\"part_sum_not_positive\")"
+new = "if False:\n        raise NotMeaningful(\"part_sum_not_positive\")"
+tests = ["tests/test_parts_formulas.py"]
+note = "a discount over a sum of zero or less"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "return cap / total - 1"
+new = "return 1 - cap / total"
+tests = ["tests/test_parts_formulas.py"]
+note = "the sign of the discount turned round"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if profit <= 0:"
+new = "if profit == 0:"
+tests = ["tests/test_parts_formulas.py"]
+note = "times a loss"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if paid < 0:"
+new = "if False:"
+tests = ["tests/test_parts_formulas.py"]
+note = "a price below nothing printed as times the profit"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "lambda group, inside: group - inside, profit,"
+new = "lambda group, inside: group, profit,"
+tests = ["tests/test_parts_formulas.py"]
+note = "the profit of the subsidiary stays in the rest"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "lambda group, inside: group - inside, debt,"
+new = "lambda group, inside: group, debt,"
+tests = ["tests/test_parts_formulas.py"]
+note = "the debt of the subsidiary stays in the rest"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "lambda debt, lease, cash: debt + lease - cash"
+new = "lambda debt, lease, cash: debt - cash"
+tests = ["tests/test_parts_formulas.py"]
+note = "the net debt without the leases"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if entry.get(\"created_by_group\"):\n        return calc(name, lambda eq, owned: owned * eq,"
+new = "if entry.get(\"created_by_group\"):\n        return calc(name, lambda eq, owned: eq,"
+tests = ["tests/test_parts_formulas.py"]
+note = "the whole equity of a subsidiary the group created"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "carried, inside: owned * eq + carried - inside"
+new = "carried, inside: eq + carried - inside"
+tests = ["tests/test_parts_formulas.py"]
+note = "the whole equity of a subsidiary in the books"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "share = _read(\"part_share\", Decimal(amounts[\"share\"]))"
+new = "share = Val(\"part_share\", Decimal(amounts[\"share\"]), Status.OFFICIAL)"
+tests = ["tests/test_parts_formulas.py"]
+note = "a share copied by hand loses its mark"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "flags=frozenset({Flag.JUDGEMENT}), notes=(PART_NOTE,))"
+new = "notes=(PART_NOTE,))"
+tests = ["tests/test_parts_formulas.py"]
+note = "a figure of a record with no judgement mark"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "return calc(name, lambda found: found, others)"
+new = "return Val(name, others.value, Status.OFFICIAL)"
+tests = ["tests/test_parts_formulas.py"]
+note = "minorities of a weak reading printed as official"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "return calc(name, lambda total, own: total - own, g.v(\"total_equity\", y), g.v(\"equity_attrib\", y))"
+new = "return Val(name, _minorities(g, y)[0], Status.OFFICIAL)"
+tests = ["tests/test_parts_formulas.py"]
+note = "derived minorities printed as official"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "return calc(name, lambda total: ZERO, g.v(\"total_equity\", y), flags=[Flag.JUDGEMENT])"
+new = "return Val(name, ZERO, Status.OFFICIAL)"
+tests = ["tests/test_parts_formulas.py"]
+note = "the zero of the minorities with no judgement mark"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "g.v(\"total_equity\", y),\n                    flags=[Flag.JUDGEMENT]), True"
+new = "g.v(\"total_equity\", y)), True"
+tests = ["tests/test_parts_formulas.py"]
+note = "the total equity taken with no judgement mark"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "return missing(f\"part_equity@{y}\", f\"part_equity_not_tagged@{y}\"), False"
+new = "return g.v(\"total_equity\", y), True"
+tests = ["tests/test_parts_formulas.py"]
+note = "the total equity taken although there are minorities"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "(\"minorities_bs\", \"minorities_pl\")"
+new = "(\"minorities_bs\",)"
+tests = ["tests/test_parts_formulas.py"]
+note = "minorities of the income statement not seen"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if not e[\"own\"] and e[\"method\"] in VALUED]"
+new = "if not e[\"own\"]]"
+tests = ["tests/test_parts_formulas.py"]
+note = "a part at book counted"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if not valued:\n        return None"
+new = "if not year:\n        return None"
+tests = ["tests/test_parts_formulas.py"]
+note = "a block with no valued part"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "year = [e for e in entries if e[\"fiscal_year\"] == y]"
+new = "year = list(entries)"
+tests = ["tests/test_parts_formulas.py"]
+note = "the records of another year read"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "return missing(name, source.reason or target.reason)"
+new = "return _read(name, value)"
+tests = ["tests/test_parts_formulas.py"]
+note = "a value with no rate added unconverted"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "else _converted(\"parts_cap\", own,"
+new = "else _converted(\"part_value\", own,"
+tests = ["tests/test_parts_formulas.py"]
+note = "the own value with no rate told as a part"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "(missing(\"parts_cap\", \"part_own_value_missing\") if own is None"
+new = "(_read(\"parts_cap\", ZERO) if own is None"
+tests = ["tests/test_parts_formulas.py"]
+note = "no own value read as zero"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "less = Decimal(amounts.get(\"less\", \"0\"))"
+new = "less = ZERO"
+tests = ["tests/test_parts_formulas.py"]
+note = "nothing taken off the carrying amount"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "if any(\"adjusted\" not in e[\"amounts\"] or e[\"adjusted_name\"] != name for e in consolidated):"
+new = "if any(\"adjusted\" not in e[\"amounts\"] for e in consolidated):"
+tests = ["tests/test_parts_formulas.py"]
+note = "two adjusted names subtracted"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "value = Decimal(own[\"amounts\"][\"adjusted\"]) - sum("
+new = "value = Decimal(own[\"amounts\"][\"adjusted\"]) + sum("
+tests = ["tests/test_parts_formulas.py"]
+note = "the adjusted profit of the subsidiary added"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "total = calc(\"parts_sum\", lambda e, v, b: e + v - b,"
+new = "total = calc(\"parts_sum\", lambda e, v, b: e + v,"
+tests = ["tests/test_parts_formulas.py"]
+note = "the books of the parts not taken off the sum"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "lambda c, o, v: c + o - v"
+new = "lambda c, o, v: c - o - v"
+tests = ["tests/test_parts_formulas.py"]
+note = "the sign of the net debt in what the price pays"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "lambda e, o, b: e + o - b"
+new = "lambda e, o, b: e - o - b"
+tests = ["tests/test_parts_formulas.py"]
+note = "the sign of the net debt in the books of the rest"
+
+[[mutation]]
+task = "sotp-7"
+file = "src/valor/metrics/parts.py"
+old = "whole = g.v(\"total_equity\", y).value if found is None else found[1]"
+new = "whole = None if found is None else found[1]"
+tests = ["tests/test_parts_formulas.py"]
+note = "a gap with no reason when the equity is the total and a subsidiary is not whole"

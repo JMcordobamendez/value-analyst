@@ -377,6 +377,30 @@ FAMILIES: tuple[Family, ...] = (
     _gap("yield_not_positive", "la rentabilidad inicial no es positiva: no significativa"),
     _gap("price_leaves_no_property", "el descuento es mayor que todo el valor de los inmuebles: no "
          "significativa"),
+    # ---- the sum of the parts
+    _gap("part_debt_not_tagged", "falta una parte de la deuda financiera sin etiquetar: con la deuda total "
+         "anotada de su página se calcula", "falta parte de la deuda"),
+    _gap("part_leases_not_tagged", "faltan los pasivos por arrendamiento sin etiquetar: con su importe "
+         "anotado de su página se calculan", "faltan los arrendamientos"),
+    _gap("total_leases_at_most_decides", "los arrendamientos no tienen importe propio y, según lo que sean, "
+         "el resultado cambia", "arrendamientos sin importe"),
+    _gap("part_goodwill_not_known", "no se sabe cuánto fondo de comercio de la filial lleva el grupo",
+         "falta el fondo de comercio del grupo"),
+    _gap("part_equity_not_tagged", "el patrimonio de los propietarios no está etiquetado y hay minoritarios",
+         "falta el patrimonio de los propietarios"),
+    _gap("part_minorities_unknown", "no se sabe qué parte del patrimonio es de los minoritarios",
+         "faltan los minoritarios"),
+    _gap("rest_minorities_too_large", "los minoritarios que quedan en el resto pasan del 5 % del patrimonio",
+         "minoritarios demasiado grandes"),
+    _gap("part_own_value_missing", "falta la capitalización de la sociedad al cierre, leída en su informe",
+         "falta la capitalización al cierre"),
+    _gap("part_rest_profit_not_positive", "no aplicable: el resto del grupo no tiene resultado de "
+         "explotación positivo", "no aplicable"),
+    _gap("part_rest_price_negative", "no aplicable: el precio paga menos que nada por el resto del grupo",
+         "no aplicable"),
+    _gap("part_sum_not_positive", "no aplicable: la suma de las partes es cero o negativa", "no aplicable"),
+    _gap("part_rest_not_small", "el resto del grupo pesa demasiado para dar un descuento", "resto grande"),
+    _note("group_part", "cifra copiada del informe anual"),
     _note("printed_measure", "cifra copiada del informe anual"),
     _note("total_leases_differ_from_tags",
           "el total de arrendamientos anotado y las líneas de arrendamiento etiquetadas no coinciden",
@@ -523,6 +547,16 @@ DERIVED_NAMES_ES = {
     "fcf_yield_ltm": "Rentabilidad del FCF de los últimos doce meses",
     "net_profit_ltm": "Beneficio neto de los últimos doce meses",
     "per_cap_ltm": "PER sobre la capitalización de los últimos doce meses",
+    # the sum of the parts
+    "part_debt": "Deuda financiera", "part_leases": "Arrendamientos", "part_net_debt": "Deuda neta",
+    "part_equity": "Patrimonio de los propietarios", "part_minorities": "Minoritarios",
+    "part_value": "Valor de la parte", "part_book": "Importe en libros de la parte",
+    "part_debt_outside": "Deuda neta del resto", "part_minorities_outside": "Minoritarios del resto",
+    "part_rest_profit": "Resultado del resto", "parts_value": "Valor de las partes",
+    "parts_book": "Libros de las partes", "parts_cap": "Capitalización al cierre",
+    "parts_sum": "Suma de las partes", "parts_debt_minorities": "Deuda neta y minoritarios",
+    "parts_paid": "Lo que el precio paga por el resto", "parts_book_rest": "Libros del resto",
+    "parts_times": "Veces el resultado del resto", "parts_discount": "Descuento o prima",
 }
 
 

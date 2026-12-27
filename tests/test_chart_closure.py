@@ -54,7 +54,7 @@ ROLES = {
     # discontinued operations (Plan 6); it computes no figure from it
     "discontinued_ops": ("metric", ()),
     "net_profit": ("metric", ()),
-    "minorities_pl": ("support", ()),
+    "minorities_pl": ("metric", ()),  # the sum of the parts: whether there are minorities at all
     "net_profit_attrib": ("metric", ()),
     "eps_basic": ("support", ()),  # sharecount.py: the cross-check of a recorded share count
     "eps_diluted": ("metric", ()),
