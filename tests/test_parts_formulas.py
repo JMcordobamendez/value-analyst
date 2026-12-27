@@ -5,12 +5,14 @@ from decimal import Decimal
 
 import pytest
 
+from valor import stakes
 from valor.calc import Grid
 from valor.fx import FxBook
 from valor.metrics import parts
 from valor.model import Fact, Source, Status
 from valor.realestate import Kind
 from valor.reasons import RAW_CODE, cell_sentence, explain
+from valor.sec.facts import RawFact
 from valor.stakes import OCI_EQUITY
 
 NONE = FxBook({})
@@ -49,9 +51,10 @@ OWNER = dict(equity_attrib=720544, minorities_bs=81555, total_equity=802099, cas
 CASH = dict(equity_attrib=175806, minorities_bs=44298, total_equity=220104, cash=1019741, st_debt=1098651,
             lt_debt=705701, lease_current=34371, lease_noncurrent=64603, ebit=216236, goodwill=467840,
             associates_investments=0)
-# the subsidiary says that it holds nothing in the lines a part may come from
-NOTHING_THERE = {"lei:CASH": {"ifrs-full:NoncurrentFinancialAssets": "0",
-                              "ifrs-full:InvestmentProperty": "0"}}
+# the subsidiary says that it holds nothing in the lines a part may come from: what the engine keeps of it
+NOTHING_THERE = {"lei:CASH": stakes.balance_signs(
+    [RawFact(concept, "EUR", None, date(2025, 12, 31), Decimal(0), "a", "AFR", date(2026, 3, 1), None, None)
+     for concept in stakes.WHOLE_LINES], "EUR", [date(2025, 12, 31)])["2025"]}
 PROSEGUR = [
     part("Prosegur", 1385102, own=True, ident=1),
     part("Prosegur Cash", 761961, held="consolidated", share="0.8145", sub="lei:CASH", ident=2,

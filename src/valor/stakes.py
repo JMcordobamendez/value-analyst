@@ -29,6 +29,7 @@ FINANCIAL_NONCURRENT = ("ifrs-full:NoncurrentFinancialAssets", "ifrs-full:OtherN
 TOTAL_FINANCIAL, OTHER_FINANCIAL = FINANCIAL_NONCURRENT
 # every line that can hold a part, raw: ``financial_line`` puts them together without counting one twice
 BALANCE_SIGNS = (INVESTMENT_PROPERTY, *FINANCIAL_NONCURRENT, OCI_EQUITY, *FVTPL)
+WHOLE_LINES = (INVESTMENT_PROPERTY, TOTAL_FINANCIAL)
 # the chart lines of a balance sheet that are not stakes: cash and liquid lines, client funds, receivables,
 # inventories, property, rights of use, goodwill and intangibles. It asks too often rather than too little.
 NOT_STAKES = ("cash", "liquid_investments", "marketable_current", "restricted_cash", "client_funds_assets",
@@ -108,13 +109,15 @@ def pdf_evidence(balance: Mapping[int, Mapping[str, Decimal]]) -> dict | None:
 def balance_signs(facts: Iterable[RawFact], currency: str,
                   closes: Collection[date]) -> dict[str, dict[str, str]]:
     """Fiscal year -> {concept: value} of ``BALANCE_SIGNS`` at ``closes``, the closing days of the reports
-    read, zeros left out; the latest close of the year wins, and at the same date the newest report."""
+    read; the latest close of the year wins, and at the same date the newest report. A zero is kept only of a
+    tag that states a whole line (``WHOLE_LINES``): there it says that the company holds nothing, which is
+    not the same as saying nothing. A zero of one tag among several of a line says nothing of the line."""
     figures: dict[tuple[str, str], Decimal] = {}
     for f in sorted(facts, key=lambda f: (f.end, f.filed)):
         if f.concept in BALANCE_SIGNS and f.unit == currency and f.start is None and f.end in closes:
             figures[str(fiscal_year_label(f.end)), f.concept] = f.value
     out: dict[str, dict[str, str]] = {}
     for (year, concept), value in sorted(figures.items()):
-        if value != 0:
+        if value != 0 or concept in WHOLE_LINES:
             out.setdefault(year, {})[concept] = str(value)
     return out

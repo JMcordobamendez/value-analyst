@@ -4,6 +4,7 @@ of 1,000, equity 200, debt 100, cash 50 and an associate of 150 on its own balan
 for the rest."""
 
 import json
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -16,12 +17,13 @@ from test_parts_rounds import written
 from test_printed import LEI, page
 from test_printed_cli import run
 
-from valor import interrogation, parts
+from valor import interrogation, parts, stakes
 from valor.chart import load_ifrs, load_us_gaap
 from valor.metrics import parts as metrics
 from valor.model import Fact, Source, Status
 from valor.realestate import GENERAL, Kind
 from valor.report import parts_tables
+from valor.sec.facts import RawFact
 from valor.store import Company, Store
 
 world = prosegur.world  # the fixture of the acceptance test
@@ -500,3 +502,33 @@ def test_the_goodwill_line_says_what_the_arithmetic_changes():
 
 def table_of_block(block):
     return parts_tables({"company": "Grupo", "fiscal_years": [2025], "parts": block})["sum_of_parts"]
+
+
+# ---- re-review: a declared zero is not an absent line -----------------------------------------
+
+PROPERTY_TAG, TOTAL_TAG = "ifrs-full:InvestmentProperty", "ifrs-full:NoncurrentFinancialAssets"
+FAIR_VALUE_TAG = stakes.OCI_EQUITY
+
+
+def engine_signs(**values):
+    """What the engine keeps of the balance sheet of a report that tags these figures."""
+    tags = {"property_": PROPERTY_TAG, "total": TOTAL_TAG, "fair": FAIR_VALUE_TAG}
+    facts = [RawFact(tags[name], "EUR", None, date(2025, 12, 31), Decimal(value), "a", "AFR",
+                     date(2026, 3, 1), None, None) for name, value in values.items()]
+    return stakes.balance_signs(facts, "EUR", [date(2025, 12, 31)]).get("2025", {})
+
+
+@pytest.mark.parametrize(("held", "name"), [("property", "property_"), ("financial", "total")])
+def test_a_subsidiary_that_declares_none_is_not_said_not_to_say(held, name):
+    line = {"property": "investment_property", "financial": "noncurrent"}[held]
+    stake = part("Participada", m(90), held=held, carrying=m(80), ident=3, line=line)
+    sub = sub_grid(associates_investments=0)
+    declared = block_of([OWN, FILIAL, stake], sub=sub, sub_signs=engine_signs(**{name: 0}))
+    assert declared["maybe_theirs"] == [] and declared["crowded"] == []
+    absent = block_of([OWN, FILIAL, stake], sub=sub, sub_signs=engine_signs())
+    assert absent["maybe_theirs"] == [{"part": "Participada", "of": ["Filial"]}]
+
+
+def test_the_zero_of_one_tag_of_several_says_nothing_of_the_line():
+    assert engine_signs(fair=0) == {}
+    assert engine_signs(total=0, property_=0) == {TOTAL_TAG: "0", PROPERTY_TAG: "0"}
