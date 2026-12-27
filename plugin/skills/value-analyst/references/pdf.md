@@ -198,6 +198,8 @@ roll-forward, which then fails by that amount: it is the engine saying so, not a
 The answer of `valor pdf-recheck` is that of `valor pdf-import`: it gives `read`, `quarantined`, `unverified`,
 `years`, `quarantine` (each with its `cid`, `line_item`, `check` and `why`), `label_not_mapped` (each with its
 `cid` and `label`), `upgraded` and `downgraded` (the figures that changed state with this report) and `notes`.
+With a label left unmapped it also gives `next`: the command that maps it, with the dates of the columns,
+and the recheck that takes it (section 8).
 A year that only one report backs is `pdf_single`; the next report lifts it (`upgraded`), and a figure that
 falls is in `downgraded`. Say in «Lo que no sé» what stays in the quarantine or `unverified`. The code of each
 quarantined candidate is its `check`, with the reason in `why`; `pdf-import` gives them, and you do this with

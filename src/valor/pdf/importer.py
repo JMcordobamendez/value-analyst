@@ -18,6 +18,7 @@ company with the same ISIN.
 from __future__ import annotations
 
 import json
+import shlex
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import date, datetime
@@ -439,7 +440,27 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
                              if e["report_id"] == digest],
         "versions": result["versions"],
         "notes": [*notes, *result["notes"]],
+        **_how_to_map(company.company_id, store.pdf_reports(company.company_id),
+                      [e for e in done.summary["label_not_mapped"] if e["report_id"] == digest]),
     }
+
+
+def _how_to_map(company_id: str, reports: list[PdfReport], unmapped: list[dict]) -> dict[str, str]:
+    """``next``, when a label was left with no line: the command that maps it, over the period ends of the
+    columns of its reports, and the one that reads the stored candidates again with it."""
+    theirs = {e["report_id"] for e in unmapped}
+    ends = sorted(day for r in reports if r.report_id in theirs
+                  for key in ("period_end", "comparative_end", "balance_comparative_end")
+                  if (day := r.header.get(key)))
+    if not ends:
+        return {}
+    ref = shlex.quote(company_id)
+    command = (f'valor override {ref} "<label>" <line_item> --from {ends[0]} --to {ends[-1]} '
+               '--reason "<why>"')
+    return {"next": "a label of label_not_mapped that no line names: where the printed row is that line's "
+                    f"own quantity, `{command}`, then `valor pdf-recheck {ref}`, which takes it "
+                    "(references/pdf.md section 8). No override mends a row whose `why` names a line of "
+                    "another statement, or one read on the face of its statement: leave it a gap."}
 
 
 def recheck(ctx, company: Company) -> dict[str, Any]:
@@ -464,7 +485,8 @@ def _answer(company_id: str, reports: list[PdfReport], result: dict) -> dict[str
             "check3": done.summary["check3"], "upgraded": result["upgraded"],
             "downgraded": result["downgraded"],
             "label_not_mapped": done.summary["label_not_mapped"], "versions": result["versions"],
-            "notes": result["notes"]}
+            "notes": result["notes"],
+            **_how_to_map(company_id, reports, done.summary["label_not_mapped"])}
 
 
 def after_fetch(ctx, company_id: str, box: dict) -> None:

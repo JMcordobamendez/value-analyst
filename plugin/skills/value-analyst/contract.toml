@@ -185,7 +185,7 @@ modules = ["pdf/text.py"]
 
 [commands.pdf-import]
 reads = ["company_id", "report.report_id", "read", "quarantined", "unverified", "years", "quarantine", "label_not_mapped", "upgraded", "downgraded", "notes"]
-optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year"]  # lists: empty until a report has one
+optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year", "next"]  # lists: empty until a report has one; next: only with a label_not_mapped
 errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "candidates_invalid", "pdf_hash_differs", "esef_not_fetched", "report_of_another_company", "pdf_unreadable", "page_out_of_range", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py"]
 
@@ -194,6 +194,7 @@ modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py"]
 # `findings.pdf-import` are words of this command too
 findings = "pdf-import"
 reads = ["company_id", "reports", "read", "quarantined", "unverified", "years", "upgraded", "downgraded", "label_not_mapped", "notes"]
+optional_reads = ["next"]
 errors = ["pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/text.py"]
 

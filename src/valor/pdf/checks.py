@@ -9,7 +9,7 @@ import re
 import tomllib
 import unicodedata
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from importlib import resources
@@ -67,6 +67,13 @@ def _markers(language: str) -> tuple[list[re.Pattern], list[re.Pattern], list[re
 
 
 NOTE_REF = re.compile(r"\s+\(?(?:note\s+)?\d{1,2}[a-z]?(?:\s*[,/\-\u2013]\s*\d{1,2}[a-z]?)*\)?$")
+# The other forms a note column prints: «18-a», «18.a», «18 a)», «12 and 14», «Nota 18-a». They are asked only
+# where no row reads with ``NOTE_REF``. A letter a space apart needs its bracket: «12 m» is a term.
+_NOTE = r"\d{1,2}(?:[.\-\u2013]?[a-z]|\s[a-z]\))?"
+_NOTE_JOIN = r"(?:\s*[,/\-\u2013]\s*|\s+(?:and|y|e|et|und|&)\s+)"
+NOTE_FORMS = re.compile(rf"\s+\(?(?:(?:notes?|notas?)\s+)?{_NOTE}(?:{_NOTE_JOIN}{_NOTE})*\)?$")
+# the label of a row stops at the last of several notes, which reads as a figure: «12 and», «12,»
+NOTE_OPEN = re.compile(r"\d(?:[a-z]|\s[a-z]\))?(?:\s*,|\s+(?:and|y|e|et|und|&))$")
 
 
 def _heading(rows: list, header: ReportHeader) -> str | None:
@@ -410,42 +417,153 @@ def _column_edges(rows: list, at: int, header: ReportHeader,
 DASHES = {"\u2014", "\u2013", "-", "\u2212", "\u2011"}  # U+2011, the non-breaking hyphen: Inditex 2018
 
 
-def _label_of(row, header: ReportHeader) -> str:
-    """The words of the row less the trailing run of figures and dashes: a number inside a label
-    (``Trade receivables 3 months overdue``) stays in it."""
+def _label_words(row, header: ReportHeader) -> int:
+    """How many words of the row come before its trailing run of figures and dashes."""
     figures = _row_figures(row, header)
 
     def tail(word) -> bool:
         return any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures) or word.text in DASHES
 
-    words = list(row.words)
-    while words and tail(words[-1]):
-        words.pop()
-    return " ".join(w.text for w in words)
+    n = len(row.words)
+    while n and tail(row.words[n - 1]):
+        n -= 1
+    return n
+
+
+def _label_of(row, header: ReportHeader) -> str:
+    """The words of the row less the trailing run of figures and dashes: a number inside a label
+    (``Trade receivables 3 months overdue``) stays in it."""
+    return " ".join(w.text for w in row.words[:_label_words(row, header)])
+
+
+def _with_last_note(row, header: ReportHeader) -> str:
+    """The label of the row, with the last of its note numbers where the label stops right before it
+    («Revenue 12 and» + «14»). Two columns of figures must still follow: else that number is a figure."""
+    n = _label_words(row, header)
+    own = _label_of(row, header)
+    if n + 2 < len(row.words) and NOTE_OPEN.search(normalise_for_match(own)):
+        return f"{own} {row.words[n].text}"
+    return own
 
 
 def _label_rows(rows: list, label: str, header: ReportHeader) -> list[int]:
     """Indices of the rows whose figures belong to ``label``: the words of the row less its trailing
     figures (and a trailing note reference) are the label, or the row before (which has no figure) and
-    this one together are it (a label wrapped onto two rows)."""
+    this one together are it (a label wrapped onto two rows). The note forms of ``NOTE_FORMS`` are read
+    only where no row is the label without them, so a row read before them is read the same."""
     want = labels.normalise(label)
 
-    def is_label(value: str) -> bool:
-        value = normalise_for_match(value)
-        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want
+    def search(note: re.Pattern, own_of) -> list[int]:
+        def is_label(value: str) -> bool:
+            value = normalise_for_match(value)
+            return value == want or normalise_for_match(note.sub("", value)) == want
 
-    found = []
-    for i, row in enumerate(rows):
-        own = _label_of(row, header)
-        if is_label(own):
-            found.append(i)
-        elif i and not _row_figures(rows[i - 1], header) and is_label(f"{rows[i - 1].text} {own}"):
-            found.append(i)
-    return found
+        found = []
+        for i, row in enumerate(rows):
+            own = own_of(row, header)
+            if is_label(own):
+                found.append(i)
+            elif i and not _row_figures(rows[i - 1], header) and is_label(f"{rows[i - 1].text} {own}"):
+                found.append(i)
+        return found
+
+    return search(NOTE_REF, _label_of) or search(NOTE_FORMS, _with_last_note)
 
 
 def _row_figures(row, header: ReportHeader):
     return text.figures(row, decimal=header.decimal, thousands=header.thousands)
+
+
+# ---- a balance sheet printed in two halves side by side ----------------------------------------------
+HALF_CLEAR_PT = 0.5  # a word of one half ends, or starts, at least this far from the other
+
+
+@dataclass(frozen=True)
+class _Halves:
+    at: int  # the index of the heading row, in the page's rows and in each half's
+    sides: tuple[list, list]  # the rows of the page, each half from the heading down
+
+
+def _column_figures(row, header: ReportHeader, edge: float, other: float) -> list[str]:
+    """The figures of the row in the column of ``edge``, as ``_text_lookup`` places them."""
+    return [printed.normalise(f.text, thousands=header.thousands) for f in _row_figures(row, header)
+            if -COLUMN_LEFT_PT <= f.x1 - edge <= COLUMN_RIGHT_PT and abs(f.x1 - edge) < abs(f.x1 - other)]
+
+
+def _last_pair(rows: list, header: ReportHeader, edges: tuple[float, float]) -> list | None:
+    """The figures, earlier column first, of the last row that gives one in each of the two columns: a row
+    with one alone, as the page number under a column, is not a total."""
+    for row in reversed(rows):
+        pair = [_column_figures(row, header, edges[0], edges[1]),
+                _column_figures(row, header, edges[1], edges[0])]
+        if all(len(column) == 1 for column in pair):
+            return pair
+    return None
+
+
+def _halves(rows: list, header: ReportHeader) -> _Halves | None:
+    """The two halves of a balance sheet, or ``None`` when the page does not prove it is one. The proof: one
+    heading row prints the same two years twice, and the last figures of each half are the same two numbers
+    (total assets, total liabilities and equity). The right half starts where its first word starts; a row
+    of columns with a word across that line leaves the page unsplit, and prose across it is left out."""
+    headings = []
+    for h, row in enumerate(rows):
+        heads = [(year, word) for word in row.words for year in _years(word.text)]
+        if len(heads) == 4 and len({id(word) for _, word in heads}) == 4:
+            years = [year for year, _ in heads]
+            if years[0] != years[1] and years[:2] == years[2:]:
+                headings.append((h, [word for _, word in heads]))
+    if len(headings) != 1:
+        return None
+    at, years = headings[0]
+    # prose is one run of words a space apart: it holds no column, and does not say where a half starts
+    starts = [w.x0 for row in rows[at + 1:] if len(_groups(row)) > 1 for w in row.words
+              if w.x0 > years[1].x1 and any(c.isalpha() for c in w.text)]
+    if not starts or min(starts) >= years[2].x0:
+        return None
+    cut = min(starts) - HALF_CLEAR_PT
+    sides: tuple[list, list] = (list(rows[:at]), list(rows[:at]))
+    for row in rows[at:]:
+        if len(_groups(row)) == 1 and row.words[0].x0 < cut < row.words[-1].x1:
+            continue  # prose across both halves
+        left = tuple(w for w in row.words if w.x1 <= cut)
+        right = tuple(w for w in row.words if w.x0 >= cut)
+        if len(left) + len(right) != len(row.words):
+            if row is rows[at] or _row_figures(row, header):
+                return None
+            continue
+        for side, words in zip(sides, (left, right), strict=True):
+            if words:
+                side.append(replace(row, words=words))
+    edges = ((years[0].x1, years[1].x1), (years[2].x1, years[3].x1))
+    pairs = [_last_pair(side[at + 1:], header, pair) for side, pair in zip(sides, edges, strict=True)]
+    if pairs[0] is None or pairs[0] != pairs[1]:
+        return None
+    return _Halves(at, sides)
+
+
+def _places(rows: list, header: ReportHeader, candidate: Candidate,
+            halves: _Halves | None) -> list[tuple[list, int]]:
+    """Where the label is: the rows it is read among, and its row. With ``halves``, those of either half."""
+    if halves is None:
+        return [(rows, i) for i in _label_rows(rows, candidate.label, header)]
+    return [(side, i) for side in halves.sides for i in _label_rows(side, candidate.label, header)
+            if i > halves.at]
+
+
+def _read(rows: list, header: ReportHeader,
+          candidate: Candidate) -> tuple[Verdict, list[tuple[list, int]], _Halves | None]:
+    """Check 0 on the rows of the page; where that fails, on the halves of a balance sheet that has them.
+    A figure the whole rows give is given as before."""
+    places = _places(rows, header, candidate, None)
+    whole = _judge(places, header, candidate)
+    if whole.ok or candidate.statement != "balance":
+        return whole, places, None
+    halves = _halves(rows, header)
+    split = [] if halves is None else _places(rows, header, candidate, halves)
+    if not split:
+        return whole, places, None
+    return _judge(split, header, candidate), split, halves
 
 
 def text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdict:
@@ -457,20 +575,24 @@ def text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdic
 
 
 def _text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdict:
+    if not text.has_text_layer(pdf, candidate.page):
+        return Verdict(False, "0", "text_lookup:no_text_layer", {"page": candidate.page})
+    return _read(text.rows(pdf, candidate.page), header, candidate)[0]
+
+
+def _judge(places: list[tuple[list, int]], header: ReportHeader, candidate: Candidate) -> Verdict:
+    """The verdict of check 0 on the rows that bear the label."""
     def refuse(reason: str, **more) -> Verdict:
         return Verdict(False, "0", f"text_lookup:{reason}", {"page": candidate.page, **more})
 
-    if not text.has_text_layer(pdf, candidate.page):
-        return refuse("no_text_layer")
-    rows = text.rows(pdf, candidate.page)
-    indices = _label_rows(rows, candidate.label, header)
-    if not indices:
+    if not places:
         return refuse("label_not_on_page", label=candidate.label)
+    labelled = [rows[i].text for rows, i in places]
     want = printed.normalise(candidate.printed, thousands=header.thousands)
-    in_column: list[tuple[int, object]] = []  # (row, figure) in the cited column
-    elsewhere: list[tuple[int, object]] = []  # a figure of the row in no cited column
+    in_column: list[tuple[str, object]] = []  # (row, figure) in the cited column
+    elsewhere: list[tuple[str, object]] = []  # a figure of the row in no cited column
     unknown = None
-    for i in indices:
+    for rows, i in places:
         edges = _column_edges(rows, i, header, candidate.column)
         if edges is None:
             unknown = unknown or rows[i].text
@@ -480,31 +602,31 @@ def _text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdi
             offset = figure.x1 - edge
             nearest = all(abs(offset) < abs(figure.x1 - x) for x in others)  # never another heading's
             if -COLUMN_LEFT_PT <= offset <= COLUMN_RIGHT_PT and nearest:
-                in_column.append((i, figure))
+                in_column.append((rows[i].text, figure))
             else:
-                elsewhere.append((i, figure))
+                elsewhere.append((rows[i].text, figure))
     if not in_column and not elsewhere:
         if unknown is not None:
             return refuse("column_unknown", row=unknown)
-        return refuse("value_not_in_row", row=rows[indices[0]].text, column=candidate.column)
+        return refuse("value_not_in_row", row=labelled[0], column=candidate.column)
 
     def same(figure) -> bool:
         return printed.normalise(figure.text, thousands=header.thousands) == want
 
     if unknown is not None:  # another row of the label has columns that cannot be read
-        return refuse("label_ambiguous", rows=[rows[i].text for i in indices], column=candidate.column)
+        return refuse("label_ambiguous", rows=labelled, column=candidate.column)
     shown = {printed.normalise(f.text, thousands=header.thousands) for _, f in in_column}
     if len(shown) > 1:  # two figures of one row, or of two rows, in the window: which is the reader's?
-        return refuse("label_ambiguous", rows=[rows[i].text for i in indices], column=candidate.column)
-    for i, figure in in_column:
+        return refuse("label_ambiguous", rows=labelled, column=candidate.column)
+    for row, figure in in_column:
         if same(figure):
-            return Verdict(True, "0", None, {"page": candidate.page, "row": rows[i].text,
+            return Verdict(True, "0", None, {"page": candidate.page, "row": row,
                                              "column": candidate.column, "figure_edge": figure.x1})
-    for i, figure in elsewhere:
+    for row, figure in elsewhere:
         if same(figure):
-            return refuse("value_in_other_column", row=rows[i].text, column=candidate.column,
+            return refuse("value_in_other_column", row=row, column=candidate.column,
                           figure_edge=figure.x1)
-    return refuse("value_not_in_row", row=rows[indices[0]].text, column=candidate.column)
+    return refuse("value_not_in_row", row=labelled[0], column=candidate.column)
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -563,9 +685,9 @@ def printed_units(pdf: Path, header: ReportHeader, candidate: Candidate) -> tupl
     millions of CHF»), then the heading of the page (Acme's «(EUR million)» in its title). Empty sets
     when none prints one. Run after check 0 passed, so the year heading is the nearest row above with
     two years."""
-    rows = text.rows(pdf, candidate.page)
-    at = _label_rows(rows, candidate.label, header)
-    for i in at:
+    page = text.rows(pdf, candidate.page)
+    _, places, halves = _read(page, header, candidate)  # the rows check 0 read
+    for rows, i in places:
         h = next((h for h in range(i - 1, -1, -1)
                   if len([y for w in rows[h].words for y in _years(w.text)]) >= 2), None)
         if h is None:
@@ -586,7 +708,10 @@ def printed_units(pdf: Path, header: ReportHeader, candidate: Candidate) -> tupl
             currencies, scales = _heading_units(row)
             if currencies or scales:
                 return currencies, scales
-        for row in rows[:min(h, HEADING_ROWS)]:
+        above = rows[:min(h, HEADING_ROWS)]
+        if halves is not None:  # a unit printed once, in the heading of the other half, is the page's
+            above = [*above, page[halves.at], *(side[halves.at] for side in halves.sides)]
+        for row in above:
             more = _heading_units(row)
             currencies |= more[0]
             scales |= more[1]

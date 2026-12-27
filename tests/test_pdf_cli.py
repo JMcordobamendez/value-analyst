@@ -803,3 +803,20 @@ def test_an_f_12_citation_matches_only_the_page_that_prints_f_12(capsys, tmp_pat
     assert len(income) == 2 * len(acme_statements(2024)["income"])
     lines = {f.line_item for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF) if f.value is not None}
     assert "revenue" not in lines and "total_assets" in lines
+
+
+def test_the_answer_says_how_to_map_a_label_no_line_names(capsys, tmp_path):
+    out = imported(capsys, tmp_path, 2024)
+    assert out["next"].startswith("a label of label_not_mapped that no line names: ")
+    assert (f'`valor override {COMPANY} "<label>" <line_item> --from 2023-12-31 --to 2024-12-31 '
+            '--reason "<why>"`, then `valor pdf-recheck ' + COMPANY + "`") in out["next"]
+    code, again = run(capsys, tmp_path, "pdf-recheck", COMPANY)
+    assert again["next"] == out["next"]
+
+
+def test_an_answer_with_every_label_mapped_says_nothing_more(capsys, tmp_path, monkeypatch):
+    every = table(more={"Share capital": "other_current_assets", "Retained earnings": "provisions",
+                        "Cash at beginning of the year": "cff"})
+    monkeypatch.setattr(importer, "label_table", lambda chart: every)
+    out = imported(capsys, tmp_path, 2024)
+    assert out["label_not_mapped"] == [] and "next" not in out
