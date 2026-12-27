@@ -74,7 +74,12 @@ def build_brief(record: dict[str, Any], qid: str, n: int, folder: Path) -> str:
              f"## Outcome\n\n{outcome}", f"## Answer\n\n{r.get('answer')}"]
     item = q.get("mandatory")
     if isinstance(item, dict) and isinstance(item.get("listed"), list):  # the judge names those that fall
-        parts.insert(3, "## Measures asked\n\n" + "\n".join(f"- {line}" for line in item["listed"]))
+        of_parts = item.get("kind") == "group_parts"
+        said = "\n".join(f"- {line}" for line in item["listed"])
+        if of_parts:  # only the first question has falls, and nothing else in the brief says which it is
+            falls = "with `no_respaldada`, give `falls`" if item.get("id") == 1 else "no `falls`"
+            said += f"\n\nQuestion {item.get('id')} of the parts: {falls}."
+        parts.insert(3, f"## {'Parts' if of_parts else 'Measures'} asked\n\n{said}")
     if isinstance(item, dict) and item.get("kind") == "company_kind" and isinstance(item.get("asked"), dict):
         kind, also = item["asked"].get("kind"), item["asked"].get("also")
         parts.insert(3, f"## Kind asked\n\n{kind}" + (f", also {also}" if also else ""))

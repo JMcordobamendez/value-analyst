@@ -25,10 +25,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from valor.interrogation import audited_path, cited_pages, page_source_text
+from valor.interrogation import OTHER_PDFS, audited_path, cited_pages, page_source_text
 from valor.notecheck import check_note, note_hash
 from valor.pdf import text as pdf_text
-from valor.runfile import check_path, load_run, sha256_file, write_json
+from valor.runfile import OPTIONAL_JUDGEMENT_KINDS, check_path, load_run, sha256_file, write_json
 
 MANIFEST = "MANIFEST.json"
 FORMAT = "valor-audit-copy/1"
@@ -59,7 +59,12 @@ def _checked_id(entry: dict[str, Any], seen: set[str]) -> str:
 # The judgements that cite a page of a PDF, by their key in ``judgements``: the prefix of the page in the copy
 # (``sources/<prefix>-<id>.txt``) and what the messages call one.
 PAGE_JUDGEMENTS = {"share_counts": ("share-count", "share count"), "own_cash": ("own-cash", "own cash"),
-                   "printed_measures": ("printed-measure", "printed measure")}
+                   "printed_measures": ("printed-measure", "printed measure"),
+                   "group_parts": ("group-part", "group part")}
+
+
+# The lists of the run that keep the removed records of a kind, which a verdict may still name.
+REMOVED = {"removed_measures": "printed_measures", "removed_group_parts": "group_parts"}
 
 
 def _cited(run: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -69,14 +74,16 @@ def _cited(run: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 
 
 def _is_count_pdf(entry: dict[str, Any], run: dict[str, Any]) -> bool:
-    """The entry ``report-tables`` writes for the PDF a share count or an own cash cites, exactly as it writes
-    it: no text (the page each cites is the source, copied as ``share-count-<id>`` or ``own-cash-<id>``).
-    Nothing else is skipped."""
+    """The entry ``report-tables`` writes for the PDF a judgement cites (a share count, an own cash, a printed
+    measure or a part, and the other documents of a part), exactly as it writes it: no text (the page each
+    cites is the source, copied as ``share-count-<id>`` and so on). Nothing else is skipped."""
     ident = entry.get("id")
     return (isinstance(ident, str) and entry.get("kind") == "pdf_report"
             and entry.get("url") == f"pdf:{ident}"
             and not entry.get("text_path") and entry.get("text_sha256") is None
-            and any(c.get("pdf_sha256") == ident for _, c in _cited(run)))
+            and any(ident == cited.get("pdf_sha256")
+                    for _, c in _cited(run)
+                    for cited in (c, *(c.get(key) or {} for key in OTHER_PDFS))))
 
 
 def _copy_text(entry: dict[str, Any], folder: Path, seen: set[str]) -> dict[str, Any]:
@@ -104,9 +111,9 @@ def _count_name(entry: dict[str, Any], key: str = "share_counts") -> str:
 
 
 def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str], key: str) -> str:
-    """The text of the pages a share count, an own cash or a printed measure cites, copied as a source: the
-    auditor and the judge can only read the copy, and the judgement stands on those pages. A PDF that is gone,
-    unreadable or no longer the one the run recorded is no copy."""
+    """The text of the pages a share count, an own cash, a printed measure or a part cites, copied as a
+    source: the auditor and the judge can only read the copy, and the judgement stands on those pages. A PDF
+    that is gone, unreadable or no longer the one the run recorded is no copy."""
     name = _count_name(entry, key)
     if name in seen:
         raise AuditCopyError("audit_copy_bad_id", f"{name!r}: a source id appears once in the run")
@@ -139,6 +146,9 @@ def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> d
 
     def point_page(key: str, entry: dict[str, Any]) -> dict[str, Any]:
         kept = {k: v for k, v in entry.items() if k != "pdf_path"}
+        for other in OTHER_PDFS:
+            if kept.get(other):
+                kept[other] = {k: v for k, v in kept[other].items() if k != "pdf_path"}
         name = _count_name(entry, key)
         if name not in hashes:  # a removed record whose page could not be copied
             return kept
@@ -146,13 +156,14 @@ def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> d
     judgements = run.get("judgements") or {}
     # the PDF of a count has no text file in the copy: not listed, so nothing points at a missing file
     kept = [point(d) for d in run.get("documents", []) if not _is_count_pdf(d, run)]
-    if removed := run.get("removed_measures"):
-        run = {**run, "removed_measures": [point_page("printed_measures", e) for e in removed]}
+    for gone, key in REMOVED.items():
+        if removed := run.get(gone):
+            run = {**run, gone: [point_page(key, e) for e in removed]}
     return {**run, "documents": kept,
             "snapshots": [point(s) for s in run.get("snapshots", [])],
             "judgements": {**judgements, **{key: [point_page(key, c) for c in judgements.get(key, [])]
                                             for key in PAGE_JUDGEMENTS
-                                            if key in judgements or key != "printed_measures"}}}
+                                            if key in judgements or key not in OPTIONAL_JUDGEMENT_KINDS}}}
 
 
 def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
@@ -174,6 +185,11 @@ def _forget_paths(copied: Path, out: Path, documents: dict[str, str]) -> None:
         if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'printed_measure'"
                       ).fetchone():
             db.execute("UPDATE printed_measure SET pdf_path = 'sources/printed-measure-' || id || '.txt'")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'group_part'").fetchone():
+            db.execute("UPDATE group_part SET pdf_path = 'sources/group-part-' || id || '.txt'")
+            db.execute("UPDATE group_part SET settled_by = json_set(settled_by, '$.pdf_path', '') "
+                       "WHERE settled_by IS NOT NULL")
+            db.execute("UPDATE group_lender SET pdf_path = ''")
         db.execute("COMMIT")
         db.execute("VACUUM")
     finally:
@@ -226,12 +242,13 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None,
         hashes = {}
         for key, entry in _cited(run):
             hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)
-        for entry in run.get("removed_measures", []):  # an answer already judged may stand on one
-            try:
-                name = _count_name(entry, "printed_measures")
-                hashes[name] = _copy_count_page(entry, texts, seen, "printed_measures")
-            except AuditCopyError:
-                pass  # its PDF is gone or odd: nothing of it travels
+        for gone, key in REMOVED.items():
+            for entry in run.get(gone, []):  # an answer already judged may stand on one
+                try:
+                    name = _count_name(entry, key)
+                    hashes[name] = _copy_count_page(entry, texts, seen, key)
+                except AuditCopyError:
+                    pass  # its PDF is gone or odd: nothing of it travels
         (work / note.name).write_bytes((audited_path(note) if follow_up else note).read_bytes())
         shutil.copyfile(checked, check_path(work / run_path.name))
         if store is not None:

@@ -13077,8 +13077,8 @@ note = "the overrides table is cut by rows, whatever its justifications take"
 [[mutation]]
 task = "p4-1"
 file = "src/valor/cli.py"
-old = '*(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],'
-new = '],'
+old = "*(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts)),"
+new = ""
 tests = ["tests/test_run_judgements.py"]
 note = "the overrides of the peers are not judgements of the run"
 
@@ -23286,7 +23286,6 @@ new = '''    if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "a refusal shows a ratio inside the tolerance"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23329,7 +23328,6 @@ new = '''\d+(?:[ ,.']\d+)?")'''
 tests = ["tests/test_sharecount.py"]
 note = "a part of a run is accepted"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23337,7 +23335,6 @@ old = '''\d+(?:[ ,.']\d+)*")'''
 new = '''\d+(?:[ ,.']\d*)*")'''
 tests = ["tests/test_sharecount.py"]
 note = "a run does not stop at the punctuation after it"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23347,7 +23344,6 @@ new = '''(?<!\d)\d+'''
 tests = ["tests/test_sharecount.py"]
 note = "(c) a run may start after a digit and one character (a cut number, a date)"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23355,7 +23351,6 @@ old = '''(?<!\d)(?<!\d\D)\d+'''
 new = '''(?<!\d\D)\d+'''
 tests = ["tests/test_sharecount.py"]
 note = "a run may start in the middle of a group"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23365,7 +23360,6 @@ new = '''(?<!\d)(?<!\d[ ])\d+'''
 tests = ["tests/test_sharecount.py"]
 note = "(c) N-5: only a space after a digit stops a run from starting"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23373,7 +23367,6 @@ old = '''after[1] != " " or '''
 new = ''''''
 tests = ["tests/test_sharecount.py"]
 note = "(c) a run glued on its right to a digit by one character is read"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23383,7 +23376,6 @@ new = '''apart = False'''
 tests = ["tests/test_sharecount.py"]
 note = "(a) a wide gap between two columns does not end a run"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23391,7 +23383,6 @@ old = '''            if not apart:'''
 new = '''            if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "(a) every word is a stretch of its own"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23401,7 +23392,6 @@ new = '''at += len(text)'''
 tests = ["tests/test_sharecount.py"]
 note = "the words are placed one character early in the text"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23409,7 +23399,6 @@ old = '''lo = max(matched.start(), stretch.start) - stretch.start'''
 new = '''lo = 0'''
 tests = ["tests/test_sharecount.py"]
 note = "the start of a quotation does not start a run"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23419,7 +23408,6 @@ new = '''hi = len(stretch.text)'''
 tests = ["tests/test_sharecount.py"]
 note = "the end of a quotation does not end a run"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23427,7 +23415,6 @@ old = '''(after[1] != " " or _number(f"{text} {after[2]}"))'''
 new = '''(after[1] != " ")'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) right: the group past the end of the quotation does not extend a run"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23437,7 +23424,6 @@ new = '''    if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) right: the stretch below does not extend a run that ends its own"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23445,7 +23431,6 @@ old = '''    if run.start() == 0:'''
 new = '''    if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) left: the stretch above does not extend a run that starts its own"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23455,7 +23440,6 @@ new = '''for a, b in []'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) the lines beside one in the next row are not its neighbours"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23463,7 +23447,6 @@ old = '''        near.append(layout[n + step][0] if step > 0 else layout[n + ste
 new = '''        pass'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) the next stretch in reading order is not a neighbour"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23473,7 +23456,6 @@ new = '''if True]'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) every line of the next row is beside one"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23481,7 +23463,6 @@ old = '''        if TWO_GROUPS.fullmatch(run.group()) and run.group()[-4] not in
 new = '''        if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "(d) two groups with a comma or a dot are read without proof of the mark"
-
 
 [[mutation]]
 task = "p7-6"
@@ -23491,7 +23472,6 @@ new = '''run.group().count(mark) >= 1'''
 tests = ["tests/test_sharecount.py"]
 note = "(d) a mark printed once proves it"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23500,7 +23480,6 @@ new = '''>= 2'''
 tests = ["tests/test_sharecount.py"]
 note = "(d) a run that is no whole number (a date) proves a mark"
 
-
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
@@ -23508,7 +23487,6 @@ old = '''TWO_GROUPS = re.compile(r"\d{1,3}[.,]\d{3}")'''
 new = '''TWO_GROUPS = re.compile(r"\d{1,3}[.]\d{3}")'''
 tests = ["tests/test_sharecount.py"]
 note = "(d) two groups with a comma need no proof"
-
 
 [[mutation]]
 task = "p7-6"
@@ -31000,7 +30978,6 @@ new = '             *_short_price_line(analysis), *_pending_line(analysis),'
 tests = ["tests/test_summary_fcf.py"]
 note = "the first page has no warning"
 
-
 [[mutation]]
 task = "p9-13"
 file = "src/valor/report.py"
@@ -35328,8 +35305,8 @@ note = "a kind answered by hand is not judged"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "{GROUPS.index(item[\"group\"]) + 1 for item in found[key]} if kind == \"printed_measures\""
-new = "{item[\"id\"] for item in found[key]} if kind == \"printed_measures\""
+old = "return {GROUPS.index(item[\"group\"]) + 1 for item in found}"
+new = "return {item[\"id\"] for item in found}"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "one question per measure, not per group"
 
@@ -35344,8 +35321,8 @@ note = "a verdict against a group names nothing"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "if not (of_group and r.get(\"verdict\") == \"no_respaldada\"):"
-new = "if not of_group:"
+old = "if not (_has_falls(item) and r.get(\"verdict\") == \"no_respaldada\"):"
+new = "if not _has_falls(item):"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "falls on a supported round are read"
 
@@ -35392,16 +35369,16 @@ note = "another answer of the kind is not a removal"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "return sorted(set(found)) if"
-new = "return found[:1] if"
+old = "entry.get(\"definition_page\")]\n    found = [page for page in pages if page is not None]\n    return sorted(set(found)) if"
+new = "entry.get(\"definition_page\")]\n    found = [page for page in pages if page is not None]\n    return found[:1] if"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "only the first page of a record is a source"
 
 [[mutation]]
 task = "re-7"
 file = "src/valor/auditcopy.py"
-old = "\"printed_measures\": (\"printed-measure\", \"printed measure\")}"
-new = "}"
+old = "\"printed_measures\": (\"printed-measure\", \"printed measure\"),"
+new = ""
 tests = ["tests/test_audit_copy.py"]
 note = "the path of a printed measure travels to the auditor"
 
@@ -35728,8 +35705,8 @@ note = "an outflow with a flipped twin is set aside too"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "for i in now if i not in seen]"
-new = "for i in now if False]"
+old = "for e in records if e[\"id\"] not in seen]"
+new = "for e in records if False]"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a record recorded after the panel needs no question"
 
@@ -35824,8 +35801,8 @@ note = "the figure of a removed record is no evidence"
 [[mutation]]
 task = "re-7"
 file = "src/valor/judgebrief.py"
-old = "parts.insert(3, \"## Measures asked"
-new = "str(3), (\"## Measures asked"
+old = "parts.insert(3, f\"## {'Parts' if of_parts else 'Measures'} asked"
+new = "str(3), (f\"## {'Parts' if of_parts else 'Measures'} asked"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "the judge does not read the ids"
 
@@ -35872,7 +35849,7 @@ note = "a follow-up copy holds the rewritten note"
 [[mutation]]
 task = "re-7"
 file = "src/valor/auditcopy.py"
-old = "if removed := run.get(\"removed_measures\"):"
+old = "if removed := run.get(gone):"
 new = "if removed := None:"
 tests = ["tests/test_delivery_real_estate.py"]
 note = "the path of a removed figure travels"
@@ -36006,7 +35983,6 @@ new = '''`valor own-cash remove <id>` or
      `valor printed-measure'''
 tests = ["tests/test_own_cash_judgement.py"]
 note = "the skill gives the removal of an own cash without its company"
-
 
 [[mutation]]
 task = "p8-14"
@@ -39061,6 +39037,7 @@ old = 'lectura de las cuentas: \1'
 new = 'lectura de base \1'
 tests = ["tests/test_report_spanish.py"]
 note = "the evidence of a basis reading keeps its internal words"
+
 [[mutation]]
 task = "reader-fix"
 file = "src/valor/metrics/real_estate.py"
@@ -40322,7 +40299,6 @@ new = '''"has more'''
 tests = ["tests/test_foreign_quotations.py"]
 note = "review 6: modal words dropped"
 
-
 [[mutation]]
 task = "B1"
 file = "src/valor/printlook.py"
@@ -40330,7 +40306,6 @@ old = '''_notes([n for n in own if not n.startswith(ANSWER)])'''
 new = '''_notes(own)'''
 tests = ["tests/test_interrogation_printed.py"]
 note = "the answer is repeated among the small notes"
-
 
 [[mutation]]
 task = "B1"
@@ -40340,7 +40315,6 @@ new = ''''''
 tests = ["tests/test_interrogation_printed.py"]
 note = "the answer is not printed as text"
 
-
 [[mutation]]
 task = "B1"
 file = "src/valor/pdfreport.py"
@@ -40348,7 +40322,6 @@ old = '''.q p.ask {{ font-size: 8pt; color: {MUTED}; }}'''
 new = '''.q p.ask {{ }}'''
 tests = ["tests/test_interrogation_printed.py"]
 note = "the question is as large as the answer"
-
 
 [[mutation]]
 task = "UB"
@@ -40361,7 +40334,6 @@ new = ''''''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the other borrowings are no sign of debt: zero debt and net cash again"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/data/debt_signs.toml"
@@ -40371,7 +40343,6 @@ new = '''current = ['''
 tests = ["tests/test_unread_borrowings.py"]
 note = "commercial paper is not taken as short-term debt"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/metrics/blocks.py"
@@ -40379,7 +40350,6 @@ old = '''    elif any(s["concept"] in load_split() for s in found):'''
 new = '''    elif False:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a debt split by type does not ask for the printed total"
-
 
 [[mutation]]
 task = "UB"
@@ -40389,7 +40359,6 @@ new = '''    if (unread := unread_debt(g, y)) is not None:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "an unread short-term borrowing beside a read long-term debt is no gap"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/debtsigns.py"
@@ -40397,7 +40366,6 @@ old = '''    if short is not None and short.value is None and short.reason != NO
 new = '''    if False:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the reason the short-term debt already has is lost"
-
 
 [[mutation]]
 task = "UB"
@@ -40407,7 +40375,6 @@ new = '''    return [] if reached else signs'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "current parts that are inside the short-term debt read make a false gap"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/debtsigns.py"
@@ -40415,7 +40382,6 @@ old = '''    return [] if fit or reached else signs'''
 new = '''    return [] if fit else signs'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a total of all the borrowings that is reached does not silence the signs"
-
 
 [[mutation]]
 task = "UB"
@@ -40426,7 +40392,6 @@ new = '''    reached = any('''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a total of the notes alone is taken as the total of all borrowings"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/debtsigns.py"
@@ -40434,7 +40399,6 @@ old = '''        netted = "override_id" in f.detail and not overridden'''
 new = '''        netted = False'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the current portion inside an overridden total is asked for again"
-
 
 [[mutation]]
 task = "UB"
@@ -40445,7 +40409,6 @@ new = '''        verdict = blocks.unread_debt(annual, SYNTHETIC_YEAR)'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a silent interim balance sheet forgets the unread short-term debt of the year"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/cli.py"
@@ -40455,7 +40418,6 @@ new = '''(unread_concepts(grid, year) or other_debt_concepts(grid, year)):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "gaps does not list the short-term borrowings not read"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/metrics/blocks.py"
@@ -40463,7 +40425,6 @@ old = '''    if (unread := unread_leases(g, y)) is not None:'''
 new = '''    if (unread := None) is not None:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "leases the filing shows and does not tag are zero again"
-
 
 [[mutation]]
 task = "UB"
@@ -40473,7 +40434,6 @@ new = '''    if not _leases_untagged(g, y):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the finance leases of IAS 17 make a false gap"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/metrics/blocks.py"
@@ -40481,7 +40441,6 @@ old = '''(("rou_assets", "ifrs-full:RightofuseAssets"),'''
 new = '''(("rou_assets", "us-gaap:FinanceLeaseRightOfUseAsset"),'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the right-of-use asset is no evidence"
-
 
 [[mutation]]
 task = "UB"
@@ -40491,7 +40450,6 @@ new = '''    return any(g.v(line, y).value is not None for line, concept in _LEA
 tests = ["tests/test_unread_borrowings.py"]
 note = "a zero or another concept on those lines counts as leases"
 
-
 [[mutation]]
 task = "UB"
 file = "src/valor/reasons.py"
@@ -40499,7 +40457,6 @@ old = '''    _gap("lease_liabilities_not_tagged",'''
 new = '''    _gap("lease_liabilities_not_tagged_",'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the lease gap has no Spanish text"
-
 
 [[mutation]]
 task = "UB2"
@@ -40514,7 +40471,6 @@ current'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "debt instruments and other borrowings are no sign of debt"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/data/debt_signs.toml"
@@ -40525,7 +40481,6 @@ new = ''']
 split'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a sibling is not taken as short-term debt"
-
 
 [[mutation]]
 task = "UB2"
@@ -40538,7 +40493,6 @@ new = ''']
 tests = ["tests/test_unread_borrowings.py"]
 note = "other borrowings do not ask for the printed total"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/metrics/blocks.py"
@@ -40546,7 +40500,6 @@ old = '''    if short is not None and current_fit([s for s in signs if s["concep
 new = '''    if False:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "current parts inside the short-term debt make a gap with no long-term debt"
-
 
 [[mutation]]
 task = "UB2"
@@ -40556,7 +40509,6 @@ new = '''        signs = []'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a fitting short-term debt silences the long-term signs too"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/debtsigns.py"
@@ -40564,7 +40516,6 @@ old = '''        if twin is None:'''
 new = '''        if True:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a borrowing tagged twice counts twice"
-
 
 [[mutation]]
 task = "UB2"
@@ -40574,7 +40525,6 @@ new = '''            and not kind.startswith(("netted_", "discounts_"))}'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the lease signs are read as debt"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/data/debt_signs.toml"
@@ -40582,7 +40532,6 @@ old = '''lease_total = ["LeaseLiabilities"]'''
 new = '''lease_total = []'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the total of the leases is no sign"
-
 
 [[mutation]]
 task = "UB2"
@@ -40592,7 +40541,6 @@ new = '''lease_asset = []'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "property with the right-of-use assets is no sign"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/metrics/blocks.py"
@@ -40600,7 +40548,6 @@ old = '''        why = LEASES_TOTAL_ONLY'''
 new = '''        why = LEASES_NOT_TAGGED'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a tagged total does not say that it can be classified"
-
 
 [[mutation]]
 task = "UB2"
@@ -40610,7 +40557,6 @@ new = '''    small = False'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "an immaterial right-of-use asset blanks the lease figures"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/metrics/blocks.py"
@@ -40618,7 +40564,6 @@ old = '''asset is not None and max(tagged) < floor'''
 new = '''asset is not None and max(tagged) <= floor'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a thousandth of the assets counts as immaterial"
-
 
 [[mutation]]
 task = "UB2"
@@ -40628,7 +40573,6 @@ new = '''    if totals and not small:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a small asset hides a large total of lease liabilities"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/metrics/blocks.py"
@@ -40636,7 +40580,6 @@ old = '''    elif not small and (signs or _leases_shown(g, y)):'''
 new = '''    elif not small and _leases_shown(g, y):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the signs read at ingestion are ignored"
-
 
 [[mutation]]
 task = "UB2"
@@ -40646,7 +40589,6 @@ new = '''                                     ):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "an interim total of lease liabilities is lost"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/latest.py"
@@ -40654,7 +40596,6 @@ old = '''    rows = _carry_lease_gap([*at, *extra], last_year, chart, lease_reco
 new = '''    rows = [*at, *extra]'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a silent interim balance sheet reads as no leases"
-
 
 [[mutation]]
 task = "UB2"
@@ -40664,7 +40605,6 @@ new = '''    if False:'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the annual gap covers the lease lines of the interim"
 
-
 [[mutation]]
 task = "UB2"
 file = "src/valor/reasons.py"
@@ -40672,7 +40612,6 @@ old = '''    _gap("lease_total_not_split",'''
 new = '''    _gap("lease_total_not_split_",'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the gap of a total has no Spanish text"
-
 
 [[mutation]]
 task = "UB3"
@@ -40682,7 +40621,6 @@ new = '''), None)'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "two kinds of borrowing of one amount count once"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/debtsigns.py"
@@ -40690,7 +40628,6 @@ old = '''            single.remove(twin)'''
 new = '''            pass'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a sign is the twin of any number of others"
-
 
 [[mutation]]
 task = "UB3"
@@ -40703,7 +40640,6 @@ new = '''  "CurrentUnsecuredBankLoansReceivedAndCurrentPortionOfNoncurrentUnsecu
 tests = ["tests/test_unread_borrowings.py"]
 note = "a loan and a bond can be one borrowing"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/metrics/blocks.py"
@@ -40712,7 +40648,6 @@ new = '''asset is not None and asset < floor'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a small asset silences the lease payments and interest"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/metrics/blocks.py"
@@ -40720,7 +40655,6 @@ old = '''[abs(v) for line, _ in _LEASE_EVIDENCE'''
 new = '''[v for line, _ in _LEASE_EVIDENCE'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a lease payment, an outflow, is always below the threshold"
-
 
 [[mutation]]
 task = "UB3"
@@ -40732,7 +40666,6 @@ new = '''    if False:
 tests = ["tests/test_unread_borrowings.py"]
 note = "a year with no balance figure shows leases of zero"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/latest.py"
@@ -40740,7 +40673,6 @@ old = '''(found.value or 0) > 0'''
 new = '''False'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a silent interim after a year with leases reads zero"
-
 
 [[mutation]]
 task = "UB3"
@@ -40750,7 +40682,6 @@ new = '''(found.value or 0) >= 0'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "a judged zero of leases makes a gap in the interim"
 
-
 [[mutation]]
 task = "UB3"
 file = "src/valor/latest.py"
@@ -40759,7 +40690,6 @@ old = '''
 new = '''):'''
 tests = ["tests/test_unread_borrowings.py"]
 note = "the sign the interim has of its own is replaced"
-
 
 [[mutation]]
 task = "UB3"
@@ -45952,16 +45882,16 @@ note = "a sum of parts given as an amount"
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/references.py"
-old = "        else:\n            quoted.append((\"times\""
-new = "        if True:\n            quoted.append((\"times\""
+old = "        else:\n            quoted.append(\"times\")"
+new = "        if True:\n            quoted.append(\"times\")"
 tests = ["tests/test_parts_report.py"]
 note = "times quotable where the table prints none"
 
 [[mutation]]
 task = "sotp-9"
 file = "src/valor/cli.py"
-old = "r for r in group_parts if block and r.fiscal_year == block[\"fiscal_year\"]]"
-new = "r for r in group_parts if block]"
+old = "r for r in active if block and r.fiscal_year == block[\"fiscal_year\"]]"
+new = "r for r in active if block]"
 tests = ["tests/test_parts_acceptance.py"]
 note = "the parts of every year as judgements"
 
@@ -46108,3 +46038,323 @@ old = "if e.get(\"other_class\") and v.value is not None]"
 new = "if e.get(\"other_class\")]"
 tests = ["tests/test_parts_formulas.py"]
 note = "a part with no value named for its class of share"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "return set(NUMBERS[kind]) if found else set()"
+new = "return set()"
+tests = ["tests/test_interrogation_parts.py"]
+note = "the parts are never asked about"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "other = {\"issued\"} if entry.get(\"settled_by\") else set()"
+new = "other = set()"
+tests = ["tests/test_interrogation_parts.py"]
+note = "a page of the second PDF read in the report"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "and q[\"mandatory\"].get(\"kind\") == \"printed_measures\" for i in _falls(q)}"
+new = "for i in _falls(q)}"
+tests = ["tests/test_interrogation_parts.py"]
+note = "a fallen part takes a share count with it"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if gone_parts and item.get(\"year\") is None and"
+new = "if False and"
+tests = ["tests/test_interrogation_parts.py"]
+note = "an answer on a removed part blocks the note for ever"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if source is None and gone_parts:"
+new = "if False:"
+tests = ["tests/test_interrogation_parts.py"]
+note = "the page of a removed part backs nothing"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if item[\"id\"] == 1:  # the other two withdraw a reading, never a record"
+new = "if False:"
+tests = ["tests/test_interrogation_parts.py"]
+note = "a part that fell stays in the sum"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "or (item.get(\"kind\") == \"group_parts\" and item.get(\"id\") == 1))"
+new = "or item.get(\"kind\") == \"group_parts\")"
+tests = ["tests/test_interrogation_parts.py"]
+note = "the other two questions of the parts name parts that fall"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if kind in OF_RECORDS:"
+new = "if kind == \"printed_measures\":"
+tests = ["tests/test_interrogation_parts.py"]
+note = "a follow-up on a new part refused as a duplicate"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "\"printed_measures\": \"cifras del informe\", \"group_parts\": \"las partes\"}"
+new = "\"printed_measures\": \"cifras del informe\"}"
+tests = ["tests/test_interrogation_parts.py"]
+note = "section 11 has no words for the parts"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "cache[key] = Source(ident, \"web\", None, None)"
+new = "raise"
+tests = ["tests/test_interrogation_parts.py"]
+note = "the raw first PDF read as the source when the second is gone"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if sha256_file(other) != cited.get(\"pdf_sha256\"):"
+new = "if False:"
+tests = ["tests/test_parts_acceptance.py"]
+note = "a second document that changed travels to the auditors"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "OTHER_PDFS = {\"settled_by\": \"second PDF p.\", \"lender_passage\": \"lender passage, p.\"}"
+new = "OTHER_PDFS = {\"settled_by\": \"second PDF p.\"}"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the passage on lending not opened to the auditors"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/judgebrief.py"
+old = "if item.get(\"id\") == 1 else \"no `falls`\""
+new = "if False else \"no `falls`\""
+tests = ["tests/test_interrogation_parts.py"]
+note = "the judge not told which question has falls"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "for key in PAGE_JUDGEMENTS for entry in judgements.get(key, [])]"
+new = "for key in PAGE_JUDGEMENTS if key != \"group_parts\" for entry in judgements.get(key, [])]"
+tests = ["tests/test_parts_acceptance.py"]
+note = "a run with parts cannot be copied"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "for cited in (c, *(c.get(key) or {} for key in OTHER_PDFS))))"
+new = "for cited in (c,)))"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the other PDFs of a part taken for stored texts"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "kept[other] = {k: v for k, v in kept[other].items() if k != \"pdf_path\"}"
+new = "kept[other] = dict(kept[other])"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the path of another PDF in the run of the copy"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "if key in judgements or key not in OPTIONAL_JUDGEMENT_KINDS}}}"
+new = "if key in judgements or key != \"printed_measures\"}}}"
+tests = ["tests/test_parts_acceptance.py"]
+note = "a copy without parts gains an empty list of them"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "REMOVED = {\"removed_measures\": \"printed_measures\", \"removed_group_parts\": \"group_parts\"}"
+new = "REMOVED = {\"removed_measures\": \"printed_measures\"}"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the removed parts travel with their paths and no page"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "\"WHERE settled_by IS NOT NULL\")"
+new = "\"WHERE 0\")"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the path of the second PDF in the copied store"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/auditcopy.py"
+old = "db.execute(\"UPDATE group_lender SET pdf_path = ''\")"
+new = "pass"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the path of the lenders' PDF in the copied store"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "{r.from_company for r in (*group_parts, *gone_parts) if r.from_company})]"
+new = "{r.from_company for r in group_parts if r.from_company})]"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the filings of the subsidiary of a removed part leave the run"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "others = [r.settled_by[\"pdf_sha256\"] for r in group_parts if r.settled_by]"
+new = "others = []"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the document that settles is no source of the note"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "others.append(lender[\"pdf_sha256\"])"
+new = "pass"
+tests = ["tests/test_parts_acceptance.py"]
+note = "the PDF of the answer on lending is no source of the note"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "removed_group_parts=[_part_judgement(r, lender) for r in gone_parts],"
+new = "removed_group_parts=[r.as_entry() for r in gone_parts],"
+tests = ["tests/test_parts_acceptance.py"]
+note = "a removed part loses the passage on lending an answer may quote"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "if r.measure in GENERAL_MEASURES]"
+new = "if False]"
+tests = ["tests/test_parts_rounds.py"]
+note = "the debt and leases of a subsidiary are not in the run"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "*(row for sub in subsidiaries if sub.company_id not in listed_apart"
+new = "*(row for sub in () if sub.company_id not in listed_apart"
+tests = ["tests/test_parts_rounds.py"]
+note = "the overrides of a subsidiary are not in the run"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "*(row for sub in subsidiaries if sub.company_id not in listed_apart"
+new = "*(row for sub in subsidiaries"
+tests = ["tests/test_parts_rounds.py"]
+note = "the override of a subsidiary that is also a peer listed twice"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "if r.active and block and r.fiscal_year == block[\"fiscal_year\"]]"
+new = "if r.active]"
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of a subsidiary in force with no table"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "others += [r.pdf_sha256 for _, r in their_printed]"
+new = "others += []"
+tests = ["tests/test_parts_rounds.py"]
+note = "the PDF of a subsidiary's debt is no source"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "*({**_measure_judgement(r), \"company\": name} for name, r in their_printed)],"
+new = "*(_measure_judgement(r) for name, r in their_printed)],"
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of a subsidiary that does not say whose it is"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "if (name, r) not in their_printed)],"
+new = "if False)],"
+tests = ["tests/test_parts_rounds.py"]
+note = "the removed figures of a subsidiary leave the run"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/cli.py"
+old = "gone_parts = [r for r in every_part if r not in group_parts]"
+new = "gone_parts = [r for r in every_part if r.removed_at is not None]"
+tests = ["tests/test_parts_rounds.py"]
+note = "a record in force vanishes with the table"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "for e in run.get(\"removed_measures\", []) if not e.get(\"company\")):"
+new = "for e in run.get(\"removed_measures\", [])):"
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of a subsidiary backs that of the company"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "if e.get(\"id\") in asked_parts]"
+new = "]"
+tests = ["tests/test_parts_rounds.py"]
+note = "a part removed before the panel backs answers"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "item.get(\"year\") is None and ref.removeprefix"
+new = "ref.removeprefix"
+tests = ["tests/test_parts_rounds.py"]
+note = "a figure of the parts of any year stands"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "ref.removeprefix(\"parts.\") in PARTS_FIGURES:"
+new = "ref.startswith(\"parts.\"):"
+tests = ["tests/test_parts_rounds.py"]
+note = "any name with parts. stands and the short forms do not"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "label = row[1]"
+new = "label = None"
+tests = ["tests/test_parts_rounds.py"]
+note = "section 11 has no words for a figure that went with its table"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "for i in q[\"mandatory\"].get(\"asked\") or [])"
+new = "for i in [])"
+tests = ["tests/test_parts_rounds.py"]
+note = "what the panel asked about the parts is forgotten"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "(f\" de {entry['company']}\" if entry.get(\"company\") else \"\")"
+new = "\"\""
+tests = ["tests/test_parts_rounds.py"]
+note = "the judge is not told whose figure it is"
+
+[[mutation]]
+task = "sotp-11"
+file = "src/valor/interrogation.py"
+old = "return f\" of {entry['company']}\" if entry.get(\"company\") else \"\""
+new = "return \"\""
+tests = ["tests/test_parts_rounds.py"]
+note = "a message about a figure of a subsidiary does not say whose"
