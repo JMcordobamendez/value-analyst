@@ -66,9 +66,8 @@ Each is decided in this plan the prudent way; say otherwise before the task name
     that the session names one by one»), and the insurers count 23 records for Línea Directa with three of them
     naming 2025 and 2024. The store, the removal and the «one record per year» rule are all by year, so here the
     same passage is recorded once per year: 26 records, the same figures and the same passages (Task 6).
-15. **The figure of Renta 4 in the tests of the intangibles** (146.5) is read as its tangible equity; its parts in
-    the test are made up to give it. The review gives that figure alone and neither spec breaks it down. The same
-    test derives the intangibles of Línea Directa (54,366 thousand) from its printed tangible book per share
+15. **A company whose two lines are tagged and not the total** is tested with made-up figures and no name of a real
+    company: nothing invented carries one. The same test derives the intangibles of Línea Directa (54,366 thousand) from its printed tangible book per share
     (0.322 €) and its shares (Task 8).
 16. **A bank the tags show** is let in only by `--kind` of the same kind, now or kept from an earlier fetch. Any
     other answer, `auto` included, stays `out_of_scope` and leaves the store as it was (Task 3).
@@ -3344,8 +3343,8 @@ alone or next to one of its two parts, so the fetch of a bank or an insurer keep
 sheet (`detail["intangibles_total"]`, zeros kept, every close with figures); it is not a line of the chart and
 `valor accounts` changes for nobody. In order:
 
-1. The total is tagged: it is what is taken off. If the tagged parts add up to more than it, the gap
-   `intangibles_conflict`.
+1. The total is tagged: it is what is taken off. If the tagged parts add up to more than it, by
+   more than the rounding of the three figures (`numbers.tolerance`), the gap `intangibles_conflict`.
 2. No total, both lines tagged: both.
 3. No total, one line tagged: that one, with a note that says the other is not tagged.
 4. Nothing tagged: the gap `intangibles_not_read`.
@@ -3477,7 +3476,7 @@ def company(owners, *, goodwill=None, other=None, total=None):
     # ING 2025 and 2024: the total alone
     (dict(owners="49698", total="1510"), D("48188"), ()),
     (dict(owners="50314", total="1334"), D("48980"), ()),
-    # Renta 4: both lines, no total. The figure is the result; its parts here are made up to give it
+    # both lines, no total: made-up figures
     (dict(owners="196.5", goodwill="35", other="15"), D("146.5"), ()),
     # Línea Directa 2025, thousands: the rest of the intangibles alone, chosen to give 0.322 a share
     (dict(owners="404455", other="54366"), D("350089"), ("intangibles_without_goodwill",))])
@@ -3489,6 +3488,12 @@ def test_the_tangible_equity_of_the_four_ways_a_filing_tags_its_intangibles(give
 def test_parts_above_their_total_are_a_conflict_and_nothing_is_taken_off():
     found = equity.tangible_equity(company("263.9", goodwill="74.3", other="40", total="103.2"), YEAR)
     assert found.value is None and "(intangibles_conflict)" in found.reason
+
+
+def test_parts_above_their_total_by_rounding_alone_are_no_conflict():
+    found = equity.tangible_equity(
+        company("263900000", goodwill="74300000", other="29000000", total="103200000"), YEAR)
+    assert found.value == D("160700000")
 
 
 def test_an_intangible_in_conflict_is_no_zero():
@@ -3657,6 +3662,7 @@ from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
 from valor.model import NOT_TAGGED, Status
+from valor.numbers import tolerance
 from valor.stakes import INTANGIBLES_TOTAL
 
 HYBRID_CAPITAL_GAP = "hybrid_capital_not_answered"
@@ -3697,7 +3703,8 @@ def intangibles(g: Grid, y: int) -> Val:
     total = g.raw.get(y, {}).get(INTANGIBLES_TOTAL)
     if total is not None:
         whole = Decimal(total)
-        if sum((found.value for found in lines.values() if found.value is not None), Decimal(0)) > whole:
+        parts = sum((found.value for found in lines.values() if found.value is not None), Decimal(0))
+        if parts - whole > 3 * tolerance(parts, whole):  # each of the three figures was rounded on its own
             return missing(name, CONFLICT_GAP)
         return Val(name, whole, Status.OFFICIAL)
     untagged = [line for line, found in lines.items() if found.reason == NOT_TAGGED]
