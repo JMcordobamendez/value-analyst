@@ -732,6 +732,29 @@ def kind_changed_sentence(before: str | None, before_evidence: Mapping[str, Any]
     return out if now is None else out + KIND_TAKEN
 
 
+# a tag of another kind of company, small enough for a person's answer to let the company through
+_SMALL_ACTIVITY = {
+    "bank": ("los bancos", "una aseguradora"),
+    "insurer": ("las aseguradoras", "una empresa general")}
+
+
+def small_activity_sentence(kind: str, tags: list) -> str:
+    """``tags`` are those of ``esef.scope.small_activity``: (concept, amount, unit, per cent of Assets)."""
+    who, said = _SMALL_ACTIVITY[kind]
+    listed = "; ".join(f"{concept} ({_spanish_amount(value)} {unit}, {str(share).replace('.', ',')} % del "
+                       "activo)" for concept, value, unit, share in tags)
+    return (f"El informe etiqueta {listed}, que aquí solo etiquetan {who}. Cada una queda por debajo del 5 % "
+            f"del activo y una persona ha dicho que la empresa es {said}: se sigue adelante.")
+
+
+def _spanish_amount(value) -> str:
+    """An amount in words of millions («10 millones», «2,5 millones»), or as it is under a million."""
+    if value < 10**6:
+        return f"{value:,.0f}".replace(",", ".")
+    millions = f"{value / 10**6:,.1f}".removesuffix(".0")
+    return millions.translate(str.maketrans(",.", ".,")) + " millones"
+
+
 # a company of PDF reports alone whose latest annual balance sheet has no total of assets (stakes.unchecked)
 KIND_UNCHECKED = ("No se ha podido comprobar si la empresa es sobre todo participaciones: su último balance "
                   "anual no tiene un total de activo reconocido.")

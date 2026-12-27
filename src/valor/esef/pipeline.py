@@ -45,14 +45,14 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, 
 from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
-from valor.esef.scope import financial_kind
+from valor.esef.scope import financial_kind, small_activity
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Fact, Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import active_concepts, override_effects, overrides_for
 from valor.pipeline import NoAnnualReports, OutOfScope, _passed, _remove_created
-from valor.reasons import kind_candidate_sentence, kind_changed_sentence
+from valor.reasons import kind_candidate_sentence, kind_changed_sentence, small_activity_sentence
 from valor.store import Company, Store
 
 TWIN_CONFLICT = "conflict:twins"
@@ -211,13 +211,32 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
     # as a candidate of that kind, and of no other.
     asked = choice.kind if choice is not None else kinds.pending(stored.candidate if stored else None)
     financial = financial_kind(latest)
+    beside = None  # the tags of another kind that a person's answer lets through, in words
     if financial is not None and financial[0] != asked:
-        if asked in kinds.SPECS and kinds.SPECS[asked].insurance:  # the filing says bank: it does both
+        shown, evidence = financial
+        insurer = asked in kinds.SPECS and kinds.SPECS[asked].insurance  # then the filing says bank
+        # a small activity is let through only for what a person says: an insurer, or a general company
+        # with the tags of an insurer (a captive)
+        general = shown in kinds.SPECS and kinds.SPECS[shown].insurance
+        answered = insurer or (general and realestate.said_general(choice, stored))
+        tags = small_activity(latest, shown) if answered else None
+        if tags is None and insurer:
             raise realestate.KindError(
-                "kind_refused", f"{name or lei} is a bank ({financial[1]}): a company that does both is not "
-                "analysed as an insurer", reason="insurer_with_bank")
-        raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
-                         "and insurers are out of scope in phase 1")
+                "kind_refused", f"{name or lei} is a bank too: its filing tags {evidence.split()[0]}, which "
+                f"here only banks tag ({evidence}), so it is not analysed as an insurer. That goes through "
+                "only with no customers' deposits and each such tag under 5 % of the total assets. `valor "
+                "fetch <company> --kind auto` drops a kept answer", reason="insurer_with_bank")
+        if tags is None:
+            hints = ""
+            if general and small_activity(latest, shown) is not None:
+                hints += (". If it is no insurer, say so: `valor fetch <company> --kind general "
+                          '--kind-reason "why"`')
+            if general and shown not in kinds.NOT_READY:
+                hints += ('. If it is one, `valor fetch <company> --kind insurer --kind-reason "why"` '
+                          "analyses it")
+            raise OutOfScope(f"{name or lei} is a financial company ({shown}: {evidence}): banks "
+                             f"and insurers are out of scope in phase 1{hints}")
+        beside = small_activity_sentence(shown, tags)
     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
                                (fetched_on or date.today()).isoformat())
     # The kind the rule gave before and gives no more, or a candidate that went without an answer: asked by
@@ -228,6 +247,11 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
         name = name or (before.name if before.name != lei else None)
         ticker = ticker or before.ticker
         isin = isin or before.isin
+    if (kinds.spec(kinds.record_kind(found.kind, found.candidate)).insurance
+            and filed.none_in_ifrs17([chosen[end].report for end in window])):
+        raise realestate.KindError(
+            "no_ifrs17_report", f"no report of {name or lei} at filings.xbrl.org is in IFRS 17 (every one "
+            "is of a year that began before 2023): an insurer is analysed from 2022 as IFRS 17 gives it")
     docs_dir = Path(docs_dir)
     created: list[Path] = []
     try:
@@ -236,7 +260,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
                                          accounting_standard="ifrs-full"))
             return _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan,
                               company_id, name or lei, isin, ticker, lei, years, created,
-                              fetched_on or date.today(), found, moved, kept, after_store)
+                              fetched_on or date.today(), found, moved, kept, after_store, beside)
     except BaseException:
         if not store.committed:
             _remove_created(created)
@@ -245,7 +269,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
 
 def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan, company_id,
                name, isin, ticker, lei, years, created, fetched_on, kind, moved=None, kept=None,
-               after_store=None
+               after_store=None, beside=None
                ) -> EsefFetchReport:
     reports_read = [chosen[end].report for end in window]
     # decided from the plain facts: only a property company reads the restated balances
@@ -323,6 +347,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
         notes.append(f"fiscal year(s) {', '.join(map(str, carve_out_years))}: a report calls them combined "
                      "(carve-out) financial statements, so their figures carry the C mark")
     notes += carve_notes
+    if beside is not None:
+        notes.append(beside)
     unread = sorted(k for k, v in scan.items() if v != "ok")
     if unread:
         notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")
@@ -370,7 +396,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
-                       "financial": insurer},
+                       "financial": insurer, **({"note": beside} if beside else {})},
             **({"insurance": filed.tagged(raw, result.currency)} if insurer else {}),
             **({"sources": kept} if kept else {}),
             **({"kind": kind.as_dict()} if said else {}),
