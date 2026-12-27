@@ -341,5 +341,6 @@ def test_a_report_says_the_merger_under_each_table_it_cuts(world):  # noqa: F811
     tables = run_cli(world, "report-tables", "AAPL")["tables"]
     said = LINE.format(year=2019, name="Example Seguros", document=ADOPTION, section="Note 1")
     assert {n for n, t in tables.items() if said in t} == {
-        "accounts_is", "accounts_bs", "accounts_cf", "metrics_returns", "metrics_cash", "metrics_solidity",
-        "metrics_growth", "metrics_stability", "market"}
+        # a bank's balance takes two pages; its market table has no figure over several years
+        "accounts_is", "accounts_bs_1", "accounts_bs_2", "accounts_cf", "metrics_bank", "metrics_returns",
+        "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_stability"}
