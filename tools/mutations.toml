@@ -48418,10 +48418,8 @@ note = "a refund is typed with a minus"
 [[mutation]]
 task = "bank-3b"
 file = "src/valor/printed.py"
-old = '''signs = [sign == "-" for _, sign in given_parts]
-                total'''
-new = '''signs = [False for _ in given_parts]
-                total'''
+old = "refunds = [sign == \"-\" for _, sign in given_parts]"
+new = "refunds = [False for _ in given_parts]"
 tests = ["tests/test_bank_records.py"]
 note = "a refund is subtracted"
 
@@ -48648,3 +48646,51 @@ old = 'NOT_COMPARABLE = "cifra que calcula el propio banco; puede no ser compara
 new = 'NOT_COMPARABLE = "cifra del banco: "'
 tests = ["tests/test_bank_records.py"]
 note = "the note says it may not compare"
+
+[[mutation]]
+task = "bank-3e"
+file = "src/valor/data/printed_measures.toml"
+old = """magnitudes = true\nnegative = true"""
+new = """magnitudes = true"""
+tests = ["tests/test_bank_records.py"]
+note = "a net refund is admitted"
+
+[[mutation]]
+task = "bank-3e"
+file = "src/valor/printed.py"
+old = """if negative and not any(refunds):"""
+new = """if False:"""
+tests = ["tests/test_bank_records.py"]
+note = "with no refund typed, --negative takes all as one"
+
+[[mutation]]
+task = "bank-3e"
+file = "src/valor/printed.py"
+old = """if found.magnitudes and negative and total >= 0:"""
+new = """if False:"""
+tests = ["tests/test_bank_records.py"]
+note = "--negative is of a year below zero"
+
+[[mutation]]
+task = "bank-3e"
+file = "src/valor/printed.py"
+old = """if summed and found.magnitudes and total < 0 and not negative:"""
+new = """if False:"""
+tests = ["tests/test_bank_records.py"]
+note = "a net refund is asked for by name"
+
+[[mutation]]
+task = "bank-3e"
+file = "src/valor/printed.py"
+old = """if negative and total is not None and not found.magnitudes:"""
+new = """if negative and total is not None:"""
+tests = ["tests/test_bank_records.py"]
+note = "the sum of charges is not turned round"
+
+[[mutation]]
+task = "bank-3e"
+file = "src/valor/printed.py"
+old = """if summed and total == 0 and found.magnitudes:"""
+new = """if False:"""
+tests = ["tests/test_bank_records.py"]
+note = "charges never add up to nothing"

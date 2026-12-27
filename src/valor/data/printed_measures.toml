@@ -507,6 +507,7 @@ places = ["in_income", "in_costs", "separate", "in_tax", "in_equity", "unknown"]
 place_required = true
 absent = true
 magnitudes = true
+negative = true
 unquantified = true
 place_labels = { in_income = "entre los ingresos", in_costs = "dentro de los gastos", separate = "en una línea aparte", in_tax = "en la línea del impuesto sobre beneficios", in_equity = "cargado al patrimonio, fuera del resultado", unknown = "sin saber en qué línea está" }
 read_by = "the bank block"

@@ -277,6 +277,37 @@ def test_the_sign_of_a_part_is_not_of_other_measures(store, tmp_path):
             definition=None, definition_page=None)
 
 
+# ---- a year that ends in a net refund ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("parts", "value", "typed"), [
+    (["-4335@1:thousands/in_income", "1200@1:thousands/in_costs"], -3_135_000, ["-", None]),
+    (["4335@1:thousands/in_income"], -4_335_000, [None]),  # the page prints it in parentheses
+    (["95001@1:thousands/in_costs"], -95_001_000, ["-"]),  # with no sign on the page: said by hand
+    (["4335@1:thousands/in_income", "95001@1:thousands/in_costs"], -99_336_000, [None, "-"])])
+def test_a_year_that_ends_in_a_net_refund(store, tmp_path, parts, value, typed):
+    held = add(store, tmp_path, pdf=refund_pdf(tmp_path), quotes=[FUND, LEVY, REFUND], parts=parts,
+               negative=True)
+    assert held.value == Decimal(value)
+    assert [p.typed_sign for p in held.printed] == typed
+    assert sum(printed.place_amounts(held.as_entry()).values()) == Decimal(value)
+
+
+def test_a_net_refund_is_asked_for_by_name(store, tmp_path):
+    said = refused(store, tmp_path, code="printed_measure_negative",
+                   parts=["-95001@1:thousands/in_costs", "4335@1:thousands/in_income"])
+    assert "--negative" in said
+
+
+@pytest.mark.parametrize("parts", [
+    ["-1200@1:thousands/in_income", "95001@1:thousands/in_costs"],  # the charges are larger
+    ["+95001@1:thousands/in_costs"],                                 # a charge is no refund
+    ["-4335@1:thousands/in_income", "4335@1:thousands/in_income"]])   # nothing
+def test_negative_is_only_of_a_year_that_ends_below_zero(store, tmp_path, parts):
+    refused(store, tmp_path, pdf=refund_pdf(tmp_path), quotes=[FUND, LEVY, REFUND], parts=parts,
+            negative=True)
+
+
 # ---- the bank's own ratios across a change of the accounts ----------------------------------------
 
 
@@ -500,7 +531,7 @@ EXPECTED = {
     "loan_impairment": of_bank("result", negative=True, charge=True),
     "operating_costs": of_bank("result", needs_definition=True),
     "regulatory_charges": of_bank("result", needs_definition=True, place_required=True, absent=True,
-                                  magnitudes=True, unquantified=True, places=PLACES),
+                                  magnitudes=True, unquantified=True, negative=True, places=PLACES),
     "rote_printed": of_bank("result", unit="fraction", needs_definition=True, negative=True),
     "efficiency_printed": of_bank("result", unit="fraction", needs_definition=True, maximum=1000),
     "bad_loans": of_bank("value", "credit", needs_definition=True, qualifiers=("base",)),

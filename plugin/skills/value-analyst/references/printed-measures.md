@@ -237,8 +237,9 @@ A charge is typed without a sign, printed in brackets or not; the place is said 
 when it cannot be told. The page of an `--unquantified` needs a `--quote` of its own.
 
 - A refund of a fee or a levy is a part with a minus, which is subtracted: `--part=-123@93:thousands/in_income`. The sign is
-  said by whoever records it, never read from the page, which may print every charge in parentheses. The charges of a
-  year never end at zero or below: that is refused.
+  said by whoever records it, never read from the page, which may print every charge in parentheses. A year that ends in
+  a net refund is recorded with `--negative` (with no part typed `-`, every part is taken as a refund). Without it a sum
+  below zero is refused, and a sum of nothing always is.
 - `loan_impairment` is the charge of the year. A net release is recorded with `--negative`. A P&L often prints its charges
   in parentheses: there the figure is typed with a plus, `--value=+312500` or `--part=+312500@93:thousands`, which says it is a
   charge. A record of the other sign than the tagged figure is a conflict: neither is used.

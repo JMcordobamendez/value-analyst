@@ -852,7 +852,15 @@ def add_printed_measure(
             if parts and found.magnitudes:  # the page may bracket every charge: a refund is said, not read
                 if len(set(signs)) > 1 and not any(sign == "-" for _, sign in given_parts):
                     mixed = True
-                signs = [sign == "-" for _, sign in given_parts]
+                refunds = [sign == "-" for _, sign in given_parts]
+                if negative and not any(refunds):  # as with a release: with no refund typed, all of it is one
+                    if any(sign == "+" for _, sign in given_parts):
+                        raise _usage("+<figure> says it is a charge and --negative that the year is a net "
+                                     "refund: give one")
+                    figures = [replace(f, typed_sign=None if below else "-")
+                               for f, below in zip(figures, signs, strict=True)]
+                    refunds = [True] * len(figures)
+                signs = refunds
                 total = _value(found, figures, signs)
             if parts and found.signed_parts:
                 signs = []
@@ -879,7 +887,8 @@ def add_printed_measure(
                                           "some parts are printed with a minus or in parentheses and others "
                                           "are not: they cannot be added; record the total the document "
                                           "prints (--value), or leave it out")
-            if found.negative and not negative and not (parts and found.signed_parts):
+            own_signs = found.magnitudes or (parts and found.signed_parts)  # the sign is not the page's alone
+            if found.negative and not negative and not own_signs:
                 lone = [f for f, below in zip(figures, signs, strict=True)
                         if below and f.place != TREASURY]
                 if lone and found.charge:
@@ -921,11 +930,20 @@ def add_printed_measure(
         found.signed_parts or any(f.place == TREASURY for f in figures)
         or (found.magnitudes and any(signs)))
     turns = found.signed_parts and found.effect  # the size is kept, and --effect says which way it goes
+    if found.magnitudes and negative and total >= 0:
+        raise _usage("--negative is of a year that ends in a net refund: the parts do not add up to less "
+                     "than zero")
+    if summed and found.magnitudes and total < 0 and not negative:
+        raise PrintedMeasureError("printed_measure_negative",
+                                  "the parts add up to less than zero: if the year ends in a net refund, add "
+                                  "--negative")
     if summed and total < 0 and not (found.negative or turns):
         raise PrintedMeasureError("printed_measure_negative",
                                   f"the parts add up to less than zero and {measure} cannot be below zero")
     if summed and total == 0 and found.effect:
         raise _usage("the parts add up to nothing: that is --effect absent")
+    if summed and total == 0 and found.magnitudes:  # a year of charges and refunds that cancel is none
+        raise _usage("the parts add up to nothing: a figure is more than 0")
     if summed and total == 0 and not (found.zero or found.negative):
         raise _usage("the parts add up to nothing: a figure is more than 0")
     if parts:  # as the value holds each one; the size kept with an effect turns a sum below zero round
@@ -948,7 +966,7 @@ def add_printed_measure(
         raise PrintedMeasureError("printed_measure_as_of_not_close",
                                   f"--as-of of {measure} is the close of fiscal {fiscal_year}, {close}")
 
-    if negative and total is not None:
+    if negative and total is not None and not found.magnitudes:  # charges are added up with their signs
         total = total.copy_negate()
 
     bound = None
