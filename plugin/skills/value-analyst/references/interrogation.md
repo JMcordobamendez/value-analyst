@@ -138,6 +138,24 @@ another page is a change of the sentence, and can be the correction. The passage
 scale are not in the sentence: with the same words, the same document and the same page, a change of only them
 corrects nothing and `valor interrogation` refuses it. A `[cita: ...]` added or changed is a change as before.
 
+With parts in the run (`judgements.group_parts`) there are three more mandatory questions, `"mandatory":
+{"kind": "group_parts", "id": 1}`, 2 and 3, asked by auditor B, C and A:
+
+1. Is each part what its name says, on that date, and not in another line too? Read its own report, its
+   goodwill included.
+2. What is still at book or outside, and does it change the reading? Debt, guarantees and minorities inside
+   the parts; taxes; what management says of selling.
+3. What would the reader wrongly conclude? Who controls the group, what has the discount been in past years,
+   who could close it, and is the profit of the rest a normal year?
+
+Every value the company declares itself is attacked: who values it, and what a sale or a flotation gave since.
+`valor audit-return` writes what was asked, as with the printed measures. The pages of a part are in each copy
+as `sources/group-part-<id>.txt`, quoted with `"source": "group-part-<id>"`. Only the first question has
+`falls`: the parts the judge does not support are removed, as section 5 says; write it as for a group of
+printed measures. When that question ends «no lo sé» and no judge said which fail, all it asked are removed.
+The total debt, the leases and the overrides recorded for a consolidated subsidiary are in the run with its
+`company` name: the auditors see them, and they are removed as the company's own are.
+
 ## 3. Answer, one by one
 
 Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason",
@@ -280,19 +298,22 @@ each printed number. Then:
 
 1. `valor interrogation "<note>" "<run file>"`. Fix every `problems[].code` and run it again. If it answers
    `override_not_removed` (or `basis_reading_not_removed`, `share_count_not_removed` or
-   `own_cash_not_removed`, `company_kind_not_removed` or `printed_measure_not_removed`), the interrogation
-   did not support that judgement: `valor override remove <id>` (or `valor basis-reading remove <id>`,
+   `own_cash_not_removed`, `company_kind_not_removed`, `printed_measure_not_removed` or
+   `group_part_not_removed`), the interrogation did not support that judgement, and `valor interrogation`
+   answers so until it is removed: `valor override remove <id>` (or `valor basis-reading remove <id>`,
    `valor share-count remove <id>`, `valor own-cash <company> remove <id>` or `valor printed-measure
-   <company> remove <id>`; for the kind of company, `valor fetch <company> --kind auto`, or `--kind` with the
-   right one; a company of PDF reports alone, `valor pdf-import <company> "<candidates file>" --kind auto`),
+   <company> remove <id>`, where `<company>` is the subsidiary for a figure of a subsidiary; for a part of
+   the sum, `valor group-part <company> remove <id>`; for the kind of company, `valor fetch <company>
+   --kind auto`, or `--kind` with the right one; a company of PDF reports alone, `valor pdf-import <company> "<candidates file>" --kind auto`),
    `valor fetch <TICKER>
-   --years 12` (not after a share count or an own cash), which a removed printed measure does not need
-   either, then
+   --years 12` (not after a share count or an own cash), which a removed printed measure or part does not
+   need either, then
    `valor report-tables <TICKER> --run "<run file>"` again (it drops section 11; it keeps the peers, the
    window and the category of the run, and lists them in `kept_from_run`), fix the note where its figures
    now say `missing:no_mapping` (after a share count, where the market capitalisation is now
    missing) or `render-note` gives `unknown_reference` (after an own cash, where it quotes a «solo caja propia» figure:
-   those figures no longer exist), `render-note`, `check-note`, and `valor interrogation` once more.
+   those figures no longer exist; after a part, where it cites a figure of the parts that the table no
+   longer gives, and with no part left there is no table, so its subsection goes), `render-note`, `check-note`, and `valor interrogation` once more.
    **The diluted shares a share count rested on.** When the judge makes `diluted_shares` fall and the share
    count was checked against it (`printed:diluted_shares`), `valor printed-measure` will not remove the
    measure first (`printed_measure_backs_share_count`). In this order: `valor share-count remove <id>`, then `valor

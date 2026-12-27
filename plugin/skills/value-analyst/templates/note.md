@@ -64,6 +64,12 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 <<Lo que cuentan las tablas de las secciones 3 y 4: de tres a cinco hechos de la década que cambian lo que se piensa de la empresa, el que más pesa primero y cada uno en su párrafo: el hecho con sus referencias, su causa contada en tus palabras con el pasaje del informe detrás, [dato: id, lugar; «pasaje»] (o «no sé la causa») y qué tendría que pasar para que se repita. Entre ellos, la rentabilidad del capital, el destino de la caja y la deuda con sus vencimientos. No repite la tabla en prosa.>>
 
+### Las partes y lo que paga el precio
+
+{{valor-table:sum_of_parts}}
+
+<<Qué paga el precio por el resto del grupo, a cuántas veces su resultado, qué partes pesan y de quién es su valor, y qué deja fuera la cuenta. Sin cifra por acción ni cifra intermedia. Si el run no tiene la tabla, fuera este apartado entero.>> [juicio: partes.valoracion=<<favorable|desfavorable|mixta|no_lo_se>>; fuentes: <<ids>>]
+
 ### Último periodo
 
 {{valor-table:latest_quarter}}

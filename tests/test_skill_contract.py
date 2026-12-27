@@ -510,7 +510,7 @@ def test_every_field_and_code_the_skill_names_is_the_one_of_the_command_it_follo
 def test_the_values_the_skill_gives_are_the_engine_s_own():
     """Enumerations, bounds, exit codes and statuses are read from the parser and the constants of the
     engine, never kept by hand."""
-    from valor import cli
+    from valor import cli, parts
     from valor.metrics.windows import WINDOW_MIN
     from valor.readings import METHODS
     from valor.snapshots import TIERS
@@ -519,15 +519,19 @@ def test_the_values_the_skill_gives_are_the_engine_s_own():
     prose = "\n".join(f.read_text(encoding="utf-8") for f in skill_files())
     sub = next(a for a in build_parser()._actions if a.__class__.__name__ == "_SubParsersAction")
     sign = next(a for a in sub.choices["override"]._actions if "--sign" in a.option_strings)
-    wanted = {"--method": set(METHODS), "--tier": set(TIERS), "--sign": {str(c) for c in sign.choices}}
+    held, lines = set(parts.HELD), [set(found) for found in parts.LINES.values()]
+    wanted = {"--method": set(METHODS) | set(parts.METHODS), "--tier": set(TIERS),
+              "--sign": {str(c) for c in sign.choices}, "--held": held, "--line": set().union(*lines)}
+    # one list of values for each command, or for each way of holding
+    whole = {"--method": [set(METHODS), set(parts.METHODS)], "--line": lines}
     seen = {key: re.findall(rf"{key} ([^\s\]]+)", text) for key in wanted}
     for key, values in wanted.items():
         assert seen[key], key
         for given in seen[key]:
-            parts = set(given.split("|"))
-            assert parts <= values, (key, given)
+            named = set(given.split("|"))
+            assert named <= values, (key, given)
             if "|" in given:  # a list of the values is the whole list
-                assert parts == values, (key, given)
+                assert named in whole.get(key, [values]), (key, given)
     years = [int(n) for n in re.findall(r"--years (\d+)", text)]
     assert years and all(1 <= n <= cli.MAX_YEARS for n in years)
     assert [int(n) for n in re.findall(r"at least (\d+) years", prose)] == [WINDOW_MIN]
@@ -626,3 +630,33 @@ def test_the_errors_of_printed_measure_are_the_codes_the_command_can_give():
     raised = set(re.findall(r'PrintedMeasureError\(\s*"([a-z_]+)"', module_text("printed.py")))
     given = raised | set(TRANSLATED.values()) | {"ambiguous", "not_fetched"}
     assert set(CONTRACT["commands"]["printed-measure"]["errors"]) == given
+
+
+def test_the_skill_teaches_the_sum_of_the_parts():
+    from valor import parts
+    from valor.notecheck import PARTS_HEADING
+
+    guide = (SKILL / "references" / "sum-of-parts.md").read_text(encoding="utf-8")
+    main_text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    note = (SKILL / "templates" / "note.md").read_text(encoding="utf-8")
+    assert "references/sum-of-parts.md" in main_text
+    assert "### Las partes y lo que paga el precio" in note and "{{valor-table:sum_of_parts}}" in note
+    assert PARTS_HEADING.search(note)
+    research = (SKILL / "references" / "research.md").read_text(encoding="utf-8")
+    assert "`partes.valoracion`" in research
+    # the template has no hole for the captive finance judgement, and with parts the delivery asks for it
+    assert "limite.financiera_cautiva=" not in note and "[juicio: limite.financiera_cautiva=" in guide
+    for command in ("valor group-part", "valor gaps", "valor report-tables"):
+        assert command in guide, command
+    for found in parts.LINES.values():  # where a stake or a property is in the balance sheet
+        assert f"`--line {'|'.join(found)}`" in guide
+    assert set().union(*parts.LINES.values()) <= set(CONTRACT["vocabulary"]["parts"])
+    interrogation = (SKILL / "references" / "interrogation.md").read_text(encoding="utf-8")
+    assert "`judgements.group_parts`" in interrogation
+    removal = " ".join(interrogation.split())
+    assert "`valor group-part <company> remove <id>`" in removal and "`group_part_not_removed`" in removal
+    assert "consolidated subsidiary" in removal
+    # the engine takes a total or a value of the share worked out in words: the skill forbids both
+    writing = " ".join((SKILL / "references" / "writing.md").read_text(encoding="utf-8").split())
+    assert "«la empresa valdría 1.800 millones»" in writing
+    assert "«repartido entre las acciones salen unos doce euros»" in writing

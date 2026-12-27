@@ -59,7 +59,7 @@ from valor.judgements import parse as parse_marker
 from valor.labels import label_es
 from valor.pdf import text as pdf_text
 from valor.printed import catalogue
-from valor.references import RefError, candidates, resolve
+from valor.references import PARTS_FIGURES, RefError, candidates, resolve
 from valor.runfile import judgements_of, sha256_file
 from valor.sharecount import DILUTED_BASIS
 from valor.tablesyntax import table_blocks
@@ -78,22 +78,27 @@ OUTCOMES = ("sostenida", "corregida", "disputada", "no_lo_se")
 VERDICTS = ("respaldada", "no_respaldada", "disputada")
 MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings",
                    "share_count": "share_counts", "own_cash": "own_cash", "company_kind": "company_kind",
-                   "printed_measures": "printed_measures"}
+                   "printed_measures": "printed_measures", "group_parts": "group_parts"}
 # The printed measures are asked by group, not one by one: the id of the question is the group's place here,
 # so that removing a figure never moves a turn.
 GROUPS = ("debt", "result", "value")
-# A question of these two holds what it asked (``mandatory.asked``, written by the engine when the auditor
+# A question of these holds what it asked (``mandatory.asked``, written by the engine when the auditor
 # saves its return): a record or a kind not in it was asked of nobody, and needs a question of its own.
-FROZEN = ("company_kind", "printed_measures")
-# The numbers a question of each may have: the three groups, and the one kind.
-NUMBERS = {"company_kind": (1,), "printed_measures": (1, 2, 3)}
+FROZEN = ("company_kind", "printed_measures", "group_parts")
+# The numbers a question of each may have: the three groups, the one kind, and the three questions about the
+# parts of a sum (spec of the sum of the parts, F), each asked once of all the parts.
+NUMBERS = {"company_kind": (1,), "printed_measures": (1, 2, 3), "group_parts": (1, 2, 3)}
+# The kinds whose questions list records: two of one item may ask of different ones.
+OF_RECORDS = ("printed_measures", "group_parts")
+PART_METHODS = {"market": "precio de mercado", "appraised": "tasación",
+                "stated": "valor declarado por la empresa", "book": "en libros"}
 SHOWN_UNIT = {"money": "{currency}", "fraction": "(fracción)", "shares": "acciones",
               "per_share": "{currency} por acción"}
 # The turn of a mandatory question is fixed by the judgement itself, never by its place in a list: removing
 # one override (as the interrogation may ask) must not move the turn of the others. The three offsets are
 # taken: the later kinds share them, and the turn rotates with the id all the same.
 TURN_OFFSET = {"override": 0, "basis_reading": 1, "share_count": 2, "own_cash": 1, "company_kind": 2,
-               "printed_measures": 0}
+               "printed_measures": 0, "group_parts": 1}
 # The commands whose saved output may back an answer: they only read the store.
 READ_ONLY = ("find", "accounts", "gaps", "metrics", "graham", "latest", "compare", "report-tables", "status")
 # Abbreviations whose full stops end no sentence.
@@ -223,14 +228,22 @@ def squash(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
+def _ids_of(kind: str, found: list[dict[str, Any]]) -> set[int]:
+    """The numbers of the questions the run asks of a kind."""
+    if kind == "printed_measures":
+        return {GROUPS.index(item["group"]) + 1 for item in found}
+    if kind == "group_parts":
+        return set(NUMBERS[kind]) if found else set()
+    return {item["id"] for item in found}
+
+
 def mandatory_items(run: dict[str, Any]) -> list[tuple[str, int]]:
     """The judgements of the run that each need their question, in the order they are dealt to the
     auditors: the overrides, the readings, the share counts, the own cash and the kind of company, each by id,
-    then the groups that hold a printed measure."""
+    then the groups that hold a printed measure and, if it has parts of a sum, their three questions."""
     found = judgements_of(run)
-    return [(kind, ident) for kind, key in MANDATORY_KINDS.items() for ident in sorted(
-        {GROUPS.index(item["group"]) + 1 for item in found[key]} if kind == "printed_measures"
-        else (item["id"] for item in found[key]))]
+    return [(kind, ident) for kind, key in MANDATORY_KINDS.items()
+            for ident in sorted(_ids_of(kind, found[key]))]
 
 
 def _listed(entry: dict[str, Any]) -> str:
@@ -240,23 +253,44 @@ def _listed(entry: dict[str, Any]) -> str:
     if entry.get("at_most"):
         figure = f"sin importe propio (no pasa de {entry['at_most']} {unit})"
     pages = ", ".join(map(str, cited_pages(entry)))
-    return (f"id {entry['id']}: {entry['label_es']}, {figure}, ejercicio {entry['fiscal_year']}, "
+    label = entry["label_es"] + (f" de {entry['company']}" if entry.get("company") else "")
+    return f"id {entry['id']}: {label}, {figure}, ejercicio {entry['fiscal_year']}, PDF p. {pages}"
+
+
+def _listed_part(entry: dict[str, Any]) -> str:
+    """One part as the judge of its questions reads it."""
+    method = PART_METHODS[entry["method"]] + (", valor de la propia empresa" if entry.get("own") else "")
+    figure = ("sin valor de fuera" if entry.get("value") is None
+              else f"{entry['value']} {entry.get('currency')}")
+    pages = ", ".join(map(str, cited_pages(entry)))
+    if settled := entry.get("settled_by"):
+        pages += f"; segundo PDF p. {settled['page']}"
+    return (f"id {entry['id']}: {entry['name']}, {method}, {figure}, ejercicio {entry['fiscal_year']}, "
             f"PDF p. {pages}")
 
 
 def asked_about(run: dict[str, Any], kind: str, ident: int) -> dict[str, Any] | None:
-    """What a mandatory question of a group or of the kind asks of this run: the ids of the records in force
-    of the group, with a line of each, or the kind and second business; ``None`` if the run has nothing to
-    ask."""
+    """What a mandatory question of a group, of the parts or of the kind asks of this run: the ids of the
+    records in force (those of the group, or every part), with a line of each, or the kind and second
+    business; ``None`` if the run has nothing to ask."""
     found = judgements_of(run)[MANDATORY_KINDS[kind]]
     if kind == "company_kind":
         return {"asked": _pair(found[0])} if found and ident == 1 else None
+    if kind == "group_parts":
+        records = sorted(found, key=lambda e: e["id"])
+        return ({"asked": [e["id"] for e in records], "listed": [_listed_part(e) for e in records]}
+                if records and ident in NUMBERS[kind] else None)
     records = _of_group(found, ident)
     return {"asked": [e["id"] for e in records], "listed": [_listed(e) for e in records]} if records else None
 
 
 def _of_group(records: list[dict[str, Any]], ident: int) -> list[dict[str, Any]]:
     return sorted((e for e in records if GROUPS.index(e["group"]) + 1 == ident), key=lambda e: e["id"])
+
+
+def _whose(entry: dict[str, Any]) -> str:
+    """The company a message names beside a record that is of a subsidiary."""
+    return f" of {entry['company']}" if entry.get("company") else ""
 
 
 def _pair(entry: dict[str, Any]) -> dict[str, Any]:
@@ -387,7 +421,7 @@ def _overlap(kind: str, questions: list[dict[str, Any]]) -> bool:
     than one, each asking what no other asked."""
     if len(questions) == 1:
         return False
-    if kind == "printed_measures":
+    if kind in OF_RECORDS:
         ids = [i for q in questions for i in q["mandatory"]["asked"]]
     elif kind == "company_kind":
         ids = [tuple(sorted(q["mandatory"]["asked"].items(), key=str)) for q in questions]
@@ -398,22 +432,25 @@ def _overlap(kind: str, questions: list[dict[str, Any]]) -> bool:
 
 def _not_asked(run: dict[str, Any], item: tuple[str, int], questions: list[dict[str, Any]], auditor: str,
                where: str) -> list[Problem]:
-    """What the run has of a group, or the kind it says, that no question of it asked: recorded or answered
-    after the panel."""
+    """What the run has of a group or of the parts, or the kind it says, that no question of it asked:
+    recorded or answered after the panel."""
     kind, ident = item
     found = judgements_of(run)[MANDATORY_KINDS[kind]]
-    now = _pair(found[0]) if kind == "company_kind" else [e["id"] for e in _of_group(found, ident)]
     way = (f"make a copy with `valor audit-copy ... --follow-up`, give auditor {auditor} the mandatory "
            f"question {kind} {ident}, collect its return, add the question to the record and answer it")
     if kind == "company_kind":
+        now = _pair(found[0])
         if any(q["mandatory"]["asked"] == now for q in questions):
             return []
         return [Problem("company_kind_not_asked", where,
                         f"no auditor was asked about the kind the run says ({now['kind']}, "
                         f"{now['also']}): {way}")]
+    records = found if kind == "group_parts" else _of_group(found, ident)
+    code, noun = (("group_part_not_asked", "part") if kind == "group_parts"
+                  else ("printed_measure_not_asked", "printed measure"))
     seen = {i for q in questions for i in q["mandatory"]["asked"]}
-    return [Problem("printed_measure_not_asked", where, f"no auditor was asked about printed measure {i}: "
-                                                        f"{way}") for i in now if i not in seen]
+    return [Problem(code, where, f"no auditor was asked about {noun} {e['id']}{_whose(e)}: {way}")
+            for e in records if e["id"] not in seen]
 
 
 def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | None) -> list[Problem]:
@@ -499,11 +536,12 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
             out.append(Problem("mandatory_unknown", where, "a mandatory question is about one of "
                                                            + ", ".join(MANDATORY_KINDS)
                                                            + ": {\"kind\": ..., \"id\": ...}; the kind of "
-                                                           "company is 1 and the groups are 1, 2 and 3"))
+                                                           "company is 1, and the groups and the parts "
+                                                           "are 1, 2 and 3"))
         elif item["kind"] in FROZEN and not item.get("asked"):
             out.append(Problem("mandatory_unasked", where,
-                               "a question of the kind of company or of a group holds what was asked: copy "
-                               "its mandatory from evidence/, as `valor audit-return` wrote it"))
+                               "a question of the kind of company, of a group or of the parts holds what was "
+                               "asked: copy its mandatory from evidence/, as `valor audit-return` wrote it"))
         else:
             mandatory.setdefault((item["kind"], item.get("id")), []).append(q)
             # Gone from the run: not a way round the cap, unless it ended «no lo sé» (that is why the
@@ -552,8 +590,16 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
 
 def cited_pages(entry: dict[str, Any]) -> list[Any]:
     """The pages of the PDF a judgement of the run stands on: the one of an own cash, the one or two of a
-    share count, and every one of a printed measure (its figure or parts, what happened after the close
-    and the definition)."""
+    share count, every one of a printed measure (its figure or parts, what happened after the close and the
+    definition) and every one of a part of a sum in its own report (its figures and passages; not the
+    ``issued`` that a second document settles)."""
+    if isinstance(entry.get("figures"), dict):
+        other = {"issued"} if entry.get("settled_by") else set()
+        pages = [p.get("page") for role, p in entry["figures"].items() if role not in other]
+        pages += [entry.get("definition_page"), entry.get("other_class_page"),
+                  entry.get("created_by_group_page")]
+        found = [page for page in pages if page is not None]
+        return sorted(set(found)) if all(type(page) is int for page in found) else found
     if not isinstance(entry.get("printed"), list):  # a count or an own cash keeps its figure there
         treasury = entry.get("treasury_page")  # a share count's, when its two figures are on two pages
         return [entry.get("pdf_page"), *([treasury] if treasury is not None else [])]
@@ -564,26 +610,40 @@ def cited_pages(entry: dict[str, Any]) -> list[Any]:
     return sorted(set(found)) if all(type(page) is int for page in found) else found
 
 
+# The passages a part stands on that may be in another PDF than its report, and what heads each in its source.
+OTHER_PDFS = {"settled_by": "second PDF p.", "lender_passage": "lender passage, p."}
+
+
 def page_source_text(pdf: Path, entry: dict[str, Any]) -> str:
-    """The text a judgement's source holds: its page, or each of its pages under its number."""
-    if len(cited_pages(entry)) == 1 and not isinstance(entry.get("printed"), list):
+    """The text a judgement's source holds: its page, or each of its pages under its number; a part also
+    holds the page of the document that settles its number of shares and that of the answer about lenders.
+    ``OSError`` if one of those other documents is gone or is not the recorded one."""
+    part = isinstance(entry.get("figures"), dict)
+    if len(cited_pages(entry)) == 1 and not isinstance(entry.get("printed"), list) and not part:
         return pdf_text.page_text(pdf, entry.get("pdf_page"))
-    return "\n".join(f"[PDF p. {page}]\n{pdf_text.page_text(pdf, page)}" for page in cited_pages(entry))
+    texts = [f"[PDF p. {page}]\n{pdf_text.page_text(pdf, page)}" for page in cited_pages(entry)]
+    for key, head in OTHER_PDFS.items():
+        if part and (cited := entry.get(key)):
+            other = Path(str(cited.get("pdf_path") or ""))
+            if sha256_file(other) != cited.get("pdf_sha256"):
+                raise OSError(f"the PDF of {key} is not the one the record was made from")
+            texts.append(f"[{head} {cited['page']}]\n{pdf_text.page_text(other, cited['page'])}")
+    return "\n".join(texts)
 
 
 # The pages a judgement cites, as sources an answer may quote: the name of the source is the prefix and the id
 # (``share-count-1``, ``own-cash-1``, ``printed-measure-1``), and the value is where the run lists those
 # judgements.
 PAGE_SOURCES = {"share-count": "share_counts", "own-cash": "own_cash",
-                "printed-measure": "printed_measures"}
+                "printed-measure": "printed_measures", "group-part": "group_parts"}
 
 
 def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | None:
     """The pages a judgement of the run cites, as a source an answer may quote: ``share-count-<id>``,
-    ``own-cash-<id>`` or ``printed-measure-<id>``. In the audit copy the entry has the text of the page
-    (``text_path``); in the analyst's run it has the PDF, whose page is read here, once, into a file of the
-    folder the cache keeps. ``None`` if the run has no such judgement. A page that cannot be read gives a
-    source with no text, which verify refuses by its code."""
+    ``own-cash-<id>``, ``printed-measure-<id>`` or ``group-part-<id>``. In the audit copy the entry has the
+    text of the page (``text_path``); in the analyst's run it has the PDF, whose page is read here, once, into
+    a file of the folder the cache keeps. ``None`` if the run has no such judgement. A page that cannot be
+    read gives a source with no text, which verify refuses by its code."""
     judged = judgements_of(run)
     entry = next((c for prefix, key in PAGE_SOURCES.items() for c in judged[key]
                   if type(c.get("id")) is int and ident == f"{prefix}-{c['id']}"), None)
@@ -603,22 +663,28 @@ def _judgement_page(run: dict[str, Any], ident: str, cache: dict) -> Source | No
             if sha256_file(pdf) == entry.get("pdf_sha256"):
                 path = Path(cache["_scratch"]) / f"{ident}.txt"
                 try:
-                    path.write_text(page_source_text(pdf, entry), encoding="utf-8")
+                    text = page_source_text(pdf, entry)
                 except pdf_text.TextError:  # a page the PDF does not have holds no quotation
-                    path.write_text("", encoding="utf-8")
+                    text = ""
+                except OSError:  # another document of a part is gone: no text, never the raw first PDF
+                    cache[key] = Source(ident, "web", None, None)
+                    return cache[key]
+                path.write_text(text, encoding="utf-8")
                 cache[key] = Source(ident, "web", str(path), sha256_file(path))
         except OSError:
             pass
     return cache[key]
 
 
-def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
-                      removed: bool = False) -> str | None:
+def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict, removed: bool = False,
+                      asked_parts: frozenset[int] = frozenset()) -> str | None:
     """What is wrong with one piece of evidence, or ``None`` if the run backs it. With ``removed``, a record
-    that is no longer in the run backs it too: its page and its figure."""
+    that is no longer in the run backs it too: its page and its figure. A part that is no longer in the table
+    backs its page, and the figures of the table, when the panel saw it (``asked_parts``)."""
     if not isinstance(item, dict):
         return "a piece of evidence is an object with its kind"
     kind = item.get("kind")
+    gone_parts = [e for e in run.get("removed_group_parts", []) if e.get("id") in asked_parts]
     if kind == "valor":
         ref = str(item.get("ref"))
         try:
@@ -626,7 +692,10 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
         except RefError as exc:
             if removed and any(ref == f"printed.{e.get('measure')}"
                                and str(e.get("fiscal_year")) == str(item.get("year"))
-                               for e in run.get("removed_measures", [])):
+                               for e in run.get("removed_measures", []) if not e.get("company")):
+                return None
+            # the parts that fell took the table and its figures with them: the answers already judged stand
+            if gone_parts and item.get("year") is None and ref.removeprefix("parts.") in PARTS_FIGURES:
                 return None
             return f"the figure {item.get('ref')!r}: {exc}"
         return None
@@ -638,6 +707,10 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict,
             gone = {"judgements": {"printed_measures": run.get("removed_measures", [])}}
             source = _judgement_page(gone, str(item.get("source")),
                                      cache.setdefault("_removed", {"_scratch": cache["_scratch"]}))
+        if source is None and gone_parts:
+            gone = {"judgements": {"group_parts": gone_parts}}
+            source = _judgement_page(gone, str(item.get("source")),
+                                     cache.setdefault("_removed_parts", {"_scratch": cache["_scratch"]}))
         if source is None:
             return f"{item.get('source')!r} is neither a document nor a snapshot of this run"
         problem = verify(str(item.get("quote") or ""), source, str(item.get("locator") or ""), cache)
@@ -673,8 +746,16 @@ def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> 
         return _check_answers(record, run, folder, {"_scratch": scratch})
 
 
+def _asked_parts(record: dict[str, Any]) -> frozenset[int]:
+    """The parts some question about the parts asked: those the panel saw."""
+    return frozenset(i for q in record.get("questions", [])
+                     if isinstance(q.get("mandatory"), dict) and q["mandatory"].get("kind") == "group_parts"
+                     for i in q["mandatory"].get("asked") or [])
+
+
 def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, cache: dict) -> list[Problem]:
     out: list[Problem] = []
+    asked_parts = _asked_parts(record)
     for q in record.get("questions", []):
         rounds = q.get("rounds") if isinstance(q.get("rounds"), list) else []  # their number: the shape
         for n, r in enumerate(rounds, start=1):
@@ -696,7 +777,7 @@ def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, ca
             removed = n < len(rounds) or (outcome == "no_lo_se"
                                           or rounds[-1].get("verdict") == "no_respaldada")
             for item in evidence:
-                if why := _evidence_problem(item, run, folder, cache, removed):
+                if why := _evidence_problem(item, run, folder, cache, removed, asked_parts):
                     out.append(Problem("evidence_not_backed", where, why))
             if outcome == "corregida" and not (r.get("change") or "").strip():
                 out.append(Problem("change_missing", where, "a correction names the change made to the note"))
@@ -729,18 +810,26 @@ def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, ca
     return out
 
 
+def _has_falls(item: Any) -> bool:
+    """A group of printed measures, or the first question of the parts: the judge names those that fail."""
+    return isinstance(item, dict) and (item.get("kind") == "printed_measures"
+                                       or (item.get("kind") == "group_parts" and item.get("id") == 1))
+
+
 def _fallen_problems(item: Any, r: dict[str, Any], where: str) -> list[Problem]:
-    """A «no respaldada» on a group of printed measures names those that fall, by the id of each, as the
-    judge returned them; no other round does. Each is one the question asked."""
+    """A «no respaldada» on a group of printed measures, or on the first question of the parts, names those
+    that fall, by the id of each, as the judge returned them; no other round does. Each is one the question
+    asked."""
     falls = r.get("falls")
-    of_group = isinstance(item, dict) and item.get("kind") == "printed_measures"
-    if not (of_group and r.get("verdict") == "no_respaldada"):
+    if not (_has_falls(item) and r.get("verdict") == "no_respaldada"):
         return [] if falls is None else [Problem(
-            "falls_not_allowed", where, "only a «no respaldada» on a group of printed measures has falls")]
-    if falls is None:  # an empty list says that no measure fails: it is the answer that does not do
-        return [Problem("falls_missing", where, "«no respaldada» on a group of printed measures lists the "
-                                                "ids of those that fail (falls), [] if none does")]
-    return [Problem("fallen_measure_unknown", where, f"{i} is no printed measure this question asked")
+            "falls_not_allowed", where, "only a «no respaldada» on a group of printed measures or on the "
+                                        "first question of the parts has falls")]
+    if falls is None:  # an empty list says that nothing fails: it is the answer that does not do
+        return [Problem("falls_missing", where, "«no respaldada» lists the ids of those that fail (falls), "
+                                                "[] if none does, on a group of printed measures or on the "
+                                                "first question of the parts")]
+    return [Problem("fallen_measure_unknown", where, f"{i} is no record this question asked")
             for i in falls if i not in (item.get("asked") or [])]
 
 
@@ -766,15 +855,15 @@ def _moot(question: dict[str, Any], run: dict[str, Any]) -> bool:
     answered again (or left to the rule); nothing it asked of a group is in force (a group that is not in the
     run has none of its records)."""
     item = question["mandatory"]
-    return item.get("kind") == "company_kind" or bool(item.get("kind") == "printed_measures"
-                                                      and item.get("asked"))
+    return item.get("kind") == "company_kind" or bool(item.get("kind") in OF_RECORDS and item.get("asked"))
 
 
 def _counts_of_fallen_shares(record: dict[str, Any], run: dict[str, Any]) -> set[tuple[str, int]]:
     """The share counts gone from the run whose question stands however it ended: each was checked against
     the recorded diluted shares of a year, and the judge said that figure does not stand, so both were
     removed."""
-    fallen = {i for q in record["questions"] if isinstance(q.get("mandatory"), dict) for i in _falls(q)}
+    fallen = {i for q in record["questions"] if isinstance(q.get("mandatory"), dict)  # parts: other ids
+              and q["mandatory"].get("kind") == "printed_measures" for i in _falls(q)}
     years = {m.get("fiscal_year") for m in run.get("removed_measures", [])
              if m.get("measure") == "diluted_shares" and m.get("id") in fallen}
     return {("share_count", c["id"]) for c in run.get("removed_share_counts", [])
@@ -819,7 +908,7 @@ SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "om
 SHOWN_KIND = {"override": "clasificación de una partida de las cuentas",
               "basis_reading": "lectura de las cuentas", "share_count": "número de acciones",
               "own_cash": "caja propia", "company_kind": "tipo de empresa",
-              "printed_measures": "cifras del informe"}
+              "printed_measures": "cifras del informe", "group_parts": "las partes"}
 # And what it is about, from the entry of the run: each part is said when the entry holds what it names.
 ABOUT = {"override": ("{line_of}", "{from} a {to}"),
          "basis_reading": ("{event_name}", "desde el ejercicio {first_fiscal_year}"),
@@ -829,11 +918,12 @@ SHOWN_GROUP = {"debt": "deuda", "result": "resultado", "value": "valor"}
 REMOVE_COMMAND = {"override": "valor override remove", "basis_reading": "valor basis-reading remove",
                   "share_count": "valor share-count remove", "own_cash": "valor own-cash <company> remove",
                   "company_kind": "valor fetch <company> --kind auto",
-                  "printed_measures": "valor printed-measure <company> remove"}
+                  "printed_measures": "valor printed-measure <company> remove",
+                  "group_parts": "valor group-part <company> remove"}
 NOT_REMOVED = {"override": "override_not_removed", "basis_reading": "basis_reading_not_removed",
                "share_count": "share_count_not_removed", "own_cash": "own_cash_not_removed",
                "company_kind": "company_kind_not_removed",
-               "printed_measures": "printed_measure_not_removed"}
+               "printed_measures": "printed_measure_not_removed", "group_parts": "group_part_not_removed"}
 # The kinds whose removal changes what the next run calculates, not the facts a fetch stores.
 NO_FETCH = ("share_count", "own_cash")
 # The characters of a cell per printed line, for the lines of the table (``report.row_lines``). The table
@@ -867,7 +957,8 @@ SIDES = {"current": "actual", "prior": "año anterior", "change": "variación"}
 LAST_TWELVE = "(últimos doce meses)"
 CITED_PAGES = {"share-count": "la página citada para el recuento de acciones",
                "own-cash": "la página citada para la caja propia",
-               "printed-measure": "la página citada para una cifra del informe"}
+               "printed-measure": "la página citada para una cifra del informe",
+               "group-part": "la página citada para una parte"}
 
 
 def _printed_text(text: str) -> str:
@@ -939,6 +1030,8 @@ def _figure_words(item: dict[str, Any], run: dict[str, Any]) -> str:
     label = _label(found[0], references[found[0]]) if len(found) == 1 else None
     if not found and (measure := catalogue().get(ref.removeprefix("printed."))):  # removed from the run
         label = measure.label_es
+    elif not found and (row := PARTS_FIGURES.get(ref.removeprefix("parts."))):  # gone with its table
+        label = row[1]
     year = f", ejercicio {item['year']}" if item.get("year") else ""
     return f"{label or NO_LABEL}{year}"
 
@@ -1118,6 +1211,10 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
     judged = judgements_of(run)
     for q in record["questions"]:
         item = q.get("mandatory")
+        if item and item["kind"] == "group_parts":
+            if item["id"] == 1:  # the other two withdraw a reading, never a record
+                problems.extend(_still_recorded(q, finals[q["id"]][0], judged["group_parts"]))
+            continue
         if item and item["kind"] == "printed_measures":
             problems.extend(_still_recorded(q, finals[q["id"]][0], judged["printed_measures"]))
             continue
@@ -1148,16 +1245,17 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
 
 
 def _still_recorded(q: dict[str, Any], outcome: str, records: list[dict[str, Any]]) -> list[Problem]:
-    """The measures a group question asked that fell and are still in force: those the judge named; all it
-    asked when it ends «no lo sé» and no judge said which fail."""
+    """The records a group question or the first question of the parts asked that fell and are still in force:
+    those the judge named; all it asked when it ends «no lo sé» and no judge said which fail."""
     item = q["mandatory"]
+    noun = "part" if item["kind"] == "group_parts" else "printed measure"
     fallen = _falls(q)
     said = any(r.get("verdict") == "no_respaldada" and r.get("falls") is not None for r in q["rounds"])
     out = []
     for entry in records:
         if entry["id"] in item["asked"] and (entry["id"] in fallen or (not said and outcome == "no_lo_se")):
             out.append(Problem(NOT_REMOVED[item["kind"]], f"questions[{q['id']}]",
-                               f"the interrogation did not support printed measure {entry['id']}: run "
+                               f"the interrogation did not support {noun} {entry['id']}{_whose(entry)}: run "
                                f"`{REMOVE_COMMAND[item['kind']]} {entry['id']}`, `report-tables --run` "
                                "again, then render-note, check-note and this command"))
     return out

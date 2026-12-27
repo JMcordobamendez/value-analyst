@@ -368,6 +368,10 @@ Each step names the command it runs; the fields and codes written after a comman
    passages of their reports, with no figure of theirs from the engine; delete the `compare` marker. For an
    ordinary company, do not give a property company to `valor report-tables` as one of `--peers`: one is enough
    for the command to refuse them all.
+   - **A group with parts of their own.** If the company is not a property one and owns a listed subsidiary,
+     a listed stake, an appraised property or a stake at fair value, follow `references/sum-of-parts.md`
+     before step 7: the answer about lenders first, then each part with `valor group-part`, or nothing and
+     the reason in «Lo que no sé».
 6. **The qualitative part.** Follow `references/research.md`: the filings first, then the web, generously;
    store every source you quote with `valor snapshot <url> --run "<run file>" --tier A|B|C|D [--published
    YYYY-MM-DD]` (read `id` and `tier`); never quote what `snapshot` refuses (`snapshot_not_storable`,
@@ -389,7 +393,8 @@ Each step names the command it runs; the fields and codes written after a comman
      segment note shows none, `no_material`; if you cannot tell, `no_lo_se`.
 7. **Assemble and render.** Copy `templates/note.md` to the note. For a property company add the pieces of
    `templates/note-property-owner.md`, and with a developer those of `templates/note-homebuilder.md` too, each
-   where its heading says and each table once. Fill every `<<...>>` except the ones
+   where its heading says and each table once. A run with no table `sum_of_parts` takes the heading «Las
+   partes y lo que paga el precio» and its hole out of the note. Fill every `<<...>>` except the ones
    that start «tras el interrogatorio»: those wait for step 9. The favourable reading of «Dos lecturas» is
    not one of them: it is written now, so that the audit copies carry it and the auditors question it like
    the rest. Then `valor render-note "<note>" "<run

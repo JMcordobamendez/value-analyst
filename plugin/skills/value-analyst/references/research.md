@@ -102,6 +102,8 @@ The keys and their values (`valor.judgements.KEYS`):
 - `inmuebles.valoracion`, `inmuebles.deuda`, `inmuebles.reparto` (a property owner) and `promotora.ciclo`,
   `promotora.suelo`, `promotora.caja` (a developer; a company that does both takes the six): `favorable`,
   `desfavorable`, `mixta`, `no_lo_se`.
+- `partes.valoracion` (a run with parts only): `favorable`, `desfavorable`, `mixta`, `no_lo_se`. With parts,
+  `limite.financiera_cautiva` is compulsory too and agrees with the answer given to `valor group-part`.
 - `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
   leverage and EV; read in the segment note of the annual report, an A source).
 

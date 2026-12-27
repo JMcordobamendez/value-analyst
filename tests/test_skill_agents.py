@@ -203,7 +203,8 @@ def test_the_mandatory_question_of_an_auditor_fits_each_kind_the_engine_asks_for
                               "`judgements.company_kind` says (`kind`, and `also`)? Name that kind in your "
                               "question, in Spanish words («propietaria de inmuebles», «promotora»).",
               "printed_measures": "A group of printed measures (`printed_measures`) is one question for all "
-                                  "the entries"}
+                                  "the entries",
+              "group_parts": "The parts of a sum (`group_parts`) are three questions, each for one auditor"}
     assert set(wanted) == set(MANDATORY_KINDS)
     assert all(sentence in body for sentence in wanted.values()), body
 
@@ -237,3 +238,29 @@ def test_a_heading_or_a_table_title_never_proves_a_figure_and_the_judge_does_not
     assert "the cited quotation holds no number, rule `no_respaldada`" in judge
     assert "do not look for the number yourself in the source" in judge
     assert "a claim of agreement when the evidence shows only one of the two figures" in judge
+
+
+def test_the_questions_about_the_parts_make_the_auditor_look_where_the_engine_cannot():
+    """Spec of the sum of the parts, F, and what reading the code of the record showed the engine takes on
+    trust."""
+    for model in ("sonnet", "opus", "fable"):
+        body = " ".join(agent(f"value-auditor-{model}")[1].split())
+        assert "printed_measures|group_parts" in body, model
+        for phrase in ("is each part what its name says, on that date, and not in another line too",
+                       "what does the table leave out", "what would a reader wrongly conclude",
+                       "a table header carries two dates, which column is the one of the close",
+                       "each price is really the one of the close of that fiscal year",
+                       "speaks of that part and not of another company",
+                       "it is then subtracted twice and the engine cannot see it",
+                       "its goodwill included", "what management says of selling", "who could close it"):
+            assert phrase in body, (model, phrase)
+
+
+def test_every_agent_that_reads_a_copy_is_told_where_the_pages_of_a_part_are():
+    for name in ("value-auditor-sonnet", "value-auditor-opus", "value-auditor-fable", "value-judge"):
+        body = " ".join(agent(name)[1].split())
+        assert "for each part of `judgements.group_parts`" in body, name
+        assert "(`sources/group-part-<id>.txt`" in body, name
+    judge = " ".join(agent("value-judge")[1].split())
+    assert "A brief with a section «Parts asked» is a question on the parts of a sum" in judge
+    assert "Only when the section says it is the first question" in judge

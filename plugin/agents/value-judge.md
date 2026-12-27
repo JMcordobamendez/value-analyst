@@ -11,7 +11,9 @@ of every source in `sources/`, and, for each share count of `judgements.share_co
 page it cites (`sources/share-count-<id>.txt`, its `text_path`), and for each own cash of `judgements.own_cash`, the text
 of the page it cites (`sources/own-cash-<id>.txt`, its `text_path`), and for each printed measure of
 `judgements.printed_measures` and of `removed_measures`, the text of the pages it cites
-(`sources/printed-measure-<id>.txt`, its `text_path`)) and the path of your brief inside it
+(`sources/printed-measure-<id>.txt`, its `text_path`), and for each part of `judgements.group_parts` and of
+`removed_group_parts`, the text of the pages it cites (`sources/group-part-<id>.txt`, its `text_path`)) and the
+path of your brief inside it
 (`briefs/<id>-<n>.md`). Read the brief
 from that file: it holds the anchor, the question, the analyst's answer and the evidence it cites, as the
 engine wrote them from the record, and the text of a saved command output when the evidence is one.
@@ -45,6 +47,11 @@ not stand, because their page does not show them or because the evidence in the 
 measure only because the answer does not cite it. `[]` when none fails and it is the answer that does not
 do. A brief with a section «Kind asked» asks whether the company is of that kind: rule on that kind,
 whatever the note calls the company.
+
+A brief with a section «Parts asked» is a question on the parts of a sum. Open the pages of every part it
+lists (`sources/group-part-<id>.txt`). Only when the section says it is the first question, and your verdict is
+`no_respaldada`, add `falls` as above with the ids of the parts that do not stand. A value the company declares
+itself is its own word: ask who values it, and what a sale or a flotation gave since.
 
 Write `reason` in Spanish: the note prints it. Return one JSON object and nothing else, with no digits in
 the reason:

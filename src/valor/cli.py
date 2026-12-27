@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
@@ -1710,6 +1711,13 @@ def _measure_judgement(record: PrintedMeasure) -> dict[str, Any]:
             "unit": definition.unit, **({"scope": definition.scope} if definition.scope else {})}
 
 
+def _part_judgement(record: parts.GroupPart, lender: dict[str, Any] | None) -> dict[str, Any]:
+    """A part as the auditors read it in the run: with the passage of the answer about lenders."""
+    passage = ({} if lender is None
+               else {"lender_passage": {k: lender[k] for k in ("quote", "page", "pdf_sha256", "pdf_path")}})
+    return {**record.as_entry(), **passage}
+
+
 def _grid(ctx: Context, company: Company) -> Grid:
     detail = company.detail or {}
     return Grid(_facts(ctx, company), detail.get("basis_events", ()), standard=company.accounting_standard,
@@ -1776,14 +1784,25 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         "standard": company.accounting_standard or "us-gaap",
         "events": list((company.detail or {}).get("basis_events", ())),
         "readings": {r["event"]: r for r in readings}}
-    group_parts = parts.group_parts_for(ctx.store, company.company_id)
-    if block := _parts_block(ctx, company, analysis, group_parts):
+    every_part = parts.group_parts_for(ctx.store, company.company_id, include_removed=True)
+    active = [r for r in every_part if r.removed_at is None]
+    if block := _parts_block(ctx, company, analysis, active):
         analysis["parts"] = block
-    # those of the year of the table: a judgement of the run, and their PDF a source
-    group_parts = [r for r in group_parts if block and r.fiscal_year == block["fiscal_year"]]
+    # those of the year of the table: a judgement of the run, and their PDF a source; every other record,
+    # removed or left out of the table, is kept apart: an answer already judged may stand on it
+    group_parts = [r for r in active if block and r.fiscal_year == block["fiscal_year"]]
+    gone_parts = [r for r in every_part if r not in group_parts]
+    lender = parts.lender_for(ctx.store, company.company_id) if group_parts or gone_parts else None
+    # the subsidiaries of all of them: their filings are sources, and their overrides and the debt and leases
+    # recorded for them, which the sum reads, are judgements as those of the company
+    subsidiaries = [_resolve_stored(ctx, ref) for ref in sorted(
+        {r.from_company for r in (*group_parts, *gone_parts) if r.from_company})]
+    listed_apart = {company.company_id, *(peer.company.company_id for peer in peers)}
     in_force = sorted(
         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
-         *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],
+         *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts)),
+         *(row for sub in subsidiaries if sub.company_id not in listed_apart
+           for row in _overrides_in_force(ctx, sub, _facts(ctx, sub)))],
         key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
     counts = sorted(  # the count of a competitor gives its shares in the table: a judgement of the run too
         [*share_counts_for(ctx.store, company.company_id),
@@ -1793,8 +1812,27 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     records = printed_measures_for(ctx.store, company.company_id, include_removed=True)
     # any company but a property one can quote its debt and its leases alone
     printed = [r for r in records if r.active and (kind.kind != GENERAL or r.measure in GENERAL_MEASURES)]
-    documents = _with_count_pdfs(document_entries(_documents(ctx, company)),
-                                 [*counts, *owns, *printed, *group_parts])
+    theirs = [(sub.name, r) for sub in subsidiaries
+              for r in printed_measures_for(ctx.store, sub.company_id, include_removed=True)
+              if r.measure in GENERAL_MEASURES]
+    their_printed = [(name, r) for name, r in theirs
+                     if r.active and block and r.fiscal_year == block["fiscal_year"]]
+    documents = document_entries(_documents(ctx, company))
+    # the filings of the subsidiaries of the parts, removed ones too: a source the auditors have and the note
+    # can cite (before the PDFs below, so that one the store holds keeps its text)
+    listed = {d["id"] for d in documents}
+    for sub in subsidiaries:
+        for found in document_entries(_documents(ctx, sub)):
+            if found["id"] not in listed:
+                listed.add(found["id"])
+                documents.append(found)
+    # the other PDFs a part cites: the one that settles its number of shares and that of the lenders
+    others = [r.settled_by["pdf_sha256"] for r in group_parts if r.settled_by]
+    if group_parts and lender:
+        others.append(lender["pdf_sha256"])
+    others += [r.pdf_sha256 for _, r in their_printed]
+    documents = _with_count_pdfs(documents, [*counts, *owns, *printed, *group_parts])
+    documents = _with_count_pdfs(documents, [SimpleNamespace(pdf_sha256=digest) for digest in others])
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     identity = _identity(ctx, company, analysis["fiscal_years"])
     made.update(identity_tables(without_tagged_identity(identity, kind), kind))
@@ -1822,12 +1860,17 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                             "share_counts": [c.as_entry() for c in counts],
                             "own_cash": [o.as_entry() for o in owns],
                             "company_kind": _kind_judgement(kind),
-                            "printed_measures": [_measure_judgement(r) for r in printed],
-                            "group_parts": [{**r.as_entry(), "lender": block["lender"]}
+                            "printed_measures": [
+                                *(_measure_judgement(r) for r in printed),
+                                *({**_measure_judgement(r), "company": name} for name, r in their_printed)],
+                            "group_parts": [{**_part_judgement(r, lender), "lender": block["lender"]}
                                             for r in group_parts]},
                 kind=kind.as_dict() if kind.kind != GENERAL or kind.set_by_hand else None,
-                removed_measures=[_measure_judgement(r)
-                                  for r in records if r not in printed],
+                removed_measures=[
+                    *(_measure_judgement(r) for r in records if r not in printed),
+                    *({**_measure_judgement(r), "company": name} for name, r in theirs
+                      if (name, r) not in their_printed)],
+                removed_group_parts=[_part_judgement(r, lender) for r in gone_parts],
                 removed_share_counts=[
                     {"id": c.id, "cross_check": c.reference}
                     for c in share_counts_for(ctx.store, company.company_id, include_removed=True)
