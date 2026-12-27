@@ -206,7 +206,8 @@ class Grid:
                  chart: Chart | None = None, *, standard: str | None = None,
                  possible_adjustments: Mapping[str, Sequence[Mapping[str, str]]] | None = None,
                  kind: Kind | None = None, printed: Printed | None = None,
-                 raw: Mapping[str, Mapping[str, str]] | None = None, conditions: Collection[str] = ()):
+                 raw: Mapping[str, Mapping[str, str]] | None = None, conditions: Collection[str] = (),
+                 reports: Mapping[str, int] | None = None):
         annual = [f for f in facts if Flag.INTERIM not in f.flags]
         self._facts: dict[tuple[str, int], Fact] = {}
         for f in annual:
@@ -238,7 +239,11 @@ class Grid:
         self.first_year: int | None = self.years[0] if self.years else None
         self.events = [dict(e) for e in basis_events]
         if self.years and kind is not None:  # ``conditions``: what of the company a change needs to move it
-            self.events += events_for(kind.kind, self.years[-1], conditions)
+            read: dict[int, set[int]] = {}  # ``reports``: filing -> the year of the report it is
+            for f in annual:
+                if f.value is not None and f.document in (reports or {}):
+                    read.setdefault(f.fiscal_year, set()).add(reports[f.document])
+            self.events += events_for(kind.kind, self.years[-1], conditions, read)
         self._ends: dict[int, str] = {}
         self._starts: dict[int, str] = {}
         for f in annual:  # a year displaced by a label collision has no figure, hence no date

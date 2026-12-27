@@ -8,7 +8,7 @@ here: its changes are those of ``basis`` and ``readings``, which flag and do not
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -68,8 +68,25 @@ PLANNED = frozenset({
     "solvency_requirement", "own_funds"})
 
 
-def events_for(kind: str, latest_year: int, conditions: Collection[str] = ()) -> list[dict[str, Any]]:
-    """The changes of ``kind`` as basis events that cut, once a stored year is reported on the new basis."""
-    return [{"id": b.id, "first_fiscal_year": b.first_fiscal_year, "lines": list(b.lines), "cut": True}
+def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:
+    """Filing -> the fiscal year of the report it is, from the detail of a company."""
+    reports = ((detail or {}).get("esef") or {}).get("reports") or {}
+    return {entry["filing"]: int(year) for year, entry in reports.items()}
+
+
+def _first_new(b: Break, read: Mapping[int, Collection[int]]) -> int:
+    """The first year whose stored figure is on the new basis: ``first_fiscal_year``, unless its figures
+    come only from reports written before the adoption (the report that restates it is not stored)."""
+    year = b.first_fiscal_year
+    while year in read and max(read[year]) < b.adopted_year:
+        year += 1
+    return year
+
+
+def events_for(kind: str, latest_year: int, conditions: Collection[str] = (),
+               read: Mapping[int, Collection[int]] | None = None) -> list[dict[str, Any]]:
+    """The changes of ``kind`` as basis events that cut, once a stored year is reported on the new basis.
+    ``read``: fiscal year -> the years of the reports its figures come from, where that is known."""
+    return [{"id": b.id, "first_fiscal_year": _first_new(b, read or {}), "lines": list(b.lines), "cut": True}
             for b in BREAKS.get(kind, ())
             if latest_year >= b.adopted_year and (b.condition is None or b.condition in conditions)]

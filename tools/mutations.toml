@@ -46582,3 +46582,27 @@ old = 'notes=[FROM_TAG])'
 new = 'notes=[])'
 tests = ["tests/test_equity.py"]
 note = "a payout with the tagged dividends does not say so"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = 'while year in read and max(read[year]) < b.adopted_year:'
+new = 'while False:'
+tests = ["tests/test_breaks.py"]
+note = "a figure of the old standard is set against one of the new with no cut"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/analysis.py"
+old = 'reports=report_years(company.detail),'
+new = 'reports=None,'
+tests = ["tests/test_breaks.py"]
+note = "analyse does not say which report a figure is from"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/metrics/graham.py"
+old = 'reports=report_years(company.detail))'
+new = 'reports=None)'
+tests = ["tests/test_breaks.py"]
+note = "Graham does not say which report a figure is from"
