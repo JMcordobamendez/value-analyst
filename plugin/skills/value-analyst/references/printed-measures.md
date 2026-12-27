@@ -226,7 +226,8 @@ does not give is not recorded: it stays a gap.
   is the proof; without it the underwriting result is a gap that asks for the figure. Premiums ceded that a filing
   gives below zero are answered the same way: `reinsurance_expense` is typed from the page, as a positive figure.
 - `insurance_finance_result`: `--rates excluded` when the figure is the interest alone, `--rates joined` when the
-  account joins it with the effect of a change of rates.
+  account joins it with the effect of a change of rates. A charge is recorded with `--negative`: typed as
+  positive it turns the cost of the float round.
 - `combined_ratio`: `--reinsurance net|costs|gross|unknown`, `--discounted yes|no|unknown`,
   `--accounts ifrs17|ifrs4|local`, `--denominator accounts|own|unknown`, `--other-expenses in|out|unknown`, and
   `--excludes` with what it leaves out. `combined_ratio_base` only when it divides by a figure that is not in the

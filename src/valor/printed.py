@@ -505,6 +505,12 @@ def _only_negative(figure: str, quotes: Sequence[str], marks: Collection[str]) -
     return _printed_signs(figure, quotes, marks) == {True}
 
 
+def typed_above_its_print(part: Part, quotes: Sequence[str]) -> bool:
+    """A figure added as it is that some quotation prints with a minus or in parentheses."""
+    return (not part.subtracted and part.figure is not None
+            and True in _printed_signs(part.figure, quotes, ()))
+
+
 def _printed_signs(figure: str, quotes: Sequence[str], marks: Collection[str]) -> set[bool]:
     """How the figure is printed in the quotations: ``True`` for a printing with a minus before it or in
     parentheses, ``False`` for one without."""

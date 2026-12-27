@@ -572,7 +572,7 @@ negative = true
 signed_parts = true
 qualifiers = ["rates"]
 read_by = "metric float_cost"
-scope = "in profit and loss, net of reinsurance; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined"
+scope = "in profit and loss, net of reinsurance; not the effect of a change of rates. Where the account joins both, the whole line, with rates joined. A charge is recorded as a negative figure"
 
 [[measure]]
 id = "combined_ratio"

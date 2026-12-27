@@ -1730,8 +1730,8 @@ note = "the with-leases yield is fed with the FCF that already pays the leases"
 [[mutation]]
 task = 10
 file = "src/valor/analysis.py"
-old = 'shown = stored[-years:]'
-new = 'shown = stored[-years - 1:]'
+old = 'shown = (insurer.comparable(stored) if insured else stored)[-years:]'
+new = 'shown = (insurer.comparable(stored) if insured else stored)[-years - 1:]'
 tests = ["tests/test_analysis.py"]
 note = "one year more than asked is shown"
 
@@ -34913,8 +34913,8 @@ note = "an answer is announced as a change of the kind"
 [[mutation]]
 task = "re-4"
 file = "src/valor/analysis.py"
-old = "raw=equity.grid_raw(company.detail))"
-new = "raw=None)"
+old = "raw=equity.grid_raw(company.detail),"
+new = "raw=None,"
 tests = ["tests/test_real_estate_metrics.py"]
 note = "analyse drops the raw figures"
 
@@ -48130,7 +48130,7 @@ note = "a year the list skips is no mean of the others"
 [[mutation]]
 task = "ins-6"
 file = "src/valor/metrics/insurer.py"
-old = "if line == \"insurance_assets\" and value == 0:"
+old = "if value == 0 and line in (\"insurance_assets\", \"insurance_liabilities\"):"
 new = "if False:"
 tests = ["tests/test_insurer_float.py"]
 note = "a tagged zero is not a presence"
@@ -48162,8 +48162,8 @@ note = "no cost of a float below zero (C)"
 [[mutation]]
 task = "ins-6"
 file = "src/valor/metrics/insurer.py"
-old = "if portfolio_moved(g, y):\n        return missing(name, MOVED)\n    return calc(name, lambda result,"
-new = "if False:\n        return missing(name, MOVED)\n    return calc(name, lambda result,"
+old = "if moved := portfolio_moved(g, y):\n        return missing(name, moved)\n    return calc(name, lambda result,"
+new = "if moved := None:\n        return missing(name, moved)\n    return calc(name, lambda result,"
 tests = ["tests/test_insurer_float.py"]
 note = "no yield when the portfolio moved (C)"
 
@@ -48382,3 +48382,107 @@ old = "and g.v(\"total_equity\", y).value is None and g.v(\"net_profit\", y).val
 new = "):"
 tests = ["tests/test_insurer_block.py"]
 note = "a year with equity and profit is printed without the old tags (F)"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if recorded.value == 0 or (recorded.value < 0) != (tag.value < 0):"
+new = "if recorded.value == 0:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a record of the other sign than the tag is a conflict"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if recorded.value == 0 or (recorded.value < 0) != (tag.value < 0):"
+new = "if (recorded.value < 0) != (tag.value < 0):"
+tests = ["tests/test_insurer_float.py"]
+note = "none recorded against a tag is a conflict"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "return replace(recorded, notes=(*recorded.notes, f\"{OVER}:{both}\"))"
+new = "return recorded"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a record of another amount says both"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if (term.reason or \"\").startswith(f\"{AGAINST}:\"):"
+new = "if False:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a contradiction is not said as an unproved result"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if value == 0 and line in (\"insurance_assets\", \"insurance_liabilities\"):"
+new = "if value == 0 and line == \"insurance_assets\":"
+tests = ["tests/test_insurer_float.py"]
+note = "a liability tagged at zero is not the liability"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "lambda owed, due, ceded, to_reinsurers: owed - due - ceded + to_reinsurers"
+new = "lambda owed, due, ceded, to_reinsurers: owed + due - ceded + to_reinsurers"
+tests = ["tests/test_insurer_float.py"]
+note = "what the insured owe is taken off the float"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "lambda owed, due, ceded, to_reinsurers: owed - due - ceded + to_reinsurers"
+new = "lambda owed, due, ceded, to_reinsurers: owed - due - ceded - to_reinsurers"
+tests = ["tests/test_insurer_float.py"]
+note = "what is owed to the reinsurers is added to the float"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "            if found[filed.HELD_FOR_SALE] is None:\n                unread = True"
+new = "            if found[filed.HELD_FOR_SALE] is None:\n                unread = False"
+tests = ["tests/test_insurer_float.py"]
+note = "a liability for sale in conflict is not a zero"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "return _growth(g, \"gross_written_premiums\", y, lambda year: _recorded(g, \"gross_written_premiums\", year))"
+new = "return _growth(g, \"gross_written_premiums\", y, lambda year: figure(g, \"insurance_revenue\", year))"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "the written premiums grow by their own figures"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "if mean <= 0:"
+new = "if mean < 0:"
+tests = ["tests/test_insurer_float.py"]
+note = "no cost of a float of exactly zero"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "return missing(name, NOT_SPLIT_MOVED if moved == MOVED else NOT_SPLIT)"
+new = "return missing(name, NOT_SPLIT_MOVED if moved else NOT_SPLIT)"
+tests = ["tests/test_insurer_float.py"]
+note = "what cannot be read is not said to have moved"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/metrics/insurer.py"
+old = "return MOVED_UNKNOWN if unread else None"
+new = "return MOVED if unread else None"
+tests = ["tests/test_insurer_float.py"]
+note = "what cannot be read has its own reason"
+
+[[mutation]]
+task = "ins-review"
+file = "src/valor/ffochecks.py"
+old = "if entry.measure == \"insurance_finance_result\":"
+new = "if False:"
+tests = ["tests/test_insurer_catalogue.py"]
+note = "a charge typed above zero is warned"

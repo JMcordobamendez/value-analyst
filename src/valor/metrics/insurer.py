@@ -30,6 +30,9 @@ NO_OTHER = "non_attributable_absent"
 NOT_SPLIT = "finance_result_not_split"
 NOT_SPLIT_MOVED = "finance_result_not_split_and_portfolio_moved"
 MOVED = "portfolio_moved"
+MOVED_UNKNOWN = "portfolio_unknown"
+AGAINST = "insurance_record_against_tag"  # :<line>:<of the tags>:<recorded, or absent>:<currency>
+OVER = "insurance_record_over_tag"  # a note, the same parts
 FLOAT_NOT_POSITIVE = "float_not_positive"
 SPAN_MISSING = "span_year_missing"
 SPAN_SHORT = "fewer_than_three_ifrs17_years"
@@ -72,7 +75,7 @@ def _tag(g: Grid, line: str, y: int, concept: str) -> Val | None:
     if found[concept] is None:
         return missing(name, TAG_CONFLICT, Status.CONFLICT)
     value = Decimal(found[concept])
-    if line == "insurance_assets" and value == 0:  # a tagged zero is not a presence
+    if value == 0 and line in ("insurance_assets", "insurance_liabilities"):  # a zero is no presence
         return None
     if concept == filed.ISSUED_LIABILITIES:
         total = g.v("total_liabilities", y).value
@@ -85,11 +88,32 @@ def figure(g: Grid, line: str, y: int) -> Val:
     """One line of the insurance account: the record, or the tag."""
     measure, concepts = LINES[line]
     if measure is not None and g.recorded(measure, y) is not None:
-        return replace(_recorded(g, measure, y), name=f"{line}@{y}")
+        return _against_tag(g, line, y, replace(_recorded(g, measure, y), name=f"{line}@{y}"))
     for concept in concepts:
         if (found := _tag(g, line, y, concept)) is not None:
             return found
     return missing(f"{line}@{y}", f"measure_not_recorded:{measure}" if measure else NO_REVENUE)
+
+
+def _against_tag(g: Grid, line: str, y: int, recorded: Val) -> Val:
+    """The recorded figure beside the tag that counts for its line. Of opposite signs, or a record that says
+    there is none against a tag that is not zero, neither is taken: which is right nothing here can tell.
+    Of one sign and another amount, the record wins and says both."""
+    if recorded.value is None:
+        return recorded
+    measure, concepts = LINES[line]
+    found = (_tag(g, line, y, concept) for concept in COMPARED.get(line, concepts))
+    tag = next((val for val in found if val is not None), None)
+    if tag is None or tag.value is None or tag.value == 0:
+        return recorded
+    entry = g.recorded(measure, y)
+    said = "absent" if entry["effect"] == "absent" else str(recorded.value)
+    both = f"{line}:{tag.value}:{said}:{entry.get('currency') or ''}"
+    if recorded.value == 0 or (recorded.value < 0) != (tag.value < 0):
+        return missing(recorded.name, f"{AGAINST}:{both}", Status.CONFLICT)
+    if abs(recorded.value - tag.value) > abs(tag.value) * TAG_TOLERANCE:
+        return replace(recorded, notes=(*recorded.notes, f"{OVER}:{both}"))
+    return recorded
 
 
 def tag_differences(g: Grid, years: list[int]) -> list[dict[str, Any]]:
@@ -118,6 +142,9 @@ def underwriting_result(g: Grid, y: int) -> Val:
     proof. A gap says which figure is missing."""
     name = f"underwriting_result@{y}"
     terms = [figure(g, line, y) for line in UNDERWRITING_TERMS]
+    for term in terms:  # a contradiction is said as it is: it names the line and both figures
+        if (term.reason or "").startswith(f"{AGAINST}:"):
+            return missing(name, term.reason, term.status)
     if any(term.value is None for term in terms[:3]):
         return missing(name, UNPROVED)
     if terms[3].value is None:
@@ -208,21 +235,27 @@ def _mean(g: Grid, name: str, y: int, series: Callable[[int], Val], lines: tuple
     return g.average(name, y, series, lines, across_perimeter=across_perimeter)
 
 
-def portfolio_moved(g: Grid, y: int) -> bool:
-    """Whether contracts were sold, bought or set aside for sale in the year, so that no result of the year is
-    divided by a mean balance (spec C)."""
+def portfolio_moved(g: Grid, y: int) -> str | None:
+    """Why no result of the year is divided by a mean balance (spec C): ``MOVED`` when contracts were sold,
+    bought or set aside for sale, ``MOVED_UNKNOWN`` when what would say it cannot be read (a conflict is not a
+    zero), None when nothing moved."""
+    moved, unread = False, False
     discontinued = g.v("discontinued_ops", y)
     if discontinued.value is None:
         if discontinued.reason != NOT_TAGGED:  # a conflict is not a zero
-            return True
+            unread = True
     elif discontinued.value != 0:
-        return True
+        moved = True
     for year in (y - 1, y):
         found = g.insurance.get(year, {})
-        if filed.HELD_FOR_SALE in found and (found[filed.HELD_FOR_SALE] is None
-                                             or Decimal(found[filed.HELD_FOR_SALE]) != 0):
-            return True
-    return any(e["id"] == PERIMETER and e["first_fiscal_year"] == y for e in g.events)
+        if filed.HELD_FOR_SALE in found:
+            if found[filed.HELD_FOR_SALE] is None:
+                unread = True
+            elif Decimal(found[filed.HELD_FOR_SALE]) != 0:
+                moved = True
+    if moved or any(e["id"] == PERIMETER and e["first_fiscal_year"] == y for e in g.events):
+        return MOVED
+    return MOVED_UNKNOWN if unread else None
 
 
 def _joined_rates(g: Grid, y: int) -> bool:
@@ -237,9 +270,9 @@ def float_cost(g: Grid, y: int) -> Val:
         return missing(name, f"first_year_of_standard:{y}")
     moved = portfolio_moved(g, y)
     if _joined_rates(g, y):
-        return missing(name, NOT_SPLIT_MOVED if moved else NOT_SPLIT)
+        return missing(name, NOT_SPLIT_MOVED if moved == MOVED else NOT_SPLIT)
     if moved:
-        return missing(name, MOVED)
+        return missing(name, moved)
 
     def cost(result: Decimal, interest: Decimal, mean: Decimal) -> Decimal:
         if mean <= 0:
@@ -260,8 +293,8 @@ def investment_yield(g: Grid, y: int) -> Val:
     name = f"investment_yield@{y}"
     if y <= FIRST:
         return missing(name, f"first_year_of_standard:{y}")
-    if portfolio_moved(g, y):
-        return missing(name, MOVED)
+    if moved := portfolio_moved(g, y):
+        return missing(name, moved)
     return calc(name, lambda result, mean: div(result, mean, "invested_assets"),
                 _recorded(g, "investment_result", y),
                 _mean(g, f"invested_assets_mean@{y}", y, lambda year: _recorded(g, "invested_assets", year),

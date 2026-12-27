@@ -8,6 +8,7 @@ from metric_support import C
 from valor import insurer as filed
 from valor.metrics import insurer
 from valor.model import Status
+from valor.reasons import cell_sentence, name_es
 
 
 def values(fn, g, years=YEARS):
@@ -31,11 +32,54 @@ def test_a_part_nobody_answered_is_a_gap_and_a_tagged_zero_is_no_answer():
     assert insurer.float_(no_reinsurance, 2025).value is None  # its tag may hold only a part
 
 
+def test_what_is_owed_to_the_company_is_taken_off_and_what_it_owes_the_reinsurers_is_added():
+    extra = [record("insurance_assets", 2025, 10), record("reinsurance_liabilities", 2025, 7)]
+    assert insurer.float_(grid(entries=records(extra=extra)), 2025).value == 800 - 10 - 80 + 7
+
+
+def test_none_recorded_against_a_tag_above_zero_is_a_conflict_too():
+    """``records()`` says there are no insurance assets; here the filing tags 9."""
+    found = insurer.float_(grid(changed={filed.ASSETS: {2025: 9}}), 2025)
+    assert found.value is None and "insurance_record_against_tag:insurance_assets:9:absent" in found.reason
+    part = insurer.figure(grid(entries=records(extra=[record("reinsurance_assets", 2025, effect="absent")]),
+                               changed={filed.REINSURANCE_ASSETS: {2025: 9}}), "reinsurance_assets", 2025)
+    assert part.status == Status.CONFLICT  # a tag that holds only a part says there is something
+
+
+def test_a_liability_tagged_at_zero_is_not_the_liability():
+    changed = {filed.LIABILITIES: {2025: 0}, filed.ISSUED_LIABILITIES: {2025: 800}}
+    assert insurer.float_(grid(changed=changed), 2025).value == 720
+    assert insurer.float_(grid(changed={filed.LIABILITIES: {2025: 0}}), 2025).value is None
+
+
+def test_a_mean_float_of_exactly_zero_has_no_cost():
+    owed = [record("reinsurance_assets", y, value) for y, value in ((2024, 700), (2025, 800))]
+    entries = records(extra=owed)
+    assert insurer.float_cost(grid(entries=entries), 2025).reason == insurer.FLOAT_NOT_POSITIVE
+
+
+def test_what_cannot_be_read_is_not_said_to_have_moved():
+    conflict = C(None, status=Status.CONFLICT, reason="two_values")
+    for given in ({"lines": {"discontinued_ops": [0, 0, 0, conflict]}},
+                  {"changed": {filed.HELD_FOR_SALE: {2024: None}}}):
+        g = grid(**given)
+        for found in (insurer.float_cost(g, 2025), insurer.investment_yield(g, 2025)):
+            assert (found.value, found.reason) == (None, insurer.MOVED_UNKNOWN), given
+        joined = records(extra=[record("insurance_finance_result", 2025, -5, rates="joined")])
+        assert insurer.float_cost(grid(entries=joined, **given), 2025).reason == insurer.NOT_SPLIT
+    assert "cartera movida" not in cell_sentence(insurer.MOVED_UNKNOWN)
+    both = {"lines": {"discontinued_ops": [0, 0, 0, conflict]}, "changed": {filed.HELD_FOR_SALE: {2025: 9}}}
+    assert insurer.float_cost(grid(**both), 2025).reason == insurer.MOVED  # one of the two says it did
+
+
+def test_the_name_of_the_past_claims_in_points_says_which_sign_is_a_gain():
+    assert "+" in name_es("past_claims_points") and "mejora" in name_es("past_claims_points")
+
+
 def test_no_cost_when_rates_are_joined_or_a_portfolio_moved():
     joined = records(extra=[record("insurance_finance_result", 2025, -5, rates="joined")])
     assert insurer.float_cost(grid(entries=joined), 2025).reason == insurer.NOT_SPLIT
-    conflict = C(None, status=Status.CONFLICT, reason="two_values")  # two filings, two values: not a zero
-    for moved in ({"discontinued_ops": [0, 0, 0, 7]}, {"discontinued_ops": [0, 0, 0, conflict]}):
+    for moved in ({"discontinued_ops": [0, 0, 0, 7]},):
         assert insurer.float_cost(grid(lines=moved), 2025).reason == insurer.MOVED
         assert insurer.float_cost(grid(lines=moved, entries=joined), 2025).reason == insurer.NOT_SPLIT_MOVED
         assert insurer.investment_yield(grid(lines=moved), 2025).reason == insurer.MOVED
