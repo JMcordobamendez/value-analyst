@@ -71,8 +71,7 @@ WORDS = {"general", "property_owner", "developer", "bank", "insurer"}
 # the modules that are the rules of the kinds themselves
 OWN = ("kinds.py", "realestate.py", "esef/scope.py")
 # a rule of one business alone, which no field of the registry stands for
-ALLOWED = {("metrics/ffo.py", 'g.kind.kind == "property_owner"'),
-           ("metrics/real_estate.py", 'g.kind.kind != "property_owner"')}
+ALLOWED = {("metrics/real_estate.py", 'g.kind.kind != "property_owner"')}
 
 
 def compared(source: str) -> list[str]:
@@ -94,9 +93,7 @@ def test_no_module_compares_a_kind_on_its_own():
     found = {(path.relative_to(SRC).as_posix(), segment)
              for path in SRC.rglob("*.py") if path.relative_to(SRC).as_posix() not in OWN
              for segment in compared(path.read_text(encoding="utf-8"))}
-    # a module of an allowance that is not there (metrics/ffo.py, before its branch is merged) asks nothing
-    allowed = {(path, segment) for path, segment in ALLOWED if (SRC / path).exists()}
-    assert found == allowed, f"ask a field of valor.kinds.spec(kind) instead: {sorted(found ^ allowed)}"
+    assert found == ALLOWED, f"ask a field of valor.kinds.spec(kind) instead: {sorted(found ^ ALLOWED)}"
 
 
 @pytest.mark.parametrize("source", ["x = kind.kind != GENERAL", 'x = kind == "general"',
