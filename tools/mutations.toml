@@ -1842,8 +1842,10 @@ note = "the stability of the EBIT margin is computed on the net margin"
 [[mutation]]
 task = 10
 file = "src/valor/analysis.py"
-old = 'g, stored, growth.eps_diluted, "falling_eps_years"'
-new = 'g, stored, growth.revenue, "falling_eps_years"'
+old = '''else growth.eps_diluted,
+                "falling_eps_years"'''
+new = '''else growth.revenue,
+                "falling_eps_years"'''
 tests = ["tests/test_analysis.py"]
 note = "the falling EPS years count revenue"
 
@@ -34937,8 +34939,10 @@ note = "printed-measure checks without the raw figures"
 [[mutation]]
 task = "re-4"
 file = "src/valor/metrics/real_estate.py"
-old = "for block_ in (market, own) if own else (market,):"
-new = "for block_ in (market,):"
+old = '''for block_ in (market, own) if own else (market,):
+        for ratio'''
+new = '''for block_ in (market,):
+        for ratio'''
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the block on own cash is not ruled out"
 
@@ -35081,8 +35085,12 @@ note = "Graham grows EPS across the change"
 [[mutation]]
 task = "re-6"
 file = "src/valor/report.py"
-old = "    if kind_spec(kind.kind).tagged_debt:\n        return accounts\n"
-new = "    if True:\n        return accounts\n"
+old = '''    if not kind_spec(kind.kind).debt_lines_hidden:
+        return accounts
+'''
+new = '''    if True:
+        return accounts
+'''
 tests = ["tests/test_report_real_estate.py"]
 note = "the partial tagged debt is shown for a property company"
 
@@ -35161,8 +35169,8 @@ note = "what a record says against the tags is not said"
 [[mutation]]
 task = "re-6"
 file = "src/valor/metrics/real_estate.py"
-old = "if g.spec.all_records or measure in blocks.GENERAL_MEASURES:"
-new = "if True:"
+old = '''if (g.spec.all_records or measure in blocks.GENERAL_MEASURES) and g.recorded(measure, y):'''
+new = '''if g.recorded(measure, y):'''
 tests = ["tests/test_report_real_estate.py"]
 note = "a general company refers to every record"
 
@@ -36262,8 +36270,8 @@ note = "the quotation of the figure is taken as its definition"
 [[mutation]]
 task = "re-10"
 file = "src/valor/kinds.py"
-old = "\"net_debt_ebit\", \"net_debt_leases_ebit\","
-new = "\"net_debt_leases_ebit\","
+old = '''"net_debt_ebit", "net_debt_leases_ebit", "net_debt_ebit_ex_leases",'''
+new = '''"net_debt_leases_ebit", "net_debt_ebit_ex_leases",'''
 tests = ["tests/test_real_estate_metrics.py"]
 note = "a property company is shown net debt over an EBIT with appraisals"
 
@@ -37491,16 +37499,18 @@ note = "a table with no row prints an empty header"
 [[mutation]]
 task = "dates"
 file = "src/valor/kinds.py"
-old = "\"ebit_yoy\", \"ebit_cagr3\""
-new = "\"ebit_cagr3\""
+old = '''"ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
+    "eps_diluted_yoy"'''
+new = '''"ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
+    "eps_diluted_yoy"'''
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the yearly change of EBIT of a property company is printed"
 
 [[mutation]]
 task = "dates"
 file = "src/valor/kinds.py"
-old = "\"eps_diluted_yoy\", \"eps_diluted_cagr3\","
-new = "\"eps_diluted_cagr3\","
+old = '''"eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"}),'''
+new = '''"eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"}),'''
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the yearly change of EPS of a property company is printed"
 
@@ -46978,8 +46988,8 @@ note = "every grid is that of a general company"
 [[mutation]]
 task = "fin-2"
 file = "src/valor/metrics/real_estate.py"
-old = 'if g.spec.all_records or measure in blocks.GENERAL_MEASURES:'
-new = 'if measure in blocks.GENERAL_MEASURES:'
+old = '''if (g.spec.all_records or measure in blocks.GENERAL_MEASURES) and g.recorded(measure, y):'''
+new = '''if measure in blocks.GENERAL_MEASURES and g.recorded(measure, y):'''
 tests = ["tests/test_kinds.py"]
 note = "a property company reads only its debt and leases"
 
