@@ -375,7 +375,7 @@ def test_a_lost_picture_says_it_can_be_recorded_with_the_same_folders(recorded):
 
 def test_the_gap_of_a_restated_anchor_says_how_to_remove_it():
     said = explain("image_anchor_broken:minority_property")
-    assert "valor printed-measure EMPRESA remove ID" in said and "no se lee otra vez" in said
+    assert "se quita su anotación" in said and "no se lee otra vez" in said
 
 
 def with_removed(aapl_world, tmp_path, capsys, removed):
