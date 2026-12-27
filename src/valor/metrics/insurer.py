@@ -16,8 +16,10 @@ from typing import Any
 from valor import insurer as filed
 from valor.breaks import PERIMETER
 from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
-from valor.metrics import blocks
-from valor.model import NOT_TAGGED, Status
+from valor.metrics import blocks, equity
+from valor.metrics import market as mk
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Status
+from valor.numbers import same_value
 
 FIRST = filed.FIRST_COMPARABLE_YEAR
 UNPROVED = "underwriting_result_unproved"
@@ -264,3 +266,183 @@ def investment_yield(g: Grid, y: int) -> Val:
                 _recorded(g, "investment_result", y),
                 _mean(g, f"invested_assets_mean@{y}", y, lambda year: _recorded(g, "invested_assets", year),
                       ("investment_yield",)))
+
+
+# ---- on the equity of the owners ------------------------------------------------------------------------
+
+
+def owners_equity(g: Grid, y: int) -> Val:
+    """``equity.owners_equity``, and for a year only brought as a comparative: the filing that brings it tags
+    no minorities in either of its two years, so there are none in this one."""
+    found = equity.owners_equity(g, y)
+    total, attrib = g.v("total_equity", y).value, g.v("equity_attrib", y).value
+    others = total is not None and attrib is not None and not same_value(total, attrib)
+    if (found.value is None and not others and g.v("minorities_bs", y).reason == NO_FILING_FOR_YEAR
+            and g.v("minorities_bs", y + 1).reason == NOT_TAGGED):
+        name = f"owners_equity@{y}"
+        return calc(name, lambda total: total, g.v("total_equity", y))
+    return found
+
+
+def book_equity(g: Grid, y: int) -> Val:
+    """The owners' equity less the perpetual instruments booked inside it."""
+    return calc(f"book_equity@{y}", lambda owners, hybrid: owners - hybrid, owners_equity(g, y),
+                blocks.recorded(g, "hybrid_capital", y, equity.HYBRID_CAPITAL_GAP))
+
+
+def roe(g: Grid, y: int) -> Val:
+    """Kept over a change of perimeter, flagged: the profit and the equity move together."""
+    name = f"insurer_roe@{y}"
+    if y <= FIRST:
+        return missing(name, f"first_year_of_standard:{y}")
+    return calc(name, lambda profit, mean: div(profit, mean, "equity"),
+                equity.owners_profit_after_coupon(g, y),
+                _mean(g, f"equity_mean@{y}", y, lambda year: book_equity(g, year), ("roe", "total_equity"),
+                      across_perimeter=True))
+
+
+def book_per_share(g: Grid, y: int) -> Val:
+    return calc(f"book_per_share@{y}", lambda book, shares: div(book, shares, "shares_outstanding"),
+                book_equity(g, y), blocks.recorded(g, "shares_outstanding", y, equity.SHARES_GAP))
+
+
+def price_book(g: Grid, y: int, m: mk.Market) -> Val:
+    name = f"insurer_price_book@{y}"
+    if m.guard:
+        return missing(name, f"per_share_refused:{m.guard}")
+    value = calc(name, lambda price, book: div(price, book, "equity"), m.price, book_per_share(g, y))
+    return mk.judged_by_official_count(value, m)
+
+
+def share_growth(g: Grid, y: int) -> Val:
+    return calc(f"shares_outstanding_growth@{y}", lambda new, old: div(new, old, "shares_outstanding") - 1,
+                blocks.recorded(g, "shares_outstanding", y, equity.SHARES_GAP),
+                blocks.recorded(g, "shares_outstanding", y - 1, equity.SHARES_GAP))
+
+
+def book_growth_with_dividends(g: Grid, y: int) -> Val:
+    """The change of the book value per share with what was paid out put back."""
+    name = f"book_growth_with_dividends@{y}"
+    if y <= FIRST:
+        return missing(name, f"first_year_of_standard:{y}")
+    if reason := g.crossed(y - 1, y, ("total_equity",)):
+        return missing(name, reason)
+    return calc(name, lambda new, paid, shares, old: div(new + paid / shares, old, "book_per_share") - 1,
+                book_per_share(g, y), equity.dividends(g, y),
+                blocks.recorded(g, "shares_outstanding", y, equity.SHARES_GAP), book_per_share(g, y - 1))
+
+
+def revenue_to_equity(g: Grid, y: int) -> Val:
+    """Revenue over total equity, both of the whole group: what the capital allows to write."""
+    return calc(f"revenue_to_equity@{y}", lambda revenue, total: div(revenue, total, "equity"),
+                figure(g, "insurance_revenue", y), g.v("total_equity", y))
+
+
+# ---- solvency ------------------------------------------------------------------------------------------
+
+
+def _qualifiers(g: Grid, measure: str, y: int) -> dict[str, str]:
+    return dict((g.recorded(measure, y) or {}).get("qualifiers", {}))
+
+
+def solvency_without_deferred_tax(g: Grid, y: int) -> Val:
+    name = f"solvency_without_deferred_tax@{y}"
+    own, required = _qualifiers(g, "own_funds", y), _qualifiers(g, "solvency_requirement", y)
+    if own and required and own != required:  # a solo figure over a group one is no ratio
+        return missing(name, QUALIFIERS_DIFFER)
+    return calc(name, lambda funds, scr, relief: div(funds, scr + relief, "solvency_requirement"),
+                _recorded(g, "own_funds", y), _recorded(g, "solvency_requirement", y),
+                _recorded(g, "scr_deferred_tax_adjustment", y))
+
+
+def solvency_ratio_unadjusted(g: Grid, y: int) -> Val:
+    """The ratio without transitionals and adjustments. ``absent`` says the company uses none: there is no
+    second ratio then, never one of zero."""
+    name = f"solvency_ratio_unadjusted@{y}"
+    entry = g.recorded("solvency_ratio_unadjusted", y)
+    if entry is not None and entry["effect"] == "absent":
+        return missing(name, NOT_USED, Status.NOT_MEANINGFUL)
+    return _recorded(g, "solvency_ratio_unadjusted", y)
+
+
+def solvency_check(g: Grid, y: int) -> dict[str, Any] | None:
+    """The printed ratio against the own funds over the requirement, within the last digit printed (spec B,
+    «Checks»). None where one of the three is not recorded, or they are not of one perimeter, model and
+    date."""
+    entries = [g.recorded(measure, y) for measure in ("solvency_ratio", "own_funds", "solvency_requirement")]
+    if any(entry is None or entry["value"] is None or not entry["printed"] for entry in entries):
+        return None
+    ratio, own, required = entries
+    if not ratio.get("qualifiers") == own.get("qualifiers") == required.get("qualifiers"):
+        return None
+    if Decimal(required["value"]) == 0:
+        return None
+    computed = Decimal(own["value"]) / Decimal(required["value"])
+    figure_printed = ratio["printed"][0]["figure"]
+    agrees = bool(filed.reproduces(Decimal(ratio["value"]), figure_printed, {"own_funds": computed}))
+    return {"printed": ratio["value"], "computed": str(computed), "agrees": agrees}
+
+
+# ---- the combined ratio against its definitions ---------------------------------------------------------
+
+DECLARED = {"net": filed.NET, "costs": filed.COSTS, "gross": filed.GROSS}  # --reinsurance -> the definition
+
+
+def combined_check(g: Grid, y: int) -> dict[str, Any] | None:
+    """Which of the three definitions gives the printed ratio (spec B, «Checks»). None without a printed
+    ratio."""
+    entry = g.recorded("combined_ratio", y)
+    if entry is None or not entry["printed"]:
+        return None
+    qualifiers = entry.get("qualifiers", {})
+    revenue = figure(g, "insurance_revenue", y)
+    base = (_recorded(g, "combined_ratio_base", y) if g.recorded("combined_ratio_base", y) else revenue).value
+    result = underwriting_result(g, y).value
+    if qualifiers.get("other_expenses") == "in" and result is not None:
+        other = _recorded(g, "non_attributable_expenses", y).value
+        result = None if other is None else result - other
+    ceded = _recorded(g, "reinsurance_expense", y).value
+    reinsurance = figure(g, "reinsurance_result", y).value
+    names = (filed.NET, filed.COSTS, filed.GROSS)
+    if ceded == 0 and reinsurance == 0:  # with no reinsurance the three definitions are one
+        names = (filed.COSTS,)
+    formulas = {}
+    if base is not None and result is not None and base > 0:
+        every = filed.combined_formulas(result, base, ceded, reinsurance)
+        formulas = {name: value for name, value in every.items() if name in names}
+    printed = entry["printed"][0]["figure"]
+    reproduce = filed.reproduces(Decimal(entry["value"]), printed, formulas)
+    declared = DECLARED.get(qualifiers.get("reinsurance"))
+    proven = len(names) == 1 or (len(reproduce) <= 1 and (
+        qualifiers.get("denominator") == "accounts" or g.recorded("combined_ratio_base", y) is not None))
+    return {"reproduce": reproduce, "untried": [n for n in names if n not in formulas],
+            "tried": list(formulas), "proven": proven,
+            "declared_differs": bool(reproduce) and declared is not None and len(names) > 1
+            and declared not in reproduce}
+
+
+PARTS = ("loss_ratio", "expense_ratio")
+
+
+def _half_unit(printed: str) -> Decimal:
+    """Half a unit of the last digit of a percentage as it was typed, as a fraction."""
+    text = printed.strip().rstrip("%").strip().replace(",", ".")
+    decimals = len(text.split(".")[1]) if "." in text else 0
+    return Decimal(5) / Decimal(10) ** (decimals + 3)
+
+
+def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
+    """The two printed parts against the printed combined ratio, within the rounding of the three (spec of
+    insurers, B: «they must add up to it»). None where one of the three is not recorded, or a part says a
+    qualifier that is not the combined ratio's. A difference is said, and no figure is corrected."""
+    entries = [g.recorded(measure, y) for measure in ("combined_ratio", *PARTS)]
+    if any(entry is None or entry["value"] is None or not entry["printed"] for entry in entries):
+        return None
+    combined, *parts = entries
+    said = combined.get("qualifiers", {})
+    if any(said.get(key) != value for part in parts for key, value in part.get("qualifiers", {}).items()):
+        return None
+    total = sum(Decimal(part["value"]) for part in parts)
+    allowed = sum(_half_unit(entry["printed"][0]["figure"]) for entry in entries)
+    return {"sum": str(total), "printed": combined["value"],
+            "agrees": abs(total - Decimal(combined["value"])) <= allowed}

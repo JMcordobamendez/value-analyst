@@ -48222,3 +48222,75 @@ old = 'for year, figures in (insurance or {}).items()}'
 new = 'for year, figures in {}.items()}'
 tests = ["tests/test_insurer_fetch.py"]
 note = "a grid keeps the insurance figures it is given"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "and g.v(\"minorities_bs\", y + 1).reason == NOT_TAGGED):"
+new = "and True):"
+tests = ["tests/test_insurer_equity.py"]
+note = "minorities are zero only where the filing tags none in either year"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "equity.owners_profit_after_coupon(g, y),"
+new = "equity.owners_profit(g, y),"
+tests = ["tests/test_insurer_equity.py"]
+note = "the coupon of the hybrid is not the owners' profit (C)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if own and required and own != required:"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "no ratio of a solo figure over a group one"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if not ratio.get(\"qualifiers\") == own.get(\"qualifiers\") == required.get(\"qualifiers\"):"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "the solvency check compares one perimeter, model and date"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if ceded == 0 and reinsurance == 0:"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "with no reinsurance the three definitions are one (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "proven = len(names) == 1 or (len(reproduce) <= 1 and ("
+new = "proven = len(names) == 1 or (len(reproduce) <= 9 and ("
+tests = ["tests/test_insurer_equity.py"]
+note = "two formulas that fit prove nothing (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if any(said.get(key) != value for part in parts for key, value in part.get(\"qualifiers\", {}).items()):"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "a part on another basis is not added up"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "\"agrees\": abs(total - Decimal(combined[\"value\"])) <= allowed}"
+new = "\"agrees\": True}"
+tests = ["tests/test_insurer_equity.py"]
+note = "two parts that do not make the combined ratio are said (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if (found.value is None and not others and"
+new = "if (found.value is None and"
+tests = ["tests/test_insurer_equity.py"]
+note = "an owners' equity that differs from the total says there are minorities"
