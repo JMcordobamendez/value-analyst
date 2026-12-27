@@ -446,3 +446,42 @@ def parts_check(g: Grid, y: int) -> dict[str, Any] | None:
     allowed = sum(_half_unit(entry["printed"][0]["figure"]) for entry in entries)
     return {"sum": str(total), "printed": combined["value"],
             "agrees": abs(total - Decimal(combined["value"])) <= allowed}
+
+
+# ---- the acceptance test ---------------------------------------------------------------------------------
+
+LIMIT_MIXED = Decimal("0.5")  # insurance liabilities over all liabilities
+LIMIT_PAA = Decimal("0.9")  # of them, under the premium allocation approach
+
+
+def acceptance(g: Grid) -> tuple[list[str], tuple[str, str, dict[str, str]] | None]:
+    """The test of an insurer over its latest balance (spec A): what is missing to answer it, as phrases, and
+    the refusal (code, message, extra) once a limit is failed. A figure in conflict is a missing one."""
+    y = g.years[-1]
+    total = g.v("total_liabilities", y).value
+    owed = figure(g, "insurance_liabilities", y).value
+    paa = _recorded(g, "paa_liabilities", y).value
+    missing = []
+    if total is None or total <= 0:
+        missing.append(f"el total del pasivo de {y}")
+        total = None
+    if owed is None:
+        missing.append(f"los pasivos por contratos de seguro de {y}")
+    elif total is not None and owed > total:
+        missing.append(f"unos pasivos por contratos de seguro de {y} que no superen el total del pasivo")
+        owed = None
+    if paa is None:
+        missing.append(f"los pasivos de {y} medidos por el método de asignación de la prima")
+    elif owed is not None and paa > owed * (1 + TAG_TOLERANCE):
+        missing.append(f"unos pasivos por asignación de la prima de {y} que no superen los pasivos por "
+                       "contratos de seguro")
+        paa = None
+    if owed is not None and total is not None and owed < total * LIMIT_MIXED:
+        return missing, ("kind_refused", f"insurance liabilities are {owed / total:.0%} of all liabilities, "
+                         "under half: a mixed company is not analysed as an insurer",
+                         {"reason": "insurer_mixed"})
+    if owed is not None and owed > 0 and paa is not None and paa < owed * LIMIT_PAA:
+        return missing, ("kind_not_ready", f"{paa / owed:.0%} of the insurance liabilities are under the "
+                         "premium allocation approach, under 90%: life and composite insurers are not "
+                         "analysed", {})
+    return missing, None

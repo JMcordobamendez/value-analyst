@@ -48294,3 +48294,43 @@ old = "if (found.value is None and not others and"
 new = "if (found.value is None and"
 tests = ["tests/test_insurer_equity.py"]
 note = "an owners' equity that differs from the total says there are minorities"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "LIMIT_MIXED = Decimal(\"0.5\")"
+new = "LIMIT_MIXED = Decimal(\"0.2\")"
+tests = ["tests/test_insurer_check.py"]
+note = "under half of insurance liabilities is a mixed company (A)"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "LIMIT_PAA = Decimal(\"0.9\")"
+new = "LIMIT_PAA = Decimal(\"0.4\")"
+tests = ["tests/test_insurer_check.py"]
+note = "under 90 % under the premium allocation approach is not analysed (A)"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "elif total is not None and owed > total:"
+new = "elif False:"
+tests = ["tests/test_insurer_check.py"]
+note = "a liability larger than all the liabilities is not an answer"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "elif owed is not None and paa > owed * (1 + TAG_TOLERANCE):"
+new = "elif False:"
+tests = ["tests/test_insurer_check.py"]
+note = "a part larger than the whole is not an answer"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/cli.py"
+old = "KIND_CHECKS[kinds.INSURER] = _check_insurer"
+new = "assert _check_insurer"
+tests = ["tests/test_insurer_check.py"]
+note = "a pending insurer is asked its check (A)"

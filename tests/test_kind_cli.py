@@ -9,7 +9,7 @@ import pytest
 from esef_support import LEI, fact
 from test_realestate import DEVELOPER_TOO, END, property_company
 
-from valor import kinds, realestate
+from valor import cli, kinds, realestate
 from valor.cli import main
 from valor.store import Store
 
@@ -99,6 +99,7 @@ def test_a_bank_stays_out_of_scope_with_and_without_the_kind(capsys, tmp_path, o
 @pytest.mark.parametrize("kind", ["bank", "insurer"])
 def test_an_open_financial_kind_is_stored_as_a_candidate_and_kept(capsys, tmp_path, monkeypatch, kind):
     monkeypatch.setattr(kinds, "NOT_READY", frozenset())
+    monkeypatch.delitem(cli.KIND_CHECKS, kind, raising=False)  # as a kind with no check of its own
     property_company(tmp_path, owned=5, inventories=0)
     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", kind, "--kind-reason", "p. 12: it lends")
     assert code == 0, out

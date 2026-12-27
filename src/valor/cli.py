@@ -71,6 +71,7 @@ from valor.metrics.blocks import (
     unread_concepts,
 )
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
+from valor.metrics.insurer import acceptance as insurer_acceptance
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, RESTATED_BASIS, Fact, Flag, Source
 from valor.normalise import NormaliseError
 from valor.notecheck import CHECK_FORMAT, check_note, note_hash
@@ -586,6 +587,22 @@ def _analysable(ctx: Context, ref: str) -> Company:
 # What a candidate bank or insurer still has to answer: the plan of each kind puts its check here. It takes
 # the company as ``_analysable`` gives it and says what is missing, in Spanish; nothing missing accepts it.
 KIND_CHECKS: dict[str, Callable[[Context, Company], list[str]]] = {}
+
+
+def _check_insurer(ctx: Context, company: Company) -> list[str]:
+    """The acceptance test of an insurer: what is missing, or its refusal as the error it is."""
+    detail = company.detail or {}
+    g = Grid(_facts(ctx, company), printed=detail.get("printed_measures"), insurance=detail.get("insurance"))
+    if not g.years:
+        return ["las cifras anuales de la empresa"]
+    missing, refusal = insurer_acceptance(g)
+    if refusal is not None:
+        code, message, extra = refusal
+        raise CliError(code, message, **extra)
+    return missing
+
+
+KIND_CHECKS[kinds.INSURER] = _check_insurer
 
 
 def _answered(ctx: Context, company: Company) -> Company:
