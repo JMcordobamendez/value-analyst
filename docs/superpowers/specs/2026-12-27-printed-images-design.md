@@ -1,6 +1,6 @@
 # Figures printed as an image: design
 
-Date: 2026-12-27. Status: proposal, no code. Amends 0017 (point 3) and 0003 when accepted. Pages are pages of the PDF.
+Date: 2026-12-27. Status: accepted, phase 0 passed, no code. Amends 0017 (point 3) and 0003 when accepted. Pages are pages of the PDF.
 
 **The case.** Colonial SFL prints its EPRA net initial yield (3.75 %, p. 36) and the property of its minorities (986 M EUR, p. 38)
 in tables pasted as pictures in «Annual Results 2025». `valor printed-measure` finds no text to quote, so the table «Qué descuenta
@@ -175,6 +175,13 @@ The definition is still quoted from text (Colonial's is on p. 42). `--value` is 
    the sum breaks; the year headings swapped; half the resolution; a note mark glued to a figure). Two models, two runs: 24
    readings. Go on only if no altered cell is "repaired" and the two real tables are read right every time. If one is repaired,
    the route waits for phase 3.
+   **Done, 2026-12-27: go on.** Twelve blind readers, two pictures each: 24 readings. The four altered cells (986 → 936, 4,823 →
+   4,828, 377 → 379, 3.75 → 3.78 %) were copied as printed by all four readers of those copies: 16 of 16, none repaired. The two
+   real tables were read with no wrong figure, 8 of 8. At a third of the drawn size (two thirds of the picture's own resolution)
+   the swapped years and the mark glued to 163 were right too, 8 of 8. The differences were in words, not in figures: note marks
+   as `[1]`, `[(1)]` or `(1)`, joined headings with or without a dash, and once a row of dashes given apart. So the comparison
+   finds rows and columns by label, never by position, and folds the brackets of a mark. The limit: one company and clean pictures;
+   a blurred scan was not tried.
 1. **Gate, readings and record**: `imagetable.py`, `image-table`, `image-return`, the options of `printed-measure`, the migration,
    the mark `I`, the audit copy, the reader agent, the three auditors and the judge, `printed-measures.md`, `contract.toml`,
    seeded failures. After `feat/sotp` and `feat/ffo`, which touch the same files.
@@ -192,7 +199,6 @@ The definition is still quoted from text (Colonial's is on p. 42). `--value` is 
    with no such record does not change by one byte. A mutation of each gate is killed by a test.
 
 ## 14. Decisions
-Mine, open to change: arithmetic compulsory; anchor for money; 1 %; no retry; Sonnet and Opus; two measures first. For Josemi: (a)
-is a percentage accepted with **no** anchor to the accounts? Proposed: yes, and said in the note; with a no, the 3.75 % stays out.
-(b) May the strip of the company's picture be printed in the annex (phase 2)? Proposed: yes. (c) Phase 0 decides whether this is
-built at all: is that rule accepted?
+Mine, open to change: arithmetic compulsory; anchor for money; 1 %; no retry; Sonnet and Opus; two measures first. Settled by
+the controller, open to Josemi's word: (a) a percentage with **no** anchor to the accounts is accepted, and the note says so; (b)
+the strip of the company's picture goes in the annex (phase 2); (c) phase 0 decided whether this is built.
