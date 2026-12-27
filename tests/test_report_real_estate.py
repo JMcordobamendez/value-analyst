@@ -453,9 +453,9 @@ def test_the_table_takes_the_profit_to_the_ffo():
         ("**Por acción (diluida)**", "0,53 P½J"),
         ("Impuesto sobre beneficios que queda dentro (gasto en positivo)", "—"),
         ("EPRA Earnings, según la empresa", "297,2 P½J"),
-        ("El calculado menos el EPRA Earnings", "0,7 · 0,2 % P½J"),
+        ("El calculado menos el EPRA Earnings", "0,7; 0,2 % P½J"),
         ("FFO o resultado recurrente, según la empresa", "326,7 P½J"),
-        ("El calculado menos el de la empresa", "-28,8 · -8,8 % P½J"),
+        ("El calculado menos el de la empresa", "-28,8; -8,8 % P½J"),
         ("Lo que la empresa añade: su cifra menos el EPRA Earnings", "29,5 P½J"),
         ("Precio / FFO, calculado", "22,7x QP½J"),
         ("Reparto / FFO, calculado", "79,2 % P½J")]

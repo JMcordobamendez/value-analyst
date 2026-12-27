@@ -138,8 +138,8 @@ that it adds is `--effect lowers`.
   twice. Nor a write-down of inventories already inside `trading_margin`. With nothing left, `absent`.
 - `financial_value_change`: changes of value of derivatives and other instruments, with the cost of cancelling debt. First, line
   (vi) of the company's EPRA table; only without it, the income statement. Interest collected on derivatives is not a change of
-  value and does not count, whatever line holds it: Colonial 2024 prints 6,073 thousand of it under «Gains/(losses) on derivative
-  financial instruments».
+  value and does not count, whatever line holds it: some companies print it inside «Gains/(losses) on derivative financial
+  instruments», so read the note of that line.
 - `tax_on_adjustments`: the tax tied to what is taken off. First, the lines (iv) and (x) of the company's EPRA table. Only without
   them, the deferred tax of the year in the tax note, plus any tax on sales or on entry into an exempt regime that the note prints.
   Never all the deferred tax in a year with an entry tax: much of it offsets current tax that stays in the profit.
@@ -157,9 +157,9 @@ that it adds is `--effect lowers`.
   refused as a gap. If what was in inventories are not buildings, or none was sold, `--effect absent` with the passage that says
   so. A building bought and sold within one year leaves both closes of inventories at 0 and the engine does not ask: look at the
   income statement and, if there was such a sale, record it.
-- `epra_earnings`: the line **before** the company's own adjustments, which EPRA asks to print. Colonial 2024 titles «EPRA Net
-  Profit» the 193 million that come after them; the right figure is the 188 million of «EPRA Earnings (company-specific
-  pre-adjustments)».
+- `epra_earnings`: the line **before** the company's own adjustments, which EPRA asks to print. Some companies title
+  «EPRA Net Profit» the figure that comes after them: that is not it; the right one is the row of «EPRA Earnings», or the one the
+  table calls «company-specific pre-adjustments».
 - `company_ffo`: the company's own figure, under the names FFO, FFO I or II, recurring net income or «resultado recurrente», the
   one before works, with its definition. AFFO takes off works: it goes in the prose, not here.
 

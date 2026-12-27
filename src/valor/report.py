@@ -906,7 +906,7 @@ def _ffo_pair(label: str, amounts: Sequence[dict[str, Any]], shares: Sequence[di
                 texts.append(figure(amount, "millions", notes))
                 continue
             first = figure(amount, "millions", notes, marked=not has_value(share))
-            texts.append(f"{first}{' ·' if has_value(share) else ';'} {figure(share, 'pct', notes)}")
+            texts.append(f"{first}; {figure(share, 'pct', notes)}")
         return [label, *texts]
 
     return row
