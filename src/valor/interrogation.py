@@ -56,6 +56,8 @@ from typing import Any
 from valor.citations import Source, sources_of, verify
 from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
 from valor.judgements import parse as parse_marker
+from valor.kinds import SPECS
+from valor.kinds import spec as kind_spec
 from valor.labels import label_es
 from valor.pdf import text as pdf_text
 from valor.printed import catalogue, qualifiers_es
@@ -79,9 +81,8 @@ VERDICTS = ("respaldada", "no_respaldada", "disputada")
 MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings",
                    "share_count": "share_counts", "own_cash": "own_cash", "company_kind": "company_kind",
                    "printed_measures": "printed_measures", "group_parts": "group_parts"}
-# The printed measures are asked by group, not one by one: the id of the question is the group's place here,
-# so that removing a figure never moves a turn.
-GROUPS = ("debt", "result", "value")
+# The printed measures are asked by group, not one by one: the id of the question is the group's place in the
+# list of the kind of company (``valor.kinds``), so that removing a figure never moves a turn.
 # A question of these holds what it asked (``mandatory.asked``, written by the engine when the auditor
 # saves its return): a record or a kind not in it was asked of nobody, and needs a question of its own.
 FROZEN = ("company_kind", "printed_measures", "group_parts")
@@ -228,10 +229,15 @@ def squash(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def _ids_of(kind: str, found: list[dict[str, Any]]) -> set[int]:
+def groups_of(run: dict[str, Any]) -> tuple[str, ...]:
+    """The groups the printed measures of this run are asked by: those of the kind of its company."""
+    return tuple(group for group, _ in kind_spec((run.get("kind") or {}).get("kind")).groups)
+
+
+def _ids_of(kind: str, found: list[dict[str, Any]], groups: tuple[str, ...]) -> set[int]:
     """The numbers of the questions the run asks of a kind."""
     if kind == "printed_measures":
-        return {GROUPS.index(item["group"]) + 1 for item in found}
+        return {groups.index(item["group"]) + 1 for item in found}
     if kind == "group_parts":
         return set(NUMBERS[kind]) if found else set()
     return {item["id"] for item in found}
@@ -241,9 +247,9 @@ def mandatory_items(run: dict[str, Any]) -> list[tuple[str, int]]:
     """The judgements of the run that each need their question, in the order they are dealt to the
     auditors: the overrides, the readings, the share counts, the own cash and the kind of company, each by id,
     then the groups that hold a printed measure and, if it has parts of a sum, their three questions."""
-    found = judgements_of(run)
+    found, groups = judgements_of(run), groups_of(run)
     return [(kind, ident) for kind, key in MANDATORY_KINDS.items()
-            for ident in sorted(_ids_of(kind, found[key]))]
+            for ident in sorted(_ids_of(kind, found[key], groups))]
 
 
 def _listed(entry: dict[str, Any]) -> str:
@@ -282,12 +288,13 @@ def asked_about(run: dict[str, Any], kind: str, ident: int) -> dict[str, Any] | 
         records = sorted(found, key=lambda e: e["id"])
         return ({"asked": [e["id"] for e in records], "listed": [_listed_part(e) for e in records]}
                 if records and ident in NUMBERS[kind] else None)
-    records = _of_group(found, ident)
+    records = _of_group(found, ident, groups_of(run))
     return {"asked": [e["id"] for e in records], "listed": [_listed(e) for e in records]} if records else None
 
 
-def _of_group(records: list[dict[str, Any]], ident: int) -> list[dict[str, Any]]:
-    return sorted((e for e in records if GROUPS.index(e["group"]) + 1 == ident), key=lambda e: e["id"])
+def _of_group(records: list[dict[str, Any]], ident: int,
+              groups: tuple[str, ...]) -> list[dict[str, Any]]:
+    return sorted((e for e in records if groups.index(e["group"]) + 1 == ident), key=lambda e: e["id"])
 
 
 def _whose(entry: dict[str, Any]) -> str:
@@ -447,7 +454,7 @@ def _not_asked(run: dict[str, Any], item: tuple[str, int], questions: list[dict[
         return [Problem("company_kind_not_asked", where,
                         f"no auditor was asked about the kind the run says ({now['kind']}, "
                         f"{now['also']}): {way}")]
-    records = found if kind == "group_parts" else _of_group(found, ident)
+    records = found if kind == "group_parts" else _of_group(found, ident, groups_of(run))
     code, noun = (("group_part_not_asked", "part") if kind == "group_parts"
                   else ("printed_measure_not_asked", "printed measure"))
     seen = {i for q in questions for i in q["mandatory"]["asked"]}
@@ -916,7 +923,7 @@ ABOUT = {"override": ("{line_of}", "{from} a {to}"),
          "basis_reading": ("{event_name}", "desde el ejercicio {first_fiscal_year}"),
          "share_count": ("a fecha {as_of}",), "own_cash": ("ejercicio {fiscal_year}",)}
 SHOWN_EVENT = {"asc606": "ASC 606", "ifrs15": "NIIF 15", "ifrs9": "NIIF 9"}
-SHOWN_GROUP = {"debt": "deuda", "result": "resultado", "value": "valor"}
+SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown in spec.groups}
 REMOVE_COMMAND = {"override": "valor override remove", "basis_reading": "valor basis-reading remove",
                   "share_count": "valor share-count remove", "own_cash": "valor own-cash <company> remove",
                   "company_kind": "valor fetch <company> --kind auto",
@@ -1043,7 +1050,7 @@ def _about(item: dict[str, Any], run: dict[str, Any]) -> str:
     kind, ident = item["kind"], item["id"]
     words = [SHOWN_KIND[kind]]
     if kind == "printed_measures":  # its id is a group, not a record
-        words.append(SHOWN_GROUP[GROUPS[ident - 1]])
+        words.append(SHOWN_GROUP[groups_of(run)[ident - 1]])
     elif kind in ABOUT:
         entry = dict(next((e for e in judgements_of(run)[MANDATORY_KINDS[kind]] if e.get("id") == ident), {}))
         if entry.get("event") in SHOWN_EVENT:
