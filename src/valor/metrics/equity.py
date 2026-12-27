@@ -24,6 +24,7 @@ HYBRID_COUPON_GAP = "hybrid_coupon_not_answered"
 SHARES_GAP = "shares_outstanding_not_answered"
 DIVIDENDS_GAP = "dividends_paid_not_answered"
 MINORITIES_GAP = "minorities_not_tagged"
+MINORITIES_PROFIT_GAP = "minorities_profit_not_tagged"
 INTANGIBLES_GAP = "intangibles_not_read"
 CONFLICT_GAP = "intangibles_conflict"
 DISPUTED_GAP = "intangibles_total_disputed"
@@ -51,7 +52,7 @@ def grid_raw(detail: Mapping[str, Any] | None) -> dict[str, dict[str, str]]:
     """The raw signs a ``Grid`` is given from the detail of a company: those of its property and the tagged
     total of its intangibles."""
     out: dict[str, dict[str, str]] = {}
-    for key in ("real_estate", "intangibles_total"):
+    for key in ("real_estate", "intangibles_total", "bank"):
         for year, figures in (detail or {}).get(key, {}).items():
             out.setdefault(year, {}).update(figures)
     return out
@@ -109,10 +110,18 @@ def price_tbv(g: Grid, y: int, m: mk.Market) -> Val:
 
 
 def owners_profit(g: Grid, y: int) -> Val:
-    """The profit of the owners of the parent: the tag, or the profit less the minorities' part."""
+    """The profit of the owners of the parent: the tag, or the profit less the minorities' part. With
+    minorities in the balance and their part of the profit untagged it is a gap: the whole profit over the
+    owners' equity alone would be a ratio of two perimeters."""
     tagged = g.v("net_profit_attrib", y)
     if tagged.reason != NOT_TAGGED:
         return tagged
+    if g.v("minorities_pl", y).reason == NOT_TAGGED:
+        held = g.v("minorities_bs", y)
+        none = held.value == 0 or (held.reason == NOT_TAGGED
+                                   and owners_equity(g, y).reason != MINORITIES_GAP)
+        if not none:
+            return missing(f"net_profit_attrib@{y}", MINORITIES_PROFIT_GAP)
     return calc(f"net_profit_attrib@{y}", lambda profit, minorities: profit - minorities,
                 g.v("net_profit", y), g.opt("minorities_pl", y))
 

@@ -470,6 +470,29 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'first_year_of_standard': (
         'primer año de una norma contable nueva: no hay saldo de apertura comparable'
     ),
+    'customer_loans_not_answered': (
+        'falta anotar los préstamos a clientes de ese cierre, netos y sin bonos'
+    ),
+    'bank_tag_missing:deposits': (
+        'el informe no etiqueta los depósitos de clientes y no hay forma de copiarlos a mano'
+    ),
+    'bank_tag_conflict:held_for_sale': (
+        'el informe etiqueta dos cifras distintas de los activos en venta: no se sabe lo que pesan'
+    ),
+    'bank_tag_conflict:discontinued': (
+        'el informe etiqueta dos cifras distintas del resultado de las actividades interrumpidas'
+    ),
+    'minorities_profit_not_tagged': (
+        'el balance muestra socios minoritarios y el informe no etiqueta su parte del resultado: no se '
+        'toma como cero'
+    ),
+    'bank_tag_missing:': 'el informe no etiqueta esta cifra y no está anotada',
+    'bank_tag_conflict:': 'el informe etiqueta dos cifras distintas y no se usa ninguna',
+    'bank_tag_sign:': 'el informe etiqueta esta cifra con el signo contrario al esperado y no se usa',
+    'bank_business_for_sale': (
+        'hay un negocio en venta o interrumpido: la renta del que sigue no se pone sobre saldos que lo '
+        'incluyen'
+    ),
 }
 
 def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():

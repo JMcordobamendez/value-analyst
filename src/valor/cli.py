@@ -60,6 +60,7 @@ from valor.interrogation import (
 from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, legend_entries, mark
+from valor.metrics import equity
 from valor.metrics import parts as parts_metrics
 from valor.metrics.blocks import (
     GENERAL_MEASURES,
@@ -1268,7 +1269,7 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
     except PrintedMeasureError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
-    g = Grid(_facts(ctx, company), raw=detail.get("real_estate"))
+    g = Grid(_facts(ctx, company), raw=equity.grid_raw(detail))
     checks = cross_checks(created.as_entry(), g)
     warnings = entry_warnings(created, printed_measures_for(ctx.store, company.company_id), g)
     _emit({**created.as_entry(), **report, **({"checks": checks} if checks else {}),

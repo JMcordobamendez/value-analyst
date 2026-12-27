@@ -22,6 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from valor import banktags
 from valor.calc import Grid
 from valor.calc import signed as signed  # its callers import it from here
 from valor.documents import normalise_for_match
@@ -321,6 +322,10 @@ def unquantified_places(entry: Mapping[str, Any]) -> frozenset[str]:
 CHECK_TOLERANCE = Decimal("0.005")
 LEASE_TAG_TOLERANCE = Decimal("0.01")
 FAIR_VALUE_TAG = "ifrs-full:GainsLossesOnFairValueAdjustmentInvestmentProperty"
+# the measures of a bank that stand in for a tag of ``banktags.TAGS``
+REPLACES_TAG = {"customer_loans": "loans", "net_interest_income": "net_interest_income",
+                "gross_income": "gross_income", "loan_impairment": "loan_impairment",
+                "insurance_liabilities": "insurance_liabilities"}
 
 
 def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
@@ -344,6 +349,21 @@ def cross_checks(entry: Mapping[str, Any], g: Grid) -> list[str]:
     if entry["measure"] == "dividends_paid" and (paid := g.v("dividends_paid", year).value) is not None:
         if abs(signed(entry) + paid) > abs(paid) * CHECK_TOLERANCE:  # the tag is negative: cash out
             found.append("dividends_paid_differ_from_tag")
+    if key := REPLACES_TAG.get(entry["measure"]):
+        figures = g.raw.get(year, {})
+        tags = [Decimal(value) for concept in banktags.TAGS[key]
+                if (value := figures.get(concept)) not in (None, banktags.CONFLICT)]
+        if tags and all(abs(signed(entry) - tag) > abs(tag) * CHECK_TOLERANCE for tag in tags):
+            found.append("record_differs_from_tag")
+    if entry["measure"] == "operating_costs":  # it stands in for two tags added up
+        figures = g.raw.get(year, {})
+        # each as the formula reads it: the first concept there is, and in conflict it is no figure
+        read = [next((figures[c] for c in banktags.TAGS[key] if c in figures), banktags.CONFLICT)
+                for key in ("administrative_expense", "depreciation")]
+        if banktags.CONFLICT not in read:
+            total = sum(Decimal(value) for value in read)
+            if abs(signed(entry) - total) > abs(total) * CHECK_TOLERANCE:
+                found.append("record_differs_from_tag")
     return found
 
 

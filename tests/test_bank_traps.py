@@ -1,0 +1,221 @@
+"""The traps of the spec's acceptance that the three banks do not spring by themselves. In each the right
+answer is a gap or a note, never a zero."""
+
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+import pytest
+from bank_support import BANK, bank_grid, lines, record, records, tagged
+from metric_support import C, facts_of
+from realestate_support import printed
+
+from valor.banktags import HELD_FOR_SALE
+from valor.calc import Grid
+from valor.metrics import bank, equity
+from valor.printed import cross_checks
+from valor.reasons import cell_sentence, explain
+
+PERIMETER_2025 = {"id": "perimeter", "first_fiscal_year": 2025, "lines": [], "cut": True, "every_total": True,
+                  "evidence": "basis reading 1"}
+
+
+def without(*names):
+    return bank_grid(entries=records(without=names))
+
+
+@pytest.mark.parametrize(("name", "gap"), [
+    ("hybrid_capital", "hybrid_capital_not_answered"), ("hybrid_coupon", "hybrid_coupon_not_answered")])
+def test_principal_and_coupon_unanswered_are_two_gaps(name, gap):
+    got = bank.rote(without((name, 2025)), 2025)
+    assert got.value is None and gap in got.reason, got
+
+
+def test_a_dividend_tag_never_stands_in_for_the_record():
+    g = without(("dividends_paid", 2025))
+    for name in ("payout", "tbv_growth_with_dividends"):
+        got = bank.SERIES[name](g, 2025)
+        assert got.value is None and "dividends_paid_not_answered" in got.reason, got
+
+
+def test_minorities_are_not_the_owners_equity():
+    plain = bank.tangible_equity(bank_grid(), 2025).value
+    held = bank_grid(chart_lines=lines(minorities_bs=[C(None), C(0), D(1_000_000_000)]))
+    assert bank.tangible_equity(held, 2025).value == plain - D(1_000_000_000)
+
+
+def test_a_tangible_book_under_zero_gives_no_return_and_no_leverage():
+    g = bank_grid(chart_lines=lines(other_intangibles=[D(10**13)] * 3))
+    for name in ("tangible_equity", "rote", "asset_leverage"):
+        got = bank.SERIES[name](g, 2025)
+        assert got.value is None and "denominator<=0:tangible_equity" in got.reason, (name, got)
+
+
+def test_a_year_of_loss_is_a_negative_return_and_no_payout():
+    values = [C(None), D(952_971_000), D(-1_000_000_000)]
+    g = bank_grid(chart_lines=lines(net_profit_attrib=values))
+    assert bank.rote(g, 2025).value < 0
+    assert bank.payout(g, 2025).value is None
+
+
+@pytest.mark.parametrize("name", ["rote", "return_on_assets", "asset_leverage", "net_interest_on_assets",
+                                  "cost_of_risk"])
+def test_no_average_across_a_merger(name):
+    g = bank_grid(events=[PERIMETER_2025])
+    got = bank.SERIES[name](g, 2025)
+    assert got.value is None and "accounting_break_perimeter:2025" in got.reason, got
+
+
+def test_the_figures_per_share_stay_across_a_merger():
+    g = bank_grid(events=[PERIMETER_2025])
+    assert bank.tbv_growth_with_dividends(g, 2025).value is not None
+
+
+@pytest.mark.parametrize("change", [
+    {"id": "restated_basis", "first_fiscal_year": 2025, "lines": ["total_equity"]},
+    {"id": "ifrs17", "first_fiscal_year": 2025, "lines": ["total_equity"], "cut": True}])
+def test_no_growth_of_the_book_across_a_restatement_of_the_equity(change):
+    got = bank.tbv_growth_with_dividends(bank_grid(events=[change]), 2025)
+    assert got.value is None and got.reason.endswith(":2025"), got
+
+
+def test_gross_income_is_never_read_from_revenue():
+    raw = tagged()
+    for year in raw.values():
+        if "GrossProfit" in year:
+            year["Revenue"] = year.pop("GrossProfit")
+    got = bank.losses_over_margin(bank_grid(raw=raw), 2025)
+    assert got.value is None and "measure_not_recorded:gross_income" in got.reason, got
+
+
+def test_a_figure_the_record_gives_replaces_the_tag():
+    g = bank_grid(entries=[*records(), record("gross_income", 2025, thousands=4_000_000)])
+    assert bank.figure(g, "gross_income", 2025).value == D(4_000_000_000)
+    assert bank.losses_over_margin(g, 2025).value < bank.losses_over_margin(bank_grid(), 2025).value
+
+
+@pytest.mark.parametrize(("thousands", "said"), [(2_237_092, False), (2_240_000, False), (2_100_000, True)])
+def test_a_record_that_differs_from_its_tag_says_so(thousands, said):
+    entry = record("net_interest_income", 2025, thousands=thousands)
+    assert ("record_differs_from_tag" in cross_checks(entry, bank_grid())) is said
+
+
+def test_a_record_with_no_tag_or_with_a_tag_in_conflict_is_compared_with_nothing():
+    entry = record("net_interest_income", 2025, thousands=1)
+    for tags in ({}, {"InterestRevenueExpense": "conflict"}):
+        assert cross_checks(entry, Grid([], raw={"2025": tags})) == [], tags
+
+
+def test_the_formula_with_the_perpetual_bonds_inside_equity():
+    """FinecoBank 2024 and 2025, thousands (Accounts and Reports 2025): equity and intangibles p. 15, the
+    AT1 bonds p. 69, the profit p. 18, the coupon net of tax p. 70. It is refused as a bank (it lives on
+    fees); the formula is tested on its figures all the same."""
+    chart = {"total_equity": (2_389_312, 2_553_324), "goodwill": (89_602, 89_602),
+             "other_intangibles": (35_242, 34_014), "net_profit_attrib": (652_285, 647_041)}
+    entries = [*(record("hybrid_capital", year, thousands=500_000) for year in (2024, 2025)),
+               record("hybrid_coupon", 2025, thousands=27_200)]
+    g = Grid(facts_of({name: [D(v) * 1000 for v in values] for name, values in chart.items()},
+                      years=[2024, 2025]), kind=BANK, printed=printed(*entries))
+    assert bank.tangible_equity(g, 2025).value == D(1_929_708_000)
+    assert bank.rote(g, 2025).value.quantize(D("0.001")) == D("0.336")
+
+
+@pytest.mark.parametrize(("thousands", "said"), [(356_272, True), (592_239, False)])
+def test_in_the_italian_format_the_tagged_costs_are_not_the_costs(thousands, said):
+    """FinecoBank 2025: the tagged administrative costs (564,496, p. 285) hold the taxes it recovers from
+    its clients, so with the depreciation they make 592,239; the reclassified statement prints 356,272
+    (p. 18). The record replaces the tags and says that it differs."""
+    raw = {"2025": {"AdministrativeExpense": "564496000",
+                    "DepreciationAndAmortisationExpense": "27743000"}}
+    entry = record("operating_costs", 2025, thousands=thousands)
+    g = bank_grid(entries=[entry], raw=raw)
+    assert bank.operating_costs(g, 2025).value == D(thousands) * 1000
+    assert bank.operating_costs(bank_grid(entries=[], raw=raw), 2025).value == D(592_239_000)
+    assert ("record_differs_from_tag" in cross_checks(entry, g)) is said
+
+
+def test_own_funds_are_not_the_owners_equity():
+    """CaixaBank, millions (tagged notes of 2025): equity 38,526, of which 16 of the minorities; the
+    «fondos propios», 38,962, leave out the other comprehensive income, and are what some tag as the owners'
+    equity."""
+    chart = {"total_equity": [C(38_526)], "minorities_bs": [C(16)], "equity_attrib": [C(38_962)]}
+    g = Grid(facts_of(chart, years=[2025]), kind=BANK)
+    assert equity.owners_equity(g, 2025).value == D(38_510)
+    del chart["minorities_bs"]
+    g = Grid(facts_of(chart, years=[2025]), kind=BANK)
+    assert equity.owners_equity(g, 2025).reason == equity.MINORITIES_GAP
+
+
+@pytest.mark.parametrize("concept", ["AdministrativeExpense", "DepreciationAndAmortisationExpense"])
+def test_a_tagged_cost_below_zero_is_a_gap_not_a_wider_margin(concept):
+    """Some file their expenses with a minus: added up as they come, the margin before losses would grow."""
+    g = bank_grid(raw=tagged(**{concept: (None, 90_000, -90_000)}))
+    got = bank.operating_costs(g, 2025)
+    assert got.value is None and got.reason.startswith("bank_tag_sign:"), got
+    assert "bank_tag_sign" in bank.losses_over_margin(g, 2025).reason
+    assert bank.operating_costs(g, 2024).value is not None
+
+
+def test_no_return_when_the_profit_would_hold_the_minorities_and_the_equity_would_not():
+    """No tag of the owners' profit nor of the minorities' share of it, and minorities in the balance."""
+    chart = lines(net_profit_attrib=[C(None)] * 3, net_profit=[C(None), D(10**9), D(10**9)],
+                  minorities_bs=[C(None), D(10**8), D(10**8)])
+    g = bank_grid(chart_lines=chart)
+    for name in ("rote", "return_on_assets", "payout"):
+        got = bank.SERIES[name](g, 2025)
+        assert got.value is None and "minorities_profit_not_tagged" in got.reason, (name, got)
+
+
+def test_without_minorities_the_whole_profit_is_the_owners():
+    chart = lines(net_profit_attrib=[C(None)] * 3, net_profit=[C(None), D(10**9), D(10**9)],
+                  minorities_bs=[C(None), C(0), C(0)])
+    assert bank.rote(bank_grid(chart_lines=chart), 2025).value is not None
+
+
+@pytest.mark.parametrize(("raw", "name", "word"), [
+    (tagged(**{HELD_FOR_SALE: (None, None, "conflict")}), "cost_of_risk", "en venta"),
+    (tagged(ProfitLossFromDiscontinuedOperations=(None, None, "conflict")), "cost_of_risk", "interrumpid"),
+    (tagged(DepositsFromCustomers=(None, None, None)), "loans_to_deposits", "Depósitos"),
+    (tagged(DepositsFromCustomers=(None, "conflict", "conflict")), "loans_to_deposits", "Depósitos")])
+def test_a_gap_says_which_figure_is_missing(raw, name, word):
+    said = cell_sentence(bank.SERIES[name](bank_grid(raw=raw), 2025).reason)
+    assert word in said and "anotada" not in said, said
+
+
+def test_ifrs9_in_the_middle_of_a_series_leaves_one_year_without_a_mean():
+    years = [2017, 2018, 2019]
+    chart = {"total_assets": [D(1000)] * 3}
+    entries = [record(measure, year, thousands=1) for year in years
+               for measure in ("customer_loans", "loan_impairment")]
+    g = Grid(facts_of(chart, years=years), kind=BANK, printed=printed(*entries))
+    assert "first_year_of_standard:2018" in bank.cost_of_risk(g, 2018).reason
+    assert bank.cost_of_risk(g, 2019).value == D(1)
+
+
+def test_an_average_with_a_year_of_assets_missing_is_no_average():
+    g = bank_grid(chart_lines=lines(total_assets=[D(10**11), C(None), D(10**11)]))
+    for name in ("return_on_assets", "asset_leverage", "net_interest_on_assets"):
+        got = bank.SERIES[name](g, 2025)
+        assert got.value is None and "total_assets@2024" in got.reason, (name, got)
+
+
+def test_a_year_of_loss_is_negative_on_the_assets_and_costs_over_the_margin_give_no_ratio():
+    values = [C(None), D(952_971_000), D(-1_000_000_000)]
+    g = bank_grid(chart_lines=lines(net_profit_attrib=values),
+                  raw=tagged(AdministrativeExpense=(None, 966_269, 4_000_000)))
+    assert bank.return_on_assets(g, 2025).value < 0
+    assert bank.losses_over_margin(g, 2025).reason == "denominator<=0:margin_before_losses"
+
+
+def test_costs_are_compared_with_no_other_tag_when_the_first_one_is_in_conflict():
+    raw = {"2025": {"AdministrativeExpense": "5000", "DepreciationAndAmortisationExpense": "conflict",
+                    "AmortisationExpense": "10"}}
+    entry = record("operating_costs", 2025, thousands=1)
+    assert cross_checks(entry, Grid([], raw=raw)) == []
+
+
+def test_nobody_is_told_to_record_the_deposits():
+    """No measure records them: the long sentence of the gap says there is no way to copy them by hand."""
+    said = explain(bank.loans_to_deposits(bank_grid(raw=tagged(DepositsFromCustomers=(None, None, None))),
+                                          2025).reason.partition("(")[2])
+    assert "depósitos" in said and "no hay forma de copiarlos" in said, said
