@@ -20,7 +20,8 @@ from valor.pagequote import RUN, _run_values, fold
 
 UNREADABLE = "?"
 # the ways a table prints no figure
-BLANK = {"", "-", "--", "na", "n/a", "n.a.", "n.a", "nm", "n.m.", "n.m"}
+BLANK = {"", "-", "--", "na", "n/a", "n.a.", "n.a", "nm", "n.m.", "n.m", "n.d.", "n.d", "n.s.", "n.s", "x",
+         "*", "-%"}
 # a note mark after a name or a figure: [1], [(1)], (1), a superscript digit, an asterisk or a dagger
 _SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 NAME_MARK = re.compile(r"\s*(?:\[\(?(\d{1,2})\)?\]|\((\d{1,2})\)|([⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2})|(\*{1,3}|[†‡]))$")
@@ -111,8 +112,7 @@ def parse_reading(data: object) -> Reading:
             raise ImageError("image_reading_invalid", "a row has a label and cells")
         cells = tuple(_text(c, "a cell") for c in _list(row["cells"], "cells", 30))
         if len(cells) != len(columns):
-            raise ImageError("image_reading_invalid",
-                             f"row {row['label']!r} has {len(cells)} cells for {len(columns)} columns")
+            raise ImageError("image_reading_invalid", "a row has not one cell for each column")
         rows.append(Row(_text(row["label"], "a row label"), cells))
     return Reading(_text(data["title"], "title"), _text(data["unit_text"], "unit_text"), columns, tuple(rows),
                    tuple(_text(n, "a note") for n in _list(data["notes"], "notes", 40)))
@@ -164,7 +164,7 @@ def split_cell(text: str) -> tuple[str, str | None]:
 
 def figure(text: str) -> Figure:
     said, _ = split_cell(text)
-    if said.casefold() in BLANK:
+    if said.replace(" ", "").casefold() in BLANK:
         return Figure(said, None, False, False, True)
     body = said.strip(CURRENCY).strip()
     negative = percent = False
@@ -202,10 +202,16 @@ def _named(printed: str, typed: str) -> bool:
     return name == want and want_mark in (None, mark)
 
 
+def index_of(names: Sequence[str], name: str) -> int | None:
+    """Which of ``names`` is ``name``, note mark included (``_named``): None if none, and
+    ``image_cell_ambiguous`` if two. The one way a typed name is found."""
+    return _only([n for n, x in enumerate(names) if _named(x, name)], name)
+
+
 def place(reading: Reading, row: str, column: str) -> tuple[int, int] | None:
     """Where the cell of these names is, or None. A note mark that is typed must be the one printed."""
-    r = _only([n for n, x in enumerate(reading.rows) if _named(x.label, row)], row)
-    c = _only([n for n, x in enumerate(reading.columns) if _named(x, column)], column)
+    r = index_of([x.label for x in reading.rows], row)
+    c = index_of(reading.columns, column)
     return None if r is None or c is None else (r, c)
 
 
@@ -252,9 +258,63 @@ def _differ(what: str) -> ImageError:
                       "recorded")
 
 
-def compare(a: Reading, b: Reading, cells: Sequence[tuple[str, str]]) -> None:
-    """``image_readings_differ`` unless both readings have every cell, the same, under the same title and
-    unit and with a decimal mark that serves both: no third vote."""
+# what a heading says that changes what its figures are: dates, currency, scale, and of what they are
+MONTH_NAMES = (("january", "jan", "enero", "ene"), ("february", "feb", "febrero"), ("march", "mar", "marzo"),
+               ("april", "apr", "abril", "abr"), ("may", "mayo"), ("june", "jun", "junio"),
+               ("july", "jul", "julio"), ("august", "aug", "agosto", "ago"),
+               ("september", "sep", "sept", "septiembre"), ("october", "oct", "octubre"),
+               ("november", "nov", "noviembre"), ("december", "dec", "diciembre", "dic"))
+FACT_WORDS = {
+    **{name: f"month {n}" for n, names in enumerate(MONTH_NAMES, 1) for name in names},
+    **{word: code for code, words in {
+        "EUR": "eur euro euros", "USD": "usd dollar dollars dólar dólares",
+        "GBP": "gbp pound pounds sterling",
+        "CHF": "chf franc francs", "JPY": "jpy yen", "SEK": "sek krona kronor", "NOK": "nok krone kroner",
+        "DKK": "dkk", "PLN": "pln zloty", "pence": "pence p",
+        "thousand": "thousand thousands miles k", "million": "million millions millón millones mn m",
+        "billion": "billion billions bn", "area": "sqm sqft", "share": "pershare",
+    }.items() for word in words.split()}}
+CODES = "eur|usd|gbp|chf|jpy|sek|nok|dkk|pln"
+SPELLINGS = (  # written so before the words are taken one by one
+    (r"miles de millones", " bn "),
+    (r"\b(?:sq\.? ?m|m2|square met(?:re|er)s?|metros cuadrados)(?![a-z0-9])", " sqm "),
+    (r"\bsq\.? ?f(?:ee)?t\b", " sqft "),
+    (r"\b(?:per share|por acción)\b", " pershare "),
+    (r"(us|hk|nz|au|ca|sg|a|c|s)\$", r" \1dollar "),
+    (r"\$", " usd "), (r"€", " eur "), (r"£", " gbp "), (r"¥", " jpy "),
+    (rf"\b(k|t|mn|m|bn)({CODES})\b", r" \1 \2 "),
+    (rf"\b({CODES})(k|mn|m|bn|000)\b", r" \1 \2 "),
+    (r"['’]000s?\b|\b000s\b|(?<![\d.,])000\b", " thousand "),
+    (r"\bt(?= +eur\b)", " thousand "),
+)
+NOTE_CALL = re.compile(r"\(\d{1,2}\)|\[\d{1,2}\]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?![a-z0-9])")
+
+
+def heading_facts(text: str) -> tuple[set[str], set[str]]:
+    """What a title and a unit say: the facts that must agree (numbers of years and dates, months, currency,
+    scale, ``%``, areas, per share) and the other words."""
+    said = text.casefold()
+    said = re.sub(r"(?<![a-z])m²", " sqm ", said)
+    said = unicodedata.normalize("NFKC", NOTE_CALL.sub(" ", said))
+    for pattern, spelled in SPELLINGS:
+        said = re.sub(pattern, spelled, said)
+    facts, words = set(), set()
+    for token in re.findall(r"[%‰]|\d+(?:[.,]\d+)*|[^\W\d_]+", said):
+        if token[0].isdigit() or token in "%‰":
+            facts.add(token)
+        elif token in FACT_WORDS:
+            facts.add(FACT_WORDS[token])
+        elif token.endswith("dollar"):
+            facts.add(token)
+        else:
+            words.add(token)
+    return facts, words
+
+
+def compare(a: Reading, b: Reading, cells: Sequence[tuple[str, str]]) -> list[str]:
+    """``image_readings_differ`` unless both readings have every cell, the same, with the same dates,
+    currency and scale over the table and with a decimal mark that serves both: no third vote. Returns the
+    other words of title and unit that only one reading has, for the record to show."""
     for row, column in cells:
         one, two = _seen(a, row, column), _seen(b, row, column)
         if one is None and two is None:
@@ -264,9 +324,11 @@ def compare(a: Reading, b: Reading, cells: Sequence[tuple[str, str]]) -> None:
         if not (_blank_is_thousands(a, row, column) and _blank_is_thousands(b, row, column)):
             raise ImageError("image_cell_ambiguous", f"the cell {row!r} | {column!r} has a blank that may "
                              "part thousands or two columns")
-    for what, one, two in (("title", a.title, b.title), ("unit", a.unit_text, b.unit_text)):
-        if fold_name(one) != fold_name(two) or UNREADABLE in one + two:
-            raise _differ(what)
+    one, two = (f"{x.title} \n {x.unit_text}" for x in (a, b))
+    (facts, words), (others_facts, others_words) = heading_facts(one), heading_facts(two)
+    if facts != others_facts or UNREADABLE in one + two:
+        raise _differ("dates, currency or scale in the title and the unit")
     marks, others = table_marks(a), table_marks(b)
     if marks != others and not set(marks) & set(others):
         raise _differ("decimal mark")
+    return sorted(words ^ others_words)

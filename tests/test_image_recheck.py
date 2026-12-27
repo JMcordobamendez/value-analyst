@@ -75,7 +75,7 @@ def test_one_reader_twice_is_no_longer_two_readers(recorded):
 
 @pytest.mark.parametrize("key, value", [
     ("equations", ["11.392 + 387 − 986 = 10.794"]), ("range", ["986", "986"]), ("left_out", ["Combined"]),
-    ("decimal", ","), ("notes", ["A note nobody printed"])])
+    ("decimal", ","), ("notes", ["A note nobody printed"]), ("heading_differs", ["pro", "forma"])])
 def test_what_the_note_says_of_the_check_is_what_the_check_says(recorded, key, value):
     entry = recorded[2]
     entry["image"] = {**entry["image"], key: value}

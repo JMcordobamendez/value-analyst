@@ -74,7 +74,7 @@ modules = ["printed.py", "imagemeasure.py", "imagecheck.py", "imageread.py", "im
 [commands.image-table]
 reads = ["page", "pictures", "pictures.refused", "folder", "png_sha256"]
 errors = ["usage", "image_not_found", "image_has_text", "image_size_out_of_range", "image_in_pieces",
-          "image_off_page", "image_folder_unusable", "pdf_unreadable", "page_out_of_range"]
+          "image_off_page", "image_covered", "image_folder_unusable", "pdf_unreadable", "page_out_of_range"]
 modules = ["imagetable.py", "pdf/text.py"]
 
 [commands.image-return]

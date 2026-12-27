@@ -1,7 +1,8 @@
 """What a blind reader answered of a picture (spec, printed images §3), saved as it came beside the picture
-it was given. The session writes no return. A picture is read once by each model: the data folder
-remembers it, by the pixels of the cut and by the picture the document holds, so no other folder, no other
-placing of it and no file deleted gives a second try."""
+it was given. The session writes no return. A picture is read once by each model (a slip of form is sent
+back once): the data folder remembers it, by the pixels of the cut and by the picture the document holds,
+so no other folder, no
+other placing of it and no file deleted gives a second try."""
 
 from __future__ import annotations
 
@@ -29,42 +30,60 @@ def _used(folder: Path) -> ImageError:
 
 
 def save_return(folder: Path, data: bytes, model: str, data_dir: Path) -> dict[str, Any]:
-    """What a reader answered, in its own folder, as it came. What is no JSON at all may be sent again;
-    anything that is read, kept or refused, was the try."""
+    """What a reader answered, in its own folder, as it came. A slip of form (no JSON, not the shape of a
+    return) goes back to the same reader, from the same folder, once; a second one spends the try. The
+    reason is in fixed words: it never carries anything that was read."""
     if model not in MODELS:
         raise ImageError("usage", f"--model is one of {', '.join(MODELS)}, not {model!r}")
     record = cut_of(folder, data_dir)
     tries = tries_of(data_dir, record, model)
     if any(t.exists() for t in tries):
         raise _used(folder)
+    slips = [t.parent / f"{t.stem}.form.json" for t in tries]
+    slipped = [s for s in slips if s.exists()]
+    for slip in slipped:  # the second answer is of the same reader: of the folder that slipped
+        try:
+            same = json.loads(slip.read_text(encoding="utf-8"))["folder"] == record["folder"]
+        except (OSError, ValueError, KeyError, TypeError):
+            same = False
+        if not same:
+            raise _used(folder)
+    reason = None
     try:
         text = data.decode("utf-8")
         json.loads(text)
-    except (ValueError, RecursionError) as exc:  # a UnicodeDecodeError is a ValueError
-        raise ImageError("image_reading_invalid", f"the return is not JSON: {exc}") from None
-    refused = None
-    try:
-        answer = json.loads(text, object_pairs_hook=_once)
-        json.dumps(answer, ensure_ascii=False).encode("utf-8")  # half a character cannot be kept as it came
-        reading = imageread.parse_reading(answer)
-    except ImageError as exc:
-        refused = exc
-    except ValueError as exc:
-        refused = ImageError("image_reading_invalid", f"the return cannot be kept as it came: {exc}")
-    if refused is None:
+    except (ValueError, RecursionError):  # a UnicodeDecodeError is a ValueError
+        reason = "the return is not JSON"
+    if reason is None:
+        try:
+            answer = json.loads(text, object_pairs_hook=_once)
+            json.dumps(answer, ensure_ascii=False).encode("utf-8")  # half a character cannot be kept
+            reading = imageread.parse_reading(answer)
+        except ImageError as exc:
+            reason = str(exc)  # ``parse_reading`` words each one the same whatever it was given
+        except UnicodeError:
+            reason = "the return holds half a character"
+        except ValueError:
+            reason = "a key is given twice"
+    if reason is None:
         saved = json.dumps({"model": model, "png_sha256": record["png_sha256"], "reading": answer},
                            ensure_ascii=False, indent=1) + "\n"
         returned = hashlib.sha256(saved.encode("utf-8")).hexdigest()
         outcome = {"folder": record["folder"], "returned_sha256": returned}
     else:
-        outcome = {"folder": record["folder"], "refused": str(refused)}
+        outcome = {"folder": record["folder"], "refused": reason}
+    first_slip = reason is not None and not slipped
     try:
-        for marker in tries:  # "x": of two commands that run together, one takes the try
+        for marker in slips if first_slip else tries:  # "x": of two that run together, one takes it
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("x", encoding="utf-8") as handle:
                 json.dump(outcome, handle)
-        if refused is not None:
-            raise refused
+        if first_slip:
+            raise ImageError("image_reading_invalid",
+                             f"{reason}: the same reader may send it once more, from the same folder")
+        if reason is not None:
+            raise ImageError("image_reading_invalid", f"{reason}: it was the second time, and this picture "
+                             "gets no other answer of this model")
         with (folder / RETURNED).open("x", encoding="utf-8", newline="") as handle:  # never over, no link
             handle.write(saved)
     except FileExistsError:

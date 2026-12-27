@@ -582,18 +582,56 @@ def test_a_sec_filer_keeps_its_insurance_and_counts_an_amendment_as_its_report(c
     assert breaks.report_years(company.detail) == {"a-19": 2019, "a-20": 2020}
 
 
-def test_an_ifrs_company_stored_with_no_insurance_figure_is_fetched_again(capsys, tmp_path):
-    env = seed_foreign(tmp_path, [*rows_for(2019), *rows_for(2020)])
+def stored_before(capsys, tmp_path, years):
+    """An IFRS company as an earlier engine stored it: with no figure of insurance."""
+    env = seed_foreign(tmp_path, [row for y in years for row in rows_for(y)])
     assert sec_run(capsys, env, "fetch", "FORE")[0] == 0
     company = stored_of(tmp_path, "FORE")
     assert company.detail["insurance_tags"] == {}  # kept when there is none
-    assert sec_run(capsys, env, "metrics", "FORE")[0] == 0
     del company.detail["insurance_tags"]
     store = Store(tmp_path / "data" / "valor.sqlite")
     store.upsert_company(company)
     store.close()
+    return env
+
+
+@pytest.mark.parametrize("command", ["metrics", "graham", "compare", "report-tables"])
+def test_a_company_with_no_figure_of_insurance_is_not_compared_across_ifrs17(capsys, tmp_path, command):
+    env = stored_before(capsys, tmp_path, (2021, 2022, 2023))
+    code, out = sec_run(capsys, env, command, "FORE", *(["NONE"] if command == "compare" else []))
+    assert code == 1 and out["error"] == "stale_data"
+    assert out["message"].startswith("run valor fetch FORE again: ") and "IFRS 17" in out["message"]
+
+
+@pytest.mark.parametrize("command", ["accounts", "latest", "gaps"])
+def test_a_command_that_compares_nothing_across_ifrs17_is_not_stopped(capsys, tmp_path, command):
+    env = stored_before(capsys, tmp_path, (2021, 2022, 2023))
+    code, out = sec_run(capsys, env, command, "FORE")
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("years", [(2019, 2020, 2021), (2023, 2024, 2025)])
+def test_a_company_with_no_year_on_each_side_of_ifrs17_is_not_stale(capsys, tmp_path, years):
+    env = stored_before(capsys, tmp_path, years)
     code, out = sec_run(capsys, env, "metrics", "FORE")
-    assert code == 1 and out["error"] == "stale_data" and "fetch" in out["message"]
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("command", ["check-note", "render-pdf", "check-delivery"])
+def test_a_delivered_note_is_read_from_its_own_data(capsys, tmp_path, command):
+    """The run holds what the note needs: the store, stale by now, is not opened."""
+    env = seed_foreign(tmp_path, [row for y in (2021, 2022, 2023) for row in rows_for(y)])
+    assert sec_run(capsys, env, "fetch", "FORE")[0] == 0
+    path, note = tmp_path / "note.json", tmp_path / "note.md"
+    assert sec_run(capsys, env, "report-tables", "FORE", "--run", str(path))[0] == 0
+    note.write_text("# Foreign Plc\n", encoding="utf-8")
+    company = stored_of(tmp_path, "FORE")
+    del company.detail["insurance_tags"]
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    store.upsert_company(company)
+    store.close()
+    _, out = sec_run(capsys, env, command, str(note), str(path))
+    assert out.get("error") not in ("stale_data", "usage"), out
 
 
 def test_the_insurance_of_the_20f_counts_for_a_company_of_two_sources(capsys, tmp_path):
@@ -631,3 +669,8 @@ def test_graham_is_given_the_standard(monkeypatch, standard, cut):
     facts = facts_of({"eps_diluted": [1, 2, 3, 4]}, years=YEARS)
     graham.graham(company, facts, None, FxBook({}), today=date(2025, 4, 5))
     assert bool(made[0].events) is cut
+
+
+def test_only_an_insurer_is_cut_whatever_it_holds():
+    assert [k for k in ("general", "property_owner", "developer", "bank", "insurer")
+            if breaks.cut_by_kind(k)] == ["insurer"]

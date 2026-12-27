@@ -269,7 +269,9 @@ def add_image_measure(
         "pixels_sha256": taken.pixels_sha256, "picture_sha256": taken.picture_sha256,
         "png_sha256": one.png_sha256, "close": close.isoformat(),
         "page_text_sha256": taken.page_text_sha256, "path": str(target.resolve()),
-        "readings": [one.stored(), two.stored()], "cell": list(want.cell),
+        "readings": [one.stored(), two.stored()],
+        "heading_differs": imageread.compare(one.reading, two.reading, imagecheck.cells_of(want)),
+        "cell": list(want.cell),
         "checks": [{"kind": c.kind, "spec": c.spec} for c in want.checks],
         "anchor": None if want.anchor is None else {
             "cell": list(want.anchor[:2]), "line": want.anchor[2], "fiscal_year": fiscal_year,
@@ -361,7 +363,8 @@ def recheck(entry: dict[str, Any], tagged: Callable[[str, int], Decimal | None] 
     # what the footnote and the auditors' source repeat of the check is what the check says
     said = {"equations": list(verdict.equations), "left_out": list(verdict.left_out),
             "range": [format(verdict.low, "f"), format(verdict.high, "f")], "decimal": verdict.decimal,
-            "notes": _notes(one, two)}
+            "notes": _notes(one, two),
+            "heading_differs": imageread.compare(one, two, imagecheck.cells_of(want))}
     if other := [key for key, value in said.items() if image[key] != value]:
         failed("image_record_changed", f"the record's {', '.join(other)} are not what its returns give")
     return out

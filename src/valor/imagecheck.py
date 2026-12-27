@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
-from valor.imageread import Figure, Reading, cell_at, figure, fold_name, place
+from valor.imageread import Figure, Reading, cell_at, figure, fold_name, index_of, place
 from valor.imagetable import ImageError
 from valor.pagequote import fold
 
@@ -24,25 +24,39 @@ YEAR = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
 SHORT_YEAR = re.compile(
     r"(?i)(?:\bFY\s*'?|\b[HQ][1-4]\s*'?|\b[1-4][HQ]\s*'?|\b[12]S\s*'?|\b\d{1,2}M\s*'?|(?<!\w)'|\b\d{1,2}/\d{1,2}/|\b\d{1,2}\.\d{1,2}\."
     r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|abr|ago|dic)[a-z]*\.?\s*[-'])(\d{2})(?!\d)")
+# 31 Dec 24, 31 de diciembre de 24, 12/24: a year of two digits too
+DAY_MONTH_YEAR = re.compile(
+    r"(?i)(?<!\d)\d{1,2}(?:st|nd|rd|th)?[\s-]+(?:de\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene"
+    r"|abr|ago|dic)[a-z]*\.?\s+(?:de\s+)?(\d{2})(?![\d.,])")
+MONTH_YEAR = re.compile(r"(?<![\d/.,-])(0?[1-9]|1[0-2])/((?:19|20)?\d{2})(?![\d/.,%])")
 # «Dec 24» is a day of December or December 2024: a heading with it and no year is not saved by the title
 MONTH_NUMBER = re.compile(
     r"(?i)\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
     r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|enero|ene|febrero|marzo|abril|abr|mayo|junio|julio|agosto"
-    r"|ago|septiembre|octubre|noviembre|diciembre|dic)\b\.?\s*\d{1,2}(?!\d)")
+    r"|ago|septiembre|octubre|noviembre|diciembre|dic)\b\.?\s*\d{1,2}(?!\d)(?!\s*,?\s*(?:19|20)\d\d)")
 CHANGE = re.compile(r"(?i)[Δ∆]|\b(?:change|chg|var|variation|variance|vs|versus|variación|variacion|yoy|y/y"
                     r"|diff|difference|delta|evol|evolution|evolución|evolucion)\b")
-# a column of another year that names none; «current» says no year either, but «Current assets» is a row
-PREVIOUS = re.compile(r"(?i)\b(?:previous|prior|preceding|comparative|comparison|last year|py|anterior"
-                      r"|precedente|comparativ[oa])\b|\b[ny]\s*-\s*1\b")
+# a column or a row of another year that names none, an opening balance among them; «current» says no year
+# either, but «Current assets» is a row
+PREVIOUS = re.compile(r"(?i)\b(?:previous|prior|preceding|comparative|comparison|last year|py|ly|anterior"
+                      r"|precedente|comparativ[oa]|opening|beginning|brought forward|b/f"
+                      r"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\w*)\b"
+                      r"|\b[ny]\s*-\s*1\b")
 CURRENT = re.compile(r"(?i)(?<!non-)(?<!non )\b(?:current|corriente)\b")
-# part of a year, or a year that has not happened
-NOT_ANNUAL = re.compile(
+PART_YEAR = re.compile(
     r"(?i)(?<![a-z0-9])(?:[hsq][1-4]|[1-4][hsqt]|t[1-4]|[1-9]m|1[01]m)(?![a-z])"
-    r"|(?:(?<!\d)(?:19|20)\d\d|\bfy\s*'?\d\d)\s*\(?[efb]\)?(?![a-z0-9])"
-    r"|\b(?:interim|intermedi[oa]|half|half-year|semi-?annual|semester|semestre|quarter|quarterly|trimestre"
-    r"|trimestral|ltm|ttm|ntm|ytd|last (?:twelve|12) months|(?:three|six|nine|[369]) months|forecast|budget"
-    r"|guidance|outlook|projected|projection|expected|provisional|previsión|prevision|presupuesto)\b"
+    r"|\b(?:interim|intermedi[oa]|hy|half|half-year|semi-?annual|semester|semestre|quarter|quarterly|trimestre"
+    r"|trimestral|ltm|ttm|ntm|ytd|last (?:twelve|12) months|(?:three|six|nine|[369]) months)\b")
+# a year that has not happened: looked for in headings and titles, and in a row only if it names a year
+FORECAST = re.compile(
+    r"(?i)(?:(?<!\d)(?:19|20)\d\d|\bfy\s*'?\d\d)\s*\(?[efb]\)?(?![a-z0-9])"
+    r"|\b(?:forecast|budget|target|guidance|outlook|projected|projection|expected|provisional|previsión"
+    r"|prevision|previsiones|presupuesto|objetivo)\b"
     r"|\bestimate[ds]?\b(?!\s+(?:rental|erv))|\bestimad[oa]s?\b")
+# in a title: «and outlook», and the day it was published, say nothing of the table
+ASIDE = re.compile(
+    r"(?i)(?:\band|&|\by)\s+outlook\b|\b(?:published|publicado)\b[^\d]{0,20}?"
+    r"(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|(?:\d{1,2}\s+)?[a-z]+\.?\s+(?:\d{1,2},?\s+)?(?:19|20)\d\d)")
 _MONTHS = (("jan(?:uary)?", "enero", "ene"), ("feb(?:ruary)?", "febrero"), ("mar(?:ch)?", "marzo"),
            ("apr(?:il)?", "abril", "abr"), ("may", "mayo"), ("june?", "junio"), ("july?", "julio"),
            ("aug(?:ust)?", "agosto", "ago"), ("sep(?:t(?:ember)?)?", "septiembre"),
@@ -145,34 +159,57 @@ def cells_of(asked: Asked) -> list[tuple[str, str]]:
 def years_in(text: str) -> set[int]:
     said = fold(text)
     return ({int(y) for y in YEAR.findall(said)}
-            | {2000 + int(y) for y in SHORT_YEAR.findall(said)})
+            | {2000 + int(y) for y in [*SHORT_YEAR.findall(said), *DAY_MONTH_YEAR.findall(said)]}
+            | {int(y) if len(y) == 4 else 2000 + int(y) for _, y in MONTH_YEAR.findall(said)})
 
 
-def _heading(reading: Reading, name: str) -> str:
-    """The column as the reading writes it, or the command's own name if the reading has none."""
-    return next((c for c in reading.columns if fold_name(c)[0] == fold_name(name)[0]), name)
+def _column(reading: Reading, name: str) -> int:
+    """Where the column of this name is: once, or the check fails."""
+    found = index_of(reading.columns, name)
+    if found is None:
+        raise ImageError("image_cell_not_found", f"the readings have no column {name!r}")
+    return found
 
 
-def _label(reading: Reading, name: str) -> str:
-    """The row as the reading writes it, or the command's own name if the reading has none."""
-    return next((r.label for r in reading.rows if fold_name(r.label)[0] == fold_name(name)[0]), name)
+def _row(reading: Reading, name: str) -> int:
+    """Where the row of this name is: once, or the check fails."""
+    found = index_of([r.label for r in reading.rows], name)
+    if found is None:
+        raise ImageError("image_cell_not_found", f"the readings have no row {name!r}")
+    return found
 
 
-def _above(reading: Reading, name: str) -> list[str]:
-    """The nearest row of no cells over a row: the heading of its block, which may name the year."""
-    heading: list[str] = []
-    for row in reading.rows:
-        if fold_name(row.label)[0] == fold_name(name)[0]:
-            return heading
+def _places(reading: Reading, check: Check) -> tuple[list[int], int]:
+    """Where the terms and the total of a sum are: columns along the row, or rows down the column."""
+    terms, total = _terms(check.spec)
+    find = _column if check.kind == "row" else _row
+    places = [find(reading, name) for _, name in terms]
+    return places, find(reading, total)
+
+
+def _dated(label: str) -> bool:
+    said = fold(label)
+    found = years_in(said) or _days_and_months(said)
+    return bool(found or PREVIOUS.search(said) or MONTH_NUMBER.search(said))
+
+
+def _above(reading: Reading, at: int) -> list[str]:
+    """The headings over a row: the rows of no cells above it, up to the first that says a year or a date.
+    A row of dashes or a sub-heading does not replace that one."""
+    found = []
+    for row in reversed(reading.rows[:at]):
         if all(figure(c).blank for c in row.cells):
-            heading = [row.label]
-    return []
+            found.append(row.label)
+            if _dated(row.label):
+                break
+    return found
 
 
 def names_of_figure(reading: Reading, asked: Asked) -> list[str]:
     """What the table says the figure is: its row, the heading of its block and its column."""
     row, column = asked.cell
-    return [_label(reading, row), *_above(reading, row), _heading(reading, column)]
+    at = _row(reading, row)
+    return [reading.rows[at].label, *_above(reading, at), reading.columns[_column(reading, column)]]
 
 
 def _days_and_months(said: str) -> list[tuple[int | None, int]]:
@@ -194,18 +231,23 @@ def _days_and_months(said: str) -> list[tuple[int | None, int]]:
         first, second = int(match[1]), int(match[3])
         found.append((first, second) if second <= 12 else (second, first))
     found += [(int(day), int(month)) for month, day in ISO_DATE.findall(said)]
+    found += [(None, int(month)) for month, _ in MONTH_YEAR.findall(said)]
     return found
 
 
-def _of_the_year(text: str, fiscal_year: int, close: date, what: str, *, one_year: bool = True) -> None:
+def _of_the_year(text: str, fiscal_year: int, close: date, what: str, *, one_year: bool = True,
+                 forecasts: bool = True) -> None:
     """Nothing in ``text`` names another year (unless ``one_year`` is off: a title may name the year it
-    compares with), part of a year, or a date that is not the close."""
+    compares with), part of a year, a forecast (unless ``forecasts`` is off) or a date that is not the
+    close."""
     said = fold(text)
     if "?" in said:
         raise ImageError("image_year_not_named", f"the {what} {text!r} has a part no reader could read")
     if one_year and years_in(said) - {fiscal_year}:
         raise ImageError("image_year_mismatch", f"the {what} {text!r} is not of fiscal {fiscal_year}")
-    if NOT_ANNUAL.search(said) or any(
+    if MONTH_NUMBER.search(said):
+        raise ImageError("image_year_not_named", f"the {what} {text!r} may write a day or another year")
+    if PART_YEAR.search(said) or (forecasts and FORECAST.search(said)) or any(
             month != close.month or day not in (None, close.day) for day, month in _days_and_months(said)):
         raise ImageError("image_year_mismatch", f"the {what} {text!r} is not of the year that closes on "
                          f"{close.isoformat()}: part of a year, a forecast or another date")
@@ -243,88 +285,110 @@ def _no_term(text: str) -> bool:
 def _run(reading: Reading, asked: Asked, check: Check) -> None:
     """The terms and the total of a sum are one run of rows (or columns), the total at one end of it, and no
     cell with a number between them is left out."""
-    terms, total = _terms(check.spec)
-    names = [fold_name(n)[0] for n in (reading.columns if check.kind == "row"
-                                       else [r.label for r in reading.rows])]
-    wanted = [fold_name(n)[0] for n in [*(n for _, n in terms), total]]
-    own = asked.cell[0] if check.kind == "row" else asked.cell[1]
-    across = [fold_name(n)[0] for n in ([r.label for r in reading.rows] if check.kind == "row"
-                                        else reading.columns)]
-    if any(names.count(name) != 1 for name in wanted) or across.count(fold_name(own)[0]) != 1:
-        return  # a cell that is not there, or two of one name: said where the cell is looked up
-    at = across.index(fold_name(own)[0])
-    cells = reading.rows[at].cells if check.kind == "row" else [r.cells[at] for r in reading.rows]
-    places = [names.index(name) for name in wanted]
-    left = [n for n in range(min(places), max(places) + 1) if n not in places and not _no_term(cells[n])]
-    if left or places[-1] not in (min(places), max(places)):
+    places, total = _places(reading, check)
+    if check.kind == "row":
+        cells = reading.rows[_row(reading, asked.cell[0])].cells
+    else:
+        at = _column(reading, asked.cell[1])
+        cells = [r.cells[at] for r in reading.rows]
+    used = {*places, total}
+    left = [n for n in range(min(used), max(used) + 1) if n not in used and not _no_term(cells[n])]
+    if left or total not in (min(used), max(used)):
         raise ImageError("image_check_invalid", f"the sum {check.spec!r} leaves out a part of the table, or "
                          "its total is among its terms: it is one run, with the total at one end")
 
 
 def check_blocks(readings: Sequence[Reading], asked: Asked) -> None:
-    """Each sum of the figure is a whole block of the table (``_run``), in both readings: a cell that one of
-    them reads as a dash and the other as a number is a term left out."""
+    """Each sum is a whole block of the table (``_run``), in both readings: a cell that one of them reads as a
+    dash and the other as a number is a term left out."""
     for reading in readings:
         for check in asked.checks:
-            if check.kind != "ratio" and _about(asked, check):
+            if check.kind != "ratio":
                 _run(reading, asked, check)
 
 
+def _title(reading: Reading) -> str:
+    """The title without what says nothing of the table."""
+    return ASIDE.sub(" ", fold(reading.title))
+
+
 def check_year(readings: Sequence[Reading], asked: Asked, fiscal_year: int, close: date) -> None:
-    """The figure is of the year that closes on ``close``, in both readings. Nothing used (title, columns,
-    rows) may be of another year or period. Down a column, the column says the year itself; along a row, a
-    column with none takes it from the total of the sum, or else from the title, with the anchor in the
-    sum."""
+    """The figure is of the year that closes on ``close``, in both readings. Nothing used (title, unit,
+    columns, rows and their headings) may be of another year or period. A column with no year takes it:
+    down it, from the title, if no column of the table has a year and the title has this one alone; along a
+    row, from the total of the sum, or else from the title, with the anchor in the sum. Of several columns,
+    such a one holds only a term of a sum."""
     column = asked.cell[1]
     anchor = asked.anchor
     columns = [column, *_check_columns(asked), *(() if anchor is None else (anchor[1],))]
     rows = [asked.cell[0], *_check_rows(asked), *(() if anchor is None else (anchor[0],))]
-    # a check that does not use the figure is refused by ``judge``, which says that and not something else
-    about = [check for check in asked.checks if _about(asked, check)]
     for reading in readings:
-        _of_the_year(reading.title, fiscal_year, close, "title", one_year=False)
+        _of_the_year(_title(reading), fiscal_year, close, "title", one_year=False)
+        _of_the_year(reading.unit_text, fiscal_year, close, "unit")
         for name in columns:
-            heading = _heading(reading, name)
+            heading = reading.columns[_column(reading, name)]
             if PREVIOUS.search(heading) or CURRENT.search(heading):
-                raise ImageError("image_year_not_named", f"the column {heading!r} says no year")
+                raise ImageError("image_year_mismatch", f"the column {heading!r} is not the year reported")
             if CHANGE.search(heading) and not years_in(heading) - {fiscal_year}:
                 raise ImageError("image_column_is_change", f"the column {heading!r} is a change")
             _of_the_year(heading, fiscal_year, close, "column")
         for name in rows:
-            for label in [_label(reading, name), *_above(reading, name)]:
+            at = _row(reading, name)
+            for n, label in enumerate([reading.rows[at].label, *_above(reading, at)]):
                 if PREVIOUS.search(label):
-                    raise ImageError("image_year_not_named", f"the row {label!r} says no year")
-                _of_the_year(label, fiscal_year, close, "row")
-        heading = _heading(reading, column)
-        if years_in(heading):
-            continue
-        if MONTH_NUMBER.search(heading):
-            raise ImageError("image_year_not_named", f"the column {heading!r} may be a day or another year")
-        if anchor is None or any(check.kind != "row" for check in about):
-            raise ImageError("image_year_not_named", f"the column {heading!r} does not say the figure is of "
-                             f"{fiscal_year}: only a sum along the row, with its anchor, can say it for it")
-        if about:  # with no check of the figure ``judge`` refuses
-            _year_of_the_sum(reading, asked, about, fiscal_year)
+                    raise ImageError("image_year_mismatch", f"the row {label!r} is not the year reported")
+                _of_the_year(label, fiscal_year, close, "row", forecasts=bool(n or years_in(label)))
+        _column_year(reading, asked, fiscal_year)
 
 
-def _about(asked: Asked, check: Check) -> bool:
+def _column_year(reading: Reading, asked: Asked, fiscal_year: int) -> None:
+    """Where the column of the figure takes its year from, if it names none."""
+    heading = reading.columns[_column(reading, asked.cell[1])]
+    if years_in(heading):
+        return
+    # a check that does not use the figure is refused by ``judge``, which says that and not something else
+    about = [check for check in asked.checks if _about(reading, asked, check)]
+    if not about and asked.anchor is not None:
+        return
+    unnamed = ImageError("image_year_not_named", f"nothing that may says the column {heading!r} is of "
+                         f"{fiscal_year}")
+    down = bool(about) and all(check.kind != "row" for check in about)
+    titled = years_in(_title(reading)) == {fiscal_year}
+    if not (down and titled and not any(years_in(c) for c in reading.columns)):
+        if asked.anchor is None or not about or any(check.kind != "row" for check in about):
+            raise unnamed
+        _year_of_the_sum(reading, asked, about, fiscal_year)
+    figures = sum(1 for n in range(len(reading.columns))
+                  if any(not _no_term(row.cells[n]) and figure(row.cells[n]).run for row in reading.rows))
+    if figures > 1 and not any(_is_term(reading, asked, check) for check in about):
+        raise unnamed
+
+
+def _is_term(reading: Reading, asked: Asked, check: Check) -> bool:
+    """Whether the figure is a term of the sum, not its total."""
+    if check.kind == "ratio":
+        return False
+    own = (_column(reading, asked.cell[1]) if check.kind == "row" else _row(reading, asked.cell[0]))
+    return own in _places(reading, check)[0]
+
+
+def _about(reading: Reading, asked: Asked, check: Check) -> bool:
     """Whether the check uses the cell of the figure."""
     if check.kind == "ratio":
         return True
-    terms, total = _terms(check.spec)
-    own = fold_name(asked.cell[1] if check.kind == "row" else asked.cell[0])[0]
-    return own in {fold_name(n)[0] for n in [*(n for _, n in terms), total]}
+    own = (_column(reading, asked.cell[1]) if check.kind == "row" else _row(reading, asked.cell[0]))
+    places, total = _places(reading, check)
+    return own in (*places, total)
 
 
 def _year_of_the_sum(reading: Reading, asked: Asked, checks: Sequence[Check], fiscal_year: int) -> None:
     """The year a column with none takes from the sums along its row."""
-    if years_in(reading.title) - {fiscal_year}:
-        raise ImageError("image_year_mismatch", f"the title {reading.title!r} names another year")
+    title = years_in(_title(reading))
     for check in checks:
-        total = _heading(reading, _terms(check.spec)[1])
-        if not years_in(total) and not years_in(reading.title):
+        total = reading.columns[_places(reading, check)[1]]
+        if title - {fiscal_year} or not years_in(total) and not title:
             raise ImageError("image_year_not_named", f"neither the total {total!r} nor the title says the "
-                             f"year {fiscal_year}")
+                             f"year is {fiscal_year} and no other")
 
 
 def _half(value: Decimal) -> Decimal:
@@ -360,8 +424,9 @@ def _sum(reading: Reading, asked: Asked, check: Check, decimal: str) -> tuple[De
     row, column = asked.cell
     terms, total = _terms(check.spec)
     named = [*terms, (-1, total)]
-    own = fold_name(column if check.kind == "row" else row)[0]
-    mine = [n for n, (_, name) in enumerate(named) if fold_name(name)[0] == own]
+    places, last = _places(reading, check)
+    own = _column(reading, column) if check.kind == "row" else _row(reading, row)
+    mine = [n for n, at in enumerate([*places, last]) if at == own]
     if not mine:
         raise ImageError("image_check_not_about_figure",
                          f"the check {check.spec!r} does not use the cell of the figure")
@@ -408,12 +473,12 @@ def _divide(reading: Reading, asked: Asked, check: Check, decimal: str) -> tuple
     names = _ratio(check.spec)
     result, printed = _number(reading, row, column, decimal)
     operands = [_number(reading, name, column, decimal) for name in names]
-    percentages = any("%" in _label(reading, name) or any(
-        figure(c).percent for r in reading.rows if fold_name(r.label)[0] == fold_name(name)[0]
-        for c in r.cells) for name in names)
-    if percentages or fold_name(row)[0] in {fold_name(name)[0] for name in names}:
+    if _row(reading, row) in [_row(reading, name) for name in names]:
+        raise ImageError("image_check_not_about_figure",
+                         f"the operands of {check.spec!r} are other rows than the figure's")
+    if any(found.percent for _, found in operands):
         raise ImageError("image_check_invalid",
-                         f"the operands of a ratio are two amounts, neither the figure's row: {check.spec!r}")
+                         f"the operands of a ratio are not percentages: {check.spec!r}")
     if not printed.percent and "%" not in f"{row} {column} {reading.unit_text}":
         raise ImageError("image_check_not_about_figure",
                          "a ratio checks a percentage, the cell of the figure")
@@ -433,27 +498,27 @@ def _divide(reading: Reading, asked: Asked, check: Check, decimal: str) -> tuple
 
 
 def _left_out(reading: Reading, asked: Asked) -> tuple[str, ...]:
-    used = {(fold_name(r)[0], fold_name(c)[0]) for r, c in cells_of(asked)}
+    used = {(_row(reading, r), _column(reading, c)) for r, c in cells_of(asked)}
     r, c = place(reading, *asked.cell)
     out = []
     kinds = {check.kind for check in asked.checks}
     if "row" in kinds:
         out += [reading.columns[n] for n, text in enumerate(reading.rows[r].cells)
-                if figure(text).run is not None
-                and (fold_name(asked.cell[0])[0], fold_name(reading.columns[n])[0]) not in used]
+                if figure(text).run is not None and (r, n) not in used]
     if kinds - {"row"}:
-        out += [x.label for x in reading.rows if figure(x.cells[c]).run is not None
-                and (fold_name(x.label)[0], fold_name(asked.cell[1])[0]) not in used]
+        out += [x.label for n, x in enumerate(reading.rows)
+                if figure(x.cells[c]).run is not None and (n, c) not in used]
     return tuple(out)
 
 
 def _anchor(reading: Reading, asked: Asked, decimal: str, scale: int, fiscal_year: int,
             tagged: Callable[[str, int], Decimal | None]) -> Decimal:
     row, column, line = asked.anchor
-    if (fold_name(row)[0], fold_name(column)[0]) == tuple(fold_name(n)[0] for n in asked.cell):
+    at = _row(reading, row), _column(reading, column)
+    if at == (_row(reading, asked.cell[0]), _column(reading, asked.cell[1])):
         raise ImageError("image_anchor_is_figure", "the anchor is another cell than the figure's")
-    if fold_name(column)[0] not in {fold_name(n)[0] for n in _check_columns(asked)}:
-        raise ImageError("image_check_invalid",
+    if at[1] not in {_column(reading, name) for name in _check_columns(asked)}:
+        raise ImageError("image_check_not_about_figure",
                          f"the anchor is in a column of the check, not in {column!r}")
     value, found = _number(reading, row, column, decimal)
     if found.percent:
