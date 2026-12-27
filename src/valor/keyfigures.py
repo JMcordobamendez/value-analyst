@@ -328,7 +328,7 @@ def ev_dates_note(analysis: dict[str, Any], debt_date: str | None = None) -> str
 
 FFO_NOTE = "FFO de {year}, calculado: {ffo}"
 FFO_EPRA_NOTE = "; EPRA Earnings según la empresa: {epra}"
-FFO_LIKE_EPRA_NOTE = "El FFO calculado se parece más al EPRA Earnings que al FFO que publica la empresa"
+FFO_LIKE_EPRA_NOTE = "El FFO calculado sigue un criterio cercano al del EPRA Earnings"
 
 
 def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
@@ -406,11 +406,15 @@ def real_estate_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]],
         ffo, epra = block["ffo"]["series"]["ffo"][last], printed("epra_earnings")
         said = []
         if has_value(ffo):
-            figures = FFO_NOTE.format(year=last, ffo=money(ffo))
-            said = [figures + (FFO_EPRA_NOTE.format(epra=money(epra)) if has_value(epra) else ""),
-                    FFO_LIKE_EPRA_NOTE]
-        rows.insert(1, _said("Precio / FFO, calculado", "Precio / FFO", "times",
-                             block["ffo"]["market"]["price_ffo"], *said))
+            def signed(cell: dict[str, Any]) -> str:  # ``money`` leaves the sign to the sentence
+                return ("-" if Decimal(str(cell["value"])) < 0 else "") + money(cell)
+
+            figures, beside = FFO_NOTE.format(year=last, ffo=signed(ffo)), has_value(epra)
+            said = [figures + (FFO_EPRA_NOTE.format(epra=signed(epra)) if beside else ""),
+                    *([FFO_LIKE_EPRA_NOTE] if beside else [])]
+        # said whenever there is an FFO: a negative one has no multiple, and then its amount is all there is
+        rows.insert(1, Choice("Precio / FFO, calculado", "times", block["ffo"]["market"]["price_ffo"],
+                              tuple((note, ()) for note in said), short="Precio / FFO"))
     growth = computed("diluted_shares_growth")
     span = (growth.get("detail") or {}) if has_value(growth) else {}
     years = f" ({span['first_year']}-{span['last_year']})" if span else ""

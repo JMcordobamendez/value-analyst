@@ -87,7 +87,7 @@ FFO_PRINTED = [
     entry("company_ffo", 2025, 326_677),
 ]
 PRICE_FFO, PAYOUT_FFO = "Precio / FFO, calculado", "Reparto / FFO, calculado"
-LIKE_EPRA = ("El FFO calculado se parece más al EPRA Earnings que al FFO que publica la empresa")
+LIKE_EPRA = "El FFO calculado sigue un criterio cercano al del EPRA Earnings"
 
 
 def ffo_analysis(without=(), lines=FFO_LINES, entries=FFO_PRINTED):
@@ -175,7 +175,18 @@ def test_the_price_and_the_payout_over_the_ffo_of_an_owner():
 
 def test_without_an_epra_earnings_the_footnote_gives_only_the_ffo():
     page = summary_figures(ffo_analysis(without={("epra_earnings", 2025)}))
-    assert footnote(page, PRICE_FFO) == ["FFO de 2025, calculado: 297,9 M EUR P½J", LIKE_EPRA]
+    # nothing to be close to: neither the figure of the company nor the sentence
+    assert footnote(page, PRICE_FFO) == ["FFO de 2025, calculado: 297,9 M EUR P½J"]
+
+
+def test_a_negative_ffo_is_said_with_its_amount_and_has_no_multiple():
+    entries = [e for e in FFO_PRINTED if e["measure"] != "fair_value_change"]
+    page = summary_figures(ffo_analysis(entries=[*entries, entry("fair_value_change", 2025, 2_000_000,
+                                                                   effect="raises")]))
+    assert figures(page)[PRICE_FFO] == "—"
+    why, ours, like = footnote(page, PRICE_FFO)
+    assert ours.startswith("FFO de 2025, calculado: -1.208,3 M EUR P½J; EPRA Earnings según la empresa: 297,")
+    assert like == LIKE_EPRA and "negativ" in why
 
 
 def test_a_missing_term_of_the_ffo_is_said_beside_its_two_rows():
