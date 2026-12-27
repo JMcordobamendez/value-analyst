@@ -1233,7 +1233,9 @@ GROUP_PART_USAGE = ('usage: valor group-part <company> --name "<name>" --fiscal-
                     '[--value <N>] [--shares <N> --price <N>] [--share <N>] --carrying <N> [--less <N>] '
                     '--page <N> [--scale <s>] [--currency <code>] --pdf <path> --quote "<text>" [...] '
                     '--reason "<text>" [--definition "<text>" --definition-page <N>] '
-                    '[--other-class "<text>" --other-class-page <N>]; '
+                    '[--other-class "<text>" --other-class-page <N>]; a figure of another page or scale is '
+                    '<N>@<page>[:<scale>] (a number of shares is in units: under another --scale one below '
+                    '10,000,000 says <N>@<page>:thousands or :units) and a price in pence <N>@<page>:pence; '
                     'or: valor group-part <company> lender none|material|unknown --pdf <path> --page <N> '
                     '--quote "<text>"; or: valor group-part <company> remove <id>')
 GROUP_PART_OPTIONS = ("name", "method", "held", "value", "shares", "price", "share", "carrying", "less",
@@ -1254,6 +1256,7 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
             _emit({**removed.as_entry(), "removed_at": removed.removed_at})
             return
         parts.check_filer(company)
+        company = _analysable(ctx, rest[0])  # figures of an older mapping would be read against this chart
         kind = realestate.kind_in(company)
         other = _linked(ctx, company)
         linked = [other.company_id] if other is not None else []
@@ -1268,12 +1271,9 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
         if len(rest) != 1 or any(v is None for v in needed):
             raise CliError("usage", GROUP_PART_USAGE)
         detail = company.detail or {}
-        currency = company.currency
-        if other is not None and detail["sources"]["primary"] != _source_of(company).value:
-            currency = other.currency or currency
         created = parts.add_group_part(
             ctx.store, company_id=company.company_id, fiscal_year=args.fiscal_year, pdf=Path(args.pdf),
-            quotes=args.quote, reason=args.reason, kind=kind, reporting_currency=currency,
+            quotes=args.quote, reason=args.reason, kind=kind, reporting_currency=company.currency,
             grid=Grid(_facts(ctx, company), detail.get("basis_events", ())),
             signs=detail.get("balance_signs", {}).get(str(args.fiscal_year), {}), own_companies=linked,
             **given)

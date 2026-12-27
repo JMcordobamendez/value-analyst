@@ -12,9 +12,9 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
 from pathlib import Path
@@ -24,15 +24,18 @@ from valor.calc import Grid
 from valor.model import Source
 from valor.pagequote import (
     MAX_QUOTES,
+    SEPARATORS,
     PageQuoteError,
     check_on_page,
     check_quotes,
     check_typed,
-    printed_values,
+    figure_runs,
+    fold,
 )
 from valor.printed import (
     BACKS,
     FIGURE,
+    MINUS,
     Part,
     PrintedMeasureError,
     _check_definition,
@@ -60,6 +63,9 @@ TYPED = ("price", "share")
 NOT_A_HOLDER = ("cash", "liquid_investments", "restricted_cash", "client_funds_assets", "trade_receivables",
                 "inventories", "rou_assets", "goodwill", "other_intangibles", "associates_investments")
 FIT = Decimal("1.005")  # the rounding of several printed figures
+# a number of shares below this, under a scale of money, may well be in thousands or millions: it says which
+SHORT_COUNT = 10_000_000
+_PENCE = re.compile(r"(?i)\s?(?:p(?!\w)|pence\b)")  # what follows a price printed in pence
 VALUE_IN_USE = re.compile(r"(?i)\b(?:value[- ]in[- ]use|valor en uso|nutzungswert|valeur d'utilité|"
                           r"valore d'uso)\b")
 
@@ -87,9 +93,12 @@ def _as_a_part() -> Iterator[None]:
 
 
 def sec_filer(company: Company) -> bool:
-    """Whether its figures are SEC XBRL or its accounts US GAAP."""
-    filed = (company.detail or {}).get("source", Source.SEC_XBRL.value) == Source.SEC_XBRL.value
-    return filed or company.accounting_standard == "us-gaap"
+    """Whether the figures the analysis reads are SEC XBRL, or its accounts US GAAP. With a second filing
+    linked, the figures are those of the primary one; a company with no stored source is an SEC one."""
+    detail = company.detail or {}
+    link = detail.get("sources")
+    read = link["primary"] if link else detail.get("source", Source.SEC_XBRL.value)
+    return read == Source.SEC_XBRL.value or company.accounting_standard == "us-gaap"
 
 
 def check_filer(company: Company) -> None:
@@ -151,22 +160,62 @@ class GroupPart:
 # ---- figures ---------------------------------------------------------------------------------
 
 
+def _number(part: Part) -> Decimal:
+    return Decimal(part.figure.replace(",", ""))
+
+
+def _in_units(role: str, part: Part, number: Decimal) -> Decimal:
+    """Money and counts by their scale, a share of the capital as a fraction, a price in pence in pounds."""
+    if role == "share" or part.scale == "pence":
+        return number / 100
+    return number if role == "price" else number * SCALES[part.scale]
+
+
 def amount(role: str, part: Part) -> Decimal:
-    """A figure in units: money and counts by their scale, a share of the capital as a fraction."""
+    """A figure in units."""
     with localcontext(Context(prec=len(part.figure) + 20)):
-        number = Decimal(part.figure.replace(",", ""))
-        if role == "share":
-            return number / 100
-        return number if role == "price" else number * SCALES[part.scale]
+        return _in_units(role, part, _number(part))
 
 
 def _half_unit(role: str, part: Part) -> Decimal:
     """Half of the last digit printed, in the units of ``amount``."""
-    exponent = Decimal(part.figure.replace(",", "")).as_tuple().exponent
-    half = Decimal(5).scaleb(exponent - 1)
-    if role == "share":
-        return half / 100
-    return half if role == "price" else half * SCALES[part.scale]
+    exponent = _number(part).as_tuple().exponent
+    return _in_units(role, part, Decimal(5).scaleb(exponent - 1))
+
+
+def _runs(part: Part, quotes: Sequence[str], marks: Collection[str]) -> Iterator[tuple[str, int, int]]:
+    """Where the quotations print the figure, with a minus or not: the folded quotation, its start and end."""
+    wanted = _number(part)
+    for quote in quotes:
+        folded = fold(quote)
+        for start, end, values in figure_runs(MINUS.sub("(", folded), marks):  # as long as the folded one
+            if wanted in values:
+                yield folded, start, end
+
+
+def _as_on_the_page(part: Part, quotes: Sequence[str], marks: Collection[str]) -> Part:
+    """The figure with the decimals the page prints it with: its rounding is the page's, not that of who
+    types it."""
+    wanted = _number(part)
+    decimals = []
+    for folded, start, end in _runs(part, quotes, marks):
+        groups = re.split(f"[{re.escape(SEPARATORS)}]", folded[start:end])
+        point = len(groups) > 1 and Decimal("".join(groups[:-1]) + "." + groups[-1]) == wanted
+        decimals.append(len(groups[-1]) if point else 0)
+    if not decimals or -min(decimals) == wanted.as_tuple().exponent:
+        return part
+    with localcontext(Context(prec=len(part.figure) + 20)):
+        number = wanted.quantize(Decimal(1).scaleb(-min(decimals)))
+    return replace(part, figure=format(number, ",f" if "," in part.figure else "f"))
+
+
+def _factors(figures: Mapping[str, Part]) -> tuple[str, ...]:
+    """The figures whose product is the value of a part, if it has them."""
+    if "shares" in figures and "price" in figures:
+        return ("shares", "price")
+    if all(r in figures for r in ("issued", "price", "share")):
+        return ("issued", "price", "share")
+    return ()
 
 
 def agree(found: Decimal, factors: Sequence[tuple[str, Part]], printed: tuple[str, Part]) -> bool:
@@ -181,6 +230,9 @@ def _figure(role: str, text: str, page: int | None, scale: str | None) -> Part:
     units unless it says otherwise; a price and a percentage have no scale."""
     option = f"--{role.replace('_', '-')}"
     default = scale if role in MONEY else "units"
+    pence = role == "price" and text.endswith(":pence")
+    if pence:
+        text = text.removesuffix(":pence")
     if "@" in text:
         try:
             part, _ = _placed(text, default, option)
@@ -194,6 +246,8 @@ def _figure(role: str, text: str, page: int | None, scale: str | None) -> Part:
         if not (text.isascii() and FIGURE.fullmatch(text)):
             raise _usage(f"{option} is a figure as printed, not {text!r}")
         part = Part(text, page, default)
+    if role == "price" and part.scale != "units":
+        raise _usage(f"{option} has no scale: <N>@<page>:pence for a price printed in pence")
     # A typed figure is never guessed (``check_typed``). Money and counts take the comma as the mark of
     # thousands, as --part does, and a price and a percentage the point as the decimal mark: a figure typed
     # with the other mark, as a European report prints it, may be read two ways.
@@ -202,18 +256,22 @@ def _figure(role: str, text: str, page: int | None, scale: str | None) -> Part:
             check_typed(part.figure, option)
         except PageQuoteError as exc:
             raise PartError(exc.code, str(exc)) from exc
-    if Decimal(part.figure.replace(",", "")) <= 0:
+    if (role in ("shares", "issued") and scale not in (None, "units") and ":" not in text
+            and _number(part) < SHORT_COUNT):
+        raise _usage(f"{option} {part.figure} is a count in units unless it says otherwise, and --scale is "
+                     f"{scale}: say its own, {part.figure}@{part.page}:thousands or "
+                     f"{part.figure}@{part.page}:units")
+    if _number(part) <= 0:
         raise _usage(f"{option} is more than 0")
-    return Part(part.figure, part.page, None if role in TYPED else part.scale)
+    if role == "share" and _number(part) > 100:
+        raise _usage(f"{option} is a percentage of the capital: 100 at most")
+    kept = "pence" if pence else None if role in TYPED else part.scale
+    return Part(part.figure, part.page, kept)
 
 
 def _value(figures: Mapping[str, Part]) -> Decimal | None:
     """Shares by price, or issued shares by price by the share owned; a printed value wins when it agrees."""
-    roles: tuple[str, ...] = ()
-    if "shares" in figures and "price" in figures:
-        roles = ("shares", "price")
-    elif all(r in figures for r in ("issued", "price", "share")):
-        roles = ("issued", "price", "share")
+    roles = _factors(figures)
     computed = None
     if roles:
         computed = Decimal(1)
@@ -230,27 +288,46 @@ def _value(figures: Mapping[str, Part]) -> Decimal | None:
 
 # ---- dates -----------------------------------------------------------------------------------
 
-_MONTHS = ("january enero januar janvier gennaio jan ene", "february febrero februar février febbraio feb",
-           "march marzo märz mars mar", "april abril avril aprile apr abr", "may mayo mai maggio",
-           "june junio juni juin giugno jun", "july julio juli juillet luglio jul",
-           "august agosto août aug ago", "september septiembre septembre settembre sep sept",
-           "october octubre oktober octobre ottobre oct", "november noviembre novembre nov",
-           "december diciembre dezember décembre dicembre dec dic")
+# the months in English, Spanish, French, German and Italian, whole and cut short
+_MONTHS = ("january enero januar jänner janvier gennaio jan jän ene janv gen genn",
+           "february febrero februar février fevrier febbraio feb febr févr fevr febbr",
+           "march marzo märz maerz mars mar mär mrz",
+           "april abril avril aprile apr abr avr",
+           "may mayo mai maggio mag",
+           "june junio juni juin giugno jun giu",
+           "july julio juli juillet luglio jul juil lug",
+           "august agosto août aout aug ago",
+           "september septiembre setiembre septembre settembre sep sept set sett",
+           "october octubre oktober octobre ottobre oct okt ott",
+           "november noviembre novembre nov",
+           "december diciembre dezember décembre decembre dicembre dec dic dez déc")
 MONTHS = {name: number for number, names in enumerate(_MONTHS, start=1) for name in names.split()}
 _MONTH = "|".join(sorted(MONTHS, key=len, reverse=True))
-_ORDINAL = r"(?:st|nd|rd|th|er|\.|º)?"
-_DMY = re.compile(rf"\b(\d{{1,2}}){_ORDINAL}(?:-|\s+(?:de\s+)?)({_MONTH})\b\.?"
-                  rf"(?:(?:\s*(?:,|de|del|-)?\s*(\d{{4}})|-(\d{{2}}))\b)?")
-_MDY = re.compile(rf"\b({_MONTH})\.?\s+(\d{{1,2}}){_ORDINAL}(?!\d)(?:\s*,?\s*(\d{{4}})\b)?")
-_MY = re.compile(rf"\b({_MONTH})(?:\.?\s+(?:de\s+|del\s+)?(\d{{4}})|-(\d{{4}}|\d{{2}}))\b")
+_ORDINAL = r"(?:st|nd|rd|th|er|ère|ème|e|\.|º|°)?"
+_OF = r"(?:(?:of|de|del|di)\s+)?"
+_DMY = re.compile(rf"(?<![\d.,])(\d{{1,2}}){_ORDINAL}(?:-|\s+{_OF})({_MONTH})\b\.?"
+                  rf"(?:(?:\s*(?:,|of|de|del|-)?\s*(\d{{4}})|\s*'\s*(\d{{2}})|-(\d{{2}}))\b)?")
+_MDY = re.compile(rf"\b({_MONTH})\.?\s+(\d{{1,2}}){_ORDINAL}(?![.,]?\d)"
+                  rf"(?:\s*,?\s*(?:(\d{{4}})|'\s*(\d{{2}}))\b)?")
+_MY = re.compile(rf"\b({_MONTH})(?:\.?\s*{_OF}((?:19|20)\d\d)(?![.,]?\d)|\.?\s*'\s*(\d{{2}})\b"
+                 rf"|-(\d{{4}}|\d{{2}})\b)")
 _NUMERIC = re.compile(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b")
 _SHORT = re.compile(r"\b(\d{1,2})([./-])(\d{1,2})\2(\d{2})\b")
-_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_ISO = re.compile(r"(?<![\d.,/-])((?:19|20)\d\d)([./-])(\d{1,2})\2(\d{1,2})(?!\d)")
+_MONTH_YEAR = re.compile(r"(?<![\d.,/-])(0?[1-9]|1[0-2])/((?:19|20)\d\d)(?![\d/])")
+_QUARTER = re.compile(r"\b(?:q([1-4])|([1-4])q)\s*[-/']?\s*((?:19|20)\d\d|\d\d)\b")
+# a year of four digits that is no part of a larger or grouped number
+_LOOSE_YEAR = re.compile(rf"(?<!\d)(?<!\d[{re.escape(SEPARATORS)}])((?:19|20)\d\d)(?!\d)"
+                         rf"(?![{re.escape(SEPARATORS)}]\d)")
 # with the year printed beside them, if any: the year-end of another year is another day
 CLOSE_WORDS = re.compile(r"(?:\b(20\d\d)\s+)?\b(?:year[- ]end|cierre del ejercicio|fecha de cierre|"
                          r"balance[- ]sheet date)\b(?:\s+(?:of\s+|de\s+|del\s+)?(20\d\d)\b)?")
-OTHER_DAY = re.compile(r"\b(?:date of (?:exercise|grant|acquisition|signing|approval|the transaction|issue)|"
-                       r"fecha de (?:ejercicio|concesión|adquisición|firma|formulación))\b")
+# words of a figure that is not of the close: of another event, an average, or the price of when it is read
+OTHER_DAY = re.compile(
+    r"\b(?:date of (?:exercise|grant|acquisition|signing|approval|the transaction|issue|this)|"
+    r"fecha de (?:ejercicio|concesión|adquisición|firma|formulación)|average\w*|mean|medi[oa]|promedio|"
+    r"durchschnitt\w*|moyen(?:ne)?|(?:current|latest) (?:(?:share|stock|market) )?price|precio actual|"
+    r"cotización actual)\b")
 
 
 def _year(text: str | None) -> int | None:
@@ -269,9 +346,10 @@ def _numeric(first: str, second: str, year: str) -> tuple[int | None, int, int |
 
 
 def _dates(text: str) -> list[tuple[int | None, int, int | None]]:
-    """(day, month, year) of every date of a quotation, the parts it does not give as ``None``."""
+    """(day, month, year) of every date of a quotation, the parts it does not give as ``None``. A quarter
+    is its last month."""
     found: list[tuple[int | None, int, int | None]] = []
-    rest = text.casefold()
+    rest = fold(text).casefold()
 
     def take(pattern: re.Pattern, read) -> None:
         nonlocal rest
@@ -279,12 +357,14 @@ def _dates(text: str) -> list[tuple[int | None, int, int | None]]:
             found.append(read(m))
         rest = pattern.sub(" ", rest)
 
-    take(_ISO, lambda m: (int(m[3]), int(m[2]), int(m[1])))
+    take(_ISO, lambda m: (int(m[4]), int(m[3]), int(m[1])))
     take(_NUMERIC, lambda m: _numeric(m[1], m[2], m[3]))
     take(_SHORT, lambda m: _numeric(m[1], m[3], m[4]))
-    take(_DMY, lambda m: (int(m[1]), MONTHS[m[2]], _year(m[3] or m[4])))
-    take(_MDY, lambda m: (int(m[2]), MONTHS[m[1]], _year(m[3])))
-    take(_MY, lambda m: (None, MONTHS[m[1]], _year(m[2] or m[3])))
+    take(_DMY, lambda m: (int(m[1]), MONTHS[m[2]], _year(m[3] or m[4] or m[5])))
+    take(_MDY, lambda m: (int(m[2]), MONTHS[m[1]], _year(m[3] or m[4])))
+    take(_MY, lambda m: (None, MONTHS[m[1]], _year(m[2] or m[3] or m[4])))
+    take(_MONTH_YEAR, lambda m: (None, int(m[1]), int(m[2])))
+    take(_QUARTER, lambda m: (None, 3 * int(m[1] or m[2]), _year(m[3])))
     return found
 
 
@@ -295,31 +375,54 @@ def _is_close(found: tuple[int | None, int, int | None], end: date) -> bool:
 
 def _close_words(text: str, end: date) -> list[bool]:
     """For each «year-end» and the like of a quotation, whether it is the one of the close."""
-    return [all(int(y) == end.year for y in m.groups() if y) for m in CLOSE_WORDS.finditer(text.casefold())]
+    return [all(int(y) == end.year for y in m.groups() if y)
+            for m in CLOSE_WORDS.finditer(fold(text).casefold())]
+
+
+def _loose_years(text: str, figure: str) -> set[int]:
+    """The years a quotation prints by themselves, the figure it is quoted for aside."""
+    typed = Decimal(figure.replace(",", ""))
+    return {int(y) for y in _LOOSE_YEAR.findall(fold(text)) if Decimal(y) != typed}
 
 
 def names_close(text: str, end: date) -> bool:
     return any(_close_words(text, end)) or any(_is_close(d, end) for d in _dates(text))
 
 
-def other_date(text: str, end: date) -> bool:
-    return (bool(OTHER_DAY.search(text.casefold())) or not all(_close_words(text, end))
-            or any(not _is_close(d, end) for d in _dates(text)))
+def other_date(text: str, end: date, figure: str | None = None) -> bool:
+    """Whether the quotation tells of another day than the close. ``figure``, the one it is quoted for when
+    that is a price, a value or a number of shares: then any other year printed beside it is another day."""
+    return (bool(OTHER_DAY.search(fold(text).casefold())) or not all(_close_words(text, end))
+            or any(not _is_close(d, end) for d in _dates(text))
+            or (figure is not None and bool(_loose_years(text, figure) - {end.year})))
+
+
+# what is dated: those that must name the close, and those a loose year dates
+CLOSING = ("price", "value")
+BESIDE_A_YEAR = ("value", "price", "shares", "issued")
+DATED = (*BESIDE_A_YEAR, "carrying", "less")
+
+
+def _printing(part: Part, held: Mapping[int, Sequence[str]], marks: Mapping) -> list[str]:
+    """The quotations of its page that print the figure."""
+    return [q for q in held[part.page] if any(_runs(part, [q], marks[part.page]))]
 
 
 def _check_date(figures: Mapping[str, Part], held: Mapping[int, Sequence[str]], marks: Mapping,
                 end: date) -> None:
-    """The quotation that prints the price, or the value, names no other day, and a quotation of its page
-    names the close."""
-    for part in (figures[role] for role in ("price", "value") if role in figures):
-        wanted = Decimal(part.figure.replace(",", ""))
-        printing = [q for q in held[part.page] if wanted in printed_values(q, marks[part.page])]
-        if not (any(names_close(q, end) for q in held[part.page])
-                and any(not other_date(q, end) for q in printing)):
-            raise PartError("group_part_date_not_close",
-                            f"the figure of a part is of {end.isoformat()}: quote a passage of page "
-                            f"{part.page} that names that day, and the one that prints the figure names no "
-                            "other")
+    """No quotation that prints a figure tells of another day, and a quotation of the page of the price and
+    of the value names the close."""
+    for role in (r for r in DATED if r in figures):
+        part = figures[role]
+        figure = part.figure if role in BESIDE_A_YEAR else None
+        if role in CLOSING and not any(names_close(q, end) for q in held[part.page]):
+            why = f"quote a passage of page {part.page} that names that day"
+        elif any(other_date(q, end, figure) for q in _printing(part, held, marks)):
+            why = (f"a quotation of page {part.page} that prints {part.figure} tells of another day or of an "
+                   "average: if it names two dates, a shorter quotation with the figure alone will do")
+        else:
+            continue
+        raise PartError("group_part_date_not_close", f"--{role} is of {end.isoformat()}: {why}")
 
 
 # ---- the balance sheet -----------------------------------------------------------------------
@@ -332,8 +435,11 @@ def ceiling(grid: Grid, signs: Mapping[str, str], year: int, held: str) -> Decim
 
     if held == "associate" and grid.v("associates_investments", year).value is not None:
         return line("associates_investments")
-    if held == "property" and INVESTMENT_PROPERTY in signs:
-        return Decimal(signs[INVESTMENT_PROPERTY])
+    if held == "property":  # surplus property may also sit in the plant
+        tagged_property = [Decimal(signs[INVESTMENT_PROPERTY])] if INVESTMENT_PROPERTY in signs else []
+        plant = grid.v("ppe_net", year).value
+        if tagged_property or plant is not None:
+            return sum(tagged_property, plant or Decimal(0))
     tagged = financial_ceiling(signs)
     if held == "financial" and tagged is not None:
         return tagged + sum(map(line, ("other_current_financial_assets", "marketable_current",
@@ -361,6 +467,15 @@ def lender_for(store: Store, company_id: str) -> dict[str, Any] | None:
     return None if row is None else dict(row)
 
 
+def _check_lender(store: Store, company_id: str) -> None:
+    lender = lender_for(store, company_id)
+    if lender is None:
+        raise PartError("lender_not_answered", "answer about lenders first: valor group-part <company> "
+                                               "lender none|material|unknown --pdf --page --quote")
+    if lender["answer"] == "material":
+        raise PartError("financial_part_consolidated", "the company consolidates a material lending business")
+
+
 def set_lender(store: Store, *, company_id: str, answer: str, pdf: Path, page: int, quote: str, kind: Kind,
                own_companies: Sequence[str] = (), now: datetime | None = None) -> dict[str, Any]:
     """The answer about lenders (A), with its passage; a later answer replaces it."""
@@ -373,15 +488,15 @@ def set_lender(store: Store, *, company_id: str, answer: str, pdf: Path, page: i
         check_on_page(pdf, page, [quote], BACKS)
     except PageQuoteError as exc:
         raise PartError(exc.code, str(exc)) from exc
-    if answer == "material" and group_parts_for(store, company_id):
-        raise PartError("financial_part_consolidated",
-                        "with a material lending business consolidated there are no parts: remove them first")
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
-    with store.atomic() as db:
+    row = (company_id, answer, " ".join(quote.split()), page, sha256_file(pdf), str(pdf.resolve()), stamp)
+    with store.atomic() as db:  # the write lock before reading the parts in force
+        if answer == "material" and group_parts_for(store, company_id):
+            raise PartError("financial_part_consolidated",
+                            "with a material lending business consolidated there are no parts: remove them "
+                            "first")
         db.execute("INSERT OR REPLACE INTO group_lender (company_id, answer, quote, page, pdf_sha256, "
-                   "pdf_path, created_at) VALUES (?,?,?,?,?,?,?)",
-                   (company_id, answer, " ".join(quote.split()), page, sha256_file(pdf), str(pdf.resolve()),
-                    stamp))
+                   "pdf_path, created_at) VALUES (?,?,?,?,?,?,?)", row)
     return lender_for(store, company_id)
 
 
@@ -413,16 +528,41 @@ def remove_group_part(store: Store, company_id: str, ident: int, *,
     return _row(store.conn.execute("SELECT * FROM group_part WHERE id = ?", (ident,)).fetchone())
 
 
-def _check_once(held: Sequence[GroupPart], name: str, own: bool, figures: Mapping[str, Part]) -> None:
-    """One part per name, and one name per figure: the value, or the shares, of one part is of no other."""
+def _slack(figures: Mapping[str, Part], total: Decimal) -> Decimal:
+    """The rounding of the value of a part: of the printed one, or of the product of its factors."""
+    if "value" in figures:
+        return _half_unit("value", figures["value"])
+    return sum((_half_unit(r, figures[r]) / amount(r, figures[r]) for r in _factors(figures)),
+               Decimal(0)) * abs(total)
+
+
+def _near(role: str, one: Part, two: Part) -> bool:
+    return abs(amount(role, one) - amount(role, two)) <= _half_unit(role, one) + _half_unit(role, two)
+
+
+def _same_stake(other: GroupPart, figures: Mapping[str, Part], total: Decimal | None) -> bool:
+    """Whether the figures are those of ``other``: the same carrying amount, and the same shares or value, up
+    to their rounding, however they are typed and wherever they are printed. Where one of the two has no value
+    or no carrying amount, the same figure on the same page."""
+    both = [r for r in ("value", "shares", "issued") if r in figures and r in other.figures]
+    if (total is not None and other.value is not None
+            and "carrying" in figures and "carrying" in other.figures):
+        return _near("carrying", other.figures["carrying"], figures["carrying"]) and (
+            any(_near(r, other.figures[r], figures[r]) for r in both if r != "value")
+            or abs(other.value - total) <= _slack(other.figures, other.value) + _slack(figures, total))
+    mine = {r: (amount(r, figures[r]), figures[r].page) for r in both}
+    return any((amount(r, other.figures[r]), other.figures[r].page) == mine[r] for r in both)
+
+
+def _check_once(held: Sequence[GroupPart], name: str, own: bool, figures: Mapping[str, Part], *,
+                total: Decimal | None = None) -> None:
+    """One part per name, and one per stake."""
     for other in held:
-        same = [r for r in ("value", "shares", "issued") if r in figures and r in other.figures
-                and (amount(r, other.figures[r]), other.figures[r].page)
-                == (amount(r, figures[r]), figures[r].page)]
-        if other.name.casefold() == name.casefold() or (own and other.own) or same:
+        if (other.name.casefold() == name.casefold() or (own and other.own)
+                or _same_stake(other, figures, total)):
             raise PartError("group_part_exists",
-                            f"{other.name!r} (id {other.id}) already holds this name or figure: remove it "
-                            "first")
+                            f"{other.name!r} (id {other.id}) already holds this name or these figures: "
+                            "remove it first")
 
 
 def add_group_part(
@@ -447,12 +587,7 @@ def add_group_part(
     if held not in HELD:
         raise _usage(f"--held is {'|'.join(HELD)}")
     _check_kind(kind)
-    lender = lender_for(store, company_id)
-    if lender is None:
-        raise PartError("lender_not_answered", "answer about lenders first: valor group-part <company> "
-                                               "lender none|material|unknown --pdf --page --quote")
-    if lender["answer"] == "material":
-        raise PartError("financial_part_consolidated", "the company consolidates a material lending business")
+    _check_lender(store, company_id)  # said first; read again under the write lock
     _check_owner(store, pdf, {company_id, *own_companies})
 
     texts = {"value": value, "shares": shares, "price": price, "share": share, "carrying": carrying,
@@ -467,6 +602,8 @@ def add_group_part(
     if method in ("appraised", "stated"):
         if "value" not in figures or definition is None or definition_page is None:
             raise _usage(f"--method {method} takes --value, --definition and --definition-page")
+    if "less" in figures and amount("less", figures["less"]) >= amount("carrying", figures["carrying"]):
+        raise _usage("--less takes something off the carrying amount: it is smaller than --carrying")
     if ((definition is None) != (definition_page is None)
             or (other_class is None) != (other_class_page is None)):
         raise _usage("a passage and its page go together")
@@ -493,6 +630,12 @@ def add_group_part(
                 raise PartError("group_part_negative",
                                 f"{part.figure} is printed only with a minus or in parentheses: a part is "
                                 "recorded with a figure above 0")
+        figures = {r: _as_on_the_page(p, held_on[p.page], marks[p.page]) for r, p in figures.items()}
+        if (price is not None and ":" not in price
+                and any(_PENCE.match(folded, end) for folded, _, end in _runs(
+                    figures["price"], held_on[figures["price"].page], marks[figures["price"].page]))):
+            raise _usage("the page prints the price in pence: --price <N>@<page>:pence, or "
+                         "<N>@<page>:units if it is not")
         if definition is not None:
             with _as_a_part():
                 _check_definition(definition, quotes, [p.figure for p in figures.values()])
@@ -504,23 +647,8 @@ def add_group_part(
         raise PartError(exc.code, str(exc)) from exc
     if method in ("appraised", "stated") and any(VALUE_IN_USE.search(t) for t in (*quotes, definition)):
         raise PartError("group_part_value_in_use", "a value in use is no market value of a part")
-    if method != "book":
-        _check_date(figures, held_on, marks, end)
+    _check_date(figures, held_on, marks, end)
     total = None if method == "book" else _value(figures)
-
-    in_year = [p for p in group_parts_for(store, company_id) if p.fiscal_year == fiscal_year]
-    _check_once(in_year, name, False, figures)
-    if held != "consolidated":
-        booked = [amount("carrying", p.figures["carrying"])
-                  - (amount("less", p.figures["less"]) if "less" in p.figures else 0)
-                  for p in in_year if p.held == held and "carrying" in p.figures]
-        mine = amount("carrying", figures["carrying"]) - (
-            amount("less", figures["less"]) if "less" in figures else 0)
-        most = ceiling(grid, signs, fiscal_year, held)
-        if most is not None and sum(booked, mine) > most * FIT:
-            raise PartError("group_part_too_large",
-                            f"the {held} parts would carry {sum(booked, mine)} and the balance sheet holds "
-                            f"{most}")
 
     row = dict(
         company_id=company_id, fiscal_year=fiscal_year, name=name, own=0, method=method, held=held,
@@ -532,15 +660,21 @@ def add_group_part(
         other_class=None if other_class is None else " ".join(other_class.split()),
         other_class_page=other_class_page, pdf_sha256=sha256_file(pdf), pdf_path=str(pdf.resolve()),
         reason=reason.strip(), created_at=(now or datetime.now()).isoformat(timespec="seconds"))
-    return _insert(store, row)
-
-
-def _insert(store: Store, row: Mapping[str, Any]) -> GroupPart:
-    columns = ", ".join(row)
-    marks = ", ".join("?" * len(row))
-    try:
-        with store.atomic() as db:
-            cur = db.execute(f"INSERT INTO group_part ({columns}) VALUES ({marks})", tuple(row.values()))
-    except sqlite3.IntegrityError as exc:
-        raise PartError("group_part_exists", "there is already a part of that name in force") from exc
+    with store.atomic() as db:  # the write lock first: what is checked is what is written beside
+        _check_lender(store, company_id)
+        in_year = [p for p in group_parts_for(store, company_id) if p.fiscal_year == fiscal_year]
+        _check_once(in_year, name, False, figures, total=total)
+        if held != "consolidated":
+            booked = [amount("carrying", p.figures["carrying"])
+                      - (amount("less", p.figures["less"]) if "less" in p.figures else 0)
+                      for p in in_year if p.held == held and "carrying" in p.figures]
+            mine = amount("carrying", figures["carrying"]) - (
+                amount("less", figures["less"]) if "less" in figures else 0)
+            most = ceiling(grid, signs, fiscal_year, held)
+            if most is not None and sum(booked, mine) > most * FIT:
+                raise PartError("group_part_too_large",
+                                f"the {held} parts would carry {sum(booked, mine)} and the balance sheet "
+                                f"holds {most}")
+        cur = db.execute(f"INSERT INTO group_part ({', '.join(row)}) VALUES "
+                         f"({', '.join('?' * len(row))})", tuple(row.values()))
     return _row(store.conn.execute("SELECT * FROM group_part WHERE id = ?", (cur.lastrowid,)).fetchone())

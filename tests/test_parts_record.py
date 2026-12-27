@@ -495,17 +495,6 @@ def test_a_date_of_another_day_is_not_taken_for_the_close(text, end, close, othe
     assert (parts.names_close(text, end), parts.other_date(text, end)) == (close, other)
 
 
-def test_the_printed_value_is_of_the_close_too(store, tmp_path):
-    old = "Telefonica stake value at 31 December 2024 172,812"
-    pdf = make_pdf(tmp_path / "old.pdf", [page(
-        "Stakes", (f"Telefonica shares held {CLOSE}", "49,545,262"), (f"Telefonica price {CLOSE}", "3.488"),
-        ("Telefonica stake value at 31 December 2024", "172,812"),
-        ("Telefonica shares carrying amount", "170,000"))])
-    lend(store, pdf, quote="Telefonica shares carrying amount 170,000")
-    refused(store, pdf, "group_part_date_not_close", value="172812", carrying="170000",
-            quotes=[SHARES, PRICE, old, "Telefonica shares carrying amount 170,000"])
-
-
 # ---- currencies ------------------------------------------------------------------------------
 
 
@@ -614,26 +603,43 @@ def test_the_command_refuses_us_gaap_accounts(tmp_path, pdf):
     assert run(env, *record(pdf))[1]["error"] == "parts_not_for_sec_filer"
 
 
+def versions():
+    chart = load_us_gaap()[0]
+    return {"chart_version": chart.version, "mapping_version": load_ifrs(chart)[1].version}
+
+
 def linked_world(tmp_path, primary):
     """An ESEF company whose figures are cross-checked against a second filing, stored apart."""
     env = command_world(tmp_path, detail={"sources": {
         "primary": primary, "cross_check": {"company_id": "cik:9"}}})
     s = Store(tmp_path / "data" / "valor.sqlite")
     s.upsert_company(Company("cik:9", "Prosegur ADR", currency="USD", accounting_standard="ifrs-full",
-                             detail={"source": Source.SEC_XBRL.value}))
+                             detail={"source": Source.SEC_XBRL.value} | versions()))
     s.replace_facts("cik:9", Source.SEC_XBRL,
                     [replace(f, company_id="cik:9", source=Source.SEC_XBRL) for f in facts()])
     s.close()
     return env
 
 
-@pytest.mark.parametrize(("primary", "currency"), [("esef_xbrl", "EUR"), ("sec_xbrl", "USD")])
-def test_the_currency_is_that_of_the_source_the_analysis_reads(tmp_path, pdf, primary, currency):
-    env = linked_world(tmp_path, primary)
+def test_a_linked_company_read_from_its_esef_report_has_parts(tmp_path, pdf):
+    env = linked_world(tmp_path, "esef_xbrl")
     assert lender(env, pdf)[0] == 0
     code, out = run(env, *record(pdf))
     assert code == 0, out
-    assert out["currency"] == currency
+    assert out["currency"] == "EUR"
+
+
+def test_a_linked_company_read_from_its_sec_filing_has_no_parts(tmp_path, pdf):
+    env = linked_world(tmp_path, "sec_xbrl")
+    assert lender(env, pdf)[1]["error"] == "parts_not_for_sec_filer"
+    assert run(env, *record(pdf))[1]["error"] == "parts_not_for_sec_filer"
+    assert "may_hold_a_part" not in run(env, "gaps", "PSG")[1]
+
+
+def test_a_company_with_no_stored_source_counts_as_an_sec_filer():
+    with pytest.raises(parts.PartError) as caught:
+        parts.check_filer(Company("cik:3", "Old", currency="USD", accounting_standard="ifrs-full"))
+    assert caught.value.code == "parts_not_for_sec_filer"
 
 
 def test_the_report_of_the_cross_check_is_a_report_of_the_company(tmp_path, pdf):
@@ -680,8 +686,11 @@ def with_lines(**values):
 @pytest.mark.parametrize(("held", "signs", "lines", "most"), [
     ("associate", SIGNS, {}, 260_716_000),
     ("property", SIGNS, {}, 49_368_000),
-    # untagged: what total assets leave after the lines that cannot hold it
-    ("property", {}, {"ppe_net": 1000, "goodwill": 16}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 16),
+    # surplus property may sit in the plant of the balance sheet, tagged or not as investment property
+    ("property", SIGNS, {"ppe_net": 1000}, 49_369_000),
+    ("property", {}, {"ppe_net": 1000, "goodwill": 16}, 1000),
+    # neither line: what total assets leave after the lines that cannot hold it
+    ("property", {}, {"goodwill": 16}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 16),
     ("financial", {}, {"ppe_net": 1000}, 4_911_685_000 - 1_180_348_000 - 260_716_000 - 1000),
     ("financial", {TOTAL_TAG: "100"}, {"other_current_financial_assets": 1, "marketable_current": 20,
                                        "marketable_noncurrent": 300}, 421)])
@@ -703,7 +712,8 @@ def test_the_parts_held_one_way_fit_together_in_their_line(store, pdf):
     assert caught.value.code == "group_part_too_large"
     other(store, pdf, signs=signs, held="property")  # another line
     # what is taken off a carrying amount does not count, of this part or of one in force
-    other(store, pdf, signs=signs, name="Third", carrying="36000", less="36,000")
+    hedged = ["Inchcape carrying amount of the shares 70,000", "Telefonica hedge carrying amount (50,000)"]
+    other(store, pdf, signs=signs, name="Third", carrying="70000@3", less="50,000@1", quotes=hedged)
 
 
 def test_an_amount_taken_off_counts_for_the_part_in_force(store, pdf):
@@ -800,3 +810,440 @@ def test_gaps_names_no_line_of_zero(tmp_path):
                      for f in facts()])
     s.close()
     assert "may_hold_a_part" not in run(env, "gaps", "PSG")[1]
+
+
+# ---- an amount taken off ---------------------------------------------------------------------
+
+
+def report(tmp_path, *rows, name="report.pdf"):
+    """A one-page report of these rows, with the sentence the lender answer quotes."""
+    return make_pdf(tmp_path / name, [page("Stakes", *rows, (NONE_LENDS, None))])
+
+
+SHARES_ROW = (f"Telefonica shares held {CLOSE}", "49,545,262")
+PRICE_ROW = (f"Telefonica price {CLOSE}", "3.488")
+CARRYING_ROW = ("Telefonica shares carrying amount", "172,812")
+
+
+@pytest.mark.parametrize("less", ["172,812", "200,000"])
+def test_what_is_taken_off_is_less_than_the_carrying_amount(store, tmp_path, less):
+    pdf = report(tmp_path, SHARES_ROW, PRICE_ROW, CARRYING_ROW, ("Telefonica hedge to take off", "200,000"))
+    lend(store, pdf)
+    refused(store, pdf, "usage", less=less,
+            quotes=[SHARES, PRICE, CARRYING, "Telefonica hedge to take off 200,000"])
+
+
+# ---- every quotation that prints a figure ----------------------------------------------------
+
+
+OLD = "Telefonica stake value at 31 December 2024"
+
+
+def test_every_quotation_that_prints_the_value_is_of_the_close(store, tmp_path):
+    pdf = report(tmp_path, SHARES_ROW, PRICE_ROW, (OLD, "172,812"), CARRYING_ROW)
+    lend(store, pdf)
+    refused(store, pdf, "group_part_date_not_close", value="172812",
+            quotes=[SHARES, PRICE, f"{OLD} 172,812", CARRYING])
+
+
+def test_the_printed_value_needs_the_close_named_on_its_page(store, tmp_path):
+    bare = ("Telefonica stake value", "172,812")
+    pdf = make_pdf(tmp_path / "two.pdf", [
+        page("Stakes", SHARES_ROW, PRICE_ROW, CARRYING_ROW, (NONE_LENDS, None)),
+        page("Summary of the stakes held by the group", bare,
+             ("The stakes listed here are those the directors regard as long term", None))])
+    lend(store, pdf)
+    refused(store, pdf, "group_part_date_not_close", value="172812@2",
+            quotes=[SHARES, PRICE, CARRYING, " ".join(bare)])
+
+
+def test_every_quotation_that_prints_the_price_is_of_the_close(store, tmp_path):
+    old = "Telefonica price at 31 December 2024"
+    pdf = report(tmp_path, SHARES_ROW, PRICE_ROW, (old, "3.488"), CARRYING_ROW)
+    lend(store, pdf)
+    refused(store, pdf, "group_part_date_not_close", quotes=[SHARES, PRICE, f"{old} 3.488", CARRYING])
+
+
+@pytest.mark.parametrize(("label", "changes"), [
+    ("Telefonica shares held at 31 December 2024", dict(quoted="shares")),
+    ("Telefonica shares of the 2024 report", dict(quoted="shares")),
+    ("Telefonica carrying amount at 31 December 2024", dict(quoted="carrying")),
+    ("Telefonica carrying amount at 31 December 2024", dict(quoted="carrying", method="book")),
+    ("Telefonica hedge at 31 December 2024", dict(quoted="less"))])
+def test_a_quotation_of_another_day_backs_no_figure(store, tmp_path, label, changes):
+    quoted = changes.pop("quoted")
+    figure = {"shares": "49,545,262", "carrying": "172,812", "less": "50,000"}[quoted]
+    rows = {"shares": SHARES_ROW, "price": PRICE_ROW, "carrying": CARRYING_ROW,
+            "less": ("Telefonica hedge", "50,000")} | {quoted: (label, figure)}
+    pdf = report(tmp_path, *rows.values())
+    lend(store, pdf)
+    book_only = changes.get("method") == "book"
+    said = {role: " ".join(row) for role, row in rows.items()
+            if (role != "less" or quoted == "less") and (not book_only or role == "carrying")}
+    args = changes | (dict(less="50,000") if quoted == "less" else {})
+    if book_only:
+        args |= dict(shares=None, price=None)
+    refused(store, pdf, "group_part_date_not_close", quotes=list(said.values()), **args)
+
+
+def test_a_figure_printed_with_a_minus_is_dated_too(store, tmp_path):
+    label = "Telefonica hedge at 31 December 2024"
+    pdf = report(tmp_path, SHARES_ROW, PRICE_ROW, CARRYING_ROW, (label, "-50,000"))
+    lend(store, pdf)
+    refused(store, pdf, "group_part_date_not_close", less="50,000",
+            quotes=[SHARES, PRICE, CARRYING, f"{label} -50,000"])
+
+
+def test_the_quotation_of_the_shares_need_not_name_the_close(store, tmp_path):
+    pdf = report(tmp_path, ("Telefonica shares held", "49,545,262"), PRICE_ROW, CARRYING_ROW)
+    lend(store, pdf)
+    add(store, pdf, quotes=["Telefonica shares held 49,545,262", PRICE, CARRYING])
+
+
+def test_a_loose_year_does_not_date_a_carrying_amount(store, tmp_path):
+    label = "Telefonica carrying amount of the 2019 purchase"
+    pdf = report(tmp_path, SHARES_ROW, PRICE_ROW, (label, "172,812"))
+    lend(store, pdf)
+    add(store, pdf, quotes=[SHARES, PRICE, f"{label} 172,812"])
+
+
+def test_the_shares_a_subsidiary_issued_are_dated_as_shares():
+    figures = {"issued": parts.Part("1,000", 1, "units")}
+    with pytest.raises(parts.PartError) as caught:
+        parts._check_date(figures, {1: ["Shares issued in 2024 1,000"]}, {1: ()}, date(2025, 12, 31))
+    assert caught.value.code == "group_part_date_not_close"
+
+
+def test_the_refusal_of_a_date_says_to_shorten_the_quotation(store, pdf):
+    lend(store, pdf)
+    with pytest.raises(parts.PartError) as caught:
+        add(store, pdf, price="70.00", quotes=[SHARES, "Exor closing price in March 2026 70.00", CARRYING])
+    assert "shorter quotation" in str(caught.value)
+
+
+# ---- the dates of a quotation ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("text", "figure", "other"), [
+    ("Telefonica shares 2024 49,545,262", "49,545,262", True),
+    ("price 3.488 (FY 1999)", "3.488", True),
+    ("2025 price 3.488", "3.488", False),
+    ("shares held 2024", "2024", False),  # the figure itself
+    ("value 172,812 of which 2,024", "172,812", False),
+    ("value 172,812 and 2024.5", "172,812", False),
+    ("note 2019", None, False)])  # only beside a price, a value or a number of shares
+def test_a_loose_year_beside_a_figure_is_another_date(text, figure, other):
+    assert parts.other_date(text, date(2025, 12, 31), figure) == other
+
+
+@pytest.mark.parametrize("text", [
+    "31 Dez 2024", "Dezember 2024", "Okt 2025", "31. März 2025", "31 mrz 2025", "déc 2024", "janv 2026",
+    "juil 2025", "30 gen 2025", "mag 2025", "giu 2025", "lug 2025", "set 2025", "ott 2025", "12 ago 2025",
+    "1st of December", "1st of December 2025", "31º de diciembre de 2024", "1° dicembre 2025",
+    "31 December of 2024", "December of 2024", "2024/12/31", "2025/06/30", "06/2025", "12/2024",
+    "Dec '24", "Dec ’24", "31 Dec '24", "December 31, '24", "31–Dec–24", "Q1 2026", "3Q 2025", "Q4 '24",
+    "average price", "mean price", "precio medio", "cotización media", "Durchschnittskurs", "cours moyen",
+    "price as at the date of this report", "the current share price", "the latest price", "precio actual"])
+def test_another_way_of_writing_another_day(text):
+    assert parts.other_date(text, date(2025, 12, 31)), text
+
+
+@pytest.mark.parametrize("text", [
+    "31 Dezember 2025", "31st of December 2025", "31º de diciembre", "2025-12-31", "2025/12/31", "12/2025",
+    "Dec '25", "31 déc 2025", "Q4 2025", "31 dic. 2025"])
+def test_another_way_of_writing_the_close(text):
+    end = date(2025, 12, 31)
+    assert parts.names_close(text, end) and not parts.other_date(text, end), text
+
+
+@pytest.mark.parametrize("text", ["May 3.488 each", "7.60 marked up", "the means of the group",
+                                  "a dividend of 12.50"])
+def test_what_looks_like_a_date_and_is_not(text):
+    assert not parts.other_date(text, date(2025, 12, 31)), text
+
+
+# ---- one part, however it is typed -----------------------------------------------------------
+
+
+def test_one_stake_typed_by_value_is_the_one_typed_by_shares(store, pdf):
+    lend(store, pdf)
+    add(store, pdf)
+    refused(store, pdf, "group_part_exists", name="Telefonica SA", shares=None, price=None, value="172812",
+            quotes=[VALUE, CARRYING])
+
+
+def test_one_stake_in_other_scales_and_pages_is_one_stake(store, tmp_path):
+    pdf = make_pdf(tmp_path / "two.pdf", [
+        page("Stakes", SHARES_ROW, PRICE_ROW, CARRYING_ROW, (NONE_LENDS, None)),
+        page("Summary of the stakes", ("Telefonica thousands of shares held", "49,545"),
+             ("Telefonica carrying amount in millions", "172.8"), PRICE_ROW)])
+    lend(store, pdf)
+    add(store, pdf)
+    refused(store, pdf, "group_part_exists", name="Telefonica SA", shares="49,545@2:thousands",
+            price="3.488@2", carrying="172.8@2:millions",
+            quotes=["Telefonica thousands of shares held 49,545", PRICE,
+                    "Telefonica carrying amount in millions 172.8"])
+
+
+def test_the_same_shares_with_another_carrying_amount_are_another_part(store, pdf):
+    lend(store, pdf)
+    add(store, pdf)
+    add(store, pdf, name="Telefonica lot B", carrying="36000@2", quotes=[SHARES, PRICE, OTHER_STAKE])
+
+
+def test_an_equal_carrying_amount_of_another_stake_is_another_part(store, tmp_path):
+    pdf = report(tmp_path, SHARES_ROW, PRICE_ROW, CARRYING_ROW, (f"Other shares held {CLOSE}", "20,000,000"))
+    lend(store, pdf)
+    signs = {TOTAL_TAG: "400000000"}
+    add(store, pdf, signs=signs)
+    add(store, pdf, signs=signs, name="Other", shares="20000000",
+        quotes=[f"Other shares held {CLOSE} 20,000,000", PRICE, CARRYING])
+
+
+@pytest.mark.parametrize("role", ["value", "shares"])
+def test_a_part_with_no_carrying_amount_is_told_by_its_figure_and_page(store, pdf, role):
+    lend(store, pdf)
+    first = add(store, pdf, value="172812", quotes=[SHARES, PRICE, VALUE, CARRYING])
+    figures = {role: first.figures[role]}
+    bare = replace(first, figures=figures)
+    with pytest.raises(parts.PartError) as caught:
+        parts._check_once([bare], "Other", False, figures)
+    assert caught.value.code == "group_part_exists"
+    typed = {role: replace(figures[role], figure=f"{Decimal(figures[role].figure):,f}")}
+    assert typed != figures
+    with pytest.raises(parts.PartError):
+        parts._check_once([bare], "Other", False, typed)
+
+
+# ---- the scale of a number of shares ---------------------------------------------------------
+
+
+@pytest.fixture
+def counts(tmp_path):
+    return report(tmp_path, (f"Telefonica shares held {CLOSE}", "49,545"), PRICE_ROW, CARRYING_ROW,
+                  (f"Other shares held {CLOSE}", "9,999,999"), (f"Third shares held {CLOSE}", "10,000,000"))
+
+
+@pytest.mark.parametrize(("shares", "label"), [("49,545", "Telefonica"), ("9,999,999", "Other")])
+def test_a_short_count_under_a_scale_says_its_own(store, counts, shares, label):
+    lend(store, counts)
+    with pytest.raises(parts.PartError) as caught:
+        add(store, counts, shares=shares,
+            quotes=[f"{label} shares held {CLOSE} {shares}", PRICE, CARRYING])
+    assert caught.value.code == "usage" and ":thousands" in str(caught.value), str(caught.value)
+
+
+@pytest.mark.parametrize(("shares", "label", "scale", "amount"), [
+    ("49,545@1:thousands", "Telefonica", "thousands", "49545000"),
+    ("49,545@1:units", "Telefonica", "thousands", "49545"),
+    ("49,545", "Telefonica", "units", "49545"),
+    ("10,000,000", "Third", "thousands", "10000000")])
+def test_a_count_that_says_its_scale_or_needs_none(store, counts, shares, label, scale, amount):
+    lend(store, counts)
+    figure = shares.split("@")[0]
+    carrying = "172,812@1:thousands"
+    row = add(store, counts, shares=shares, scale=scale, carrying=carrying,
+              quotes=[f"{label} shares held {CLOSE} {figure}", PRICE, CARRYING])
+    assert row.as_entry()["amounts"]["shares"] == amount
+
+
+def test_the_shares_a_subsidiary_issued_say_their_scale_too():
+    with pytest.raises(parts.PartError) as caught:
+        parts._figure("issued", "49,545", 1, "thousands")
+    assert caught.value.code == "usage"
+
+
+def test_the_usage_says_how_to_give_a_scale_and_pence(tmp_path):
+    env = command_world(tmp_path)
+    said = run(env, "group-part", "PSG")[1]["message"]
+    assert ":thousands" in said and ":pence" in said
+
+
+# ---- a price in pence ------------------------------------------------------------------------
+
+
+def pence_report(tmp_path, unit):
+    return report(tmp_path, SHARES_ROW, (f"Telefonica price {CLOSE}", f"936.0{unit}"), CARRYING_ROW,
+                  (f"Telefonica stake value {CLOSE}", "464,671"))
+
+
+@pytest.mark.parametrize("unit", ["p", " pence"])
+def test_a_price_in_pence_is_a_hundredth(store, tmp_path, unit):
+    pdf = pence_report(tmp_path, unit)
+    lend(store, pdf)
+    quotes = [SHARES, f"Telefonica price {CLOSE} 936.0{unit}", CARRYING]
+    refused(store, pdf, "usage", price="936.0", quotes=quotes)
+    refused(store, pdf, "usage", price="936.0@1", quotes=quotes)
+    entry = add(store, pdf, price="936.0@1:pence", quotes=quotes).as_entry()
+    assert entry["amounts"]["price"] == "9.36" and entry["value"] == "463743652.32"
+    assert entry["figures"]["price"]["scale"] == "pence"
+
+
+def test_a_price_said_to_be_in_units_is_taken_as_it_is(store, tmp_path):
+    pdf = pence_report(tmp_path, "p")
+    lend(store, pdf)
+    quotes = [SHARES, f"Telefonica price {CLOSE} 936.0p", CARRYING]
+    row = add(store, pdf, price="936.0@1:units", quotes=quotes)
+    assert row.as_entry()["amounts"]["price"] == "936.0"
+
+
+def test_the_rounding_of_a_price_in_pence_is_in_pence(store, tmp_path):
+    pdf = pence_report(tmp_path, "p")
+    lend(store, pdf)
+    refused(store, pdf, "group_part_figures_disagree", price="936.0@1:pence", value="464671",
+            quotes=[SHARES, f"Telefonica price {CLOSE} 936.0p", CARRYING,
+                    f"Telefonica stake value {CLOSE} 464,671"])
+
+
+@pytest.mark.parametrize("changes", [dict(price="3.488@1:thousands"), dict(shares="49,545,262@1:pence"),
+                                     dict(carrying="172,812@1:pence")])
+def test_pence_is_of_a_price_and_a_price_has_no_other_scale(store, pdf, changes):
+    lend(store, pdf)
+    refused(store, pdf, "usage", **changes)
+
+
+# ---- what is printed says the rounding -------------------------------------------------------
+
+
+@pytest.mark.parametrize(("share", "fits"), [("81.45", True), ("100", True), ("101", False)])
+def test_a_share_is_a_percentage_of_the_capital(store, tmp_path, share, fits):
+    row = ("The group owns of its shares", share)
+    pdf = report(tmp_path, SHARES_ROW, PRICE_ROW, CARRYING_ROW, row)
+    lend(store, pdf)
+    args = dict(share=share, quotes=[SHARES, PRICE, CARRYING, " ".join(row)])
+    if fits:
+        amounts = add(store, pdf, **args).as_entry()["amounts"]
+        assert Decimal(amounts["share"]) == Decimal(share) / 100
+    else:
+        refused(store, pdf, "usage", **args)
+
+
+@pytest.mark.parametrize(("printed", "typed", "fits"), [
+    ("3.488", "3.4880", True), ("3.488", "3.488", True),
+    ("3.4880", "3.488", False), ("3.4880", "3.4880", False)])
+def test_the_rounding_is_that_of_the_figures_as_printed(store, tmp_path, printed, typed, fits):
+    stake_value = (f"Telefonica stake value {CLOSE}", "172,823,874")
+    pdf = report(tmp_path, SHARES_ROW, (f"Telefonica price {CLOSE}", printed), CARRYING_ROW, stake_value)
+    lend(store, pdf)
+    args = dict(price=typed, value="172,823,874@1:units",
+                quotes=[SHARES, f"Telefonica price {CLOSE} {printed}", CARRYING, " ".join(stake_value)])
+    if fits:
+        assert add(store, pdf, **args).figures["price"].figure == printed
+    else:
+        refused(store, pdf, "group_part_figures_disagree", **args)
+
+
+def test_the_rounding_of_the_printed_value_counts(store, tmp_path):
+    millions = (f"Telefonica stake value in millions {CLOSE}", "173")
+    pdf = report(tmp_path, SHARES_ROW, PRICE_ROW, CARRYING_ROW, millions)
+    lend(store, pdf)
+    row = add(store, pdf, value="173@1:millions", quotes=[SHARES, PRICE, CARRYING, " ".join(millions)])
+    assert row.value == Decimal("173000000")
+
+
+# ---- the marks of a page ---------------------------------------------------------------------
+
+
+NOTED_ROWS = [("Total assets of the group", "4.911.685.000"),
+              ("Telefonica carrying amount note 7", "172.812"),
+              ("Telefonica amount at 31 December 2024 note 7", "172.812")]
+
+
+@pytest.mark.parametrize(("row", "code"), [(1, None), (2, "group_part_date_not_close")])
+def test_a_figure_beside_a_note_is_read_with_the_marks_of_its_page(store, tmp_path, row, code):
+    pdf = report(tmp_path, *NOTED_ROWS)
+    lend(store, pdf)
+    args = dict(method="book", shares=None, price=None, quotes=[" ".join(NOTED_ROWS[row])])
+    if code is None:
+        assert add(store, pdf, **args).as_entry()["amounts"]["carrying"] == "172812000"
+    else:
+        refused(store, pdf, code, **args)
+
+
+# ---- a company stored by an older mapping ----------------------------------------------------
+
+
+def outdate(tmp_path):
+    s = Store(tmp_path / "data" / "valor.sqlite")
+    company = s.company("PSG")
+    s.upsert_company(replace(company, detail=company.detail | {"mapping_version": "0"}))
+    s.close()
+
+
+def test_an_older_mapping_asks_for_the_fetch_before_any_record(tmp_path, pdf):
+    env = command_world(tmp_path)
+    assert lender(env, pdf)[0] == 0
+    code, row = run(env, *record(pdf))
+    assert code == 0, row
+    outdate(tmp_path)
+    assert lender(env, pdf)[1]["error"] == "stale_data"
+    assert run(env, *record(pdf, "--held", "associate"))[1]["error"] == "stale_data"
+    assert run(env, "group-part", "PSG", "remove", str(row["id"]))[0] == 0
+
+
+# ---- two commands at once --------------------------------------------------------------------
+
+
+@pytest.fixture
+def second(store, monkeypatch):
+    """Another command on the same database, which gives up at once when it is locked."""
+    monkeypatch.setattr(store_module, "BUSY_TIMEOUT", 0.1)
+    other_store = Store(store.path)
+    yield other_store
+    other_store.close()
+
+
+def interleave(monkeypatch, store, function, meanwhile):
+    """``meanwhile`` runs once, right after ``parts.function`` is first called with ``store``."""
+    real = getattr(parts, function)
+    ran: list = []
+
+    def wrapped(first, *args, **kwargs):
+        found = real(first, *args, **kwargs)
+        if not ran and store in (first, *args):
+            ran.append(None)
+            try:
+                meanwhile()
+            except store_module.StoreError as exc:
+                ran[0] = exc
+        return found
+
+    monkeypatch.setattr(parts, function, wrapped)
+    return ran
+
+
+@pytest.mark.parametrize("changes", [
+    dict(name="Telefonica SA"),
+    dict(name="Other", method="book", shares=None, price=None, carrying="36000", page=2,
+         quotes=[OTHER_STAKE])])
+def test_the_parts_in_force_cannot_change_under_a_record(store, pdf, second, monkeypatch, changes):
+    lend(store, pdf)
+    signs = {TOTAL_TAG: "200000000"}
+    ran = interleave(monkeypatch, store, "group_parts_for", lambda: add(second, pdf, signs=signs, **changes))
+    add(store, pdf, signs=signs)
+    assert isinstance(ran[0], store_module.StoreError)
+    assert [p.name for p in parts.group_parts_for(store, LEI)] == ["Telefonica"]
+
+
+def test_the_lender_answer_is_read_again_under_the_write_lock(store, pdf, second, monkeypatch):
+    lend(store, pdf)
+    interleave(monkeypatch, store, "_check_owner", lambda: lend(second, pdf, "material"))
+    refused(store, pdf, "financial_part_consolidated")
+    assert parts.group_parts_for(store, LEI) == []
+
+
+def test_no_part_is_recorded_while_material_is_being_answered(store, pdf, second, monkeypatch):
+    lend(store, pdf)
+    ran = interleave(monkeypatch, store, "group_parts_for", lambda: add(second, pdf))
+    lend(store, pdf, "material")
+    assert isinstance(ran[0], store_module.StoreError)
+    assert parts.group_parts_for(store, LEI) == []
+
+
+def test_the_same_shares_and_carrying_amount_are_one_stake_whatever_the_value(store, pdf):
+    lend(store, pdf)
+    first = add(store, pdf)
+    with pytest.raises(parts.PartError) as caught:
+        parts._check_once([replace(first, value=first.value * 2)], "Other", False, first.figures,
+                          total=first.value)
+    assert caught.value.code == "group_part_exists"
