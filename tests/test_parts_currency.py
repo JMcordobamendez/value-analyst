@@ -138,3 +138,88 @@ def test_it_is_taken_when_the_currency_given_is_one_it_can_be(store, tmp_path, l
     f"Closing price used for the pesos of the portfolio {CLOSE}"])
 def test_the_same_words_about_something_else_say_nothing(store, tmp_path, label):
     priced(store, tmp_path, label)
+
+
+# ---- the review of 1c761ff: one table ----------------------------------------------------------
+
+SHARE = "Closing price of the share"
+TAKEN, REFUSED = True, False
+
+
+def row(name, label, currency=None, *, figure="20.00", taken=REFUSED, header=None):
+    said = f"{name}: {header + ' / ' if header else ''}{label} {figure} [{currency or 'EUR'}]"
+    return pytest.param(name, label, figure, currency, header, taken, id=said)
+
+
+REVIEW = [
+    # the part is called by a currency word: the real currency is not wiped with the name
+    row("Sterling", "Closing price (Sterling)"),
+    row("Sterling", "Closing price in millions of Sterling"),
+    row("Sterling", "Closing price British Sterling"),
+    row("Sterling Group", "Closing price (Sterling)"),
+    row("Sterling Group", "Closing price in millions of Sterling"),
+    row("Sterling Group", "Closing price British Sterling"),
+    row("Sterling Group", "Sterling Group closing price (Sterling)"),
+    row("Sterling", "Closing price", figure="Sterling 20.00"),
+    row("Sterling", "Closing price", figure="20.00 Sterling"),
+    row("Sterling", "Closing price of Sterling"),
+    row("SEK Holdings", "SEK Holdings closing price SEK"),
+    row("SEK Holdings", "Closing price SEK"),
+    row("SEK Holdings", "Closing price SEK, of the share"),
+    row("Sterling", "Sterling closing price", taken=TAKEN),
+    row("SEK Holdings", "SEK Holdings closing price", taken=TAKEN),
+    # good quotations: a date, «000» or the 1 of «in USD 1» is no other amount
+    row("Grupo", "Share price, USD 31 December 2025:", "USD", taken=TAKEN),
+    row("Grupo", "Share price in USD: 31.12.2025", "USD", taken=TAKEN),
+    row("Grupo", SHARE, "USD", figure="20.00 USD 2025", taken=TAKEN),
+    row("Grupo", "Amounts in US$ 000, share price", "USD", taken=TAKEN),
+    row("Grupo", "Amounts in US$ '000, share price", "USD", taken=TAKEN),
+    row("Grupo", "US$000 except per share: price", "USD", taken=TAKEN),
+    row("Grupo", "Share price (in USD 1)", "USD", taken=TAKEN),
+    row("Grupo", SHARE, "USD", header="Amounts in US$ 000", taken=TAKEN),
+    row("Grupo", "Share price, USD 31 December 2025:"),
+    # «peso» as a weight
+    row("Grupo", "Precio de la acción", figure="20,00, peso en cartera 35%", taken=TAKEN),
+    row("Grupo", "Precio de la acción", figure="20.00 peso 35%", taken=TAKEN),
+    row("Grupo", "Precio de la acción", figure="20.00 peso en cartera", taken=TAKEN),
+    row("Grupo", "Price", figure="20.00 peso of the portfolio", taken=TAKEN),
+    # currencies that entered as euros
+    row("Grupo", SHARE, header="Amounts in thousands of Argentine pesos"),
+    row("Grupo", "Closing price SEKm"),
+    row("Grupo", "Closing price MSEK"),
+    row("Grupo", "Closing price Tkr"),
+    row("Grupo", "Closing price usd"),
+    row("Grupo", "Closing price in Brazilian reals"),
+    row("Grupo", "Closing price in krónur"),
+    row("Grupo", "Closing price Ps."),
+    row("Grupo", "Closing price SEKm", "SEK", taken=TAKEN),
+    row("Grupo", "Closing price usd", "USD", taken=TAKEN),
+    row("Grupo", "Closing price in Brazilian reals", "BRL", taken=TAKEN),
+    row("Grupo", "Closing price in krónur", "ISK", taken=TAKEN),
+    row("Grupo", "KKR closing price", taken=TAKEN),
+    # converted beside the figure, or another figure's mark under a header in dollars
+    row("Grupo", SHARE, figure="20.00, equivalent to EUR 17.10"),
+    row("Grupo", SHARE, figure="20.00 (equivalent to EUR 17.10)"),
+    row("Grupo", SHARE, figure="20.00 and a debt of EUR 5.00", header="Figures in USD"),
+    row("Grupo", SHARE, figure="20.00 and a debt of EUR 5.00", taken=TAKEN),
+]
+
+
+@pytest.mark.parametrize(("name", "label", "figure", "currency", "header", "taken"), REVIEW)
+def test_the_cases_of_the_review(store, tmp_path, name, label, figure, currency, header, taken):
+    rows = [(NONE_LENDS, None), SHARES, *([(header, None)] if header else []), (label, figure)]
+    made = make_pdf(tmp_path / "review.pdf", [page("Price", *rows)])
+    lend(store, made)
+    quotes = [" ".join(SHARES), *([header] if header else []), f"{label} {figure}"]
+
+    def record():
+        add(store, made, name=name, own=True, held=None, carrying=None, shares="80,000,000",
+            price="20.00",
+            scale="units", currency=currency, quotes=quotes)
+
+    if taken:
+        record()
+    else:
+        with pytest.raises(parts.PartError) as caught:
+            record()
+        assert caught.value.code == "group_part_price_currency", str(caught.value)

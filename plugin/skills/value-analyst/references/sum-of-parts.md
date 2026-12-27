@@ -74,14 +74,23 @@ The `limite.financiera_cautiva` of the note says the same: `none` goes with `no_
   «US$», «$», «£», «CHF», «US dollars», «dólares», «pounds sterling») is refused
   (`group_part_price_currency`). So is one with no currency of its own beside it in a quotation that names
   several.
-- Quote the figure with its own currency beside it. A mark beside another figure is that figure's: «20.00
-  (USD 23.40)» is not 20.00 dollars, so it is refused with `--currency USD`.
-- «pesos», «reales» and «kr» do not say which currency they are of, so they do not pass as euros: give
-  `--currency` with one they can be (MXN, ARS, CLP, COP, PHP, UYU, DOP, CUP or BOB; BRL; SEK, NOK, DKK or
-  ISK) after reading in the report which it is. «pesos» and «reales» count only beside a figure or after
-  «en», «in», «millones de», «miles de».
+- Quote the figure with its own currency beside it. When it is not clear which currency a figure is in, the
+  record is refused: an amount in the wrong currency is worse than one more quotation. A mark beside another
+  figure is that figure's: «20.00 (USD 23.40)» is not 20.00 dollars, and «20.00, equivalent to EUR 17.10» is
+  not 20.00 euros. A date, a year, the «000» of a unit and the 1 of «in USD 1» are no other figure.
+- «pesos», «Ps.», «reales» and «kr» (also «Tkr», «Mkr»; «MSEK» is clear) do not say which currency they are of, so
+  they do not pass as euros: give `--currency` with one they can be (MXN, ARS, CLP, COP, PHP, UYU, DOP, CUP
+  or BOB; BRL; SEK, NOK, DKK or ISK) after reading in the report which it is. «pesos» and «reales» count
+  only beside a figure or after «en», «in», «millones de», «miles de»; a weight («peso en cartera 35 %») is
+  none.
 - A currency word inside the name of the part or of the company is no currency («Sterling Capital»,
-  «Franco-Nevada»). Do not give `--currency` because of one.
+  «Franco-Nevada»). Do not give `--currency` because of one. One word of a name that is also a currency is
+  read as the currency when it is a code («SEK»), is in brackets, follows «in», «en», «of» or «de», or is
+  beside the figure: then quote a passage that does not leave it so.
+- Limits, read the page for them: a currency named only in a passage that is not quoted is not seen; nor is
+  one this list does not read («rand», «won», «forint», «lira», a code in small letters other than the
+  common ones), nor a conversion told in other words than «equivalent to», «equivalente a», «equal to»,
+  «corresponding to», brackets or «/».
 
 ## 5. Each part
 
