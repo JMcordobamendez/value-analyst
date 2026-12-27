@@ -55,7 +55,7 @@ from valor.kinds import SPECS
 from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
-from valor.metrics.blocks import DEBT_LINES, TOTAL_DEBT, UNQUALIFIED, ev_cash_lines
+from valor.metrics.blocks import DEBT_LINES, PRINTED_NOTE, TOTAL_DEBT, UNQUALIFIED, ev_cash_lines
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.parts import ZERO_OF_SUBSIDIARY
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
@@ -2915,6 +2915,16 @@ def _years_text(years: Sequence[int]) -> str:
     return f"{span} ({len(years)})"
 
 
+def _read_on_the_page(criterion: dict[str, Any], notes: Notes) -> str | None:
+    """The dividends of the series of a criterion that were read on a page, each year with its mark."""
+    if criterion["id"] != "dividends":
+        return None
+    years = [f"{year}: {figure(cell, 'millions', notes)}"
+             for year, cell in (criterion.get("series") or {}).items()
+             if PRINTED_NOTE in cell.get("notes", ())]
+    return f"Dividendos pagados, leídos de la página (M EUR) {'; '.join(years)}" if years else None
+
+
 def graham_table(result: dict[str, Any]) -> str:
     notes, rows, price_valued = Notes(), [], False
     for criterion in result["criteria"]:
@@ -2925,6 +2935,8 @@ def graham_table(result: dict[str, Any]) -> str:
                 continue
             price_valued |= criterion["id"] in PRICE_CRITERIA and cell.get("value") is not None
             shown.append(f"{label.format(c=result.get('currency'))} {figure(cell, kind, notes)}")
+        if read := _read_on_the_page(criterion, notes):
+            shown.append(read)
         why = PER_X_PB.sub(lambda m: "per_x_pb=" + spanish(Decimal(m.group(1)), 1),
                            criterion["why"] or "")  # the product, in Spanish format
         rows.append([clean(criterion["label"]), _verdict_text(criterion),

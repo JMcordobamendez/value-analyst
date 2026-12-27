@@ -50371,3 +50371,35 @@ old = '*(["not_applicable"] if "not_applicable" in graham else [])'
 new = '*[]'
 tests = ["tests/test_insurer_graham.py"]
 note = "a note can quote the count of what does not apply"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'if g.spec.insurance:  # the figure read on the page, or without one the tag'
+new = 'if False:  #'
+tests = ["tests/test_insurer_graham.py"]
+note = "the dividends of twenty years read the figure recorded from the page"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = 'if PRINTED_NOTE in cell.get("notes", ())]'
+new = 'if False]'
+tests = ["tests/test_insurer_graham.py"]
+note = "a dividend read on the page is shown with its mark"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/report.py"
+old = 'if PRINTED_NOTE in cell.get("notes", ())]'
+new = ']'
+tests = ["tests/test_insurer_graham.py"]
+note = "a tagged dividend is not said to be read on the page"
+
+[[mutation]]
+task = "ins-12"
+file = "src/valor/metrics/graham.py"
+old = 'return _criterion(id_, label, NOT_APPLICABLE, g.spec.rule_out.reason, years=[last])'
+new = 'return _criterion(id_, label, NOT_APPLICABLE, "kind_rule", years=[last])'
+tests = ["tests/test_insurer_graham.py"]
+note = "what does not apply says the rule of its own kind"

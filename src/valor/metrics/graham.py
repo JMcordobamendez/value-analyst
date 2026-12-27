@@ -70,6 +70,12 @@ def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
     return None if val.value is None else test(val.value)
 
 
+def _not_applicable(g: Grid, id_: str, label: str, last: int) -> dict[str, Any]:
+    """A criterion that the rule of the kind does not ask: never passed or failed."""
+    assert g.spec.rule_out is not None
+    return _criterion(id_, label, NOT_APPLICABLE, g.spec.rule_out.reason, years=[last])
+
+
 def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
     insured = g.spec.insurance  # its sales are the revenue of its insurance contracts
     label = (f"Tamaño: {'ingresos por seguro' if insured else 'ventas'} de al menos "
@@ -107,7 +113,7 @@ LIQUIDITY_LABEL = ("Liquidez: ratio corriente de al menos 2 y deuda a largo plaz
 
 def liquidity(g: Grid, last: int) -> dict[str, Any]:
     if g.spec.insurance:  # spec of insurers, E: never «no cumple», its balance has no current part
-        return _criterion("liquidity", LIQUIDITY_LABEL, NOT_APPLICABLE, "insurer_kind_rule", years=[last])
+        return _not_applicable(g, "liquidity", LIQUIDITY_LABEL, last)
     ratio = current_ratio(g, last)
     debt = _long_term_debt(g, last)
     net_current = calc(f"net_current_assets@{last}", lambda assets, debts: assets - debts,
@@ -158,6 +164,8 @@ def every_year(id_: str, label: str, g: Grid, last: int, need: int,
 
 
 def _dividends(g: Grid, y: int) -> Val:
+    if g.spec.insurance:  # the figure read on the page, or without one the tag
+        return equity.dividends(g, y)
     return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y))
 
 

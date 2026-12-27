@@ -88,3 +88,44 @@ def test_the_note_can_quote_the_count_of_what_does_not_apply():
     assert refs["graham.not_applicable"]["values"]["current"]["value"] == "1"
     assert GRAHAM_COUNTS["not_applicable"] == "Criterios de Graham no aplicables"
     assert "graham.not_applicable" not in build_references(*stubs())
+
+
+def dividend_years(entries=None, lines=None):
+    found = graham(company(entries=entries), facts(lines), None, FxBook({}), today=TODAY)
+    return found, {c["id"]: c for c in found["criteria"]}["dividends"]
+
+
+def test_dividends_read_on_the_page_answer_the_years_and_show_their_mark():
+    paid = [record("dividends_paid", y, 30) for y in (2023,)]
+    found, criterion = dividend_years(records(extra=paid))
+    assert criterion["figures"]["holds_in_available_years"] is True
+    assert [str(c["value"]) for c in criterion["series"].values()] == ["30", "30", "40", "45"]
+    mark = criterion["series"]["2025"]["mark"]
+    row = next(line for line in report.graham_table(found).splitlines() if "20 años" in line)
+    assert "Dividendos pagados, leídos de la página (M EUR)" in row
+    assert all(f"{y}: " in row for y in (2022, 2023, 2024, 2025)) and f" {mark}" in row
+
+
+def test_a_year_with_neither_a_record_nor_a_tag_is_unknown():
+    _, criterion = dividend_years(records(without=[("dividends_paid", 2022), ("dividends_paid", 2023)],
+                                          extra=[record("dividends_paid", 2023, 30)]))
+    assert criterion["verdict"] == "unknown" and criterion["series"]["2022"]["value"] is None
+    assert "dividends_not_tagged:[2022]" in criterion["why"]
+
+
+def test_a_recorded_year_without_dividends_fails_and_a_tagged_year_carries_no_record():
+    found, criterion = dividend_years()  # the record of 2023 says nothing was paid
+    assert criterion["verdict"] == "fail" and "fails_in:[2023]" in criterion["why"]
+    none = records(without=[("dividends_paid", y) for y in (2022, 2023, 2024, 2025)])
+    found, criterion = dividend_years(none, {"dividends_paid": [-30, -31, -40, -45]})
+    assert [str(c["value"]) for c in criterion["series"].values()] == ["30", "31", "40", "45"]
+    assert "leídos de la página" not in report.graham_table(found)
+
+
+def test_what_does_not_apply_takes_the_reason_of_the_rule_of_its_kind():
+    from valor.metrics.graham import _not_applicable
+
+    g = grid()
+    criterion = _not_applicable(g, "size", "Tamaño", 2025)
+    assert (criterion["verdict"], criterion["why"]) == ("not_applicable", g.spec.rule_out.reason)
+    assert criterion["years"] == [2025] and criterion["figures"] == {}
