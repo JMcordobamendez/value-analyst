@@ -10,7 +10,7 @@ from golden_support import golden_cache
 
 from valor import reasons
 from valor.cli import main
-from valor.metrics import insurer, real_estate
+from valor.metrics import bank, insurer, real_estate
 from valor.report import (
     ASC606_NOTE,
     METRIC_GROUPS,
@@ -305,7 +305,7 @@ def test_the_accounts_tables_show_the_r_mark_beside_the_restated_figure():
 
 def metrics_stub():
     sample = {"millions": 2_500_000, "pct": "0.5", "times": "2.5", "plain": "1.5",
-              "net_millions": 2_500_000, "net_times": "2.5"}
+              "net_millions": 2_500_000, "net_times": "2.5", "pct_two": "0.012", "points": "0.044"}
     series = {group: {key: {"2023": cell(sample[kind])} for key, _, kind in rows}
               for _, group, rows in METRIC_GROUPS.values()}
     return {"currency": "USD", "fiscal_years": [2023], "series": series}
@@ -950,6 +950,30 @@ def test_the_summary_with_every_figure_shows_each_one_in_its_kind():
 
 
 PINNED_METRICS = {
+    "metrics_bank": ("El banco, año a año", "bank", [
+        ("bank_tangible_equity", "Patrimonio tangible", "millions"),
+        ("bank_tbv_per_share", "Valor contable tangible por acción", "plain"),
+        ("bank_rote", "ROTE, tras el cupón de los AT1", "pct"),
+        ("bank_return_on_assets", "Rentabilidad de los activos", "pct_two"),
+        ("bank_asset_leverage", "Activos / patrimonio tangible", "times"),
+        ("bank_net_interest_on_assets", "Margen de intereses / activos medios", "pct_two"),
+        ("bank_efficiency", "Eficiencia, con tasas y fondos de garantía", "pct"),
+        ("bank_efficiency_without_charges", "Eficiencia sin tasas ni aportaciones a fondos", "pct"),
+        ("bank_cost_of_risk", "Coste del riesgo", "pct_two"),
+        ("bank_losses_over_margin", "Pérdidas por crédito / margen antes de pérdidas", "pct"),
+        ("bank_bad_loan_ratio", "Morosidad, según el banco", "pct_two"),
+        ("bank_coverage", "Cobertura, según el banco", "pct"),
+        ("bank_uncovered_bad_loans",
+         "Dudosos menos todas las provisiones, más adjudicados / patrimonio tangible", "pct"),
+        ("bank_cet1_ratio", "Ratio CET1", "pct"),
+        ("bank_cet1_headroom", "Margen sobre el CET1 exigido", "points"),
+        ("bank_cet1_headroom_amount", "Margen sobre el CET1 exigido, en importe", "millions"),
+        ("bank_rwa_density", "Activos ponderados por riesgo / activo total (dos perímetros)", "pct"),
+        ("bank_lcr", "LCR", "pct"),
+        ("bank_loans_to_deposits", "Créditos / depósitos", "pct"),
+        ("bank_bond_gap", "Ganancia (+) o pérdida (−) latente en bonos / CET1", "pct"),
+        ("bank_tbv_growth_with_dividends", "Valor contable tangible por acción más dividendos", "pct"),
+        ("bank_payout", "Pagado en el año / beneficio", "pct")]),
     "metrics_returns": ("Rentabilidad", "returns", [
         ("roe", "ROE", "pct"), ("roce", "ROCE", "pct"), ("roic", "ROIC", "pct"),
         ("roic_with_leases", "ROIC con arrendamientos", "pct"),
@@ -1052,7 +1076,8 @@ def test_every_metric_id_of_the_tables_is_a_series_of_the_engine():
     from valor.analysis import YEARLY
 
     for _, group, rows in METRIC_GROUPS.values():
-        own = {"real_estate": real_estate.SERIES, "insurer": insurer.SERIES}
+        own = {"real_estate": real_estate.SERIES, "insurer": insurer.SERIES,
+               "bank": {f"bank_{k}" for k in bank.SERIES}}
         series = own[group] if group in own else YEARLY[group]
         assert {key for key, _, _ in rows} <= set(series), group
 
@@ -1620,7 +1645,8 @@ def full_analysis():
 
 
 # the tables of a property company only, or of one with parts recorded (the sum of the parts)
-PROPERTY_TABLES = ("metrics_real_estate", "ffo", "printed_measures", "price_discount", "sum_of_parts")
+PROPERTY_TABLES = ("metrics_bank", "metrics_real_estate", "ffo", "printed_measures", "price_discount",
+                   "sum_of_parts")
 # the tables only an insurer has
 INSURER_TABLES = ("metrics_insurer", "old_standard")
 
@@ -2120,3 +2146,11 @@ def test_the_latest_market_table_says_the_dates_of_count_and_interim_debt():
     assert text.splitlines().count(DEBT_DATE.replace("2025-12-31", "2026-06-27")) == 1
     latest["balance_sheet"]["date"] = "2026-08-31"
     assert "con deuda a" not in latest_market_tables(latest, market_world())["latest_market"]
+
+
+def test_a_year_of_growth_missing_across_a_change_is_named_in_spanish():
+    gap = cell(None, reason="missing_input:revenue_yoy@2023(accounting_break_perimeter:2023)")
+    stub = {**analysis_stub(), "stability": {**stability_stub(),
+                                             "revenue_growth": {k: gap for k in ("stdev", "min", "max")}}}
+    text = stability_table(stub)
+    assert "Ventas, variación anual" in text and "revenue_yoy" not in text

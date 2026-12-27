@@ -139,6 +139,7 @@ class Choice:
     footnotes: tuple[tuple[str, tuple[int, ...]], ...] = ()  # (template with {years}, years)
     ends: tuple[dict[str, Any] | None, dict[str, Any] | None] | None = None  # the range of the cell shown
     short: str = ""  # the row in a few words, for the line of quality marks: no comma and no semicolon
+    then: tuple[str, dict[str, Any], str] | None = None  # (text with {x}, a second cell, its format)
 
 
 def has_value(cell: dict[str, Any] | None) -> bool:
@@ -502,9 +503,60 @@ def insurer_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str
     return rows
 
 
+# what the printed bases are called, and the two readings of an LCR (``data/printed_measures.toml``)
+BASE_NAMES = {"loans": "sobre los préstamos", "loans_and_guarantees": "sobre préstamos y garantías",
+              "all_exposures": "sobre toda la exposición"}
+RULES_NAMES = {"transitional": "reglas transitorias", "full": "reglas completas"}
+AVERAGE_NAMES = {"closing": "al cierre", "twelve_months": "media de doce meses"}
+def bank_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
+              ratio: Callable[[Any], str], shares: Callable[[Any], str]) -> list[Choice]:
+    """The first page of a bank (banks design, E): thirteen rows, every one there whatever is missing."""
+    last = str(analysis["latest_balance"]["fiscal_year"])
+    block = analysis["bank"]
+    series, facts = block["series"], block["sentences"]
+
+    def cell(name: str, year: str = last) -> dict[str, Any]:
+        return series[name][year]
+
+    def row(label: str, short: str, kind: str, figure: dict[str, Any], **more: Any) -> Choice:
+        return Choice(label, kind, figure, short=short, **more)
+
+    def said(table: dict[str, str], key: str) -> str:
+        return f" ({table[facts[key]]})" if facts[key] in table else ""
+
+    found, worst = block["worst_cost_of_risk"], None
+    if found["year"]:
+        since = f"desde {found['since']}" if found["since"] else "de la serie"
+        worst = (f" (peor año {since}: {found['year']}, {{x}})", series["cost_of_risk"][found["year"]],
+                 "pct_two")
+    capital = [w for w in (RULES_NAMES.get(facts["rules"]), facts["capital_date"]) if w]
+    return [
+        row("Precio / valor contable tangible", "precio / valor tangible", "times_two",
+            block["market"]["price_tbv"]),
+        row("ROTE, tras el cupón de los AT1", "ROTE", "pct", cell("rote")),
+        row("…de dónde sale: rentabilidad de los activos × apalancamiento", "activos por apalancamiento",
+            "pct_two", cell("return_on_assets"), then=(" × {x}", cell("asset_leverage"), "times")),
+        row("PER, con el beneficio del accionista", "PER", "times", block["market"]["per"]),
+        row("Margen de intereses / activos medios", "margen de intereses", "pct_two",
+            cell("net_interest_on_assets")),
+        row("Eficiencia, con tasas y fondos de garantía", "eficiencia", "pct", cell("efficiency")),
+        row("Coste del riesgo", "coste del riesgo", "pct_two", cell("cost_of_risk"), then=worst),
+        row(f"Morosidad, según el banco{said(BASE_NAMES, 'base')}", "morosidad", "pct_two",
+            cell("bad_loan_ratio")),
+        row("CET1 y margen sobre lo exigido" + (f" ({', '.join(capital)})" if capital else ""), "CET1",
+            "pct", cell("cet1_ratio"), then=("; margen {x}", cell("cet1_headroom"), "points")),
+        row(f"Liquidez: LCR{said(AVERAGE_NAMES, 'average')} y créditos / depósitos", "liquidez", "pct",
+            cell("lcr"), then=("; créditos / depósitos {x}", cell("loans_to_deposits"), "pct")),
+        row("Ganancia (+) o pérdida (−) latente en bonos / CET1", "bonos / CET1", "pct", cell("bond_gap")),
+        row("Valor contable tangible por acción más dividendos", "valor tangible más dividendos", "pct",
+            cell("tbv_growth_with_dividends")),
+        row("Pagado en el año / beneficio", "pagado / beneficio", "pct", cell("payout")),
+    ]
+
+
 # a kind with a first page of its own: the key of its block in the analysis -> the rows of that page
 FIRST_PAGES: dict[str, Callable[..., list[Choice]]] = {"real_estate": real_estate_rows,
-                                                       "insurer": insurer_rows}
+                                                       "insurer": insurer_rows, "bank": bank_rows}
 
 
 def key_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str] | None = None,

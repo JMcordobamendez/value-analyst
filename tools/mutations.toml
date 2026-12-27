@@ -1712,8 +1712,10 @@ note = "the stability of the EBIT margin is computed on the net margin"
 [[mutation]]
 task = 10
 file = "src/valor/analysis.py"
-old = 'g, stored, growth.eps_diluted, "falling_eps_years"'
-new = 'g, stored, growth.revenue, "falling_eps_years"'
+old = '''else growth.eps_diluted,
+                "falling_eps_years"'''
+new = '''else growth.revenue,
+                "falling_eps_years"'''
 tests = ["tests/test_analysis.py"]
 note = "the falling EPS years count revenue"
 
@@ -33018,8 +33020,10 @@ note = "compare drops the kind and the records"
 [[mutation]]
 task = "re-4"
 file = "src/valor/metrics/real_estate.py"
-old = "for block_ in (market, own) if own else (market,):"
-new = "for block_ in (market,):"
+old = '''for block_ in (market, own) if own else (market,):
+        for ratio'''
+new = '''for block_ in (market,):
+        for ratio'''
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the block on own cash is not ruled out"
 
@@ -33162,8 +33166,12 @@ note = "Graham grows EPS across the change"
 [[mutation]]
 task = "re-6"
 file = "src/valor/report.py"
-old = "    if kind_spec(kind.kind).tagged_debt:\n        return accounts\n"
-new = "    if True:\n        return accounts\n"
+old = '''    if not kind_spec(kind.kind).debt_lines_hidden:
+        return accounts
+'''
+new = '''    if True:
+        return accounts
+'''
 tests = ["tests/test_report_real_estate.py"]
 note = "the partial tagged debt is shown for a property company"
 
@@ -33242,8 +33250,8 @@ note = "what a record says against the tags is not said"
 [[mutation]]
 task = "re-6"
 file = "src/valor/metrics/real_estate.py"
-old = "if g.spec.all_records or measure in blocks.GENERAL_MEASURES:"
-new = "if True:"
+old = '''if (g.spec.all_records or measure in blocks.GENERAL_MEASURES) and g.recorded(measure, y):'''
+new = '''if g.recorded(measure, y):'''
 tests = ["tests/test_report_real_estate.py"]
 note = "a general company refers to every record"
 
@@ -35556,8 +35564,8 @@ note = "a table with no row prints an empty header"
 [[mutation]]
 task = "dates"
 file = "src/valor/kinds.py"
-old = "\"eps_diluted_yoy\", \"eps_diluted_cagr3\","
-new = "\"eps_diluted_cagr3\","
+old = '''"eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"}),'''
+new = '''"eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"}),'''
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the yearly change of EPS of a property company is printed"
 
@@ -44901,8 +44909,8 @@ note = "every grid is that of a general company"
 [[mutation]]
 task = "fin-2"
 file = "src/valor/metrics/real_estate.py"
-old = 'if g.spec.all_records or measure in blocks.GENERAL_MEASURES:'
-new = 'if measure in blocks.GENERAL_MEASURES:'
+old = '''if (g.spec.all_records or measure in blocks.GENERAL_MEASURES) and g.recorded(measure, y):'''
+new = '''if measure in blocks.GENERAL_MEASURES and g.recorded(measure, y):'''
 tests = ["tests/test_kinds.py"]
 note = "a property company reads only its debt and leases"
 
@@ -45125,14 +45133,6 @@ note = "only the currency of the report"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'end = max(by_end)'
-new = 'end = min(by_end)'
-tests = ["tests/test_bank_tags.py"]
-note = "the latest close of the year"
-
-[[mutation]]
-task = "bank-1"
-file = "src/valor/banktags.py"
 old = '"gross_income": ("GrossProfit",),'
 new = '"gross_income": ("GrossProfit", "Revenue"),'
 tests = ["tests/test_bank_tags.py"]
@@ -45141,24 +45141,16 @@ note = "Revenue is never the gross income"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'CONFLICT if key in disputed else f.value)'
-new = 'f.value)'
+old = 'every = values.union(*(o[concept, end][1] for o in others if (concept, end) in o))'
+new = 'every = values'
 tests = ["tests/test_bank_tags.py"]
 note = "a figure a twin disputes counts as none"
 
 [[mutation]]
-task = "bank-1"
-file = "src/valor/esef/pipeline.py"
-old = 'for c in chosen.values() for d in c.disagreements}), strict=True)) if bank_tags else {}),'
-new = 'for c in chosen.values() for d in ()}), strict=True)) if bank_tags else {}),'
-tests = ["tests/test_bank_tags.py"]
-note = "the fetch says what the twins dispute"
-
-[[mutation]]
 task = "bank-2"
 file = "src/valor/esef/pipeline.py"
-old = 'if bank_tags else {}'
-new = 'if True else {}'
+old = 'if bank_tags:  # only what closes'
+new = 'if True:  # only what closes'
 tests = ["tests/test_bank_gate.py"]
 note = "no other company keeps the bank tags"
 
@@ -45197,14 +45189,6 @@ note = "a stored candidate is let through as the kind it records as"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'f.start and f.start.isoformat()'
-new = '(f.start and f.start.isoformat()) or ""'
-tests = ["tests/test_bank_tags.py"]
-note = "the dispute of a balance has no start"
-
-[[mutation]]
-task = "bank-1"
-file = "src/valor/banktags.py"
 old = '"loans": ("LoansAndAdvancesToCustomers", "LoansAndAdvancesToCustomersAtAmortisedCost"),'
 new = '"loans": ("LoansAndAdvancesToCustomers",),'
 tests = ["tests/test_bank_tags.py"]
@@ -45229,24 +45213,8 @@ note = "amortisation alone is no depreciation"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'if key not in found or end >= found[key][0]:'
-new = 'if True:'
-tests = ["tests/test_bank_tags.py"]
-note = "a mid-year balance never takes the place of the close"
-
-[[mutation]]
-task = "bank-1"
-file = "src/valor/banktags.py"
-old = 'if key not in found or end >= found[key][0]:'
-new = 'if key not in found or end > found[key][0]:'
-tests = ["tests/test_bank_tags.py"]
-note = "a later report restates the same date"
-
-[[mutation]]
-task = "bank-1"
-file = "src/valor/banktags.py"
-old = '(year, FIGURE[concept])'
-new = '(year, concept)'
+old = 'given.setdefault((closes[end], FIGURE[concept]), {})'
+new = 'given.setdefault((closes[end], concept), {})'
 tests = ["tests/test_bank_tags.py"]
 note = "a newer report drops the other tags of the figure"
 
@@ -45257,14 +45225,6 @@ old = 'finest = min(numbers, key=unit_of)'
 new = 'finest = max(numbers, key=unit_of)'
 tests = ["tests/test_bank_tags.py"]
 note = "the finest rounding stays"
-
-[[mutation]]
-task = "bank-1"
-file = "src/valor/banktags.py"
-old = 'for c, (day, value) in tags.items() if day == end})'
-new = 'for c, (day, value) in tags.items()})'
-tests = ["tests/test_bank_tags.py"]
-note = "within a report only the latest date"
 
 [[mutation]]
 task = "ins-1"
@@ -51051,3 +51011,1209 @@ old = 'return _criterion(id_, label, NOT_APPLICABLE, g.spec.rule_out.reason, yea
 new = 'return _criterion(id_, label, NOT_APPLICABLE, "kind_rule", years=[last])'
 tests = ["tests/test_insurer_graham.py"]
 note = "what does not apply says the rule of its own kind"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if end not in closes:'
+new = 'if end not in closes and closes.update({end: fiscal_year_label(end)}):'
+tests = ["tests/test_bank_tags.py"]
+note = "only what closes on the day of the close is read"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/esef/pipeline.py"
+old = '[t.facts for t in chosen[end].others]'
+new = '[]'
+tests = ["tests/test_bank_tags.py"]
+note = "the fetch gives the reader the twins"
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if any(figures[c] == banktags.CONFLICT for c in read):'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'a tag in conflict is absent'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if len(set(values)) > 1:'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'two impairment tags that disagree are neither'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if key in CHARGES_TAGS and values[0] < 0:'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'a tagged impairment below zero is a gap'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if found.value is not None or not found.reason.startswith(NO_TAG_GAP):'
+new = 'if found.value is not None:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'a conflict is said as a conflict'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "customer_loans_not_answered")'
+new = 'return _tag(g, "loans", y)'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'loans are never read from the tag'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if admin.value is None or depreciation.value is None:'
+new = 'if admin.value is None:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'costs need the depreciation too'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if figures.get(concept) == banktags.CONFLICT:'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'an unread held-for-sale figure stops the ratio'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if Decimal(figures.get(banktags.TAGS["discontinued"][0], 0)) != 0:'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'a discontinued result stops cost of risk and NII/assets'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if held and (assets is None or held > assets * FOR_SALE_SHARE):'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'held for sale over 1 % of assets'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if found.value is not None and found.value <= 0:'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'no return on a negative tangible book'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if restated and not restated.startswith(f"accounting_break_{PERIMETER}:"):'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'no growth of the book across a restatement of the equity'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'if restated and not restated.startswith(f"accounting_break_{PERIMETER}:"):'
+new = 'if restated:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'a merger leaves a figure per share comparable'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = 'return g.average(f"{name}@{y}", y, lambda year: series(g, year), lines)'
+new = 'return calc(f"{name}@{y}", lambda a, b: (a + b) / 2, series(g, y - 1), series(g, y))'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'no mean across a break'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/equity.py"
+old = '"intangibles_total", "bank"):'
+new = '"intangibles_total"):'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'the grid takes the tags of a bank'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/printed.py"
+old = 'if abs(signed(entry) - total) > abs(total) * CHECK_TOLERANCE:'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'costs that differ from the two tags they replace say so'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/printed.py"
+old = 'if tags and all(abs(signed(entry) - tag) > abs(tag) * CHECK_TOLERANCE for tag in tags):'
+new = 'if False:'
+tests = ["tests/test_bank_traps.py"]
+note = 'a record that differs from its tag says so'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''frozenset({"loan_impairment", "administrative_expense", "depreciation"})'''
+new = '''frozenset({"loan_impairment", "depreciation"})'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'a tagged expense below zero is a gap'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''frozenset({"loan_impairment", "administrative_expense", "depreciation"})'''
+new = '''frozenset({"loan_impairment", "administrative_expense"})'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'a tagged depreciation below zero is a gap'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/equity.py"
+old = '''if not none:
+            return missing('''
+new = '''if False:
+            return missing('''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'the profit of the minorities is never taken as zero'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/equity.py"
+old = '''none = held.value == 0 or ('''
+new = '''none = held.value is not None or ('''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'minorities in the balance leave the owners profit unknown'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/printed.py"
+old = '''if banktags.CONFLICT not in read:'''
+new = '''if True:'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'a conflicting cost tag is compared with nothing'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/reasons.py"
+old = '''_gap("bank_tag_conflict:held_for_sale",'''
+new = '''_gap("bank_tag_conflict:held_for_sale_x",'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'the gap says it is the assets for sale'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/reasons.py"
+old = '''_gap("bank_tag_conflict:discontinued",'''
+new = '''_gap("bank_tag_conflict:discontinued_x",'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'the gap says it is the discontinued result'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/reasons.py"
+old = '''_gap("bank_tag_missing:deposits",'''
+new = '''_gap("bank_tag_missing:deposits_x",'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py"]
+note = 'no one is told to record the deposits'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'CHARGED_TO_RATIO = ("in_income", "separate", "in_tax")'
+new = 'CHARGED_TO_RATIO = ("in_income", "separate")'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy booked as tax is a cost'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'lambda costs, gross, _: div(costs + added, gross + income, "gross_income"),'
+new = 'lambda costs, gross, _: div(costs + added, gross, "gross_income"),'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy netted in income is added back to it'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown"})'
+new = 'RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown", "in_costs"})'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy already in the costs does not make the ratio a floor'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'LOWERS_IT_WITHOUT = frozenset({"in_costs", "in_income"})'
+new = 'LOWERS_IT_WITHOUT = frozenset({"in_costs", "in_income", "in_tax"})'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy in the tax does not make the ratio without charges a ceiling'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'notes = [AT_LEAST] if unquantified & RAISES_THE_RATIO or "unknown" in by_place else []'
+new = 'notes = [AT_LEAST] if unquantified & RAISES_THE_RATIO else []'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'an amount with no line says at least'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '*([AT_MOST] if unquantified & LOWERS_IT_WITHOUT else [])'
+new = '*[]'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy with no amount makes the ratio without charges a ceiling'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'if "unknown" in by_place or "unknown" in unquantified:'
+new = 'if "unknown" in by_place:'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'an unplaced levy with no amount: no ratio without charges'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'if "unknown" in by_place or "unknown" in unquantified:'
+new = 'if "unknown" in unquantified:'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'an unplaced amount: no ratio without charges'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'return None if entry is None or blocks.unqualified(g, entry) else entry'
+new = 'return entry'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a record without its perimeter is not read for its places'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''value.value > 1 and netted:'''
+new = '''value.value > 10 and netted:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'over 100 per cent a netted levy bounds nothing'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''MAY_BE_NETTED = frozenset({"in_income", "unknown"})'''
+new = '''MAY_BE_NETTED = frozenset({"in_income"})'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a levy with no line may be netted'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''netted = unquantified & MAY_BE_NETTED or "unknown" in by_place'''
+new = '''netted = unquantified & MAY_BE_NETTED'''
+tests = ["tests/test_bank_traps.py"]
+note = 'an amount with no line may be netted too'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''inside >= costs.value > 0:'''
+new = '''inside < 0:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'levies over the costs give no negative ratio'
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if theirs and not theirs.keys() & tags.keys() and any('
+new = 'if False and any('
+tests = ["tests/test_bank_tags.py"]
+note = "twins under two tags are compared by figure"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if flow and fiscal_year_label(end) in years:'
+new = 'if flow and end.year in years:'
+tests = ["tests/test_bank_tags.py"]
+note = "the year of a close of January to March is the one before"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'found[key] = (filing, tags)'
+new = 'found.setdefault(key, (filing, tags))'
+tests = ["tests/test_bank_tags.py"]
+note = "a later report restates the figure"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if key in found and _zeros(tags) and _figure(found[key][1]):'
+new = 'if False:'
+tests = ["tests/test_bank_tags.py"]
+note = "a tagged zero never takes the place of a figure"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if total and total not in tags and (year, figure) in whole and value != CONFLICT:'
+new = 'if False:'
+tests = ["tests/test_bank_tags.py"]
+note = "a part that takes the place of the whole says so"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'return _one({Decimal(v) for values in disagreement["values"].values() for v in values}) != CONFLICT'
+new = 'return False'
+tests = ["tests/test_bank_tags.py"]
+note = "a rounding of twins is no conflict to speak of"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if (year, figure) not in found:'
+new = 'if False:'
+tests = ["tests/test_bank_tags.py"]
+note = "a flow of another close leaves its reason"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/esef/pipeline.py"
+old = 'if not bank_tags:'
+new = 'if True:'
+tests = ["tests/test_bank_tags.py"]
+note = "every report read is kept"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'for f in facts if f.line_item == "total_assets" and f.period_end}'
+new = 'for f in facts if f.line_item == "total_assets" and f.period_end} | {date(2025, 1, 1): 2024}'
+tests = ["tests/test_bank_tags.py"]
+note = "the closes are those of the total assets"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/cli.py"
+old = '    return [int(y) for y in reports if y.isdigit()]'
+new = '    return [int(y) for y in reports]'
+tests = ["tests/test_bank_tags.py"]
+note = "a second report of a year is no year of its own"
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '''if any(p.get("subtracted") and p.get("place") == "unknown" for p in parts):'''
+new = '''if False:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a refund with no line gives no floor'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "bad_loan_bases_differ")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'ratio and base on different bases'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '("bad_loan_ratio", "bad_loans", "bad_loan_base"), ("base",)'
+new = '("bad_loan_ratio", "bad_loan_base"), ("base",)'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'the three bad loan figures are on one base'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return missing(name, "bad_loans_disagree")'
+new = 'pass'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'printed ratio against its amounts'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if b - db <= 0:
+        return False'''
+new = '''if b - db <= 0:
+        return True'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'a base of zero agrees with nothing'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'if ratio.reason in ("bad_loan_bases_differ", "bad_loans_disagree"):'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'bad loans that disagree are not used'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''return None if _provisions_agree(g, y) else "coverage_disagrees"'''
+new = '''return None'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'printed coverage against its amounts'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'if g.recorded("coverage_printed", y) is not None:'
+new = 'if True:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'a bank that prints no coverage still has one'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'if not _qualifiers(g, y, CAPITAL, ("rules", "as_of")):'
+new = 'if False:'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'capital and RWA of one basis and date'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''else "cet1_disagrees"'''
+new = '''else None'''
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'printed CET1 ratio against its amounts'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '"rules": _said(g, CAPITAL, y, "rules"),'
+new = '"rules": _said(g, ("cet1_ratio_printed",), y, "rules"),'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'transitional capital is said with no printed ratio'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '"capital_date": _said(g, CAPITAL, y, "as_of"),'
+new = '"capital_date": _said(g, ("cet1_ratio_printed",), y, "as_of"),'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'the date of the capital is said with no printed ratio'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'return said.pop() if len(said) == 1 else None'
+new = 'return said.pop() if said else None'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'two sets of rules say neither'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = 'hedges = _charges(g, y)[1].get("in_equity"), _entry(g, "bond_hedges", y)'
+new = 'hedges = _charges(g, y)[1].get("in_equity"), g.recorded("bond_hedges", y)'
+tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
+note = 'hedges are said only from a record of the group'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''_assets(g, y), notes=[TWO_PERIMETERS])'''
+new = '''_assets(g, y))'''
+tests = ["tests/test_bank_traps.py"]
+note = 'capital over the accounting balance says so'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if in_equity is not None and in_equity > 0 else None,'''
+new = '''if in_equity is not None else None,'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a refund to equity is no charge'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''for year in (y - 1, y):  # an average has two ends'''
+new = '''for year in (y,):  # an average has two ends'''
+tests = ["tests/test_bank_traps.py"]
+note = 'an asset for sale at the opening counts'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''(("held_for_sale", y - 1), ("held_for_sale", y), ("discontinued", y))'''
+new = '''(("held_for_sale", y), ("discontinued", y))'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a conflict at the opening counts'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''value = calc(name, growth, tangible_equity(g, y), tangible_equity(g, y - 1),'''
+new = '''value = calc(name, growth, equity.tangible_equity(g, y), equity.tangible_equity(g, y - 1),'''
+tests = ["tests/test_bank_traps.py"]
+note = '''no growth of a book below zero'''
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''if mean.value is None and (mean.reason or "").startswith(CUTS):'''
+new = '''if False:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a forbidden average is not a missing figure'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''_mean(g, "total_assets", y, _assets, ("total_assets",)))
+
+
+def cost_of_risk'''
+new = '''_mean(g, "total_assets", y, _assets, ("total_assets", "net_interest_income")))
+
+
+def cost_of_risk'''
+tests = ["tests/test_bank_traps.py"]
+note = 'IFRS 18 does not cut the assets'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = """(\"cost_of_risk\", \"loan_impairment\"))
+"""
+new = """(\"loan_impairment\",))
+"""
+tests = ["tests/test_bank_traps.py"]
+note = '''the average of the loans asks cost_of_risk'''
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = """(\"cost_of_risk\", \"loan_impairment\"))
+"""
+new = """(\"cost_of_risk\",))
+"""
+tests = ["tests/test_bank_traps.py"]
+note = '''the average of the loans asks loan_impairment'''
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''if held and (assets is None or held > assets * FOR_SALE_SHARE):'''
+new = '''if held and assets is not None and held > assets * FOR_SALE_SHARE:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'with no total assets nothing for sale is small'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/equity.py"
+old = '''and owners_equity(g, y).reason != MINORITIES_GAP)'''
+new = '''and True)'''
+tests = ["tests/test_bank_traps.py"]
+note = 'minorities that only the equity shows'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/breaks.py"
+old = '''"total_equity", "total_assets", *_ON_EQUITY),'''
+new = '''"total_equity", *_ON_EQUITY),'''
+tests = ["tests/test_bank_traps.py"]
+note = 'IFRS 17 with an insurer cuts the assets'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/reasons.py"
+old = '''"hybrid_capital": "Capital híbrido dentro del patrimonio",'''
+new = '''"hybrid_capital_x": "Capital híbrido dentro del patrimonio",'''
+tests = ["tests/test_bank_traps.py"]
+note = 'the hybrid capital is said in Spanish'
+
+[[mutation]]
+task = "bank-4a"
+file = "src/valor/metrics/bank.py"
+old = '''if held and assets is None and year < y:'''
+new = '''if False:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'an opening with no total assets says so'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''notes=(banktags.PART_ONLY,) if note == banktags.PART_ONLY else ())'''
+new = '''notes=())'''
+tests = ["tests/test_bank_traps.py"]
+note = 'a part of the deposits says so'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if note == banktags.OTHER_CLOSE:'''
+new = '''if False:'''
+tests = ["tests/test_bank_traps.py"]
+note = 'another day is not untagged'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/equity.py"
+old = '''for year, noted in (detail or {}).get("bank_notes", {}).items():'''
+new = '''for year, noted in ():'''
+tests = ["tests/test_bank_traps.py"]
+note = 'the notes of the tags reach the formulas'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''("rules", "as_of")):'''
+new = '''("rules",)):'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the date of the capital is compared'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''lambda ratio, required: ratio - required,'''
+new = '''lambda ratio, required: (ratio - required) / 2,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the whole headroom'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''lambda rwa, assets: div(rwa, assets, "total_assets"),'''
+new = '''lambda rwa, assets: div(assets, rwa, "total_assets"),'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'density is weighted over total'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''bad - provisions + foreclosed,'''
+new = '''bad - provisions - foreclosed,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'foreclosed assets are added'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"compares_years": g.crossed(y - 1, y, ("efficiency", "bonds_book")) is None,'''
+new = '''"compares_years": True,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'no years compared across a merger'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''held and Decimal(held) > (assets.value or 0) * FOR_SALE_SHARE),'''
+new = '''held and Decimal(held) < (assets.value or 0) * FOR_SALE_SHARE),'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the limit of what is for sale'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"average": _said(g, ("lcr",), y, "average"),'''
+new = '''"average": None,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the average of the LCR is said'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"base": _said(g, BAD_LOANS, y, "base"),'''
+new = '''"base": None,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the base of the bad loans is said'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"market": {"price_tbv": equity.price_tbv(g, last, m).as_dict(),'''
+new = '''"market": {"price_tbv": equity.per(g, last, m).as_dict(),'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'price to book is not the PER'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if g.recorded("coverage_printed", y) is not None:'''
+new = '''if False:'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the published coverage comes first'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if reason := _cet1_gap(g, y):
+        return missing(f"{measure}@{y}", reason)'''
+new = '''if False:
+        return missing(f"{measure}@{y}", reason)'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'amounts that do not hold give nothing'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if None in (capital.value, rwa.value) and g.recorded'''
+new = '''if False and g.recorded'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the published ratio is shown with an amount missing'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''return _with_notes(replace(printed, name=name), UNCHECKED)'''
+new = '''return replace(printed, name=name)'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'an unchecked ratio says so'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''return "coverage_base_missing"'''
+new = '''pass'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a coverage with no base is a gap'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''return "coverage_bases_differ"'''
+new = '''pass'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'two bases give no coverage'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''bad_loans(g, y), notes=[COMPUTED])'''
+new = '''bad_loans(g, y))'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a coverage of ours says so'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''return None not in (now, before) and now != before'''
+new = '''return False'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a change of base or rules is said'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''or p.get("place") == "unknown" and p.get("figure")]'''
+new = '''or p.get("place") == "unknown"]'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'no second note for what has no amount'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if any(p.get("subtracted") for p in apart):'''
+new = '''if False:'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a refund left out is called one'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if any(not p.get("subtracted") for p in apart):'''
+new = '''if apart:'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a refund is not called a charge'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"held_over_limit": None if unknown else bool('''
+new = '''"held_over_limit": False if unknown else bool('''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'unknown is not no'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/kinds.py"
+old = '"eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3"'
+new = '"eps_diluted_yoy", "eps_diluted_cagr3"'
+tests = ["tests/test_bank_analysis.py"]
+note = 'the tagged EPS is ruled out'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/kinds.py"
+old = 'reason="bank_rule", ratios=("ev_ebit",), evs=True)'
+new = 'reason="bank_rule", ratios=("ev_ebit",), evs=False)'
+tests = ["tests/test_bank_analysis.py"]
+note = 'no enterprise value for a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/analysis.py"
+old = 'out["market"]["ratios"]["per"] = _d(equity.per(g, last, m))'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'PER after the AT1 coupon'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/analysis.py"
+old = 'out["market"]["ratios"]["price_book"] = _d(equity.price_tbv(g, last, m))'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'price to tangible book'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/latest.py"
+old = 'coupon_unknown = kind_spec(kind_in(company).kind).valued_on_equity'
+new = 'coupon_unknown = False'
+tests = ["tests/test_bank_analysis.py"]
+note = 'no PER on twelve months without the coupon'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'return _criterion("size", label, NOT_APPLICABLE, "bank_rule", years=[last])'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'size is not asked of a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'return _criterion("liquidity", LIQUIDITY_LABEL, NOT_APPLICABLE, "bank_rule", years=[last])'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'liquidity is never failed by a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'return equity.dividends(g, y)'
+new = 'pass'
+tests = ["tests/test_bank_analysis.py"]
+note = 'dividends from the record'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/latest.py"
+old = 'if ruled and ruled.evs:'
+new = 'if False:'
+tests = ["tests/test_bank_analysis.py"]
+note = 'no enterprise value of the twelve months for a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/analysis.py"
+old = 'equity.eps_after_coupon if g.spec.valued_on_equity else growth.eps_diluted,'
+new = 'growth.eps_diluted,'
+tests = ["tests/test_bank_analysis.py"]
+note = 'the years of falling earnings do not read the tag'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'return equity.eps_after_coupon(g, y) if g.spec.valued_on_equity else g.v("eps_diluted", y)'
+new = 'return g.v("eps_diluted", y)'
+tests = ["tests/test_bank_analysis.py"]
+note = 'Graham does not read the tagged EPS of a bank'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/metrics/graham.py"
+old = 'pb = equity.price_tbv(g, last, m) if g.spec.valued_on_equity else mk.price_book(g, last, m)'
+new = 'pb = mk.price_book(g, last, m)'
+tests = ["tests/test_bank_analysis.py"]
+note = 'Graham asks the tangible book'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/report.py"
+old = '''if not kind_spec(kind.kind).debt_lines_hidden:
+        return accounts'''
+new = '''if kind_spec(kind.kind).tagged_debt:
+        return accounts'''
+tests = ["tests/test_bank_analysis.py"]
+note = 'a bank keeps its tagged debt lines'
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/report.py"
+old = '"not_applicable": "No aplicable"}'
+new = '}'
+tests = ["tests/test_kind_pending.py"]
+note = "the table of criteria has a word for what is not asked"
+
+[[mutation]]
+task = "bank-8"
+file = "src/valor/references.py"
+old = '*(["not_applicable"] if "not_applicable" in graham else [])):'
+new = '):'
+tests = ["tests/test_bank_analysis.py"]
+note = "what is not asked can be quoted"
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if abs(a - b) > ROTE_APART:'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''printed ROTE only when it differs'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if abs((new - old) - (new_without - old_without)) < EFFICIENCY_APART:'''
+new = '''if False:'''
+tests = ["tests/test_bank_report.py"]
+note = '''efficiency sentence only when the changes differ'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["compares_years"]:
+        said += _bank_efficiency'''
+new = '''if True:
+        said += _bank_efficiency'''
+tests = ["tests/test_bank_report.py"]
+note = '''no comparison across a merger'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["compares_years"] and facts["hedges"]'''
+new = '''if facts["hedges"]'''
+tests = ["tests/test_bank_report.py"]
+note = '''hedges: no comparison across a merger'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if old_book > old_fair and book - fair < old_book - old_fair:'''
+new = '''if old_book > old_fair:'''
+tests = ["tests/test_bank_report.py"]
+note = '''hedges only when the latent loss fell'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if old_book > old_fair and book - fair < old_book - old_fair:'''
+new = '''if book - fair < old_book - old_fair:'''
+tests = ["tests/test_bank_report.py"]
+note = '''no hedges sentence without a latent loss'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if block["first_year"] >= CYCLE_FROM:'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''no crisis in the series'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["held_over_limit"]:'''
+new = '''if facts["held_over_limit"] is not None:'''
+tests = ["tests/test_bank_report.py"]
+note = '''held for sale over the limit'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["held_over_limit"] is None:'''
+new = '''if False:'''
+tests = ["tests/test_bank_report.py"]
+note = '''that it cannot be told what is held for sale is said'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["rules"] == "transitional":'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''transitional rules'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if facts["average"] == "closing":'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''LCR at close'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''value >= worst[0]'''
+new = '''value <= worst[0]'''
+tests = ["tests/test_bank_report.py"]
+note = '''the worst year of the series'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''"bank_charges_at_least", "bank_charges_at_most", "bank_charges_not_added",'''
+new = '''"bank_charges_at_most", "bank_charges_not_added",'''
+tests = ["tests/test_bank_report.py"]
+note = '''«al menos» is said with the figure'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''"payout_dividends_only", "payout_dividends_from_tag")'''
+new = '''"payout_dividends_from_tag")'''
+tests = ["tests/test_bank_report.py"]
+note = '''«solo dividendos» is said with the figure'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''result="un beneficio" if discontinued > 0 else "una pérdida",'''
+new = '''result="un beneficio",'''
+tests = ["tests/test_bank_report.py"]
+note = '''a loss is told as a loss'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''f" ({_million_text(discontinued, currency)})" if discontinued'''
+new = '''f" ({_million_text(abs(discontinued), currency)})" if discontinued'''
+tests = ["tests/test_bank_report.py"]
+note = '''the amount keeps its sign'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if not any(computed):
+        return rows'''
+new = '''if True:
+        return rows'''
+tests = ["tests/test_bank_report.py"]
+note = '''a coverage of ours is not said to be the bank's'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/keyfigures.py"
+old = '''row("Ganancia (+) o pérdida (−) latente en bonos / CET1"'''
+new = '''row("Pérdida latente en bonos / CET1"'''
+tests = ["tests/test_bank_report.py"]
+note = '''the sign of the bond gap is said'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''own = f" ({words})" if any(bound) and not all(bound) else ""'''
+new = '''own = ""'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bound of one year only is said of that year'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''found[0] if len(found) == 1 else each'''
+new = '''found[0]'''
+tests = ["tests/test_bank_report.py"]
+note = '''the base by year only when it changes'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''RULE_REASONS = (KIND_RULE, "bank_rule")'''
+new = '''RULE_REASONS = (KIND_RULE,)'''
+tests = ["tests/test_bank_report.py"]
+note = '''a row ruled out for a bank is named, not dashed'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''f"por regla, {BANK_BY_RULE[1]}")'''
+new = '''f"por regla, {BANK_BY_RULE[0]}")'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bank is not called a property company'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''*([BANK_RULED_WHY] if bank else [])]'''
+new = ''']'''
+tests = ["tests/test_bank_report.py"]
+note = '''why a bank is not shown them'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''book = "Precio / valor contable tangible" if bank else "Precio / valor contable"'''
+new = '''book = "Precio / valor contable"'''
+tests = ["tests/test_bank_report.py"]
+note = '''the price of a bank is over tangible book'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if not (analysis.get(REAL_ESTATE) or analysis.get(BANK_BLOCK)):'''
+new = '''if not analysis.get(REAL_ESTATE):'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bank has the table of recorded figures'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''if reason := g.crossed(y, shown[-1], '''
+new = '''if reason := None and g.crossed(y, shown[-1], '''
+tests = ["tests/test_bank_report.py"]
+note = '''the worst year is not looked for across a cut'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''since = max(since or "", reason.rsplit(":", 1)[-1])'''
+new = '''pass'''
+tests = ["tests/test_bank_report.py"]
+note = '''the worst year says since when it was looked for'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if found := list(dict.fromkeys(name for _, name in said)):'''
+new = '''if len(found := list(dict.fromkeys(name for _, name in said))) > 1:'''
+tests = ["tests/test_bank_report.py"]
+note = '''the base is said even when it does not change'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/report.py"
+old = '''if any(has_value(cell) for cell in roe.values()):'''
+new = '''if True:'''
+tests = ["tests/test_bank_report.py"]
+note = '''the ROE is told apart only where there is one'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''*([ACROSS_PERIMETER] if restated else []))'''
+new = '''*[])'''
+tests = ["tests/test_bank_report.py"]
+note = '''the growth over a merger says it is not comparable'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/metrics/bank.py"
+old = '''*([ACROSS_PERIMETER] if restated else []))'''
+new = '''*[ACROSS_PERIMETER])'''
+tests = ["tests/test_bank_report.py"]
+note = '''and only over a merger'''
+
+[[mutation]]
+task = "bank-9"
+file = "src/valor/reasons.py"
+old = '''"revenue_yoy": "Ventas, variación anual",'''
+new = ''''''
+tests = ["tests/test_report.py"]
+note = '''the yearly growth has a Spanish name'''

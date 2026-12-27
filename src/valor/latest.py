@@ -30,7 +30,7 @@ from valor.debtsigns import (
 from valor.fx import FxBook
 from valor.integrity import check_integrity
 from valor.kinds import spec as kind_spec
-from valor.metrics import blocks, ratios
+from valor.metrics import blocks, equity, ratios
 from valor.metrics import market as mk
 from valor.metrics.blocks import DEBT_LINES
 from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
@@ -484,10 +484,13 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
             raise NotMeaningful("denominator<=0:adjusted_ev")
         return div(value, ebit, "ebit_ltm")
 
+    # a kind valued on its equity is priced over the profit after the AT1 coupon, which no half-year gives
+    coupon_unknown = kind_spec(kind_in(company).kind).valued_on_equity
     out = {
         "market_cap": m.cap,
-        "per_cap_ltm": calc("per_cap_ltm", lambda cap, profit: div(cap, profit, "net_profit_ltm"),
-                            m.cap, ltm["net_profit_attrib"]),
+        "per_cap_ltm": (missing("per_cap_ltm", "ltm_coupon_unknown") if coupon_unknown else
+                        calc("per_cap_ltm", lambda cap, profit: div(cap, profit, "net_profit_ltm"),
+                             m.cap, ltm["net_profit_attrib"])),
         "adjusted_ev": ev,
         "ev_ebit_ltm": (missing("ev_ebit_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
                         _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev)),
@@ -519,7 +522,8 @@ def _warnings(company: Company, market: dict[str, Any] | None) -> list[str]:
 
 def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: QuoteRow | None,
            fx: FxBook, chart: Chart, mapping: Mapping, *, today: date) -> dict[str, Any]:
-    g = Grid(annual, (company.detail or {}).get("basis_events", ()), chart, kind=kind_in(company))
+    g = Grid(annual, (company.detail or {}).get("basis_events", ()), chart, kind=kind_in(company),
+             raw=equity.grid_raw(company.detail))
     if not g.years:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
     head: dict[str, Any] = {"company": company.name, "currency": company.currency}

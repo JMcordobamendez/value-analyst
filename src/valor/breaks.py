@@ -43,7 +43,8 @@ class Break:
 
 # what rests on the equity: the formulas of ``metrics/equity.py`` and the figures per share
 _ON_EQUITY = ("owners_equity", "tangible_equity", "tbv_per_share", "book_per_share", "price_tbv")
-_ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic")
+_ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic",
+              "eps_after_coupon")
 # IFRS 17 measures again what is owed to the insured, so the profit and every part of the equity with it
 _MINORITIES = ("minorities_bs", "minorities_pl")
 # the totals of the balance sheet and the result they are set against, which the insurance contracts move

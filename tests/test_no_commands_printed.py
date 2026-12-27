@@ -123,6 +123,7 @@ ACRONYMS = {
     "PDF": "the file format",
     "PER": "price to earnings, in Spanish",
     "ROCE": "return on capital employed",
+    "ROE": "return on equity",
     "ROIC": "return on invested capital",
     "SBC": "share-based compensation, as the trade writes it",
     "SEC": "the US supervisor",

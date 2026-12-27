@@ -453,7 +453,7 @@ def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
     found: dict[str, dict[str, Any]] = {}
     for y in shown:
         for measure, entry in printed.get(str(y), {}).items():
-            if g.spec.all_records or measure in blocks.GENERAL_MEASURES:
+            if (g.spec.all_records or measure in blocks.GENERAL_MEASURES) and g.recorded(measure, y):
                 cell = blocks.recorded(g, measure, y, "")
                 left_out = blocks.unqualified(g, entry)
                 if "at_most" in entry and not left_out:  # only bounded: no reader may print or quote a zero
@@ -498,6 +498,11 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
     for cells in groups:
         for key in cells:
             _ruled(cells, key, table.reason)
+    if table.evs:
+        for block_ in (market, own) if own else (market,):
+            for key in block_["ev"]:
+                _ruled(block_["ev"], key, table.reason)
+        out.pop("unread_financial_assets", None)
     out["fcf_contrast"] = None
 
 

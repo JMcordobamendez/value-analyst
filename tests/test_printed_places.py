@@ -201,7 +201,8 @@ MINUS_FORMS = ["-12", "\u201312", "(12)", "(EUR 12)", "(\u20ac12)", "(12 millone
 # a dash with a space after it may only separate the figure from its words
 SPACED = ["- 12", "\u2013 12", "\u2212 12", "\u2013 EUR 12", "- \u20ac12", "-\u20ac 12"]
 UNSURE = ["12-", "[12]", "(12", "12)", "(de 12)", "(12 en 2024)", "2024 - 12", "2024 -12", "(4) - 12",
-          "neto- 12", "-(12)", "- (12", "12 - neto", "5 % - 12", *SPACED]
+          "neto- 12",
+          "-(12)", "- (12", "12 - neto", "5 % - 12", *SPACED]
 
 
 @pytest.fixture
