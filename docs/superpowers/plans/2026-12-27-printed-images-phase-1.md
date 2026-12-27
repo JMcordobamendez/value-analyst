@@ -4,7 +4,7 @@
 > and one reviewer per task) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-> **Delivery in parts.** This commit holds tasks 0, 1, 2, 3, 4, 5, 6, 7. Tasks 8 and the Closing are added in later commits.
+> **Delivery in parts.** This commit holds tasks 0, 1, 2, 3, 4, 5, 6, 7, 8. The Closing is added in a later commit.
 
 **Goal:** Record `net_initial_yield` and `minority_property` when a report prints them only inside a
 picture, read by two blind readers and held by the table's own arithmetic, and say in the note that the
@@ -22,6 +22,20 @@ figure and on whatever is computed from it.
 
 **Tech Stack:** Python 3.14, PyMuPDF (cut), pillow and reportlab (test fixtures only), sqlite, pytest, ruff.
 No new dependency.
+
+## Where the code stands
+
+Tasks 0 to 5 are written in the `claude/images-*` branches; **where a branch and the text of a task differ,
+the branch rules**. Task 8 is written against `claude/images-record`. For Tasks 6 and 7, three differences of
+that branch from the text below:
+
+- `Returned.stored()` has no `png_sha256`: add `"png_sha256": self.png_sha256` to it (Task 7 compares it for
+  each reading).
+- `blocks.recorded` now gives its value `bases=g.bases(measure, y, entry.get("pdf_sha256"))`: keep it beside
+  the `IMAGE` flag of Task 6. In `report.py`, `typed_signs_es` stays beside `image_note`.
+- `claude/images-record` does not hold `claude/images-mark` (Task 5), which Task 6 needs. When
+  `fix/colonial-small` is merged, `add_image_measure` calls
+  `printed._check_not_a_row(pdf, definition, definition_page, [part])` after `check_on_page`.
 
 ## Before the first task
 
@@ -4685,6 +4699,329 @@ git commit -m "feat: check again a figure read in a picture, and give the audito
 
 ---
 
+### Task 8: The reader, the auditors, the judge and the guide
+
+**Files:**
+- Create: `plugin/agents/value-image-reader.md`, `tests/test_skill_images.py`
+- Modify: `plugin/agents/value-auditor-sonnet.md`, `value-auditor-opus.md`, `value-auditor-fable.md`,
+  `value-judge.md`, `plugin/skills/value-analyst/references/printed-measures.md`, `README.md`,
+  `docs/engine.md`, `tools/mutations.toml`
+
+**Base:** `claude/images-record` (`31afbc1`): the texts below were applied to it and its tests run there.
+
+**Interfaces:**
+- Consumes, as that branch has them: `valor image-table <pdf> --page <n> [--image <k> --out <folder>]`
+  (`--out` is a parent folder; the engine names the reader's folder in it and answers `folder`),
+  `valor image-return --copy <folder> --model sonnet|opus` with the JSON on stdin, and
+  `valor printed-measure ... --readings <a> <b> --cell --sum-row|--sum-column|--ratio [--anchor]`.
+- The auditors' paragraph names `sources/printed-measure-<id>.png` and `.txt`, which Task 7 writes.
+
+The texts say what the reviewed code does, which in places is stricter than the sketches of Tasks 2 to 4
+above: a picture is read once by each model (`image_already_returned`); a column that names no year needs
+sums along its row and the anchor, so a percentage's column must name the year itself; the anchor is not the
+same figure the year before; a sum takes no minus. The «look elsewhere first» rule of §2 is the second
+sentence of the new section; the engine enforces its hard half (`figure_in_text`).
+
+§3 wants the reader to save its own return, as the auditors do: the reader therefore has `Bash` besides
+`Read`, for one `echo ... | valor image-return` and nothing else. As with the auditors, the confinement is a
+rule of its brief that the traces show, not a sandbox.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+"""The blind reader of a picture and what the skill says of it (spec, printed images §3 and §8)."""
+
+from __future__ import annotations
+
+import json
+import re
+
+from test_skill_agents import SKILL, agent
+
+from valor.imageread import parse_reading
+
+BRIEF = "Copy. Do not add, correct or complete. If the table does not add up, copy it as it is."
+
+
+def test_the_reader_reads_one_picture_and_nothing_else():
+    head, body = agent("value-image-reader")
+    assert head["tools"] == "Read, Bash" and head["model"] == "sonnet"  # a shell to save its return only
+    flat = " ".join(body.split())
+    assert BRIEF in flat and "table.png" in body and "`?`" in body
+    assert "`echo '<the object>' | valor image-return --copy <your folder> --model <your model>`" in flat
+    assert "It is the only command you run" in flat
+    assert "Any other refusal is the end" in flat and "not JSON" in flat
+    # blind: nothing in the brief says which figure is wanted
+    assert not re.search(r"(?i)yield|minorit|non.controlling|net initial|company|value-analyst", body)
+
+
+def test_the_example_of_the_brief_has_the_shape_the_engine_takes():
+    _, body = agent("value-image-reader")
+    example = body.strip().splitlines()[-1]
+    assert parse_reading(json.loads(example)).columns == ("...",)
+
+
+def test_the_guide_dispatches_two_models_and_the_auditors_open_the_picture():
+    guide = (SKILL / "references" / "printed-measures.md").read_text(encoding="utf-8")
+    flat = " ".join(guide.split())
+    assert "one with the model sonnet and one with opus" in flat and "**No second try**" in flat
+    assert "you never run that command, write a return or edit one" in flat
+    assert "no company, no measure, no figure, no page" in flat
+    assert "A return that was read and refused counts as the try" in flat
+    assert "**A sum is one block**" in flat and "The figure's column names the year itself" in flat
+    assert "The command takes no minus" in flat and "-<row>" not in flat
+    assert "not the same figure the year before" in flat and "`image_already_returned`" in flat
+    for name in ("value-auditor-sonnet", "value-auditor-opus", "value-auditor-fable", "value-judge"):
+        assert "sources/printed-measure-<id>.png" in agent(name)[1], name
+```
+
+- [ ] **Step 2: See them fail**
+
+Run: `PY -m pytest -q tests/test_skill_images.py`
+Expected: 3 failed (there is no reader and the guide says nothing).
+
+- [ ] **Step 3: The reader**
+
+`plugin/agents/value-image-reader.md`:
+
+```markdown
+---
+name: value-image-reader
+description: Blind reader of one picture of a table, for a figure a report prints only as an image. Dispatched twice (sonnet and opus) by the value-analyst skill with a folder that holds table.png alone; saves the table it copied in that folder and returns it as JSON.
+tools: Read, Bash
+model: sonnet
+---
+
+You are given the path of a folder and the name of your model. The folder holds one file, `table.png`: a
+picture of a table. Read that file and nothing else, and copy what it prints.
+
+Copy. Do not add, correct or complete. If the table does not add up, copy it as it is.
+
+- A cell you cannot read, or a character of it you cannot tell, is `?`. Never guess.
+- A cell is written as printed: its digits, separators, brackets, minus sign, percent sign and note mark
+  (`43.1% [1]`). A dash is `-`; an empty cell is an empty string.
+- Every row has one cell for each column heading, in order, the empty ones too. The label column is not one
+  of the columns.
+- A heading of two lines is one string, its lines joined with a space.
+- The key title is the title over the table and unit_text the words that give the unit, each copied as
+  printed; each is an empty string if the picture has none. The key notes holds the notes printed in the
+  picture, one string each.
+
+**Save your answer yourself.** Run one command, with your JSON object on its standard input from a
+single-quoted echo: `echo '<the object>' | valor image-return --copy <your folder> --model <your model>`,
+writing each `'` inside the object as `'\''`. Never use a heredoc. It is the only command you run: you have
+a shell for it and for nothing else, and you open no other file or folder. If it says that what it got is
+not JSON, mend the quoting or the commas, never a cell, and run it again. Any other refusal is the end: you
+answer once, so say the code it gave and stop.
+
+Then answer with the same object and nothing else, no code fence:
+
+{"title": "...", "unit_text": "...", "columns": ["..."], "rows": [{"label": "...", "cells": ["..."]}], "notes": []}
+```
+
+- [ ] **Step 4: The guide, the auditors and the judge**
+
+```diff
+--- a/plugin/skills/value-analyst/references/printed-measures.md
++++ b/plugin/skills/value-analyst/references/printed-measures.md
+@@ -107,6 +107,55 @@ debt where step 3 of the workflow says or `total_leases` below asks for it, the
+ 
+ **Do not override the debt lines** of these companies: an override replaces a line and leaves the rest of the debt out.
+ 
++## A figure printed as a picture
++
++Some reports paste a table as an image: the page shows the figure and `valor pdf-text` does not. Only
++`net_initial_yield` and `minority_property` can be read so, and only when the report prints them nowhere as text.
++
++1. `valor image-table <pdf> --page <n>` lists the pictures of the page. One with `refused` `image_has_text`
++   is read from the text; `image_size_out_of_range` is a logo or a whole page. A table that comes as
++   `image_in_pieces` or `image_off_page` is not read: the figure goes to «Lo que no sé».
++2. Run `valor image-table <pdf> --page <n> --image <k> --out <folder>` **twice**, `<folder>` a temporary folder
++   whose name says nothing of the company or the figure. Each run makes the folder of one reader inside it,
++   named by the engine: the `folder` of its answer.
++3. Dispatch the agent `value-image-reader` once per folder, one with the model sonnet and one with opus, giving
++   each the `folder` of its answer, the name of its model and **nothing else**: no company, no measure, no
++   figure, no page. You never open the picture before the record is made.
++4. Each reader saves its own return (`valor image-return`), as an auditor does: you never run that command,
++   write a return or edit one, and a return is never replaced. A return that was read and refused counts as
++   the try, and so does `image_already_returned`: the figure goes to «Lo que no sé». Only a reader whose answer
++   never reached the command as JSON is dispatched again, same folder, same words.
++5. Record it, naming the cell by its row label and column heading as the returns write them:
++
++       valor printed-measure <TICKER> --measure minority_property --fiscal-year 2025 --value 986 \
++         --scale millions --pdf <pdf> --page 38 --readings <folder-a> <folder-b> \
++         --cell "Investment properties at fair value|Non controlling interest" \
++         --sum-row "Group as reported 2025; Share of associates; Non controlling interest = Combined 2025" \
++         --anchor "Cash and cash equivalents|Group as reported 2025=cash" --reason "..."
++
++- **The check is compulsory.** `--sum-row "<column>; <column> = <column>"` (the figure's row),
++  `--sum-column "<row>; <row> = <row>"` (its column) or `--ratio "<row> / <row>"` (a percentage). The figure
++  must be a cell of the check. Choose the sum the table itself draws.
++- **A sum is one block** of two terms or more, with the total at one end: every cell between them that prints a
++  number is a term (a dash or a zero is left out and is never named). The command takes no minus: each term
++  enters with the sign the table prints it with.
++- **A ratio** divides two amounts of the figure's column, neither of them the figure's row nor a percentage.
++- **The year** is the one that closes on the balance sheet date. No column, row or heading over the rows that
++  the command names may be of another year, a part of a year, a forecast or another date, nor say «previous»,
++  «prior», «comparative» or «N-1», and no column may say «current». The figure's column names the year itself.
++  One exception: a column that names no year («Non controlling interest»), checked only by sums along its row
++  and with its anchor; then the total of each sum, or the title, names it.
++- **An amount needs `--anchor`**: another cell of the same picture, in a column of the check, an amount of at
++  least three digits that is at that scale the figure of a chart line that year (cash, equity and the like) and
++  not the same figure the year before. A percentage takes none and the note says so.
++- **The definition** of the yield is quoted from the text (`--definition`, `--definition-page`), as ever.
++- `image_readings_differ` or `image_already_refused`: the figure goes to «Lo que no sé». **No second try**,
++  no third reader, no typing it from your own reading.
++- Any other `image_*` code: read it, and mend only what you typed (the cell, the check, the anchor, the scale).
++  Never try figures or checks until one passes.
++- In the note the figure is `{{valor:printed.<id>:<year>}}`; its mark carries `I`. No `[cita]` or `[dato]`
++  quotes a picture.
++
+ ## Which figure
+ 
+ Often more than one page prints something that could be taken.
+```
+
+The same paragraph in the three auditors:
+
+```diff
+--- a/plugin/agents/value-auditor-sonnet.md
++++ b/plugin/agents/value-auditor-sonnet.md
+@@ -182,6 +182,13 @@ of whole premises that nobody recorded? Whether the report prints another value
+ answered with the text of the whole report: when it is not in `sources/` of your copy, say in your question
+ that you could not check it, without naming the folder; do not guess.
+ 
++An entry with the key image was read in a picture: there is no text to check it with. Open
++`sources/printed-measure-<id>.png` and read the cell yourself **before** you open the `.txt`, where the two
++automatic readings are. Is it that row, that column and that year? Is it the plain figure and not the topped-up
++one? Does a note of the picture change what it is? Does the report print it as text elsewhere? If you read
++something else, ask it: a `dato` whose answer cannot stand removes the record. What follows «Leído en una
++imagen, no es texto del informe» is not the report: never quote it.
++
+ The parts of a sum (`group_parts`) are three questions, each for one auditor, on all the entries of
+ `judgements.group_parts`; the number you were given says which one is yours.
+ 1: is each part what its name says, on that date, and not in another line too? Open the pages of every part and
+```
+
+```diff
+--- a/plugin/agents/value-judge.md
++++ b/plugin/agents/value-judge.md
+@@ -45,7 +45,8 @@ measure it lists (`sources/printed-measure-<id>.txt`), whether the answer cites
+ is `no_respaldada`, and only then, add `falls`: the ids, taken from that section, of the measures that do
+ not stand, because their page does not show them or because the evidence in the brief disproves it; never a
+ measure only because the answer does not cite it. `[]` when none fails and it is the answer that does not
+-do. A brief with a section «Kind asked» asks whether the company is of that kind: rule on that kind,
++do. A measure with the key image was read in a picture: open `sources/printed-measure-<id>.png` and read the cell
++before you read the `.txt`. A brief with a section «Kind asked» asks whether the company is of that kind: rule on that kind,
+ whatever the note calls the company.
+ 
+ A brief with a section «Parts asked» is a question on the parts of a sum. Open the pages of every part it
+```
+
+- [ ] **Step 5: The README and the engine notes**
+
+`README.md` gets one row in the table of marks, and `docs/engine.md` the sentence of the mark. Task 5
+(`claude/images-mark`) wrote its sentence in the old `README.md`, from before `main` moved the marks to
+`docs/engine.md`: when the two meet, keep `main`'s `README.md` with the row below and drop the old paragraph.
+
+```diff
+--- a/README.md
++++ b/README.md
+@@ -131,6 +131,7 @@ Las más frecuentes; cada PDF trae la leyenda de las que usa.
+ | P, P½, P¹ | Leída de un PDF: comprobada, comprobada en parte, o leída una sola vez |
+ | Q | Usa un precio o un tipo de cambio |
+ | J | Lleva un juicio: una partida clasificada a mano o un criterio aplicado |
++| I | Leída en una imagen del informe: no hay texto con que comprobarla |
+ | R | Un informe posterior la cambió |
+ | — | No hay valor; el motivo está en la nota al pie |
+ 
+```
+
+```diff
+--- a/docs/engine.md
++++ b/docs/engine.md
+@@ -106,7 +106,8 @@ second command that writes while another one is writing gets "another valor comm
+ try again in a moment" (exit 1): run it again.
+ 
+ Marks, as printed beside each figure (`--table` prints a legend of the ones it used):
+-`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `Q` market data (a quote, a rate, or a figure computed with one; it reads Q! when its statement also fails an identity), `P` a PDF figure that passed every check, `P½` a PDF figure one check could not look at (no overlap with ESEF to compare, or an interim report), `P¹` a PDF figure read once (no later report confirms it yet; after a Q the state stays: QP½), `E` estimate
++`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `Q` market data (a quote, a rate, or a figure computed with one; it reads Q! when its statement also fails an identity), `P` a PDF figure that passed every check, `P½` a PDF figure one check could not look at (no overlap with ESEF to compare, or an interim report), `P¹` a PDF figure read once (no later report confirms it yet; after a Q the state stays: QP½), `I` a figure read in a picture of a report by two blind readers, with no text to check it against,
++`E` estimate
+ (reserved for later plans: nothing in plan 1 sets it),
+ `J` judgement (an override, or a judged mapping), `R` restated by a later filing, `G` minorities
+ gate not checked for the year, `S` per-share basis of a restatement unknown, `N` not re-reported
+```
+
+- [ ] **Step 6: See them pass**
+
+Run: `PY -m pytest -q tests/test_skill_images.py tests/test_skill_contract.py tests/test_skill_agents.py tests/test_skill_real_estate.py && RUFF check src tests`
+Expected: 78 passed, ruff clean.
+
+- [ ] **Step 7: Mutation rows**
+
+```toml
+[[mutation]]
+task = "img-8"
+file = "plugin/agents/value-image-reader.md"
+old = "tools: Read, Bash\n"
+new = "tools: Read, Grep, Glob, Bash\n"
+tests = ["tests/test_skill_images.py"]
+note = "a blind reader can look around"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/agents/value-image-reader.md"
+old = "Any other refusal is the end"
+new = "Any other refusal may be mended"
+tests = ["tests/test_skill_images.py"]
+note = "a reader mends a cell until the engine takes it"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "no company, no measure, no\n"
+new = "the company and the measure, no\n"
+tests = ["tests/test_skill_images.py"]
+note = "the reader is told what is wanted"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "**No second try**"
+new = "A second try is allowed"
+tests = ["tests/test_skill_images.py"]
+note = "the session reads again until the readings agree"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/skills/value-analyst/references/printed-measures.md"
+old = "write a return or edit one"
+new = "may mend a return"
+tests = ["tests/test_skill_images.py"]
+note = "the session edits what a reader said"
+
+[[mutation]]
+task = "img-8"
+file = "plugin/agents/value-judge.md"
+old = "open `sources/printed-measure-<id>.png`"
+new = "open the picture's `.txt`"
+tests = ["tests/test_skill_images.py"]
+note = "the judge takes the readings for the page"
+```
+
+Run: `PY tools/mutate.py --task img-8`
+Expected: every row killed.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add plugin/agents plugin/skills/value-analyst/references/printed-measures.md \
+  tests/test_skill_images.py README.md docs/engine.md tools/mutations.toml
+git commit -m "docs: tell the skill how a figure printed as a picture is read"
+```
+
+---
+
 ## Acceptance (§13) and the test that holds each
 
 | §13 | Held by |
@@ -4709,7 +5046,7 @@ Each is something the spec does not close. The plan's code already takes the pru
 4. **A sum has at least two different terms and a total.** One term would be a copy, not a check.
 5. **Anchor:** equal in magnitude to the tagged figure (signs of the chart differ), three printed digits or
    more, and not also equal to the year before.
-6. **Columns of changes are refused** (`change`, `var`, `Δ`, `vs`); two-digit years (`FY25`, `Dec-25`) count
+6. **Columns of changes are refused** (`change`, `var`, `Δ`, `∆`, `vs`, `YoY`, `Diff.`, `Delta`, `Evol.`, `variación`); two-digit years (`FY25`, `Dec-25`) count
    as years.
 7. **«Never the topped-up figure»** is a list of words refused in the row label (`image_refuses =
    ["topped up"]`). A topped-up row labelled otherwise is left to the auditors.
@@ -4746,8 +5083,10 @@ Each is something the spec does not close. The plan's code already takes the pru
 24. **A printed zero is left out of a sum like a dash**: it can be no term, and it does not break the block.
 25. **«Current» is refused in a column heading only**: «Current accounts» is a row of the second table.
 26. **The year and the period are refused with the codes there already are** (`image_year_mismatch`,
-    `image_year_not_named`; blocks and operands `image_check_invalid`; anchor outside the check
-    `image_check_not_about_figure`): no new code in the contract.
+    `image_year_not_named`; blocks, operands and an anchor outside the check `image_check_invalid`): no new
+    code in the contract for any of them.
+27. **A column that names no year takes it only from sums along its row, with the anchor** (the total of each
+    sum, or the title, names it); a percentage's column names the year itself.
 
 ## Review Focus
 
