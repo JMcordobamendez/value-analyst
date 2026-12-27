@@ -1409,8 +1409,8 @@ note = "the missing quote loses its reason"
 [[mutation]]
 task = 10
 file = "src/valor/calc.py"
-old = '''self._ends.get(year)'''
-new = '''self._ends.get(year - 1)'''
+old = "        return self._ends.get(year)\n"
+new = "        return self._ends.get(year - 1)\n"
 tests = ["tests/test_market.py"]
 note = "the balance sheet date is of the wrong year"
 
@@ -48198,8 +48198,8 @@ note = "a figure derived from two standards is a figure"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = 'return False if fiscal_year < b.first_fiscal_year - 1 else None'
-new = 'return False if fiscal_year < b.adopted_year else None'
+old = 'return False if opened < b.first_fiscal_year - 1 else None'
+new = 'return False if opened < b.adopted_year else None'
 tests = ["tests/test_cuts.py"]
 note = "a figure with no report known is old until the year of adoption"
 
@@ -48238,8 +48238,8 @@ note = "restated equity less the minorities as first published is a figure"
 [[mutation]]
 task = "cuts"
 file = "src/valor/calc.py"
-old = '                             if (f := self._facts.get((line, y))) is not None and f.value is not None]'
-new = '                             if (f := None) is not None]'
+old = '        given = fact is not None and fact.value is not None'
+new = '        given = False'
 tests = ["tests/test_cuts.py"]
 note = "a series is cut by its years and not by the figures stored"
 
@@ -48278,7 +48278,7 @@ note = "a filer of the SEC under IFRS keeps no report of its filings"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = '        out[filing] = _began(end)'
+old = '        out[filing] = began(end)'
 new = '        pass'
 tests = ["tests/test_cuts.py"]
 note = "the filings of the SEC are no reports"
@@ -48286,8 +48286,8 @@ note = "the filings of the SEC are no reports"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = '    return False if fiscal_year < b.first_fiscal_year - 1 else None'
-new = '    return fiscal_year >= b.first_fiscal_year'
+old = '    return False if opened < b.first_fiscal_year - 1 else None'
+new = '    return opened >= b.first_fiscal_year'
 tests = ["tests/test_cuts.py"]
 note = "a report nobody knows goes by the year of the figure"
 
@@ -48302,7 +48302,7 @@ note = "two reports nobody knows are mixed in one figure"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = '_TOTALS = ("total_assets", "total_liabilities", "ebit", "income_tax")'
+old = '_TOTALS = ("total_assets", "total_liabilities", "ebit", "pretax_profit", "income_tax")'
 new = '_TOTALS = ()'
 tests = ["tests/test_cuts.py"]
 note = "IFRS 17 moves neither the balance sheet nor the result"
@@ -48326,8 +48326,8 @@ note = "a recorded figure says no report of its document"
 [[mutation]]
 task = "cuts"
 file = "src/valor/breaks.py"
-old = '            out[document] = _began(max(before))'
-new = '            out[document] = _began(min(before))'
+old = '            out[document] = began(max(before))'
+new = '            out[document] = began(min(before))'
 tests = ["tests/test_cuts.py"]
 note = "the report of a document is read from the first close"
 
@@ -48390,7 +48390,7 @@ note = "the analysis passes no conditions"
 [[mutation]]
 task = "cuts"
 file = "src/valor/esef/pipeline.py"
-old = '**({"insurance_tags": shown} if (shown := insurance_tags(raw)) else {}),'
+old = '"insurance_tags": insurance_tags(raw),'
 new = ''
 tests = ["tests/test_cuts.py"]
 note = "an ESEF fetch keeps no insurance tags"
@@ -48402,3 +48402,115 @@ old = '**({"conditions": conditions} if conditions else {})}'
 new = '}'
 tests = ["tests/test_cuts.py"]
 note = "the run of a note does not say the condition"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_ANNUAL_REPORT_DAYS = 183'
+new = '_ANNUAL_REPORT_DAYS = 9999'
+tests = ["tests/test_cuts.py"]
+note = "a half-year report counts as the annual one"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = 'if r["sha256"] not in interim}'
+new = '}'
+tests = ["tests/test_cuts.py"]
+note = "an imported interim report is given a year"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '        if (entry := self.recorded(line, year)) is not None:'
+new = '        if (entry := None) is not None:'
+tests = ["tests/test_cuts.py"]
+note = "the documents of recorded figures are not looked at"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '            return True, entry.get("pdf_sha256")'
+new = '            return True, None'
+tests = ["tests/test_cuts.py"]
+note = "a recorded figure is cut with its document taken off"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '                    if not read and not self._storable(line):'
+new = '                    if not read:'
+tests = ["tests/test_cuts.py"]
+note = "a line with no figure is said to change standard"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_FIRST_YEAR_COUNTED = 2021'
+new = '_FIRST_YEAR_COUNTED = 0'
+tests = ["tests/test_cuts.py"]
+note = "an insurer gone before IFRS 17 counts as inside"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '    opened = fiscal_year if opened is None else opened'
+new = '    opened = fiscal_year'
+tests = ["tests/test_cuts.py"]
+note = "a June year goes by its label"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_IFRS17_INSIDE = ("revenue", "gross_income", '
+new = '_IFRS17_INSIDE = ("gross_income", '
+tests = ["tests/test_cuts.py"]
+note = "the revenue of a company with an insurer inside is not cut"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '"ebit", "pretax_profit", "income_tax")'
+new = '"ebit", "income_tax")'
+tests = ["tests/test_cuts.py"]
+note = "the profit before tax is not cut"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/pipeline.py"
+old = 'f.form.removesuffix("/A") in ANNUAL_FORMS'
+new = 'f.form in ANNUAL_FORMS'
+tests = ["tests/test_cuts.py"]
+note = "an amendment of a 20-F is no report"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/pipeline.py"
+old = '"insurance_tags": insurance_tags(raw_all)}'
+new = '}'
+tests = ["tests/test_cuts.py"]
+note = "the SEC gives no figure of insurance"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = '        for key in ("filings", "insurance_tags"):'
+new = '        for key in ("filings",):'
+tests = ["tests/test_cuts.py"]
+note = "the insurance of the second source is lost"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/metrics/graham.py"
+old = 'standard=company.accounting_standard, '
+new = ''
+tests = ["tests/test_cuts.py"]
+note = "Graham is not given the standard"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/cli.py"
+old = 'and "insurance_tags" not in (one.detail or {})'
+new = 'and False'
+tests = ["tests/test_cuts.py"]
+note = "a company stored with no figure of insurance is analysed"
