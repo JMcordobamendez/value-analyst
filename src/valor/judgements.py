@@ -125,6 +125,12 @@ def _parts_of(run: dict[str, Any]) -> list[dict[str, Any]]:
     return (run.get("judgements") or {}).get("group_parts") or []
 
 
+def _all_stated(run: dict[str, Any]) -> bool:
+    """Whether every part with a value of its own has the one the company declares."""
+    methods = {e.get("method") for e in _parts_of(run) if not e.get("own") and e.get("method") != "book"}
+    return methods == {"stated"}
+
+
 def keys_of(run: dict[str, Any]) -> tuple[str, ...]:
     """The judgements of the businesses the run says the company has, and of its parts; none for a general
     one with no parts, or for a run written before it said the kind."""
@@ -214,6 +220,11 @@ def check(text: str, run: dict[str, Any], visible,
             problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
                                     f"{found.key} has nothing to judge: the run has no parts"))
         problems += _problems(found, m[0], text, known)
+        if (found.key == "partes.valoracion" and found.value == "favorable" and _all_stated(run)
+                and COMPANY not in found.qualifiers):
+            problems.append(Problem("judgement_company_only", found.start, m[0][:80],
+                                    "every value of the parts is declared by the company: the judgement "
+                                    f"carries «{COMPANY}»"))
         if (found.key == "limite.financiera_cautiva" and lender in LENDER_VALUE
                 and found.value != LENDER_VALUE[lender]):
             problems.append(Problem("judgement_lender_disagrees", found.start, m[0][:80],

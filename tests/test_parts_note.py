@@ -131,3 +131,16 @@ def test_check_note_says_which_judgement_of_the_parts_the_table_lacks(key):
     assert not any(key in m for m in missing(f"{table}[juicio: {key}=no_lo_se]\n", run_with()))
     assert missing(f"{HEADING}\n\nTexto.\n", run_with()) == []  # no table: nothing to judge yet
     assert missing(table, without_parts()) == []
+
+
+@pytest.mark.parametrize(("methods", "value", "said", "found"), [
+    (("stated", "stated"), "favorable", "", ["judgement_company_only"]),
+    (("stated", "stated"), "favorable", "; según la empresa", []),
+    (("stated", "market"), "favorable", "", []), (("stated", "stated"), "mixta", "", []),
+    (("stated", "book"), "favorable", "", ["judgement_company_only"])])
+def test_values_that_are_all_the_company_s_own_are_said_to_be_so(methods, value, said, found):
+    run = run_with()
+    for entry, method in zip(run["judgements"]["group_parts"], methods, strict=True):
+        entry["method"] = method
+    marker = f"[juicio: partes.valoracion={value}; fuentes: {FILING}{said}]\n"
+    assert codes(marker, run) == found
