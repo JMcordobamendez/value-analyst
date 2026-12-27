@@ -32,6 +32,7 @@ PAGES = [
          ("Buenos Aires property carrying amount", "49,368"),
          ("Exor closing price in March 2026", "70.00"),
          ("Telefonica hedge carrying amount", "(50,000)"),
+         ("Telefonica owned in per cent", "0.87"),
          ("The group lends nothing to customers", None)),
     page("Definitions",
          ("The properties were appraised by an independent expert", None),
@@ -734,8 +735,12 @@ def test_half_a_percent_of_rounding_fits(store, pdf, line, fits):
 
 def test_a_subsidiary_is_not_measured_against_a_line(store, pdf):
     lend(store, pdf)
-    # what it owns is in every line of the group, goodwill among them
-    add(store, pdf, held="consolidated", signs={TOTAL_TAG: "1"}, grid=with_lines(goodwill="4900000000"))
+    store.upsert_company(Company("lei:SUB", "Telefonica", currency="EUR"))
+    # what it owns is in every line of the group, goodwill among them: it has no carrying amount to fit
+    add(store, pdf, held="consolidated", carrying=None, share="0.87",
+        sub=parts.Sub("lei:SUB", "EUR", "2025-12-31"),
+        quotes=[SHARES, PRICE, "Telefonica owned in per cent 0.87"], signs={TOTAL_TAG: "1"},
+        grid=with_lines(goodwill="4900000000"))
 
 
 def test_an_amount_taken_off_may_be_printed_in_parentheses(store, pdf):

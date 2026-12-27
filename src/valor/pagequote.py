@@ -141,6 +141,12 @@ def _marked_page(rows: Sequence[Row]) -> str:
     return " ".join(out)
 
 
+def grouped_row(row: Row) -> str:
+    """The text of a row with a no-break space, and no plain one, between the words of one figure that the
+    page groups with spaces."""
+    return _marked_page([row]).replace(JOINED, "\u00a0")
+
+
 def _whole_figures(quote: str, marked: str) -> bool:
     """The quotation is on the page (``marked``: ``_marked_page`` after the normalisation) without starting
     or ending inside a figure the page prints in groups: a quotation that ends in ``548`` of ``548 123`` is a

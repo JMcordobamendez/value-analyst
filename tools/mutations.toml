@@ -41796,15 +41796,15 @@ note = "a value that is not shares by price is taken"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "or _same_stake(other, figures, total)):"
-new = "):"
+old = "or twice or stake:"
+new = "or twice:"
 tests = ["tests/test_parts_record.py"]
 note = "one stake recorded twice under two names"
 
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "_check_date(figures, held_on, marks, end, fiscal_year)\n"
+old = "_check_date(of_report, held_on, marks, end, fiscal_year)\n"
 new = "pass\n"
 tests = ["tests/test_parts_record.py"]
 note = "a price of another day is taken"
@@ -41860,8 +41860,8 @@ note = "a reason of many lines is stored"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "if other.company_id not in own and ("
-new = "if False and ("
+old = "if other.company_id not in own and _is_report_of("
+new = "if False and _is_report_of("
 tests = ["tests/test_parts_record.py"]
 note = "the report of another company backs a part"
 
@@ -41940,8 +41940,8 @@ note = "plant can hold a financial part"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "if held != \"consolidated\":"
-new = "if True:"
+old = "if not own and held != \"consolidated\":"
+new = "if not own:"
 tests = ["tests/test_parts_record.py"]
 note = "a subsidiary is measured against a balance line"
 
@@ -42132,7 +42132,7 @@ note = "an amount to take off in parentheses is refused"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "max(MAX_QUOTES, len(figures) + 1)"
+old = "max(MAX_QUOTES, len(of_report) + 1)"
 new = "MAX_QUOTES"
 tests = ["tests/test_parts_record.py"]
 note = "a part with many figures runs out of quotations"
@@ -42164,15 +42164,15 @@ note = "a part held in no known way"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "if carrying is None:"
-new = "if False:"
+old = "elif not own and carrying is None:"
+new = "elif False:"
 tests = ["tests/test_parts_record.py"]
 note = "a part with no carrying amount"
 
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "if method == \"book\" and {\"value\", \"shares\", \"price\"} & set(figures):"
+old = "if method == \"book\" and {\"value\", \"shares\", \"price\", \"issued\"} & set(figures):"
 new = "if False:"
 tests = ["tests/test_parts_record.py"]
 note = "a book part with a value"
@@ -42180,7 +42180,7 @@ note = "a book part with a value"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "if method == \"market\" and \"value\" not in figures and not {\"shares\", \"price\"} <= set(figures):"
+old = "if method == \"market\" and \"value\" not in figures and not priced:"
 new = "if False:"
 tests = ["tests/test_parts_record.py"]
 note = "a market part with no price"
@@ -42196,8 +42196,8 @@ note = "an appraisal with no definition"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "or (other_class is None) != (other_class_page is None)):"
-new = "or False):"
+old = "or (other_class is None) != (other_class_page is None)\n"
+new = "or False\n"
 tests = ["tests/test_parts_record.py"]
 note = "a passage with no page"
 
@@ -42292,7 +42292,7 @@ note = "the answer about lenders is read in another company's report"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "any(r.report_id == digest for r in store.pdf_reports(other.company_id))\n                or "
+old = "any(r.report_id == digest for r in store.pdf_reports(company_id))\n            or "
 new = ""
 tests = ["tests/test_parts_record.py"]
 note = "an imported report of another company backs a part"
@@ -42588,16 +42588,16 @@ note = "the refusal does not say how to get out of two dates"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "DATED = (\"value\", \"price\", \"shares\", \"issued\", \"carrying\", \"less\")"
-new = "DATED = (\"value\", \"price\", \"shares\", \"issued\")"
+old = "\"treasury\", \"carrying\", \"less\", "
+new = "\"treasury\", "
 tests = ["tests/test_parts_record.py"]
 note = "a carrying amount of another day is taken"
 
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "DATED = (\"value\", \"price\", \"shares\", \"issued\", \"carrying\", \"less\")"
-new = "DATED = (\"value\", \"price\", \"shares\", \"carrying\", \"less\")"
+old = "\"shares\", \"issued\", \"treasury\","
+new = "\"shares\", \"treasury\","
 tests = ["tests/test_parts_record.py"]
 note = "the issued shares of another year are taken"
 
@@ -42772,16 +42772,16 @@ note = "more than the whole capital"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "figures = {r: _as_on_the_page(p, held_on[p.page], marks[p.page]) for r, p in figures.items()}"
-new = "figures = dict(figures)"
+old = "read = {r: _as_on_the_page(p, held_on[p.page], marks[p.page]) for r, p in figures.items()}"
+new = "read = dict(figures)"
 tests = ["tests/test_parts_record.py"]
 note = "the typed decimals narrow the tolerance"
 
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "return abs(found - amount(*printed)) <= slack + _half_unit(*printed)"
-new = "return abs(found - amount(*printed)) <= slack"
+old = "\n                                                  + _half_unit(printed, part))"
+new = ")"
 tests = ["tests/test_parts_record.py"]
 note = "agree without the half unit of the printed figure"
 
@@ -42852,7 +42852,7 @@ note = "values a unit apart are one"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "if role in (\"shares\", \"issued\") and amount(role, part) % 1:"
+old = "if role in COUNTS and amount(role, part) % 1:"
 new = "if False:"
 tests = ["tests/test_parts_record.py"]
 note = "a fraction of a share"
@@ -42948,8 +42948,8 @@ note = "the fiscal year of the record is another year"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "_check_date(figures, held_on, marks, end, fiscal_year)\n"
-new = "_check_date(figures, held_on, marks, end)\n"
+old = "_check_date(of_report, held_on, marks, end, fiscal_year)\n"
+new = "_check_date(of_report, held_on, marks, end)\n"
 tests = ["tests/test_parts_record.py"]
 note = "the record does not say its fiscal year to the dates"
 
@@ -43000,3 +43000,491 @@ old = "|vwap|ø|"
 new = "|"
 tests = ["tests/test_parts_record.py"]
 note = "VWAP is the close"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "*([subsidiary] if subsidiary else [])}"
+new = "}"
+tests = ["tests/test_parts_checks.py"]
+note = "the report of the subsidiary backs its part"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if role in COUNTS and amount(role, part) % 1:"
+new = "if role == \"shares\" and amount(role, part) % 1:"
+tests = ["tests/test_parts_checks.py"]
+note = "treasury and issued shares are whole numbers"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "for role in COUNTS:"
+new = "for role in (\"shares\",):"
+tests = ["tests/test_parts_checks.py"]
+note = "a short treasury or issued figure says its scale"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "        number -= amount(\"treasury\", figures[\"treasury\"])"
+new = "        pass"
+tests = ["tests/test_parts_checks.py"]
+note = "the treasury shares are taken off"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "        half += _half_unit(\"treasury\", figures[\"treasury\"])"
+new = "        pass"
+tests = ["tests/test_parts_checks.py"]
+note = "the rounding of the treasury shares counts"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "\"issued\", \"treasury\", \"carrying\""
+new = "\"issued\", \"carrying\""
+tests = ["tests/test_parts_checks.py"]
+note = "the treasury shares are dated"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "\"less\", \"group_goodwill\",\n         \"adjusted\")"
+new = "\"less\",\n         \"adjusted\")"
+tests = ["tests/test_parts_checks.py"]
+note = "the group goodwill is dated"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "         \"adjusted\")\n"
+new = "         )\n"
+tests = ["tests/test_parts_checks.py"]
+note = "the adjusted profit is dated"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "CONTRIBUTION.sub(\"\", REGISTRATION.sub(\" \", text))"
+new = "CONTRIBUTION.sub(\"\", text)"
+tests = ["tests/test_parts_checks.py"]
+note = "a registration number starts no other row"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "CONTRIBUTION.sub(\"\", REGISTRATION.sub(\" \", text))"
+new = "REGISTRATION.sub(\" \", text)"
+tests = ["tests/test_parts_checks.py"]
+note = "cash share capital names no company"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if _words(s) - _CURRENCY_CODES)"
+new = "if _words(s))"
+tests = ["tests/test_parts_checks.py"]
+note = "a currency code is no name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = " or (tokens and tokens[-1].casefold() in _PROSE_END):"
+new = ":"
+tests = ["tests/test_parts_checks.py"]
+note = "a total of is prose"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "len(tokens) > 8 or"
+new = "len(tokens) > 800 or"
+tests = ["tests/test_parts_checks.py"]
+note = "a long sentence is no row"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "- LEGAL - _words(owner))"
+new = "- LEGAL)"
+tests = ["tests/test_parts_checks.py"]
+note = "the owner's own name is no other name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = " and not _same_company(label, name)"
+new = ""
+tests = ["tests/test_parts_checks.py"]
+note = "the row of the company itself"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if any(c.isupper() for c in t))"
+new = ")"
+tests = ["tests/test_parts_checks.py"]
+note = "only a capitalised word is a name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "bool(_words(capitals) - GENERIC - LEGAL"
+new = "bool(_words(capitals) - LEGAL"
+tests = ["tests/test_parts_checks.py"]
+note = "the words of a table name no company"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "_initials(name) in theirs or "
+new = ""
+tests = ["tests/test_parts_checks.py"]
+note = "an acronym in the row is the company"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = " or _initials(label) in mine"
+new = ""
+tests = ["tests/test_parts_checks.py"]
+note = "an acronym as the recorded name is the company"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "([compact] if len(compact) >= 2 else [])"
+new = "[]"
+tests = ["tests/test_parts_checks.py"]
+note = "an abbreviation with dots is read"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if not unicodedata.combining(c)).casefold()"
+new = ").casefold()"
+tests = ["tests/test_parts_checks.py"]
+note = "accents tell no company apart"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if len(digits) < SOUGHT:"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "a short figure is not sought"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "for text in (fold(grouped_row(row)), fold(row.text)):"
+new = "for text in (fold(row.text),):"
+tests = ["tests/test_parts_checks.py"]
+note = "a figure grouped with spaces is found"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "twice = from_company is not None and other.from_company == from_company"
+new = "twice = False"
+tests = ["tests/test_parts_checks.py"]
+note = "a subsidiary is taken out once"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "stake = not own and not other.own and "
+new = "stake = "
+tests = ["tests/test_parts_checks.py"]
+note = "the own row clashes with no stake"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "or (own and other.own) or"
+new = "or"
+tests = ["tests/test_parts_checks.py"]
+note = "one own value a year"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "taken_away = role in (\"less\", \"treasury\")"
+new = "taken_away = role == \"less\""
+tests = ["tests/test_parts_checks.py"]
+note = "treasury shares may be printed in parentheses"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if method != \"market\" or any(v is not None for v in stake):"
+new = "if method != \"market\":"
+tests = ["tests/test_parts_checks.py"]
+note = "the own value takes nothing of the balance sheet"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if method != \"market\" or any(v is not None for v in stake):"
+new = "if any(v is not None for v in stake):"
+tests = ["tests/test_parts_checks.py"]
+note = "the own value is a market one"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if sub is None or share is None:"
+new = "if sub is None:"
+tests = ["tests/test_parts_checks.py"]
+note = "a consolidated part takes its stake"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if carrying is not None or less is not None:"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "a consolidated part has no carrying amount given"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if subsidiary in (company_id, *own_companies):"
+new = "if subsidiary == company_id:"
+tests = ["tests/test_parts_checks.py"]
+note = "the other filing of the company is no subsidiary"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "elif sub is not None or group_goodwill is not None or created_by_group is not None:"
+new = "elif False:"
+tests = ["tests/test_parts_checks.py"]
+note = "what is of a consolidated part only"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if group_goodwill is not None and created_by_group is not None:"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "goodwill or created by the group"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if not own or shares is None:"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "treasury is of the own value"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = ">= amount(\"shares\", figures[\"shares\"]):"
+new = "> amount(\"shares\", figures[\"shares\"]):"
+tests = ["tests/test_parts_checks.py"]
+note = "treasury is fewer than the shares"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "{\"value\", \"shares\", \"price\", \"issued\"} & set(figures)"
+new = "{\"value\", \"shares\", \"price\"} & set(figures)"
+tests = ["tests/test_parts_checks.py"]
+note = "a book part records no shares issued"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = " or {\"issued\", \"price\", \"share\"} <= set(figures)"
+new = ""
+tests = ["tests/test_parts_checks.py"]
+note = "a market value by the shares issued"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "\n            or (created_by_group is None) != (created_by_group_page is None)):"
+new = "):"
+tests = ["tests/test_parts_checks.py"]
+note = "the passage of the creation has its page"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if (adjusted is None) != (not (adjusted_name or \"\").strip()):"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "the adjusted profit has a name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if settled_quote is None or \"issued\" not in figures or not {\"shares\", \"share\"} <= set(figures):"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "what --settled-by takes"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if sha256_file(settled_by) == sha256_file(pdf):"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "settled by another document"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "elif settled_quote is not None:"
+new = "elif False:"
+tests = ["tests/test_parts_checks.py"]
+note = "a settled quote is of --settled-by"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if sub.period_end != end.isoformat():"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "the subsidiary closes on the same day"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if sub.currency != reporting_currency:"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "the subsidiary reports in the same currency"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "of_report = {r: p for r, p in figures.items() if not (settled_by and r == \"issued\")}"
+new = "of_report = dict(figures)"
+tests = ["tests/test_parts_checks.py"]
+note = "the shares issued are read on the other document"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "_check_date(settled_part, settled_on, settled_marks, end, fiscal_year)"
+new = "pass"
+tests = ["tests/test_parts_checks.py"]
+note = "the settled figure is of the close"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "(created_by_group, created_by_group_page)):"
+new = "(None, None)):"
+tests = ["tests/test_parts_checks.py"]
+note = "the passage of the creation is on its page"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if not agree(fraction, figures, (\"shares\", \"issued\"), \"share\"):"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "shares over issued against the stake"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "_rounding(figures, roles) * abs(found)\n"
+new = "0 * abs(found)\n"
+tests = ["tests/test_parts_checks.py"]
+note = "the rounding of the factors is tolerated"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if not own and settled is None and \"shares\" in figures:"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "a number of shares under two names"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if not own and settled is None and \"shares\" in figures:"
+new = "if not own and \"shares\" in figures:"
+tests = ["tests/test_parts_checks.py"]
+note = "another document settles the names"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "name=name, own=int(own),"
+new = "name=name, own=0,"
+tests = ["tests/test_parts_checks.py"]
+note = "the own value is stored as such"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "other_class_page=other_class_page, from_company=subsidiary,"
+new = "other_class_page=other_class_page, from_company=None,"
+tests = ["tests/test_parts_checks.py"]
+note = "the subsidiary is stored"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "for c in (company_id, *own_companies)):"
+new = "for c in ()):"
+tests = ["tests/test_parts_checks.py"]
+note = "a report of the group settles nothing"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/pagequote.py"
+old = ".replace(JOINED, \"\\u00a0\")"
+new = ".replace(JOINED, \" \")"
+tests = ["tests/test_parts_checks.py"]
+note = "a grouped figure is one figure"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = "given[\"name\"] = args.name or (company.name if args.own else None)"
+new = "given[\"name\"] = args.name"
+tests = ["tests/test_parts_checks.py"]
+note = "the own value bears the company's name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = "parts.check_filer(_resolve_stored(ctx, ref))  # before any stale_data"
+new = "pass"
+tests = ["tests/test_parts_checks.py"]
+note = "a filer with another regime is no subsidiary"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = "raise CliError(\"group_part_from_not_stored\",\n                       f\"fetch {ref} first: --from reads its accounts\") from exc"
+new = "raise"
+tests = ["tests/test_parts_checks.py"]
+note = "a subsidiary not fetched has its own code"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = "sub=subsidiary, settled_by=None"
+new = "sub=None, settled_by=None"
+tests = ["tests/test_parts_checks.py"]
+note = "--from reaches the record"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = "settled_by=None if args.settled_by is None else Path(args.settled_by), **given)"
+new = "settled_by=None, **given)"
+tests = ["tests/test_parts_checks.py"]
+note = "--settled-by reaches the record"

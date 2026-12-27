@@ -1230,17 +1230,40 @@ def cmd_printed_measure(ctx: Context, args: argparse.Namespace) -> None:
 
 GROUP_PART_USAGE = ('usage: valor group-part <company> --name "<name>" --fiscal-year <Y> '
                     '--method market|appraised|stated|book --held consolidated|associate|financial|property '
-                    '[--value <N>] [--shares <N> --price <N>] [--share <N>] --carrying <N> [--less <N>] '
-                    '--page <N> [--scale <s>] [--currency <code>] --pdf <path> --quote "<text>" [...] '
+                    '[--value <N>] [--shares <N> --price <N>] [--issued <N>] [--share <N>] --carrying <N> '
+                    '[--less <N>] --page <N> [--scale <s>] [--currency <code>] --pdf <path> --quote "<text>" '
+                    '[...] '
                     '--reason "<text>" [--definition "<text>" --definition-page <N>] '
                     '[--other-class "<text>" --other-class-page <N>]; a figure of another page or scale is '
                     '<N>@<page>[:<scale>] (a number of shares is in units: under another --scale one below '
                     '10,000,000 says <N>@<page>:thousands or :units) and a price in pence <N>@<page>:pence; '
+                    'A consolidated part takes, instead of --carrying, --from <subsidiary> --share <N> '
+                    '[--group-goodwill <N> | --created-by-group "<text>" --created-by-group-page <N>]. The '
+                    'own market value: --self --method market --shares <N> [--treasury <N>] --price <N> (or '
+                    '--value <N>), with no --held nor --carrying. Also [--adjusted <N> --adjusted-name '
+                    '"<text>"] and, for shares under two names, [--settled-by <pdf> --settled-quote "<text>" '
+                    '--issued <N>@<page>]. '
                     'or: valor group-part <company> lender none|material|unknown --pdf <path> --page <N> '
                     '--quote "<text>"; or: valor group-part <company> remove <id>')
 GROUP_PART_OPTIONS = ("name", "method", "held", "value", "shares", "price", "share", "carrying", "less",
                       "scale", "page", "currency", "definition", "definition_page", "other_class",
-                      "other_class_page")
+                      "other_class_page", "own", "issued", "treasury", "group_goodwill", "adjusted",
+                      "adjusted_name", "created_by_group", "created_by_group_page", "settled_quote")
+
+
+def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
+    """The stored subsidiary of a consolidated part: its currency and the close of its accounts of the
+    year."""
+    try:
+        parts.check_filer(_resolve_stored(ctx, ref))  # before any stale_data
+        found = _analysable(ctx, ref)
+    except CliError as exc:
+        if exc.code != "not_fetched":
+            raise
+        raise CliError("group_part_from_not_stored",
+                       f"fetch {ref} first: --from reads its accounts") from exc
+    grid = Grid(_facts(ctx, found), (found.detail or {}).get("basis_events", ()))
+    return parts.Sub(found.company_id, found.currency, grid.period_end(fiscal_year))
 
 
 def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
@@ -1271,12 +1294,15 @@ def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
         if len(rest) != 1 or any(v is None for v in needed):
             raise CliError("usage", GROUP_PART_USAGE)
         detail = company.detail or {}
+        given["name"] = args.name or (company.name if args.own else None)  # the own value bears its name
+        subsidiary = (None if args.from_company is None
+                      else _subsidiary(ctx, args.from_company, args.fiscal_year))
         created = parts.add_group_part(
             ctx.store, company_id=company.company_id, fiscal_year=args.fiscal_year, pdf=Path(args.pdf),
             quotes=args.quote, reason=args.reason, kind=kind, reporting_currency=company.currency,
             grid=Grid(_facts(ctx, company), detail.get("basis_events", ())),
             signs=detail.get("balance_signs", {}).get(str(args.fiscal_year), {}), own_companies=linked,
-            **given)
+            sub=subsidiary, settled_by=None if args.settled_by is None else Path(args.settled_by), **given)
     except parts.PartError as exc:
         raise CliError(exc.code, str(exc)) from exc
     name = company.ticker or company.company_id
@@ -2548,9 +2574,27 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("group-part", help="record a part of the sum of the parts, read on a page")
     s.add_argument("rest", nargs="+",
                    help="<company> | <company> lender none|material|unknown | <company> remove <id>")
-    for option in ("--name", "--method", "--held", "--value", "--shares", "--price", "--share", "--carrying",
-                   "--less", "--scale", "--definition", "--other-class", "--reason", "--pdf"):
+    for option in ("--name", "--method", "--held", "--value", "--share", "--carrying", "--less", "--scale",
+                   "--definition", "--other-class", "--reason", "--pdf"):
         s.add_argument(option)
+    for option, says in (
+            ("--shares", "shares held, a whole number; under a --scale, one below 10,000,000 says "
+                         "<N>@<page>:thousands or :units"),
+            ("--price", "price of a share at the close; <N>@<page>:pence if printed in pence"),
+            ("--issued", "shares issued by the part; a whole number, with the scale rule of --shares"),
+            ("--treasury", "treasury shares, taken off --shares with --self; with the rules of --shares"),
+            ("--group-goodwill", "goodwill the group carries for the --from subsidiary"),
+            ("--adjusted", "the company's adjusted profit, with --adjusted-name"),
+            ("--adjusted-name", "what the company calls the --adjusted profit"),
+            ("--created-by-group", "the passage that says the group created or floated the subsidiary"),
+            ("--settled-by", "another document (the part's report or its exchange) that gives --issued"),
+            ("--settled-quote", "the passage of --settled-by that prints --issued")):
+        s.add_argument(option, help=says)
+    s.add_argument("--created-by-group-page", type=int, help="the page of the --created-by-group passage")
+    s.add_argument("--from", dest="from_company",
+                   help="the stored subsidiary of a consolidated part: same close and currency")
+    s.add_argument("--self", dest="own", action="store_true",
+                   help="the own market value of the company: nothing of the balance sheet")
     s.add_argument("--currency", help="of --value and --price, when not that of the accounts; --carrying, "
                                       "--less and --adjusted are always in the reporting currency")
     for option in ("--fiscal-year", "--page", "--definition-page", "--other-class-page"):
