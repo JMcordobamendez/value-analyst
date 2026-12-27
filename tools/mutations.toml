@@ -46982,3 +46982,67 @@ old = "return f\" of {entry['company']}\" if entry.get(\"company\") else \"\""
 new = "return \"\""
 tests = ["tests/test_parts_rounds.py"]
 note = "a message about a figure of a subsidiary does not say whose"
+
+[[mutation]]
+task = "fin-1"
+file = "src/valor/kinds.py"
+old = 'return found if found in FINANCIAL else None'
+new = 'return found'
+tests = ["tests/test_kinds.py"]
+note = "a holding candidate waits like a bank"
+
+[[mutation]]
+task = "fin-1"
+file = "src/valor/kinds.py"
+old = 'return pending(candidate) or kind'
+new = 'return kind'
+tests = ["tests/test_kinds.py"]
+note = "a candidate bank records its figures as a general company"
+
+[[mutation]]
+task = "fin-1"
+file = "src/valor/kinds.py"
+old = 'not in (HOLDING, *FINANCIAL))'
+new = 'not in (HOLDING,))'
+tests = ["tests/test_kinds.py"]
+note = "a candidate bank keeps the property signs"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/calc.py"
+old = 'return kind_spec(self.kind.kind if self.kind is not None else None)'
+new = 'return kind_spec(None)'
+tests = ["tests/test_kinds.py"]
+note = "every grid is that of a general company"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/metrics/real_estate.py"
+old = 'if g.spec.all_records or measure in blocks.GENERAL_MEASURES:'
+new = 'if measure in blocks.GENERAL_MEASURES:'
+tests = ["tests/test_kinds.py"]
+note = "a property company reads only its debt and leases"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/kinds.py"
+old = 'block="bank", '
+new = 'block="bank", diluted_shares=True, '
+tests = ["tests/test_kinds.py"]
+note = "the recorded diluted shares of a bank are a base of the share count check"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/kinds.py"
+old = 'block="insurer", '
+new = 'block="insurer", restates=True, '
+tests = ["tests/test_kinds.py"]
+note = "the fetch of an insurer reads the restated figures"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/kinds.py"
+old = 'block="bank", '
+new = 'block="bank", all_records=False, '
+tests = ["tests/test_kinds.py"]
+note = "a bank reads only its debt and leases"

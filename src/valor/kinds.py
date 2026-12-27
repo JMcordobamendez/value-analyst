@@ -1,0 +1,125 @@
+"""The registry of the kinds of company: what each one is asked, what it is not shown and what it may record
+(spec of banks, «Shared with insurers»).
+
+A leaf: it imports nothing of the engine, so any module may ask it. No module decides what to do by comparing
+a kind with ``general``: it reads a field of ``spec(kind)``. ``tests/test_kinds.py`` lists the few places
+that compare kinds, and fails when a new one appears.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+GENERAL, PROPERTY_OWNER, DEVELOPER = "general", "property_owner", "developer"
+HOLDING = "holding"  # a candidate of the sum of the parts: never the kind of a company
+BANK, INSURER = "bank", "insurer"
+FINANCIAL = (BANK, INSURER)
+# No command is answered one of these yet. The plan that opens a kind takes it out; a test empties the set.
+NOT_READY: frozenset[str] = frozenset({BANK, INSURER})
+
+# The groups the printed measures are recorded and asked by, as (id, what section 11 calls it). The id of the
+# question of a group is its place here, so a list only ever grows at its end.
+PLAIN_GROUPS = (("debt", "deuda"), ("result", "resultado"), ("value", "valor"))
+BANK_GROUPS = (("check_result", "resultado"), ("credit", "crédito"),
+               ("capital_funding", "capital y financiación"))
+INSURER_GROUPS = (("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital"))
+
+
+@dataclass(frozen=True)
+class RuleOut:
+    """What is not shown for a kind, by rule and not for lack of data."""
+
+    measures: frozenset[str]
+    reason: str  # the reason code of those cells (``reasons.FAMILIES``)
+    ratios: tuple[str, ...] = ()  # the market ratios
+    yields_kept: str | None = None  # a yield is still shown when its name starts so...
+    yields_ruled: str | None = None  # ...and does not start so
+
+
+# spec of real estate, D5
+PROPERTY_RULE_OUT = RuleOut(frozenset({
+    "fcf_before_split", "fcf_yield_ltm",  # the cash flow before leases, under the names of the interim one
+    "maintenance_capex", "growth_capex", "fcf", "fcf_before_leases", "fcf_minus_sbc", "cash_conversion",
+    "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+    "fcf_normalised_total_capex_before_leases", "roce", "roic", "roic_with_leases", "ev_ebit",
+    # over an EBIT that holds the appraisals, and the block says them without it
+    "net_debt_ebit", "net_debt_leases_ebit", "net_debt_ebit_ex_leases", "net_debt_own_cash_ebit",
+    "interest_cover", "interest_cover_paid", "ebit_margin", "net_margin", "net_profit_attrib_margin",
+    # over a profit that holds them, or blind to distributions that are not dividends
+    "payout", "dps_over_eps",
+    # flows that take a development's or a building's spending for that of an ordinary business
+    "fcf_simple_before_leases", "accruals", "capex_revenue",
+    # changes of an EBIT and an earnings per share that hold the appraisals: they measure the revaluation
+    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
+    "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10"}),
+    reason="kind_rule", ratios=("ev_ebit",),
+    # the simple yields are shown, but those built on the flow before leases
+    yields_kept="fcf_simple_", yields_ruled="fcf_simple_yield_conservative_")
+
+
+@dataclass(frozen=True)
+class KindSpec:
+    """One kind, question by question. A field left at its default is what a company with measures of its own
+    answers; ``general`` says the opposite of most."""
+
+    id: str
+    name_es: str  # what the ficha and the notices call it
+    plural_es: str = ""  # as a refusal names them: «empresas inmobiliarias»
+    plain: bool = False  # the ordinary company: nothing is written about its kind
+    tagged_debt: bool = False  # its tagged debt, and the identity built on it, are read
+    block: str | None = None  # the key of its block in the analysis, and of its first page
+    all_records: bool = True  # every printed measure of it is read (general: its debt and leases only)
+    diluted_shares: bool = False  # its recorded diluted shares are a base of the share count check
+    restates: bool = False  # the fetch reads the restated figures of later filings
+    property_signs: bool = False  # the fetch keeps the figures of its property
+    interim_from_filings: bool = False  # its half-years come from its filings: none there is none
+    comparable: bool = False  # ``valor compare``
+    has_parts: bool = False  # ``valor group-part``
+    by_pdf: bool = False  # ``valor pdf-import --kind``
+    rule_out: RuleOut | None = None
+    judgement_keys: tuple[str, ...] = ()  # the judgements its note must mark
+    groups: tuple[tuple[str, str], ...] = PLAIN_GROUPS
+    qualifiers: tuple[str, ...] = ()  # compulsory on every printed measure of it
+    pending_code: str | None = None  # the error of a candidate that has not answered everything
+    takes_perimeter: bool = False  # the ``perimeter`` reading of ``valor basis-reading``
+    dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
+
+
+SPECS: dict[str, KindSpec] = {s.id: s for s in (
+    KindSpec(GENERAL, "general", plain=True, tagged_debt=True, all_records=False, interim_from_filings=True,
+             comparable=True, has_parts=True, by_pdf=True),
+    KindSpec(PROPERTY_OWNER, "patrimonialista", "empresas inmobiliarias", block="real_estate",
+             diluted_shares=True, restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT,
+             judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
+    KindSpec(DEVELOPER, "promotora", "empresas inmobiliarias", block="real_estate", diluted_shares=True,
+             restates=True, property_signs=True, rule_out=PROPERTY_RULE_OUT,
+             judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
+    KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
+             pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False),
+    KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
+             pending_code="insurer_check_pending", takes_perimeter=True),
+)}
+
+
+def spec(kind: str | None) -> KindSpec:
+    """The entry of a kind; ``None`` reads as general. ``holding`` is no kind and raises ``KeyError``."""
+    return SPECS[kind or GENERAL]
+
+
+def pending(candidate: Mapping[str, Any] | None) -> str | None:
+    """The financial kind a candidate waits for, or ``None``."""
+    found = (candidate or {}).get("kind")
+    return found if found in FINANCIAL else None
+
+
+def record_kind(kind: str, candidate: Mapping[str, Any] | None) -> str:
+    """The kind a record is made for: a candidate bank or insurer records as one before it is accepted."""
+    return pending(candidate) or kind
+
+
+def keeps_property_signs(kind: str, candidate: Mapping[str, Any] | None) -> bool:
+    """A property company, or a candidate of a property business: the fetch keeps its property figures."""
+    return spec(kind).property_signs or (
+        candidate is not None and candidate.get("kind") not in (HOLDING, *FINANCIAL))

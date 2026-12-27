@@ -46,6 +46,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     window_label,
     years_text,
 )
+from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
 from valor.metrics.blocks import TOTAL_DEBT
@@ -53,7 +54,7 @@ from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 from valor.printed import MeasureDef, catalogue
-from valor.realestate import GENERAL, INVESTMENT_PROPERTY, Kind
+from valor.realestate import INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
     JUDGEMENT_TEXT,
@@ -1361,7 +1362,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
     """The accounts of a property owner or a mixed company without the tagged lines of its debt, and with
     the note that the balance sheet carries in their place: the recorded total of each year
     (``detail.printed_measures``). A general company's come back as they are."""
-    if kind.kind == GENERAL:
+    if kind_spec(kind.kind).tagged_debt:
         return accounts
     copied, lacking = [], []
     for year in sorted(accounts["fiscal_years"], key=int, reverse=True):
@@ -1384,7 +1385,7 @@ def without_tagged_debt(accounts: dict[str, Any], kind: Kind,
 def without_tagged_identity(identity: dict[str, Any], kind: Kind) -> dict[str, Any]:
     """The Ficha of those companies without what it says of the debt lines: their concepts by year and the
     other measures of them, which carry figures."""
-    if kind.kind == GENERAL:
+    if kind_spec(kind.kind).tagged_debt:
         return identity
     return {**identity, **{key: {line: v for line, v in identity[key].items() if line not in TAGGED_DEBT}
                            for key in ("concept_changes", "also_reported") if key in identity}}
@@ -2963,7 +2964,7 @@ HOLDING_AS_GENERAL = ("Las participaciones son, o pueden ser, el {share} del act
 def _kind_rows(kind: Kind | None) -> list[list[str]]:
     """The kind of the company, when it is not an ordinary one or a person answered it; a judgement (J) in
     the second case (spec of real estate, B3)."""
-    if kind is None or (kind.kind == GENERAL and not kind.set_by_hand):
+    if kind is None or (kind_spec(kind.kind).plain and not kind.set_by_hand):
         return []
     names = [reasons.KIND_NAMES_ES[found] for found in (kind.kind, kind.also) if found]
     said = " y ".join(names)
@@ -3026,7 +3027,7 @@ def identity_tables(identity: dict[str, Any], kind: Kind | None = None) -> dict[
                                for year, amount in sorted(identity["discontinued"].items()))])
     extra = (["Una cifra en conflicto entre las dos fuentes sale «—» con sus dos valores en su nota"]
              if check else [])
-    if kind is not None and kind.kind == GENERAL and kind.set_by_hand and "stakes" in kind.evidence:
+    if kind is not None and kind_spec(kind.kind).plain and kind.set_by_hand and "stakes" in kind.evidence:
         extra.append(HOLDING_AS_GENERAL.format(share=reasons.percent_of_share(kind.evidence["stakes"]),
                                                reason=cell_text(kind.set_by_hand["reason"])))
     # always: the absence of the row is when the reader needs it, the engine says nothing of a year

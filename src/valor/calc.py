@@ -16,6 +16,8 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from valor.chart import Chart, load_chart
+from valor.kinds import KindSpec
+from valor.kinds import spec as kind_spec
 from valor.marks import MARKET, caveats, mark_of
 from valor.model import (
     FILING_MISSING,
@@ -298,9 +300,9 @@ class Grid:
         return {} if fact is None else fact.detail or {}
 
     @property
-    def real_estate(self) -> bool:
-        """A property owner or a mixed company: its tagged debt is not read (spec of real estate, C6)."""
-        return self.kind is not None and self.kind.kind != "general"
+    def spec(self) -> KindSpec:
+        """What the kind of the company answers (``valor.kinds``); without one, a general company's."""
+        return kind_spec(self.kind.kind if self.kind is not None else None)
 
     def recorded(self, measure: str, year: int) -> Mapping[str, Any] | None:
         """The entry in force of a printed measure for a year, or None."""
