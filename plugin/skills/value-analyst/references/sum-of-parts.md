@@ -74,6 +74,14 @@ The `limite.financiera_cautiva` of the note says the same: `none` goes with `no_
   «US$», «$», «£», «CHF», «US dollars», «dólares», «pounds sterling») is refused
   (`group_part_price_currency`). So is one with no currency of its own beside it in a quotation that names
   several.
+- Quote the figure with its own currency beside it. A mark beside another figure is that figure's: «20.00
+  (USD 23.40)» is not 20.00 dollars, so it is refused with `--currency USD`.
+- «pesos», «reales» and «kr» do not say which currency they are of, so they do not pass as euros: give
+  `--currency` with one they can be (MXN, ARS, CLP, COP, PHP, UYU, DOP, CUP or BOB; BRL; SEK, NOK, DKK or
+  ISK) after reading in the report which it is. «pesos» and «reales» count only beside a figure or after
+  «en», «in», «millones de», «miles de».
+- A currency word inside the name of the part or of the company is no currency («Sterling Capital»,
+  «Franco-Nevada»). Do not give `--currency` because of one.
 
 ## 5. Each part
 
@@ -182,8 +190,10 @@ The answer of `valor group-part` when it refuses, and what to do:
 - `page_figure_not_quoted`, `page_quote_not_on_page`: copy the passage again from that page.
   `page_no_text_layer`: the page is a scan; leave the part out.
 - `group_part_date_not_close`: see section 4. The same rule holds for a value.
-- `group_part_price_currency`: the price or the value is quoted in another currency than the record's. Give
-  the `--currency` of that figure. The table converts it at the rate of the close.
+- `group_part_price_currency`: the quotation does not show that the price or the value is in the record's
+  currency. First quote the figure with its own currency beside it, without another figure's. Only if the
+  report prints it in another currency, give that `--currency`; the table converts it at the rate of the
+  close.
 - `group_part_figures_disagree`: two printed figures do not agree. Read them again.
 - `group_part_shares_against_stake`: the shares over the shares issued are not the stake. One of the three
   is of another part.
