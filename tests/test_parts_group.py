@@ -333,3 +333,28 @@ def test_only_what_a_table_printed_is_excused(tmp_path, shown):
     for name in ("times", "discount", "paid_rest"):
         for asked in (dict(asked_parts=frozenset({1})), dict(asked_measures=frozenset({2}))):
             assert (gone(run, f"parts.{name}", tmp_path, **asked) is None) is (name in shown), (name, asked)
+
+
+# ---- 7. goodwill the subsidiary had before it was bought --------------------------------------
+
+
+def bought(share="0.8", goodwill=50, group_goodwill=120):
+    filial = part("Filial", m(800), held="consolidated", share=share, sub="lei:SUB", ident=2,
+                  amounts={"group_goodwill": m(group_goodwill)})
+    return block_of([OWN, filial], sub=sub_grid(goodwill=goodwill))
+
+
+def test_the_assumption_on_the_goodwill_of_a_subsidiary_is_said():
+    block = bought(goodwill=100)  # 20 % of 100 is 20, over 1 % of the sum
+    assert block["rows"]["sum"]["value"] == m(600 + 800 - (160 + 120 - 100))
+    (said,) = block["own_goodwill"]
+    assert said["of"] == "Filial" and Decimal(said["amount"]) == m(20)
+
+
+@pytest.mark.parametrize("case", [dict(share="1", goodwill=100), dict(goodwill=0), dict(goodwill=50)])
+def test_it_is_not_said_where_it_changes_little(case):
+    assert bought(**case)["own_goodwill"] == []  # 20 % of 50 is 10, under 1 % of a sum of 1,170
+
+
+def test_nor_of_a_subsidiary_the_group_created():
+    assert block_of([OWN, FILIAL], sub=sub_grid(goodwill=100))["own_goodwill"] == []

@@ -37,6 +37,7 @@ VALUED = ("market", "appraised", "stated")
 PART_NOTE = "group_part"
 REST_LIMIT = Decimal("0.05")  # of the sum: above it no discount
 ZERO = Decimal(0)
+GOODWILL_LIMIT = Decimal("0.01")  # of the sum: from here the goodwill of a subsidiary of its own is said
 MAX_ROWS = 12  # of the table: the smallest parts beyond it are added up in one row
 
 
@@ -305,6 +306,23 @@ def _maybe_theirs(valued: Sequence[Mapping[str, Any]], theirs: Sequence[tuple[st
     return found
 
 
+def _own_goodwill(valued: Sequence[Mapping[str, Any]], books: Sequence[Val], subs: Mapping[str, Grid], y: int,
+                  total: Val) -> list[dict]:
+    """The subsidiaries whose book value takes off, whole, a goodwill of their own that a share of less than
+    100 % may not all be in the group's: the formula supposes it is. Had the subsidiary it before it was
+    bought, its book value would be higher by the share of others in it. Said when that is over 1 % of the
+    sum, or when the sum is not known to compare."""
+    found = []
+    for entry, book in zip(valued, books, strict=True):
+        if entry["held"] != "consolidated" or entry.get("created_by_group") or book.value is None:
+            continue
+        inside = subs[entry["from_company"]].v("goodwill", y).value or ZERO
+        others = (1 - Decimal(entry["amounts"]["share"])) * inside
+        if others > 0 and (total.value is None or others > GOODWILL_LIMIT * total.value):
+            found.append({"of": entry["name"], "amount": format(others, "f")})
+    return found
+
+
 def _joined(rows: list[dict], values: Sequence[Val], books: Sequence[Val]) -> list[dict]:
     """``MAX_ROWS`` rows at most: every part with no value or no book value and the largest of the others, in
     the order of the records, then the rest added up. With more of those than that the table is longer: none
@@ -453,6 +471,7 @@ def compute(g: Grid, y: int, entries: Sequence[Mapping[str, Any]], subs: Mapping
             "outside": [e["name"] for e in consolidated],
             "left": _left(g, y, valued, signs, theirs),
             "maybe_theirs": _maybe_theirs(valued, theirs, y),
+            "own_goodwill": _own_goodwill(valued, books, subs, y, total),
             # neither a line of financial assets nor one of investment property: nothing to name them by
             "unnamed": financial_line(signs) is None and INVESTMENT_PROPERTY not in signs,
             # a result nobody gave may be inside the profit of the rest as well as one that was read
