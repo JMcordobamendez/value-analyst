@@ -87,11 +87,12 @@ OPENED, CLOSED = re.compile(r"\(\s?[€$£]?\s?$"), re.compile(r"\s?%?\s?\)")
 # currency), or brackets round it with its unit or currency. A dash with a space after it may only separate
 # the figure from its words: it and any other dash or bracket next to the figure are refused.
 CURRENCY = r"(?:€|\$|£|EUR|USD|GBP|CHF)"
-UNIT = (rf"(?:(?:millones|millón|miles|mil|millions?|thousands?|billions?|mn|bn|[mMk]€?|%)"
+UNIT = (rf"(?:(?:millones|millón|miles|mil|millions?|thousands?|billions?|mn|bn|[mMk]€?|[mMk]{CURRENCY}|%)"
         rf"(?: (?:de )?(?:euros|{CURRENCY}))?|(?:de )?euros|{CURRENCY}m?)")
 DASHED = re.compile(rf"(?<![^\s(€$£])-{CURRENCY}?$")
 # what a measure with no signed parts takes as no sign and may be one: a dash with a space after it, or behind
-LOOSE = re.compile(rf"(?<![^\s(€$£])- (?:{CURRENCY} ?)?$"), re.compile(r"-(?!\w)")
+LOOSE = re.compile(rf"(?<![^\s(€$£])-(?: (?:{CURRENCY} ?)?|{CURRENCY} ?)$"), re.compile(r"-(?!\w)")
+PLUSSED = re.compile(rf"\+ ?(?:{CURRENCY} ?)?$")  # a plus printed before a figure
 BRACKETED = re.compile(rf"(?<!\S)\( ?(?:{CURRENCY} ?)?$"), re.compile(rf" ?(?:{UNIT})? ?\)")
 NEAR = re.compile(rf"[-(\[] ?(?:{CURRENCY} ?)?$"), re.compile(rf" ?(?:{UNIT})? ?[-)\]]")
 
@@ -729,7 +730,7 @@ def _certain_signs(figure: str, quotes: Sequence[str], marks: Collection[str]) -
         opened, closed = BRACKETED[0].search(before), BRACKETED[1].match(folded, end)
         dash = DASHED.search(before)
         # after a number a dash may be a minus, a subtraction, a range or the next column
-        if dash and before[:dash.start()].rstrip().endswith(tuple("0123456789%)")):
+        if dash and _after_number(before[:dash.start()]):
             dash = None
         if opened and closed and not before[:opened.start()].rstrip().endswith("-"):
             signs.add(True)
@@ -740,6 +741,39 @@ def _certain_signs(figure: str, quotes: Sequence[str], marks: Collection[str]) -
         else:
             signs.add(False)
     return signs
+
+
+def _typed_against_page(sign: str, figure: str, quotes: Sequence[str], marks: Collection[str], *,
+                        signed: bool, brackets_either: bool = False) -> bool:
+    """The one rule of a typed sign: a sign the page prints always wins. One is typed only for a figure
+    printed with none (or with what cannot be told), or in brackets where the brackets may mean either.
+    ``signed``: the measure adds parts of both signs, where a dash after a number may be no minus."""
+    for folded, start, end in _printings(figure, quotes, marks):
+        before = folded[:start]
+        plus = PLUSSED.search(before)
+        if plus and not _after_number(before[:plus.start()]):  # the plus of a sum is no sign
+            if sign == "-":
+                return True
+        elif sign == "+":
+            dash = DASHED.search(before)
+            minus = (dash is not None and not (signed and _after_number(before[:dash.start()]))
+                     and (before[:dash.start()].endswith("(") or not NEAR[1].match(folded, end)))
+            bracketed = BRACKETED[0].search(before) and BRACKETED[1].match(folded, end)
+            if minus or (bracketed and not brackets_either):
+                return True
+    return False
+
+
+def _in_brackets(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
+    """Every printing is in brackets, with or without their unit (``(500 MEUR)``)."""
+    found = [bool(BRACKETED[0].search(folded[:start]) and BRACKETED[1].match(folded, end))
+             for folded, start, end in _printings(figure, quotes, marks)]
+    return bool(found) and all(found)
+
+
+def _after_number(before: str) -> bool:
+    """After a number a mark may be a minus, a plus, an operation, a range or the next column."""
+    return before.rstrip().endswith(tuple("0123456789%)"))
 
 
 def _minus_unread(figure: str, quotes: Sequence[str], marks: Collection[str]) -> bool:
@@ -952,7 +986,17 @@ def add_printed_measure(
                 if part.figure is not None:
                     _check_figure(pdf, part, held, marks[part.page])
             signs = [_only_negative(f.figure, held[f.page], marks[f.page]) for f in figures]
+            said_by_hand = (["+" if i in plus else "" for i in range(len(figures))] if found.charge
+                            else [sign for _, sign in given_parts] if parts and found.magnitudes else [])
+            for part, sign in zip(figures, said_by_hand, strict=False):
+                if sign and _typed_against_page(sign, part.figure, held[part.page], marks[part.page],
+                                                signed=False, brackets_either=True):
+                    raise PrintedMeasureError("printed_measure_negative",
+                                              f"{sign}{part.figure}: the quotation prints {part.figure} the "
+                                              "other way, and a printed sign stands")
             if found.charge:  # keep what was said over the page, and only that
+                signs = [below or _in_brackets(f.figure, held[f.page], marks[f.page])
+                         for f, below in zip(figures, signs, strict=True)]
                 said_sign = ["+" if below and i in plus else "-" if negative and not below else None
                              for i, below in enumerate(signs)]
                 figures = [replace(f, typed_sign=s) for f, s in zip(figures, said_sign, strict=True)]
@@ -977,7 +1021,8 @@ def add_printed_measure(
                 for part, (text, sign) in zip(figures, given_parts, strict=True):
                     read = ({False} if part.place == TREASURY
                             else _certain_signs(part.figure, held[part.page], marks[part.page]))
-                    if sign and read - {None, sign == "-"}:
+                    if sign and _typed_against_page(sign, part.figure, held[part.page], marks[part.page],
+                                                   signed=True):
                         raise PrintedMeasureError(
                             "printed_measure_negative",
                             f"--part={sign}{text}: the quotation prints {part.figure} the other way")
@@ -1001,6 +1046,14 @@ def add_printed_measure(
             if found.negative and not negative and not own_signs:
                 lone = [f for f, below in zip(figures, signs, strict=True)
                         if below and f.place != TREASURY]
+                if lone and found.charge and _typed_against_page(
+                        "+", lone[0].figure, held[lone[0].page], marks[lone[0].page], signed=False,
+                        brackets_either=True):
+                    raise PrintedMeasureError(
+                        "printed_measure_negative",
+                        f"{lone[0].figure} is printed with a minus: if it is a net release, add --negative; "
+                        "if the page prints its charges that way, quote where this one is printed without a "
+                        "minus or in brackets")
                 if lone and found.charge:
                     way = "--part=+" if parts else "--value=+"
                     raise PrintedMeasureError(
@@ -1013,7 +1066,14 @@ def add_printed_measure(
                                               f"{lone[0].figure} is printed only with a minus or in "
                                               "parentheses: if it is a loss or a net cash, add --negative; "
                                               "if not, quote where it is printed without")
-        if not (found.signed_parts or negative or zero or effect == "absent"):
+            if negative and (plussed := next((f.figure for f in figures if f.place != TREASURY
+                    and _typed_against_page("-", f.figure, held[f.page], marks[f.page],
+                                            signed=found.signed_parts)), None)):
+                raise PrintedMeasureError("printed_measure_negative",
+                                          f"--negative: the quotation prints {plussed} with a plus, and a "
+                                          "printed sign stands")
+        said_apart = found.signed_parts and (parts or found.effect)  # each part's sign, or --effect, says it
+        if not (said_apart or negative or zero or effect == "absent"):
             unread = "" if found.magnitudes else next((f.figure for f in figures if f.place != TREASURY
                            and _minus_unread(f.figure, held[f.page], marks[f.page])), "")
         if after is not None:
@@ -1100,6 +1160,8 @@ def add_printed_measure(
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     created = _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
                      folder=folder, companies={company_id, *own_companies}, report=report)
+    if docmarks.printed_from_register(pdf):
+        docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE)
     if unread and report is not None:  # recorded as before: the answer asks to look
         report["minus"] = (f"the page prints a minus sign, or what may be one, next to {unread}, and it "
                            "was recorded as positive: check it; if it is below zero, remove the record and "

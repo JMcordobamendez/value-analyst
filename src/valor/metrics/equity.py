@@ -174,6 +174,15 @@ def per(g: Grid, y: int, m: mk.Market) -> Val:
     return mk.judged_by_official_count(value, m)
 
 
+def eps_after_coupon(g: Grid, y: int) -> Val:
+    """The earnings per share a kind valued on its equity is judged on: not the tagged one."""
+    return calc(f"eps_after_coupon@{y}", lambda profit, shares: div(profit, shares, "shares_outstanding"),
+                owners_profit_after_coupon(g, y), _shares(g, y))
+
+
+eps_after_coupon.lines = ("eps_diluted",)  # read by ``growth.falling_years``: what a restated basis moves
+
+
 def dividends(g: Grid, y: int) -> Val:
     """The cash dividends to the owners' shares: the record, or for an insurer without one the tag."""
     if g.recorded("dividends_paid", y) is None and g.spec.dividends_from_tag:

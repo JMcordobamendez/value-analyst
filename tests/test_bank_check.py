@@ -97,7 +97,7 @@ def test_a_gross_income_that_is_not_positive_is_refused_not_divided():
     assert refused.value.code == "kind_not_ready" and "no es positivo" in str(refused.value)
 
 
-# ---- what a person is told: what to record next, and from where ----------------------------------------
+# ---- what a person is told: what to record next, and from where ----------
 
 ANSWERED = record("insurance_liabilities", 2025, absent=True)
 
@@ -136,3 +136,146 @@ def test_two_tagged_figures_that_disagree_are_said_so():
     raw["2025"]["GrossProfit"] = banktags.CONFLICT
     (said,) = bank.check(bank_grid(entries=[*records(), ANSWERED], raw=raw))
     assert said.startswith("el margen bruto de 2025") and "dos cifras distintas" in said, said
+
+
+# ---- the review: a record against the tag of insurance ----------
+
+def insured(tag, **answer):
+    """A bank whose insurance is tagged at ``tag`` thousands (of 131 million of assets) and recorded too."""
+    entries = [*records(), record("insurance_liabilities", 2025, **answer)] if answer else records()
+    return bank_grid(entries=entries, raw=tagged(InsuranceContractsThatAreLiabilities=(None, None, tag)))
+
+
+@pytest.mark.parametrize("answer", [{"absent": True}, {"thousands": 26_000}, {"thousands": 1}],
+                         ids=["absent", "wrong-scale", "one"])
+def test_a_record_below_the_tag_of_insurance_does_not_let_the_bank_in(answer):
+    with pytest.raises(bank.Refused) as refused:
+        bank.check(insured(26_000_000, **answer))
+    assert refused.value.code == "bank_with_insurer", refused.value
+    assert "la etiqueta y lo anotado no coinciden: se toma la mayor" in str(refused.value)
+
+
+def test_a_record_above_the_tag_of_insurance_counts():
+    with pytest.raises(bank.Refused) as refused:
+        bank.check(insured(1_000, thousands=26_000_000))
+    assert refused.value.code == "bank_with_insurer" and "se toma la mayor" in str(refused.value)
+
+
+def test_a_record_that_rounds_to_the_tag_is_not_said_to_disagree():
+    with pytest.raises(bank.Refused) as refused:
+        bank.check(insured(26_000_000, thousands=26_001_000))
+    assert "se toma la mayor" not in str(refused.value)
+    assert bank.check(insured(1_000, thousands=1_000)) == []
+
+
+@pytest.mark.parametrize("name", ["InsuranceContractsThatAreLiabilities",
+                                  "InsuranceContractsIssuedThatAreLiabilities"])
+def test_a_negative_tag_of_insurance_is_a_gap(name):
+    (said,) = bank.check(bank_grid(raw=tagged(**{name: (None, None, -26_000_000)})))
+    assert said.startswith("los pasivos por seguros de 2025") and "signo contrario" in said, said
+
+
+# ---- figures that do not fit together ----------
+
+def looked(*, raw=None, loans=None, assets=None):
+    entries = [e for e in records() if not (loans and e["measure"] == "customer_loans"
+                                            and e["fiscal_year"] in loans)]
+    entries += [record("customer_loans", y, thousands=v) for y, v in (loans or {}).items()]
+    entries.append(record("insurance_liabilities", 2025, absent=True))
+    changed = {} if assets is None else {"total_assets": [D(v) * 1000 for v in assets]}
+    return bank.check(bank_grid(entries=entries, raw=tagged(**(raw or {})), chart_lines=lines(**changed)))
+
+
+@pytest.mark.parametrize(("changes", "both"), [
+    (dict(raw={"GrossProfit": (None, 2_901_478, 3_046)}), ("margen de intereses", "margen bruto")),
+    (dict(raw={"InterestRevenueExpense": (None, 2_278_408, 2_237_092_000)}),
+     ("margen de intereses", "margen bruto")),
+    (dict(raw={"InterestRevenueExpense": (None, 2_278_408, 6_100_000)}),
+     ("margen de intereses", "margen bruto")),
+    (dict(loans={2025: 140_000_000}), ("préstamos", "activo total")),
+    (dict(loans={2025: 80_675_874_000}), ("préstamos", "activo total")),
+    (dict(loans={2024: 77_060}), ("préstamos a clientes de 2024", "préstamos a clientes de 2025")),
+    (dict(assets=(113_011_600, 121_971_823, 131_018)), ("préstamos", "activo total")),
+    (dict(loans={2023: 74_199}), ("préstamos a clientes de 2023", "préstamos a clientes de 2024")),
+    (dict(assets=(113_011_600, 20_000_000, 131_018_892), loans={2023: 8_000_000, 2024: 9_000_000,
+                                                                2025: 60_000_000}),
+     ("activo total de 2024", "activo total de 2025")),
+    (dict(raw={"GrossProfit": (None, 2_901_478, 260_000),
+               "InterestRevenueExpense": (None, 2_278_408, 200_000)}), ("margen bruto", "activo total")),
+    (dict(raw={"GrossProfit": (None, 2_901_478, 27_000_000)}), ("margen bruto", "activo total"))],
+    ids=["gross-small", "interest-large", "interest-over-twice", "loans-over-assets", "loans-large",
+         "loans-before-small", "assets-small", "third-close", "assets-jump", "gross-under", "gross-over"])
+def test_two_figures_that_do_not_fit_are_asked_to_be_looked_at(changes, both):
+    said = looked(**changes)
+    assert said and all("no encajan" in s for s in said), said
+    assert any(all(name in s for name in both) for s in said), said
+
+
+def test_the_figures_of_a_real_bank_fit():
+    assert looked() == []
+
+
+# ---- the limits, one case at each side ----------
+
+def verdict(g):
+    try:
+        assert bank.check(g) == []
+    except bank.Refused as refused:
+        return refused.code, str(refused)
+    return None, ""
+
+
+@pytest.mark.parametrize(("thousands", "code"), [
+    (3_930_566, None), (3_930_567, "kind_not_ready"), (19_652_833, "kind_not_ready"),
+    (19_652_834, "bank_with_insurer")])
+def test_each_side_of_the_insurance_limits(thousands, code):
+    g = bank_grid(entries=[*records(), record("insurance_liabilities", 2025, thousands=thousands)])
+    got, said = verdict(g)
+    assert got == code, said
+    if thousands == 3_930_567:
+        assert "3,0000" in said and "3,0 % del activo (más del 3 %)" not in said, said
+    if thousands == 19_652_834:
+        assert "15,0 % del activo (más del 15 %)" not in said, said
+
+
+@pytest.mark.parametrize(("last", "code"), [(52_407_557, None), (52_407_556, "kind_not_ready")])
+def test_each_side_of_the_loans_limit_with_other_loans_the_year_before(last, code):
+    entries = [*records(without=("customer_loans",)), record("insurance_liabilities", 2025, absent=True),
+               record("customer_loans", 2024, thousands=20_000_000 if code is None else 90_000_000),
+               record("customer_loans", 2025, thousands=last)]
+    got, said = verdict(bank_grid(entries=entries))
+    assert got == code, said
+    assert "40,0 %. " not in said and "el 40,0 % del activo" not in said, said
+
+
+@pytest.mark.parametrize(("last", "code"), [(1_600_000, None), (1_599_999, "kind_not_ready")])
+def test_each_side_of_the_interest_limit_with_other_shares_each_year(last, code):
+    raw = tagged(GrossProfit=(None, 2_000_000, 4_000_000),
+                 InterestRevenueExpense=(None, 1_200_000, last))
+    g = bank_grid(entries=[*records(), record("insurance_liabilities", 2025, absent=True)], raw=raw)
+    got, said = verdict(g)
+    assert got == code, said
+    assert "el 50,0 % del margen bruto" not in said, said
+
+
+def test_assets_of_zero_are_no_assets():
+    assets = [D(113_011_600_000), D(121_971_823_000), D(0)]
+    (said,) = bank.check(bank_grid(entries=[*records(), record("insurance_liabilities", 2025, absent=True)],
+                                   chart_lines=lines(total_assets=assets)))
+    assert said.startswith("el activo total de 2025"), said
+
+
+def test_two_years_that_are_not_in_a_row_are_not_two_years():
+    from metric_support import facts_of
+
+    from valor.calc import Grid
+
+    apart = {name: [values[0], values[-1]] for name, values in lines().items()}
+    (said,) = bank.check(Grid(facts_of(apart, years=[2023, 2025])))
+    assert said.startswith("dos ejercicios de cuentas seguidos"), said
+
+
+def test_a_negative_interest_margin_asks_for_its_sign():
+    said = looked(raw={"InterestRevenueExpense": (None, 2_278_408, -2_237_092)})
+    assert len(said) == 1 and "margen de intereses de 2025 es negativo" in said[0], said
+    assert "signo" in said[0]

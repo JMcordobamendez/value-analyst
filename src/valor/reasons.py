@@ -388,6 +388,8 @@ FAMILIES: tuple[Family, ...] = (
          "no se usa ninguna", "la cifra copiada y la etiquetada tienen signo contrario"),
     _gap("kind_rule", "no se muestra, por regla, en una empresa inmobiliaria: no es falta de datos"),
     # ---- a bank (metrics/bank.py): a figure that is not there is a gap, and two that disagree are none
+    _gap("ltm_coupon_unknown", "no se conoce el cupón de los AT1 de los últimos doce meses",
+         "no se conoce el cupón"),
     _gap("customer_loans_not_answered",
          "falta anotar los préstamos a clientes de ese cierre, netos y sin bonos",
          "faltan los préstamos anotados"),
@@ -447,6 +449,8 @@ FAMILIES: tuple[Family, ...] = (
           "comparan"),
     _note("bank_rules_changed", "las reglas del capital (transitorias o plenas) no son las del año "
           "anterior: los dos años no se comparan"),
+    # after the note above, which starts with the same letters: the first prefix that fits wins
+    _gap("bank_rule", "no se muestra, por regla, en un banco: no es falta de datos"),
     _note("bank_charges_at_least", "al menos: hay un cargo sin importe o sin lugar que no está sumado"),
     _note("bank_charges_at_most", "como mucho: hay un cargo sin importe propio que no está restado"),
     _note("bank_charges_not_added", "hay cargos llevados al patrimonio, o sin lugar, que no están en la "
@@ -612,6 +616,7 @@ DERIVED_NAMES_ES = {
     "owners_equity": "Patrimonio de los propietarios", "tangible_equity": "Patrimonio tangible",
     "tbv_per_share": "Valor contable tangible por acción", "price_tbv": "Precio / valor contable tangible",
     "owners_profit_after_coupon": "Beneficio de la dominante menos el cupón",
+    "eps_after_coupon": "BPA con el beneficio del accionista",
     "shares_outstanding": "Acciones en circulación",
     "asset_leverage": "Activos / patrimonio tangible", "bad_loans": "Dudosos",
     "bond_gap": "Ganancia (+) o pérdida (−) latente en bonos / CET1", "cet1_capital": "Capital CET1",

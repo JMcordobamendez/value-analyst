@@ -6,14 +6,14 @@
     python tools/report_baseline.py AAPL DIAGEO     # only those
 
 It exists to show that a change meant for one kind of company leaves the report of every other as it was.
-Each company is fetched from its frozen cache into a temporary store, offline, with a fixed quote, the frozen
-ECB rates and a fixed clock; then ``accounts``, ``metrics``, ``graham`` and ``report-tables`` run through the
-command line. Version stamps and the path of the temporary store are left out of the digests, so a new version
-of the chart alone moves nothing. An ESEF report has no share count on a cover, so those companies get one,
-and Pluxee its two overrides and its own cash: without them every figure with a price would be a dash, and a
-change there would not be seen. Those records go straight into the store, with a document that does not exist:
-they are the state to report on, not a test of how they are recorded. A company with no frozen cache in this
-checkout is an error, never a silent pass.
+Each company is fetched from its frozen cache into a temporary store, offline, with a fixed quote, the
+frozen ECB rates and a fixed clock; then ``accounts``, ``metrics``, ``latest``, ``graham`` and
+``report-tables`` run through the command line. Version stamps and the path of the temporary store are left
+out of the digests, so a new version of the chart alone moves nothing. An ESEF report has no share count on
+a cover, so those companies get one, and Pluxee its two overrides and its own cash: without them every
+figure with a price would be a dash, and a change there would not be seen. Those records go straight into
+the store, with a document that does not exist: they are the state to report on, not a test of how they are
+recorded. A company with no frozen cache in this checkout is an error, never a silent pass.
 """
 
 from __future__ import annotations
@@ -185,8 +185,8 @@ def outputs(name: str) -> dict[str, str]:
             store.close()
         record(root, company_id, spec)
         parts: dict[str, str] = {}
-        for command in ("accounts", "metrics", "graham", "report-tables"):
-            years = () if command == "graham" else ("--years", "10")
+        for command in ("accounts", "metrics", "latest", "graham", "report-tables"):
+            years = () if command in ("latest", "graham") else ("--years", "10")
             answer = plain(run(root, command, spec.ref, *years), str(root))
             if command == "report-tables":
                 answer.pop("markdown")  # the same tables, joined

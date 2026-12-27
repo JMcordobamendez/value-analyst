@@ -485,7 +485,7 @@ effect = false
 negative = true
 charge = true
 read_by = "the bank block"
-scope = "the charge of the year, or a net release below zero; only when the tag is missing or wrong"
+scope = "the charge of the year, or a net release below zero; only when the tag is missing or gives another amount: against a tag of the other sign neither is used"
 
 [[measure]]
 id = "operating_costs"

@@ -484,7 +484,9 @@ def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, cou
         for url in URL.finditer(body, a, b):
             claims += 1
             owner[url.start():url.end()] = [claims] * (url.end() - url.start())
-    allowed = _Spans((a, b) for a, b, _ in allowed_spans(body) + _machine_ids(body, run))
+    kind = (run.get("kind") or {}).get("kind") or "general"
+    allowed = _Spans((a, b) for a, b, _ in allowed_spans(body, kind)
+                     + _machine_ids(body, run))
     covered = _Spans(clauses)
     for token in numeric_tokens(body):
         digits = [i for i in range(token.start, token.end) if _prints_digits(body[i])]
