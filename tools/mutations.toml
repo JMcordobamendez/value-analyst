@@ -641,8 +641,8 @@ note = "a negative closing balance with a positive average gives a ratio"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/returns.py"
-old = 'y, equity, ["equity_attrib"])'
-new = 'y, equity, [])'
+old = '''average = g.average(f"average_equity_attrib@{y}", y, equity, touched)'''
+new = '''average = g.average(f"average_equity_attrib@{y}", y, equity, [])'''
 tests = ["tests/test_returns.py"]
 note = "ROE misses the basis break on the equity attributable"
 
@@ -3142,8 +3142,8 @@ note = "a table without the check warns"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = 'if name in REVENUE_TABLES:'
-new = 'if True:'
+old = '''if name in REVENUE_TABLES or group == BANK_BLOCK:'''
+new = '''if True:'''
 tests = ["tests/test_report.py"]
 note = "a table without revenue carries the ASC 606 note"
 
@@ -16329,7 +16329,7 @@ note = "a year the ESEF has only as a comparative beats the 20-F's own year of i
 [[mutation]]
 task = "p5-final"
 file = "src/valor/cli.py"
-old = '''    return merge(own, theirs, None if reports is None else [int(y) for y in reports])'''
+old = '''    return merge(own, theirs, None if reports is None else [int(y) for y in reports if y.isdigit()])'''
 new = '''    return merge(own, theirs)'''
 tests = ["tests/test_esef_cli.py"]
 note = "the own years of the ESEF reports are not passed: a comparative counts as an own year"
@@ -29240,8 +29240,12 @@ note = "a range with one end is written"
 [[mutation]]
 task = "p9-13"
 file = "src/valor/report.py"
-old = '''    years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0]) for c in choices))'''
-new = '''    years = set().union(*(cell_years(c.cell) for c in choices))'''
+old = '''
+    years = set().union(*(cell_years(c.cell) | cell_years((c.ends or (None, None))[0])
+                          | cell_years(c.then[1] if c.then else None) for c in choices))'''
+new = '''
+    years = set().union(*(cell_years(c.cell)
+                          | cell_years(c.then[1] if c.then else None) for c in choices))'''
 tests = ["tests/test_summary_fcf.py"]
 note = "the years of the range do not reach the ASC 606 note"
 
@@ -34254,17 +34258,8 @@ note = "the amount is never checked against the quotations"
 [[mutation]]
 task = "p9-11"
 file = "src/valor/report.py"
-old = '''        extra += by_rule(refused) + closing + without
-        if name == "metrics_cash":
-            extra += contrast_line(analysis)
-        if name in REVENUE_TABLES:
-            extra += basis_extra((int(y) for y in years), analysis)'''
-new = '''        extra += by_rule(refused) + without
-        if name == "metrics_cash":
-            extra += contrast_line(analysis)
-        if name in REVENUE_TABLES:
-            extra += basis_extra((int(y) for y in years), analysis)
-        extra += closing'''
+old = '''extra += by_rule(refused) + closing + without'''
+new = '''extra += by_rule(refused) + without'''
 tests = ["tests/test_short_history.py"]
 note = "the closing line goes after the accounting basis lines"
 
@@ -48565,8 +48560,8 @@ note = "the stored report loses the day it was filed"
 [[mutation]]
 task = "p5-11"
 file = "src/valor/esef/pipeline.py"
-old = '''fetched_on or date.today(), found, moved, kept, after_store)'''
-new = '''date(2000, 1, 1), found, moved, kept, after_store)'''
+old = '''fetched_on or date.today(), found, moved, kept, after_store, beside)'''
+new = '''date(2000, 1, 1), found, moved, kept, after_store, beside)'''
 tests = ["tests/test_esef_pipeline.py"]
 note = "the fetch day defaults to a constant"
 
@@ -48711,9 +48706,10 @@ note = "a fetch with no price is stored over the price Josemi gave for that same
 [[mutation]]
 task = "p7-review-1b"
 file = "src/valor/report.py"
-old = '''             *client_funds_notes(analysis),
-             *by_rule(refused)]'''
-new = '''             *by_rule(refused)]'''
+old = '''
+             *client_funds_notes(analysis),
+             *by_rule(refused), *([BANK_RULED_WHY] if bank else [])]'''
+new = '''             *by_rule(refused), *([BANK_RULED_WHY] if bank else [])]'''
 tests = ["tests/test_report.py"]
 note = "the EV of the market table subtracts the same cash and carries no footnote that client funds are out of it"
 
@@ -52305,3 +52301,68 @@ old = '''insurance=True, debt_lines_hidden=True),'''
 new = '''insurance=True),'''
 tests = ["tests/test_kinds.py"]
 note = '''an insurer still hides its tagged debt lines'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/keyfigures.py"
+old = '''row(f"Coste del riesgo{worst}", "coste del riesgo", "pct_two", cell("cost_of_risk")),'''
+new = '''row("Coste del riesgo", "coste del riesgo", "pct_two", cell("cost_of_risk")),'''
+tests = ["tests/test_bank_report.py"]
+note = '''the worst year of the cost of risk is in the name of its row'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/report.py"
+old = '''    if not analysis.get(REAL_ESTATE) and not defined:'''
+new = '''    if False:'''
+tests = ["tests/test_bank_report.py"]
+note = '''no empty column of definitions'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/report.py"
+old = '''if ruled is not None and ruled.evs and "ev_cash" in identity:'''
+new = '''if ruled is None and "ev_cash" in identity:'''
+tests = ["tests/test_bank_report.py"]
+note = '''a bank takes no cash from an EV it does not have'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/metrics/returns.py"
+old = '''return owners_equity(g, t) if found.value is None and g.spec.valued_on_equity else found'''
+new = '''return found'''
+tests = ["tests/test_bank_accounts.py"]
+note = '''the ROE of a bank with total equity alone'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/metrics/returns.py"
+old = '''if found.value is None and g.spec.valued_on_equity else'''
+new = '''if g.spec.valued_on_equity else'''
+tests = ["tests/test_bank_accounts.py"]
+note = '''a tagged figure of the owners stands'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/report.py"
+old = '''return {**accounts, "lines": [margin, *named]}'''
+new = '''return {**accounts, "lines": named}'''
+tests = ["tests/test_bank_accounts.py"]
+note = '''the income statement of a bank shows its interest margin'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/report.py"
+old = '''named = [{**line, "label": BANK_LINE_NAMES.get(line["line_item"], line["label"])}'''
+new = '''named = [{**line, "label": line["label"]}'''
+tests = ["tests/test_bank_accounts.py"]
+note = '''a bank has its own names'''
+
+[[mutation]]
+task = "paper"
+file = "src/valor/cli.py"
+old = '''    accounts = bank_accounts(accounts, analysis)
+'''
+new = ''''''
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = '''report-tables of a bank uses its accounts'''
