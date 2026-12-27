@@ -775,6 +775,16 @@ Son la observación de entonces; lo que el Plan 9 resolvió de esto o dejó abie
 ## Cifras leídas en una imagen: lo que tapa y no se ve
 
 `valor image-table` rechaza la imagen con texto encima (aunque empiece fuera) y la que lleva encima un
-relleno opaco o un sombreado dibujado después. No mira: un trazo grueso (una raya de color que tache una
-cifra), ni el recorte de un relleno por una máscara de recorte (rechaza de más), ni un modo de mezcla.
+relleno opaco, un trazo opaco de 2 pt o más, o un sombreado dibujado después. No mira: un trazo más fino (un
+guion de 1 pt blanco taparía un signo menos), ni el recorte de un relleno por una máscara de recorte (rechaza
+de más), ni un modo de mezcla.
 Coste: una tabla así llegaría a los lectores con lo que se ve, no con lo que la imagen guarda.
+
+## Cifras leídas en una imagen: el año
+
+- **Una rentabilidad por ciudad o por sector con el año solo en el título se rechaza** (`image_year_not_named`).
+  Qué: en una columna sin año, entre varias, el cociente no se acepta aunque el título diga el año. Es a
+  propósito: esas columnas pueden ser «Importe» y «Saldo inicial», y una cifra mala dentro cuesta más que
+  diez rechazos. Coste: la cifra queda como hueco.
+- **Un número de dos cifras unido a otro que parece un mes es un año.** Qué: un tramo como «10-20 años» en un
+  epígrafe usado por la comprobación se toma por octubre de 2020 y rechaza la tabla. Coste: un hueco.

@@ -457,3 +457,28 @@ def test_the_complaints_of_the_library_never_break_the_answer(tmp_path, damage):
                            str(tmp_path / "out")], capture_output=True, text=True, env=env)
     assert said.returncode == 1 and json.loads(said.stdout)["error"] in {"image_not_found", "pdf_unreadable"}
     assert not (tmp_path / "out").exists()
+
+
+def stroke(width, start=(400, 350), end=(480, 350), **how):
+    return lambda page: page.draw_line(start, end, color=(1, 1, 1), width=width, **how)
+
+
+@pytest.mark.parametrize("draw", [
+    stroke(20),
+    stroke(3),
+    stroke(20, (20, 370), (100, 370)),  # one that runs in from outside
+    lambda page: page.draw_rect(pymupdf.Rect(400, 340, 480, 360), color=(1, 1, 1), width=12),
+])
+def test_a_wide_stroke_drawn_over_a_picture_refuses_it(tmp_path, draw):
+    assert page_pictures(covered(tmp_path, draw), 1)[0].refused == "image_covered"
+
+
+@pytest.mark.parametrize("draw, before", [
+    (stroke(1), False),  # a rule
+    (stroke(20, stroke_opacity=0.2), False),  # a wide highlight one reads through
+    (stroke(20), True),  # under the picture
+    (stroke(6, (400, 441), (480, 441)), False),  # beside it
+    (lambda page: page.draw_rect(pymupdf.Rect(40, 295, 550, 441), color=(0, 0, 0), width=6), False),
+])
+def test_a_stroke_that_hides_nothing_leaves_the_picture(tmp_path, draw, before):
+    assert page_pictures(covered(tmp_path, draw, before=before), 1)[0].refused is None

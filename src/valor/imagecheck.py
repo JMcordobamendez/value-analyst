@@ -7,6 +7,7 @@ accounts."""
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -20,27 +21,76 @@ LIMIT = Decimal("0.01")  # the farthest value the checks let through, over the f
 ANCHOR_DIGITS = 3
 HUNDRED = Decimal(100)
 YEAR = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
-# a year of two digits: FY25, H1 25, 2S25, 9M25, '25, Dec-25, Dec'25, 31/12/25, 31.12.25
-SHORT_YEAR = re.compile(
-    r"(?i)(?:\bFY\s*'?|\b[HQ][1-4]\s*'?|\b[1-4][HQ]\s*'?|\b[12]S\s*'?|\b\d{1,2}M\s*'?|(?<!\w)'|\b\d{1,2}/\d{1,2}/|\b\d{1,2}\.\d{1,2}\."
-    r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|abr|ago|dic)[a-z]*\.?\s*[-'])(\d{2})(?!\d)")
-# 31 Dec 24, 31 de diciembre de 24, 12/24: a year of two digits too
-DAY_MONTH_YEAR = re.compile(
-    r"(?i)(?<!\d)\d{1,2}(?:st|nd|rd|th)?[\s-]+(?:de\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene"
-    r"|abr|ago|dic)[a-z]*\.?\s+(?:de\s+)?(\d{2})(?![\d.,])")
-MONTH_YEAR = re.compile(r"(?<![\d/.,-])(0?[1-9]|1[0-2])/((?:19|20)?\d{2})(?![\d/.,%])")
+# the names a report writes its months with: English, Spanish, French, German, Italian, Portuguese
+_MONTHS = (
+    r"jan(?:uary|uar|vier|v)?|jänner|enero|ene|gennaio|janeiro",
+    r"feb(?:ruary|ruar)?|febrero|f[eé]vr(?:ier)?|f[eé]v|febbraio|fevereiro",
+    r"mar(?:ch)?|marzo|m[aä]rz|mär|maerz|mars|março",
+    r"apr(?:il)?|abril|abr|avr(?:il)?|aprile",
+    r"may|mayo|mai|maggio|maio",
+    r"june?|junio|juni|juin|giugno|junho",
+    r"july?|julio|juli|juil(?:let)?|luglio|julho",
+    r"aug(?:ust)?|agosto|ago|ao[uû]t",
+    r"sep(?:t(?:ember|embre)?)?|septiembre|settembre|setembro",
+    r"oct(?:ober|obre)?|octubre|okt(?:ober)?|ottobre|outubro",
+    r"nov(?:ember|embre)?|noviembre|novembre|novembro",
+    r"dec(?:ember)?|d[eé]c(?:embre)?|dez(?:ember|embro)?|diciembre|dic(?:embre)?",
+)
+_NAMES = "|".join(_MONTHS)
+_ROMAN = r"(?-i:XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I)"
+MONTH = re.compile(r"(?i)\b(?:" + "|".join(f"({names})" for names in _MONTHS) + r")\b\.?")
+# these are words too: a month only beside a number
+AMBIGUOUS_MONTHS = {"may", "mar", "march", "mars", "mai", "ago"}
 # «Dec 24» is a day of December or December 2024: a heading with it and no year is not saved by the title
-MONTH_NUMBER = re.compile(
-    r"(?i)\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
-    r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|enero|ene|febrero|marzo|abril|abr|mayo|junio|julio|agosto"
-    r"|ago|septiembre|octubre|noviembre|diciembre|dic)\b\.?\s*\d{1,2}(?!\d)(?!\s*,?\s*(?:19|20)\d\d)")
+MONTH_NUMBER = re.compile(rf"(?i)\b(?:{_NAMES})\b\.?\s*\d{{1,2}}(?!\d)(?!\s*,?\s*(?:19|20)\d\d)")
+
+# A year of two digits is whatever joins two digits to a month, to a mark of a fiscal year or period, or to
+# another such number: the forms are never all listed, so what joins them decides, and doubt refuses.
+# Whole dates of a year of four digits, taken out first: their days and months are no years
+LONG_DATE = re.compile(
+    rf"(?i)(?<!\d)(?:\d{{1,2}}(?:st|nd|rd|th)?[\s./-]*(?:de\s+)?)?(?:\b(?:{_NAMES})\b\.?|\b{_ROMAN}\b)"
+    rf"[\s./'-]*(?:de\s+)?(?:19|20)\d\d(?!\d)"
+    rf"|\b(?:{_NAMES})\b\.?\s*\d{{1,2}}(?:st|nd|rd|th)?\s*,?\s*(?:19|20)\d\d(?!\d)"
+    r"|(?<!\d)\d{1,2}\s*[./ -]\s*\d{1,2}\s*[./ -]\s*(?:19|20)\d\d(?!\d)"
+    r"|(?<!\d)(?:19|20)\d\d-\d\d-\d\d(?!\d)|(?<!\d)\d{1,2}/(?:19|20)\d\d(?!\d)")
+_END = r"(?!\d|[.,]\d|\s?%)"  # the two digits are not the start of a longer number or of a percentage
+_DAY = r"(?:3[01]|[12]\d|0?[1-9])"
+_MONTH = r"(?:1[0-2]|0?[1-9])"
+# day, month and year: «31-12-24», «31 12 24», «31.XII.24», «31 December, 24»; or «12 31 24»
+SHORT_DATE = re.compile(
+    rf"(?i)(?<![\d.,])(?:{_DAY}(?:st|nd|rd|th)?\s*[-/. ]\s*(?:de\s+)?"
+    rf"(?:(?:{_NAMES})\b\.?|{_ROMAN}\b|{_MONTH})|{_MONTH}\s*[-/. ]\s*{_DAY})"
+    rf"\s*[-/.', ]\s*(?:de\s+)?(\d\d){_END}")
+# a day and a month and no year: «31/12», «31.12»
+DAY_MONTH = re.compile(
+    r"(?<![\d.,])(3[01]|2\d|1[3-9])\s*[./-]\s*(1[0-2]|0?[1-9])(?!\d|[.,/-]\d|\s?%)")
+# joined to these the two digits are a year, however far
+SURE_YEAR = re.compile(
+    rf"(?i)(?:\b(?:FY|CY|YE)[\s.'/-]*|\bF[.'-]?\s?"
+    rf"|\b(?:[HQ][1-4]|[1-4][HQ]|[12]S|\d{{1,2}}M|[HQ])[\s.'/-]*|(?<!\w)'"
+    rf"|\b(?:{_NAMES})(?:\.?\s*[-/'.]\s*)?)(\d\d){_END}")
+# joined to these, a year if within ten years of the one asked: «12-24», «XII/24», «24A», «Year 24»
+NEAR_YEAR = re.compile(
+    rf"(?i)(?:(?<![\d.,€$£])(?:1[0-2]|0?[1-9])[-/.']|\b{_ROMAN}\s*[-/.']\s*"
+    rf"|\b(?:year|fiscal|exercise|exercice|ejercicio|exercicio|geschäftsjahr)\s*'?)(\d\d){_END}"
+    r"|(?<![\d.,])(\d\d)[aef](?![^\W_])")
+TWO_YEARS = re.compile(rf"(?<![\d.,])(\d\d)\s*[-/]\s*(\d\d){_END}")  # «24/25»
+# a year or something else: a note mark, «Dec, 24», «24-XII», or the number alone
+MAY_BE_YEAR = re.compile(
+    rf"(?i)[(\[]\s*(\d\d)\s*[)\]]|\b(?:{_NAMES})\b\.?\s*,\s*(\d\d){_END}|^\s*(\d\d)\s*$"
+    rf"|(?<![\d.,])([012]\d)\s*[-/.' ]\s*{_ROMAN}\b")
+RAISED = re.compile(r"(?<![⁰¹²³⁴⁵⁶⁷⁸⁹])[⁰¹²³⁴⁵⁶⁷⁸⁹]{2}(?![⁰¹²³⁴⁵⁶⁷⁸⁹])")
+MONTH_YEAR = re.compile(r"(?<![\d/.,-])(0?[1-9]|1[0-2])/((?:19|20)?\d{2})(?![\d/.,%])")
 CHANGE = re.compile(r"(?i)[Δ∆]|\b(?:change|chg|var|variation|variance|vs|versus|variación|variacion|yoy|y/y"
                     r"|diff|difference|delta|evol|evolution|evolución|evolucion)\b")
 # a column or a row of another year that names none, an opening balance among them; «current» says no year
 # either, but «Current assets» is a row
 PREVIOUS = re.compile(r"(?i)\b(?:previous|prior|preceding|comparative|comparison|last year|py|ly|anterior"
                       r"|precedente|comparativ[oa]|opening|beginning|brought forward|b/f"
-                      r"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\w*)\b"
+                      r"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\w*"
+                      r"|vorjahr\w*|vorperiode\w*|précédente?s?|antérieure?s?|balance forward"
+                      r"|balance at (?:the )?start|(?:initial|starting) balance|solde initial"
+                      r"|last (?:fy|financial year|fiscal year|period)|year before|earlier (?:year|period))\b"
                       r"|\b[ny]\s*-\s*1\b")
 CURRENT = re.compile(r"(?i)(?<!non-)(?<!non )\b(?:current|corriente)\b")
 PART_YEAR = re.compile(
@@ -49,7 +99,7 @@ PART_YEAR = re.compile(
     r"|trimestral|ltm|ttm|ntm|ytd|last (?:twelve|12) months|(?:three|six|nine|[369]) months)\b")
 # a year that has not happened: looked for in headings and titles, and in a row only if it names a year
 FORECAST = re.compile(
-    r"(?i)(?:(?<!\d)(?:19|20)\d\d|\bfy\s*'?\d\d)\s*\(?[efb]\)?(?![a-z0-9])"
+    r"(?i)(?:(?<!\d)(?:19|20)\d\d|\bfy\s*'?\d\d)\s*\(?[efb]\)?(?![a-z0-9])|(?<![\d.,])\d\d[ef](?![a-z0-9])"
     r"|\b(?:forecast|budget|target|guidance|outlook|projected|projection|expected|provisional|previsión"
     r"|prevision|previsiones|presupuesto|objetivo)\b"
     r"|\bestimate[ds]?\b(?!\s+(?:rental|erv))|\bestimad[oa]s?\b")
@@ -57,14 +107,6 @@ FORECAST = re.compile(
 ASIDE = re.compile(
     r"(?i)(?:\band|&|\by)\s+outlook\b|\b(?:published|publicado)\b[^\d]{0,20}?"
     r"(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|(?:\d{1,2}\s+)?[a-z]+\.?\s+(?:\d{1,2},?\s+)?(?:19|20)\d\d)")
-_MONTHS = (("jan(?:uary)?", "enero", "ene"), ("feb(?:ruary)?", "febrero"), ("mar(?:ch)?", "marzo"),
-           ("apr(?:il)?", "abril", "abr"), ("may", "mayo"), ("june?", "junio"), ("july?", "julio"),
-           ("aug(?:ust)?", "agosto", "ago"), ("sep(?:t(?:ember)?)?", "septiembre"),
-           ("oct(?:ober)?", "octubre"),
-           ("nov(?:ember)?", "noviembre"), ("dec(?:ember)?", "diciembre", "dic"))
-MONTH = re.compile(r"(?i)\b(?:" + "|".join(f"({'|'.join(names)})" for names in _MONTHS) + r")\b\.?")
-# these are words too: a month only beside a number
-AMBIGUOUS_MONTHS = {"may", "mar", "march", "ago"}
 DAY_BEFORE = re.compile(r"(?i)(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s-]*(?:de\s+)?$")
 DAY_AFTER = re.compile(r"\s*(\d{1,2})(?:st|nd|rd|th)?(?!\d)")
 NUMERIC_DATE = re.compile(r"(?<![\d.,])(\d{1,2})([./-])(\d{1,2})\2(?:\d{4}|\d{2})(?![\d.,])")
@@ -156,11 +198,33 @@ def cells_of(asked: Asked) -> list[tuple[str, str]]:
     return out
 
 
-def years_in(text: str) -> set[int]:
+def short_years(said: str, fiscal_year: int | None = None) -> tuple[set[int], list[str]]:
+    """The years of two digits that a text writes, and what in it may be one and may not. Without
+    ``fiscal_year`` every one that is joined to something counts."""
+
+    def near(digits: str) -> bool:
+        return fiscal_year is None or abs(2000 + int(digits) - fiscal_year) <= 10
+
+    rest = LONG_DATE.sub(" | ", said)
+    years = {2000 + int(y) for y in SHORT_DATE.findall(rest)}
+    rest = DAY_MONTH.sub(" | ", SHORT_DATE.sub(" | ", rest))
+    years |= {2000 + int(y) for y in SURE_YEAR.findall(rest)}
+    years |= {2000 + int(y) for found in NEAR_YEAR.findall(rest) for y in found if y and near(y)}
+    for one, other in TWO_YEARS.findall(rest):
+        if int(other) == int(one) + 1 and near(one):
+            years |= {2000 + int(one), 2000 + int(other)}
+    maybe = [(m[0].strip(), y) for m in MAY_BE_YEAR.finditer(rest) for y in m.groups() if y]
+    maybe += [(m[0], unicodedata.normalize("NFKC", m[0])) for m in RAISED.finditer(rest)]
+    doubtful = [what for what, y in maybe
+                if fiscal_year is not None and near(y) and 2000 + int(y) != fiscal_year]
+    return years, doubtful
+
+
+def years_in(text: str, fiscal_year: int | None = None) -> set[int]:
     said = fold(text)
     return ({int(y) for y in YEAR.findall(said)}
-            | {2000 + int(y) for y in [*SHORT_YEAR.findall(said), *DAY_MONTH_YEAR.findall(said)]}
-            | {int(y) if len(y) == 4 else 2000 + int(y) for _, y in MONTH_YEAR.findall(said)})
+            | {int(y) if len(y) == 4 else 2000 + int(y) for _, y in MONTH_YEAR.findall(said)}
+            | short_years(said, fiscal_year)[0])
 
 
 def _column(reading: Reading, name: str) -> int:
@@ -187,20 +251,20 @@ def _places(reading: Reading, check: Check) -> tuple[list[int], int]:
     return places, find(reading, total)
 
 
-def _dated(label: str) -> bool:
+def _dated(label: str, fiscal_year: int) -> bool:
     said = fold(label)
-    found = years_in(said) or _days_and_months(said)
+    found = years_in(said, fiscal_year) or _days_and_months(said)
     return bool(found or PREVIOUS.search(said) or MONTH_NUMBER.search(said))
 
 
-def _above(reading: Reading, at: int) -> list[str]:
+def _above(reading: Reading, at: int, fiscal_year: int) -> list[str]:
     """The headings over a row: the rows of no cells above it, up to the first that says a year or a date.
     A row of dashes or a sub-heading does not replace that one."""
     found = []
     for row in reversed(reading.rows[:at]):
         if all(figure(c).blank for c in row.cells):
             found.append(row.label)
-            if _dated(row.label):
+            if _dated(row.label, fiscal_year):
                 break
     return found
 
@@ -225,6 +289,8 @@ def _days_and_months(said: str) -> list[tuple[int | None, int]]:
         found.append((first, second) if second <= 12 else (second, first))
     found += [(int(day), int(month)) for month, day in ISO_DATE.findall(said)]
     found += [(None, int(month)) for month, _ in MONTH_YEAR.findall(said)]
+    undated = SHORT_DATE.sub(" ", LONG_DATE.sub(" ", said))
+    found += [(int(day), int(month)) for day, month in DAY_MONTH.findall(undated)]
     return found
 
 
@@ -236,10 +302,13 @@ def _of_the_year(text: str, fiscal_year: int, close: date, what: str, *, one_yea
     said = fold(text)
     if "?" in said:
         raise ImageError("image_year_not_named", f"the {what} {text!r} has a part no reader could read")
-    if one_year and years_in(said) - {fiscal_year}:
+    short, doubtful = short_years(said, fiscal_year)
+    if (years_in(said, fiscal_year) if one_year else short) - {fiscal_year}:
         raise ImageError("image_year_mismatch", f"the {what} {text!r} is not of fiscal {fiscal_year}")
-    if MONTH_NUMBER.search(said):
-        raise ImageError("image_year_not_named", f"the {what} {text!r} may write a day or another year")
+    if doubtful or MONTH_NUMBER.search(said):
+        raise ImageError("image_year_not_named", f"the {what} {text!r} has a number that may be another "
+                         "year, a day or a note mark: record nothing from this picture and leave the figure "
+                         "as a gap with this reason")
     if PART_YEAR.search(said) or (forecasts and FORECAST.search(said)) or any(
             month != close.month or day not in (None, close.day) for day, month in _days_and_months(said)):
         raise ImageError("image_year_mismatch", f"the {what} {text!r} is not of the year that closes on "
@@ -322,22 +391,23 @@ def check_year(readings: Sequence[Reading], asked: Asked, fiscal_year: int, clos
             heading = reading.columns[_column(reading, name)]
             if PREVIOUS.search(heading) or CURRENT.search(heading):
                 raise ImageError("image_year_mismatch", f"the column {heading!r} is not the year reported")
-            if CHANGE.search(heading) and not years_in(heading) - {fiscal_year}:
+            if CHANGE.search(heading) and not years_in(heading, fiscal_year) - {fiscal_year}:
                 raise ImageError("image_column_is_change", f"the column {heading!r} is a change")
             _of_the_year(heading, fiscal_year, close, "column")
         for name in rows:
             at = _row(reading, name)
-            for n, label in enumerate([reading.rows[at].label, *_above(reading, at)]):
+            for n, label in enumerate([reading.rows[at].label, *_above(reading, at, fiscal_year)]):
                 if PREVIOUS.search(label):
                     raise ImageError("image_year_mismatch", f"the row {label!r} is not the year reported")
-                _of_the_year(label, fiscal_year, close, "row", forecasts=bool(n or years_in(label)))
+                dated = bool(n or years_in(label, fiscal_year))
+                _of_the_year(label, fiscal_year, close, "row", forecasts=dated)
         _column_year(reading, asked, fiscal_year)
 
 
 def _column_year(reading: Reading, asked: Asked, fiscal_year: int) -> None:
     """Where the column of the figure takes its year from, if it names none."""
     heading = reading.columns[_column(reading, asked.cell[1])]
-    if years_in(heading):
+    if years_in(heading, fiscal_year):
         return
     # a check that does not use the figure is refused by ``judge``, which says that and not something else
     about = [check for check in asked.checks if _about(reading, asked, check)]
@@ -346,8 +416,8 @@ def _column_year(reading: Reading, asked: Asked, fiscal_year: int) -> None:
     unnamed = ImageError("image_year_not_named", f"nothing that may says the column {heading!r} is of "
                          f"{fiscal_year}")
     down = bool(about) and all(check.kind != "row" for check in about)
-    titled = years_in(_title(reading)) == {fiscal_year}
-    if not (down and titled and not any(years_in(c) for c in reading.columns)):
+    titled = years_in(_title(reading), fiscal_year) == {fiscal_year}
+    if not (down and titled and not any(years_in(c, fiscal_year) for c in reading.columns)):
         if asked.anchor is None or not about or any(check.kind != "row" for check in about):
             raise unnamed
         _year_of_the_sum(reading, asked, about, fiscal_year)
@@ -376,10 +446,10 @@ def _about(reading: Reading, asked: Asked, check: Check) -> bool:
 
 def _year_of_the_sum(reading: Reading, asked: Asked, checks: Sequence[Check], fiscal_year: int) -> None:
     """The year a column with none takes from the sums along its row."""
-    title = years_in(_title(reading))
+    title = years_in(_title(reading), fiscal_year)
     for check in checks:
         total = reading.columns[_places(reading, check)[1]]
-        if title - {fiscal_year} or not years_in(total) and not title:
+        if title - {fiscal_year} or not years_in(total, fiscal_year) and not title:
             raise ImageError("image_year_not_named", f"neither the total {total!r} nor the title says the "
                              f"year is {fiscal_year} and no other")
 
