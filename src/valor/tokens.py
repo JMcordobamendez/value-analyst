@@ -279,10 +279,13 @@ TEMPLATE_NUMBERS = (r"\bde (7) (?:criterios|pruebas)\b",
 LABELS = (r"(?i)\b(?:clase|class|[ií]tem|item|parte|part|nota|note|apartado|secci[oó]n|section|"
           r"art[ií]culo|article|cap[ií]tulo|chapter|anexo|exhibit)[ \t]+(\d{1,2}(?-i:[A-C])?)(?![^\W_])",
           r"(?<![0-9.,])(\d{1,2})(\.?[ºª]|\.?er)(?![^\W_])")
-# The names that hold digits, a closed list: the SEC forms, the quarters and halves, the fiscal year and
-# the pandemic. Anything else with digits in its name (``S&P 500``, ``3M``, ``7203.T``) is a number.
+# The names that hold digits, a closed list: the SEC forms, the quarters and halves, the fiscal year, the
+# pandemic, and the standards, tables and capital of a bank or an insurer. Anything else with digits in its
+# name (``S&P 500``, ``3M``, ``7203.T``) is a number.
 NAMES = (r"\b(10)-[KQ]\b", r"\b(20|40)-F\b", r"\b([68])-K\b", r"\b[SF]-(1)\b", r"\b[QT]([1-4])\b",
-         r"\bH([12])\b", r"\bCOVID-(19)\b", r"\bFY ?(\d{2}|199\d|20\d\d|2100)\b")
+         r"\bH([12])\b", r"\bCOVID-(19)\b", r"\bFY ?(\d{2}|199\d|20\d\d|2100)\b",
+         r"\b(?:CET|AT|KM|CR|LIQ|IRRBB|CC|CRR)([13])\b", r"\bTier ([12])\b", r"\b(?:NIIF|IFRS) ?(9|1[5-8])\b",
+         r"\b(?:[Ff]ase|[Ss]tage|[Pp]ilar) ([123])\b")
 PAGES = (  # up to three digits: no report a note cites has a thousand pages
          r"\b(?:pp?|págs?)\. ?(\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])",
          r"\bpáginas? (\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])")
