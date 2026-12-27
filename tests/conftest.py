@@ -1,37 +1,16 @@
-import ipaddress
-import socket
+import sys
+from pathlib import Path
 
 import pytest
 
-_connect, _connect_ex = socket.socket.connect, socket.socket.connect_ex
+sys.path.insert(0, str(Path(__file__).parent / "netguard"))
+import netguard  # noqa: E402
 
-
-def _local(sock, address) -> bool:
-    if sock.family == socket.AF_UNIX:
-        return True
-    host = address[0]
-    try:
-        return host == "localhost" or ipaddress.ip_address(host.split("%")[0]).is_loopback
-    except ValueError:
-        return False
-
-
-def _guarded(call):
-    def connect(sock, address):
-        if not _local(sock, address):  # pytest.fail is a BaseException: no `except Exception` hides it
-            pytest.fail(f"a test reached the network: {address}", pytrace=True)
-        return call(sock, address)
-    return connect
-
-
-@pytest.fixture(scope="session", autouse=True)
-def _no_network():
-    """No test leaves the machine: not the SEC, not Alpha Vantage. A cache seeded with a date goes
-    stale as real days pass, and then an online test would go and ask the real site."""
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(socket.socket, "connect", _guarded(_connect))
-        patch.setattr(socket.socket, "connect_ex", _guarded(_connect_ex))
-        yield
+# No test leaves the machine: not the SEC, not Alpha Vantage. A cache seeded with a date goes stale as real
+# days pass, and then an online test would go and ask the real site. Installed on import, so that collection
+# and the fixtures of every scope are under it, and it covers the Python children of the tests.
+netguard.fail = lambda message: pytest.fail(message, pytrace=True)  # a BaseException too
+netguard.install()
 
 
 def _isolate(patch, home):

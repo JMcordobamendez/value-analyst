@@ -33,6 +33,7 @@ from urllib.parse import urlsplit
 
 from valor.analysis import LYNCH_CATEGORIES
 from valor.citations import QUOTED
+from valor.kinds import SPECS
 
 MARKER = re.compile(r"\[juicio:([^\]\n]*)\]")
 STRAY_MARKER = re.compile(r"\[\s*juicio\b[^\]\n]*(?:\]|$)", re.M | re.I)
@@ -48,8 +49,7 @@ FISHER_POINTS = ("p01", "p02", "p03", "p04", "p05", "p06", "p07", "p08", "p09", 
                  "p14", "p15")  # Fisher's fifteen points, in his order
 # A property company's note marks its own judgements (spec of real estate, F1): those of each business its
 # kind names, compulsory there and refused in any other note.
-BUSINESS_KEYS = {"property_owner": ("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto"),
-                 "developer": ("promotora.ciclo", "promotora.suelo", "promotora.caja")}
+BUSINESS_KEYS = {kind: spec.judgement_keys for kind, spec in SPECS.items() if spec.judgement_keys}
 VIRTUES = ("sabiduria", "justicia", "valor", "templanza")
 MANAGEMENT = ("historial", "dichos_y_hechos", "vision", "alineamiento", "capital")
 
