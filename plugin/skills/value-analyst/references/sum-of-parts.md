@@ -101,6 +101,9 @@ the press, a target of management.
 How it is held:
 
 - `--held consolidated`: `--from <subsidiary> --share <N>`, and no `--carrying`.
+  - `--share` is the share of the capital, not of the votes.
+  - A subsidiary held for sale whose debt, cash and result have already left the lines of the group is not
+    taken with `--from`: they would be taken off a second time.
   - The subsidiary is listed and already stored (fetched, or imported from its PDF), with the same closing
     date and currency. `--name` is its name.
   - One of `--group-goodwill <N>`, the goodwill the group carries for it (note of goodwill), or
