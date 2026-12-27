@@ -455,3 +455,12 @@ def test_the_paid_interest_of_insur_tagged_as_a_receipt_is_a_gap_or_the_outflow_
             None, "paid_tagged_as_receipt"), y
         assert ratios.interest_cover_paid(g, y).reason == (
             f"missing_input:interest_paid@{y}(paid_tagged_as_receipt)"), y
+
+
+def test_a_bank_keeps_the_balances_as_they_were_published(tmp_path, monkeypatch):
+    bank = Kind("bank", None, None, {}, None)
+    monkeypatch.setattr("valor.realestate.resolve", lambda *args, **kwargs: bank)
+    store = company(tmp_path)
+    assert kind_in(store.company(f"lei:{LEI}")).kind == "bank"
+    assert value(grid(store), "total_assets", 2024) == 800  # the report of 2024, not the column of 2025's
+    assert events(store) == {}

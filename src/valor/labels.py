@@ -19,8 +19,8 @@ def labels_es() -> dict[str, str]:
 
 @functools.cache
 def measure_labels_es() -> dict[str, str]:
-    """The catalogue's Spanish name of every measure only a financial company records, so that no screen
-    prints its id. The measures of the other companies print as they did."""
+    """The catalogue's Spanish name of every measure a bank or an insurer records, so that no screen prints
+    its id. The measures of the other companies print as they did."""
     path = resources.files("valor.data").joinpath("printed_measures.toml")
     plain = {key for key, _ in PLAIN_GROUPS}
     return {m["id"]: m["label_es"] for m in tomllib.loads(path.read_text(encoding="utf-8"))["measure"]
