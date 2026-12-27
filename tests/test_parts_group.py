@@ -21,6 +21,7 @@ from valor.chart import load_ifrs, load_us_gaap
 from valor.metrics import parts as metrics
 from valor.model import Fact, Source, Status
 from valor.realestate import GENERAL, Kind
+from valor.report import parts_tables
 from valor.store import Company, Store
 
 world = prosegur.world  # the fixture of the acceptance test
@@ -465,3 +466,37 @@ def test_a_value_in_another_currency_is_refused_as_a_price_is(store, tmp_path, l
 
 def test_a_value_with_its_currency_is_taken(store, tmp_path):
     valued_at(store, tmp_path, f"Stake value {CLOSE}", "$300,000", "300,000", currency="USD")
+
+
+# ---- re-review: what a goodwill of before would change, by the arithmetic ----------------------
+
+
+def of_before():
+    """A subsidiary at 80 % bought for 120: 30 of net assets and 90 of goodwill it already had, its minorities
+    at their share of the net assets (6). The group carries 96 above them; its other minorities are 18."""
+    group = group_grid(equity_attrib=102, minorities_bs=24, total_equity=126, cash=0, lt_debt=0,
+                       associates_investments=0)
+    sub = sub_grid(equity_attrib=120, total_equity=120, goodwill=90, cash=0, lt_debt=0,
+                   associates_investments=0, total_assets=120)
+    value = part("Filial", m(114), held="consolidated", share="0.8", sub="lei:SUB", ident=2,
+                 amounts={"group_goodwill": m(96)})
+    return block_of([part("Grupo", m(96), own=True, ident=1), value], group=group, sub=sub)
+
+
+def test_the_goodwill_line_says_what_the_arithmetic_changes():
+    block = of_before()
+    [entry] = block["own_goodwill"]
+    paid = Decimal(block["rows"]["paid"]["value"])
+    assert Decimal(entry["amount"]) == m(18)
+    # by hand, with the 90 where they belong: the part is in the books at the 120 paid (the table says 102)
+    # and the others' 18 of them are minorities outside: the book value of the rest is 0 both ways, and the
+    # price pays 0 for it, where the table says -18
+    assert Decimal(block["rows"]["book_rest"]["value"]) == 0 == (102 + 18) - 120
+    assert paid == -m(18) and paid + Decimal(entry["amount"]) == 0
+    line = next(line for line in table_of_block(block).split("\n") if "fondo de comercio" in line)
+    assert "su valor en libros y lo que el precio paga por el resto serían mayores, en hasta 18,0." in line
+    assert "menor" not in line
+
+
+def table_of_block(block):
+    return parts_tables({"company": "Grupo", "fiscal_years": [2025], "parts": block})["sum_of_parts"]

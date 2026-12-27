@@ -1082,8 +1082,8 @@ def _parts_lines(block: dict[str, Any], notes: Notes) -> list[str]:
     for entry in block.get("own_goodwill", ()):
         amount = spanish(Decimal(entry["amount"]) / MILLION, 1)
         lines.append(f"En {_typed_name(entry['of'])} se supone que su fondo de comercio está entero en el "
-                     "que el grupo declara por ella. Si ya lo tenía antes de la compra, su valor en libros "
-                     f"sería mayor, y el del resto menor, en hasta {amount}.")
+                     "que el grupo declara por ella. Si ya lo tenía antes de la compra, su valor en libros y "
+                     f"lo que el precio paga por el resto serían mayores, en hasta {amount}.")
     for of, names in _by_subsidiaries(block.get("maybe_theirs", ())):
         are = "puede ser" if len(names) == 1 else "pueden ser"
         lines.append(f"{_listed(names)} {are} de {of} y estar ya en su valor: las cuentas de {of} no dicen "
