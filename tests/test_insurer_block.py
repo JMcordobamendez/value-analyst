@@ -101,3 +101,56 @@ def test_the_price_of_an_insurer_over_its_book_value():
     found = analyse(mine, facts(), quote, FxBook({}), today=date(2026, 12, 27))
     price_book = found["market"]["ratios"]["price_book"]
     assert f"{Decimal(price_book['value']):.4f}" == "1.8364"  # 10 over a book value per share of 5.4455
+
+
+def test_a_price_over_a_book_value_is_refused_where_a_split_is_not_ruled_out():
+    quote = QuoteRow("t", "2026-12-21T10:00:00", "agreed", Decimal("10"), "EUR", "2026-12-21", None,
+                     {"reason": None})
+    found = analyse(company(), facts(), quote, FxBook({}), today=date(2026, 12, 27))
+    price_book = found["insurer"]["price"]["price_book"]
+    assert price_book["value"] is None and price_book["reason"].startswith("per_share_refused:")
+
+
+def test_2022_is_a_comparable_year_and_no_row_of_the_old_table():
+    assert analysis()["insurer"]["old_standard"] == {}
+
+
+def test_two_different_figures_of_the_old_standard_are_a_conflict_and_not_untagged():
+    found = analysis(changed={filed.OLD_PREMIUMS: {2022: 1}})  # only to have the year in the tags
+    assert found["insurer"]["old_standard"] == {}
+    g = Grid(facts_of({"revenue": [1, 1, 1, 1, 1]}, years=[2021, *YEARS]), (), printed=printed(),
+             kind=INSURER, insurance={"2021": {filed.OLD_PREMIUMS: None, filed.OLD_PROVISIONS: "7"}})
+    old = insurer._old_standard(g)["2021"]
+    premiums = old["earned_premiums"]
+    assert (premiums["value"], premiums["reason"], premiums["status"]) == (
+        None, insurer.TAG_CONFLICT, "conflict")
+    assert old["technical_provisions"]["value"] == 7
+    alone = Grid(facts_of({"revenue": [1, 1, 1, 1, 1]}, years=[2021, *YEARS]), (), printed=printed(),
+                 kind=INSURER, insurance={"2021": {filed.OLD_PREMIUMS: None}})
+    assert "2021" in insurer._old_standard(alone)
+
+
+def test_the_block_carries_the_solvency_checks_and_the_differences_with_the_tags():
+    given = {"perimeter": "solo", "model": "standard", "as_of": "2025-12-31"}
+    extra = [record("own_funds", 2025, 300, figure="300", **given),
+             record("solvency_requirement", 2025, 150, figure="150", **given),
+             record("reinsurance_result", 2025, -25)]
+    block = analysis(entries=records(extra=extra))["insurer"]
+    assert block["solvency_checks"]["2025"]["agrees"] is True
+    assert [(d["line"], d["year"]) for d in block["tag_differences"]] == [("reinsurance_result", "2025")]
+
+
+def test_each_solvency_figure_says_its_perimeter_and_the_block_says_when_two_differ():
+    solo = {"perimeter": "solo", "model": "standard", "as_of": "2025-12-31"}
+    group = {**solo, "perimeter": "group"}
+    extra = [record("own_funds", 2025, 300, **solo), record("solvency_requirement", 2025, 150, **solo),
+             record("scr_deferred_tax_adjustment", 2025, 30),
+             record("solvency_ratio", 2025, Decimal("2"), figure="200", **group)]
+    block = analysis(entries=records(extra=extra))["insurer"]
+    cell = block["series"]["solvency_without_deferred_tax"]["2025"]
+    assert solo.items() <= cell["detail"].items()
+    assert group.items() <= block["series"]["solvency_ratio"]["2025"]["detail"].items()
+    assert block["solvency_basis_differs"] == {"2025": {"solvency_ratio": group,
+                                                        "solvency_without_deferred_tax": solo}}
+    same = analysis(entries=records(extra=extra[:3]))["insurer"]
+    assert same["solvency_basis_differs"] == {}

@@ -383,7 +383,20 @@ FAMILIES: tuple[Family, ...] = (
          "el signo del reaseguro: falta el resultado del reaseguro copiado de la página, con su signo",
          "falta el resultado del reaseguro"),
     _gap("insurance_revenue_not_tagged", "los ingresos por contratos de seguro no vienen etiquetados"),
-    _gap("insurance_tag_conflict", "dos etiquetas del informe dan cifras distintas: se toma como no leída"),
+    _gap("insurance_tag_conflict", "el informe da dos cifras distintas para la misma etiqueta: se toma "
+         "como no leída"),
+    _gap("insurance_record_against_tag:", "la cifra copiada del informe y la de las cuentas electrónicas se "
+         "contradicen: no se toma ninguna", "cifras que se contradicen"),
+    _note("insurance_record_over_tag:", "la cifra copiada del informe no coincide con la de las cuentas "
+          "electrónicas: se usa la copiada"),
+    _gap("combined_untried", "alguna de las definiciones del ratio combinado no se ha podido probar: falta "
+         "una de sus cifras", "definición sin probar"),
+    _gap("combined_none", "ninguna definición del ratio combinado da la cifra impresa"),
+    _gap("combined_several", "más de una definición del ratio combinado da la cifra impresa"),
+    _gap("combined_denominator_unknown", "no se sabe sobre qué ingresos se calcula el ratio combinado: con "
+         "otra base podría cumplirse otra definición", "base sin conocer"),
+    _gap("portfolio_unknown", "no se puede saber si en el año entró o salió una cartera: lo que lo diría no "
+         "se puede leer", "cartera sin comprobar"),
     _gap("non_attributable_absent", "la cuenta no tiene gastos de asegurar fuera del resultado del servicio",
          "sin esos gastos"),
     _gap("finance_result_not_split_and_portfolio_moved", "la cuenta junta los intereses con los cambios de "
@@ -551,7 +564,8 @@ DERIVED_NAMES_ES = {
     "float_cost": "Coste del dinero de los asegurados", "insurance_revenue": "Ingresos por seguro",
     "insurer_price_book": "Precio / valor contable", "insurer_roe": "Rentabilidad sobre el patrimonio",
     "invested_assets": "Inversiones", "investment_yield": "Rentabilidad de las inversiones",
-    "past_claims_points": "Siniestros de años anteriores, en puntos", "previous_year": "El año anterior",
+    "past_claims_points": "Siniestros de años anteriores, en puntos (+ mejora el resultado)",
+    "previous_year": "El año anterior",
     "revenue_to_equity": "Ingresos por seguro / patrimonio",
     "shares_outstanding_growth": "Variación de las acciones en circulación",
     "solvency_ratio_unadjusted": "Ratio de solvencia sin medidas",
@@ -914,6 +928,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
                 "se carga a la matriz"), ()
     if code.startswith("dividends_paid_differ_from_tag:"):  # :<of the report>:<of the tags>:<currency>
         return _dividends_apart(*code.split(":")[1:]), ()
+    if code.startswith(("insurance_record_against_tag:", "insurance_record_over_tag:")):
+        return _record_apart(*code.split(":")), ()
     if found := _DENOMINATOR.match(code):
         what = name_es(found[1])
         subject = f"el {what}" if what.startswith("VE ") else f"«{what}»"
@@ -936,6 +952,24 @@ def _dividends_apart(copied: str, tagged: str, currency: str) -> str:
     said = [f"{spanish(Decimal(amount) / 1_000_000, 1)} M {currency}" for amount in (copied, tagged)]
     return (f"el dividendo copiado del informe ({said[0]}) no coincide con el de las cuentas electrónicas "
             f"({said[1]})")
+
+
+def _record_apart(kind: str, line: str, tagged: str, recorded: str, currency: str) -> str:
+    """``metrics/insurer.py``: a recorded line of the insurance account beside the tag of the filing."""
+    from valor.report import spanish  # it imports this module
+
+    def said(amount: str) -> str:
+        return f"{spanish(Decimal(amount) / 1_000_000, 1)} M {currency}".rstrip()
+
+    name = name_es(line)
+    if kind == "insurance_record_over_tag":
+        return (f"«{name}»: se usa la cifra copiada del informe ({said(recorded)}); la de las cuentas "
+                f"electrónicas es otra ({said(tagged)})")
+    if recorded == "absent":
+        return (f"«{name}»: se anotó que no hay y las cuentas electrónicas traen {said(tagged)}: se "
+                "contradicen, no se toma ninguna")
+    return (f"«{name}»: la cifra copiada del informe ({said(recorded)}) y la de las cuentas electrónicas "
+            f"({said(tagged)}) se contradicen: no se toma ninguna")
 
 
 def cell_sentence(code: str) -> str:

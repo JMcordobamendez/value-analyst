@@ -236,6 +236,8 @@ does not give is not recorded: it stays a gap.
   account joins it with the effect of a change of rates. Its parts take the sign they have in the result (`+` adds,
   `-` takes): where the page prints none, type it (`--part=-1016@42 --part=+42@42`); the record says it was typed.
   A printed sign stands: a typed one against it is refused.
+  A whole figure that is a charge is recorded with `--negative`: typed as positive it turns the cost of the float
+  round.
 - `combined_ratio`: `--reinsurance net|costs|gross|unknown`, `--discounted yes|no|unknown`,
   `--accounts ifrs17|ifrs4|local`, `--denominator accounts|own|unknown`, `--other-expenses in|out|unknown`, and
   `--excludes` with what it leaves out. `combined_ratio_base` only when it divides by a figure that is not in the

@@ -20,6 +20,7 @@ from valor.metrics import blocks, equity
 from valor.metrics import market as mk
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Status
 from valor.numbers import same_value
+from valor.owncash import SCALES
 
 FIRST = filed.FIRST_COMPARABLE_YEAR
 UNPROVED = "underwriting_result_unproved"
@@ -30,6 +31,9 @@ NO_OTHER = "non_attributable_absent"
 NOT_SPLIT = "finance_result_not_split"
 NOT_SPLIT_MOVED = "finance_result_not_split_and_portfolio_moved"
 MOVED = "portfolio_moved"
+MOVED_UNKNOWN = "portfolio_unknown"
+AGAINST = "insurance_record_against_tag"  # :<line>:<of the tags>:<recorded, or absent>:<currency>
+OVER = "insurance_record_over_tag"  # a note, the same parts
 FLOAT_NOT_POSITIVE = "float_not_positive"
 SPAN_MISSING = "span_year_missing"
 SPAN_SHORT = "fewer_than_three_ifrs17_years"
@@ -72,7 +76,7 @@ def _tag(g: Grid, line: str, y: int, concept: str) -> Val | None:
     if found[concept] is None:
         return missing(name, TAG_CONFLICT, Status.CONFLICT)
     value = Decimal(found[concept])
-    if line == "insurance_assets" and value == 0:  # a tagged zero is not a presence
+    if value == 0 and line in ("insurance_assets", "insurance_liabilities"):  # a zero is no presence
         return None
     if concept == filed.ISSUED_LIABILITIES:
         total = g.v("total_liabilities", y).value
@@ -85,11 +89,32 @@ def figure(g: Grid, line: str, y: int) -> Val:
     """One line of the insurance account: the record, or the tag."""
     measure, concepts = LINES[line]
     if measure is not None and g.recorded(measure, y) is not None:
-        return replace(_recorded(g, measure, y), name=f"{line}@{y}")
+        return _against_tag(g, line, y, replace(_recorded(g, measure, y), name=f"{line}@{y}"))
     for concept in concepts:
         if (found := _tag(g, line, y, concept)) is not None:
             return found
     return missing(f"{line}@{y}", f"measure_not_recorded:{measure}" if measure else NO_REVENUE)
+
+
+def _against_tag(g: Grid, line: str, y: int, recorded: Val) -> Val:
+    """The recorded figure beside the tag that counts for its line. Of opposite signs, or a record that says
+    there is none against a tag that is not zero, neither is taken: which is right nothing here can tell.
+    Of one sign and another amount, the record wins and says both."""
+    if recorded.value is None:
+        return recorded
+    measure, concepts = LINES[line]
+    found = (_tag(g, line, y, concept) for concept in COMPARED.get(line, concepts))
+    tag = next((val for val in found if val is not None), None)
+    if tag is None or tag.value is None or tag.value == 0:
+        return recorded
+    entry = g.recorded(measure, y)
+    said = "absent" if entry["effect"] == "absent" else str(recorded.value)
+    both = f"{line}:{tag.value}:{said}:{entry.get('currency') or ''}"
+    if recorded.value == 0 or (recorded.value < 0) != (tag.value < 0):
+        return missing(recorded.name, f"{AGAINST}:{both}", Status.CONFLICT)
+    if abs(recorded.value - tag.value) > abs(tag.value) * TAG_TOLERANCE:
+        return replace(recorded, notes=(*recorded.notes, f"{OVER}:{both}"))
+    return recorded
 
 
 def tag_differences(g: Grid, years: list[int]) -> list[dict[str, Any]]:
@@ -118,6 +143,9 @@ def underwriting_result(g: Grid, y: int) -> Val:
     proof. A gap says which figure is missing."""
     name = f"underwriting_result@{y}"
     terms = [figure(g, line, y) for line in UNDERWRITING_TERMS]
+    for term in terms:  # a contradiction is said as it is: it names the line and both figures
+        if (term.reason or "").startswith(f"{AGAINST}:"):
+            return missing(name, term.reason, term.status)
     if any(term.value is None for term in terms[:3]):
         return missing(name, UNPROVED)
     if terms[3].value is None:
@@ -208,21 +236,27 @@ def _mean(g: Grid, name: str, y: int, series: Callable[[int], Val], lines: tuple
     return g.average(name, y, series, lines, across_perimeter=across_perimeter)
 
 
-def portfolio_moved(g: Grid, y: int) -> bool:
-    """Whether contracts were sold, bought or set aside for sale in the year, so that no result of the year is
-    divided by a mean balance (spec C)."""
+def portfolio_moved(g: Grid, y: int) -> str | None:
+    """Why no result of the year is divided by a mean balance (spec C): ``MOVED`` when contracts were sold,
+    bought or set aside for sale, ``MOVED_UNKNOWN`` when what would say it cannot be read (a conflict is not a
+    zero), None when nothing moved."""
+    moved, unread = False, False
     discontinued = g.v("discontinued_ops", y)
     if discontinued.value is None:
         if discontinued.reason != NOT_TAGGED:  # a conflict is not a zero
-            return True
+            unread = True
     elif discontinued.value != 0:
-        return True
+        moved = True
     for year in (y - 1, y):
         found = g.insurance.get(year, {})
-        if filed.HELD_FOR_SALE in found and (found[filed.HELD_FOR_SALE] is None
-                                             or Decimal(found[filed.HELD_FOR_SALE]) != 0):
-            return True
-    return any(e["id"] == PERIMETER and e["first_fiscal_year"] == y for e in g.events)
+        if filed.HELD_FOR_SALE in found:
+            if found[filed.HELD_FOR_SALE] is None:
+                unread = True
+            elif Decimal(found[filed.HELD_FOR_SALE]) != 0:
+                moved = True
+    if moved or any(e["id"] == PERIMETER and e["first_fiscal_year"] == y for e in g.events):
+        return MOVED
+    return MOVED_UNKNOWN if unread else None
 
 
 def _joined_rates(g: Grid, y: int) -> bool:
@@ -237,9 +271,9 @@ def float_cost(g: Grid, y: int) -> Val:
         return missing(name, f"first_year_of_standard:{y}")
     moved = portfolio_moved(g, y)
     if _joined_rates(g, y):
-        return missing(name, NOT_SPLIT_MOVED if moved else NOT_SPLIT)
+        return missing(name, NOT_SPLIT_MOVED if moved == MOVED else NOT_SPLIT)
     if moved:
-        return missing(name, MOVED)
+        return missing(name, moved)
 
     def cost(result: Decimal, interest: Decimal, mean: Decimal) -> Decimal:
         if mean <= 0:
@@ -260,8 +294,8 @@ def investment_yield(g: Grid, y: int) -> Val:
     name = f"investment_yield@{y}"
     if y <= FIRST:
         return missing(name, f"first_year_of_standard:{y}")
-    if portfolio_moved(g, y):
-        return missing(name, MOVED)
+    if moved := portfolio_moved(g, y):
+        return missing(name, moved)
     return calc(name, lambda result, mean: div(result, mean, "invested_assets"),
                 _recorded(g, "investment_result", y),
                 _mean(g, f"invested_assets_mean@{y}", y, lambda year: _recorded(g, "invested_assets", year),
@@ -345,14 +379,24 @@ def _qualifiers(g: Grid, measure: str, y: int) -> dict[str, str]:
     return dict((g.recorded(measure, y) or {}).get("qualifiers", {}))
 
 
+def _on_its_basis(val: Val, qualifiers: dict[str, str]) -> Val:
+    """A solvency figure says the perimeter, the model and the date it is of."""
+    return val if val.value is None else replace(val, detail={**val.detail, **qualifiers})
+
+
+def solvency_ratio(g: Grid, y: int) -> Val:
+    return _on_its_basis(_recorded(g, "solvency_ratio", y), _qualifiers(g, "solvency_ratio", y))
+
+
 def solvency_without_deferred_tax(g: Grid, y: int) -> Val:
     name = f"solvency_without_deferred_tax@{y}"
     own, required = _qualifiers(g, "own_funds", y), _qualifiers(g, "solvency_requirement", y)
     if own and required and own != required:  # a solo figure over a group one is no ratio
         return missing(name, QUALIFIERS_DIFFER)
-    return calc(name, lambda funds, scr, relief: div(funds, scr + relief, "solvency_requirement"),
-                _recorded(g, "own_funds", y), _recorded(g, "solvency_requirement", y),
-                _recorded(g, "scr_deferred_tax_adjustment", y))
+    found = calc(name, lambda funds, scr, relief: div(funds, scr + relief, "solvency_requirement"),
+                 _recorded(g, "own_funds", y), _recorded(g, "solvency_requirement", y),
+                 _recorded(g, "scr_deferred_tax_adjustment", y))
+    return _on_its_basis(found, own or required)
 
 
 def solvency_ratio_unadjusted(g: Grid, y: int) -> Val:
@@ -362,25 +406,38 @@ def solvency_ratio_unadjusted(g: Grid, y: int) -> Val:
     entry = g.recorded("solvency_ratio_unadjusted", y)
     if entry is not None and entry["effect"] == "absent":
         return missing(name, NOT_USED, Status.NOT_MEANINGFUL)
-    return _recorded(g, "solvency_ratio_unadjusted", y)
+    return _on_its_basis(_recorded(g, "solvency_ratio_unadjusted", y),
+                         _qualifiers(g, "solvency_ratio_unadjusted", y))
+
+
+def _half_amount(entry: dict[str, Any]) -> Decimal:
+    """Half a unit of the last digit of each figure an amount was typed with, at its scale."""
+    total = Decimal(0)
+    for part in entry["printed"]:
+        decimals = len(part["figure"].partition(".")[2])  # a comma separates thousands here
+        total += Decimal(5) / Decimal(10) ** (decimals + 1) * SCALES[part["scale"] or "units"]
+    return total
 
 
 def solvency_check(g: Grid, y: int) -> dict[str, Any] | None:
-    """The printed ratio against the own funds over the requirement, within the last digit printed (spec B,
-    «Checks»). None where one of the three is not recorded, or they are not of one perimeter, model and
-    date."""
+    """The printed ratio against the own funds over the requirement, within the last digit printed and the
+    rounding of the two amounts (spec B, «Checks»): 440.4 over 241.4 prints 182 %, and typed in whole millions
+    they give 182.6 %. None where one of the three is not recorded, they are not of one perimeter, model and
+    date, or the requirement is not above what it was rounded by."""
     entries = [g.recorded(measure, y) for measure in ("solvency_ratio", "own_funds", "solvency_requirement")]
     if any(entry is None or entry["value"] is None or not entry["printed"] for entry in entries):
         return None
     ratio, own, required = entries
     if not ratio.get("qualifiers") == own.get("qualifiers") == required.get("qualifiers"):
         return None
-    if Decimal(required["value"]) == 0:
+    funds, scr = Decimal(own["value"]), Decimal(required["value"])
+    off, scr_off = _half_amount(own), _half_amount(required)
+    if scr <= scr_off:
         return None
-    computed = Decimal(own["value"]) / Decimal(required["value"])
-    figure_printed = ratio["printed"][0]["figure"]
-    agrees = bool(filed.reproduces(Decimal(ratio["value"]), figure_printed, {"own_funds": computed}))
-    return {"printed": ratio["value"], "computed": str(computed), "agrees": agrees}
+    bounds = [f / s for f in (funds - off, funds + off) for s in (scr - scr_off, scr + scr_off)]
+    half = _half_unit(ratio["printed"][0]["figure"])
+    agrees = min(bounds) - half <= Decimal(ratio["value"]) <= max(bounds) + half
+    return {"printed": ratio["value"], "computed": str(funds / scr), "agrees": agrees}
 
 
 # ---- the combined ratio against its definitions ---------------------------------------------------------
@@ -390,7 +447,8 @@ DECLARED = {"net": filed.NET, "costs": filed.COSTS, "gross": filed.GROSS}  # --r
 
 def combined_check(g: Grid, y: int) -> dict[str, Any] | None:
     """Which of the three definitions gives the printed ratio (spec B, «Checks»). None without a printed
-    ratio."""
+    ratio. It is ``proven`` only when every definition could be tried, exactly one gives the figure and the
+    denominator is known; ``reason`` says which of these fails."""
     entry = g.recorded("combined_ratio", y)
     if entry is None or not entry["printed"]:
         return None
@@ -413,10 +471,14 @@ def combined_check(g: Grid, y: int) -> dict[str, Any] | None:
     printed = entry["printed"][0]["figure"]
     reproduce = filed.reproduces(Decimal(entry["value"]), printed, formulas)
     declared = DECLARED.get(qualifiers.get("reinsurance"))
-    proven = len(names) == 1 or (len(reproduce) <= 1 and (
-        qualifiers.get("denominator") == "accounts" or g.recorded("combined_ratio_base", y) is not None))
-    return {"reproduce": reproduce, "untried": [n for n in names if n not in formulas],
-            "tried": list(formulas), "proven": proven,
+    untried = [n for n in names if n not in formulas]
+    based = (len(names) == 1 or qualifiers.get("denominator") == "accounts"
+             or g.recorded("combined_ratio_base", y) is not None)  # another base could give another one
+    reason = ("combined_untried" if untried else "combined_none" if not reproduce
+              else "combined_several" if len(reproduce) > 1
+              else None if based else "combined_denominator_unknown")
+    return {"reproduce": reproduce, "untried": untried, "tried": list(formulas), "proven": reason is None,
+            "reason": reason,
             "declared_differs": bool(reproduce) and declared is not None and len(names) > 1
             and declared not in reproduce}
 
@@ -476,7 +538,7 @@ SERIES: dict[str, Callable[[Grid, int], Val]] = {
     "shares_outstanding_growth": share_growth,
     "book_growth_with_dividends": book_growth_with_dividends,
     "revenue_to_equity": revenue_to_equity,
-    "solvency_ratio": lambda g, y: _recorded(g, "solvency_ratio", y),
+    "solvency_ratio": solvency_ratio,
     "solvency_ratio_unadjusted": solvency_ratio_unadjusted,
     "solvency_without_deferred_tax": solvency_without_deferred_tax,
     "valuation_adjustments": lambda g, y: _recorded(g, "valuation_adjustments", y),
@@ -490,18 +552,25 @@ def comparable(years: list[int]) -> list[int]:
     return [y for y in years if y >= FIRST]
 
 
+def _old_tag(name: str, found: dict[str, str | None], concept: str) -> Val:
+    if concept not in found:
+        return missing(name, NOT_TAGGED)
+    if found[concept] is None:  # two different figures: a conflict, not an untagged one
+        return missing(name, TAG_CONFLICT, Status.CONFLICT)
+    return Val(name, Decimal(found[concept]), Status.OFFICIAL)
+
+
 def _old_standard(g: Grid) -> dict[str, dict[str, Any]]:
     """The years before the new standard, each figure as it was published then."""
     out = {}
     for y in (y for y in g.years if y < FIRST):
         found = g.insurance.get(y, {})
-        premiums, provisions = found.get(filed.OLD_PREMIUMS), found.get(filed.OLD_PROVISIONS)
-        if (premiums is None and provisions is None
+        if (not {filed.OLD_PREMIUMS, filed.OLD_PROVISIONS} & set(found)  # a conflict is something to say
                 and g.v("total_equity", y).value is None and g.v("net_profit", y).value is None):
             continue  # a year with none of the four: nothing to say of it
-        tag = {name: (Val(f"{name}@{y}", Decimal(raw), Status.OFFICIAL) if raw is not None
-                      else missing(f"{name}@{y}", NOT_TAGGED))
-               for name, raw in (("earned_premiums", premiums), ("technical_provisions", provisions))}
+        tag = {name: _old_tag(f"{name}@{y}", found, concept)
+               for name, concept in (("earned_premiums", filed.OLD_PREMIUMS),
+                                     ("technical_provisions", filed.OLD_PROVISIONS))}
         ratio = g.recorded("combined_ratio", y)
         old = ratio is not None and ratio.get("qualifiers", {}).get("accounts") == "ifrs4"
         out[str(y)] = {
@@ -529,6 +598,21 @@ def _assets_for_sale(g: Grid, y: int) -> bool:
     return name in found and (found[name] is None or Decimal(found[name]) != 0)
 
 
+BASIS = ("perimeter", "model", "as_of")
+
+
+def _basis_differs(series: dict[str, dict[str, Any]]) -> dict[str, dict[str, dict[str, str]]]:
+    """The years whose solvency figures are not all of one perimeter, model and date: what each is of."""
+    names = ("solvency_ratio", "solvency_without_deferred_tax", "solvency_ratio_unadjusted")
+    out = {}
+    for year in series[names[0]]:
+        said = {name: {key: cell["detail"][key] for key in BASIS if key in cell["detail"]}
+                for name in names if "value" in (cell := series[name][year]) and cell["value"] is not None}
+        if any(one != other for one in said.values() for other in said.values()):
+            out[year] = said
+    return out
+
+
 def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
     """``analysis["insurer"]``. ``shown``: the comparable years the report shows."""
     every = comparable(g.years)
@@ -536,9 +620,11 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
     checks = {str(y): found for y in shown if (found := combined_check(g, y)) is not None}
     before, now = (g.recorded("risk_adjustment_confidence", y) for y in (last - 1, last))
     fell = before is not None and now is not None and Decimal(now["value"]) < Decimal(before["value"])
+    series = {name: {str(y): fn(g, y).as_dict() for y in shown} for name, fn in SERIES.items()}
     return {
         "years": [str(y) for y in shown],
-        "series": {name: {str(y): fn(g, y).as_dict() for y in shown} for name, fn in SERIES.items()},
+        "series": series,
+        "solvency_basis_differs": _basis_differs(series),
         "span": margin_span(g, every),
         "qualifiers": {measure: {str(y): _qualifiers(g, measure, y) for y in shown} for measure in QUALIFIED},
         "combined_checks": checks,

@@ -13,6 +13,8 @@ from metric_support import facts_of
 from pdf_support import NOTE, Page, make_pdf
 
 from valor import breaks, printed, reasons, report
+from valor.calc import Grid
+from valor.ffochecks import entry_warnings
 from valor.printed import catalogue
 from valor.store import Company, Store
 
@@ -352,3 +354,35 @@ def test_no_word_of_the_code_in_a_choice_of_a_qualifier():
     data = tomllib.loads(Path(printed.CATALOGUE).read_text(encoding="utf-8"))
     assert not [text for q in data["qualifier"] for text in q.get("choices", {}).values()
                 if SNAKE.search(text)]
+
+
+CHARGE = "Gasto financiero 5 miles frente a (5) miles"
+
+
+def test_a_charge_is_typed_with_negative_and_one_printed_both_ways_is_warned(tmp_path):
+    """The quotation that prints the figure only in brackets is refused as before; one that prints it both
+    with and without them lets a positive figure in, and the answer says so."""
+    assert "negative figure" in catalogue()["insurance_finance_result"].scope
+    pdf = make_pdf(tmp_path / "informe.pdf", [Page(title="Cifras", years=None, note=NOTE, rows=(
+        (CHARGE, None, None), ("Intereses del ejercicio (7) miles", None, None)))])
+    store = Store(tmp_path / "valor.sqlite")
+    store.upsert_company(Company("lei:X", "Ejemplo", currency="EUR"))
+    facts = facts_of({"revenue": [1]}, years=[2025])
+
+    def run(value, quote, **given):
+        return printed.add_printed_measure(
+            store, company_id="lei:X", measure="insurance_finance_result", fiscal_year=2025, pdf=pdf,
+            quotes=[quote], value=value, scale="thousands", page=1, reason="read on the page", facts=facts,
+            today=date(2026, 12, 27), reporting_currency="EUR", kind="insurer",
+            qualifiers={"rates": "excluded"}, **given)
+
+    with pytest.raises(printed.PrintedMeasureError) as refused:
+        run("7", "Intereses del ejercicio (7) miles")
+    assert refused.value.code == "printed_measure_negative"
+    positive = run("5", CHARGE)
+    [warning] = entry_warnings(positive, [positive], Grid(facts))
+    assert "--negative" in warning and str(positive.id) in warning
+    printed.remove_printed_measure(store, "lei:X", positive.id)
+    negative = run("5", CHARGE, negative=True)
+    assert entry_warnings(negative, [negative], Grid(facts)) == []
+    store.close()
