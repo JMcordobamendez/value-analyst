@@ -51,11 +51,10 @@ def _term(g: Grid, measure: str, y: int) -> Val:
 
 
 def _profit(g: Grid, y: int) -> Val:
-    """The profit of the parent's shareholders; the consolidated one only where the balance shows that
+    """The profit of the parent's shareholders; the consolidated one only where the accounts show that
     there are no others."""
     own = g.v("net_profit_attrib", y)
-    held = owners._minorities(g, y)
-    if own.value is None and held is not None and not held[0]:
+    if own.value is None and owners.no_minorities(g, y):
         whole = g.v("net_profit", y)
         if whole.value is not None:
             return whole

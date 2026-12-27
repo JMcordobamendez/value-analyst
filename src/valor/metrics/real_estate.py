@@ -308,12 +308,15 @@ def _minorities(g: Grid, y: int) -> tuple[Decimal, Decimal | None] | None:
 def no_minorities(g: Grid, y: int) -> bool:
     """Whether the accounts show that nobody but the parent has a share: a balance with none, or, where its
     lines do not say, a consolidated profit tagged the same as the attributable one. Two profits apart by
-    more than rounding are a share of others whatever the close says: they may have been bought out."""
+    more than rounding are a share of others whatever the close says: they may have been bought out. With no
+    two profits to compare, minorities at the close before leave it unknown."""
     whole, own = g.v("net_profit", y).value, g.v("net_profit_attrib", y).value
     tagged = whole is not None and own is not None
     if tagged and not same_value(whole, own):
         return False
-    held = _minorities(g, y)
+    held, before = _minorities(g, y), _minorities(g, y - 1)
+    if not tagged and before is not None and before[0]:
+        return False
     return tagged if held is None else not held[0]
 
 

@@ -590,3 +590,20 @@ def test_the_block_of_a_property_company_holds_it():
 def test_the_notes_of_the_ffo_are_translated():
     for code in ("ffo_minorities_in_parent", "ffo_no_associates", "ffo_no_trading"):
         assert explain(code) is not None and reasons._family(code).note, code
+
+
+def test_minorities_gone_during_the_year_with_no_two_profits_to_compare_are_asked_for():
+    """None at the close, some at the close before, and the accounts do not say whose the profit is."""
+    lines = {"equity_attrib": None, "minorities_bs": {2024: 1_000_000_000, 2025: 0}, "net_profit": None}
+    found = of("merlin", lines=lines)
+    assert "item_not_recorded:minority_adjustments" in reason(found, "ffo")
+    kept = of("merlin", lines={**lines, "minorities_bs": {2024: 0, 2025: 0}})
+    assert value(kept, "ffo") == 297_893_000
+
+
+def test_the_consolidated_profit_is_not_the_parents_when_the_minorities_left_during_the_year():
+    lines = {"equity_attrib": None, "net_profit_attrib": None,
+             "net_profit": {2024: 283_758_000, 2025: 786_129_000}}
+    found = of("merlin", lines={**lines, "minorities_bs": {2024: 1_000_000_000, 2025: 0}})
+    assert cell(found, "profit", 2025)["value"] is None
+    assert value(of("merlin", lines={**lines, "minorities_bs": {2024: 0, 2025: 0}}), "profit") == 786_129_000

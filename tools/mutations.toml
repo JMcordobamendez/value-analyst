@@ -40892,7 +40892,7 @@ note = "the gap of the impairments takes the name of the cash flow line"
 [[mutation]]
 task = "ffo"
 file = "src/valor/metrics/ffo.py"
-old = "if own.value is None and held is not None and not held[0]:"
+old = "if own.value is None and owners.no_minorities(g, y):"
 new = "if own.value is None:"
 tests = ["tests/test_ffo.py"]
 note = "the consolidated profit stands for the parent's with minorities inside"
@@ -41488,3 +41488,11 @@ old = "if (inside and inside[\"effect\"] != \"absent\") or "
 new = "if inside or "
 tests = ["tests/test_ffo.py"]
 note = "a result of joint ventures recorded as absent asks"
+
+[[mutation]]
+task = "ffo-fix-2"
+file = "src/valor/metrics/real_estate.py"
+old = "if not tagged and before is not None and before[0]:"
+new = "if False:"
+tests = ["tests/test_ffo.py"]
+note = "minorities gone in the year, with no two profits to compare, taken as none"
