@@ -2478,7 +2478,8 @@ def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
         tagged = _picture_tags(args.store, run)
     try:
         made = audit_copy(Path(args.note), Path(args.run), Path(args.out),
-                          Path(args.store) if args.store else None, args.follow_up, tagged)
+                          Path(args.store) if args.store else None, args.follow_up, tagged,
+                          args.db_path.parent)
     except AuditCopyError as exc:
         raise CliError(exc.code, str(exc)) from exc
     _emit(made)
@@ -2685,8 +2686,10 @@ def _tagged_of_run(store_path: Path, run: Mapping[str, Any]) -> Callable[[str, i
 
 def _picture_tags(store: str | Path | None,
                   run: Mapping[str, Any]) -> Callable[[str, int], Decimal | None] | None:
-    """``_tagged_of_run``, only for a run that has a figure read in a picture and a database that exists."""
-    entries = (run.get("judgements") or {}).get("printed_measures", [])
+    """``_tagged_of_run``, only for a run that has a figure read in a picture, in force or removed (the
+    company's own), and a database that exists."""
+    entries = [*(run.get("judgements") or {}).get("printed_measures", []),
+               *(e for e in run.get("removed_measures", []) if not e.get("company"))]
     if store is None or not any(e.get("image") for e in entries) or not Path(store).exists():
         return None
     return _tagged_of_run(Path(store), run)
@@ -2698,7 +2701,7 @@ def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
     text = _read_text(note, "the note")
     run = _known_template(load_run(run_path))
     _named_since(args.db_path, run)
-    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))
+    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run), args.db_path.parent)
     if not result.ok:
         raise CliError("not_deliverable", f"{len(result.findings)} thing(s) missing before delivery; the "
                        f"first: {result.findings[0]['message']}", findings=result.findings)

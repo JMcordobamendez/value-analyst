@@ -288,7 +288,7 @@ def add_image_measure(
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     fresh = not target.exists()
     target.parent.mkdir(parents=True, exist_ok=True)
-    if fresh:
+    if fresh or target.read_bytes() != taken.png:  # a damaged picture is written again
         part_file = target.with_suffix(".tmp")
         part_file.write_bytes(taken.png)
         os.replace(part_file, target)
@@ -303,20 +303,49 @@ def add_image_measure(
         raise
 
 
+def picture_of(image: Mapping[str, Any], data_dir: Path | None = None) -> Path | None:
+    """Where the picture the readers had is: the path of the record, or, when the data folder has moved, its
+    place in the data folder of today."""
+    places = [Path(image["path"] or "")]
+    if data_dir is not None:
+        places.append(data_dir / "images" / f"{image['png_sha256']}.png")
+    return next((p for p in places
+                 if p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest() == image["png_sha256"]), None)
+
+
+# the record no longer matches what the accounts say: no new record of the same picture can
+ANCHOR_CODES = ("image_anchor_differs", "image_anchor_not_tagged", "image_anchor_ambiguous_year",
+                "image_anchor_line_unknown")
+AGAIN_AFTER_ANCHOR = ("It can be recorded again only when a report gives the figure the accounts have "
+                      "today: from its text (--quote) or from another picture with its own two readers; this "
+                      "picture is not read again")
+AGAIN = ("Once what this says is mended it can be recorded again from the same PDF with the same two "
+         "reading folders, if they are still there; without them only from its text or from another "
+         "picture: this one is not read again")
+
+
 def recheck(entry: dict[str, Any], tagged: Callable[[str, int], Decimal | None] | None = None,
-            picture: Path | None = None) -> list[tuple[str, str]]:
-    """What no longer holds of a stored record read in a picture, as (code, message): the PDF, the picture,
-    the returns, the arithmetic and, with ``tagged``, the anchor. No network and no model."""
+            data_dir: Path | None = None, company: str = "<company>") -> list[tuple[str, str]]:
+    """What no longer holds of a stored record read in a picture, as (code, message), each with what to do:
+    the PDF, the picture, the returns, the arithmetic and, with ``tagged``, the anchor. No network and no
+    model."""
+    remove = f"remove it (`valor printed-measure {company} remove {entry['id']}`)"
+    return [(code, f"{why}; {remove}. {AGAIN_AFTER_ANCHOR if code in ANCHOR_CODES else AGAIN}")
+            for code, why in _problems(entry, tagged, data_dir)]
+
+
+def _problems(entry: dict[str, Any], tagged: Callable[[str, int], Decimal | None] | None,
+              data_dir: Path | None) -> list[tuple[str, str]]:
     image = entry["image"]
-    pdf, png = Path(entry["pdf_path"]), picture or Path(image["path"])
+    pdf = Path(entry["pdf_path"])
     out: list[tuple[str, str]] = []
     ident = entry["id"]
 
     def failed(code: str, why: str) -> None:
         out.append((code, f"printed measure {ident}: {why}"))
 
-    if not png.is_file() or hashlib.sha256(png.read_bytes()).hexdigest() != image["png_sha256"]:
-        failed("image_picture_changed", "the picture is not the one the readers had")
+    if picture_of(image, data_dir) is None:
+        failed("image_picture_changed", "the picture is missing or is not the one the readers had")
     changed = sorted(r["model"] for r in image["readings"]) != sorted(MODELS) or any(
         r["png_sha256"] != image["png_sha256"] or imageread.reading_sha256(r["reading"]) != r["sha256"]
         for r in image["readings"])

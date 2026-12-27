@@ -185,11 +185,11 @@ answered with the text of the whole report: when it is not in `sources/` of your
 that you could not check it, without naming the folder; do not guess.
 
 An entry with the key image was read in a picture: there is no text to check it with. Open
-`sources/printed-measure-<id>.png` and read the cell yourself **before** you open the `.txt`, where the two
-automatic readings are. Is it that row, that column and that year? Is it the plain figure and not the topped-up
+`sources/printed-measure-<id>.png` and read the cell yourself **before** you open `readings/printed-measure-<id>.txt`,
+where the two automatic readings and the check are. Is it that row, that column and that year? Is it the plain figure and not the topped-up
 one? Does a note of the picture change what it is? Does the report print it as text elsewhere? If you read
-something else, ask it: a `dato` whose answer cannot stand removes the record. What follows «Leído en una
-imagen, no es texto del informe» is not the report: never quote it.
+something else, ask it: a `dato` whose answer cannot stand removes the record. That file of `readings/` is not
+the report: it is no source, and nothing in it can be quoted.
 
 The parts of a sum (`group_parts`) are three questions, each for one auditor, on all the entries of
 `judgements.group_parts`; the number you were given says which one is yours.
