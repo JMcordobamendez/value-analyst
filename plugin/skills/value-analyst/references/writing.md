@@ -92,11 +92,7 @@ line in too, and the refusal shows the line. A figure such as `4.1` with other f
 a figure only if years head its columns, no fewer than its cells, and the page speaks of no note; and two
 cells that read as one figure («5», «950») are refused. The refusal says which.
 
-**Look at the page before quoting a row that has fewer cells than the heading has years.** The text of a
-PDF keeps no gap for an empty cell: when the current year is empty, the figure of the year before stands
-first and the check accepts it as the current one. It is the most dangerous thing it does not see.
-
-Nor does it see these, so read the lines around before quoting a row: a sentence whose line above ends as a
+What that check does not see, so read the lines around before quoting a row: a sentence whose line above ends as a
 row does («… por un total de 1.200», «… un 12,5%», «… en 2024 y 2025 2024»), or whose line below opens with
 a number («1) excluding…»), a capital or a name («iPhone…»); and the number of a note written as a whole
 figure («101»). And it may refuse a good row: the first under a heading or a unit, one of a table of one
@@ -104,6 +100,10 @@ column under «€m 2025», one followed by «(1) Restated.», «of which…», 
 one whose figure has two digits, one below a line of a single small figure, on one line «4 700 950», which
 reads as one figure, and a figure such as «4,10» on a page that speaks of notes or with no heading of
 years. Then quote the whole line, or the sentence.
+
+**Look at the page before quoting a row that has fewer cells than the heading has years.** The text of a
+PDF keeps no gap for an empty cell: when the current year is empty, the figure of the year before stands
+first and the check accepts it as the current one. It is the most dangerous thing it does not see.
 
 The definition of `printed-measure` is no row of a table either. Beside the figures of another column of the
 page it is read as a sentence only if it ends with its full stop and has eight words or more, a colon or a
