@@ -2671,10 +2671,471 @@ git add src tests tools/mutations.toml
 git commit -m "feat: the figures of a bank on its equity and over its income"
 ```
 
-## Tasks 4b and 4c: the levies; bad loans, capital, the crosses and `block()`
+## Task 4b: The levies: efficiency with and without them
 
-Being rewritten against the code of Task 3 and the plan's review; they follow in the next commit. There is nothing
-to execute here yet. The single Task 4 of `6ab5bda` is withdrawn: do not use it.
+**Where to start.** On the commit of Task 4a.
+
+**Decided here.** `regulatory_charges` has one amount per place, and places with no amount (`--unquantified`).
+
+| What is printed | Efficiency with charges | Without charges |
+|---|---|---|
+| amount `in_income` | added to costs and to gross income | gross income gets it back |
+| amount `separate`, `in_tax` | added to costs | nothing |
+| amount `in_costs` | already inside | taken out of costs |
+| amount `in_equity` | told, not added | nothing |
+| amount `unknown` (no line) | told, not added, «al menos» | gap `charge_place_unknown` |
+| no amount, `in_income` | «al menos» | «como mucho» |
+| no amount, `separate`, `in_tax` | «al menos» | exact |
+| no amount, `in_costs` | exact | «como mucho» |
+| no amount, `unknown` | «al menos» | gap `charge_place_unknown` |
+| no amount, `in_equity` | exact | exact |
+
+The earlier draft said «al menos» and «como mucho» for any place with no amount, which is false for a levy
+already in the costs or in the tax, and said nothing for an amount with no line. Unicaja's tax on deposits
+(22,716 and 21,352, p. 559, a table of taxes paid) is the second kind: its efficiency is at least 46.53 and
+46.69 %, and without levies there is none. A record without its perimeter gives no amount either: the bank
+reads places only through `_entry`.
+
+**Files:**
+- Modify: `src/valor/metrics/bank.py`
+- Modify: `src/valor/reasons.py`
+- Test (modify): `tests/test_bank_acceptance.py`
+- Test (modify): `tests/test_bank_metrics.py`
+- Test (modify): `tests/test_bank_traps.py`
+- Test (modify): `tests/test_printed.py`
+- Test (modify): `tests/test_reasons.py`
+- Modify: `tools/mutations.toml` (rows `bank-4b`)
+
+**Interfaces:**
+- Consumes: `printed.place_amounts`, `printed.unquantified_places`, `metrics.blocks.unqualified`, and `figure`,
+  `operating_costs` of Task 4a.
+- Produces, in `valor.metrics.bank`: `efficiency`, `efficiency_without_charges` (both in `SERIES`);
+  `_entry(g, measure, y) -> dict | None`; `_charges(g, y) -> (Val, dict[str, Decimal], frozenset[str])`;
+  `CHARGED_TO_RATIO`, `RAISES_THE_RATIO`, `LOWERS_IT_WITHOUT`.
+- Gap code: `charge_place_unknown`. Notes: `bank_charges_at_least`, `bank_charges_at_most`,
+  `bank_charges_not_added`.
+
+The figures of Sabadell (spec, from its tagged notes) and FinecoBank (p. 18, 70 and 79 of its accounts) are
+public. Sabadell's ratios are compared to a hundredth of a point and FinecoBank's to a twentieth, because the
+amounts here are rounded to millions or thousands.
+
+- [ ] **Step 1: The failing tests**
+
+Modify `tests/test_bank_metrics.py`:
+
+```diff
+@@ -16,6 +16,7 @@ ACCEPTANCE = {
+     "tbv_per_share": ("6.18", "6.72", 1, 2), "rote": ("17.4", "18.1", 100, 1),
+     "return_on_assets": ("0.78", "0.83", 100, 2), "asset_leverage": ("22.2", "21.8", 1, 1),
+     "net_interest_on_assets": ("1.94", "1.77", 100, 2), "cost_of_risk": ("0.47", "0.40", 100, 2),
++    "efficiency": ("38.4", "36.2", 100, 1), "efficiency_without_charges": ("35.1", "36.0", 100, 1),
+     "loans_to_deposits": ("89", "84", 100, 0), "payout": ("50", "49", 100, 0),
+     "tbv_growth_with_dividends": (None, "18.0", 100, 1),
+ }
+@@ -36,7 +37,9 @@ def test_the_figures_of_the_acceptance_case(name):
+ 
+ 
+ @pytest.mark.parametrize(("gone", "gap", "blocked"), [
+-    ("customer_loans", "customer_loans_not_answered", ("cost_of_risk", "loans_to_deposits"))])
++    ("customer_loans", "customer_loans_not_answered", ("cost_of_risk", "loans_to_deposits")),
++    ("regulatory_charges", "measure_not_recorded:regulatory_charges",
++     ("efficiency", "efficiency_without_charges"))])
+ def test_a_missing_record_is_a_gap(gone, gap, blocked):
+     g = bank_grid(entries=records(without=(gone,)))
+     for name in blocked:
+```
+
+Modify `tests/test_bank_traps.py`:
+
+```diff
+@@ -142,3 +142,61 @@ def test_own_funds_are_not_the_owners_equity():
+     del chart["minorities_bs"]
+     g = Grid(facts_of(chart, years=[2025]), kind=BANK)
+     assert equity.owners_equity(g, 2025).reason == equity.MINORITIES_GAP
++
++
++def with_charges(*parts, year=2025, **said):
++    """The bank with the levies of ``year`` replaced."""
++    return bank_grid(entries=[*records(without=(("regulatory_charges", year),)),
++                              record("regulatory_charges", year, parts=list(parts), **said)])
++
++
++# place of a charge with no amount: does the ratio with charges say «at least», the one without «at most»
++@pytest.mark.parametrize(("place", "least", "most"), [
++    ("in_income", True, True), ("in_costs", False, True), ("separate", True, False), ("in_tax", True, False),
++    ("in_equity", False, False)])
++def test_a_charge_with_no_amount_says_which_way_each_ratio_can_move(place, least, most):
++    g = with_charges(("4,335", "in_costs"), (None, place))
++    assert (bank.AT_LEAST in bank.efficiency(g, 2025).notes) is least
++    assert (bank.AT_MOST in bank.efficiency_without_charges(g, 2025).notes) is most
++
++
++@pytest.mark.parametrize("amount", ["1,000", None])
++def test_a_charge_with_no_place_is_told_and_leaves_the_ratio_without_charges_open(amount):
++    g = with_charges(("4,335", "in_income"), (amount, "unknown"))
++    got = bank.efficiency(g, 2025)
++    assert got.value == bank.efficiency(with_charges(("4,335", "in_income")), 2025).value
++    assert bank.AT_LEAST in got.notes
++    assert (bank.TOLD_APART in got.notes) is (amount is not None)
++    assert bank.efficiency_without_charges(g, 2025).reason == "charge_place_unknown"
++
++
++def test_a_total_of_levies_with_a_place_outside_the_ratio_is_told_and_not_added():
++    g = with_charges(("4,335", "in_income"), ("1,000", "in_equity"))
++    alone = with_charges(("4,335", "in_income"))
++    assert bank.efficiency(g, 2025).value == bank.efficiency(alone, 2025).value
++    notes = bank.efficiency(g, 2025).notes
++    assert bank.TOLD_APART in notes and bank.AT_LEAST not in notes
++
++
++@pytest.mark.parametrize("place", ["separate", "in_tax"])
++def test_a_levy_outside_gross_income_is_added_to_the_costs(place):
++    apart, inside = with_charges(("10,000", place)), with_charges(("10,000", "in_costs"))
++    assert bank.efficiency(apart, 2025).value > bank.efficiency(inside, 2025).value
++    costs_without = bank.efficiency_without_charges
++    assert costs_without(inside, 2025).value < costs_without(apart, 2025).value
++
++
++def test_a_year_of_levies_recorded_as_none_adds_nothing():
++    entries = [*records(without=(("regulatory_charges", 2025),)),
++               record("regulatory_charges", 2025, absent=True)]
++    g = bank_grid(entries=entries)
++    assert bank.efficiency(g, 2025).value == bank.efficiency_without_charges(g, 2025).value
++
++
++def test_levies_recorded_without_their_perimeter_are_not_read():
++    g = bank_grid(entries=[*records(without=(("regulatory_charges", 2025),)),
++                           record("regulatory_charges", 2025, parts=[("1,000", "unknown")], group=False)])
++    for formula in (bank.efficiency, bank.efficiency_without_charges):
++        got = formula(g, 2025)
++        assert got.value is None and "record_without_qualifier:perimeter" in got.reason, got
++        assert not got.notes, got
+```
+
+Modify `tests/test_bank_acceptance.py`:
+
+```diff
+@@ -102,11 +102,13 @@ def unicaja():
+ EXPECTED = {
+     ing: {"rote": ("0.130", "0.001"), "return_on_assets": ("0.0061", "0.001"),
+           "asset_leverage": ("21.4", "0.1"), "net_interest_on_assets": ("0.0142", "0.001"),
++          "efficiency": ("0.546", "0.001"), "efficiency_without_charges": ("0.509", "0.001"),
+           "cost_of_risk": ("0.0019", "0.0001"), "loans_to_deposits": ("1.00", "0.005"),
+           "tbv_growth_with_dividends": ("0.130", "0.001"), "payout": ("1.17", "0.005")},
+     unicaja: {"rote": ("0.096", "0.001"), "return_on_assets": ("0.0061", "0.001"),
+               "asset_leverage": ("15.6", "0.1"), "net_interest_on_assets": ("0.0153", "0.001"),
+-              "cost_of_risk": ("0.0026", "0.0001"), "loans_to_deposits": ("0.64", "0.005"),
++              "efficiency": ("0.465", "0.001"), "cost_of_risk": ("0.0026", "0.0001"),
++              "loans_to_deposits": ("0.64", "0.005"),
+               "tbv_growth_with_dividends": ("0.111", "0.001"), "payout": ("0.60", "0.005")},
+ }
+ 
+@@ -117,3 +119,48 @@ def test_the_figures_of_the_acceptance_case(make, name):
+     value, tolerance = EXPECTED[make][name]
+     got = bank.SERIES[name](make(), 2025)
+     assert got.value is not None and abs(got.value - D(value)) <= D(tolerance), got
++
++
++@pytest.mark.parametrize(("year", "at_least"), [(2025, "0.4653"), (2024, "0.4669")])
++def test_a_levy_with_an_amount_and_no_line_is_told_and_not_added(year, at_least):
++    """Unicaja's tax on deposits (22,716 and 21,352, p. 559) is in no line of the accounts."""
++    g = unicaja()
++    got = bank.efficiency(g, year)
++    assert abs(got.value - D(at_least)) <= D("0.00005"), got
++    assert {bank.AT_LEAST, bank.TOLD_APART} <= set(got.notes)
++    without = bank.efficiency_without_charges(g, year)
++    assert (without.value, without.reason) == (None, "charge_place_unknown")
++
++
++def only_the_ratio(costs, gross, charges, scale):
++    """A bank of which only what the efficiency needs is known; ``charges`` is (2024 parts, 2025 parts)."""
++    entries = [*money("operating_costs", costs, scale), *money("gross_income", gross, scale),
++               *(record("regulatory_charges", year, parts=parts) for year, parts in zip(PAIR, charges,
++                                                                                       strict=True))]
++    return grid({}, {}, entries, scale)
++
++
++def sabadell():
++    """Millions, from its tagged notes (spec of banks): the old levy in other operating expenses in 2024, part
++    of the new one in the income tax in 2025."""
++    return only_the_ratio((2_262, 2_288), (4_958, 4_896), (
++        [("24,700", "in_income"), ("38,000", "in_income"), ("191,900", "in_income")],
++        [("29,600", "in_income"), ("40,000", "in_income"), ("123,000", "in_tax")]), 1000)
++
++
++def finecobank():
++    """Thousands (Accounts and Reports 2025): revenues and costs of the reclassified statement (p. 18), the
++    contributions to the funds (p. 79) and the one taken straight to equity in 2025 (p. 70)."""
++    return only_the_ratio((331_998, 356_272), (1_316_475, 1_316_500), (
++        [("36,600", "separate")], [("4,100", "separate"), ("8,400", "in_equity")]), 1)
++
++
++# the spec prints Sabadell's to a hundredth of a point (from unrounded millions) and FinecoBank's to a tenth
++@pytest.mark.parametrize(("make", "year", "with_charges", "without", "tolerance"), [
++    (sabadell, 2024, "0.4828", "0.4340", "0.0001"), (sabadell, 2025, "0.4996", "0.4608", "0.0001"),
++    (finecobank, 2024, "0.280", "0.252", "0.0005"), (finecobank, 2025, "0.274", "0.271", "0.0005")])
++def test_the_levies_of_other_banks(make, year, with_charges, without, tolerance):
++    g = make()
++    for formula, expected in ((bank.efficiency, with_charges), (bank.efficiency_without_charges, without)):
++        got = formula(g, year).value
++        assert abs(got - D(expected)) <= D(tolerance), (year, got)
+```
+
+- [ ] **Step 2: Run them and see them fail**
+
+Run: `$T tests/test_bank_metrics.py tests/test_bank_traps.py tests/test_bank_acceptance.py`
+
+Expected: FAIL, `AttributeError: module 'valor.metrics.bank' has no attribute 'efficiency'` and
+`KeyError: 'efficiency'`.
+
+- [ ] **Step 3: The formulas**
+
+Modify `src/valor/metrics/bank.py`:
+
+```diff
+@@ -9,17 +9,26 @@ from __future__ import annotations
+ from collections.abc import Callable
+ from dataclasses import replace
+ from decimal import Decimal
++from typing import Any
+ 
+ from valor import banktags
+ from valor.breaks import PERIMETER
+ from valor.calc import Grid, Val, calc, div, missing
+ from valor.metrics import blocks, equity
+ from valor.model import Status
++from valor.printed import place_amounts, unquantified_places
+ 
+ FOR_SALE_GAP = "bank_business_for_sale"
+ CONFLICT_GAP = "bank_tag_conflict"
+ NO_TAG_GAP = "bank_tag_missing"
+ SIGN_GAP = "bank_tag_sign"
++AT_LEAST = "bank_charges_at_least"  # notes: a charge with no amount, or no place, is not inside the sum
++AT_MOST = "bank_charges_at_most"
++TOLD_APART = "bank_charges_not_added"
++CHARGED_TO_RATIO = ("in_income", "separate", "in_tax")  # added to the costs; in_costs are already inside
++# where a charge with no amount would move each ratio: up the one with charges, down the one without them
++RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown"})
++LOWERS_IT_WITHOUT = frozenset({"in_costs", "in_income"})
+ FOR_SALE_SHARE = Decimal("0.01")
+ 
+ 
+@@ -168,6 +177,51 @@ def losses_over_margin(g: Grid, y: int) -> Val:
+                 figure(g, "loan_impairment", y), figure(g, "gross_income", y), operating_costs(g, y))
+ 
+ 
++def _entry(g: Grid, measure: str, y: int) -> dict[str, Any] | None:
++    """The record of ``measure`` to read more than its figure from: None for one without its perimeter, which
++    is no figure (``blocks.unqualified``)."""
++    entry = g.recorded(measure, y)
++    return None if entry is None or blocks.unqualified(g, entry) else entry
++
++
++def _charges(g: Grid, y: int) -> tuple[Val, dict[str, Decimal], frozenset[str]]:
++    """The record of the levies (or its gap), its amounts by place and the places with no amount."""
++    found = figure(g, "regulatory_charges", y)
++    entry = _entry(g, "regulatory_charges", y)
++    if entry is None:
++        return found, {}, frozenset()
++    return found, place_amounts(entry), unquantified_places(entry)
++
++
++def _with_notes(value: Val, *notes: str) -> Val:
++    return value if value.value is None else replace(value, notes=(*value.notes, *notes))
++
++
++def efficiency(g: Grid, y: int) -> Val:
++    """Costs and levies over gross income, wherever each levy was booked."""
++    record, by_place, unquantified = _charges(g, y)
++    income = by_place.get("in_income", Decimal(0))
++    added = sum((by_place.get(p, Decimal(0)) for p in CHARGED_TO_RATIO), Decimal(0))
++    value = calc(f"efficiency@{y}",
++                 lambda costs, gross, _: div(costs + added, gross + income, "gross_income"),
++                 operating_costs(g, y), figure(g, "gross_income", y), record)
++    notes = [AT_LEAST] if unquantified & RAISES_THE_RATIO or "unknown" in by_place else []
++    if {"in_equity", "unknown"} & by_place.keys():
++        notes.append(TOLD_APART)
++    return _with_notes(value, *notes)
++
++
++def efficiency_without_charges(g: Grid, y: int) -> Val:
++    name = f"efficiency_without_charges@{y}"
++    record, by_place, unquantified = _charges(g, y)
++    if "unknown" in by_place or "unknown" in unquantified:
++        return missing(name, "charge_place_unknown")
++    inside, income = by_place.get("in_costs", Decimal(0)), by_place.get("in_income", Decimal(0))
++    value = calc(name, lambda costs, gross, _: div(costs - inside, gross + income, "gross_income"),
++                 operating_costs(g, y), figure(g, "gross_income", y), record)
++    return _with_notes(value, *([AT_MOST] if unquantified & LOWERS_IT_WITHOUT else []))
++
++
+ def loans_to_deposits(g: Grid, y: int) -> Val:
+     return calc(f"loans_to_deposits@{y}", lambda loans, held: div(loans, held, "deposits"),
+                 figure(g, "customer_loans", y), deposits(g, y))
+@@ -181,7 +235,8 @@ def payout(g: Grid, y: int) -> Val:
+ SERIES: dict[str, Callable[[Grid, int], Val]] = {
+     "tangible_equity": tangible_equity, "tbv_per_share": equity.tbv_per_share, "rote": rote,
+     "return_on_assets": return_on_assets, "asset_leverage": asset_leverage,
+-    "net_interest_on_assets": net_interest_on_assets, "cost_of_risk": cost_of_risk,
++    "net_interest_on_assets": net_interest_on_assets, "efficiency": efficiency,
++    "efficiency_without_charges": efficiency_without_charges, "cost_of_risk": cost_of_risk,
+     "losses_over_margin": losses_over_margin, "loans_to_deposits": loans_to_deposits,
+     "tbv_growth_with_dividends": tbv_growth_with_dividends, "payout": payout,
+ }
+```
+
+- [ ] **Step 4: The reasons**
+
+Modify `src/valor/reasons.py`:
+
+```diff
+@@ -386,6 +386,12 @@ FAMILIES: tuple[Family, ...] = (
+          "etiqueta con el signo contrario"),
+     _gap("bank_business_for_sale", "hay un negocio en venta o interrumpido: la renta del que sigue no se "
+          "pone sobre saldos que lo incluyen", "hay negocio en venta"),
++    _gap("charge_place_unknown", "hay un cargo que no se sabe dónde se contabilizó",
++         "hay un cargo sin lugar"),
++    _note("bank_charges_at_least", "al menos: hay un cargo sin importe o sin lugar que no está sumado"),
++    _note("bank_charges_at_most", "como mucho: hay un cargo sin importe propio que no está restado"),
++    _note("bank_charges_not_added", "hay cargos llevados al patrimonio, o sin lugar, que no están en la "
++          "ratio"),
+     # ---- tangible book value and payout (metrics/equity.py)
+     _gap("hybrid_capital_not_answered",
+          "falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay",
+```
+
+Modify `tests/test_reasons.py`:
+
+```diff
+@@ -476,6 +476,7 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
+     'bank_tag_missing:': 'el informe no etiqueta esta cifra y no está anotada',
+     'bank_tag_conflict:': 'el informe etiqueta dos cifras distintas y no se usa ninguna',
+     'bank_tag_sign:': 'el informe etiqueta esta cifra con el signo contrario al esperado y no se usa',
++    'charge_place_unknown': 'hay un cargo que no se sabe dónde se contabilizó',
+     'bank_business_for_sale': (
+         'hay un negocio en venta o interrumpido: la renta del que sigue no se pone sobre saldos que lo '
+         'incluyen'
+```
+
+Modify `tests/test_printed.py`:
+
+```diff
+@@ -147,11 +147,10 @@ GROUPS = {
+               "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr", "nsfr",
+               "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges"]}
+ # read by a later task of the banks plan (the check, the block or the tables of a bank)
+-READ_LATER = {"regulatory_charges", "rote_printed", "efficiency_printed", "bad_loans", "bad_loan_base",
+-              "bad_loan_ratio", "credit_provisions", "coverage_printed", "refinanced_loans",
+-              "foreclosed_net", "cet1_capital", "risk_weighted_assets", "cet1_ratio_printed",
+-              "cet1_requirement", "lcr", "nsfr", "insured_deposits", "bonds_book", "bonds_fair_value",
+-              "bond_hedges"}
++READ_LATER = {"rote_printed", "efficiency_printed", "bad_loans", "bad_loan_base", "bad_loan_ratio",
++              "credit_provisions", "coverage_printed", "refinanced_loans", "foreclosed_net",
++              "cet1_capital", "risk_weighted_assets", "cet1_ratio_printed", "cet1_requirement", "lcr",
++              "nsfr", "insured_deposits", "bonds_book", "bonds_fair_value", "bond_hedges"}
+ DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
+            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
+            "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo"}
+```
+
+- [ ] **Step 5: Run everything this task touches**
+
+Run: `$T tests/test_bank_metrics.py tests/test_bank_traps.py tests/test_bank_acceptance.py tests/test_reasons.py tests/test_printed.py tests/test_kinds.py && .venv/bin/ruff check src tests`
+
+Expected: all pass (392 on the starting point of 4a), ruff clean.
+
+- [ ] **Step 6: Mutation rows**
+
+Append to `tools/mutations.toml`:
+
+```toml
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'CHARGED_TO_RATIO = ("in_income", "separate", "in_tax")'
+new = 'CHARGED_TO_RATIO = ("in_income", "separate")'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy booked as tax is a cost'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'lambda costs, gross, _: div(costs + added, gross + income, "gross_income"),'
+new = 'lambda costs, gross, _: div(costs + added, gross, "gross_income"),'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy netted in income is added back to it'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown"})'
+new = 'RAISES_THE_RATIO = frozenset({*CHARGED_TO_RATIO, "unknown", "in_costs"})'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy already in the costs does not make the ratio a floor'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'LOWERS_IT_WITHOUT = frozenset({"in_costs", "in_income"})'
+new = 'LOWERS_IT_WITHOUT = frozenset({"in_costs", "in_income", "in_tax"})'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy in the tax does not make the ratio without charges a ceiling'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'notes = [AT_LEAST] if unquantified & RAISES_THE_RATIO or "unknown" in by_place else []'
+new = 'notes = [AT_LEAST] if unquantified & RAISES_THE_RATIO else []'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'an amount with no line says at least'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = '*([AT_MOST] if unquantified & LOWERS_IT_WITHOUT else [])'
+new = '*[]'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a levy with no amount makes the ratio without charges a ceiling'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'if "unknown" in by_place or "unknown" in unquantified:'
+new = 'if "unknown" in by_place:'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'an unplaced levy with no amount: no ratio without charges'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'if "unknown" in by_place or "unknown" in unquantified:'
+new = 'if "unknown" in unquantified:'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'an unplaced amount: no ratio without charges'
+
+[[mutation]]
+task = "bank-4b"
+file = "src/valor/metrics/bank.py"
+old = 'return None if entry is None or blocks.unqualified(g, entry) else entry'
+new = 'return entry'
+tests = ["tests/test_bank_traps.py", "tests/test_bank_acceptance.py", "tests/test_bank_metrics.py"]
+note = 'a record without its perimeter is not read for its places'
+```
+
+Run: `PYTHONPATH=$PWD/src .venv/bin/python tools/mutate.py --task bank-4b`
+
+Expected: 9 of 9 rows KILLED.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src tests tools/mutations.toml
+git commit -m "feat: the levies of a bank, and its efficiency with and without them"
+```
+
+## Task 4c: bad loans, capital, the crosses and `block()`
+
+Being rewritten; it follows in the next commit. There is nothing to execute here yet.
 
 ## Task 5: The check that accepts a candidate
 
