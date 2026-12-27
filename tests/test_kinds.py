@@ -1,6 +1,7 @@
 """The registry of the kinds of company (``valor.kinds``): every kind answers every question."""
 
 import ast
+import json
 from dataclasses import asdict, fields
 from datetime import date
 from pathlib import Path
@@ -10,10 +11,12 @@ import realestate_support as support
 from metric_support import facts_of
 
 from valor import kinds
-from valor.analysis import AnalysisError
+from valor.analysis import AnalysisError, analyse
 from valor.calc import Grid
 from valor.compare import Entry, compare
+from valor.fx import FxBook
 from valor.keyfigures import FIRST_PAGES, key_rows
+from valor.kinds import PROPERTY_RULE_OUT
 from valor.metrics.real_estate import recorded_figures, rule_out_lines
 from valor.realestate import Kind
 from valor.reasons import explain
@@ -213,3 +216,19 @@ def test_a_property_company_reads_every_recorded_measure_and_a_general_one_its_d
     for kind, listed in ((support.OWNER, ["ltv", "total_debt"]), (support.GENERAL, ["total_debt"])):
         g = Grid(facts_of({}, years=(2025,)), kind=kind, printed=held)
         assert sorted(recorded_figures(g, held, [2025])) == listed, kind.kind
+
+
+@pytest.fixture
+def bank_analysis():
+    lines = {name: [value, value] for name, value in
+             (("revenue", 100), ("operating_income", 10), ("total_assets", 1000), ("cfo", 20), ("capex", 5))}
+    return analyse(company("Uno", "bank"), facts_of(lines, years=(2024, 2025)), None, FxBook({}),
+                   today=date(2026, 12, 27))
+
+
+def test_nothing_of_a_bank_is_ruled_out_as_of_a_property_company(bank_analysis):
+    assert PROPERTY_RULE_OUT.reason not in json.dumps(bank_analysis, default=str)
+
+
+def test_a_bank_has_no_block_of_a_property_company(bank_analysis):
+    assert "real_estate" not in bank_analysis
