@@ -3057,6 +3057,7 @@ def latest_balance_table(latest: dict[str, Any], funds: bool = False) -> str:
     rows = [[_latest_label(label, key, funds, BALANCE_WHOLE),
              figure(balance.get(key) or _gap(balance.get("reason", "not_computed")), kind,
                     notes)] for key, label, kind in BALANCE_ROWS if not ruled_row([balance.get(key)])]
+    refused = [label for key, label, _ in BALANCE_ROWS if ruled_row([balance.get(key)])]
     return table("latest_balance",
                  f"Balance intermedio del {clean(balance['date'])} (millones de {latest['currency']}; "
                  "cifras intermedias no auditadas)", ["Línea", "Valor"], rows, notes, by_rule(refused))

@@ -38,6 +38,7 @@ class RuleOut:
     ratios: tuple[str, ...] = ()  # the market ratios
     yields_kept: str | None = None  # a yield is still shown when its name starts so...
     yields_ruled: str | None = None  # ...and does not start so
+    quoted: bool = True  # False: a ruled out figure of the latest period has no reference to be quoted by
     evs: bool = False  # the enterprise values too, not only what is divided by them
 
 
@@ -100,13 +101,15 @@ BANK_RULE_OUT = RuleOut(frozenset({
     "net_debt_ebit", "net_debt_leases_ebit", "ebit_without_leases", "net_debt_ebit_ex_leases",
     "net_debt_own_cash", "net_debt_own_cash_ebit", "interest_cover", "interest_cover_paid",
     "current_ratio", "client_float",
+    # the lines of a latest period (``latest.comparison``) that no annual series holds under these names
+    "gross_profit", "ebit", "cfo",
     "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10", "fcf_normalised_yoy", "fcf_normalised_cagr3",
     "fcf_normalised_cagr5", "fcf_normalised_cagr10", "fcf_yield_ltm", "ev_ebit",
     # over the tagged earnings per share, which a bank's filing may give in another unit and which holds
     # the coupon of the AT1
     "eps_diluted", "eps_diluted_yoy", "eps_diluted_cagr3", "eps_diluted_cagr5", "eps_diluted_cagr10",
     "payout", "dps_over_eps"}),
-    reason="bank_rule", ratios=("ev_ebit",), evs=True)
+    reason="bank_rule", ratios=("ev_ebit",), evs=True, quoted=False)
 
 
 @dataclass(frozen=True)
@@ -161,8 +164,13 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              intangibles_total=True, bank_tags=True, rule_out=BANK_RULE_OUT, valued_on_equity=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
-             rule_out=INSURER_RULE_OUT, insurance=True),
+             rule_out=INSURER_RULE_OUT, insurance=True, debt_lines_hidden=True),
 )}
+
+
+def unquoted_reasons() -> frozenset[str]:
+    """The reasons of the rules whose refused figures cannot be quoted (``references``)."""
+    return frozenset(s.rule_out.reason for s in SPECS.values() if s.rule_out and not s.rule_out.quoted)
 
 
 def spec(kind: str | None) -> KindSpec:
