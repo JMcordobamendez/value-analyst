@@ -54,8 +54,11 @@ and marks them as printed.
 - A table row with fewer than three words is refused alone: quote it together with the header or the rows printed
   just above it, as one passage that runs as the page does.
 - A refused quotation: `valor pdf-text "<pdf>" --page <N>` prints the page as it is compared, when recording
-  and in the note: as the document stores it, one column after the other. A row that crosses two columns is
-  in neither: quote one line of one column.
+  and in the note: as the document stores it. Where the file holds one column after the other, as a printed
+  web page does, a row that crosses two is not in it: quote one line of one column.
+- Two figures side by side with a space between them may be one figure grouped with it. Where the page prints
+  them a column apart they are read as two; where it does not say so for certain, cut the quotation after the
+  figure.
 - The quotation of a record, as it is and cited on its page, is accepted in the note even if it is shorter
   than the five words a note asks.
 - To take one back: `valor printed-measure <company> remove <id>`. A `diluted_shares` that a share count was

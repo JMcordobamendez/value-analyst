@@ -159,3 +159,59 @@ def test_two_figures_of_different_lines_are_not_one(tmp_path):
     drawn.showPage()
     drawn.save()
     check_on_page(path, 1, ["El número de oficinas fue 12"], "a test")
+
+
+def columns(tmp_path, *rows):
+    """A page of rows of two figures, each with its gap in points between them (none: typed with a space)."""
+    path = tmp_path / "offices.pdf"
+    drawn = canvas.Canvas(str(path))
+    font = unicode_font()
+    drawn.setFont(font, 8)
+    for n, (label, left, gap, right) in enumerate(rows):
+        line, y = f"{label} {left}", 780 - 14 * n
+        if gap is None:
+            drawn.drawString(40, y, f"{line} {right}")
+        else:
+            drawn.drawString(40, y, line)
+            drawn.drawString(40 + drawn.stringWidth(line, font, 8) + gap, y, right)
+    drawn.drawString(40, 100, "Datos de la red de oficinas al cierre del ejercicio según la entidad")
+    drawn.showPage()
+    drawn.save()
+    return path
+
+
+OFFICES = "Oficinas de la red en España"
+BOTH = f"{OFFICES} 796 877"
+
+
+def figure(store, path, quote):  # noqa: F811
+    try:
+        add(store, path, value="796", scale="units", page=1, quotes=[quote])
+    except PrintedMeasureError as exc:
+        return exc.code, str(exc)
+    return None
+
+
+def test_two_columns_of_three_figures_are_two_numbers(store, tmp_path):  # noqa: F811
+    assert figure(store, columns(tmp_path, (OFFICES, "796", 30, "877")), BOTH) is None
+
+
+@pytest.mark.parametrize("rows", [
+    [(OFFICES, "796", None, "877")],  # typed with a space: may be 796877
+    [(OFFICES, "796", 7, "877")],  # too close to say
+    [(OFFICES, "796", 30, "877"), ("Cajeros de la red", "796", None, "877")],  # the page prints it both ways
+])
+def test_two_figures_that_may_be_one_are_refused_and_the_message_says_what_to_do(store, tmp_path, rows):  # noqa: F811
+    code, message = figure(store, columns(tmp_path, *rows), BOTH)
+    assert code == "printed_measure_figure_not_quoted"
+    assert "cut the quotation after the figure" in message
+
+
+def test_the_quotation_cut_after_the_figure_is_accepted(store, tmp_path):  # noqa: F811
+    assert figure(store, columns(tmp_path, (OFFICES, "796", 7, "877")), f"{OFFICES} 796") is None
+
+
+def test_the_record_keeps_the_quotation_as_typed(store, tmp_path):  # noqa: F811
+    path = columns(tmp_path, (OFFICES, "796", 30, "877"))
+    made = add(store, path, value="796", scale="units", page=1, quotes=[BOTH])
+    assert made.quotes == (BOTH,)

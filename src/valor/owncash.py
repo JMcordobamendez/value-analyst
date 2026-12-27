@@ -34,6 +34,7 @@ from valor.pagequote import (
     check_quoted,
     check_quotes,
     check_typed,
+    parted_columns,
     printed_values,  # noqa: F401  (part of this module's surface)
 )
 from valor.pdf import text as pdf_text  # noqa: F401  (its tests patch it here)
@@ -135,6 +136,7 @@ def _check_form(fiscal_year: int, page: int, quotes: Sequence[str], reason: str)
 def _check_page(pdf: Path, page: int, quotes: Sequence[str], printed: str) -> None:
     with _as_own_cash():
         check_on_page(pdf, page, quotes, "an own cash")
+        quotes = [parted_columns(pdf, page, q) for q in quotes]
         check_quoted(printed, quotes, marks=quoted_marks(pdf, page, quotes),
                      why=lambda: why_unproven(pdf, page, printed, quotes))
 
