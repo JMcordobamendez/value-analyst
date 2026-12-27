@@ -48840,8 +48840,8 @@ note = 'bad loans that disagree are not used'
 [[mutation]]
 task = "bank-4c"
 file = "src/valor/metrics/bank.py"
-old = 'return missing(name, "coverage_disagrees")'
-new = 'pass'
+old = '''return None if _provisions_agree(g, y) else "coverage_disagrees"'''
+new = '''return None'''
 tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
 note = 'printed coverage against its amounts'
 
@@ -48864,8 +48864,8 @@ note = 'capital and RWA of one basis and date'
 [[mutation]]
 task = "bank-4c"
 file = "src/valor/metrics/bank.py"
-old = 'return missing(name, "cet1_disagrees")'
-new = 'pass'
+old = '''else "cet1_disagrees"'''
+new = '''else None'''
 tests = ["tests/test_bank_metrics.py", "tests/test_bank_traps.py", "tests/test_bank_acceptance.py"]
 note = 'printed CET1 ratio against its amounts'
 
@@ -49042,3 +49042,173 @@ old = '''for year, noted in (detail or {}).get("bank_notes", {}).items():'''
 new = '''for year, noted in ():'''
 tests = ["tests/test_bank_traps.py"]
 note = 'the notes of the tags reach the formulas'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''("rules", "as_of")):'''
+new = '''("rules",)):'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the date of the capital is compared'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''lambda ratio, required: ratio - required,'''
+new = '''lambda ratio, required: (ratio - required) / 2,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the whole headroom'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''lambda rwa, assets: div(rwa, assets, "total_assets"),'''
+new = '''lambda rwa, assets: div(assets, rwa, "total_assets"),'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'density is weighted over total'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''bad - provisions + foreclosed,'''
+new = '''bad - provisions - foreclosed,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'foreclosed assets are added'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"compares_years": g.crossed(y - 1, y, ("efficiency", "bonds_book")) is None,'''
+new = '''"compares_years": True,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'no years compared across a merger'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''held and Decimal(held) > (assets.value or 0) * FOR_SALE_SHARE),'''
+new = '''held and Decimal(held) < (assets.value or 0) * FOR_SALE_SHARE),'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the limit of what is for sale'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"average": _said(g, ("lcr",), y, "average"),'''
+new = '''"average": None,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the average of the LCR is said'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"base": _said(g, BAD_LOANS, y, "base"),'''
+new = '''"base": None,'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the base of the bad loans is said'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"market": {"price_tbv": equity.price_tbv(g, last, m).as_dict(),'''
+new = '''"market": {"price_tbv": equity.per(g, last, m).as_dict(),'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'price to book is not the PER'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if g.recorded("coverage_printed", y) is not None:'''
+new = '''if False:'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the published coverage comes first'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if reason := _cet1_gap(g, y):
+        return missing(f"{measure}@{y}", reason)'''
+new = '''if False:
+        return missing(f"{measure}@{y}", reason)'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'amounts that do not hold give nothing'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if None in (capital.value, rwa.value) and g.recorded'''
+new = '''if False and g.recorded'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'the published ratio is shown with an amount missing'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''return _with_notes(replace(printed, name=name), UNCHECKED)'''
+new = '''return replace(printed, name=name)'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'an unchecked ratio says so'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''return "coverage_base_missing"'''
+new = '''pass'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a coverage with no base is a gap'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''return "coverage_bases_differ"'''
+new = '''pass'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'two bases give no coverage'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''bad_loans(g, y), notes=[COMPUTED])'''
+new = '''bad_loans(g, y))'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a coverage of ours says so'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''return None not in (now, before) and now != before'''
+new = '''return False'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a change of base or rules is said'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''or p.get("place") == "unknown" and p.get("figure")]'''
+new = '''or p.get("place") == "unknown"]'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'no second note for what has no amount'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if any(p.get("subtracted") for p in apart):'''
+new = '''if False:'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a refund left out is called one'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''if any(not p.get("subtracted") for p in apart):'''
+new = '''if apart:'''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'a refund is not called a charge'
+
+[[mutation]]
+task = "bank-4c"
+file = "src/valor/metrics/bank.py"
+old = '''"held_over_limit": None if unknown else bool('''
+new = '''"held_over_limit": False if unknown else bool('''
+tests = ["tests/test_bank_block.py", "tests/test_bank_traps.py"]
+note = 'unknown is not no'

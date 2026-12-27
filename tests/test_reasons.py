@@ -496,6 +496,11 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'bank_tag_missing:': 'el informe no etiqueta esta cifra y no está anotada',
     'bank_tag_conflict:': 'el informe etiqueta dos cifras distintas y no se usa ninguna',
     'bank_tag_sign:': 'el informe etiqueta esta cifra con el signo contrario al esperado y no se usa',
+    'coverage_base_missing': (
+        'las provisiones o la cobertura publicada no dicen sobre qué base de dudosos están: no se sabe qué '
+        'se divide'
+    ),
+    'coverage_bases_differ': 'las provisiones, la cobertura publicada y los dudosos no son de la misma base',
     'refund_place_unknown': (
         'hay una devolución de un cargo que no se sabe en qué línea está: no se sabe si la ratio sería '
         'mayor o menor'
@@ -508,7 +513,6 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'los cargos anotados como incluidos en los gastos no son menores que los gastos: hay un error en lo '
         'anotado'
     ),
-    'charge_place_unknown': 'hay un cargo que no se sabe dónde se contabilizó',
     'bank_business_for_sale': (
         'hay un negocio en venta o interrumpido: la renta del que sigue no se pone sobre saldos que lo '
         'incluyen'

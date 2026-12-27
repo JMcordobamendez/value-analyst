@@ -360,7 +360,7 @@ def test_only_a_charge_to_equity_is_said_to_be_one(figure, said):
 
 def test_provisions_over_the_bad_loans_cover_more_than_all_of_them():
     entries = [*records(without=(("credit_provisions", 2025),)),
-               record("credit_provisions", 2025, thousands=2_500_000)]
+               record("credit_provisions", 2025, thousands=2_500_000, base="loans_and_guarantees")]
     g = bank_grid(entries=entries)
     assert bank.coverage(g, 2025).value > 1
     assert "foreclosed_net" in bank.uncovered_bad_loans(g, 2025).reason  # not answered: never taken as none

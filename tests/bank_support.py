@@ -75,6 +75,8 @@ def qualifiers_of(measure, year):
     """The qualifiers the command asks of these measures."""
     if measure.startswith("bad_loan"):
         return {"base": "loans_and_guarantees"}
+    if measure in ("credit_provisions", "coverage_printed"):
+        return {"base": "loans_and_guarantees"}
     if measure in ("cet1_capital", "risk_weighted_assets", "cet1_ratio_printed"):
         return {"rules": "full", "as_of": f"{year}-12-31"}
     return {"average": "closing"} if measure == "lcr" else {}

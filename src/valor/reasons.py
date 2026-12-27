@@ -411,8 +411,11 @@ FAMILIES: tuple[Family, ...] = (
          "y fecha", "reglas o fechas distintas"),
     _gap("cet1_disagrees", "la ratio CET1 que publica el banco no sale de dividir sus dos importes",
          "el CET1 no cuadra con sus importes"),
-    _gap("charge_place_unknown", "hay un cargo que no se sabe dónde se contabilizó",
-         "hay un cargo sin lugar"),
+    _gap("coverage_base_missing", "las provisiones o la cobertura publicada no dicen sobre qué base de "
+         "dudosos están: no se sabe qué se divide", "falta la base de la cobertura"),
+    _gap("coverage_bases_differ", "las provisiones, la cobertura publicada y los dudosos no son de la misma "
+         "base", "bases distintas en la cobertura"),
+    _gap("charge_place_unknown", "hay una tasa o aportación que no se sabe en qué línea está"),
     _gap("refund_place_unknown",
          "hay una devolución de un cargo que no se sabe en qué línea está: no se sabe si la ratio sería "
          "mayor o menor", "hay una devolución sin lugar"),
@@ -424,6 +427,16 @@ FAMILIES: tuple[Family, ...] = (
          "anotado", "los cargos anotados superan a los gastos"),
     _note("bank_two_perimeters", "divide una cifra de capital, del grupo a efectos de solvencia, entre el "
           "balance contable: no abarcan las mismas sociedades"),
+    _note("bank_refunds_not_added", "hay devoluciones llevadas al patrimonio, o sin lugar, que no están en "
+          "la ratio"),
+    _note("bank_ratio_unchecked", "es la que publica el banco: no se ha podido comprobar con sus importes, "
+          "porque falta uno"),
+    _note("bank_coverage_computed", "la calculamos con las provisiones y los dudosos anotados: no es una "
+          "cifra que publique el banco"),
+    _note("bank_base_changed", "la base de la morosidad no es la del año anterior: los dos años no se "
+          "comparan"),
+    _note("bank_rules_changed", "las reglas del capital (transitorias o plenas) no son las del año "
+          "anterior: los dos años no se comparan"),
     _note("bank_charges_at_least", "al menos: hay un cargo sin importe o sin lugar que no está sumado"),
     _note("bank_charges_at_most", "como mucho: hay un cargo sin importe propio que no está restado"),
     _note("bank_charges_not_added", "hay cargos llevados al patrimonio, o sin lugar, que no están en la "

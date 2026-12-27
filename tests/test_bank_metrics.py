@@ -148,7 +148,8 @@ def test_a_base_of_zero_agrees_with_no_ratio():
 
 @pytest.mark.parametrize(("percent", "agrees"), [("67.89", True), ("70.00", False)])
 def test_the_printed_coverage_against_its_amounts(percent, agrees):
-    g = bank_grid(entries=[*records(), record("coverage_printed", 2025, percent=percent)])
+    g = bank_grid(entries=[*records(), record("coverage_printed", 2025, percent=percent,
+                                          base="loans_and_guarantees")])
     for formula in (bank.coverage, bank.credit_provisions):
         got = formula(g, 2025)
         assert (got.value is not None) is agrees, got
