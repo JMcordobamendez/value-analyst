@@ -108,7 +108,9 @@ def test_the_plugin_texts_pin_the_removal_of_an_own_cash():
     assert "(not after a share count or an own cash)" in guide
     assert ("(after a share count, where the market capitalisation is now missing) or `render-note` gives "
             "`unknown_reference` (after an own cash, where it quotes a «solo caja propia» figure: "
-            "those figures no longer exist)") in guide
+            "those figures no longer exist; after a part, where it cites a figure of the parts that the "
+            "table no longer gives, and with no part left there is no table, so its subsection goes), "
+            "`render-note`, `check-note`, and `valor interrogation` once more.") in guide
 
 
 def test_the_name_of_one_kind_of_page_does_not_open_the_page_of_the_other(aapl_world, tmp_path):
