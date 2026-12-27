@@ -4,6 +4,7 @@ Nothing here is asked for any other company: an ordinary company reads as it did
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 from decimal import Decimal
@@ -42,11 +43,13 @@ UNBROKEN = ("ifrs-full:DividendsPaid", "ifrs-full:DividendsPaidClassifiedAsFinan
 
 
 def _on_ifrs4(report: EsefReport) -> bool:
-    """Did the year of the report begin before IFRS 17? Its annual figures say when it began; with none, it
-    is taken to have lasted twelve months."""
-    starts = [f.start for f in report.facts
-              if f.end == report.fiscal_end and is_annual_duration(f.start, f.end)]
-    return min(starts, default=report.fiscal_end - timedelta(days=364)) < IFRS17_FROM
+    """Did the year of the report begin before IFRS 17? Most of its annual figures say when it began (one
+    that starts a day early does not; between two starts as frequent, the later one); with none, it is
+    taken to have lasted twelve months."""
+    starts = Counter(f.start for f in report.facts
+                     if f.end == report.fiscal_end and is_annual_duration(f.start, f.end))
+    began = max(starts, key=lambda day: (starts[day], day), default=report.fiscal_end - timedelta(days=364))
+    return began < IFRS17_FROM
 
 
 def clean(reports: Sequence[EsefReport]) -> list[RawFact]:

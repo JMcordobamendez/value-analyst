@@ -47154,7 +47154,7 @@ note = "a year is read from one report only"
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "return min(starts, default=report.fiscal_end - timedelta(days=364)) < IFRS17_FROM"
+old = "return began < IFRS17_FROM"
 new = "return report.fiscal_year < 2023"
 tests = ["tests/test_insurer_filed.py"]
 note = "the standard goes by when the year began (F)"
@@ -47162,8 +47162,8 @@ note = "the standard goes by when the year began (F)"
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "return min(starts, default=report.fiscal_end - timedelta(days=364)) < IFRS17_FROM"
-new = "return min(starts, default=IFRS17_FROM) < IFRS17_FROM"
+old = "default=report.fiscal_end - timedelta(days=364))"
+new = "default=IFRS17_FROM)"
 tests = ["tests/test_insurer_filed.py"]
 note = "a report with no annual figure lasted twelve months"
 
@@ -47973,3 +47973,19 @@ old = 'reports[max(bringing or reports)]'
 new = 'reports[max(bringing)] if bringing else {}'
 tests = ["tests/test_insurer_filed.py"]
 note = "a year with no main line is still read"
+
+[[mutation]]
+task = "ins-rr-c"
+file = "src/valor/insurer.py"
+old = 'key=lambda day: (starts[day], day),'
+new = 'key=lambda day: (-day.toordinal()),'
+tests = ["tests/test_insurer_filed.py"]
+note = "the most frequent start says when the year began"
+
+[[mutation]]
+task = "ins-rr-c"
+file = "src/valor/insurer.py"
+old = 'key=lambda day: (starts[day], day),'
+new = 'key=lambda day: (starts[day], -day.toordinal()),'
+tests = ["tests/test_insurer_filed.py"]
+note = "between two starts as frequent, the later one"

@@ -225,3 +225,18 @@ def test_a_report_without_the_main_line_does_not_take_a_year_from_one_with_it():
         "2023": {filed.REVENUE: "60", filed.ISSUED_LIABILITIES: "800"}}
     # where no report brings the main line, what there is is still read
     assert filed.tagged(facts[2:], "EUR") == {"2023": {filed.REINSURANCE: "-5", filed.ASSETS: "3"}}
+
+
+def test_one_stray_start_does_not_make_an_ifrs17_year_an_old_one():
+    """One annual figure from 31 December 2022 beside the figures of the calendar year 2023."""
+    close = date(2023, 12, 31)
+    new = report(2023, flow(filed.REVENUE, 4, 2023), flow(filed.EXPENSES, 3, 2023),
+                 fact("ifrs-full:DividendsPaid", 2, close, start=date(2022, 12, 31)))
+    assert sorted(f.value for f in filed.clean([new])) == [2, 3, 4]
+
+
+def test_between_two_starts_as_frequent_the_later_one_says_when_the_year_began():
+    close = date(2023, 12, 31)
+    new = report(2023, flow(filed.REVENUE, 4, 2023),
+                 fact("ifrs-full:DividendsPaid", 2, close, start=date(2022, 12, 31)))
+    assert sorted(f.value for f in filed.clean([new])) == [2, 4]
