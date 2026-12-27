@@ -428,10 +428,11 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'el resto del grupo pesa demasiado para dar un descuento'
     ),
     'hybrid_capital_not_answered': (
-        'falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay'
+        'falta anotar el capital híbrido (deuda perpetua que las cuentas tratan como patrimonio) '
+        'que hay dentro del patrimonio, o que no lo hay'
     ),
     'hybrid_coupon_not_answered': (
-        'falta anotar el cupón de los híbridos cargado al patrimonio, o que no lo hay'
+        'falta anotar el cupón de los híbridos (deuda perpetua) cargado al patrimonio, o que no lo hay'
     ),
     'shares_outstanding_not_answered': (
         'faltan las acciones en circulación al cierre (emitidas menos autocartera)'

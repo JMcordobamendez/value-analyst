@@ -46338,8 +46338,8 @@ note = "the payout over the EPRA Earnings keeps the place"
 [[mutation]]
 task = "ffo"
 file = "src/valor/data/printed_measures.toml"
-old = "effect = true\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
-new = "effect = false\nread_by = \"metric ffo\"\nscope = \"the coupon of hybrids"
+old = "effect = true\nabsent = true\nread_by = \"metric ffo, metric per and payout\""
+new = "effect = false\nabsent = true\nread_by = \"metric ffo, metric per and payout\""
 tests = ["tests/test_printed.py"]
 note = "the coupon is recorded without saying its sign"
 
@@ -46850,8 +46850,8 @@ note = "the PDF of a subsidiary's debt is no source"
 [[mutation]]
 task = "sotp-11"
 file = "src/valor/cli.py"
-old = "*({**_measure_judgement(r), \"company\": name} for name, r in their_printed)],"
-new = "*(_measure_judgement(r) for name, r in their_printed)],"
+old = "*({**_measure_judgement(r, record_kind), \"company\": name}\n                                  for name, r in their_printed)],"
+new = "*(_measure_judgement(r, record_kind) for name, r in their_printed)],"
 tests = ["tests/test_parts_rounds.py"]
 note = "a figure of a subsidiary that does not say whose it is"
 
@@ -47384,102 +47384,6 @@ tests = ["tests/test_printed_review.py"]
 note = "the table does not say why it is not used"
 
 [[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'DASHED = re.compile(rf"(?<![^\s(€$£])-{CURRENCY}?$")'
-new = 'DASHED = re.compile(rf"(?<![^\s(€$£])-(?: ?{CURRENCY})? ?$")'
-tests = ["tests/test_printed_places.py"]
-note = "a dash that may separate subtracts in silence"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'if sign and read - {None, sign == "-"}:'
-new = 'if False:'
-tests = ["tests/test_printed_places.py"]
-note = "a typed sign goes against a certain one"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'signs.append(sign == "-" if sign else True in read)'
-new = 'signs.append(True in read)'
-tests = ["tests/test_printed_places.py"]
-note = "the typed sign is dropped"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'if found.signed_parts and p[:1] in ("+", "-") else'
-new = 'if p[:1] in ("+", "-") else'
-tests = ["tests/test_printed_places.py"]
-note = "a sign typed on a part that has none is dropped"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'if any(sign and f.place == TREASURY'
-new = 'if any(False and f.place == TREASURY'
-tests = ["tests/test_printed_places.py"]
-note = "a sign typed on a treasury part is dropped"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'if _only_negative(figure, quotes, marks):  # read as negative'
-new = 'if False:  # read as negative'
-tests = ["tests/test_printed_review.py"]
-note = "a figure read as negative is warned too"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'return any(LOOSE[0].search(folded[:start]) or'
-new = 'return any(False or'
-tests = ["tests/test_printed_review.py"]
-note = "a spaced dash is not warned"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'or LOOSE[1].match(folded, end)'
-new = 'or False'
-tests = ["tests/test_printed_review.py"]
-note = "a minus behind the figure is not warned"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'or (BRACKETED[0].search(folded[:start]) and BRACKETED[1].match(folded, end))'
-new = 'or False'
-tests = ["tests/test_printed_review.py"]
-note = "brackets with a unit are not warned"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'if not (found.signed_parts or negative or zero or effect == "absent"):'
-new = 'if not (found.signed_parts or zero or effect == "absent"):'
-tests = ["tests/test_printed_review.py"]
-note = "a figure recorded as negative is warned"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/printed.py"
-old = 'if unread and report is not None:'
-new = 'if False:'
-tests = ["tests/test_printed_review.py"]
-note = "the warning of the minus is lost"
-
-[[mutation]]
-task = "fin-7d"
-file = "src/valor/cli.py"
-old = 'warnings = [*warnings, minus]'
-new = 'pass'
-tests = ["tests/test_printed_review.py"]
-note = "the command drops the warning of the minus"
-
-[[mutation]]
 task = "fin-8"
 file = "src/valor/metrics/equity.py"
 old = 'return missing(name, INTANGIBLES_GAP)'
@@ -47712,28 +47616,180 @@ tests = ["tests/test_printed_shared.py"]
 note = "the run files a record under the group of a general company"
 
 [[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'return missing(name, INTANGIBLES_GAP)'
+task = "fin-2"
+file = "src/valor/report.py"
+old = "if kind is not None and kind_spec(kind.kind).plain and kind.set_by_hand and \"stakes\" in kind.evidence:"
+new = "if kind is not None and kind.set_by_hand and \"stakes\" in kind.evidence:"
+tests = ["tests/test_holding.py"]
+note = "a property company set by hand is said to be analysed as an ordinary one"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/esef/pipeline.py"
+old = "restates = kinds.spec(kind.kind).restates"
+new = "restates = not kinds.spec(kind.kind).plain"
+tests = ["tests/test_restated.py"]
+note = "a bank reads the restated balances of a property company"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/sharecount.py"
+old = "lets = kind_spec(kind_in(company).kind).diluted_shares"
+new = "lets = not kind_spec(kind_in(company).kind).plain"
+tests = ["tests/test_sharecount.py"]
+note = "the recorded diluted shares of a bank are a base of its cross-check"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/analysis.py"
+old = "if g.spec.rule_out is not None:\n        real_estate.rule_out(out, g.spec.rule_out)"
+new = "if not g.spec.plain:\n        real_estate.rule_out(out)"
+tests = ["tests/test_kinds.py"]
+note = "a bank is ruled out as a property company"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/analysis.py"
+old = "if g.spec.block == \"real_estate\":"
+new = "if not g.spec.plain:"
+tests = ["tests/test_kinds.py"]
+note = "a bank gets the block of a property company"
+
+[[mutation]]
+task = "fin-10"
+file = "src/valor/interrogation.py"
+old = 'return tuple(group for group, _ in kind_spec((run.get("kind") or {}).get("kind")).groups)'
+new = 'return tuple(group for group, _ in kind_spec(None).groups)'
+tests = ["tests/test_interrogation_groups.py"]
+note = "every run is asked by the groups of a general company"
+
+[[mutation]]
+task = "fin-10"
+file = "src/valor/interrogation.py"
+old = 'SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown in spec.groups}'
+new = 'SHOWN_GROUP = {group: shown for group, shown in kind_spec(None).groups}'
+tests = ["tests/test_interrogation_groups.py"]
+note = "the groups of a bank and of an insurer have no words"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/cli.py"
+old = 'record_kind = kinds.record_kind(kind.kind, kind.candidate)  # its groups'
+new = 'record_kind = "general"  # its groups'
+tests = ["tests/test_printed_shared.py"]
+note = "report-tables files the records of a bank under the groups of a general company"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/printed.py"
+old = 'g.v("dividends_paid", year).value) is not None:'
+new = 'g.opt("dividends_paid", year).value) is not None:'
+tests = ["tests/test_printed_shared.py"]
+note = "an untagged dividend is read as zero and the record is said to differ"
+
+[[mutation]]
+task = "fin-9"
+file = "src/valor/reasons.py"
+old = 'return _dividends_apart(*code.split(":")[1:]), ()'
 new = 'pass'
-tests = ["tests/test_equity.py"]
-note = "untagged intangibles count as none"
+tests = ["tests/test_printed_shared.py"]
+note = "the notice of the dividend gives no figure"
 
 [[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'if profit <= 0:'
-new = 'if profit < 0:'
-tests = ["tests/test_equity.py"]
-note = "a year with no profit left has a PER"
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'DASHED = re.compile(rf"(?<![^\s(€$£])-{CURRENCY}?$")'
+new = 'DASHED = re.compile(rf"(?<![^\s(€$£])-(?: ?{CURRENCY})? ?$")'
+tests = ["tests/test_printed_places.py"]
+note = "a dash that may separate subtracts in silence"
 
 [[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'and g.spec.dividends_from_tag:'
-new = ':'
-tests = ["tests/test_equity.py"]
-note = "a bank takes the tagged dividends"
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if sign and read - {None, sign == "-"}:'
+new = 'if False:'
+tests = ["tests/test_printed_places.py"]
+note = "a typed sign goes against a certain one"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'signs.append(sign == "-" if sign else True in read)'
+new = 'signs.append(True in read)'
+tests = ["tests/test_printed_places.py"]
+note = "the typed sign is dropped"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if found.signed_parts and p[:1] in ("+", "-") else'
+new = 'if p[:1] in ("+", "-") else'
+tests = ["tests/test_printed_places.py"]
+note = "a sign typed on a part that has none is dropped"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if any(sign and f.place == TREASURY'
+new = 'if any(False and f.place == TREASURY'
+tests = ["tests/test_printed_places.py"]
+note = "a sign typed on a treasury part is dropped"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if _only_negative(figure, quotes, marks):  # read as negative'
+new = 'if False:  # read as negative'
+tests = ["tests/test_printed_review.py"]
+note = "a figure read as negative is warned too"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'return any(LOOSE[0].search(folded[:start]) or'
+new = 'return any(False or'
+tests = ["tests/test_printed_review.py"]
+note = "a spaced dash is not warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'or LOOSE[1].match(folded, end)'
+new = 'or False'
+tests = ["tests/test_printed_review.py"]
+note = "a minus behind the figure is not warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'or (BRACKETED[0].search(folded[:start]) and BRACKETED[1].match(folded, end))'
+new = 'or False'
+tests = ["tests/test_printed_review.py"]
+note = "brackets with a unit are not warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if not (found.signed_parts or negative or zero or effect == "absent"):'
+new = 'if not (found.signed_parts or zero or effect == "absent"):'
+tests = ["tests/test_printed_review.py"]
+note = "a figure recorded as negative is warned"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/printed.py"
+old = 'if unread and report is not None:'
+new = 'if False:'
+tests = ["tests/test_printed_review.py"]
+note = "the warning of the minus is lost"
+
+[[mutation]]
+task = "fin-7d"
+file = "src/valor/cli.py"
+old = 'warnings = [*warnings, minus]'
+new = 'pass'
+tests = ["tests/test_printed_review.py"]
+note = "the command drops the warning of the minus"
 
 [[mutation]]
 task = "fin-8"
@@ -47754,98 +47810,10 @@ note = "the tagged total is not what is taken off"
 [[mutation]]
 task = "fin-8"
 file = "src/valor/metrics/equity.py"
-old = 'notes=[ONE_LINE[line] for line in untagged]'
-new = 'notes=[]'
-tests = ["tests/test_equity.py"]
-note = "an untagged intangible is a silent zero"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'if coupon.value is not None and coupon.value < 0:'
-new = 'if False:'
-tests = ["tests/test_equity.py"]
-note = "a negative coupon is added to the profit"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/esef/pipeline.py"
-old = 'if kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).intangibles_total else {})'
-new = 'if False else {})'
-tests = ["tests/test_equity.py"]
-note = "the total of the intangibles is not kept"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
 old = 'if parts - whole > 3 * tolerance(parts, whole):'
 new = 'if parts > whole:'
 tests = ["tests/test_equity.py"]
 note = "a difference of rounding is a conflict"
-
-[[mutation]]
-task = "fin-8"
-file = "src/valor/metrics/equity.py"
-old = 'return replace(value, notes=(*value.notes, ONLY_DIVIDENDS))'
-new = 'return value'
-tests = ["tests/test_equity.py"]
-note = "a payout with no repurchase record does not say it is of dividends only"
-
-[[mutation]]
-task = "fin-11"
-file = "src/valor/breaks.py"
-old = 'if latest_year >= b.adopted_year and'
-new = 'if latest_year >= b.first_fiscal_year and'
-tests = ["tests/test_breaks.py"]
-note = "a series all on the old standard is cut before the first new report"
-
-[[mutation]]
-task = "fin-11"
-file = "src/valor/calc.py"
-old = 'if any(e["id"] != PERIMETER for e in cuts):'
-new = 'if False:'
-tests = ["tests/test_breaks.py"]
-note = "the return of an insurer is kept over a change of standard"
-
-[[mutation]]
-task = "fin-11"
-file = "src/valor/calc.py"
-old = '(e.get("every_total") and touched - PER_SHARE_LINES)'
-new = 'e.get("every_total")'
-tests = ["tests/test_breaks.py"]
-note = "a merger cuts the figures per share too"
-
-[[mutation]]
-task = "fin-11"
-file = "src/valor/breaks.py"
-old = '(b.condition is None or b.condition in conditions)'
-new = 'True'
-tests = ["tests/test_breaks.py"]
-note = "IFRS 17 cuts a bank with no insurer inside"
-
-[[mutation]]
-task = "fin-11"
-file = "src/valor/calc.py"
-old = 'set(lines) & set(e["lines"]) or e in cuts)]'
-new = 'set(lines) & set(e["lines"]))]'
-tests = ["tests/test_breaks.py"]
-note = "a mean kept over a merger is not flagged"
-
-[[mutation]]
-task = "fin-10"
-file = "src/valor/interrogation.py"
-old = 'return tuple(group for group, _ in kind_spec((run.get("kind") or {}).get("kind")).groups)'
-new = 'return tuple(group for group, _ in kind_spec(None).groups)'
-tests = ["tests/test_interrogation_groups.py"]
-note = "every run is asked by the groups of a general company"
-
-[[mutation]]
-task = "fin-10"
-file = "src/valor/interrogation.py"
-old = 'SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown in spec.groups}'
-new = 'SHOWN_GROUP = {group: shown for group, shown in kind_spec(None).groups}'
-tests = ["tests/test_interrogation_groups.py"]
-note = "the groups of a bank and of an insurer have no words"
 
 [[mutation]]
 task = "fin-12"
