@@ -420,6 +420,8 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
     """The ``real_estate`` block of ``valor metrics``: the yearly series and, for the last year, what needs
     today's price, the kind, the restated balances and the results and cash that the fixed sentences of the
     report name."""
+    from valor.metrics import ffo  # it reads the helpers of this module: imported here, not at the top
+
     last = shown[-1]
     evidence, cash, liquid = g.kind.evidence, g.v(blocks.CASH, last), blocks.liquid(g, last)
     discount = price_discount(g, last, m)
@@ -434,7 +436,8 @@ def block(g: Grid, shown: list[int], m: mk.Market) -> dict[str, Any]:
             "liquid_investments": liquid.value is not None and liquid.value != cash.value,
             "series": {name: {str(y): fn(g, y).as_dict() for y in shown} for name, fn in SERIES.items()},
             "market": {"price_nav": price_nav(g, last, m).as_dict(),
-                       "operating_yield": operating_yield(g, last, m).as_dict()}}
+                       "operating_yield": operating_yield(g, last, m).as_dict()},
+            "ffo": ffo.block(g, shown, m)}
 
 
 def recorded_figures(g: Grid, printed: Mapping[str, Mapping[str, Any]],
