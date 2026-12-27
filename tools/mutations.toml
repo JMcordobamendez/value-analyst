@@ -48175,8 +48175,8 @@ note = "a value in another currency is not looked at"
 [[mutation]]
 task = "sotp-final"
 file = "src/valor/stakes.py"
-old = "if value != 0 or concept in WHOLE_LINES:"
-new = "if value != 0:"
+old = "if value != 0 or zeros or concept in WHOLE_LINES:"
+new = "if value != 0 or zeros:"
 tests = ["tests/test_parts_group.py"]
 note = "a declared zero is read as nothing said"
 
