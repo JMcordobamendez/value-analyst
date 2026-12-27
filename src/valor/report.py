@@ -1865,8 +1865,8 @@ BANK_BY_YEAR = (("bad_loan_base", "Base de la morosidad", BASE_NAMES),
                 ("coverage_base", "Base de la cobertura", BASE_NAMES),
                 ("cet1_rules", "Reglas del CET1", RULES_NAMES),
                 ("lcr_average", "Tipo de LCR", AVERAGE_NAMES))
-BANK_ROE = ("La rentabilidad sobre fondos propios de la tabla «Rentabilidad» es antes del cupón de los AT1 y "
-            "con los AT1 dentro del patrimonio.")
+BANK_ROE = ("El ROE de la tabla «Rentabilidad» es antes del cupón de los AT1 y con los AT1 dentro del "
+            "patrimonio.")
 BANK_RULED_WHY = (
     "En un banco no se calculan, porque no significan nada: el FCF, su rentabilidad y los devengos "
     "(prestar y captar depósitos son la caja de explotación); el valor de empresa y sus múltiplos, la "
