@@ -46590,3 +46590,51 @@ old = '+ KIND_UNDO.format(one=ONE_OF_ES[kind]))'
 new = ')'
 tests = ["tests/test_kind_pending.py", "tests/test_kind_cli.py"]
 note = "a company named a bank by mistake is not told how to undo it"
+
+[[mutation]]
+task = "fin-4g"
+file = "src/valor/cli.py"
+old = "    _named_since(args.db_path, run)\n    text = _read_text(note, \"the note\")"
+new = "    text = _read_text(note, \"the note\")"
+tests = ["tests/test_kind_delivery.py"]
+note = "a note is rendered with the figures of a company named a bank since"
+
+[[mutation]]
+task = "fin-4g"
+file = "src/valor/cli.py"
+old = "    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run)"
+new = "    result = check_delivery(note, text, run_path, run)"
+tests = ["tests/test_kind_delivery.py"]
+note = "check-delivery says nothing of a company named a bank since"
+
+[[mutation]]
+task = "fin-4g"
+file = "src/valor/cli.py"
+old = "    _named_since(args.db_path, run)\n    _checked(run_path, text)"
+new = "    _checked(run_path, text)"
+tests = ["tests/test_kind_delivery.py"]
+note = "a PDF is printed with the figures of a company named a bank since"
+
+[[mutation]]
+task = "fin-4g"
+file = "src/valor/cli.py"
+old = '''refs = [run.get("company_id"), *(run.get("params") or {}).get("peers", ()),'''
+new = '''refs = [run.get("company_id"),'''
+tests = ["tests/test_kind_delivery.py"]
+note = "a peer named a bank since keeps its column"
+
+[[mutation]]
+task = "fin-4g"
+file = "src/valor/cli.py"
+old = '''*(part.get("from_company") for part in (run.get("judgements") or {}).get("group_parts", ()))]'''
+new = ''']'''
+tests = ["tests/test_kind_delivery.py"]
+note = "a subsidiary named a bank since stays in the sum"
+
+[[mutation]]
+task = "fin-4g"
+file = "src/valor/cli.py"
+old = "company, *(_stored(ctx.store, ref) for ref in args.peers), *subsidiaries)"
+new = "company,)"
+tests = ["tests/test_kind_delivery.py"]
+note = "a new run with a candidate peer or subsidiary is never delivered"

@@ -34,7 +34,7 @@ from valor.chart import Chart, ChartError, load_chart, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.citations import SourceProblem, load_text, sources_of
 from valor.compare import Entry, compare
-from valor.config import Config, ConfigError, load_config, require_user_agent
+from valor.config import Config, ConfigError, db_path_of, load_config, require_user_agent
 from valor.delivery import FORMAT as DELIVERY_FORMAT
 from valor.delivery import check_delivery
 from valor.documents import fold_spaces
@@ -1922,6 +1922,9 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                     *({**_measure_judgement(r), "company": name} for name, r in theirs
                       if (name, r) not in their_printed)],
                 removed_group_parts=[_part_judgement(r, lender) for r in gone_parts],
+                financial=sorted({found.company_id for found in (
+                    company, *(_stored(ctx.store, ref) for ref in args.peers), *subsidiaries)
+                    if found is not None and _financial(found)}),
                 removed_share_counts=[
                     {"id": c.id, "cross_check": c.reference}
                     for c in share_counts_for(ctx.store, company.company_id, include_removed=True)
@@ -2049,6 +2052,7 @@ def cmd_render_note(config: Config | None, args: argparse.Namespace) -> None:
     every anchor refreshed from the run and every ``{{valor-table:...}}`` the table of the run.
     All or nothing: if one reference cannot be resolved the note is not touched."""
     note, run = Path(args.note), load_run(Path(args.run))
+    _named_since(args.db_path, run)
     text = _read_text(note, "the note")
     try:
         rendered = render_note(text, run)
@@ -2120,6 +2124,36 @@ def cmd_name_source(config: Config | None, args: argparse.Namespace) -> None:
         write_json(run_path, {**run, "source_names": names})
     _emit({"ok": True, "id": args.source, "name": args.name, "run": str(run_path),
            "next": "the run changed: check-note, render-pdf and check-pdf again"})
+
+
+def _stored(store: Store, ref: str) -> Company | None:
+    """The stored company of a ref, or ``None``: a peer of a run may never have been fetched."""
+    try:
+        return store.company(ref)
+    except AmbiguousCompany:
+        return None
+
+
+def _named_since(db_path: Path, run: Mapping[str, Any]) -> None:
+    """Refuse a run with figures of a company that was named a bank or an insurer after it was made: they
+    were computed as an ordinary company's. The companies of a run are its own, its peers and the
+    subsidiaries of its parts."""
+    if not db_path.exists():
+        return
+    refs = [run.get("company_id"), *(run.get("params") or {}).get("peers", ()),
+            *(part.get("from_company") for part in (run.get("judgements") or {}).get("group_parts", ()))]
+    store = Store(db_path, read_only=True)
+    try:
+        for ref in filter(None, refs):
+            found = _stored(store, ref)
+            if found is not None and (kind := _financial(found)) and found.company_id not in run.get(
+                    "financial", ()):
+                raise CliError(kinds.spec(kind).pending_code, (
+                    f"this run was made before {found.name} was named a bank or an insurer: its figures "
+                    "were computed as an ordinary company's and are not delivered. Run valor report-tables "
+                    "again"))
+    finally:
+        store.close()
 
 
 def _checked(run_path: Path, text: str) -> None:
@@ -2201,6 +2235,7 @@ def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
     # that is refused, and the verdict never outlives the PDF it judged.
     target.unlink(missing_ok=True)
     verdict.unlink(missing_ok=True)
+    _named_since(args.db_path, run)
     _checked(run_path, text)
     try:
         pdf = render_pdf(text, run)
@@ -2444,6 +2479,7 @@ def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
     note, run_path = Path(args.note), Path(args.run)
     text = _read_text(note, "the note")
     run = _known_template(load_run(run_path))
+    _named_since(args.db_path, run)
     result = check_delivery(note, text, run_path, run)
     if not result.ok:
         raise CliError("not_deliverable", f"{len(result.findings)} thing(s) missing before delivery; the "
@@ -2933,6 +2969,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         copied = (_copy_config(args.audit_copy, online=args.func is cmd_snapshot)
                   if args.audit_copy is not None else None)
         if getattr(args, "no_config", False):  # only files: not even the configuration is read
+            # the delivery commands ask the store what each company of the run is (``_named_since``)
+            args.db_path = copied.db_path if copied else db_path_of(env)
             args.func(None, args)
             return EXIT_OK
         config = copied or load_config(env)
