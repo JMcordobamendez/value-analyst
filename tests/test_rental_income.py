@@ -123,8 +123,32 @@ def test_the_mapping_of_a_company_with_rents_adds_one_last_candidate():
     found = with_rents(mapping).for_line("revenue")
     assert found[:-1] == mapping.for_line("revenue") and found[-1].concept == RENTS
     assert found[-1].rank > found[-2].rank
-    assert found[-1].unless_tagged[0] == SALES and len(found[-1].unless_tagged) == 3
+    assert {c.removeprefix("ifrs-full:") for c in found[-1].unless_tagged} == OTHER_SALES
     assert with_rents(mapping).for_line("ebit") == mapping.for_line("ebit")
+
+
+def series_of(values):
+    def series(_, y):
+        return values[y]
+
+    series.lines = ("revenue",)
+    return series
+
+
+@pytest.mark.parametrize("middle", [{2022: 400}, {2023: 400}, {2024: 400}])
+def test_a_cagr_between_rents_with_a_year_of_sales_between_is_a_gap(tmp_path, middle):
+    values = {y: Val("revenue", Decimal(middle.get(y, 100)), Status.OFFICIAL,
+                     notes=() if y in middle else (NOTE,)) for y in range(2021, 2026)}
+    g = SimpleNamespace(crossed=lambda *_: None)
+    found = growth.cagr(g, 2025, 4, series_of(values), "revenue")
+    assert (found.value, found.reason) == (None, ACROSS)
+
+
+def test_a_year_between_with_no_figure_does_not_stop_the_cagr_of_the_rents():
+    values = {y: Val("revenue", Decimal(100), Status.OFFICIAL, notes=(NOTE,)) for y in (2023, 2025)}
+    values[2024] = Val("revenue", None, Status.MISSING, reason=APART)
+    g = SimpleNamespace(crossed=lambda *_: None)
+    assert growth.cagr(g, 2025, 2, series_of(values), "revenue").value == 0
 
 
 def test_a_growth_between_rents_and_revenue_is_a_gap(tmp_path):
@@ -200,6 +224,40 @@ def test_the_gross_margin_of_twelve_months_of_rents_is_a_gap():
 def test_services_and_works_beside_the_rents_leave_a_gap(tmp_path, concept):
     found = revenue_of(company(tmp_path, rents={2025: 20}, more={concept: {2025: 80}}))
     assert (found[2025].value, found[2025].reason) == (None, APART)
+
+
+# every element of the IFRS taxonomy (2023 to 2025) that says sales of another kind than the rents
+OTHER_SALES = {
+    "OtherRevenue", "RevenueFromConstructionContracts", "RevenueFromHotelOperations",
+    "RevenueFromRoomOccupancyServices", "RevenueFromRoyalties",
+    *(f"RevenueFromSaleOf{what}" for what in (
+        "Goods", "GoodsRelatedPartyTransactions", "AgriculturalProduce", "AlcoholAndAlcoholicDrinks",
+        "Books", "Copper", "CrudeOil", "Electricity", "FoodAndBeverage",
+        "Gold", "NaturalGas", "OilAndGasProducts",
+        "PetroleumAndPetrochemicalProducts", "Publications", "Silver", "Sugar",
+        "TelecommunicationEquipment")),
+    *(f"RevenueFromRenderingOf{what}" for what in (
+        "Services", "ServicesRelatedPartyTransactions", "AdvertisingServices",
+        "CargoAndMailTransportServices", "DataServices", "GamingServices",
+        "InformationTechnologyConsultingServices",
+        "InformationTechnologyMaintenanceAndSupportServices", "InformationTechnologyServices",
+        "InterconnectionServices", "InternetAndDataServices", "InternetServices", "LandLineTelephoneServices",
+        "MobileTelephoneServices", "OtherTelecommunicationServices", "PassengerTransportServices",
+        "PrintingServices", "TelecommunicationServices", "TelephoneServices", "TransportServices")),
+}
+
+
+@pytest.mark.parametrize("concept", sorted(OTHER_SALES))
+def test_any_other_sales_beside_the_rents_leave_a_gap_however_small(tmp_path, concept):
+    found = revenue_of(company(tmp_path, rents={2025: 100}, more={f"ifrs-full:{concept}": {2025: 1}}))
+    assert (found[2025].value, found[2025].reason) == (None, APART)
+
+
+@pytest.mark.parametrize("concept", ["RevenueFromContractsWithCustomers", "RevenueFromInterest",
+                                     "RevenueFromDividends", "RevenueFromGovernmentGrants"])
+def test_what_is_no_sale_of_another_kind_is_no_gate(tmp_path, concept):
+    found = with_rents(load_ifrs()[1]).for_line("revenue")[-1]
+    assert f"ifrs-full:{concept}" not in found.unless_tagged
 
 
 def test_sales_of_an_earlier_report_are_not_lost_by_a_comparative_of_rents_alone(tmp_path):

@@ -197,10 +197,10 @@ FAMILIES: tuple[Family, ...] = (
          "por alquiler y otra la cifra de ventas del informe"),
     _gap("ltm_basis_differs:", "los doce meses no salen en la misma base"),
     _gap("rents_and_sales_apart",
-         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios u obras): la "
-         "cifra de ventas es su suma y hay que leerla en su informe",
-         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios u obras): la "
-         "cifra de ventas es su suma y hay que leerla en su informe"),
+         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios, obras u "
+         "otras): la cifra de ventas es su suma y hay que leerla en su informe",
+         "la empresa etiqueta por separado los alquileres y otras ventas (bienes, servicios, obras u "
+         "otras): la cifra de ventas es su suma y hay que leerla en su informe"),
     _gap("rents_beside_revenue",
          "compararía los alquileres de un año con la cifra de ventas de otro: la empresa cambia de etiqueta",
          "compararía los alquileres de un año con la cifra de ventas de otro"),

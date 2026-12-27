@@ -49087,7 +49087,7 @@ note = "sales of any report take the rents out"
 [[mutation]]
 task = "rents"
 file = "src/valor/data/mapping_ifrs.toml"
-old = "\"RevenueFromRenderingOfServices\",\n                 "
+old = "    \"RevenueFromRenderingOfServices\",\n"
 new = ""
 tests = ["tests/test_rental_income.py"]
 note = "services beside the rents"
@@ -49095,8 +49095,8 @@ note = "services beside the rents"
 [[mutation]]
 task = "rents"
 file = "src/valor/data/mapping_ifrs.toml"
-old = ",\n                 \"RevenueFromConstructionContracts\""
-new = ""
+old = "\"RevenueFromConstructionContracts\""
+new = "\"NoSuchElement\""
 tests = ["tests/test_rental_income.py"]
 note = "works beside the rents"
 
@@ -49155,3 +49155,43 @@ old = "for code in (*DEBT_NOTES, RENTS_NOTE):"
 new = "for code in DEBT_NOTES:"
 tests = ["tests/test_rental_income.py"]
 note = "the rents are said beside the figure"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"RevenueFromHotelOperations\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "hotel sales beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"OtherRevenue\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "other revenue beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/data/mapping_ifrs.toml"
+old = "\"RevenueFromSaleOfFoodAndBeverage\""
+new = "\"NoSuchElement\""
+tests = ["tests/test_rental_income.py"]
+note = "food and drink beside the rents"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "first, *between, last)"
+new = "first, last)"
+tests = ["tests/test_rental_income.py"]
+note = "a year of sales between the ends of a CAGR of rents is not seen"
+
+[[mutation]]
+task = "rents"
+file = "src/valor/metrics/growth.py"
+old = "if (v := series(g, t)).value is not None]"
+new = "if (v := series(g, t)) is not None]"
+tests = ["tests/test_rental_income.py"]
+note = "a year with no figure between stops the CAGR of the rents"
