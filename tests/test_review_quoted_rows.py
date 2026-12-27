@@ -57,6 +57,8 @@ def draw(path, rows):
 HEADED = [("Concept", "Note", "2025", "2024"), ("Rental income", None, "396", "377")]
 PROPERTY = "Investment property"
 rows_table = []
+BRUTAS_ROW = ("Rentas brutas", "396", "377")
+HEAD_ROW = ("Concepto", "2025", "2024")
 
 # ---- 1. the number of a note is no figure --------------------------------------------------------------
 
@@ -87,7 +89,7 @@ rows_table += [
           id="per-share-on-a-page-with-notes"),
     case([("Concept", "2025", "2024"), ("Earnings per share", "4.10", "3.90")], "Earnings per share 4.10",
          ACCEPTED, id="per-share"),
-    limit([*HEADED, (PROPERTY, "101", "950.3", "890.1")], f"{PROPERTY} 101", REFUSED, id="note-whole-101"),
+    case([*HEADED, (PROPERTY, "101", "950.3", "890.1")], f"{PROPERTY} 101", REFUSED, id="note-whole-101"),
 ]
 
 # ---- 2. good rows --------------------------------------------------------------------------------------
@@ -100,11 +102,17 @@ rows_table += [
          id="under-a-small-figure"),
     limit(["2025", "Other income 45", "Rental income 396"], QUOTE, ACCEPTED, id="under-a-small-figure-line"),
     limit([HEADED[0], ("Of which:",), INCOME], QUOTE, ACCEPTED, id="first-under-a-subheading"),
-    case([*HEADED[:1], INCOME, ("(Losses) on disposals", None, "(45)", "38")], QUOTE, ACCEPTED,
+    limit([*HEADED[:1], INCOME, ("(Losses) on disposals", None, "(45)", "38")], QUOTE, ACCEPTED,
+         id="noted-over-a-bracket-label-small"),
+    limit([*HEADED[:1], INCOME, ("(Losses) on disposals", None, "(450)", "380")], QUOTE, ACCEPTED,
+         id="noted-over-a-bracket-label-large"),
+    limit([*HEADED[:1], INCOME, ("(Losses) on disposals", None, "–", "–")], QUOTE, ACCEPTED,
+         id="noted-over-a-bracket-label-dashes"),
+    case([HEAD_ROW, BRUTAS_ROW, ("(Losses) on disposals", "(45)", "38")], "Rentas brutas 396", ACCEPTED,
          id="over-a-bracket-label-small"),
-    case([*HEADED[:1], INCOME, ("(Losses) on disposals", None, "(450)", "380")], QUOTE, ACCEPTED,
+    case([HEAD_ROW, BRUTAS_ROW, ("(Losses) on disposals", "(450)", "380")], "Rentas brutas 396", ACCEPTED,
          id="over-a-bracket-label-large"),
-    case([*HEADED[:1], INCOME, ("(Losses) on disposals", None, "–", "–")], QUOTE, ACCEPTED,
+    case([HEAD_ROW, BRUTAS_ROW, ("(Losses) on disposals", "–", "–")], "Rentas brutas 396", ACCEPTED,
          id="over-a-bracket-label-dashes"),
     limit([*HEADED[:1], INCOME, ("of which: Spain", None, "200", "190")], QUOTE, ACCEPTED,
           id="over-a-small-letter-row"),
@@ -143,18 +151,18 @@ rows_table += [case([HEAD, BRUTAS, (line,)], "Rentas brutas 396", REFUSED, id=f"
 rows_table += [
     case([HEAD, ("Rentas brutas",), ("396",), ("377",), ("se excluye Francia.",)], "Rentas brutas 396",
          REFUSED, id="below-after-cells"),
-    limit([HEAD, BRUTAS, ("Se excluye el ingreso de Francia.",)], "Rentas brutas 396", REFUSED,
+    case([HEAD, BRUTAS, ("Se excluye el ingreso de Francia.",)], "Rentas brutas 396", REFUSED,
           id="below-capital"),
-    limit([HEAD, BRUTAS, ("1) excluding France",)], "Rentas brutas 396", REFUSED, id="below-numbered"),
+    case([HEAD, BRUTAS, ("1) excluding France",)], "Rentas brutas 396", REFUSED, id="below-numbered"),
 ]
 ABOVE = ["Se excluye de la cifra siguiente:", "The following excludes France in 2025 and 2024:",
          "Excluding disposals of 950 million in 2024"]
 rows_table += [case([HEAD, OTHERS, (line,), BRUTAS], "Rentas brutas 396", REFUSED, id=f"above{number}")
                for number, line in enumerate(ABOVE)]
 rows_table += [
-    limit([HEAD, OTHERS, ("Se excluyen de la cifra siguiente los 1.200",), BRUTAS], "Rentas brutas 396",
+    case([HEAD, OTHERS, ("Se excluyen de la cifra siguiente los 1.200",), BRUTAS], "Rentas brutas 396",
           REFUSED, id="above-ends-in-a-figure"),
-    limit([HEAD, OTHERS, ("No se incluye, por un importe de 12,5%",), BRUTAS], "Rentas brutas 396", REFUSED,
+    case([HEAD, OTHERS, ("No se incluye, por un importe de 12,5%",), BRUTAS], "Rentas brutas 396", REFUSED,
           id="above-ends-in-a-percentage"),
 ]
 
@@ -188,7 +196,8 @@ for language, statement in STATEMENTS.items():
         # limits: the first row under a heading in words, and a figure of two digits in a short quotation
         under_heading = len(statement[number - 1]) == 1
         short = language == "en" and row[2] == "(12)"
-        mark = limit if under_heading or short else case
+        noted = row[2] == "812"  # a short whole figure before others, on a page with a column of notes
+        mark = limit if under_heading or short or noted else case
         for layout, laid in (("cells", cells), ("line", one_line)):
             rows_table.append(mark(laid(*statement), quote, ACCEPTED,
                                    id=f"statement-{language}-{layout}-{number}"))
@@ -236,7 +245,7 @@ BESIDE = (("unit-and-year", "€m 2025", None), ("unit-and-year-es", "Millones d
 for name, above, below in BESIDE:
     laid = [(above,) if above else HEAD, ("Rental income", "396")]
     rows_table.append(limit(laid + ([(below,)] if below else []), "Rental income 396", ACCEPTED, id=name))
-rows_table.append(limit([HEAD, ("Rentas brutas", None, "377")], "Rentas brutas 377", REFUSED,
+rows_table.append(case([HEAD, ("Rentas brutas", None, "377")], "Rentas brutas 377", REFUSED,
                         id="empty-cell-of-the-year"))
 
 
@@ -254,6 +263,27 @@ rows_table += [
     case([HEAD, BRUTAS, ("(Losses) on disposals (450) (380)",)], "Rentas brutas 396", ACCEPTED,
          id="over-a-row-that-opens-and-closes-with-brackets"),
 ]
+
+
+# ---- in doubt, as before: a longer quotation or a look at the page --------------------------------------
+
+LONG = "Rentas brutas de la cartera de oficinas"  # words enough to be quoted with no rule for rows
+rows_table += [
+    case([NOTES[::2], OTHERS, ("Rentas brutas", None, "377")], "Rentas brutas 377", REFUSED,
+         id="empty-cell-under-one-year-heading"),
+    case([("Concept",), OTHERS, ("Gastos", "500", "450"), ("Rentas brutas", None, "377")],
+         "Rentas brutas 377", REFUSED, id="empty-cell-with-no-years"),
+    case([NOTES, ("Rentas brutas", "5", "377")], "Rentas brutas 5 377", REFUSED, id="empty-cell-after-note"),
+    case([HEAD, OTHERS, (LONG, None, "377")], f"{LONG} 377", REFUSED, id="empty-cell-long-quotation"),
+    case([HEAD, OTHERS, (LONG, "396", "377")], f"{LONG} 396", ACCEPTED, id="full-row-long-quotation"),
+    case([HEAD, ("Rentas brutas (1)", "396", "377"), ("(1) Cifra reexpresada",)], "Rentas brutas (1) 396",
+         REFUSED, id="footnote-of-the-mark-of-the-row"),
+    case([HEAD, ("Rentas brutas*", "396", "377"), ("* Restated",)], "Rentas brutas* 396", REFUSED,
+         id="footnote-of-the-star-of-the-row"),
+]
+for number, line in enumerate(["Excluye el ingreso de Francia", "Net of disposals in France",
+                               "Salvo la cartera francesa", "Sin incluir Francia", "Except in France"]):
+    rows_table.append(case([HEAD, BRUTAS, (line,)], "Rentas brutas 396", REFUSED, id=f"exclusion{number}"))
 
 
 @pytest.mark.parametrize("rows, quote, verdict", rows_table)

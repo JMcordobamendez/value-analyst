@@ -843,14 +843,14 @@ Net debt (€ thousand) 548 123,5
 Net result -548 123
 Net loss (548 123)
 Equity €548 123
-Provisions (1 250 000)
+Provisions (1 250 000) (950)
 Growth rate 100 000%
 Financial debt 4.1 4,700 4,800
 Other loans 120 4,700 4,800
 Bank debt 4.2 4 700 4 800
 Cash and deposits (250) 300
 Margin 12,5 13,1
-iPhone 201,183
+iPhone 201,183 190,000
 Deferred taxes 1 45,5
 EUR 500
 The company does not expect before 2027
@@ -944,12 +944,12 @@ def test_a_row_beside_a_sentence_is_quoted_only_with_its_line(tmp_path, body, qu
 
 
 @pytest.mark.parametrize("body", [
-    "Debt 2025 2024\nGross income 548",                              # a heading of years
-    "31.12.2025 31.12.2024\nGross income 548",
+    "Debt 2025 2024\nGross income 548 (750)",                              # a heading of years
+    "31.12.2025 31.12.2024\nGross income 548 (750)",
     "Net debt 1.500\nGross income 548",                             # a row of one column
     "Occupancy 95%\nGross income 548",
     "Other items -\nGross income 548",
-    "Net debt 12 9\nGross income 548",
+    "Net debt 12 9\nGross income 548 (750)",
     "Total\n100.000\nGross income\n548",                            # each cell on its own line
     "Sales 100\nGross income 548\n(-) Staff costs 300",             # a row that opens with a bracket
     "Sales 100\nGross income 548\n(-) Staff costs\n300\n200",
