@@ -775,3 +775,11 @@ Son la observación de entonces; lo que el Plan 9 resolvió de esto o dejó abie
 - **El último periodo no recibe los cortes por cambio de norma.** Qué: la rejilla de `latest.py` (línea 519, la de los
   intermedios) se crea sin los informes, las condiciones ni la norma que sí reciben el análisis anual y Graham
   (`breaks.grid_inputs`). Importa con la NIIF 18 en 2027. Coste hasta entonces: ninguno conocido.
+
+### Revisión final de la base de financieras (2026-12-27)
+
+- **Una empresa solo de PDF con una aseguradora dentro y sin `insurance_liabilities` registrado se compara a través
+  de la NIIF 17 sin decir nada.** Qué: el corte de la NIIF 17 para quien tiene una aseguradora dentro se decide por
+  los pasivos por seguros etiquetados o registrados; un PDF no etiqueta, y sin el registro no hay cifra que mirar.
+  Coste: crecimientos y medias de 2022 sobre bases distintas, sin aviso.
+

@@ -526,6 +526,11 @@ def _number(figure: str, definition: MeasureDef) -> Decimal:
     if not (figure.isascii() and FIGURE.fullmatch(figure)):
         raise _usage(f"{figure!r} is digits with at most a decimal point (548, 1.2)"
                      f"{_sign_hint(definition)}")
+    return typed_value(figure)
+
+
+def typed_value(figure: str) -> Decimal:
+    """The number of a figure as it was typed and is kept: its commas mark thousands."""
     return Decimal(figure.replace(",", ""))
 
 

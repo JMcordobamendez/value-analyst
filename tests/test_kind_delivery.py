@@ -3,10 +3,15 @@ company's: none of them is delivered."""
 
 from __future__ import annotations
 
+import json
+import sqlite3
+
 import pytest
 from test_parts_acceptance import CASH, PSG, parts_of_prosegur, run
 from test_parts_acceptance import world as world  # a fixture
 from test_parts_financial import name_it, refused, undo_told
+
+from valor.cli import main
 
 NOTE = "# Nota\n\n{{valor-table:sources}}\n"
 DELIVERS = ("render-note", "check-delivery", "render-pdf")
@@ -74,3 +79,28 @@ def test_a_run_with_a_subsidiary_named_since_delivers_nothing_and_a_new_one_does
     note, path = made(capsys, root)  # the sum is a gap
     run(capsys, root, "render-note", note, path)
 
+
+
+def schema(root, version):
+    db = sqlite3.connect(root / "valor.sqlite")
+    db.execute(f"PRAGMA user_version = {version}")
+    db.commit()
+    db.close()
+
+
+def test_a_store_of_before_the_banks_does_not_block_a_delivery(capsys, world):
+    root, _ = world
+    note, path = made(capsys, root)
+    run(capsys, root, "render-note", note, path)
+    schema(root, 11)
+    run(capsys, root, "render-note", note, path)
+    out = main(["check-delivery", note, path], env={"VALOR_DATA_DIR": str(root), "VALOR_OFFLINE": "1"})
+    assert json.loads(capsys.readouterr().out).get("error") != "store", out
+
+
+@pytest.mark.parametrize("version", [12, 99])
+def test_a_store_that_may_hold_a_bank_and_cannot_be_read_still_blocks(capsys, world, version):
+    root, _ = world
+    note, path = made(capsys, root)
+    schema(root, version)
+    assert refused(capsys, root, "render-note", note, path)["error"] == "store"

@@ -74,7 +74,28 @@ The `limite.financiera_cautiva` of the note says the same: `none` goes with `no_
   «US$», «$», «£», «CHF», «US dollars», «dólares», «pounds sterling») is refused
   (`group_part_price_currency`). So is one with no currency of its own beside it in a quotation that names
   several.
-
+- Quote the figure with its own currency beside it. When it is not clear which currency a figure is in, the
+  record is refused: an amount in the wrong currency is worse than one more quotation. A mark beside another
+  figure is that figure's: «20.00 (USD 23.40)» is not 20.00 dollars, and «20.00, equivalent to EUR 17.10» is
+  not 20.00 euros. A date, a year, the «000» of a unit and the 1 of «in USD 1» are no other figure.
+- «pesos», «Ps.», «reales» and «kr» (also «Tkr», «Mkr»; «MSEK» is clear) do not say which currency they are of, so
+  they do not pass as euros: give `--currency` with one they can be (MXN, ARS, CLP, COP, PHP, UYU, DOP, CUP
+  or BOB; BRL; SEK, NOK, DKK or ISK) after reading in the report which it is. «pesos» and «reales» count
+  only beside a figure or after «en», «in», «millones de», «miles de»; a weight («peso en cartera 35 %») is
+  none.
+- A currency word inside the name of the part or of the company is no currency («Sterling Capital»,
+  «Franco-Nevada»). Do not give `--currency` because of one. One word of a name that is also a currency is
+  read as the currency when it is a code («SEK»), is in brackets, follows «in», «en», «of» or «de», or is
+  beside the figure: then quote a passage that does not leave it so.
+- Limits, read the page for them: a currency named only in a passage that is not quoted is not seen; nor is
+  one this list does not read («rand», «won», «forint», «lira», «soles», «baht», «dirhams», «shekels», «zł»,
+  «Ft», «Kč», «Rp»; a code in small letters or with one capital other than the common ones), nor a conversion
+  told in other words than «equivalent to», «equivalente a», «equal to», «corresponding to», «representing»,
+  «or», «approximately», brackets or «/». A figure followed by «million», «billion», «m» or «millones» is
+  taken for a total, not for the price converted. A figure from 1900 to 2099 written with no separator reads
+  as a year, not as another amount: a mark beside it («a fee of USD 2000») is not seen as that figure's. A part
+  called by a currency word («Sterling») is read as its name when the word is not said as the currency: quote
+  the price with the code or the symbol.
 ## 5. Each part
 
 One command per part, with `--method market|appraised|stated|book` and
@@ -182,8 +203,10 @@ The answer of `valor group-part` when it refuses, and what to do:
 - `page_figure_not_quoted`, `page_quote_not_on_page`: copy the passage again from that page.
   `page_no_text_layer`: the page is a scan; leave the part out.
 - `group_part_date_not_close`: see section 4. The same rule holds for a value.
-- `group_part_price_currency`: the price or the value is quoted in another currency than the record's. Give
-  the `--currency` of that figure. The table converts it at the rate of the close.
+- `group_part_price_currency`: the quotation does not show that the price or the value is in the record's
+  currency. First quote the figure with its own currency beside it, without another figure's. Only if the
+  report prints it in another currency, give that `--currency`; the table converts it at the rate of the
+  close.
 - `group_part_figures_disagree`: two printed figures do not agree. Read them again.
 - `group_part_shares_against_stake`: the shares over the shares issued are not the stake. One of the three
   is of another part.
