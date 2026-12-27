@@ -346,10 +346,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "basis_events": [*detect_basis_events(raw, result.labels, facts, "ifrs-full"), *changes],
             "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
-            **({"bank": banktags.tagged(
+            **(dict(zip(("bank", "bank_reports"), banktags.tagged(
                 [r.facts for r in reports_read], result.currency,
                 {(c.row.filing_id, d["concept"], d["start"], d["end"])
-                 for c in chosen.values() for d in c.disagreements})} if bank_tags else {}),
+                 for c in chosen.values() for d in c.disagreements}), strict=True)) if bank_tags else {}),
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",

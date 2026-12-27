@@ -47218,8 +47218,8 @@ note = "a company named a bank by mistake is not told how to undo it"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'found[key] = str(values.pop()) if len(values) == 1 else CONFLICT'
-new = 'found[key] = str(max(values))'
+old = 'return str(finest) if all(same_value(v, finest) for v in numbers) else CONFLICT'
+new = 'return str(finest)'
 tests = ["tests/test_bank_tags.py"]
 note = "two figures of one tag count as none"
 
@@ -47234,8 +47234,8 @@ note = "only the currency of the report"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'values = by_end[max(by_end)]'
-new = 'values = by_end[min(by_end)]'
+old = 'end = max(by_end)'
+new = 'end = min(by_end)'
 tests = ["tests/test_bank_tags.py"]
 note = "the latest close of the year"
 
@@ -47258,8 +47258,8 @@ note = "a figure a twin disputes counts as none"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/esef/pipeline.py"
-old = 'for c in chosen.values() for d in c.disagreements})} if bank_tags else {}),'
-new = 'for c in chosen.values() for d in ()})} if bank_tags else {}),'
+old = 'for c in chosen.values() for d in c.disagreements}), strict=True)) if bank_tags else {}),'
+new = 'for c in chosen.values() for d in ()}), strict=True)) if bank_tags else {}),'
 tests = ["tests/test_bank_tags.py"]
 note = "the fetch says what the twins dispute"
 
@@ -47302,3 +47302,75 @@ old = 'recorded_as = None if stored is None else kinds.record_kind(stored.kind, 
 new = 'recorded_as = None if stored is None else stored.kind'
 tests = ["tests/test_bank_gate.py"]
 note = "a stored candidate is let through as the kind it records as"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'f.start and f.start.isoformat()'
+new = '(f.start and f.start.isoformat()) or ""'
+tests = ["tests/test_bank_tags.py"]
+note = "the dispute of a balance has no start"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = '"loans": ("LoansAndAdvancesToCustomers", "LoansAndAdvancesToCustomersAtAmortisedCost"),'
+new = '"loans": ("LoansAndAdvancesToCustomers",),'
+tests = ["tests/test_bank_tags.py"]
+note = "the second tag of loans"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = '"held_for_sale": (HELD_FOR_SALE,),'
+new = '"held_for_sale": (),'
+tests = ["tests/test_bank_tags.py"]
+note = "the assets held for sale are kept"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = '"depreciation": ("DepreciationAndAmortisationExpense",),'
+new = '"depreciation": ("DepreciationAndAmortisationExpense", "AmortisationExpense"),'
+tests = ["tests/test_bank_tags.py"]
+note = "amortisation alone is no depreciation"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if key not in found or end >= found[key][0]:'
+new = 'if True:'
+tests = ["tests/test_bank_tags.py"]
+note = "a mid-year balance never takes the place of the close"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if key not in found or end >= found[key][0]:'
+new = 'if key not in found or end > found[key][0]:'
+tests = ["tests/test_bank_tags.py"]
+note = "a later report restates the same date"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = '(year, FIGURE[concept])'
+new = '(year, concept)'
+tests = ["tests/test_bank_tags.py"]
+note = "a newer report drops the other tags of the figure"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'finest = min(numbers, key=unit_of)'
+new = 'finest = max(numbers, key=unit_of)'
+tests = ["tests/test_bank_tags.py"]
+note = "the finest rounding stays"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'for c, (day, value) in tags.items() if day == end})'
+new = 'for c, (day, value) in tags.items()})'
+tests = ["tests/test_bank_tags.py"]
+note = "within a report only the latest date"
