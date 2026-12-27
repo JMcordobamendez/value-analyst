@@ -59,9 +59,11 @@ from valor.judgements import parse as parse_marker
 from valor.kinds import SPECS
 from valor.kinds import spec as kind_spec
 from valor.labels import label_es
+from valor.metrics.real_estate import ITEMS
 from valor.pdf import text as pdf_text
 from valor.printed import catalogue, qualifiers_es
 from valor.references import PARTS_FIGURES, RefError, candidates, resolve
+from valor.report import ABSENT, ABSENT_ITEM
 from valor.runfile import judgements_of, sha256_file
 from valor.sharecount import DILUTED_BASIS
 from valor.tablesyntax import table_blocks
@@ -256,6 +258,8 @@ def _listed(entry: dict[str, Any]) -> str:
     """One record as the judge of its question reads it."""
     unit = SHOWN_UNIT[entry["unit"]].format(currency=entry.get("currency"))
     figure = "sin importe" if entry.get("value") is None else f"{entry['value']} {unit}"
+    if entry.get("effect") == "absent":  # in the words of the table
+        figure = ABSENT_ITEM if entry.get("measure") in ITEMS else ABSENT
     if entry.get("at_most"):
         figure = f"sin importe propio (no pasa de {entry['at_most']} {unit})"
     pages = ", ".join(map(str, cited_pages(entry)))

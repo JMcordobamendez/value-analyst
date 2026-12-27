@@ -50,7 +50,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
 from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
-from valor.metrics.blocks import TOTAL_DEBT
+from valor.metrics.blocks import TOTAL_DEBT, UNQUALIFIED
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
@@ -607,6 +607,7 @@ LATER_NOTE = "después del cierre, {amount} pasa a vencer en {until} (p. {page})
 AT_MOST_NOTE = ("el informe no imprime su importe: la línea que los contiene es de {amount}; solo cuentan "
                 "como cero en la suma de las partes, y cuando esa cifra entera no cambia nada")
 ABSENT = "no hay"
+NOT_USED = "no se usa"  # a record the engine leaves out; its footnote says why
 NO_AMOUNT = "sin importe"  # an at-most record: its footnote says what is known of it
 ABSENT_ITEM = "no está en el resultado operativo"
 PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
@@ -626,7 +627,10 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     entry, currency = cell["entry"], analysis["currency"]
     kind, unit = PRINTED_KINDS[definition.unit]
     scale, places, suffix = KINDS[kind]
-    if entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
+    left_out = str(cell.get("reason") or "").startswith(UNQUALIFIED)
+    if left_out:
+        value = NOT_USED
+    elif entry["effect"] == "absent":  # of an item of the operating result: it may be printed below it
         value = f"{ABSENT_ITEM if definition.id in ITEMS else ABSENT} {cell['mark']}"
     elif cell["value"] is None:
         value = NO_AMOUNT
@@ -648,7 +652,7 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     definition_said = entry["definition"]
     said = f"«{cell_text(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
 
-    footnotes = []
+    footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []
     if later := entry.get("later"):
         footnotes.append(LATER_NOTE.format(amount=_million_text(Decimal(later["amount"]), currency),
                                            until=later["until"], page=later["page"]))
