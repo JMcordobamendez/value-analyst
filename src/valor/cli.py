@@ -1851,6 +1851,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         with locked(path):  # a `valor snapshot` at the same time must not lose its entry
             _guard_run_path(path, company)
             kept = snapshots_of(path)
+            references = build_references(analysis, accounts, defensive, recent)
+            parts_shown = _parts_shown(_guard_run_path(path, company), references)
             tables = with_sources(made, documents, kept)
             made_run = build_run(
                 company=company.name, ticker=company.ticker, company_id=company.company_id,
@@ -1858,7 +1860,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 params={"years": args.years, "peers": list(args.peers), "fcf_window": args.fcf_window,
                         "lynch": args.lynch, "min_revenue_eur": format(minimum, "f")},
                 order=list(tables), tables=tables,
-                references=build_references(analysis, accounts, defensive, recent),
+                references=references, parts_shown=parts_shown,
                 documents=documents, snapshots=kept,
                 engine=f"valor {__version__}; chart {ctx.chart.version}; "
                        f"mapping {ctx.mapping_for(company).version}",
@@ -1902,6 +1904,19 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
 # again: the peers, the window of a cyclical and its category (a value given is used, `--peers` alone
 # drops the peers).
 KEPT_PARAMS = ("peers", "fcf_window", "lynch")
+
+
+def _parts_shown(found: dict[str, Any] | None, references: Mapping[str, Any]) -> list[str]:
+    """The figures of the sum of the parts that a table of this run file has printed, now or before: an
+    answer may stand on one that a removal has since taken."""
+    before = (found or {}).get("parts_shown")
+    shown = set(before) if isinstance(before, list) else set()
+    for run_references in ((found or {}).get("references"), references):
+        for name, entry in (run_references if isinstance(run_references, dict) else {}).items():
+            if (name.startswith("parts.") and isinstance(entry, dict)
+                    and any(cell.get("value") is not None for cell in entry.get("values", {}).values())):
+                shown.add(name.removeprefix("parts."))
+    return sorted(shown)
 
 
 def _kept_params(args: argparse.Namespace, company: Company) -> dict[str, Any]:

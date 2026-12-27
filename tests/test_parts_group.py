@@ -6,18 +6,23 @@ for the rest."""
 from decimal import Decimal
 
 import pytest
+import test_parts_acceptance as prosegur
 from pdf_support import make_pdf
+from test_parts_acceptance import CASH, parts_of_prosegur
+from test_parts_acceptance import run as acceptance_run
 from test_parts_formulas import NONE, grid, part
+from test_parts_rounds import written
 from test_printed import LEI, page
 from test_printed_cli import run
 
-from valor import parts
+from valor import interrogation, parts
 from valor.chart import load_ifrs, load_us_gaap
 from valor.metrics import parts as metrics
 from valor.model import Fact, Source, Status
 from valor.realestate import GENERAL, Kind
 from valor.store import Company, Store
 
+world = prosegur.world  # the fixture of the acceptance test
 CLOSE = "at 31 December 2025"
 FOUNDED = "The group founded the subsidiary itself"
 NONE_LENDS = "The group lends nothing to customers"
@@ -297,3 +302,34 @@ def test_a_header_quoted_apart_says_the_currency_too(store, tmp_path):
     (f"Closing price in EUR, not USD, {CLOSE}", "20.00", None)])
 def test_a_price_in_the_currency_of_the_record_is_taken(store, tmp_path, label, figure, currency):
     priced(store, tmp_path, (label, figure), currency=currency)
+
+
+# ---- 6. a figure that a removal took from the table -------------------------------------------
+
+
+def gone(run, ref, folder, **asked):
+    return interrogation._evidence_problem({"kind": "valor", "ref": ref}, run, folder, {}, **asked)
+
+
+def test_the_figures_a_fallen_debt_took_still_back_an_answer(capsys, world):
+    """The debt of the subsidiary falls and is removed: the price of the rest and its times go with it."""
+    root, pdf = world
+    parts_of_prosegur(capsys, root, pdf)
+    before, _ = written(capsys, root)
+    assert before["parts_shown"] == ["book_rest", "paid_rest", "times"]
+    acceptance_run(capsys, root, "printed-measure", CASH, "remove", "2")
+    made, _ = written(capsys, root)
+    assert made["parts_shown"] == before["parts_shown"]
+    for ref in ("parts.times", "parts.paid_rest"):
+        assert gone(made, ref, root, asked_measures=frozenset({1, 2})) is None, ref
+        assert gone(made, ref, root)  # the panel was not asked about that debt
+    assert gone(made, "parts.discount", root, asked_measures=frozenset({1, 2}))  # never in a table
+
+
+@pytest.mark.parametrize("shown", [["book_rest", "paid_rest", "times"], ["discount", "paid_rest", "sum"]])
+def test_only_what_a_table_printed_is_excused(tmp_path, shown):
+    run = {"references": {}, "judgements": {}, "parts_shown": shown,
+           "removed_group_parts": [{"id": 1}], "removed_measures": [{"id": 2, "measure": "total_leases"}]}
+    for name in ("times", "discount", "paid_rest"):
+        for asked in (dict(asked_parts=frozenset({1})), dict(asked_measures=frozenset({2}))):
+            assert (gone(run, f"parts.{name}", tmp_path, **asked) is None) is (name in shown), (name, asked)
