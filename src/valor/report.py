@@ -710,6 +710,107 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
                  text_columns=(3, 4, 5), wrap=PRINTED_WRAP)
 
 
+CYCLE_SENTENCE = "Con menos de cinco años comparables no se puede hablar de un ciclo."
+NEGATIVE_COST_SENTENCE = ("Un coste negativo quiere decir que la empresa ganó dinero asegurando, además de "
+                          "tener el dinero de los asegurados.")
+CONFIDENCE_SENTENCE = ("El nivel de confianza de las provisiones bajó del {before} % al {after} %. El "
+                       "informe no dice cuánto del resultado viene de ahí.")
+OLD_STANDARD_SENTENCE = ("Las cifras de 2022 y anteriores publicadas con la norma antigua no se comparan con "
+                         "estas.")
+TRANSITIONALS_SENTENCE = ("El ratio de solvencia usa medidas transitorias o de ajuste; sin ellas sería del "
+                          "{ratio} %.")
+MINORITIES_SENTENCE = ("El margen y el dinero de los asegurados son de todo el grupo; el beneficio, el "
+                       "patrimonio y el precio, de los accionistas de la dominante. Los minoritarios se "
+                       "llevan más del 10 % del beneficio: no son de la misma gente.")
+FOR_SALE_SENTENCE = ("Hay activos mantenidos para la venta: el inmovilizado intangible que haya dentro de "
+                     "ellos no se resta del valor contable tangible.")
+DEFERRED_TAX_SENTENCE = "Sin el ajuste por impuestos diferidos el ratio de solvencia sería del {ratio} %."
+UNREALISED_SENTENCE = ("Ganancias o pérdidas todavía sin pasar por resultados, dentro del patrimonio: "
+                       "{amount} millones de {currency}.")
+
+
+def _insurer_sentences(analysis: dict[str, Any]) -> list[str]:
+    """The fixed sentences of the first page of an insurer (spec D), each only when it is true."""
+    block = analysis.get(INSURER_BLOCK)
+    if not block:
+        return []
+    last = str(analysis["latest_balance"]["fiscal_year"])
+
+    def number(name: str) -> Decimal | None:
+        value = (block["series"][name].get(last) or {}).get("value")
+        return None if value is None else Decimal(value)
+
+    out = []
+    if block["comparable_years"] < 5:
+        out.append(CYCLE_SENTENCE)
+    cost, result = number("float_cost"), number("underwriting_result")
+    if cost is not None and cost < 0 and result is not None and result > 0:
+        out.append(NEGATIVE_COST_SENTENCE)
+    if fall := block["confidence_fall"]:
+        out.append(CONFIDENCE_SENTENCE.format(before=spanish(Decimal(fall["from"]) * 100, 0),
+                                              after=spanish(Decimal(fall["to"]) * 100, 0)))
+    if block["old_standard"]:
+        out.append(OLD_STANDARD_SENTENCE)
+    ratio, without = number("solvency_ratio"), number("solvency_ratio_unadjusted")
+
+    def same_basis(measure: str) -> bool:
+        """The perimeter, the model and the date of ``measure`` are those of the ratio of the page."""
+        said = block["qualifiers"]
+        return ratio is not None and said[measure].get(last) == said["solvency_ratio"].get(last)
+
+    if without is not None and same_basis("solvency_ratio_unadjusted") and without != ratio:
+        out.append(TRANSITIONALS_SENTENCE.format(ratio=spanish(without * 100, 0)))
+    if block["minorities"]:
+        out.append(MINORITIES_SENTENCE)
+    if block["assets_held_for_sale"] and number("tbv_per_share") is not None:
+        out.append(FOR_SALE_SENTENCE)
+    if (taxed := number("solvency_without_deferred_tax")) is not None and same_basis("own_funds"):
+        out.append(DEFERRED_TAX_SENTENCE.format(ratio=spanish(taxed * 100, 0)))
+    if (unrealised := number("valuation_adjustments")) is not None:
+        out.append(UNREALISED_SENTENCE.format(amount=spanish(unrealised / 1_000_000, 1),
+                                              currency=analysis["currency"]))
+    return out
+
+
+PAST_CLAIMS_SIGN = ("positivo: se había reservado de más y suma al resultado; negativo: se reservó de menos "
+                    "y resta")
+RISK_ADJUSTMENT_SIGN = "Ajuste por riesgo, positivo: suma al resultado; negativo: resta."
+# what a reader who does not know insurance needs under each figure of the first page: no verdict in them
+MARGIN_GLOSS = ("Margen técnico: lo que queda de cada 100 de ingresos por seguro después de los siniestros, "
+                "los gastos del servicio y el reaseguro, sin contar las inversiones; el medio divide el "
+                "resultado de todos esos años entre sus ingresos.")
+COMBINED_GLOSS = ("Ratio combinado: siniestros y gastos por cada 100 de ingresos, con la definición de la "
+                  "empresa; por debajo del 100 %, asegurar deja margen antes de las inversiones.")
+NET_GLOSS = ("«Neto de reaseguro en los dos lados»: la parte del reaseguro se descuenta de los ingresos y de "
+             "los siniestros.")
+SOLVENCY_GLOSS = ("Ratio de solvencia: fondos propios entre el capital que exige la norma; el 100 % es el "
+                  "mínimo.")
+
+
+def _insurer_glosses(analysis: dict[str, Any]) -> list[str]:
+    """What the words of the first page of an insurer mean, each only when its figure is there."""
+    block = analysis.get(INSURER_BLOCK)
+    if not block:
+        return []
+    last = str(analysis["latest_balance"]["fiscal_year"])
+
+    def there(name: str) -> bool:
+        return (block["series"][name].get(last) or {}).get("value") is not None
+
+    out = []
+    if there("underwriting_margin") or block["span"]["margin"].get("value") is not None:
+        out.append(MARGIN_GLOSS)
+    if there("combined_ratio"):
+        out.append(COMBINED_GLOSS)
+        if block["qualifiers"]["combined_ratio"].get(last, {}).get("reinsurance") == "net":
+            out.append(NET_GLOSS)
+    if there("past_claims_points"):
+        out.append(f"Siniestros de años anteriores, {PAST_CLAIMS_SIGN}.")
+    if there("solvency_ratio"):
+        out.append(SOLVENCY_GLOSS)
+    return out
+
+
 def summary_figures(analysis: dict[str, Any]) -> str:
     last = str(analysis["latest_balance"]["fiscal_year"])
     choices = key_rows(analysis, lambda cell: _amount(cell, analysis["currency"]),
@@ -734,7 +835,8 @@ def summary_figures(analysis: dict[str, Any]) -> str:
              *([clean(analysis["small_activity"])] if "small_activity" in analysis else []),
              *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
              *basis_extra(years, analysis, (c.cell for c in choices)),
-             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]
+             *_summary_funds_notes(analysis), *_real_estate_sentences(analysis),
+             *_insurer_sentences(analysis), *_insurer_glosses(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 
