@@ -35305,7 +35305,7 @@ note = "a kind answered by hand is not judged"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "return {GROUPS.index(item[\"group\"]) + 1 for item in found}"
+old = "return {groups.index(item[\"group\"]) + 1 for item in found}"
 new = "return {item[\"id\"] for item in found}"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "one question per measure, not per group"
@@ -35329,7 +35329,7 @@ note = "falls on a supported round are read"
 [[mutation]]
 task = "re-7"
 file = "src/valor/interrogation.py"
-old = "if GROUPS.index(e[\"group\"]) + 1 == ident), key"
+old = "if groups.index(e[\"group\"]) + 1 == ident), key"
 new = "if True), key"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "a record of another group may fall"
@@ -40131,7 +40131,7 @@ note = "an id that is no source is printed"
 [[mutation]]
 task = "B-fix1"
 file = "src/valor/interrogation.py"
-old = "        words.append(SHOWN_GROUP[GROUPS[ident - 1]])\n"
+old = "        words.append(SHOWN_GROUP[groups_of(run)[ident - 1]])\n"
 new = "        pass\n"
 tests = ["tests/test_interrogation_real_estate.py"]
 note = "the group is not said"
@@ -47046,3 +47046,59 @@ old = 'block="bank", '
 new = 'block="bank", all_records=False, '
 tests = ["tests/test_kinds.py"]
 note = "a bank reads only its debt and leases"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/report.py"
+old = "if kind is not None and kind_spec(kind.kind).plain and kind.set_by_hand and \"stakes\" in kind.evidence:"
+new = "if kind is not None and kind.set_by_hand and \"stakes\" in kind.evidence:"
+tests = ["tests/test_holding.py"]
+note = "a property company set by hand is said to be analysed as an ordinary one"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/esef/pipeline.py"
+old = "restates = kinds.spec(kind.kind).restates"
+new = "restates = not kinds.spec(kind.kind).plain"
+tests = ["tests/test_restated.py"]
+note = "a bank reads the restated balances of a property company"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/sharecount.py"
+old = "lets = kind_spec(kind_in(company).kind).diluted_shares"
+new = "lets = not kind_spec(kind_in(company).kind).plain"
+tests = ["tests/test_sharecount.py"]
+note = "the recorded diluted shares of a bank are a base of its cross-check"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/analysis.py"
+old = "if g.spec.rule_out is not None:\n        real_estate.rule_out(out, g.spec.rule_out)"
+new = "if not g.spec.plain:\n        real_estate.rule_out(out)"
+tests = ["tests/test_kinds.py"]
+note = "a bank is ruled out as a property company"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/analysis.py"
+old = "if g.spec.block == \"real_estate\":"
+new = "if not g.spec.plain:"
+tests = ["tests/test_kinds.py"]
+note = "a bank gets the block of a property company"
+
+[[mutation]]
+task = "fin-10"
+file = "src/valor/interrogation.py"
+old = 'return tuple(group for group, _ in kind_spec((run.get("kind") or {}).get("kind")).groups)'
+new = 'return tuple(group for group, _ in kind_spec(None).groups)'
+tests = ["tests/test_interrogation_groups.py"]
+note = "every run is asked by the groups of a general company"
+
+[[mutation]]
+task = "fin-10"
+file = "src/valor/interrogation.py"
+old = 'SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown in spec.groups}'
+new = 'SHOWN_GROUP = {group: shown for group, shown in kind_spec(None).groups}'
+tests = ["tests/test_interrogation_groups.py"]
+note = "the groups of a bank and of an insurer have no words"
