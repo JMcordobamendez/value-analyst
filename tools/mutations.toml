@@ -41496,3 +41496,67 @@ old = "if not tagged and before is not None and before[0]:"
 new = "if False:"
 tests = ["tests/test_ffo.py"]
 note = "minorities gone in the year, with no two profits to compare, taken as none"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "if comparable != old or (old and f.concept in UNBROKEN):"
+new = "if True:"
+tests = ["tests/test_insurer_filed.py"]
+note = "each filing only for the years of its own standard (F)"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "if abs(gap) > 3 * rounding_unit(one.values()):"
+new = "if False:"
+tests = ["tests/test_insurer_filed.py"]
+note = "a Liabilities tag that does not add up is not the total (B)"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "if len(values) == 1 else None"
+new = "if values else None"
+tests = ["tests/test_insurer_filed.py"]
+note = "a figure in conflict is absent"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "if min(before, after) > tolerance:"
+new = "if False:"
+tests = ["tests/test_insurer_filed.py"]
+note = "the service result is read only when the identity proves it (B)"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "half = Decimal(5) / Decimal(10) ** (decimals + 3)"
+new = "half = Decimal(5) / Decimal(10) ** (decimals + 1)"
+tests = ["tests/test_insurer_filed.py"]
+note = "a formula reproduces within the printed rounding only (B)"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "if len(found) == 3 and all(len(values) == 1 for values in found.values()):"
+new = "if len(found) == 3:"
+tests = ["tests/test_insurer_filed.py"]
+note = "a total of liabilities in conflict is not dropped by the order of its two values"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "values = closes[max(closes)]"
+new = "values = closes[min(closes)]"
+tests = ["tests/test_insurer_filed.py"]
+note = "the latest close of the year"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "found.setdefault(key, {}).setdefault(f.end, set()).add(f.value)"
+new = "found.setdefault(key, {})[f.end] = {f.value}"
+tests = ["tests/test_insurer_filed.py"]
+note = "two values of one year between two filings: the last read does not win"
