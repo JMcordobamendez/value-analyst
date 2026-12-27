@@ -50,7 +50,7 @@ from valor.keyfigures import (  # noqa: F401  (re-exported)
     window_label,
     years_text,
 )
-from valor.kinds import SPECS
+from valor.kinds import SALES_LINES, SPECS
 from valor.kinds import spec as kind_spec
 from valor.labels import label_es, labels_es  # noqa: F401  (re-exported)
 from valor.marks import BASIS_UNKNOWN, QUALITY_LINE, mark_of, split_mark
@@ -2208,7 +2208,6 @@ def insurer_table_lines(analysis: Mapping[str, Any], rows_def: Sequence[tuple[st
     return [said.get(keys[label], []) for label in labels], extra + insurer_check_lines(analysis)
 
 
-SALES_LINES = ("revenue", "cost_of_sales", "gross_profit", "ebit")
 NO_SALES_NOTE = ("Una aseguradora no tiene ventas: sus ingresos por seguro y su crecimiento están en "
                  "la tabla «Asegurar, reservas, inversiones y solvencia».")
 

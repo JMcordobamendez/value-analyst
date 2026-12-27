@@ -54,12 +54,13 @@ def test_under_the_table_what_the_arithmetic_says_of_the_ratios():
     own = {**SOLO, "as_of": "2025-12-31"}
     extra = [record("combined_ratio", 2025, D("0.908"), figure="90.8", reinsurance="net", discounted="yes",
                     accounts="ifrs17", denominator="accounts", other_expenses="out"),
-             record("own_funds", 2025, 301, figure="301", **own),
+             record("own_funds", 2025, 303, figure="303", **own),
              record("solvency_requirement", 2025, 150, figure="150", **own)]
     text = tables(entries=records(extra=extra))["metrics_insurer"]
     assert "Ratio combinado 2025: la cifra sale con: reaseguro solo en los costes (sin probar: " in text
-    assert "La aritmética no demuestra qué definición usa la empresa (2025)." not in text
-    said = "no sale de los fondos propios entre el capital obligatorio: impreso 200 %, calculado 201 %"
+    # one formula could not be tried, so none is proven, whatever the tried ones give
+    assert "La aritmética no demuestra qué definición usa la empresa (2025)." in text
+    said = "no sale de los fondos propios entre el capital obligatorio: impreso 200 %, calculado 202 %"
     assert said in text
 
 
