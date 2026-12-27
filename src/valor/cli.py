@@ -1240,20 +1240,22 @@ GROUP_PART_USAGE = ('usage: valor group-part <company> --name "<name>" --fiscal-
                     'A consolidated part takes, instead of --carrying, --from <subsidiary> --share <N> '
                     '[--group-goodwill <N> | --created-by-group "<text>" --created-by-group-page <N>]. The '
                     'own market value: --self --method market --shares <N> [--treasury <N>] --price <N> (or '
-                    '--value <N>), with no --held nor --carrying. Also [--adjusted <N> --adjusted-name '
-                    '"<text>"] and, for shares under two names, [--settled-by <pdf> --settled-quote "<text>" '
-                    '--issued <N>@<page>]. '
+                    '--value <N>), with no --held nor --carrying. With --self or consolidated, '
+                    '[--adjusted <N> --adjusted-name "<text>"]. For shares under two names, '
+                    '--settled-by <pdf> --settled-quote "<text>" with either --issued <N>@<page> '
+                    '--share <N>, or --settled-page <N> and neither. '
                     'or: valor group-part <company> lender none|material|unknown --pdf <path> --page <N> '
                     '--quote "<text>"; or: valor group-part <company> remove <id>')
 GROUP_PART_OPTIONS = ("name", "method", "held", "value", "shares", "price", "share", "carrying", "less",
                       "scale", "page", "currency", "definition", "definition_page", "other_class",
                       "other_class_page", "own", "issued", "treasury", "group_goodwill", "adjusted",
-                      "adjusted_name", "created_by_group", "created_by_group_page", "settled_quote")
+                      "adjusted_name", "created_by_group", "created_by_group_page", "settled_quote",
+                      "settled_page")
 
 
 def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
-    """The stored subsidiary of a consolidated part: its currency and the close of its accounts of the
-    year."""
+    """The stored subsidiary of a consolidated part: its name, its currency and the close of its accounts
+    of the year."""
     try:
         parts.check_filer(_resolve_stored(ctx, ref))  # before any stale_data
         found = _analysable(ctx, ref)
@@ -1263,7 +1265,7 @@ def _subsidiary(ctx: Context, ref: str, fiscal_year: int) -> parts.Sub:
         raise CliError("group_part_from_not_stored",
                        f"fetch {ref} first: --from reads its accounts") from exc
     grid = Grid(_facts(ctx, found), (found.detail or {}).get("basis_events", ()))
-    return parts.Sub(found.company_id, found.currency, grid.period_end(fiscal_year))
+    return parts.Sub(found.company_id, found.currency, grid.period_end(fiscal_year), found.name)
 
 
 def cmd_group_part(ctx: Context, args: argparse.Namespace) -> None:
@@ -2584,13 +2586,15 @@ def build_parser() -> argparse.ArgumentParser:
             ("--issued", "shares issued by the part; a whole number, with the scale rule of --shares"),
             ("--treasury", "treasury shares, taken off --shares with --self; with the rules of --shares"),
             ("--group-goodwill", "goodwill the group carries for the --from subsidiary"),
-            ("--adjusted", "the company's adjusted profit, with --adjusted-name"),
+            ("--adjusted", "the company's adjusted profit, with --adjusted-name; of --self or consolidated"),
             ("--adjusted-name", "what the company calls the --adjusted profit"),
             ("--created-by-group", "the passage that says the group created or floated the subsidiary"),
-            ("--settled-by", "another document (the part's report or its exchange) that gives --issued"),
-            ("--settled-quote", "the passage of --settled-by that prints --issued")):
+            ("--settled-by", "another document (the part's report or exchange) for shares under two names"),
+            ("--settled-quote", "passage of --settled-by that prints --issued, or the number of --shares")):
         s.add_argument(option, help=says)
     s.add_argument("--created-by-group-page", type=int, help="the page of the --created-by-group passage")
+    s.add_argument("--settled-page", type=int,
+                   help="page of --settled-by with the same --shares by the group; no --issued, --share")
     s.add_argument("--from", dest="from_company",
                    help="the stored subsidiary of a consolidated part: same close and currency")
     s.add_argument("--self", dest="own", action="store_true",

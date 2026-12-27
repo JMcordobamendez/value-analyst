@@ -18,7 +18,7 @@ from valor.model import Source
 from valor.runfile import sha256_file
 from valor.store import Company, Document, Store
 
-SUB = parts.Sub("lei:CASH", "EUR", "2025-12-31")
+SUB = parts.Sub("lei:CASH", "EUR", "2025-12-31", "Prosegur Cash")
 BEFORE = "at 31 December 2024"
 FLOATED = "The group floated the subsidiary in 2017"
 # the holdings table of Industrivärden: the second row of pages 1 and 2 has the names swapped
@@ -42,7 +42,8 @@ PAGES = [
     page("The year before",
          (f"Shares issued {BEFORE}", "545,026,866"), (f"Treasury shares held {BEFORE}", "12,295,374"),
          (f"Closing price {BEFORE} of", "2.10"), (f"Cash shares in issue {BEFORE}", "1,484,913,487"),
-         (f"Goodwill of the subsidiary {BEFORE}", "467,800"), ("Adjusted profit of 2024", "356.7")),
+         (f"Goodwill of the subsidiary {BEFORE}", "467,800"), ("Adjusted profit of 2024", "356.7"),
+         ("Owned in 2019 per cent", "55.00")),
     page("Rounded counts",
          ("Issued shares in millions", "545"), ("Treasury shares in millions", "12"),
          (f"Close price {CLOSE} of", "2.6000"), (f"Own market value {CLOSE}", "1,387.8"),
@@ -57,6 +58,10 @@ SETTLED = [
          ("Skanska shares issued restated", "417,000,000"),
          (f"Skanska shares issued {BEFORE}", "418,000,000")),
     page("Ericsson annual report", ("Ericsson shares issued at the year end", "3,310,000,000")),
+    page("Largest owners",
+         ("Holder owned of Ericsson shares", "86,052,615"), ("Holder owned of Skanska shares", "32,167,500"),
+         ("Holder owned of another class", "30,000,000"), ("Another Investor owned shares", "32,167,500"),
+         ("Holder AG owned shares", "32,167,500"), (f"Holder owned {BEFORE} shares", "32,167,500")),
 ]
 
 
@@ -129,6 +134,12 @@ def test_a_number_in_the_row_of_another_name_is_refused(store, pdf, company, sha
     refused(store, pdf, "shares_under_two_names", **stake(company, shares, "90.50", "7,788,000"))
 
 
+def test_a_class_of_shares_makes_no_two_companies_one(store, pdf):
+    lend(store, pdf)
+    refused(store, pdf, "shares_under_two_names",
+            **stake("Ericsson", "86,052,615", "90.50", "7,788,000", name="Ericsson class A"))
+
+
 def settle(other, issued, on):
     company = {1: "Skanska", 2: "Ericsson"}[on]
     return dict(settled_by=other, issued=f"{issued}@{on}",
@@ -139,7 +150,8 @@ def test_the_own_report_settles_which_name_is_right(store, pdf, other):
     lend(store, pdf)
     row = add(store, pdf, **stake("Ericsson", "86,052,615", "90.50", "7,788,000",
                                   **settle(other, "3,310,000,000", 2)))
-    assert row.settled_by == {"pdf_sha256": sha256_file(other), "pdf_path": str(other.resolve()),
+    assert row.settled_by == {"form": "issued", "pdf_sha256": sha256_file(other),
+                              "pdf_path": str(other.resolve()),
                               "quote": "Ericsson shares issued at the year end 3,310,000,000", "page": 2}
     assert row.as_entry()["amounts"]["issued"] == "3310000000"
     assert parts.group_parts_for(store, LEI) == [row]
@@ -258,7 +270,9 @@ def test_a_row_that_names_nobody_else_is_no_other_name(tmp_path, label):
 @pytest.mark.parametrize(("name", "label"), [
     ("Banco Bilbao Vizcaya Argentaria", "BBVA"), ("BBVA", "Banco Bilbao Vizcaya Argentaria"),
     ("SEB", "Skandinaviska Enskilda Banken"), ("BBVA", "B.B.V.A."),
-    ("Telefonica", "Telefónica Brasil"), ("Ericsson", "Telefonaktiebolaget LM Ericsson"), ("H&M", "H&M B")])
+    ("Telefonica", "Telefónica Brasil"), ("Ericsson", "Telefonaktiebolaget LM Ericsson"), ("H&M", "H&M B"),
+    ("Handelsbanken A", "Svenska Handelsbanken"), ("Svenska Handelsbanken", "Handelsbanken A"),
+    ("Ericsson class A", "Ericsson series B"), ("Capital Group", "Capital Group Nordic")])
 def test_the_same_company_written_otherwise_is_no_other_name(tmp_path, name, label):
     assert parts.other_rows(rows_pdf(tmp_path, label), COUNT, name, ()) == []
 
@@ -266,9 +280,29 @@ def test_the_same_company_written_otherwise_is_no_other_name(tmp_path, name, lab
 @pytest.mark.parametrize(("name", "label"), [
     ("Telefonica", "Banco Santander"), ("Skanska", "Volvo AB"), ("Atlas Copco Group", "Volvo Group"),
     ("Prosegur", "Skanska class A"), ("SEB", "Svenska Handelsbanken"), ("Telefonica", "BBVA shares"),
-    ("Telefonica", "Santander 2.6"), ("Telefonica", "Santander 1)"), ("Telefonica", "B.B.V.A.")])
+    ("Telefonica", "Santander 2.6"), ("Telefonica", "Santander 1)"), ("Telefonica", "B.B.V.A."),
+    ("Ericsson class A", "Skanska class A"), ("Ericsson serie B", "Skanska serie B"),
+    ("Svenska Handelsbanken", "Svenska Cellulosa"), ("Investment AB Latour", "Investment AB Spiltan")])
 def test_another_name_is_found(tmp_path, name, label):
     assert parts.other_rows(rows_pdf(tmp_path, label), COUNT, name, (), owner="Holder") == [1]
+
+
+@pytest.mark.parametrize(("label", "owner", "another"), [
+    ("Porsche AG", "Porsche Automobil Holding SE", True),
+    ("Porsche SE", "Porsche Automobil Holding SE", False),
+    ("Porsche", "Porsche Automobil Holding SE", False),
+    ("Prosegur Group", "Prosegur Compañía de Seguridad, S.A.", False),
+    ("Prosegur, S.A.", "Prosegur Compañía de Seguridad, S.A.", False)])
+def test_the_owner_is_discounted_only_with_its_own_legal_forms(tmp_path, label, owner, another):
+    found = parts.other_rows(rows_pdf(tmp_path, label), COUNT, "Volkswagen", (), owner=owner)
+    assert found == ([1] if another else [])
+
+
+@pytest.mark.parametrize("label", ["Skanska 7.7 per cent", "Skanska 7.7 per cent Total"])
+def test_a_label_of_generic_words_gives_way_to_the_one_before(tmp_path, label):
+    holdings = rows_pdf(tmp_path, label)
+    assert parts.other_rows(holdings, COUNT, "Ericsson", ()) == [1]
+    assert parts.other_rows(holdings, COUNT, "Skanska", ()) == []
 
 
 def test_the_name_of_a_figure_is_the_one_before_it(tmp_path):
@@ -462,11 +496,11 @@ def test_a_consolidated_part_takes_its_subsidiary_and_no_carrying(store, pdf):
     (dict(share=None, method="book", issued=None, price=None, quotes=["Goodwill of the subsidiary 467,800"]),
      "usage"),
     (dict(less="1"), "usage"),
-    (dict(sub=parts.Sub("lei:CASH", "EUR", "2025-06-30")), "group_part_from_other_date"),
-    (dict(sub=parts.Sub("lei:CASH", "EUR", None)), "group_part_from_other_date"),
-    (dict(sub=parts.Sub("lei:CASH", "USD", "2025-12-31")), "group_part_from_other_currency"),
-    (dict(sub=parts.Sub("lei:CASH", None, "2025-12-31")), "group_part_from_other_currency"),
-    (dict(sub=parts.Sub(LEI, "EUR", "2025-12-31")), "usage")])
+    (dict(sub=parts.Sub("lei:CASH", "EUR", "2025-06-30", "Cash")), "group_part_from_other_date"),
+    (dict(sub=parts.Sub("lei:CASH", "EUR", None, "Cash")), "group_part_from_other_date"),
+    (dict(sub=parts.Sub("lei:CASH", "USD", "2025-12-31", "Cash")), "group_part_from_other_currency"),
+    (dict(sub=parts.Sub("lei:CASH", None, "2025-12-31", "Cash")), "group_part_from_other_currency"),
+    (dict(sub=parts.Sub(LEI, "EUR", "2025-12-31", "Cash")), "usage")])
 def test_what_a_consolidated_part_needs(store, pdf, changes, code):
     lend(store, pdf)
     refused(store, pdf, code, **(CASH | changes))
@@ -492,7 +526,7 @@ def test_a_subsidiary_is_taken_out_once(store, pdf):
         parts._check_once([first], "Prosegur Cash again", False, {}, "lei:CASH")
     assert caught.value.code == "group_part_exists"
     refused(store, pdf, "group_part_exists", **(CASH | dict(
-        name="Cash again", issued="1,500,000,000", group_goodwill=None,
+        name="Cash", issued="1,500,000,000", group_goodwill=None,
         quotes=["Cash shares also listed 1,500,000,000", f"Cash share price {CLOSE} 0.63",
                 "The group owns of its shares 81.45"])))
 
@@ -502,7 +536,7 @@ def test_two_subsidiaries_are_two_parts(store, pdf):
     store.upsert_company(Company("lei:ALARMS", "Alarms", currency="EUR"))
     add(store, pdf, **CASH)
     add(store, pdf, **(CASH | dict(
-        name="Alarms", sub=parts.Sub("lei:ALARMS", "EUR", "2025-12-31"), issued="1,500,000,000",
+        name="Alarms", sub=parts.Sub("lei:ALARMS", "EUR", "2025-12-31", "Alarms"), issued="1,500,000,000",
         group_goodwill=None, quotes=["Cash shares also listed 1,500,000,000",
                                      f"Cash share price {CLOSE} 0.63",
                                      "The group owns of its shares 81.45"])))
@@ -548,10 +582,60 @@ def test_what_says_the_group_created_it(store, pdf, changes, code):
     refused(store, pdf, code, **(CASH | {"group_goodwill": None, "quotes": CASH["quotes"][:3]} | changes))
 
 
+def test_a_consolidated_part_bears_the_name_of_its_subsidiary(store, pdf):
+    lend(store, pdf)
+    assert "'Prosegur Cash'" in refused(store, pdf, "usage", **(CASH | dict(name="Skanska")))
+
+
+BOOKED = dict(name="Cash", method="book", held="financial", carrying="467,800", scale="thousands", page=3,
+              quotes=["Goodwill of the subsidiary 467,800"])
+
+
+def test_a_subsidiary_is_not_also_a_stake_under_its_name(store, pdf):
+    lend(store, pdf)
+    cash = add(store, pdf, **CASH)
+    refused(store, pdf, "group_part_exists", **BOOKED)
+    parts.remove_group_part(store, LEI, cash.id)
+    add(store, pdf, **BOOKED)
+    refused(store, pdf, "group_part_exists", **CASH)
+
+
+def test_the_own_value_is_no_stake_in_the_subsidiary_of_its_name(store, pdf):
+    lend(store, pdf)
+    add(store, pdf, **OWN)  # «Prosegur»
+    add(store, pdf, **CASH)  # «Prosegur Cash»
+
+
+def test_two_stakes_that_are_not_consolidated_may_bear_names_that_hold_one_another(store, pdf):
+    lend(store, pdf)
+    for name, carrying in (("Volvo", "7,881,000"), ("Volvo Cars", "7,788,000")):
+        add(store, pdf, name=name, method="book", held="financial", carrying=carrying, scale="thousands",
+            page=1, quotes=[f"{'Skanska' if name == 'Volvo' else 'Ericsson'} carrying amount {carrying}"])
+
+
+def test_two_stakes_by_the_shares_issued_within_the_rounding_are_one(store, pdf):
+    lend(store, pdf)
+    first = dict(name="Sub", method="market", held="financial", issued="1,484,913,487", price="0.63",
+                 share="81.45", carrying="467,800", scale="thousands", page=3, quotes=CASH["quotes"])
+    add(store, pdf, **first)
+    refused(store, pdf, "group_part_exists", **(first | dict(
+        name="Alarms", issued="1,500,000,000",
+        quotes=["Cash shares also listed 1,500,000,000", *CASH["quotes"][1:]])))
+
+
 # ---- the adjusted profit ---------------------------------------------------------------------
 
 ADJUSTED = dict(adjusted="356.7", adjusted_name="Adjusted  EBITA",
                 quotes=[*CASH["quotes"], "Adjusted profit of the group 356.7"])
+
+
+def test_the_adjusted_profit_is_of_the_own_value_or_of_a_consolidated_part(store, pdf):
+    lend(store, pdf)
+    held = stake("Skanska", "32,167,500", "245.00", "7,881,000")
+    said = refused(store, pdf, "usage", **(held | dict(
+        adjusted="356.7@3", adjusted_name="EBITA",
+        quotes=[*held["quotes"], "Adjusted profit of the group 356.7"])))
+    assert "--adjusted is of --self" in said
 
 
 def test_the_adjusted_profit_is_recorded_with_its_name(store, pdf):
@@ -584,12 +668,120 @@ def test_a_new_figure_of_the_own_value_of_another_day_is_refused(store, pdf, cha
 
 @pytest.mark.parametrize(("role", "figure", "quote"), [
     ("issued", "1,484,913,487", f"Cash shares in issue {BEFORE} 1,484,913,487"),
-    ("group_goodwill", "467,800", f"Goodwill of the subsidiary {BEFORE} 467,800")])
+    ("group_goodwill", "467,800", f"Goodwill of the subsidiary {BEFORE} 467,800"),
+    ("share", "55.00", "Owned in 2019 per cent 55.00")])
 def test_a_new_figure_of_a_subsidiary_of_another_day_is_refused(store, pdf, role, figure, quote):
     lend(store, pdf)
     kept = [q for q in CASH["quotes"] if not q.endswith(figure)]
     refused(store, pdf, "group_part_date_not_close",
             **(CASH | {role: f"{figure}@4", "quotes": [*kept, quote]}))
+
+
+# ---- counts that are not sought --------------------------------------------------------------
+
+
+def test_which_parts_have_names_that_nothing_checked(store, pdf):
+    lend(store, pdf)
+    row = add(store, pdf, **stake("Skanska", "32,167,500", "245.00", "7,881,000"))
+    assert not parts.names_unchecked(row)
+    short = {"shares": parts.Part("12.5", 1, "millions"), "price": row.figures["price"]}
+    printed = {"value": parts.Part("7,881,000", 1, "thousands")}
+    issued = {"issued": parts.Part("1,484,913,487", 1, "units")}
+    for figures in (short, printed, issued):
+        assert parts.names_unchecked(replace(row, figures=figures))
+        assert not parts.names_unchecked(replace(row, figures=figures, own=True))
+        assert not parts.names_unchecked(replace(row, figures=figures, held="consolidated"))
+        assert not parts.names_unchecked(replace(row, figures=figures, method="book"))
+        assert not parts.names_unchecked(replace(row, figures=figures, settled_by={"page": 1}))
+    five = {"shares": parts.Part("12,345", 1, "units")}
+    assert not parts.names_unchecked(replace(row, figures=five))
+    assert parts.names_unchecked(replace(row, figures={"shares": parts.Part("9,999", 1, "units")}))
+
+
+# ---- the second way out ----------------------------------------------------------------------
+
+
+def owners(other, label="Holder owned of Ericsson shares", number="86,052,615", **changes):
+    """The Ericsson stake, refused for its row in the note, settled by a passage that prints the same number
+    beside the name of the group: no --issued, no --share."""
+    settling = dict(share=None, settled_by=other, settled_page=3, settled_quote=f"{label} {number}")
+    return stake("Ericsson", "86,052,615", "90.50", "7,788,000") | settling | changes
+
+
+def test_the_same_number_beside_the_group_in_another_document_settles(store, pdf, other):
+    lend(store, pdf)
+    row = add(store, pdf, **owners(other))
+    assert row.settled_by == {"form": "shares", "pdf_sha256": sha256_file(other),
+                              "pdf_path": str(other.resolve()), "page": 3,
+                              "quote": "Holder owned of Ericsson shares 86,052,615"}
+    assert "issued" not in row.figures and row.figures["shares"].page == 1
+    assert not parts.names_unchecked(row)
+
+
+@pytest.mark.parametrize(("label", "number", "code"), [
+    ("Holder owned of another class", "30,000,000", "page_figure_not_quoted"),
+    ("Another Investor owned shares", "32,167,500", "group_part_settled_without_group"),
+    ("Holder AG owned shares", "32,167,500", "group_part_settled_without_group"),
+    (f"Holder owned {BEFORE} shares", "32,167,500", "group_part_date_not_close")])
+def test_what_the_passage_must_print(store, pdf, other, label, number, code):
+    lend(store, pdf)
+    held = stake("Skanska", "32,167,500", "245.00", "7,881,000")
+    refused(store, pdf, code, **(held | dict(share=None, settled_by=other, settled_page=3,
+                                             settled_quote=f"{label} {number}")))
+
+
+@pytest.mark.parametrize("changes", [
+    dict(issued="3,310,000,000@2"), dict(share="2.6"), dict(settled_quote=None), dict(settled_by=None),
+    dict(shares=None, value="7,788,000"), dict(settled_by=None, settled_quote=None)])
+def test_what_the_second_way_takes(store, pdf, other, changes):
+    lend(store, pdf)
+    refused(store, pdf, "usage", **owners(other, **changes))
+
+
+def test_the_second_way_is_of_no_own_value(store, pdf, other):
+    lend(store, pdf)
+    refused(store, pdf, "usage", **(OWN | dict(
+        settled_by=other, settled_page=3, settled_quote="Holder owned of Ericsson shares 86,052,615")))
+
+
+def test_the_second_way_takes_another_document(store, pdf, other):
+    lend(store, pdf)
+    refused(store, pdf, "usage", **owners(pdf, settled_page=1, settled_quote="Ericsson class A 86,052,615"))
+    digest = sha256_file(other)
+    store.upsert_document(Document(f"pdf:{digest}", LEI, "pdf_report", str(other), str(other), digest,
+                                   "2026-01-01"))
+    refused(store, pdf, "usage", **owners(other))
+
+
+def test_a_report_of_the_other_filing_of_the_company_settles_nothing(store, pdf, other):
+    lend(store, pdf)
+    digest = sha256_file(other)
+    store.upsert_company(Company("lei:HOLDER2", "Holder", currency="EUR"))
+    store.upsert_document(Document(f"pdf:{digest}", "lei:HOLDER2", "pdf_report", str(other), str(other),
+                                   digest, "2026-01-01"))
+    refused(store, pdf, "usage", **(skanska(other, "418,000,000") | dict(own_companies=["lei:HOLDER2"])))
+
+
+def test_the_refusal_says_both_ways_out(store, pdf):
+    lend(store, pdf)
+    said = refused(store, pdf, "shares_under_two_names",
+                   **stake("Ericsson", "86,052,615", "90.50", "7,788,000"))
+    for option in ("--settled-by", "--settled-quote", "--issued", "--share", "--settled-page"):
+        assert option in said, option
+
+
+@pytest.mark.parametrize(("quote", "owner", "named"), [
+    ("At year end Porsche SE held 157,000,000", "Porsche Automobil Holding SE", True),
+    ("Porsche AG held 157,000,000 shares", "Porsche Automobil Holding SE", False),
+    ("Volkswagen AG held 157,000,000 shares", "Porsche Automobil Holding SE", False),
+    ("BBVA held 49,545,262 shares", "Banco Bilbao Vizcaya Argentaria, S.A.", True),
+    ("AB Industrivärden held 32,167,500", "Industrivärden AB (publ)", True),
+    ("Prosegur Compañía de Seguridad, S.A. held 49,545,262", "Prosegur Compañía de Seguridad, S.A.", True),
+    ("The company held 49,545,262 shares", "Industrivärden AB (publ)", False),
+    ("Porsche SE, Volkswagen AG: 157,000,000", "Porsche Automobil Holding SE", True),
+    ("Porsche SE holds shares of Volkswagen AG", "Porsche Automobil Holding SE", True)])
+def test_which_passage_names_the_group(quote, owner, named):
+    assert parts._names_group(quote, owner) is named
 
 
 # ---- the command -----------------------------------------------------------------------------
@@ -695,6 +887,14 @@ def test_the_command_settles_the_swapped_names(tmp_path, pdf, other):
     code, out = run(env, *argv)
     assert code == 0, out
     assert out["settled_by"]["pdf_sha256"] == sha256_file(other)
+    assert run(env, "group-part", "HOLD", "remove", str(out["id"]))[0] == 0
+    first = argv.index("--issued")
+    share = argv.index("--share")
+    bare = argv[:share] + argv[share + 2:first]
+    code, out = run(env, *bare, "--settled-by", str(other), "--settled-page", "3", "--settled-quote",
+                    "Holder owned of Skanska shares 32,167,500", *argv[argv.index("--quote"):])
+    assert code == 0, out
+    assert out["settled_by"]["form"] == "shares" and out["settled_by"]["page"] == 3
 
 
 @pytest.mark.parametrize(("option", "says"), [
@@ -703,7 +903,8 @@ def test_the_command_settles_the_swapped_names(tmp_path, pdf, other):
     ("--treasury", "--self"), ("--group-goodwill", "goodwill"), ("--adjusted", "adjusted profit"),
     ("--adjusted-name", "--adjusted"), ("--created-by-group", "passage"),
     ("--created-by-group-page", "page"), ("--settled-by", "another document"),
-    ("--settled-quote", "--settled-by")])
+    ("--settled-quote", "--settled-by"),
+    ("--settled-page", "page of --settled-by")])
 def test_the_help_says_what_each_option_takes(option, says):
     commands = next(a for a in build_parser()._actions if a.dest == "command").choices
     action = commands["group-part"]._option_string_actions[option]

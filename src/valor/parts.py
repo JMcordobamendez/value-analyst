@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +84,7 @@ class Sub:
     company_id: str
     currency: str | None
     period_end: str | None  # the close of the year of the record; None when it has no accounts of that year
+    name: str  # as stored
 
 
 class PartError(Exception):
@@ -517,7 +519,7 @@ def other_date(text: str, end: date, figure: str | None = None, fiscal_year: int
 
 # what is dated, and those of them that must also name the close
 CLOSING = ("price", "value")
-DATED = ("value", "price", "shares", "issued", "treasury", "carrying", "less", "group_goodwill",
+DATED = ("value", "price", "shares", "issued", "share", "treasury", "carrying", "less", "group_goodwill",
          "adjusted")
 
 
@@ -550,7 +552,8 @@ def _check_date(figures: Mapping[str, Part], held: Mapping[int, Sequence[str]], 
 # words of a row that name no company: of a table of holdings, of a note on the shares and of the prose
 # around them, without accents
 GENERIC = frozenset("""
-    share shares number class total totals subtotal sum ordinary preference voting votes capital stock
+    share shares number class classes clase clases classe klass klasse series serie serien
+    total totals subtotal sum ordinary preference voting votes capital stock
     holding holdings shareholding shareholdings held holds hold owned owns own stake interest ownership
     percentage per cent treasury weighted average diluted basic earnings
     issued outstanding registered fully paid balance opening closing beginning end year period date
@@ -567,6 +570,9 @@ GENERIC = frozenset("""
 # the words of a legal form tell no company from another
 LEGAL = frozenset("sa ab ag se nv plc ltd inc spa asa oyj corp co company corporation limited gmbh kgaa publ "
                   "group grupo groupe gruppo holding holdings sociedad anonima aktiengesellschaft".split())
+# the legal forms proper: «Porsche AG» is not «Porsche SE», while «group» or «holding» name no other company
+_FORMS = LEGAL - frozenset("group grupo groupe gruppo holding holdings co company corporation publ "
+                           "sociedad anonima".split())
 _JOINING = frozenset("de del la of and the y und et".split())
 # the words a sentence, not a name in a table, ends with before a figure ("a total of")
 _PROSE_END = frozenset("de del of von".split())
@@ -600,33 +606,69 @@ def _initials(text: str) -> str:
 
 
 def _same_company(label: str, name: str) -> bool:
-    mine, theirs = _words(name) - LEGAL, _words(label) - LEGAL
-    return bool(mine & theirs) or _initials(name) in theirs or _initials(label) in mine
+    """Whether the words of one that are its own are all among those of the other, or one is the initials of
+    the other. A name made of generic words only is compared by them.
+
+    Known limit: «Volvo» and «Volvo Cars» pass as one company."""
+    telling = LEGAL | GENERIC if _words(name) - LEGAL - GENERIC else LEGAL
+    mine, theirs = _words(name) - telling, _words(label) - telling
+    within = bool(mine and theirs) and (mine <= theirs or theirs <= mine)
+    return within or _initials(name) in theirs or _initials(label) in mine
 
 
 def _label_before(text: str) -> str:
-    """The words before a figure: the last stretch between figures that has a word."""
+    """The words before a figure: the last stretch between figures with a word that may name a company."""
     text = CONTRIBUTION.sub("", REGISTRATION.sub(" ", text))
-    return next((s for s in reversed(re.split(r"\d+", text)) if _words(s) - _CURRENCY_CODES), "")
+    return next((s for s in reversed(re.split(r"\d+", text))
+                 if _words(s) - _CURRENCY_CODES - GENERIC - LEGAL), "")
 
 
 def _names_another(label: str, name: str, owner: str) -> bool:
-    """A short label with a capitalised word of its own, that is not of ``name`` nor of the owner."""
+    """A short label with a capitalised word of its own, that is not of ``name`` nor of the owner. The words
+    of the owner are its own only beside no legal form but the owner's."""
     tokens = label.split()
     if len(tokens) > 8 or (tokens and tokens[-1].casefold() in _PROSE_END):
         return False  # a sentence, no row of a table
     capitals = " ".join(t for t in label.split() if any(c.isupper() for c in t))
-    return bool(_words(capitals) - GENERIC - LEGAL - _words(owner)) and not _same_company(label, name)
+    owners = _words(owner) if _words(label) & _FORMS <= _words(owner) else set()
+    return bool(_words(capitals) - GENERIC - LEGAL - owners) and not _same_company(label, name)
+
+
+def _names_group(quote: str, owner: str) -> bool:
+    """Whether a name of the passage, a run of capitalised words between marks, is the group, with no legal
+    form that is not the group's."""
+    for segment in re.split(r"[,;:()]", quote):
+        for capital, tokens in groupby(segment.split(), key=lambda t: any(c.isupper() for c in t)):
+            named = " ".join(tokens)
+            if capital and _words(named) & _FORMS <= _words(owner) and _same_company(named, owner):
+                return True
+    return False
+
+
+def _sought(figure: str) -> bool:
+    """Whether a number of shares is long enough to be looked for in the rows of a report."""
+    return len(str(int(Decimal(figure.replace(",", ""))))) >= SOUGHT
+
+
+def names_unchecked(part: GroupPart) -> bool:
+    """Whether nothing has checked under which names the report prints the shares of ``part``: a stake at a
+    market price, not settled by another document, with no number of shares that ``other_rows`` seeks."""
+    shares = part.figures.get("shares")
+    return (part.method == "market" and not part.own and part.held != "consolidated"
+            and part.settled_by is None and (shares is None or not _sought(shares.figure)))
 
 
 def other_rows(pdf: Path, figure: str, name: str, marks: Collection[str], owner: str = "") -> list[int]:
     """The pages where the number of shares ``figure`` is in a row that names something else than ``name``
     (nor ``owner``, whose prose says what it holds). A figure of fewer than ``SOUGHT`` digits is not
-    sought."""
+    sought.
+
+    Known limits: a name on the line above, a name in small letters and a label of more than 8 words are not
+    seen."""
+    if not _sought(figure):
+        return []
     wanted = Decimal(figure.replace(",", ""))
     digits = str(int(wanted))
-    if len(digits) < SOUGHT:
-        return []
     pages = set()
     for page, words in pdf_text.words_by_page(pdf):
         if digits not in re.sub(r"\D", "", "".join(words)):  # cheap: most pages do not print it
@@ -771,11 +813,14 @@ def _same_stake(other: GroupPart, figures: Mapping[str, Part], total: Decimal | 
 def _check_once(held: Sequence[GroupPart], name: str, own: bool, figures: Mapping[str, Part],
                 from_company: str | None = None, *, total: Decimal | None = None) -> None:
     """One part per name, one per stake, one per subsidiary and one own value. The own value is no stake: its
-    figures clash with those of no part."""
+    figures clash with those of no part. A subsidiary taken out whole is no other part under its name, in
+    either order."""
     for other in held:
         twice = from_company is not None and other.from_company == from_company
         stake = not own and not other.own and _same_stake(other, figures, total)
-        if other.name.casefold() == name.casefold() or (own and other.own) or twice or stake:
+        apart = (not own and not other.own and (other.from_company is None) != (from_company is None)
+                 and _same_company(other.name, name))
+        if other.name.casefold() == name.casefold() or (own and other.own) or twice or stake or apart:
             raise PartError("group_part_exists",
                             f"{other.name!r} (id {other.id}) already holds this name, these figures or this "
                             "subsidiary: remove it first")
@@ -810,11 +855,15 @@ def add_group_part(
         issued: str | None = None, treasury: str | None = None, group_goodwill: str | None = None,
         adjusted: str | None = None, adjusted_name: str | None = None, sub: Sub | None = None,
         created_by_group: str | None = None, created_by_group_page: int | None = None,
-        settled_by: Path | None = None, settled_quote: str | None = None,
+        settled_by: Path | None = None, settled_quote: str | None = None, settled_page: int | None = None,
         own_companies: Sequence[str] = (), now: datetime | None = None) -> GroupPart:
     """Record a part after every check; nothing is written if one fails. ``own`` is the market value of the
     company itself; ``sub``, the subsidiary of a consolidated part; ``settled_by``, the document that says
-    how many shares the part has issued."""
+    how many shares the part has issued, or, with ``settled_page``, prints the same number of shares beside
+    the name of the group.
+
+    Known limit: where the printed stake is net of the subsidiary's treasury shares and the shares issued are
+    not, ``group_part_shares_against_stake`` may refuse figures that are right."""
     name = " ".join((name or "").split())
     if not name or not reason.strip():
         raise _usage("a part needs --name and --reason")
@@ -849,6 +898,8 @@ def add_group_part(
             raise _usage("the carrying amount of a consolidated part is computed: no --carrying, no --less")
         if subsidiary in (company_id, *own_companies):
             raise _usage("--from is the subsidiary, not the company itself")
+        if not _same_company(name, sub.name):
+            raise _usage(f"--name of a consolidated part is that of the --from company, {sub.name!r}")
     elif sub is not None or group_goodwill is not None or created_by_group is not None:
         raise _usage("--from, --group-goodwill and --created-by-group are of --held consolidated")
     elif not own and carrying is None:
@@ -878,13 +929,20 @@ def add_group_part(
         raise _usage("a passage and its page go together")
     if (adjusted is None) != (not (adjusted_name or "").strip()):
         raise _usage("--adjusted and --adjusted-name go together")
+    if adjusted is not None and not own and held != "consolidated":
+        raise _usage("--adjusted is of --self or of a consolidated part")
     if settled_by is not None:
-        if settled_quote is None or "issued" not in figures or not {"shares", "share"} <= set(figures):
-            raise _usage("--settled-by takes --settled-quote, --issued, --shares and --share")
+        if settled_page is None:
+            if settled_quote is None or "issued" not in figures or not {"shares", "share"} <= set(figures):
+                raise _usage("--settled-by takes --settled-quote, --shares, --issued and --share; or "
+                             "--settled-quote, --shares and --settled-page")
+        elif settled_quote is None or "shares" not in figures or {"issued", "share"} & set(figures) or own:
+            raise _usage("--settled-page goes with --settled-quote and the --shares of a stake, with neither "
+                         "--issued nor --share")
         if sha256_file(settled_by) == sha256_file(pdf):
             raise _usage("--settled-by is another document: the part's own report, or its exchange")
-    elif settled_quote is not None:
-        raise _usage("--settled-quote is of --settled-by")
+    elif settled_quote is not None or settled_page is not None:
+        raise _usage("--settled-quote and --settled-page are of --settled-by")
 
     currency = currency or reporting_currency
     if currency in PENCE:
@@ -910,19 +968,30 @@ def add_group_part(
             raise PartError("group_part_from_other_currency",
                             f"the subsidiary reports in {sub.currency}, the group in {reporting_currency}")
 
-    # the figures of the report of the part; with --settled-by, the shares issued are of the other document
-    of_report = {r: p for r, p in figures.items() if not (settled_by and r == "issued")}
-    settled_part = {r: p for r, p in figures.items() if r not in of_report}
+    # the figures of the report of the part, and what the document of --settled-by prints: the shares issued,
+    # or (--settled-page) the same number of shares
+    of_report, theirs = dict(figures), {}
+    if settled_by is not None and settled_page is None:
+        theirs = {"issued": of_report.pop("issued")}
+    elif settled_by is not None:
+        theirs = {"shares": replace(figures["shares"], page=settled_page)}
     settled = None
     try:
         check_quotes(quotes, BACKS, max(MAX_QUOTES, len(of_report) + 1))
         of_report, held_on, marks = _read_figures(pdf, of_report, quotes)
         if settled_by is not None:
             check_quotes([settled_quote], BACKS)
-            settled_part, settled_on, settled_marks = _read_figures(settled_by, settled_part, [settled_quote])
-            settled = {"pdf_sha256": sha256_file(settled_by), "pdf_path": str(settled_by.resolve()),
-                       "quote": " ".join(settled_quote.split()), "page": settled_part["issued"].page}
-        figures = {r: (of_report | settled_part)[r] for r in figures}
+            theirs, settled_on, settled_marks = _read_figures(settled_by, theirs, [settled_quote])
+            group = store.company(company_id).name
+            if settled_page is not None and not _names_group(settled_quote, group):
+                raise PartError("group_part_settled_without_group",
+                                f"{settled_quote!r} does not name {group}: quote a passage that prints the "
+                                "number beside its name")
+            settled = {"form": "issued" if settled_page is None else "shares",
+                       "pdf_sha256": sha256_file(settled_by), "pdf_path": str(settled_by.resolve()),
+                       "quote": " ".join(settled_quote.split()),
+                       "page": theirs["issued"].page if settled_page is None else settled_page}
+        figures = {r: of_report[r] if r in of_report else theirs[r] for r in figures}
         if price is not None and not price.endswith(":pence") and any(
                 _PENCE_AFTER.match(folded, stop) or _PENCE_BEFORE.search(folded, 0, start)
                 for folded, start, stop in _runs(figures["price"], held_on[figures["price"].page],
@@ -943,7 +1012,7 @@ def add_group_part(
         raise PartError("group_part_value_in_use", "a value in use is no market value of a part")
     _check_date(of_report, held_on, marks, end, fiscal_year)
     if settled is not None:
-        _check_date(settled_part, settled_on, settled_marks, end, fiscal_year)
+        _check_date(theirs, settled_on, settled_marks, end, fiscal_year)
     total = None if method == "book" else _value(figures)
     if {"shares", "issued", "share"} <= set(figures):
         fraction = amount("shares", figures["shares"]) / amount("issued", figures["issued"])
@@ -956,8 +1025,11 @@ def add_group_part(
         if found := other_rows(pdf, part.figure, name, marks[part.page], store.company(company_id).name):
             raise PartError("shares_under_two_names",
                             f"{part.figure} is also in the row of another name (pages "
-                            f"{', '.join(map(str, found))}): settle it with --settled-by, the part's own "
-                            "report or its exchange, with --issued and --settled-quote")
+                            f"{', '.join(map(str, found))}). Settle it with another document, the part's own "
+                            "report or its exchange, in one of two ways: --settled-by <pdf> --settled-quote "
+                            '"<text>" --issued <N>@<page> --share <N>, its shares issued, which must give '
+                            'the stake; or --settled-by <pdf> --settled-quote "<text>" --settled-page <N>, a '
+                            "passage that prints this number of shares beside the name of the group")
 
     row = dict(
         company_id=company_id, fiscal_year=fiscal_year, name=name, own=int(own), method=method, held=held,

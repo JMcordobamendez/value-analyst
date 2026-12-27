@@ -41796,8 +41796,8 @@ note = "a value that is not shares by price is taken"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "or twice or stake:"
-new = "or twice:"
+old = "or twice or stake or apart:"
+new = "or twice or apart:"
 tests = ["tests/test_parts_record.py"]
 note = "one stake recorded twice under two names"
 
@@ -42596,8 +42596,8 @@ note = "a carrying amount of another day is taken"
 [[mutation]]
 task = "sotp-5"
 file = "src/valor/parts.py"
-old = "\"shares\", \"issued\", \"treasury\","
-new = "\"shares\", \"treasury\","
+old = "\"shares\", \"issued\", \"share\","
+new = "\"shares\", \"share\","
 tests = ["tests/test_parts_record.py"]
 note = "the issued shares of another year are taken"
 
@@ -43044,8 +43044,8 @@ note = "the rounding of the treasury shares counts"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "\"issued\", \"treasury\", \"carrying\""
-new = "\"issued\", \"carrying\""
+old = "\"share\", \"treasury\", \"carrying\""
+new = "\"share\", \"carrying\""
 tests = ["tests/test_parts_checks.py"]
 note = "the treasury shares are dated"
 
@@ -43084,8 +43084,8 @@ note = "cash share capital names no company"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "if _words(s) - _CURRENCY_CODES)"
-new = "if _words(s))"
+old = "if _words(s) - _CURRENCY_CODES - GENERIC - LEGAL)"
+new = "if _words(s) - GENERIC - LEGAL)"
 tests = ["tests/test_parts_checks.py"]
 note = "a currency code is no name"
 
@@ -43108,7 +43108,7 @@ note = "a long sentence is no row"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "- LEGAL - _words(owner))"
+old = "- LEGAL - owners)"
 new = "- LEGAL)"
 tests = ["tests/test_parts_checks.py"]
 note = "the owner's own name is no other name"
@@ -43172,7 +43172,7 @@ note = "accents tell no company apart"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "if len(digits) < SOUGHT:"
+old = "if not _sought(figure):"
 new = "if False:"
 tests = ["tests/test_parts_checks.py"]
 note = "a short figure is not sought"
@@ -43340,7 +43340,7 @@ note = "settled by another document"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "elif settled_quote is not None:"
+old = "elif settled_quote is not None or settled_page is not None:"
 new = "elif False:"
 tests = ["tests/test_parts_checks.py"]
 note = "a settled quote is of --settled-by"
@@ -43364,15 +43364,15 @@ note = "the subsidiary reports in the same currency"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "of_report = {r: p for r, p in figures.items() if not (settled_by and r == \"issued\")}"
-new = "of_report = dict(figures)"
+old = "theirs = {\"issued\": of_report.pop(\"issued\")}"
+new = "theirs = {\"issued\": of_report[\"issued\"]}"
 tests = ["tests/test_parts_checks.py"]
 note = "the shares issued are read on the other document"
 
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "_check_date(settled_part, settled_on, settled_marks, end, fiscal_year)"
+old = "_check_date(theirs, settled_on, settled_marks, end, fiscal_year)"
 new = "pass"
 tests = ["tests/test_parts_checks.py"]
 note = "the settled figure is of the close"
@@ -43488,3 +43488,291 @@ old = "settled_by=None if args.settled_by is None else Path(args.settled_by), **
 new = "settled_by=None, **given)"
 tests = ["tests/test_parts_checks.py"]
 note = "--settled-by reaches the record"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "class classes clase clases classe klass klasse series serie serien"
+new = ""
+tests = ["tests/test_parts_checks.py"]
+note = "the class of a share names no company"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "telling = LEGAL | GENERIC if _words(name) - LEGAL - GENERIC else LEGAL"
+new = "telling = LEGAL"
+tests = ["tests/test_parts_checks.py"]
+note = "generic words tell no company"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "telling = LEGAL | GENERIC if _words(name) - LEGAL - GENERIC else LEGAL"
+new = "telling = LEGAL | GENERIC"
+tests = ["tests/test_parts_checks.py"]
+note = "a name of generic words only is compared by them"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "(mine <= theirs or theirs <= mine)"
+new = "bool(mine & theirs)"
+tests = ["tests/test_parts_checks.py"]
+note = "one shared word is not the same company"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "(mine <= theirs or theirs <= mine)"
+new = "mine <= theirs"
+tests = ["tests/test_parts_checks.py"]
+note = "a label shorter than the name is it"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "(mine <= theirs or theirs <= mine)"
+new = "theirs <= mine"
+tests = ["tests/test_parts_checks.py"]
+note = "a label longer than the name is it"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "\"issued\", \"share\", \"treasury\""
+new = "\"issued\", \"treasury\""
+tests = ["tests/test_parts_checks.py"]
+note = "the stake is of the close"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if _words(label) & _FORMS <= _words(owner) else set()"
+new = "if True else set()"
+tests = ["tests/test_parts_checks.py"]
+note = "another legal form is another company than the owner"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if _words(s) - _CURRENCY_CODES - GENERIC - LEGAL)"
+new = "if _words(s) - _CURRENCY_CODES)"
+tests = ["tests/test_parts_checks.py"]
+note = "a label of generic words gives way to the one before"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if not _same_company(name, sub.name):"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "a consolidated part bears its subsidiary's name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "or twice or stake or apart:"
+new = "or twice or stake:"
+tests = ["tests/test_parts_checks.py"]
+note = "a subsidiary is no other part under its name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "apart = (not own and not other.own and ("
+new = "apart = (("
+tests = ["tests/test_parts_checks.py"]
+note = "the own value is no stake by its name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "(other.from_company is None) != (from_company is None)"
+new = "True"
+tests = ["tests/test_parts_checks.py"]
+note = "two stakes may bear names that hold one another"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "part.method == \"market\" and not part.own"
+new = "not part.own"
+tests = ["tests/test_parts_checks.py"]
+note = "a part not at market has no count to seek"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "part.method == \"market\" and not part.own"
+new = "part.method == \"market\""
+tests = ["tests/test_parts_checks.py"]
+note = "the own value is not listed"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "and part.held != \"consolidated\"\n"
+new = "\n"
+tests = ["tests/test_parts_checks.py"]
+note = "a consolidated part is not listed"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "and part.settled_by is None and ("
+new = "and ("
+tests = ["tests/test_parts_checks.py"]
+note = "a settled part is not listed"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "(shares is None or not _sought(shares.figure))"
+new = "shares is None"
+tests = ["tests/test_parts_checks.py"]
+note = "a short count is not sought"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "len(str(int(Decimal(figure.replace(\",\", \"\"))))) >= SOUGHT"
+new = "len(str(int(Decimal(figure.replace(\",\", \"\"))))) > SOUGHT"
+tests = ["tests/test_parts_checks.py"]
+note = "a figure of SOUGHT digits is sought"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
+new = "elif settled_quote is None or \"shares\" not in figures or {\"share\"} & set(figures) or own:"
+tests = ["tests/test_parts_checks.py"]
+note = "the second way takes no --issued"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
+new = "elif settled_quote is None or \"shares\" not in figures or {\"issued\"} & set(figures) or own:"
+tests = ["tests/test_parts_checks.py"]
+note = "the second way takes no --share"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
+new = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures):"
+tests = ["tests/test_parts_checks.py"]
+note = "the own value has no second way"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
+new = "elif settled_quote is None or {\"issued\", \"share\"} & set(figures) or own:"
+tests = ["tests/test_parts_checks.py"]
+note = "the second way takes --shares"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
+new = "elif \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
+tests = ["tests/test_parts_checks.py"]
+note = "the second way takes a quote"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "theirs = {\"shares\": replace(figures[\"shares\"], page=settled_page)}"
+new = "theirs = {}"
+tests = ["tests/test_parts_checks.py"]
+note = "the other document prints the same number"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if settled_page is not None and not _names_group(settled_quote, group):"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "the passage names the group"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "\"form\": \"issued\" if settled_page is None else \"shares\","
+new = "\"form\": \"issued\","
+tests = ["tests/test_parts_checks.py"]
+note = "the way used is kept"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if capital and _words(named) & _FORMS <= _words(owner) and"
+new = "if capital and"
+tests = ["tests/test_parts_checks.py"]
+note = "a name with another legal form is not the group"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "re.split(r\"[,;:()]\", quote)"
+new = "[quote]"
+tests = ["tests/test_parts_checks.py"]
+note = "a mark ends a name of a passage"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "key=lambda t: any(c.isupper() for c in t)"
+new = "key=lambda t: True"
+tests = ["tests/test_parts_checks.py"]
+note = "a word in small letters ends a name of a passage"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "for c in (company_id, *own_companies)):"
+new = "for c in (company_id,)):"
+tests = ["tests/test_parts_checks.py"]
+note = "a report of the other filing of the company settles nothing"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "return _rounding(figures, _factors(figures)) * abs(total)"
+new = "return _rounding(figures, _factors(figures)[:1]) * abs(total)"
+tests = ["tests/test_parts_checks.py"]
+note = "the slack of a value takes the rounding of all its factors"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "if adjusted is not None and not own and held != \"consolidated\":"
+new = "if False:"
+tests = ["tests/test_parts_checks.py"]
+note = "the adjusted profit is of the own value or a consolidated part"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "--settled-page <N>, a "
+new = "a "
+tests = ["tests/test_parts_checks.py"]
+note = "the refusal says the second way"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = "grid.period_end(fiscal_year), found.name)"
+new = "grid.period_end(fiscal_year), \"\")"
+tests = ["tests/test_parts_checks.py"]
+note = "the command gives the subsidiary's name"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/cli.py"
+old = "\"settled_quote\",\n                      \"settled_page\")"
+new = "\"settled_quote\")"
+tests = ["tests/test_parts_checks.py"]
+note = "the command passes the settled page"

@@ -738,7 +738,7 @@ def test_a_subsidiary_is_not_measured_against_a_line(store, pdf):
     store.upsert_company(Company("lei:SUB", "Telefonica", currency="EUR"))
     # what it owns is in every line of the group, goodwill among them: it has no carrying amount to fit
     add(store, pdf, held="consolidated", carrying=None, share="0.87",
-        sub=parts.Sub("lei:SUB", "EUR", "2025-12-31"),
+        sub=parts.Sub("lei:SUB", "EUR", "2025-12-31", "Telefonica"),
         quotes=[SHARES, PRICE, "Telefonica owned in per cent 0.87"], signs={TOTAL_TAG: "1"},
         grid=with_lines(goodwill="4900000000"))
 
@@ -1052,7 +1052,7 @@ def test_a_count_that_says_its_scale_or_needs_none(store, counts, shares, label,
     lend(store, counts)
     figure = shares.split("@")[0]
     carrying = f"172,812@1:{scale}"  # a figure under a scale would make a short count say its own
-    row = add(store, counts, shares=shares, scale=scale, carrying=carrying,
+    row = add(store, counts, name=label, shares=shares, scale=scale, carrying=carrying,
               quotes=[f"{label} shares held {CLOSE} {figure}", PRICE, CARRYING])
     assert row.as_entry()["amounts"]["shares"] == amount
 
