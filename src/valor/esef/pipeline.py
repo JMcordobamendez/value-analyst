@@ -231,7 +231,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
             if general and small_activity(latest, shown) is not None:
                 hints += (". If it is no insurer, say so: `valor fetch <company> --kind general "
                           '--kind-reason "why"`')
-            if general and shown not in kinds.NOT_READY:
+            if general and kinds.is_open(shown):
                 hints += ('. If it is one, `valor fetch <company> --kind insurer --kind-reason "why"` '
                           "analyses it")
             raise OutOfScope(f"{name or lei} is a financial company ({shown}: {evidence}): banks "

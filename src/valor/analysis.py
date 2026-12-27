@@ -17,7 +17,18 @@ from valor import discontinued
 from valor.breaks import report_years
 from valor.calc import Grid, Val, missing
 from valor.fx import FxBook
-from valor.metrics import blocks, capex, contrast, equity, ffo, growth, ratios, real_estate, returns
+from valor.metrics import (
+    blocks,
+    capex,
+    contrast,
+    equity,
+    ffo,
+    growth,
+    insurer,
+    ratios,
+    real_estate,
+    returns,
+)
 from valor.metrics import market as mk
 from valor.metrics import normalised as figures
 from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
@@ -225,11 +236,16 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
              possible_adjustments=(company.detail or {}).get("possible_adjustments"),
              kind=kind_in(company), printed=(company.detail or {}).get("printed_measures"),
              reports=report_years(company.detail),
-             raw=equity.grid_raw(company.detail))
+             raw=equity.grid_raw(company.detail),
+             insurance=(company.detail or {}).get("insurance"))
     stored = g.years  # the windows, means, counts and stability look at all of them
     if not stored:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
-    shown = stored[-years:]  # --years only trims what is shown
+    insured = g.spec.insurance
+    # an insurer has no year before the new standard among its columns: those go to a table of their own
+    shown = (insurer.comparable(stored) if insured else stored)[-years:]  # --years only trims what is shown
+    if not shown:
+        raise AnalysisError("no_data", f"{company.name} has no year on the new insurance standard")
     last = shown[-1]
     lag = (company.detail or {}).get("xbrl_lag")
 
@@ -341,6 +357,9 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
     if note := ((company.detail or {}).get("sector") or {}).get("note"):
         out["small_activity"] = note
         out["warnings"].append(note)
+    if insured:
+        out["insurer"] = insurer.block(g, shown, m)
+        out["market"]["ratios"].update({k: out["insurer"]["price"][k] for k in ("per", "price_book")})
     printed = (company.detail or {}).get("printed_measures") or {}
     if recorded := real_estate.recorded_figures(g, printed, shown):
         out["recorded"] = recorded

@@ -28,8 +28,9 @@ def candidate(request, capsys, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("command", FIGURES, ids=lambda command: command[0])
-def test_no_figure_is_computed_for_a_candidate(capsys, candidate, command):
+def test_no_figure_is_computed_for_a_candidate(capsys, candidate, command, monkeypatch):
     root, kind = candidate
+    monkeypatch.delitem(cli.KIND_CHECKS, kind, raising=False)  # a kind with no check of its own yet
     code, out = run(capsys, root, *command)
     assert (code, out["error"]) == (1, f"{kind}_check_pending"), out
     assert out["message"] == (

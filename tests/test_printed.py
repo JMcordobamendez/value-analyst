@@ -150,9 +150,7 @@ GROUPS = {
     "capital": ["invested_assets", "investment_result", "solvency_ratio", "own_funds", "solvency_requirement",
                 "solvency_ratio_unadjusted", "scr_deferred_tax_adjustment", "valuation_adjustments"]}
 # read by the check that accepts a bank or an insurer, which the plan of each kind writes
-READ_LATER = {"insurance_liabilities"}
-# read by a later task of the insurers plan (the block or the tables of an insurer), which empties this set
-READ_LATER |= {m for group in ("underwriting", "reserves", "capital") for m in GROUPS[group]}
+READ_LATER: set[str] = set()
 DEFINED = {"company_net_debt", "average_debt_cost", "ltv", "jv_net_debt_share", "rent_result",
            "development_result", "development_one_off_sales", "development_margin", "nav", "nav_per_share",
            "occupancy", "development_inventory", "order_book", "net_initial_yield", "company_ffo",

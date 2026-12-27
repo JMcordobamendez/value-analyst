@@ -48154,7 +48154,7 @@ note = "with no person it is refused as before"
 [[mutation]]
 task = "ins-rr-3"
 file = "src/valor/esef/pipeline.py"
-old = "general and shown not in kinds.NOT_READY"
+old = "general and kinds.is_open(shown)"
 new = "general"
 tests = ["tests/test_insurer_fetch.py"]
 note = "a kind that is not open is not offered"
@@ -48342,3 +48342,283 @@ old = "\"non_attributable_expenses\", \"paa_liabilities\", \"risk_adjustment_con
 new = "\"non_attributable_expenses\", \"risk_adjustment_confidence\","
 tests = ["tests/test_breaks.py"]
 note = "a measure that IFRS 17 brought is cut at 2021/2022 in an insurer"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if measure is not None and g.recorded(measure, y) is not None:"
+new = "if False:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a recorded line replaces the tag (B)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if total is None or value < total * ISSUED_FLOOR:"
+new = "if total is None:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a few payables are not the insurance liability (B)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if len(years) < MIN_SPAN:"
+new = "if len(years) < 1:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no mean margin from fewer than three years (C)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "reason = g.crossed(years[0], years[-1], (\"underwriting_margin\",))"
+new = "reason = None"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a window mean does not cross a break"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "if reason := g.crossed(y - 1, y, (line,)):"
+new = "if reason := None:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no growth across a merger"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "    value, before = found\n    if value is None:"
+new = "    value, before = found\n    if False:"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "no figure after reinsurance while nothing proves its sign (B)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "read = terms[3].value if g.recorded(\"reinsurance_result\", y) is not None else None"
+new = "read = terms[3].value"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a tag does not prove its own sign: the figure read on the page does"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/labels.py"
+old = "if m[\"group\"] not in plain or m.get(\"groups\")}"
+new = "if False}"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a measure is named in Spanish, never by its id"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "gaps = [y for y in every if y not in margins or margins[y].value is None]"
+new = "gaps = [y for y, m in margins.items() if m.value is None]"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "a year the list skips is no mean of the others"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if line == \"insurance_assets\" and value == 0:"
+new = "if False:"
+tests = ["tests/test_insurer_float.py"]
+note = "a tagged zero is not a presence"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if discontinued.reason != NOT_TAGGED:"
+new = "if False:"
+tests = ["tests/test_insurer_float.py"]
+note = "discontinued operations in conflict are not a zero"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if _joined_rates(g, y):"
+new = "if False:"
+tests = ["tests/test_insurer_float.py"]
+note = "no float cost when the finance result joins the change of rates (B)"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if mean <= 0:"
+new = "if mean == 0:"
+tests = ["tests/test_insurer_float.py"]
+note = "no cost of a float below zero (C)"
+
+[[mutation]]
+task = "ins-6"
+file = "src/valor/metrics/insurer.py"
+old = "if portfolio_moved(g, y):\n        return missing(name, MOVED)\n    return calc(name, lambda result,"
+new = "if False:\n        return missing(name, MOVED)\n    return calc(name, lambda result,"
+tests = ["tests/test_insurer_float.py"]
+note = "no yield when the portfolio moved (C)"
+
+[[mutation]]
+task = "ins-5"
+file = "src/valor/metrics/insurer.py"
+old = "found = filed.underwriting(*(term.value for term in terms), proof=read)"
+new = "found = filed.underwriting(*(term.value for term in terms))"
+tests = ["tests/test_insurer_underwriting.py"]
+note = "the figure read on the page is handed over as the proof of its sign"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "and g.v(\"minorities_bs\", y + 1).reason == NOT_TAGGED):"
+new = "and True):"
+tests = ["tests/test_insurer_equity.py"]
+note = "minorities are zero only where the filing tags none in either year"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "equity.owners_profit_after_coupon(g, y),"
+new = "equity.owners_profit(g, y),"
+tests = ["tests/test_insurer_equity.py"]
+note = "the coupon of the hybrid is not the owners' profit (C)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if own and required and own != required:"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "no ratio of a solo figure over a group one"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if not ratio.get(\"qualifiers\") == own.get(\"qualifiers\") == required.get(\"qualifiers\"):"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "the solvency check compares one perimeter, model and date"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if ceded == 0 and reinsurance == 0:"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "with no reinsurance the three definitions are one (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "proven = len(names) == 1 or (len(reproduce) <= 1 and ("
+new = "proven = len(names) == 1 or (len(reproduce) <= 9 and ("
+tests = ["tests/test_insurer_equity.py"]
+note = "two formulas that fit prove nothing (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if any(said.get(key) != value for part in parts for key, value in part.get(\"qualifiers\", {}).items()):"
+new = "if False:"
+tests = ["tests/test_insurer_equity.py"]
+note = "a part on another basis is not added up"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "\"agrees\": abs(total - Decimal(combined[\"value\"])) <= allowed}"
+new = "\"agrees\": True}"
+tests = ["tests/test_insurer_equity.py"]
+note = "two parts that do not make the combined ratio are said (B)"
+
+[[mutation]]
+task = "ins-7"
+file = "src/valor/metrics/insurer.py"
+old = "if (found.value is None and not others and"
+new = "if (found.value is None and"
+tests = ["tests/test_insurer_equity.py"]
+note = "an owners' equity that differs from the total says there are minorities"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "LIMIT_MIXED = Decimal(\"0.5\")"
+new = "LIMIT_MIXED = Decimal(\"0.2\")"
+tests = ["tests/test_insurer_check.py"]
+note = "under half of insurance liabilities is a mixed company (A)"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "LIMIT_PAA = Decimal(\"0.9\")"
+new = "LIMIT_PAA = Decimal(\"0.4\")"
+tests = ["tests/test_insurer_check.py"]
+note = "under 90 % under the premium allocation approach is not analysed (A)"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "elif total is not None and owed > total:"
+new = "elif False:"
+tests = ["tests/test_insurer_check.py"]
+note = "a liability larger than all the liabilities is not an answer"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/metrics/insurer.py"
+old = "elif owed is not None and paa > owed * (1 + TAG_TOLERANCE):"
+new = "elif False:"
+tests = ["tests/test_insurer_check.py"]
+note = "a part larger than the whole is not an answer"
+
+[[mutation]]
+task = "ins-8"
+file = "src/valor/cli.py"
+old = "KIND_CHECKS[kinds.INSURER] = _check_insurer"
+new = "assert _check_insurer"
+tests = ["tests/test_insurer_check.py"]
+note = "a pending insurer is asked its check (A)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "fell = before is not None and now is not None and Decimal(now[\"value\"]) < Decimal(before[\"value\"])"
+new = "fell = before is not None and now is not None and Decimal(now[\"value\"]) <= Decimal(before[\"value\"])"
+tests = ["tests/test_insurer_block.py"]
+note = "the sentence of the confidence level only when it falls (D)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "return total - owners > total * MINORITY_SHARE"
+new = "return total - owners > 0"
+tests = ["tests/test_insurer_block.py"]
+note = "the sentence of the minorities only above 10 % (D)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "old = ratio is not None and ratio.get(\"qualifiers\", {}).get(\"accounts\") == \"ifrs4\""
+new = "old = ratio is not None"
+tests = ["tests/test_insurer_block.py"]
+note = "a ratio of the new standard is not a figure of the old one (F)"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "return name in found and (found[name] is None or Decimal(found[name]) != 0)"
+new = "return name in found and found[name] is not None and Decimal(found[name]) != 0"
+tests = ["tests/test_insurer_block.py"]
+note = "assets for sale in conflict are not a zero"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/latest.py"
+old = "chart, kind=kind_in(company)"
+new = "chart"
+tests = ["tests/test_insurer_block.py"]
+note = "the Grid of latest is given the kind of an insurer"
+
+[[mutation]]
+task = "ins-9a"
+file = "src/valor/metrics/insurer.py"
+old = "and g.v(\"total_equity\", y).value is None and g.v(\"net_profit\", y).value is None):"
+new = "):"
+tests = ["tests/test_insurer_block.py"]
+note = "a year with equity and profit is printed without the old tags (F)"
