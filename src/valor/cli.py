@@ -89,6 +89,7 @@ from valor.owncash import OwnCashError, add_own_cash, own_cash_for, remove_own_c
 from valor.pdf import fetch as pdf_fetch
 from valor.pdf import importer as pdf_importer
 from valor.pdf import merge as pdf_merge
+from valor.pdf import register as pdf_register
 from valor.pdf import text as pdf_text
 from valor.pdf.candidates import CandidateError
 from valor.pdf.candidates import load as load_candidates
@@ -2473,11 +2474,36 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
            "text_layer_pages": got.text_layer_pages, "url": got.url})
 
 
-def _mark(config: Config, digest: str, mark: str) -> list[dict[str, object]]:
+def cmd_register_print(config: Config, args: argparse.Namespace) -> None:
+    """Print the tagged page a register publishes (the CNMV's) to ``<docs_dir>/pdf/<sha256>.pdf``, one PDF
+    page for each page block, only if the company asked files it and the close asked closes its period. The
+    PDF is marked as ours, with the address of the page. A 403 or a 429 is final."""
+    if not (args.lei or (args.name and args.tax_id)):
+        raise CliError("usage", "say whose page it is: --lei, or --name with --tax-id")
+    try:
+        printed = pdf_register.print_page(args.address, args.file, close=args.close, lei=args.lei,
+                                          name=args.name, tax_id=args.tax_id, offline=config.offline)
+    except pdf_register.RegisterError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    except pdf_fetch.PdfFetchError as exc:
+        if not exc.final:
+            raise
+        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page, ask Josemi for the "
+                                 "file and give it with --file") from exc
+    path = pdf_register.store_pdf(printed.pdf, config.docs_dir / "pdf")
+    digest = sha256_file(path)
+    _mark(config, digest, docmarks.REGISTER_PAGE, printed.url)
+    if args.accounts == "parent":
+        _mark(config, digest, docmarks.PARENT_ONLY)
+    _emit({"path": str(path), "sha256": digest, "bytes": len(printed.pdf), "pages": printed.pages,
+           "url": printed.url, "perimeter": printed.perimeter})
+
+
+def _mark(config: Config, digest: str, mark: str, address: str | None = None) -> list[dict[str, object]]:
     """Mark a document, and give the records in force that the mark leaves unproven."""
     store = Store(config.db_path)
     try:
-        docmarks.add_mark(store, digest, mark)
+        docmarks.add_mark(store, digest, mark, address)
         return docmarks.unproven(store, digest) if mark == docmarks.PARENT_ONLY else []
     finally:
         store.close()
@@ -3012,6 +3038,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--accounts", choices=["parent"],
                    help="the PDF holds the parent company's own accounts, not the group's")
     s.set_defaults(func=cmd_pdf_fetch, on_files=True)
+    s = sub.add_parser("register-print", help="print the tagged page of a register to a PDF, by page blocks")
+    s.add_argument("address", help="the address the register gives the page at (recorded with its figures)")
+    s.add_argument("--close", required=True, type=date.fromisoformat,
+                   help="the close of the year the page must be of (YYYY-MM-DD)")
+    s.add_argument("--lei", help="the LEI of the company that files it (or --name with --tax-id)")
+    s.add_argument("--name", help="its registered name, as the page prints it (with --tax-id)")
+    s.add_argument("--tax-id", help="its tax number, as the page prints it")
+    s.add_argument("--file", help="the page already on disk: nothing is downloaded")
+    s.add_argument("--accounts", choices=["parent"],
+                   help="the page holds the parent company's own accounts, not the group's")
+    s.set_defaults(func=cmd_register_print, on_files=True)
     s = sub.add_parser("pdf-mark", help="say that a PDF holds the parent's accounts or was replaced")
     s.add_argument("pdf", help="the PDF")
     s.add_argument("mark", choices=["parent", "replaced"], help="what it is")

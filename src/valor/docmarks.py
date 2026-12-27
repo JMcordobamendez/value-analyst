@@ -5,6 +5,7 @@ from a marked document says so wherever it is printed."""
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 from valor.store import Store
 
@@ -50,3 +51,13 @@ def marks_of(store: Store, digest: str) -> tuple[str, ...]:
     rows = store.conn.execute("SELECT mark FROM document_mark WHERE pdf_sha256 = ?", (digest,))
     held = {row[0] for row in rows}
     return tuple(mark for mark in MARKS_ES if mark in held)
+
+
+def printed_from_register(pdf: Path) -> bool:
+    """Whether ``register-print`` made this PDF: it says so in its keywords."""
+    import pymupdf  # a second to load: only a PDF needs it
+
+    from valor.pdf.register import MARK
+
+    with pymupdf.open(pdf) as doc:
+        return MARK in ((doc.metadata or {}).get("keywords") or "")

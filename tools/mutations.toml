@@ -18654,10 +18654,10 @@ note = "the opus auditor is not told never to run the commands in parallel"
 [[mutation]]
 task = "p6-1"
 file = "src/valor/pdf/fetch.py"
-old = '''                    if len(body) > MAX_PDF_BYTES:
-                        raise PdfFetchError("pdf_too_large", f"the PDF is over {MAX_PDF_BYTES} bytes")'''
+old = '''                    if len(body) > max_bytes:
+                        raise PdfFetchError("pdf_too_large", f"the {what} is over {max_bytes} bytes")'''
 new = '''                    if False:
-                        raise PdfFetchError("pdf_too_large", f"the PDF is over {MAX_PDF_BYTES} bytes")'''
+                        raise PdfFetchError("pdf_too_large", f"the {what} is over {max_bytes} bytes")'''
 tests = ["tests/test_pdf_fetch.py"]
 note = "the download cap is not applied"
 
@@ -18690,20 +18690,18 @@ note = "check_url is not called before asking"
 [[mutation]]
 task = "p6-1"
 file = "src/valor/pdf/fetch.py"
-old = '''                    if len(body) > MAX_PDF_BYTES:'''
-new = '''                    if len(body) >= MAX_PDF_BYTES:'''
+old = '''                    if len(body) > max_bytes:'''
+new = '''                    if len(body) >= max_bytes:'''
 tests = ["tests/test_pdf_fetch.py"]
 note = "a body of exactly the cap is refused"
 
 [[mutation]]
 task = "p6-1"
 file = "src/valor/pdf/fetch.py"
-old = '''                for chunk in response.iter_bytes(CHUNK):
-                    body += chunk
-                    if len(body) > MAX_PDF_BYTES:'''
-new = '''                for chunk in [response.read()]:
-                    body += chunk
-                    if len(body) > MAX_PDF_BYTES:'''
+old = '''                for piece in response.iter_bytes():  # as they come: a trickle is timed too
+                    check_time()'''
+new = '''                for piece in [response.read()]:
+                    check_time()'''
 tests = ["tests/test_pdf_fetch.py"]
 note = "the whole body is read before the cap is looked at"
 
@@ -50881,3 +50879,923 @@ old = '''if re.match(r"\s*,?\s*(?i:per|por)\s+(?i:share|acci[óo]n)", text[last:
 new = '''if False:'''
 tests = ["tests/test_parts_currency.py"]
 note = "a currency word per share read as the name of the part"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "if held := _carries(child, pictured):"
+new = "if held := None:"
+tests = ["tests/test_bank_register.py"]
+note = "text outside the blocks is not dropped"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if not url.startswith("data:"):'''
+new = '''if False:'''
+tests = ["tests/test_bank_register.py"]
+note = "printing fetches nothing"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if pages.page_count != len(piece):'''
+new = '''if False:'''
+tests = ["tests/test_bank_register.py"]
+note = "one page per block"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if offline:'''
+new = '''if False:'''
+tests = ["tests/test_bank_register.py"]
+note = "offline downloads nothing"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    _check_company(root, blocks, lei, name, tax_id)
+'''
+new = ''''''
+tests = ["tests/test_bank_register.py"]
+note = "the page of another company is printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    _check_close(root, blocks, close)
+'''
+new = ''''''
+tests = ["tests/test_bank_register.py"]
+note = "a page without the close asked is printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''ours = files and (by_number or bool(wanted) and wanted in key)'''
+new = '''ours = files'''
+tests = ["tests/test_bank_register.py"]
+note = "the name alone passes"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''ours = files and (by_number or bool(wanted) and wanted in key)'''
+new = '''ours = by_number or bool(wanted) and wanted in key'''
+tests = ["tests/test_bank_register.py"]
+note = "the tax number alone passes"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    if tagged:
+        ours'''
+new = '''    if False:
+        ours'''
+tests = ["tests/test_bank_register.py"]
+note = "tags of another LEI do not count against what is printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "if element in hidden and not _empty(element, pictured):"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "what a block hides is read as printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "breaks = _name(element) in BREAKS"
+new = "breaks = False"
+tests = ["tests/test_bank_register.py"]
+note = "two elements are read as one run"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''return fetch.download(check_url(address), transport, max_bytes=MAX_PAGE_BYTES, what="page")'''
+new = '''return fetch.download(check_url(address), transport, what="page")'''
+tests = ["tests/test_bank_register.py"]
+note = "the cap of a page is the cap of a PDF"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''url = check_url(address)
+        parsed'''
+new = '''url = address
+        parsed'''
+tests = ["tests/test_bank_register.py"]
+note = "an address with credentials is kept"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    files = bool(named) and _files(root, blocks, name)
+'''
+new = '''    files = bool(named) and named in key
+'''
+tests = ["tests/test_bank_register.py"]
+note = "a parent report that names the company is its report"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''COVER_LINES = 10  '''
+new = '''COVER_LINES = 10_000  '''
+tests = ["tests/test_bank_register.py"]
+note = "the whole first page is its heading"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''own = max(found, default=None)'''
+new = '''own = min(found, default=None)'''
+tests = ["tests/test_bank_register.py"]
+note = "the comparative is taken as the close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "    if ends:\n        return True"
+new = "    if False:\n        return True"
+tests = ["tests/test_bank_register.py"]
+note = "an instant after the periods moves the close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "    tagged, own = _tagged_close(root)\n"
+new = "    tagged, own = False, None\n"
+tests = ["tests/test_bank_register.py"]
+note = "the tagged periods are not read"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''        own = _heading_close("\n".join(block.text for block in blocks))
+'''
+new = '''        own = _heading_close("\n".join(block.text for block in blocks)) or close
+'''
+tests = ["tests/test_bank_register.py"]
+note = "a close that cannot be told is taken as asked"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if CLOSING.search(heading[:start]) and not MATURITY'''
+new = '''if not MATURITY'''
+tests = ["tests/test_bank_register.py"]
+note = "any date under a heading is the close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''HEADING_REACH = 3  '''
+new = '''HEADING_REACH = 30  '''
+tests = ["tests/test_bank_register.py"]
+note = "a date far below the heading is the close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if named and len(line) <= HEADING_LINE and named.start() <= HEADING_START:'''
+new = '''if named:'''
+tests = ["tests/test_bank_register.py"]
+note = "a paragraph is a heading"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''r"\bCET(1)\b"'''
+new = '''r"CET(1)\b"'''
+tests = ["tests/test_bank_names.py"]
+note = "XCET1 passes for CET1"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''r"\bAT(1)\b"'''
+new = '''r"AT(1)\b"'''
+tests = ["tests/test_bank_names.py"]
+note = "XAT1 passes for AT1"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''(?:NIIF|IFRS){_SPACE}(9|17)\b'''
+new = '''(?:NIIF|IFRS){_SPACE}(\d+)\b'''
+tests = ["tests/test_bank_names.py"]
+note = "any standard passes"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''(?:[Ff]ase|[Pp]ilar){_SPACE}([123])\b'''
+new = '''(?:[Ff]ase|[Pp]ilar){_SPACE}(\d+)\b'''
+tests = ["tests/test_bank_names.py"]
+note = "any phase or pillar passes"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''rf"\b(?:[Ff]ase'''
+new = '''rf"(?:[Ff]ase'''
+tests = ["tests/test_bank_names.py"]
+note = "desfase 3 passes for fase 3"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''_SPACE = r"(?=\s)[ \t]*\n?[ \t]*"'''
+new = '''_SPACE = r" "'''
+tests = ["tests/test_bank_names.py"]
+note = "a wrapped name is not read"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/tokens.py"
+old = '''names = NAMES + (FINANCIAL_NAMES if spec is not None and spec.capital_names else ())'''
+new = '''names = NAMES'''
+tests = ["tests/test_bank_names.py"]
+note = "the names are not on the list"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''not MATURITY.search(heading[named.start():start])'''
+new = '''True'''
+tests = ["tests/test_bank_register.py"]
+note = "a maturity is a close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "if named and len(line) <= HEADING_LINE and named.start() <= HEADING_START:\n            yield"
+new = "if named and len(line) <= HEADING_LINE:\n            yield"
+tests = ["tests/test_bank_register.py"]
+note = "a statement named far into a line is a heading"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''_closing_dates(lines[0]) or _closing_dates(window)'''
+new = '''_closing_dates(window)'''
+tests = ["tests/test_bank_register.py"]
+note = "the lines below a dated heading move its close"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "if own is None or any(day > own for day in columns + _later_closes(_lines(text))):"
+new = "if own is None:"
+tests = ["tests/test_bank_register.py"]
+note = "a later column header is ignored"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if any(INTERIM.search(line) for line in _front(root, blocks)):'''
+new = '''if False:'''
+tests = ["tests/test_bank_register.py"]
+note = "an interim report is read as a year's"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''ours = {_key(one) for one in tagged} == {wanted} if wanted'''
+new = '''ours = wanted in map(_key, tagged) if wanted'''
+tests = ["tests/test_bank_register.py"]
+note = "one context of ours is enough"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''        if LEGAL.search(line):
+'''
+new = '''        if False:
+'''
+tests = ["tests/test_bank_register.py"]
+note = "a later line may name the company that files"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "if AFTER_NAME.fullmatch(held[found.end():]):"
+new = "if True:"
+tests = ["tests/test_bank_register.py"]
+note = "a longer name is ours"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''return True
+            if found.start() and BEFORE_NAME.fullmatch(before):'''
+new = '''return True
+            if found.start():'''
+tests = ["tests/test_bank_register.py"]
+note = "anything may stand before the name"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = ''' and not re.search(r"\b(?:de|del|of|grupo|group)$", before)'''
+new = ''''''
+tests = ["tests/test_bank_register.py"]
+note = "the parent named on the second line files"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "if (any(hides for hides, _ in matched) or "
+new = "if (False or "
+tests = ["tests/test_bank_register.py"]
+note = "what the stylesheet hides is read"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = ''' or element.get("hidden") is not None'''
+new = ''''''
+tests = ["tests/test_bank_register.py"]
+note = "the hidden attribute is not read"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = "    return said.pop() if len(said) == 1 else None"
+new = "    return said.pop() if said else \"solo\""
+tests = ["tests/test_bank_register.py"]
+note = "a perimeter is guessed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''    _check_depth(root)
+'''
+new = ''''''
+tests = ["tests/test_bank_register.py"]
+note = "a page nested too deep is printed"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''if "".join([body.text or "", *(child.tail or "" for child in body)]).strip():'''
+new = '''if False:'''
+tests = ["tests/test_bank_register.py"]
+note = "loose text of the body is dropped"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''for sheet in (style, OVERRIDE + rules)]'''
+new = '''for sheet in (style + OVERRIDE + rules,)]'''
+tests = ["tests/test_bank_register.py"]
+note = "an open style swallows the sizes"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''                    raise RegisterError("register_page_size",'''
+new = '''                    print("register_page_size",'''
+tests = ["tests/test_bank_register.py"]
+note = "a page of another size is kept"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/pdf/register.py"
+old = '''len(blocks), served, _perimeter'''
+new = '''len(blocks), url, _perimeter'''
+tests = ["tests/test_bank_register.py"]
+note = "the address asked is recorded"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''    if parts.scheme != "https":'''
+new = '''    if False:'''
+tests = ["tests/test_download.py"]
+note = "a redirect leaves https"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''    if parts.username is not None or parts.password is not None:'''
+new = '''    if False:'''
+tests = ["tests/test_download.py"]
+note = "a redirect's credentials are sent"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''if not cross_host and to.removeprefix'''
+new = '''if False and to.removeprefix'''
+tests = ["tests/test_download.py"]
+note = "a redirect goes to any host"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''        host = _check_public(url, resolve)
+        for _'''
+new = '''        host = urlsplit(url).hostname
+        for _'''
+tests = ["tests/test_download.py"]
+note = "the first address may be private"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''                    host = _check_public(url, resolve)
+'''
+new = ''''''
+tests = ["tests/test_download.py"]
+note = "a redirect may go to a private address"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''not _public(_number(host))'''
+new = '''not _public(host)'''
+tests = ["tests/test_download.py"]
+note = "a short form of an address passes"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''or not all(map(_public, resolve(host)))'''
+new = ''''''
+tests = ["tests/test_download.py"]
+note = "a name that resolves to a private address passes"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''ip.is_global and not ip.is_multicast'''
+new = '''not ip.is_loopback'''
+tests = ["tests/test_download.py"]
+note = "a private address is public"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''        if time.monotonic() > deadline:'''
+new = '''        if False:'''
+tests = ["tests/test_download.py"]
+note = "no overall deadline"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''return bytes(body), redact_url_secrets(url, allow=BENIGN_PARAMETERS)'''
+new = '''return bytes(body), url'''
+tests = ["tests/test_download.py"]
+note = "a secret of the redirect is recorded"
+
+[[mutation]]
+task = "dl-1"
+file = "src/valor/pdf/fetch.py"
+old = '''    raw, url = download(url, transport, cross_host=True)'''
+new = '''    raw, _ = download(url, transport, cross_host=True)'''
+tests = ["tests/test_download.py"]
+note = "the address asked is recorded for a PDF"
+
+[[mutation]]
+task = "bank-names"
+file = "src/valor/notecheck.py"
+old = '''allowed_spans(body, kind)'''
+new = '''allowed_spans(body)'''
+tests = ["tests/test_bank_names.py"]
+note = "the kind of the run does not reach the names"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if held := _carries(child, pictured):"
+new = "if held := \"\".join(child.itertext()).strip():"
+tests = ["tests/test_bank_register.py"]
+note = "a sibling that holds only a picture is dropped"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if not _decoded(source, IMAGE).startswith(SIGNATURES):"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a picture from outside the file passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if element.get(\"srcset\") is not None:"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "srcset passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if address is not None and not address.startswith((\"data:\", \"#\")):"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a style may use an address outside the file"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if inside and prelude.lower() != \"all\":"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a rule for screen or print alone passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "elif keyword not in (\"font-face\", \"page\", \"charset\", \"namespace\"):"
+new = "elif False:"
+tests = ["tests/test_bank_register.py"]
+note = "an import passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "raise _unknown(f\"{where} adds text of its own (content: {written[:40]})\")"
+new = "pass"
+tests = ["tests/test_bank_register.py"]
+note = "text written by the style passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "raise _unknown(f\"{where} has a <{_name(element)}> element, which it does not know\")"
+new = "pass"
+tests = ["tests/test_bank_register.py"]
+note = "an element it does not know passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "                _check_printed(pages, page, block, number)\n"
+new = "                pass\n"
+tests = ["tests/test_bank_register.py"]
+note = "the printed page is not looked at"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if missing := _letters(block.text) - _letters(printed):"
+new = "if missing := None:"
+tests = ["tests/test_bank_register.py"]
+note = "text that did not come out passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "        if not _seen(pixels, middle, page):"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a word that cannot be seen passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if len(images) < block.images:"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a picture that did not come out passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if not _seen(pixels, rect, page) and ("
+new = "if False and ("
+tests = ["tests/test_bank_register.py"]
+note = "a picture that cannot be seen passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if own is None or any(day > own for day in columns + _later_closes(_lines(text))):"
+new = "if own is None or any(day > own for day in columns):"
+tests = ["tests/test_bank_register.py"]
+note = "a later close among words or far below is ignored"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if (day + timedelta(days=1)).day == 1 or CLOSING.search(below[:start])]"
+new = "if CLOSING.search(below[:start])]"
+tests = ["tests/test_bank_register.py"]
+note = "a column with no words before its date is no close"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if len(below) > HEADING_LINE or SIGNING.search(below) or MATURITY.search(below):"
+new = "if len(below) > HEADING_LINE:"
+tests = ["tests/test_bank_register.py"]
+note = "a signing date is a later close"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "year = f\"20{parts['y']}\" if len(parts[\"y\"]) == 2 else parts[\"y\"]"
+new = "year = parts[\"y\"]"
+tests = ["tests/test_bank_register.py"]
+note = "a short year is read as it stands"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "TITLE.match(line) and not sentence"
+new = "not sentence"
+tests = ["tests/test_bank_register.py"]
+note = "the perimeter is taken from any line"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "and not NOT_DRAWN_UP.search(line)):"
+new = "):"
+tests = ["tests/test_bank_register.py"]
+note = "accounts not drawn up are the group's"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "said = {MEMBERS.get((e.text or \"\").strip().rpartition(\":\")[2])"
+new = "said = {None"
+tests = ["tests/test_bank_register.py"]
+note = "the perimeter of the tag is not read"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if not NOT_A_FILER.match(whose) and not _names(name, whose):"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "a cover of another company passes"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if (end - start).days + 1 in ANNUAL), default=None)"
+new = "), default=None)"
+tests = ["tests/test_bank_register.py"]
+note = "a period of any length says the close"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/fetch.py"
+old = "if ip.is_site_local or ip in NAT64_LOCAL:"
+new = "if ip in NAT64_LOCAL:"
+tests = ["tests/test_download.py"]
+note = "a site-local address is public"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/fetch.py"
+old = "if ip in NAT64:"
+new = "if False:"
+tests = ["tests/test_download.py"]
+note = "an address for a translator is public"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = " or one in pictured:"
+new = ":"
+tests = ["tests/test_bank_register.py"]
+note = "a sibling drawn by the stylesheet is dropped"
+
+[[mutation]]
+task = "bank-review-2"
+file = "src/valor/pdf/register.py"
+old = "if any(isinstance(c.tag, str) and c.tag not in"
+new = "if False and any(isinstance(c.tag, str) and c.tag not in"
+tests = ["tests/test_bank_register.py"]
+note = "content outside head and body is dropped"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if not _only_lines(_decoded(source, DRAWING)):"
+new = "        if False:"
+tests = ["tests/test_bank_register.py"]
+note = "any drawing passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "return (said.get(\"fill\") in (\"none\", \"transparent\") and"
+new = "return (True and"
+tests = ["tests/test_bank_register.py"]
+note = "a filled shape passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "said.get(\"stroke\", \"none\") != \"none\""
+new = "True"
+tests = ["tests/test_bank_register.py"]
+note = "a shape with no stroke passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = " and width is not None and float(width[1]) <= WIDEST_STROKE)"
+new = ")"
+tests = ["tests/test_bank_register.py"]
+note = "a stroke wide enough to cover passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if d.type != \"declaration\" or d.lower_name not in SVG_STYLE:"
+new = "if d.type != \"declaration\":"
+tests = ["tests/test_bank_register.py"]
+note = "a filter in a style passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "                or not set(element.attrib) <= SVG_ATTRIBUTES[name]):"
+new = "                or False):"
+tests = ["tests/test_bank_register.py"]
+note = "any attribute of a drawing passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if root.getroottree().docinfo.doctype or root.getprevious() is not None or root.getnext() is not None:"
+new = "if False:"
+tests = ["tests/test_bank_register.py"]
+note = "entities or an instruction pass"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if root.tag != f\"{{{SVG}}}svg\" or any((e.text or \"\").strip() or (e.tail or \"\").strip()"
+new = "if root.tag != f\"{{{SVG}}}svg\" or any(False"
+tests = ["tests/test_bank_register.py"]
+note = "text in a drawing passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if images > 1 or level >= SVG_LEVELS or not"
+new = "if level >= SVG_LEVELS or not"
+tests = ["tests/test_bank_register.py"]
+note = "a drawing with two pictures passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if images > 1 or level >= SVG_LEVELS or not"
+new = "if images > 1 or not"
+tests = ["tests/test_bank_register.py"]
+note = "three levels of drawings pass"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "not _only_lines(_decoded(inner, DRAWING), level + 1):"
+new = "False:"
+tests = ["tests/test_bank_register.py"]
+note = "the drawing inside is not looked at"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "            images += _check_image(element, where)"
+new = "            _check_image(element, where)\n            images += 1"
+tests = ["tests/test_bank_register.py"]
+note = "a drawing counts as a picture that is missing"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "        if element in hidden and not _empty(element, pictured):"
+new = "        if element in hidden and _carries(element, pictured):"
+tests = ["tests/test_bank_register.py"]
+note = "an empty hidden cell refuses the page"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if _name(element) == \"img\" or _is_ix(element) or"
+new = "if _name(element) == \"img\" or"
+tests = ["tests/test_bank_register.py"]
+note = "a hidden tag itself passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = " or any(map(_is_ix, _walk(child))) for child in element"
+new = " for child in element"
+tests = ["tests/test_bank_register.py"]
+note = "a tagged figure inside a hidden cell passes"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "parsed.scheme != \"https\" or not"
+new = "not"
+tests = ["tests/test_bank_register.py"]
+note = "a page is taken over http"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "host == one or host.endswith(f\".{one}\")"
+new = "host.endswith(one)"
+tests = ["tests/test_bank_register.py"]
+note = "a host is compared by its end"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "if parsed.scheme != \"https\" or not any("
+new = "if False and not any("
+tests = ["tests/test_bank_register.py"]
+note = "any address is taken"
+
+[[mutation]]
+task = "bank-review-3"
+file = "src/valor/pdf/register.py"
+old = "    _register_address(served)"
+new = "    pass"
+tests = ["tests/test_bank_register.py"]
+note = "the address that served is not looked at"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = 'if not (args.lei or (args.name and args.tax_id)):'
+new = 'if not (args.lei or args.name):'
+tests = ["tests/test_bank_cli.py"]
+note = 'the company is compulsory, a name with its tax number'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = 's.add_argument("--close", required=True, type=date.fromisoformat,'
+new = 's.add_argument("--close", default=date(2025, 12, 31), type=date.fromisoformat,'
+tests = ["tests/test_bank_cli.py"]
+note = 'the close is compulsory'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = 'close=args.close, lei=args.lei,'
+new = 'close=date(2025, 12, 31), lei=args.lei,'
+tests = ["tests/test_bank_cli.py"]
+note = 'the close asked is the one checked'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = 'name=args.name, tax_id=args.tax_id, offline=config.offline)'
+new = 'name=args.name, tax_id=args.tax_id)'
+tests = ["tests/test_bank_cli.py"]
+note = 'offline downloads nothing'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '_mark(config, digest, docmarks.REGISTER_PAGE, printed.url)'
+new = 'pass'
+tests = ["tests/test_bank_cli.py"]
+note = 'the page it prints is marked as ours, with its address'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = """    if args.accounts == "parent":
+        _mark(config, digest, docmarks.PARENT_ONLY)
+    _emit({"path": str(path), "sha256": digest"""
+new = """    _emit({"path": str(path), "sha256": digest"""
+tests = ["tests/test_bank_cli.py"]
+note = "the parent's page is marked so"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = """        if not exc.final:
+            raise
+        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page,"""
+new = """        if False:
+            raise
+        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page,"""
+tests = ["tests/test_bank_cli.py"]
+note = 'only a final refusal says so'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = 'docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE)'
+new = 'pass'
+tests = ["tests/test_bank_marks.py"]
+note = 'our own print says so'

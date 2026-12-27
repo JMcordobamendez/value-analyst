@@ -188,6 +188,15 @@ reads = ["path", "sha256", "bytes", "pages", "text_layer_pages", "url"]
 errors = ["pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "io"]
 modules = ["pdf/fetch.py"]
 
+[commands.register-print]
+reads = ["path", "sha256", "bytes", "pages", "url", "perimeter"]
+errors = ["register_address", "register_close_unknown", "register_hidden", "register_no_blocks",
+          "register_not_a_page", "register_not_printed", "register_not_understood", "register_offline",
+          "register_page_count", "register_page_size", "register_text_outside_blocks",
+          "register_too_deep", "register_unreadable", "register_wrong_close", "register_wrong_company",
+          "pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "usage", "io"]
+modules = ["pdf/register.py", "pdf/fetch.py"]
+
 [commands.pdf-mark]
 reads = ["sha256", "mark", "to_record_again"]
 errors = ["io"]
