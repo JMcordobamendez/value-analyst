@@ -68,6 +68,9 @@ quotation of it (`citation_text_missing`).
 give a second `--quote`, a sentence of prose of five words or more. A row that is only figures is not a quotation:
 quote the whole row above it too, with its words.
 
+In a table of movements, take the balance at the close of the fiscal year. A row «saldo de apertura» is the balance at
+the start of its year: it is the close of the year before, never the figure of its own year or of a later one.
+
 One record is one figure of one fiscal year, read on one page. Type the figure without marks of thousands, and say the
 scale. A percentage is typed in per cent (1.94, never 0.0194). What is not printed is not estimated: it goes in «Lo que
 no sé».
@@ -94,40 +97,48 @@ The shape of each kind of record, with invented figures:
     valor printed-measure ACME --measure bad_loan_ratio --fiscal-year 2025 --value 2.40 \
       --base loans_and_guarantees --perimeter group --pdf <path> --page 90 --quote "Non performing loans ratio 2025 2.40%" \
       --definition "Stage 3 loans and guarantees over all loans and guarantees" --definition-page 91 \
-      --reason "the ratio the bank prints"
+      \
+      --url https://www.example.com/accounts-2025.pdf --published 2026-02-27 --reason "the ratio the bank prints"
 
     valor printed-measure ACME --measure cet1_capital --fiscal-year 2025 --value 4100 --scale millions \
       --rules transitional --as-of 2025-12-31 --perimeter group --pdf <path> --page 120 \
-      --quote "Common Equity Tier 1 capital 2025 4100" --reason "note of capital"
+      --quote "Common Equity Tier 1 capital 2025 4100" \
+      --url https://www.example.com/accounts-2025.pdf --published 2026-02-27 --reason "note of capital"
 
     valor printed-measure ACME --measure lcr --fiscal-year 2025 --value 165 --average twelve_months \
-      --perimeter group --pdf <path> --page 130 --quote "Liquidity coverage ratio 2025 165%" --reason "KM1"
+      --perimeter group --pdf <path> --page 130 --quote "Liquidity coverage ratio 2025 165%" \
+      --url https://www.example.com/accounts-2025.pdf --published 2026-02-27 --reason "KM1"
 
     valor printed-measure ACME --measure hybrid_coupon --fiscal-year 2025 --value 35 --scale millions \
       --effect raises --perimeter group --pdf <path> --page 60 \
-      --quote "Coupon of perpetual instruments charged to reserves 2025 35" --reason "statement of equity"
+      --quote "Coupon of perpetual instruments charged to reserves 2025 35" \
+      --url https://www.example.com/accounts-2025.pdf --published 2026-02-27 --reason "statement of equity"
 
     valor printed-measure ACME --measure hybrid_capital --fiscal-year 2025 --absent --perimeter group \
       --pdf <path> --page 61 --quote "All perpetual instruments of 2025 are booked as liabilities" \
-      --reason "none inside equity"
+      \
+      --url https://www.example.com/accounts-2025.pdf --published 2026-02-27 --reason "none inside equity"
 
     valor printed-measure ACME --measure regulatory_charges --fiscal-year 2025 --part "120@93:millions/in_income" \
       --part "45@94:millions/in_tax" --unquantified in_costs@95 --perimeter group --pdf <path> \
       --quote "Deposit guarantee fund 2025 120" --quote "Levy on banks 2025 45" \
       --quote "Other expenses of 2025 include the deposit tax" \
-      --definition "Contributions to funds and the taxes of banking" --definition-page 96 --reason "notes"
+      --definition "Contributions to funds and the taxes of banking" --definition-page 96 \
+      --url https://www.example.com/accounts-2025.pdf --published 2026-02-27 --reason "notes"
 
 Record two years, in this order. It is done when `valor metrics <TICKER>` shows no gap in the latest year that a record
 could close.
 
 1. **Check and result:** `customer_loans`, `net_interest_income`, `gross_income` and `loan_impairment` (these three only
-   if the tag is missing or wrong), `operating_costs` (only if missing; after expenses recovered from customers),
+   if the tag is missing or wrong), `operating_costs` (see below),
    `regulatory_charges`, `rote_printed`, `efficiency_printed`, `insurance_liabilities` (only if no tag).
 2. **Credit:** `bad_loans`, `bad_loan_base`, `bad_loan_ratio`; then `credit_provisions`, `coverage_printed`,
    `refinanced_loans`, `foreclosed_net`.
 3. **Capital and funding:** `cet1_capital`, `risk_weighted_assets`, `cet1_ratio_printed`, `cet1_requirement`, `lcr`,
    `bonds_book`, `bonds_fair_value`, `shares_outstanding`, `hybrid_capital`, `hybrid_coupon`, `dividends_paid`; then
    `share_repurchases`, `bond_hedges`, `nsfr`, `insured_deposits`.
+
+`operating_costs` is often not in the tags: then record it by hand. It is after the expenses recovered from customers.
 
 `customer_loans`, `hybrid_capital` and `shares_outstanding` also take the closing before the two years. It is read
 from the report of the year before. The cost of risk of the earlier year needs a mean of two balances. Graham's PER is a
@@ -145,6 +156,8 @@ bank's margins, income or balance sheet, wherever it was booked. Give one `--par
 place is `in_income`, `in_costs`, `separate`, `in_tax`, `in_equity` or `unknown`. A place that holds part of it and
 prints no amount goes in `--unquantified in_income@<page>`. Use `unknown` only after looking for the line in the
 accounts. A charge is typed without a sign. The ordinary corporate tax does not count.
+The payment for the deferred tax assets that the State guarantees counts, as the deposit guarantee fund does. Look for
+«prestación patrimonial», also «prestación patrimonial por la conversión de activos por impuesto diferido».
 
 Two figures can have the other sign:
 
@@ -161,6 +174,9 @@ The price to tangible book and the PER also need the count of shares of `valor s
 Take the latest the bank prints, no older than six months before the price: with an older one there is no figure.
 
 ## Where each figure is
+
+**Loans are net and without bonds.** A line of the balance, tagged or printed, may hold debt securities: read the loans
+alone on the page.
 
 Section names change from bank to bank. Look here first:
 
@@ -201,7 +217,7 @@ Read in this order:
 1. ROTE, and its two parts: return on assets times assets over tangible equity. A high ROTE may only mean little equity.
 2. Net interest income over average assets, and how it moved with rates.
 3. Efficiency with and without the levies. Then cost of risk, with the worst year of the series.
-4. Bad loans and coverage, with their base. Then bad loans less all provisions, over tangible equity.
+4. Bad loans and coverage, with their base. Then bad loans less all provisions, plus the foreclosed assets, over tangible equity.
 5. CET1 and its margin over the requirement, with the rules and the date.
 6. LCR, loans over deposits, and the latent loss on bonds over CET1.
 7. Tangible book per share plus dividends, and what was paid over the profit.

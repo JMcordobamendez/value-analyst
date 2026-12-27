@@ -261,3 +261,21 @@ def test_the_description_of_the_skill_names_banks_the_day_the_kind_opens():
     """Task 15 of the banks plan: the description says «not a bank» while `--kind bank` is not answered."""
     description = flat("SKILL.md").split("description:", 1)[1].split("---", 1)[0]
     assert ("is not a bank" in description) == ("bank" in kinds.NOT_READY)
+
+
+def test_every_example_of_a_record_of_a_pdf_carries_its_address():
+    text = (SKILL / "references" / "bank.md").read_text(encoding="utf-8").replace("\\\n", " ")
+    examples = [line for line in text.split("\n") if line.startswith("    valor printed-measure ")]
+    assert len(examples) >= 7
+    assert not [line for line in examples if "--url " not in line or "--published " not in line]
+
+
+@pytest.mark.parametrize("said", [
+    "A row «saldo de apertura» is the balance at the start of its year",
+    "plus the foreclosed assets, over tangible equity",
+    "often not in the tags: then record it by hand",
+    "«prestación patrimonial»",
+    "**Loans are net and without bonds.**",
+])
+def test_the_guide_says_what_the_real_banks_showed(said):
+    assert said in flat("references", "bank.md")
