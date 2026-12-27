@@ -217,7 +217,9 @@ Any other gap of the table is «no lo sé»: leave it.
 
     valor report-tables <company> --run <run file>
 
-It makes the table `sum_of_parts`. After any record or removal, run it again. No table: nothing is valued for
+It makes the table `sum_of_parts`. After any record or removal, run it again. `valor render-note` does not
+write again a table the note already holds, and `valor check-note` then answers `table_changed`: put
+`{{valor-table:sum_of_parts}}` back in place of the old block and render again. No table: nothing is valued for
 `<Y>`; take the subsection out of the note.
 
 In section 4, under «### Las partes y lo que paga el precio», put the table and one paragraph: what the price

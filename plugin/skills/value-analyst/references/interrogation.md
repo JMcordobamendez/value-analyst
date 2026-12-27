@@ -313,7 +313,9 @@ each printed number. Then:
    now say `missing:no_mapping` (after a share count, where the market capitalisation is now
    missing) or `render-note` gives `unknown_reference` (after an own cash, where it quotes a «solo caja propia» figure:
    those figures no longer exist; after a part, where it cites a figure of the parts that the table no
-   longer gives, and with no part left there is no table, so its subsection goes), `render-note`, `check-note`, and `valor interrogation` once more.
+   longer gives, and with no part left there is no table, so its subsection goes; with a part left,
+   `render-note` does not write again a table the note already holds and `check-note` answers `table_changed`:
+   put `{{valor-table:sum_of_parts}}` back in place of the old block), `render-note`, `check-note`, and `valor interrogation` once more.
    **The diluted shares a share count rested on.** When the judge makes `diluted_shares` fall and the share
    count was checked against it (`printed:diluted_shares`), `valor printed-measure` will not remove the
    measure first (`printed_measure_backs_share_count`). In this order: `valor share-count remove <id>`, then `valor
