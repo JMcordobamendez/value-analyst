@@ -317,7 +317,7 @@ def _merged(company: Company, own: list[Fact], theirs: list[Fact], primary: str
     if primary != _source_of(company).value:
         return merge(theirs, own)
     reports = ((company.detail or {}).get("esef") or {}).get("reports")
-    return merge(own, theirs, None if reports is None else [int(y) for y in reports])
+    return merge(own, theirs, None if reports is None else [int(y) for y in reports if y.isdigit()])
 
 
 def _pdf_own_years(company: Company) -> list[int] | None:
@@ -328,7 +328,7 @@ def _pdf_own_years(company: Company) -> list[int] | None:
     reports = ((company.detail or {}).get("esef") or {}).get("reports")
     if primary != _source_of(company).value or reports is None:
         return None
-    return [int(y) for y in reports]
+    return [int(y) for y in reports if y.isdigit()]
 
 
 def _facts_and_pdf(ctx: Context, company: Company) -> tuple[list[Fact], dict[str, Any] | None]:

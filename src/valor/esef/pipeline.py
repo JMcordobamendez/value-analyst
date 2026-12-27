@@ -295,11 +295,15 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
 
     counts = Counter(str(f.status) for f in facts)
     notes = [f"filing {i['filing']} left out: {i['why']}" for i in ignored]
+    bank_tags = kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).bank_tags
+    charted = {c.concept for line in chart.lines for c in mapping.for_line(line.id)}
     for end in window:
         c = chosen[end]
-        if c.disagreements:
+        said = [d for d in c.disagreements
+                if not (bank_tags and banktags.only_rounding(d, result.currency, charted))]
+        if said:
             notes.append(f"{c.row.filing_id} and its twin(s) {', '.join(c.twins)} disagree on "
-                         f"{len(c.disagreements)} figure(s): those figures are conflicts")
+                         f"{len(said)} figure(s): those figures are conflicts")
     if result.dropped_other_currency:
         notes.append(f"{result.dropped_other_currency} facts in a currency other than {result.currency} "
                      "were left out")
@@ -322,11 +326,27 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                                            None if open_now else kind.kind, kind.evidence))
     if kind.candidate is not None:
         notes.append(kind_candidate_sentence(kind.evidence, kind.candidate))
-    bank_tags = kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).bank_tags
-    reports = {str(chosen[end].report.fiscal_year): {
-        "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
-        "country": chosen[end].row.country, "twins": chosen[end].twins,
-        "disagreements": len(chosen[end].disagreements)} for end in window}
+    reports: dict[str, dict[str, Any]] = {}
+    for end in reversed(window):
+        year = str(chosen[end].report.fiscal_year)
+        if year in reports:  # a change of fiscal year: two reports of one year
+            if not bank_tags:
+                continue
+            year = f"{year} {end.isoformat()}"  # the latest keeps the year; the other one is kept too
+        reports[year] = {
+            "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
+            "country": chosen[end].row.country, "twins": chosen[end].twins,
+            "disagreements": len(chosen[end].disagreements)}
+    reports = dict(reversed(reports.items()))
+    bank: dict[str, Any] = {}
+    if bank_tags:  # only what closes on the day of the total assets of the accounts is read
+        closes = {date.fromisoformat(f.period_end): f.fiscal_year
+                  for f in facts if f.line_item == "total_assets" and f.period_end}
+        read = banktags.tagged([r.facts for r in reports_read], result.currency, closes,
+                               {chosen[end].row.filing_id: [t.facts for t in chosen[end].others]
+                                for end in window})
+        bank = {"bank": read[0], "bank_reports": read[1], "bank_notes": read.notes}
+        notes += banktags.sentences(read)
     newest = chosen[window[-1]]
     store.upsert_company(Company(
         company_id, name, ticker=ticker, lei=lei, isin=isin, accounting_standard="ifrs-full",
@@ -346,10 +366,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "basis_events": [*detect_basis_events(raw, result.labels, facts, "ifrs-full"), *changes],
             "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
-            **(dict(zip(("bank", "bank_reports"), banktags.tagged(
-                [r.facts for r in reports_read], result.currency,
-                {(c.row.filing_id, d["concept"], d["start"], d["end"])
-                 for c in chosen.values() for d in c.disagreements}), strict=True)) if bank_tags else {}),
+            **bank,
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",

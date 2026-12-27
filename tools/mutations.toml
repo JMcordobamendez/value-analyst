@@ -47234,10 +47234,10 @@ note = "only the currency of the report"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'end = max(by_end)'
-new = 'end = min(by_end)'
+old = 'if end not in closes:'
+new = 'if end not in closes and closes.update({end: fiscal_year_label(end)}):'
 tests = ["tests/test_bank_tags.py"]
-note = "the latest close of the year"
+note = "only what closes on the day of the close is read"
 
 [[mutation]]
 task = "bank-1"
@@ -47250,24 +47250,24 @@ note = "Revenue is never the gross income"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'CONFLICT if key in disputed else f.value)'
-new = 'f.value)'
+old = 'every = values.union(*(o[concept, end][1] for o in others if (concept, end) in o))'
+new = 'every = values'
 tests = ["tests/test_bank_tags.py"]
 note = "a figure a twin disputes counts as none"
 
 [[mutation]]
 task = "bank-1"
 file = "src/valor/esef/pipeline.py"
-old = 'for c in chosen.values() for d in c.disagreements}), strict=True)) if bank_tags else {}),'
-new = 'for c in chosen.values() for d in ()}), strict=True)) if bank_tags else {}),'
+old = '[t.facts for t in chosen[end].others]'
+new = '[]'
 tests = ["tests/test_bank_tags.py"]
-note = "the fetch says what the twins dispute"
+note = "the fetch gives the reader the twins"
 
 [[mutation]]
 task = "bank-2"
 file = "src/valor/esef/pipeline.py"
-old = 'if bank_tags else {}'
-new = 'if True else {}'
+old = 'if bank_tags:  # only what closes'
+new = 'if True:  # only what closes'
 tests = ["tests/test_bank_gate.py"]
 note = "no other company keeps the bank tags"
 
@@ -47306,10 +47306,10 @@ note = "a stored candidate is let through as the kind it records as"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'f.start and f.start.isoformat()'
-new = '(f.start and f.start.isoformat()) or ""'
+old = 'if theirs and not theirs.keys() & tags.keys() and any('
+new = 'if False and any('
 tests = ["tests/test_bank_tags.py"]
-note = "the dispute of a balance has no start"
+note = "twins under two tags are compared by figure"
 
 [[mutation]]
 task = "bank-1"
@@ -47338,24 +47338,24 @@ note = "amortisation alone is no depreciation"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'if key not in found or end >= found[key][0]:'
-new = 'if True:'
+old = 'if flow and fiscal_year_label(end) in years:'
+new = 'if flow and end.year in years:'
 tests = ["tests/test_bank_tags.py"]
-note = "a mid-year balance never takes the place of the close"
+note = "the year of a close of January to March is the one before"
 
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'if key not in found or end >= found[key][0]:'
-new = 'if key not in found or end > found[key][0]:'
+old = 'found[key] = (filing, tags)'
+new = 'found.setdefault(key, (filing, tags))'
 tests = ["tests/test_bank_tags.py"]
-note = "a later report restates the same date"
+note = "a later report restates the figure"
 
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = '(year, FIGURE[concept])'
-new = '(year, concept)'
+old = 'given.setdefault((closes[end], FIGURE[concept]), {})'
+new = 'given.setdefault((closes[end], concept), {})'
 tests = ["tests/test_bank_tags.py"]
 note = "a newer report drops the other tags of the figure"
 
@@ -47370,7 +47370,55 @@ note = "the finest rounding stays"
 [[mutation]]
 task = "bank-1"
 file = "src/valor/banktags.py"
-old = 'for c, (day, value) in tags.items() if day == end})'
-new = 'for c, (day, value) in tags.items()})'
+old = 'if key in found and _zeros(tags) and _figure(found[key][1]):'
+new = 'if False:'
 tests = ["tests/test_bank_tags.py"]
-note = "within a report only the latest date"
+note = "a tagged zero never takes the place of a figure"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if total and total not in tags and (year, figure) in whole and value != CONFLICT:'
+new = 'if False:'
+tests = ["tests/test_bank_tags.py"]
+note = "a part that takes the place of the whole says so"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'return _one({Decimal(v) for values in disagreement["values"].values() for v in values}) != CONFLICT'
+new = 'return False'
+tests = ["tests/test_bank_tags.py"]
+note = "a rounding of twins is no conflict to speak of"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/banktags.py"
+old = 'if (year, figure) not in found:'
+new = 'if False:'
+tests = ["tests/test_bank_tags.py"]
+note = "a flow of another close leaves its reason"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/esef/pipeline.py"
+old = 'if not bank_tags:'
+new = 'if True:'
+tests = ["tests/test_bank_tags.py"]
+note = "every report read is kept"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/esef/pipeline.py"
+old = 'for f in facts if f.line_item == "total_assets" and f.period_end}'
+new = 'for f in facts if f.line_item == "total_assets" and f.period_end} | {date(2025, 12, 31): 2025}'
+tests = ["tests/test_bank_tags.py"]
+note = "the closes are those of the total assets"
+
+[[mutation]]
+task = "bank-1"
+file = "src/valor/cli.py"
+old = '    return [int(y) for y in reports if y.isdigit()]'
+new = '    return [int(y) for y in reports]'
+tests = ["tests/test_bank_tags.py"]
+note = "a second report of a year is no year of its own"
