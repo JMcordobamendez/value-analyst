@@ -68,7 +68,7 @@ TABLE = {
         insurance=False),
     "insurer": kinds.KindSpec(
         id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer",
-        **{**FINANCE, "rule_out": kinds.INSURER_RULE_OUT},
+        **{**FINANCE, "rule_out": kinds.INSURER_RULE_OUT, "judgement_keys": ("seguros.reservas",)},
         groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
         qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, insurance=True),
 }
