@@ -170,6 +170,11 @@ def conditions(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> froze
     return frozenset()
 
 
+def cut_by_kind(kind: str) -> bool:
+    """IFRS 17 cuts a company of ``kind`` whatever it holds: no figure of insurance changes that."""
+    return any(b.id == "ifrs17" and b.condition is None for b in BREAKS.get(kind, ()))
+
+
 def grid_inputs(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> dict[str, Any]:
     """What a ``Grid`` of an annual analysis is given of the company for its changes of standard."""
     return {"reports": report_years(detail), "conditions": conditions(detail, facts)}
