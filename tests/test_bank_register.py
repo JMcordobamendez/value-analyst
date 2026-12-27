@@ -1171,7 +1171,7 @@ def test_only_the_blocks_asked_are_printed_and_keep_their_numbers(tmp_path, monk
     assert laid_out == [2] and out.pages == 5 and [n for n, _, _ in out.not_read] == [4], out.not_read
     first, second, third, fourth, fifth = texts(out)
     assert "131.018.892" in second and "no leído" in fourth
-    assert all("no impreso" in page and NAME not in page for page in (first, third, fifth))
+    assert (first, third, fifth) == ("bloque 1: no impreso", "bloque 3: no impreso", "bloque 5: no impreso")
 
 
 @pytest.mark.parametrize("only", [[0], [6], [2, 9], []])
@@ -1189,13 +1189,25 @@ def test_the_blocks_that_hold_some_words_are_found_with_no_pdf(tmp_path, monkeyp
     path.write_bytes(FIVE)
     monkeypatch.setattr(register, "_print", lambda *a: pytest.fail("printed"))
     found = register.find_blocks(ADDRESS, str(path), ["total activo"], offline=True)
-    assert found == register.Found(blocks=5, found=(2, 5), not_read=(4,))
-    assert register.find_blocks(ADDRESS, str(path), ["activo", "consolidado"], offline=True).found == (2,)
-    assert register.find_blocks(ADDRESS, str(path), ["131.018.892"], offline=True).found == (2,)
-    assert register.find_blocks(ADDRESS, str(path), ["018"], offline=True).found == ()
-    assert register.find_blocks(ADDRESS, str(path), ["x"], offline=True).found == ()
+    assert found == register.Found(blocks=5, found=((2, "Total activo 131.018.892"),
+                                                   (5, "TOTAL ACTÍVO del grupo")), not_read=(4,))
+    def numbers(*words):
+        return [n for n, _ in register.find_blocks(ADDRESS, str(path), words, offline=True).found]
+
+    assert numbers("activo", "consolidado") == [2] and numbers("131.018.892") == [2]
+    assert numbers("018") == [] and numbers("x") == []
     for words, address, code in (([], ADDRESS, "register_no_words"), (["  "], ADDRESS, "register_no_words"),
                                  (["a"], "https://attacker.example/x", "register_address")):
         with pytest.raises(register.RegisterError) as caught:
             register.find_blocks(address, str(path), words, offline=True)
         assert caught.value.code == code
+
+
+def test_the_line_of_context_is_short_and_holds_the_words(tmp_path):
+    long = "antes " * 60 + "total activo 1.234 " + "después " * 60
+    path = tmp_path / "page.xhtml"
+    path.write_bytes(xhtml(ONE.format(GOOD), ONE.format(f"<div>Total</div><div>{long}</div>"),
+                           ONE.format("<div>Total</div><div>activo</div>")))
+    (_, line), (_, split) = register.find_blocks(ADDRESS, str(path), ["total activo"], offline=True).found
+    assert "total activo 1.234" in line and len(line) <= register.CONTEXT
+    assert split == "Total activo"  # the words are on two lines

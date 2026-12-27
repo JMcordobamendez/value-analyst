@@ -175,6 +175,8 @@ NOT_A_FILER = re.compile(r"(?:ejercicio|periodo|ano|gestion|cuentas|auditoria|so
                          r"|\d")
 TAX_NUMBER = re.compile(r"(?<![^\W_])[A-HJNP-SUVW][-\s]?\d{8}(?![^\W_])")  # a Spanish company's NIF
 SHOWN = 4  # how many of the things found a refusal names
+CONTEXT = 160  # the letters of the line given with a block found
+NOT_PRINTED = "bloque {}: no impreso"  # the one line of a page not asked for: page = block all the same
 
 
 class RegisterError(Exception):
@@ -213,7 +215,7 @@ class Printed:
 @dataclass(frozen=True)
 class Found:
     blocks: int  # of the page
-    found: tuple[int, ...]  # the numbers of those that hold the words
+    found: tuple[tuple[int, str], ...]  # the number of each that holds the words, and a line of it
     not_read: tuple[int, ...]  # not looked in: they are not read
 
 
@@ -1171,7 +1173,7 @@ def _not_read_page(doc, at: int, number: int, block: Block) -> None:
 
 def _not_printed_page(doc, at: int, number: int, block: Block) -> None:
     page = doc.new_page(at, width=float(block.width), height=float(block.height))
-    page.insert_text((36, 48), f"Bloque {number} no impreso.", fontsize=11)
+    page.insert_text((36, 48), NOT_PRINTED.format(number), fontsize=11)
 
 
 def _print(style: str, blocks: list[Block], chunk: int,
@@ -1309,10 +1311,24 @@ def _searched(text: str) -> str:
     return _words(re.sub(r"(?<=\d)[.,](?=\d)", "", text))
 
 
+def _context(text: str, wanted: list[str]) -> str:
+    """A line of the block that holds the first of the words, or the lines they run across, cut around
+    them."""
+    lines = _lines(text)
+    for size in (1, 2, len(lines)):
+        for at in range(len(lines)):
+            line = " ".join(lines[at:at + size])
+            if wanted[0] in f" {_searched(line)} ":
+                first = re.search(re.escape(wanted[0].split()[0][:3]), line, re.I)
+                start = max(0, (first.start() if first else 0) - CONTEXT // 2)
+                return line[start:start + CONTEXT].strip()
+    return ""
+
+
 def find_blocks(address: str, file: str | None, words: Collection[str], *, offline: bool = False,
                 transport: httpx.BaseTransport | None = None) -> Found:
     """The blocks that hold every one of ``words`` (each a word or words as they follow each other), without
-    case or accents. No PDF is made and nothing of the page is given but the numbers."""
+    case or accents, with a line of each. No PDF is made."""
     wanted = [f" {plain} " for plain in map(_searched, words) if plain]
     if not wanted or len(wanted) < len(words):
         raise RegisterError("register_no_words", "say the words to look for")
@@ -1320,7 +1336,7 @@ def find_blocks(address: str, file: str | None, words: Collection[str], *, offli
     raw, served = _get(url, file, offline, transport)
     _register_address(served)
     _, _, blocks = _read(raw)
-    held = [(n, f" {_searched(block.text)} ")
-            for n, block in enumerate(blocks, start=1) if not block.not_read]
-    return Found(len(blocks), tuple(n for n, text in held if all(one in text for one in wanted)),
+    held = [(n, block.text) for n, block in enumerate(blocks, start=1) if not block.not_read
+            and all(one in f" {_searched(block.text)} " for one in wanted)]
+    return Found(len(blocks), tuple((n, _context(text, wanted)) for n, text in held),
                  tuple(n for n, block in enumerate(blocks, start=1) if block.not_read))
