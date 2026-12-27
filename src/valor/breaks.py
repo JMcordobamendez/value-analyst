@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
 from valor.kinds import BANK, INSURER
@@ -71,6 +72,24 @@ PLANNED = frozenset({
     *_ON_EQUITY, *(line for line in _ON_PROFIT if line != "eps_basic")})
 # every name a cut may be asked about besides the chart lines and the printed measures
 NAMED = PER_SHARE_LINES | {line for table in BREAKS.values() for b in table for line in b.lines}
+
+
+# a ratio the bank prints is its own: no change cuts it, and its row says which one it may cross
+PRINTED_BY_BANK = {"rote_printed": ("ifrs17",), "efficiency_printed": ("ifrs17", "ifrs18")}
+
+
+def crossed_by(measure: str, years: Collection[int]) -> dict[int, list[Break]]:
+    """Year -> the changes a figure of that year of ``measure`` may cross: a year on the new basis whose
+    previous one in ``years`` is older than the adoption. Which report a recorded figure was read in is not
+    known, so both years a comparative may or may not have restated are told."""
+    out: dict[int, list[Break]] = {}
+    for b in BREAKS[BANK]:
+        if b.id not in PRINTED_BY_BANK.get(measure, ()):
+            continue
+        for before, year in pairwise(sorted(years)):
+            if year >= b.first_fiscal_year and before < b.adopted_year:
+                out.setdefault(year, []).append(b)
+    return out
 
 
 def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:

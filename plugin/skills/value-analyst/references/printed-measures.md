@@ -230,6 +230,16 @@ amount goes in `--unquantified in_income@93`, with a `--quote` of that page. `re
 A charge is typed without a sign, printed in brackets or not; the place is said as the page shows it, `unknown`
 when it cannot be told. The page of an `--unquantified` needs a `--quote` of its own.
 
+- A refund of a fee or a levy is a part with a minus, which is subtracted: `--part=-123@93:thousands/in_income`. The sign is
+  said by whoever records it, never read from the page, which may print every charge in parentheses. The charges of a
+  year never end at zero or below: that is refused.
+- `--unquantified` is of a charge, never of a refund with no amount: a refund with none is told in `--reason` and the note.
+- With a place unquantified the sum is a floor: `{{valor:printed.regulatory_charges:<year>}}` writes «al menos» itself. Do
+  not type it before the reference, and never type the number without it: `check-note` refuses it.
+- `rote_printed` and `efficiency_printed` are the bank's own: no change of the accounts cuts them. The row and the
+  reference of a year that may cross IFRS 17 (an insurer inside) or IFRS 18 (`efficiency_printed`) say so. For IFRS 17 the
+  engine knows of the insurer only by `insurance_liabilities`: a figure, or `--absent` in each year compared.
+
 ## Using one
 
 - The note names it as the company's: «valor neto de los activos según la empresa», with its definition at the first mention.

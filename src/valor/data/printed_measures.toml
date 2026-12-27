@@ -506,7 +506,7 @@ place_required = true
 absent = true
 magnitudes = true
 unquantified = true
-place_labels = { in_income = "restado de los ingresos", in_costs = "dentro de los gastos", separate = "en una línea aparte", in_tax = "en la línea del impuesto sobre beneficios", in_equity = "cargado al patrimonio, fuera del resultado", unknown = "sin saber en qué línea está" }
+place_labels = { in_income = "entre los ingresos", in_costs = "dentro de los gastos", separate = "en una línea aparte", in_tax = "en la línea del impuesto sobre beneficios", in_equity = "cargado al patrimonio, fuera del resultado", unknown = "sin saber en qué línea está" }
 read_by = "the bank block"
 scope = "deposit guarantee and resolution funds, taxes on deposits and on a bank's margins, income or balance sheet, wherever booked; not the corporate tax nor the fee for monetisable tax assets"
 

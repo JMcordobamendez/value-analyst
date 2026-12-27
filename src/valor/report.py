@@ -53,7 +53,7 @@ from valor.metrics.blocks import TOTAL_DEBT, UNQUALIFIED
 from valor.metrics.normalised import ADJUSTMENT_LINES
 from valor.metrics.real_estate import DISCOUNT_FIGURES, ITEMS, KIND_RULE
 from valor.model import INSUFFICIENT_HISTORY, Flag, Status
-from valor.printed import MeasureDef, catalogue, qualifiers_es
+from valor.printed import MeasureDef, bound_of, catalogue, crossing_notes, qualifiers_es
 from valor.realestate import INVESTMENT_PROPERTY, Kind
 from valor.reasons import (  # noqa: F401  (re-exported)
     GAP_TEXT,
@@ -589,7 +589,7 @@ ABSENT = "no hay"
 NOT_USED = "no se usa"  # a record the engine leaves out; its footnote says why
 NO_AMOUNT = "sin importe"  # an at-most record: its footnote says what is known of it
 ABSENT_ITEM = "no está en el resultado operativo"
-AT_LEAST = "al menos"
+REFUND = "devolución"  # a charge the value subtracts
 BLANK_PLACE = "sin importe propio"  # a place that holds part of the figure and prints none
 PRINTED_WRAP = 30  # as the other tables of long text: a definition wraps
 # unit of the catalogue -> (kind that formats it, unit of a reference)
@@ -604,7 +604,7 @@ def _typed(figure: str) -> str:
 
 
 def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
-                 cell: Mapping[str, Any]) -> Row:
+                 cell: Mapping[str, Any], crossing: Sequence[str] = ()) -> Row:
     entry, currency = cell["entry"], analysis["currency"]
     kind, unit = PRINTED_KINDS[definition.unit]
     scale, places, suffix = KINDS[kind]
@@ -627,13 +627,14 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
             less = p.get("subtracted")
             sign = (" − " if less else " + ") if typed else "−" if less else ""
             typed += f"{sign}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
-            typed += f" ({places[p['place']]})" if places and p.get("place") else ""
+            if places and p.get("place"):
+                typed += f" ({f'{REFUND}, ' if less else ''}{places[p['place']]})"
         elif places and p.get("place"):
             blank.append(places[p["place"]])
     typed = typed or NO_VALUE
     if blank:  # something is not in the sum: the value is a floor
         typed += f"; {BLANK_PLACE}: {', '.join(dict.fromkeys(blank))}"
-        value = f"{AT_LEAST} {value}"
+        value = f"{bound_of(entry)} {value}"
     if entry["effect"] == "lowers" and typed != NO_VALUE:  # the page prints no sign
         typed += " (resta)"
     pages = ", ".join(str(page) for page in dict.fromkeys(p["page"] for p in parts)) or NO_VALUE
@@ -657,6 +658,7 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     block = analysis.get(REAL_ESTATE)
     if block and block["mixed"] and definition.id in NOTE_MEASURES:
         footnotes.append(SECTION_4_NOTE)
+    footnotes += crossing
 
     def row(notes: Notes) -> list[str]:
         marked = value + "".join(f" [{notes.ref(text)}]" for text in footnotes)
@@ -671,7 +673,9 @@ def printed_tables(analysis: dict[str, Any]) -> dict[str, str]:
     if not analysis.get(REAL_ESTATE):
         return {}
     recorded = analysis.get("recorded") or {}
-    rows = [_printed_row(analysis, definition, year, cell) for measure, definition in catalogue().items()
+    crossed = {measure: crossing_notes(measure, recorded) for measure in catalogue()}
+    rows = [_printed_row(analysis, definition, year, cell, crossed[measure].get(year, ()))
+            for measure, definition in catalogue().items()
             for year, cell in sorted((recorded.get(measure) or {}).items())]
     if not rows:
         return {}
