@@ -22,6 +22,7 @@ from valor.chart import load_chart
 from valor.debtsigns import TAGGED_DEBT
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     AMOUNT_KIND,
+    AVERAGE_NAMES,
     BASE_NAMES,
     BASIS_NAMES,
     CFO_CLIENT_FUNDS_NOTE,
@@ -266,8 +267,8 @@ DEBT_NOTES = ("total_less_current_debt", "total_without_current_debt", "debt_tot
 # what the engine noted on a figure of a bank («al menos», «sin comprobar»): said wherever it is printed
 BANK_NOTES = ("bank_charges_at_least", "bank_charges_at_most", "bank_charges_not_added",
               "bank_refunds_not_added", "bank_ratio_unchecked", "bank_coverage_computed", "bank_base_changed",
-              "bank_rules_changed", "bank_two_perimeters", "bank_tag_part_only", "payout_dividends_only",
-              "payout_dividends_from_tag")
+              "bank_rules_changed", "bank_across_perimeter", "bank_two_perimeters", "bank_tag_part_only",
+              "payout_dividends_only", "payout_dividends_from_tag")
 BY_IDENTITY = "calculada por identidad contable"
 BY_SUM = "calculada como suma de filas del balance"
 USES = "usa una cifra "  # a metric that rests on a derived line is not itself derived
@@ -1741,7 +1742,8 @@ BANK_ROWS = [(f"bank_{key}", label, kind) for key, label, kind in (
     ("losses_over_margin", "Pérdidas por crédito / margen antes de pérdidas", "pct"),
     ("bad_loan_ratio", "Morosidad, según el banco", "pct_two"),
     ("coverage", BANK_COVERAGE_PUBLISHED, "pct"),
-    ("uncovered_bad_loans", "Dudosos menos todas las provisiones / patrimonio tangible", "pct"),
+    ("uncovered_bad_loans", "Dudosos menos todas las provisiones, más adjudicados / patrimonio tangible",
+     "pct"),
     ("cet1_ratio", "Ratio CET1", "pct"),
     ("cet1_headroom", "Margen sobre el CET1 exigido", "points"),
     ("cet1_headroom_amount", "Margen sobre el CET1 exigido, en importe", "millions"),
@@ -1752,7 +1754,11 @@ BANK_ROWS = [(f"bank_{key}", label, kind) for key, label, kind in (
     ("tbv_growth_with_dividends", "Valor contable tangible por acción más dividendos", "pct"),
     ("payout", "Pagado en el año / beneficio", "pct"))]
 BANK_BY_YEAR = (("bad_loan_base", "Base de la morosidad", BASE_NAMES),
-                ("cet1_rules", "Reglas del CET1", RULES_NAMES))
+                ("coverage_base", "Base de la cobertura", BASE_NAMES),
+                ("cet1_rules", "Reglas del CET1", RULES_NAMES),
+                ("lcr_average", "Tipo de LCR", AVERAGE_NAMES))
+BANK_ROE = ("El ROE de la tabla «Rentabilidad» es antes del cupón de los AT1 y con los AT1 dentro del "
+            "patrimonio.")
 BANK_RULED_WHY = (
     "En un banco no se calculan, porque no significan nada: el FCF, su rentabilidad y los devengos "
     "(prestar y captar depósitos son la caja de explotación); el valor de empresa y sus múltiplos, la "
@@ -2106,13 +2112,19 @@ def metric_groups(analysis: Mapping[str, Any]
                  else label, kind) for key, label, kind in rows if key not in not_its], series
 
 
-def _bank_by_year(block: Mapping[str, Any], years: Sequence[str]) -> list[str]:
-    """The base of the bad loans and the rules of the capital year by year, when they are not the same."""
+def _bank_under_table(analysis: Mapping[str, Any], years: Sequence[str]) -> list[str]:
+    """What the figures of the table of a bank are measured on, year by year only when it changes, and what
+    the ROE of the table of returns is beside the ROTE."""
     lines = []
     for key, label, names in BANK_BY_YEAR:
-        said = [(y, names[value]) for y in years if (value := block["by_year"][key].get(y)) in names]
-        if len({name for _, name in said}) > 1:
-            lines.append(f"{label}: " + "; ".join(f"{y}, {name}" for y, name in said))
+        by_year = analysis[BANK_BLOCK]["by_year"][key]
+        said = [(y, names[value]) for y in years if (value := by_year.get(y)) in names]
+        if found := list(dict.fromkeys(name for _, name in said)):
+            each = "; ".join(f"{y}, {name}" for y, name in said)
+            lines.append(f"{label}: {found[0] if len(found) == 1 else each}")
+    roe = ((analysis.get("series") or {}).get("returns") or {}).get("roe") or {}
+    if any(has_value(cell) for cell in roe.values()):
+        lines.append(BANK_ROE)
     return lines
 
 
@@ -2145,7 +2157,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         if name == "metrics_cash":
             extra += contrast_line(analysis)
         if group == BANK_BLOCK:
-            extra += _bank_by_year(analysis[BANK_BLOCK], years)
+            extra += _bank_under_table(analysis, years)
         if name in REVENUE_TABLES or group == BANK_BLOCK:
             extra += basis_extra((int(y) for y in years), analysis)
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,

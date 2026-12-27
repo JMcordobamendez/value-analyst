@@ -453,9 +453,11 @@ def bank_rows(analysis: dict[str, Any], money: Callable[[dict[str, Any]], str],
     def said(table: dict[str, str], key: str) -> str:
         return f" ({table[facts[key]]})" if facts[key] in table else ""
 
-    values = [(Decimal(c["value"]), year) for year, c in series["cost_of_risk"].items() if has_value(c)]
-    worst = (" (peor año de la serie: {x})", series["cost_of_risk"][max(values)[1]], "pct_two") \
-        if values else None
+    found, worst = block["worst_cost_of_risk"], None
+    if found["year"]:
+        since = f"desde {found['since']}" if found["since"] else "de la serie"
+        worst = (f" (peor año {since}: {found['year']}, {{x}})", series["cost_of_risk"][found["year"]],
+                 "pct_two")
     capital = [w for w in (RULES_NAMES.get(facts["rules"]), facts["capital_date"]) if w]
     return [
         row("Precio / valor contable tangible", "precio / valor tangible", "times_two",

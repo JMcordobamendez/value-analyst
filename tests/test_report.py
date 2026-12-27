@@ -953,7 +953,8 @@ PINNED_METRICS = {
         ("bank_losses_over_margin", "Pérdidas por crédito / margen antes de pérdidas", "pct"),
         ("bank_bad_loan_ratio", "Morosidad, según el banco", "pct_two"),
         ("bank_coverage", "Cobertura, según el banco", "pct"),
-        ("bank_uncovered_bad_loans", "Dudosos menos todas las provisiones / patrimonio tangible", "pct"),
+        ("bank_uncovered_bad_loans",
+         "Dudosos menos todas las provisiones, más adjudicados / patrimonio tangible", "pct"),
         ("bank_cet1_ratio", "Ratio CET1", "pct"),
         ("bank_cet1_headroom", "Margen sobre el CET1 exigido", "points"),
         ("bank_cet1_headroom_amount", "Margen sobre el CET1 exigido, en importe", "millions"),
@@ -2103,3 +2104,11 @@ def test_the_latest_market_table_says_the_dates_of_count_and_interim_debt():
     assert text.splitlines().count(DEBT_DATE.replace("2025-12-31", "2026-06-27")) == 1
     latest["balance_sheet"]["date"] = "2026-08-31"
     assert "con deuda a" not in latest_market_tables(latest, market_world())["latest_market"]
+
+
+def test_a_year_of_growth_missing_across_a_change_is_named_in_spanish():
+    gap = cell(None, reason="missing_input:revenue_yoy@2023(accounting_break_perimeter:2023)")
+    stub = {**analysis_stub(), "stability": {**stability_stub(),
+                                             "revenue_growth": {k: gap for k in ("stdev", "min", "max")}}}
+    text = stability_table(stub)
+    assert "Ventas, variación anual" in text and "revenue_yoy" not in text

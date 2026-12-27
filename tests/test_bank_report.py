@@ -202,11 +202,13 @@ def test_no_cycle_sentence_when_the_series_starts_before_2015():
 def test_the_first_page_says_at_least_and_names_the_worst_year():
     first = tables(company())["summary_figures"]
     assert "al menos: hay un cargo sin importe" in first  # the footnote of the efficiency row
-    assert "peor año de la serie: 0,47 %" in row_of(first, "Coste del riesgo")
+    assert "(peor año de la serie: 2024, 0,47 %)" in row_of(first, "Coste del riesgo")
 
 
 def footnotes_of(block, label):
     """The sentences under ``block`` that the cells of the row ``label`` point at."""
+    # a long table comes in parts, each with its own numbers: read the part that holds the row
+    block = next(part for part in block.split("<!-- valor-table:") if f"\n| {label}" in part)
     notes = dict(line[2:].split("] ", 1) for line in block.splitlines() if line.startswith("- ["))
     return " ".join(notes[f"[{n}"] for n in re.findall(r"\[(\d+)\]", row_of(block, label)))
 
@@ -276,7 +278,6 @@ def test_the_base_of_each_year_is_said_when_it_changes():
     other = [record("bad_loan_ratio", 2024, percent="2.11", base="loans")]
     table = yearly(tables(company(entries=[*kept, *other])))
     assert ("Base de la morosidad: 2024, sobre los préstamos; 2025, sobre préstamos y garantías") in table
-    assert "Base de la morosidad:" not in yearly(tables(company()))
 
 
 def test_what_is_unknown_of_the_price_of_a_bank_is_named_tangible():
@@ -295,3 +296,44 @@ def test_hedges_are_mentioned_only_where_there_was_a_latent_loss_before(before, 
                record("bonds_fair_value", 2025, thousands=now),
                record("bond_hedges", 2025, thousands=100_000)]
     assert ("coberturas" in tables(company(entries=entries))["summary_figures"]) is said
+
+
+def merged(firm):
+    firm.detail["basis_events"] = [{"id": "perimeter", "first_fiscal_year": 2025, "lines": [], "cut": True,
+                                    "every_total": True, "evidence": "basis reading 1"}]
+    return firm
+
+
+def test_the_worst_year_is_not_looked_for_across_a_cut():
+    across = tables(merged(company()))["summary_figures"]  # 2024 is on the other side of the merger of 2025
+    assert "peor año" not in row_of(across, "Coste del riesgo")
+    firm = merged(company())
+    firm.detail["basis_events"][0]["first_fiscal_year"] = 2024
+    since = tables(firm)["summary_figures"]
+    assert "(peor año desde 2024: 2025, 0,40 %)" in row_of(since, "Coste del riesgo")
+
+
+def test_the_uncovered_bad_loans_say_that_they_add_the_foreclosed_assets():
+    label = "Dudosos menos todas las provisiones, más adjudicados / patrimonio tangible"
+    entries = [*records(), record("foreclosed_net", 2025, thousands=200_000)]
+    assert label in yearly(tables(company(entries=entries)))
+
+
+@pytest.mark.parametrize("line", ["Base de la morosidad: sobre préstamos y garantías",
+                                  "Base de la cobertura: sobre préstamos y garantías",
+                                  "Reglas del CET1: reglas completas", "Tipo de LCR: al cierre"])
+def test_the_table_of_the_years_says_the_basis_even_when_it_does_not_change(line):
+    assert f"- {line}\n" in yearly(tables(company()))
+
+
+def test_the_roe_beside_the_rote_says_what_it_is_before_and_what_it_holds():
+    with_roe = {**lines(), "equity_attrib": lines()["total_equity"]}
+    assert report.BANK_ROE in yearly(tables(company(), chart_lines=with_roe))
+    assert report.BANK_ROE not in yearly(tables(company()))  # no ROE, nothing to tell apart
+
+
+def test_the_growth_with_dividends_of_a_merger_year_says_it_is_not_comparable():
+    built = tables(merged(company()))
+    for block in (built["summary_figures"], yearly(built)):
+        assert "no es comparable" in footnotes_of(block, "Valor contable tangible por acción más dividendos")
+    assert "no es comparable" not in "\n".join(tables(company()).values())
