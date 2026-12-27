@@ -14,8 +14,11 @@ makes all of it doubtful (its address, company, close, a rule of style it cannot
 or when no block can be read. So the text the checks read is the text that is printed. Nothing is fetched
 while printing.
 
-Limit: the reader does not read what a picture or a drawing shows (a table as an image or as outlines looks
-like a logo). The result counts them by page so that whoever reads the report looks at them."""
+Limits. The reader does not read what a picture or a drawing shows (a table as an image or as outlines looks
+like a logo): the result counts them by page so that whoever reads the report looks at them. It does not see
+text printed over other text with nothing opaque between them, nor a figure that is wrong where it is written.
+Without tagged facts, the close, the company and the perimeter come from the words printed, in Spanish or
+English: what it cannot tell it refuses or leaves unsaid, but a page written to deceive may get by."""
 
 from __future__ import annotations
 
@@ -30,8 +33,8 @@ import re
 import unicodedata
 import uuid
 from collections import Counter
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Collection, Iterator
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -71,6 +74,10 @@ MAX_PAGE_BYTES = 150_000_000  # a tagged annual report carries its fonts and pic
 MAX_DEPTH = 100  # elements inside elements: a real page has a few dozen, and printing recurses on each
 SIZE_TOLERANCE = 1  # points between a block and its page
 SCALE = 2  # pixels to a point when a page is looked at
+LEAST_CONTRAST = 1.3  # of a text with what is behind it, as the ratio of their luminances
+LEAST_SIZE = 3  # points: a footnote's superscript is about 4
+LEAST_ALPHA = 0.2  # what is painted thinner than this hides nothing
+PARTLY = 0.03  # of the pixels where a text is: a colour with less is the edge of a letter
 POINTS = 0.75  # of a CSS pixel
 DRAWN = "data-valor-drawing"  # on a drawing that paints something opaque: its box is looked for
 REGISTERS = ("cnmv.es",)  # the registers a page is taken from, each with its subdomains
@@ -93,14 +100,17 @@ SHORT = {name: number for names in ("ene feb mar abr may jun jul ago sep oct nov
 _SHORT = "|".join(sorted(SHORT, key=len, reverse=True))
 # A date as a page may print it: its day, its month (a number or a name) and its year.
 DATE_FORMS = tuple(re.compile(pattern, re.I) for pattern in (
-    rf"(?P<d>\d{{1,2}})\s*de\s*(?P<month>{_MONTH})\s*del?\s*(?P<y>2\.?\d{{3}})(?!\d)",
-    rf"(?P<d>\d{{1,2}})\s*(?P<month>{_MONTH}),?\s*(?P<y>20\d\d)(?!\d)",
+    rf"(?<!\d)(?P<d>\d{{1,2}})\s*de\s*(?P<month>{_MONTH})\s*del?\s*(?P<y>2\.?\d{{3}})(?!\d)",
+    rf"(?<!\d)(?P<d>\d{{1,2}})\s*(?P<month>{_MONTH}),?\s*(?P<y>20\d\d)(?!\d)",
     rf"(?P<month>{_MONTH})\s*(?P<d>\d{{1,2}}),\s*(?P<y>20\d\d)(?!\d)",
     r"(?<!\d)(?P<d>\d{1,2})(?P<sep>[/.-])(?P<m>\d{1,2})(?P=sep)(?P<y>20\d\d)(?!\d)",
     r"(?<![\d.,/-])(?P<d>\d{1,2})(?P<sep>[/.-])(?P<m>\d{1,2})(?P=sep)(?P<y>\d\d)(?![\d/-]|[.,]\d)",
     rf"(?<!\d)(?P<d>\d{{1,2}})[\s.-]*(?:de\s+)?(?<![^\W\d_])(?P<short>{_SHORT})(?![^\W\d_])\.?[\s.-]*"
     r"(?:de\s+)?(?P<y>(?:20)?\d\d)(?![\d/]|[.,]\d)",
     r"(?P<y>20\d\d)-(?P<m>\d\d)-(?P<d>\d\d)(?!\d)"))
+ORDINAL = re.compile(r"(?<=\d)(?:st|nd|rd|th)(?![^\W\d_])", re.I)  # «31st December»
+MONTH_YEAR = re.compile(rf"(?<![^\W\d_])(?P<month>{_MONTH})\s+(?:de\s+|del\s+)?(?P<y>20\d\d)(?!\d)", re.I)
+FINANCIAL_YEAR = re.compile(r"\b(?:ejercicio|financial year|fiscal year|FY)\s*(?P<y>20\d\d)(?!\d)", re.I)
 # A statement's heading: the line that names one, short, with the date on it or on one of the two lines below,
 # after the words that introduce a closing date. A signing date or a balance carried forward is not one.
 STATEMENT = re.compile(
@@ -146,10 +156,15 @@ _REPORT = (r"(?:cuentas anuales|informe(?: anual| de gestion| de auditoria)?(?: 
 BEFORE_NAME = re.compile(rf"(?:^|.*\b{_REPORT}|[\d ]*)")
 # what may follow the company's whole name on its line: its legal form, its subsidiaries, a year, its
 # numbers, or the words of a report. «en Portugal» or «y Asociados» make it the name of another.
+# A loose number before the legal form, or with none, makes it the name of another: «Inventado 2000».
+_SUBSIDIARIES = (r"(?: (?:y (?:sus )?(?:sociedades|entidades) (?:dependientes|filiales)|and (?:its )?"
+                 r"subsidiaries)(?: que (?:componen|integran|forman) .*)?)?")
 AFTER_NAME = re.compile(
-    r"(?: (?:sa|sau|sl|slu|plc|nv))?"
-    r"(?: (?:y (?:sus )?(?:sociedades|entidades) (?:dependientes|filiales)|and (?:its )?subsidiaries))?"
-    r"(?: (?:\d+|[a-z] ?\d{8}|nif|cif|lei|informe|cuentas|memoria|annual|consolidated)(?: .*)?)?")
+    r"(?: (?P<form>sa|sau|sl|slu|plc|nv)(?P<year> 20\d\d)?)?" + _SUBSIDIARIES
+    + r"(?: (?:[a-z] ?\d{8}|nif|cif|lei|informe|cuentas|memoria|annual|consolidated|en adelante)(?: .*)?)?"
+    r"(?: al? \d{1,2} de [a-z]+ de 20\d\d)?")
+FORM = re.compile(r" (sa|sau|sl|slu|plc|nv)$")  # of a name as words
+SAME_FORM = {"sau": "sa", "slu": "sl"}  # a company with one shareholder keeps its form
 # a cover that says whose report it is: «Informe anual de X»
 COVER_OF = re.compile(r"\b(?:informe (?:anual|de gestion|de auditoria(?: de cuentas anuales)?)"
                       r"|cuentas anuales(?: consolidadas| individuales)?|memoria(?: anual)?"
@@ -166,8 +181,8 @@ class RegisterError(Exception):
     """``code`` is ``register_address``, ``register_not_a_page``, ``register_no_blocks``,
     ``register_text_outside_blocks``, ``register_not_understood``, ``register_hidden``,
     ``register_not_printed``, ``register_too_deep``, ``register_page_count``, ``register_page_size``,
-    ``register_offline``, ``register_unreadable``, ``register_wrong_company``, ``register_close_unknown`` or
-    ``register_wrong_close``."""
+    ``register_offline``, ``register_unreadable``, ``register_wrong_company``, ``register_close_unknown``,
+    ``register_wrong_close`` or ``register_no_words``."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -193,6 +208,13 @@ class Printed:
     perimeter: str | None  # «group» or «solo» as its cover and headings say; None when it cannot be told
     not_read: tuple[tuple[int, str, str], ...] = ()  # the page of each block not read, the code, the reason
     unread: tuple[tuple[int, int], ...] = ()  # the page and how many drawings or images it has, of those read
+
+
+@dataclass(frozen=True)
+class Found:
+    blocks: int  # of the page
+    found: tuple[int, ...]  # the numbers of those that hold the words
+    not_read: tuple[int, ...]  # not looked in: they are not read
 
 
 def _get(address: str, file: str | None, offline: bool,
@@ -237,6 +259,17 @@ def store_pdf(raw: bytes, folder: Path) -> Path:
     return path
 
 
+def _printed_media(query: str) -> bool:
+    """Whether a rule for the media ``query`` holds on paper: ``print`` or ``all``. One only for the screen
+    does not. Any other, one under a condition included, is not understood."""
+    queries = [one.strip().removeprefix("only ").strip() for one in query.lower().split(",")]
+    if any(one in ("print", "all") for one in queries):
+        return True
+    if all(one == "screen" or one.startswith("screen ") for one in queries):
+        return False
+    raise _unknown(f"the style has a rule only for «{query[:60]}»")
+
+
 def _rules(rules: list) -> Iterator:
     """The style rules of a sheet. A rule that does not hold for every medium, or that brings in something
     from outside, is not understood."""
@@ -246,12 +279,9 @@ def _rules(rules: list) -> Iterator:
         elif rule.type == "at-rule":
             keyword, prelude = rule.lower_at_keyword, tinycss2.serialize(rule.prelude).strip()
             if keyword == "media":
-                inside = tinycss2.parse_rule_list(rule.content or [], skip_comments=True,
-                                                  skip_whitespace=True)
-                if inside and prelude.lower() != "all":
-                    raise _unknown(f"the style has a rule only for «{prelude[:60]}»: screen and print would "
-                                   "not show the same")
-                yield from _rules(inside)
+                if _printed_media(prelude):  # what is only for the screen is not printed
+                    yield from _rules(tinycss2.parse_rule_list(rule.content or [], skip_comments=True,
+                                                               skip_whitespace=True))
             elif keyword not in ("font-face", "page", "charset", "namespace"):
                 raise _unknown(f"the style has an @{keyword} rule")
 
@@ -604,9 +634,8 @@ def _read(raw: bytes) -> tuple[etree._Element, str, list[Block]]:
                             "the page has loose text outside its page blocks: it is not printed by halves")
     for element in root.iter(XHTML + "script", XHTML + "link", XHTML + "base"):
         raise _unknown(f"the page has a <{_name(element)}> element")
-    if any((s.get("media") or "all").strip().lower() != "all" for s in root.iter(XHTML + "style")):
-        raise _unknown("a style of the page is only for some medium")
-    style_sheet = "".join(s.text or "" for s in root.iter(XHTML + "style"))
+    style_sheet = "".join(s.text or "" for s in root.iter(XHTML + "style")
+                          if _printed_media(s.get("media") or "all"))
     hidden, pictured, faulty = _styled(root, style_sheet)
     for element in (root, body):
         if element in faulty:
@@ -709,10 +738,13 @@ def _names(name: str, line: str, above: str = "") -> bool:
     """Whether ``line`` names the company by its whole name: not as part of a longer one, nor as the group or
     parent of another. ``above``: the line before."""
     wanted, held = _words(name), _words(line)
-    wanted = re.sub(r" (?:sa|sau|sl|slu|plc|nv)$", "", wanted)  # the legal form is read apart
+    form = FORM.search(wanted)  # the legal form is read apart
+    wanted = FORM.sub("", wanted)
     for found in re.finditer(rf"(?<!\w){re.escape(wanted)}(?!\w)", held) if wanted else ():
         before = held[:found.start()].strip() or _words(above)
-        if AFTER_NAME.fullmatch(held[found.end():]):
+        after = AFTER_NAME.fullmatch(held[found.end():])
+        said = after and after["form"]
+        if after and not (form and said and SAME_FORM.get(said, said) != SAME_FORM.get(form[1], form[1])):
             if found.start() == 0 and not re.search(r"\b(?:de|del|of|grupo|group)$", before):
                 return True
             if found.start() and BEFORE_NAME.fullmatch(before):
@@ -836,8 +868,9 @@ def _words_beside_dates(line: str) -> int:
 
 
 def _later_closes(lines: list[str]) -> list[date]:
-    """The dates under the name of a statement that may close a period: the last day of a month, or one after
-    words that say so. A signing date and a maturity are neither."""
+    """The dates under the name of a statement that may close a period: the last day of a month, one after
+    words that say so, a month with its year or a financial year by its number. A signing date, the date of a
+    place and a maturity are none of these."""
     found = []
     for at, line in enumerate(lines):
         named = STATEMENT.search(line)
@@ -848,8 +881,23 @@ def _later_closes(lines: list[str]) -> list[date]:
                 continue
             if not TITLE.match(below) and _words_beside_dates(below) > WORDS_OF_A_COLUMN:
                 continue  # a sentence: not a heading nor the head of a column
+            below = ORDINAL.sub("", below)
             found += [day for start, day in _dates(below)
                       if (day + timedelta(days=1)).day == 1 or CLOSING.search(below[:start])]
+            found += _periods(below)
+    return found
+
+
+def _periods(line: str) -> list[date]:
+    """What a line says of a period with no day: the end of «junio 2025», and of «ejercicio 2025» its first
+    day, which is later than a close of an earlier year only."""
+    found = [date(int(m["y"]), 1, 1) for m in FINANCIAL_YEAR.finditer(line)]
+    for pattern in DATE_FORMS:
+        line = pattern.sub(" | ", line)
+    for m in MONTH_YEAR.finditer(line):
+        if "," not in line[:m.start()]:  # «Madrid, febrero 2025» is where and when it was signed
+            month, year = MONTHS[m["month"].casefold()], int(m["y"])
+            found.append(date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1))
     return found
 
 
@@ -891,20 +939,40 @@ def _check_close(root: etree._Element, blocks: list[Block], close: date) -> None
                             f"{close.isoformat()}")
 
 
+def _dated_title(lines: list[str], at: int) -> bool:
+    """Whether the line is the title of a statement with its date: it starts with the statement's name, with a
+    capital, and the date is on it or on one of the two lines below, before another statement is named. A line
+    of a sentence that wraps is not one."""
+    line = lines[at]
+    sentence = line.endswith(".") and not LEGAL.search(line[-8:])
+    first = next((c for c in line if c.isalpha()), "")
+    if not (len(line) <= TITLE_LINE and TITLE.match(line) and first.isupper() and not sentence
+            and not NOT_DRAWN_UP.search(line)):
+        return False
+    if any(_dates(line)):
+        return True
+    for below in lines[at + 1:at + HEADING_REACH]:
+        if STATEMENT.search(below):
+            return False
+        if any(_dates(below)):
+            return _words_beside_dates(below) <= WORDS_OF_A_COLUMN
+    return False
+
+
 def _perimeter(root: etree._Element, blocks: list[Block]) -> str | None:
     """Whose accounts the page says they are, by its tags and by the titles of its statements: the group's,
     the parent's alone, or it cannot be told. In doubt it cannot."""
     said = {MEMBERS.get((e.text or "").strip().rpartition(":")[2])
             for e in root.iter(XBRLDI + "explicitMember") if (e.get("dimension") or "").endswith(AXIS)}
     for block in blocks:
-        for line in _lines("" if block.not_read else block.text):
-            sentence = line.endswith(".") and not LEGAL.search(line[-8:])
-            if (len(line) <= TITLE_LINE and TITLE.match(line) and not sentence
-                    and not NOT_DRAWN_UP.search(line)):
-                if GROUP.search(NOT_CONSOLIDATED.sub(" ", line)):
-                    said.add("group")
-                if SOLO.search(line):
-                    said.add("solo")
+        lines = _lines("" if block.not_read else block.text)
+        for at, line in enumerate(lines):
+            if not _dated_title(lines, at):
+                continue
+            if GROUP.search(NOT_CONSOLIDATED.sub(" ", line)):
+                said.add("group")
+            if SOLO.search(line):
+                said.add("solo")
     said.discard(None)
     return said.pop() if len(said) == 1 else None
 
@@ -940,6 +1008,91 @@ def _touches(rect, words) -> bool:
     return any(_key(word[4]) and rect.intersects(word[:4]) for word in words)
 
 
+def _luminance(rgb: bytes) -> float:
+    red, green, blue = (c / 3294.6 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb[:3])
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def _contrast(pixels, rect) -> float:
+    """The contrast between the lightest and the darkest of the colours that fill some part of ``rect``."""
+    box = (rect * SCALE).irect & pixels.irect
+    if box.is_empty:
+        return 1
+    colours = sorted((_luminance(colour), n) for colour, n in
+                     pixels.color_count(clip=box, colors=True).items())
+    least = PARTLY * sum(n for _, n in colours)
+    ends = []
+    for side in (colours, colours[::-1]):
+        counted = 0
+        for luminance, n in side:
+            counted += n
+            if counted >= least:
+                ends.append(luminance)
+                break
+    return (ends[1] + 0.05) / (ends[0] + 0.05)
+
+
+def _band(box):
+    """The band of the letters of a box of text, not the room of the line around them."""
+    import pymupdf
+
+    x0, y0, x1, y1 = box
+    return pymupdf.Rect(x0, y0 + (y1 - y0) * 0.25, x1, y1 - (y1 - y0) * 0.15)
+
+
+def _covers(page) -> list:
+    """What is painted that hides what was painted before it, with its place in the order of painting: a fill,
+    a shade, a picture, and a stroke that is wide or light."""
+    import pymupdf
+
+    paths, groups = {}, []  # a group may paint all it holds more faintly: an element with an opacity
+    for path in page.get_drawings(extended=True):
+        level = path.get("level", 0)
+        del groups[sum(1 for at, _ in groups if at < level):]
+        if path["type"] == "group":
+            groups.append((level, path.get("opacity", 1)))
+        elif "seqno" in path:
+            alpha = 1
+            for _, opacity in groups:
+                alpha *= opacity
+            for key in ("fill_opacity", "stroke_opacity"):
+                if path.get(key) is not None:
+                    path[key] *= alpha
+            paths[path["seqno"]] = path
+    found = []
+    for at, (kind, box) in enumerate(page.get_bboxlog()):
+        path = paths.get(at)
+        rect = pymupdf.Rect(box)
+        if kind == "fill-path":
+            if path and (path.get("fill_opacity") or 0) < LEAST_ALPHA:
+                continue
+        elif kind == "stroke-path":
+            if not path or (path.get("stroke_opacity") or 0) < LEAST_ALPHA:
+                continue
+            colour = path.get("color") or (0, 0, 0)
+            light = sum(colour) / len(colour) > 0.7 and len(colour) != 4
+            if (path.get("width") or 0) <= WIDEST_STROKE / 2 and not light:
+                continue  # a thin dark rule: an underline, a struck figure that is still read
+        elif kind not in ("fill-image", "fill-shade", "fill-imgmask"):
+            continue
+        found.append((at, rect))
+    return found
+
+
+def _covered(span, covers) -> bool:
+    """Whether something painted after ``span`` lies on one of its letters or digits."""
+    import pymupdf
+
+    over = [rect for at, rect in covers if at > span["seqno"] and rect.intersects(span["bbox"])]
+    for code, _, _, box in span["chars"] if over else ():
+        letter = _band(box)
+        for rect in over if chr(code).isalnum() else ():
+            common = pymupdf.Rect(letter) & rect
+            if common.width > 0.5 and common.height > 0.5:
+                return True
+    return False
+
+
 def _letters(text: str) -> Counter:
     return Counter(_key(text))
 
@@ -961,29 +1114,36 @@ def _check_printed(doc, page, block: Block, number: int, drawings: list) -> None
         sharing = [line for line in _lines(block.text) if set(_key(line)) & set(missing)]
         lost = next((line for line in sharing if _key(line) not in whole), next(iter(sharing), ""))
         refuse(f"some text did not come out, or is outside the page (in «{lost[:40]}»)")
-    for x0, y0, x1, y1, word, *_ in words:
-        if not _key(word):
-            continue
-        height = y1 - y0  # the band of the letters, not the room of the line around them
-        middle = pymupdf.Rect(x0, y0 + height * 0.25, x1, y1 - height * 0.15)
-        if not _seen(pixels, middle, page):
-            refuse(f"«{word[:40]}» cannot be seen (cut, covered, transparent or of the colour of the paper)")
     images = page.get_image_info(xrefs=True)
     if len(images) < block.images:
         refuse("an image did not come out")
-    for image in images:
-        rect = pymupdf.Rect(image["bbox"])
-        if not rect.intersects(page.rect):
-            continue  # wholly outside: nothing of it is drawn
-        if not _inside(rect, page.rect):  # cut at the edge of the page, as a browser does
-            if _touches(rect & page.rect, words):
-                refuse("an image that sticks out of the page lies on its text")
-        elif not _seen(pixels, rect, page) and (not image["xref"]
-                                                or pymupdf.Pixmap(doc, image["xref"]).color_count() > 1):
-            refuse("an image cannot be seen")
     for box in drawings:
         if _touches(page.rect if box is None else pymupdf.Rect(box), words):
             refuse("a drawing that paints something opaque lies on its text")
+    boxes = [(image, pymupdf.Rect(image["bbox"])) for image in images]
+    for _, rect in boxes:  # cut at the edge, as a browser does; outside, not drawn
+        if not _inside(rect, page.rect) and _touches(rect & page.rect, words):
+            refuse("an image that sticks out of the page lies on its text")
+    for x0, y0, x1, y1, word, *_ in words:
+        if not _key(word):
+            continue
+        if not _seen(pixels, _band((x0, y0, x1, y1)), page):
+            refuse(f"«{word[:40]}» cannot be seen (cut, covered, transparent or of the colour of the paper)")
+        if _contrast(pixels, _band((x0, y0, x1, y1))) < LEAST_CONTRAST:
+            refuse(f"«{word[:40]}» can hardly be seen (too close to the colour behind it)")
+    covers = _covers(page)
+    for span in page.get_texttrace():
+        text = "".join(chr(c[0]) for c in span["chars"])
+        if not _key(text):
+            continue
+        if _covered(span, covers):
+            refuse(f"«{text[:40]}» is covered by something painted over it")
+        if span["size"] < LEAST_SIZE:
+            refuse(f"«{text[:40]}» can hardly be seen (too small)")
+    for image, rect in boxes:
+        if _inside(rect, page.rect) and not _seen(pixels, rect, page) and (
+                not image["xref"] or pymupdf.Pixmap(doc, image["xref"]).color_count() > 1):
+            refuse("an image cannot be seen")
 
 
 def _boxes(box, turned: bool = False) -> Iterator[tuple | None]:
@@ -1009,9 +1169,15 @@ def _not_read_page(doc, at: int, number: int, block: Block) -> None:
     page.insert_text((36, 64), "Ninguna cifra se toma de esta página.", fontsize=11)
 
 
-def _print(style: str, blocks: list[Block], chunk: int) -> tuple[bytes, dict[int, tuple[str, str]]]:
+def _not_printed_page(doc, at: int, number: int, block: Block) -> None:
+    page = doc.new_page(at, width=float(block.width), height=float(block.height))
+    page.insert_text((36, 48), f"Bloque {number} no impreso.", fontsize=11)
+
+
+def _print(style: str, blocks: list[Block], chunk: int,
+           only: frozenset[int] | None = None) -> tuple[bytes, dict[int, tuple[str, str]]]:
     """One PDF page per block, in order, and the blocks that are not read, by their number. Laid out ``chunk``
-    blocks at a time and joined."""
+    blocks at a time and joined. With ``only``, the other blocks are pages that say they are not printed."""
     import pymupdf  # a second or two to load each: only this helper needs them
     from weasyprint import CSS, HTML
     from weasyprint.text.fonts import FontConfiguration
@@ -1035,7 +1201,8 @@ def _print(style: str, blocks: list[Block], chunk: int) -> tuple[bytes, dict[int
                           for n in numbers) + "</body></html>")
         return HTML(string=html, url_fetcher=fetcher).render(stylesheets=css, font_config=fonts)
 
-    not_read = {n: block.not_read for n, block in enumerate(blocks, start=1) if block.not_read}
+    asked = only if only is not None else range(1, len(blocks) + 1)
+    not_read = {n: block.not_read for n, block in enumerate(blocks, start=1) if block.not_read and n in asked}
     out = pymupdf.open()
 
     def take(numbers: list[int], document) -> None:
@@ -1057,12 +1224,15 @@ def _print(style: str, blocks: list[Block], chunk: int) -> tuple[bytes, dict[int
 
     for start in range(1, len(blocks) + 1, chunk):
         span = range(start, min(start + chunk, len(blocks) + 1))
-        wanted = [n for n in span if n not in not_read]
+        wanted = [n for n in span if n in asked and n not in not_read]
         document = laid_out(wanted) if wanted else None
         if document is not None and len(wanted) == len(span) == len(document.pages):
             take(wanted, document)
             continue
         for number in span:  # one by one: a page is put where its block is
+            if number not in asked:
+                _not_printed_page(out, -1, number, blocks[number - 1])
+                continue
             alone = None if number in not_read else laid_out([number])
             if alone is not None and len(alone.pages) == 1:
                 take([number], alone)
@@ -1071,7 +1241,7 @@ def _print(style: str, blocks: list[Block], chunk: int) -> tuple[bytes, dict[int
                 not_read[number] = ("register_page_count",
                                     f"block {number} printed as {len(alone.pages)} pages")
             _not_read_page(out, -1, number, blocks[number - 1])
-    if len(not_read) == len(blocks):
+    if len(not_read) == len(asked):
         raise RegisterError(*not_read[min(not_read)])
     out.set_metadata({"keywords": MARK})
     return out.tobytes(garbage=4, deflate=True), not_read
@@ -1106,21 +1276,51 @@ def _register_address(address: str) -> str:
 
 def print_page(address: str, file: str | None, *, close: date, lei: str | None = None,
                name: str | None = None, tax_id: str | None = None, offline: bool = False,
-               transport: httpx.BaseTransport | None = None) -> Printed:
+               transport: httpx.BaseTransport | None = None, only: Collection[int] | None = None) -> Printed:
     """The page at ``address`` (or saved in ``file``) printed to a PDF, if the company with ``lei`` (bare) or
     ``name`` and ``tax_id`` files it (``_check_company``) and ``close`` closes its own period. Nothing is
-    written to disk."""
+    written to disk. ``only``: the blocks to print, by number; the PDF has a page for every block all the
+    same, so that its pages stay the numbers of the blocks."""
     url = _register_address(address)
     raw, served = _get(url, file, offline, transport)  # redirections: over https, to the same host only
     _register_address(served)
     root, style, blocks = _read(raw)
     _check_company(root, blocks, lei, name, tax_id)
     _check_close(root, blocks, close)
+    if only is not None:
+        only = frozenset(only)
+        if not only or not only <= set(range(1, len(blocks) + 1)):
+            raise RegisterError("register_no_blocks",
+                                f"the blocks asked are not all among its {len(blocks)}")
+        # nor their pictures are held while the others are printed
+        blocks = [block if n in only else replace(block, html="") for n, block in enumerate(blocks, start=1)]
     perimeter = _perimeter(root, blocks)
     del root, raw  # the tree of a page of 80 MB is not held while it is printed
     _give_back()
-    pdf, not_read = _print(style, blocks, CHUNK)
+    pdf, not_read = _print(style, blocks, CHUNK, only)
     return Printed(pdf, len(blocks), served, perimeter,
                    not_read=tuple((n, code, _unquoted(why)) for n, (code, why) in sorted(not_read.items())),
                    unread=tuple((n, block.unread) for n, block in enumerate(blocks, start=1)
-                                if block.unread and n not in not_read))
+                                if block.unread and n not in not_read and (only is None or n in only)))
+
+
+def _searched(text: str) -> str:
+    """``text`` as the words to look in: a figure is one word, with or without its separators."""
+    return _words(re.sub(r"(?<=\d)[.,](?=\d)", "", text))
+
+
+def find_blocks(address: str, file: str | None, words: Collection[str], *, offline: bool = False,
+                transport: httpx.BaseTransport | None = None) -> Found:
+    """The blocks that hold every one of ``words`` (each a word or words as they follow each other), without
+    case or accents. No PDF is made and nothing of the page is given but the numbers."""
+    wanted = [f" {plain} " for plain in map(_searched, words) if plain]
+    if not wanted or len(wanted) < len(words):
+        raise RegisterError("register_no_words", "say the words to look for")
+    url = _register_address(address)
+    raw, served = _get(url, file, offline, transport)
+    _register_address(served)
+    _, _, blocks = _read(raw)
+    held = [(n, f" {_searched(block.text)} ")
+            for n, block in enumerate(blocks, start=1) if not block.not_read]
+    return Found(len(blocks), tuple(n for n, text in held if all(one in text for one in wanted)),
+                 tuple(n for n, block in enumerate(blocks, start=1) if block.not_read))
