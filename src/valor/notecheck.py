@@ -259,6 +259,10 @@ def _shown(entry: dict[str, Any], cell: dict[str, Any], text: str) -> tuple[str 
     except ValueError:
         return f"{token.text!r} is not written the way the engine writes a number", token, tiny
     net = entry["kind"].startswith("net_") and Decimal(cell["value"]) < 0
+    if bound := cell.get("bound"):  # «al menos»: the number is never read without it
+        if prefix != bound and not prefix.startswith(f"{bound} "):
+            return f"expected {bound!r} before the number", token, tiny
+        prefix = prefix.removeprefix(bound).lstrip()
     if prefix != (NET_PREFIX if net else ""):
         return f"unexpected text {prefix!r} before the number", token, tiny
     rest = text[token.end:].lstrip()

@@ -150,7 +150,8 @@ NO_US_CANDIDATE = {
 }
 
 SRC = Path(valor.__file__).parent
-READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.py", "metrics/*.py")
+READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.py", "bank.py",
+           "metrics/*.py")
 # normalise.py and interim.py name the anchor lines of the ingestion (a statement is judged by
 # them); they do not compute anything from a line, so they count as support. capexzero.py judges a
 # stored capex of 0 by the investing flow and the revenue of its period and computes nothing either.
@@ -170,9 +171,15 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # sheet, to ask at the import whether the company is a holding: no figure of the report comes from it.
 # parts.py names the lines that can or cannot hold a part of a group, only to refuse a recorded part larger
 # than them: it computes no metric.
+# printed.py (banks, phase 1) compares recorded dividends with the tagged line, only to note that they
+# differ.
+# breaks.py names the lines each accounting standard moves, only to cut a series there.
+# banktags.py takes the day each year closes from the total assets, at the fetch, to read the tags of a
+# bank: no figure of the report comes from it.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
               "capexzero.py", "pdf/assemble.py", "pdf/labels.py", "sharecount.py", "keyfigures.py",
-              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py")
+              "reasons.py", "debtsigns.py", "cli.py", "stakes.py", "parts.py", "breaks.py", "printed.py",
+              "banktags.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

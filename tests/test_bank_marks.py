@@ -1,0 +1,110 @@
+"""What is said of a document (printed by us, the parent's accounts, replaced) by every figure recorded
+from it."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from pdf_support import Page, make_pdf
+
+from valor import docmarks, printed, report
+from valor.calc import Grid
+from valor.metrics import blocks
+from valor.model import Fact, Source, Status
+from valor.realestate import Kind
+from valor.store import Company, Store
+
+LEI = "lei:959800TEST0000000000"
+QUOTE = "Gross income of the year 2,237,092"
+GROUP = "These figures are those of the consolidated group"
+PAGES = [Page(title="Accounts", years=None, note="Invented.",
+              rows=(("Gross income of the year", "2,237,092", None), (GROUP, None, None),
+                    ("The accounts of the year were drawn up by the board and audited", None, None)))]
+def facts():
+    return [Fact(LEI, "revenue", y, f"{y}-12-31", Source.ESEF_XBRL, Status.OFFICIAL, value=Decimal(1))
+            for y in (2024, 2025)]
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = Store(tmp_path / "valor.sqlite")
+    s.upsert_company(Company(company_id=LEI, name="Banco", ticker="BCO", currency="EUR"))
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def pdf(tmp_path):
+    return make_pdf(tmp_path / "annual.pdf", PAGES)
+
+
+def add(store, pdf, **changes):
+    args = dict(company_id=LEI, measure="gross_income", fiscal_year=2025, pdf=pdf, quotes=[QUOTE],
+                reason="printed in the accounts", facts=facts(), today=date(2026, 12, 27),
+                reporting_currency="EUR", value="2237092", scale="thousands", page=1, kind="bank",
+                qualifiers={"perimeter": "group"})
+    return printed.add_printed_measure(store, **(args | changes))
+
+
+def test_a_figure_of_a_parent_only_document_needs_the_passage_of_the_group(store, pdf):
+    docmarks.add_mark(store, printed.sha256_file(pdf), docmarks.PARENT_ONLY)
+    with pytest.raises(printed.PrintedMeasureError) as caught:
+        add(store, pdf)
+    assert caught.value.code == "printed_measure_no_group_passage"
+    assert printed.printed_measures_for(store, LEI) == []
+    created = add(store, pdf, group_quote=GROUP, group_page=1)
+    assert created.marks == ("parent_only",) and GROUP in created.quotes
+
+
+def test_a_passage_that_is_not_on_its_page_is_refused(store, pdf):
+    docmarks.add_mark(store, printed.sha256_file(pdf), docmarks.PARENT_ONLY)
+    with pytest.raises(printed.PrintedMeasureError):
+        add(store, pdf, group_quote="These figures are those of the whole group of companies", group_page=1)
+
+
+def test_a_mark_said_after_the_figure_was_recorded_is_read_with_it(store, pdf):
+    add(store, pdf)
+    docmarks.add_mark(store, printed.sha256_file(pdf), docmarks.REPLACED)
+    held = printed.printed_measures_for(store, LEI)[0]
+    assert held.marks == ("replaced",) and held.as_entry()["marks"] == ["replaced"]
+
+
+def test_the_marks_are_printed_under_the_figure_in_plain_words():
+    notes = report.document_notes({"marks": ["register_page", "parent_only", "replaced"]})
+    assert notes == ["leída en una copia en PDF hecha por nosotros de la página del registro",
+                     "leída en las cuentas de la matriz",
+                     "leída en una versión del documento que después se corrigió"]
+    proven = report.document_notes({"marks": ["parent_only"], "group_page": 1})
+    assert proven == ["cifra del grupo impresa en las cuentas de la matriz"]
+
+
+def figure(store):
+    entries = {2025: {"gross_income": printed.printed_measures_for(store, LEI)[0].as_entry()}}
+    bank = Kind(kind="bank", also=None, candidate=None, evidence={}, set_by_hand=None)
+    g = Grid(facts(), kind=bank, printed=entries)
+    return blocks.recorded(g, "gross_income", 2025, "not_recorded")
+
+
+def test_a_group_figure_recorded_before_the_parents_mark_is_not_used(store, pdf):
+    created = add(store, pdf)
+    assert figure(store).value == Decimal("2237092000")
+    digest = printed.sha256_file(pdf)
+    docmarks.add_mark(store, digest, docmarks.PARENT_ONLY)
+    got = figure(store)
+    assert (got.value, got.reason) == (None, "record_of_parent_document"), got
+    assert [r["id"] for r in docmarks.unproven(store, digest)] == [created.id]
+    printed.remove_printed_measure(store, LEI, created.id)
+    assert docmarks.unproven(store, digest) == []
+    again = add(store, pdf, group_quote=GROUP, group_page=1)
+    assert figure(store).value == Decimal("2237092000") and again.group_page == 1
+    assert docmarks.unproven(store, digest) == []
+
+
+def test_the_address_of_a_printed_page_is_that_of_what_is_recorded_from_it(store, pdf, tmp_path):
+    digest = printed.sha256_file(pdf)
+    docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE, "https://register.example/doc?e=1")
+    docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE, "https://register.example/other")
+    add(store, pdf, folder=tmp_path / "docs")
+    assert [d.detail["url"] for d in store.documents(LEI)] == ["https://register.example/doc?e=1"]

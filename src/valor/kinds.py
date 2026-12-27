@@ -8,7 +8,7 @@ that compare kinds, and fails when a new one appears.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +18,8 @@ BANK, INSURER = "bank", "insurer"
 FINANCIAL = (BANK, INSURER)
 # No command is answered one of these yet. The plan that opens a kind takes it out; a test empties the set.
 NOT_READY: frozenset[str] = frozenset({BANK, INSURER})
+# ``--kind`` also takes these, and answers ``kind_not_ready``: no plan opens them (spec of insurers, A).
+LATER_INSURERS = ("reinsurer", "composite")
 
 # The groups the printed measures are recorded and asked by, as (id, what section 11 calls it). The id of the
 # question of a group is its place here, so a list only ever grows at its end.
@@ -86,6 +88,8 @@ class KindSpec:
     takes_perimeter: bool = False  # the ``perimeter`` reading of ``valor basis-reading``
     capital_names: bool = False  # «CET1», «NIIF 17» and the like need no source in its note
     dividends_from_tag: bool = True  # the tagged dividends paid stand in for a record that is missing
+    intangibles_total: bool = False  # the fetch keeps the tagged total of its intangibles
+    bank_tags: bool = False  # the fetch keeps the tagged figures of a bank in ``detail["bank"]``
 
 
 SPECS: dict[str, KindSpec] = {s.id: s for s in (
@@ -99,15 +103,21 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              judgement_keys=("promotora.ciclo", "promotora.suelo", "promotora.caja")),
     KindSpec(BANK, "banco", "bancos", block="bank", groups=BANK_GROUPS, qualifiers=("perimeter",),
              pending_code="bank_check_pending", takes_perimeter=True, dividends_from_tag=False,
-             capital_names=True),
+             capital_names=True, intangibles_total=True, bank_tags=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
-             pending_code="insurer_check_pending", takes_perimeter=True, capital_names=True),
+             pending_code="insurer_check_pending", takes_perimeter=True, capital_names=True,
+             intangibles_total=True),
 )}
 
 
 def spec(kind: str | None) -> KindSpec:
     """The entry of a kind; ``None`` reads as general. ``holding`` is no kind and raises ``KeyError``."""
     return SPECS[kind or GENERAL]
+
+
+# The check of each financial kind, put here by its plan (``cli.KIND_CHECKS`` is this table). A kind with no
+# entry is not analysed yet, and what is said of its candidates says so.
+KIND_CHECKS: dict[str, Callable[..., list[str]]] = {}
 
 
 def pending(candidate: Mapping[str, Any] | None) -> str | None:
@@ -119,6 +129,12 @@ def pending(candidate: Mapping[str, Any] | None) -> str | None:
 def record_kind(kind: str, candidate: Mapping[str, Any] | None) -> str:
     """The kind a record is made for: a candidate bank or insurer records as one before it is accepted."""
     return pending(candidate) or kind
+
+
+def financial(kind: str, candidate: Mapping[str, Any] | None) -> str | None:
+    """The financial kind of a company, candidate or not, or ``None``."""
+    found = record_kind(kind, candidate)
+    return found if found in FINANCIAL else None
 
 
 def keeps_property_signs(kind: str, candidate: Mapping[str, Any] | None) -> bool:

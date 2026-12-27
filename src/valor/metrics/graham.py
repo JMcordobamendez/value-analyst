@@ -17,9 +17,10 @@ from decimal import Decimal
 from typing import Any
 
 from valor.analysis import AnalysisError
+from valor.breaks import report_years
 from valor.calc import Grid, Val, calc, div, missing
 from valor.fx import FxBook
-from valor.metrics import eur
+from valor.metrics import equity, eur
 from valor.metrics import market as mk
 from valor.metrics.blocks import (
     TOTAL_DEBT,
@@ -226,7 +227,8 @@ def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
 def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
            today: date, min_revenue_eur: Decimal = MIN_REVENUE_EUR) -> dict[str, Any]:
     g = Grid(facts, (company.detail or {}).get("basis_events", ()), kind=kind_in(company),
-             printed=(company.detail or {}).get("printed_measures"))
+             printed=(company.detail or {}).get("printed_measures"), raw=equity.grid_raw(company.detail),
+             reports=report_years(company.detail))
     if not g.years:
         raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
     last = g.years[-1]

@@ -36,11 +36,11 @@ PROPERTY = {"plural_es": "empresas inmobiliarias", "plain": False, "tagged_debt"
             "by_pdf": False, "rule_out": kinds.PROPERTY_RULE_OUT,
             "groups": (("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
             "qualifiers": (), "pending_code": None, "takes_perimeter": False, "dividends_from_tag": True,
-            "capital_names": False}
+            "capital_names": False, "intangibles_total": False, "bank_tags": False}
 FINANCE = {"plain": False, "tagged_debt": False, "all_records": True, "diluted_shares": False,
            "restates": False, "property_signs": False, "interim_from_filings": False, "comparable": False,
            "has_parts": False, "by_pdf": False, "rule_out": None, "judgement_keys": (),
-           "takes_perimeter": True, "capital_names": True}
+           "takes_perimeter": True, "capital_names": True, "intangibles_total": True}
 # the table of the plan, «Where the engine asks for the kind of a company», every field of every row
 TABLE = {
     "general": kinds.KindSpec(
@@ -49,7 +49,7 @@ TABLE = {
         interim_from_filings=True, comparable=True, has_parts=True, by_pdf=True, rule_out=None,
         judgement_keys=(), groups=(("debt", "deuda"), ("result", "resultado"), ("value", "valor")),
         qualifiers=(), pending_code=None, takes_perimeter=False, dividends_from_tag=True,
-        capital_names=False),
+        capital_names=False, intangibles_total=False, bank_tags=False),
     "property_owner": kinds.KindSpec(
         id="property_owner", name_es="patrimonialista", **PROPERTY,
         judgement_keys=("inmuebles.valoracion", "inmuebles.deuda", "inmuebles.reparto")),
@@ -60,11 +60,12 @@ TABLE = {
         id="bank", name_es="banco", plural_es="bancos", block="bank", **FINANCE,
         groups=(("check_result", "resultado"), ("credit", "crédito"),
                 ("capital_funding", "capital y financiación")),
-        qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False),
+        qualifiers=("perimeter",), pending_code="bank_check_pending", dividends_from_tag=False,
+        bank_tags=True),
     "insurer": kinds.KindSpec(
         id="insurer", name_es="aseguradora", plural_es="aseguradoras", block="insurer", **FINANCE,
         groups=(("underwriting", "suscripción"), ("reserves", "reservas"), ("capital", "capital")),
-        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True),
+        qualifiers=(), pending_code="insurer_check_pending", dividends_from_tag=True, bank_tags=False),
 }
 
 
@@ -96,6 +97,7 @@ def test_the_two_financial_kinds_are_candidates_with_their_own_refusal_and_are_n
     assert kinds.spec("bank").qualifiers == ("perimeter",) and not kinds.spec("insurer").qualifiers
     assert all(kinds.spec(k).takes_perimeter for k in kinds.FINANCIAL)
     assert not kinds.spec("bank").dividends_from_tag and kinds.spec("insurer").dividends_from_tag
+    assert [k for k, entry in kinds.SPECS.items() if entry.intangibles_total] == list(kinds.FINANCIAL)
 
 
 def test_a_candidate_records_as_the_kind_it_waits_for():

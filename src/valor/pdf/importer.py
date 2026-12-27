@@ -550,7 +550,7 @@ def _with_kind(answer: dict[str, Any], kind: dict | None) -> dict[str, Any]:
     """``answer`` with the kind of the company and, while it is a question, the note that puts it."""
     if not kind:
         return answer
-    asked = [kind_candidate_sentence(kind["evidence"])] if kind["candidate"] else []
+    asked = [kind_candidate_sentence(kind["evidence"], kind["candidate"])] if kind["candidate"] else []
     return {**answer, "notes": [*answer["notes"], *asked], "kind": kind}
 
 

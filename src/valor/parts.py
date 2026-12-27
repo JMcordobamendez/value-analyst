@@ -177,7 +177,7 @@ class GroupPart:
         out = asdict(self)
         del out["created_at"], out["removed_at"]
         out["value"] = None if self.value is None else format(self.value, "f")
-        out["figures"] = {role: asdict(part) for role, part in self.figures.items()}
+        out["figures"] = {role: part.as_dict() for role, part in self.figures.items()}
         out["amounts"] = {role: format(amount(role, part), "f") for role, part in self.figures.items()}
         out["quotes"] = list(self.quotes)
         return out
@@ -1133,7 +1133,7 @@ def add_group_part(
         company_id=company_id, fiscal_year=fiscal_year, name=name, own=int(own), method=method, held=held,
         line=line,
         value=None if total is None else format(total, "f"), currency=currency,
-        figures=json.dumps({r: asdict(p) for r, p in figures.items()}),
+        figures=json.dumps({r: p.as_dict() for r, p in figures.items()}),
         quotes=json.dumps([" ".join(q.split()) for q in quotes], ensure_ascii=False),
         definition=None if definition is None else " ".join(definition.split()),
         definition_page=definition_page,

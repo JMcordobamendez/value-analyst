@@ -392,6 +392,13 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
         'faltan los pasivos por arrendamiento sin etiquetar: con su importe '
         'anotado de su página se calculan'
     ),
+    'part_of_financial': (
+        'una filial es un banco o una aseguradora y sus cuentas no dan ninguna cifra '
+        'a su matriz: esa parte se anota a mano, por su valor de mercado, su tasación o sus libros'
+    ),
+    'parts_of_financial_company': (
+        'la sociedad es un banco o una aseguradora: no se calcula la suma de sus partes'
+    ),
     'part_goodwill_not_known': (
         'no se sabe cuánto fondo de comercio de la filial lleva el grupo'
     ),
@@ -426,6 +433,89 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     ),
     'part_rest_not_small': (
         'el resto del grupo pesa demasiado para dar un descuento'
+    ),
+    'hybrid_capital_not_answered': (
+        'falta anotar el capital híbrido que hay dentro del patrimonio, o que no lo hay'
+    ),
+    'hybrid_coupon_not_answered': (
+        'falta anotar el cupón de los híbridos cargado al patrimonio, o que no lo hay'
+    ),
+    'shares_outstanding_not_answered': (
+        'faltan las acciones en circulación al cierre (emitidas menos autocartera)'
+    ),
+    'dividends_paid_not_answered': (
+        'faltan los dividendos pagados a los accionistas en el año'
+    ),
+    'minorities_not_tagged': (
+        'el patrimonio total y el de los accionistas no coinciden y los socios minoritarios no están '
+        'etiquetados: no se toman como cero'
+    ),
+    'intangibles_not_read': (
+        'no se ha leído ni el fondo de comercio ni el resto del intangible: '
+        'no se toman como cero'
+    ),
+    'intangibles_conflict': (
+        'el fondo de comercio y el resto del intangible etiquetados suman más que el total del intangible: '
+        'no se resta ninguno'
+    ),
+    'intangibles_total_disputed': (
+        'dos versiones del mismo informe dan un total del intangible distinto: no se toma ninguno'
+    ),
+    'hybrid_coupon_negative': (
+        'el cupón de los híbridos está anotado con signo contrario: no se suma al beneficio'
+    ),
+    'accounting_break_': (
+        'a caballo de un cambio de norma contable o de perímetro: no se compara'
+    ),
+    'first_year_of_standard': (
+        'primer año de una norma contable nueva: no hay saldo de apertura comparable'
+    ),
+    'customer_loans_not_answered': (
+        'falta anotar los préstamos a clientes de ese cierre, netos y sin bonos'
+    ),
+    'bank_tag_missing:deposits': (
+        'el informe no etiqueta los depósitos de clientes y no hay forma de copiarlos a mano'
+    ),
+    'bad_loan_bases_differ': (
+        'los dudosos, su base y la morosidad no están anotados sobre la misma exposición'
+    ),
+    'bad_loans_disagree': 'la morosidad que publica el banco no sale de dividir sus dos importes',
+    'coverage_disagrees': 'la cobertura que publica el banco no sale de sus provisiones y sus dudosos',
+    'cet1_bases_differ': 'el capital, los activos ponderados y la ratio no son de las mismas reglas y fecha',
+    'cet1_disagrees': 'la ratio CET1 que publica el banco no sale de dividir sus dos importes',
+    'bank_tag_conflict:held_for_sale': (
+        'el informe etiqueta dos cifras distintas de los activos en venta: no se sabe lo que pesan'
+    ),
+    'bank_tag_conflict:discontinued': (
+        'el informe etiqueta dos cifras distintas del resultado de las actividades interrumpidas'
+    ),
+    'minorities_profit_not_tagged': (
+        'el balance muestra socios minoritarios y el informe no etiqueta su parte del resultado: no se '
+        'toma como cero'
+    ),
+    'bank_tag_missing:': 'el informe no etiqueta esta cifra y no está anotada',
+    'bank_tag_conflict:': 'el informe etiqueta dos cifras distintas y no se usa ninguna',
+    'bank_tag_sign:': 'el informe etiqueta esta cifra con el signo contrario al esperado y no se usa',
+    'coverage_base_missing': (
+        'las provisiones o la cobertura publicada no dicen sobre qué base de dudosos están: no se sabe qué '
+        'se divide'
+    ),
+    'coverage_bases_differ': 'las provisiones, la cobertura publicada y los dudosos no son de la misma base',
+    'refund_place_unknown': (
+        'hay una devolución de un cargo que no se sabe en qué línea está: no se sabe si la ratio sería '
+        'mayor o menor'
+    ),
+    'charge_bound_unknown': (
+        'los gastos superan al margen bruto y falta un cargo que puede estar restado de los ingresos: no se '
+        'sabe si la ratio sería mayor o menor'
+    ),
+    'charges_over_costs': (
+        'los cargos anotados como incluidos en los gastos no son menores que los gastos: hay un error en lo '
+        'anotado'
+    ),
+    'bank_business_for_sale': (
+        'hay un negocio en venta o interrumpido: la renta del que sigue no se pone sobre saldos que lo '
+        'incluyen'
     ),
 }
 

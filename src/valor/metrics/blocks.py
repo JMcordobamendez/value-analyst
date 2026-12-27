@@ -13,6 +13,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
+from valor import docmarks
 from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing, signed
 from valor.chart import load_chart
 from valor.debtsigns import (
@@ -209,6 +210,20 @@ DEBT_LINES = ("st_debt", "lt_debt")  # the tagged ones
 TOTAL_DEBT_NOT_RECORDED = "total_debt_not_recorded"
 TOTAL_LEASES_NO_AMOUNT = "total_leases_no_own_amount"  # an at-most record, as a recorded figure
 PRINTED_NOTE = "printed_measure"
+UNQUALIFIED = "record_without_qualifier"  # made before the company was of a kind that asks for one
+PARENT_UNPROVEN = "record_of_parent_document"  # of the parent's accounts, nothing saying it is the group's
+
+
+def unqualified(g: Grid, entry: Mapping[str, Any]) -> str | None:
+    """Why a record is no figure of this company: it lacks a qualifier its kind asks of every record."""
+    given = entry.get("qualifiers") or {}
+    lacking = next((q for q in g.spec.qualifiers if q not in given), None)
+    if lacking is not None:
+        return f"{UNQUALIFIED}:{lacking}"
+    if (docmarks.PARENT_ONLY in entry.get("marks", ()) and given.get("perimeter") == "group"
+            and entry.get("group_page") is None):
+        return PARENT_UNPROVEN  # recorded before the document was said to hold the parent's accounts
+    return None
 
 
 def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
@@ -219,6 +234,8 @@ def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
     entry = g.recorded(measure, y)
     if entry is None:
         return missing(name, reason)
+    if why := unqualified(g, entry):
+        return missing(name, why)
     return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset({Flag.JUDGEMENT}),
                notes=(PRINTED_NOTE,), inputs=(name,), detail={"printed_measure_id": entry["id"]})
 

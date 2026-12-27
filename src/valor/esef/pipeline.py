@@ -32,7 +32,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from valor import kinds, realestate, stakes
+from valor import banktags, kinds, realestate, stakes
 from valor.adjustments import possible_adjustments
 from valor.basis import basis_coverage, detect_basis_events
 from valor.chart import Chart, Mapping, note_only_lines
@@ -44,7 +44,7 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, 
 from valor.esef.combined import ambiguous, combined_reading, names
 from valor.esef.package import PackageError, read_package
 from valor.esef.report import ReportError, read_report
-from valor.esef.scope import financial_kind
+from valor.esef.scope import financial_kind, let_through, refusal
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Fact, Flag, Source, Status
@@ -133,6 +133,12 @@ def _twin_conflicts(facts: list[Fact], chosen: dict[date, YearChoice]) -> list[F
     return out
 
 
+def _disputed(chosen: dict[date, YearChoice]) -> set[tuple[str, str, str]]:
+    """(filing, concept, closing day) of every balance a report's twin gives with another value."""
+    return {(c.row.filing_id, d["concept"], d["end"]) for c in chosen.values() for d in c.disagreements
+            if d["start"] is None}
+
+
 def _carve_out(facts: list[Fact], combined: dict[str, tuple[set[tuple[str, int]], int]],
                chosen: dict[date, YearChoice], unreadable: list[str]
                ) -> tuple[list[Fact], list[int], list[str]]:
@@ -196,14 +202,16 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
                               f"read ({', '.join(sorted(set(scan.values()))) or 'none'})")
     window = sorted(chosen)[-years:]
     latest = chosen[window[-1]].report.facts
-    financial = financial_kind(latest)
-    if financial is not None:
-        raise OutOfScope(f"{name or lei} is a financial company ({financial[0]}: {financial[1]}): banks "
-                         "and insurers are out of scope in phase 1")
     company_id = f"lei:{lei}"
     before = store.company(company_id)
     kept = before.detail.get("sources") if before is not None and before.detail else None
     stored = realestate.kind_in(before) if before is not None else None
+    # what a person answers, now or in an earlier fetch, lets in the financial company the tags show
+    financial = financial_kind(latest)
+    recorded_as = None if stored is None else kinds.record_kind(stored.kind, stored.candidate)
+    if financial is not None and not let_through(financial[0], None if choice is None else choice.kind,
+                                                 recorded_as):
+        raise OutOfScope(refusal(name or lei, *financial))
     found = realestate.resolve(realestate.kind_of(latest), choice, stored,
                                (fetched_on or date.today()).isoformat())
     # The kind the rule gave before and gives no more, or a candidate that went without an answer: asked by
@@ -293,11 +301,15 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
 
     counts = Counter(str(f.status) for f in facts)
     notes = [f"filing {i['filing']} left out: {i['why']}" for i in ignored]
+    bank_tags = kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).bank_tags
+    charted = {c.concept for line in chart.lines for c in mapping.for_line(line.id)}
     for end in window:
         c = chosen[end]
-        if c.disagreements:
+        said = [d for d in c.disagreements
+                if not (bank_tags and banktags.only_rounding(d, result.currency, charted))]
+        if said:
             notes.append(f"{c.row.filing_id} and its twin(s) {', '.join(c.twins)} disagree on "
-                         f"{len(c.disagreements)} figure(s): those figures are conflicts")
+                         f"{len(said)} figure(s): those figures are conflicts")
     if result.dropped_other_currency:
         notes.append(f"{result.dropped_other_currency} facts in a currency other than {result.currency} "
                      "were left out")
@@ -311,6 +323,12 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     # A general company with nothing to say keeps the detail it had before there were kinds.
     said = not kinds.spec(kind.kind).plain or kind.candidate is not None or kind.set_by_hand is not None
     signs = kinds.keeps_property_signs(kind.kind, kind.candidate)
+    # a bank and an insurer are valued on their tangible equity, at every close that has figures
+    intangibles = (stakes.balance_signs(raw, result.currency,
+                                        {date.fromisoformat(f.period_end) for f in facts},
+                                        (stakes.INTANGIBLES_TOTAL,), zeros=True,
+                                        disputed=_disputed(chosen))
+                   if kinds.spec(kinds.record_kind(kind.kind, kind.candidate)).intangibles_total else {})
     if moved is not None:
         # a candidate of ``also`` alone leaves the kind taken: only the second business is open
         open_now = "kind" in (kind.candidate or {})
@@ -319,11 +337,26 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
         notes.append(kind_changed_sentence(None if open_before else moved.kind, moved.evidence,
                                            None if open_now else kind.kind, kind.evidence))
     if kind.candidate is not None:
-        notes.append(kind_candidate_sentence(kind.evidence))
-    reports = {str(chosen[end].report.fiscal_year): {
-        "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
-        "country": chosen[end].row.country, "twins": chosen[end].twins,
-        "disagreements": len(chosen[end].disagreements)} for end in window}
+        notes.append(kind_candidate_sentence(kind.evidence, kind.candidate))
+    reports: dict[str, dict[str, Any]] = {}
+    for end in reversed(window):
+        year = str(chosen[end].report.fiscal_year)
+        if year in reports:  # a change of fiscal year: two reports of one year
+            if not bank_tags:
+                continue
+            year = f"{year} {end.isoformat()}"  # the latest keeps the year; the other one is kept too
+        reports[year] = {
+            "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
+            "country": chosen[end].row.country, "twins": chosen[end].twins,
+            "disagreements": len(chosen[end].disagreements)}
+    reports = dict(reversed(reports.items()))
+    bank: dict[str, Any] = {}
+    if bank_tags:  # only what closes on the day of the total assets of the accounts is read
+        read = banktags.tagged([r.facts for r in reports_read], result.currency, banktags.closes(facts),
+                               {chosen[end].row.filing_id: [t.facts for t in chosen[end].others]
+                                for end in window})
+        bank = {"bank": read[0], "bank_reports": read[1], "bank_notes": read.notes}
+        notes += banktags.sentences(read)
     newest = chosen[window[-1]]
     store.upsert_company(Company(
         company_id, name, ticker=ticker, lei=lei, isin=isin, accounting_standard="ifrs-full",
@@ -343,6 +376,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "basis_events": [*detect_basis_events(raw, result.labels, facts, "ifrs-full"), *changes],
             "possible_adjustments": possible_adjustments(raw, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
+            **bank,
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored,
                      "carve_out": carve_out_years},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
@@ -353,6 +387,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                 else realestate.raw_signs(raw, result.currency)} if signs else {}),
             **({"balance_signs": held}
                if (held := stakes.balance_signs(raw, result.currency, window)) else {}),
+            **({"intangibles_total": intangibles} if intangibles else {}),
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)

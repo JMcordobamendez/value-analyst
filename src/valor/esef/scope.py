@@ -19,6 +19,7 @@ import tomllib
 from collections.abc import Iterable
 from importlib import resources
 
+from valor import kinds
 from valor.sec.facts import RawFact
 
 
@@ -52,6 +53,21 @@ def bank_by_share(facts: Iterable[RawFact]) -> str | None:
             if value * whole >= assets * part:  # exact: a third has no decimal writing
                 return f"{concept} is {value * 100 / assets:.1f} % of Assets at {latest.isoformat()}"
     return None
+
+
+def let_through(found: str, asked: str | None, stored: str | None) -> bool:
+    """A company the tags name (``found``: bank or insurer) goes on only when a person has named it that
+    same kind: ``asked`` is the ``--kind`` of this fetch and, without one, ``stored`` is the kind the company
+    records as. It then waits as a candidate of that kind, and of no other."""
+    return (asked if asked is not None else stored) == found
+
+
+def refusal(who: str, found: str, evidence: str) -> str:
+    """Why a financial company is not fetched. While banks are not open it reads as it did."""
+    said = f"{who} is a financial company ({found}: {evidence}): "
+    if found == "bank" and "bank" not in kinds.NOT_READY:
+        return said + "if it is a lender, run valor fetch again with --kind bank and --kind-reason"
+    return said + "banks and insurers are out of scope in phase 1"
 
 
 def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
