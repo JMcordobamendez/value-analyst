@@ -465,6 +465,20 @@ sin marcas, que pasan a una línea al pie. Plugin 0.5.0.
 - El resumen puede seguir en una segunda página que se queda casi vacía.
 - Unas 212 filas de `tools/mutations.toml` ya no encuentran su texto en el código, de trabajos anteriores.
 
+## 10. Bancos, aseguradoras y cifras en imagen: lo que queda fuera
+
+- **Bancos:** los de EE. UU. y los que no tienen informe ESEF; los que no viven de prestar (préstamos por debajo del
+  40 % del activo o margen de intereses por debajo de la mitad del margen bruto); los que tienen seguros por encima
+  del 3 % del activo (hasta el 15 %, todavía no; por encima, el motor no lo analiza); la comparación en tabla entre
+  bancos.
+- **Aseguradoras:** reaseguradoras, vida, mixtas de vida y no vida, las que tienen menos del 90 % de sus pasivos por
+  seguro por el método de asignación de la prima, los grupos donde los seguros no llegan a la mitad del pasivo, las de
+  EE. UU. y las que no tienen informe ESEF con la NIIF 17; la comparación en tabla entre aseguradoras.
+- **Imágenes:** solo la rentabilidad inicial neta y los inmuebles de los minoritarios. Quedan para más adelante el
+  número de acciones, la caja propia, la deuda total, las tablas dibujadas, los gráficos y las páginas escaneadas.
+- **Por decidir (Josemi):** un porcentaje leído en una imagen se acepta sin contraste con las cuentas, y la nota lo
+  avisa. Rechazarlo dejaría fuera la rentabilidad.
+
 ## Pruebas con empresas reales
 
 Casos pedidos para contrastar con análisis de terceros, en `pruebas/`. El primero es FRP Holdings
