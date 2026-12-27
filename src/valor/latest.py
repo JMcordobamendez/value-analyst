@@ -494,6 +494,9 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
         "ev_with_leases": ev_leases,
         "fcf_yield_ltm": (missing("fcf_yield_ltm", ruled.reason, Status.NOT_MEANINGFUL) if ruled else
                           mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases))}
+    if ruled and ruled.evs:
+        for name in ("adjusted_ev", "ev_with_leases"):
+            out[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL)
     price = {"price": m.price.as_dict()} if m.price.value is not None else {}  # with its age
     return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(), **price,
                      **{k: v.as_dict() for k, v in out.items()}})
@@ -613,6 +616,10 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
         for block in (quarter, year_to_date):
             if block is not None:
                 rule_out_lines(block["lines"], ruled)
+    sheet = balance_sheet(grid, end)
+    if ruled is not None:  # net debt and the current ratio are refused here as in the annual series
+        for name in ruled.measures & sheet.keys():
+            sheet[name] = missing(name, ruled.reason, Status.NOT_MEANINGFUL).as_dict()
     return {
         **head, "available": True,
         "report": {"period_end": end.isoformat(), "fiscal_year": report.fiscal_year,
@@ -623,7 +630,7 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
         "year_to_date": year_to_date,
         "ltm": {"period": _ltm_period(now_y, before_y),
                 "lines": {k: v.as_dict() for k, v in ltm.items()}},
-        "balance_sheet": balance_sheet(grid, end),
+        "balance_sheet": sheet,
         "market": market,
         "identities": identities,
         "xbrl_lag": lag,
