@@ -50755,3 +50755,11 @@ old = '''         r"\b(?:NIIF|IFRS)[ \t]+'''
 new = '''         r"\b(?:NIIF)[ \t]+'''
 tests = ["tests/test_tokens.py"]
 note = "IFRS 17 is the same name as NIIF 17"
+
+[[mutation]]
+task = "ins-14"
+file = "src/valor/printrefs.py"
+old = '''    "seguros.reservas": "Reservas",'''
+new = ''''''
+tests = ["tests/test_insurer_judgement.py"]
+note = "the judgement of the reserves prints in words"

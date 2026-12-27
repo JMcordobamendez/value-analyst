@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from valor.judgements import KEYS, check, keys_of
+from valor.printrefs import Label, plain
 
 INSURER = {"kind": {"kind": "insurer"}, "documents": [{"id": "A1", "url": "https://filings.xbrl.org/x"}]}
 MARKER = "Las reservas. [juicio: seguros.reservas={}; fuentes: A1]"
@@ -33,3 +34,9 @@ def test_the_refusal_says_which_kind_the_judgement_is_of():
 def test_it_is_refused_in_the_note_of_another_company():
     for run in ({}, {"kind": {"kind": "property_owner"}}):
         assert "judgement_wrong_kind" in problems("justas", {**INSURER, "kind": run.get("kind")})
+
+
+def test_the_judgement_of_the_reserves_is_printed_in_words():
+    labels = {"A1": Label("Cuentas 2025", "https://filings.xbrl.org/x", True)}
+    for value, words in (("justas", "Reservas: justas"), ("no_lo_se", "Reservas: no lo sé")):
+        assert words in plain(f"[juicio: seguros.reservas={value}]", labels), value

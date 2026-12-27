@@ -38,7 +38,8 @@ GENERAL_RUN = {"kind": {"kind": "general", "also": None}}
 
 
 def test_the_keys_of_each_business_are_assessments():
-    assert BUSINESS_KEYS == {"property_owner": OWNER_KEYS, "developer": DEVELOPER_KEYS}
+    assert BUSINESS_KEYS == {"property_owner": OWNER_KEYS, "developer": DEVELOPER_KEYS,
+                             "insurer": ("seguros.reservas",)}  # its own scale
     for key in (*OWNER_KEYS, *DEVELOPER_KEYS):
         assert KEYS[key] == ("favorable", "desfavorable", "mixta", "no_lo_se"), key
 

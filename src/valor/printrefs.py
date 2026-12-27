@@ -59,6 +59,7 @@ SUBJECTS = {
     "direccion.capital": "Asignación de capital", "inmuebles.valoracion": "Valoración de los inmuebles",
     "inmuebles.deuda": "Deuda de los inmuebles", "inmuebles.reparto": "Reparto al accionista",
     "promotora.ciclo": "Ciclo", "promotora.suelo": "Suelo", "promotora.caja": "Caja de la promoción",
+    "seguros.reservas": "Reservas",
     "propiedad": "Propiedad", "virtud.sabiduria": "Sabiduría", "virtud.justicia": "Justicia",
     "virtud.valor": "Valor", "virtud.templanza": "Templanza", "promesa": "Promesa",
     "voz.clientes": "Voz de los clientes", "voz.empleados": "Voz de los empleados",
