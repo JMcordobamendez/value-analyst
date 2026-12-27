@@ -202,7 +202,8 @@ the six needs `--perimeter group`: the parent company's own figure is refused. F
 takes `--perimeter`. A record a bank made without it counts for nothing until it is removed and made again.
 
 - `insurance_liabilities`, `hybrid_capital`, `hybrid_coupon` and `share_repurchases` take `--absent`, with `--page` and the
-  passage that shows there is none, one fiscal year at a time. A year not answered is a gap, never a zero.
+  passage that shows there is none, one fiscal year at a time; a bank says `--perimeter group` here too. A year not
+  answered is a gap, never a zero.
 - `hybrid_capital`: the principal, at the close, of the perpetual instruments booked inside equity, every issue added.
   One booked as a liability is `--absent` here.
 - `hybrid_coupon`: what was paid in the year on perpetual instruments and charged to equity and not to profit, every issue
@@ -232,8 +233,12 @@ does not give is not recorded: it stays a gap.
   is the proof; without it the underwriting result is a gap that asks for the figure. Premiums ceded that a filing
   gives below zero are answered the same way: `reinsurance_expense` is typed from the page, as a positive figure.
 - `insurance_finance_result`: `--rates excluded` when the figure is the interest alone, `--rates joined` when the
-  account joins it with the effect of a change of rates. A charge is recorded with `--negative`: typed as
-  positive it turns the cost of the float round.
+  account joins it with the effect of a change of rates. Its parts take the sign they have in the result (`+` adds,
+  `-` takes): where the page prints none next to any figure, every one is typed (`--part=-1016@42 --part=+42@42`;
+  one `--part` alone for a single figure) and one missing is refused; the record says it was typed.
+  A printed sign stands: a typed one against it is refused.
+  A whole figure that is a charge is recorded with `--negative`: typed as positive it turns the cost of the float
+  round.
 - `combined_ratio`: `--reinsurance net|costs|gross|unknown`, `--discounted yes|no|unknown`,
   `--accounts ifrs17|ifrs4|local`, `--denominator accounts|own|unknown`, `--other-expenses in|out|unknown`, and
   `--excludes` with what it leaves out. `combined_ratio_base` only when it divides by a figure that is not in the
@@ -245,7 +250,8 @@ does not give is not recorded: it stays a gap.
 - Solvency: `solvency_ratio`, `own_funds`, `solvency_requirement` and `solvency_ratio_unadjusted`, each with
   `--perimeter group|solo`, `--model standard|standard_usp|partial|internal` and `--as-of`, the close of the year.
   `solvency_ratio_unadjusted --absent` when the company uses no transitional nor adjustment.
-  `scr_deferred_tax_adjustment` and `valuation_adjustments`.
+  `scr_deferred_tax_adjustment` may say the same three, which must be those of the `solvency_requirement` it is
+  taken from. And `valuation_adjustments`.
 
 ## Using one
 
