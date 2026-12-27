@@ -65,7 +65,8 @@ HEDGED = re.compile(r"¿|\b(?:no (?:sabemos|podemos|lo hemos|se puede)|parecen?|
                     r"habría|si)\b", re.IGNORECASE)
 # the judgement with its sources, or a passage of the company
 BACKED = re.compile(r"\[(?:juicio: seguros\.reservas=|cita:|dato:)")
-PART_YEAR = re.compile(r"\b(?:trimestre|semestre|nueve meses|primeros (?:tres|seis) meses)\b", re.IGNORECASE)
+PART_YEAR = re.compile(r"\b(?:trimestre|semestre|nueve meses|primeros (?:tres|seis) meses)\b",
+                       re.IGNORECASE)
 OF_PART_YEAR = re.compile(r"\b(?:trimestre|semestre|meses) de (?:19|20)\d\d", re.IGNORECASE)
 YEAR = re.compile(r"(?<![\d.,])(19\d\d|20\d\d)(?![\d]|[.,]\d)")
 FIRST_COMPARABLE_YEAR = 2022
