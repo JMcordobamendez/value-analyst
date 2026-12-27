@@ -47046,3 +47046,11 @@ old = 'block="bank", '
 new = 'block="bank", all_records=False, '
 tests = ["tests/test_kinds.py"]
 note = "a bank reads only its debt and leases"
+
+[[mutation]]
+task = "fin-2"
+file = "src/valor/report.py"
+old = "if kind is not None and kind_spec(kind.kind).plain and kind.set_by_hand and \"stakes\" in kind.evidence:"
+new = "if kind is not None and kind.set_by_hand and \"stakes\" in kind.evidence:"
+tests = ["tests/test_holding.py"]
+note = "a property company set by hand is said to be analysed as an ordinary one"
