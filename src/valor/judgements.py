@@ -63,6 +63,7 @@ KEYS: dict[str, tuple[str, ...]] = {
     **{f"fisher.{p}": ("si", "no", UNKNOWN) for p in FISHER_POINTS},
     **{f"direccion.{m}": ASSESSMENT for m in MANAGEMENT},
     **{key: ASSESSMENT for keys in BUSINESS_KEYS.values() for key in keys},
+    "partes.valoracion": ASSESSMENT,
     "propiedad": ("fundador", "familiar", "estado", "financiero", "dispersa", UNKNOWN),
     **{f"virtud.{v}": ASSESSMENT for v in VIRTUES},
     "promesa": ("cumplida", "incumplida", "parcial", "pendiente"),
@@ -76,6 +77,9 @@ KEYS: dict[str, tuple[str, ...]] = {
 NO_EVIDENCE = {UNKNOWN, "ausente", "ninguno", "alta", "media", "baja", "pendiente"}
 FROM_DATA = ("lynch", "promesa")  # justified from the engine's figures: an anchor in the paragraph
 VOICE = ("voz.clientes", "voz.empleados")
+# A note whose run has parts marks these two too (spec of the sum of the parts, F); the second, any note may.
+PARTS_KEYS = ("partes.valoracion", "limite.financiera_cautiva")
+LENDER_VALUE = {"none": "no_material", "unknown": UNKNOWN}  # what each answer about lenders (A) lets it say
 WEAK, COMPANY, OLD = "evidencia débil", "según la empresa", "fuente antigua"
 QUALIFIERS = (WEAK, COMPANY, OLD)
 MIN_SAMPLE = 30  # reviews: a pattern read in fewer is an anecdote
@@ -117,12 +121,17 @@ def _host(url: str | None) -> str:
     return ".".join(labels[-keep:])
 
 
+def _parts_of(run: dict[str, Any]) -> list[dict[str, Any]]:
+    return (run.get("judgements") or {}).get("group_parts") or []
+
+
 def keys_of(run: dict[str, Any]) -> tuple[str, ...]:
-    """The judgements of the businesses the run says the company has; none for a general one, or for a run
-    written before it said the kind."""
+    """The judgements of the businesses the run says the company has, and of its parts; none for a general
+    one with no parts, or for a run written before it said the kind."""
     kind = run.get("kind") or {}
-    return tuple(key for business, keys in BUSINESS_KEYS.items()
-                 if business in (kind.get("kind"), kind.get("also")) for key in keys)
+    found = tuple(key for business, keys in BUSINESS_KEYS.items()
+                  if business in (kind.get("kind"), kind.get("also")) for key in keys)
+    return found + (PARTS_KEYS if _parts_of(run) else ())
 
 
 def tiers_of(run: dict[str, Any]) -> dict[str, tuple[str, str, bool | None]]:
@@ -185,6 +194,8 @@ def check(text: str, run: dict[str, Any], visible,
     known = tiers_of(run)
     theirs = keys_of(run)
     of_a_business = {key for keys in BUSINESS_KEYS.values() for key in keys}
+    parts = _parts_of(run)
+    lender = parts[0].get("lender") if parts else None
     markers: list[Marker] = []
     problems: list[Problem] = []
     for m in MARKER.finditer(text):
@@ -199,7 +210,15 @@ def check(text: str, run: dict[str, Any], visible,
             problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
                                     f"{found.key} is a judgement of a property company: the run does not "
                                     "say this company has that business"))
+        if found.key == "partes.valoracion" and found.key not in theirs:
+            problems.append(Problem("judgement_wrong_kind", found.start, m[0][:80],
+                                    f"{found.key} has nothing to judge: the run has no parts"))
         problems += _problems(found, m[0], text, known)
+        if (found.key == "limite.financiera_cautiva" and lender in LENDER_VALUE
+                and found.value != LENDER_VALUE[lender]):
+            problems.append(Problem("judgement_lender_disagrees", found.start, m[0][:80],
+                                    f"`valor group-part` was told «lender {lender}»: the note says "
+                                    f"{LENDER_VALUE[lender]}, or the answer is recorded again"))
         if found.key.startswith("fisher.") and found.value in KEYS.get(found.key, ()) \
                 and found.value != UNKNOWN:
             start, end = paragraph_bounds(text, found.start)  # spec: no cited passage, no «sí»/«no»
