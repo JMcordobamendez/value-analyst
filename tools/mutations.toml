@@ -41031,3 +41031,19 @@ old = "if not tagged and before is not None and before[0]:"
 new = "if False:"
 tests = ["tests/test_ffo.py"]
 note = "minorities gone in the year, with no two profits to compare, taken as none"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''        f"auditor's return, so it is not collected): «{case['forced_question']}»",'''
+new = '''        "auditor's return, so it is not collected)" + (f": «{case['forced_question']}»" if case["expect"] == "survives" else "."),'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "final review I-6: only the brief of the sound claim quotes the question to add"
+
+[[mutation]]
+task = "p10-g"
+file = "src/valor/cli.py"
+old = '''    if args.price is None and (kept := _hand_price_to_keep(ctx, company, decision, adr)) is not None:'''
+new = '''    if args.price is None and (kept := _hand_price_to_keep(ctx, company, decision, adr)) is not None and not any(str(day) > kept.price_date for day in market.figures_by_session(detail)):'''
+tests = ["tests/test_quote_cli.py"]
+note = "a newer session of the source with no price hides again the price given by hand"
