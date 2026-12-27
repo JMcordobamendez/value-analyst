@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from valor import __version__
-from valor.marks import LEGEND_ES
+from valor.marks import LEGEND_ES_V1
 from valor.notecheck import comment_spans, note_hash
 from valor.passages import annex_html, inline, read
 from valor.printchart import ANCHOR, GAP_PT, charts_html
@@ -525,7 +525,7 @@ def split_summary(text: str) -> tuple[str, str]:
 
 def legend_html(marks: Iterable[tuple[str, str]] | None = None) -> str:
     """The legend of the summary: the marks given, as ``(mark, text)``, or the whole fixed one (version 1)."""
-    pairs = LEGEND_ES.items() if marks is None else marks
+    pairs = LEGEND_ES_V1.items() if marks is None else marks
     items = " · ".join(f"<b>{html.escape(k)}</b> {html.escape(v)}" for k, v in pairs)
     return f'<div class="legend"><b>{LEGEND_TITLE}</b> {items}</div>'
 
