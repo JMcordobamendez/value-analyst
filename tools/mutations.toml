@@ -46767,7 +46767,7 @@ note = "a coloured band stretched over the page is read as a table"
 [[mutation]]
 task = "img-1"
 file = "src/valor/imagetable.py"
-old = "if any(_continues(box, other) for _, other in infos):"
+old = "if any(_continues(whole, other) for _, other in infos):"
 new = "if False:"
 tests = ["tests/test_image_table.py"]
 note = "a strip of a picture is read alone, without its heading or its notes"
@@ -46775,8 +46775,8 @@ note = "a strip of a picture is read alone, without its heading or its notes"
 [[mutation]]
 task = "img-1"
 file = "src/valor/imagetable.py"
-old = "* page.rotation_matrix) & page.rect"
-new = "* 1) & page.rect"
+old = "* page.rotation_matrix)\n             for info"
+new = "* 1)\n             for info"
 tests = ["tests/test_image_table.py"]
 note = "the box of a turned page is the unrotated one"
 
@@ -46814,11 +46814,11 @@ note = "the complaints of a damaged file break the JSON answer"
 
 [[mutation]]
 task = "img-1"
-file = "src/valor/imagetable.py"
-old = "if any(folder.iterdir()):"
-new = "if False:"
-tests = ["tests/test_image_table.py"]
-note = "a reader gets a folder with other files"
+file = "src/valor/imagereturn.py"
+old = "or {p.name for p in folder.iterdir()} - {TABLE, RETURNED}:"
+new = "or False:"
+tests = ["tests/test_image_return.py"]
+note = "a folder with other files is taken for a reader's"
 
 [[mutation]]
 task = "img-1"
@@ -46895,10 +46895,10 @@ note = "one of two rows of the same name is taken"
 [[mutation]]
 task = "img-2"
 file = "src/valor/imagereturn.py"
-old = "handle = path.open(\"x\", encoding=\"utf-8\", newline=\"\")"
-new = "handle = path.open(\"w\", encoding=\"utf-8\", newline=\"\")"
+old = "for kind in (\"pixels\", \"picture\")]"
+new = "for kind in ()]"
 tests = ["tests/test_image_return.py"]
-note = "a reader answers twice"
+note = "a reader answers twice, or a third reader is asked"
 
 [[mutation]]
 task = "img-2"
@@ -46915,6 +46915,246 @@ old = "if model not in MODELS:"
 new = "if False:"
 tests = ["tests/test_image_return.py"]
 note = "any model is a reader"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "if apart <= NEAR and"
+new = "if apart <= TOUCH and"
+tests = ["tests/test_image_table.py"]
+note = "a header a point and a half from its body is read apart"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "NEAR = 4.0"
+new = "NEAR = 6.0"
+tests = ["tests/test_image_table.py"]
+note = "two tables five points apart are called pieces"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "shared > MOST * min("
+new = "shared >= 0.99 * min("
+tests = ["tests/test_image_table.py"]
+note = "a strip of another width passes as whole"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "if _holds(other, box):"
+new = "if False:"
+tests = ["tests/test_image_table.py"]
+note = "a background makes every table a piece"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "elif not _holds(page.rect, whole):"
+new = "elif False:"
+tests = ["tests/test_image_table.py"]
+note = "a picture half off the page is read"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "max(picture.width / math.hypot(a, b),"
+new = "min(picture.width / math.hypot(a, b),"
+tests = ["tests/test_image_table.py"]
+note = "a flattened picture is cut too small to read"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "+ _hidden_words(pdf, page)\n"
+new = "\n"
+tests = ["tests/test_image_table.py"]
+note = "text of a layer that is off does not count"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "found = [(p, box, info) for p, box, info in placed if p.number == number]"
+new = "found = [(p, box, info) for p, box, info in placed]"
+tests = ["tests/test_image_table.py"]
+note = "another picture of the page is cut"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "MIN_SHARE = 0.05"
+new = "MIN_SHARE = 0.02"
+tests = ["tests/test_image_table.py"]
+note = "a picture of 3 % of the page is a table"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "MAX_SHARE = 0.60"
+new = "MAX_SHARE = 0.65"
+tests = ["tests/test_image_table.py"]
+note = "a picture of 62 % of the page is a table"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "found = hashlib.sha256()\n"
+new = "found = hashlib.sha256()\n    return found.hexdigest()\n"
+tests = ["tests/test_image_table.py"]
+note = "every original picture has the same fingerprint"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "(block[\"image\"], block.get(\"mask\") or b\"\")"
+new = "(block[\"image\"],)"
+tests = ["tests/test_image_table.py"]
+note = "two pictures that differ in their mask are one"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "name = f\"read-{secrets.token_hex(8)}\""
+new = "name = f\"read-{page}\""
+tests = ["tests/test_image_table.py"]
+note = "the folder of a reader says where the figure is"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "if out.is_symlink():"
+new = "if False:"
+tests = ["tests/test_image_table.py"]
+note = "a link is followed out of the folder asked"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "kept = {found.start() for found in MINUS.finditer(said)}"
+new = "kept = set()"
+tests = ["tests/test_image_read.py"]
+note = "«-25 bp» and «25 bp» are one row"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "kept |= {n for n in range(*found.span()) if not said[n].isspace()}"
+new = "pass"
+tests = ["tests/test_image_read.py"]
+note = "«1-5 years» and «1.5 years» are one row"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "if marks != others and not set(marks) & set(others):"
+new = "if False:"
+tests = ["tests/test_image_read.py"]
+note = "«1,384» is 1384 for one reading and 1.384 for the other"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "((\"title\", a.title, b.title), (\"unit\", a.unit_text, b.unit_text))"
+new = "((\"title\", a.title, b.title),)"
+tests = ["tests/test_image_read.py"]
+note = "millions and thousands are one unit"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "((\"title\", a.title, b.title), (\"unit\", a.unit_text, b.unit_text))"
+new = "((\"unit\", a.unit_text, b.unit_text),)"
+tests = ["tests/test_image_read.py"]
+note = "2025 and 2024 are one title"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "return name == want and want_mark in (None, mark)"
+new = "return name == want"
+tests = ["tests/test_image_read.py"]
+note = "«Net debt (24)» gives the row of note 25"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "and not any(MARKED_GROUP.search(run) for run in runs.values()))"
+new = "and True)"
+tests = ["tests/test_image_read.py"]
+note = "two columns read as one figure of a table that marks thousands"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "return (any(BLANK_GROUP in run for where, run in runs.items() if where != at)"
+new = "return (True"
+tests = ["tests/test_image_read.py"]
+note = "two columns read as one figure"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "return -value if self.negative else value"
+new = "return value"
+tests = ["tests/test_image_read.py"]
+note = "a negative cell is read as positive"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "if len(separators) > 1 or"
+new = "if"
+tests = ["tests/test_image_read.py"]
+note = "two marks of thousands in one number"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "or groups[0].startswith(\"0\")"
+new = "or False"
+tests = ["tests/test_image_read.py"]
+note = "0,384 is read as 384"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imageread.py"
+old = "return hashlib.sha256(json.dumps(data,"
+new = "return hashlib.sha256(json.dumps(None,"
+tests = ["tests/test_image_read.py"]
+note = "every reading has the same fingerprint"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "MODELS = (\"sonnet\", \"opus\")"
+new = "MODELS = (\"sonnet\", \"opus\", \"fable\")"
+tests = ["tests/test_image_return.py"]
+note = "a third model reads"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "if hashlib.sha256(png).hexdigest() != record[\"png_sha256\"]:"
+new = "if False:"
+tests = ["tests/test_image_return.py"]
+note = "an answer about another picture is kept"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "outcome = {\"folder\": record[\"folder\"], \"refused\": str(refused)}"
+new = "raise refused"
+tests = ["tests/test_image_return.py"]
+note = "a refused answer may be sent again"
+
+[[mutation]]
+task = "img-2"
+file = "src/valor/imagereturn.py"
+old = "json.loads(text)\n"
+new = "pass\n"
+tests = ["tests/test_image_return.py"]
+note = "what is no JSON uses up the try"
 
 [[mutation]]
 task = "img-3"

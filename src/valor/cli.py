@@ -1190,7 +1190,7 @@ PRINTED_OPTIONS = ("measure", "fiscal_year", "value", "at_most", "scale", "page"
                    "later_quote", "later_page", "later_until", "negative")
 
 
-def cmd_image_table(ctx: Context, args: argparse.Namespace) -> None:
+def cmd_image_table(config: Config, args: argparse.Namespace) -> None:
     """The pictures of a page and, with ``--image`` and ``--out``, the folder one blind reader gets."""
     try:
         if (args.image is None) != (args.out is None):
@@ -1199,15 +1199,15 @@ def cmd_image_table(ctx: Context, args: argparse.Namespace) -> None:
             _emit({"page": args.page,
                    "pictures": [asdict(p) for p in page_pictures(Path(args.pdf), args.page)]})
             return
-        _emit(scratch(Path(args.pdf), args.page, args.image, Path(args.out)))
+        _emit(scratch(Path(args.pdf), args.page, args.image, Path(args.out), config.data_dir))
     except (ImageError, TextError) as exc:
         raise CliError(exc.code, str(exc)) from exc
 
 
-def cmd_image_return(ctx: Context, args: argparse.Namespace) -> None:
+def cmd_image_return(config: Config, args: argparse.Namespace) -> None:
     """A blind reader's answer (stdin), saved as it came in its own folder."""
     try:
-        _emit(save_return(Path(args.copy), sys.stdin.buffer.read(), args.model))
+        _emit(save_return(Path(args.copy), sys.stdin.buffer.read(), args.model, config.data_dir))
     except ImageError as exc:
         raise CliError(exc.code, str(exc)) from exc
 
@@ -2716,12 +2716,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("pdf", help="the filed document")
     s.add_argument("--page", type=int, required=True)
     s.add_argument("--image", type=int, help="the number of the picture on the page")
-    s.add_argument("--out", help="a new or empty folder: it will hold table.png alone")
-    s.set_defaults(func=cmd_image_table, on_files=True, no_config=True)
+    s.add_argument("--out", help="a folder in which the engine makes the reader's own")
+    s.set_defaults(func=cmd_image_table, on_files=True)
     s = sub.add_parser("image-return", help="a blind reader saves its JSON object (stdin) in its folder")
     s.add_argument("--copy", required=True, help="the folder the reader was given")
     s.add_argument("--model", required=True, help="the model that read: sonnet or opus")
-    s.set_defaults(func=cmd_image_return, on_files=True, no_config=True)
+    s.set_defaults(func=cmd_image_return, on_files=True)
     s = sub.add_parser("group-part", help="record a part of the sum of the parts, read on a page")
     s.add_argument("rest", nargs="+",
                    help="<company> | <company> lender none|material|unknown | <company> remove <id>")
