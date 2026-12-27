@@ -154,9 +154,9 @@ def test_the_entry_point_is_declared():
     assert scripts["valor-mcp"] == "valor.mcpserver:main"
 
 
-def test_the_decision_and_the_readme_name_every_tool_and_the_extra():
+def test_the_decision_and_the_engine_guide_name_every_tool_and_the_extra():
     text = (ROOT / "docs/decisions/0012-mcp-server.md").read_text(encoding="utf-8")
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "docs/engine.md").read_text(encoding="utf-8")
     for name in (*mcpserver.READ_TOOLS, *mcpserver.FILE_TOOLS):
         assert f"`{name}`" in text, name
         assert f"`{name}`" in readme, name
