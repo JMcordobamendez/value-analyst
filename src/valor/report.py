@@ -17,6 +17,7 @@ from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any
 
 from valor import reasons
+from valor.breaks import PERIMETER, between
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.chart import load_chart
 from valor.debtsigns import TAGGED_DEBT
@@ -220,15 +221,35 @@ def ifrs_extra(years: Iterable[int], basis: dict[str, Any]) -> list[str]:
     return out
 
 
-def basis_extra(years: Iterable[int], data: dict[str, Any]) -> list[str]:
+PERIMETER_NOTE = ("Cambio de perímetro en FY{year}: {name} ({document}, {section}). Los totales de ese año "
+                  "no se comparan con los de antes ni con los de después")
+
+
+def perimeter_extra(years: Iterable[int], data: dict[str, Any],
+                    cells: Iterable[dict[str, Any] | None] = ()) -> list[str]:
+    """Which merger, purchase or sale the series of a table cross: by its years or, where a figure is a gap
+    and has none, by the reason of the gap."""
+    found = list(years)
+    said = " ".join(str(c.get("reason")) for c in cells if c)
+    return [PERIMETER_NOTE.format(year=r["first_fiscal_year"], name=clean(r["name"]),
+                                  document=clean(r["document"]), section=clean(r["section"]))
+            for r in ((data.get("basis") or {}).get("readings") or {}).get(PERIMETER, ())
+            if (found and between({"id": PERIMETER, **r}, min(found), max(found)))
+            or f"accounting_break_{PERIMETER}:{r['first_fiscal_year']}" in said]
+
+
+def basis_extra(years: Iterable[int], data: dict[str, Any],
+                cells: Iterable[dict[str, Any] | None] = ()) -> list[str]:
     """The basis lines of a table: a US GAAP filer's are the ASC 606 ones (unchanged), an IFRS filer's
-    are ``ifrs_extra``. ``data`` is ``analysis`` or ``accounts``, with ``basis`` set by report-tables."""
-    basis = data.get("basis") or {}
+    are ``ifrs_extra``; and those of a change of perimeter (``perimeter_extra``). ``data`` is ``analysis`` or
+    ``accounts``, with ``basis`` set by report-tables."""
+    found = list(years)
+    basis, merged = data.get("basis") or {}, perimeter_extra(found, data, cells)
     if basis.get("standard", "us-gaap") == "us-gaap":
-        return asc606_extra(years, data.get("asc606"))
+        return asc606_extra(found, data.get("asc606")) + merged
     if basis["standard"] == "ifrs-full":
-        return ifrs_extra(years, basis)
-    return []  # a standard this report knows no basis notes of: neither the IFRS ones nor ASC 606
+        return ifrs_extra(found, basis) + merged
+    return merged  # a standard this report knows no basis notes of: neither the IFRS ones nor ASC 606
 
 
 def cell_years(cell: dict[str, Any] | None) -> set[int]:
@@ -690,7 +711,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     quality = "; ".join(f"{', '.join(labels)}, {mark}" for mark, labels in marked.items())
     extra = [*([QUALITY_LINE + quality] if quality else []),
              *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),
-             *basis_extra(years, analysis),
+             *basis_extra(years, analysis, (c.cell for c in choices)),
              *_summary_funds_notes(analysis), *_real_estate_sentences(analysis)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
@@ -1446,6 +1467,8 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
                 extra.append(SPLIT_WARNING_ES.format(
                     why=clean(reasons.cell_sentence(f"share_count_check:{check}"))))
             extra += basis_extra((int(y) for y in years), accounts)
+        else:
+            extra += perimeter_extra((int(y) for y in years), accounts)
         if statement == "bs" and accounts.get("tagged_debt_note"):
             extra.append(accounts["tagged_debt_note"])
         out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
@@ -1952,6 +1975,8 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
             extra += contrast_line(analysis)
         if name in REVENUE_TABLES:
             extra += basis_extra((int(y) for y in years), analysis)
+        elif name != "metrics_per_share":  # no figure per share is cut
+            extra += perimeter_extra((int(y) for y in years), analysis)
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra,
                      first_year=first_stored_year(analysis))
     return out
@@ -1967,6 +1992,7 @@ def stability_table(analysis: dict[str, Any]) -> str:
                for key, label in STABILITY_ROWS]
     refused = [label for label, parts, _ in entries if ruled_row(parts)]
     entries, closing = _without_short_rows([e for e in entries if not ruled_row(e[1])], analysis)
+    gaps = [c for _, parts, _ in entries for c in parts]
     entries, without = _without_empty_rows(entries, (), first_stored_year(analysis))  # its cells are no year
     for label, parts, _ in entries:
         cells += parts
@@ -1975,7 +2001,7 @@ def stability_table(analysis: dict[str, Any]) -> str:
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
                  [*by_rule(refused), *closing, *without, *([STDEV_NOTE] if rows else []),
-                  *basis_extra(years, analysis)])
+                  *basis_extra(years, analysis, gaps)])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
@@ -2315,7 +2341,7 @@ def market_tables(analysis: dict[str, Any], budget: int | None = None) -> dict[s
     years = set().union(*(cell_years(c) for c in cells))
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_official_count_line(market),
              *_balance_lines(ev_based),
-             *_ev_dates_line(analysis, ev_based), *basis_extra(years, analysis),
+             *_ev_dates_line(analysis, ev_based), *basis_extra(years, analysis, cells),
              *client_funds_notes(analysis),
              *by_rule(refused)]
     if unread := unread_assets_note(analysis):

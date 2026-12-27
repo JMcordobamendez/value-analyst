@@ -16304,8 +16304,8 @@ note = "a standard the report does not know gets the notes of an IFRS filer"
 [[mutation]]
 task = "p5-9"
 file = "src/valor/report.py"
-old = '''    return []  # a standard this report knows no basis notes of'''
-new = '''    return asc606_extra(years, data.get("asc606"))  # a standard this report knows no basis notes of'''
+old = '    return merged  # a standard this report knows no basis notes of'
+new = '    return asc606_extra(found, data.get("asc606"))  # a standard this report knows no basis notes of'
 tests = ["tests/test_basis_reading_ifrs.py"]
 note = "a standard the report does not know gets the ASC 606 note"
 
@@ -31069,8 +31069,8 @@ note = "the first link shown loses its range"
 [[mutation]]
 task = "p9-13"
 file = "src/valor/report.py"
-old = "             *_short_price_line(analysis), *_pending_line(analysis), *contrast_warning(analysis),\n             *basis_extra(years, analysis),"
-new = "             *_short_price_line(analysis), *_pending_line(analysis), *basis_extra(years, analysis),\n             *contrast_warning(analysis),"
+old = "*contrast_warning(analysis),\n             *basis_extra(years, analysis, (c.cell for c in choices)),"
+new = "*basis_extra(years, analysis, (c.cell for c in choices)),\n             *contrast_warning(analysis),"
 tests = ["tests/test_summary_fcf.py"]
 note = "the warning comes after the ASC 606 note and not before it"
 
@@ -47322,8 +47322,8 @@ note = "IFRS 17 cuts a bank with no insurer inside"
 [[mutation]]
 task = "fin-11"
 file = "src/valor/calc.py"
-old = 'set(lines) & set(e["lines"]) or e in cuts)]'
-new = 'set(lines) & set(e["lines"]))]'
+old = 'if e in cuts or (e["first_fiscal_year"] == year and set(lines) & set(e["lines"]))]'
+new = 'if e["first_fiscal_year"] == year and set(lines) & set(e["lines"])]'
 tests = ["tests/test_breaks.py"]
 note = "a mean kept over a merger is not flagged"
 
@@ -47386,8 +47386,8 @@ note = "the run keeps one perimeter only"
 [[mutation]]
 task = "fin-12"
 file = "src/valor/readings.py"
-old = 'if not re.search(rf"(?<!\w){re.escape(normalise_for_match(name))}(?!\w)", normalise_for_match(quote)):'
-new = 'if normalise_for_match(name) not in normalise_for_match(quote):'
+old = "    if not re.search(rf\"(?<![\\w&-]){re.escape(normalise_for_match(name))}(?![\\w&-])\",\n                     normalise_for_match(quote)):"
+new = '    if normalise_for_match(name) not in normalise_for_match(quote):'
 tests = ["tests/test_basis_reading_perimeter.py"]
 note = "a short name is found inside another word"
 
@@ -47430,6 +47430,174 @@ old = 'if not name or method is not None:'
 new = 'if not name:'
 tests = ["tests/test_basis_reading_perimeter.py"]
 note = "a change of perimeter takes a method"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/breaks.py"
+old = '(event["id"] == PERIMETER and start == first < end)'
+new = 'False'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a merger of mid-year is not cut from the year after"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/breaks.py"
+old = 'start == first < end)'
+new = 'start == first)'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a year is cut from itself"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'return [r for r in readings if takes or r.event != PERIMETER]'
+new = 'return list(readings)'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a company that is no bank any more is still cut"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'kind_spec(record_kind(kind.kind, kind.candidate)).takes_perimeter'
+new = 'kind_spec(kind.kind).takes_perimeter'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a candidate bank is not cut by its reading"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = "    readings = that_count(company, readings)\n"
+new = ''
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the figures of a company that is no bank any more are cut"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/cli.py"
+old = 'in that_count(company, readings_for(ctx.store, company.company_id))]'
+new = 'in readings_for(ctx.store, company.company_id)]'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the run lists a reading that counts for nothing"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = '(?<![\w&-])'
+new = '(?<!\w)'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "«Duero» is found inside «España-Duero»"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = '(?![\w&-])",'
+new = '(?!\w)",'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "«Prudential» is found inside «Prudential&Sons»"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'len(word) >= 2 and word not in NOT_A_NAME'
+new = 'word not in NOT_A_NAME'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a letter is a name"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'len(word) >= 2 and word not in NOT_A_NAME'
+new = 'len(word) >= 2'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "an article or a legal form is a name"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'unicodedata.normalize("NFD", name.casefold())'
+new = 'name.casefold()'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a legal form with an accent is a name"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'return unicodedata.normalize("NFC", (name or "").casefold())'
+new = 'return name or ""'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "«Ávila» and «ávila» are two mergers"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'same = r.first_fiscal_year == year and'
+new = 'same ='
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a second purchase of the same company is refused in another year"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/readings.py"
+old = 'if taken := _taken(store, company_id, event, first_fiscal_year, name):'
+new = 'if taken := None:'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the refusal does not say which reading there is"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/report.py"
+old = 'between({"id": PERIMETER, **r}, min(found), max(found))'
+new = 'min(found) < r["first_fiscal_year"] <= max(found)'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a table that begins in the year of the merger does not say it"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/report.py"
+old = "or f\"accounting_break_{PERIMETER}:{r['first_fiscal_year']}\" in said]"
+new = ']'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a table whose gap is of a merger does not say which"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/report.py"
+old = "            extra += perimeter_extra((int(y) for y in years), accounts)\n"
+new = "            pass\n"
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the balance does not say the merger"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/report.py"
+old = "            extra += perimeter_extra((int(y) for y in years), analysis)\n"
+new = "            pass\n"
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the table of solidity does not say the merger"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/report.py"
+old = 'asc606_extra(found, data.get("asc606")) + merged'
+new = 'asc606_extra(found, data.get("asc606"))'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a bank with US GAAP is not told the merger"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/report.py"
+old = '*basis_extra(years, analysis, gaps)])'
+new = '*basis_extra(years, analysis)])'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "the table of stability does not say the merger"
+
+[[mutation]]
+task = "fin-12"
+file = "src/valor/report.py"
+old = 'return ifrs_extra(found, basis) + merged'
+new = 'return ifrs_extra(found, basis)'
+tests = ["tests/test_basis_reading_perimeter.py"]
+note = "a bank with IFRS is not told the merger"
 
 [[mutation]]
 task = "fin-5"
