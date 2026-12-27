@@ -41496,3 +41496,35 @@ old = "if not tagged and before is not None and before[0]:"
 new = "if False:"
 tests = ["tests/test_ffo.py"]
 note = "minorities gone in the year, with no two profits to compare, taken as none"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "row = any(a is not None and b is not None for a, b in pairwise(found))"
+new = "row = False"
+tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
+note = "a row typed with its figures taken as a definition"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "row = bool(beside) and all("
+new = "row = False and all("
+tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
+note = "the label of another row taken as a definition"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = " and not wanted & set().union(*c) for c in beside)"
+new = " for c in beside)"
+tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
+note = "the label of the row of the recorded figure refused"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/printed.py"
+old = "elif core.isdigit() and len(core) == 4 and 1900 <= int(core) <= 2100:"
+new = "elif False:"
+tests = ["tests/test_printed.py::test_a_definition_that_is_another_row_of_a_table_is_refused", "tests/test_printed.py::test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted"]
+note = "a year read as a column figure"

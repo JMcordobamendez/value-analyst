@@ -19,11 +19,13 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from decimal import Context, Decimal, localcontext
 from functools import lru_cache
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 from valor.calc import Grid
 from valor.calc import signed as signed  # its callers import it from here
+from valor.citations import _whole_words
 from valor.documents import normalise_for_match
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.metrics.blocks import tagged_debt
@@ -31,6 +33,7 @@ from valor.model import Fact
 from valor.owncash import SCALES, _pointed_at
 from valor.pagequote import (
     MAX_QUOTES,
+    RUN,
     PageQuoteError,
     check_on_page,
     check_quoted,
@@ -312,6 +315,45 @@ def _check_definition(definition: str, quotes: Sequence[str], figures: Sequence[
                                   "--quote of the figure")
 
 
+def _columns(tokens: Sequence[str]) -> Iterator[set[Decimal] | None]:
+    """Each token of a text as a table reads it: the values of a figure of a column (marked, or of three
+    digits or more, and no year), ``None`` for a word. A lone sign or a short note number is nothing."""
+    for token in tokens:
+        core = token.strip("()[]%€$£+-*")
+        if not core:
+            continue
+        if not RUN.fullmatch(core):
+            yield None
+        elif core.isdigit() and len(core) == 4 and 1900 <= int(core) <= 2100:
+            yield None
+        elif not core.isdigit() or len(core) >= 3:
+            yield printed_values(core, MARKS)
+
+
+def _check_not_a_row(pdf: Path, definition: str, page: int, figures: Sequence[str]) -> None:
+    """A row of a table defines nothing: not one typed with two figures side by side, nor the label of one
+    whose figures, two or more, are not the figure recorded."""
+    said = normalise_for_match(definition)
+    found = list(_columns(said.split()))
+    row = any(a is not None and b is not None for a, b in pairwise(found))
+    if not row:
+        text = normalise_for_match(pdf_text.page_text(pdf, page))
+        beside = []
+        for match in _whole_words(said).finditer(text):
+            columns: list[set[Decimal]] = []
+            for values in _columns(text[match.end():].split()):
+                if values is None:
+                    break
+                columns.append(values)
+            beside.append(columns)
+        wanted = {Decimal(f) for f in figures}
+        row = bool(beside) and all(len(c) >= 2 and not wanted & set().union(*c) for c in beside)
+    if row:
+        raise PrintedMeasureError("printed_measure_definition_not_text",
+                                  "--definition is a row of a table, not the text that tells what is counted "
+                                  "and what is not: quote the sentence or the note that defines the measure")
+
+
 def _quoted_on(pdf: Path, quotes: Sequence[str], pages: Sequence[int]) -> dict[int, list[str]]:
     """The quotations each page holds. Every quotation is on one of the pages of the figures."""
     held: dict[int, list[str]] = {page: [] for page in pages}
@@ -500,6 +542,7 @@ def add_printed_measure(
             check_quotes([definition], BACKS)
             _check_definition(definition, quotes, [f.figure for f in figures])
             check_on_page(pdf, definition_page, [definition], BACKS)
+            _check_not_a_row(pdf, definition, definition_page, [f.figure for f in figures if f.figure])
 
     if store.conn.execute("SELECT 1 FROM company WHERE company_id = ?", (company_id,)).fetchone() is None:
         raise PrintedMeasureError("printed_measure_unknown_company", f"no company {company_id!r}")

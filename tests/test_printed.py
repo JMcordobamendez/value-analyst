@@ -890,3 +890,46 @@ def test_a_count_checked_against_a_tagged_figure_holds_no_diluted_shares(store, 
     except PrintedMeasureError as exc:
         pytest.fail(f"refused: {exc}")
     assert removed.removed_at
+
+
+# ---- a definition taken from a row of a table ----------------------------------------------------------
+
+APM_NET = "Net financial debt of the group 4,500 4,800"
+APM = Page(title="Alternative measures", years=None, note=NOTE, rows=tuple((t, None, None) for t in [
+    APM_NET,
+    "Gross financial debt of the group 5,100 5,300",
+    "Loan to value of all the assets (%) 31.5% 40.3%",
+    "Short term deposits of the group (1) - (250)",
+    "Net debt means the gross debt less cash at 31 December 2025",
+    "Net debt takes off the cash and deposits 4,500 4,800",
+    "Average balance of the two years 2025 2024",
+]))
+
+
+def net(definition):
+    return dict(value="4500", scale="thousands", page=1, quotes=[APM_NET], definition=definition,
+                definition_page=1)
+
+
+@pytest.fixture
+def apm(tmp_path):
+    return make_pdf(tmp_path / "apm.pdf", [APM, TOTALS_PAGE])
+
+
+@pytest.mark.parametrize("definition", [
+    "Gross financial debt of the group 5,100 5,300",           # another row, typed with its figures
+    "Loan to value of all the assets (%) 31.5% 40.3%",
+    "Gross financial debt of the group",                       # the label of another row, figures left out
+])
+def test_a_definition_that_is_another_row_of_a_table_is_refused(store, apm, definition):
+    said = refused(store, apm, "printed_measure_definition_not_text", "company_net_debt", **net(definition))
+    assert "row of a table" in said
+
+
+@pytest.mark.parametrize("definition", [
+    "Net debt means the gross debt less cash at 31 December 2025",  # a date is no column
+    "Net debt takes off the cash and deposits",                # the row of the figure recorded says it
+    "Average balance of the two years",                        # a heading of years is no row of figures
+])
+def test_a_definition_in_words_or_beside_the_figure_it_defines_is_accepted(store, apm, definition):
+    assert add(store, apm, "company_net_debt", **net(definition)).definition == definition
