@@ -299,6 +299,10 @@ FAMILIES: tuple[Family, ...] = (
     _note("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
     _note("left_out:", "un año no significativo queda fuera de la media"),
     _note("basis_break:", "media a caballo de un cambio de base contable"),
+    _gap("accounting_break_", "a caballo de un cambio de norma contable o de perímetro: no se compara",
+         "a caballo de un cambio de norma o de perímetro"),
+    _gap("first_year_of_standard", "primer año de una norma contable nueva: no hay saldo de apertura "
+         "comparable", "primer año de la norma"),
     _gap("restated_basis", "a caballo de un cambio de criterio contable: la cifra anterior está como se "
          "publicó y la posterior, reexpresada"),
     _gap("paid_tagged_as_receipt", "el informe la etiqueta como dinero cobrado, no pagado: no se toma y no "

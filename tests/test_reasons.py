@@ -450,6 +450,12 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'hybrid_coupon_negative': (
         'el cupón de los híbridos está anotado con signo contrario: no se suma al beneficio'
     ),
+    'accounting_break_': (
+        'a caballo de un cambio de norma contable o de perímetro: no se compara'
+    ),
+    'first_year_of_standard': (
+        'primer año de una norma contable nueva: no hay saldo de apertura comparable'
+    ),
 }
 
 def test_the_family_sentence_of_every_family_with_a_cell_of_its_own_is_pinned():

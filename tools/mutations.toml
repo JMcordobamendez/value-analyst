@@ -46502,3 +46502,43 @@ old = 'return replace(value, notes=(*value.notes, ONLY_DIVIDENDS))'
 new = 'return value'
 tests = ["tests/test_equity.py"]
 note = "a payout with no repurchase record does not say it is of dividends only"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = 'if latest_year >= b.adopted_year and'
+new = 'if latest_year >= b.first_fiscal_year and'
+tests = ["tests/test_breaks.py"]
+note = "a series all on the old standard is cut before the first new report"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/calc.py"
+old = 'if any(e["id"] != PERIMETER for e in cuts):'
+new = 'if False:'
+tests = ["tests/test_breaks.py"]
+note = "the return of an insurer is kept over a change of standard"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/calc.py"
+old = '(e.get("every_total") and touched - PER_SHARE_LINES)'
+new = 'e.get("every_total")'
+tests = ["tests/test_breaks.py"]
+note = "a merger cuts the figures per share too"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/breaks.py"
+old = '(b.condition is None or b.condition in conditions)'
+new = 'True'
+tests = ["tests/test_breaks.py"]
+note = "IFRS 17 cuts a bank with no insurer inside"
+
+[[mutation]]
+task = "fin-11"
+file = "src/valor/calc.py"
+old = 'set(lines) & set(e["lines"]) or e in cuts)]'
+new = 'set(lines) & set(e["lines"]))]'
+tests = ["tests/test_breaks.py"]
+note = "a mean kept over a merger is not flagged"
