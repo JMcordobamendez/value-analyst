@@ -180,12 +180,12 @@ Commands run from the root of the worktree. `$T` is
 | 7 | marks of a document, the group's passage | 3, 6 | `docmarks.py`, `store.py`, `printed.py`, `cli.py`, `report.py` |
 | 8 | what a bank rules out, its market figures, Graham | 4, 7 | `kinds.py`, `analysis.py`, `latest.py`, `metrics/graham.py`, `report.py` |
 | 9 | first page, table and sentences of the report | 8 | `report.py`, `keyfigures.py` |
-| 10 | rule 8 of `check-note` | 9 | `banknote.py`, `notecheck.py`, `judgements.py` |
+| 10 | rule 8 of `check-note`, connected | 9, `claude/banks-note-rule` | `notecheck.py`, `judgements.py`, `kinds.py` |
 | 11 | the bank guide | 10 | `SKILL.md`, `references/` |
 | 12 | the note template | 11 | `templates/note-bank.md`, `SKILL.md` |
 | 13 | the auditors' theses | 11 | `plugin/agents/` |
-| 14 | description and versions | 12, 13 | `SKILL.md`, manifests, `contract.toml` |
-| 15 | `--kind bank` is answered | 14 | `kinds.py` |
+| 14 | description and versions (controller) | 12, 13 | `SKILL.md`, manifests, `contract.toml` |
+| 15 | `--kind bank` is answered (controller) | 14 | `kinds.py` |
 
 **At once without touching the same file:** Tasks 1 and 3 (and then Task 2 alongside 3 if 3 is still open:
 Task 2 touches only `esef/` and its own test). Nothing else: from Task 4 on the tasks share `cli.py`,
@@ -7998,310 +7998,33 @@ git add plugin tests
 git commit -m "feat(skill): the auditors' theses against a bank"
 ```
 
-## Task 14 (2b): Description and versions
+## Task 14 (2b): Description and versions (the controller's, at the end)
 
-**Files:**
-- Modify: `.claude-plugin/marketplace.json`
-- Modify: `plugin/.claude-plugin/plugin.json`
-- Modify: `plugin/skills/value-analyst/SKILL.md`
-- Modify: `plugin/skills/value-analyst/contract.toml`
-- Test (modify): `tests/test_skill_bank.py`
-- Test (modify): `tests/test_skill_real_estate.py`
+No version changes belong to an implementer's task (finding 13). What the controller touches:
 
-**Interfaces:**
-- Produces: the skill's description covers lending banks; contract `2026.10`; plugin `0.6.0`.
+- `plugin/skills/value-analyst/SKILL.md`, the `description` of the frontmatter: «… not an insurer or a fund, European
+  banks that live from lending and European property companies …».
+- `plugin/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`: the same words in `description`.
+- Versions: `version` of `plugin/skills/value-analyst/contract.toml` (2026.9 today) and of
+  `plugin/.claude-plugin/plugin.json` (0.5.0 today). Read them in the tree first: other plans move the same lines.
+- `tests/test_skill_real_estate.py`: `test_the_versions_moved` asserts both numbers, and the test of the description
+  its words.
+- Run: `$T tests/test_skill_bank.py tests/test_skill_real_estate.py tests/test_skill_contract.py
+  tests/test_skill_plan10.py`.
+- The installed skill is updated after the merge.
 
-- [ ] **Step 1: Write the failing tests**
+## Task 15 (2b): `--kind bank` is answered (the controller's, at the end)
 
-Modify `tests/test_skill_bank.py`:
-
-```diff
-@@ -5,6 +5,7 @@ from __future__ import annotations
- import json
- from pathlib import Path
- 
-+import pytest
- from esef_support import LEI
- from test_kind_cli import run as kind_run
- from test_realestate import property_company
-@@ -20,6 +21,7 @@ from valor.judgements import BUSINESS_KEYS
- ROOT = Path(__file__).resolve().parents[1]
- GUIDE = SKILL / "references" / "bank.md"
- PIECES = SKILL / "templates" / "note-bank.md"
-+DESCRIPTION = "European banks that live from lending"
- 
- 
- def test_no_long_sentence_of_the_bank_files_is_in_another_file_of_the_skill():
-@@ -29,6 +31,13 @@ def test_no_long_sentence_of_the_bank_files_is_in_another_file_of_the_skill():
-                 assert not sentences(new) & sentences(other), (new.name, other.name)
- 
- 
-+@pytest.mark.parametrize("path", [SKILL / "SKILL.md", ROOT / "plugin" / ".claude-plugin" / "plugin.json",
-+                                  ROOT / ".claude-plugin" / "marketplace.json"], ids=lambda p: p.name)
-+def test_the_description_takes_in_a_bank_that_lends(path):
-+    said = path.read_text(encoding="utf-8")
-+    assert DESCRIPTION in said and "is not a bank" not in said
-+
-+
- def test_the_guide_is_read_where_the_bank_is_named():
-     step = flat(SKILL / "SKILL.md", "2. **Fetch twelve years.**", "3. **Resolve the gaps.**")
-     assert "read `references/bank.md` now" in step and "--kind bank --kind-reason" in step
-```
-
-Modify `tests/test_skill_real_estate.py`:
-
-```diff
-@@ -257,8 +257,8 @@ def test_the_description_covers_european_property_companies(path):
- def test_the_versions_moved():
-     contract = tomllib.loads((SKILL / "contract.toml").read_text(encoding="utf-8"))
-     plugin = json.loads((ROOT / "plugin" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
--    assert contract["version"] == "2026.9"
--    assert plugin["version"] == "0.5.0"
-+    assert contract["version"] == "2026.10"
-+    assert plugin["version"] == "0.6.0"
- 
- 
- def test_step_one_no_longer_refuses_a_property_company():
-```
-
-- [ ] **Step 2: Run them and see them fail**
-
-Run: `$T tests/test_skill_bank.py tests/test_skill_real_estate.py`
-
-Expected: FAIL, the description of the skill does not name «European banks that live from lending».
-
-- [ ] **Step 3: Implement**
-
-Modify `plugin/skills/value-analyst/SKILL.md`:
-
-```diff
-@@ -1,6 +1,6 @@
- ---
- name: value-analyst
--description: Analyse a listed company that is not a bank, an insurer or a fund, European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, with value-investing criteria (Lynch, Graham, Dorsey, Buffett/Munger/Fisher, competition) on top of the deterministic `valor` engine, and deliver a checked Spanish note and PDF with no price target and no verdict. Use when Josemi asks to analyse a company, to interrogate an existing note, or to review the PDF of a report.
-+description: Analyse a listed company that is not an insurer or a fund, European banks that live from lending and European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, with value-investing criteria (Lynch, Graham, Dorsey, Buffett/Munger/Fisher, competition) on top of the deterministic `valor` engine, and deliver a checked Spanish note and PDF with no price target and no verdict. Use when Josemi asks to analyse a company, to interrogate an existing note, or to review the PDF of a report.
- ---
- 
- # value-analyst
-```
-
-Modify `plugin/skills/value-analyst/contract.toml`:
-
-```diff
-@@ -9,7 +9,7 @@
- # codes of that entry: a code is looked for in them and nowhere else, so to add a code the engine gains
- # later it is one word in `errors` (or in `codes` below).
- 
--version = "2026.9"
-+version = "2026.10"
- 
- # A global option, given before the command (`valor --copy <audit copy> <command> ...`): the auditors' way to the
- # read-only commands, because the permission rule of a headless session only covers commands that start with
-```
-
-Modify `plugin/.claude-plugin/plugin.json`:
-
-```diff
-@@ -1,6 +1,6 @@
- {
-   "name": "value-analyst",
--  "version": "0.5.0",
--  "description": "Value-investing analysis of a listed company that is not a bank, an insurer or a fund, European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, on top of the valor engine: every figure from the filings, qualitative research with tiered sources, an adversarial interrogation and a checked PDF. No price target, no verdict.",
-+  "version": "0.6.0",
-+  "description": "Value-investing analysis of a listed company that is not an insurer or a fund, European banks that live from lending and European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, on top of the valor engine: every figure from the filings, qualitative research with tiered sources, an adversarial interrogation and a checked PDF. No price target, no verdict.",
-   "author": {"name": "JMcordobamendez"}
- }
-```
-
-Modify `.claude-plugin/marketplace.json`:
-
-```diff
-@@ -5,7 +5,7 @@
-     {
-       "name": "value-analyst",
-       "source": "./plugin",
--      "description": "Value-investing analysis of a listed company that is not a bank, an insurer or a fund, European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, on top of the valor engine: every figure from the filings, qualitative research with tiered sources, an adversarial interrogation and a checked PDF. No price target, no verdict."
-+      "description": "Value-investing analysis of a listed company that is not an insurer or a fund, European banks that live from lending and European property companies (SOCIMIs, owners, developers with rented property) with an ESEF report included, on top of the valor engine: every figure from the filings, qualitative research with tiered sources, an adversarial interrogation and a checked PDF. No price target, no verdict."
-     }
-   ]
- }
-```
-
-- [ ] **Step 4: Run the tests**
-
-Run: `$T tests/test_skill_bank.py tests/test_skill_real_estate.py tests/test_skill_contract.py tests/test_skill_plan10.py && .venv/bin/ruff check src tests`
-
-Expected: PASS.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add plugin .claude-plugin tests
-git commit -m "chore(skill): banks that live from lending, contract 2026.10, plugin 0.6.0"
-```
-
-## Task 15 (2b): `--kind bank` is answered
-
-One line of code. Everything that said «not yet» says it of insurers only.
-
-**Files:**
-- Modify: `README.md`
-- Modify: `src/valor/kinds.py`
-- Test (modify): `tests/test_bank_cli.py`
-- Test (modify): `tests/test_esef_scope.py`
-- Test (modify): `tests/test_kind_cli.py`
-- Test (modify): `tests/test_kinds.py`
-- Test (modify): `tests/test_realestate.py`
-- Modify: `tools/mutations.toml` (rows `bank-15`)
-
-**Interfaces:**
-- Produces: `kinds.NOT_READY == {"insurer"}`.
-
-- [ ] **Step 1: Change what the tests expect**
-
-Modify `tests/test_bank_cli.py`:
-
-```diff
-@@ -32,8 +32,8 @@ def page_file(tmp_path):
-     return path
- 
- 
--def test_a_candidate_bank_is_told_what_its_check_lacks(capsys, tmp_path, monkeypatch):
--    monkeypatch.setattr(kinds, "NOT_READY", frozenset())
-+def test_a_candidate_bank_is_told_what_its_check_lacks(capsys, tmp_path):
-+    assert kinds.NOT_READY == {"insurer"}  # --kind bank is answered
-     property_company(tmp_path, owned=5, inventories=0)
-     code, out = run(capsys, tmp_path, "fetch", LEI, "--kind", "bank", "--kind-reason", "p. 12")
-     assert code == 0, out
-```
-
-Modify `tests/test_kinds.py`:
-
-```diff
-@@ -41,7 +41,7 @@ def test_a_kind_with_measures_of_its_own_says_its_names_and_three_groups(kind, n
- 
- 
- def test_the_two_financial_kinds_are_candidates_with_their_own_refusal_and_are_not_open():
--    assert kinds.NOT_READY == {"bank", "insurer"} and kinds.FINANCIAL == ("bank", "insurer")
-+    assert kinds.NOT_READY == {"insurer"} and kinds.FINANCIAL == ("bank", "insurer")
-     assert [kinds.spec(k).pending_code for k in kinds.FINANCIAL] == ["bank_check_pending",
-                                                                      "insurer_check_pending"]
-     assert kinds.spec("bank").qualifiers == ("perimeter",) and not kinds.spec("insurer").qualifiers
-```
-
-Modify `tests/test_kind_cli.py`:
-
-```diff
-@@ -59,7 +59,6 @@ def test_an_answer_that_changes_the_kind_is_not_announced_as_a_change(capsys, tm
- 
- @pytest.mark.parametrize(("options", "error"), [
-     (("--kind", "developer", "--kind-reason", "r"), "kind_not_ready"),
--    (("--kind", "bank", "--kind-reason", "r"), "kind_not_ready"),
-     (("--kind", "insurer", "--kind-reason", "r"), "kind_not_ready"),
-     (("--kind", "bank"), "usage"),
-     (("--kind", "bank", "--also", "developer", "--kind-reason", "r"), "kind_refused"),
-```
-
-Modify `tests/test_realestate.py`:
-
-```diff
-@@ -227,7 +227,6 @@ def test_the_answer_of_the_options_of_fetch(args, expected):
-     (("auto", "developer", None), "kind_refused"),
-     (("property_owner", "property_owner", "r"), "kind_refused"),
-     (("developer", "developer", "r"), "kind_refused"),
--    (("bank", None, "r"), "kind_not_ready"),
-     (("insurer", None, "r"), "kind_not_ready"),
-     (("bank", "developer", "r"), "kind_refused"),
-     (("bank", None, ""), "usage"),
-```
-
-Modify `tests/test_esef_scope.py`:
-
-```diff
-@@ -128,7 +128,8 @@ def test_finecobank_is_refused_before_anything_is_stored(tmp_path):
-         fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "d", *load_ifrs(), lei, name="FinecoBank")
-     assert str(refused.value) == (
-         "FinecoBank is a financial company (bank: ifrs-full:DepositsFromCustomersAtAmortisedCost is "
--        "87.0 % of Assets at 2025-12-31): banks and insurers are out of scope in phase 1")
-+        "87.0 % of Assets at 2025-12-31): if it is a lender, run valor fetch again with --kind bank and "
-+        "--kind-reason")
-     assert store.companies() == []
- 
- 
-```
-
-- [ ] **Step 2: Run them and see them fail**
-
-Run: `$T tests/test_bank_cli.py tests/test_kinds.py tests/test_esef_scope.py`
-
-Expected: FAIL, `assert frozenset({'bank', 'insurer'}) == {'insurer'}`.
-
-- [ ] **Step 3: Open it**
-
-Modify `src/valor/kinds.py`:
-
-```diff
-@@ -17,7 +17,7 @@ HOLDING = "holding"  # a candidate of the sum of the parts: never the kind of a
- BANK, INSURER = "bank", "insurer"
- FINANCIAL = (BANK, INSURER)
- # No command is answered one of these yet. The plan that opens a kind takes it out; a test empties the set.
--NOT_READY: frozenset[str] = frozenset({BANK, INSURER})
-+NOT_READY: frozenset[str] = frozenset({INSURER})
- # ``--kind`` also takes these, and answers ``kind_not_ready``: no plan opens them (spec of insurers, A).
- LATER_INSURERS = ("reinsurer", "composite")
- 
-```
-
-Modify `README.md`:
-
-```diff
-@@ -194,7 +194,8 @@ until plan 7; quotes of European shares are given by hand; standard IFRS concept
- not listed as gaps (only extensions are); the IFRS candidate names were written from the IFRS taxonomy and
- are proved on the frozen data of Task 21 (Inditex, Diageo and Unilever, captured 2026-11-02, 44 figures
- checked by hand). A company outside the SEC whose own statements tag bank, insurer
--or property elements is read as financial and stops the analysis; an industrial with a captive finance arm
-+or property elements is read as financial and stops the analysis, unless it is a lender fetched with
-+`--kind bank`; an industrial with a captive finance arm
- that tags bank elements is a known false positive, with no override. `--primary` needs `--sec` (otherwise
- a usage error, exit 1), and a ticker held by two ESEF companies is `ambiguous` at `fetch`: use the LEI.
- When the `--ticker` of an ESEF company is the SEC ticker, `fetch <LEI> --sec <TICKER>` makes the ticker
-```
-
-- [ ] **Step 4: Run the tests and ruff**
-
-Run: `$T tests/test_bank_cli.py tests/test_bank_gate.py tests/test_kinds.py tests/test_kind_cli.py tests/test_kind_pending.py tests/test_realestate.py tests/test_esef_scope.py tests/test_skill_bank.py tests/test_report_baseline.py && .venv/bin/ruff check src tests`
-
-Expected: PASS. Then the controller runs the whole suite.
-
-- [ ] **Step 5: Mutation rows**
-
-Append to `tools/mutations.toml`:
-
-```toml
-[[mutation]]
-task = "bank-15"
-file = "src/valor/kinds.py"
-old = 'NOT_READY: frozenset[str] = frozenset({INSURER})'
-new = 'NOT_READY: frozenset[str] = frozenset({BANK, INSURER})'
-tests = ["tests/test_bank_cli.py"]
-note = "--kind bank is answered"
-```
-
-Run: `.venv/bin/python tools/mutate.py --task bank-15`
-
-Expected: 1 of 1 rows KILLED.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add src tests README.md tools/mutations.toml
-git commit -m "feat: banks that live from lending are analysed"
-```
-
-- [ ] **Step 7: The notes of the spec (by the controller, with Josemi's data)**
-
-The spec's end of phase 2 is that ING, Bankinter and Unicaja have a note. It is not a step of an implementer:
-report that the engine is open and stop.
+- `src/valor/kinds.py`: `NOT_READY: frozenset[str] = frozenset({INSURER})`. If the insurers are already open, the set
+  is left empty.
+- Tests that expect the refusal of a bank, to turn over: `tests/test_bank_cli.py`, `tests/test_kinds.py`,
+  `tests/test_kind_cli.py`, `tests/test_realestate.py`, `tests/test_esef_scope.py`.
+- `README.md`: what says «not yet» says it of insurers only. Look for the same words in `SKILL.md` and
+  `references/`.
+- One mutation row, `bank-15`: put `BANK` back into `NOT_READY`; `tests/test_bank_cli.py` must kill it.
+- Before opening it: Tasks 6 to 13 merged (the guide names `register-print`), and the whole suite green.
+- After it, the notes of ING, Bankinter and Unicaja (end of phase 2 of the spec): with Josemi's data, by the
+  controller.
 
 ## Review focus
 
