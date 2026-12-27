@@ -729,8 +729,8 @@ def _line_ceiling(grid: Grid, signs: Mapping[str, str], year: int, line: str) ->
         return [v for v in (grid.v(name, year).value for name in names) if v is not None]
 
     if line == "noncurrent":
-        tagged = financial_ceiling(signs)
-        return None if tagged is None else sum(found("marketable_noncurrent"), tagged)
+        of_tags = financial_ceiling(signs)
+        return None if of_tags is None else sum(found("marketable_noncurrent"), of_tags)
     if line == "investment_property":
         return Decimal(signs[INVESTMENT_PROPERTY]) if INVESTMENT_PROPERTY in signs else None
     # current: the other financial assets and whatever the net debt reads as liquid besides cash

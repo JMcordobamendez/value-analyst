@@ -727,6 +727,14 @@ def test_the_ceiling_of_the_line_it_is_in(held, line, signs, lines, most):
     assert parts.ceiling(with_lines(**lines), signs, 2025, held, line) == most
 
 
+@pytest.mark.parametrize("line", ["noncurrent", "unknown"])
+def test_the_ceiling_is_generous_where_the_named_line_is_prudent(line):
+    # "other" non-current financial assets may hold the stakes at fair value or not: a part is refused only
+    # when it surely does not fit
+    signs = {"ifrs-full:OtherNoncurrentFinancialAssets": "100", OCI_EQUITY: "50"}
+    assert parts.ceiling(with_lines(), signs, 2025, "financial", line) == 150
+
+
 def test_the_parts_of_one_line_fit_together_in_it(store, pdf):
     lend(store, pdf)
     signs = {TOTAL_TAG: "180000000"}
