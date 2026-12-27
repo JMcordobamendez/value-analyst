@@ -453,8 +453,8 @@ note = "a not-meaningful metric loses the flags and notes of its inputs"
 [[mutation]]
 task = 6
 file = "src/valor/calc.py"
-old = '    return Val(name, value, status, detail=dict(detail or {}), **shared)'
-new = '    return Val(name, value, status, **shared)'
+old = '    return Val(name, value, status, detail=dict(detail or {}), bases=bases, **shared)'
+new = '    return Val(name, value, status, bases=bases, **shared)'
 tests = ["tests/test_calc.py"]
 note = "the detail given to calc is dropped"
 
@@ -47474,8 +47474,8 @@ note = "a series all on the old standard is cut before the first new report"
 [[mutation]]
 task = "fin-11"
 file = "src/valor/calc.py"
-old = 'if any(e["id"] != PERIMETER for e in cuts):'
-new = 'if False:'
+old = '            if e["id"] != PERIMETER:'
+new = '            if False:'
 tests = ["tests/test_breaks.py"]
 note = "the return of an insurer is kept over a change of standard"
 
@@ -47546,8 +47546,8 @@ note = "a payout with the tagged dividends does not say so"
 [[mutation]]
 task = "fin-11"
 file = "src/valor/breaks.py"
-old = 'while year in read and max(read[year]) < b.adopted_year:'
-new = 'while False:'
+old = '    return begun >= b.adopted_year'
+new = '    return fiscal_year >= b.first_fiscal_year'
 tests = ["tests/test_breaks.py"]
 note = "a figure of the old standard is set against one of the new with no cut"
 
@@ -47570,16 +47570,16 @@ note = "Graham does not say which report a figure is from"
 [[mutation]]
 task = "fin-11"
 file = "src/valor/breaks.py"
-old = '"total_equity", *_ON_EQUITY), condition="insurer_inside"),'
-new = '"total_equity"), condition="insurer_inside"),'
+old = '*_ON_EQUITY, *_ON_PROFIT, *_MINORITIES), condition="insurer_inside"),'
+new = '*_ON_PROFIT, *_MINORITIES), condition="insurer_inside"),'
 tests = ["tests/test_breaks.py"]
 note = "IFRS 17 does not cut the tangible book of a bank with an insurer inside"
 
 [[mutation]]
 task = "fin-11"
 file = "src/valor/breaks.py"
-old = '"investment_yield", *_ON_EQUITY, *_ON_PROFIT)'
-new = '"investment_yield", *_ON_PROFIT)'
+old = '"investment_yield", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES)'
+new = '"investment_yield", *_ON_PROFIT, *_MINORITIES)'
 tests = ["tests/test_breaks.py"]
 note = "IFRS 17 does not cut the tangible book of an insurer"
 
@@ -47670,3 +47670,91 @@ old = 'SHOWN_GROUP = {group: shown for spec in SPECS.values() for group, shown i
 new = 'SHOWN_GROUP = {group: shown for group, shown in kind_spec(None).groups}'
 tests = ["tests/test_interrogation_groups.py"]
 note = "the groups of a bank and of an insurer have no words"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '    if reason := mixed(bases):  # never a mean, a growth or a ratio over figures of two standards'
+new = '    if reason := None:'
+tests = ["tests/test_cuts.py"]
+note = "a ratio of figures of two standards is computed"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '        if reason := mixed(bases):  # derived from figures of two reports on two standards'
+new = '        if reason := None:'
+tests = ["tests/test_cuts.py"]
+note = "a figure derived from two standards is a figure"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '        return fiscal_year >= b.first_fiscal_year'
+new = '        return fiscal_year >= b.adopted_year'
+tests = ["tests/test_cuts.py"]
+note = "a figure with no report known is old until the year of adoption"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '    if begun is None or not b.restates:'
+new = '    if begun is None:'
+tests = ["tests/test_cuts.py"]
+note = "a change that restates no earlier year moves the comparative of the first report"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '            out[entry["filing"]] = closed.year - 1'
+new = '            out[entry["filing"]] = int(year)'
+tests = ["tests/test_cuts.py"]
+note = "a year begun in 2022 and closed in 2023 is read on the new standard"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '            out[report] = max(out.get(report, 0), int(year))'
+new = '            out.setdefault(report, int(year))'
+tests = ["tests/test_cuts.py"]
+note = "a PDF report is dated by its comparative"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/breaks.py"
+old = '_MINORITIES = ("minorities_bs", "minorities_pl")'
+new = '_MINORITIES = ()'
+tests = ["tests/test_cuts.py"]
+note = "restated equity less the minorities as first published is a figure"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '                             if (f := self._facts.get((line, y))) is not None and f.value is not None]'
+new = '                             if (f := None) is not None]'
+tests = ["tests/test_cuts.py"]
+note = "a series is cut by its years and not by the figures stored"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/calc.py"
+old = '        return replace(found, bases=bases)'
+new = '        return found'
+tests = ["tests/test_cuts.py"]
+note = "a stored figure does not carry the standard of its report"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/metrics/equity.py"
+old = '        if total.value is not None and attrib.value is None and attrib.reason != NOT_TAGGED:'
+new = '        if False:'
+tests = ["tests/test_cuts.py"]
+note = "owners' equity in conflict lets the total through"
+
+[[mutation]]
+task = "cuts"
+file = "src/valor/metrics/blocks.py"
+old = '               bases=g.bases(measure, y))'
+new = '               )'
+tests = ["tests/test_cuts.py"]
+note = "a recorded figure that a standard moves carries no standard"

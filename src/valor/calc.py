@@ -11,11 +11,11 @@ asks for (``Grid.opt``), and it carries a note.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, events_for
+from valor.breaks import NAMED, PER_SHARE_LINES, PERIMETER, events_for, on_new_basis
 from valor.chart import Chart, load_chart
 from valor.kinds import KindSpec
 from valor.kinds import spec as kind_spec
@@ -72,6 +72,21 @@ def weakest(statuses: Iterable[Status]) -> Status:
     return max(statuses, key=STRENGTH.index)
 
 
+def mixed(bases: Iterable[tuple[str, int, bool]]) -> str | None:
+    """``accounting_break_<id>:<year>`` when the figures behind one are on two standards: the year from which
+    they are all on the new one."""
+    old: dict[str, int] = {}
+    new = set()
+    for break_id, year, is_new in bases:
+        if is_new:
+            new.add(break_id)
+        else:
+            old[break_id] = max(year, old.get(break_id, year))
+    for break_id in sorted(old.keys() & new):
+        return f"accounting_break_{break_id}:{old[break_id] + 1}"
+    return None
+
+
 class NotMeaningful(Exception):
     """Raised inside a formula: the figure exists but means nothing (denominator ≤ 0...)."""
 
@@ -100,6 +115,8 @@ class Val:
     notes: tuple[str, ...] = ()
     inputs: tuple[str, ...] = ()
     detail: Mapping[str, Any] = field(default_factory=dict)
+    # (change of standard, fiscal year, on the new basis) of every stored figure behind this one; not printed
+    bases: frozenset[tuple[str, int, bool]] = frozenset()
 
     @property
     def mark(self) -> str:
@@ -188,6 +205,9 @@ def calc(name: str, fn: Callable[..., Decimal], *inputs: Val, flags: Iterable[st
         "notes": _union(*(v.notes for v in inputs), notes),
         "inputs": _union(*(v.inputs for v in inputs)),
     }
+    bases = frozenset().union(*(v.bases for v in inputs))
+    if reason := mixed(bases):  # never a mean, a growth or a ratio over figures of two standards
+        return Val(name, None, Status.MISSING, reason, shared["flags"], inputs=shared["inputs"])
     try:
         value = fn(*(v.value for v in inputs))
     except NotMeaningful as exc:
@@ -196,7 +216,7 @@ def calc(name: str, fn: Callable[..., Decimal], *inputs: Val, flags: Iterable[st
         # a float, an int or a NaN would print as a checked figure: a bug in the formula, not a gap
         raise TypeError(f"{name}: the formula must give a finite Decimal, not {value!r}")
     status = weakest(v.status for v in inputs) if inputs else Status.OFFICIAL
-    return Val(name, value, status, detail=dict(detail or {}), **shared)
+    return Val(name, value, status, detail=dict(detail or {}), bases=bases, **shared)
 
 
 class Grid:
@@ -238,12 +258,9 @@ class Grid:
         self.years: list[int] = sorted(covered)  # the years with a report
         self.first_year: int | None = self.years[0] if self.years else None
         self.events = [dict(e) for e in basis_events]
+        self._reports = dict(reports or {})  # report -> the year its fiscal year began (``breaks``)
         if self.years and kind is not None:  # ``conditions``: what of the company a change needs to move it
-            read: dict[int, set[int]] = {}  # ``reports``: filing -> the year of the report it is
-            for f in annual:
-                if f.value is not None and f.document in (reports or {}):
-                    read.setdefault(f.fiscal_year, set()).add(reports[f.document])
-            self.events += events_for(kind.kind, self.years[-1], conditions, read)
+            self.events += events_for(kind.kind, self.years[-1], conditions)
         self._ends: dict[int, str] = {}
         self._starts: dict[int, str] = {}
         for f in annual:  # a year displaced by a label collision has no figure, hence no date
@@ -274,7 +291,19 @@ class Grid:
         if found.reason == NO_FILING_FOR_YEAR and self.years and self.years[0] < year < self.years[-1]:
             # no report for a year between two that have one: a report is missing, not a short history
             return Val(found.name, None, found.status, FILING_MISSING)
-        return found
+        if found.value is None:
+            return found
+        bases = self.bases(line, year, fact.document)
+        if reason := mixed(bases):  # derived from figures of two reports on two standards
+            return missing(found.name, reason)
+        return replace(found, bases=bases)
+
+    def bases(self, line: str, year: int, document: str | None = None) -> frozenset[tuple[str, int, bool]]:
+        """On which side of each change of standard that moves ``line`` a figure read in ``document`` is. A
+        derived figure names several reports."""
+        begun = [self._reports.get(d) for d in (document or "").split(", ")]
+        return frozenset((e["id"], year, on_new_basis(e["standard"], year, of))
+                         for e in self.events if "standard" in e and line in e["lines"] for of in begun)
 
     def period_end(self, year: int) -> str | None:
         """The balance sheet date of a fiscal year, as the filer's own label gives it."""
@@ -348,16 +377,32 @@ class Grid:
             if (e["id"] == RESTATED_BASIS and start < e["first_fiscal_year"] <= end
                     and set(lines) & set(e["lines"])):
                 return f"{RESTATED_BASIS}:{e['first_fiscal_year']}"
-        if cuts := self._cuts(start, end, lines):
-            return f"accounting_break_{cuts[0]['id']}:{cuts[0]['first_fiscal_year']}"
+        for e, first in self._cuts(start, end, lines):
+            return f"accounting_break_{e['id']}:{first}"
         return None
 
-    def _cuts(self, start: int, end: int, lines: Sequence[str]) -> list[dict[str, Any]]:
-        """The events that leave the figures of ``start`` and ``end`` on two bases."""
+    def _cuts(self, start: int, end: int, lines: Sequence[str]) -> list[tuple[dict[str, Any], int]]:
+        """The events that leave the figures of ``start`` to ``end`` on two bases, each with the first year
+        that is all on the new one. A change of standard is asked of every stored figure of ``lines``; a name
+        no figure is stored under goes by the years."""
         touched = set(lines)
-        return [e for e in self.events
-                if e.get("cut") and start < e["first_fiscal_year"] <= end
-                and (touched & set(e["lines"]) or (e.get("every_total") and touched - PER_SHARE_LINES))]
+        out = []
+        for e in self.events:
+            if not e.get("cut"):
+                continue
+            if "standard" in e:
+                sides: set[tuple[str, int, bool]] = set()
+                for line in touched & set(e["lines"]):
+                    found = [(y, f) for y in range(start, end + 1)
+                             if (f := self._facts.get((line, y))) is not None and f.value is not None]
+                    for y, f in found or [(start, None), (end, None)]:
+                        sides |= {s for s in self.bases(line, y, f and f.document) if s[0] == e["id"]}
+                if reason := mixed(sides):
+                    out.append((e, int(reason.rpartition(":")[2])))
+            elif start < e["first_fiscal_year"] <= end and (
+                    touched & set(e["lines"]) or (e.get("every_total") and touched - PER_SHARE_LINES)):
+                out.append((e, e["first_fiscal_year"]))
+        return out
 
     def average(self, name: str, year: int, series: Callable[[int], Val],
                 lines: Sequence[str], *, across_perimeter: bool = False) -> Val:
@@ -367,14 +412,16 @@ class Grid:
         gap. ``across_perimeter`` keeps the mean over a change of perimeter, flagged: the return on equity of
         an insurer alone."""
         self._known(lines)
-        cuts = self._cuts(year - 1, year, lines)
-        if any(e["id"] != PERIMETER for e in cuts):
-            return missing(name, f"first_year_of_standard:{year}")
+        cuts = [e for e, _ in self._cuts(year - 1, year, lines)]
+        for e in cuts:
+            if e["id"] != PERIMETER:
+                return missing(name, f"first_year_of_standard:{year}:{e['id']}")
         reason = self.crossed(year - 1, year, lines)
         if reason and not (across_perimeter and reason.startswith(f"accounting_break_{PERIMETER}:")):
             return missing(name, reason)
         crossed = [e for e in self.events
-                   if e["first_fiscal_year"] == year and (set(lines) & set(e["lines"]) or e in cuts)]
+                   if "standard" not in e and e["first_fiscal_year"] == year
+                   and (set(lines) & set(e["lines"]) or e in cuts)]
         return calc(name, lambda a, b: (a + b) / 2, series(year - 1), series(year),
                     flags=[Flag.BASIS_BREAK] if crossed else (),
                     notes=[f"basis_break:{e['id']}@{year}" for e in crossed])
