@@ -551,11 +551,15 @@ def add_printed_measure(
     # what the measure is, and what it asks for
     if absent:  # an answer, not an effect: it is stored as the effect "absent", which counts as 0
         if not found.absent:
-            raise _usage(f"--absent is of {', '.join(m.id for m in catalogue().values() if m.absent)} only")
+            takes = ", ".join(m.id for m in catalogue().values() if m.absent)
+            raise _usage(f"--absent is of {takes} only" if takes
+                         else "no measure of the catalogue takes --absent")
         if effect not in (None, "absent"):
             raise _usage(f"--absent says there is none: it goes with no --effect {effect}")
         if negative:
             raise _usage("--absent says there is none: it goes with no --negative")
+        if currency is not None:
+            raise _usage("--absent says there is none: it goes with no --currency")
         effect = "absent"
     elif found.effect != (effect is not None) or effect not in (None, *EFFECTS):
         raise _usage(f"--effect {'|'.join(EFFECTS)} is compulsory for the measures that have one and for "
