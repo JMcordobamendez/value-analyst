@@ -19592,14 +19592,6 @@ note = "a heading with more than two accepted years takes its first two (a quart
 
 [[mutation]]
 task = "p6-7"
-file = "src/valor/pdf/checks.py"
-old = '''        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'''
-new = '''        return value.startswith(want)'''
-tests = ["tests/test_pdf_check0.py"]
-note = "a row whose label only starts with the cited label is taken for that label"
-
-[[mutation]]
-task = "p6-7"
 file = "src/valor/data/pdf_markers.toml"
 old = '''          "non-consolidated", "non consolidated", "not consolidated", "unconsolidated",
 '''
@@ -27083,14 +27075,6 @@ note = "the id of a page source has aliases"
 
 [[mutation]]
 task = "p8-11"
-file = "src/valor/auditcopy.py"
-old = '''            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key)'''
-new = '''            hashes[_count_name(entry, key)] = "0" * 64'''
-tests = ["tests/test_audit_copy.py"]
-note = "the copy does not hold the page of a share count or of an own cash"
-
-[[mutation]]
-task = "p8-11"
 file = "src/valor/interrogation.py"
 old = '"basis_reading": 1, "share_count": 2, "own_cash": 1,'
 new = '"basis_reading": 0, "share_count": 2, "own_cash": 1,'
@@ -27170,14 +27154,6 @@ old = '''f"{len(titles) - 1} «{titles[-1].capitalize()}»")'''
 new = '''"11 «Interrogatorio»")'''
 tests = ["tests/test_check_delivery.py"]
 note = "the order message names the old last section for every version"
-
-[[mutation]]
-task = "p8-12"
-file = "src/valor/cli.py"
-old = "    run = _known_template(load_run(run_path))\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run)"
-new = "    run = load_run(run_path)\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run)"
-tests = ["tests/test_template_version.py"]
-note = "check-delivery reads a run of an unknown version"
 
 [[mutation]]
 task = "p8-12"
@@ -31296,40 +31272,6 @@ new = '''    if not (has_value(low) or has_value(high)):
     years = year_ranges((low.get("detail")'''
 tests = ["tests/test_report_fcf.py"]
 note = "replaces the p9-13 row «a range with one end is written»: the test asserts the output, the old one died by a crash"
-
-[[mutation]]
-task = "p9-15"
-file = "src/valor/data/labels_pdf.toml"
-old = '''# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
-new = '''# (mutant) Inditex's «Provisions for impairment» read as an impairment
-[[label]]
-label = "Provisions for impairment"
-language = "en"
-line = "impairments"
-sign = 1
-statement = "cash_flow"
-company = "lei:549300TTCXZOGZM2EY83"
-
-# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
-tests = ["tests/test_pdf_labels.py"]
-note = "Inditex's «Provisions for impairment» is read as an impairment: the provisions of inventories and receivables would be added back (label table)"
-
-[[mutation]]
-task = "p9-15"
-file = "src/valor/data/labels_pdf.toml"
-old = '''# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
-new = '''# (mutant) Inditex's «Provisions for impairment» read as an impairment
-[[label]]
-label = "Provisions for impairment"
-language = "en"
-line = "impairments"
-sign = 1
-statement = "cash_flow"
-company = "lei:549300TTCXZOGZM2EY83"
-
-# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
-tests = ["tests/test_pdf_import_golden.py"]
-note = "Inditex's «Provisions for impairment» is read as an impairment: the line of 2018 is no longer not_read_in_pdf (golden)"
 
 [[mutation]]
 task = "p9-15"
@@ -39904,14 +39846,6 @@ note = "what was taken out is not said"
 [[mutation]]
 task = "reader-fix2"
 file = "src/valor/metrics/real_estate.py"
-old = "\"share\": str(taken / whole)}"
-new = "\"share\": str(whole / taken)}"
-tests = ["tests/test_price_discount.py"]
-note = "the share taken out is upside down"
-
-[[mutation]]
-task = "reader-fix2"
-file = "src/valor/metrics/real_estate.py"
 old = "elif not refused and recorded and _too_small(g, y, minorities):"
 new = "elif False:"
 tests = ["tests/test_price_discount.py"]
@@ -46308,14 +46242,6 @@ note = "a note is rendered with the figures of a company named a bank since"
 [[mutation]]
 task = "fin-4g"
 file = "src/valor/cli.py"
-old = "    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run)"
-new = "    result = check_delivery(note, text, run_path, run)"
-tests = ["tests/test_kind_delivery.py"]
-note = "check-delivery says nothing of a company named a bank since"
-
-[[mutation]]
-task = "fin-4g"
-file = "src/valor/cli.py"
 old = "    _named_since(args.db_path, run)\n    _checked(run_path, text)"
 new = "    _checked(run_path, text)"
 tests = ["tests/test_kind_delivery.py"]
@@ -48777,22 +48703,6 @@ note = "a sum of other cells checks the figure"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "if one_year and years_in(said) - {fiscal_year}:"
-new = "if False:"
-tests = ["tests/test_image_check.py"]
-note = "a column of another year is read"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
-old = "if CHANGE.search(heading) and not years_in(heading) - {fiscal_year}:"
-new = "if False:"
-tests = ["tests/test_image_check.py"]
-note = "a column of changes is read as a figure"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
 old = "if before is not None and abs(abs(value) * scale - abs(before)) <= slack:"
 new = "if False:"
 tests = ["tests/test_image_check.py"]
@@ -48873,14 +48783,6 @@ note = "an anchor outside the check ties the figure"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "enumerate([reading.rows[at].label, *_above(reading, at)]):"
-new = "enumerate([reading.rows[at].label]):"
-tests = ["tests/test_image_check.py"]
-note = "the year over a block of rows is not read"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
 old = "rows = [asked.cell[0], *_check_rows(asked), *(() if anchor is None else (anchor[0],))]"
 new = "rows = [asked.cell[0]]"
 tests = ["tests/test_image_check.py"]
@@ -48917,14 +48819,6 @@ old = "if \"?\" in said:"
 new = "if False:"
 tests = ["tests/test_image_check.py"]
 note = "an unread year is saved by the title"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
-old = "if MONTH_NUMBER.search(said):"
-new = "if False:"
-tests = ["tests/test_image_check.py"]
-note = "a heading such as Dec 24 is saved by the title"
 
 [[mutation]]
 task = "img-3"
@@ -48985,14 +48879,6 @@ note = "a title of two years dates the column of a row sum"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "or not years_in(total) and not title:"
-new = "or False:"
-tests = ["tests/test_image_check.py"]
-note = "a row sum with no year anywhere passes"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
 old = "            if check.kind != \"ratio\":\n                _run("
 new = "            if False:\n                _run("
 tests = ["tests/test_image_check.py"]
@@ -49009,14 +48895,6 @@ note = "no heading of a block is found"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "            if _dated(row.label):\n                break"
-new = "            break"
-tests = ["tests/test_image_check.py"]
-note = "a row of dashes hides the heading of the year"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
 old = "|opening|beginning|brought forward|b/f\""
 new = "|brought forward|b/f\""
 tests = ["tests/test_image_check.py"]
@@ -49025,26 +48903,10 @@ note = "an opening balance is the year"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "r\"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\\w*)\\b\""
-new = "r\")\\b\""
-tests = ["tests/test_image_check.py"]
-note = "an opening balance in other words is the year"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
 old = "if PREVIOUS.search(label):"
 new = "if False:"
 tests = ["tests/test_image_check.py"]
 note = "a row of the year before is read"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
-old = "forecasts=bool(n or years_in(label)))"
-new = "forecasts=True)"
-tests = ["tests/test_image_check.py"]
-note = "a row of estimated costs is taken for a forecast"
 
 [[mutation]]
 task = "img-3"
@@ -49065,34 +48927,10 @@ note = "the unit may be of another year"
 [[mutation]]
 task = "img-3"
 file = "src/valor/imagecheck.py"
-old = "[*SHORT_YEAR.findall(said), *DAY_MONTH_YEAR.findall(said)]"
-new = "SHORT_YEAR.findall(said)"
-tests = ["tests/test_image_check.py"]
-note = "31 Dec 24 is no year"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
-old = "| {int(y) if len(y) == 4 else 2000 + int(y) for _, y in MONTH_YEAR.findall(said)})"
-new = ")"
-tests = ["tests/test_image_check.py"]
-note = "12/24 is no year"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
 old = "found += [(None, int(month)) for month, _ in MONTH_YEAR.findall(said)]"
 new = "pass"
 tests = ["tests/test_image_check.py"]
 note = "a month with a year in figures passes"
-
-[[mutation]]
-task = "img-3"
-file = "src/valor/imagecheck.py"
-old = "if not (down and titled and not any(years_in(c) for c in reading.columns)):"
-new = "if not (down and titled):"
-tests = ["tests/test_image_check.py"]
-note = "the title dates a column beside a dated one"
 
 [[mutation]]
 task = "img-3"
@@ -49149,22 +48987,6 @@ old = "elif _covered(page, info):"
 new = "elif False:"
 tests = ["tests/test_image_table.py"]
 note = "a white box over a figure is cut with the table"
-
-[[mutation]]
-task = "img-1"
-file = "src/valor/imagetable.py"
-old = "path[\"seqno\"] > drawn and"
-new = ""
-tests = ["tests/test_image_table.py"]
-note = "the paper painted first hides the picture"
-
-[[mutation]]
-task = "img-1"
-file = "src/valor/imagetable.py"
-old = ">= OPAQUE and"
-new = ">= 0 and"
-tests = ["tests/test_image_table.py"]
-note = "a faint tint refuses a table"
 
 [[mutation]]
 task = "img-1"
@@ -49909,14 +49731,6 @@ old = "    if image[\"notes\"]:\n        said +="
 new = "    if False:\n        said +="
 tests = ["tests/test_report_image.py"]
 note = "the notes of the picture are not shown"
-
-[[mutation]]
-task = "img-6"
-file = "src/valor/report.py"
-old = "high=high + (\" %\" if fraction else \"\"))"
-new = "high=high)"
-tests = ["tests/test_report_image.py"]
-note = "the range of a yield has no unit"
 
 [[mutation]]
 task = "img-6"
@@ -55990,3 +55804,455 @@ old = '"gross_profit", "gross_profit_margin",'
 new = '"gross_profit",'
 tests = ["tests/test_insurer_rule.py"]
 note = "the margin of the last period under its own name"
+
+[[mutation]]
+task = "p8-11"
+file = "src/valor/auditcopy.py"
+old = '''            hashes[_count_name(entry, key)] = _copy_count_page(entry, texts, seen, key, tagged)'''
+new = '''            hashes[_count_name(entry, key)] = "0" * 64'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copy does not hold the page of a share count or of an own cash"
+
+[[mutation]]
+task = "p8-12"
+file = "src/valor/cli.py"
+old = "    run = _known_template(load_run(run_path))\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
+new = "    run = load_run(run_path)\n    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
+tests = ["tests/test_template_version.py"]
+note = "check-delivery reads a run of an unknown version"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
+new = '''# (mutant) Inditex's «Provisions for impairment» read as an impairment
+
+[[label]]
+label = "Provisions for impairment"
+language = "en"
+line = "impairments"
+sign = 1
+statement = "cash_flow"
+company = "lei:549300TTCXZOGZM2EY83"
+
+# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
+tests = ["tests/test_pdf_labels.py"]
+note = "Inditex's «Provisions for impairment» is read as an impairment: the provisions of inventories and receivables would be added back (label table)"
+
+[[mutation]]
+task = "p9-15"
+file = "src/valor/data/labels_pdf.toml"
+old = '''# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
+new = '''# (mutant) Inditex's «Provisions for impairment» read as an impairment
+
+[[label]]
+label = "Provisions for impairment"
+language = "en"
+line = "impairments"
+sign = 1
+statement = "cash_flow"
+company = "lei:549300TTCXZOGZM2EY83"
+
+# The cash-flow adjustment of the same result, printed negative: the line is the result above the'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "Inditex's «Provisions for impairment» is read as an impairment: the line of 2018 is no longer not_read_in_pdf (golden)"
+
+[[mutation]]
+task = "reader-fix2"
+file = "src/valor/metrics/real_estate.py"
+old = "\"share\": str(taken / whole),"
+new = "\"share\": str(whole / taken),"
+tests = ["tests/test_price_discount.py"]
+note = "the share taken out is upside down"
+
+[[mutation]]
+task = "fin-4g"
+file = "src/valor/cli.py"
+old = "    _named_since(args.db_path, run)\n    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
+new = "    result = check_delivery(note, text, run_path, run, _picture_tags(args.db_path, run))"
+tests = ["tests/test_kind_delivery.py"]
+note = "check-delivery says nothing of a company named a bank since"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if (years_in(said, fiscal_year) if one_year else short) - {fiscal_year}:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a column of another year is read"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if CHANGE.search(heading) and not years_in(heading, fiscal_year) - {fiscal_year}:"
+new = "if False:"
+tests = ["tests/test_image_check.py"]
+note = "a column of changes is read as a figure"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "enumerate([reading.rows[at].label, *_above(reading, at, fiscal_year)]):"
+new = "enumerate([reading.rows[at].label]):"
+tests = ["tests/test_image_check.py"]
+note = "the year over a block of rows is not read"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if doubtful or MONTH_NUMBER.search(said):"
+new = "if doubtful:"
+tests = ["tests/test_image_check.py"]
+note = "a heading such as Dec 24 is saved by the title"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "or not years_in(total, fiscal_year) and not title:"
+new = "or False:"
+tests = ["tests/test_image_check.py"]
+note = "a row sum with no year anywhere passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "            if _dated(row.label, fiscal_year):\n                break"
+new = "            break"
+tests = ["tests/test_image_check.py"]
+note = "a row of dashes hides the heading of the year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "r\"|start of (?:the )?(?:year|period)|apertura|saldo inicial|ouverture|anfang\\w*\""
+new = "r\"\""
+tests = ["tests/test_image_check.py"]
+note = "an opening balance in other words is the year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "_of_the_year(label, fiscal_year, close, \"row\", forecasts=dated)"
+new = "_of_the_year(label, fiscal_year, close, \"row\")"
+tests = ["tests/test_image_check.py"]
+note = "a row of estimated costs is taken for a forecast"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "years = {2000 + int(y) for y in SHORT_DATE.findall(rest)}"
+new = "years = set()"
+tests = ["tests/test_image_check.py"]
+note = "31 Dec 24 is no year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "| {int(y) if len(y) == 4 else 2000 + int(y) for _, y in MONTH_YEAR.findall(said)}\n"
+new = "\n"
+tests = ["tests/test_image_dates.py"]
+note = "12/24 is no year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if not (down and titled and not any(years_in(c, fiscal_year) for c in reading.columns)):"
+new = "if not (down and titled):"
+tests = ["tests/test_image_check.py"]
+note = "the title dates a column beside a dated one"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "path[\"seqno\"] > drawn\n               and"
+new = "True and"
+tests = ["tests/test_image_table.py"]
+note = "the paper painted first hides the picture"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "(path.get(\"fill_opacity\") or 0) >= OPAQUE"
+new = "(path.get(\"fill_opacity\") or 0) >= 0"
+tests = ["tests/test_image_table.py"]
+note = "a faint tint refuses a table"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "years |= {2000 + int(y) for y in SURE_YEAR.findall(rest)}"
+new = "pass"
+tests = ["tests/test_image_dates.py"]
+note = "FY-24, Dec24 and YE 24 are no years"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "years |= {2000 + int(y) for found in NEAR_YEAR.findall(rest) for y in found if y and near(y)}"
+new = "pass"
+tests = ["tests/test_image_dates.py"]
+note = "24A and XII/24 are no years"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "return fiscal_year is None or abs(2000 + int(digits) - fiscal_year) <= 10"
+new = "return True"
+tests = ["tests/test_image_dates.py"]
+note = "any number beside a month is a year, however far"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "years |= {2000 + int(one), 2000 + int(other)}"
+new = "pass"
+tests = ["tests/test_image_dates.py"]
+note = "24/25 is no year"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "if fiscal_year is not None and near(y) and 2000 + int(y) != fiscal_year]"
+new = "if False]"
+tests = ["tests/test_image_dates.py"]
+note = "a number that may be a year or a note passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "rest = LONG_DATE.sub(\" | \", said)"
+new = "rest = said"
+tests = ["tests/test_image_dates.py"]
+note = "the day and month of a whole date are read as years"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "rest = DAY_MONTH.sub(\" | \", SHORT_DATE.sub(\" | \", rest))"
+new = "rest = SHORT_DATE.sub(\" | \", rest)"
+tests = ["tests/test_image_dates.py"]
+note = "31/12 is read as two years"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "|{_MONTH}\\s*[-/. ]\\s*{_DAY})"
+new = ")"
+tests = ["tests/test_image_dates.py"]
+note = "a date written month first with spaces passes"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "found += [(int(day), int(month)) for day, month in DAY_MONTH.findall(undated)]"
+new = "pass"
+tests = ["tests/test_image_dates.py"]
+note = "30/06 with no year is the year that closes in December"
+
+[[mutation]]
+task = "img-3"
+file = "src/valor/imagecheck.py"
+old = "r\"|vorjahr\\w*|vorperiode\\w*|précédente?s?|antérieure?s?|balance forward\""
+new = "r\"|balance forward\""
+tests = ["tests/test_image_dates.py"]
+note = "the year before in German or French is the year"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "if path.get(\"color\") is None or width < WIDE or (path.get(\"stroke_opacity\") or 0) < OPAQUE:"
+new = "if True:"
+tests = ["tests/test_image_table.py"]
+note = "a white stroke over a figure is cut with the table"
+
+[[mutation]]
+task = "img-1"
+file = "src/valor/imagetable.py"
+old = "width < WIDE or"
+new = "width <= 0 or"
+tests = ["tests/test_image_table.py"]
+note = "a rule over a picture refuses it"
+
+[[mutation]]
+task = "img-6"
+file = "src/valor/report.py"
+old = "high=high + (\" %\" if fraction else SCALE_NAMES"
+new = "high=high + (\"\" if fraction else SCALE_NAMES"
+tests = ["tests/test_report_image.py"]
+note = "the range of a yield has no unit"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''r["png_sha256"] != image["png_sha256"] or imageread.reading_sha256(r["reading"]) != r["sha256"]'''
+new = '''r["png_sha256"] != image["png_sha256"]'''
+tests = ["tests/test_image_recheck.py"]
+note = "a changed return goes unseen"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = "if not pdf.is_file() or printed.sha256_file(pdf) != entry[\"pdf_sha256\"]:"
+new = "if not pdf.is_file():"
+tests = ["tests/test_image_recheck.py"]
+note = "a changed PDF goes unseen"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/delivery.py"
+old = "for code, message in recheck(entry, tagged):"
+new = "for code, message in []:"
+tests = ["tests/test_image_recheck.py"]
+note = "check-delivery does not look again"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/delivery.py"
+old = "if tagged is None and entry[\"image\"][\"anchor\"] is not None:"
+new = "if False:"
+tests = ["tests/test_image_recheck.py"]
+note = "an anchor nobody looked at is delivered"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/auditcopy.py"
+old = "        text += _copy_picture(entry, folder, name, label, tagged)"
+new = "        pass"
+tests = ["tests/test_image_recheck.py"]
+note = "the auditors get no picture"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/auditcopy.py"
+old = "|| id || '.png') WHERE image IS NOT NULL"
+new = "|| id || '.png') WHERE 0"
+tests = ["tests/test_image_recheck.py"]
+note = "the copied database keeps the path of this machine"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/cli.py"
+old = "any(e.get(\"image\") for e in entries)"
+new = "any(e.get(\"none\") for e in entries)"
+tests = ["tests/test_image_recheck.py"]
+note = "--store is never compared"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''r["png_sha256"] != image["png_sha256"] or imageread'''
+new = '''False or imageread'''
+tests = ["tests/test_image_recheck.py"]
+note = "a return of another picture is taken"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''changed = sorted(r["model"] for r in image["readings"]) != sorted(MODELS) or any('''
+new = '''changed = any('''
+tests = ["tests/test_image_recheck.py"]
+note = "one reader twice passes for two"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/cli.py"
+old = "_picture_tags(args.db_path, run))"
+new = "None)"
+tests = ["tests/test_image_recheck.py"]
+note = "check-delivery does not open the accounts of today"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/cli.py"
+old = " or not Path(store).exists():"
+new = ":"
+tests = ["tests/test_image_recheck.py"]
+note = "a database that is not there is opened"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/cli.py"
+old = '''None, None, chart, mapping, load_ifrs(chart)[1]), company)'''
+new = '''None, None, None, mapping, load_ifrs(chart)[1]), company)'''
+tests = ["tests/test_image_recheck.py"]
+note = "the accounts of a company with unread PDF rows are read with no chart"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/cli.py"
+old = '''            run = {}  # the copy says it, after what it says first'''
+new = '''            raise'''
+tests = ["tests/test_image_recheck.py"]
+note = "--store changes which error a broken run gives first"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''if other := [key for key, value in said.items() if image[key] != value]:'''
+new = '''if other := []:'''
+tests = ["tests/test_image_recheck.py"]
+note = "a check edited by hand in the record goes unseen"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = "except printed.PrintedMeasureError as exc:\n        failed("
+new = "except KeyError as exc:\n        failed("
+tests = ["tests/test_image_recheck.py"]
+note = "a typed figure edited by hand is a crash, not a finding"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/auditcopy.py"
+old = '''there = str(folder / "sources" / f"{name}.png") if name in hashes else None'''
+new = '''there = image["path"]'''
+tests = ["tests/test_image_recheck.py"]
+note = "the copied run keeps the picture's path of this machine"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''"heading_differs": imageread.compare(one, two, imagecheck.cells_of(want))}'''
+new = '''"heading_differs": image["heading_differs"]}'''
+tests = ["tests/test_image_recheck.py"]
+note = "the words one reader alone gave the title are not checked again"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''if anchor is not None and verdict.anchor_value != Decimal(anchor["value"]):'''
+new = '''if False:'''
+tests = ["tests/test_image_recheck.py"]
+note = "a restatement within the rounding passes, and the next report drops the figure"
+
+[[mutation]]
+task = "img-7"
+file = "src/valor/imagemeasure.py"
+old = '''said = {"equations": list(verdict.equations), '''
+new = '''said = {"equations": image["equations"], '''
+tests = ["tests/test_image_recheck.py"]
+note = "a footnote edited by hand is delivered"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/imagemeasure.py"
+old = "if fresh or target.read_bytes() != taken.png:"
+new = "if fresh:"
+tests = ["tests/test_image_measure.py"]
+note = "an altered picture stays in the data folder"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/metrics/real_estate.py"
+old = "**({\"image\": True} if recorded.get(\"image\") else {})}"
+new = "}"
+tests = ["tests/test_report_image.py"]
+note = "what is taken out of the property is not said to be read in a picture"
+
+[[mutation]]
+task = "img-4"
+file = "src/valor/report.py"
+old = "else SCALE_NAMES.get(image.get(\"scale\"), \"\")))"
+new = "else \"\"))"
+tests = ["tests/test_report_image.py"]
+note = "the range of a footnote has no scale"

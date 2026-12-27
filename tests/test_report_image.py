@@ -11,6 +11,7 @@ import pytest
 from image_support import DEFINITION, Sheet, Table, image_pdf, reader
 from test_report_real_estate import INSUR_LEI, block, done, insur_store, report_run, run
 
+from valor.imagemeasure import recheck
 from valor.report import image_note
 
 BALANCE = Table(
@@ -101,6 +102,10 @@ def test_the_tables_say_the_figure_was_read_in_a_picture(recorded):
     discount = block(made["tables"], "price_discount")
     assert MINORITY_SAID in discount and YIELD_SAID in discount
     assert "JI" in discount  # what is computed from it carries the mark too
+    taken = next(line for line in discount.splitlines() if "se han quitado" in line)
+    assert "se han quitado 2,0 millones de EUR (" in taken
+    assert " %) (leído en una imagen), la parte de los socios minoritarios" in taken
+    assert "La cuenta admite de 1.998 a 2.002 miles" in printed  # the value beside it is in millions
     assert "I" in {item["mark"] for item in made["legend"]}
 
 
@@ -131,3 +136,16 @@ def test_a_run_of_the_text_alone_says_nothing_of_pictures(recorded, tmp_path):
         assert db.execute("UPDATE printed_measure SET image = NULL").rowcount >= 2
     made = json.dumps(report_run(root)["tables"], ensure_ascii=False)
     assert "en una imagen" not in made and "½JI" not in made
+
+
+@pytest.mark.parametrize("scale, said", [("units", ""), ("thousands", " miles"), ("millions", " millones"),
+                                         ("billions", " miles de millones")])
+def test_the_footnote_of_an_amount_says_the_scale_of_its_range(scale, said):
+    amount = {**entry(scale=scale, range=["1998", "2002"], anchor={"line": "cash"}),
+              "measure": "minority_property"}
+    assert image_note(amount).endswith(f"La cuenta admite de 1.998 a 2.002{said}")
+
+
+def test_the_entries_of_the_run_still_hold(recorded):
+    entries = [e for e in report_run(recorded)["judgements"]["printed_measures"] if e.get("image")]
+    assert [recheck(e) for e in entries] == [[], []]  # what check-delivery reads

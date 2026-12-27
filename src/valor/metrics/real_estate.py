@@ -406,7 +406,8 @@ def price_discount(g: Grid, y: int, m: mk.Market) -> dict[str, Any] | None:
     if not refused and recorded:
         taken, whole = _measure(g, "minority_property", y).value, _investment_property(g, y).value
         if whole and taken is not None:  # a broken anchor takes the figure away, not the table
-            found_block["minorities_removed"] = {"amount": str(taken), "share": str(taken / whole)}
+            found_block["minorities_removed"] = {"amount": str(taken), "share": str(taken / whole),
+                                                  **({"image": True} if recorded.get("image") else {})}
     if not refused and not recorded and (minorities is None or minorities[0]):
         # computed with their property inside: the table says so, with what is known of them
         others, equity = minorities or (None, None)
