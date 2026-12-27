@@ -103,7 +103,8 @@ How it is held:
     date and currency. `--name` is its name.
   - One of `--group-goodwill <N>`, the goodwill the group carries for it (note of goodwill), or
     `--created-by-group "<passage>" --created-by-group-page <N>`, only with a passage that says the group
-    founded it. Never both, never by guess. With neither, the table has no sum.
+    founded it. Never both, never by guess. With neither, the book value of the part is not known, and
+    the table gives no book value of the rest and no discount.
   - A subsidiary of a subsidiary: record only the upper one. With both, its assets are taken off twice.
 - `--held associate`, `--held financial` or `--held property`: `--carrying <N>`, what the balance sheet has
   for it. `--less <N>` takes a printed amount off that.
@@ -155,8 +156,10 @@ To undo a part: `valor group-part <company> remove <id>`. The `id` is in the ans
 
 The table takes off the net debt of the company and of its consolidated subsidiaries. If it says that the
 debt or the leases of one of them are not tagged, record `total_debt` or `total_leases` of that company for
-`<Y>` with `valor printed-measure`, as `references/printed-measures.md` says. Never record `total_leases`
-where the accounts tag the lease lines. Any other gap of the table is «no lo sé»: leave it.
+`<Y>` with `valor printed-measure`, as `references/printed-measures.md` says. A gap that says «en la filial»
+is of that subsidiary, any other of the company. That command types its figures with no mark of thousands
+(`2646812`), unlike `valor group-part`. Never record `total_leases` where the accounts tag the lease lines.
+Any other gap of the table is «no lo sé»: leave it.
 
 ## 8. The note
 
@@ -170,10 +173,20 @@ pays for the rest of the group, in times its profit, which parts carry it and on
 closing lines of the table leave out. Cite `{{valor:parts.paid_rest}}`, `{{valor:parts.book_rest}}` and, when
 the table prints the times, `{{valor:parts.times}}`. When it prints a discount instead, cite
 `{{valor:parts.sum}}` and `{{valor:parts.discount}}`. The sum and the discount can be cited only when the
-table prints the discount; the times, only when it does not.
+table prints the discount; the times, only when it does not. Each value is printed with its unit («M EUR»,
+«10,0x»): write no «millones» and no «veces» after it.
 
 No value per share, no total in words, no discount that the table does not print, no middle figure
 (`references/writing.md`).
 
 Mark the paragraph `[juicio: partes.valoracion=<favorable|desfavorable|mixta|no_lo_se>; fuentes: <ids>]`.
+
+The note also needs the judgement on lenders, and the template has no hole for it. Write it once, in the
+paragraph that discusses leverage and EV:
+`[juicio: limite.financiera_cautiva=<material|no_material|no_lo_se>; fuentes: <ids>]`. With no marker,
+`valor check-note` passes and `valor check-delivery` refuses the note at the end.
+
+The `<ids>` are ids of the table of sources. A PDF marked «texto no guardado» there is not a source: store
+the page or document you rely on as `references/research.md` says.
+
 The interrogation asks three more questions about the parts (`references/interrogation.md`).
