@@ -15,6 +15,7 @@ from valor.cover import cover_count, last_annual_report, xbrl_lag
 from valor.debtsigns import mark_debt_signs
 from valor.derive import derive
 from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
+from valor.esef.scope import insurance_tags
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.interim import InterimFault
@@ -23,7 +24,7 @@ from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import active_concepts, override_effects, overrides_for
 from valor.periods import YearLabels, build_year_labels
 from valor.redact import redact
-from valor.sec.client import SecClient, Submissions, document_url, is_financial_sic
+from valor.sec.client import ANNUAL_FORMS, SecClient, Submissions, document_url, is_financial_sic
 from valor.sec.facts import RawFact
 from valor.sec.instance import UnreadFact, UnscannableDocument, scan_inline
 from valor.store import Company, Store
@@ -326,6 +327,11 @@ def _store_run(
             "basis_events": detect_basis_events(raw_all, result.labels, facts, standard),
             "possible_adjustments": possible_adjustments(raw_all, chart, mapping, result.labels),
             "basis_coverage": basis_coverage(facts, standard), "xbrl_lag": xbrl_lag(sub.filings, raw),
+            # IFRS alone, for the changes of standard (``breaks``): which report each filing is, an amendment
+            # as the report it amends, and the insurance liabilities, kept when there are none
+            **({"filings": {f.accession: f.report_date.isoformat() for f in sub.filings
+                            if f.report_date is not None and f.form.removesuffix("/A") in ANNUAL_FORMS},
+                "insurance_tags": insurance_tags(raw_all)} if standard == "ifrs-full" else {}),
         }))
     store.replace_facts(company_id, Source.SEC_XBRL, [*facts, *interim_facts])
     store.replace_gaps(company_id, gaps)

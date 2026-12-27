@@ -2,17 +2,22 @@
 insurers, F): no mean, growth or percentile is computed across one.
 
 A change of the accounts cuts the lines it moves. A ``perimeter`` event (a merger, a purchase, a sale: a
-reading a person records) cuts every total and no figure per share. A general or a property company has none
+reading a person records) cuts every total and no figure per share, on both sides of its year: a merger of
+July leaves in its year five months of the other company, comparable with neither the year before nor the
+year after. A general or a property company has none
 here: its changes are those of ``basis`` and ``readings``, which flag and do not cut.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any
 
-from valor.kinds import BANK, INSURER
+from valor.kinds import BANK, DEVELOPER, GENERAL, INSURER, PROPERTY_OWNER
+from valor.model import Fact
 
 PERIMETER = "perimeter"
 # what a merger or a sale does not cut: a figure per share, and a number of shares
@@ -29,10 +34,24 @@ class Break:
     lines: tuple[str, ...]
     condition: str | None = None  # a fact about the company without which it does not move
 
+    @property
+    def restates(self) -> bool:
+        """The first report on it prints an earlier year again on the new basis."""
+        return self.first_fiscal_year < self.adopted_year
+
 
 # what rests on the equity: the formulas of ``metrics/equity.py`` and the figures per share
 _ON_EQUITY = ("owners_equity", "tangible_equity", "tbv_per_share", "book_per_share", "price_tbv")
 _ON_PROFIT = ("owners_profit", "owners_profit_after_coupon", "per", "payout", "eps_basic")
+# IFRS 17 measures again what is owed to the insured, so the profit and every part of the equity with it
+_MINORITIES = ("minorities_bs", "minorities_pl")
+# the totals of the balance sheet and the result they are set against, which the insurance contracts move
+_TOTALS = ("total_assets", "total_liabilities", "ebit", "pretax_profit", "income_tax")
+INSIDE = "insurer_inside"  # the condition of a company that is no insurer and holds one
+INSURANCE_RECORD = "insurance_liabilities"  # the printed measure that shows one
+# A company has an insurer inside when its insurance liabilities are over this share of its total assets, the
+# limit of the design of banks. The one number for the engine and for ``check-note``.
+INSURER_INSIDE_SHARE = Decimal("0.03")
 
 _IFRS17_INSURER = (
     "insurance_revenue", "insurance_service_expenses", "insurance_service_result", "reinsurance_result",
@@ -41,14 +60,19 @@ _IFRS17_INSURER = (
     "net_profit", "net_profit_attrib", "eps_diluted", "equity_attrib", "total_equity", "roe", "float_cost",
     "investment_yield", "insurance_finance_result", "reinsurance_expense", "combined_ratio_base",
     "non_attributable_expenses", "paa_liabilities", "risk_adjustment_confidence",
-    "risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT)
+    "risk_adjustment_service_change", "valuation_adjustments", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES,
+    *_TOTALS)
+
+# what it moves in a company with an insurer inside, a bank or any other
+_IFRS17_INSIDE = ("revenue", "gross_income", "operating_costs", "efficiency", "equity_attrib", "total_equity",
+                  "net_profit", "net_profit_attrib", "eps_diluted", *_ON_EQUITY, *_ON_PROFIT, *_MINORITIES,
+                  *_TOTALS)
 
 BREAKS: dict[str, tuple[Break, ...]] = {
     BANK: (
         Break("ifrs9", 2018, 2018, ("loan_impairment", "credit_provisions", "bad_loans", "bad_loan_ratio",
                                     "coverage_printed", "cost_of_risk")),
-        Break("ifrs17", 2022, 2023, ("gross_income", "operating_costs", "efficiency", "equity_attrib",
-                                     "total_equity", *_ON_EQUITY), condition="insurer_inside"),
+        Break("ifrs17", 2022, 2023, _IFRS17_INSIDE, condition=INSIDE),
         Break("crr3", 2025, 2025, ("risk_weighted_assets", "cet1_ratio_printed", "cet1_ratio", "rwa_density",
                                    "cet1_headroom")),
         Break("ifrs18", 2026, 2027, ("net_interest_income", "gross_income", "operating_costs",
@@ -60,6 +84,8 @@ BREAKS: dict[str, tuple[Break, ...]] = {
         Break("solvency2_review", 2027, 2027, ("solvency_ratio", "solvency_ratio_unadjusted",
                                                "solvency_requirement", "own_funds")),
     ),
+    **{kind: (Break("ifrs17", 2022, 2023, _IFRS17_INSIDE, condition=INSIDE),)
+       for kind in (GENERAL, PROPERTY_OWNER, DEVELOPER)},
 }
 # Names above that are neither a chart line nor a printed measure: the name of a metric, or a figure that the
 # plan of a kind adds (that plan takes it out of here when it enters the chart or the catalogue).
@@ -74,24 +100,113 @@ NAMED = PER_SHARE_LINES | {line for table in BREAKS.values() for b in table for 
 
 
 def report_years(detail: Mapping[str, Any] | None) -> dict[str, int]:
-    """Filing -> the fiscal year of the report it is, from the detail of a company."""
-    reports = ((detail or {}).get("esef") or {}).get("reports") or {}
-    return {entry["filing"]: int(year) for year, entry in reports.items()}
+    """Report -> the year in which the fiscal year it reports on began: its standard is the one in force
+    then. An ESEF filing and one of the SEC by its closing day; a PDF report, by the last year it gives
+    figures of; the document of a recorded figure, by what ``record_reports`` found."""
+    out: dict[str, int] = {}
+    for filing, end in ((detail or {}).get("filings") or {}).items():
+        out[filing] = began(end)
+    for year, entry in (((detail or {}).get("esef") or {}).get("reports") or {}).items():
+        end = entry.get("period_end")
+        if end is None:
+            out[entry["filing"]] = int(year)
+        else:
+            out[entry["filing"]] = began(end)
+    for year, entry in (((detail or {}).get("pdf") or {}).get("years") or {}).items():
+        for report in entry.get("reports", ()):
+            out[report] = max(out.get(report, 0), int(year))
+    for report, begun in ((detail or {}).get("record_reports") or {}).items():
+        out.setdefault(report, begun)
+    return out
 
 
-def _first_new(b: Break, read: Mapping[int, Collection[int]]) -> int:
-    """The first year whose stored figure is on the new basis: ``first_fiscal_year``, unless its figures
-    come only from reports written before the adoption (the report that restates it is not stored)."""
-    year = b.first_fiscal_year
-    while year in read and max(read[year]) < b.adopted_year:
-        year += 1
-    return year
+def began(end: str) -> int:
+    """The year in which the fiscal year that closed on ``end`` began, twelve months before."""
+    return (date.fromisoformat(end) + timedelta(days=1)).year - 1
 
 
-def events_for(kind: str, latest_year: int, conditions: Collection[str] = (),
-               read: Mapping[int, Collection[int]] | None = None) -> list[dict[str, Any]]:
+# an annual report is out within six months of its close, and a report on the next half year cannot be
+_ANNUAL_REPORT_DAYS = 183
+
+
+def published_years(published: Mapping[str, str | None], closes: Collection[str]) -> dict[str, int]:
+    """Document -> the year its report began in, where its publication date says it is an annual report: that
+    of the last close before it, no more than six months before. ``closes``: the closing days of the stored
+    years."""
+    out = {}
+    for document, day in published.items():
+        before = [end for end in closes if day and end < day]
+        if before and (date.fromisoformat(day) - date.fromisoformat(max(before))).days <= _ANNUAL_REPORT_DAYS:
+            out[document] = began(max(before))
+    return out
+
+
+# the first fiscal year whose balances IFRS 17 opens with: an insurer gone before it cuts nothing
+_FIRST_YEAR_COUNTED = 2021
+
+
+def conditions(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> frozenset[str]:
+    """What of a company its changes of standard need: whether at some closing its insurance liabilities,
+    tagged (``insurance_tags``) or recorded, are over ``INSURER_INSIDE_SHARE`` of its total assets.
+    Liabilities with no total assets to set them against count as over. The closings are those of the years
+    begun from 2021: the last one before the comparative year of IFRS 17 and those after."""
+    facts = list(facts)
+    assets = {str(f.fiscal_year): f.value for f in facts
+              if f.line_item == "total_assets" and f.value is not None}
+    closes = {str(f.fiscal_year): f.period_end for f in facts}
+    found = [(tag["liabilities"], tag.get("assets"))
+             for end, tag in ((detail or {}).get("insurance_tags") or {}).items()
+             if began(end) >= _FIRST_YEAR_COUNTED]
+    for year, entries in ((detail or {}).get("printed_measures") or {}).items():
+        begun = began(closes[year]) if year in closes else int(year)
+        entry = entries.get(INSURANCE_RECORD)
+        if begun >= _FIRST_YEAR_COUNTED and entry and entry.get("effect") != "absent":
+            found.append((entry.get("value"), assets.get(year)))
+    for liabilities, total in found:
+        held = Decimal(liabilities or 0)
+        if held > 0 and (total is None or held > Decimal(total) * INSURER_INSIDE_SHARE):
+            return frozenset([INSIDE])
+    return frozenset()
+
+
+def cut_by_kind(kind: str) -> bool:
+    """IFRS 17 cuts a company of ``kind`` whatever it holds: no figure of insurance changes that."""
+    return any(b.id == "ifrs17" and b.condition is None for b in BREAKS.get(kind, ()))
+
+
+def grid_inputs(detail: Mapping[str, Any] | None, facts: Iterable[Fact]) -> dict[str, Any]:
+    """What a ``Grid`` of an annual analysis is given of the company for its changes of standard."""
+    return {"reports": report_years(detail), "conditions": conditions(detail, facts)}
+
+
+def on_new_basis(b: Break, fiscal_year: int, begun: int | None, reaches: int | None = None,
+                 opened: int | None = None) -> bool | None:
+    """Is a figure of ``fiscal_year`` on the standard of ``b``, read in a report whose year began in
+    ``begun``? A report on the new standard prints its earlier years restated on it. A change that restates no
+    earlier year goes by the year of the figure. Of a report nobody knows (``begun`` is ``None``),
+    ``reaches`` is the year in which the last one it gives figures of began, and ``opened`` that of the
+    figure (by default its label, as in a calendar year); ``None`` when the figure may be on either."""
+    if not b.restates:
+        return fiscal_year >= b.first_fiscal_year
+    if begun is not None:
+        return begun >= b.adopted_year
+    opened = fiscal_year if opened is None else opened
+    if max(opened if reaches is None else reaches, opened) >= b.adopted_year:
+        return True
+    return False if opened < b.first_fiscal_year - 1 else None
+
+
+def events_for(kind: str, latest_year: int, conditions: Collection[str] = ()) -> list[dict[str, Any]]:
     """The changes of ``kind`` as basis events that cut, once a stored year is reported on the new basis.
-    ``read``: fiscal year -> the years of the reports its figures come from, where that is known."""
-    return [{"id": b.id, "first_fiscal_year": _first_new(b, read or {}), "lines": list(b.lines), "cut": True}
+    Where each stored figure falls is asked of the figure (``on_new_basis``), not of its year."""
+    return [{"id": b.id, "first_fiscal_year": b.first_fiscal_year, "lines": list(b.lines), "cut": True,
+             "standard": b}
             for b in BREAKS.get(kind, ())
             if latest_year >= b.adopted_year and (b.condition is None or b.condition in conditions)]
+
+
+def between(event: Mapping[str, Any], start: int, end: int) -> bool:
+    """Does the change leave the figures of two years on two bases? One of the accounts, when it falls after
+    ``start`` and not after ``end``; one of the perimeter, also when its own year is ``start``."""
+    first = event["first_fiscal_year"]
+    return start < first <= end or (event["id"] == PERIMETER and start == first < end)

@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
-from valor.kinds import SPECS, pending
+from valor.breaks import BREAKS
+from valor.kinds import BANK, INSURER, KIND_CHECKS, SPECS, pending
 from valor.labels import labels_es, measure_labels_es
 from valor.marks import NO_VALUE
 
@@ -430,7 +431,10 @@ FAMILIES: tuple[Family, ...] = (
     _gap("dividends_paid_not_answered", "faltan los dividendos pagados a los accionistas en el año",
          "faltan los dividendos pagados"),
     _gap("minorities_not_tagged", "el patrimonio total y el de los accionistas no coinciden y los socios "
-         "minoritarios no están etiquetados: no se toman como cero", "los minoritarios no están etiquetados"),
+         "minoritarios no están etiquetados: no se toman como cero. Si otra partida del informe recoge la "
+         "diferencia, se puede clasificar a mano como minoritarios",
+         "los minoritarios no están etiquetados: se puede clasificar a mano como minoritarios la partida que "
+         "recoja la diferencia, si el informe la etiqueta"),
     _gap("intangibles_not_read",
          "no se ha leído ni el fondo de comercio ni el resto del intangible: no se toman como cero",
          "no se ha leído el intangible"),
@@ -477,6 +481,11 @@ FAMILIES: tuple[Family, ...] = (
          "como liquidez, y se restaría dos veces"),
     _gap("part_of_subsidiary:", "falta una cifra de la deuda neta de una filial",
          "falta una cifra de una filial"),
+    _gap("part_of_financial", "una filial es un banco o una aseguradora y sus cuentas no dan ninguna cifra "
+         "a su matriz: esa parte se anota a mano, por su valor de mercado, su tasación o sus libros",
+         "sus cuentas no dan cifras a la matriz por ser banco o aseguradora"),
+    _gap("parts_of_financial_company", "la sociedad es un banco o una aseguradora: no se calcula la suma de "
+         "sus partes", "es un banco o una aseguradora"),
     _gap("part_goodwill_not_known", "no se sabe cuánto fondo de comercio de la filial lleva el grupo",
          "falta el fondo de comercio del grupo"),
     _gap("part_equity_not_tagged", "el patrimonio de los propietarios no está etiquetado y el total puede "
@@ -531,6 +540,8 @@ FAMILIES: tuple[Family, ...] = (
          "falta en el almacén la fuente de contraste de la empresa: hay que descargar la empresa otra vez"),
     _gap("not_fetched", "no se ha descargado todavía"),
     _gap("no_data", "no tiene cifras anuales guardadas"),
+    _gap("bank_check_pending", "es candidata a banco: todavía no se calculan sus cifras"),
+    _gap("insurer_check_pending", "es candidata a aseguradora: todavía no se calculan sus cifras"),
     # ---- the criteria of Graham (``metrics/graham.py``: the ``why`` of a criterion; ``explain_graham``
     # reads each part with its own words, these are the sentences of the ``unknowns`` row)
     _gap("fails:", "el criterio no se cumple"),
@@ -818,20 +829,30 @@ KIND_UNCHECKED = ("No se ha podido comprobar si la empresa es sobre todo partici
 # a candidate bank or insurer, named by a person: no figure until everything is answered
 KIND_CANDIDATE_FINANCIAL = ("Queda como candidata a {name}: hasta responder lo que falta no hay ninguna "
                             "cifra, tabla ni informe.")
-
-
-CHECK_NOT_BUILT = "la comprobación de esta clase de empresa, que todavía no está en el programa"
 KIND_PENDING = ("Candidata a {name}: no se calcula ninguna cifra hasta responder lo que falta: "
                 "{missing}.")
+# while the program has no check for the kind (``kinds.KIND_CHECKS``) there is nothing to answer
+KIND_CANDIDATE_NOT_YET = ("Queda como candidata a {name}: esta versión todavía no analiza {plural}, así que "
+                          "no hay ninguna cifra, tabla ni informe.")
+KIND_PENDING_NOT_YET = ("Candidata a {name}: esta versión todavía no analiza {plural}, así que no se calcula "
+                        "ninguna cifra.")
+KIND_UNDO = " Si no es {one}, vuelve a descargarla indicando qué clase de empresa es."
+ONE_OF_ES = {BANK: "un banco", INSURER: "una aseguradora"}
 
 
-def kind_pending_sentence(kind: str, missing: Sequence[str]) -> str:
-    return KIND_PENDING.format(name=KIND_NAMES_ES[kind], missing="; ".join(missing))
+def _financial_sentence(kind: str, checked: str, not_yet: str, missing: Sequence[str] = ()) -> str:
+    said = checked if kind in KIND_CHECKS else not_yet
+    return (said.format(name=KIND_NAMES_ES[kind], plural=SPECS[kind].plural_es, missing="; ".join(missing))
+            + KIND_UNDO.format(one=ONE_OF_ES[kind]))
+
+
+def kind_pending_sentence(kind: str, missing: Sequence[str] = ()) -> str:
+    return _financial_sentence(kind, KIND_PENDING, KIND_PENDING_NOT_YET, missing)
 
 
 def kind_candidate_sentence(evidence: Mapping[str, Any], candidate: Mapping[str, Any] | None = None) -> str:
     if found := pending(candidate):
-        return KIND_CANDIDATE_FINANCIAL.format(name=KIND_NAMES_ES[found])
+        return _financial_sentence(found, KIND_CANDIDATE_FINANCIAL, KIND_CANDIDATE_NOT_YET)
     if "stakes" in evidence:
         out = KIND_CANDIDATE_HOLDING.format(stakes=percent_of_share(evidence["stakes"]))
     else:
@@ -863,6 +884,15 @@ _HISTORY = (
     (re.compile(r"^\w+_window(\d+)$"), "la ventana pide {0} años y la historia guardada es más corta"),
 )
 _NON_CONTIGUOUS = re.compile(r"^non_contiguous_years:[^(]*\(([\d, ]*)\)$")
+# the changes of ``valor.breaks``, as a footnote names them; a perimeter keeps its family sentence
+STANDARDS = {
+    "ifrs9": "NIIF 9, en el deterioro de los préstamos",
+    "ifrs17": "NIIF 17, que sustituye a la NIIF 4 en los contratos de seguro y reexpresa el año anterior",
+    "crr3": "las nuevas reglas de capital, en los activos ponderados por riesgo",
+    "ifrs18": "NIIF 18, en la presentación de la cuenta de resultados",
+    "solvency2_review": "la revisión de Solvencia II"}
+_BREAK = re.compile(r"^accounting_break_(\w+):(\d{4})$")
+_NO_OPENING = re.compile(r"^first_year_of_standard:(\d{4}):(\w+)$")  # the mean of two closing balances
 _DENOMINATOR = re.compile(r"^denominator<=0:(\w+)$")
 _COMPONENT_UNUSABLE = re.compile(r"^component_unusable:(\w+)$")
 _FILING_MISSING = re.compile(r"^filing_missing:[^@]+@(\d{4})$")
@@ -876,6 +906,22 @@ UNPRINTED_LINES = {"wc_change_tagged": "la cifra con la que se comprueba la vari
 
 def _lines(raw: str) -> str:
     return " y ".join(UNPRINTED_LINES.get(part) or f"«{name_es(part)}»" for part in raw.split("+"))
+
+
+def _standard_change(code: str) -> str | None:
+    """One sentence for each change of standard, with the year it was adopted, whatever the figure and the
+    year of the cell: one footnote in a table. ``None`` for any other code."""
+    if found := _BREAK.match(code):
+        break_id = found[1]
+    elif found := _NO_OPENING.match(code):
+        break_id = found[2]
+    else:
+        return None
+    if break_id not in STANDARDS:  # a change of perimeter keeps its family sentence
+        return None
+    year = next(b.adopted_year for table in BREAKS.values() for b in table if b.id == break_id)
+    return (f"en {year} cambia la norma contable ({STANDARDS[break_id]}): no se comparan ni se mezclan "
+            "cifras de la norma anterior y de la nueva")
 
 
 def cell_text(code: str, *, nested: bool = False, dated: bool = False,
@@ -894,6 +940,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         if kind == "input_not_meaningful":  # the inside already says it is not meaningful
             text, inner_years = cell_text(inner or "", nested=True, dated=dated or bool(years))
             return text + (" en {years}" if years else ""), years or inner_years
+        if inner and _standard_change(inner):  # the figure is there: the change is why it is not used
+            return _standard_change(inner), ()
         head = "falta " + _lines(names) + (" del balance intermedio" if interim else "")
         if not inner:
             return head + (" de {years}" if years else ""), years
@@ -901,6 +949,8 @@ def cell_text(code: str, *, nested: bool = False, dated: bool = False,
         years = years or (() if dated else inner_years)  # the outer line says the year, else the inside's
         text, _ = cell_text(inner, nested=True, dated=dated or bool(years))
         return f"{head}{' de {years}' if years else ''}: {text}", years
+    if said := _standard_change(code):
+        return said, ()
     if code.startswith("part_of_subsidiary:"):  # the gap of the net debt of a subsidiary (metrics/parts.py)
         inner, _, name = code.partition(":")[2].partition("||")
         text, years = cell_text(inner, nested=True, dated=dated)

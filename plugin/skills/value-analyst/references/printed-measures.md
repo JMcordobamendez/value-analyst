@@ -254,7 +254,8 @@ does not give is not recorded: it stays a gap.
   the two was read from another perimeter or year.
 - It may carry `warnings` too, which block nothing either: the same amount of the same page already stands under another term
   of the FFO (if it is the same line, remove the one that is over), or a part of minorities is recorded where the accounts show
-  none. Read the page again.
+  none. Read the page again. One also says that the page prints a minus sign next to a figure recorded as positive (a dash
+  with a space after it, for one): if the dash only separates, nothing changes.
   `valor metrics` warns when the FFO of a company that does not develop is over 5 % away from the EPRA Earnings of the year:
   check the sign and the year of each term and that no figure is recorded twice. A difference that stands is explained in the
   note; the coupon of the hybrids is a usual reason.

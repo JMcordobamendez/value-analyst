@@ -95,12 +95,17 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
               kind: dict[str, Any] | None = None,
               removed_measures: list[dict[str, Any]] | None = None,
               removed_group_parts: list[dict[str, Any]] | None = None,
-              removed_share_counts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+              removed_share_counts: list[dict[str, Any]] | None = None,
+              financial: list[str] | None = None,
+              conditions: list[str] | None = None) -> dict[str, Any]:
     """``kind``: that of a company that is not ordinary by rule. ``removed_measures``: the id and group of the
     recorded figures not in force, which a verdict of the interrogation may still name.
     ``removed_group_parts``: the records of the parts that are not in the table, removed or not, whole: an
     answer already judged may stand on their pages.
-    ``removed_share_counts``: id and cross-check of the removed counts that rested on a figure."""
+    ``removed_share_counts``: id and cross-check of the removed counts that rested on a figure.
+    ``financial``: the companies of the run that were a bank or an insurer when it was made.
+    ``conditions``: what of the company its changes of standard need (``breaks.conditions``), as the engine
+    told it: ``check-note`` reads it and does not work it out again."""
     listed = {name: list((judgements or {}).get(name, ())) for name in JUDGEMENT_KINDS}
     return {"format": RUN_FORMAT,
             "template_version": TEMPLATE_VERSION,
@@ -115,7 +120,9 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
             **({"kind": kind} if kind else {}),
             **({"removed_measures": removed_measures} if removed_measures else {}),
             **({"removed_group_parts": removed_group_parts} if removed_group_parts else {}),
-            **({"removed_share_counts": removed_share_counts} if removed_share_counts else {})}
+            **({"removed_share_counts": removed_share_counts} if removed_share_counts else {}),
+            **({"financial": financial} if financial else {}),
+            **({"conditions": conditions} if conditions else {})}
 
 
 def judgements_of(run: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:

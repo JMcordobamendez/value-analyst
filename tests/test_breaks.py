@@ -25,8 +25,12 @@ EQUITY = ["equity_attrib"]
 
 
 def grid(kind, events=(), **more):
+    """2021 from the report of 2022; 2022, restated, and 2023 from that of 2023."""
     facts = facts_of({"equity_attrib": [100, 200, 300, 400]}, years=[2021, 2022, 2023, 2024])
-    return Grid(facts, events, kind=Kind(kind, None, None, {}, None), **more)
+    of = {2021: "r2022", 2022: "r2023", 2023: "r2023", 2024: "r2024"}
+    reports = {f"r{y}": y for y in (2022, 2023, 2024)}
+    return Grid([replace(f, document=of[f.fiscal_year]) for f in facts], events,
+                kind=Kind(kind, None, None, {}, None), reports=reports, **more)
 
 
 def mean(g, year, **more):
@@ -67,7 +71,7 @@ def test_no_mean_or_growth_crosses_a_change_of_standard():
     assert g.crossed(2021, 2022, EQUITY) == "accounting_break_ifrs17:2022"
     assert g.crossed(2022, 2024, EQUITY) is None
     assert g.crossed(2021, 2024, ["cash"]) is None
-    assert (mean(g, 2022).value, mean(g, 2022).reason) == (None, "first_year_of_standard:2022")
+    assert (mean(g, 2022).value, mean(g, 2022).reason) == (None, "first_year_of_standard:2022:ifrs17")
     assert mean(g, 2023).value == Decimal(250)
     assert mean(g, 2022, across_perimeter=True).value is None
 
@@ -83,6 +87,9 @@ def test_a_change_of_perimeter_cuts_every_total_and_no_figure_per_share():
     assert g.crossed(2023, 2024, EQUITY) == "accounting_break_perimeter:2024"
     assert g.crossed(2023, 2024, ["eps_diluted"]) is None
     assert g.crossed(2022, 2023, EQUITY) is None
+    mid = grid("bank", [{**PERIMETER, "first_fiscal_year": 2022}])  # the other bank was in for a part of 2022
+    assert [mid.crossed(y, y + 1, EQUITY) for y in (2021, 2022, 2023)] == [
+        "accounting_break_perimeter:2022", "accounting_break_perimeter:2022", None]
     assert (mean(g, 2024).value, mean(g, 2024).reason) == (None, "accounting_break_perimeter:2024")
     kept = mean(g, 2024, across_perimeter=True)
     assert kept.value == Decimal(350) and Flag.BASIS_BREAK in kept.flags
@@ -92,8 +99,8 @@ def test_a_change_of_perimeter_cuts_every_total_and_no_figure_per_share():
 def test_a_change_of_standard_wins_over_the_kept_mean_of_a_change_of_perimeter():
     both = grid("insurer", [{**PERIMETER, "first_fiscal_year": 2022}])
     found = mean(both, 2022, across_perimeter=True)
-    assert (found.value, found.reason) == (None, "first_year_of_standard:2022")
-    assert both.crossed(2021, 2022, ["eps_diluted"]) == "accounting_break_ifrs17:2022"
+    assert (found.value, found.reason) == (None, "first_year_of_standard:2022:ifrs17")
+    assert both.crossed(2021, 2022, ["tbv_per_share"]) == "accounting_break_ifrs17:2022"
 
 
 def from_reports(documents):
@@ -107,15 +114,15 @@ def from_reports(documents):
     ({2021: "r2022", 2022: "r2022", 2023: "r2024", 2024: "r2024"}, 2023),
     # every report stored: the figure of 2022 is the restated one of the report of 2023
     ({2021: "r2022", 2022: "r2023", 2023: "r2024", 2024: "r2024"}, 2022),
-    # a figure whose report nobody knows moves no cut
-    ({2021: "r2022", 2022: "DOC", 2023: "r2024", 2024: "r2024"}, 2022)])
+    # a report nobody knows that reaches 2023 is a report on the new standard
+    ({2021: "r2022", 2022: "DOC", 2023: "DOC", 2024: "r2024"}, 2022)])
 def test_the_cut_follows_the_basis_of_the_report_each_figure_comes_from(documents, cut):
     reports = {f"r{y}": y for y in (2021, 2022, 2023, 2024)}
     g = Grid(from_reports(documents), kind=Kind("insurer", None, None, {}, None), reports=reports)
     for year in (2022, 2023):
         expected = f"accounting_break_ifrs17:{year}" if year == cut else None
         assert g.crossed(year - 1, year, EQUITY) == expected
-    assert mean(g, cut).reason == f"first_year_of_standard:{cut}"
+    assert mean(g, cut).reason == f"first_year_of_standard:{cut}:ifrs17"
 
 
 DETAIL = {"esef": {"reports": {"2022": {"filing": "r2022"}, "2024": {"filing": "r2024"}}}}

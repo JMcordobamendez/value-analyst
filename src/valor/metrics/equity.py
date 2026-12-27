@@ -42,6 +42,8 @@ def owners_equity(g: Grid, y: int) -> Val:
     total = g.v("total_equity", y)
     if g.v("minorities_bs", y).reason == NOT_TAGGED:
         attrib = g.v("equity_attrib", y)
+        if total.value is not None and attrib.value is None and attrib.reason != NOT_TAGGED:
+            return calc(name, lambda whole, _: whole, total, attrib)  # nothing to set the total against
         if total.value is not None and attrib.value is not None and not same_value(total.value, attrib.value):
             return missing(name, MINORITIES_GAP)
     return calc(name, lambda whole, minorities: whole - minorities, total, g.opt("minorities_bs", y))

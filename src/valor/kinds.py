@@ -8,7 +8,7 @@ that compare kinds, and fails when a new one appears.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -116,6 +116,11 @@ def spec(kind: str | None) -> KindSpec:
     return SPECS[kind or GENERAL]
 
 
+# The check of each financial kind, put here by its plan (``cli.KIND_CHECKS`` is this table). A kind with no
+# entry is not analysed yet, and what is said of its candidates says so.
+KIND_CHECKS: dict[str, Callable[..., list[str]]] = {}
+
+
 def pending(candidate: Mapping[str, Any] | None) -> str | None:
     """The financial kind a candidate waits for, or ``None``."""
     found = (candidate or {}).get("kind")
@@ -130,6 +135,12 @@ def record_kind(kind: str, candidate: Mapping[str, Any] | None) -> str:
 def is_open(kind: str) -> bool:
     """Whether some command answers this kind yet (``NOT_READY``)."""
     return kind not in NOT_READY
+
+
+def financial(kind: str, candidate: Mapping[str, Any] | None) -> str | None:
+    """The financial kind of a company, candidate or not, or ``None``."""
+    found = record_kind(kind, candidate)
+    return found if found in FINANCIAL else None
 
 
 def keeps_property_signs(kind: str, candidate: Mapping[str, Any] | None) -> bool:

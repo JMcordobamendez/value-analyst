@@ -282,7 +282,7 @@ def test_the_command_records_the_answer_about_lenders_and_gaps_shows_it(tmp_path
     s = Store(data / "valor.sqlite")
     chart = load_us_gaap()[0]
     esef = {"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
-            "mapping_version": load_ifrs(chart)[1].version}
+            "mapping_version": load_ifrs(chart)[1].version, "insurance_tags": {}}
     s.upsert_company(Company(LEI, "Prosegur", ticker="PSG", currency="EUR", accounting_standard="ifrs-full",
                              detail=esef))
     s.replace_facts(LEI, Source.ESEF_XBRL, facts())
@@ -339,7 +339,8 @@ def test_a_database_at_schema_10_gets_the_two_tables_and_loses_nothing(tmp_path,
     assert new.schema_version == len(store_module.MIGRATIONS)
     after_rows, after_sql = _dump(new.conn)
     assert rows["company"] and rows["fact"] and rows["printed_measure"]
-    redefined = {"printed_measure"}  # V12 adds qualifiers, NULL on what was there
+    # V12 adds printed_measure.qualifiers, NULL on what was there; V13 the name of a perimeter
+    redefined = {"printed_measure", "basis_reading", "basis_reading_event"}
     assert after_rows["printed_measure"] == [(*r, None) for r in rows["printed_measure"]]
     assert {n: r for n, r in after_rows.items() if n in rows and n not in redefined} == {
         n: r for n, r in rows.items() if n not in redefined}
@@ -532,7 +533,7 @@ def command_world(tmp_path, *, detail=None, company=None):
     s = Store(data / "valor.sqlite")
     chart = load_us_gaap()[0]
     esef = {"source": Source.ESEF_XBRL.value, "chart_version": chart.version,
-            "mapping_version": load_ifrs(chart)[1].version}
+            "mapping_version": load_ifrs(chart)[1].version, "insurance_tags": {}}
     fields = {"ticker": "PSG", "currency": "EUR", "accounting_standard": "ifrs-full"} | (company or {})
     s.upsert_company(Company(LEI, "Prosegur", detail=esef | (detail or {}), **fields))
     s.replace_facts(LEI, Source.ESEF_XBRL, facts())
@@ -627,7 +628,7 @@ def linked_world(tmp_path, primary):
         "primary": primary, "cross_check": {"company_id": "cik:9"}}})
     s = Store(tmp_path / "data" / "valor.sqlite")
     s.upsert_company(Company("cik:9", "Prosegur ADR", currency="USD", accounting_standard="ifrs-full",
-                             detail={"source": Source.SEC_XBRL.value} | versions()))
+                             detail={"source": Source.SEC_XBRL.value, "insurance_tags": {}} | versions()))
     s.replace_facts("cik:9", Source.SEC_XBRL,
                     [replace(f, company_id="cik:9", source=Source.SEC_XBRL) for f in facts()])
     s.close()
