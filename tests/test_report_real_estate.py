@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import shutil
 from contextlib import redirect_stdout
 from datetime import date
+from functools import partial
 
 import pytest
 import test_keyfigures_real_estate as first_page
@@ -26,16 +28,19 @@ from test_printed import page
 from test_real_estate_metrics import MERLIN_RAW
 from test_realestate import INSUR_LEI, _cache
 from test_report import accounts_stub, graham_stub
+from weasyprint import HTML
 
-from valor import reasons
+from valor import reasons, report
 from valor.analysis import AnalysisError
 from valor.cli import main
 from valor.compare import Entry, compare
 from valor.fx import FxBook
 from valor.labels import label_es
+from valor.pdfreport import stylesheet
 from valor.printed import catalogue
 from valor.references import build_references
 from valor.report import (
+    ffo_tables,
     identity_tables,
     metrics_tables,
     printed_tables,
@@ -51,6 +56,7 @@ from valor.store import Company
 
 insur, insur_analysis = first_page.insur, first_page.insur_analysis
 merlin_analysis = first_page.merlin_analysis
+ffo_analysis, FFO_PRINTED, FFO_LINES = first_page.ffo_analysis, first_page.FFO_PRINTED, first_page.FFO_LINES
 
 TAGGED = ("st_debt", "lt_debt", "lt_debt_current", "st_borrowings_total", "st_borrowings_other",
           "commercial_paper")
@@ -403,3 +409,221 @@ def test_an_item_outside_the_operating_result_is_never_shown_or_quoted_as_zero()
                        else "item_not_in_operating_result"), measure
     assert "no está en el resultado operativo" in reasons.cell_sentence("item_not_in_operating_result")
     assert "no han entrado en caja" not in summary_figures(analysis)
+
+
+# ---- the FFO (spec of 2026-12-27) ----------------------------------------------------------------
+
+FFO_SAID = ("El FFO es el beneficio de los accionistas de la matriz sin tasaciones, ventas de inmuebles ni "
+            "otros cambios de valor, y sin los impuestos y la parte de los socios minoritarios que van con "
+            "ellos. No es caja: no descuenta las obras en los edificios.")
+COPIED = ("Los impuestos, los negocios conjuntos y los minoritarios de esos ajustes se copian del informe: "
+          "un parecido no prueba ese reparto.")
+THEIRS = "El FFO de la empresa y el nuestro miden cosas distintas: ella elige qué partidas deja fuera"
+NOTHING = "No se ha anotado ninguna cifra de la empresa con la que compararlo"
+
+
+def grid_rows(block):
+    """label -> the cells of each column, as printed, of a table of several years."""
+    found = [[c.strip() for c in line.strip("|").split(" | ")]
+             for line in block.splitlines() if line.startswith("| ")]
+    return {row[0]: row[1:] for row in found}
+
+
+def last(block):
+    found = grid_rows(block)
+    return {label: cells[-1].split(" [")[0] for label, cells in found.items() if label != "Término"}
+
+
+def test_the_table_takes_the_profit_to_the_ffo():
+    found = block(ffo_tables(ffo_analysis()), "ffo")
+    assert "**Del beneficio al FFO (millones de EUR; por acción en EUR)" in found
+    assert grid_rows(found)["Término"] == ["2024", "2025"]
+    assert list(last(found).items()) == [
+        ("Beneficio de los accionistas de la matriz", "786,1 ✓"),
+        ("Cambios de valor de los inmuebles", "-493,8 P½J"),
+        ("Ventas de inmovilizado y compras ventajosas", "-9,3 P½J"),
+        ("Deterioros y otros cambios de valor", "no hay P½J"),
+        ("Instrumentos financieros y coste de cancelar deuda", "7,3 P½J"),
+        ("Impuestos ligados a esas partidas", "19,8 P½J"),
+        ("Las mismas partidas en los negocios conjuntos", "-12,1 P½J"),
+        ("Parte de los socios minoritarios en esas partidas", "no se pide"),
+        ("Cupón de los híbridos", "no hay P½J"),
+        ("Margen de los edificios vendidos desde existencias", "no se pide"),
+        ("**FFO, calculado**", "297,9 P½J"),
+        ("**Por acción (diluida)**", "0,53 P½J"),
+        ("Impuesto sobre beneficios que queda dentro (gasto en positivo)", "—"),
+        ("EPRA Earnings, según la empresa", "297,2 P½J"),
+        ("El calculado menos el EPRA Earnings", "0,7; 0,2 % P½J"),
+        ("FFO o resultado recurrente, según la empresa", "326,7 P½J"),
+        ("El calculado menos el de la empresa", "-28,8; -8,8 % P½J"),
+        ("Lo que la empresa añade: su cifra menos el EPRA Earnings", "29,5 P½J"),
+        ("Precio / FFO, calculado", "22,7x QP½J"),
+        ("Reparto / FFO, calculado", "79,2 % P½J")]
+    said = notes_of(found)
+    assert FFO_SAID in said and COPIED in said and THEIRS in said and NOTHING not in found
+    assert [found.count(sentence) for sentence in (FFO_SAID, COPIED, THEIRS)] == [1, 1, 1]
+
+
+def notes_of(block):
+    return [line[2:] for line in block.splitlines() if line.startswith("- ")]
+
+
+def footnotes_of(block, label, column=-1):
+    part, = [p for p in block.split("<!-- valor-table:") if label in grid_rows(p)]  # numbered by part
+    found = {n.split("]")[0].strip("["): n.split("] ", 1)[1] for n in notes_of(part) if n.startswith("[")}
+    return [found[k] for k in re.findall(r"\[(\d+)\]", grid_rows(part)[label][column])]
+
+
+def test_the_table_says_why_a_term_is_not_asked_and_the_multiples_are_of_the_last_year():
+    found = block(ffo_tables(ffo_analysis()), "ffo")
+    said, = footnotes_of(found, "Parte de los socios minoritarios en esas partidas")
+    assert said.startswith("los socios minoritarios tienen el 1,0 % del patrimonio, no más del 5 %")
+    said, = footnotes_of(found, "Margen de los edificios vendidos desde existencias")
+    assert said.startswith("existencias a cero al cierre del año anterior")
+    assert grid_rows(found)["Precio / FFO, calculado"][0].startswith("— [")
+    assert footnotes_of(found, "Precio / FFO, calculado", 0) == [
+        "solo del último ejercicio, con la cotización de hoy"]
+
+
+def test_a_missing_term_is_a_dash_that_says_why_and_the_ffo_names_it():
+    found = block(ffo_tables(ffo_analysis(without={("jv_adjustments", 2025)})), "ffo")
+    assert last(found)["Las mismas partidas en los negocios conjuntos"] == "—"
+    assert last(found)["**FFO, calculado**"] == "—"
+    said, = footnotes_of(found, "**FFO, calculado**")
+    assert said.startswith("falta «Las mismas partidas dentro de los negocios conjuntos»")
+    said, = footnotes_of(found, "Las mismas partidas en los negocios conjuntos")
+    assert said.startswith("partida sin copiar del informe anual")
+
+
+def test_without_any_figure_of_the_company_the_table_says_so():
+    found = block(ffo_tables(ffo_analysis(without={("epra_earnings", 2025), ("company_ffo", 2025)})), "ffo")
+    assert NOTHING in notes_of(found) and THEIRS not in found
+    assert not [label for label in grid_rows(found) if "EPRA" in label or "empresa" in label]
+
+
+def test_the_figures_of_the_company_stand_each_on_its_own():
+    only = block(ffo_tables(ffo_analysis(without={("company_ffo", 2025)})), "ffo")
+    assert "EPRA Earnings, según la empresa" in grid_rows(only) and THEIRS not in only and NOTHING not in only
+    assert not [label for label in grid_rows(only) if "de la empresa" in label or "resultado" in label]
+    theirs = block(ffo_tables(ffo_analysis(without={("epra_earnings", 2025)})), "ffo")
+    assert "FFO o resultado recurrente, según la empresa" in grid_rows(theirs) and THEIRS in theirs
+    assert not [label for label in grid_rows(theirs) if "EPRA" in label]
+
+
+def test_a_mixed_company_has_the_table_under_its_own_name_and_no_multiple(insur):
+    found = block(ffo_tables(insur_analysis(insur)), "ffo")
+    assert "**Beneficio sin tasaciones ni ventas de inmovilizado (incluye la promoción)" in found
+    assert "FFO" not in found and "Precio /" not in found and "Margen de los edificios" not in found
+    assert "**Beneficio sin tasaciones ni ventas, calculado**" in grid_rows(found)
+    assert NOTHING in notes_of(found) and COPIED in notes_of(found)
+    assert any(n.endswith("incluye la promoción. No es caja: no descuenta las obras en los edificios.")
+               for n in notes_of(found))
+
+
+def test_no_page_of_a_mixed_company_has_the_word_ffo(mixed_run):
+    assert [name for name, text in mixed_run["tables"].items() if "FFO" in text] == []
+    assert any(name.startswith("ffo") for name in mixed_run["tables"])
+
+
+def test_a_year_left_out_of_the_table_is_named(insur):
+    analysis = insur_analysis(insur)
+    block_ = analysis["real_estate"]["ffo"]
+    block_["years"], block_["skipped"] = ["2022", "2024", "2025"], [2023]
+    found = block(ffo_tables(analysis), "ffo")
+    assert grid_rows(found)["Término"] == ["2022", "2024", "2025"]
+    assert "No se muestra 2023: falta alguna cifra para calcularlo." in notes_of(found)
+
+
+def test_the_table_is_after_the_one_of_the_block_and_a_general_company_has_none(mixed_run, general_run):
+    names = [re.sub(r"_\d+$", "", n) for n in mixed_run["tables"]]
+    assert names.index("metrics_real_estate") < names.index("ffo") < names.index("printed_measures")
+    assert not [n for n in general_run["tables"] if n.startswith("ffo")]
+    assert not [i for i in general_run["references"] if "ffo" in i]
+
+
+def test_a_note_can_quote_the_ffo_and_its_multiples(mixed_run):
+    analysis = ffo_analysis()
+    stubs = accounts_stub()
+    stubs["currency"] = "EUR"
+    refs = build_references(analysis, stubs, graham_stub(), {"available": False})
+    assert refs["metric.ffo"]["values"]["2025"]["text"] == "297,9 M EUR P½J"
+    assert refs["metric.ffo_per_share"]["values"]["2025"]["text"] == "0,53 EUR P½J"
+    assert refs["metric.vs_company"]["values"]["2025"]["text"] == "-28,8 M EUR P½J"
+    assert refs["market.price_ffo"]["values"]["current"]["text"] == "22,7x QP½J"
+    assert refs["market.payout_ffo"]["values"]["current"]["text"] == "79,2 % P½J"
+    held = mixed_run["references"]
+    assert "metric.ffo" in held and "market.price_ffo" not in held
+    assert "FFO" not in " ".join(e["label"] for i, e in held.items())
+
+
+def test_the_unknowns_name_the_terms_that_are_not_copied():
+    stubs = accounts_stub()
+    said = block(unknowns_tables(ffo_analysis(without={("impairments", 2025)}), stubs), "unknowns")
+    # each row of the table names its figures apart, one after another
+    named = {name for line in said.splitlines() if line.startswith("| ")
+             for name in line.strip("| ").split(" | ")[1].split("; ")}
+    assert {"Deterioros y otros cambios de valor", "FFO, calculado"} <= named
+
+
+def test_a_table_that_does_not_fit_is_cut_between_the_ffo_and_what_is_compared_with_it(monkeypatch):
+    monkeypatch.setattr(report, "paged", partial(report.paged, budget=30))  # a shorter page
+    parts = ffo_tables(ffo_analysis())
+    assert list(parts) == ["ffo_1", "ffo_2"]
+    first, second = (list(grid_rows(t))[1:] for t in parts.values())
+    assert first[-1] == "Impuesto sobre beneficios que queda dentro (gasto en positivo)"
+    assert second[0] == "EPRA Earnings, según la empresa" and second[-1] == "Reparto / FFO, calculado"
+    # the fixed sentences close the table once: in its last part
+    head, tail = parts.values()
+    assert not [s for s in (FFO_SAID, COPIED, THEIRS) if s in head]
+    assert all(s in tail for s in (FFO_SAID, COPIED, THEIRS))
+
+
+def test_a_comparison_with_no_figure_of_ours_says_why_once():
+    found = block(ffo_tables(ffo_analysis(without={("jv_adjustments", 2025)})), "ffo")
+    for label in ("El calculado menos el EPRA Earnings", "El calculado menos el de la empresa"):
+        assert last(found)[label] == "—"
+        assert len(footnotes_of(found, label)) == 1
+
+
+def test_a_balance_without_minorities_says_there_are_none_without_a_mark():
+    none_held = {**FFO_LINES, "minorities_bs": {2024: 0, 2025: 0}}
+    found = block(ffo_tables(ffo_analysis(lines=none_held)), "ffo")
+    assert grid_rows(found)["Parte de los socios minoritarios en esas partidas"] == ["no hay", "no hay"]
+
+
+def test_the_ffo_stands_out_in_the_pdf_like_a_total():
+    """Its row in bold under a rule, with the marks and the numbers of the notes left light."""
+    row = "<tr><td>{}</td><td>1,0 <span class='mk'>P</span></td></tr>"
+    html = (f"<style>{stylesheet({'company': 'x'}, 'y')}</style><div class='tbl t-ffo'><table><tbody>"
+            + row.format("Parte") + row.format("<strong>FFO, calculado</strong>") + "</tbody></table></div>")
+    sheet, = HTML(string=html).render().pages
+    found = list(sheet._page_box.descendants())
+    plain, total = ([c for c in r.descendants() if type(c).__name__ == "TableCellBox"]
+                    for r in found if type(r).__name__ == "TableRowBox")
+    assert [c.style["font_weight"] for c in plain] == [400, 400]
+    assert [c.style["font_weight"] for c in total] == [700, 700]
+    assert total[1].style["border_top_width"] > plain[1].style["border_top_width"]
+    marks = [b for c in total for b in c.descendants() if getattr(b, "element_tag", "") == "span"]
+    assert marks and {b.style["font_weight"] for b in marks} == {400}
+
+
+def test_an_ffo_far_from_the_epra_earnings_is_warned():
+    assert [w for w in ffo_analysis()["warnings"] if "EPRA" in w] == []  # 0.2 % away
+    entries = [e for e in FFO_PRINTED if e["measure"] != "epra_earnings"]
+    far = ffo_analysis(entries=[*entries, entry("epra_earnings", 2025, 270_000)])
+    said, = [w for w in far["warnings"] if "EPRA" in w]
+    assert said.startswith("2025: the FFO computed is 10.3 % over the EPRA Earnings")
+    assert "sign" in said and "year" in said and "twice" in said
+    assert said.endswith("a difference that stands is often the coupon of the hybrids")
+    under = ffo_analysis(entries=[*entries, entry("epra_earnings", 2025, 320_000)])
+    assert [w for w in under["warnings"] if "6.9 % under" in w]
+
+
+def test_a_mixed_company_is_not_warned_about_the_epra_earnings(insur):
+    absent = ("impairments", "financial_value_change", "tax_on_adjustments", "jv_adjustments",
+              "hybrid_coupon")  # so that its FFO is computed
+    analysis = insur_analysis(insur, [*INSUR_PRINTED, entry("epra_earnings", 2025, 1),
+                                      *(entry(m, 2025, effect="absent") for m in absent)])
+    far = analysis["real_estate"]["ffo"]["series"]["vs_epra_pct"]["2025"]["value"]
+    assert float(far) > 1  # far more than 5 % from the EPRA Earnings
+    assert [w for w in analysis["warnings"] if "EPRA" in w] == []

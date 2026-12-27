@@ -17,17 +17,20 @@ and marks them as printed.
 - A percentage (`average_debt_cost`, `ltv`, `occupancy`, `development_margin`, `net_initial_yield`) is the number before the sign,
   3.15 for «3.15 %», and takes no `--scale`; `nav_per_share` takes none either.
 - `--negative` when the figure is a loss or a net cash (`company_net_debt`, `epra_earnings`, `rent_result`,
-  `development_result`, `development_margin`).
+  `development_result`, `development_margin`, `company_ffo`).
 - `--effect raises|lowers|absent` for `fair_value_change`, `jv_result_in_operating_result`,
-  `disposal_and_bargain_gains` and `development_one_off_sales`; `absent` takes `--page` and a passage: no
-  `--value`, no `--scale` and no definition.
+  `disposal_and_bargain_gains`, `development_one_off_sales`, `impairments`, `financial_value_change`,
+  `tax_on_adjustments`, `jv_adjustments`, `minority_adjustments`, `hybrid_coupon` and `trading_margin`; `absent`
+  takes `--page` and a passage: no `--value`, no `--scale` and no definition. `trading_sales` and `trading_cost`
+  take none: they are typed as the two amounts they are.
 - `--part`, two to eight times, in place of `--value` and `--page`, for a figure printed in pieces (the debt due in
   the next three years, for one), each with its page and passage: `--part "31400@42"`. The engine adds; you do
   not. Where the tables use different units, each part says its own: `"205000@42:thousands"`,
   `"40@43:millions"`.
 - `--definition` with `--definition-page` is compulsory for `company_net_debt`, `average_debt_cost`, `ltv`,
   `jv_net_debt_share`, `rent_result`, `development_result`, `development_one_off_sales`, `development_margin`,
-  `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory` and `order_book`.
+  `nav`, `nav_per_share`, `net_initial_yield`, `occupancy`, `development_inventory`, `order_book` and
+  `company_ffo`.
 - `nav` and `nav_per_share` require `--basis nta|nrv|ndv|assets_less_debt` and `--appraiser "<name>"`; `nav`
   also requires `--holders parent|all`, and no other measure takes it. The price buys the parent's part: record
   the figure attributable to the parent when it is printed, often in a footnote.
@@ -50,6 +53,18 @@ and marks them as printed.
 
 `epra_earnings`, `shareholder_distributions` and `diluted_shares` need no definition; `diluted_shares` goes in
 the scale the page prints its count in.
+
+A row of a table that names itself in one or two words is quoted with what stands just before it, to reach three words that are
+not numbers. «FFO 96,400 91,200» alone is refused; with the row above it passes:
+
+    valor printed-measure ACME --measure company_ffo --fiscal-year 2025 --value 96400 --scale thousands \
+      --pdf /path/to/accounts.pdf --page 120 --quote "Current taxes (2,100) (1,800) FFO 96,400 91,200" \
+      --definition "FFO is the recurring result of the rented business after tax and minorities." --definition-page 119 \
+      --reason "the company's own FFO, before works"
+
+    valor printed-measure ACME --measure epra_earnings --fiscal-year 2025 --value 84300 --scale thousands \
+      --pdf /path/to/accounts.pdf --page 122 --quote "EPRA Earnings (company-specific pre-adjustments) 84,300 79,100" \
+      --reason "the line before the company's own adjustments"
 
 Two examples, of an invented company:
 
@@ -79,7 +94,10 @@ of the workflow says.
    statement and never in the tag. If the item is below the operating result or does not exist, `--effect absent` with the
    passage that shows it. Each of the three is recorded with its effect or as `absent`: a missing one is a gap,
    never zero, and `property_operating_result` is then not computed.
-3. The rest of the list of your reference.
+3. **The other terms of the FFO**, same years, each with `--effect` or `absent`: `impairments`, `financial_value_change`,
+   `tax_on_adjustments`, `hybrid_coupon` and, where your reference says, those of joint ventures, minorities and buildings sold
+   from inventories. One term missing and there is no FFO for that year, not even a partial one.
+4. The rest of the list of your reference.
 
 **Do not override the debt lines** of these companies: an override replaces a line and leaves the rest of the debt out.
 
@@ -110,6 +128,44 @@ Often more than one page prints something that could be taken.
 - A `--definition` says what is counted and what is not: a sentence of five words or more, never one of the
   `--quote` of the record. Only one goes in: what a second footnote says goes in `--reason`.
 
+For the FFO the sign is that of the profit: `--effect raises` when the profit stands higher because of the item, `--effect lowers`
+when the item took from it, as a tax charged on a revaluation does. A line that an EPRA table subtracts is `--effect raises`; one
+that it adds is `--effect lowers`.
+
+- `impairments`: only what is in neither `fair_value_change` nor `trading_margin`: impairment of goodwill, holdings and property
+  carried at cost and, where the company does not develop, of buildings held for sale; never of receivables. The change of value
+  of the income statement usually includes that of buildings held for sale already: look before recording it, or it is taken off
+  twice. Nor a write-down of inventories already inside `trading_margin`. With nothing left, `absent`.
+- `financial_value_change`: changes of value of derivatives and other instruments, with the cost of cancelling debt. First, line
+  (vi) of the company's EPRA table; only without it, the income statement. Interest collected on derivatives is not a change of
+  value and does not count, whatever line holds it: some companies print it inside «Gains/(losses) on derivative financial
+  instruments», so read the note of that line.
+- `tax_on_adjustments`: the tax tied to what is taken off. First, the lines (iv) and (x) of the company's EPRA table. Only without
+  them, the deferred tax of the year in the tax note, plus any tax on sales or on entry into an exempt regime that the note prints.
+  Never all the deferred tax in a year with an entry tax: much of it offsets current tax that stays in the profit.
+- `jv_adjustments`: those same items inside the joint ventures, on the company's part.
+- `minority_adjustments`: the share of the non-controlling interests in all of them. The line of the EPRA table covers every line
+  above it: add nothing for the margin of buildings sold.
+- `hybrid_coupon`: the coupon of hybrid or perpetual instruments booked in equity; with none, `absent` with the passage of equity
+  that shows it. The tax credited on that coupon is not added.
+- `minority_adjustments` and `jv_adjustments` are asked unless the accounts show there are none. Minorities: none at the close,
+  or a consolidated profit equal to the parent's, and in either case no profit of theirs (two profits that differ by more than
+  rounding are theirs, even with none left at the close); up to 5 % of total equity the whole adjustment is the parent's.
+  Associates: tagged at 0 at the close with the result of the year tagged at 0, or, with that result not tagged, at 0 at the close
+  before too; and no result of them recorded inside the operating one. A missing tag is not a 0: with none to show, `absent` with
+  the passage.
+- `trading_margin`: what the buildings sold from inventories left, before tax and with any write-down of them. Take it from the
+  income statement, never from line (ii) of the EPRA table, which also holds sales of investment property and would count them
+  twice. With sales and cost printed but no margin, record `trading_sales` and `trading_cost` instead: both forms in one year are
+  refused as a gap. If what was in inventories are not buildings, or none was sold, `--effect absent` with the passage that says
+  so. A building bought and sold within one year leaves both closes of inventories at 0 and the engine does not ask: look at the
+  income statement and, if there was such a sale, record it.
+- `epra_earnings`: the line **before** the company's own adjustments, which EPRA asks to print. Some companies title
+  «EPRA Net Profit» the figure that comes after them: that is not it; the right one is the row of «EPRA Earnings», or the one the
+  table calls «company-specific pre-adjustments».
+- `company_ffo`: the company's own figure, under the names FFO, FFO I or II, recurring net income or «resultado recurrente», the
+  one before works, with its definition. AFFO takes off works: it goes in the prose, not here.
+
 ## Before recording
 
 1. **Which company.** The parent also publishes its own accounts, without its subsidiaries. The consolidated ones say
@@ -131,3 +187,9 @@ Often more than one page prints something that could be taken.
   when the effect you typed is the one the page shows, change nothing.
 - A total of debt due that is larger than `total_debt` of the same year stops as `due_exceeds_total`: one of
   the two was read from another perimeter or year.
+- It may carry `warnings` too, which block nothing either: the same amount of the same page already stands under another term
+  of the FFO (if it is the same line, remove the one that is over), or a part of minorities is recorded where the accounts show
+  none. Read the page again.
+  `valor metrics` warns when the FFO of a company that does not develop is over 5 % away from the EPRA Earnings of the year:
+  check the sign and the year of each term and that no figure is recorded twice. A difference that stands is explained in the
+  note; the coupon of the hybrids is a usual reason.

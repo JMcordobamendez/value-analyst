@@ -107,7 +107,7 @@ def commands_of(path: Path) -> list[list[str]]:
 def test_the_worked_examples_of_the_guide_are_taken_by_the_engine(tmp_path, capsys):
     """Each example, on a small PDF that prints its quotations, for a synthetic property company."""
     examples = commands_of(REFERENCES["printed-measures"])
-    assert len(examples) == 2 and sum("--part" in e for e in examples) == 1
+    assert len(examples) == 4 and sum("--part" in e for e in examples) == 1
     property_company(tmp_path)
     assert kind_run(capsys, tmp_path, "fetch", LEI)[0] == 0
     for number, argv in enumerate(examples):
@@ -116,7 +116,10 @@ def test_the_worked_examples_of_the_guide_are_taken_by_the_engine(tmp_path, caps
         pages = [int(part.split("@")[1].split(":")[0]) for part in given("--part")]
         pages += [int(n) for n in given("--page")]
         rows = [row for quote in given("--quote") for row in re.split(r" (?=20\d\d )", quote)]
-        pdf = document(tmp_path / f"example{number}.pdf", {page: rows for page in pages})
+        sheets = {page: rows for page in pages}
+        sheets |= {int(page): [text] for page, text in zip(given("--definition-page"), given("--definition"),
+                                                           strict=True)}
+        pdf = document(tmp_path / f"example{number}.pdf", sheets)
         argv = [LEI if word == "ACME" else word for word in argv]
         argv[argv.index("--pdf") + 1] = str(pdf)
         code, out = kind_run(capsys, tmp_path, *argv)
@@ -194,7 +197,7 @@ def test_the_share_count_on_two_pages_and_the_page_commands_have_their_syntax():
 
 def test_the_summary_of_a_property_company_and_its_untagged_leases():
     summary = flat(SKILL / "references" / "writing.md", "## The summary", "Three rules for the prose")
-    assert "up to twelve rows" in summary and "only with a quote" in summary
+    assert "up to thirteen rows" in summary and "only with a quote" in summary
     text = flat(REFERENCES["property-owner"])
     assert "reads no lease liability it counts 0" in text and "note of leases" in text
 
@@ -360,3 +363,40 @@ def test_step_three_records_the_diluted_shares_before_the_share_count_of_a_prope
 def test_step_two_fetches_again_a_european_company_stored_before_the_kinds():
     step = flat(SKILL / "SKILL.md", *STEP_TWO)
     assert "A European company stored before has no kind: run `valor fetch` on it again" in step
+
+
+# ---- the FFO (spec of 2026-12-27) -----------------------------------------------------------------
+
+NEW_TERMS = ("impairments", "financial_value_change", "tax_on_adjustments", "jv_adjustments",
+             "minority_adjustments", "hybrid_coupon", "trading_margin")
+
+
+def test_the_ffo_is_the_engines_and_never_computed_by_hand():
+    text = flat(REFERENCES["property-owner"])
+    assert "never by hand, only the engine's" in text and "An FFO of your own" not in text
+    assert "`ffo`" in text  # among the tables of the engine
+    for measure in (*NEW_TERMS, "trading_sales", "trading_cost", "company_ffo"):
+        assert f"`{measure}`" in text, measure
+    note = flat(PIECES["note-property-owner"])
+    assert "{{valor-table:ffo}}" in note and "no se calcula" not in note
+    assert "cada una con su página" in note and "no publica ninguna" in note
+
+
+def test_the_guide_says_how_to_record_each_term_of_the_ffo():
+    text = flat(SKILL / "references" / "printed-measures.md", "## Which figure", "## Before recording")
+    for measure in (*NEW_TERMS, "company_ffo"):
+        assert f"`{measure}`" in text, measure
+    for words in (
+            "never of receivables",  # impairments
+            "lines (iv) and (x)", "Never all the deferred tax",  # the two rules of the tax, in that order
+            "never from line (ii)",  # the margin, not to count it twice
+            "`trading_sales` and `trading_cost`", "both closes",  # the pair, and what is not asked
+            "AFFO"):
+        assert words in text, words
+    assert text.index("lines (iv) and (x)") < text.index("Never all the deferred tax")
+
+
+def test_the_three_auditors_question_the_tax_and_the_minorities_of_the_ffo():
+    for path in sorted((ROOT / "plugin" / "agents").glob("value-auditor-*.md")):
+        text = flat(path)
+        assert "the tax and the share of the minorities tied to what was removed" in text, path.name
