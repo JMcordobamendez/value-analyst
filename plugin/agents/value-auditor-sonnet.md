@@ -24,7 +24,9 @@ for each printed measure of `judgements.printed_measures`, the text of the pages
 (`sources/printed-measure-<id>.txt`, its `text_path`),
 for each part of `judgements.group_parts`, the text of the pages it cites
 (`sources/group-part-<id>.txt`, its `text_path`), with the page of the other document that settles its number
-of shares and the passage on lending, and `MANIFEST.json`. If
+of shares and the passage on lending, and `MANIFEST.json`. A stored PDF is also in
+`pages/<id>.txt`, the same text with `[PDF p. N]` before each page: find a passage there to cite its `p. N`,
+and quote it as `sources/` has it. A whole row quoted in the note may be half a sentence that the engine does not see: read the lines above and below it. If
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, written as the manifest says: `valor --copy "<your folder>" <command> ...`. You may search and fetch the web for contrary evidence, under
 the same tiers as the note (A official, B the company, C independent, D customers and employees, never
@@ -181,6 +183,13 @@ in parts: is each part in the unit of its own table? For a development result: d
 of whole premises that nobody recorded? Whether the report prints another value elsewhere can only be
 answered with the text of the whole report: when it is not in `sources/` of your copy, say in your question
 that you could not check it, without naming the folder; do not guess.
+
+An entry with the key image was read in a picture: there is no text to check it with. Open
+`sources/printed-measure-<id>.png` and read the cell yourself **before** you open the `.txt`, where the two
+automatic readings are. Is it that row, that column and that year? Is it the plain figure and not the topped-up
+one? Does a note of the picture change what it is? Does the report print it as text elsewhere? If you read
+something else, ask it: a `dato` whose answer cannot stand removes the record. What follows «Leído en una
+imagen, no es texto del informe» is not the report: never quote it.
 
 The parts of a sum (`group_parts`) are three questions, each for one auditor, on all the entries of
 `judgements.group_parts`; the number you were given says which one is yours.

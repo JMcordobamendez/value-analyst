@@ -4,7 +4,7 @@ import pymupdf
 from test_pdfcheck import judge, passed
 from test_pdfreport import RUN, block, note
 
-from valor.marks import LEGEND_ES, LEGEND_ES_V2
+from valor.marks import LEGEND_ES_V1, LEGEND_ES_V2
 from valor.pdfcheck import LEGEND_LINE, _legend_lines, legend_line
 from valor.pdfmap import Line
 from valor.pdfreport import legend_html, legend_text, render_pdf
@@ -36,7 +36,7 @@ def test_a_version_2_pdf_prints_only_the_marks_of_its_run_and_passes_check_pdf()
 
 def test_a_version_1_run_keeps_the_full_legend_and_its_check_to_the_letter():
     assert legend_line(RUN) == LEGEND_LINE
-    assert legend_text(LEGEND_ES.items()) == LEGEND_LINE
+    assert legend_text(LEGEND_ES_V1.items()) == LEGEND_LINE
     pdf = render_pdf(TEXT, RUN)
     assert " ".join(LEGEND_LINE.split()) in page_one(pdf)
     assert codes(pdf, RUN) == []
@@ -56,7 +56,7 @@ def test_a_version_2_run_with_no_marks_prints_no_legend_and_asks_for_none():
 
 
 def test_the_fixed_legend_html_is_what_it_was_and_a_given_list_replaces_it():
-    assert legend_html().count("<b>") == 1 + len(LEGEND_ES)
+    assert legend_html().count("<b>") == 1 + len(LEGEND_ES_V1)
     assert legend_html([("✓", "XBRL oficial")]) == (
         '<div class="legend"><b>Marcas.</b> <b>✓</b> XBRL oficial</div>')
 

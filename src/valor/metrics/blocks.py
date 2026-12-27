@@ -229,7 +229,14 @@ def recorded(g: Grid, measure: str, y: int, reason: str) -> Val:
         return missing(name, reason)
     if why := unqualified(g, entry):
         return missing(name, why)
-    return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset({Flag.JUDGEMENT}),
+    flags = {Flag.JUDGEMENT}
+    if image := entry.get("image"):
+        anchor = image["anchor"]
+        # a later filing may have restated the figure the picture was tied to: then the tie is gone
+        if anchor is not None and g.v(anchor["line"], y).value != Decimal(anchor["value"]):
+            return missing(name, f"image_anchor_broken:{measure}")
+        flags.add(Flag.IMAGE)
+    return Val(name, signed(entry), Status.PDF_CHECKED_PARTIAL, flags=frozenset(flags),
                notes=(PRINTED_NOTE,), inputs=(name,), detail={"printed_measure_id": entry["id"]},
                bases=g.bases(measure, y, entry.get("pdf_sha256")))
 

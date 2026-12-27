@@ -45,7 +45,8 @@ measure it lists (`sources/printed-measure-<id>.txt`), whether the answer cites 
 is `no_respaldada`, and only then, add `falls`: the ids, taken from that section, of the measures that do
 not stand, because their page does not show them or because the evidence in the brief disproves it; never a
 measure only because the answer does not cite it. `[]` when none fails and it is the answer that does not
-do. A brief with a section «Kind asked» asks whether the company is of that kind: rule on that kind,
+do. A measure with the key image was read in a picture: open `sources/printed-measure-<id>.png` and read the cell
+before you read the `.txt`. A brief with a section «Kind asked» asks whether the company is of that kind: rule on that kind,
 whatever the note calls the company.
 
 A brief with a section «Parts asked» is a question on the parts of a sum. Open the pages of every part it

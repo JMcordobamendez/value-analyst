@@ -42,7 +42,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from valor.marks import LEGEND_ES
+from valor.marks import LEGEND_ES_V1
 from valor.passages import ANNEX_TITLE
 from valor.pdfmap import Line, PageMap, read_lines, read_page_map
 from valor.pdfreport import (
@@ -63,11 +63,12 @@ from valor.tokens import numeric_tokens
 
 CHECK_FORMAT = "valor-pdfcheck/1"
 SUMMARY_PAGES = 2
+SPARSE_SHARE = 0.25  # of the text height of a page: under it the summary's second page is nearly empty
 MM = 72 / 25.4
 TOLERANCE_PT = 1.0  # rounding of the layout engine, not a licence to overflow
 
 # The legend as the renderer writes it (``pdfreport.legend_html``): a line that only says «Marcas.» is not it.
-LEGEND_LINE = legend_text(LEGEND_ES.items())
+LEGEND_LINE = legend_text(LEGEND_ES_V1.items())
 
 
 def legend_line(run: dict[str, Any]) -> str:
@@ -100,6 +101,7 @@ class PdfFinding:
 @dataclass
 class PdfCheck:
     findings: list[PdfFinding] = field(default_factory=list)
+    warnings: list[PdfFinding] = field(default_factory=list)  # to look at: they block nothing
     pages: int = 0
     landscape_pages: list[int] = field(default_factory=list)
     summary_pages: list[int] | None = None  # [first, last]
@@ -118,7 +120,8 @@ class PdfCheck:
                 "landscape_pages": self.landscape_pages, "summary_pages": self.summary_pages,
                 "report_start": self.report_start, "tables": self.tables,
                 "fonts_embedded": self.fonts_embedded, "note_sha256": self.note_sha256,
-                "pdf_sha256": self.pdf_sha256, "findings": [f.as_json() for f in self.findings]}
+                "pdf_sha256": self.pdf_sha256, "findings": [f.as_json() for f in self.findings],
+                "warnings": [w.as_json() for w in self.warnings]}
 
 
 def _note_findings(pages: PageMap, check: dict[str, Any] | None, run_sha256: str) -> list[PdfFinding]:
@@ -164,6 +167,22 @@ def _summary_findings(pages: PageMap, lines: list[Line], legend: str = LEGEND_LI
     if report is None:
         out.append(PdfFinding("report_missing", "the PDF has no report: its start marker is not there"))
     return out
+
+
+def _summary_warnings(pages: PageMap, lines: list[Line],
+                      sizes: list[tuple[float, float]]) -> list[PdfFinding]:
+    """A summary may take two pages, but one that goes over by little leaves the second nearly empty."""
+    last = pages.page_of("S", "summary", "end")
+    if pages.page_of("S", "summary", "start") != 1 or last != SUMMARY_PAGES:
+        return []
+    height = sizes[last - 1][1]
+    reach = max((line.y1 for line in lines if line.page == last and not _is_footer(line, height)),
+                default=0.0)
+    if reach - MARGIN_MM[0] * MM >= SPARSE_SHARE * (height - (MARGIN_MM[0] + MARGIN_MM[2]) * MM):
+        return []
+    return [PdfFinding("summary_page_two_sparse", f"page {last} holds only the last few lines of the "
+                       "summary and is nearly empty: shorten the summary so that it ends on page 1",
+                       page=last)]
 
 
 def _table_findings(pages: PageMap, run: dict[str, Any]) -> tuple[dict[str, list[int]], list[PdfFinding]]:
@@ -346,6 +365,7 @@ def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
     note_findings = _note_findings(pages, check, run_sha256)
     result.findings += note_findings
     result.findings += _summary_findings(pages, lines, legend)
+    result.warnings = _summary_warnings(pages, lines, sizes)
     result.tables, table_findings = _table_findings(pages, run)
     result.findings += table_findings
     if not pages.fonts_embedded:

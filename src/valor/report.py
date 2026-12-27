@@ -22,6 +22,7 @@ from valor.breaks import PERIMETER, between
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note, signed
 from valor.chart import load_chart
 from valor.debtsigns import TAGGED_DEBT
+from valor.imagecheck import spanish_printed
 from valor.keyfigures import (  # noqa: F401  (re-exported)
     AMOUNT_KIND,
     BASIS_NAMES,
@@ -626,6 +627,27 @@ def _typed(figure: str) -> str:
     return spanish(value, max(0, -value.as_tuple().exponent))
 
 
+# A figure read in a picture: the note says so, shows the sum that holds it and what the sum lets through
+IMAGE_NOTE = ("Leída en una imagen (p. {page}). Cuadra con su tabla: {equations}. "
+              "La cuenta admite de {low} a {high}")
+IMAGE_NO_ANCHOR = "Sin contraste con las cuentas"
+IMAGE_NOTES = "Notas de la imagen: {notes}"
+
+
+def image_note(entry: Mapping[str, Any], label: str | None = None) -> str:
+    """The footnote of a record read in a picture: ``label`` names the figure where no row of its own does."""
+    image = entry["image"]
+    fraction = catalogue()[entry["measure"]].unit == "fraction"
+    low, high = (spanish_printed(Decimal(v)) for v in image["range"])
+    said = IMAGE_NOTE.format(page=image["page"], equations="; ".join(image["equations"]), low=low,
+                             high=high + (" %" if fraction else ""))
+    if image["anchor"] is None:
+        said += f". {IMAGE_NO_ANCHOR}"
+    if image["notes"]:
+        said += ". " + IMAGE_NOTES.format(notes="; ".join(f"«{cell_text(n)}»" for n in image["notes"]))
+    return said if label is None else f"{label}: {said[0].lower()}{said[1:]}"
+
+
 def typed_signs_es(entry: Mapping[str, Any]) -> str:
     """The signs whoever recorded the figure typed, which the page alone did not give; "" with none."""
     typed = [f"{'−' if p['typed_sign'] == '-' else '+'}{_typed(p['figure'])}{SCALE_NAMES.get(p['scale'], '')}"
@@ -664,6 +686,9 @@ def _printed_row(analysis: Mapping[str, Any], definition: MeasureDef, year: str,
     said = f"«{cell_text(definition_said)}» (p. {entry['definition_page']})" if definition_said else NO_VALUE
 
     footnotes = [reasons.cell_sentence(cell["reason"])] if left_out else []
+    if entry.get("image") and not left_out:  # how it was read, or why it no longer counts
+        footnotes = [image_note(entry) if cell["value"] is not None
+                     else _explained(str(cell.get("reason")), GAP_TEXT)]
     if by_hand := typed_signs_es(entry):
         footnotes.append(by_hand)
     if later := entry.get("later"):
@@ -858,6 +883,19 @@ def _discount_checks(found: Mapping[str, Any], currency: str) -> list[str]:
     return said
 
 
+def _discount_images(analysis: Mapping[str, Any]) -> list[str]:
+    """What the table took from a picture: the yield and the property of the minorities of the balance's
+    year, this one in no row of its own."""
+    recorded = analysis.get("recorded") or {}
+    last = str(analysis["latest_balance"]["fiscal_year"])  # the year of the table
+    out = []
+    for measure in ("net_initial_yield", "minority_property"):
+        cell = (recorded.get(measure) or {}).get(last)
+        if cell and cell["value"] is not None and cell["entry"].get("image"):
+            out.append(image_note(cell["entry"], catalogue()[measure].label_es))
+    return out
+
+
 def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
     """«Qué descuenta el precio», for an owner that does not develop. No table when not one of its computed
     figures exists: each gap is then in «Lo que no sé»."""
@@ -873,6 +911,7 @@ def price_discount_tables(analysis: dict[str, Any]) -> dict[str, str]:
             text += f" [{notes.ref(DISCOUNT_ALL_GONE)}]"
         rows.append([label, text])
     extra = [DISCOUNT_ARITHMETIC, DISCOUNT_ASSUMPTIONS, _discount_dates(analysis, found["balance_date"]),
+             *_discount_images(analysis),
              *_discount_minorities(found, analysis["currency"]),
              *_discount_checks(found, analysis["currency"])]
     title = f"Qué descuenta el precio (importes por acción en {analysis['currency']})"
@@ -3188,6 +3227,7 @@ LEFT_OUT_YEAR = re.compile(r"^left_out:(\d{4})$")
 MISSING_MEASURE = re.compile(r"measure_not_recorded:([a-z0-9_]+)")
 MISSING_MEASURE_ES = "falta «{name}», sin copiar del informe anual"
 MISSING_MEASURES_ES = "faltan {names}, sin copiar del informe anual"
+BROKEN_PICTURE = re.compile(r"image_anchor_broken:[a-z0-9_]+")
 
 
 def _not_copied(key: str, named: str, not_recorded: Sequence[str]) -> str:
@@ -3278,6 +3318,8 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: 
         # its reason ends in the figure that was not copied: named, not «a figure it is computed from»
         if missed := MISSING_MEASURE.search(str((cell or {}).get("reason") or "")):
             add(label, None, _not_copied(key, missed[1], discount.get("not_recorded") or []))
+        elif broken := BROKEN_PICTURE.search(str((cell or {}).get("reason") or "")):
+            add(label, None, _explained(broken[0], GAP_TEXT))
         else:
             read(label, None, cell)
     for name, windows in analysis.get("averages", {}).items():

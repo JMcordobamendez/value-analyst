@@ -175,6 +175,8 @@ Each step names the command it runs; the fields and codes written after a comman
    the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name; an
    override on it takes effect when the LEI is fetched again together with its 20-F by the SEC ticker, as the
    answer to the override says, not with a fetch of the ticker), because an override on the LEI changes only the ESEF series, the cross-check.
+   `valor metrics` and `valor gaps` answer at length: `--only <key>,<key.sub>` gives only those parts
+   (`valor gaps <TICKER> --only unmapped_extensions,overrides`), each where it is in the whole answer.
    - Where to look: `unmapped_extensions` (concepts of the company's own), and the items of
      `unavailable_or_disputed` whose `reason` is `no_mapping` (the filing reports a concept and nothing maps
      it; `line_item` and `fiscal_year` say where). For each one read the filing's own label and definition.
@@ -255,6 +257,8 @@ Each step names the command it runs; the fields and codes written after a comman
      `--treasury-page` is for treasury shares printed on another page than `--page`. When the PDF came from
      the web, pass its address (`--url`, the address it was downloaded from) and its publication date
      (`--published`): the report is then stored with them and its text, and the sources table shows them.
+     If the PDF states no date of publication, give `--url` without `--published`, never a guessed date:
+     the text is stored all the same (so too in the other commands that take a `--pdf`).
      Every quotation must be on one of those pages; a refusal says what to fix, and you never loosen a
      quotation to make it pass.
      **A property company records `diluted_shares` of the latest year before `valor share-count`**
@@ -400,7 +404,8 @@ Each step names the command it runs; the fields and codes written after a comman
    not one of them: it is written now, so that the audit copies carry it and the auditors question it like
    the rest. Then `valor render-note "<note>" "<run
    file>"`; if it answers `render_failed`, fix every `issues[].code` it lists (`issues[].line` and
-   `issues[].text` say where).
+   `issues[].text` say where). Run it again after storing a source: it writes a pasted table of sources
+   again from the run, and no other pasted table.
 8. **Check the note.** `valor check-note "<note>" "<run file>"`. Until `ok` is true, read each
    `findings[]` (`rule`, `code`, `line`, `token`) and fix the note (a judgement marker the engine cannot
    read is `judgement_malformed`; one it reads and rejects has its own `judgement_*` code); then render and
