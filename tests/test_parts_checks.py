@@ -277,6 +277,16 @@ def test_the_same_company_written_otherwise_is_no_other_name(tmp_path, name, lab
     assert parts.other_rows(rows_pdf(tmp_path, label), COUNT, name, ()) == []
 
 
+@pytest.mark.parametrize("words", [
+    "Value of", "Values market fair carrying book cost costs", "Valor valores mercado coste costo",
+    "Razonable contable libros", "Wert Werte Marktwert Buchwert Zeitwert Markt",
+    "Kosten Anschaffungskosten beizulegender beizulegenden", "Valeur valeurs marché juste comptable",
+    "Coût boursière", "Valore mercato equo contabile", "Värde marknadsvärde marknad verkligt verkliga",
+    "Bokfört redovisat anskaffningsvärde kostnad"])
+def test_a_word_of_a_value_names_no_company(words):
+    assert parts._same_company(f"{words} Handelsbanken", "Svenska Handelsbanken")
+
+
 @pytest.mark.parametrize(("name", "label"), [
     ("Telefonica", "Banco Santander"), ("Skanska", "Volvo AB"), ("Atlas Copco Group", "Volvo Group"),
     ("Prosegur", "Skanska class A"), ("SEB", "Svenska Handelsbanken"), ("Telefonica", "BBVA shares"),
@@ -289,6 +299,7 @@ def test_another_name_is_found(tmp_path, name, label):
 
 @pytest.mark.parametrize(("label", "owner", "another"), [
     ("Porsche AG", "Porsche Automobil Holding SE", True),
+    ("Porsche AG", "Porsche Automobil Holding", False),
     ("Porsche SE", "Porsche Automobil Holding SE", False),
     ("Porsche", "Porsche Automobil Holding SE", False),
     ("Prosegur Group", "Prosegur Compañía de Seguridad, S.A.", False),
@@ -703,14 +714,16 @@ def test_which_parts_have_names_that_nothing_checked(store, pdf):
 
 def owners(other, label="Holder owned of Ericsson shares", number="86,052,615", **changes):
     """The Ericsson stake, refused for its row in the note, settled by a passage that prints the same number
-    beside the name of the group: no --issued, no --share."""
+    beside the name of the group: no --issued, and no --share unless ``changes`` gives one."""
     settling = dict(share=None, settled_by=other, settled_page=3, settled_quote=f"{label} {number}")
     return stake("Ericsson", "86,052,615", "90.50", "7,788,000") | settling | changes
 
 
-def test_the_same_number_beside_the_group_in_another_document_settles(store, pdf, other):
+@pytest.mark.parametrize("share", [None, "2.6"])
+def test_the_same_number_beside_the_group_in_another_document_settles(store, pdf, other, share):
     lend(store, pdf)
-    row = add(store, pdf, **owners(other))
+    row = add(store, pdf, **owners(other, share=share))
+    assert ("share" in row.figures) is (share is not None)
     assert row.settled_by == {"form": "shares", "pdf_sha256": sha256_file(other),
                               "pdf_path": str(other.resolve()), "page": 3,
                               "quote": "Holder owned of Ericsson shares 86,052,615"}
@@ -718,10 +731,17 @@ def test_the_same_number_beside_the_group_in_another_document_settles(store, pdf
     assert not parts.names_unchecked(row)
 
 
+def test_the_stake_of_the_second_way_is_of_the_close(store, pdf, other):
+    lend(store, pdf)
+    held = owners(other, share="55.00@4")
+    held["quotes"] = [q for q in held["quotes"] if "stake per cent" not in q]
+    refused(store, pdf, "group_part_date_not_close",
+            **(held | dict(quotes=[*held["quotes"], "Owned in 2019 per cent 55.00"])))
+
+
 @pytest.mark.parametrize(("label", "number", "code"), [
     ("Holder owned of another class", "30,000,000", "page_figure_not_quoted"),
     ("Another Investor owned shares", "32,167,500", "group_part_settled_without_group"),
-    ("Holder AG owned shares", "32,167,500", "group_part_settled_without_group"),
     (f"Holder owned {BEFORE} shares", "32,167,500", "group_part_date_not_close")])
 def test_what_the_passage_must_print(store, pdf, other, label, number, code):
     lend(store, pdf)
@@ -731,7 +751,7 @@ def test_what_the_passage_must_print(store, pdf, other, label, number, code):
 
 
 @pytest.mark.parametrize("changes", [
-    dict(issued="3,310,000,000@2"), dict(share="2.6"), dict(settled_quote=None), dict(settled_by=None),
+    dict(issued="3,310,000,000@2"), dict(settled_quote=None), dict(settled_by=None),
     dict(shares=None, value="7,788,000"), dict(settled_by=None, settled_quote=None)])
 def test_what_the_second_way_takes(store, pdf, other, changes):
     lend(store, pdf)
@@ -778,6 +798,8 @@ def test_the_refusal_says_both_ways_out(store, pdf):
     ("AB Industrivärden held 32,167,500", "Industrivärden AB (publ)", True),
     ("Prosegur Compañía de Seguridad, S.A. held 49,545,262", "Prosegur Compañía de Seguridad, S.A.", True),
     ("The company held 49,545,262 shares", "Industrivärden AB (publ)", False),
+    ("AB Industrivärden held 32,167,500", "Industrivärden", True),
+    ("Porsche AG held 157,000,000 shares", "Porsche Automobil Holding", True),
     ("Porsche SE, Volkswagen AG: 157,000,000", "Porsche Automobil Holding SE", True),
     ("Porsche SE holds shares of Volkswagen AG", "Porsche Automobil Holding SE", True)])
 def test_which_passage_names_the_group(quote, owner, named):
@@ -889,12 +911,11 @@ def test_the_command_settles_the_swapped_names(tmp_path, pdf, other):
     assert out["settled_by"]["pdf_sha256"] == sha256_file(other)
     assert run(env, "group-part", "HOLD", "remove", str(out["id"]))[0] == 0
     first = argv.index("--issued")
-    share = argv.index("--share")
-    bare = argv[:share] + argv[share + 2:first]
-    code, out = run(env, *bare, "--settled-by", str(other), "--settled-page", "3", "--settled-quote",
+    code, out = run(env, *argv[:first], "--settled-by", str(other), "--settled-page", "3", "--settled-quote",
                     "Holder owned of Skanska shares 32,167,500", *argv[argv.index("--quote"):])
     assert code == 0, out
     assert out["settled_by"]["form"] == "shares" and out["settled_by"]["page"] == 3
+    assert "share" in out["figures"]
 
 
 @pytest.mark.parametrize(("option", "says"), [

@@ -43548,8 +43548,8 @@ note = "the stake is of the close"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "if _words(label) & _FORMS <= _words(owner) else set()"
-new = "if True else set()"
+old = "set() if _other_form(label, owner) else _words(owner)"
+new = "_words(owner)"
 tests = ["tests/test_parts_checks.py"]
 note = "another legal form is another company than the owner"
 
@@ -43644,40 +43644,32 @@ note = "a figure of SOUGHT digits is sought"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
-new = "elif settled_quote is None or \"shares\" not in figures or {\"share\"} & set(figures) or own:"
+old = "elif settled_quote is None or \"shares\" not in figures or \"issued\" in figures or own:"
+new = "elif settled_quote is None or \"shares\" not in figures or own:"
 tests = ["tests/test_parts_checks.py"]
 note = "the second way takes no --issued"
 
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
-new = "elif settled_quote is None or \"shares\" not in figures or {\"issued\"} & set(figures) or own:"
-tests = ["tests/test_parts_checks.py"]
-note = "the second way takes no --share"
-
-[[mutation]]
-task = "sotp-6"
-file = "src/valor/parts.py"
-old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
-new = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures):"
+old = "elif settled_quote is None or \"shares\" not in figures or \"issued\" in figures or own:"
+new = "elif settled_quote is None or \"shares\" not in figures or \"issued\" in figures:"
 tests = ["tests/test_parts_checks.py"]
 note = "the own value has no second way"
 
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
-new = "elif settled_quote is None or {\"issued\", \"share\"} & set(figures) or own:"
+old = "elif settled_quote is None or \"shares\" not in figures or \"issued\" in figures or own:"
+new = "elif settled_quote is None or \"issued\" in figures or own:"
 tests = ["tests/test_parts_checks.py"]
 note = "the second way takes --shares"
 
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "elif settled_quote is None or \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
-new = "elif \"shares\" not in figures or {\"issued\", \"share\"} & set(figures) or own:"
+old = "elif settled_quote is None or \"shares\" not in figures or \"issued\" in figures or own:"
+new = "elif \"shares\" not in figures or \"issued\" in figures or own:"
 tests = ["tests/test_parts_checks.py"]
 note = "the second way takes a quote"
 
@@ -43708,7 +43700,7 @@ note = "the way used is kept"
 [[mutation]]
 task = "sotp-6"
 file = "src/valor/parts.py"
-old = "if capital and _words(named) & _FORMS <= _words(owner) and"
+old = "if capital and not _other_form(named, owner) and"
 new = "if capital and"
 tests = ["tests/test_parts_checks.py"]
 note = "a name with another legal form is not the group"
@@ -43776,3 +43768,27 @@ old = "\"settled_quote\",\n                      \"settled_page\")"
 new = "\"settled_quote\")"
 tests = ["tests/test_parts_checks.py"]
 note = "the command passes the settled page"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "return bool(theirs and ours) and not theirs <= ours"
+new = "return bool(theirs) and not theirs <= ours"
+tests = ["tests/test_parts_checks.py"]
+note = "a name with no legal form is refused for none"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "or \"issued\" in figures or own:"
+new = "or {\"issued\", \"share\"} & set(figures) or own:"
+tests = ["tests/test_parts_checks.py"]
+note = "the second way keeps a printed stake"
+
+[[mutation]]
+task = "sotp-6"
+file = "src/valor/parts.py"
+old = "    value values market fair carrying book cost costs\n    valor valores mercado coste costo razonable contable libros\n    wert werte marktwert buchwert zeitwert markt kosten anschaffungskosten beizulegender beizulegenden\n    valeur valeurs marche juste comptable cout boursiere valore mercato equo contabile\n    varde marknadsvarde marknad verkligt verkliga bokfort redovisat anskaffningsvarde kostnad\n"
+new = ""
+tests = ["tests/test_parts_checks.py"]
+note = "the words of a value name no company"

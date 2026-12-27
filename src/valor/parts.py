@@ -560,6 +560,11 @@ GENERIC = frozenset("""
     the and in on at as to for by with or from of is are was were we our its their this that
     note notes table page company group parent investment investments listed securities instruments equity
     amount quantity units
+    value values market fair carrying book cost costs
+    valor valores mercado coste costo razonable contable libros
+    wert werte marktwert buchwert zeitwert markt kosten anschaffungskosten beizulegender beizulegenden
+    valeur valeurs marche juste comptable cout boursiere valore mercato equo contabile
+    varde marknadsvarde marknad verkligt verkliga bokfort redovisat anskaffningsvarde kostnad
     accion acciones numero suma saldo inicial final cierre ejercicio cartera propia propias participacion
     porcentaje emitidas circulacion sociedad titulos en del de la el los las al por
     anzahl aktie aktien summe gesamt bestand stuck eigene anteile
@@ -623,24 +628,30 @@ def _label_before(text: str) -> str:
                  if _words(s) - _CURRENCY_CODES - GENERIC - LEGAL), "")
 
 
+def _other_form(text: str, owner: str) -> bool:
+    """Whether ``text`` and ``owner`` both carry a legal form, and that of ``text`` is none of the owner's."""
+    theirs, ours = _words(text) & _FORMS, _words(owner) & _FORMS
+    return bool(theirs and ours) and not theirs <= ours
+
+
 def _names_another(label: str, name: str, owner: str) -> bool:
     """A short label with a capitalised word of its own, that is not of ``name`` nor of the owner. The words
-    of the owner are its own only beside no legal form but the owner's."""
+    of the owner are not its own beside a legal form that is another."""
     tokens = label.split()
     if len(tokens) > 8 or (tokens and tokens[-1].casefold() in _PROSE_END):
         return False  # a sentence, no row of a table
     capitals = " ".join(t for t in label.split() if any(c.isupper() for c in t))
-    owners = _words(owner) if _words(label) & _FORMS <= _words(owner) else set()
+    owners = set() if _other_form(label, owner) else _words(owner)
     return bool(_words(capitals) - GENERIC - LEGAL - owners) and not _same_company(label, name)
 
 
 def _names_group(quote: str, owner: str) -> bool:
     """Whether a name of the passage, a run of capitalised words between marks, is the group, with no legal
-    form that is not the group's."""
+    form that is another."""
     for segment in re.split(r"[,;:()]", quote):
         for capital, tokens in groupby(segment.split(), key=lambda t: any(c.isupper() for c in t)):
             named = " ".join(tokens)
-            if capital and _words(named) & _FORMS <= _words(owner) and _same_company(named, owner):
+            if capital and not _other_form(named, owner) and _same_company(named, owner):
                 return True
     return False
 
@@ -936,9 +947,9 @@ def add_group_part(
             if settled_quote is None or "issued" not in figures or not {"shares", "share"} <= set(figures):
                 raise _usage("--settled-by takes --settled-quote, --shares, --issued and --share; or "
                              "--settled-quote, --shares and --settled-page")
-        elif settled_quote is None or "shares" not in figures or {"issued", "share"} & set(figures) or own:
-            raise _usage("--settled-page goes with --settled-quote and the --shares of a stake, with neither "
-                         "--issued nor --share")
+        elif settled_quote is None or "shares" not in figures or "issued" in figures or own:
+            raise _usage("--settled-page goes with --settled-quote and the --shares of a stake, and with no "
+                         "--issued")
         if sha256_file(settled_by) == sha256_file(pdf):
             raise _usage("--settled-by is another document: the part's own report, or its exchange")
     elif settled_quote is not None or settled_page is not None:

@@ -1243,7 +1243,7 @@ GROUP_PART_USAGE = ('usage: valor group-part <company> --name "<name>" --fiscal-
                     '--value <N>), with no --held nor --carrying. With --self or consolidated, '
                     '[--adjusted <N> --adjusted-name "<text>"]. For shares under two names, '
                     '--settled-by <pdf> --settled-quote "<text>" with either --issued <N>@<page> '
-                    '--share <N>, or --settled-page <N> and neither. '
+                    '--share <N>, or --settled-page <N> and no --issued. '
                     'or: valor group-part <company> lender none|material|unknown --pdf <path> --page <N> '
                     '--quote "<text>"; or: valor group-part <company> remove <id>')
 GROUP_PART_OPTIONS = ("name", "method", "held", "value", "shares", "price", "share", "carrying", "less",
@@ -2594,7 +2594,7 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument(option, help=says)
     s.add_argument("--created-by-group-page", type=int, help="the page of the --created-by-group passage")
     s.add_argument("--settled-page", type=int,
-                   help="page of --settled-by with the same --shares by the group; no --issued, --share")
+                   help="page of --settled-by with the same --shares beside the group; no --issued")
     s.add_argument("--from", dest="from_company",
                    help="the stored subsidiary of a consolidated part: same close and currency")
     s.add_argument("--self", dest="own", action="store_true",
