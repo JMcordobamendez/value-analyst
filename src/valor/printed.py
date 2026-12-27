@@ -967,6 +967,8 @@ def add_printed_measure(
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     created = _write(store, row, (reason.strip(), stamp), pdf=pdf, today=today, url=url, published=published,
                      folder=folder, companies={company_id, *own_companies}, report=report)
+    if docmarks.printed_from_register(pdf):
+        docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE)
     if unread and report is not None:  # recorded as before: the answer asks to look
         report["minus"] = (f"the page prints a minus sign, or what may be one, next to {unread}, and it "
                            "was recorded as positive: check it; if it is below zero, remove the record and "

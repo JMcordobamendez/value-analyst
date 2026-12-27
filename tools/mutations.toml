@@ -50214,3 +50214,73 @@ old = "    _register_address(served)"
 new = "    pass"
 tests = ["tests/test_bank_register.py"]
 note = "the address that served is not looked at"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = 'if not (args.lei or (args.name and args.tax_id)):'
+new = 'if not (args.lei or args.name):'
+tests = ["tests/test_bank_cli.py"]
+note = 'the company is compulsory, a name with its tax number'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = 's.add_argument("--close", required=True, type=date.fromisoformat,'
+new = 's.add_argument("--close", default=date(2025, 12, 31), type=date.fromisoformat,'
+tests = ["tests/test_bank_cli.py"]
+note = 'the close is compulsory'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = 'close=args.close, lei=args.lei,'
+new = 'close=date(2025, 12, 31), lei=args.lei,'
+tests = ["tests/test_bank_cli.py"]
+note = 'the close asked is the one checked'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = 'name=args.name, tax_id=args.tax_id, offline=config.offline)'
+new = 'name=args.name, tax_id=args.tax_id)'
+tests = ["tests/test_bank_cli.py"]
+note = 'offline downloads nothing'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = '_mark(config, digest, docmarks.REGISTER_PAGE, printed.url)'
+new = 'pass'
+tests = ["tests/test_bank_cli.py"]
+note = 'the page it prints is marked as ours, with its address'
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = """    if args.accounts == "parent":
+        _mark(config, digest, docmarks.PARENT_ONLY)
+    _emit({"path": str(path), "sha256": digest"""
+new = """    _emit({"path": str(path), "sha256": digest"""
+tests = ["tests/test_bank_cli.py"]
+note = "the parent's page is marked so"
+
+[[mutation]]
+task = "bank-6"
+file = "src/valor/cli.py"
+old = """        if not exc.final:
+            raise
+        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page,"""
+new = """        if False:
+            raise
+        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the page,"""
+tests = ["tests/test_bank_cli.py"]
+note = 'only a final refusal says so'
+
+[[mutation]]
+task = "bank-7"
+file = "src/valor/printed.py"
+old = 'docmarks.add_mark(store, digest, docmarks.REGISTER_PAGE)'
+new = 'pass'
+tests = ["tests/test_bank_marks.py"]
+note = 'our own print says so'

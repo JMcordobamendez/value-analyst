@@ -6,6 +6,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+import pymupdf
 import pytest
 from pdf_support import Page, make_pdf
 
@@ -13,6 +14,7 @@ from valor import docmarks, printed, report
 from valor.calc import Grid
 from valor.metrics import blocks
 from valor.model import Fact, Source, Status
+from valor.pdf import register
 from valor.realestate import Kind
 from valor.store import Company, Store
 
@@ -69,6 +71,14 @@ def test_a_mark_said_after_the_figure_was_recorded_is_read_with_it(store, pdf):
     docmarks.add_mark(store, printed.sha256_file(pdf), docmarks.REPLACED)
     held = printed.printed_measures_for(store, LEI)[0]
     assert held.marks == ("replaced",) and held.as_entry()["marks"] == ["replaced"]
+
+
+def test_a_pdf_we_printed_marks_its_figures(store, pdf, tmp_path):
+    marked = tmp_path / "printed.pdf"
+    with pymupdf.open(pdf) as doc:
+        doc.set_metadata({"keywords": register.MARK})
+        doc.save(marked)
+    assert add(store, marked).marks == ("register_page",)
 
 
 def test_the_marks_are_printed_under_the_figure_in_plain_words():
