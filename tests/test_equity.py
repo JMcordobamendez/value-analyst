@@ -189,7 +189,7 @@ def test_every_gap_of_the_module_has_its_words():
     heads = {family.prefix for family in FAMILIES}
     codes = [equity.HYBRID_CAPITAL_GAP, equity.HYBRID_COUPON_GAP, equity.SHARES_GAP, equity.DIVIDENDS_GAP,
              equity.INTANGIBLES_GAP, equity.ONLY_DIVIDENDS, equity.CONFLICT_GAP, equity.NEGATIVE_COUPON_GAP,
-             equity.DISPUTED_GAP,
+             equity.DISPUTED_GAP, equity.MINORITIES_GAP,
              *equity.ONE_LINE.values()]
     assert set(codes) <= heads
 
@@ -229,3 +229,14 @@ def test_a_total_two_versions_of_one_report_disagree_on_is_no_figure(capsys, tmp
         store.close()
     found = equity.intangibles(Grid([], raw=equity.grid_raw(detail)), YEAR)
     assert (found.value, found.reason) == (None, "intangibles_total_disputed")
+
+
+@pytest.mark.parametrize(("attrib", "expected"), [
+    (5500, None),  # the accounts show minorities that no tag gives
+    (6000, D(6000)), (C(None), D(6000))])  # no other owner, or no owners' equity to set against the total
+def test_minorities_untagged_are_no_zero_when_the_owners_equity_is_not_the_total(attrib, expected):
+    g = grid(lines={"minorities_bs": [C(None)], "equity_attrib": [attrib]})
+    found = equity.owners_equity(g, YEAR)
+    assert found.value == expected
+    if expected is None:
+        assert found.reason == "minorities_not_tagged"

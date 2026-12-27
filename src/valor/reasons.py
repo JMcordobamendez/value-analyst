@@ -381,6 +381,8 @@ FAMILIES: tuple[Family, ...] = (
          "faltan las acciones en circulación"),
     _gap("dividends_paid_not_answered", "faltan los dividendos pagados a los accionistas en el año",
          "faltan los dividendos pagados"),
+    _gap("minorities_not_tagged", "el patrimonio total y el de los accionistas no coinciden y los socios "
+         "minoritarios no están etiquetados: no se toman como cero", "los minoritarios no están etiquetados"),
     _gap("intangibles_not_read",
          "no se ha leído ni el fondo de comercio ni el resto del intangible: no se toman como cero",
          "no se ha leído el intangible"),

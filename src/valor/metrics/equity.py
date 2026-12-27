@@ -16,13 +16,14 @@ from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.metrics import blocks
 from valor.metrics import market as mk
 from valor.model import NOT_TAGGED, Status
-from valor.numbers import tolerance
+from valor.numbers import same_value, tolerance
 from valor.stakes import DISPUTED, INTANGIBLES_TOTAL
 
 HYBRID_CAPITAL_GAP = "hybrid_capital_not_answered"
 HYBRID_COUPON_GAP = "hybrid_coupon_not_answered"
 SHARES_GAP = "shares_outstanding_not_answered"
 DIVIDENDS_GAP = "dividends_paid_not_answered"
+MINORITIES_GAP = "minorities_not_tagged"
 INTANGIBLES_GAP = "intangibles_not_read"
 CONFLICT_GAP = "intangibles_conflict"
 DISPUTED_GAP = "intangibles_total_disputed"
@@ -33,10 +34,15 @@ ONLY_DIVIDENDS = "payout_dividends_only"  # a note: no share repurchase is recor
 
 
 def owners_equity(g: Grid, y: int) -> Val:
-    """Total equity less the minorities. Never ``equity_attrib``, which not every filer tags as the whole of
-    the owners' part."""
-    return calc(f"owners_equity@{y}", lambda total, minorities: total - minorities, g.v("total_equity", y),
-                g.opt("minorities_bs", y))
+    """Total equity less the minorities. The figure is never ``equity_attrib``, which not every filer tags as
+    the whole of the owners' part; it only says that minorities no tag gives are not zero."""
+    name = f"owners_equity@{y}"
+    total = g.v("total_equity", y)
+    if g.v("minorities_bs", y).reason == NOT_TAGGED:
+        attrib = g.v("equity_attrib", y)
+        if total.value is not None and attrib.value is not None and not same_value(total.value, attrib.value):
+            return missing(name, MINORITIES_GAP)
+    return calc(name, lambda whole, minorities: whole - minorities, total, g.opt("minorities_bs", y))
 
 
 def grid_raw(detail: Mapping[str, Any] | None) -> dict[str, dict[str, str]]:

@@ -46558,3 +46558,11 @@ old = 'disputed=_disputed(chosen))'
 new = 'disputed=())'
 tests = ["tests/test_equity.py"]
 note = "a total two versions disagree on is taken as official"
+
+[[mutation]]
+task = "fin-8"
+file = "src/valor/metrics/equity.py"
+old = 'return missing(name, MINORITIES_GAP)'
+new = 'pass'
+tests = ["tests/test_equity.py"]
+note = "untagged minorities are a silent zero"

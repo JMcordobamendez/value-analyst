@@ -439,6 +439,10 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     'dividends_paid_not_answered': (
         'faltan los dividendos pagados a los accionistas en el año'
     ),
+    'minorities_not_tagged': (
+        'el patrimonio total y el de los accionistas no coinciden y los socios minoritarios no están '
+        'etiquetados: no se toman como cero'
+    ),
     'intangibles_not_read': (
         'no se ha leído ni el fondo de comercio ni el resto del intangible: '
         'no se toman como cero'
