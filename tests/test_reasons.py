@@ -449,7 +449,8 @@ FAMILY_SENTENCES = {  # the sentence of the ``unknowns`` row of every family who
     ),
     'minorities_not_tagged': (
         'el patrimonio total y el de los accionistas no coinciden y los socios minoritarios no están '
-        'etiquetados: no se toman como cero'
+        'etiquetados: no se toman como cero. Si otra partida del informe recoge la diferencia, se puede '
+        'clasificar a mano como minoritarios'
     ),
     'intangibles_not_read': (
         'no se ha leído ni el fondo de comercio ni el resto del intangible: '
