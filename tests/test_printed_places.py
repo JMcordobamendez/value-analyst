@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import replace
 from decimal import Decimal
 
+import printed_support
 import pytest
 from printed_support import COSTS, INCOME, measure, recording
 
@@ -80,14 +81,19 @@ def test_a_signed_part_takes_no_negative_option(record):
     (measure(places=PLACES, place_required=True), {"parts": ["29.5@1:millions"]}, "says its place"),
     (measure(places=PLACES, place_required=True), {"value": "29.5", "scale": "millions", "page": 1},
      "--part, not --value"),
-    (measure(), {"parts": ["29.5@1:millions"]}, "give from 2 to 8 parts"),
-    (measure(), {"later": "4@1:millions/in_costs", "later_quote": COSTS, "later_page": 1,
-                 "later_until": 2030, "value": "29.5", "scale": "millions", "page": 1}, "usage")])
+    (measure(), {"parts": ["29.5@1:millions"]}, "give from 2 to 8 parts")])
 def test_a_place_that_cannot_be_is_refused(record, definition, given, message):
     with pytest.raises(printed.PrintedMeasureError) as refused:
         record(definition, [INCOME, COSTS], **given)
     assert refused.value.code == "usage"
-    assert message == "usage" or message in str(refused.value)
+    assert message in str(refused.value), str(refused.value)
+
+
+def test_the_later_figure_takes_no_place(record):
+    with pytest.raises(printed.PrintedMeasureError, match="it takes no place") as refused:
+        record(measure("debt_due_3y"), [INCOME, COSTS], value="29.5", scale="millions", page=1,
+               later="4@1:millions/in_costs", later_quote=COSTS, later_page=1, later_until=2030)
+    assert refused.value.code == "usage"
 
 
 @pytest.mark.parametrize(("maximum", "accepted"), [(300, True), (100, False)])
@@ -186,3 +192,84 @@ def test_the_parts_that_are_added_read_as_before(record):
     made = record(definition, [INCOME, COSTS], parts=["29.5@1:millions", "4.0@1:millions"])
     assert shown(made, definition) == "29,5 millones + 4,0 millones"
     assert all("subtracted" not in p for p in made.as_entry()["printed"])
+
+
+# 30 and a second figure of 12 printed with a sign: 18, or a refusal; never 42
+MINUS_FORMS = ["- 12", "\u2013 12", "\u2212 12", "-12", "(12)", "(EUR 12)", "(\u20ac12)", "(12 millones)",
+               "(12 millones de euros)", "\u2013 EUR 12", "-\u20ac12", "\u20ac -12"]
+UNSURE = ["12-", "[12]", "(12", "12)", "(de 12)", "(12 en 2024)", "2024 - 12", "(4) - 12", "neto- 12",
+          "-(12)", "- (12", "12 - neto", "5 % - 12"]
+
+
+@pytest.fixture
+def signed_record(tmp_path, monkeypatch):
+    """``record`` on a page that prints the line asked for."""
+    def run(second):
+        line = f"Cobertura bruta 30 millones y ajuste {second} fin"
+        monkeypatch.setattr(printed_support, "PAGE", printed_support.page_of((line,)))
+        made = recording(tmp_path, monkeypatch)
+        record = next(made)
+        try:
+            return record(measure(signed_parts=True), [line], parts=["30@1:millions", "12@1:millions"])
+        finally:
+            made.close()
+    return run
+
+
+@pytest.mark.parametrize("form", MINUS_FORMS)
+def test_a_negative_part_that_is_certain_is_subtracted(signed_record, form):
+    assert signed_record(form).value == Decimal(18_000_000)
+
+
+@pytest.mark.parametrize("form", UNSURE)
+def test_a_sign_that_is_not_certain_is_refused_and_never_guessed(signed_record, form):
+    with pytest.raises(printed.PrintedMeasureError, match="its sign cannot be told") as refused:
+        signed_record(form)
+    assert refused.value.code == "printed_measure_negative"
+
+
+@pytest.mark.parametrize("form", ["2024-12", "IFRS-12"])
+def test_a_dash_that_joins_the_figure_to_what_is_before_leaves_no_whole_figure(signed_record, form):
+    with pytest.raises(printed.PrintedMeasureError) as refused:
+        signed_record(form)
+    assert refused.value.code == "printed_measure_figure_not_quoted"
+
+
+@pytest.mark.parametrize("text", ["12", "12 millones", "en la sociedad no-vida 12", "(neto) 12",
+                                  "12 millones (nota 4)", "coste-beneficio de 12"])
+def test_a_part_with_no_sign_near_it_is_added(signed_record, text):
+    assert signed_record(text).value == Decimal(42_000_000)
+
+
+TREASURY_MONEY = measure(places=("treasury",))
+
+
+@pytest.mark.parametrize(("definition", "kept"), [(TREASURY_MONEY, None),
+                                                  (measure(places=("treasury",), negative=True), -15)])
+def test_the_treasury_part_of_money_can_leave_it_below_zero_only_if_the_measure_can(record, definition, kept):
+    parts = ["5@1:millions", "20@1:millions/treasury"]
+    quotes = ["Importe de 5 y en autocartera 20 millones"]
+    if kept is None:
+        with pytest.raises(printed.PrintedMeasureError, match="below zero") as refused:
+            record(definition, quotes, parts=parts)
+        assert refused.value.code == "printed_measure_negative"
+        return
+    assert record(definition, quotes, parts=parts).value == Decimal(kept * 1_000_000)
+
+
+@pytest.mark.parametrize(("definition", "accepted"), [
+    (measure(signed_parts=True), False), (TREASURY_MONEY, False),
+    (measure(signed_parts=True, zero=True), True), (measure(signed_parts=True, negative=True), True)])
+def test_parts_that_add_up_to_nothing_are_kept_only_where_nothing_can_be(record, definition, accepted):
+    signed = definition.signed_parts
+    quote = "Ajuste de 30, (10) y (20) millones"
+    parts = (["30@1:millions", "10@1:millions", "20@1:millions"] if signed
+             else ["20@1:millions", "20@1:millions/treasury"])
+    if not signed:
+        quote = "Ajuste de 20 millones y en autocartera 20 millones"
+    if accepted:
+        assert record(definition, [quote], parts=parts).value == 0
+        return
+    with pytest.raises(printed.PrintedMeasureError, match="more than 0") as refused:
+        record(definition, [quote], parts=parts)
+    assert refused.value.code == "usage"
