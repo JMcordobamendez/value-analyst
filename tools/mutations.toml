@@ -19757,8 +19757,8 @@ note = "a heading with more than two accepted years takes its first two (a quart
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '            return value == want or normalise_for_match(note.sub("", value)) == want'
-new = '            return value.startswith(want)'
+old = '            if value == want:'
+new = '            if value.startswith(want):'
 tests = ["tests/test_pdf_check0.py"]
 note = "a row whose label only starts with the cited label is taken for that label"
 
@@ -20497,8 +20497,8 @@ note = "two readings of one report that disagree are taken as one figure (the la
 [[mutation]]
 task = "p6-11"
 file = "src/valor/pdf/assemble.py"
-old = '''            why = f"no line for the label {cand.label!r} ({header.language})"'''
-new = '''            mapped = Mapped("other_operating", 1, "generic")'''
+old = "        if mapped is None:\n            marked = labels.marked_no_line("
+new = "        if mapped is None:\n            mapped = Mapped(\"other_operating\", 1, \"generic\")\n        if mapped is None:\n            marked = labels.marked_no_line("
 tests = ["tests/test_pdf_assemble.py"]
 note = "an unmapped label is stored as a fact"
 
@@ -41077,8 +41077,8 @@ note = "a column figure is taken for the last note number"
 [[mutation]]
 task = "pdf-rows"
 file = "src/valor/pdf/checks.py"
-old = '|\s[a-z]\))?"'
-new = '|\s[a-z]\)?)?"'
+old = '|\s{_LETTER}\))?"'
+new = '|\s{_LETTER}\)?)?"'
 tests = ["tests/test_pdf_rows.py"]
 note = "a letter a space apart needs no bracket"
 
@@ -41171,9 +41171,95 @@ note = "a unit in the heading of the other half is never read"
 [[mutation]]
 task = "pdf-rows"
 file = "src/valor/pdf/importer.py"
-old = '''if not ends:
-        return {}'''
-new = '''if True:
-        return {}'''
+old = "    if ends:\n        ref = shlex.quote(company_id)"
+new = "    if False:\n        ref = shlex.quote(company_id)"
 tests = ["tests/test_pdf_cli.py"]
 note = "the answer gives no command for a label with no line"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = '_LETTER = r"[a-jln-xz]"'
+new = '_LETTER = r"[a-z]"'
+tests = ["tests/test_pdf_rows.py"]
+note = "m, k and y are read as letters of a note"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'return bare == want and not (note is NOTE_FORMS and _term(bare))'
+new = 'return bare == want'
+tests = ["tests/test_pdf_rows.py"]
+note = "a number of months or years is taken as a note"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'return UNCOUNTED.search(before) is not None and COUNTED.search(before) is None'
+new = 'return UNCOUNTED.search(before) is not None'
+tests = ["tests/test_pdf_rows.py"]
+note = "a note after a counted period is taken as a term"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'if candidate.statement == "balance" and filled and empty:'
+new = 'if False:'
+tests = ["tests/test_pdf_rows.py"]
+note = "a label empty on one side gives a figure"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'if candidate.statement == "balance" and filled and empty:'
+new = 'if filled and empty:'
+tests = ["tests/test_pdf_rows.py"]
+note = "the rule of the empty cell reaches the other statements"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'amounts = amounts or -COLUMN_LEFT_PT <= figure.x1 - others[0] <= COLUMN_RIGHT_PT'
+new = 'pass'
+tests = ["tests/test_pdf_rows.py"]
+note = "a blank cell beside a figure of the other year is not seen"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/checks.py"
+old = 'w.text in DASHES for w in rows[i].words[_label_words(rows[i], header):])))'
+new = 'False for w in ())))'
+tests = ["tests/test_pdf_rows.py"]
+note = "a row of two dashes is not seen"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/assemble.py"
+old = '"period": _row_period(header, cand), "marked": marked})'
+new = '"period": _row_period(header, cand), "marked": False})'
+tests = ["tests/test_pdf_cli.py"]
+note = "a label marked as no line is offered for mapping"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/importer.py"
+old = 'theirs = {e["report_id"] for e in unmapped if normalise(e["label"]) not in held}'
+new = 'theirs = {e["report_id"] for e in unmapped}'
+tests = ["tests/test_pdf_cli.py"]
+note = "the command is given for a marked label alone"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/importer.py"
+old = '"stores positive needs `--sign -1`; an override'
+new = '"stores positive; an override'
+tests = ["tests/test_pdf_cli.py"]
+note = "the answer does not say the sign"
+
+[[mutation]]
+task = "pdf-rows-r"
+file = "src/valor/pdf/importer.py"
+old = '"first, with `valor override remove <id>`. No override'
+new = '"first. No override'
+tests = ["tests/test_pdf_cli.py"]
+note = "the answer does not say to take an override off"

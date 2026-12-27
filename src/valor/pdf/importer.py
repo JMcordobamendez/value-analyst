@@ -32,7 +32,7 @@ from valor.pdf import assemble as assembly
 from valor.pdf import checks as pdf_checks
 from valor.pdf import text as pdf_text
 from valor.pdf.candidates import CandidateError, CandidateFile, ReportHeader
-from valor.pdf.labels import LabelTable
+from valor.pdf.labels import LabelTable, normalise
 from valor.runfile import sha256_file, write_bytes, write_text
 from valor.store import Company, Document, PdfReport, Store
 from valor.tickers import ticker_key
@@ -441,26 +441,38 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
         "versions": result["versions"],
         "notes": [*notes, *result["notes"]],
         **_how_to_map(company.company_id, store.pdf_reports(company.company_id),
-                      [e for e in done.summary["label_not_mapped"] if e["report_id"] == digest]),
+                      [e for e in done.summary["label_not_mapped"] if e["report_id"] == digest],
+                      done.summary["marked_no_line"]),
     }
 
 
-def _how_to_map(company_id: str, reports: list[PdfReport], unmapped: list[dict]) -> dict[str, str]:
+def _how_to_map(company_id: str, reports: list[PdfReport], unmapped: list[dict],
+                marked: list[str]) -> dict[str, str]:
     """``next``, when a label was left with no line: the command that maps it, over the period ends of the
-    columns of its reports, and the one that reads the stored candidates again with it."""
-    theirs = {e["report_id"] for e in unmapped}
+    columns of its reports, and the one that reads the stored candidates again with it. No command leads
+    round a label of ``marked``: the company says it is no line."""
+    held = {normalise(label): label for label in marked}
+    found = {normalise(e["label"]) for e in unmapped}
+    theirs = {e["report_id"] for e in unmapped if normalise(e["label"]) not in held}
+    said = []
+    if named := sorted(held[label] for label in found & held.keys()):
+        quoted = ", ".join(f"«{label}»" for label in named)
+        said.append(f"{quoted}: marked in the label table for this company as no line of the chart. Leave it "
+                    "a gap, with no override.")
     ends = sorted(day for r in reports if r.report_id in theirs
                   for key in ("period_end", "comparative_end", "balance_comparative_end")
                   if (day := r.header.get(key)))
-    if not ends:
-        return {}
-    ref = shlex.quote(company_id)
-    command = (f'valor override {ref} "<label>" <line_item> --from {ends[0]} --to {ends[-1]} '
-               '--reason "<why>"')
-    return {"next": "a label of label_not_mapped that no line names: where the printed row is that line's "
-                    f"own quantity, `{command}`, then `valor pdf-recheck {ref}`, which takes it "
-                    "(references/pdf.md section 8). No override mends a row whose `why` names a line of "
-                    "another statement, or one read on the face of its statement: leave it a gap."}
+    if ends:
+        ref = shlex.quote(company_id)
+        command = (f'valor override {ref} "<label>" <line_item> --from {ends[0]} --to {ends[-1]} '
+                   '--reason "<why>"')
+        said.append(f"{'another' if said else 'a'} label of label_not_mapped that no line names: where the "
+                    f"printed row is that line's own quantity, `{command}`, then `valor pdf-recheck {ref}`, "
+                    "which takes it (references/pdf.md section 8). A cost printed in brackets that the plan "
+                    "stores positive needs `--sign -1`; an override already made for that label is taken off "
+                    "first, with `valor override remove <id>`. No override mends a row whose `why` names a "
+                    "line of another statement, or one read on the face of its statement: leave it a gap.")
+    return {"next": " ".join(said)} if said else {}
 
 
 def recheck(ctx, company: Company) -> dict[str, Any]:
@@ -486,7 +498,8 @@ def _answer(company_id: str, reports: list[PdfReport], result: dict) -> dict[str
             "downgraded": result["downgraded"],
             "label_not_mapped": done.summary["label_not_mapped"], "versions": result["versions"],
             "notes": result["notes"],
-            **_how_to_map(company_id, reports, done.summary["label_not_mapped"])}
+            **_how_to_map(company_id, reports, done.summary["label_not_mapped"],
+                          done.summary["marked_no_line"])}
 
 
 def after_fetch(ctx, company_id: str, box: dict) -> None:

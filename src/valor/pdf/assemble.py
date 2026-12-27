@@ -299,9 +299,13 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             refuse("statement_unproven", _why(proof))
             unread(cand)
             continue
-        why = None
+        why, marked = None, False
         if mapped is None:
-            why = f"no line for the label {cand.label!r} ({header.language})"
+            marked = labels.marked_no_line(cand.label, language=header.language,
+                                           company_id=company.company_id, statement=cand.statement,
+                                           period_end=end)
+            why = (f"the label {cand.label!r} ({header.language}) is marked for this company as no line of "
+                   "the chart" if marked else f"no line for the label {cand.label!r} ({header.language})")
         elif mapped.line not in ids:
             why = f"the label {cand.label!r} names {mapped.line!r}, which is no chart line"
         elif (cand.statement in STATEMENT_OF
@@ -315,7 +319,7 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
         if why is not None:
             refuse("label_not_mapped", why)
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
-                               "period": _row_period(header, cand)})
+                               "period": _row_period(header, cand), "marked": marked})
             continue
         instant = chart.line(mapped.line).kind == "instant"
         start = header.period_start if current else header.comparative_start
@@ -954,4 +958,5 @@ def _summary(facts, groups, reps, not_mapped, mode, first_esef, overlap_year, ou
                                     for e in not_mapped
                                     if not e.get("conflict") and not e.get("refused")),
                                    key=lambda e: (e["report_id"], e["cid"])),
+        "marked_no_line": sorted({e["label"] for e in not_mapped if e.get("marked")}),
     }

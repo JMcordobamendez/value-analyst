@@ -49,7 +49,7 @@ def test_a_note_reference_is_not_part_of_the_label(tmp_path, note):
 
 @pytest.mark.parametrize("row_text", [
     "Revenue 12 m", "Revenue 18-month", "Revenue of 2018-a", "Revenue and 14", "Revenue 12 and other",
-    "Revenue a)"])
+    "Revenue a)", "Revenue 12 a"])
 def test_words_that_are_no_note_reference_stay_in_the_label(tmp_path, row_text):
     pdf, header, base = one_row(tmp_path, row_text)
     verdict, _ = looked_up(pdf, header, base, "Revenue", "348,273")
@@ -216,3 +216,85 @@ def test_the_figures_of_a_spanish_report_in_halves(tmp_path):
 def test_a_page_number_under_a_column_is_not_the_last_row_of_a_half(tmp_path):
     built = halves(tmp_path, extra=((555, 60, "47"),))
     assert on_balance(built, "Goodwill", "1,000").ok
+
+
+# ---------------------------------------------------------------------------- empty on one side
+
+
+def empty_on_one_side(tmp_path, layout):
+    """A balance with «Derivatives» twice, each row empty in the column the other fills."""
+    assets, claims = ("-", "7"), ("300", "-")
+    if layout == "halves":
+        left = (("Derivatives", None, *assets), ("TOTAL ASSETS", None, "950", "947"))
+        right = (("Derivatives", None, *claims), ("TOTAL LIABILITIES AND EQUITY", None, "950", "947"))
+        return halves(tmp_path, left=left, right=right)
+    rows = (("Derivatives", *assets), ("Total assets", 950, 947), ("Derivatives", *claims))
+    pdf = make_pdf(tmp_path / "v.pdf", [Page("Consolidated balance sheet", rows)])
+    return pdf, *loaded(tmp_path, pdf)
+
+
+@pytest.mark.parametrize("layout", ["halves", "vertical"])
+@pytest.mark.parametrize(("printed", "column"), [("300", "current"), ("7", "comparative")])
+def test_a_label_of_two_rows_empty_on_one_side_gives_no_figure(tmp_path, layout, printed, column):
+    verdict = on_balance(empty_on_one_side(tmp_path, layout), "Derivatives", printed, column=column)
+    assert verdict.why == "text_lookup:label_ambiguous", verdict
+
+
+@pytest.mark.parametrize("cells", [(None, "7"), ("-", "-")])
+def test_an_empty_cell_with_no_dash_or_two_dashes_counts_as_empty(tmp_path, cells):
+    rows = (("Derivatives", *cells), ("Total assets", 950, 947), ("Derivatives", 300, 200))
+    pdf = make_pdf(tmp_path / "v.pdf", [Page("Consolidated balance sheet", rows)])
+    built = pdf, *loaded(tmp_path, pdf)
+    assert on_balance(built, "Derivatives", "300").why == "text_lookup:label_ambiguous"
+
+
+def test_a_heading_that_bears_the_label_and_no_amount_is_no_empty_row(tmp_path):
+    rows = (("Derivatives", None, None), ("Forwards", 100, 90), ("Derivatives", 300, 200))
+    pdf = make_pdf(tmp_path / "v.pdf", [Page("Consolidated balance sheet", rows)])
+    built = pdf, *loaded(tmp_path, pdf)
+    assert on_balance(built, "Derivatives", "300").ok
+
+
+def test_one_row_with_a_dash_still_gives_its_figure(tmp_path):
+    rows = (("Derivatives", "-", 7), ("Total assets", 950, 947))
+    pdf = make_pdf(tmp_path / "v.pdf", [Page("Consolidated balance sheet", rows)])
+    built = pdf, *loaded(tmp_path, pdf)
+    assert on_balance(built, "Derivatives", "7", column="comparative").ok
+
+
+def test_the_rule_of_the_empty_cell_is_of_the_balance(tmp_path):
+    rows = (("Derivatives", "-", 7), ("Derivatives", 300, "-"))
+    pdf = make_pdf(tmp_path / "v.pdf", [Page("Consolidated income statement", rows)])
+    header, base = loaded(tmp_path, pdf)
+    assert looked_up(pdf, header, base, "Derivatives", "300")[0].ok
+
+
+# ---------------------------------------------------------------------------- terms that look like notes
+
+
+@pytest.mark.parametrize("row_text", [
+    "Revenue 12-m", "Revenue 12.m", "Revenue 12 m)", "Revenue 5-y", "Revenue 10-k", "Revenue 12-m and 14-a"])
+def test_a_term_is_not_a_note(tmp_path, row_text):
+    pdf, header, base = one_row(tmp_path, row_text)
+    verdict, _ = looked_up(pdf, header, base, "Revenue", "348,273")
+    assert verdict.why == "text_lookup:label_not_on_page", verdict
+
+
+@pytest.mark.parametrize(("row_text", "label"), [
+    ("Losses over months 12-a", "Losses over months"), ("Losses of year 3-b", "Losses of year"),
+    ("Pérdidas en meses 12-a", "Pérdidas en meses"), ("Saldo del año 3-b", "Saldo del año")])
+def test_a_number_after_a_word_of_months_or_years_is_no_note(tmp_path, row_text, label):
+    pdf, header, base = one_row(tmp_path, row_text)
+    verdict, _ = looked_up(pdf, header, base, label, "348,273")
+    assert verdict.why == "text_lookup:label_not_on_page", verdict
+
+
+@pytest.mark.parametrize(("row_text", "label"), [
+    ("Due within one year 18-a", "Due within one year"),
+    ("Due after more than 1 year 15-b", "Due after more than 1 year"),
+    ("Deposits over 12 months 12 and 14", "Deposits over 12 months"),
+    ("Deudas a más de un año 18-a", "Deudas a más de un año")])
+def test_a_note_after_a_period_already_counted_is_a_note(tmp_path, row_text, label):
+    pdf, header, base = one_row(tmp_path, row_text)
+    verdict, _ = looked_up(pdf, header, base, label, "348,273")
+    assert verdict.ok, verdict

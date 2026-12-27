@@ -820,3 +820,43 @@ def test_an_answer_with_every_label_mapped_says_nothing_more(capsys, tmp_path, m
     monkeypatch.setattr(importer, "label_table", lambda chart: every)
     out = imported(capsys, tmp_path, 2024)
     assert out["label_not_mapped"] == [] and "next" not in out
+
+
+def marked(*labels, more=None) -> LabelTable:
+    """The table of the tests with ``labels`` marked for the company as no line of the chart."""
+    rows = ['version = "marked"']
+    for label, line in {**ACME_LINE, **EXTRA, **(more or {})}.items():
+        if label not in labels:
+            sign = -1 if label in PRINTED_NEGATIVE else 1
+            rows.append(f'[[label]]\nlabel = "{label}"\nlanguage = "en"\nline = "{line}"\nsign = {sign}')
+    rows += [f'[[label]]\nlabel = "{label}"\nlanguage = "en"\ncompany = "{COMPANY}"\nunmapped = true'
+             for label in labels]
+    return LabelTable.load(CHART, text="\n".join(rows))
+
+
+def test_the_answer_gives_no_command_for_a_label_marked_as_no_line(capsys, tmp_path, monkeypatch):
+    every = marked("Operating expenses", more={"Share capital": "other_current_assets",
+                                               "Retained earnings": "provisions",
+                                               "Cash at beginning of the year": "cff"})
+    monkeypatch.setattr(importer, "label_table", lambda chart: every)
+    out = imported(capsys, tmp_path, 2024)
+    assert {e["label"] for e in out["label_not_mapped"]} == {"Operating expenses"}
+    assert "valor override" not in out["next"]
+    assert "«Operating expenses»" in out["next"] and "marked" in out["next"]
+    assert any("marked for this company as no line" in q["why"] for q in out["quarantine"])
+    code, again = run(capsys, tmp_path, "pdf-recheck", COMPANY)
+    assert again["next"] == out["next"]
+
+
+def test_the_command_is_for_the_labels_that_are_not_marked(capsys, tmp_path, monkeypatch):
+    held = marked("Operating expenses")
+    monkeypatch.setattr(importer, "label_table", lambda chart: held)
+    said = imported(capsys, tmp_path, 2024)["next"]
+    assert "valor override" in said and "«Operating expenses»" in said and "marked" in said
+    assert "«Share capital»" not in said
+
+
+def test_the_answer_says_the_sign_of_a_cost_and_to_take_an_override_off_first(capsys, tmp_path):
+    said = imported(capsys, tmp_path, 2024)["next"]
+    assert "`--sign -1`" in said and "brackets" in said
+    assert "`valor override remove <id>`" in said and "first" in said

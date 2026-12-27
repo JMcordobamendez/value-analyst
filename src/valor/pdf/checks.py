@@ -69,11 +69,26 @@ def _markers(language: str) -> tuple[list[re.Pattern], list[re.Pattern], list[re
 NOTE_REF = re.compile(r"\s+\(?(?:note\s+)?\d{1,2}[a-z]?(?:\s*[,/\-\u2013]\s*\d{1,2}[a-z]?)*\)?$")
 # The other forms a note column prints: «18-a», «18.a», «18 a)», «12 and 14», «Nota 18-a». They are asked only
 # where no row reads with ``NOTE_REF``. A letter a space apart needs its bracket: «12 m» is a term.
-_NOTE = r"\d{1,2}(?:[.\-\u2013]?[a-z]|\s[a-z]\))?"
+# «k», «m» and «y» are units or terms («12-m», «5-y»), never the letter of a note
+_LETTER = r"[a-jln-xz]"
+_NOTE = rf"\d{{1,2}}(?:[.\-\u2013]?{_LETTER}|\s{_LETTER}\))?"
 _NOTE_JOIN = r"(?:\s*[,/\-\u2013]\s*|\s+(?:and|y|e|et|und|&)\s+)"
 NOTE_FORMS = re.compile(rf"\s+\(?(?:(?:notes?|notas?)\s+)?{_NOTE}(?:{_NOTE_JOIN}{_NOTE})*\)?$")
 # the label of a row stops at the last of several notes, which reads as a figure: «12 and», «12,»
 NOTE_OPEN = re.compile(r"\d(?:[a-z]|\s[a-z]\))?(?:\s*,|\s+(?:and|y|e|et|und|&))$")
+
+
+# a number after a word of months or years counts them («months 12-a»), unless the period is already counted
+# («within one year 18-a», «over 12 months 14»)
+_PERIOD = r"(?:months?|years?|mes(?:es)?|años?|mois|ans?|années?|monat(?:e|en)?|jahr(?:e|en)?)"
+_COUNT = r"(?:\d+|an?|one|un[ae]?|uno|ein(?:e|em|er|en|es)?)"
+UNCOUNTED = re.compile(rf"(?<!\w){_PERIOD}$")
+COUNTED = re.compile(rf"(?<!\w){_COUNT}[\s\-]{_PERIOD}$")
+
+
+def _term(before: str) -> bool:
+    """Whether the number printed after ``before`` is a term, not a note."""
+    return UNCOUNTED.search(before) is not None and COUNTED.search(before) is None
 
 
 def _heading(rows: list, header: ReportHeader) -> str | None:
@@ -456,7 +471,10 @@ def _label_rows(rows: list, label: str, header: ReportHeader) -> list[int]:
     def search(note: re.Pattern, own_of) -> list[int]:
         def is_label(value: str) -> bool:
             value = normalise_for_match(value)
-            return value == want or normalise_for_match(note.sub("", value)) == want
+            if value == want:
+                return True
+            bare = normalise_for_match(note.sub("", value))
+            return bare == want and not (note is NOTE_FORMS and _term(bare))
 
         found = []
         for i, row in enumerate(rows):
@@ -592,19 +610,27 @@ def _judge(places: list[tuple[list, int]], header: ReportHeader, candidate: Cand
     in_column: list[tuple[str, object]] = []  # (row, figure) in the cited column
     elsewhere: list[tuple[str, object]] = []  # a figure of the row in no cited column
     unknown = None
+    filled = empty = False  # a row with a figure in the column, and one with it empty
     for rows, i in places:
         edges = _column_edges(rows, i, header, candidate.column)
         if edges is None:
             unknown = unknown or rows[i].text
             continue
         edge, others = edges
+        here = amounts = False
         for figure in _row_figures(rows[i], header):
             offset = figure.x1 - edge
             nearest = all(abs(offset) < abs(figure.x1 - x) for x in others)  # never another heading's
             if -COLUMN_LEFT_PT <= offset <= COLUMN_RIGHT_PT and nearest:
                 in_column.append((rows[i].text, figure))
+                here = True
             else:
                 elsewhere.append((rows[i].text, figure))
+                amounts = amounts or -COLUMN_LEFT_PT <= figure.x1 - others[0] <= COLUMN_RIGHT_PT
+        filled = filled or here
+        # a row of amounts (a figure of the other year, or a dash) with none in this column
+        empty = empty or (not here and (amounts or any(
+            w.text in DASHES for w in rows[i].words[_label_words(rows[i], header):])))
     if not in_column and not elsewhere:
         if unknown is not None:
             return refuse("column_unknown", row=unknown)
@@ -614,6 +640,8 @@ def _judge(places: list[tuple[list, int]], header: ReportHeader, candidate: Cand
         return printed.normalise(figure.text, thousands=header.thousands) == want
 
     if unknown is not None:  # another row of the label has columns that cannot be read
+        return refuse("label_ambiguous", rows=labelled, column=candidate.column)
+    if candidate.statement == "balance" and filled and empty:  # as the assets' row and the claims' row
         return refuse("label_ambiguous", rows=labelled, column=candidate.column)
     shown = {printed.normalise(f.text, thousands=header.thousands) for _, f in in_column}
     if len(shown) > 1:  # two figures of one row, or of two rows, in the window: which is the reader's?
