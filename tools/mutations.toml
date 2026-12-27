@@ -41534,7 +41534,7 @@ note = "a report with no annual figure lasted twelve months"
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "proved = not reinsurance or (proof is not None and abs(proof - reinsurance) <= tolerance)"
+old = "proved = proof is not None or not reinsurance"
 new = "proved = True"
 tests = ["tests/test_insurer_filed.py"]
 note = "no net result on an unproved sign of the reinsurance"
@@ -41550,7 +41550,7 @@ note = "the gross ratio takes the reinsurance out"
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "if expense is not None and 0 <= expense < base:"
+old = "if expense is not None and (expense >= 0 or expense_proof is not None) and expense < base:"
 new = "if expense is not None and base != expense:"
 tests = ["tests/test_insurer_filed.py"]
 note = "no net ratio over a denominator below zero"
@@ -41558,7 +41558,23 @@ note = "no net ratio over a denominator below zero"
 [[mutation]]
 task = "ins-1"
 file = "src/valor/insurer.py"
-old = "if expense is not None and 0 <= expense < base:"
+old = "if expense is not None and (expense >= 0 or expense_proof is not None) and expense < base:"
 new = "if expense is not None and base > expense:"
 tests = ["tests/test_insurer_filed.py"]
 note = "negative premiums ceded give no net ratio"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "        reinsurance = proof\n"
+new = "        pass\n"
+tests = ["tests/test_insurer_filed.py"]
+note = "the record wins over the tag"
+
+[[mutation]]
+task = "ins-1"
+file = "src/valor/insurer.py"
+old = "        expense = expense_proof\n"
+new = "        pass\n"
+tests = ["tests/test_insurer_filed.py"]
+note = "the recorded premiums ceded win"

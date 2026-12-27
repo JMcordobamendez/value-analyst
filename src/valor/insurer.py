@@ -124,9 +124,12 @@ def underwriting(revenue: Decimal, expenses: Decimal, result: Decimal, reinsuran
                  proof: Decimal | None = None) -> tuple[Decimal | None, bool] | None:
     """(the underwriting result after reinsurance, whether the printed service result is before it), or
     ``None`` when neither identity holds within one unit of rounding per term (spec B). Where the result is
-    before reinsurance no identity has the reinsurance in it, so nothing proves its sign: there is a figure
-    after it only when ``proof``, the reinsurance result as another tagged figure gives it, says the same,
-    or when there is none to add."""
+    before reinsurance no identity has the reinsurance in it, so nothing tagged proves its sign: there is a
+    figure after it only with ``proof``, or when there is none to add. ``proof`` is the reinsurance result
+    with a sign that can be trusted, usually the record ``reinsurance_result`` typed from the page with its
+    quotation; it wins over ``reinsurance`` when the two differ, and the caller says so in a note."""
+    if proof is not None:
+        reinsurance = proof
     tolerance = 4 * rounding_unit((revenue, expenses, result, reinsurance))
     before = abs(revenue - expenses - result)
     after = abs(revenue - expenses + reinsurance - result)
@@ -134,7 +137,7 @@ def underwriting(revenue: Decimal, expenses: Decimal, result: Decimal, reinsuran
         return None
     if before > after:
         return result, False
-    proved = not reinsurance or (proof is not None and abs(proof - reinsurance) <= tolerance)
+    proved = proof is not None or not reinsurance
     return (result + reinsurance if proved else None), True
 
 
@@ -143,15 +146,18 @@ NET, COSTS, GROSS = "neto en los dos lados", "reaseguro solo en los costes", "br
 
 
 def combined_formulas(t: Decimal, base: Decimal, expense: Decimal | None,
-                      result: Decimal | None) -> dict[str, Decimal]:
+                      result: Decimal | None, *, expense_proof: Decimal | None = None) -> dict[str, Decimal]:
     """The ratio each definition gives: ``t`` the underwriting result (less the non-attributable expenses
     when they are in), ``base`` the denominator, ``expense`` the premiums ceded, ``result`` the
     reinsurance result. A definition with a term missing, or with a denominator of zero or less, is left
-    out; negative premiums ceded have a sign nothing proves, and give no net one."""
+    out. Negative premiums ceded have a sign nothing proves and give no net one, unless they are
+    ``expense_proof``: the record ``reinsurance_expense`` typed from the page, which wins over ``expense``."""
+    if expense_proof is not None:
+        expense = expense_proof
     if base <= 0:
         return {}
     out = {COSTS: 1 - t / base}
-    if expense is not None and 0 <= expense < base:
+    if expense is not None and (expense >= 0 or expense_proof is not None) and expense < base:
         out[NET] = 1 - t / (base - expense)
     if result is not None:
         out[GROSS] = 1 - (t - result) / base
