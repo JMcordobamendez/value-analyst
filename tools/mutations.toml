@@ -41688,3 +41688,35 @@ old = " or any(text[a[1]:b[0]].strip() for a, b in pairwise(pasted)):"
 new = ":"
 tests = ["tests/test_notes.py"]
 note = "the text between two parts of the sources removed"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/pdfcheck.py"
+old = "SPARSE_SHARE = 0.25  #"
+new = "SPARSE_SHARE = 0.0  #"
+tests = ["tests/test_pdfcheck.py::test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail"]
+note = "a nearly empty second page of the summary not warned"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/pdfcheck.py"
+old = "SPARSE_SHARE = 0.25  #"
+new = "SPARSE_SHARE = 2.0  #"
+tests = ["tests/test_pdfcheck.py::test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail"]
+note = "a full second page of the summary warned"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/pdfcheck.py"
+old = " or last != SUMMARY_PAGES:\n        return []\n    height"
+new = " or last is None:\n        return []\n    height"
+tests = ["tests/test_pdfcheck.py::test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail"]
+note = "a summary of one short page warned"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/pdfcheck.py"
+old = "if line.page == last and not _is_footer(line, height)),"
+new = "if line.page == last),"
+tests = ["tests/test_pdfcheck.py::test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail"]
+note = "the footer taken as text of the summary"

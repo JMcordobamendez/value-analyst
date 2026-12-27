@@ -31,3 +31,10 @@ def test_the_skill_says_render_note_writes_a_changed_table_of_sources_again():
     said = flat(SKILL / "SKILL.md")
     assert ("Run it again after storing a source: it writes a pasted table of sources again from the run, "
             "and no other pasted table.") in said
+
+
+def test_the_review_says_what_to_do_with_a_nearly_empty_second_page_of_the_summary():
+    said = flat(REFERENCES / "visual-review.md")
+    assert ("`valor check-pdf` also gives `warnings[]`, which block nothing: `summary_page_two_sparse` is a "
+            "second page that holds only the last lines of the summary; shorten the summary and print again."
+            ) in said
