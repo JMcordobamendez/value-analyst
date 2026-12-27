@@ -129,7 +129,7 @@ def codes(text, run_=None, passages=()):
 
 # ---- a figure on a basis quotes its own definition ---------------------------------------------------------
 
-ON_A_BASIS = [("metric.bank_efficiency", "operating_costs"),
+ON_A_BASIS = [("metric.bank_efficiency", "regulatory_charges"),
               ("metric.bank_efficiency_without_charges", "regulatory_charges"),
               ("metric.bank_bad_loan_ratio", "bad_loans"), ("metric.bank_cet1_ratio", "cet1_capital"),
               ("metric.bank_lcr", "lcr"), ("printed.efficiency_printed", "efficiency_printed"),
@@ -147,14 +147,22 @@ def test_a_figure_on_a_basis_quotes_it(ref_id, measure):
 
 @pytest.mark.parametrize("measure", ["operating_costs", "regulatory_charges", "efficiency_printed"])
 def test_any_of_the_passages_behind_a_computed_figure_is_its_basis(measure):
-    assert codes(f"Fue {anchor('metric.bank_efficiency')}. {cita(measure)}") == []
+    assert codes(f"Fue {anchor('metric.bank_efficiency_without_charges')}. {cita(measure)}") == []
+
+
+@pytest.mark.parametrize("measure", ["operating_costs", "efficiency_printed"])
+def test_a_ratio_with_levies_needs_the_passage_of_the_levies(measure):
+    """Bankinter prints its ratio without levies: that definition is not the basis of ours, which has them."""
+    found = codes(f"Fue {anchor('metric.bank_efficiency')}. {cita(measure)}")
+    assert found == ["figure_without_basis"]
+    assert codes(f"Fue {anchor('metric.bank_efficiency')}. {cita('regulatory_charges')}") == []
 
 
 @pytest.mark.parametrize("citation", [
     cita("lcr"),  # the citation of another figure
-    cita("operating_costs", page=page_of("lcr")),  # the passage on a page it was not read on
-    cita("operating_costs", document=OTHER),  # in another document
-    cita("operating_costs", quote="otra frase cualquiera de la misma página"),  # another passage of its page
+    cita("regulatory_charges", page=page_of("lcr")),  # the passage on a page it was not read on
+    cita("regulatory_charges", document=OTHER),  # in another document
+    cita("regulatory_charges", quote="otra frase cualquiera de la misma página"),  # another of its page
 ], ids=["another_figure", "another_page", "another_document", "another_passage"])
 def test_the_citation_of_something_else_is_no_definition(citation):
     assert codes(f"Fue {anchor('metric.bank_efficiency')}. {citation}") == ["figure_without_basis"]
@@ -173,6 +181,16 @@ def test_the_record_of_another_year_is_not_that_figures():
     assert codes(both_years, r) == []  # one definition for the two years of a figure said together
 
 
+def test_the_basis_is_that_of_the_latest_year_said():
+    old = record("lcr", 2024, quotes=["el colchón de liquidez de dos mil veinticuatro"])
+    new = record("lcr", 2025, quotes=["el colchón de liquidez de dos mil veinticinco"])
+    said = f"{anchor('metric.bank_lcr', '2024')} {anchor('metric.bank_lcr', '2025')}"
+    of_old = cita("lcr", quote="el colchón de liquidez de dos mil veinticuatro")
+    of_new = cita("lcr", quote="el colchón de liquidez de dos mil veinticinco")
+    assert codes(f"{said} {of_old}", run([old, new])) == ["figure_without_basis"] * 2  # one for each anchor
+    assert codes(f"{said} {of_new}", run([old, new])) == []
+
+
 def test_the_definition_of_a_record_is_its_passage_too():
     own = record("rote_printed", definition="beneficio entre el patrimonio tangible medio del año",
                  definition_page=352)
@@ -186,12 +204,12 @@ def test_the_definition_of_a_record_is_its_passage_too():
 
 
 @pytest.mark.parametrize("quote", [
-    "EL INFORME DICE DE OPERATING COSTS  lo que cuenta",  # spaces and case are no difference
+    "EL INFORME DICE DE REGULATORY CHARGES  lo que cuenta",  # spaces and case are no difference
     "el informe dice de … lo que cuenta",  # pieces of the passage
-    f"Como siempre, {passage('operating_costs')} cada año",  # a longer sentence that holds it
+    f"Como siempre, {passage('regulatory_charges')} cada año",  # a longer sentence that holds it
 ], ids=["typography", "ellipsis", "longer"])
 def test_a_quotation_of_the_passage_is_read_as_one(quote):
-    assert codes(f"{anchor('metric.bank_efficiency')} {cita('operating_costs', quote=quote)}") == []
+    assert codes(f"{anchor('metric.bank_efficiency')} {cita('regulatory_charges', quote=quote)}") == []
 
 
 def test_a_range_of_pages_holds_the_page():
@@ -480,7 +498,7 @@ CANNOT = [
      {"insurer": True}),
     ("break_crossed", "ifrs17_efficiency",
      "La eficiencia pasó de <metric.bank_efficiency@2021> a <metric.bank_efficiency@2022>. "
-     "<cita:operating_costs>", {"insurer": True}),
+     "<cita:regulatory_charges>", {"insurer": True}),
 ]
 
 GOOD = [
@@ -528,7 +546,7 @@ GOOD = [
      "El ROTE del grupo fue <metric.bank_rote@2025>; la matriz no publica el suyo.", {}),
     ("with_and_without_levies",
      "Sin tasas la eficiencia es del <metric.bank_efficiency_without_charges@2025>; con ellas, del "
-     "<metric.bank_efficiency@2025>. <cita:operating_costs>", {}),
+     "<metric.bank_efficiency@2025>. <cita:regulatory_charges>", {}),
     ("ifrs17_without_an_insurer",
      "El margen bruto subió de <printed.gross_income@2021> a <printed.gross_income@2022>.", {}),
     ("two_paragraphs_across_a_merger",

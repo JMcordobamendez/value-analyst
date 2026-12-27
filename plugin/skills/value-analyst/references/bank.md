@@ -304,8 +304,9 @@ Name three to five banks and why, and write section 8 from quoted passages of th
 `valor check-note` refuses, for a bank:
 
 - an efficiency, bad-loan ratio, CET1 or LCR, or a ROTE the bank prints, with no passage of its definition or basis in
-  the same paragraph (`figure_without_basis`). Quote the passage that figure was recorded from, with its `[cita: …]` or
-  `[dato: …]`;
+  the same paragraph (`figure_without_basis`). Quote the passage that figure was recorded from, of the latest year the
+  paragraph says, with its `[cita: …]` or `[dato: …]`. Our efficiency with the levies takes the passage
+  of `regulatory_charges`: the ratio the bank prints may leave them out, and its definition is not the basis of ours;
 - the price to tangible book with no ROTE (`price_without_rote`), in the same section, under the same `##` heading;
 - two years of one figure across a break (`break_crossed`);
 - one figure on two bases (`basis_mixed`): our CET1 beside the bank's, two bad-loan bases, the parent beside the group;
