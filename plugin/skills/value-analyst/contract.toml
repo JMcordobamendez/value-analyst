@@ -42,7 +42,7 @@ errors = ["not_fetched", "stale_data", "ambiguous"]
 [commands.gaps]
 reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "primary_gaps", "cross_check.primary", "overrides", "basis_readings", "share_counts", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation", "pdf"]
 optional_reads = ["pdf.quarantine", "pdf.quarantine.check", "pdf.quarantine.why", "pdf.unverified", "pdf.unverified.reason", "pdf.single_year", "pdf.label_not_mapped", "pdf.label_not_mapped.label", "pdf.source_counts", "debt_concepts_unread"]  # lists: empty for a company with no PDF report
-errors = ["not_fetched", "ambiguous"]
+errors = ["not_fetched", "ambiguous", "usage"]
 
 [commands.override]
 reads = ["id", "next"]

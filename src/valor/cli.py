@@ -276,6 +276,27 @@ def _emit(payload: object) -> None:
 # ---- helpers ---------------------------------------------------------------------------------
 
 
+def _only(payload: dict[str, Any], wanted: str | None) -> dict[str, Any]:
+    """The parts of an answer that ``--only a,b.c`` asks for, each where it is in the whole; all of it
+    without the option."""
+    if wanted is None:
+        return payload
+    out: dict[str, Any] = {}
+    for path in wanted.split(","):
+        keys = path.strip().split(".")
+        source, target = payload, out
+        for depth, key in enumerate(keys):
+            if not isinstance(source, dict) or key not in source:
+                there = ", ".join(source) if isinstance(source, dict) else "nothing below it"
+                raise CliError("usage", f"--only: no {'.'.join(keys[:depth + 1])!r} in this answer; there "
+                                        f"is: {there}")
+            if depth == len(keys) - 1:
+                target[key] = source[key]
+            else:
+                source, target = source[key], target.setdefault(key, {})
+    return out
+
+
 def _open_fetcher(ctx: Context) -> CachedFetcher:
     """filings.xbrl.org and GLEIF are asked with their own User-Agent, never the SEC's contact."""
     return CachedFetcher(ctx.config.cache_dir, user_agent=ESEF_USER_AGENT, offline=ctx.config.offline,
@@ -905,7 +926,7 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
     unread.sort(key=lambda u: u["period_end"])
     printed = [m.as_entry() | {"removed_at": m.removed_at} for m in printed_measures_for(
         ctx.store, company.company_id, include_removed=True)]
-    _emit({
+    answer = {
         "company": company.name,
         "unavailable_or_disputed": problems,
         "interim_unavailable_or_disputed": [
@@ -941,7 +962,10 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "primary_gaps": (link["cross_check"]["company_id"]
                          if link and link["primary"] != _source_of(company).value else None),
         "pdf": pdf_importer.gaps(ctx.store, company),
-    })
+    }
+    if args.only is not None:  # the two lists left out when empty are there to be asked for
+        answer = {"debt_concepts_unread": [], "printed_measures": [], **answer}
+    _emit(_only(answer, args.only))
 
 
 def _refetch_command(ctx: Context, company: Company) -> str | None:
@@ -1507,11 +1531,12 @@ def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
-        _emit(analyse(company, facts, quote, _fx_book(ctx, company, quote), years=args.years,
-                      today=today, fcf_window=args.fcf_window, lynch=args.lynch,
-                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+        answer = analyse(company, facts, quote, _fx_book(ctx, company, quote), years=args.years,
+                         today=today, fcf_window=args.fcf_window, lynch=args.lynch,
+                         cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
+    _emit(_only(answer, args.only))
 
 
 def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
@@ -2325,6 +2350,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_accounts)
     s = sub.add_parser("gaps", help="what is missing, disputed or unmapped")
     s.add_argument("company")
+    s.add_argument("--only", metavar="KEY[,KEY.SUB]", help="only these parts of the answer")
     s.set_defaults(func=cmd_gaps)
     s = sub.add_parser("override", help="apply a mapping override, or `override remove <id>`")
     s.add_argument("rest", nargs="+")
@@ -2361,6 +2387,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--cost-of-capital", default=format(COST_OF_CAPITAL, "f"),
                    help=f"the rate the moat evidence is compared with, between 0 and 1 "
                         f"(default {COST_OF_CAPITAL})")
+    s.add_argument("--only", metavar="KEY[,KEY.SUB]",
+                   help="only these parts of the answer, e.g. market,series.returns")
     s.set_defaults(func=cmd_metrics)
     s = sub.add_parser("latest", help="the latest quarter, year to date and last twelve months")
     s.add_argument("company")

@@ -41720,3 +41720,43 @@ old = "if line.page == last and not _is_footer(line, height)),"
 new = "if line.page == last),"
 tests = ["tests/test_pdfcheck.py::test_a_second_page_that_holds_a_few_lines_of_the_summary_is_warned_and_does_not_fail"]
 note = "the footer taken as text of the summary"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "    _emit(_only(answer, args.only))\n\n\ndef cmd_latest("
+new = "    _emit(answer)\n\n\ndef cmd_latest("
+tests = ["tests/test_metrics_cli.py"]
+note = "--only of metrics does nothing"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "    _emit(_only(answer, args.only))\n\n\ndef _refetch"
+new = "    _emit(answer)\n\n\ndef _refetch"
+tests = ["tests/test_metrics_cli.py"]
+note = "--only of gaps does nothing"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "if not isinstance(source, dict) or key not in source:"
+new = "if not isinstance(source, dict):"
+tests = ["tests/test_metrics_cli.py"]
+note = "an unknown part not refused by name"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "        answer = {\"debt_concepts_unread\": [], \"printed_measures\": [], **answer}"
+new = "        answer = dict(answer)"
+tests = ["tests/test_metrics_cli.py"]
+note = "an empty list of gaps cannot be asked for"
+
+[[mutation]]
+task = "colonial-small"
+file = "src/valor/cli.py"
+old = "                source, target = source[key], target.setdefault(key, {})"
+new = "                source, target = source[key], out"
+tests = ["tests/test_metrics_cli.py"]
+note = "a part given out of its place"

@@ -38,3 +38,10 @@ def test_the_review_says_what_to_do_with_a_nearly_empty_second_page_of_the_summa
     assert ("`valor check-pdf` also gives `warnings[]`, which block nothing: `summary_page_two_sparse` is a "
             "second page that holds only the last lines of the summary; shorten the summary and print again."
             ) in said
+
+
+def test_the_skill_says_how_to_ask_for_a_part_of_gaps_and_metrics():
+    said = flat(SKILL / "SKILL.md")
+    assert ("`valor metrics` and `valor gaps` answer at length: `--only <key>,<key.sub>` gives only those "
+            "parts") in said
+    assert "`valor gaps <TICKER> --only unmapped_extensions,overrides`" in said
