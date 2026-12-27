@@ -41355,7 +41355,7 @@ note = "the row of the FFO is light in the PDF"
 
 [[mutation]]
 task = "ffo"
-file = "src/valor/metrics/ffo.py"
+file = "src/valor/ffochecks.py"
 old = "and abs(other.value) == abs(entry.value)"
 new = ""
 tests = ["tests/test_printed_cli.py"]
@@ -41363,7 +41363,7 @@ note = "any amount of the page is a duplicate"
 
 [[mutation]]
 task = "ffo"
-file = "src/valor/metrics/ffo.py"
+file = "src/valor/ffochecks.py"
 old = "and (shared := pages & {part.page for part in other.printed})):"
 new = "and (shared := pages)):"
 tests = ["tests/test_printed_cli.py"]
@@ -41371,7 +41371,7 @@ note = "the same amount of another page is a duplicate"
 
 [[mutation]]
 task = "ffo"
-file = "src/valor/metrics/ffo.py"
+file = "src/valor/ffochecks.py"
 old = "if entry.measure == \"minority_adjustments\" and owners.no_minorities(g, year):"
 new = "if False:"
 tests = ["tests/test_printed_cli.py"]
@@ -41379,7 +41379,7 @@ note = "a part of minorities that are not there is not warned"
 
 [[mutation]]
 task = "ffo"
-file = "src/valor/metrics/ffo.py"
+file = "src/valor/ffochecks.py"
 old = "if entry.measure not in adjustments or entry.value is None:"
 new = "if entry.measure not in adjustments:"
 tests = ["tests/test_printed_cli.py"]

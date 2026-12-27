@@ -41,6 +41,7 @@ from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
 from valor.esef.client import USER_AGENT as ESEF_USER_AGENT
 from valor.esef.pipeline import NotIndexed, fetch_esef
 from valor.evidence import VerbatimError, read_manifest
+from valor.ffochecks import entry_warnings
 from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.identifiers import is_isin, is_lei
@@ -67,7 +68,6 @@ from valor.metrics.blocks import (
     short_unread_concepts,
     unread_concepts,
 )
-from valor.metrics.ffo import entry_warnings
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, RESTATED_BASIS, Fact, Flag, Source
 from valor.normalise import NormaliseError
