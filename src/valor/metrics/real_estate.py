@@ -482,10 +482,14 @@ def rule_out(out: dict[str, Any], table: RuleOut = PROPERTY_RULE_OUT) -> None:
     groups = [*out["averages"].values(),
               *(cells for name, cells in out["stability"].items() if name in table.measures),
               *(windows for name, windows in out["fcf_cash_means"].items() if name in table.measures)]
+    for name in table.measures & out["counts"].keys():
+        _ruled(out["counts"], name, table.reason)
     own = market.get("own_cash")
     for block_ in (market, own) if own else (market,):
         for ratio in table.ratios:
             _ruled(block_["ratios"], ratio, table.reason)
+        for key in block_["ev"] if table.evs else ():
+            _ruled(block_["ev"], key, table.reason)
         for key in block_["yields"]:
             kept = table.yields_kept is not None and key.startswith(table.yields_kept) and not (
                 table.yields_ruled is not None and key.startswith(table.yields_ruled))

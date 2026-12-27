@@ -38,6 +38,7 @@ class RuleOut:
     ratios: tuple[str, ...] = ()  # the market ratios
     yields_kept: str | None = None  # a yield is still shown when its name starts so...
     yields_ruled: str | None = None  # ...and does not start so
+    evs: bool = False  # the enterprise values too, not only what is divided by them
 
 
 # spec of real estate, D5
@@ -59,6 +60,29 @@ PROPERTY_RULE_OUT = RuleOut(frozenset({
     reason="kind_rule", ratios=("ev_ebit",),
     # the simple yields are shown, but those built on the flow before leases
     yields_kept="fcf_simple_", yields_ruled="fcf_simple_yield_conservative_")
+
+
+# spec of insurers, E: what an insurer is not asked, and the two figures it gives on its own basis
+INSURER_RULE_OUT = RuleOut(frozenset({
+    # no free cash flow: the cash is premiums collected for claims not yet paid
+    "capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases", "fcf_simple",
+    "fcf_simple_before_leases", "wc_change", "fcf_simple_ex_wc", "fcf_minus_sbc", "fcf_yield_ltm",
+    "fcf_before_split", "fcf_normalised", "fcf_normalised_before_leases", "fcf_normalised_total_capex",
+    "fcf_normalised_total_capex_before_leases", "cash_conversion", "accruals", "capex_revenue", "sbc_revenue",
+    # investments are part of the business, and there is no capital employed apart from customers' money
+    "gross_margin", "ebit_margin", "roce", "roic", "roic_with_leases", "ev_ebit",
+    "ebit_yoy", "ebit_cagr3", "ebit_cagr5", "ebit_cagr10",
+    # the investments are not spare cash, and the balance sheet is not split current and not current
+    "net_debt", "net_debt_with_noncurrent_securities", "net_debt_ebit", "net_debt_leases_ebit",
+    "ebit_without_leases", "net_debt_ebit_ex_leases", "net_debt_own_cash", "net_debt_own_cash_ebit",
+    "interest_cover", "interest_cover_paid", "current_ratio",
+    # one figure of each: these are in the table of the insurer, on its own equity and with its coupon
+    "roe", "payout", "dps_over_eps",
+    # no sales: the revenue of the insurance contracts has its own rows in the table of the insurer
+    "revenue", "gross_profit", "gross_profit_margin", "ebit", "net_margin", "net_profit_attrib_margin",
+    "revenue_yoy", "revenue_cagr3", "revenue_cagr5", "revenue_cagr10", "revenue_growth",
+    "falling_revenue_years"}),
+    reason="insurer_kind_rule", ratios=("ev_ebit",), evs=True)
 
 
 @dataclass(frozen=True)
@@ -107,7 +131,7 @@ SPECS: dict[str, KindSpec] = {s.id: s for s in (
              intangibles_total=True),
     KindSpec(INSURER, "aseguradora", "aseguradoras", block="insurer", groups=INSURER_GROUPS,
              pending_code="insurer_check_pending", takes_perimeter=True, intangibles_total=True,
-             insurance=True),
+             rule_out=INSURER_RULE_OUT, insurance=True),
 )}
 
 

@@ -35557,8 +35557,8 @@ note = "the quotation of the figure is taken as its definition"
 [[mutation]]
 task = "re-10"
 file = "src/valor/kinds.py"
-old = "\"net_debt_ebit\", \"net_debt_leases_ebit\","
-new = "\"net_debt_leases_ebit\","
+old = "\"net_debt_ebit\", \"net_debt_leases_ebit\", \"net_debt_ebit_ex_leases\","
+new = "\"net_debt_leases_ebit\", \"net_debt_ebit_ex_leases\","
 tests = ["tests/test_real_estate_metrics.py"]
 note = "a property company is shown net debt over an EBIT with appraisals"
 
@@ -36786,8 +36786,8 @@ note = "a table with no row prints an empty header"
 [[mutation]]
 task = "dates"
 file = "src/valor/kinds.py"
-old = "\"ebit_yoy\", \"ebit_cagr3\""
-new = "\"ebit_cagr3\""
+old = "\"ebit_yoy\", \"ebit_cagr3\", \"ebit_cagr5\", \"ebit_cagr10\",\n    \"eps_diluted_yoy\""
+new = "\"ebit_cagr3\", \"ebit_cagr5\", \"ebit_cagr10\",\n    \"eps_diluted_yoy\""
 tests = ["tests/test_real_estate_metrics.py"]
 note = "the yearly change of EBIT of a property company is printed"
 
@@ -49995,3 +49995,59 @@ old = "for f in figures:\n        quotes, seen"
 new = "for f in figures[:0]:\n        quotes, seen"
 tests = ["tests/test_insurer_catalogue.py"]
 note = "a printed sign is not looked for"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = "\"roe\", \"payout\", \"dps_over_eps\","
+new = "\"payout\", \"dps_over_eps\","
+tests = ["tests/test_insurer_rule.py"]
+note = "there is one return on equity, that of the table of the insurer (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = "ratios=(\"ev_ebit\",), evs=True)"
+new = "ratios=(\"ev_ebit\",), evs=False)"
+tests = ["tests/test_insurer_rule.py"]
+note = "the enterprise values are ruled out too (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = "\"revenue\", \"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
+new = "\"gross_profit\", \"gross_profit_margin\", \"ebit\", \"net_margin\","
+tests = ["tests/test_insurer_rule.py"]
+note = "an insurer has no row of sales (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/metrics/real_estate.py"
+old = "_ruled(out[\"counts\"], name, table.reason)"
+new = "pass"
+tests = ["tests/test_insurer_rule.py"]
+note = "a count of a ruled out figure is ruled out too (E)"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/latest.py"
+old = 'for name in ruled.measures & sheet.keys():'
+new = 'for name in ():'
+tests = ["tests/test_insurer_rule.py"]
+note = "the balance sheet of the last period is ruled as the annual series"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/latest.py"
+old = 'if ruled and ruled.evs:'
+new = 'if False:'
+tests = ["tests/test_insurer_rule.py"]
+note = "the last period has no enterprise value either"
+
+[[mutation]]
+task = "ins-9b"
+file = "src/valor/kinds.py"
+old = '"gross_profit", "gross_profit_margin",'
+new = '"gross_profit",'
+tests = ["tests/test_insurer_rule.py"]
+note = "the margin of the last period under its own name"
