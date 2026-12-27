@@ -13,6 +13,9 @@ from pdf_support import Page, make_pdf
 
 from valor import printed, report
 from valor.model import Fact, Source, Status
+from valor.notecheck import check_note
+from valor.notes import render_note
+from valor.references import recorded_reference
 from valor.store import Company, Store
 
 LEI = "lei:959800TEST0000000000"
@@ -132,7 +135,7 @@ def table(entry, value):
 def test_the_table_says_each_place_in_words_and_at_least(store, tmp_path):
     held = add(store, tmp_path, unquantified=["unknown@1"])
     said = table(held.as_entry(), str(held.value))
-    assert "4.335 miles (restado de los ingresos) + 95.001 miles (dentro de los gastos)" in said
+    assert "4.335 miles (entre los ingresos) + 95.001 miles (dentro de los gastos)" in said
     assert "sin importe propio: sin saber en qué línea está" in said
     assert "al menos 99,3" in said and not SNAKE.findall(said)
 
@@ -162,6 +165,177 @@ def test_no_name_of_the_code_reaches_the_table_of_any_bank_figure():
     for definition in printed.catalogue().values():
         assert set(definition.place_labels) <= set(definition.places)
     assert set(printed.catalogue()["regulatory_charges"].place_labels) == set(PLACES)
+
+
+# ---- a figure with an amount missing is never quoted bare --------------------------------------------
+
+
+def run_of(store_entry, value):
+    definition = printed.catalogue()[store_entry["measure"]]
+    cells = {"2025": {"entry": store_entry, "value": value, "mark": "[c]", "checks": []}}
+    ref = recorded_reference(store_entry["measure"], definition, cells, "EUR")
+    return {"references": {f"printed.{store_entry['measure']}": ref}, "tables": {}, "order": []}
+
+
+QUOTED = "{{valor:printed.regulatory_charges:2025}}"
+
+
+def test_the_reference_of_a_sum_with_an_amount_missing_says_at_least(store, tmp_path):
+    held = add(store, tmp_path, unquantified=["unknown@1"])
+    run = run_of(held.as_entry(), str(held.value))
+    said = run["references"]["printed.regulatory_charges"]["values"]["2025"]["text"]
+    assert said == "al menos 99,3 M EUR [c] (perímetro del grupo)"
+    note = render_note(f"Las tasas fueron de {QUOTED}.\n", run).text
+    assert f"-->{said}<!--/valor-->" in note
+    assert check_note(note, run).findings == []
+
+
+def test_a_reference_of_a_whole_sum_says_nothing_of_it(store, tmp_path):
+    held = add(store, tmp_path)
+    value = run_of(held.as_entry(), str(held.value))["references"]["printed.regulatory_charges"]["values"]
+    assert "al menos" not in value["2025"]["text"] and "bound" not in value["2025"]
+
+
+@pytest.mark.parametrize("typed", [
+    "99,3 M EUR [c]", "99,3 M EUR [c] (perímetro del grupo)", "como mucho 99,3 M EUR [c]",
+    "al menos o como mucho 99,3 M EUR [c]"])
+def test_an_anchor_typed_by_hand_without_its_words_is_refused(store, tmp_path, typed):
+    held = add(store, tmp_path, unquantified=["unknown@1"])
+    run = run_of(held.as_entry(), str(held.value))
+    note = f"Las tasas fueron de <!--valor:printed.regulatory_charges@2025-->{typed}<!--/valor-->.\n"
+    (found,) = check_note(note, run).findings
+    assert found.code == "anchor_shape" and "al menos 99,3" in found.message
+    assert check_note(render_note(note, run).text, run).findings == []  # rendering mends it
+
+
+@pytest.mark.parametrize("typed", ["99,3 M EUR", "al menos 99,3 M EUR", "99.336 miles"])
+def test_the_number_of_such_a_record_typed_by_hand_is_refused(store, tmp_path, typed):
+    held = add(store, tmp_path, unquantified=["unknown@1"])
+    note = f"Las tasas fueron de {typed}.\n"
+    codes = [f.code for f in check_note(note, run_of(held.as_entry(), str(held.value))).findings]
+    assert codes == ["uncited_number"]
+
+
+# ---- a refund is subtracted -----------------------------------------------------------------------
+
+REFUND = "Refund of an earlier levy 1,200"
+
+
+def refund_pdf(tmp_path, *rows):
+    pages = [Page(title="Note 40", years=None, note="Invented.",
+                  rows=(*((r, None, None) for r in (FUND, LEVY, REFUND, COUNTED, *rows)),
+                        (ELSEWHERE, None, None)))]
+    return make_pdf(tmp_path / "refund.pdf", pages)
+
+
+def with_refund(store, tmp_path, *parts, **changes):
+    return add(store, tmp_path, pdf=refund_pdf(tmp_path), quotes=[FUND, LEVY, REFUND], parts=list(parts),
+               **changes)
+
+
+ALL = ("4335@1:thousands/in_income", "95001@1:thousands/in_costs")
+
+
+def test_a_refund_is_typed_with_a_minus_and_subtracted(store, tmp_path):
+    held = with_refund(store, tmp_path, *ALL, "-1200@1:thousands/in_income")
+    assert held.value == Decimal(98_136_000)
+    assert [p.subtracted for p in held.printed] == [False, False, True]
+    entry = held.as_entry()
+    assert printed.place_amounts(entry) == {"in_income": Decimal(3_135_000), "in_costs": Decimal(95_001_000)}
+    assert printed.half_unit(entry) == Decimal(1500)
+    said = table(entry, str(held.value))
+    assert "− 1.200 miles (devolución, entre los ingresos)" in said
+
+
+def test_a_charge_typed_with_a_plus_is_added(store, tmp_path):
+    held = with_refund(store, tmp_path, "+4335@1:thousands/in_income", ALL[1])
+    assert held.value == Decimal(99_336_000)
+
+
+@pytest.mark.parametrize(("parts", "code"), [
+    (["-95001@1:thousands/in_costs", ALL[0]], "printed_measure_negative"),
+    (["-1200@1:thousands/in_income"], "printed_measure_negative"),
+    (["-4335@1:thousands/in_income", "4335@1:thousands/in_income"], "usage")])
+def test_a_charge_never_ends_below_zero_or_at_nothing(store, tmp_path, parts, code):
+    refused(store, tmp_path, code=code, pdf=refund_pdf(tmp_path), quotes=[FUND, LEVY, REFUND], parts=parts)
+
+
+def test_parts_printed_both_ways_ask_whether_one_is_a_refund(store, tmp_path):
+    report_ = {}
+    with_refund(store, tmp_path, *ALL, report=report_)
+    assert "--part=-" in report_["minus"]
+    said = {}
+    with_refund(store, tmp_path, *ALL, "-1200@1:thousands/in_income", report=said, fiscal_year=2024)
+    assert "minus" not in said
+
+
+def test_the_sign_of_a_part_is_not_of_other_measures(store, tmp_path):
+    refused(store, tmp_path, measure="gross_income", parts=["-4335@1:thousands", "95001@1:thousands"],
+            definition=None, definition_page=None)
+
+
+# ---- the bank's own ratios across a change of the accounts ----------------------------------------
+
+
+def ratios(measure, years, insurance=None):
+    """The table of a bank's printed ratio of ``years``, with what it recorded of its insurer."""
+    def cell(name, year, value, effect=None):
+        entry = {"measure": name, "printed": [{"figure": None if effect else "10", "page": 1,
+                                               "scale": None}],
+                 "effect": effect, "definition": None, "definition_page": None, "basis": None,
+                 "appraiser": None, "holders": None}
+        return {"entry": entry, "value": value, "mark": "[c]", "checks": []}
+
+    recorded = {measure: {str(y): cell(measure, y, "0.1") for y in years}}
+    if insurance:
+        recorded["insurance_liabilities"] = {
+            str(y): cell("insurance_liabilities", y, None if held is None else str(held),
+                         "absent" if held is None else None) for y, held in insurance.items()}
+    analysis = {"real_estate": {"mixed": False}, "currency": "EUR", "recorded": recorded,
+                "latest_balance": {"fiscal_year": max(years)}, "fiscal_years": list(years)}
+    said = "\n".join(report.printed_tables(analysis).values())
+    notes = dict(re.findall(r"(?m)^- \[(\d+)\] (.*)$", said))
+    rows = {}
+    label = printed.catalogue()[measure].label_es
+    for line in said.split("\n"):
+        if line.startswith(f"| {label} |"):
+            rows[int(line.split("|")[2])] = " ".join(notes[n] for n in re.findall(r"\[(\d+)\]", line))
+    reference = recorded_reference(measure, printed.catalogue()[measure], recorded[measure], "EUR", recorded)
+    for year, value in reference["values"].items():  # the writer of the note is told the same
+        assert all(note in rows[int(year)] for note in value["caveats"]) and (
+            bool(value["caveats"]) == ("NIIF" in rows[int(year)]))
+    return rows
+
+
+@pytest.mark.parametrize("measure", ["rote_printed", "efficiency_printed"])
+def test_the_row_across_ifrs17_of_a_bank_with_an_insurer_says_so(measure):
+    rows = ratios(measure, [2021, 2022, 2023, 2024], insurance={2024: 500})
+    assert [y for y, said in rows.items() if "NIIF 17" in said] == [2022, 2023]
+    assert "tiene una aseguradora dentro" in rows[2022] and "no se sabe" not in rows[2022]
+
+
+@pytest.mark.parametrize("measure", ["rote_printed", "efficiency_printed"])
+def test_when_the_insurer_cannot_be_known_the_note_says_so(measure):
+    rows = ratios(measure, [2021, 2022])
+    assert "no se sabe si el banco tiene una aseguradora dentro" in rows[2022] and rows[2021] == ""
+    one_year = ratios(measure, [2021, 2022], insurance={2022: None})  # none in one year says nothing of 2021
+    assert "no se sabe" in one_year[2022]
+
+
+def test_a_bank_with_no_insurer_has_no_note_of_ifrs17():
+    rows = ratios("rote_printed", [2021, 2022], insurance={2021: None, 2022: None})
+    assert rows == {2021: "", 2022: ""}
+
+
+def test_no_note_where_no_change_is_crossed():
+    assert ratios("rote_printed", [2023, 2024], insurance={2024: 500}) == {2023: "", 2024: ""}
+    assert ratios("rote_printed", [2022]) == {2022: ""}
+
+
+def test_ifrs18_moves_the_lines_of_the_efficiency_and_not_of_rote():
+    rows = ratios("efficiency_printed", [2025, 2026], insurance={2025: None, 2026: None})
+    assert "NIIF 18" in rows[2026] and rows[2025] == ""
+    assert ratios("rote_printed", [2025, 2026])[2026] == ""
 
 
 # ---- the command ---------------------------------------------------------------------------------
